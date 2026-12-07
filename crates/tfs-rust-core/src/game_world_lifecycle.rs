@@ -145,13 +145,11 @@ impl GameWorld {
             self.player_by_name.remove(&name);
             self.player_by_guid.remove(&guid);
             let db = self.db.clone();
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    if let Err(e) = tfs_rust_db::delete_player_online(&db, guid).await {
-                        tracing::warn!(error = %e, guid, "players_online delete failed");
-                    }
-                });
-            }
+            let _ = crate::io_runtime::spawn_io(async move {
+                if let Err(e) = tfs_rust_db::delete_player_online(&db, guid).await {
+                    tracing::warn!(error = %e, guid, "players_online delete failed");
+                }
+            });
             if in_guild {
                 self.guilds.unregister_online(id);
             }
@@ -413,13 +411,11 @@ impl GameWorld {
         if let Ok(data) = self.build_player_save_data(cid) {
             let db = self.db.clone();
             let guid = data.player.id;
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
-                        tracing::error!(?e, guid, "player save on deferred logout failed");
-                    }
-                });
-            }
+            let _ = crate::io_runtime::spawn_io(async move {
+                if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
+                    tracing::error!(?e, guid, "player save on deferred logout failed");
+                }
+            });
         }
         self.remove_creature(cid);
         true

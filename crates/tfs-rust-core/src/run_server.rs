@@ -85,6 +85,8 @@ pub async fn run() -> anyhow::Result<()> {
 }
 
 async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result<()> {
+    // All DB work spawned from `GameWorld` runs on the I/O pool, not this thread (audit H5).
+    crate::io_runtime::bind_io_handle(io_handle.clone());
     register_lua_mutation_hooks();
     let pem_path = resolve_pem_path()?;
     info!(path = %pem_path.display(), "RSA PEM");

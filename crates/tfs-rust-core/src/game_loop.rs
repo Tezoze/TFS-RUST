@@ -84,7 +84,7 @@ fn defer_extra_same_conn_game(
 /// Persist every player still tied to a live game connection. Used for SIGINT / graceful shutdown
 /// (awaited; not fire-and-forget).
 ///
-/// Spawns saves onto the multi-thread pool and `.await`s them. Do **not** use
+/// Spawns saves onto the I/O pool (`io_runtime`) and `.await`s them. Do **not** use
 /// `block_in_place` here — the game loop runs on a `LocalSet`, which panics on blocking.
 /// Fire-and-forget `spawn` + await of `JoinHandle` is fine: other runtime workers poll DB I/O
 /// while this LocalSet task yields.
@@ -130,7 +130,15 @@ async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()>
                 }
             }
             let dpool = db.clone();
-            set.spawn(async move { PlayerStore::new(&dpool).save_player(&data).await });
+            let fut = async move { PlayerStore::new(&dpool).save_player(&data).await };
+            match crate::io_runtime::io_handle() {
+                Some(h) => {
+                    set.spawn_on(fut, &h);
+                }
+                None => {
+                    set.spawn(fut);
+                }
+            }
         }
         while let Some(j) = set.join_next().await {
             match j {
@@ -613,7 +621,7 @@ fn spawn_player_login_load(
     let db = world.db.clone();
     let tx = cmd_tx.clone();
     let load_name = name.clone();
-    tokio::spawn(async move {
+    let _ = crate::io_runtime::spawn_io(async move {
         match login::load_player_data(&db, &load_name).await {
             Ok(data) => {
                 let _ = tx.send(GameCommand::PlayerLoaded {
@@ -950,9 +958,9 @@ fn handle_player_disconnect(
         match world.build_player_save_data(cid) {
             Ok(data) => {
                 let guid = data.player.id;
-                // Fire-and-forget on the multi-thread pool. Do not `block_in_place` —
+                // Fire-and-forget on the I/O pool. Do not `block_in_place` —
                 // the game loop is on a `LocalSet`, which panics on blocking calls.
-                tokio::spawn(async move {
+                let _ = crate::io_runtime::spawn_io(async move {
                     if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
                         tracing::error!(?e, guid, "player save on disconnect failed");
                     }

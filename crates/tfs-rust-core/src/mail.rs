@@ -348,7 +348,7 @@ impl GameWorld {
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             return;
         };
-        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        let Some(handle) = crate::io_runtime::io_handle() else {
             return;
         };
         let Some(pos) = self.mail_tile_pos(item_id) else {

@@ -217,7 +217,7 @@ impl GameWorld {
         let Some(sched) = self.scheduler.as_ref() else {
             return;
         };
-        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        let Some(handle) = crate::io_runtime::io_handle() else {
             return;
         };
         let Some(outbox) = self.mail_outbox.get_mut(&guid) else {

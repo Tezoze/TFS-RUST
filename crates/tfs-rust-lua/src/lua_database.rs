@@ -16,6 +16,8 @@ use mlua::{Lua, Value};
 pub enum LuaDbRequest {
     Execute(String),
     StoreQuery(String),
+    /// `db.asyncQuery`: queued, never waited on (`luaDatabaseAsyncExecute` returns true).
+    AsyncExecute(String),
 }
 
 /// Outcome of a pack SQL request (TFS does not throw SQL errors to Lua).
@@ -67,7 +69,7 @@ pub fn register_lua_database(lua: &Lua) -> Result<(), mlua::Error> {
     )?;
     db.set(
         "asyncQuery",
-        lua.create_function(|_, sql: String| Ok(db_execute(&sql)))?,
+        lua.create_function(|_, sql: String| Ok(db_async_execute(&sql)))?,
     )?;
     db.set(
         "storeQuery",
@@ -124,10 +126,18 @@ fn call_db_bridge(req: LuaDbRequest) -> LuaDbOutcome {
     match DB_BRIDGE.get() {
         Some(bridge) => bridge(req),
         None => match req {
-            LuaDbRequest::Execute(_) => LuaDbOutcome::Execute(false),
+            LuaDbRequest::Execute(_) | LuaDbRequest::AsyncExecute(_) => {
+                LuaDbOutcome::Execute(false)
+            }
             LuaDbRequest::StoreQuery(_) => LuaDbOutcome::Rows(Vec::new()),
         },
     }
+}
+
+/// C++ `luaDatabaseAsyncExecute`: hands the query to `DatabaseTasks` and returns true.
+fn db_async_execute(sql: &str) -> bool {
+    let _ = call_db_bridge(LuaDbRequest::AsyncExecute(sql.to_string()));
+    true
 }
 
 fn db_execute(sql: &str) -> bool {
@@ -238,7 +248,7 @@ mod tests {
 
     fn mock_ok(req: LuaDbRequest) -> LuaDbOutcome {
         match req {
-            LuaDbRequest::Execute(_) => LuaDbOutcome::Execute(true),
+            LuaDbRequest::Execute(_) | LuaDbRequest::AsyncExecute(_) => LuaDbOutcome::Execute(true),
             LuaDbRequest::StoreQuery(sql) => {
                 if sql.contains("empty") {
                     LuaDbOutcome::Rows(Vec::new())
@@ -300,7 +310,9 @@ mod tests {
         reset_result_store();
         register_lua_db_bridge(|req| match req {
             LuaDbRequest::Execute(sql) if sql.contains("ok") => LuaDbOutcome::Execute(true),
-            LuaDbRequest::Execute(_) => LuaDbOutcome::Execute(false),
+            LuaDbRequest::Execute(_) | LuaDbRequest::AsyncExecute(_) => {
+                LuaDbOutcome::Execute(false)
+            }
             LuaDbRequest::StoreQuery(_) => LuaDbOutcome::Rows(Vec::new()),
         });
         let runtime = LuaRuntime::new().expect("runtime");

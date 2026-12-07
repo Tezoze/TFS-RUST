@@ -193,13 +193,11 @@ impl GameWorld {
                     data.player.posy = i32::from(temple.y);
                     data.player.posz = i32::from(temple.z);
                     let guid = data.player.id;
-                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                        handle.spawn(async move {
-                            if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
-                                tracing::error!(?e, guid, "player save on death failed");
-                            }
-                        });
-                    }
+                    let _ = crate::io_runtime::spawn_io(async move {
+                        if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
+                            tracing::error!(?e, guid, "player save on death failed");
+                        }
+                    });
                 }
                 Err(e) => {
                     tracing::warn!(
