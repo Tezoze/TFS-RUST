@@ -117,13 +117,8 @@ fn roll_loot_count_glibc(world: &GameWorld, countmax: i32) -> u16 {
 }
 
 fn loot_block_passes_glibc(world: &GameWorld, chance: i32) -> bool {
-    if chance <= 0 {
-        return false;
-    }
-    if chance >= MAX_LOOTCHANCE {
-        return true;
-    }
-    // C++ `TMonster` ctor — `random(0, 999) > Probability` skip (`crnonpl.cc:2056`).
+    // C++ `TMonster` ctor — `random(0, 999) > Probability` skip (`crnonpl.cc:2056`). The draw
+    // happens for every entry, even one that always (or never) drops.
     let cip_prob = (chance * 1000) / MAX_LOOTCHANCE;
     world.parity_random(0, 999) <= cip_prob
 }
@@ -138,10 +133,11 @@ fn roll_loot_block_glibc(
         return None;
     }
     let server_id = block.id as u16;
+    // `random(1, Maximum)` comes right after a passing roll (`crnonpl.cc:2061`).
+    let count = roll_loot_count_glibc(world, block.countmax);
     if !world.items_db.items.contains_key(&server_id) {
         return None;
     }
-    let count = roll_loot_count_glibc(world, block.countmax);
     let item_type = world.items_db.items.get(&server_id)?;
     let mut item = Item::from_item_type(item_type, count);
     if block.sub_type != 0 {
@@ -262,7 +258,9 @@ impl GameWorld {
         // Phase 3: both eras use the glibc parity loot path (772 monster AI is the single system).
         {
             let mut registry = std::mem::take(&mut self.container_registry);
-            for block in loot {
+            // The data pack lists each race's loot last-first relative to the 7.72 `.mon`
+            // `Inventory`, and the ctor rolls `Inventory` in file order (`crnonpl.cc:2054`).
+            for block in loot.iter().rev() {
                 let Some(item_id) = roll_loot_block_glibc(self, block, &mut registry, monster_id)
                 else {
                     continue;
