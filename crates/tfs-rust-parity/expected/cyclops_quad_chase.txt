@@ -1,10 +1,4 @@
 scenario cyclops_quad_chase
-heap: diverges at line 6 (beat 1); decompile 68 lines, rust 54 lines
-  decompile: {"b":1,"c":"m1","k":"ins","t":51}
-  rust:      {"b":1,"c":"m1","k":"ins","t":2000}
-rng: diverges at line 54 (beat 1); decompile 107 lines, rust 105 lines
-  decompile: {"b":1,"k":"rng","v":1975889773}
-  rust:      {"b":0,"k":"rng","v":1975889773}
-state: diverges at line 10 (beat 2); decompile 25 lines, rust 25 lines
-  decompile: {"b":2,"c":"m1","d":"w","hp":260,"k":"st","spd":190,"tgt":"p1","x":-1,"y":-1,"z":0}
-  rust:      {"b":2,"c":"m2","d":"s","hp":260,"k":"st","spd":190,"tgt":"p1","x":1,"y":1,"z":0}
+heap: match (68 lines)
+rng: match (107 lines)
+state: match (25 lines)
