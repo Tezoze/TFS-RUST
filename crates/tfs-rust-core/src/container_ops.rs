@@ -771,11 +771,11 @@ impl GameWorld {
             if let Some(ch) = self.container_registry.get_mut(item_id) {
                 ch.parent_container = None;
             }
-            self.cancel_item_decay(item_id);
             if let Some(item) = self.items.get_mut(item_id) {
                 item.parent = None;
             }
-            self.items.remove(item_id);
+            // 772 `Delete` closes windows and deletes the contents (`operate.cc:1685`).
+            self.delete_item_tree(item_id);
         }
         self.refresh_container_chain(container_item_id);
         self.notify_container_content_changed(

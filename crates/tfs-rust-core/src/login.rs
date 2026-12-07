@@ -540,6 +540,8 @@ pub fn apply_loaded_player(
         world.mechanics.profile.stamina_max_minutes,
         world.mechanics.profile.stamina_regen_seconds,
     );
+    // 772 `TPlayer::LoadData` restores the exhaust and mute timers (`crplayer.cc:504-510`).
+    world.restore_relog_timers(guid, &mut player);
     player.operating_system = operating_system;
     player.otclient_v8 = otclient_v8;
     player.lastip = peer_ip;

@@ -1206,8 +1206,8 @@ impl GameWorld {
             let removed = item_count.min(count);
             let _ =
                 self.unequip_item_from_inventory_slot(cid, slot, item_id, NotificationParent::None);
-            self.cancel_item_decay(item_id);
-            self.items.remove(item_id);
+            // 772 `Delete` closes windows and deletes the contents (`operate.cc:1685`).
+            self.delete_item_tree(item_id);
             removed
         }
     }

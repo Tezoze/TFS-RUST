@@ -1,20 +1,21 @@
-//! Save online characters when the simulation panics, then let the panic continue.
+//! What the game thread writes when the simulation panics, before the panic continues.
 //!
-//! Without this a panic on the game thread unwinds `run_game_loop`, drops the
-//! `GameWorld`, and the process exits having saved nobody since their login (audit H2).
-//! The loop runs each dispatch and beat step through [`guard`]; on a panic the world is
-//! still owned by the loop, so [`save_after_panic`] snapshots every online character
-//! (each snapshot itself guarded, since the world may be half-updated), writes them on
-//! the I/O pool with a time cap, and resumes the unwind.
+//! The loop runs each dispatch and beat step through [`guard`]. A step that panics can
+//! leave the world half-updated: an item added to its destination but not yet removed
+//! from its source, or a stack count raised on one side but not lowered on the other.
+//! A snapshot of that world could write the same item to two characters, and no
+//! structural check can tell a half-done stack merge from a finished one.
 //!
-//! 772 has no equivalent: a crash there loses online characters too. This changes no
-//! game rule; it only limits what a crash loses.
+//! So the panic path takes no new snapshot. It writes only the saves that were queued
+//! before the failing step began (logouts, trades, server saves), each a snapshot taken
+//! between steps, and drops anything the failing step queued. Online characters lose
+//! what they did since their last save, which is what a 772 crash loses as well
+//! (online characters live only in RAM until logout, `crplayer.cc` `SaveData`), and a
+//! crash can never duplicate an item.
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
-
-use tfs_rust_db::player::PlayerStore;
 
 use crate::game_world::GameWorld;
 
@@ -22,57 +23,33 @@ use crate::game_world::GameWorld;
 const PANIC_SAVE_WAIT: Duration = Duration::from_secs(30);
 
 /// Run one simulation step, catching a panic so the caller can save first.
+/// Call `world.player_saves.begin_step()` just before, so the panic path knows which
+/// queued saves the step made.
 pub(crate) fn guard<T>(f: impl FnOnce() -> T) -> Result<T, Box<dyn Any + Send>> {
     catch_unwind(AssertUnwindSafe(f))
 }
 
-/// Best-effort save of every online character after a caught panic, then re-panic.
+/// Write the saves queued before the failing step, then re-panic.
 pub(crate) async fn save_after_panic(world: &mut GameWorld, payload: Box<dyn Any + Send>) -> ! {
-    tracing::error!("game thread panicked; saving online characters before exit");
-    let saved = emergency_save(world).await;
-    tracing::error!(saved, "emergency save finished; resuming panic");
+    tracing::error!("game thread panicked; writing saves queued before the failing step");
+    write_saves_queued_before_step(world).await;
     std::panic::resume_unwind(payload)
 }
 
-async fn emergency_save(world: &mut GameWorld) -> usize {
-    let cids: Vec<_> = world.player_by_guid.values().copied().collect();
-    let mut datas = Vec::with_capacity(cids.len());
-    for cid in cids {
-        match guard(|| world.build_player_save_data(cid)) {
-            Ok(Ok(d)) => datas.push(d),
-            Ok(Err(e)) => tracing::warn!(?e, ?cid, "emergency save snapshot failed"),
-            Err(_) => tracing::warn!(?cid, "emergency save snapshot panicked; skipped"),
+async fn write_saves_queued_before_step(world: &mut GameWorld) -> usize {
+    let online = world.player_by_guid.len();
+    let drain = crate::player_save_queue::drain_player_save_queue_before_step(world);
+    match tokio::time::timeout(PANIC_SAVE_WAIT, drain).await {
+        Ok(dropped) => {
+            tracing::error!(
+                online,
+                dropped_jobs = dropped,
+                "panic: wrote saves queued before the failing step; online characters keep their last save"
+            );
         }
+        Err(_) => tracing::error!("emergency save timed out"),
     }
-    // Houses linked to these characters go in the same transaction (`house_save_links`).
-    let houses = match guard(|| world.take_linked_house_saves(&mut datas)) {
-        Ok(h) => h,
-        Err(_) => {
-            tracing::warn!("emergency house snapshot panicked; saving characters alone");
-            tfs_rust_db::HouseTilesSave::default()
-        }
-    };
-    let n = datas.len();
-    let db = world.db.clone();
-    let write = async move {
-        if let Err(e) = PlayerStore::new(&db)
-            .save_players_and_houses(&datas, &houses)
-            .await
-        {
-            tracing::error!(?e, "emergency player save failed");
-        }
-    };
-    let drain = crate::player_save_queue::drain_player_save_queue(world);
-    let all = async move {
-        drain.await;
-        if let Some(h) = crate::io_runtime::spawn_io(write) {
-            let _ = h.await;
-        }
-    };
-    if tokio::time::timeout(PANIC_SAVE_WAIT, all).await.is_err() {
-        tracing::error!("emergency save timed out");
-    }
-    n
+    online
 }
 
 #[cfg(test)]

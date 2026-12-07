@@ -301,6 +301,8 @@ pub struct GameWorld {
     pub(crate) mail_deferred_login: HashMap<u32, crate::mail_delivery::DeferredLogin>,
     /// Ordered, acknowledged player saves and the relog gate (audit H1/H2).
     pub(crate) player_saves: crate::player_save_queue::PlayerSaveQueue,
+    /// Exhaust and mute timers kept from logout to the next login (`player_relog_carry`).
+    pub(crate) relog_carry: crate::player_relog_carry::RelogCarry,
     /// Detached unstamped mail waiting for `MailLookupFinished` (item already off the tile).
     pub(crate) mail_lookup_holds: HashMap<u64, tfs_rust_common::Position>,
     /// Skip one mailbox specials pass after a failed lookup restore.
@@ -572,6 +574,7 @@ impl GameWorld {
             mail_outbox: HashMap::new(),
             mail_deferred_login: HashMap::new(),
             player_saves: Default::default(),
+            relog_carry: Default::default(),
             mail_lookup_holds: HashMap::new(),
             mail_skip_mailbox_specials: HashSet::new(),
             global_storage: HashMap::new(),
