@@ -1,0 +1,4 @@
+scenario home_death_timer_running
+heap: match (52 lines)
+rng: match (98 lines)
+state: match (21 lines)

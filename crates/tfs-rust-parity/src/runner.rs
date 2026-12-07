@@ -472,6 +472,74 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
     })
 }
 
+/// Lay the scenario's monster homes as one spawn zone each (radius 1, centred on the first
+/// member), the oracle's `ParityAddMonsterhome`. Returns each member's slot and home centre.
+fn install_homes(
+    world: &mut GameWorld,
+    scenario: &Scenario,
+) -> Result<std::collections::HashMap<String, (usize, Position)>> {
+    use tfs_rust_content::spawns::{SpawnEntry, SpawnZone};
+    let mut zones = Vec::new();
+    let mut members = std::collections::HashMap::new();
+    let mut maxes = Vec::new();
+    let mut slot = 0usize;
+    for home in &scenario.homes {
+        let mut entries = Vec::new();
+        let mut center = None;
+        for a in &scenario.actors {
+            let ActorKind::Monster {
+                race,
+                home: Some(h),
+            } = &a.kind
+            else {
+                continue;
+            };
+            if *h != home.label {
+                continue;
+            }
+            let pos = offset(a.dx, a.dy);
+            let center = *center.get_or_insert(pos);
+            entries.push(SpawnEntry::Monster {
+                name: race.clone(),
+                position: pos,
+                spawntime_ms: i32::try_from(home.regen_seconds * 1000)?,
+                direction: None,
+            });
+            members.insert(a.label.clone(), (slot, center));
+            slot += 1;
+        }
+        let Some(center) = center else {
+            bail!("home `{}` has no monsters", home.label);
+        };
+        maxes.push((slot - 1, home.max));
+        zones.push(SpawnZone {
+            center,
+            radius: 1,
+            entries,
+        });
+    }
+    for a in &scenario.actors {
+        if let ActorKind::Monster { home: Some(h), .. } = &a.kind
+            && !scenario.homes.iter().any(|home| home.label == *h)
+        {
+            bail!("unknown home `{h}`");
+        }
+    }
+    if zones.is_empty() {
+        return Ok(members);
+    }
+    world.spawns = tfs_rust_core::spawn::SpawnManager::from_zones(zones);
+    world.spawns.started = true;
+    for (last_slot, max) in maxes {
+        if let Some(hi) = world.spawns.slot(last_slot).and_then(|s| s.home_index)
+            && let Some(home) = world.spawns.homes.get_mut(hi)
+        {
+            home.max_monsters = max;
+        }
+    }
+    Ok(members)
+}
+
 /// Run `scenario` and return the JSONL trace.
 pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
     let _rt = runtime().enter();
@@ -543,6 +611,7 @@ fn drive(
     }
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();
+    let home_slots = install_homes(world, scenario)?;
     world.seed_parity_rng(scenario.seed);
     let mut actors: Vec<Actor> = Vec::new();
     let mut next_guid = 1u32;
@@ -570,14 +639,18 @@ fn drive(
                 world.register_conn_mapping(conn, cid);
                 (cid, Some(conn))
             }
-            ActorKind::Monster { race } => {
-                // 772 `new TMonster(Race, x, y, z, 0, 0)` (no home), as `/m` creates one:
-                // the `Game.createMonster` path, forced onto the tile.
+            ActorKind::Monster { race, .. } => {
+                // 772 `new TMonster(Race, x, y, z, Home, 0)`, as `/m` creates one: the
+                // `Game.createMonster` path, forced onto the tile. A home member then joins
+                // its spawn slot, as `ActMonsters += 1` does in the oracle.
                 let id = world
                     .lua_script_create_monster(race, pos.x, pos.y, pos.z, false, true)
                     .map_err(|e| anyhow!("spawn of {} ({race}): {e}", a.label))?
                     .with_context(|| format!("spawn of {} ({race}) failed", a.label))?;
                 let cid = CreatureId::from(slotmap::KeyData::from_ffi(id));
+                if let Some(&(slot, center)) = home_slots.get(&a.label) {
+                    tfs_rust_core::parity_trace::bind_home_member(world, cid, slot, center, 1);
+                }
                 (cid, None)
             }
         };

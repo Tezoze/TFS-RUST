@@ -100,3 +100,22 @@ pub fn wire_speed(world: &crate::game_world::GameWorld, creature: CreatureId) ->
     };
     Some(wire_step_speed(role, kind.base(), &world.mechanics))
 }
+
+/// Runner-only: count `cid` as a live member of spawn slot `slot_index` and give it the
+/// home box `MonsterhomeInRange` checks (`crnonpl.cc:1515`), as a monster made by
+/// `TMonster(Race, x, y, z, Home, 0)` plus `ActMonsters += 1` is in 7.72.
+#[cfg(feature = "parity-trace")]
+pub fn bind_home_member(
+    world: &mut crate::game_world::GameWorld,
+    cid: CreatureId,
+    slot_index: usize,
+    home_center: tfs_rust_common::Position,
+    home_radius: i32,
+) {
+    if let Some(crate::creature::CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+        m.spawn_position = home_center;
+        m.home_radius = home_radius;
+    }
+    world.spawns.on_creature_spawned(slot_index, cid);
+    world.spawn_slot_by_creature.insert(cid, slot_index);
+}

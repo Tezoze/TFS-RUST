@@ -38,7 +38,9 @@ Setup:
 2. `srand(seed)`.
 3. Log each player in through the real login packet (`ReceiveData`, then
    `TConnection::JoinGame`, then `TPlayer::TPlayer`) with first-login defaults.
-4. Create each monster with `new TMonster(Race, x, y, z, 0, 0)`.
+4. Create each monster with `new TMonster(Race, x, y, z, Home, 0)`. Home is 0 unless the
+   scenario puts the monster in a `home`; the oracle then adds a monster home (radius 1)
+   at the first member's position.
 
 Then, every beat, it injects that beat's client packets through `ReceiveData`, calls
 `AdvanceGame(Delay)`, and writes the state lines.
@@ -46,7 +48,9 @@ Then, every beat, it injects that beat's client packets through `ReceiveData`, c
 **Rust runner** (`src/runner.rs`). It drives a headless `GameWorld` the same way:
 - The arena is at (1008,1008,7): like the oracle's centre it sits on a 16-tile block edge. `seed_parity_rng(seed)` is applied before setup.
 - Players log in through `login::apply_loaded_player` with a first-login record.
-- Monsters are created with `lua_script_create_monster` (no home, like `/m`).
+- Monsters are created with `lua_script_create_monster` (no home, like `/m`). A monster in a
+  `home` is then bound to a spawn zone of radius 1 at the first member's position, with
+  that home's regen time and max.
 - Packets go through the live packet handler (`game_loop::parity_dispatch_packet`).
 - Each beat ends with `advance_beat`.
 
@@ -60,7 +64,8 @@ and `at <beat> world item|clear ...` adds or removes one mid-run, before that be
 packets. `watch dx dy` adds a `tile` line whenever the loose objects on that tile change.
 Use a non-bank object (for example 1112, a mountain) as a blocker: the oracle leaves bank
 objects out of `tile` lines. Player actions are in `src/scenario.rs`; phase 1 added
-`move`, `use` and `say`.
+`move`, `use` and `say`. `home <label> <regen_s> <max>` declares a monster home, and
+`monster <label> <race> dx dy <home>` puts a monster in it.
 
 ## Trace schema
 
@@ -115,6 +120,7 @@ appears as `?<id>`, which is itself a divergence.
 | cyclops_quad_chase | match | match | match | |
 | cyclops_uloop_kite | match | match | match | |
 | dual_cyclops_chase | match | match | match | |
+| home_death_timer_running | match | match | match | |
 
 The last four were ported from the old `tfs-rust-sim` chase harness, which is now
 deleted. Getting them to match fixed four engine gaps: monster loot was rolled in the
@@ -122,6 +128,13 @@ wrong order (the data pack lists it last-first), spectators of a step were visit
 wrong order (7.72 walks 16×16 block chains, newest arrival first), a monster dropped its
 target on the killing blow, and an attack on a removed target did not yield. In
 `cyclops_quad_chase` the cyclopes kill p1, so it also covers death and removal.
+
+`home_death_timer_running` (round 4) has two rats in one home stray out of range and log
+out while p1 attacks one of them. It fixed three gaps: the Rust respawn drew a random
+respawn delay on every death, where 7.72 draws only when the home timer is idle
+(`NotifyMonsterhomeOfDeath`); `StopAttack(0)` also dropped a monster's `Target` and a
+monster attack turned it toward the target, neither of which 7.72 does; and a player
+whose target vanished waited 1000 ms, where the 7.72 `Execute` catch clears and yields.
 
 Two early gaps were harness artifacts, now fixed: the oracle handed the players the
 first-login newbie kit (`TPlayer::LoadInventory`), which changed the damage, and the Rust

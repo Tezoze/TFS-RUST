@@ -62,7 +62,11 @@ impl Dir {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActorKind {
     Player,
-    Monster { race: String },
+    /// `home` is the label of the scenario `home` the monster belongs to, if any.
+    Monster {
+        race: String,
+        home: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +138,15 @@ pub struct Scenario {
     pub items: Vec<(u16, i32, i32)>,
     /// `watch dx dy`: tiles whose object list is traced.
     pub watches: Vec<(i32, i32)>,
+    /// `home <label> <regen_seconds> <max>`: a monster home centred on its first monster.
+    pub homes: Vec<Home>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Home {
+    pub label: String,
+    pub regen_seconds: u32,
+    pub max: u32,
 }
 
 impl Scenario {
@@ -149,6 +162,7 @@ impl Scenario {
             lags: Vec::new(),
             items: Vec::new(),
             watches: Vec::new(),
+            homes: Vec::new(),
         };
         for (nr, raw) in text.lines().enumerate() {
             let line = raw.split('#').next().unwrap_or("");
@@ -224,13 +238,19 @@ impl Scenario {
                 dx: int(2)?,
                 dy: int(3)?,
             }),
-            ("monster", 5) => self.actors.push(Actor {
+            ("monster", 5 | 6) => self.actors.push(Actor {
                 label: w[1].to_string(),
                 kind: ActorKind::Monster {
                     race: w[2].to_string(),
+                    home: w.get(5).map(|h| h.to_string()),
                 },
                 dx: int(3)?,
                 dy: int(4)?,
+            }),
+            ("home", 4) => self.homes.push(Home {
+                label: w[1].to_string(),
+                regen_seconds: w[2].parse()?,
+                max: w[3].parse()?,
             }),
             ("lag", 3) => self.lags.push((w[1].parse()?, w[2].parse()?)),
             ("item", 4) => self.items.push((w[1].parse()?, int(2)?, int(3)?)),
