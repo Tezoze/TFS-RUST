@@ -28,3 +28,6 @@ hdrhistogram = "7"
 rand = "0.10"
 serde = { version = "1", features = ["derive"] }
 num-bigint-dig = { workspace = true }
+
+[lints]
+workspace = true

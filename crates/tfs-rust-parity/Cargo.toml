@@ -19,3 +19,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 [[bin]]
 name = "parity"
 path = "src/main.rs"
+
+[lints]
+workspace = true

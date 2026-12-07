@@ -39,3 +39,6 @@ path = "src/bin/path_compare.rs"
 [[bench]]
 name = "hot_paths"
 harness = false
+
+[lints]
+workspace = true

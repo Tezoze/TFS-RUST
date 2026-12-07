@@ -19,3 +19,6 @@ tfs-rust-db = { workspace = true }
 
 [dev-dependencies]
 proptest = "1.11"
+
+[lints]
+workspace = true
