@@ -95,6 +95,7 @@ appears as `?<id>`, which is itself a divergence.
 | two_players_same_beat | match | match | match | |
 | attack_while_walking | match | match | match | |
 | chase_target_unreachable | match | match | match | |
+| target_steps_away | match | match | match | |
 
 Two early gaps were harness artifacts, now fixed: the oracle handed the players the
 first-login newbie kit (`TPlayer::LoadInventory`), which changed the damage, and the Rust

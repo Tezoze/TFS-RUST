@@ -2855,6 +2855,42 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
     ) -> MonsterEnqueueAttackResult {
+        let result = self.monster_enqueue_todo_attack_actions_unstarted(cid);
+        if result == MonsterEnqueueAttackResult::Enqueued {
+            // C++ `ToDoStart` always arms `NextWakeup` for the head todo entry when the list is
+            // non-empty (`cract.cc:1010-1023`). The walk branch normally schedules the Go via
+            // `idle_enqueue_paced_go`, but when `skip_idle_melee_chase` is true (ATTACKING/PANIC
+            // at dist>1) the walk branch is `Hold` and the Go is enqueued here by
+            // `monster_combat_enqueue_close_chase_go` — without a wakeup. That left the monster
+            // parked with `[Go, Attack]` and no heap entry until the ~1 Hz think tick rescued it
+            // via `monster_combat_reschedule_if_stalled`, causing a visible ~1 s stall after every
+            // chase-batch drain while the target was kiting (audit: close-chase-wakeup-gap).
+            let needs_wakeup = self
+                .creatures
+                .get(cid)
+                .is_some_and(|k| k.base().next_wakeup.is_none());
+            if needs_wakeup {
+                let has_go = self
+                    .creatures
+                    .get(cid)
+                    .is_some_and(|k| k.base().todo.has_go());
+                if has_go {
+                    // Go was enqueued by close-chase — schedule its walk delay (head entry).
+                    let _ = self.todo_start_go_delay(cid, true);
+                } else {
+                    let delay_ms = self.todo_attack_delay_ms(cid);
+                    self.todo_start_from_action(cid, delay_ms);
+                }
+            }
+        }
+        result
+    }
+
+    /// C++ `TCreature::ToDoAttack` without the caller's `ToDoStart` (`cract.cc:1412-1427`).
+    pub(crate) fn monster_enqueue_todo_attack_actions_unstarted(
+        &mut self,
+        cid: CreatureId,
+    ) -> MonsterEnqueueAttackResult {
         let (weapon_distance, needs_close_step) = self
             .creatures
             .get(cid)
@@ -2920,31 +2956,6 @@ impl GameWorld {
                     needs_close_step = needs_close_step && !already_has_close_go && !skip_idle_melee_chase,
                     close_chase = close_label,
                 );
-            }
-            // C++ `ToDoStart` always arms `NextWakeup` for the head todo entry when the list is
-            // non-empty (`cract.cc:1010-1023`). The walk branch normally schedules the Go via
-            // `idle_enqueue_paced_go`, but when `skip_idle_melee_chase` is true (ATTACKING/PANIC
-            // at dist>1) the walk branch is `Hold` and the Go is enqueued here by
-            // `monster_combat_enqueue_close_chase_go` — without a wakeup. That left the monster
-            // parked with `[Go, Attack]` and no heap entry until the ~1 Hz think tick rescued it
-            // via `monster_combat_reschedule_if_stalled`, causing a visible ~1 s stall after every
-            // chase-batch drain while the target was kiting (audit: close-chase-wakeup-gap).
-            let needs_wakeup = self
-                .creatures
-                .get(cid)
-                .is_some_and(|k| k.base().next_wakeup.is_none());
-            if needs_wakeup {
-                let has_go = self
-                    .creatures
-                    .get(cid)
-                    .is_some_and(|k| k.base().todo.has_go());
-                if has_go {
-                    // Go was enqueued by close-chase — schedule its walk delay (head entry).
-                    let _ = self.todo_start_go_delay(cid, true);
-                } else {
-                    let delay_ms = self.todo_attack_delay_ms(cid);
-                    self.todo_start_from_action(cid, delay_ms);
-                }
             }
             MonsterEnqueueAttackResult::Enqueued
         } else {

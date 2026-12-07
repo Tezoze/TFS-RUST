@@ -1,0 +1,15 @@
+# A rat reaches p1 and fights; p1 then keeps stepping away. Each step while the rat's
+# next swing is more than 200 ms off re-arms its attack (7.72 CreatureMoveStimulus,
+# crmain.cc:920).
+name target_steps_away
+seed 42
+beats 400
+arena 7
+player p1 0 0
+monster m1 rat 0 2
+at 120 p1 go e
+at 150 p1 go e
+at 180 p1 go e
+at 230 p1 go w
+at 260 p1 go w
+at 300 p1 go n
