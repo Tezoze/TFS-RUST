@@ -1,18 +1,16 @@
 local creatureevent = CreatureEvent("PlayerLogin")
 
 function creatureevent.onLogin(player)
-	local loginStr = "Welcome to " .. configManager.getString(configKeys.SERVER_NAME) .. "!"
-	if player:getLastLoginSaved() <= 0 then
-		loginStr = loginStr .. " Please choose your outfit."
-		player:sendOutfitWindow()
+	-- 7.72 `TPlayer::TPlayer` (crplayer.cc:210-221): one TALK_LOGIN_MESSAGE, then the
+	-- outfit window on a first login. The 7.72 text says "Tibia"; the server name stands in.
+	local serverName = configManager.getString(configKeys.SERVER_NAME)
+	local lastLogin = player:getLastLoginSaved()
+	if lastLogin > 0 then
+		player:sendTextMessage(MESSAGE_EVENT_DEFAULT, string.format("Your last visit in %s: %s.", serverName, os.date("%d. %b %Y %X %Z", lastLogin)))
 	else
-		if loginStr ~= "" then
-			player:sendTextMessage(MESSAGE_STATUS_DEFAULT, loginStr)
-		end
-
-		loginStr = string.format("Your last visit was on %s.", os.date("%a %b %d %X %Y", player:getLastLoginSaved()))
+		player:sendTextMessage(MESSAGE_EVENT_DEFAULT, "Welcome to " .. serverName .. "! Please choose your outfit.")
+		player:sendOutfitWindow()
 	end
-	player:sendTextMessage(MESSAGE_STATUS_DEFAULT, loginStr)
 
 	-- Apply NPC promotion storage; native `premiumPromotion` gates perks (no login demotion).
 	local isPromoted = player:getStorageValue(PlayerStorageKeys.promotion)

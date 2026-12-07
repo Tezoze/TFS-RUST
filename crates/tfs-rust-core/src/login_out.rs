@@ -613,7 +613,7 @@ pub(crate) fn map_tile_content_into(
 }
 
 /// Full `0x64` map around `center` from loaded OTBM tiles and creature indices.
-fn build_initial_map_packet(
+pub(crate) fn build_initial_map_packet(
     world: &GameWorld,
     self_cid: CreatureId,
     center: Position,
@@ -649,7 +649,10 @@ pub fn enqueue_initial_login_packets(
 ) {
     match world.codec {
         // 800 uses the same login burst as 772. Icons width follows caps.
-        tfs_rust_net::Codec::V772(_) | tfs_rust_net::Codec::V800(_) => {
+        tfs_rust_net::Codec::V772(_) => {
+            crate::login_burst_772::enqueue_login_burst_772(world, conn_id, creature_id)
+        }
+        tfs_rust_net::Codec::V800(_) => {
             enqueue_initial_login_packets_classic(world, conn_id, creature_id)
         }
         tfs_rust_net::Codec::V1098(_) => {
@@ -732,40 +735,10 @@ fn enqueue_initial_login_packets_classic(
     // Inventory slots 1..=10 (`sendInventoryItem`: `0x78` item / `0x79` empty). 772 has no slot 11 store.
     for slot in 1u8..=10 {
         let idx = (slot - 1) as usize;
-        if let Some(item_id) = equipment_slots[idx] {
-            let Some(item) = world.items.get(item_id) else {
-                world.enqueue_outgoing(conn_id, send_inventory_slot_empty(slot).into_bytes());
-                continue;
-            };
-            let sid = item.item_type;
-            if !world.items_db.items.contains_key(&sid) {
-                world.enqueue_outgoing(conn_id, send_inventory_slot_empty(slot).into_bytes());
-                continue;
-            }
-            let cid = sid;
-            if cid == 0 {
-                world.enqueue_outgoing(conn_id, send_inventory_slot_empty(slot).into_bytes());
-                continue;
-            }
-            let cnt = world.item_wire_count(item);
-            let stackable = world.item_wire_has_count(sid);
-            let splash = world.items_db.is_splash_or_fluid_for_server(sid);
-            let anim = world.items_db.is_animation_for_server(sid);
-            world.enqueue_encoded(
-                conn_id,
-                world.codec.encode_inventory_item(
-                    slot,
-                    ItemTemplateArgs {
-                        client_id: cid,
-                        count: cnt,
-                        stackable,
-                        is_splash_or_fluid: splash && !stackable,
-                        is_animation: anim,
-                        with_description: with_desc_inv,
-                    },
-                ),
-            );
-        } else {
+        let sent = equipment_slots[idx].is_some_and(|item_id| {
+            enqueue_inventory_item(world, conn_id, slot, item_id, with_desc_inv)
+        });
+        if !sent {
             world.enqueue_outgoing(conn_id, send_inventory_slot_empty(slot).into_bytes());
         }
     }
@@ -828,6 +801,43 @@ fn enqueue_initial_login_packets_classic(
             "initial 772 0x64 map packet is very small — possible stub (creature/world not ready)"
         );
     }
+}
+
+/// Queue `0x78` for the item in an inventory slot. `false` when the item cannot be
+/// encoded (missing item or type), so the caller decides whether to send the slot empty.
+pub(crate) fn enqueue_inventory_item(
+    world: &mut GameWorld,
+    conn_id: ConnId,
+    slot: u8,
+    item_id: crate::ids::ItemId,
+    with_description: bool,
+) -> bool {
+    let Some(item) = world.items.get(item_id) else {
+        return false;
+    };
+    let sid = item.item_type;
+    if sid == 0 || !world.items_db.items.contains_key(&sid) {
+        return false;
+    }
+    let count = world.item_wire_count(item);
+    let stackable = world.item_wire_has_count(sid);
+    let splash = world.items_db.is_splash_or_fluid_for_server(sid);
+    let anim = world.items_db.is_animation_for_server(sid);
+    world.enqueue_encoded(
+        conn_id,
+        world.codec.encode_inventory_item(
+            slot,
+            ItemTemplateArgs {
+                client_id: sid,
+                count,
+                stackable,
+                is_splash_or_fluid: splash && !stackable,
+                is_animation: anim,
+                with_description,
+            },
+        ),
+    );
+    true
 }
 
 /// 10.98 / OTCv8 login burst (repo-root `src/protocolgame.cpp` `ProtocolGame::login`).

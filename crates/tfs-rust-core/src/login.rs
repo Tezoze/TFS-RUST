@@ -540,6 +540,12 @@ pub fn apply_loaded_player(
         world.mechanics.profile.stamina_max_minutes,
         world.mechanics.profile.stamina_regen_seconds,
     );
+    // 772 `TPlayer::TPlayer` calls `CheckOutfit` (`crplayer.cc:124`); later
+    // clients have more outfits, so this stays a 7.72 rule.
+    if world.codec.version().raw() == 772 {
+        let (sex, account_type) = (player.sex, player.account_type);
+        crate::player_outfit_check::check_outfit(&mut player.base.outfit, sex, account_type);
+    }
     // 772 `TPlayer::LoadData` restores the exhaust and mute timers (`crplayer.cc:504-510`).
     world.restore_relog_timers(guid, &mut player);
     player.operating_system = operating_system;
