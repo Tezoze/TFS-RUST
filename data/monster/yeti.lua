@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/yeti.xml
 return {
   schema = 1,
-  name = "Yeti",
+  name = "yeti",
   description = "a yeti",
   race = "blood",
   experience = 460,

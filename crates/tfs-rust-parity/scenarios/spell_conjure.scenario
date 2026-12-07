@@ -1,0 +1,29 @@
+# Conjuring: food and arrows from mana and soul, and a rune from a blank rune in the
+# hand, with recasts inside the exhaustion window and a soul-less attempt.
+name spell_conjure
+seed 5
+beats 120
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 25
+skill p1 magic 20
+mana p1 900 900
+learn p1 exevo pan
+learn p1 adura gran
+equip p1 right 3147
+equip p1 left 3147
+player p2 2 0
+vocation p2 paladin
+level p2 20
+mana p2 300 300
+learn p2 exevo con
+at 2 p1 say exevo pan
+at 4 p1 say adura gran
+at 30 p1 say adura gran
+at 60 p1 say adura gran
+at 2 p2 say exevo con
+at 25 p2 say exevo con
+at 60 p2 say exevo con
+
+wire

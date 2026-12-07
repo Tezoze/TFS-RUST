@@ -16,4 +16,5 @@ spell:isAggressive(false)
 spell:name("Antidote")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin", "Royal Paladin", "Knight", "Elite Knight")
 spell:words("ex,ana, pox")
+spell:cooldown(1000) -- 7.72 NegatePoison: CheckMana(..., 1000) in magic.cc
 spell:register()

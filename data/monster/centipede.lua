@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/centipede.xml
 return {
   schema = 1,
-  name = "Centipede",
+  name = "centipede",
   description = "a centipede",
   race = "blood",
   experience = 30,

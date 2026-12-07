@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/banshee.xml
 return {
   schema = 1,
-  name = "Banshee",
+  name = "banshee",
   description = "a banshee",
   race = "undead",
   experience = 900,

@@ -1,0 +1,13 @@
+# Byte-level 772 output: two players log in, p1 walks and turns while p2 watches,
+# and a rat wanders in view. Compares every byte each player is sent per beat.
+name wire_walk
+seed 9
+beats 80
+arena 7
+wire
+player p1 0 0
+player p2 2 2
+monster m1 rat -3 0
+at 2 p1 go e
+at 12 p1 go n
+at 30 p1 say hello

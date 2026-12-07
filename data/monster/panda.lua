@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/panda.xml
 return {
   schema = 1,
-  name = "Panda",
+  name = "panda",
   description = "a panda",
   race = "blood",
   experience = 23,

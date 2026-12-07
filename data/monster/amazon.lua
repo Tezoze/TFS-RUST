@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/amazon.xml
 return {
   schema = 1,
-  name = "Amazon",
+  name = "amazon",
   description = "an amazon",
   race = "blood",
   experience = 60,

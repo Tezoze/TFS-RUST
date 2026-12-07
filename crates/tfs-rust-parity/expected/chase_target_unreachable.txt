@@ -2,3 +2,4 @@ scenario chase_target_unreachable
 heap: match (300 lines)
 rng: match (45 lines)
 state: match (17 lines)
+wire: match (34 lines)

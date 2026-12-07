@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/kongra.xml
 return {
   schema = 1,
-  name = "Kongra",
+  name = "kongra",
   description = "a kongra",
   race = "blood",
   experience = 110,

@@ -9,9 +9,10 @@ spell:vocation("Druid", "Elder Druid", "Paladin", "Royal Paladin", "Sorcerer", "
 spell:words("ad,ito, tera")
 
 function spell.onCastSpell(creature, variant)
-	return creature:conjureItem(200, 3147, 3197, 3)
+	return creature:conjureItem(spell, 3147, 3197, 3)
 end
 
+spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc
 spell:register()
 
 local rune = Spell(SPELL_RUNE)

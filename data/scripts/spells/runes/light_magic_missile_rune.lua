@@ -9,9 +9,10 @@ spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin",
 spell:words("ad,ori")
 
 function spell.onCastSpell(creature, variant)
-	return creature:conjureItem(120, 3147, 3174, 5)
+	return creature:conjureItem(spell, 3147, 3174, 5)
 end
 
+spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc
 spell:register()
 
 local combat = Combat()

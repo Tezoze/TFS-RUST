@@ -24,4 +24,5 @@ spell:isAggressive(false)
 spell:name("Mass Healing")
 spell:vocation("Druid", "Elder Druid")
 spell:words("ex,ura, gran, mas, res")
+spell:cooldown(1000) -- 7.72 MassHeal: CheckMana(..., 1000) in magic.cc
 spell:register()

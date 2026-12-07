@@ -303,19 +303,12 @@ impl GameWorld {
                 primary: (ev.combat, -ev.dmg),
                 secondary: (CombatType::Physical, 0),
             };
-            // 772 `TSkillHitpoints::Set` → `SendPlayerData` (`crskill.cc:682-683`).
-            // Snapshot before apply — death may remove the creature.
-            let snap = self.combat_notify_snapshot(cid);
             let params = CombatParams {
                 skip_pvp_half: ev.field_dot,
                 ..CombatParams::default()
             };
-            let damage_scalar = self.combat_execute_with_stimulus(ev.origin, cid, &damage, &params);
-            // M2 — Use the real `Damage` scalar (includes mana-shield absorb).
-            let damage_done = damage_scalar;
-            if let Some(snap) = snap {
-                self.notify_player_combat_damage(ev.origin, cid, damage_done, ev.combat, snap);
-            }
+            // `TCreature::Damage` notifies inside `combat_execute_with_stimulus`.
+            self.combat_execute_with_stimulus(ev.origin, cid, &damage, &params);
 
             // C2 — Field re-extension: 772 `TSkillPoison/Burning/Energy::Event` scans the
             // creature's tile for a matching AVOID field and increments `Cycle += 1`

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/tarantula.xml
 return {
   schema = 1,
-  name = "Tarantula",
+  name = "tarantula",
   description = "a tarantula",
   race = "venom",
   experience = 120,

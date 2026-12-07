@@ -52,14 +52,14 @@ pub fn try_native_instant_cast(
 ) -> Option<bool> {
     let key = words.to_ascii_lowercase();
     let compiled = world.native_spell_combats.get(&key)?.clone();
-    let center = resolve_instant_center(
+    let (center, directional) = resolve_instant_center(
         world,
         cid,
         need_direction || compiled.need_direction,
         has_param,
         param,
     )?;
-    Some(execute_compiled(world, cid, &compiled, center))
+    Some(execute_compiled(world, cid, &compiled, center, directional))
 }
 
 /// Native rune `onCastSpell` — `rune:{item_id}` key.
@@ -73,7 +73,7 @@ pub fn try_native_rune_cast(
     let key = format!("rune:{rune_id}");
     let compiled = world.native_spell_combats.get(&key)?.clone();
     let center = resolve_rune_center(world, cid, target_creature, target_pos)?;
-    Some(execute_compiled(world, cid, &compiled, center))
+    Some(execute_compiled(world, cid, &compiled, center, false))
 }
 
 fn resolve_instant_center(
@@ -82,18 +82,18 @@ fn resolve_instant_center(
     need_direction: bool,
     has_param: bool,
     param: &str,
-) -> Option<Position> {
+) -> Option<(Position, bool)> {
     let cid_u64 = cid.data().as_ffi();
     if has_param && !param.is_empty() {
         let target = world.get_player_by_name(param.trim())?;
-        return world.get_player_position(target);
+        return world.get_player_position(target).map(|p| (p, false));
     }
     let caster_pos = world.get_player_position(cid_u64)?;
     if !need_direction {
-        return Some(caster_pos);
+        return Some((caster_pos, false));
     }
     let dir = world.get_player_direction(cid_u64)?;
-    Some(offset_by_direction(caster_pos, dir))
+    Some((offset_by_direction(caster_pos, dir), true))
 }
 
 fn resolve_rune_center(
@@ -155,6 +155,7 @@ fn execute_compiled(
     cid: CreatureId,
     compiled: &CompiledNativeSpellCombat,
     center: Position,
+    directional: bool,
 ) -> bool {
     let caster_pos = world
         .creatures
@@ -163,10 +164,14 @@ fn execute_compiled(
         .unwrap_or(center);
     let dx = i32::from(center.x) - i32::from(caster_pos.x);
     let dy = i32::from(center.y) - i32::from(caster_pos.y);
-    let area_offsets = match &compiled.area {
+    let mut area_offsets = match &compiled.area {
         Some(area) => oriented_area_offsets(area, dx, dy),
         None => vec![(0, 0)],
     };
+    // 7.72 visits beam/wave tiles in `AngleShapeSpell` order and every other
+    // area in `Circle` ring order; effects go out per tile in that order.
+    let facing = directional.then_some((dx.signum(), dy.signum()));
+    crate::combat::spell_tile_order::order_spell_offsets(&mut area_offsets, facing);
     let (damage_min, damage_max) = resolve_damage(world, cid, compiled);
     let request = CombatExecuteRequest {
         caster_id: cid.data().as_ffi(),
@@ -215,6 +220,31 @@ fn resolve_damage(
             additive,
         } => {
             let additive = additive.map(|coeffs| coeffs.to_f64());
+            if world.mechanics.profile.spell_coeff.mode
+                != crate::formulas::SpellFormulaMode::Additive
+            {
+                // 772 `ComputeDamage` (`magic.cc:776-797`): one `random(-Variation,
+                // Variation)` on the base, then the level/magic scale, once per cast;
+                // every target takes that value. A uniform roll between the scaled
+                // endpoints is a different distribution and draws once per target.
+                let level = world.get_player_level(cid_u64).unwrap_or(0);
+                let magic = world.get_player_magic_level(cid_u64).unwrap_or(0);
+                let rolled = if *variation != 0 {
+                    *base + world.parity_random(-*variation, *variation)
+                } else {
+                    *base
+                };
+                let hit = crate::combat::math::spell_damage(
+                    &world.mechanics.profile,
+                    &world.mechanics.hooks,
+                    level,
+                    magic,
+                    rolled,
+                    *limit_max,
+                    *limit_min,
+                );
+                return if *healing { (hit, hit) } else { (-hit, -hit) };
+            }
             let (lo, hi) = world
                 .compute_spell_range(cid_u64, *base, *variation, *limit_min, *limit_max, additive);
             if *healing { (lo, hi) } else { (-lo, -hi) }

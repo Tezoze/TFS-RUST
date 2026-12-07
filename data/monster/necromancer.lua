@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/necromancer.xml
 return {
   schema = 1,
-  name = "Necromancer",
+  name = "necromancer",
   description = "a necromancer",
   race = "blood",
   experience = 580,

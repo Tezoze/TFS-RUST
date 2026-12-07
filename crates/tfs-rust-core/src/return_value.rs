@@ -197,8 +197,9 @@ impl ReturnValue {
                 "This action is not permitted in a non pvp zone."
             }
             ReturnValue::YouCannotLogoutHere => "You can not logout here.",
+            // 7.72 `MAGICITEM` (`sending.cc:324`).
             ReturnValue::YouNeedAMagicItemToCastSpell => {
-                "You need a magic item to cast this spell."
+                "A magic item is necessary to cast this spell."
             }
             ReturnValue::CannotConjureItemHere => "You cannot conjure items here.",
             ReturnValue::YouNeedToSplitYourSpears => "You need to split your spears first.",

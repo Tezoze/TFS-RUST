@@ -10,13 +10,23 @@
 //! arena 7                      # walkable grass (type 102) square of this radius
 //! hole 2 0                     # no ground on this tile (blocks walking)
 //! player p1 0 0                # logs in through the real login path
-//! monster m1 rat 3 0           # spawns a monster by race name
+//! monster m1 rat 3 0           # spawns a monster by race name (`_` for a space)
 //! at 1 p1 go e                 # client packet sent before beat 1 advances
 //! lag 40 1200                  # beat 40 advances by 1200 ms instead of one beat
 //! item 1112 1 0                # lay an object (7.72 type id) on a tile at setup
 //! watch 1 0                    # trace this tile's objects ("k":"tile")
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
+//! vocation p1 knight          # knight paladin sorcerer druid (skill factors)
+//! level p1 20                 # experience level (exactly at the level, no progress)
+//! hp p1 100 185                # current and max hit points
+//! mana p1 90 90                # current and max mana
+//! learn p1 exura               # mark a spell known, by its words
+//! wire                         # also trace each player's plaintext output per beat
+//! skill p1 sword 50            # a saved skill level (fist club sword axe distance
+//!                              # shielding magic)
+//! equip p1 right 3264          # an object in an inventory slot at login (head neck bag
+//!                              # torso right left legs feet finger ammo), optional count
 //! ```
 //!
 //! Commands after `at <beat> <player>`: `go <dir8>`, `turn <dir4>`, `path <dir8>...`,
@@ -62,7 +72,11 @@ impl Dir {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActorKind {
     Player,
-    Monster { race: String },
+    /// `home` is the label of the scenario `home` the monster belongs to, if any.
+    Monster {
+        race: String,
+        home: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +148,59 @@ pub struct Scenario {
     pub items: Vec<(u16, i32, i32)>,
     /// `watch dx dy`: tiles whose object list is traced.
     pub watches: Vec<(i32, i32)>,
+    /// `home <label> <regen_seconds> <max>`: a monster home centred on its first monster.
+    pub homes: Vec<Home>,
+    /// `vocation <player> <name>`: Rust vocation id (1 sorcerer, 2 druid, 3 paladin, 4 knight).
+    pub vocations: Vec<(String, i32)>,
+    /// `level <player> <n>`.
+    pub levels: Vec<(String, u32)>,
+    /// `hp <player> <cur> <max>`.
+    pub hps: Vec<(String, i32, i32)>,
+    /// `mana <player> <cur> <max>`.
+    pub manas: Vec<(String, i32, i32)>,
+    /// `wire`: trace each player's plaintext output per beat (`"k":"wire"`).
+    pub wire: bool,
+    /// `learn <player> <words...>`: spells the player knows, by their words.
+    pub learns: Vec<(String, String)>,
+    /// `skill <player> <name> <value>`: skill levels the player logs in with.
+    pub skills: Vec<SkillSet>,
+    /// `equip <player> <slot> <type> [count]`: objects in inventory slots at login.
+    pub gear: Vec<Gear>,
+}
+
+/// Skills a parity player can be given, named as in the scenario file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillName {
+    Fist,
+    Club,
+    Sword,
+    Axe,
+    Distance,
+    Shielding,
+    Magic,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillSet {
+    pub label: String,
+    pub skill: SkillName,
+    pub value: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gear {
+    pub label: String,
+    /// 772 inventory slot, 1 (head) to 10 (ammo).
+    pub slot: u8,
+    pub item: u16,
+    pub count: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Home {
+    pub label: String,
+    pub regen_seconds: u32,
+    pub max: u32,
 }
 
 impl Scenario {
@@ -149,6 +216,15 @@ impl Scenario {
             lags: Vec::new(),
             items: Vec::new(),
             watches: Vec::new(),
+            homes: Vec::new(),
+            vocations: Vec::new(),
+            levels: Vec::new(),
+            hps: Vec::new(),
+            manas: Vec::new(),
+            learns: Vec::new(),
+            wire: false,
+            skills: Vec::new(),
+            gear: Vec::new(),
         };
         for (nr, raw) in text.lines().enumerate() {
             let line = raw.split('#').next().unwrap_or("");
@@ -161,6 +237,26 @@ impl Scenario {
         }
         if s.name.is_empty() {
             bail!("scenario has no `name`");
+        }
+        let setup_labels = s
+            .skills
+            .iter()
+            .map(|k| &k.label)
+            .chain(s.gear.iter().map(|g| &g.label))
+            .chain(s.vocations.iter().map(|v| &v.0))
+            .chain(s.levels.iter().map(|v| &v.0))
+            .chain(s.hps.iter().chain(&s.manas).map(|v| &v.0))
+            .chain(s.learns.iter().map(|v| &v.0));
+        for label in setup_labels {
+            if !matches!(
+                s.actor(label),
+                Some(Actor {
+                    kind: ActorKind::Player,
+                    ..
+                })
+            ) {
+                bail!("player setup line names `{label}`, not a player");
+            }
         }
         for c in &s.commands {
             let world_edit = matches!(
@@ -224,17 +320,70 @@ impl Scenario {
                 dx: int(2)?,
                 dy: int(3)?,
             }),
-            ("monster", 5) => self.actors.push(Actor {
+            ("monster", 5 | 6) => self.actors.push(Actor {
                 label: w[1].to_string(),
                 kind: ActorKind::Monster {
                     race: w[2].to_string(),
+                    home: w.get(5).map(|h| h.to_string()),
                 },
                 dx: int(3)?,
                 dy: int(4)?,
             }),
+            ("home", 4) => self.homes.push(Home {
+                label: w[1].to_string(),
+                regen_seconds: w[2].parse()?,
+                max: w[3].parse()?,
+            }),
             ("lag", 3) => self.lags.push((w[1].parse()?, w[2].parse()?)),
             ("item", 4) => self.items.push((w[1].parse()?, int(2)?, int(3)?)),
             ("watch", 3) => self.watches.push((int(1)?, int(2)?)),
+            ("vocation", 3) => self.vocations.push((
+                w[1].to_string(),
+                match w[2] {
+                    "sorcerer" => 1,
+                    "druid" => 2,
+                    "paladin" => 3,
+                    "knight" => 4,
+                    other => bail!("unknown vocation `{other}`"),
+                },
+            )),
+            ("wire", 1) => self.wire = true,
+            ("level", 3) => self.levels.push((w[1].to_string(), w[2].parse()?)),
+            ("hp", 4) => self.hps.push((w[1].to_string(), int(2)?, int(3)?)),
+            ("mana", 4) => self.manas.push((w[1].to_string(), int(2)?, int(3)?)),
+            ("learn", n) if n >= 3 => self.learns.push((w[1].to_string(), w[2..].join(" "))),
+            ("skill", 4) => self.skills.push(SkillSet {
+                label: w[1].to_string(),
+                skill: match w[2] {
+                    "fist" => SkillName::Fist,
+                    "club" => SkillName::Club,
+                    "sword" => SkillName::Sword,
+                    "axe" => SkillName::Axe,
+                    "distance" => SkillName::Distance,
+                    "shielding" => SkillName::Shielding,
+                    "magic" => SkillName::Magic,
+                    other => bail!("unknown skill `{other}`"),
+                },
+                value: w[3].parse()?,
+            }),
+            ("equip", 4 | 5) => self.gear.push(Gear {
+                label: w[1].to_string(),
+                slot: match w[2] {
+                    "head" => 1,
+                    "neck" => 2,
+                    "bag" => 3,
+                    "torso" => 4,
+                    "right" => 5,
+                    "left" => 6,
+                    "legs" => 7,
+                    "feet" => 8,
+                    "finger" => 9,
+                    "ammo" => 10,
+                    other => bail!("unknown slot `{other}`"),
+                },
+                item: w[3].parse()?,
+                count: w.get(4).map_or(Ok(0), |c| c.parse())?,
+            }),
             ("at", n) if n >= 4 => self.commands.push(Command {
                 beat: w[1].parse()?,
                 label: w[2].to_string(),
@@ -284,7 +433,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
         },
-        ("say", 2) => Action::Say(w[1].to_string()),
+        ("say", n) if n >= 2 => Action::Say(w[1..].join(" ")),
         ("item", 4) => Action::PlaceItem {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
@@ -324,5 +473,9 @@ mod tests {
         assert!(Scenario::parse("name t\nbeats 3\nmonster m1 rat 0 0\nat 1 m1 stop\n").is_err());
         assert!(Scenario::parse("name t\nbeats 3\nplayer p1 0 0\nat 1 p1 attack x\n").is_err());
         assert!(Scenario::parse("name t\nbeats 3\nplayer p1 0 0\nat 4 p1 stop\n").is_err());
+        assert!(
+            Scenario::parse("name t\nbeats 3\nmonster m1 rat 0 0\nskill m1 sword 9\n").is_err()
+        );
+        assert!(Scenario::parse("name t\nbeats 3\nplayer p1 0 0\nequip p1 hat 3264\n").is_err());
     }
 }

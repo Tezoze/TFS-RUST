@@ -2,3 +2,4 @@ scenario lag_burst
 heap: match (63 lines)
 rng: match (150 lines)
 state: match (28 lines)
+wire: match (27 lines)

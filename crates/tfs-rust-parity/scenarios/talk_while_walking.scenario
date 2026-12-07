@@ -8,3 +8,5 @@ arena 7
 player p1 0 0
 at 1 p1 path e e e e e
 at 6 p1 say hello
+
+wire

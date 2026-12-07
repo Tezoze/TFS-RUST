@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/plaguethrower.xml
 return {
   schema = 1,
-  name = "Plaguethrower",
+  name = "plaguethrower",
   description = "a plaguethrower",
   race = "undead",
   experience = 18,

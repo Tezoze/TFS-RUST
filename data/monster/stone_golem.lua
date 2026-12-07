@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/stone golem.xml
 return {
   schema = 1,
-  name = "Stone Golem",
+  name = "stone golem",
   description = "a stone golem",
   race = "undead",
   experience = 160,

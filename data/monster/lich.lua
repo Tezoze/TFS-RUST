@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/lich.xml
 return {
   schema = 1,
-  name = "Lich",
+  name = "lich",
   description = "a lich",
   race = "undead",
   experience = 900,

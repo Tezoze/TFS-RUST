@@ -395,7 +395,8 @@ impl GameWorld {
             return;
         }
 
-        self.monster_update_look_direction(cid);
+        // 772 `TCombat::Attack` never turns the attacker (`crcombat.cc:530-607`); the only
+        // attack-side turn is `Rotate(Target)` in `IdleStimulus` (`crnonpl.cc:2902`).
 
         let server_ms = self.server_ms;
         let profile = self.mechanics.profile;
@@ -540,19 +541,6 @@ impl GameWorld {
         }
         let dmg = (attack_roll - defense_roll).max(0);
 
-        // Poff / spark — C++ `TCreature::Damage` (`crmain.cc:577-579, 624-628`).
-        if dmg <= 0
-            && let Some(pos) = self.creatures.get(target_id).map(|k| k.base().position)
-        {
-            let effect = if attack_roll <= defense_roll {
-                3u8
-            } else {
-                4u8
-            };
-            self.broadcast_magic_effect(pos, effect);
-        }
-
-        let notify_snap = self.combat_notify_snapshot(target_id);
         let Some(hp_before) = self.creatures.get(target_id).map(|k| k.base().health) else {
             return;
         };
@@ -569,6 +557,13 @@ impl GameWorld {
                 ..CombatParams::default()
             },
         );
+        // Poff — C++ `TCreature::Damage(…, 0, …)` plays `EFFECT_POFF` after it marked the
+        // attacker on the victim's screen (`crmain.cc:494`, `577-579`).
+        if dmg <= 0
+            && let Some(pos) = self.creatures.get(target_id).map(|k| k.base().position)
+        {
+            self.broadcast_magic_effect(pos, 3u8);
+        }
         // M2 — Use the real `Damage` scalar (includes mana-shield absorb and remaining-HP clamp)
         // for `ActivateLearning` and damage text instead of the HP delta.
         let damage_done = damage_scalar;
@@ -577,15 +572,6 @@ impl GameWorld {
             .get(target_id)
             .map(|k| k.base().health)
             .unwrap_or(hp_before);
-        if let Some(snap) = notify_snap {
-            self.notify_player_combat_damage(
-                Some(cid),
-                target_id,
-                damage_done,
-                CombatType::Physical,
-                snap,
-            );
-        }
 
         // A2 — `if (DamageDone > 0) ActivateLearning()` (`crcombat.cc:664-666`). Mirrors the
         // player strike path; monsters rarely live long enough to level, but the C++ `CloseAttack`

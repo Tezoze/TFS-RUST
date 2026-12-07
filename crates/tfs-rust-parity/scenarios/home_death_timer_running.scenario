@@ -1,0 +1,16 @@
+# Two rats share a home (radius 1, at most 2, 600 s regeneration). m2 strays out of the
+# home's range and logs out (crnonpl.cc:2425), which starts the home's respawn timer with
+# one random(MaxTimer/2, MaxTimer) draw. p1 then kills m1 while that timer is running:
+# NotifyMonsterhomeOfDeath only starts the timer when Timer == 0 (crnonpl.cc:1491-1512),
+# so the second death draws nothing.
+name home_death_timer_running
+seed 42
+beats 560
+arena 7
+home h1 600 2
+player p1 0 0
+monster m1 rat 1 0 h1
+monster m2 rat 0 1 h1
+at 2 p1 attack m1
+
+wire

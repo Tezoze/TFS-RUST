@@ -20,4 +20,5 @@ spell:isAggressive(false)
 spell:name("Great Light")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin", "Royal Paladin", "Knight", "Elite Knight")
 spell:words("ut,evo, gran, lux")
+spell:cooldown(1000) -- 7.72 Enlight: CheckMana(..., 1000) in magic.cc
 spell:register()

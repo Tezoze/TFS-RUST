@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/mimic.xml
 return {
   schema = 1,
-  name = "Mimic",
+  name = "mimic",
   description = "a mimic",
   race = "undead",
   experience = 18,

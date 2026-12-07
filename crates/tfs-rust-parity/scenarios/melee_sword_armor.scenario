@@ -1,0 +1,20 @@
+# Melee formulas both ways: a geared player with a skilled sword fights an orc.
+# Covers weapon attack value x skill, armor and shield defence against monster hits,
+# and skill tries from both.
+name melee_sword_armor
+seed 42
+beats 400
+arena 7
+player p1 0 0
+vocation p1 knight
+skill p1 sword 40
+skill p1 shielding 35
+equip p1 right 3264
+equip p1 left 3409
+equip p1 torso 3357
+equip p1 legs 3557
+equip p1 head 3385
+monster m1 orc 1 0
+at 2 p1 attack m1
+
+wire

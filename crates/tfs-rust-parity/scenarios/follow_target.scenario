@@ -9,3 +9,5 @@ arena 7
 player p1 0 0
 monster m1 deer 3 0
 at 2 p1 follow m1
+
+wire

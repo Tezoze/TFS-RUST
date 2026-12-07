@@ -16,7 +16,6 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::InventorySlot;
-use crate::player::flags::PLAYER_FLAG_HAS_INFINITE_MANA;
 use crate::return_value::ReturnValue;
 use tfs_rust_common::ScriptContext;
 
@@ -118,86 +117,73 @@ fn conjure_from_hands(
     req: &ConjureRequest,
     count: Option<u32>,
 ) -> bool {
-    let player = req.player;
     let left = InventorySlot::Left as u8;
     let right = InventorySlot::Right as u8;
     let left_item = world.get_player_inventory_item(cid, left);
     let right_item = world.get_player_inventory_item(cid, right);
 
     if req.reagent_id != 0 {
-        let mut total: u32 = 0;
-        if slot_is_reagent(world, left_item, req.reagent_id) {
-            let Some(iid) = left_item else {
-                return fail(world, cid, ReturnValue::NotPossible);
-            };
-            let _ = world.lua_script_item_remove(iid.data().as_ffi(), -1);
-            let sub = count.map(|c| c as i32).unwrap_or(-1);
-            let Ok(Some(new_id)) =
-                world.lua_script_player_add_item_full(player, req.conjure_id, 1, sub, true, left)
+        // 772 `RuneSpell` (`magic.cc:3641-3698`): `Change` the right-hand blank in
+        // place, then the left one after its own `CheckMana` (whose failure only
+        // matters when no rune was made), then one effect. The cast already paid
+        // for the first rune.
+        let sub = count.map(|c| c as i32).unwrap_or(-1);
+        let mut created = false;
+        for hand in [right_item, left_item] {
+            let Some(iid) = hand.filter(|&i| slot_is_reagent(world, Some(i), req.reagent_id))
             else {
-                return fail(world, cid, ReturnValue::NotPossible);
+                continue;
             };
-            if let Some(item) = world.resolve_item_u64(new_id) {
-                maybe_start_duration_decay(world, item);
+            if created {
+                let (mana, soul) = (req.mana_cost.max(0) as u32, req.soul_cost.max(0) as u32);
+                if !world.spell_can_pay(cid, mana, soul) {
+                    break;
+                }
+                world.spell_spend_mana(cid, mana, soul);
             }
-            success_effect(world, cid, req.effect);
-            total = 1;
+            if world
+                .lua_script_item_transform(iid.data().as_ffi(), req.conjure_id, sub)
+                .ok()
+                != Some(true)
+            {
+                return fail(world, cid, ReturnValue::NotPossible);
+            }
+            maybe_start_duration_decay(world, iid);
+            created = true;
         }
-
-        if slot_is_reagent(world, right_item, req.reagent_id) {
-            let infinite = world.player_has_flag(cid, PLAYER_FLAG_HAS_INFINITE_MANA);
-            let mana = world
-                .creatures
-                .get(cid)
-                .and_then(|k| match k {
-                    CreatureKind::Player(p) => Some(p.mana),
-                    _ => None,
-                })
-                .unwrap_or(0);
-            let need_two = req.mana_cost.saturating_mul(2);
-            let not_enough = mana < need_two && !infinite;
-            if total == 1 && not_enough {
-                return true;
-            }
-            if total == 1 {
-                let _ = world.lua_script_player_add_mana(player, -req.mana_cost);
-                let spent = req.mana_cost.max(0) as u64;
-                let _ = world.lua_script_player_add_mana_spent(player, spent);
-            }
-            let Some(iid) = right_item else {
-                return fail(world, cid, ReturnValue::NotPossible);
-            };
-            let _ = world.lua_script_item_remove(iid.data().as_ffi(), -1);
-            let sub = count.map(|c| c as i32).unwrap_or(-1);
-            let Ok(Some(new_id)) =
-                world.lua_script_player_add_item_full(player, req.conjure_id, 1, sub, true, right)
-            else {
-                return fail(world, cid, ReturnValue::NotPossible);
-            };
-            if let Some(item) = world.resolve_item_u64(new_id) {
-                maybe_start_duration_decay(world, item);
-            }
-            success_effect(world, cid, req.effect);
-            total += 1;
-        }
-
-        if total == 0 {
+        if !created {
             return fail(world, cid, ReturnValue::YouNeedAMagicItemToCastSpell);
         }
+        success_effect(world, cid, req.effect);
         return true;
     }
 
-    let add_count = count.unwrap_or(1);
-    let Ok(Some(iid)) =
-        world.lua_script_player_add_item_full(player, req.conjure_id, add_count, -1, true, 0)
-    else {
+    // 772 `CreateArrows` (`magic.cc:1848-1871`): `CreateAtCreature` puts the stack in
+    // the first free body slot that takes it, then a body container, then the floor.
+    let add_count = count.unwrap_or(1).min(u32::from(u16::MAX)) as u16;
+    let Some(iid) = world.create_at_creature(cid, req.conjure_id, add_count) else {
         return fail(world, cid, ReturnValue::NotPossible);
     };
-    if let Some(item) = world.resolve_item_u64(iid) {
-        maybe_start_duration_decay(world, item);
-    }
+    maybe_start_duration_decay(world, iid);
     success_effect(world, cid, req.effect);
     true
+}
+
+/// 772 `RUNE_BLANK` (`GetSpecialObject`), the reagent of every rune spell.
+const BLANK_RUNE: u16 = 3147;
+
+/// 772 `RuneSpell` (`magic.cc`) throws `MAGICITEM` before any `CheckMana` when neither
+/// hand holds a blank rune: no mana, soul or exhaustion is spent. Rune spells are the
+/// `ad...` words. Only with hands-only conjuring (the 772 profile).
+pub(crate) fn rune_spell_without_blank(world: &GameWorld, cid: CreatureId, words: &str) -> bool {
+    if !world.mechanics.profile.conjure_from_hands_only
+        || !words.get(..2).is_some_and(|w| w.eq_ignore_ascii_case("ad"))
+    {
+        return false;
+    }
+    let hand = |slot: InventorySlot| world.get_player_inventory_item(cid, slot as u8);
+    !slot_is_reagent(world, hand(InventorySlot::Right), BLANK_RUNE)
+        && !slot_is_reagent(world, hand(InventorySlot::Left), BLANK_RUNE)
 }
 
 fn slot_is_reagent(world: &GameWorld, slot: Option<ItemId>, reagent_id: u16) -> bool {
@@ -252,6 +238,7 @@ mod tests {
         ConjureRequest {
             player,
             mana_cost: mana,
+            soul_cost: 0,
             reagent_id: reagent,
             conjure_id: conjure,
             conjure_count: count,
@@ -380,8 +367,9 @@ mod tests {
         let right = world
             .get_player_inventory_item(cid, InventorySlot::Right as u8)
             .expect("right");
-        assert_eq!(world.items.get(left).map(|i| i.item_type), Some(RUNE));
-        assert_eq!(world.items.get(right).map(|i| i.item_type), Some(BLANK));
+        // 772 `RuneSpell` converts the right hand first.
+        assert_eq!(world.items.get(right).map(|i| i.item_type), Some(RUNE));
+        assert_eq!(world.items.get(left).map(|i| i.item_type), Some(BLANK));
         if let Some(CreatureKind::Player(pl)) = world.creatures.get(cid) {
             assert_eq!(pl.mana, 50);
         }

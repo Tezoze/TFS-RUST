@@ -23,7 +23,6 @@ use crate::chat_talk::{
 };
 use crate::combat::{apply_condition, set_dot_damage_origin};
 use crate::condition::{ActiveCondition, ConditionData};
-use crate::config::ConfigManager;
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -384,16 +383,6 @@ impl GameWorld {
                 return true;
             }
 
-            // Mana / soul — 772 `CheckMana` skips when `UNLIMITED_MANA`.
-            if !infinite_mana && player_mana < mana_cost as i32 {
-                self.send_spell_fail(cid, ReturnValue::NotEnoughMana);
-                return true;
-            }
-            if !infinite_soul && player_soul < spell.soul as i32 {
-                self.send_spell_fail(cid, ReturnValue::NotEnoughSoul);
-                return true;
-            }
-
             // Aggressive spell in PZ — 772 `CastSpell` `magic.cc:3403-3407`.
             if spell.is_aggressive {
                 let player_pos = self
@@ -441,36 +430,36 @@ impl GameWorld {
             }
         }
 
-        // Deduct mana + soul — 772 `CheckMana` `magic.cc:753-763` (skipped under
-        // `UNLIMITED_MANA` / TFS `HasInfiniteMana` / `HasInfiniteSoul`).
-        // PC-5: mana spent advances magic level (`Player::addManaSpent`).
-        let profile = self.mechanics.profile;
-        let mana_for_tries = if infinite_mana { 0 } else { mana_cost };
-        let magic_tries = ConfigManager::scale_tries(
-            mana_for_tries as u64,
-            self.config.rate_magic().unwrap_or(1.0),
-        );
-        let mut levels_gained = 0u32;
-        let mut new_maglevel = 0i32;
-        {
-            let hooks = &self.mechanics.hooks;
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
-                if !infinite_mana {
-                    p.mana -= mana_cost as i32;
-                }
-                if !infinite_soul {
-                    p.economy.soul -= spell.soul as i32;
-                }
-                if mana_for_tries > 0 {
-                    levels_gained = p.magic_increase(magic_tries, &profile, hooks);
-                    new_maglevel = p.skills.maglevel;
-                }
-            }
+        // 772 `RuneSpell`: no blank rune in either hand → `MAGICITEM`, nothing spent.
+        if crate::conjure::rune_spell_without_blank(self, cid, &spell.words) {
+            self.send_spell_fail(cid, ReturnValue::YouNeedAMagicItemToCastSpell);
+            return true;
         }
-        // 772 `TSkillMana::Set` / `TSkillSoulpoints::Set` → `SendPlayerData`
-        // (`crskill.cc:704-713, 780-789`) on every CheckMana deduct. Always refresh
-        // `0xA0` (magic-level advances also send advance text via this helper).
-        self.notify_magic_tries_gained(cid, levels_gained, new_maglevel);
+
+        // Mana / soul — 772 `CheckMana` (`magic.cc:731-774`) runs inside the spell's
+        // handler, after the exhaustion and PZ checks and after the handler's
+        // `ComputeDamage` roll (`magic.cc:3411-3600`): a refused cast still draws it.
+        if !ignore_spell_check
+            && ((!infinite_mana && player_mana < mana_cost as i32)
+                || (!infinite_soul && player_soul < spell.soul as i32))
+        {
+            if let Some(variation) =
+                crate::combat::corpus_spells::roll_before_mana_check(&spell.words)
+            {
+                let _ = self.parity_random(-variation, variation);
+            }
+            let fail = if !infinite_mana && player_mana < mana_cost as i32 {
+                ReturnValue::NotEnoughMana
+            } else {
+                ReturnValue::NotEnoughSoul
+            };
+            self.send_spell_fail(cid, fail);
+            return true;
+        }
+
+        // Deduct mana + soul and train magic level — 772 `CheckMana` `magic.cc:753-767`
+        // (skipped under `UNLIMITED_MANA` / TFS `HasInfiniteMana` / `HasInfiniteSoul`).
+        self.spell_spend_mana(cid, mana_cost, spell.soul);
 
         // Exhaustion set — 772 `CheckMana` Delay + TFS groupCooldown knob.
         let cooldown_ms = self.spell_exhaust_delay_ms(spell.cooldown);
@@ -756,9 +745,10 @@ impl GameWorld {
         let statement_id =
             self.log_player_speech(cid, i32::from(speak_class), i32::from(channel_id), text);
         for conn_id in recipients {
-            if let Some(listener) = self.conn_to_creature.get(&conn_id).copied() {
-                self.log_listener(statement_id, listener);
-            }
+            let wire_statement = match self.conn_to_creature.get(&conn_id).copied() {
+                Some(listener) => self.log_listener(statement_id, listener),
+                None => 0,
+            };
             let wire = ToChannelWire {
                 speaker_name: Some(speaker_name.clone()),
                 level: speaker_level as u16,
@@ -766,7 +756,7 @@ impl GameWorld {
                 channel_id,
                 text: text.to_string(),
             };
-            let msg = self.codec.encode_to_channel(statement_id, &wire);
+            let msg = self.codec.encode_to_channel(wire_statement, &wire);
             self.enqueue_outgoing(conn_id, msg.into_bytes());
         }
     }
@@ -1144,14 +1134,14 @@ impl GameWorld {
         if let Some(target_conn) = self.conn_for_creature(target_cid) {
             let statement_id = self.log_player_speech(cid, i32::from(actual_speak_class), 0, text);
             self.log_listener(statement_id, cid);
-            self.log_listener(statement_id, target_cid);
+            let wire_statement = self.log_listener(statement_id, target_cid);
             let wire = PrivateMessageWire {
                 speaker_name: Some(speaker_name.clone()),
                 level: speaker_level as u16,
                 speak_type: actual_speak_class,
                 text: text.to_string(),
             };
-            let msg = self.codec.encode_private_message(statement_id, &wire);
+            let msg = self.codec.encode_private_message(wire_statement, &wire);
             self.enqueue_outgoing(target_conn, msg.into_bytes());
 
             // C++ `toPlayer->onCreatureSay(player, type, text);` — `game.cpp:3670`.
@@ -1226,14 +1216,14 @@ impl GameWorld {
             .collect();
 
         for (target_conn, listener) in target_conns {
-            self.log_listener(statement_id, listener);
+            let wire_statement = self.log_listener(statement_id, listener);
             let wire = PrivateMessageWire {
                 speaker_name: Some(speaker_name.clone()),
                 level: speaker_level as u16,
                 speak_type: TALKTYPE_BROADCAST,
                 text: text.to_string(),
             };
-            let msg = self.codec.encode_private_message(statement_id, &wire);
+            let msg = self.codec.encode_private_message(wire_statement, &wire);
             self.enqueue_outgoing(target_conn, msg.into_bytes());
         }
     }
@@ -1316,12 +1306,13 @@ impl GameWorld {
     /// so 772 clients get `TALK_FAILURE_MESSAGE` (status bar), not
     /// `TALK_STATUS_MESSAGE` (console/chat).
     fn send_spell_fail(&mut self, cid: CreatureId, rv: ReturnValue) {
-        if let Some(conn) = self.conn_for_creature(cid) {
-            self.send_cancel_message(conn, rv);
-        }
-        // TFS `playerSpellCheck` also emits `CONST_ME_POFF` on most spell fails.
+        // 7.72 `CheckForSpell` catch: `EFFECT_POFF` first, then `SendResult`
+        // (`magic.cc:4032-4046`).
         if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
             self.broadcast_magic_effect(pos, 3u8);
+        }
+        if let Some(conn) = self.conn_for_creature(cid) {
+            self.send_cancel_message(conn, rv);
         }
     }
 

@@ -10,3 +10,5 @@ player p1 0 0
 item 2469 1 0
 at 2 p1 use 2469 1 0
 at 3 p1 go s
+
+wire

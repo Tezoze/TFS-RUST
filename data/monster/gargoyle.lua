@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/gargoyle.xml
 return {
   schema = 1,
-  name = "Gargoyle",
+  name = "gargoyle",
   description = "a gargoyle",
   race = "undead",
   experience = 150,

@@ -2,3 +2,4 @@ scenario monster_idle_roam
 heap: match (79 lines)
 rng: match (75 lines)
 state: match (26 lines)
+wire: match (5 lines)

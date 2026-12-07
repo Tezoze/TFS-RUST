@@ -521,15 +521,10 @@ impl GameWorld {
             .map(|t| t.temple_position)
     }
 
-    /// PC-5 M7 — skill / magic try loss at the bless-reduced death fraction.
-    ///
-    /// TFS `Player::death` skill loop (`player.cpp:2099-2108`); 772 `DecreasePercent`
-    /// (`crplayer.cc:352-360`) produces the same demotion outcomes with per-level tries.
-    /// `TSkillProbe::Decrease` has no 100000 abort (`crskill.cc`); that quirk is
-    /// `TSkillLevel::Decrease` only ([`Player::remove_experience`]).
-    pub(crate) fn apply_player_death_skill_loss(&mut self, victim: CreatureId) {
+    /// Death loss fraction for skills and magic, folding quest blessings first.
+    /// 772 `TPlayer::Death` works out `LossPercent` once, before any decrease.
+    pub(crate) fn player_death_loss_fraction(&mut self, victim: CreatureId) -> Option<f64> {
         let profile = self.mechanics.profile;
-        let hooks = &self.mechanics.hooks;
         if matches!(
             profile.damage_formula,
             crate::formulas::DamageFormula::ClassicProbe
@@ -540,12 +535,12 @@ impl GameWorld {
                 v.blessings = crate::blessing::fold_quest_blessings(v.blessings, &storage);
             }
         }
-        let frac = {
-            let Some(CreatureKind::Player(v)) = self.creatures.get(victim) else {
-                return;
-            };
-            let promoted = v.vocation_profile.from_vocation != v.vocation_profile.id
-                && v.vocation_profile.from_vocation != 0;
+        let Some(CreatureKind::Player(v)) = self.creatures.get(victim) else {
+            return None;
+        };
+        let promoted = v.vocation_profile.from_vocation != v.vocation_profile.id
+            && v.vocation_profile.from_vocation != 0;
+        Some(
             crate::death::death_loss_fraction_for_profile(
                 &profile,
                 self.config.as_ref(),
@@ -554,17 +549,61 @@ impl GameWorld {
                 v.blessings,
                 promoted,
             )
-            .clamp(0.0, 1.0)
+            .clamp(0.0, 1.0),
+        )
+    }
+
+    /// Death skill and magic loss in 7.72 order (`crplayer.cc:355-364`): magic
+    /// level, then shielding, distance, sword, club, axe, fist, fishing. Each
+    /// `TSkillProbe::Decrease` sends player data (magic) or skills only when that
+    /// skill's progress moved (`crskill.cc:427-466`).
+    pub(crate) fn apply_player_death_skill_loss(&mut self, victim: CreatureId, fraction: f64) {
+        use crate::player::combat::SkillNr;
+        const DEATH_ORDER: [SkillNr; 7] = [
+            SkillNr::Shielding,
+            SkillNr::Distance,
+            SkillNr::Sword,
+            SkillNr::Club,
+            SkillNr::Axe,
+            SkillNr::Fist,
+            SkillNr::Fishing,
+        ];
+        let profile = self.mechanics.profile;
+        let moved = {
+            let hooks = &self.mechanics.hooks;
+            let Some(CreatureKind::Player(v)) = self.creatures.get_mut(victim) else {
+                return;
+            };
+            let before = (v.magic_level(), v.magic_percent(&profile, hooks));
+            let lose = ((v.magic_total_tries(&profile, hooks) as f64) * fraction).floor() as u64;
+            let _ = v.magic_decrease(lose, &profile, hooks);
+            before != (v.magic_level(), v.magic_percent(&profile, hooks))
         };
-        if let Some(CreatureKind::Player(v)) = self.creatures.get_mut(victim) {
-            for skill in crate::player::combat::SkillNr::COMBAT_ALL {
+        if moved {
+            self.send_player_stats(victim);
+        }
+        for skill in DEATH_ORDER {
+            let moved = {
+                let hooks = &self.mechanics.hooks;
+                let Some(CreatureKind::Player(v)) = self.creatures.get_mut(victim) else {
+                    return;
+                };
+                let before = (
+                    v.skill_level(skill),
+                    v.skill_percent(skill, &profile, hooks),
+                );
                 let total = v.skill_total_tries(skill, &profile, hooks);
-                let lose_tries = ((total as f64) * frac).floor() as u64;
-                let _ = v.skill_decrease(skill, lose_tries, &profile, hooks);
+                let lose = ((total as f64) * fraction).floor() as u64;
+                let _ = v.skill_decrease(skill, lose, &profile, hooks);
+                before
+                    != (
+                        v.skill_level(skill),
+                        v.skill_percent(skill, &profile, hooks),
+                    )
+            };
+            if moved {
+                self.send_player_skills(victim);
             }
-            let mag_total = v.magic_total_tries(&profile, hooks);
-            let mag_lose = ((mag_total as f64) * frac).floor() as u64;
-            let _ = v.magic_decrease(mag_lose, &profile, hooks);
         }
     }
 
@@ -619,9 +658,11 @@ impl GameWorld {
     /// `crplayer.cc:292,296-300`: `LOSE_INVENTORY_ALL` when red skull
     /// (`PlayerkillerEnd != 0`); `LOSE_INVENTORY_NONE` under `KEEP_INVENTORY` right
     /// or after AoL consume in [`Self::consume_amulet_of_loss_on_death`].
-    /// Corpse type `4311` (dead human; old server id 3128). Default player mode is SOME (`crplayer.cc:30`).
+    /// Corpse type by sex from the human race (`human.mon` `Corpses = 4240, 4247`,
+    /// `crmain.cc:228-230`). Default player mode is SOME (`crplayer.cc:30`).
     pub(crate) fn player_death_drop_inventory(&mut self, victim: CreatureId) {
-        const DEAD_HUMAN_CORPSE: u16 = 4311;
+        const DEAD_HUMAN_MALE: u16 = 4240;
+        const DEAD_HUMAN_FEMALE: u16 = 4247;
 
         let last_hit = self.creatures.get(victim).and_then(|k| match k {
             CreatureKind::Player(p) => p.base.last_hit_by,
@@ -654,9 +695,11 @@ impl GameWorld {
         let blood = self.creature_blood_type(victim);
         self.create_death_blood_pool(pos, blood);
 
-        let corpse_id = self
-            .items
-            .insert(crate::item::Item::new(DEAD_HUMAN_CORPSE, 1));
+        let corpse_type = match sex {
+            PlayerSex::Male => DEAD_HUMAN_MALE,
+            PlayerSex::Female => DEAD_HUMAN_FEMALE,
+        };
+        let corpse_id = self.items.insert(crate::item::Item::new(corpse_type, 1));
         if let Some(item) = self.items.get_mut(corpse_id) {
             item.set_description(player_corpse_special_description(
                 &victim_name,
@@ -665,10 +708,10 @@ impl GameWorld {
             ));
         }
         self.hydrate_container_if_needed(corpse_id);
-        let decay_deadline = self
-            .now_ms()
-            .saturating_add(self.mechanics.profile.corpse_decay_offset_ms);
-        self.decay.schedule(corpse_id, decay_deadline, None);
+        // The corpse decays on its own type's duration, like a monster corpse.
+        let (decay_deadline, decay_to) =
+            crate::creature::item_decay_schedule(&self.items_db, corpse_type, self.now_ms());
+        self.decay.schedule(corpse_id, decay_deadline, decay_to);
         if self
             .internal_add_item_to_tile(pos, corpse_id, crate::cylinder::CylinderFlags::NO_LIMIT)
             .is_err()
@@ -841,13 +884,13 @@ mod tests {
 
         world.player_death_drop_inventory(cid);
 
-        // Corpse item 4311 should exist on the tile.
+        // Corpse item 4240 should exist on the tile.
         let corpse = world
             .items
             .iter()
-            .find(|(_, i)| i.item_type == 4311)
+            .find(|(_, i)| i.item_type == 4240)
             .map(|(_, i)| i);
-        assert!(corpse.is_some(), "corpse 4311 always created on death");
+        assert!(corpse.is_some(), "corpse 4240 always created on death");
         assert_eq!(
             corpse.map(|i| i.description()),
             Some("You recognize Normal."),
@@ -869,7 +912,7 @@ mod tests {
         let desc = world
             .items
             .iter()
-            .find_map(|(_, i)| (i.item_type == 4311).then(|| i.description().to_string()));
+            .find_map(|(_, i)| (i.item_type == 4240).then(|| i.description().to_string()));
         assert_eq!(
             desc.as_deref(),
             Some("You recognize Alice. He was killed by Bob.")

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/gazer.xml
 return {
   schema = 1,
-  name = "Gazer",
+  name = "gazer",
   description = "a gazer",
   race = "blood",
   experience = 90,

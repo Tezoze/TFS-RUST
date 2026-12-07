@@ -10,9 +10,10 @@ spell:vocation("Druid", "Elder Druid")
 spell:words("ad,evo, ina")
 
 function spell.onCastSpell(creature, variant)
-	return creature:conjureItem(600, 3147, 3178, 1)
+	return creature:conjureItem(spell, 3147, 3178, 1)
 end
 
+spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc
 spell:register()
 
 local condition = Condition(CONDITION_OUTFIT)

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/orc leader.xml
 return {
   schema = 1,
-  name = "Orc Leader",
+  name = "orc leader",
   description = "an orc leader",
   race = "blood",
   experience = 270,

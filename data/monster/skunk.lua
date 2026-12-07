@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/skunk.xml
 return {
   schema = 1,
-  name = "Skunk",
+  name = "skunk",
   description = "a skunk",
   race = "blood",
   experience = 3,

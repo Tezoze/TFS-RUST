@@ -2,3 +2,4 @@ scenario walk_path_from_rest
 heap: match (10 lines)
 rng: match (0 lines)
 state: match (6 lines)
+wire: match (7 lines)

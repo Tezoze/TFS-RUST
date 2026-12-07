@@ -34,16 +34,17 @@ use tfs_rust_core::parity_trace::{self, ParityEvent};
 use tfs_rust_core::spawn::SpawnManager;
 use tfs_rust_core::tile::{Tile, TileBody};
 use tfs_rust_db::DbPool;
+use tfs_rust_db::items::ItemRecord;
 use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
 
-use crate::scenario::{Action, ActorKind, Dir, Scenario, WORLD};
+use crate::scenario::{Action, ActorKind, Dir, Scenario, SkillName, WORLD};
 
 /// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
 const ARENA_GROUND_TYPE: u16 = 102;
 // A multiple of 16 like the oracle's [32016,32016], so both arenas cut 16×16 blocks at the same
 // relative tiles (block order decides spectator order, `crmain.cc:101`).
-const ARENA_CENTER: (u16, u16, u8) = (1008, 1008, 7);
-const MAP_SIZE: u16 = 2048;
+const ARENA_CENTER: (u16, u16, u8) = (32016, 32016, 7);
+const MAP_SIZE: u16 = 65000;
 
 fn runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
@@ -54,6 +55,7 @@ fn runtime() -> &'static tokio::runtime::Runtime {
 pub struct Content {
     items: Arc<ItemDatabase>,
     monsters: Arc<MonsterDatabase>,
+    vocations: Arc<VocationRegistry>,
     mechanics_dir: std::path::PathBuf,
 }
 
@@ -66,9 +68,13 @@ impl Content {
             MonsterDatabase::load_dir(&data_dir.join("monster"), items.as_ref())
                 .map_err(|e| anyhow!("monster pack: {e}"))?,
         );
+        let voc = data_dir.join("defs/vocations.lua");
+        let vocations =
+            Arc::new(VocationRegistry::load(&voc).map_err(|e| anyhow!("{}: {e}", voc.display()))?);
         Ok(Self {
             items,
             monsters,
+            vocations,
             mechanics_dir: data_dir.to_path_buf(),
         })
     }
@@ -87,7 +93,9 @@ fn temp_config() -> Result<ConfigManager> {
     ));
     std::fs::write(
         &path,
-        "depotFreeLimit = 2000\ndepotPremiumLimit = 10000\nfreePremium = false\n",
+        // 7.72 always checks the spellbook (`CheckSpellbook`, magic.cc); its login
+        // message names "Tibia", which `login.lua` takes from `serverName`.
+        "depotFreeLimit = 2000\ndepotPremiumLimit = 10000\nfreePremium = false\nlearnSpells = true\nserverName = \"Tibia\"\n",
     )?;
     let config = ConfigManager::load(&path).map_err(|e| anyhow!("config: {e}"));
     let _ = std::fs::remove_file(&path);
@@ -147,7 +155,7 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
     }
 
     let mechanics = tfs_rust_core::load_mechanics(&content.mechanics_dir, ProtocolVersion::V772);
-    Ok(GameWorld::new(
+    let mut world = GameWorld::new(
         map,
         SlotMap::default(),
         Box::new(NullEventDispatcher),
@@ -160,13 +168,68 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         Arc::new(GroupDatabase {
             groups: HashMap::new(),
         }),
-        Arc::new(VocationRegistry {
-            vocations: HashMap::new(),
-        }),
+        Arc::clone(&content.vocations),
         tfs_rust_net::Codec::from_version(ProtocolVersion::V772)
             .map_err(|e| anyhow!("772 codec: {e}"))?,
         mechanics,
-    ))
+    );
+    install_lua(&mut world, &content.mechanics_dir)?;
+    // 7.72 checks the player record when it writes the player list every five real
+    // minutes (`main.cc` `CreatePlayerList`), which the oracle skips; Rust checks it
+    // at login. Keep the record out of the lab.
+    world.players_record = u32::MAX;
+    // The oracle's game clock is pinned to noon: brightness 0xFF, colour 0xD7 (`GetAmbiente`).
+    parity_trace::pin_world_light(&mut world, 0xFF, 0xD7);
+    Ok(world)
+}
+
+/// The data pack's Lua as `run_server` loads it, cut to what the lab exercises: the
+/// `data/lib` stage, the scripts interface, weapon and spell scripts, and the natively compiled spells (native
+/// code runs first, Lua after, as live).
+fn install_lua(world: &mut GameWorld, data_dir: &Path) -> Result<()> {
+    tfs_rust_core::lua_scope::register_lua_mutation_hooks();
+    let mut lua = tfs_rust_lua::LuaRuntime::new().map_err(|e| anyhow!("lua: {e}"))?;
+    tfs_rust_lua::inject_door_tables_from_global(&lua, data_dir)
+        .map_err(|e| anyhow!("door tables: {e}"))?;
+    tfs_rust_lua::load_data_lib(&lua, data_dir).map_err(|e| anyhow!("data lib: {e}"))?;
+    tfs_rust_lua::inject_era_formulas(&lua, data_dir, ProtocolVersion::V772.raw())
+        .map_err(|e| anyhow!("era formulas: {e}"))?;
+    lua.register_data_lib_native()
+        .map_err(|e| anyhow!("data lib natives: {e}"))?;
+    // The oracle runtime runs on UTC (`login.lua` prints the last-login time), so the
+    // lab's Lua clock reads UTC whatever the host time zone is.
+    lua.exec_chunk(
+        "parity_utc_clock",
+        r#"local date = os.date
+os.date = function(fmt, t)
+    if type(fmt) == "string" and fmt:sub(1, 1) ~= "!" then
+        fmt = "!" .. fmt:gsub("%%Z", "UTC")
+    end
+    return date(fmt, t)
+end"#,
+    )
+    .map_err(|e| anyhow!("utc clock: {e}"))?;
+    // Allowlisted creature scripts and event callbacks (`login.lua` sends the login
+    // message), as `run_server` loads them before the content scripts.
+    tfs_rust_lua::load_scripts_interface(&lua, data_dir)
+        .map_err(|e| anyhow!("scripts interface: {e}"))?;
+    let weapons = lua
+        .load_weapon_scripts(data_dir)
+        .map_err(|e| anyhow!("weapon scripts: {e}"))?;
+    let spells = lua
+        .load_spell_scripts(data_dir)
+        .map_err(|e| anyhow!("spell scripts: {e}"))?;
+    world.weapons = Arc::new(weapons);
+    world.spells = Arc::new(spells);
+    // Spells the server runs natively, as `run_server` compiles them.
+    parity_trace::install_native_spell_combats(world, data_dir);
+    world.events = std::rc::Rc::new(
+        tfs_rust_core::lua_event_dispatcher::LuaEventDispatcher::new(
+            lua,
+            tfs_rust_lua::MoveEventsRegistry::default(),
+        ),
+    );
+    Ok(())
 }
 
 /// First-login character, as `LoadPlayerData` leaves a slot with no saved file
@@ -193,13 +256,13 @@ fn first_login_record(guid: u32, name: &str, pos: Position) -> PlayerRecord {
         lookfeet: 0,
         lookhead: 0,
         looklegs: 0,
-        looktype: 128,
+        looktype: 0, // empty slot; login `CheckOutfit` picks the base outfit
         lookaddons: 0,
         posx: i32::from(pos.x),
         posy: i32::from(pos.y),
         posz: i32::from(pos.z),
         cap: 400,
-        lastlogin: 0,
+        lastlogin: 1, // the oracle's `LastLoginTime = 1`: no first-login kit or outfit window
         lastlogout: 0,
         lastip: 0,
         conditions: None,
@@ -243,6 +306,8 @@ enum Raw {
     State(i64, String, String),
     /// Watched tile: beat, offset, sorted object types.
     Tile(i64, (i32, i32), String),
+    /// Wire: beat, player label, tokenized hex.
+    Wire(i64, String, String),
 }
 
 struct Actor {
@@ -250,6 +315,94 @@ struct Actor {
     cid: Option<CreatureId>,
     conn: Option<ConnId>,
     last_state: String,
+}
+
+/// `skill` lines: a saved character exactly at that level, no progress (`tries` 0), as the
+/// oracle loads it with `TSkill::Load(Act, ..., Exp = GetExpForLevel(Act))`.
+fn apply_skills(
+    record: &mut PlayerRecord,
+    scenario: &Scenario,
+    label: &str,
+    vocations: &VocationRegistry,
+) {
+    if let Some((_, voc)) = scenario.vocations.iter().find(|v| v.0 == label) {
+        record.vocation = *voc;
+    }
+    if let Some((_, level)) = scenario.levels.iter().find(|v| v.0 == label) {
+        record.level = i32::try_from(*level).unwrap_or(i32::MAX);
+        // 772 `TSkillLevel::GetExpForLevel` with the human race's level Delta 100.
+        record.experience = u64::try_from(tfs_rust_core::combat::math::experience_for_level_poly(
+            i64::from(*level),
+            100,
+        ))
+        .unwrap_or(0);
+        // Capacity as `TSkillLevel::Jump` adds it on the way up: the vocation's gain per
+        // level (the oracle's `CarryStrength->Advance(Level - 1)`).
+        let gain = vocations.get(record.vocation).map_or(0, |v| v.gain_cap);
+        record.cap += (record.level - 1).max(0) * gain;
+    }
+    if let Some((_, cur, max)) = scenario.hps.iter().find(|v| v.0 == label) {
+        record.health = *cur;
+        record.healthmax = *max;
+    }
+    if let Some((_, cur, max)) = scenario.manas.iter().find(|v| v.0 == label) {
+        record.mana = *cur;
+        record.manamax = *max;
+    }
+    for k in scenario.skills.iter().filter(|k| k.label == label) {
+        if k.skill == SkillName::Magic {
+            record.maglevel = k.value.into();
+            record.manaspent = 0;
+            continue;
+        }
+        let (level, tries) = match k.skill {
+            SkillName::Magic => unreachable!("handled above"),
+            SkillName::Fist => (&mut record.skill_fist, &mut record.skill_fist_tries),
+            SkillName::Club => (&mut record.skill_club, &mut record.skill_club_tries),
+            SkillName::Sword => (&mut record.skill_sword, &mut record.skill_sword_tries),
+            SkillName::Axe => (&mut record.skill_axe, &mut record.skill_axe_tries),
+            SkillName::Distance => (&mut record.skill_dist, &mut record.skill_dist_tries),
+            SkillName::Shielding => (
+                &mut record.skill_shielding,
+                &mut record.skill_shielding_tries,
+            ),
+        };
+        *level = k.value.into();
+        *tries = 0;
+    }
+}
+
+/// `learn` lines: the Rust spell name for each set of words, as `player_spells` stores it.
+fn learned_spells(world: &GameWorld, scenario: &Scenario, label: &str) -> Result<Vec<String>> {
+    scenario
+        .learns
+        .iter()
+        .filter(|l| l.0 == label)
+        .map(|(_, words)| {
+            world
+                .spells
+                .get_instant_spell(words)
+                .map(|(def, _)| def.name.clone())
+                .with_context(|| format!("no spell has the words `{words}`"))
+        })
+        .collect()
+}
+
+/// `equip` lines as `player_items` rows: `pid` is the slot, `sid` only orders them.
+fn gear_rows(scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
+    scenario
+        .gear
+        .iter()
+        .filter(|g| g.label == label)
+        .zip(101..)
+        .map(|(g, sid)| ItemRecord {
+            pid: i32::from(g.slot),
+            sid,
+            itemtype: g.item,
+            count: i16::try_from(g.count.max(1)).unwrap_or(i16::MAX),
+            attributes: Vec::new(),
+        })
+        .collect()
 }
 
 fn dir_to_direction(d: Dir) -> Direction {
@@ -318,7 +471,10 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
         cid.and_then(|c| parity_trace::wire_speed(world, c))
             .unwrap_or(0),
         target,
-    )
+    ) + &match kind {
+        CreatureKind::Player(p) => format!(",\"mp\":{}", p.mana),
+        _ => String::new(),
+    }
 }
 
 /// Objects on a tile other than its ground, with their ids (stack order).
@@ -391,6 +547,58 @@ fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
         .with_context(|| format!("no item {item} at {pos:?}"))?;
     tile.get_item_stack_pos(id)
         .with_context(|| format!("item {item} has no stack position"))
+}
+
+/// Take this beat's output (the oracle traces it at `ParitySendAll`, the end of
+/// `AdvanceGame`) and trace each player's bytes, with actor ids as `<label>`.
+fn emit_wire(
+    world: &mut GameWorld,
+    scenario: &Scenario,
+    actors: &[Actor],
+    beat: i64,
+    raw: &RefCell<Vec<Raw>>,
+) {
+    let mut out = world.flush_output_buffers();
+    if !scenario.wire {
+        return;
+    }
+    let ids: Vec<(u32, &str)> = actors
+        .iter()
+        .filter_map(|a| a.cid.map(|c| (wire_id(world, c), a.label.as_str())))
+        .filter(|(id, _)| *id != 0)
+        .collect();
+    for a in actors {
+        let Some(conn) = a.conn else {
+            continue;
+        };
+        let bytes: Vec<u8> = out
+            .remove(&conn)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|p| p.iter().copied())
+            .collect();
+        if bytes.is_empty() {
+            continue;
+        }
+        let mut hex = String::with_capacity(bytes.len() * 2);
+        let mut i = 0;
+        while i < bytes.len() {
+            let hit = bytes.get(i..i + 4).and_then(|w| {
+                let v = u32::from_le_bytes([w[0], w[1], w[2], w[3]]);
+                ids.iter().rev().find(|(id, _)| *id == v)
+            });
+            if let Some((_, label)) = hit {
+                hex.push('<');
+                hex.push_str(label);
+                hex.push('>');
+                i += 4;
+            } else {
+                hex.push_str(&format!("{:02x}", bytes[i]));
+                i += 1;
+            }
+        }
+        raw.borrow_mut().push(Raw::Wire(beat, a.label.clone(), hex));
+    }
 }
 
 fn emit_states(world: &GameWorld, actors: &mut [Actor], beat: i64, raw: &RefCell<Vec<Raw>>) {
@@ -472,6 +680,74 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
     })
 }
 
+/// Lay the scenario's monster homes as one spawn zone each (radius 1, centred on the first
+/// member), the oracle's `ParityAddMonsterhome`. Returns each member's slot and home centre.
+fn install_homes(
+    world: &mut GameWorld,
+    scenario: &Scenario,
+) -> Result<std::collections::HashMap<String, (usize, Position)>> {
+    use tfs_rust_content::spawns::{SpawnEntry, SpawnZone};
+    let mut zones = Vec::new();
+    let mut members = std::collections::HashMap::new();
+    let mut maxes = Vec::new();
+    let mut slot = 0usize;
+    for home in &scenario.homes {
+        let mut entries = Vec::new();
+        let mut center = None;
+        for a in &scenario.actors {
+            let ActorKind::Monster {
+                race,
+                home: Some(h),
+            } = &a.kind
+            else {
+                continue;
+            };
+            if *h != home.label {
+                continue;
+            }
+            let pos = offset(a.dx, a.dy);
+            let center = *center.get_or_insert(pos);
+            entries.push(SpawnEntry::Monster {
+                name: race.clone(),
+                position: pos,
+                spawntime_ms: i32::try_from(home.regen_seconds * 1000)?,
+                direction: None,
+            });
+            members.insert(a.label.clone(), (slot, center));
+            slot += 1;
+        }
+        let Some(center) = center else {
+            bail!("home `{}` has no monsters", home.label);
+        };
+        maxes.push((slot - 1, home.max));
+        zones.push(SpawnZone {
+            center,
+            radius: 1,
+            entries,
+        });
+    }
+    for a in &scenario.actors {
+        if let ActorKind::Monster { home: Some(h), .. } = &a.kind
+            && !scenario.homes.iter().any(|home| home.label == *h)
+        {
+            bail!("unknown home `{h}`");
+        }
+    }
+    if zones.is_empty() {
+        return Ok(members);
+    }
+    world.spawns = tfs_rust_core::spawn::SpawnManager::from_zones(zones);
+    world.spawns.started = true;
+    for (last_slot, max) in maxes {
+        if let Some(hi) = world.spawns.slot(last_slot).and_then(|s| s.home_index)
+            && let Some(home) = world.spawns.homes.get_mut(hi)
+        {
+            home.max_monsters = max;
+        }
+    }
+    Ok(members)
+}
+
 /// Run `scenario` and return the JSONL trace.
 pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
     let _rt = runtime().enter();
@@ -517,6 +793,9 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
             Raw::Tile(b, (x, y), items) => {
                 format!("{{\"b\":{b},\"k\":\"tile\",\"x\":{x},\"y\":{y},\"items\":[{items}]}}")
             }
+            Raw::Wire(b, label, hex) => {
+                format!("{{\"b\":{b},\"k\":\"wire\",\"c\":\"{label}\",\"hex\":\"{hex}\"}}")
+            }
         };
         out.push_str(&line);
         out.push('\n');
@@ -543,6 +822,7 @@ fn drive(
     }
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();
+    let home_slots = install_homes(world, scenario)?;
     world.seed_parity_rng(scenario.seed);
     let mut actors: Vec<Actor> = Vec::new();
     let mut next_guid = 1u32;
@@ -552,32 +832,48 @@ fn drive(
             ActorKind::Player => {
                 let guid = next_guid;
                 next_guid += 1;
+                let mut record = first_login_record(guid, &format!("Parity {}", a.label), pos);
+                apply_skills(&mut record, scenario, &a.label, &world.vocations);
                 let loaded = LoadedPlayerData {
-                    player: first_login_record(guid, &format!("Parity {}", a.label), pos),
+                    player: record,
                     premium_ends_at: 0,
                     account_type: 1,
-                    spells: Vec::new(),
+                    spells: learned_spells(world, scenario, &a.label)?,
                     storage: Vec::new(),
                     vip_list: Vec::new(),
                     guild: None,
-                    items: PlayerItemPayload::default(),
+                    items: PlayerItemPayload {
+                        inventory: gear_rows(scenario, &a.label),
+                        ..PlayerItemPayload::default()
+                    },
                 };
                 let cid =
                     tfs_rust_core::login::apply_loaded_player(world, loaded, 0, 0, 0x0100_007f)
                         .map_err(|e| anyhow!("login of {}: {e}", a.label))?
                         .creature_id();
                 let conn = ConnId(guid);
-                world.register_conn_mapping(conn, cid);
+                parity_trace::complete_login(world, conn, cid);
                 (cid, Some(conn))
             }
-            ActorKind::Monster { race } => {
-                // 772 `new TMonster(Race, x, y, z, 0, 0)` (no home), as `/m` creates one:
-                // the `Game.createMonster` path, forced onto the tile.
+            ActorKind::Monster { race, .. } => {
+                // 772 `new TMonster(Race, x, y, z, Home, 0)`, as `/m` creates one: the
+                // `Game.createMonster` path, forced onto the tile. A home member then joins
+                // its spawn slot, as `ActMonsters += 1` does in the oracle.
                 let id = world
-                    .lua_script_create_monster(race, pos.x, pos.y, pos.z, false, true)
+                    .lua_script_create_monster(
+                        &race.replace('_', " "),
+                        pos.x,
+                        pos.y,
+                        pos.z,
+                        false,
+                        true,
+                    )
                     .map_err(|e| anyhow!("spawn of {} ({race}): {e}", a.label))?
                     .with_context(|| format!("spawn of {} ({race}) failed", a.label))?;
                 let cid = CreatureId::from(slotmap::KeyData::from_ffi(id));
+                if let Some(&(slot, center)) = home_slots.get(&a.label) {
+                    tfs_rust_core::parity_trace::bind_home_member(world, cid, slot, center, 1);
+                }
                 (cid, None)
             }
         };
@@ -588,6 +884,7 @@ fn drive(
             last_state: String::new(),
         });
     }
+    emit_wire(world, scenario, &actors, 0, raw);
     emit_tiles(world, &mut watches, 0, raw);
     emit_states(world, &mut actors, 0, raw);
 
@@ -634,6 +931,7 @@ fn drive(
             }
         }
         world.advance_beat(scenario.delay_for(b, beat_ms));
+        emit_wire(world, scenario, &actors, i64::from(b), raw);
         emit_tiles(world, &mut watches, i64::from(b), raw);
         emit_states(world, &mut actors, i64::from(b), raw);
     }

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/ancient scarab.xml
 return {
   schema = 1,
-  name = "Ancient Scarab",
+  name = "ancient scarab",
   description = "an ancient scarab",
   race = "venom",
   experience = 720,

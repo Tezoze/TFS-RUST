@@ -1,4 +1,5 @@
 scenario move_item_while_walking
 heap: match (6 lines)
 rng: match (0 lines)
-state: match (2 lines)
+state: match (6 lines)
+wire: match (5 lines)

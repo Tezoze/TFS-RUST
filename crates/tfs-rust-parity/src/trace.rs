@@ -9,7 +9,11 @@
 //! | `pop`  | L0    | `t`, `c`, `ran` (whether `Execute` did work)              |
 //! | `rng`  | L0    | `v` raw glibc `rand()` value                              |
 //! | `st`   | L1    | `c`, `x` `y` `z` (offset from arena centre), `d`, `hp`,   |
-//! |        |       | `spd`, `tgt` (attack target label or null); or `gone`     |
+//! |        |       | `spd`, `tgt` (attack target label or null), `mp` (players);|
+//! |        |       | or `gone`                                                 |
+//! | `wire` | L2    | `c` player, `hex` bytes the server committed for it this  |
+//! |        |       | beat, before framing; actor ids written as `<label>`      |
+//! | `tile` | L1    | `x` `y` offset, `items` loose object types (`watch` tiles)|
 //!
 //! `st` lines are written at the end of setup and of each beat, only for creatures whose
 //! state changed since their last line. Creatures the scenario does not name are labelled
@@ -24,16 +28,19 @@ pub enum Stream {
     Heap,
     Rng,
     State,
+    /// L2: plaintext server output per player per beat (scenarios with `wire`).
+    Wire,
 }
 
 impl Stream {
-    pub const ALL: [Stream; 3] = [Stream::Heap, Stream::Rng, Stream::State];
+    pub const ALL: [Stream; 4] = [Stream::Heap, Stream::Rng, Stream::State, Stream::Wire];
 
     pub fn name(self) -> &'static str {
         match self {
             Stream::Heap => "heap",
             Stream::Rng => "rng",
             Stream::State => "state",
+            Stream::Wire => "wire",
         }
     }
 
@@ -41,7 +48,8 @@ impl Stream {
         match kind {
             "ins" | "pop" => Some(Stream::Heap),
             "rng" => Some(Stream::Rng),
-            "st" => Some(Stream::State),
+            "st" | "tile" => Some(Stream::State),
+            "wire" => Some(Stream::Wire),
             _ => None,
         }
     }

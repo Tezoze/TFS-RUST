@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/hyaena.xml
 return {
   schema = 1,
-  name = "Hyaena",
+  name = "hyaena",
   description = "a hyaena",
   race = "blood",
   experience = 20,

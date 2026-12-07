@@ -20,4 +20,5 @@ spell:isAggressive(false)
 spell:name("Magic Shield")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin", "Royal Paladin")
 spell:words("ut,amo, vita")
+spell:cooldown(1000) -- 7.72 Shielding: CheckMana(..., 1000) in magic.cc
 spell:register()

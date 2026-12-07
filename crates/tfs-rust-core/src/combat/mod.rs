@@ -7,6 +7,7 @@ pub mod corpus_spells;
 pub mod math;
 pub mod pvp;
 pub mod rng;
+pub mod spell_tile_order;
 
 use slotmap::SlotMap;
 

@@ -70,14 +70,19 @@ pub(crate) enum CombatResult {
 }
 
 impl CombatResult {
-    fn to_return_value(self) -> ReturnValue {
+    /// 772 `SendResult` text (`sending.cc:290-350`).
+    fn message(self) -> &'static str {
         match self {
-            CombatResult::NoError => ReturnValue::NoError,
-            CombatResult::TargetLost => ReturnValue::CreatureDoesNotExist,
-            CombatResult::ProtectionZone => ReturnValue::ActionNotPermittedInProtectionZone,
-            CombatResult::AttackNotAllowed => ReturnValue::YouMayNotAttackThisPlayer,
-            CombatResult::SecureMode => ReturnValue::TurnSecureModeToAttackUnmarkedPlayers,
-            CombatResult::OutOfAmmo => ReturnValue::NotEnoughMana,
+            CombatResult::NoError => ReturnValue::NoError.description(),
+            CombatResult::TargetLost => "Target lost.",
+            CombatResult::ProtectionZone => {
+                ReturnValue::ActionNotPermittedInProtectionZone.description()
+            }
+            CombatResult::AttackNotAllowed => ReturnValue::YouMayNotAttackThisPlayer.description(),
+            CombatResult::SecureMode => {
+                ReturnValue::TurnSecureModeToAttackUnmarkedPlayers.description()
+            }
+            CombatResult::OutOfAmmo => ReturnValue::NotEnoughMana.description(),
         }
     }
 
@@ -226,7 +231,12 @@ impl GameWorld {
             if let Some(k) = self.creatures.get_mut(cid) {
                 let base = k.base_mut();
                 base.attack_target = None;
-                base.follow_target = None;
+                // Player `follow_target` is the Rust half of `AttackDest` in follow mode.
+                // A monster's `follow_target` is `TMonster::Target`, which `StopAttack`
+                // never touches (`crcombat.cc:513-522`); idle range checks drop it.
+                if is_player {
+                    base.follow_target = None;
+                }
             }
             if is_player {
                 let conn_id = conn_hint.or_else(|| self.conn_for_creature(cid));
@@ -674,11 +684,15 @@ impl GameWorld {
                     base.attack_target = None;
                     base.follow_target = None;
                 }
-                self.creature_todo_clear(cid);
+                // `Attack()` throws `TARGETLOST`; the `Execute` catch clears, yields and sends
+                // the result (`cract.cc:905-934`). Only `EXHAUSTED` waits 1000 ms there.
                 if let Some(conn) = conn_id {
+                    self.player_todo_clear_with_snapback(conn, cid);
                     self.send_combat_result(conn, CombatResult::TargetLost);
+                } else {
+                    let _ = self.creature_todo_clear(cid);
                 }
-                self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
+                self.creature_todo_yield(cid);
                 trace_creature_todo(self, cid, "player_attack_target_lost");
                 TodoExecuteKind::AttackDeferred
             }
@@ -950,7 +964,7 @@ impl GameWorld {
         if matches!(result, CombatResult::OutOfAmmo) {
             return;
         }
-        let msg = result.to_return_value().description();
+        let msg = result.message();
         self.enqueue_outgoing(
             conn_id,
             send_text_message_simple(self.codec.failure_message_type(), msg).into_bytes(),

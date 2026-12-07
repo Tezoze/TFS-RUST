@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/marid.xml
 return {
   schema = 1,
-  name = "Marid",
+  name = "marid",
   description = "a marid",
   race = "blood",
   experience = 300,

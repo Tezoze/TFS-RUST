@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/efreet.xml
 return {
   schema = 1,
-  name = "Efreet",
+  name = "efreet",
   description = "an efreet",
   race = "blood",
   experience = 300,

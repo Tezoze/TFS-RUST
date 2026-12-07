@@ -48,7 +48,7 @@ pub(crate) fn physical_hit_effect(blood: BloodType) -> u8 {
 /// 772 `TextualEffect` color keyed on blood family — `crmain.cc:710-737`.
 /// Blood→RED(180), Slime→LIGHTGREEN(30), Bones→LIGHTGRAY(129), Fire→ORANGE(198),
 /// Energy→LIGHTBLUE(35). Values from `enums.hh:119-125` `COLOR_*`. Used by the
-/// animated damage text broadcast (`notify_player_combat_damage`) so non-blood
+/// animated damage text broadcast (`damage_notify.rs`) so non-blood
 /// races show their race-keyed color instead of the hardcoded 772 red.
 pub fn damage_text_color(blood: BloodType) -> u8 {
     match blood {
@@ -619,19 +619,15 @@ impl GameWorld {
             })
     }
 
-    /// Emit the 772 physical-hit blood visual: the race-keyed hit effect plus a blood/slime
-    /// small-splash on the victim's tile. C++ `TCreature::Damage` physical branch
-    /// (`crmain.cc:762-775`). No PZ gate in 772 (unlike 1098). Call on physical damage that lands.
-    pub(crate) fn apply_physical_hit_blood(&mut self, target: CreatureId, pos: Position) {
-        let blood = self.creature_blood_type(target);
-        self.broadcast_magic_effect(pos, physical_hit_effect(blood));
+    /// The blood or slime pool a physical hit leaves (`crmain.cc:766-773`).
+    pub(crate) fn create_blood_pool(&mut self, blood: BloodType, pos: Position) {
         if let Some(fluid) = splash_fluid(blood) {
             self.create_liquid_splash(pos, ITEM_SMALLSPLASH, fluid);
         }
     }
 }
 
-fn item_decay_schedule(
+pub(crate) fn item_decay_schedule(
     items_db: &tfs_rust_content::items::ItemDatabase,
     server_id: u16,
     clock: u64,
@@ -1122,7 +1118,8 @@ mod tests {
         ensure_walkable_tile(&mut world.map, pos, 100);
         let victim = insert_test_monster(&mut world, pos);
 
-        world.apply_physical_hit_blood(victim, pos);
+        let blood = world.creature_blood_type(victim);
+        world.create_blood_pool(blood, pos);
 
         let after_hit: BTreeSet<u16> = world
             .map

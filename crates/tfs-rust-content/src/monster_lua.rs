@@ -1313,7 +1313,8 @@ mod tests {
             return;
         }
         let m = parse_file("dragon");
-        assert_eq!(m.name, "Dragon");
+        // 7.72 spelling (`dragon.mon` `Name = "dragon"`); lookups ignore case.
+        assert_eq!(m.name, "dragon");
         assert_eq!(m.flags.strategy_nearest, 70);
         assert_eq!(m.flags.strategy_health, 10);
         assert_eq!(m.flags.strategy_damage, 10);
@@ -1515,7 +1516,7 @@ mod tests {
         let db = load_monster_dir(&dir, &items).expect("load lua monsters");
         assert_eq!(db.monsters.len(), 159, "one type per lua file");
         let dragon = db.get_by_name("Dragon").expect("dragon");
-        assert_eq!(dragon.name, "Dragon");
+        assert_eq!(dragon.name, "dragon");
         assert_eq!(dragon.speed, 45);
         let red = db.get_by_name("red butterfly").expect("red butterfly");
         assert_eq!(red.name, "Butterfly");

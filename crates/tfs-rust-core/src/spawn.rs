@@ -363,6 +363,23 @@ impl SpawnManager {
     /// Schedule respawn when spawn-linked creature is removed.
     /// `now_round` / `delay_rounds` are RoundNr (`StartMonsterhomeTimer`, `crnonpl.cc:1296`).
     /// Arms **only if** `timer_at.is_none()` (`crnonpl.cc:1510-1512`).
+    /// Whether a death in `slot_index` starts its home's timer: `NotifyMonsterhomeOfDeath`
+    /// calls `StartMonsterhomeTimer` (and its `random` draw) only when `Timer == 0` and the
+    /// home is below `MaxMonsters` after the decrement (`crnonpl.cc:1491-1512`).
+    pub fn death_starts_home_timer(&self, slot_index: usize) -> bool {
+        let Some(slot) = self.slots.get(slot_index) else {
+            return false;
+        };
+        if !slot.respawns || slot.current.is_none() {
+            return false;
+        }
+        slot.home_index
+            .and_then(|hi| self.homes.get(hi))
+            .is_some_and(|h| {
+                h.timer_at.is_none() && h.act_monsters.saturating_sub(1) < h.max_monsters
+            })
+    }
+
     pub fn on_creature_removed(&mut self, slot_index: usize, now_round: u32, delay_rounds: u32) {
         let home_index = self.slots.get(slot_index).and_then(|s| s.home_index);
         let respawns = self.slots.get(slot_index).is_some_and(|s| s.respawns);
@@ -374,7 +391,7 @@ impl SpawnManager {
         };
         if let Some(home) = self.homes.get_mut(hi) {
             home.act_monsters = home.act_monsters.saturating_sub(1);
-            if respawns && home.timer_at.is_none() {
+            if respawns && home.timer_at.is_none() && home.act_monsters < home.max_monsters {
                 home.timer_at = Some(now_round.saturating_add(delay_rounds));
             }
         }

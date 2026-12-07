@@ -139,30 +139,6 @@ impl GameWorld {
             FieldDamageType::Poison => CombatType::Earth,
         };
 
-        if init_damage > 0 {
-            let attacker = self.field_owner_attacker(field_item_id);
-            let snap = self.combat_notify_snapshot(target);
-            let damage = CombatDamage {
-                primary: (instant_combat, -(init_damage)),
-                secondary: (CombatType::Undefined, 0),
-            };
-            let damage_done = self.combat_execute_with_stimulus(
-                attacker,
-                target,
-                &damage,
-                &field_combat_params(),
-            );
-            // M2 — `damage_done` is the real `Damage` scalar (includes mana-shield absorb).
-            if let Some(snap) = snap {
-                self.notify_player_combat_damage(None, target, damage_done, instant_combat, snap);
-            }
-        }
-
-        // Target may have died from init damage.
-        if self.creatures.get(target).is_none() {
-            return;
-        }
-
         // items.xml `field.cycles` is the 772 `Damage` argument to `DAMAGE_*_PERIODIC`
         // (`crmain.cc:600,610`): fire `SetTimer(SKILL_BURNING, Damage/10)`, energy
         // `SetTimer(SKILL_ENERGY, Damage/20)`, poison `SetTimer(SKILL_POISON, Damage)`.
@@ -203,6 +179,21 @@ impl GameWorld {
             },
             &field_combat_params(),
         );
+
+        // `moveuse.dat` "Trap Damage" collisions run the periodic `Damage` first
+        // (timer, state, logout block), then the instant hit, e.g. fire field 2123:
+        // `Damage(Obj1,Obj2,64,70), Damage(Obj1,Obj2,4,20)`.
+        if self.creatures.get(target).is_none_or(|k| k.base().is_dead) {
+            return;
+        }
+        if init_damage > 0 {
+            let attacker = self.field_owner_attacker(field_item_id);
+            let damage = CombatDamage {
+                primary: (instant_combat, -(init_damage)),
+                secondary: (CombatType::Undefined, 0),
+            };
+            self.combat_execute_with_stimulus(attacker, target, &damage, &field_combat_params());
+        }
     }
 
     fn creature_immune_to_field(&self, cid: CreatureId, kind: FieldDamageType) -> bool {

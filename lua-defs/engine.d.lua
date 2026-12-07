@@ -59,6 +59,7 @@ function Creature:computeHealSpell(...) end
 function Creature:computeHealing(...) end
 function Creature:computeSkillDamage(...) end
 function Creature:computeSpell(...) end
+function Creature:conjureFood(...) end
 function Creature:conjureItem(...) end
 function Creature:depositMoney(...) end
 function Creature:drinkLifeFluid(...) end

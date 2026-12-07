@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/cyclops.xml
 return {
   schema = 1,
-  name = "Cyclops",
+  name = "cyclops",
   description = "a cyclops",
   race = "blood",
   experience = 150,

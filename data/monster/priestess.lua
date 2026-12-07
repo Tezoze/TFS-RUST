@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/priestess.xml
 return {
   schema = 1,
-  name = "Priestess",
+  name = "priestess",
   description = "a priestess",
   race = "blood",
   experience = 420,

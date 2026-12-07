@@ -5,7 +5,7 @@
 //! - `Game::internalCreatureSay`, magic effect broadcasts — `game.cpp`.
 
 use slotmap::Key;
-use tfs_rust_common::enums::{CombatType, ConditionType};
+use tfs_rust_common::enums::ConditionType;
 use tfs_rust_common::protocol_constants::{MAX_CLIENT_VIEWPORT_X, MAX_CLIENT_VIEWPORT_Y};
 use tfs_rust_common::{ConnId, Position};
 use tfs_rust_net::NetworkMessage;
@@ -142,7 +142,7 @@ pub fn creature_can_see(
         && ty <= my_y + view_range_y + offsetz
 }
 
-/// Pre-captured target info for `notify_player_combat_damage`.
+/// Pre-captured target info for `notify_creature_healed`.
 ///
 /// Must be captured **before** `combat_execute_with_stimulus`. Production combat calls
 /// `mark_dead` (body stays); tests/Lua `apply_creature_death` still remove immediately.
@@ -350,7 +350,12 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => (p.base.position, p.base.name.clone(), p.level as u16),
             // Monster talk — 772 `crnonpl.cc:2458` `Talk(this->ID, Mode, NULL, Text, false)`.
             // Level is unused on 772 wire (codec omits it); 1098 monsters don't talk.
-            Some(CreatureKind::Monster(m)) => (m.base.position, m.base.name.clone(), 0),
+            // `Talk` sends `Creature->Name`, which carries the article ("an orc").
+            Some(CreatureKind::Monster(m)) => (
+                m.base.position,
+                self.creature_talk_name(speaker).unwrap_or_default(),
+                0,
+            ),
             // NPC replies — `TDTalk` / `SpeakType::Say` (NPC-6).
             Some(CreatureKind::Npc(n)) => (n.base.position, n.base.name.clone(), 0),
             _ => return,
@@ -371,9 +376,9 @@ impl GameWorld {
         // C++ `internalCreatureSay` two-pass loop — "send to client" then "event method"
         // (`gameserver/src/game.cpp:3529-3544`). Pass 1: per-viewer `sendCreatureSay`.
         for (conn, viewer) in &viewers {
-            self.log_listener(sid, *viewer);
+            let wire_statement = self.log_listener(sid, *viewer);
             let pkt = self.codec.encode_creature_say(
-                sid,
+                wire_statement,
                 &CreatureSayWire {
                     speaker_name: name.clone(),
                     level,
@@ -421,14 +426,14 @@ impl GameWorld {
         let sid = self.log_player_speech(speaker, i32::from(speak_type), 0, text);
         // Pass 1: per-viewer `sendCreatureSay` with distance-based text selection.
         for (conn, viewer, viewer_pos) in &viewers {
-            self.log_listener(sid, *viewer);
+            let wire_statement = self.log_listener(sid, *viewer);
             let viewer_text = if crate::chat_talk::talk_whisper_clear(pos, *viewer_pos) {
                 text
             } else {
                 "pspsps"
             };
             let pkt = self.codec.encode_creature_say(
-                sid,
+                wire_statement,
                 &CreatureSayWire {
                     speaker_name: name.clone(),
                     level,
@@ -478,9 +483,9 @@ impl GameWorld {
         // speakers (the common case) all viewers receive the packet.
         let sid = self.log_player_speech(speaker, i32::from(speak_type), 0, text);
         for (conn, viewer, _viewer_pos) in &viewers {
-            self.log_listener(sid, *viewer);
+            let wire_statement = self.log_listener(sid, *viewer);
             let pkt = self.codec.encode_creature_say(
-                sid,
+                wire_statement,
                 &CreatureSayWire {
                     speaker_name: name.clone(),
                     level,
@@ -576,137 +581,6 @@ impl GameWorld {
             is_player: matches!(kind, CreatureKind::Player(_)),
             max_hp: base.max_health,
         })
-    }
-
-    /// C++ `Game::combatChangeHealth` — stats + damage message + health bar fan-out.
-    ///
-    /// Handles **all creature types** (players, monsters, NPCs). For player targets, also sends
-    /// the private "You lose X hitpoints" status message + stats update. For all targets,
-    /// broadcasts the animated damage text + health bar to spectators.
-    ///
-    /// `snapshot` must be captured before `combat_execute_with_stimulus`. Production combat
-    /// `mark_dead` leaves the body; tests/Lua `apply_creature_death` still remove it.
-    /// HP percent is re-read if the target is still alive; 0 if dead.
-    pub(crate) fn notify_player_combat_damage(
-        &mut self,
-        attacker_id: Option<CreatureId>,
-        target_id: CreatureId,
-        damage_done: i32,
-        combat_type: CombatType,
-        snapshot: CombatNotifySnapshot,
-    ) {
-        if damage_done <= 0 {
-            return;
-        }
-        let CombatNotifySnapshot {
-            pos,
-            wire_id,
-            is_player,
-            max_hp,
-        } = snapshot;
-        let max_hp = max_hp.max(1);
-        // Re-read current HP if the target is still on the map; 0 if already removed.
-        // A lingering `is_dead` body shows 0% health (red bar).
-        let hp_pct = self
-            .creatures
-            .get(target_id)
-            .map(|k| ((k.base().health.max(0) as u64 * 100) / max_hp as u64).min(100) as u8)
-            .unwrap_or(0);
-
-        // Player-only: stats update + private "You lose X" status message.
-        if is_player {
-            self.send_player_stats(target_id);
-        }
-
-        let attacker_desc = attacker_id
-            .and_then(|aid| self.creatures.get(aid))
-            .map(|k| k.base().name.clone());
-
-        // 772 `TextualEffect` color — `crmain.cc:710-765`. For **physical** damage,
-        // the color follows the victim's blood family (Blood→RED, Slime→LIGHTGREEN,
-        // Bones→LIGHTGRAY, Fire→ORANGE, Energy→LIGHTBLUE). For **typed** damage
-        // (energy/fire/poison/lifedrain), the color is fixed by damage type
-        // regardless of the victim's blood family:
-        //   Poison → LIGHTGREEN(30), Fire → ORANGE(198),
-        //   Energy → LIGHTBLUE(35), LifeDrain → RED(180).
-        let text_color = match combat_type {
-            CombatType::Physical => {
-                crate::creature::damage_text_color(self.creature_blood_type(target_id))
-            }
-            CombatType::Earth => 30,      // COLOR_LIGHTGREEN — poison
-            CombatType::Fire => 198,      // COLOR_ORANGE
-            CombatType::Energy => 35,     // COLOR_LIGHTBLUE
-            CombatType::LifeDrain => 180, // COLOR_RED
-            _ => 180,                     // COLOR_RED (default)
-        };
-
-        // 772 emits the (race-keyed) hit effect + splash via `apply_physical_hit_blood` in the
-        // combat apply path (`crmain.cc:762-775`), so no duplicate draw-blood here. Phase 3: both
-        // eras use the 772 blood path now (1098 monster AI deleted).
-
-        use tfs_rust_net::codec::wire::{
-            AnimatedTextWire, CombatDamageNotifyWire, CreatureHealthWire,
-        };
-
-        // Animated damage text — broadcast to all spectators (C++ `TextualEffect`,
-        // `crmain.cc:765`). Applies to ALL creature types, not just players.
-        let animated = self.codec.encode_animated_text(&AnimatedTextWire {
-            pos,
-            color: text_color,
-            text: damage_done.to_string(),
-        });
-        if !animated.as_bytes().is_empty() {
-            self.broadcast_to_spectators(pos, animated.into_bytes());
-        }
-
-        // Player-only: private status message ("You lose X hitpoints due to an attack by Y").
-        if is_player && let Some(conn) = self.conn_for_creature(target_id) {
-            let dmg = damage_done as u32;
-            // K10: damage text format — 772 attributes attacker, 1098 uses simple loss text.
-            let text = match self.mechanics.profile.damage_text_format {
-                crate::formulas::DamageTextFormat::AttackerAttribution => {
-                    let damage_string = if dmg == 1 {
-                        "1 hitpoint".to_string()
-                    } else {
-                        format!("{dmg} hitpoints")
-                    };
-                    if let Some(attacker) = attacker_desc {
-                        format!("You lose {damage_string} due to an attack by {attacker}.")
-                    } else {
-                        format!("You lose {damage_string}.")
-                    }
-                }
-                crate::formulas::DamageTextFormat::SimpleLoss => {
-                    if dmg == 1 {
-                        "You lose 1 hitpoint.".to_string()
-                    } else {
-                        format!("You lose {dmg} hitpoints.")
-                    }
-                }
-            };
-            self.enqueue_encoded(
-                conn,
-                self.codec
-                    .encode_combat_damage_text_message(&CombatDamageNotifyWire {
-                        pos,
-                        damage: dmg,
-                        damage_color: text_color,
-                        text,
-                    }),
-            );
-        }
-
-        // Health bar fan-out — broadcast to all spectators (C++ `sendCreatureHealth`).
-        // Applies to ALL creature types so the client updates the health bar overlay.
-        self.broadcast_to_spectators(
-            pos,
-            self.codec
-                .encode_creature_health(&CreatureHealthWire {
-                    creature_id: wire_id,
-                    health_percent: hp_pct,
-                })
-                .into_bytes(),
-        );
     }
 
     /// Health bar fan-out + player stats for healing impacts — 772 `THealingImpact::handleCreature`

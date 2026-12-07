@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/bug.xml
 return {
   schema = 1,
-  name = "Bug",
+  name = "bug",
   description = "a bug",
   race = "venom",
   experience = 18,

@@ -31,4 +31,5 @@ spell:isAggressive(false)
 spell:name("Magic Rope")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Knight", "Elite Knight", "Paladin", "Royal Paladin")
 spell:words("ex,ani, tera")
+spell:cooldown(1000) -- 7.72 MagicRope: CheckMana(..., 1000) in magic.cc
 spell:register()

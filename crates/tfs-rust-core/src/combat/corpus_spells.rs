@@ -7,6 +7,10 @@
 //! - Fluids — `DrinkPotion` `magic.cc:4327-4334`: mana `100 + random(-50, 50)` via
 //!   `RefreshMana`, life `50 + random(-25, 25)` via `Heal`. Both `CheckMana(..., 1000)`
 //!   and `EFFECT_MAGIC_BLUE`.
+//! - Food (`CreateFood`, `magic.cc`): `rand() % 2 + 1` foods, each `rand() % 7` from a
+//!   fixed list, created at the caster.
+//! - Spells whose `CastSpell` case rolls `ComputeDamage` before its handler's
+//!   `CheckMana` (`magic.cc:3411-3600`) draw that roll even when the mana check fails.
 
 use crate::formulas::{FormulaHooks, MechanicsProfile};
 use crate::game_world::GameWorld;
@@ -75,6 +79,26 @@ impl GameWorld {
     }
 }
 
+/// `CreateFood` kinds in roll order: `GetNewObjectType` of its seven Group/Number pairs
+/// (bread, meat, cheese, ham, apple, grapes, roll).
+const CONJURED_FOOD: [u16; 7] = [3600, 3577, 3607, 3582, 3585, 3592, 3601];
+
+impl GameWorld {
+    /// `CreateFood` (`magic.cc`) after its `CheckMana`: `rand() % 2 + 1` foods, each kind
+    /// `rand() % 7`, created at the caster (`CreateAtCreature`: inventory, else the floor).
+    pub(crate) fn conjure_food(&mut self, creature_u64: u64) -> Result<(), String> {
+        let cid = self
+            .resolve_creature_u64(creature_u64)
+            .ok_or_else(|| "creature not found".to_string())?;
+        let count = self.parity_random(0, 1) + 1;
+        for _ in 0..count {
+            let kind = usize::try_from(self.parity_random(0, 6)).unwrap_or(0);
+            self.create_at_creature(cid, CONJURED_FOOD[kind], 1);
+        }
+        Ok(())
+    }
+}
+
 /// Berserk damage after the variation roll (`magic.cc:3559`).
 ///
 /// `rolled` is `80 + random(-20, 20)`. The multiplier is `ComputeDamage` with the
@@ -119,6 +143,35 @@ pub(crate) fn spoken_mana_cost(
     } else {
         flat
     }
+}
+
+/// `ComputeDamage` variation a spoken spell rolls before `CheckMana`, by its words
+/// (`CastSpell` cases 1-3, 13, 19, 22-24, 56, 80, 82, 84, 87-89 in `magic.cc`).
+/// `None` for spells that roll nothing before the mana check.
+pub(crate) fn roll_before_mana_check(words: &str) -> Option<i32> {
+    const ROLLS: &[(&str, i32)] = &[
+        ("exura", 10),
+        ("exuragran", 20),
+        ("exuravita", 50),
+        ("exevomorthur", 50),
+        ("exevoflamhur", 10),
+        ("exevovislux", 20),
+        ("exevogranvislux", 80),
+        ("exevogranmasvis", 50),
+        ("exevogranmaspox", 50),
+        ("exori", 20),
+        ("exuragranmasres", 40),
+        ("exurasio", 40),
+        ("exorimort", 10),
+        ("exorivis", 10),
+        ("exoriflam", 10),
+    ];
+    let key: String = words
+        .chars()
+        .filter(|c| !matches!(c, ',' | ' '))
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    ROLLS.iter().find(|(w, _)| *w == key).map(|(_, v)| *v)
 }
 
 #[cfg(test)]
@@ -256,6 +309,13 @@ mod tests {
         assert_eq!(berserk_hit(profile, hooks, 20, 5, 60, true, false), 26);
         // Cap at 100: level 50, ml 10, roll 80 → 50*80/25 = 160.
         assert_eq!(berserk_hit(profile, hooks, 50, 10, 80, true, false), 160);
+    }
+
+    #[test]
+    fn rolls_before_mana_check_by_words() {
+        assert_eq!(roll_before_mana_check("ex,ura, gran"), Some(20));
+        assert_eq!(roll_before_mana_check("ex,ori"), Some(20));
+        assert_eq!(roll_before_mana_check("ut,ani, hur"), None);
     }
 
     #[test]

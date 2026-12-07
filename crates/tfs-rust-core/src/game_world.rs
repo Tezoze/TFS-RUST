@@ -79,6 +79,8 @@ pub(crate) struct PendingCreatureStepEvent {
     pub to: Position,
     pub step_out_items: Vec<TileMoveEventItem>,
     pub step_in_items: Vec<TileMoveEventItem>,
+    /// Run magic-field collisions on `to` first (set on the step's last segment).
+    pub land_fields: bool,
 }
 
 /// One queued payload. Viewers that receive the same bytes share this allocation.

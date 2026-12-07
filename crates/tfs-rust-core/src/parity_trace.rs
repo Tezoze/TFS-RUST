@@ -100,3 +100,54 @@ pub fn wire_speed(world: &crate::game_world::GameWorld, creature: CreatureId) ->
     };
     Some(wire_step_speed(role, kind.base(), &world.mechanics))
 }
+
+/// Runner-only: count `cid` as a live member of spawn slot `slot_index` and give it the
+/// home box `MonsterhomeInRange` checks (`crnonpl.cc:1515`), as a monster made by
+/// `TMonster(Race, x, y, z, Home, 0)` plus `ActMonsters += 1` is in 7.72.
+#[cfg(feature = "parity-trace")]
+pub fn bind_home_member(
+    world: &mut crate::game_world::GameWorld,
+    cid: CreatureId,
+    slot_index: usize,
+    home_center: tfs_rust_common::Position,
+    home_radius: i32,
+) {
+    if let Some(crate::creature::CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+        m.spawn_position = home_center;
+        m.home_radius = home_radius;
+    }
+    world.spawns.on_creature_spawned(slot_index, cid);
+    world.spawn_slot_by_creature.insert(cid, slot_index);
+}
+
+/// Compile the data pack's natively run spells into the world, as `run_server` does
+/// after the spell scripts load.
+#[cfg(feature = "parity-trace")]
+pub fn install_native_spell_combats(
+    world: &mut crate::game_world::GameWorld,
+    data_dir: &std::path::Path,
+) {
+    world.native_spell_combats =
+        crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(
+            tfs_rust_lua::compile_native_spell_combats(data_dir),
+        );
+}
+
+/// The rest of a live login after `apply_loaded_player` spawns the body, as
+/// `game_loop` runs it: map the connection, queue the login packets, then
+/// `finalize_player_login`.
+#[cfg(feature = "parity-trace")]
+pub fn complete_login(
+    world: &mut crate::game_world::GameWorld,
+    conn: tfs_rust_common::ConnId,
+    cid: crate::ids::CreatureId,
+) {
+    world.register_conn_mapping(conn, cid);
+    crate::login_out::enqueue_initial_login_packets(world, conn, cid);
+    crate::login::finalize_player_login(world, cid);
+}
+
+/// Pin the world light, as the oracle pins the game clock to noon.
+pub fn pin_world_light(world: &mut crate::game_world::GameWorld, level: u8, color: u8) {
+    world.world_light_override = Some((level, color));
+}

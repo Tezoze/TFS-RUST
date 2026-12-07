@@ -1410,7 +1410,7 @@ mod v772 {
         assert!(b.is_empty());
     }
 
-    /// 772 combat damage uses simple `sendTextMessage` (`MESSAGE_EVENT_DEFAULT` = `0x14`).
+    /// 772 combat damage is a `TALK_STATUS_MESSAGE` (`0x15`, `crmain.cc` `TCreature::Damage`).
     #[test]
     fn combat_damage_text_message_772_layout() {
         let b = codec()
@@ -1424,7 +1424,7 @@ mod v772 {
         assert_eq!(
             b,
             vec![
-                0xB4, 0x14, 0x15, 0x00, b'Y', b'o', b'u', b' ', b'l', b'o', b's', b'e', b' ', b'5',
+                0xB4, 0x15, 0x15, 0x00, b'Y', b'o', b'u', b' ', b'l', b'o', b's', b'e', b' ', b'5',
                 b' ', b'h', b'i', b't', b'p', b'o', b'i', b'n', b't', b's', b'.'
             ]
         );

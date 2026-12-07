@@ -9,3 +9,5 @@ player p1 0 0
 item 2469 3 1
 at 1 p1 path e e e e e
 at 6 p1 use 2469 3 1
+
+wire

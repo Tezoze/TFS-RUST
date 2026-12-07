@@ -7,3 +7,5 @@ player p1 0 0
 monster m1 rat 4 0
 at 1 p1 path s s s
 at 3 p1 attack m1
+
+wire

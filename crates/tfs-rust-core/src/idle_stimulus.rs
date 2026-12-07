@@ -43,7 +43,6 @@ use crate::monster_ai::{
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
 use crate::return_value::ReturnValue;
 use crate::tile::MapStackEntry;
-use crate::walk::creature_turn_with_broadcast;
 
 /// C++ `TMonster::IdleStimulus` walking arms — `crnonpl.cc:2676`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -528,33 +527,26 @@ impl GameWorld {
                 .map(|k| k.base().health)
                 .unwrap_or(0);
 
-            // Hit graphical effect: physical uses blood family, typed damage uses the combat-type
-            // effect (`TCreature::Damage`, `crmain.cc:706-765`; TFS `Game::combatGetTypeInfo`,
-            // `game.cpp:3999`). Emitted for any damage that landed, including the killing blow
-            // (C++ emits the effect before `Kill()`); the full-blood pool is added afterwards by
-            // the death path.
-            if stimulus_damage > 0
-                && let Some(pos) = self.creatures.get(target).map(|k| k.position())
-            {
-                if reduced_damage.primary.0 == CombatType::Physical {
-                    self.apply_physical_hit_blood(target, pos);
-                } else if let Some(effect) =
-                    crate::combat::combat_type_hit_effect(reduced_damage.primary.0)
-                {
-                    self.broadcast_magic_effect(pos, effect);
-                }
-
-                if reduced_damage.secondary.1 < 0
-                    && reduced_damage.secondary.0 != CombatType::Physical
-                    && let Some(effect) =
-                        crate::combat::combat_type_hit_effect(reduced_damage.secondary.0)
-                {
-                    self.broadcast_magic_effect(pos, effect);
+            // 7.72 `TCreature::Damage` sends, in order: player data and health bar
+            // (`TSkillHitpoints::Set`), hit effect, damage text and pool, the victim's
+            // loss message and player data, then after any death the health bar again
+            // (`crmain.cc:690-876`). The hit effect and text use the clamped `Damage`;
+            // the full-blood pool of a kill is added by the death path.
+            if hp_damage > 0 {
+                self.damage_announce_hitpoints(target);
+                self.damage_hit_visuals(target, &reduced_damage, hp_damage);
+                let color = self.damage_text_color_for(target, reduced_damage.primary.0);
+                self.damage_victim_message(attacker, target, hp_damage, color);
+            }
+            if hp_after <= 0 && self.creatures.contains_key(target) {
+                if hp_damage > 0 {
+                    self.mark_dead_from_damage(target);
+                } else {
+                    self.mark_dead(target);
                 }
             }
-
-            if hp_after <= 0 && self.creatures.contains_key(target) {
-                self.mark_dead(target);
+            if hp_damage > 0 {
+                self.announce_creature_health(target);
             }
         }
         // M2 — Return the real `Damage` scalar (C++ `return Damage`, `crmain.cc:875`).
@@ -691,6 +683,9 @@ impl GameWorld {
         }
 
         if let Some(cond) = cond {
+            if matches!(self.creatures.get(target), Some(CreatureKind::Player(_))) {
+                self.send_player_icons_timer_cleared(target, ctype);
+            }
             crate::combat::apply_condition(&mut self.creatures, target, cond);
             self.on_condition_started(target, ctype);
         }
@@ -1944,12 +1939,8 @@ impl GameWorld {
                     armor: physical_armor,
                     ..CombatParams::default()
                 };
-                // Capture snapshot + HP before — same pattern as monster melee/ranged
-                // (`monster_ai.rs:444,592`). `combat_execute_with_stimulus` broadcasts the
-                // magic hit effect but NOT the animated damage text / health bar / status
-                // message — `notify_player_combat_damage` owns those (`game_world_spectators.rs:481`).
-                let notify_snap = self.combat_notify_snapshot(target_id);
-                let damage_scalar = self.combat_execute_with_stimulus(
+                // `combat_execute_with_stimulus` sends what `TCreature::Damage` sends.
+                self.combat_execute_with_stimulus(
                     Some(caster_id),
                     target_id,
                     &CombatDamage {
@@ -1958,19 +1949,6 @@ impl GameWorld {
                     },
                     &params,
                 );
-                // M2 — Use the real `Damage` scalar (includes mana-shield absorb).
-                if let Some(snap) = notify_snap {
-                    let damage_done = damage_scalar;
-                    if damage_done > 0 {
-                        self.notify_player_combat_damage(
-                            Some(caster_id),
-                            target_id,
-                            damage_done,
-                            *element,
-                            snap,
-                        );
-                    }
-                }
             }
             SpellImpact::Healing { base, variation } => {
                 let min_heal = (*base).saturating_sub(*variation);
@@ -2609,8 +2587,8 @@ impl GameWorld {
     /// `Talk(this->ID, Mode, NULL, Text, false)`. `Mode = TALK_ANIMAL_LOW`; a `#y `/`#Y ` prefix
     /// (decompile) or `<voice yell="1">` (TVP) switches to `TALK_ANIMAL_LOUD` and strips the prefix.
     ///
-    /// Wire speak types (TVP `gameserver/src/const.h`): `TALKTYPE_MONSTER_YELL = 0x10`,
-    /// `TALKTYPE_MONSTER_SAY = 0x11`. The RNG draw order (gate then pick) is preserved exactly so
+    /// Wire speak types (`enums.hh:667-668`): `TALK_ANIMAL_LOW = 16`,
+    /// `TALK_ANIMAL_LOUD = 17`. The RNG draw order (gate then pick) is preserved exactly so
     /// the glibc parity stream stays aligned with the sim harness.
     fn monster_idle_try_talk(&mut self, cid: CreatureId) {
         let talks = match self.creatures.get(cid) {
@@ -2638,8 +2616,8 @@ impl GameWorld {
         // C++ `if (Text[0] == '#' && Text[1] != 0 && Text[2] == ' ')` yell marker (`crnonpl.cc:2450`).
         // TVP equivalent: `<voice yell="1">` sets `voiceBlock.yellText` (`monster.cpp:851`).
         // We support the decompile `#y `/`#Y ` prefix in the sentence text.
-        const TALKTYPE_MONSTER_SAY: u8 = 0x11;
-        const TALKTYPE_MONSTER_YELL: u8 = 0x10;
+        const TALKTYPE_MONSTER_SAY: u8 = 0x10;
+        const TALKTYPE_MONSTER_YELL: u8 = 0x11;
         let (speak_type, text) = if raw.len() >= 3
             && raw.as_bytes()[0] == b'#'
             && (raw.as_bytes()[1] == b'y' || raw.as_bytes()[1] == b'Y')
@@ -3020,11 +2998,14 @@ impl GameWorld {
             None => return,
         };
         let new_dir = compute_look_toward_target(pos, target_pos, current);
-        if new_dir == current {
-            return;
-        }
         if broadcast {
-            creature_turn_with_broadcast(self, cid, new_dir);
+            // 7.72 `Rotate(Target)` announces even an unchanged direction (`cract.cc:447-473`).
+            crate::walk::creature_rotate_announce(self, cid, new_dir);
+            if new_dir == current {
+                return;
+            }
+        } else if new_dir == current {
+            return;
         } else if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().direction = new_dir;
         }

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/bat.xml
 return {
   schema = 1,
-  name = "Bat",
+  name = "bat",
   description = "a bat",
   race = "blood",
   experience = 10,

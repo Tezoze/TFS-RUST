@@ -522,6 +522,16 @@ pub(crate) fn creature_turn_with_broadcast(world: &mut GameWorld, cid: CreatureI
     internal_creature_turn_with_broadcast(world, cid, dir);
 }
 
+/// 7.72 `TCreature::Rotate(int)` (`cract.cc:447-450`): set the direction and announce
+/// it, even when it does not change.
+pub(crate) fn creature_rotate_announce(world: &mut GameWorld, cid: CreatureId, dir: Direction) {
+    match world.creatures.get_mut(cid) {
+        Some(k) => k.base_mut().direction = dir,
+        None => return,
+    }
+    internal_creature_turn_broadcast_only(world, cid, dir);
+}
+
 fn internal_creature_turn_with_broadcast(world: &mut GameWorld, cid: CreatureId, dir: Direction) {
     // Guard: no-op when direction unchanged — matches C++ early-return.
     let old_dir = match world.creatures.get(cid) {
@@ -2471,8 +2481,18 @@ impl GameWorld {
             self.auto_close_containers_for_player(cid);
         }
 
-        // TFS `StepInField` after walk lands — `movement.cpp:658` / tile fields.
-        self.apply_magic_fields_under_creature(cid, final_pos);
+        // 772 field collisions (`moveuse.dat` "Trap Damage") run from `CollisionEvent`,
+        // after the mover's own move packets (`operate.cc` Move), so they ride the
+        // deferred step events of the landing segment.
+        match self
+            .pending_creature_step_events
+            .iter_mut()
+            .rev()
+            .find(|ev| ev.cid == cid && ev.to == final_pos)
+        {
+            Some(ev) => ev.land_fields = true,
+            None => self.apply_magic_fields_under_creature(cid, final_pos),
+        }
         // Teleport pads run *after* walk self/spectator packets (`on_walk` /
         // `try_walk`). Emitting 0x64 here crashes official 772
         // (remove/map-refresh before NotifyGo). TFS `postAddNotification` is
@@ -2604,6 +2624,7 @@ impl GameWorld {
                 to,
                 step_out_items,
                 step_in_items,
+                land_fields: false,
             });
 
         self.monster_dispatch_creature_move(cid, from, to);
@@ -2618,6 +2639,14 @@ impl GameWorld {
         while !self.pending_creature_step_events.is_empty() {
             let pending = std::mem::take(&mut self.pending_creature_step_events);
             for ev in pending {
+                if ev.land_fields
+                    && self
+                        .creatures
+                        .get(ev.cid)
+                        .is_some_and(|k| k.position() == ev.to && !k.base().is_dead)
+                {
+                    self.apply_magic_fields_under_creature(ev.cid, ev.to);
+                }
                 let prev = self.flushing_step_creature.replace(ev.cid);
                 crate::lua_scope::fire_creature_step_events(
                     self,

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/elder beholder.xml
 return {
   schema = 1,
-  name = "Elder Beholder",
+  name = "elder beholder",
   description = "an elder beholder",
   race = "blood",
   experience = 280,

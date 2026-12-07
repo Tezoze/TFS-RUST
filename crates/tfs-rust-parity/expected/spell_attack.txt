@@ -1,0 +1,5 @@
+scenario spell_attack
+heap: match (66 lines)
+rng: match (141 lines)
+state: match (32 lines)
+wire: match (44 lines)

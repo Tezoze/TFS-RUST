@@ -9,3 +9,5 @@ monster m1 deer 3 3
 at 1 p1 path e e e e e e
 lag 20 1200
 lag 21 400
+
+wire

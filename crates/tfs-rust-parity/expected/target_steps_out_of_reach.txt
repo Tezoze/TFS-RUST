@@ -1,4 +1,5 @@
 scenario target_steps_out_of_reach
 heap: match (41 lines)
 rng: match (42 lines)
-state: match (19 lines)
+state: match (22 lines)
+wire: match (21 lines)

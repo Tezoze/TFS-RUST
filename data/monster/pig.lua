@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/pig.xml
 return {
   schema = 1,
-  name = "Pig",
+  name = "pig",
   description = "a pig",
   race = "blood",
   experience = 0,

@@ -21,4 +21,5 @@ spell:isAggressive(false)
 spell:name("Ultimate Light")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid")
 spell:words("ut,evo, vis, lux")
+spell:cooldown(1000) -- 7.72 Enlight: CheckMana(..., 1000) in magic.cc
 spell:register()

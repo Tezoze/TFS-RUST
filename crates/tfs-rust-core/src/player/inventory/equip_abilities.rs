@@ -29,7 +29,23 @@ impl GameWorld {
     /// 772 only sends when the state byte changes (`crplayer.cc:1249-1252`). We keep
     /// [`Player::client_icons`] as `OldState` and skip redundant packets.
     pub(crate) fn send_player_icons(&mut self, cid: CreatureId) {
-        let icons = self.player_client_icons(cid);
+        let icons = self.player_client_icons(cid, None);
+        self.send_player_icon_state(cid, icons);
+    }
+
+    /// 772 `TSkillBase::SetTimer` runs `DelTimer` first (`crskill.cc:1206-1213`),
+    /// and both call `CheckState`: re-arming a running timer first sends the
+    /// state without it. Call before replacing a player's `ctype` timer.
+    pub(crate) fn send_player_icons_timer_cleared(
+        &mut self,
+        cid: CreatureId,
+        ctype: ConditionType,
+    ) {
+        let icons = self.player_client_icons(cid, Some(ctype));
+        self.send_player_icon_state(cid, icons);
+    }
+
+    fn send_player_icon_state(&mut self, cid: CreatureId, icons: u16) {
         let prev = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.client_icons,
             _ => return,
@@ -59,7 +75,7 @@ impl GameWorld {
     }
 
     /// TFS `Player::getClientIcons` — `player.cpp` ~387–415 (subset: conditions + suppress).
-    fn player_client_icons(&self, cid: CreatureId) -> u16 {
+    fn player_client_icons(&self, cid: CreatureId, cleared: Option<ConditionType>) -> u16 {
         use tfs_rust_content::item_abilities::{
             CONDITION_BLEEDING, CONDITION_CURSED, CONDITION_DAZZLED, CONDITION_DROWN,
             CONDITION_ENERGY, CONDITION_FIRE, CONDITION_FREEZING, CONDITION_POISON,
@@ -85,6 +101,13 @@ impl GameWorld {
         let suppress = p.condition_suppressions;
         let mut icons: u16 = 0;
         for cond in &p.base.active_conditions {
+            // `CheckState` tests `TimerValue() > 0` (`crplayer.cc:1223-1245`): a timer
+            // whose last Event ran stays listed until the next tick but shows no icon.
+            let spent_poison = cond.ctype == ConditionType::Poison
+                && matches!(cond.data, ConditionData::Damage { total_rank: 0, .. });
+            if Some(cond.ctype) == cleared || !cond.skill_effect_active() || spent_poison {
+                continue;
+            }
             let bit = match cond.ctype {
                 ConditionType::Poison if suppress & CONDITION_POISON == 0 => ICON_POISON,
                 ConditionType::Fire if suppress & CONDITION_FIRE == 0 => ICON_BURN,

@@ -311,7 +311,6 @@ impl GameWorld {
         // `Damage(Master, Damage, DamageType)` — `crcombat.cc:732`. The shared path handles
         // typed immunities (M3′), mana shield (M5), and death.
         let damage_type = wand_def.element;
-        let notify_snap = self.combat_notify_snapshot(target_id);
         let hp_before = self
             .creatures
             .get(target_id)
@@ -337,11 +336,6 @@ impl GameWorld {
         } else {
             0
         };
-        if let Some(snap) = notify_snap {
-            // Typed color from wand element — `crmain.cc:746-755` (Fire→ORANGE, Energy→LIGHTBLUE).
-            // Must not hardcode Physical (blood-family color); that made fire/energy wands look red.
-            self.notify_player_combat_damage(Some(cid), target_id, damage_done, damage_type, snap);
-        }
 
         // Missile animation — broadcast after the damage lands (C++ `::Missile` at `:736`).
         if shoot_type != 0 {
@@ -636,7 +630,6 @@ impl GameWorld {
                     self.broadcast_magic_effect(target_pos, 4u8);
                 }
 
-                let notify_snap = self.combat_notify_snapshot(target_id);
                 let hp_before = self
                     .creatures
                     .get(target_id)
@@ -666,15 +659,6 @@ impl GameWorld {
                 } else {
                     0
                 };
-                if let Some(snap) = notify_snap {
-                    self.notify_player_combat_damage(
-                        Some(cid),
-                        target_id,
-                        damage_done,
-                        CombatType::Physical,
-                        snap,
-                    );
-                }
 
                 if damage_done > 0
                     && let Some(k) = self.creatures.get_mut(cid)

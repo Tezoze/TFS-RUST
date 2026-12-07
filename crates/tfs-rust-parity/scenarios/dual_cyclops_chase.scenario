@@ -8,3 +8,5 @@ player p1 0 0
 monster m1 cyclops 4 -2
 monster m2 cyclops 4 2
 at 20 p1 path w w w w
+
+wire

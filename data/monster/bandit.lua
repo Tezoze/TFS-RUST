@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/bandit.xml
 return {
   schema = 1,
-  name = "Bandit",
+  name = "bandit",
   description = "a bandit",
   race = "blood",
   experience = 65,

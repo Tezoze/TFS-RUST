@@ -21,4 +21,5 @@ spell:isAggressive(false)
 spell:name("Haste")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin", "Royal Paladin", "Knight", "Elite knight")
 spell:words("ut,ani, hur")
+spell:cooldown(1000) -- 7.72 MagicGoStrength: CheckMana(..., 1000) in magic.cc
 spell:register()

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/rotworm.xml
 return {
   schema = 1,
-  name = "Rotworm",
+  name = "rotworm",
   description = "a rotworm",
   race = "blood",
   experience = 40,

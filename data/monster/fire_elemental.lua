@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/fire elemental.xml
 return {
   schema = 1,
-  name = "Fire Elemental",
+  name = "fire elemental",
   description = "a fire elemental",
   race = "fire",
   experience = 220,

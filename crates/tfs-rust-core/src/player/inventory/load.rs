@@ -33,8 +33,10 @@ impl GameWorld {
         self.refresh_player_container_totals(cid);
         self.resync_loaded_item_parents(cid);
         self.recompute_player_inventory_weight(cid);
+        // No light broadcast: the player is not on the map yet. The login burst
+        // announces it (772 `AnnounceChangedCreature`, `crplayer.cc:206`) and the
+        // placement `AddCreature` carries it for other versions.
         self.update_player_items_light(cid, true);
-        self.change_creature_light(cid);
         // TFS login: equipped items get `EquipItem` abilities when placed
         // (`iologindata` → inventory; MoveEvent equip runs on add). Apply here after slots fill.
         self.apply_login_equipment_abilities(cid);

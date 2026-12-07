@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/war wolf.xml
 return {
   schema = 1,
-  name = "War Wolf",
+  name = "war wolf",
   description = "a war wolf",
   race = "blood",
   experience = 55,

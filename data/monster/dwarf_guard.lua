@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/dwarf guard.xml
 return {
   schema = 1,
-  name = "Dwarf Guard",
+  name = "dwarf guard",
   description = "a dwarf guard",
   race = "blood",
   experience = 165,
