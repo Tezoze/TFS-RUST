@@ -407,7 +407,6 @@ fn drain_dead_conns_on_shutdown(
             pending_login_conns,
             conn_id,
             false,
-            false,
             output_sinks,
             out_registry,
         );
@@ -426,7 +425,6 @@ fn drain_output_shed(
             world,
             pending_login_conns,
             conn,
-            false,
             false, // dead connection / shed — StopFight=false
             output_sinks,
             out_registry,
@@ -756,7 +754,6 @@ fn handle_player_loaded(
                 world,
                 pending_login_conns,
                 conn_id,
-                false,
                 true, // no in-game body / login fail — StopFight=true
                 output_sinks,
                 out_registry,
@@ -895,7 +892,6 @@ fn finish_loaded_player(
             world,
             pending_login_conns,
             conn_id,
-            false,
             true,
             output_sinks,
             out_registry,
@@ -931,7 +927,6 @@ fn finish_loaded_player(
                 world,
                 pending_login_conns,
                 conn_id,
-                false,
                 true, // no in-game body / login fail — StopFight=true
                 output_sinks,
                 out_registry,
@@ -973,7 +968,6 @@ fn handle_player_load_failed(
         world,
         pending_login_conns,
         conn_id,
-        false,
         true, // no in-game body / login fail — StopFight=true
         output_sinks,
         out_registry,
@@ -992,12 +986,23 @@ fn handle_player_disconnect(
     world: &mut GameWorld,
     pending_login_conns: &mut LoginIngest,
     conn_id: ConnId,
-    display_effect: bool,
     stop_fight: bool,
     output_sinks: &mut OutputSinkMap,
     out_registry: &Option<OutRegistry>,
 ) {
     pending_login_conns.remove(&conn_id);
+    disconnect_game_side(world, conn_id, stop_fight);
+    // TFS `ProtocolGame::logout`: flush then `disconnect()` so the client leaves the game
+    // cleanly. Dropping only the game-thread sink left `OutboundTx` alive in the registry —
+    // the writer never exited, TCP stayed open, OTClient desynced until idle timeout.
+    flush_conn_outgoing(world, conn_id, output_sinks, out_registry);
+    close_output_connection(world, conn_id, output_sinks, out_registry);
+    trace!(conn_id = conn_id.0, stop_fight, "player disconnected");
+}
+
+/// World side of a disconnect: forget the connection and start the body's logout
+/// (772 `TConnection::Logout` -> `StartLogout`, `connections.cc:275-296`).
+fn disconnect_game_side(world: &mut GameWorld, conn_id: ConnId, stop_fight: bool) {
     world.login_pending_conns.remove(&conn_id);
     world.logout_at_round.remove(&conn_id);
     let cid = world.conn_to_creature.get(&conn_id).copied();
@@ -1011,9 +1016,6 @@ fn handle_player_disconnect(
         world.unregister_conn_mapping(conn_id);
         world.forget_known_creatures_for_conn(conn_id);
     } else if let Some(cid) = cid {
-        if display_effect {
-            world.broadcast_player_logout_poff(cid);
-        }
         match world.build_player_save_data(cid) {
             Ok(data) => {
                 // Ordered and acknowledged on the I/O pool; a relog waits for it (H1).
@@ -1030,28 +1032,20 @@ fn handle_player_disconnect(
         // Clear connection first (772 `ClearConnection` before `StartLogout`).
         world.unregister_conn_mapping(conn_id);
         world.forget_known_creatures_for_conn(conn_id);
-        // 772 `StartLogout(false, StopFight)` — body may stay on map until LogoutPossible.
+        // 772 `StartLogout(false, StopFight)`: the body stays on the map until the next
+        // `ProcessCreatures` finds `LogoutPossible() == 0` and deletes it; `~TPlayer`
+        // shows the poff then (`crmain.cc:1113-1125`, `crplayer.cc:242-245`), not here.
         world.creature_begin_logout(cid, false, stop_fight);
-        if world.player_logout_possible(cid) == crate::game_world_lifecycle::LogoutPossible::Ok {
-            world.remove_creature(cid);
-        }
     } else {
         world.unregister_conn_mapping(conn_id);
         world.forget_known_creatures_for_conn(conn_id);
     }
-    // TFS `ProtocolGame::logout`: flush then `disconnect()` so the client leaves the game
-    // cleanly. Dropping only the game-thread sink left `OutboundTx` alive in the registry —
-    // the writer never exited, TCP stayed open, OTClient desynced until idle timeout.
-    flush_conn_outgoing(world, conn_id, output_sinks, out_registry);
-    close_output_connection(world, conn_id, output_sinks, out_registry);
-    trace!(conn_id = conn_id.0, stop_fight, "player disconnected");
 }
 
-/// Quit closes the socket in the same call as the poff on every client.
+/// Quit closes the socket in this call on every client.
 /// 772 `ProcessConnections` waited until the next round (`connections.cc:44-49`).
-/// Leaving the socket up through the animation makes the client drop after the effect.
+/// The body and its poff stay for `ProcessCreatures` (`crmain.cc:1113-1125`).
 struct ImmediateLogout {
-    display_effect: bool,
     stop_fight: bool,
 }
 
@@ -1071,6 +1065,9 @@ pub fn parity_dispatch_packet(world: &mut GameWorld, conn_id: ConnId, packet: Ga
         &mut pending,
         &mut immediate_logout,
     );
+    if let Some(logout) = immediate_logout {
+        disconnect_game_side(world, conn_id, logout.stop_fight);
+    }
 }
 
 fn handle_game_packet(
@@ -1477,16 +1474,10 @@ fn handle_game_packet(
                 world.schedule_connection_logout(conn_id, 0, true, false);
             } else if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
                 if world.player_logout_allowed(conn_id, cid, false) {
-                    *immediate_logout = Some(ImmediateLogout {
-                        display_effect: true,
-                        stop_fight: true,
-                    });
+                    *immediate_logout = Some(ImmediateLogout { stop_fight: true });
                 }
             } else {
-                *immediate_logout = Some(ImmediateLogout {
-                    display_effect: false,
-                    stop_fight: true,
-                });
+                *immediate_logout = Some(ImmediateLogout { stop_fight: true });
             }
         }
         GamePacket::Say(payload) => {
@@ -1878,14 +1869,14 @@ fn dispatch_command(
         }
         GameCommand::PlayerDisconnect {
             conn_id,
-            display_effect,
+            // The poff comes from `~TPlayer` at `ProcessCreatures` for any live body.
+            display_effect: _,
             stop_fight,
         } => {
             handle_player_disconnect(
                 world,
                 pending_login_conns,
                 conn_id,
-                display_effect,
                 stop_fight,
                 output_sinks,
                 out_registry,
@@ -1920,7 +1911,6 @@ fn dispatch_command(
                     world,
                     pending_login_conns,
                     conn_id,
-                    logout.display_effect,
                     logout.stop_fight,
                     output_sinks,
                     out_registry,
@@ -2216,7 +2206,6 @@ fn obs_advance_beats(
             world,
             pending_login_conns,
             conn_id,
-            false,
             stop_fight,
             output_sinks,
             out_registry,

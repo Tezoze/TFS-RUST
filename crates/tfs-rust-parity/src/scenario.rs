@@ -30,7 +30,7 @@
 //! ```
 //!
 //! Commands after `at <beat> <player>`: `go <dir8>`, `turn <dir4>`, `path <dir8>...`,
-//! `stop`, `cancel`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
+//! `stop`, `cancel`, `logout`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
 //! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `use <type> <dx> <dy>`, `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
 
@@ -94,6 +94,8 @@ pub enum Action {
     Path(Vec<Dir>),
     Stop,
     Cancel,
+    /// Client logout request (`CQuitGame`).
+    Logout,
     Attack(String),
     Follow(String),
     Tactics {
@@ -420,6 +422,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         ),
         ("stop", 1) => Action::Stop,
         ("cancel", 1) => Action::Cancel,
+        ("logout", 1) => Action::Logout,
         ("attack", 2) => Action::Attack(w[1].to_string()),
         ("follow", 2) => Action::Follow(w[1].to_string()),
         ("tactics", 4) => Action::Tactics {
