@@ -76,7 +76,8 @@ impl GameWorld {
         if let Err(rv) = self.enqueue_player_trade(cid, obj, partner_wire) {
             self.send_cancel_message(conn_id, rv);
         } else {
-            self.todo_start_from_action(cid, 1);
+            // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
+            self.todo_start(cid);
         }
     }
 

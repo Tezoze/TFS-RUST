@@ -1,0 +1,10 @@
+# p1 starts a five-step walk, then says a word on the way. 7.72 CTalk queues
+# ToDoTalk + ToDoStart (receiving.cc:902); ToDoTalk goes through ToDoAdd, which
+# clears the locked walk list first (cract.cc:1042-1050), so talking ends the walk.
+name talk_while_walking
+seed 42
+beats 60
+arena 7
+player p1 0 0
+at 1 p1 path e e e e e
+at 6 p1 say hello

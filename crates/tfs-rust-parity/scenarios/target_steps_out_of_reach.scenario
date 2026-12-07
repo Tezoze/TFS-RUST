@@ -1,0 +1,21 @@
+# A rat fights p1, then a rock appears under p1 and p1 steps into a one-tile pocket
+# whose only way in is that walled tile. The rat's re-arm finds no path: 7.72 keeps
+# p1 as its target and waits for its next swing (CreatureMoveStimulus catch,
+# crmain.cc:957-963).
+name target_steps_out_of_reach
+seed 42
+beats 300
+arena 7
+# Pocket at (0,-1); every neighbour except (0,0) is a hole.
+hole -1 -2
+hole 0 -2
+hole 1 -2
+hole -1 -1
+hole 1 -1
+hole -1 0
+hole 1 0
+player p1 0 0
+monster m1 rat 0 3
+watch 0 0
+at 125 world item 1112 0 0
+at 125 p1 go n

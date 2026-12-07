@@ -1,0 +1,10 @@
+scenario dual_cyclops_chase
+heap: diverges at line 62 (beat 156); decompile 68 lines, rust 66 lines
+  decompile: {"b":156,"c":"m2","k":"ins","t":9800}
+  rust:      {"b":156,"c":"m2","k":"ins","t":7801}
+rng: diverges at line 25 (beat 1); decompile 70 lines, rust 71 lines
+  decompile: {"b":1,"k":"rng","v":2129139399}
+  rust:      {"b":0,"k":"rng","v":2129139399}
+state: diverges at line 24 (beat 115); decompile 33 lines, rust 34 lines
+  decompile: {"b":115,"c":"p1","d":"w","hp":108,"k":"st","spd":220,"tgt":null,"x":-4,"y":0,"z":0}
+  rust:      {"b":115,"c":"p1","d":"w","hp":109,"k":"st","spd":220,"tgt":null,"x":-4,"y":0,"z":0}

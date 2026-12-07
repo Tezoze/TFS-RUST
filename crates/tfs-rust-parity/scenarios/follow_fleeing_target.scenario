@@ -1,0 +1,13 @@
+# p1 sets chase mode and attacks a deer three tiles away, then keeps stepping while
+# chasing, so chase Go steps are planned while a wakeup is already armed. 7.72
+# ToDoStart always arms a fresh wakeup (cract.cc:1061-1075).
+name follow_fleeing_target
+seed 42
+beats 300
+arena 7
+player p1 0 0
+monster m1 deer 3 0
+at 1 p1 tactics 2 1 0
+at 2 p1 attack m1
+at 4 p1 go n
+at 5 p1 go n

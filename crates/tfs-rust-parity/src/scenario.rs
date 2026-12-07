@@ -13,10 +13,16 @@
 //! monster m1 rat 3 0           # spawns a monster by race name
 //! at 1 p1 go e                 # client packet sent before beat 1 advances
 //! lag 40 1200                  # beat 40 advances by 1200 ms instead of one beat
+//! item 1112 1 0                # lay an object (7.72 type id) on a tile at setup
+//! watch 1 0                    # trace this tile's objects ("k":"tile")
+//! at 5 world item 1112 0 1     # place an object before beat 5's packets
+//! at 9 world clear 0 1         # remove the tile's top object
 //! ```
 //!
 //! Commands after `at <beat> <player>`: `go <dir8>`, `turn <dir4>`, `path <dir8>...`,
-//! `stop`, `cancel`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`.
+//! `stop`, `cancel`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
+//! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `use <type> <dx> <dy>`, `say <word>`.
+//! `at <beat> world ...` edits the map; world edits run before that beat's packets.
 
 use anyhow::{Context, Result, bail};
 
@@ -76,8 +82,36 @@ pub enum Action {
     Cancel,
     Attack(String),
     Follow(String),
-    Tactics { fight: u8, chase: u8, secure: u8 },
+    Tactics {
+        fight: u8,
+        chase: u8,
+        secure: u8,
+    },
+    Move {
+        item: u16,
+        from: (i32, i32),
+        to: (i32, i32),
+        count: u8,
+    },
+    Use {
+        item: u16,
+        at: (i32, i32),
+    },
+    /// `say <word>`: talk in the default channel.
+    Say(String),
+    /// `world item`: place an object.
+    PlaceItem {
+        item: u16,
+        at: (i32, i32),
+    },
+    /// `world clear`: remove a tile's top object.
+    ClearTile {
+        at: (i32, i32),
+    },
 }
+
+/// Label of the pseudo-actor that runs map edits.
+pub const WORLD: &str = "world";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command {
@@ -96,6 +130,10 @@ pub struct Scenario {
     pub actors: Vec<Actor>,
     pub commands: Vec<Command>,
     pub lags: Vec<(u32, u64)>,
+    /// `item <type> dx dy`: objects laid at setup.
+    pub items: Vec<(u16, i32, i32)>,
+    /// `watch dx dy`: tiles whose object list is traced.
+    pub watches: Vec<(i32, i32)>,
 }
 
 impl Scenario {
@@ -109,6 +147,8 @@ impl Scenario {
             actors: Vec::new(),
             commands: Vec::new(),
             lags: Vec::new(),
+            items: Vec::new(),
+            watches: Vec::new(),
         };
         for (nr, raw) in text.lines().enumerate() {
             let line = raw.split('#').next().unwrap_or("");
@@ -123,7 +163,18 @@ impl Scenario {
             bail!("scenario has no `name`");
         }
         for c in &s.commands {
+            let world_edit = matches!(
+                c.action,
+                Action::PlaceItem { .. } | Action::ClearTile { .. }
+            );
+            if world_edit != (c.label == WORLD) {
+                bail!(
+                    "beat {}: map edits go on `world`, packets on a player",
+                    c.beat
+                );
+            }
             match s.actor(&c.label) {
+                _ if world_edit => {}
                 Some(Actor {
                     kind: ActorKind::Player,
                     ..
@@ -182,6 +233,8 @@ impl Scenario {
                 dy: int(4)?,
             }),
             ("lag", 3) => self.lags.push((w[1].parse()?, w[2].parse()?)),
+            ("item", 4) => self.items.push((w[1].parse()?, int(2)?, int(3)?)),
+            ("watch", 3) => self.watches.push((int(1)?, int(2)?)),
             ("at", n) if n >= 4 => self.commands.push(Command {
                 beat: w[1].parse()?,
                 label: w[2].to_string(),
@@ -217,6 +270,27 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             fight: w[1].parse()?,
             chase: w[2].parse()?,
             secure: w[3].parse()?,
+        },
+        ("move", 6 | 7) => {
+            let n = |i: usize| -> Result<i32> { Ok(w[i].parse::<i32>()?) };
+            Action::Move {
+                item: w[1].parse()?,
+                from: (n(2)?, n(3)?),
+                to: (n(4)?, n(5)?),
+                count: if w.len() == 7 { w[6].parse()? } else { 1 },
+            }
+        }
+        ("use", 4) => Action::Use {
+            item: w[1].parse()?,
+            at: (w[2].parse()?, w[3].parse()?),
+        },
+        ("say", 2) => Action::Say(w[1].to_string()),
+        ("item", 4) => Action::PlaceItem {
+            item: w[1].parse()?,
+            at: (w[2].parse()?, w[3].parse()?),
+        },
+        ("clear", 3) => Action::ClearTile {
+            at: (w[1].parse()?, w[2].parse()?),
         },
         _ => bail!("unknown command `{}`", w.join(" ")),
     })

@@ -1,0 +1,12 @@
+# p1 uses a box next to it, which queues ToDoWait(100) + ToDoUse and arms a wakeup
+# 100 ms out (receiving.cc:419-422, cract.cc:952-1000). One beat later, before that
+# wakeup, p1 steps away. 7.72 CGoDirection clears the list and ToDoStart arms a new
+# wakeup at once (cract.cc:1061-1075), so the step is not held until the old wakeup.
+name walk_during_use_wait
+seed 42
+beats 40
+arena 7
+player p1 0 0
+item 2469 1 0
+at 2 p1 use 2469 1 0
+at 3 p1 go s

@@ -1287,7 +1287,8 @@ fn handle_game_packet(
                 {
                     world.send_cancel_message(conn_id, rv);
                 } else {
-                    world.todo_start_from_action(cid, 1);
+                    // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
+                    world.todo_start(cid);
                 }
             }
         }
@@ -1313,7 +1314,8 @@ fn handle_game_packet(
                 if let Err(rv) = world.enqueue_player_use(cid, obj, None, payload.index) {
                     world.send_cancel_message(conn_id, rv);
                 } else {
-                    world.todo_start_from_action(cid, 1);
+                    // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
+                    world.todo_start(cid);
                 }
             }
         }
@@ -1344,7 +1346,8 @@ fn handle_game_packet(
                 if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
                     world.send_cancel_message(conn_id, rv);
                 } else {
-                    world.todo_start_from_action(cid, 1);
+                    // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
+                    world.todo_start(cid);
                 }
             }
         }
@@ -1399,7 +1402,8 @@ fn handle_game_packet(
                 if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
                     world.send_cancel_message(conn_id, rv);
                 } else {
-                    world.todo_start_from_action(cid, 1);
+                    // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
+                    world.todo_start(cid);
                 }
             }
         }
@@ -1425,9 +1429,9 @@ fn handle_game_packet(
                 if let Err(rv) = world.enqueue_player_turn(cid, obj) {
                     world.send_cancel_message(conn_id, rv);
                 } else {
-                    // `TDTurn` delay = 0 (`cract.cc:946-948` default); the `Wait{100}`
-                    // prefix drives the 100ms floor. Clamp to 1 for forward progress.
-                    world.todo_start_from_action(cid, 1);
+                    // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`): the head
+                    // `Wait{100}` waits out a step in progress too.
+                    world.todo_start(cid);
                 }
             }
         }

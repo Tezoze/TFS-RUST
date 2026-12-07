@@ -16,6 +16,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::{Context, Result, anyhow, bail};
 use slotmap::{Key, SlotMap};
 use tfs_rust_common::enums::{Direction, ZoneType};
+use tfs_rust_common::game_packet::{SayPayload, ThrowPayload, UseItemPayload};
 use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position, ProtocolVersion};
 use tfs_rust_content::groups::GroupDatabase;
 use tfs_rust_content::items::ItemDatabase;
@@ -27,7 +28,7 @@ use tfs_rust_core::config::ConfigManager;
 use tfs_rust_core::creature::CreatureKind;
 use tfs_rust_core::event_dispatcher::NullEventDispatcher;
 use tfs_rust_core::game_world::GameWorld;
-use tfs_rust_core::ids::CreatureId;
+use tfs_rust_core::ids::{CreatureId, ItemId};
 use tfs_rust_core::map::{Map, SparseGrid};
 use tfs_rust_core::parity_trace::{self, ParityEvent};
 use tfs_rust_core::spawn::SpawnManager;
@@ -35,7 +36,7 @@ use tfs_rust_core::tile::{Tile, TileBody};
 use tfs_rust_db::DbPool;
 use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
 
-use crate::scenario::{Action, ActorKind, Dir, Scenario};
+use crate::scenario::{Action, ActorKind, Dir, Scenario, WORLD};
 
 /// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
 const ARENA_GROUND_TYPE: u16 = 102;
@@ -238,6 +239,8 @@ fn first_login_record(guid: u32, name: &str, pos: Position) -> PlayerRecord {
 enum Raw {
     Event(i64, ParityEvent),
     State(i64, String, String),
+    /// Watched tile: beat, offset, sorted object types.
+    Tile(i64, (i32, i32), String),
 }
 
 struct Actor {
@@ -316,6 +319,78 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
     )
 }
 
+/// Objects on a tile other than its ground, with their ids (stack order).
+fn loose_items(world: &GameWorld, pos: Position) -> Vec<(ItemId, u16)> {
+    let Some(tile) = world.map.get_tile(pos) else {
+        return Vec::new();
+    };
+    tile.body()
+        .script_stack_item_ids()
+        .filter_map(|id| world.items.get(id).map(|it| (id, it.item_type)))
+        .collect()
+}
+
+fn emit_tiles(
+    world: &GameWorld,
+    watches: &mut [((i32, i32), Option<String>)],
+    beat: i64,
+    raw: &RefCell<Vec<Raw>>,
+) {
+    for (at, last) in watches.iter_mut() {
+        let mut types: Vec<u16> = loose_items(world, offset(at.0, at.1))
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect();
+        types.sort_unstable();
+        let list = types
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        if last.as_deref() != Some(list.as_str()) {
+            *last = Some(list.clone());
+            raw.borrow_mut().push(Raw::Tile(beat, *at, list));
+        }
+    }
+}
+
+/// `at N world ...`: map edits, run before that beat's packets.
+fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
+    match action {
+        Action::PlaceItem { item, at } => {
+            let p = offset(at.0, at.1);
+            world
+                .lua_script_game_create_item(*item, 1, Some((p.x, p.y, p.z)))
+                .map_err(|e| anyhow!("place {item}: {e}"))?
+                .with_context(|| format!("place {item} at {at:?} failed"))?;
+        }
+        Action::ClearTile { at } => {
+            if let Some((id, _)) = loose_items(world, offset(at.0, at.1)).first().copied() {
+                world
+                    .lua_script_item_remove(id.data().as_ffi(), -1)
+                    .map_err(|e| anyhow!("clear {at:?}: {e}"))?;
+            }
+        }
+        _ => bail!("not a map edit"),
+    }
+    Ok(())
+}
+
+/// Client stack position of the first object of `item` type on a tile.
+fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
+    let tile = world
+        .map
+        .get_tile(pos)
+        .with_context(|| format!("no tile at {pos:?}"))?;
+    let id = loose_items(world, pos)
+        .into_iter()
+        .find(|(_, t)| *t == item)
+        .map(|(id, _)| id)
+        .with_context(|| format!("no item {item} at {pos:?}"))?;
+    tile.get_item_stack_pos(id)
+        .with_context(|| format!("item {item} has no stack position"))
+}
+
 fn emit_states(world: &GameWorld, actors: &mut [Actor], beat: i64, raw: &RefCell<Vec<Raw>>) {
     for i in 0..actors.len() {
         let body = state_body(world, actors, actors[i].cid);
@@ -339,8 +414,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
     Ok(match action {
         Action::Go(d) => GamePacket::Move(dir_to_direction(*d)),
         Action::Turn(d) => GamePacket::Turn(dir_to_direction(*d)),
+        // The 772 parser hands `AutoWalk` the steps last-first (`game_parse.rs` `parse_auto_walk`).
         Action::Path(steps) => GamePacket::AutoWalk {
-            path: steps.iter().map(|d| dir_to_direction(*d)).collect(),
+            path: steps.iter().rev().map(|d| dir_to_direction(*d)).collect(),
         },
         Action::Stop => GamePacket::StopAutoWalk,
         Action::Cancel => GamePacket::CancelAttackAndFollow,
@@ -360,6 +436,37 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             raw_secure_mode: *secure,
             raw_pvp_mode: 0,
         },
+        Action::Move {
+            item,
+            from,
+            to,
+            count,
+        } => {
+            let from_pos = offset(from.0, from.1);
+            GamePacket::Throw(ThrowPayload {
+                from_pos,
+                sprite_id: *item,
+                from_stack_pos: stack_pos_of(world, from_pos, *item)?,
+                to_pos: offset(to.0, to.1),
+                count: *count,
+            })
+        }
+        Action::Use { item, at } => {
+            let pos = offset(at.0, at.1);
+            GamePacket::UseItem(UseItemPayload {
+                pos,
+                sprite_id: *item,
+                stack_pos: stack_pos_of(world, pos, *item)?,
+                index: 0,
+            })
+        }
+        Action::Say(text) => GamePacket::Say(SayPayload {
+            speak_class: 1,
+            channel_id: 0,
+            receiver: String::new(),
+            text: text.clone(),
+        }),
+        Action::PlaceItem { .. } | Action::ClearTile { .. } => bail!("map edit is not a packet"),
     })
 }
 
@@ -405,6 +512,9 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
             Raw::State(b, label, body) => {
                 format!("{{\"b\":{b},\"k\":\"st\",\"c\":\"{label}\",{body}}}")
             }
+            Raw::Tile(b, (x, y), items) => {
+                format!("{{\"b\":{b},\"k\":\"tile\",\"x\":{x},\"y\":{y},\"items\":[{items}]}}")
+            }
         };
         out.push_str(&line);
         out.push('\n');
@@ -419,6 +529,18 @@ fn drive(
     beat: &Cell<i64>,
     beat_ms: u64,
 ) -> Result<Vec<Actor>> {
+    // The oracle lays these with the arena, before srand() and the logins.
+    for (item, dx, dy) in &scenario.items {
+        run_world_edit(
+            world,
+            &Action::PlaceItem {
+                item: *item,
+                at: (*dx, *dy),
+            },
+        )?;
+    }
+    let mut watches: Vec<((i32, i32), Option<String>)> =
+        scenario.watches.iter().map(|w| (*w, None)).collect();
     world.seed_parity_rng(scenario.seed);
     let mut actors: Vec<Actor> = Vec::new();
     let mut next_guid = 1u32;
@@ -464,14 +586,26 @@ fn drive(
             last_state: String::new(),
         });
     }
+    emit_tiles(world, &mut watches, 0, raw);
     emit_states(world, &mut actors, 0, raw);
 
     for b in 1..=scenario.beats {
         beat.set(i64::from(b));
         // A beat's commands wait for the game thread together: one `ReceiveData` pass,
         // in connection-slot order. Players took slots in login order, as in the oracle.
+        for cmd in scenario
+            .commands
+            .iter()
+            .filter(|c| c.beat == b && c.label == WORLD)
+        {
+            run_world_edit(world, &cmd.action)?;
+        }
         let mut batch = Vec::new();
-        for cmd in scenario.commands.iter().filter(|c| c.beat == b) {
+        for cmd in scenario
+            .commands
+            .iter()
+            .filter(|c| c.beat == b && c.label != WORLD)
+        {
             let Some(actor) = actors.iter().find(|a| a.label == cmd.label) else {
                 bail!("unknown player {}", cmd.label);
             };
@@ -498,6 +632,7 @@ fn drive(
             }
         }
         world.advance_beat(scenario.delay_for(b, beat_ms));
+        emit_tiles(world, &mut watches, i64::from(b), raw);
         emit_states(world, &mut actors, i64::from(b), raw);
     }
     Ok(actors)

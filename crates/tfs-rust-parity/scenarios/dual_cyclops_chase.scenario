@@ -1,0 +1,10 @@
+# Ported from the old tfs-rust-sim dual-cyclops tie: two cyclopes at equal distance chase
+# p1, so their Go steps land on the same beat (heap order, crmain.cc ProcessCreatures).
+name dual_cyclops_chase
+seed 9
+beats 200
+arena 7
+player p1 0 0
+monster m1 cyclops 4 -2
+monster m2 cyclops 4 2
+at 20 p1 path w w w w

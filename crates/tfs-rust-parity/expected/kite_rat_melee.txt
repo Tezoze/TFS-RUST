@@ -1,0 +1,10 @@
+scenario kite_rat_melee
+heap: diverges at line 32 (beat 119); decompile 103 lines, rust 111 lines
+  decompile: {"b":119,"c":"m1","k":"ins","t":7950}
+  rust:      {"b":119,"c":"m1","k":"ins","t":7100}
+rng: diverges at line 5 (beat 1); decompile 51 lines, rust 52 lines
+  decompile: {"b":1,"k":"rng","v":1618703403}
+  rust:      {"b":0,"k":"rng","v":1618703403}
+state: diverges at line 16 (beat 119); decompile 44 lines, rust 45 lines
+  decompile: {"b":119,"c":"p1","d":"e","hp":146,"k":"st","spd":220,"tgt":null,"x":-4,"y":2,"z":0}
+  rust:      {"b":119,"c":"m1","d":"e","hp":20,"k":"st","spd":134,"tgt":"p1","x":-5,"y":1,"z":0}

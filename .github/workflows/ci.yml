@@ -26,11 +26,10 @@ jobs:
       run: cargo fmt --all -- --check
       
     - name: Run Clippy
-      # tfs-rust-sim is a local chase harness, not part of the release build.
-      run: cargo clippy --workspace --exclude tfs-rust-sim -- -D warnings
+      run: cargo clippy --workspace -- -D warnings
       
     - name: Run Tests
-      run: cargo test --workspace --exclude tfs-rust-sim
+      run: cargo test --workspace
 
     - name: LuaLS check
       env:

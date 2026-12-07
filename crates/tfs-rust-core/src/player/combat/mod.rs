@@ -150,10 +150,10 @@ impl GameWorld {
             base.attack_target = Some(target_id);
             // 772 follow == attack-with-Following; set `follow_target` so shared `Go`/pathfinding
             // arms repath. `Following ⇒ ChaseMode = CHASE_MODE_CLOSE` (`crcombat.cc:493-495`).
+            // `Following` only overrides the chase mode inside `CanToDoAttack`
+            // (`crcombat.cc:492-495`); `ChaseMode` itself is left as the player set it.
             base.follow_target = follow.then_some(target_id);
-            if follow {
-                base.chase_mode = ChaseMode::Close;
-            } else {
+            if !follow {
                 // 772 `LatestAttackTime = 0` on `!Follow` only (`crcombat.cc:438`) — clears the
                 // delayed-`StopAttack` flag, **not** `EarliestAttackTime`. Do **not** zero
                 // `earliest_attack_ms` here or retargeting wipes attack-speed exhaust and allows
@@ -190,11 +190,11 @@ impl GameWorld {
             self.player_todo_clear_with_snapback(conn_id, cid);
         }
 
-        // `ToDoAttack(); ToDoStart();` (`receiving.cc:1147-1148`).
-        let _ = self.enqueue_creature_attack(cid);
-        let attack_delay = self.todo_attack_delay_ms(cid);
-        let delay = if attack_delay > 0 { attack_delay } else { 1 };
-        self.todo_start_from_action(cid, delay);
+        // `ToDoAttack(); ToDoStart();` (`receiving.cc:1147-1148`). `ToDoAttack` runs
+        // `CanToDoAttack` first, which queues the chase `Go` ahead of the attack
+        // (`cract.cc:1412-1423`, `crcombat.cc:497-500`); `ToDoStart` then waits
+        // `CalculateDelay` for the head entry (`cract.cc:1061-1075`).
+        self.player_to_do_attack_start(cid, false);
         trace_creature_todo(self, cid, "player_set_attack_dest");
         CombatResult::NoError
     }
@@ -303,7 +303,82 @@ impl GameWorld {
     /// Called from the player `Attack` execute arm. Returns whether a chase `Go` was armed (so the
     /// caller keeps the `Attack` deferred and re-arms on the `Go` wake) or the player is adjacent
     /// (strike range — but the strike itself is deferred; we just re-arm on the attack beat).
+    #[cfg(test)]
     pub(crate) fn player_can_to_do_attack_chase(&mut self, cid: CreatureId) -> PlayerChaseOutcome {
+        self.player_chase_toward_target(cid, ChasePlan::Queue)
+    }
+
+    /// `ToDoAttack()` (`cract.cc:1412-1423`): `CanToDoAttack` appends the chase `Go` steps,
+    /// then `Wait(100)` for a ranged weapon and `TDAttack`. Returns the thrown `RESULT`, if any;
+    /// a `NOWAY` from `ToDoGo` has already cleared the list and sent the snapback
+    /// (`cract.cc:1152-1160`).
+    fn player_to_do_attack(&mut self, cid: CreatureId) -> Option<ToDoAttackThrow> {
+        match self.player_chase_toward_target(cid, ChasePlan::Queue) {
+            PlayerChaseOutcome::TargetLost => {
+                // `StopAttack(0)` + `throw TARGETLOST` (`crcombat.cc:454-490`).
+                if let Some(conn) = self.conn_for_creature(cid) {
+                    self.player_stop_attack(conn, cid);
+                }
+                Some(ToDoAttackThrow::TargetLost)
+            }
+            PlayerChaseOutcome::NoPath => {
+                if let Some(conn) = self.conn_for_creature(cid) {
+                    self.player_todo_clear_with_snapback(conn, cid);
+                } else {
+                    let _ = self.creature_todo_clear(cid);
+                }
+                Some(ToDoAttackThrow::NoWay)
+            }
+            _ => {
+                let _ = self.enqueue_creature_attack(cid);
+                None
+            }
+        }
+    }
+
+    /// `ToDoAttack(); ToDoStart();` with the caller's catch:
+    /// `CAttack` (`receiving.cc:1145-1154`: `ToDoClear`, `SendResult`, `ToDoYield`) or
+    /// `TPlayer::IdleStimulus` (`crplayer.cc:388-405`: `ToDoClear`, `SendResult` unless
+    /// `NOWAY`, `ToDoWait(1000)`, `ToDoStart`).
+    pub(crate) fn player_to_do_attack_start(&mut self, cid: CreatureId, from_idle: bool) {
+        let Some(thrown) = self.player_to_do_attack(cid) else {
+            self.todo_start(cid);
+            return;
+        };
+        let _ = self.creature_todo_clear(cid);
+        if let Some(conn) = self.conn_for_creature(cid)
+            && !(from_idle && thrown == ToDoAttackThrow::NoWay)
+        {
+            self.send_to_do_attack_throw(conn, thrown);
+        }
+        if from_idle {
+            if self.enqueue_creature_wait(cid, 1000) {
+                self.todo_start(cid);
+            }
+        } else {
+            self.creature_todo_yield(cid);
+        }
+    }
+
+    /// `SendResult` for a `RESULT` thrown out of `ToDoAttack` (`sending.cc:285`).
+    fn send_to_do_attack_throw(&mut self, conn: ConnId, thrown: ToDoAttackThrow) {
+        match thrown {
+            ToDoAttackThrow::TargetLost => self.send_combat_result(conn, CombatResult::TargetLost),
+            ToDoAttackThrow::NoWay => {
+                let msg = ReturnValue::ThereIsNoWay.description();
+                self.enqueue_outgoing(
+                    conn,
+                    send_text_message_simple(self.codec.failure_message_type(), msg).into_bytes(),
+                );
+            }
+        }
+    }
+
+    fn player_chase_toward_target(
+        &mut self,
+        cid: CreatureId,
+        plan: ChasePlan,
+    ) -> PlayerChaseOutcome {
         let (target_id, pos, chase_mode, following) = match self.creatures.get(cid) {
             Some(k) => {
                 let b = k.base();
@@ -350,7 +425,7 @@ impl GameWorld {
             chase_mode
         };
 
-        if effective_chase == ChaseMode::Close {
+        if effective_chase == ChaseMode::Close && plan != ChasePlan::AttackOnly {
             if cheb > 1 {
                 // `ToDoGo(target, false, 3)` — close chase (`crcombat.cc:498-499`). Reuse the generic
                 // player-aware pathfinder (`get_creature_path_to` dispatches to
@@ -384,10 +459,7 @@ impl GameWorld {
                     base.force_update_follow_path = false;
                 }
                 // `ToDoGo` ahead of `TDAttack` (`cract.cc:1325` — `ToDoGo` then `TDAttack`).
-                let _ = self.enqueue_creature_go_at(cid, true);
-                if self.todo_start_go_delay(cid, false) {
-                    self.schedule_immediate_todo_wakeup(cid);
-                }
+                let _ = self.enqueue_creature_go_at(cid, false);
                 trace_creature_todo(self, cid, "player_can_to_do_attack_chase");
                 return PlayerChaseOutcome::ChaseArmed;
             }
@@ -442,6 +514,11 @@ impl GameWorld {
     /// ranged / wand strikes run from `strike.rs` / `ranged.rs`, after
     /// [`Self::player_defer_strike_while_exhausted`].
     pub(crate) fn player_execute_attack(&mut self, cid: CreatureId) -> TodoExecuteKind {
+        // `Execute` waits out `CalculateDelay(TDAttack)` before running the entry
+        // (`cract.cc:804-829`).
+        if self.player_defer_strike_while_exhausted(cid) {
+            return TodoExecuteKind::AttackDeferred;
+        }
         // `Attack()` early: `AttackDest == 0 || Following` → return (`crcombat.cc:532-534`).
         // Delayed `StopAttack` expire runs only on the non-follow arm (`:551-553`).
         if self.combat_expire_delayed_stop_attack(cid) {
@@ -453,9 +530,24 @@ impl GameWorld {
             matches!(k, CreatureKind::Player(_)) && k.base().follow_target.is_some()
         });
 
+        // `Attack()` returns at once when `Following` (`crcombat.cc:532-534`). The list then
+        // runs dry, so `Execute` clears it and calls `IdleStimulus` (`cract.cc:783-801`),
+        // which queues the next `ToDoAttack` (`crplayer.cc:388-405`).
+        if following {
+            if self.creature_todo_queue_empty(cid) {
+                let _ = self.creature_todo_clear(cid);
+                self.player_to_do_attack_start(cid, true);
+            } else {
+                self.todo_start(cid);
+            }
+            trace_creature_todo(self, cid, "player_attack_following");
+            return TodoExecuteKind::AttackDeferred;
+        }
+
         let conn_id = self.conn_for_creature(cid);
-        // `ToDoAttack` → `CanToDoAttack` first (`cract.cc:1354`); chase still runs while Following.
-        let outcome = self.player_can_to_do_attack_chase(cid);
+        // `TDAttack` runs `Attack()` only; the chase was queued by `ToDoAttack`
+        // (`cract.cc:1412-1423`, `crcombat.cc:530-640`).
+        let outcome = self.player_chase_toward_target(cid, ChasePlan::AttackOnly);
 
         // PC-4 — `Attack()` re-validation for non-lost targets (`crcombat.cc:563-606`):
         // secure-mode / profession NONE / `NO_ATTACK` / NoPvp peaceful / PZ + `BlockLogout(60)`.
@@ -914,8 +1006,9 @@ impl GameWorld {
             if base.attack_target != Some(moved) {
                 return false;
             }
-            let close = base.follow_target.is_some() || base.chase_mode == ChaseMode::Close;
-            if !close {
+            // `Combat.ChaseMode != CHASE_MODE_CLOSE` → return; `Following` is not consulted
+            // (`crmain.cc:924`).
+            if base.chase_mode != ChaseMode::Close {
                 return false;
             }
             if base.todo.queue.front() != Some(&CreatureAction::Attack) {
@@ -934,12 +1027,26 @@ impl GameWorld {
         } else {
             let _ = self.creature_todo_clear(player_id);
         }
+        // try: `ToDoWait(200); ToDoAttack(); ToDoStart();` catch: `ToDoClear();
+        // ToDoWaitUntil(EarliestAttackTime); ToDoStart();` (`crmain.cc:945-962`).
         if !self.enqueue_creature_wait(player_id, 200) {
             return;
         }
-        if self.enqueue_creature_attack(player_id) {
-            self.schedule_immediate_todo_wakeup(player_id);
+        if let Some(thrown) = self.player_to_do_attack(player_id) {
+            if let Some(conn) = self.conn_for_creature(player_id) {
+                self.send_to_do_attack_throw(conn, thrown);
+            }
+            let _ = self.creature_todo_clear(player_id);
+            let until = self
+                .creatures
+                .get(player_id)
+                .map(|k| k.base().earliest_attack_ms.saturating_sub(self.server_ms))
+                .unwrap_or(0);
+            if !self.enqueue_creature_wait(player_id, until) {
+                return;
+            }
         }
+        self.todo_start(player_id);
     }
 
     /// Reverse wire-id → `CreatureId` lookup. Players use `guid`; monsters/NPCs use
@@ -978,6 +1085,22 @@ impl GameWorld {
             }
         })
     }
+}
+
+/// How [`GameWorld::player_chase_toward_target`] treats a close-chase target out of reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChasePlan {
+    /// `CanToDoAttack` inside `ToDoAttack`: append the chase `Go`; the caller's `ToDoStart` arms.
+    Queue,
+    /// `Attack()`: no chase, classify by weapon range only.
+    AttackOnly,
+}
+
+/// `RESULT` thrown out of the player's `ToDoAttack`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToDoAttackThrow {
+    TargetLost,
+    NoWay,
 }
 
 /// Outcome of `CanToDoAttack` for the player `Attack` execute arm.
@@ -1231,10 +1354,10 @@ mod set_attack_dest_tests {
         assert_eq!(hp_before, hp_after, "Following must not deal weapon damage");
     }
 
-    /// Close chase may step during exhaust; the landing `TDAttack` must not swing
-    /// (`cract.cc:934-943` `CalculateDelay` before `Attack()`).
+    /// A queued `TDAttack` under exhaust waits for `EarliestAttackTime` before `Attack()` runs
+    /// (`cract.cc:804-829` `CalculateDelay`); the chase is queued by `ToDoAttack`, not here.
     #[test]
-    fn close_chase_step_does_not_strike_during_exhaust() {
+    fn close_chase_attack_waits_out_exhaust() {
         let mut world = crate::test_support::beat_driven_test_world();
         let ppos = Position::new(100, 100, 7);
         let step = Position::new(101, 100, 7);
@@ -1259,23 +1382,10 @@ mod set_attack_dest_tests {
         let hp_before = world.creatures.get(mon).unwrap().base().health;
 
         world.process_creature_todo(player);
-        let wakeup = world
-            .creatures
-            .get(player)
-            .unwrap()
-            .base()
-            .next_wakeup
-            .expect("chase Go must arm a wakeup");
-        world.server_ms = wakeup;
-        world.process_creature_todo(player);
 
         let base = world.creatures.get(player).unwrap().base();
-        assert_eq!(base.position, step, "exhaust must not block the chase step");
-        assert_eq!(
-            world.creatures.get(mon).unwrap().base().health,
-            hp_before,
-            "the step that lands in melee must not swing during exhaust"
-        );
+        assert_eq!(base.position, ppos, "the attack entry does not chase");
+        assert_eq!(world.creatures.get(mon).unwrap().base().health, hp_before);
         assert_eq!(base.earliest_attack_ms, 10_000);
         assert!(base.todo.has_attack());
         assert_eq!(base.next_wakeup, Some(10_000));
@@ -1488,12 +1598,14 @@ mod set_attack_dest_tests {
 
         let base = world.creatures.get(player).unwrap().base();
         assert_eq!(base.attack_target, Some(mon));
-        assert_eq!(base.todo.queue.len(), 2);
+        // `ToDoWait(200)`, then `ToDoAttack` appends the chase `Go` and `TDAttack`.
+        assert_eq!(base.todo.queue.len(), 3);
         assert!(matches!(
             base.todo.queue[0],
             CreatureAction::Wait { deadline_ms: 1_200 }
         ));
-        assert!(matches!(base.todo.queue[1], CreatureAction::Attack));
+        assert!(matches!(base.todo.queue[1], CreatureAction::Go));
+        assert!(matches!(base.todo.queue[2], CreatureAction::Attack));
         let pkts = world
             .pending_outgoing
             .get(&conn)
