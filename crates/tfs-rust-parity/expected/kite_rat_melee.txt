@@ -2,3 +2,4 @@ scenario kite_rat_melee
 heap: match (103 lines)
 rng: match (51 lines)
 state: match (44 lines)
+wire: match (48 lines)

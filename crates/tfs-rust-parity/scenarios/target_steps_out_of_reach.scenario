@@ -19,3 +19,5 @@ monster m1 rat 0 3
 watch 0 0
 at 125 world item 1112 0 0
 at 125 p1 go n
+
+wire

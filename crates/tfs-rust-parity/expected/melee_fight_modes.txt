@@ -2,3 +2,4 @@ scenario melee_fight_modes
 heap: match (596 lines)
 rng: match (439 lines)
 state: match (54 lines)
+wire: match (82 lines)

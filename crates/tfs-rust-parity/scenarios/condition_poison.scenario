@@ -10,3 +10,5 @@ skill p1 club 20
 equip p1 right 3327
 monster m1 poison_spider 1 0
 at 2 p1 attack m1
+
+wire

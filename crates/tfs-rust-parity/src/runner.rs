@@ -178,6 +178,8 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
     // minutes (`main.cc` `CreatePlayerList`), which the oracle skips; Rust checks it
     // at login. Keep the record out of the lab.
     world.players_record = u32::MAX;
+    // The oracle's game clock is pinned to noon: brightness 0xFF, colour 0xD7 (`GetAmbiente`).
+    parity_trace::pin_world_light(&mut world, 0xFF, 0xD7);
     Ok(world)
 }
 
@@ -317,7 +319,12 @@ struct Actor {
 
 /// `skill` lines: a saved character exactly at that level, no progress (`tries` 0), as the
 /// oracle loads it with `TSkill::Load(Act, ..., Exp = GetExpForLevel(Act))`.
-fn apply_skills(record: &mut PlayerRecord, scenario: &Scenario, label: &str) {
+fn apply_skills(
+    record: &mut PlayerRecord,
+    scenario: &Scenario,
+    label: &str,
+    vocations: &VocationRegistry,
+) {
     if let Some((_, voc)) = scenario.vocations.iter().find(|v| v.0 == label) {
         record.vocation = *voc;
     }
@@ -329,6 +336,10 @@ fn apply_skills(record: &mut PlayerRecord, scenario: &Scenario, label: &str) {
             100,
         ))
         .unwrap_or(0);
+        // Capacity as `TSkillLevel::Jump` adds it on the way up: the vocation's gain per
+        // level (the oracle's `CarryStrength->Advance(Level - 1)`).
+        let gain = vocations.get(record.vocation).map_or(0, |v| v.gain_cap);
+        record.cap += (record.level - 1).max(0) * gain;
     }
     if let Some((_, cur, max)) = scenario.hps.iter().find(|v| v.0 == label) {
         record.health = *cur;
@@ -822,7 +833,7 @@ fn drive(
                 let guid = next_guid;
                 next_guid += 1;
                 let mut record = first_login_record(guid, &format!("Parity {}", a.label), pos);
-                apply_skills(&mut record, scenario, &a.label);
+                apply_skills(&mut record, scenario, &a.label, &world.vocations);
                 let loaded = LoadedPlayerData {
                     player: record,
                     premium_ends_at: 0,

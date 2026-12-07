@@ -2,3 +2,4 @@ scenario cyclops_quad_chase
 heap: match (68 lines)
 rng: match (107 lines)
 state: match (25 lines)
+wire: match (14 lines)

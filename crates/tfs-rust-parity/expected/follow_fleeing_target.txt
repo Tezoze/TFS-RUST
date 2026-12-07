@@ -2,3 +2,4 @@ scenario follow_fleeing_target
 heap: match (94 lines)
 rng: match (170 lines)
 state: match (36 lines)
+wire: match (36 lines)

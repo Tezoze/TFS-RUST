@@ -146,3 +146,8 @@ pub fn complete_login(
     crate::login_out::enqueue_initial_login_packets(world, conn, cid);
     crate::login::finalize_player_login(world, cid);
 }
+
+/// Pin the world light, as the oracle pins the game clock to noon.
+pub fn pin_world_light(world: &mut crate::game_world::GameWorld, level: u8, color: u8) {
+    world.world_light_override = Some((level, color));
+}

@@ -8,3 +8,5 @@ player p1 0 0
 player p2 2 0
 at 1 p2 go w
 at 1 p1 go e
+
+wire

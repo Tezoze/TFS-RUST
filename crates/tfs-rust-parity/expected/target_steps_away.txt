@@ -2,3 +2,4 @@ scenario target_steps_away
 heap: match (57 lines)
 rng: match (67 lines)
 state: match (27 lines)
+wire: match (26 lines)

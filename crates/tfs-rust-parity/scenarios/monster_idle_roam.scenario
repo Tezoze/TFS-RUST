@@ -5,3 +5,5 @@ beats 400
 arena 7
 player p1 -5 -5
 monster m1 deer 2 2
+
+wire

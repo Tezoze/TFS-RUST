@@ -122,8 +122,10 @@ appears as `?<id>`, which is itself a divergence.
 - A `turn` packet runs at once in Rust; 7.72 queues it (`CRotate`: `ToDoRotate` then
   `ToDoStart`), so it adds a heap entry and can change the order of equal heap keys.
   Spell scenarios avoid turns until that is fixed.
-- A second rune from the other hand costs soul in 7.72 (its own `CheckMana`); Rust
-  charges only its mana. Soul is not traced.
+- The oracle has no sockets, so it runs only the ping arm of `TConnection::Process`
+  (`ParityProcessConnections`); the idle and lost-connection logouts stay off on both
+  sides as long as scenarios stay short.
+- Ambient light comes from the wall clock in both servers; both sides pin it to noon.
 - 7.72 checks the player record when it writes the player list every five minutes; Rust
   checks it at login. The lab sets the record out of reach so neither side prints it.
 - Monster names in the data pack now use their 7.72 spelling; a few monsters that 7.72
@@ -135,37 +137,37 @@ appears as `?<id>`, which is itself a divergence.
 
 ## Results (2026-12-07)
 
-| scenario | heap | rng | state | what differs |
+| scenario | heap | rng | state | wire |
 |---|---|---|---|---|
-| walk_path_from_rest | match | match | match | |
-| go_spam_during_step | match | match | match | |
-| stop_mid_walk | match | match | match | |
-| monster_idle_roam | match | match | match | |
-| lag_burst | match | match | match | |
-| two_players_same_beat | match | match | match | |
-| attack_while_walking | match | match | match | |
-| chase_target_unreachable | match | match | match | |
-| target_steps_away | match | match | match | |
-| target_steps_out_of_reach | match | match | match | |
-| move_item_while_walking | match | match | match | |
-| use_item_while_walking | match | match | match | |
-| talk_while_walking | match | match | match | |
-| walk_during_use_wait | match | match | match | |
-| follow_fleeing_target | match | match | match | |
-| follow_target | match | match | match | |
-| kite_rat_melee | match | match | match | |
-| cyclops_quad_chase | match | match | match | |
-| cyclops_uloop_kite | match | match | match | |
-| dual_cyclops_chase | match | match | match | |
-| home_death_timer_running | match | match | match | |
-| melee_sword_armor | match | match | match | |
-| melee_fight_modes | match | match | match | |
-| spell_healing | match | match | match | |
-| spell_attack | match | match | match | |
-| spell_conjure | match | match | match | |
-| condition_poison | match | match | match | |
-| field_fire_walk | match | match | match | |
-| wire_walk | match | match | match | wire: match |
+| walk_path_from_rest | match | match | match | match |
+| go_spam_during_step | match | match | match | match |
+| stop_mid_walk | match | match | match | match |
+| monster_idle_roam | match | match | match | match |
+| lag_burst | match | match | match | match |
+| two_players_same_beat | match | match | match | match |
+| attack_while_walking | match | match | match | match |
+| chase_target_unreachable | match | match | match | match |
+| target_steps_away | match | match | match | match |
+| target_steps_out_of_reach | match | match | match | match |
+| move_item_while_walking | match | match | match | match |
+| use_item_while_walking | match | match | match | match |
+| talk_while_walking | match | match | match | match |
+| walk_during_use_wait | match | match | match | match |
+| follow_fleeing_target | match | match | match | match |
+| follow_target | match | match | match | match |
+| kite_rat_melee | match | match | match | match |
+| cyclops_quad_chase | match | match | match | match |
+| cyclops_uloop_kite | match | match | match | match |
+| dual_cyclops_chase | match | match | match | match |
+| home_death_timer_running | match | match | match | match |
+| melee_sword_armor | match | match | match | match |
+| melee_fight_modes | match | match | match | match |
+| spell_healing | match | match | match | match |
+| spell_attack | match | match | match | match |
+| spell_conjure | match | match | match | match |
+| condition_poison | match | match | match | match |
+| field_fire_walk | match | match | match | match |
+| wire_walk | match | match | match | match |
 
 The last four were ported from the old `tfs-rust-sim` chase harness, which is now
 deleted. Getting them to match fixed four engine gaps: monster loot was rolled in the
@@ -214,6 +216,34 @@ statement id. A monster's `Rotate(Target)` is announced even when its direction 
 change. A melee hit for 0 marks the attacker on the victim's screen before the puff, as
 `TCreature::Damage` does. Monster names use their 7.72 spelling ("rat", not "Rat").
 The lab's Lua clock reads UTC, as the oracle runtime does.
+
+Every scenario now compares packet bytes too (a `wire` line in each). Turning that on
+fixed these gaps:
+
+- `TCreature::Damage` order: the hitpoint bar and player data, hit effect, damage text,
+  pool, the victim's "You lose N hitpoints due to an attack by a rat." (a status message,
+  `0x15`, naming the monster with its article), player data, then after any death the
+  bar once more; `Death()` itself sends no bar, and a player whose connection `Die()`d
+  hears no further health bars (`AnnounceChangedCreature` skips non-game connections).
+- `TPlayer::Death`: player data and "You are dead." first, then the losses in 7.72 order
+  (level, magic level, shielding ... fishing), each sending only when its progress moved.
+  A dead player lies in the human corpse for their sex (4240 or 4247), which decays.
+- State icons: re-arming a running poison, fire or energy timer first sends the state
+  without it (`SetTimer` calls `DelTimer`, both call `CheckState`), and a timer whose last
+  tick ran shows no icon. Field collisions run after the mover's own move packets, and
+  the periodic damage comes before the instant hit, as in the "Trap Damage" rules.
+- "Target lost." is the 7.72 text for `TARGETLOST`; monster talk is `TALK_ANIMAL_LOW`
+  (`0x10`) and carries the article ("an orc").
+- Spells: `CheckMana` sends player data for mana and for soul separately, then for the
+  magic level only when it moved; a refused cast puffs before its message. Area spells
+  visit tiles one at a time (field, creatures, effect) in 7.72 order: `Circle` rings for
+  circle spells, forward then across for beams and waves. Food costs one soul. Arrows and
+  bolts go through `CreateAtCreature` (first free body slot, then a body container, then
+  the floor) with the blue effect, and food the same way. Rune making changes the blank
+  in place, the second hand pays its own mana and soul, and one effect follows; the
+  `MAGICITEM` text is "A magic item is necessary to cast this spell.".
+- Skills: the skill and magic-level packets go out only when a level or percent moved,
+  with one advance message.
 
 Set `RUST_LOG` (for example `chase=trace,tfs_rust_core::creature_todo=debug`) to see the
 core's tracing on stderr when chasing a divergence.

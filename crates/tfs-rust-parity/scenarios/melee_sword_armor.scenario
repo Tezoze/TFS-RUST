@@ -16,3 +16,5 @@ equip p1 legs 3557
 equip p1 head 3385
 monster m1 orc 1 0
 at 2 p1 attack m1
+
+wire

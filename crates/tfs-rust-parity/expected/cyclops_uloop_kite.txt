@@ -2,3 +2,4 @@ scenario cyclops_uloop_kite
 heap: match (86 lines)
 rng: match (47 lines)
 state: match (41 lines)
+wire: match (34 lines)

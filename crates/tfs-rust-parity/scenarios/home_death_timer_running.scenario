@@ -12,3 +12,5 @@ player p1 0 0
 monster m1 rat 1 0 h1
 monster m2 rat 0 1 h1
 at 2 p1 attack m1
+
+wire

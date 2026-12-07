@@ -11,3 +11,5 @@ watch 2 1
 watch 2 2
 at 1 p1 path e e e e e
 at 6 p1 move 2469 2 1 2 2
+
+wire
