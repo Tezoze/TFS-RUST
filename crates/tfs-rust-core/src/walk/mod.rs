@@ -522,6 +522,16 @@ pub(crate) fn creature_turn_with_broadcast(world: &mut GameWorld, cid: CreatureI
     internal_creature_turn_with_broadcast(world, cid, dir);
 }
 
+/// 7.72 `TCreature::Rotate(int)` (`cract.cc:447-450`): set the direction and announce
+/// it, even when it does not change.
+pub(crate) fn creature_rotate_announce(world: &mut GameWorld, cid: CreatureId, dir: Direction) {
+    match world.creatures.get_mut(cid) {
+        Some(k) => k.base_mut().direction = dir,
+        None => return,
+    }
+    internal_creature_turn_broadcast_only(world, cid, dir);
+}
+
 fn internal_creature_turn_with_broadcast(world: &mut GameWorld, cid: CreatureId, dir: Direction) {
     // Guard: no-op when direction unchanged — matches C++ early-return.
     let old_dir = match world.creatures.get(cid) {

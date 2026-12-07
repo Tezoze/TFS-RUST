@@ -43,7 +43,6 @@ use crate::monster_ai::{
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
 use crate::return_value::ReturnValue;
 use crate::tile::MapStackEntry;
-use crate::walk::creature_turn_with_broadcast;
 
 /// C++ `TMonster::IdleStimulus` walking arms — `crnonpl.cc:2676`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3020,11 +3019,14 @@ impl GameWorld {
             None => return,
         };
         let new_dir = compute_look_toward_target(pos, target_pos, current);
-        if new_dir == current {
-            return;
-        }
         if broadcast {
-            creature_turn_with_broadcast(self, cid, new_dir);
+            // 7.72 `Rotate(Target)` announces even an unchanged direction (`cract.cc:447-473`).
+            crate::walk::creature_rotate_announce(self, cid, new_dir);
+            if new_dir == current {
+                return;
+            }
+        } else if new_dir == current {
+            return;
         } else if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().direction = new_dir;
         }
