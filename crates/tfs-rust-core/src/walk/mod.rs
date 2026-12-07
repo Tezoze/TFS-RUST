@@ -749,13 +749,6 @@ impl GameWorld {
     pub(crate) fn todo_start_go_delay(&mut self, cid: CreatureId, first_step: bool) -> bool {
         // Phase 4: 1098 wall-clock `get_event_step_ticks` path deleted — both eras use the
         // 772 `CalculateDelay` + `ToDoStart` beat path.
-        if !self
-            .creatures
-            .get(cid)
-            .is_some_and(|k| k.base().walk_timer_idle())
-        {
-            return false;
-        }
         let server_ms = self.server_ms;
         let earliest = self
             .creatures
