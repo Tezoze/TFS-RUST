@@ -1,7 +1,7 @@
 {"b":0,"k":"meta","side":"decompile","scenario":"walk_during_use_wait","seed":42,"beat_ms":50}
-{"b":0,"k":"st","c":"p1","x":0,"y":0,"z":0,"d":"s","hp":150,"spd":220,"tgt":null}
+{"b":0,"k":"st","c":"p1","x":0,"y":0,"z":0,"d":"s","hp":150,"spd":220,"tgt":null,"mp":0}
 {"b":2,"k":"ins","t":150,"c":"p1"}
 {"b":3,"k":"ins","t":101,"c":"p1"}
 {"b":3,"k":"pop","t":101,"c":"p1","ran":true}
 {"b":3,"k":"pop","t":150,"c":"p1","ran":false}
-{"b":3,"k":"st","c":"p1","x":0,"y":1,"z":0,"d":"s","hp":150,"spd":220,"tgt":null}
+{"b":3,"k":"st","c":"p1","x":0,"y":1,"z":0,"d":"s","hp":150,"spd":220,"tgt":null,"mp":0}

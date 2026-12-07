@@ -34,9 +34,10 @@ use tfs_rust_core::parity_trace::{self, ParityEvent};
 use tfs_rust_core::spawn::SpawnManager;
 use tfs_rust_core::tile::{Tile, TileBody};
 use tfs_rust_db::DbPool;
+use tfs_rust_db::items::ItemRecord;
 use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
 
-use crate::scenario::{Action, ActorKind, Dir, Scenario, WORLD};
+use crate::scenario::{Action, ActorKind, Dir, Scenario, SkillName, WORLD};
 
 /// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
 const ARENA_GROUND_TYPE: u16 = 102;
@@ -54,6 +55,7 @@ fn runtime() -> &'static tokio::runtime::Runtime {
 pub struct Content {
     items: Arc<ItemDatabase>,
     monsters: Arc<MonsterDatabase>,
+    vocations: Arc<VocationRegistry>,
     mechanics_dir: std::path::PathBuf,
 }
 
@@ -66,9 +68,13 @@ impl Content {
             MonsterDatabase::load_dir(&data_dir.join("monster"), items.as_ref())
                 .map_err(|e| anyhow!("monster pack: {e}"))?,
         );
+        let voc = data_dir.join("defs/vocations.lua");
+        let vocations =
+            Arc::new(VocationRegistry::load(&voc).map_err(|e| anyhow!("{}: {e}", voc.display()))?);
         Ok(Self {
             items,
             monsters,
+            vocations,
             mechanics_dir: data_dir.to_path_buf(),
         })
     }
@@ -87,7 +93,8 @@ fn temp_config() -> Result<ConfigManager> {
     ));
     std::fs::write(
         &path,
-        "depotFreeLimit = 2000\ndepotPremiumLimit = 10000\nfreePremium = false\n",
+        // 7.72 always checks the spellbook (`CheckSpellbook`, magic.cc).
+        "depotFreeLimit = 2000\ndepotPremiumLimit = 10000\nfreePremium = false\nlearnSpells = true\n",
     )?;
     let config = ConfigManager::load(&path).map_err(|e| anyhow!("config: {e}"));
     let _ = std::fs::remove_file(&path);
@@ -147,7 +154,7 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
     }
 
     let mechanics = tfs_rust_core::load_mechanics(&content.mechanics_dir, ProtocolVersion::V772);
-    Ok(GameWorld::new(
+    let mut world = GameWorld::new(
         map,
         SlotMap::default(),
         Box::new(NullEventDispatcher),
@@ -160,13 +167,45 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         Arc::new(GroupDatabase {
             groups: HashMap::new(),
         }),
-        Arc::new(VocationRegistry {
-            vocations: HashMap::new(),
-        }),
+        Arc::clone(&content.vocations),
         tfs_rust_net::Codec::from_version(ProtocolVersion::V772)
             .map_err(|e| anyhow!("772 codec: {e}"))?,
         mechanics,
-    ))
+    );
+    install_lua(&mut world, &content.mechanics_dir)?;
+    Ok(world)
+}
+
+/// The data pack's Lua as `run_server` loads it, cut to what the lab exercises: the
+/// `data/lib` stage, weapon and spell scripts, and the natively compiled spells (native
+/// code runs first, Lua after, as live).
+fn install_lua(world: &mut GameWorld, data_dir: &Path) -> Result<()> {
+    tfs_rust_core::lua_scope::register_lua_mutation_hooks();
+    let mut lua = tfs_rust_lua::LuaRuntime::new().map_err(|e| anyhow!("lua: {e}"))?;
+    tfs_rust_lua::inject_door_tables_from_global(&lua, data_dir)
+        .map_err(|e| anyhow!("door tables: {e}"))?;
+    tfs_rust_lua::load_data_lib(&lua, data_dir).map_err(|e| anyhow!("data lib: {e}"))?;
+    tfs_rust_lua::inject_era_formulas(&lua, data_dir, ProtocolVersion::V772.raw())
+        .map_err(|e| anyhow!("era formulas: {e}"))?;
+    lua.register_data_lib_native()
+        .map_err(|e| anyhow!("data lib natives: {e}"))?;
+    let weapons = lua
+        .load_weapon_scripts(data_dir)
+        .map_err(|e| anyhow!("weapon scripts: {e}"))?;
+    let spells = lua
+        .load_spell_scripts(data_dir)
+        .map_err(|e| anyhow!("spell scripts: {e}"))?;
+    world.weapons = Arc::new(weapons);
+    world.spells = Arc::new(spells);
+    // Spells the server runs natively, as `run_server` compiles them.
+    parity_trace::install_native_spell_combats(world, data_dir);
+    world.events = Box::new(
+        tfs_rust_core::lua_event_dispatcher::LuaEventDispatcher::new(
+            lua,
+            tfs_rust_lua::MoveEventsRegistry::default(),
+        ),
+    );
+    Ok(())
 }
 
 /// First-login character, as `LoadPlayerData` leaves a slot with no saved file
@@ -252,6 +291,85 @@ struct Actor {
     last_state: String,
 }
 
+/// `skill` lines: a saved character exactly at that level, no progress (`tries` 0), as the
+/// oracle loads it with `TSkill::Load(Act, ..., Exp = GetExpForLevel(Act))`.
+fn apply_skills(record: &mut PlayerRecord, scenario: &Scenario, label: &str) {
+    if let Some((_, voc)) = scenario.vocations.iter().find(|v| v.0 == label) {
+        record.vocation = *voc;
+    }
+    if let Some((_, level)) = scenario.levels.iter().find(|v| v.0 == label) {
+        record.level = i32::try_from(*level).unwrap_or(i32::MAX);
+        // 772 `TSkillLevel::GetExpForLevel` with the human race's level Delta 100.
+        record.experience = u64::try_from(tfs_rust_core::combat::math::experience_for_level_poly(
+            i64::from(*level),
+            100,
+        ))
+        .unwrap_or(0);
+    }
+    if let Some((_, cur, max)) = scenario.hps.iter().find(|v| v.0 == label) {
+        record.health = *cur;
+        record.healthmax = *max;
+    }
+    if let Some((_, cur, max)) = scenario.manas.iter().find(|v| v.0 == label) {
+        record.mana = *cur;
+        record.manamax = *max;
+    }
+    for k in scenario.skills.iter().filter(|k| k.label == label) {
+        if k.skill == SkillName::Magic {
+            record.maglevel = k.value.into();
+            record.manaspent = 0;
+            continue;
+        }
+        let (level, tries) = match k.skill {
+            SkillName::Magic => unreachable!("handled above"),
+            SkillName::Fist => (&mut record.skill_fist, &mut record.skill_fist_tries),
+            SkillName::Club => (&mut record.skill_club, &mut record.skill_club_tries),
+            SkillName::Sword => (&mut record.skill_sword, &mut record.skill_sword_tries),
+            SkillName::Axe => (&mut record.skill_axe, &mut record.skill_axe_tries),
+            SkillName::Distance => (&mut record.skill_dist, &mut record.skill_dist_tries),
+            SkillName::Shielding => (
+                &mut record.skill_shielding,
+                &mut record.skill_shielding_tries,
+            ),
+        };
+        *level = k.value.into();
+        *tries = 0;
+    }
+}
+
+/// `learn` lines: the Rust spell name for each set of words, as `player_spells` stores it.
+fn learned_spells(world: &GameWorld, scenario: &Scenario, label: &str) -> Result<Vec<String>> {
+    scenario
+        .learns
+        .iter()
+        .filter(|l| l.0 == label)
+        .map(|(_, words)| {
+            world
+                .spells
+                .get_instant_spell(words)
+                .map(|(def, _)| def.name.clone())
+                .with_context(|| format!("no spell has the words `{words}`"))
+        })
+        .collect()
+}
+
+/// `equip` lines as `player_items` rows: `pid` is the slot, `sid` only orders them.
+fn gear_rows(scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
+    scenario
+        .gear
+        .iter()
+        .filter(|g| g.label == label)
+        .zip(101..)
+        .map(|(g, sid)| ItemRecord {
+            pid: i32::from(g.slot),
+            sid,
+            itemtype: g.item,
+            count: i16::try_from(g.count.max(1)).unwrap_or(i16::MAX),
+            attributes: Vec::new(),
+        })
+        .collect()
+}
+
 fn dir_to_direction(d: Dir) -> Direction {
     match d {
         Dir::N => Direction::North,
@@ -318,7 +436,10 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
         cid.and_then(|c| parity_trace::wire_speed(world, c))
             .unwrap_or(0),
         target,
-    )
+    ) + &match kind {
+        CreatureKind::Player(p) => format!(",\"mp\":{}", p.mana),
+        _ => String::new(),
+    }
 }
 
 /// Objects on a tile other than its ground, with their ids (stack order).
@@ -621,15 +742,20 @@ fn drive(
             ActorKind::Player => {
                 let guid = next_guid;
                 next_guid += 1;
+                let mut record = first_login_record(guid, &format!("Parity {}", a.label), pos);
+                apply_skills(&mut record, scenario, &a.label);
                 let loaded = LoadedPlayerData {
-                    player: first_login_record(guid, &format!("Parity {}", a.label), pos),
+                    player: record,
                     premium_ends_at: 0,
                     account_type: 1,
-                    spells: Vec::new(),
+                    spells: learned_spells(world, scenario, &a.label)?,
                     storage: Vec::new(),
                     vip_list: Vec::new(),
                     guild: None,
-                    items: PlayerItemPayload::default(),
+                    items: PlayerItemPayload {
+                        inventory: gear_rows(scenario, &a.label),
+                        ..PlayerItemPayload::default()
+                    },
                 };
                 let cid =
                     tfs_rust_core::login::apply_loaded_player(world, loaded, 0, 0, 0x0100_007f)

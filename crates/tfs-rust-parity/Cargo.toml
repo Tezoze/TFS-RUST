@@ -10,6 +10,7 @@ tfs-rust-common = { workspace = true }
 tfs-rust-content = { workspace = true }
 tfs-rust-db = { workspace = true }
 tfs-rust-net = { workspace = true }
+tfs-rust-lua = { workspace = true }
 slotmap = { workspace = true }
 tokio = { workspace = true }
 anyhow = { workspace = true }

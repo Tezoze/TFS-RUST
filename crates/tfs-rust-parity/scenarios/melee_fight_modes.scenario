@@ -1,0 +1,25 @@
+# Fight modes in the melee formulas: p1 fights offensive, p2 defensive, each against
+# its own orc, with light armour so the orcs land hits. Runs until both orcs die,
+# so it also covers kill, loot and experience.
+name melee_fight_modes
+seed 7
+beats 600
+arena 7
+player p1 -2 0
+vocation p1 knight
+skill p1 club 45
+skill p1 shielding 30
+equip p1 right 3327
+equip p1 feet 3552
+player p2 2 0
+vocation p2 paladin
+skill p2 axe 30
+skill p2 shielding 25
+equip p2 right 3274
+equip p2 left 3412
+monster m1 orc -3 0
+monster m2 orc 3 0
+at 1 p1 tactics 1 0 1
+at 1 p2 tactics 3 0 1
+at 2 p1 attack m1
+at 2 p2 attack m2

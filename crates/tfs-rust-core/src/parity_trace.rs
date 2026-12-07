@@ -119,3 +119,16 @@ pub fn bind_home_member(
     world.spawns.on_creature_spawned(slot_index, cid);
     world.spawn_slot_by_creature.insert(cid, slot_index);
 }
+
+/// Compile the data pack's natively run spells into the world, as `run_server` does
+/// after the spell scripts load.
+#[cfg(feature = "parity-trace")]
+pub fn install_native_spell_combats(
+    world: &mut crate::game_world::GameWorld,
+    data_dir: &std::path::Path,
+) {
+    world.native_spell_combats =
+        crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(
+            tfs_rust_lua::compile_native_spell_combats(data_dir),
+        );
+}
