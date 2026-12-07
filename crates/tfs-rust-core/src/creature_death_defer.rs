@@ -58,19 +58,8 @@ impl GameWorld {
             // message first (trailing newline is required), then the losses.
             self.send_player_stats(cid);
             self.send_player_advance_message(cid, "You are dead.\n");
-            let skill_loss_fraction = matches!(
-                self.creatures.get(cid),
-                Some(CreatureKind::Player(p)) if p.base.skill_loss
-            )
-            .then(|| self.player_death_loss_fraction(cid))
-            .flatten();
-            // Player exp loss + PvP-enforced XP (`crplayer.cc:339-340`) — not monster XP.
-            // Its victim grant sends the player data of `TSkillLevel::Decrease`
-            // (`crskill.cc:328-330`).
-            self.run_handle_creature_death(cid, false, true, true);
-            if let Some(fraction) = skill_loss_fraction {
-                self.apply_player_death_skill_loss(cid, fraction);
-            }
+            // `Connection->Die()` right after the message, before `TCreature::Death`
+            // and the losses: from here the connection hears no `AnnounceChangedCreature`.
             if let Some(conn) = self.conn_for_creature(cid) {
                 self.dead_connections.insert(conn);
                 let is_otclient = matches!(
@@ -84,6 +73,19 @@ impl GameWorld {
                         is_otclient,
                     },
                 );
+            }
+            let skill_loss_fraction = matches!(
+                self.creatures.get(cid),
+                Some(CreatureKind::Player(p)) if p.base.skill_loss
+            )
+            .then(|| self.player_death_loss_fraction(cid))
+            .flatten();
+            // Player exp loss + PvP-enforced XP (`crplayer.cc:339-340`) — not monster XP.
+            // Its victim grant sends the player data of `TSkillLevel::Decrease`
+            // (`crskill.cc:328-330`).
+            self.run_handle_creature_death(cid, false, true, true);
+            if let Some(fraction) = skill_loss_fraction {
+                self.apply_player_death_skill_loss(cid, fraction);
             }
         }
     }
@@ -267,16 +269,11 @@ impl GameWorld {
             self.announce_creature_speed(cid);
             self.player_check_combat_values(cid);
         }
+        // 7.72 `TSkillLevel::Increase`/`Decrease` (`crskill.cc:249-330`): `Jump` sends the
+        // level message, then `SendPlayerData`; `DistributeExperiencePoints` shows the
+        // exp number after `Increase` returns (`crcombat.cc:957-958`).
         for grant in xp_grants {
             let is_player = matches!(self.creatures.get(grant.cid), Some(CreatureKind::Player(_)));
-            if is_player {
-                self.send_player_stats(grant.cid);
-            }
-            if grant.amount > 0
-                && let Some(pos) = self.creatures.get(grant.cid).map(|k| k.position())
-            {
-                self.broadcast_experience_popup(pos, grant.amount);
-            }
             if is_player && grant.new_level > grant.old_level {
                 self.send_player_advance_message(
                     grant.cid,
@@ -293,6 +290,14 @@ impl GameWorld {
                         grant.old_level, grant.new_level
                     ),
                 );
+            }
+            if is_player {
+                self.send_player_stats(grant.cid);
+            }
+            if grant.amount > 0
+                && let Some(pos) = self.creatures.get(grant.cid).map(|k| k.position())
+            {
+                self.broadcast_experience_popup(pos, grant.amount);
             }
         }
     }

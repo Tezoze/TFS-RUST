@@ -1,0 +1,20 @@
+# Player death: a level 8 knight with a few hit points is killed by two orcs. Covers the
+# death order (corpse, losses, skill and level loss), the death packets and what the
+# monsters do with a dead target.
+name player_death
+seed 19
+beats 300
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 8
+hp p1 30 255
+mana p1 35 35
+skill p1 sword 12
+skill p1 shielding 11
+monster m1 orc 1 0
+monster m2 orc -1 0
+player p2 0 -3
+at 2 p1 attack m1
+
+wire

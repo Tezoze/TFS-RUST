@@ -501,9 +501,11 @@ impl Player {
             self.level -= 1;
             let (max_hp, max_mana, cap) = self.vocation_profile.recalculate_vitals(self.level);
             self.base.max_health = max_hp;
+            // `TSkillAdd::Advance(-1)` (`crskill.cc:664-675`) has no floor; `TSkill::Get`
+            // clamps at `Min` 0 (`crskill.cc:19-25`), so a dead player reads 0, not 1.
             self.base.health = (self.base.health - self.vocation_profile.gain_hp)
                 .min(max_hp)
-                .max(1);
+                .max(0);
             self.max_mana = max_mana;
             self.mana = (self.mana - self.vocation_profile.gain_mana)
                 .min(max_mana)

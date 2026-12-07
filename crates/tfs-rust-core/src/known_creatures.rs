@@ -251,8 +251,13 @@ impl GameWorld {
         wire_id: u32,
         packet: Vec<u8>,
     ) {
+        // `AnnounceChangedCreature` skips connections not in game state (`operate.cc:72`),
+        // so a player whose connection `Die()`d hears no more changes, his own included.
         let conns = self.knower_conns_who_can_see(cid, pos, wire_id);
         for conn in conns {
+            if self.dead_connections.contains(&conn) {
+                continue;
+            }
             self.enqueue_outgoing(conn, packet.clone());
         }
     }
