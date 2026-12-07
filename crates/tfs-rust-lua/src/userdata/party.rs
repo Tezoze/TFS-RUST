@@ -5,9 +5,8 @@
 
 use mlua::{UserData, UserDataMethods, Value};
 
-use crate::context::{CURRENT_CTX, CreatureRef, LuaContext};
+use crate::context::{CreatureRef, LuaContext};
 use crate::lua_mutation::{call_party_set_shared_experience, call_send_text_message};
-use std::cell::RefCell;
 
 /// Party handle — `Party::id`.
 #[derive(Clone, Copy, Debug)]
@@ -17,14 +16,9 @@ fn with_ctx<F, R>(f: F) -> Result<R, mlua::Error>
 where
     F: FnOnce(&dyn LuaContext) -> Result<R, mlua::Error>,
 {
-    CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-        let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-        if ptr.is_null() {
-            return Err(mlua::Error::runtime("LuaContext not set"));
-        }
-        let ctx = unsafe { &*ptr };
-        f(ctx)
-    })
+    crate::context::current_ctx(|ctx| f(ctx))
+        .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        .and_then(|r| r)
 }
 
 pub fn register_party_metatable(lua: &mlua::Lua) -> Result<(), mlua::Error> {

@@ -299,7 +299,7 @@ end, 0}
         .expect("sync onSpawn into the callback registry");
 
     let mut world = loot_world(ProtocolVersion::V772);
-    world.events = Box::new(LuaEventDispatcher::new(
+    world.events = std::rc::Rc::new(LuaEventDispatcher::new(
         runtime,
         MoveEventsRegistry::default(),
     ));
@@ -423,7 +423,7 @@ fn attach_playerdeath_lua(world: &mut GameWorld) -> bool {
         eprintln!("install_pending_creature_events failed — skipping: {e}");
         return false;
     }
-    world.events = Box::new(LuaEventDispatcher::new(
+    world.events = std::rc::Rc::new(LuaEventDispatcher::new(
         runtime,
         MoveEventsRegistry::default(),
     ));

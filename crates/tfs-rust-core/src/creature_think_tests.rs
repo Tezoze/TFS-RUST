@@ -29,7 +29,7 @@ fn process_creatures_does_not_call_on_think() {
     let (mut world, counter) = {
         let counter = std::sync::Arc::new(CountingEventDispatcher::default());
         let mut world = beat_driven_world();
-        world.events = Box::new(CountingEventDispatcherProxy(counter.clone()));
+        world.events = std::rc::Rc::new(CountingEventDispatcherProxy(counter.clone()));
         (world, counter)
     };
 

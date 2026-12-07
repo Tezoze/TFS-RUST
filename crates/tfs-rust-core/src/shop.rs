@@ -207,15 +207,17 @@ impl GameWorld {
             return;
         }
 
-        let invoked = self.events.on_npc_shop_buy(
-            npc,
-            player,
-            server_id,
-            sub_type,
-            amount,
-            ignore_cap,
-            in_backpacks,
-        );
+        let invoked = crate::lua_lend::with_enclosing_script_scope(self, |events| {
+            events.on_npc_shop_buy(
+                npc,
+                player,
+                server_id,
+                sub_type,
+                amount,
+                ignore_cap,
+                in_backpacks,
+            )
+        });
         if !invoked {
             let _ = self.native_shop_buy(
                 player,
@@ -252,9 +254,9 @@ impl GameWorld {
             return;
         }
 
-        let invoked =
-            self.events
-                .on_npc_shop_sell(npc, player, server_id, sub_type, amount, ignore_equipped);
+        let invoked = crate::lua_lend::with_enclosing_script_scope(self, |events| {
+            events.on_npc_shop_sell(npc, player, server_id, sub_type, amount, ignore_equipped)
+        });
         if !invoked {
             let _ = self.native_shop_sell(player, server_id, sub_type, amount, ignore_equipped);
         }

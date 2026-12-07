@@ -57,7 +57,6 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
     use tfs_rust_common::Position;
-    use tfs_rust_common::ScriptContext;
     use tfs_rust_content::monsters::{
         MonsterDefenses, MonsterOutfit, MonsterType, MonsterTypeFlags,
     };
@@ -71,7 +70,6 @@ mod tests {
             _pos: Position,
             _startup: bool,
             _artificial: bool,
-            _ctx: &dyn ScriptContext,
         ) {
             self.0.set(self.0.get() + 1);
         }
@@ -125,7 +123,7 @@ mod tests {
         let mut world = minimal_world();
         let cid = insert_monster(&mut world, "Rat", Position::new(50, 50, 7), 100);
         let shared = Rc::new(Cell::new(0u32));
-        world.events = Box::new(HookRc(shared.clone()));
+        world.events = std::rc::Rc::new(HookRc(shared.clone()));
         world.finish_monster_spawn(cid, &empty_rat().loot, false, false);
         assert_eq!(shared.get(), 1);
     }

@@ -5,7 +5,7 @@
 
 use mlua::{Lua, MetaMethod, UserData, UserDataMethods, Value};
 
-use crate::context::{CURRENT_CTX, current_ctx};
+use crate::context::current_ctx;
 
 /// Vocation handle — wraps the raw `players.vocation` id (`enums.h:297`
 /// `VOCATION_NONE = 0`). Stored by value inside the userdata; no SlotMap
@@ -36,14 +36,9 @@ fn with_ctx<F, R>(f: F) -> Result<R, mlua::Error>
 where
     F: FnOnce(&dyn crate::context::LuaContext) -> Result<R, mlua::Error>,
 {
-    CURRENT_CTX.with(|c| {
-        let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-        if ptr.is_null() {
-            return Err(mlua::Error::runtime("LuaContext not set"));
-        }
-        let ctx = unsafe { &*ptr };
-        f(ctx)
-    })
+    crate::context::current_ctx(|ctx| f(ctx))
+        .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        .and_then(|r| r)
 }
 
 impl UserData for VocationRef {

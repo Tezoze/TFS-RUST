@@ -8,7 +8,6 @@ use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use std::any::Any;
 use tfs_rust_common::Position;
-use tfs_rust_common::ScriptContext;
 use tfs_rust_content::npcs::NpcCallbackId;
 
 /// Snapshot of a tile item for MoveEvent lookup (`getEvent(Item*)`).
@@ -48,9 +47,9 @@ pub enum TalkActionResult {
 
 /// Script and engine events. Default bodies are no-ops until `tfs-rust-lua` implements dispatch.
 pub trait EventDispatcher {
-    fn on_login(&self, _creature: CreatureId, _ctx: &dyn ScriptContext) {}
+    fn on_login(&self, _creature: CreatureId) {}
     /// Returns `false` to cancel logout (772/TFS `playerLogout` / `onLogout`).
-    fn on_logout(&self, _creature: CreatureId, _ctx: &dyn ScriptContext) -> bool {
+    fn on_logout(&self, _creature: CreatureId) -> bool {
         true
     }
     fn on_think(&self, _creature: CreatureId, _interval_ms: u32) {}
@@ -71,7 +70,7 @@ pub trait EventDispatcher {
     fn on_startup(&self) {}
     fn on_shutdown(&self) {}
     /// TFS `Game::checkPlayersRecord` → `GLOBALEVENT_RECORD` (`game.cpp`).
-    fn on_record(&self, _current: u32, _old: u32, _ctx: &dyn ScriptContext) {}
+    fn on_record(&self, _current: u32, _old: u32) {}
     /// C++ `Events::eventMonsterOnSpawn` — default allow (`events.cpp`).
     fn on_monster_spawn(&self, _name: &str, _pos: Position, _startup: bool) -> bool {
         true
@@ -88,7 +87,6 @@ pub trait EventDispatcher {
         _pos: Position,
         _startup: bool,
         _artificial: bool,
-        _ctx: &dyn ScriptContext,
     ) {
     }
 
@@ -108,7 +106,6 @@ pub trait EventDispatcher {
         _to_pos: Position,
         _from_cylinder: EventCylinder,
         _to_cylinder: EventCylinder,
-        _ctx: &dyn ScriptContext,
     ) -> ReturnValue {
         ReturnValue::NoError
     }
@@ -123,7 +120,6 @@ pub trait EventDispatcher {
         _to_pos: Position,
         _from_cylinder: EventCylinder,
         _to_cylinder: EventCylinder,
-        _ctx: &dyn ScriptContext,
     ) {
     }
 
@@ -134,7 +130,6 @@ pub trait EventDispatcher {
         _message: &str,
         _pos: Position,
         _category: u8,
-        _ctx: &dyn ScriptContext,
     ) {
     }
     /// Spread LuaJIT GC across ticks (Phase 4 game loop). No-op without Lua.
@@ -443,7 +438,7 @@ pub trait EventDispatcher {
     }
     fn on_npc_shop_close(&self, _npc: CreatureId, _player: CreatureId) {}
     /// Drop per-player shop Lua callback refs on close/logout.
-    fn clear_player_shop_lua_callbacks(&mut self, _player: CreatureId) {}
+    fn clear_player_shop_lua_callbacks(&self, _player: CreatureId) {}
 
     /// `Game.reload(type)` — TFS `luaGameReload`. Default no-op (Null dispatcher).
     fn reload_scripts(&mut self, _reload_type: i32) {}

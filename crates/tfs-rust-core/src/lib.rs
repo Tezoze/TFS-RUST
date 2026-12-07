@@ -78,6 +78,7 @@ mod login_out;
 pub mod lua_command;
 mod lua_database;
 pub mod lua_event_dispatcher;
+mod lua_lend;
 pub mod lua_scope;
 mod lua_script_talkaction;
 mod magic_field;

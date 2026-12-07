@@ -14,6 +14,7 @@ mod host;
 mod match_rule;
 mod react;
 mod service;
+mod shared_world;
 mod stimulus;
 mod voice;
 mod words;

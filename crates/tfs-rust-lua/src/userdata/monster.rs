@@ -6,9 +6,9 @@
 //! `onSpawn` is running so later scripts cannot desync combat stats.
 
 use mlua::{Lua, MetaMethod, UserData, UserDataMethods, Value};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 
-use crate::context::{CURRENT_CTX, CreatureData, LuaContext};
+use crate::context::{CreatureData, LuaContext};
 use crate::userdata::item::push_item_userdata;
 use crate::userdata::monster_type::MonsterTypeRef;
 use crate::userdata::position::PositionRef;
@@ -54,14 +54,9 @@ fn with_ctx<F, R>(f: F) -> Result<R, mlua::Error>
 where
     F: FnOnce(&dyn LuaContext) -> Result<R, mlua::Error>,
 {
-    CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-        let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-        if ptr.is_null() {
-            return Err(mlua::Error::runtime("LuaContext not set"));
-        }
-        let ctx = unsafe { &*ptr };
-        f(ctx)
-    })
+    crate::context::current_ctx(|ctx| f(ctx))
+        .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        .and_then(|r| r)
 }
 
 fn require_spawn_inventory(this: &MonsterRef) -> Result<(), mlua::Error> {

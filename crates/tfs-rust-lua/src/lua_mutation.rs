@@ -768,14 +768,11 @@ pub enum LuaMoveDestination {
     Tile { x: u16, y: u16, z: u8 },
 }
 
-type LuaMutationApplier = fn(*mut (), LuaMutation) -> Result<(), String>;
+pub use crate::world_scope::LuaMutationApplier;
 
 static MUTATION_APPLIER: OnceLock<LuaMutationApplier> = OnceLock::new();
 
 thread_local! {
-    /// Opaque `&mut GameWorld` as `*mut ()` — set only for the duration of
-    /// [`with_lua_mutation_scope`] on the game thread.
-    static MUTATION_WORLD: Cell<*mut ()> = const { Cell::new(std::ptr::null_mut()) };
     static MUTATION_BOOL_RESULT: Cell<Option<bool>> = const { Cell::new(None) };
     static MUTATION_ITEM_RESULT: Cell<Option<u64>> = const { Cell::new(None) };
     static MUTATION_I32_RESULT: Cell<Option<i32>> = const { Cell::new(None) };
@@ -795,25 +792,29 @@ pub fn register_lua_mutation_applier(applier: LuaMutationApplier) {
     let _ = MUTATION_APPLIER.set(applier);
 }
 
-/// Execute `f` with an active Lua mutation scope bound to `world`.
-///
-/// Nesting is supported: inventory equip/deequip hooks may enter a new scope while
-/// an outer `onCastSpell` / talkaction scope is still active. Clearing to null on
-/// exit would break subsequent `addItem` in the same Lua callback.
-pub fn with_lua_mutation_scope<F, R>(world: *mut (), f: F) -> R
-where
-    F: FnOnce() -> R,
-{
-    let prev_world = MUTATION_WORLD.replace(world);
-    let prev_bool = MUTATION_BOOL_RESULT.replace(None);
-    let prev_item = MUTATION_ITEM_RESULT.replace(None);
-    let prev_i32 = MUTATION_I32_RESULT.replace(None);
-    let result = f();
-    MUTATION_WORLD.set(prev_world);
-    MUTATION_BOOL_RESULT.set(prev_bool);
-    MUTATION_ITEM_RESULT.set(prev_item);
-    MUTATION_I32_RESULT.set(prev_i32);
-    result
+pub(crate) fn mutation_applier() -> Option<LuaMutationApplier> {
+    #[cfg(test)]
+    if let Some(applier) = TEST_APPLIER.with(|c| c.get()) {
+        return Some(applier);
+    }
+    MUTATION_APPLIER.get().copied()
+}
+
+/// Result cells of the enclosing mutation scope, cleared for a nested scope and restored after.
+pub(crate) struct SavedMutationResults(Option<bool>, Option<u64>, Option<i32>);
+
+pub(crate) fn enter_mutation_results() -> SavedMutationResults {
+    SavedMutationResults(
+        MUTATION_BOOL_RESULT.replace(None),
+        MUTATION_ITEM_RESULT.replace(None),
+        MUTATION_I32_RESULT.replace(None),
+    )
+}
+
+pub(crate) fn restore_mutation_results(saved: SavedMutationResults) {
+    MUTATION_BOOL_RESULT.set(saved.0);
+    MUTATION_ITEM_RESULT.set(saved.1);
+    MUTATION_I32_RESULT.set(saved.2);
 }
 
 pub fn take_mutation_bool_result() -> Option<bool> {
@@ -841,39 +842,7 @@ pub fn set_mutation_i32_result(v: i32) {
 }
 
 fn apply_mutation(mutation: LuaMutation) -> Result<(), String> {
-    let world = MUTATION_WORLD.get();
-    if world.is_null() {
-        return Err("Lua mutation scope not active".into());
-    }
-    #[cfg(test)]
-    if let Some(applier) = TEST_APPLIER.with(|c| c.get()) {
-        return applier(world, mutation);
-    }
-    let applier = MUTATION_APPLIER
-        .get()
-        .ok_or_else(|| "Lua mutation applier not registered".to_string())?;
-    applier(world, mutation)
-}
-
-#[cfg(test)]
-mod mutation_scope_tests {
-    use super::{MUTATION_WORLD, with_lua_mutation_scope};
-
-    #[test]
-    fn nested_mutation_scope_restores_outer_world() {
-        // Inventory hooks nest `with_lua_mutation_scope` inside `onCastSpell`;
-        // clearing to null on inner exit broke subsequent `addItem`.
-        let outer = 0x1 as *mut ();
-        let inner = 0x2 as *mut ();
-        with_lua_mutation_scope(outer, || {
-            assert_eq!(MUTATION_WORLD.get(), outer);
-            with_lua_mutation_scope(inner, || {
-                assert_eq!(MUTATION_WORLD.get(), inner);
-            });
-            assert_eq!(MUTATION_WORLD.get(), outer);
-        });
-        assert!(MUTATION_WORLD.get().is_null());
-    }
+    crate::world_scope::apply_lua_world_mutation(mutation)
 }
 
 pub fn call_lua_add_item(creature_id: u64, item_type: u16, count: u16) -> Result<(), String> {

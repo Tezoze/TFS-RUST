@@ -6,7 +6,7 @@
 
 use mlua::{MetaMethod, UserData, UserDataMethods, Value};
 
-use crate::context::{CURRENT_CTX, CreatureRef, ItemRef};
+use crate::context::{CreatureRef, ItemRef};
 use crate::lua_mutation::{call_lua_tile_add_item, call_tile_relocate_to};
 use crate::userdata::house::HouseRef;
 use crate::userdata::item::parse_lua_item_type_id;
@@ -30,28 +30,18 @@ impl UserData for TileRef {
         methods.add_method("isTile", |_, _this, ()| Ok(true));
 
         methods.add_method("hasProperty", |_, this, prop: i32| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_has_property(this.x, this.y, this.z, prop))
             })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)
         });
 
         // `tile:hasFlag(TILESTATE_*)` — `luascript.cpp` `luaTileHasFlag`.
         methods.add_method("hasFlag", |_, this, flags: i32| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.tile_has_flag(this.x, this.y, this.z, flags))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.tile_has_flag(this.x, this.y, this.z, flags)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         methods.add_method("getPosition", |lua, this, ()| {
@@ -64,15 +54,11 @@ impl UserData for TileRef {
         });
 
         methods.add_method("getGround", |lua, this, ()| {
-            let id = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let id = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_ground_item(this.x, this.y, this.z))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match id {
                 Some(iid) => {
                     let ud = lua.create_userdata(ItemRef(iid))?;
@@ -83,15 +69,11 @@ impl UserData for TileRef {
         });
 
         methods.add_method("getTopDownItem", |lua, this, ()| {
-            let id = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let id = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_top_down_item(this.x, this.y, this.z))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match id {
                 Some(iid) => {
                     let ud = lua.create_userdata(ItemRef(iid))?;
@@ -102,15 +84,10 @@ impl UserData for TileRef {
         });
 
         methods.add_method("getItems", |lua, this, ()| {
-            let ids = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.tile_get_items(this.x, this.y, this.z))
-            })?;
+            let ids =
+                crate::context::current_ctx(|ctx| Ok(ctx.tile_get_items(this.x, this.y, this.z)))
+                    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                    .and_then(|r| r)?;
             let t = lua.create_table_with_capacity(ids.len(), 0)?;
             for (i, iid) in ids.into_iter().enumerate() {
                 let ud = lua.create_userdata(ItemRef(iid))?;
@@ -121,15 +98,11 @@ impl UserData for TileRef {
 
         // `tile:getItemByType(ITEM_TYPE_*)` — `luascript.cpp` `luaTileGetItemByType`.
         methods.add_method("getItemByType", |lua, this, type_tag: i32| {
-            let id = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let id = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_item_by_type(this.x, this.y, this.z, type_tag))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match id {
                 Some(iid) => {
                     let ud = lua.create_userdata(ItemRef(iid))?;
@@ -142,15 +115,11 @@ impl UserData for TileRef {
         // `tile:getCreatures()` — `luascript.cpp` `luaTileGetCreatures`.
         // Returns a 1-based array of Creature userdata (empty table when none).
         methods.add_method("getCreatures", |lua, this, ()| {
-            let ids = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let ids = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_creatures(this.x, this.y, this.z))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             let t = lua.create_table_with_capacity(ids.len(), 0)?;
             for (i, cid) in ids.into_iter().enumerate() {
                 let ud = lua.create_userdata(CreatureRef(cid))?;
@@ -162,15 +131,11 @@ impl UserData for TileRef {
         // `tile:getTopCreature()` — `luascript.cpp` `luaTileGetTopCreature`.
         // TFS `creatures->begin()` (newest). Rust `push`s newest last → last entry.
         methods.add_method("getTopCreature", |lua, this, ()| {
-            let id = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let id = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_top_creature(this.x, this.y, this.z))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match id {
                 Some(cid) => {
                     let ud = lua.create_userdata(CreatureRef(cid))?;
@@ -183,15 +148,11 @@ impl UserData for TileRef {
         // `tile:getBottomCreature()` — `luascript.cpp` `luaTileGetBottomCreature`.
         // TFS `creatures->rbegin()` (oldest). Rust `push`s newest last → first entry.
         methods.add_method("getBottomCreature", |lua, this, ()| {
-            let id = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let id = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_bottom_creature(this.x, this.y, this.z))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match id {
                 Some(cid) => {
                     let ud = lua.create_userdata(CreatureRef(cid))?;
@@ -217,15 +178,11 @@ impl UserData for TileRef {
                 Some(Value::Number(n)) => Some(n as u64),
                 _ => None,
             };
-            let thing = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let thing = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_top_visible_thing(this.x, this.y, this.z, viewer_id))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match thing {
                 Some(tfs_rust_common::ScriptThing::Item(iid)) => {
                     let ud = lua.create_userdata(ItemRef(iid))?;
@@ -241,41 +198,27 @@ impl UserData for TileRef {
 
         // `tile:getCreatureCount()` — `luascript.cpp` `luaTileGetCreatureCount`.
         methods.add_method("getCreatureCount", |_, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_creature_count(this.x, this.y, this.z))
             })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)
         });
 
         // `tile:getThingCount()` — `luascript.cpp` `luaTileGetThingCount`.
         methods.add_method("getThingCount", |_, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.tile_get_thing_count(this.x, this.y, this.z))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.tile_get_thing_count(this.x, this.y, this.z)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `tile:getThing(index)` — `luascript.cpp` `luaTileGetThing`.
         methods.add_method("getThing", |lua, this, index: u32| {
-            let thing = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let thing = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_thing(this.x, this.y, this.z, index))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match thing {
                 Some(tfs_rust_common::ScriptThing::Item(iid)) => {
                     let ud = lua.create_userdata(ItemRef(iid))?;
@@ -291,15 +234,11 @@ impl UserData for TileRef {
 
         // `tile:getItemById(itemId)` — `luascript.cpp` `luaTileGetItemById`.
         methods.add_method("getItemById", |lua, this, item_id: u16| {
-            let id = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let id = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_item_by_id(this.x, this.y, this.z, item_id))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match id {
                 Some(iid) => {
                     let ud = lua.create_userdata(ItemRef(iid))?;
@@ -311,15 +250,11 @@ impl UserData for TileRef {
 
         // `tile:getItemByGroup(ITEM_GROUP_*)` — splash / magicfield (doors auto-close).
         methods.add_method("getItemByGroup", |lua, this, group: i32| {
-            let id = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let id = crate::context::current_ctx(|ctx| {
                 Ok(ctx.tile_get_item_by_group(this.x, this.y, this.z, group))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             match id {
                 Some(iid) => {
                     let ud = lua.create_userdata(ItemRef(iid))?;
@@ -346,29 +281,19 @@ impl UserData for TileRef {
                     Value::Number(n) => n as u64,
                     _ => return Ok(1i32),
                 };
-                CURRENT_CTX.with(|c| {
-                    let ptr =
-                        (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                    if ptr.is_null() {
-                        return Err(mlua::Error::runtime("LuaContext not set"));
-                    }
-                    let ctx = unsafe { &*ptr };
+                crate::context::current_ctx(|ctx| {
                     Ok(ctx.tile_query_add_creature(this.x, this.y, this.z, creature_id, flags))
                 })
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
             },
         );
 
         // Lib `Tile:isWalkable` used by moveUpstairs.
         methods.add_method("isWalkable", |_, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.tile_is_walkable(this.x, this.y, this.z))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.tile_is_walkable(this.x, this.y, this.z)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `tile:addItem(itemId[, count/subType = 1[, flags = 0]])` — `luaTileAddItem`.
@@ -398,15 +323,9 @@ impl UserData for TileRef {
                 let Some(item_id) = crate::userdata::item::item_script_id_from_value(&item) else {
                     return Ok(Value::Nil);
                 };
-                let parent = CURRENT_CTX.with(|c| {
-                    let ptr =
-                        (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                    if ptr.is_null() {
-                        return Err(mlua::Error::runtime("LuaContext not set"));
-                    }
-                    let ctx = unsafe { &*ptr };
-                    Ok(ctx.get_item_parent(item_id))
-                })?;
+                let parent = crate::context::current_ctx(|ctx| Ok(ctx.get_item_parent(item_id)))
+                    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                    .and_then(|r| r)?;
                 if parent.is_some() {
                     return Ok(Value::Nil);
                 }
@@ -462,15 +381,12 @@ impl UserData for TileRef {
         // `tile:getHouse()` — TFS `luaTileGetHouse`. `nil` or House userdata.
         // Never `0` (Lua 0 is truthy). 772 `IsHouse(Obj1)` (`moveuse.cc:313-318`).
         methods.add_method("getHouse", |lua, this, ()| {
-            let house_id = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.tile_get_house_id(this.x, this.y, this.z))
-            })?;
+            let house_id =
+                crate::context::current_ctx(
+                    |ctx| Ok(ctx.tile_get_house_id(this.x, this.y, this.z)),
+                )
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)?;
             match house_id {
                 Some(id) if id != 0 => {
                     let ud = lua.create_userdata(HouseRef(id))?;
@@ -587,16 +503,7 @@ pub fn register_tile_constructor(lua: &mlua::Lua) -> Result<(), mlua::Error> {
     lua.register_userdata_type::<TileRef>(|_registry| {})?;
     let tile_new = lua.create_function(|lua, args: mlua::MultiValue| {
         let (x, y, z) = parse_tile_args(args)?;
-        let exists = CURRENT_CTX.with(|c| {
-            let Some(ptr) = *c.borrow() else {
-                return true;
-            };
-            if ptr.is_null() {
-                return true;
-            }
-            let ctx = unsafe { &*ptr };
-            ctx.tile_exists(x, y, z)
-        });
+        let exists = crate::context::current_ctx(|ctx| ctx.tile_exists(x, y, z)).unwrap_or(true);
         if !exists {
             return Ok(Value::Nil);
         }
@@ -750,7 +657,7 @@ mod tests {
         });
         let runtime = crate::runtime::LuaRuntime::new().expect("runtime");
         let lua = &runtime.lua;
-        crate::lua_mutation::with_lua_mutation_scope(std::ptr::without_provenance_mut(1), || {
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
             let z: u8 = lua
                 .load(
                     "local t = Game.createTile({x = 32426, y = 32201, z = 14}, true)

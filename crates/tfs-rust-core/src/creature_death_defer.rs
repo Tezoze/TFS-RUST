@@ -229,27 +229,20 @@ impl GameWorld {
     ) {
         let decay_now = self.now_ms();
         let victim_active_promotion = self.player_active_promotion(victim);
-        let (leveled, xp_grants) = crate::lua_scope::with_lua_script_scope(self, |world| {
-            crate::death::handle_creature_death(
-                &mut world.creatures,
-                &mut world.items,
-                &mut world.decay,
-                world.events.as_ref(),
-                victim,
-                decay_now,
-                None,
-                world.mechanics.profile.step_speed,
-                world.config.as_ref(),
-                schedule_generic_corpse,
-                world.mechanics.profile.corpse_decay_offset_ms,
-                world.pvp_config.world_type,
-                &world.mechanics.profile,
-                world.round_nr,
-                victim_active_promotion,
-                grant_experience,
-                fire_ondeath,
-            )
-        });
+        let (leveled, xp_grants) = crate::death::handle_creature_death(
+            self,
+            victim,
+            decay_now,
+            None,
+            self.mechanics.profile.step_speed,
+            schedule_generic_corpse,
+            self.mechanics.profile.corpse_decay_offset_ms,
+            self.pvp_config.world_type,
+            self.round_nr,
+            victim_active_promotion,
+            grant_experience,
+            fire_ondeath,
+        );
         for cid in leveled {
             self.announce_creature_speed(cid);
             self.player_check_combat_values(cid);

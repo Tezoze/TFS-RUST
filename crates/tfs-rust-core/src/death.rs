@@ -6,10 +6,9 @@
 use crate::combat::{distribute_experience, pvp_kill_experience_amount};
 use crate::config::ConfigManager;
 use crate::creature::CreatureKind;
-use crate::decay::DecayManager;
-use crate::event_dispatcher::EventDispatcher;
 use crate::formulas::{MechanicsProfile, StepSpeedModel};
-use crate::ids::{CreatureId, ItemId};
+use crate::game_world::GameWorld;
+use crate::ids::CreatureId;
 use crate::item::Item;
 use crate::party::split_shared_experience;
 use slotmap::SlotMap;
@@ -137,29 +136,27 @@ pub struct XpShareGrant {
 // `crplayer.cc:339-340` (OE only) + `crcombat.cc:922-934`.
 #[allow(clippy::too_many_arguments)]
 pub fn handle_creature_death(
-    creatures: &mut SlotMap<CreatureId, CreatureKind>,
-    items: &mut SlotMap<ItemId, Item>,
-    decay: &mut DecayManager,
-    events: &dyn EventDispatcher,
+    world: &mut GameWorld,
     victim: CreatureId,
     decay_now: u64,
     party_size_for_xp: Option<usize>,
     step_speed_model: StepSpeedModel,
-    config: &ConfigManager,
     schedule_generic_corpse: bool,
     corpse_decay_offset_ms: u64,
     world_type: WorldType,
-    mechanics: &MechanicsProfile,
     round_nr: u32,
     victim_active_promotion: bool,
     grant_experience: bool,
     fire_ondeath: bool,
 ) -> (Vec<CreatureId>, Vec<XpShareGrant>) {
-    if matches!(creatures.get(victim), Some(CreatureKind::Npc(_)) | None) {
+    if matches!(
+        world.creatures.get(victim),
+        Some(CreatureKind::Npc(_)) | None
+    ) {
         return (Vec::new(), Vec::new());
     }
 
-    let damage_map = match creatures.get(victim) {
+    let damage_map = match world.creatures.get(victim) {
         Some(CreatureKind::Player(p)) => p.base.damage_map.clone(),
         Some(CreatureKind::Monster(m)) => m.base.damage_map.clone(),
         Some(CreatureKind::Npc(_)) | None => return (Vec::new(), Vec::new()),
@@ -167,13 +164,13 @@ pub fn handle_creature_death(
 
     let last_hit_by_player = damage_map
         .keys()
-        .any(|id| matches!(creatures.get(id), Some(CreatureKind::Player(_))));
+        .any(|id| matches!(world.creatures.get(id), Some(CreatureKind::Player(_))));
 
     let mut leveled_killers: Vec<CreatureId> = Vec::new();
     let mut xp_grants: Vec<XpShareGrant> = Vec::new();
 
     // 772 PvP pool uses pre-death Exp (`crplayer.cc:340` Exp/20) — capture before loss.
-    let (pvp_victim_level, pvp_pool) = match creatures.get(victim) {
+    let (pvp_victim_level, pvp_pool) = match world.creatures.get(victim) {
         Some(CreatureKind::Player(p)) if world_type == WorldType::PvpEnforced => {
             (Some(p.level.max(1)), Some(p.experience / 20))
         }
@@ -186,10 +183,10 @@ pub fn handle_creature_death(
         // Player victim: experience loss with bless reduction (PC-5 M7, M6 era-gated).
         // 772 uses flat `(promoted ? 7 : 10) - blessings` percent; 1098 uses TFS curve.
         // Skill try loss is applied earlier via `GameWorld::apply_player_death_penalties`.
-        if let Some(CreatureKind::Player(v)) = creatures.get_mut(victim) {
+        if let Some(CreatureKind::Player(v)) = world.creatures.get_mut(victim) {
             let promoted = victim_active_promotion;
             if matches!(
-                mechanics.damage_formula,
+                world.mechanics.profile.damage_formula,
                 crate::formulas::DamageFormula::ClassicProbe
             ) {
                 let storage = v.persist.as_ref().map(|b| b.storage.clone());
@@ -198,8 +195,8 @@ pub fn handle_creature_death(
                 }
             }
             let frac = death_loss_fraction_for_profile(
-                mechanics,
-                config,
+                &world.mechanics.profile,
+                &world.config,
                 v.level,
                 v.experience,
                 v.blessings,
@@ -222,7 +219,7 @@ pub fn handle_creature_death(
                 new_level: v.level,
             });
             if matches!(
-                mechanics.damage_formula,
+                world.mechanics.profile.damage_formula,
                 crate::formulas::DamageFormula::ClassicProbe
             ) {
                 crate::blessing::consume_counted_blessings(v);
@@ -232,7 +229,7 @@ pub fn handle_creature_death(
             }
         }
 
-        let exp_reward: u64 = match creatures.get(victim) {
+        let exp_reward: u64 = match world.creatures.get(victim) {
             Some(CreatureKind::Monster(m)) => m.experience as u64,
             Some(CreatureKind::Player(_)) => pvp_pool.unwrap_or(0),
             _ => 0,
@@ -253,11 +250,18 @@ pub fn handle_creature_death(
 
         for ((killer_id, _), share) in killer_entries.iter().zip(grants) {
             // C++ `GetCreature == NULL || IsDead` → skip (`crcombat.cc:916-918`).
-            if creatures.get(*killer_id).is_none_or(|k| k.base().is_dead) {
+            if world
+                .creatures
+                .get(*killer_id)
+                .is_none_or(|k| k.base().is_dead)
+            {
                 continue;
             }
 
-            if matches!(creatures.get(*killer_id), Some(CreatureKind::Player(_))) {
+            if matches!(
+                world.creatures.get(*killer_id),
+                Some(CreatureKind::Player(_))
+            ) {
                 let share = if is_pvp_kill {
                     share
                 } else if let Some(n) = party_size_for_xp.filter(|&n| n > 1) {
@@ -267,8 +271,8 @@ pub fn handle_creature_death(
                 };
                 let share = if is_pvp_kill {
                     // 772 `InPartyWith(..., true)` — live or former party within +5 rounds.
-                    let same_party = match creatures.get(victim) {
-                        Some(CreatureKind::Player(v)) => match creatures.get(*killer_id) {
+                    let same_party = match world.creatures.get(victim) {
+                        Some(CreatureKind::Player(v)) => match world.creatures.get(*killer_id) {
                             Some(CreatureKind::Player(k)) => v.in_party_with(k, true, round_nr),
                             _ => false,
                         },
@@ -277,9 +281,14 @@ pub fn handle_creature_death(
                     if same_party {
                         0
                     } else if let (Some(vic_lvl), Some(CreatureKind::Player(k))) =
-                        (pvp_victim_level, creatures.get(*killer_id))
+                        (pvp_victim_level, world.creatures.get(*killer_id))
                     {
-                        pvp_kill_experience_amount(mechanics, vic_lvl, k.level, share)
+                        pvp_kill_experience_amount(
+                            &world.mechanics.profile,
+                            vic_lvl,
+                            k.level,
+                            share,
+                        )
                     } else {
                         0
                     }
@@ -287,8 +296,9 @@ pub fn handle_creature_death(
                     share
                 };
 
-                let rate_exp = match creatures.get(*killer_id) {
-                    Some(CreatureKind::Player(k)) => config
+                let rate_exp = match world.creatures.get(*killer_id) {
+                    Some(CreatureKind::Player(k)) => world
+                        .config
                         .experience_rate_for_level(k.level)
                         .unwrap_or(1.0)
                         .max(0.0),
@@ -296,10 +306,10 @@ pub fn handle_creature_death(
                 };
                 let share = ((share as f64) * rate_exp).floor() as u64;
                 if share > 0
-                    && let Some(CreatureKind::Player(k)) = creatures.get_mut(*killer_id)
+                    && let Some(CreatureKind::Player(k)) = world.creatures.get_mut(*killer_id)
                 {
                     // `800src/player.cpp` `gainExperience`: a bar at 0 grants nothing.
-                    if mechanics.stamina_max_minutes > 0 && k.stamina_minutes == 0 {
+                    if world.mechanics.profile.stamina_max_minutes > 0 && k.stamina_minutes == 0 {
                         continue;
                     }
                     let old_level = k.level;
@@ -320,7 +330,7 @@ pub fn handle_creature_death(
             } else if share > 0 {
                 // `Skills[SKILL_LEVEL]->Increase` + white `TextualEffect` — not player-gated
                 // (`crcombat.cc:957-958`). PvP 11/10 cap is player-vs-player only (`:922`).
-                if let Some(CreatureKind::Monster(m)) = creatures.get_mut(*killer_id) {
+                if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(*killer_id) {
                     m.skill_level_exp = m.skill_level_exp.saturating_add(share);
                 }
                 xp_grants.push(XpShareGrant {
@@ -330,8 +340,10 @@ pub fn handle_creature_death(
                     new_level: 0,
                 });
             }
-            let names = player_script_event_names(creatures, *killer_id);
-            events.on_kill(*killer_id, victim, &names);
+            let names = player_script_event_names(&world.creatures, *killer_id);
+            crate::lua_lend::with_script_world(world, |events| {
+                events.on_kill(*killer_id, victim, &names)
+            });
         }
     }
 
@@ -339,21 +351,26 @@ pub fn handle_creature_death(
         return (leveled_killers, xp_grants);
     }
 
-    let death_names = player_script_event_names(creatures, victim);
-    let killer = creatures.get(victim).and_then(|k| k.base().last_hit_by);
+    let death_names = player_script_event_names(&world.creatures, victim);
+    let killer = world
+        .creatures
+        .get(victim)
+        .and_then(|k| k.base().last_hit_by);
     #[cfg(debug_assertions)]
-    let item_count_before_on_death = items.len();
-    events.on_death(victim, killer, &death_names);
+    let item_count_before_on_death = world.items.len();
+    crate::lua_lend::with_script_world(world, |events| {
+        events.on_death(victim, killer, &death_names)
+    });
     #[cfg(debug_assertions)]
     debug_assert_eq!(
-        items.len(),
+        world.items.len(),
         item_count_before_on_death,
         "CreatureEvent onDeath must not create items"
     );
 
     if schedule_generic_corpse {
-        let corpse_id = items.insert(Item::new(3058, 1));
-        decay.schedule(
+        let corpse_id = world.items.insert(Item::new(3058, 1));
+        world.decay.schedule(
             corpse_id,
             decay_now.saturating_add(corpse_decay_offset_ms),
             None,
@@ -366,7 +383,6 @@ pub fn handle_creature_death(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::event_dispatcher::NullEventDispatcher;
     use crate::formulas::{MechanicsProfile, StepSpeedModel};
     use crate::test_support::{insert_monster, insert_player, minimal_world, test_player};
     use tfs_rust_common::Position;
@@ -405,21 +421,17 @@ mod tests {
         world_type: WorldType,
     ) -> (Vec<CreatureId>, Vec<XpShareGrant>) {
         let victim_active_promotion = world.player_active_promotion(victim);
+        let round_nr = world.round_nr;
         handle_creature_death(
-            &mut world.creatures,
-            &mut world.items,
-            &mut world.decay,
-            &NullEventDispatcher,
+            world,
             victim,
             0,
             None,
             StepSpeedModel::LinearGo,
-            world.config.as_ref(),
             false,
             0,
             world_type,
-            &world.mechanics.profile,
-            world.round_nr,
+            round_nr,
             victim_active_promotion,
             true,
             true,
