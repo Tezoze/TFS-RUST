@@ -134,6 +134,7 @@ impl GameWorld {
             self.map.unregister_creature_at(p, id);
         }
 
+        let player_cleanup_done = player_cleanup.is_some();
         if let Some((name, guid, in_guild, session_logout)) = player_cleanup {
             if session_logout {
                 self.console_player_session(&name, false);
@@ -155,6 +156,10 @@ impl GameWorld {
         }
 
         let _ = self.container_registry.close_all_for_player(id);
+        if player_cleanup_done {
+            // Audit H3: the body's inventory and depot trees leave with it.
+            self.release_player_item_trees(id);
+        }
 
         self.deferred_turn_broadcast.remove(&id);
         self.sleep_until_damage.remove(&id);

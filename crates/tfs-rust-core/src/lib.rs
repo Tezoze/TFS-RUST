@@ -102,6 +102,7 @@ mod panic_save;
 pub mod party;
 pub mod pathfinding;
 mod player;
+mod player_item_release;
 mod player_list;
 mod player_lua_context;
 mod player_money_lib;
