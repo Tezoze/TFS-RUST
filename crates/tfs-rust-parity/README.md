@@ -47,7 +47,12 @@ Then, every beat, it injects that beat's client packets through `ReceiveData`, c
 
 **Rust runner** (`src/runner.rs`). It drives a headless `GameWorld` the same way:
 - The arena is at (1008,1008,7): like the oracle's centre it sits on a 16-tile block edge. `seed_parity_rng(seed)` is applied before setup.
-- Players log in through `login::apply_loaded_player` with a first-login record.
+- Players log in through `login::apply_loaded_player` with a first-login record, edited by
+  the scenario's player setup lines (below).
+- The data pack's Lua is loaded as `run_server` loads it, cut to the `data/lib` stage,
+  weapon and spell scripts and the natively compiled spells; vocations come from
+  `defs/vocations.lua`. The config sets `learnSpells = true`, as 7.72 always checks the
+  spellbook.
 - Monsters are created with `lua_script_create_monster` (no home, like `/m`). A monster in a
   `home` is then bound to a spawn zone of radius 1 at the first member's position, with
   that home's regen time and max.
@@ -64,8 +69,18 @@ and `at <beat> world item|clear ...` adds or removes one mid-run, before that be
 packets. `watch dx dy` adds a `tile` line whenever the loose objects on that tile change.
 Use a non-bank object (for example 1112, a mountain) as a blocker: the oracle leaves bank
 objects out of `tile` lines. Player actions are in `src/scenario.rs`; phase 1 added
-`move`, `use` and `say`. `home <label> <regen_s> <max>` declares a monster home, and
+`move`, `use` and `say` (`say` takes several words, so spells can be cast). `home <label> <regen_s> <max>` declares a monster home, and
 `monster <label> <race> dx dy <home>` puts a monster in it.
+
+Player setup lines describe a saved character. The oracle applies them after login, in
+this order: `vocation <p> knight|paladin|sorcerer|druid` (`SetProfession`), `level <p> <n>`
+(exactly at the level; speed and capacity get what `TSkillLevel::Jump` would have added),
+`hp <p> <cur> <max>`, `mana <p> <cur> <max>`, `learn <p> <words...>` (marks the spell
+known), `skill <p> fist|club|sword|axe|distance|shielding|magic <n>` (`TSkill::Load` at the
+level, no progress), then `equip <p> head|neck|bag|torso|right|left|legs|feet|finger|ammo
+<type> [count]` (created in the slot). The Rust runner writes the same values into the
+player record and its `player_items` and `player_spells` rows. A skill far above what the
+vocation can reach overflows `GetExpForLevel` in 7.72; give a vocation first.
 
 ## Trace schema
 
@@ -76,7 +91,8 @@ full table is in `src/trace.rs`.
   `Execute` did any work.
 - `rng`: every raw glibc `rand()` value, in draw order.
 - `st` (state stream): position relative to the centre, look direction, hit points,
-  client speed and attack target. A line is written only when a creature's state changes.
+  client speed and attack target, and mana (`mp`) for players. A line is written only when
+  a creature's state changes.
 
 Creatures are named by their scenario label. Any creature the scenario does not name
 appears as `?<id>`, which is itself a divergence.
@@ -93,6 +109,11 @@ appears as `?<id>`, which is itself a divergence.
   Scenarios stay under 30 rounds, so the Rust arm never fires either.
 - Two-object use while exhausted needs inventory setup, which the scenario format does
   not have yet.
+- A `turn` packet runs at once in Rust; 7.72 queues it (`CRotate`: `ToDoRotate` then
+  `ToDoStart`), so it adds a heap entry and can change the order of equal heap keys.
+  Spell scenarios avoid turns until that is fixed.
+- A second rune from the other hand costs soul in 7.72 (its own `CheckMana`); Rust
+  charges only its mana. Soul is not traced.
 - The Rust `AutoWalk` packet carries its steps last-first, as the 772 parser produces
   them; the runner reverses the scenario's `path` to match.
 
@@ -121,6 +142,11 @@ appears as `?<id>`, which is itself a divergence.
 | cyclops_uloop_kite | match | match | match | |
 | dual_cyclops_chase | match | match | match | |
 | home_death_timer_running | match | match | match | |
+| melee_sword_armor | match | match | match | |
+| melee_fight_modes | match | match | match | |
+| spell_healing | match | match | match | |
+| spell_attack | match | match | match | |
+| spell_conjure | match | match | match | |
 
 The last four were ported from the old `tfs-rust-sim` chase harness, which is now
 deleted. Getting them to match fixed four engine gaps: monster loot was rolled in the
@@ -135,6 +161,18 @@ respawn delay on every death, where 7.72 draws only when the home timer is idle
 (`NotifyMonsterhomeOfDeath`); `StopAttack(0)` also dropped a monster's `Target` and a
 monster attack turned it toward the target, neither of which 7.72 does; and a player
 whose target vanished waited 1000 ms, where the 7.72 `Execute` catch clears and yields.
+
+The melee scenarios (round 4) give players a vocation, skills and gear; they matched as
+soon as the setup did, so the close-combat formulas, fight modes, armor and fleeing hold.
+The spell scenarios fixed five gaps. Healing, utility and rune-making spells exhaust for
+1000 ms in 7.72 (`CheckMana(..., 1000)` in `Heal`, `Enlight`, `CreateFood`, `RuneSpell`
+and others), but their scripts had no cooldown, so Rust used 2000; 53 scripts now say
+1000. A spell's damage roll (`ComputeDamage`: base plus `random(-Variation, Variation)`,
+then the level and magic-level scale) happens before `CheckMana`, so a cast without
+enough mana still draws it, and Rust rolled between the scaled ends once per target
+instead of once per cast. Food was rolled with Lua's `math.random`; it is now native
+(`rand() % 2 + 1` foods, each `rand() % 7`). Rune making converts the right hand first,
+and with no blank rune in either hand it fails before any mana is spent.
 
 Two early gaps were harness artifacts, now fixed: the oracle handed the players the
 first-login newbie kit (`TPlayer::LoadInventory`), which changed the damage, and the Rust

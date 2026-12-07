@@ -1,0 +1,26 @@
+# Instant healing spells: p1 casts exura and exura gran, recasts while exhausted, and
+# runs out of mana; p2 has not learned exura and is too low level for exura gran.
+name spell_healing
+seed 11
+beats 120
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 20
+skill p1 magic 15
+hp p1 60 185
+mana p1 120 400
+learn p1 exura
+learn p1 exura gran
+player p2 2 0
+level p2 5
+hp p2 40 175
+mana p2 50 50
+learn p2 exura gran
+at 2 p1 say exura
+at 3 p1 say exura
+at 30 p1 say exura gran
+at 60 p1 say exura gran
+at 90 p1 say exura gran
+at 2 p2 say exura
+at 40 p2 say exura gran

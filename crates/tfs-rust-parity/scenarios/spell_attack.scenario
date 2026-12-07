@@ -1,0 +1,33 @@
+# Attack spells on monsters: a sorcerer hits an orc with a strike, a beam and a wave,
+# then a knight uses berserk on two orcs. Checks damage rolls, the strike/beam
+# exhaustion split and mana use. Players face south at login, so no turn is needed
+# (a turn packet still skips the 7.72 ToDo queue in Rust; see README).
+name spell_attack
+seed 23
+beats 200
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 30
+skill p1 magic 25
+mana p1 800 800
+learn p1 exori vis
+learn p1 exevo vis lux
+learn p1 exevo flam hur
+player p2 0 -4
+vocation p2 knight
+level p2 35
+mana p2 200 200
+learn p2 exori
+monster m1 orc 0 2
+monster m2 orc -1 -5
+monster m3 orc 1 -5
+at 3 p1 say exori vis
+at 5 p1 say exevo vis lux
+at 30 p1 say exevo vis lux
+at 40 p1 say exori vis
+at 70 p1 say exevo flam hur
+at 110 p1 say exori vis
+at 3 p2 say exori
+at 50 p2 say exori
+at 100 p2 say exori
