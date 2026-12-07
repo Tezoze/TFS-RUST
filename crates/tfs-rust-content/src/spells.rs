@@ -272,11 +272,7 @@ pub fn compare_spell_words(spell_words: &str, given: &str, support_param: bool) 
     }
 
     // C++ `tools.cpp:405-408`: remaining text without param support → no match.
-    if !remaining.is_empty() && !support_param {
-        return false;
-    }
-
-    true
+    !(!remaining.is_empty() && !support_param)
 }
 
 /// Merge comma-separated spell words into a single string (no commas).

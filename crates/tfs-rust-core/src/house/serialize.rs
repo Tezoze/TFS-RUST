@@ -127,6 +127,20 @@ fn encode_one_tile(world: &GameWorld, pos: Position, tile: &Tile) -> Option<Vec<
     Some(w.finish())
 }
 
+/// Encode the tiles of one house that have persistable items.
+pub fn encode_house_tiles(world: &GameWorld, house_id: u32) -> Vec<TileStoreRow> {
+    let Some(rec) = world.houses.records.get(&house_id) else {
+        return Vec::new();
+    };
+    rec.tiles
+        .iter()
+        .filter_map(|&pos| {
+            let tile = world.map.get_tile(pos)?;
+            encode_one_tile(world, pos, tile).map(|data| TileStoreRow::new(house_id, data))
+        })
+        .collect()
+}
+
 /// Encode all house tiles that have persistable items (`saveHouseItems`).
 pub fn encode_house_tile_store(world: &GameWorld) -> Vec<TileStoreRow> {
     let mut rows = Vec::new();

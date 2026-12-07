@@ -263,7 +263,7 @@ impl GameWorld {
         };
         let tx = sched.ctrl_sender();
         let db = self.db.clone();
-        tokio::spawn(async move {
+        let _ = crate::io_runtime::spawn_io(async move {
             let found = PlayerStore::new(&db)
                 .guid_and_name_by_name(&name)
                 .await
@@ -289,16 +289,14 @@ impl GameWorld {
             return;
         };
         let db = self.db.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                if let Err(e) = PlayerStore::new(&db)
-                    .add_vip_entry(account_id, player_id, "", 0, false)
-                    .await
-                {
-                    tracing::error!(?e, account_id, player_id, "VIP add persist failed");
-                }
-            });
-        }
+        let _ = crate::io_runtime::spawn_io(async move {
+            if let Err(e) = PlayerStore::new(&db)
+                .add_vip_entry(account_id, player_id, "", 0, false)
+                .await
+            {
+                tracing::error!(?e, account_id, player_id, "VIP add persist failed");
+            }
+        });
     }
 
     fn persist_vip_remove(&self, account_id: u32, player_id: u32) {
@@ -309,16 +307,14 @@ impl GameWorld {
             return;
         };
         let db = self.db.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                if let Err(e) = PlayerStore::new(&db)
-                    .remove_vip_entry(account_id, player_id)
-                    .await
-                {
-                    tracing::error!(?e, account_id, player_id, "VIP remove persist failed");
-                }
-            });
-        }
+        let _ = crate::io_runtime::spawn_io(async move {
+            if let Err(e) = PlayerStore::new(&db)
+                .remove_vip_entry(account_id, player_id)
+                .await
+            {
+                tracing::error!(?e, account_id, player_id, "VIP remove persist failed");
+            }
+        });
     }
 
     fn persist_vip_edit(
@@ -336,16 +332,14 @@ impl GameWorld {
             return;
         };
         let db = self.db.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                if let Err(e) = PlayerStore::new(&db)
-                    .edit_vip_entry(account_id, player_id, &description, icon, notify)
-                    .await
-                {
-                    tracing::error!(?e, account_id, player_id, "VIP edit persist failed");
-                }
-            });
-        }
+        let _ = crate::io_runtime::spawn_io(async move {
+            if let Err(e) = PlayerStore::new(&db)
+                .edit_vip_entry(account_id, player_id, &description, icon, notify)
+                .await
+            {
+                tracing::error!(?e, account_id, player_id, "VIP edit persist failed");
+            }
+        });
     }
 }
 

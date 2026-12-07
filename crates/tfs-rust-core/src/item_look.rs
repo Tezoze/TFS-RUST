@@ -320,8 +320,12 @@ fn stats_and_abilities_suffix(item: &Item, it: &ItemType, classic_look: bool) ->
             }
         }
 
-        for i in 0..COMBAT_ABSORB_COUNT {
-            let pct = ab.absorb_percent[i];
+        for (i, &pct) in ab
+            .absorb_percent
+            .iter()
+            .enumerate()
+            .take(COMBAT_ABSORB_COUNT)
+        {
             if pct != 0 {
                 parts.push(format!(
                     "protection {} {:+}%",

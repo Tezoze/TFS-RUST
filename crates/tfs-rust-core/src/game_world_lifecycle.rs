@@ -13,7 +13,6 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use crate::tile::flags as tilestate;
-use tfs_rust_db::player::PlayerStore;
 
 /// 772 `TCreature::LogoutPossible` result (`crmain.cc:417-431`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,6 +134,7 @@ impl GameWorld {
             self.map.unregister_creature_at(p, id);
         }
 
+        let player_cleanup_done = player_cleanup.is_some();
         if let Some((name, guid, in_guild, session_logout)) = player_cleanup {
             if session_logout {
                 self.console_player_session(&name, false);
@@ -145,21 +145,24 @@ impl GameWorld {
             self.player_by_name.remove(&name);
             self.player_by_guid.remove(&guid);
             let db = self.db.clone();
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    if let Err(e) = tfs_rust_db::delete_player_online(&db, guid).await {
-                        tracing::warn!(error = %e, guid, "players_online delete failed");
-                    }
-                });
-            }
+            let _ = crate::io_runtime::spawn_io(async move {
+                if let Err(e) = tfs_rust_db::delete_player_online(&db, guid).await {
+                    tracing::warn!(error = %e, guid, "players_online delete failed");
+                }
+            });
             if in_guild {
                 self.guilds.unregister_online(id);
             }
         }
 
         let _ = self.container_registry.close_all_for_player(id);
+        if player_cleanup_done {
+            // Audit H3: the body's inventory and depot trees leave with it.
+            self.release_player_item_trees(id);
+        }
 
         self.deferred_turn_broadcast.remove(&id);
+        self.questlog_toasted_round.remove(&id);
         self.sleep_until_damage.remove(&id);
         self.stop_event_walk(id);
         self.unindex_creature_wire(id);
@@ -410,16 +413,9 @@ impl GameWorld {
             return false;
         }
         // Re-save: body may have taken damage / finished strikes while deferred.
+        // Chained behind the disconnect save of the same character (audit H1).
         if let Ok(data) = self.build_player_save_data(cid) {
-            let db = self.db.clone();
-            let guid = data.player.id;
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
-                        tracing::error!(?e, guid, "player save on deferred logout failed");
-                    }
-                });
-            }
+            self.queue_player_save(data, "deferred logout");
         }
         self.remove_creature(cid);
         true

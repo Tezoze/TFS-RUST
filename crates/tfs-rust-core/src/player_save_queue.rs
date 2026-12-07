@@ -1,0 +1,580 @@
+//! Player saves: one ordered writer on the I/O pool, the login gate that keeps a relog
+//! from reading a row that is still being written, and the server save of online
+//! players as one consistent snapshot.
+//!
+//! 772 reference: logout copies the character into the in-memory `PlayerDataPool`
+//! (`crplayer.cc:15-16`, `:89`) and relogin is served from that slot, so a relog never
+//! sees older data than the last logout. The writer thread flushes dirty slots later
+//! (`writer.cc:410` `SavePlayerDataOrder` → `crplayer.cc:2919` `SavePlayerPoolSlots`,
+//! issued every 15 minutes from `main.cc:387-389`). Rust has no pool and loads from
+//! MariaDB, so the same guarantee comes from these rules (audit H1):
+//!
+//! 1. Every save is a job, and jobs commit one at a time in the order they were queued.
+//!    An older snapshot of a character can never commit after a newer one. A queued solo
+//!    snapshot that has not started is replaced by a newer one of the same character.
+//! 2. A login load that finished while a job holding that character was queued or in
+//!    flight, or that started before such a job committed, is thrown away and run again
+//!    after the commit.
+//! 3. Shutdown and panic saves wait for the job in flight and write the queued jobs, in
+//!    order, before their own.
+//!
+//! Online characters are not saved on a timer by default, as in 772: an online character
+//! lives only in RAM until logout, server save or shutdown. `onlinePlayerSaveInterval`
+//! (minutes, default 0 = off) turns on a timed save of every online character. It is off
+//! because it stalls the game thread for the whole snapshot (153 ms at 1000 players with
+//! full depots). A staggered or dirty-flag save would open crash-rollback dupes, so the
+//! timed save, when on, takes everyone in one round like the server save.
+//! The server save snapshots every online character in the same game round and commits
+//! them as one transaction, so a crash restores all of them to the same moment.
+//! A completed trade saves both sides the same way, so a logout right after a trade
+//! cannot leave one side saved and the other rolled back.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+
+use tfs_rust_common::{ConnId, GameCommand};
+use tfs_rust_db::HouseTilesSave;
+use tfs_rust_db::player::{PlayerSaveData, PlayerStore};
+use tokio::task::JoinHandle;
+
+use crate::game_world::GameWorld;
+use crate::ids::CreatureId;
+
+/// How often a failed job is retried before giving up.
+const MAX_SAVE_RETRIES: u8 = 3;
+/// Config key for the optional timed save of online characters, in minutes; 0 is off.
+const ONLINE_SAVE_INTERVAL_KEY: &str = "onlinePlayerSaveInterval";
+
+/// Whether the timed online save fires on this wall-clock minute (`main.cc:387` minute arm).
+fn online_save_due(interval_minutes: i64, minute: u32) -> bool {
+    interval_minutes > 0 && interval_minutes <= 60 && minute.is_multiple_of(interval_minutes as u32)
+}
+
+/// Characters written together in one transaction.
+struct SaveJob {
+    id: u64,
+    players: Vec<Arc<PlayerSaveData>>,
+    /// Houses linked to these players (`house_save_links`), written in the same transaction.
+    houses: Arc<HouseTilesSave>,
+    reason: &'static str,
+    retries: u8,
+}
+
+/// Players and houses of one job, as the flush path writes them.
+pub(crate) type FlushJob = (Vec<Arc<PlayerSaveData>>, Arc<HouseTilesSave>);
+
+/// `older` with `newer`'s rows in place of any house both hold.
+fn merge_house_saves(older: &HouseTilesSave, newer: &HouseTilesSave) -> HouseTilesSave {
+    let mut out = newer.clone();
+    for &h in &older.house_ids {
+        if !newer.house_ids.contains(&h) {
+            out.house_ids.push(h);
+            let h = i32::try_from(h).unwrap_or(i32::MAX);
+            out.rows
+                .extend(older.rows.iter().filter(|r| r.house_id == h).cloned());
+        }
+    }
+    out
+}
+
+impl SaveJob {
+    fn guids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.players.iter().map(|d| guid_of(d))
+    }
+}
+
+fn guid_of(data: &PlayerSaveData) -> u32 {
+    u32::try_from(data.player.id).unwrap_or(0)
+}
+
+/// What the login path must do with a finished `PlayerLoaded` for `guid`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LoginSaveGate {
+    /// No save raced the load; use it.
+    Ready,
+    /// A save is still queued or in flight; hold the login until it commits, then load again.
+    WaitForSave,
+    /// A save committed after this load started; load again now.
+    Reload,
+}
+
+/// A login that must load again once the character's save commits.
+#[derive(Debug, Clone)]
+pub(crate) struct LoginReload {
+    pub conn_id: ConnId,
+    pub name: String,
+    pub operating_system: u16,
+    pub otclient_v8: u16,
+    pub peer_ip: u32,
+}
+
+/// Outcome of a save ack, for the game loop.
+pub(crate) struct SaveAckOutcome {
+    /// Logins waiting on characters this job wrote, to be loaded again now.
+    pub reload: Vec<LoginReload>,
+}
+
+#[derive(Default)]
+pub(crate) struct PlayerSaveQueue {
+    waiting: VecDeque<SaveJob>,
+    in_flight: Option<(SaveJob, Option<JoinHandle<()>>)>,
+    next_job_id: u64,
+    /// `guid` → number of queued or in-flight jobs holding a snapshot of it.
+    pending: HashMap<u32, usize>,
+    /// Bumped on every committed (or abandoned) job.
+    ack_epoch: u64,
+    /// `guid` → `ack_epoch` of the last finished job that held it.
+    last_ack: HashMap<u32, u64>,
+    /// `conn` → `ack_epoch` when its login load started.
+    load_epoch: HashMap<ConnId, u64>,
+    waiting_logins: HashMap<u32, Vec<LoginReload>>,
+}
+
+impl PlayerSaveQueue {
+    /// Jobs not yet committed (queued plus in flight).
+    #[cfg(test)]
+    pub(crate) fn in_flight_count(&self) -> usize {
+        self.waiting.len() + usize::from(self.in_flight.is_some())
+    }
+
+    pub(crate) fn note_load_started(&mut self, conn_id: ConnId) {
+        self.load_epoch.insert(conn_id, self.ack_epoch);
+    }
+
+    pub(crate) fn forget_load(&mut self, conn_id: ConnId) {
+        self.load_epoch.remove(&conn_id);
+    }
+
+    /// Decide what to do with a finished load for `guid` on `conn_id`.
+    pub(crate) fn login_gate(&mut self, guid: u32, conn_id: ConnId) -> LoginSaveGate {
+        let started = self.load_epoch.remove(&conn_id);
+        if self.pending.contains_key(&guid) {
+            return LoginSaveGate::WaitForSave;
+        }
+        match (started, self.last_ack.get(&guid)) {
+            (Some(started), Some(&acked)) if acked > started => LoginSaveGate::Reload,
+            _ => LoginSaveGate::Ready,
+        }
+    }
+
+    pub(crate) fn wait_for_save(&mut self, guid: u32, login: LoginReload) {
+        self.waiting_logins.entry(guid).or_default().push(login);
+    }
+
+    /// A character is in the world again: its ack history no longer matters.
+    pub(crate) fn note_logged_in(&mut self, guid: u32) {
+        if !self.pending.contains_key(&guid) {
+            self.last_ack.remove(&guid);
+        }
+    }
+
+    /// Take the in-flight handle and every queued job, in order (shutdown / panic).
+    /// The queue is empty afterwards; a late ack for the taken job is ignored.
+    pub(crate) fn take_for_flush(&mut self) -> (Option<JoinHandle<()>>, Vec<FlushJob>) {
+        let handle = self.in_flight.take().and_then(|(_, h)| h);
+        let queued = self
+            .waiting
+            .drain(..)
+            .map(|j| (j.players, j.houses))
+            .collect();
+        self.pending.clear();
+        (handle, queued)
+    }
+
+    /// Queue `players` as one job. A solo snapshot replaces a queued, not yet started
+    /// solo snapshot of the same character when no later job holds that character.
+    fn push(
+        &mut self,
+        players: Vec<Arc<PlayerSaveData>>,
+        houses: HouseTilesSave,
+        reason: &'static str,
+    ) {
+        if let [only] = players.as_slice() {
+            let guid = guid_of(only);
+            if let Some(job) = self
+                .waiting
+                .iter_mut()
+                .rev()
+                .find(|j| j.guids().any(|g| g == guid))
+                && job.players.len() == 1
+            {
+                job.players[0] = only.clone();
+                if !houses.is_empty() {
+                    job.houses = Arc::new(merge_house_saves(&job.houses, &houses));
+                }
+                job.reason = reason;
+                return;
+            }
+        }
+        for d in &players {
+            *self.pending.entry(guid_of(d)).or_default() += 1;
+        }
+        self.next_job_id += 1;
+        self.waiting.push_back(SaveJob {
+            id: self.next_job_id,
+            players,
+            houses: Arc::new(houses),
+            reason,
+            retries: 0,
+        });
+    }
+
+    /// Start the next job when nothing is in flight.
+    fn start_next(
+        &mut self,
+        db: &tfs_rust_db::DbPool,
+        tx: &tokio::sync::mpsc::UnboundedSender<GameCommand>,
+    ) {
+        if self.in_flight.is_some() {
+            return;
+        }
+        let Some(job) = self.waiting.pop_front() else {
+            return;
+        };
+        let handle = spawn_save(db.clone(), tx.clone(), &job);
+        self.in_flight = Some((job, handle));
+    }
+}
+
+impl GameWorld {
+    /// Queue a save of one character, behind every save already queued.
+    pub(crate) fn queue_player_save(&mut self, data: PlayerSaveData, reason: &'static str) {
+        self.queue_player_saves(vec![data], reason);
+    }
+
+    /// Queue several characters as one transaction, behind every save already queued.
+    /// Houses linked to these characters, and the online characters linked to those
+    /// houses, join the same transaction (`house_save_links`).
+    pub(crate) fn queue_player_saves(
+        &mut self,
+        mut datas: Vec<PlayerSaveData>,
+        reason: &'static str,
+    ) {
+        if datas.is_empty() {
+            return;
+        }
+        let houses = self.take_linked_house_saves(&mut datas);
+        let players: Vec<_> = datas.into_iter().map(Arc::new).collect();
+        let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
+            // Unit tests without a scheduler: no ack lane, keep plain fire-and-forget.
+            let db = self.db.clone();
+            let _ = crate::io_runtime::spawn_io(async move {
+                if let Err(e) = PlayerStore::new(&db)
+                    .save_players_and_houses(&players, &houses)
+                    .await
+                {
+                    tracing::error!(?e, reason, "player save failed");
+                }
+            });
+            return;
+        };
+        let db = self.db.clone();
+        self.player_saves.push(players, houses, reason);
+        self.player_saves.start_next(&db, &tx);
+    }
+
+    /// Ack from the I/O pool for job `job_id`. Retries a failed job, or releases logins
+    /// waiting on its characters and starts the next job.
+    pub(crate) fn apply_player_save_finished(&mut self, job_id: u64, ok: bool) -> SaveAckOutcome {
+        let mut outcome = SaveAckOutcome { reload: Vec::new() };
+        let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
+            return outcome;
+        };
+        let db = self.db.clone();
+        let q = &mut self.player_saves;
+        let Some((job, handle)) = q.in_flight.as_mut() else {
+            return outcome;
+        };
+        if job.id != job_id {
+            return outcome;
+        }
+        if !ok && job.retries < MAX_SAVE_RETRIES {
+            job.retries += 1;
+            tracing::warn!(
+                job = job.id,
+                players = job.players.len(),
+                retry = job.retries,
+                "player save failed; retrying"
+            );
+            *handle = spawn_save(db, tx, job);
+            return outcome;
+        }
+        let Some((job, _)) = q.in_flight.take() else {
+            return outcome;
+        };
+        if !ok {
+            tracing::error!(
+                job = job.id,
+                players = job.players.len(),
+                reason = job.reason,
+                "player save failed after retries; releasing waiting logins"
+            );
+        }
+        q.ack_epoch += 1;
+        for guid in job.guids() {
+            let left = q.pending.get_mut(&guid).map(|n| {
+                *n -= 1;
+                *n
+            });
+            if left == Some(0) {
+                q.pending.remove(&guid);
+                q.last_ack.insert(guid, q.ack_epoch);
+                outcome
+                    .reload
+                    .extend(q.waiting_logins.remove(&guid).unwrap_or_default());
+            }
+        }
+        q.start_next(&db, &tx);
+        outcome
+    }
+
+    /// Optional timed save of online characters, run from the minute arm. Off unless
+    /// `onlinePlayerSaveInterval` is set; 772 has no such save.
+    pub(crate) fn maybe_queue_timed_online_save(&mut self, minute: u32) {
+        let interval = crate::config::get_i64_or(self.config.as_ref(), ONLINE_SAVE_INTERVAL_KEY, 0)
+            .unwrap_or(0);
+        if online_save_due(interval, minute) {
+            self.queue_online_player_saves("timed");
+        }
+    }
+
+    /// Snapshot every online character in this game round and queue them as one
+    /// transaction: the server save that keeps the world running, and the optional
+    /// timed save.
+    pub(crate) fn queue_online_player_saves(&mut self, reason: &'static str) {
+        let started = std::time::Instant::now();
+        let cids: Vec<CreatureId> = self.player_by_guid.values().copied().collect();
+        let mut datas = Vec::with_capacity(cids.len());
+        for cid in cids {
+            match self.build_player_save_data(cid) {
+                Ok(data) => datas.push(data),
+                Err(e) => tracing::warn!(?e, ?cid, reason, "player save snapshot failed"),
+            }
+        }
+        tracing::info!(
+            players = datas.len(),
+            snapshot_us = started.elapsed().as_micros() as u64,
+            reason,
+            "online player save queued"
+        );
+        self.queue_player_saves(datas, reason);
+    }
+
+    /// Both sides of a completed trade, in one transaction, so a logout and crash right
+    /// after the trade cannot leave the item on both characters or on neither.
+    pub(crate) fn queue_trade_pair_save(&mut self, a: CreatureId, b: CreatureId) {
+        let mut datas = Vec::with_capacity(2);
+        for cid in [a, b] {
+            match self.build_player_save_data(cid) {
+                Ok(data) => datas.push(data),
+                Err(e) => tracing::warn!(?e, ?cid, "trade save snapshot failed"),
+            }
+        }
+        self.queue_player_saves(datas, "trade");
+    }
+}
+
+fn spawn_save(
+    db: tfs_rust_db::DbPool,
+    tx: tokio::sync::mpsc::UnboundedSender<GameCommand>,
+    job: &SaveJob,
+) -> Option<JoinHandle<()>> {
+    let job_id = job.id;
+    let reason = job.reason;
+    let players = job.players.clone();
+    let houses = job.houses.clone();
+    crate::io_runtime::spawn_io(async move {
+        let started = std::time::Instant::now();
+        let ok = match PlayerStore::new(&db)
+            .save_players_and_houses(&players, &houses)
+            .await
+        {
+            Ok(()) => {
+                if players.len() > 2 {
+                    tracing::info!(
+                        job = job_id,
+                        players = players.len(),
+                        reason,
+                        write_ms = started.elapsed().as_millis() as u64,
+                        "player save transaction committed"
+                    );
+                }
+                true
+            }
+            Err(e) => {
+                tracing::error!(
+                    ?e,
+                    job = job_id,
+                    players = players.len(),
+                    reason,
+                    "player save failed"
+                );
+                false
+            }
+        };
+        let _ = tx.send(GameCommand::PlayerSaveFinished { job: job_id, ok });
+    })
+}
+
+/// Await the job in flight, then write the queued jobs in order.
+/// Used before shutdown and panic saves so an older snapshot cannot land last.
+pub(crate) async fn drain_player_save_queue(world: &mut GameWorld) {
+    let (handle, queued) = world.player_saves.take_for_flush();
+    if let Some(h) = handle {
+        let _ = h.await;
+    }
+    let db = world.db.clone();
+    for (players, houses) in queued {
+        if let Err(e) = PlayerStore::new(&db)
+            .save_players_and_houses(&players, &houses)
+            .await
+        {
+            tracing::error!(
+                ?e,
+                players = players.len(),
+                "queued player save on flush failed"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{minimal_world, test_runtime};
+
+    fn save_data(guid: i32, level: i32) -> PlayerSaveData {
+        let mut player = crate::mail::tests::stub_loaded(guid).player;
+        player.level = level;
+        PlayerSaveData {
+            player,
+            spells: Vec::new(),
+            items: Default::default(),
+            storage: Vec::new(),
+            skip_depot_save: false,
+        }
+    }
+
+    fn world_with_ack_lane() -> GameWorld {
+        let mut world = minimal_world();
+        let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+        world.scheduler = Some(std::rc::Rc::new(crate::scheduler::Scheduler::new(
+            tx,
+            tokio::runtime::Handle::current(),
+        )));
+        world
+    }
+
+    fn in_flight_id(world: &GameWorld) -> u64 {
+        world.player_saves.in_flight.as_ref().unwrap().0.id
+    }
+
+    #[test]
+    fn timed_online_save_is_off_by_default_and_follows_the_interval() {
+        assert!(!online_save_due(0, 0));
+        assert!(!online_save_due(-5, 30));
+        assert!(!online_save_due(61, 0));
+        assert!(online_save_due(15, 0));
+        assert!(online_save_due(15, 45));
+        assert!(!online_save_due(15, 20));
+        assert!(online_save_due(1, 7));
+    }
+
+    #[test]
+    fn saves_commit_in_order_newest_queued_wins_and_release_waiting_login() {
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+
+        world.queue_player_save(save_data(42, 10), "first");
+        world.queue_player_save(save_data(42, 11), "second");
+        world.queue_player_save(save_data(42, 12), "third");
+        assert_eq!(world.player_saves.in_flight_count(), 2);
+        assert_eq!(
+            world.player_saves.waiting[0].players[0].player.level, 12,
+            "newest queued snapshot wins"
+        );
+
+        // A relog arriving now must wait.
+        let conn = ConnId(5);
+        world.player_saves.note_load_started(conn);
+        assert_eq!(
+            world.player_saves.login_gate(42, conn),
+            LoginSaveGate::WaitForSave
+        );
+        world.player_saves.wait_for_save(
+            42,
+            LoginReload {
+                conn_id: conn,
+                name: "Offline".into(),
+                operating_system: 0,
+                otclient_v8: 0,
+                peer_ip: 0,
+            },
+        );
+
+        // First commit starts the queued snapshot; the character is still pending.
+        let out = world.apply_player_save_finished(in_flight_id(&world), true);
+        assert!(out.reload.is_empty());
+        let (job, _) = world.player_saves.in_flight.as_ref().unwrap();
+        assert_eq!(job.players[0].player.level, 12);
+
+        // A stale ack is ignored; a failure retries the same job.
+        let out = world.apply_player_save_finished(999, true);
+        assert!(out.reload.is_empty());
+        let out = world.apply_player_save_finished(in_flight_id(&world), false);
+        assert!(out.reload.is_empty());
+        assert_eq!(world.player_saves.in_flight.as_ref().unwrap().0.retries, 1);
+
+        // Commit releases the waiting login, which then loads again.
+        let out = world.apply_player_save_finished(in_flight_id(&world), true);
+        assert_eq!(out.reload.len(), 1);
+        assert_eq!(world.player_saves.in_flight_count(), 0);
+    }
+
+    #[test]
+    fn group_save_is_one_job_and_is_never_overtaken() {
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+
+        world.queue_player_save(save_data(1, 10), "solo");
+        world.queue_player_saves(vec![save_data(1, 11), save_data(2, 20)], "server save");
+        // Newer solo snapshots of either character go behind the group, never into it.
+        world.queue_player_save(save_data(1, 12), "solo");
+        world.queue_player_save(save_data(2, 21), "solo");
+        assert_eq!(world.player_saves.in_flight_count(), 4);
+        assert_eq!(world.player_saves.waiting[0].players.len(), 2);
+        assert_eq!(world.player_saves.waiting[0].players[0].player.level, 11);
+
+        let conn = ConnId(9);
+        world.player_saves.note_load_started(conn);
+        assert_eq!(
+            world.player_saves.login_gate(2, conn),
+            LoginSaveGate::WaitForSave
+        );
+
+        for _ in 0..4 {
+            world.apply_player_save_finished(in_flight_id(&world), true);
+        }
+        assert_eq!(world.player_saves.in_flight_count(), 0);
+        assert!(world.player_saves.pending.is_empty());
+    }
+
+    #[test]
+    fn gate_waits_while_in_flight_and_reloads_after_late_commit() {
+        let mut q = PlayerSaveQueue::default();
+        let conn = ConnId(7);
+        q.note_load_started(conn);
+        // Save committed after the load started → reload.
+        q.ack_epoch += 1;
+        q.last_ack.insert(42, q.ack_epoch);
+        assert_eq!(q.login_gate(42, conn), LoginSaveGate::Reload);
+
+        // Load started after the commit → ready.
+        q.note_load_started(conn);
+        assert_eq!(q.login_gate(42, conn), LoginSaveGate::Ready);
+
+        // Unrelated character → ready.
+        q.note_load_started(conn);
+        assert_eq!(q.login_gate(43, conn), LoginSaveGate::Ready);
+    }
+}

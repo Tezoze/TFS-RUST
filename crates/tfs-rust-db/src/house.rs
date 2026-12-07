@@ -57,6 +57,52 @@ impl TileStoreRow {
     }
 }
 
+/// The current tile rows of some houses, written in place of their stored rows inside a
+/// player save transaction, so a house and the players who moved items in or out of it
+/// commit together.
+#[derive(Debug, Clone, Default)]
+pub struct HouseTilesSave {
+    pub house_ids: Vec<u32>,
+    pub rows: Vec<TileStoreRow>,
+}
+
+impl HouseTilesSave {
+    pub fn is_empty(&self) -> bool {
+        self.house_ids.is_empty()
+    }
+}
+
+/// Replace the `tile_store` rows of `save.house_ids` with `save.rows` inside `tx`.
+pub(crate) async fn replace_house_tiles_tx(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    save: &HouseTilesSave,
+) -> Result<()> {
+    if save.is_empty() {
+        return Ok(());
+    }
+    let mut qb = QueryBuilder::<MySql>::new("DELETE FROM tile_store WHERE house_id IN (");
+    let mut ids = qb.separated(", ");
+    for &id in &save.house_ids {
+        ids.push_bind(as_i32(id));
+    }
+    qb.push(")");
+    qb.build()
+        .execute(&mut **tx)
+        .await
+        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    for chunk in save.rows.chunks(TILE_STORE_INSERT_CHUNK) {
+        let mut qb = QueryBuilder::<MySql>::new("INSERT INTO tile_store (house_id, data) VALUES ");
+        push_insert_values(&mut qb, chunk, |mut b, row| {
+            b.push_bind(row.house_id).push_bind(&row.data);
+        });
+        qb.build()
+            .execute(&mut **tx)
+            .await
+            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    }
+    Ok(())
+}
+
 /// SQL: `house_id int`, `listid int` (signed).
 #[derive(Debug, Clone, FromRow)]
 pub struct HouseListRow {

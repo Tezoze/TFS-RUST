@@ -348,7 +348,7 @@ impl GameWorld {
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             return;
         };
-        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        let Some(handle) = crate::io_runtime::io_handle() else {
             return;
         };
         let Some(pos) = self.mail_tile_pos(item_id) else {
@@ -382,7 +382,7 @@ enum MailKind {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::container::Container;
     use crate::item::Item;
@@ -665,7 +665,7 @@ mod tests {
         );
     }
 
-    fn stub_loaded(guid: i32) -> tfs_rust_db::player::LoadedPlayerData {
+    pub(crate) fn stub_loaded(guid: i32) -> tfs_rust_db::player::LoadedPlayerData {
         tfs_rust_db::player::LoadedPlayerData {
             player: tfs_rust_db::player::PlayerRecord {
                 id: guid,

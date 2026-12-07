@@ -969,10 +969,7 @@ fn path_in_search_box(
     } else {
         0
     };
-    if (test.y as i32) < (target.y as i32) - dy_min {
-        return false;
-    }
-    true
+    (test.y as i32) >= (target.y as i32) - dy_min
 }
 
 /// Per-step edge cost for the A* expansion (B2).

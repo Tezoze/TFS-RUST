@@ -264,6 +264,7 @@ impl GameWorld {
         }
 
         self.check_move_object(acting_player, &from_cylinder, &to_cylinder, item_id)?;
+        self.note_item_move_for_house_save(acting_player, &from_cylinder, &to_cylinder);
 
         // 772 `Move` `CloseContainer(Obj, true)` for `CreatureID == 0`.
         if acting_player.is_none() {

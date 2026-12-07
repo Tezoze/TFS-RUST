@@ -30,6 +30,7 @@ impl GameWorld {
         self.load_store_inbox_table(cid, store_inbox);
         self.load_depot_table(cid, depot);
         self.load_inbox_table(cid, inbox);
+        self.refresh_player_container_totals(cid);
         self.resync_loaded_item_parents(cid);
         self.recompute_player_inventory_weight(cid);
         self.update_player_items_light(cid, true);
@@ -100,6 +101,21 @@ impl GameWorld {
     }
 
     /// BFS over equipment slots + depot/inbox/store trees owned by `cid`.
+    /// Recompute weight and item-count totals for this player's containers only.
+    /// Each item table used to refresh every container registered in the world, so a
+    /// login cost grew with everyone else's depots (1000 online with full depots: one
+    /// login held the game thread for seconds).
+    fn refresh_player_container_totals(&mut self, cid: CreatureId) {
+        let containers: Vec<ItemId> = self
+            .collect_player_item_ids(cid)
+            .into_iter()
+            .filter(|&id| self.container_registry.get(id).is_some())
+            .collect();
+        for id in containers {
+            self.refresh_container_derived(id);
+        }
+    }
+
     fn collect_player_item_ids(&self, cid: CreatureId) -> Vec<ItemId> {
         let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
             return Vec::new();
@@ -284,10 +300,6 @@ impl GameWorld {
         }
 
         self.container_registry = registry;
-        let ids: Vec<ItemId> = self.container_registry.registered_container_ids().collect();
-        for id in ids {
-            self.refresh_container_derived(id);
-        }
     }
 
     /// `player_storeinboxitems` — `iologindata.cpp` ~508–533.
@@ -405,10 +417,6 @@ impl GameWorld {
         }
 
         self.container_registry = registry;
-        let ids: Vec<ItemId> = self.container_registry.registered_container_ids().collect();
-        for id in ids {
-            self.refresh_container_derived(id);
-        }
     }
 
     /// `player_depotitems` — `iologindata.cpp` ~449–477.
@@ -536,10 +544,6 @@ impl GameWorld {
         }
 
         self.container_registry = registry;
-        let ids: Vec<ItemId> = self.container_registry.registered_container_ids().collect();
-        for id in ids {
-            self.refresh_container_derived(id);
-        }
     }
 
     /// `player_inboxitems` — `iologindata.cpp` ~479–506.
@@ -631,10 +635,6 @@ impl GameWorld {
         }
 
         self.container_registry = registry;
-        let ids: Vec<ItemId> = self.container_registry.registered_container_ids().collect();
-        for id in ids {
-            self.refresh_container_derived(id);
-        }
     }
 
     /// TFS `Player::updateInventoryWeight` — `player.cpp` ~419–436.

@@ -95,6 +95,8 @@ pub enum GameCommand {
         /// Used to detect a stale `PlayerLoaded` that raced the persist.
         appended: Vec<(i32, i32, u16)>,
     },
+    /// A queued player save finished on the I/O pool (`player_save_queue.rs`).
+    PlayerSaveFinished { job: u64, ok: bool },
     /// House policy eviction candidates from async SQL (`EvictFreeAccounts` /
     /// `EvictDeletedCharacters` / `EvictExGuildLeaders`).
     HousePolicyScanFinished {

@@ -27,7 +27,7 @@ pub use registry::{House, HouseRentPeriod};
 pub use rent::{HOUSE_GRACE_SECS, HOUSE_MONTH_SECS, RentAction, decide_rent};
 pub use serialize::{
     LoadedHouseItem, apply_decoded_house_items, decode_all_tile_store_rows, decode_tile_store_blob,
-    encode_house_tile_store,
+    encode_house_tile_store, encode_house_tiles,
 };
 pub use window::{HouseEditSession, house_window_door_id_ok, house_window_id_ok};
 
@@ -59,6 +59,8 @@ pub struct HouseManager {
     pub last_process_unix: i64,
     /// Rent/auction/owner mutation since last `save_houses` (skip boot `tile_store` rewrite).
     pub persist_needed: bool,
+    /// Houses and players that exchanged items since their last save.
+    pub save_links: crate::house_save_links::HouseSaveLinks,
 }
 
 impl HouseManager {

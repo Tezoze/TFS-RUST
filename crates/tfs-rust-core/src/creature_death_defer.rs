@@ -5,7 +5,6 @@
 
 use slotmap::Key;
 use tfs_rust_common::Position;
-use tfs_rust_db::player::PlayerStore;
 
 use crate::creature::{CreatureKind, MonsterInventory, MonsterState};
 use crate::game_world::GameWorld;
@@ -183,7 +182,6 @@ impl GameWorld {
 
         if is_player {
             self.prepare_player_death_save(victim);
-            let db = self.db.clone();
             match self.build_player_save_data(victim) {
                 Ok(mut data) => {
                     let temple = self
@@ -192,14 +190,7 @@ impl GameWorld {
                     data.player.posx = i32::from(temple.x);
                     data.player.posy = i32::from(temple.y);
                     data.player.posz = i32::from(temple.z);
-                    let guid = data.player.id;
-                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                        handle.spawn(async move {
-                            if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
-                                tracing::error!(?e, guid, "player save on death failed");
-                            }
-                        });
-                    }
+                    self.queue_player_save(data, "death");
                 }
                 Err(e) => {
                     tracing::warn!(

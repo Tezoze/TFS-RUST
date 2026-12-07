@@ -109,9 +109,7 @@ impl NetworkMessage {
         if self.unread_bytes() < len {
             return Err(TfsRustError::Protocol("EOF reading string".into()));
         }
-        let s = std::str::from_utf8(&self.buf[self.read_pos..self.read_pos + len])
-            .map_err(|_| TfsRustError::Protocol("Invalid UTF-8 in string".into()))?
-            .to_string();
+        let s = latin1_to_string(&self.buf[self.read_pos..self.read_pos + len]);
         self.read_pos += len;
         Ok(s)
     }
@@ -143,9 +141,10 @@ impl NetworkMessage {
         self.buf.extend_from_slice(bytes);
     }
 
+    /// `NetworkMessage::addString`: u16 length + Latin-1 bytes (see [`string_to_latin1`]).
     pub fn write_string(&mut self, val: &str) {
-        self.write_u16(val.len() as u16);
-        self.buf.extend_from_slice(val.as_bytes());
+        self.write_u16(wire_string_len(val));
+        self.buf.extend(val.chars().map(char_to_latin1));
     }
 
     pub fn write_position(&mut self, val: &Position) {
@@ -191,5 +190,58 @@ impl NetworkMessage {
         new_buf.extend_from_slice(&compressed);
         self.buf = new_buf;
         Ok(())
+    }
+}
+
+// --- Wire string encoding (audit P4) ---------------------------------------------------
+//
+// The 7.72 client (and the 8.0 / 10.98 clients) send and expect single-byte Latin-1
+// strings; the decompile treats them as raw bytes (`communication.cc` `GetString`).
+// Decoding them as UTF-8 rejected any packet with `ä`, `ö`, `ü`, `ß`, … and the whole
+// chat line was dropped. Strings are now mapped byte ↔ code point 0..=255 both ways, so
+// they round-trip exactly; characters above U+00FF cannot be sent and become `?`.
+
+/// Decode wire bytes as Latin-1 (every byte is the code point of the same value).
+pub fn latin1_to_string(bytes: &[u8]) -> String {
+    bytes.iter().map(|&b| char::from(b)).collect()
+}
+
+fn char_to_latin1(c: char) -> u8 {
+    u8::try_from(u32::from(c)).unwrap_or(b'?')
+}
+
+/// Encode a string for the wire as Latin-1.
+pub fn string_to_latin1(s: &str) -> Vec<u8> {
+    s.chars().map(char_to_latin1).collect()
+}
+
+/// Length on the wire of `s` (one byte per character), as the u16 length prefix.
+pub fn wire_string_len(s: &str) -> u16 {
+    u16::try_from(s.chars().count()).unwrap_or(u16::MAX)
+}
+
+#[cfg(test)]
+mod latin1_tests {
+    use super::*;
+
+    #[test]
+    fn latin1_chat_round_trips() {
+        let wire = [b'h', 0xE4, b'l', 0xF6, 0xDF];
+        let mut m = NetworkMessage::new();
+        m.write_u16(wire.len() as u16);
+        m.write_bytes(&wire);
+        let mut m = NetworkMessage::from_bytes(m.as_bytes());
+        let s = m.read_string().expect("latin-1 string parses");
+        assert_eq!(s, "hälöß");
+        let mut out = NetworkMessage::new();
+        out.write_string(&s);
+        assert_eq!(&out.as_bytes()[..2], &[5, 0]);
+        assert_eq!(&out.as_bytes()[2..], &wire);
+    }
+
+    #[test]
+    fn characters_above_latin1_become_question_marks() {
+        assert_eq!(string_to_latin1("a€b"), b"a?b".to_vec());
+        assert_eq!(wire_string_len("a€b"), 3);
     }
 }

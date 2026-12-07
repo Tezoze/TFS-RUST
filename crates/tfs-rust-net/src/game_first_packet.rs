@@ -447,7 +447,8 @@ fn read_string(data: &mut &[u8]) -> Result<String> {
     if data.len() < len {
         return Err(TfsRustError::Protocol("EOF string".into()));
     }
-    let out = String::from_utf8_lossy(&data[..len]).into_owned();
+    // Latin-1 like every other client string (audit P4).
+    let out = crate::message::latin1_to_string(&data[..len]);
     *data = &data[len..];
     Ok(out)
 }

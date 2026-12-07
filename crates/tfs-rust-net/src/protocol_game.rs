@@ -136,11 +136,42 @@ pub async fn forward_game_packets_xtea<R: AsyncRead + Unpin>(
     caps: &ProtocolCaps,
     recv_bytes: &std::sync::atomic::AtomicU64,
 ) -> std::io::Result<()> {
-    while let Some(mut body) = read_sized_payload_with_recv(&mut read, Some(recv_bytes)).await? {
+    let slot = cmd_tx.ingress().slot(conn_id);
+    let result = forward_game_packets_xtea_inner(
+        &mut read, conn_id, &cmd_tx, &slot, keys, version, caps, recv_bytes,
+    )
+    .await;
+    cmd_tx.ingress().remove(conn_id);
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn forward_game_packets_xtea_inner<R: AsyncRead + Unpin>(
+    read: &mut R,
+    conn_id: ConnId,
+    cmd_tx: &crate::game_cmd_bus::GameCmdTx,
+    slot: &crate::ingress_gate::ConnIngressSlot,
+    keys: &RoundKeys,
+    version: ProtocolVersion,
+    caps: &ProtocolCaps,
+    recv_bytes: &std::sync::atomic::AtomicU64,
+) -> std::io::Result<()> {
+    let mut bad = BadPacketTracker::default();
+    loop {
+        // 772 reads the next packet only after the game thread took the last one
+        // (`receiving.cc:1799-1801`); here a small per-connection cap (audit H4).
+        slot.acquire().await;
+        let Some(mut body) = read_sized_payload_with_recv(read, Some(recv_bytes)).await? else {
+            slot.release();
+            break;
+        };
         let plain = match decrypt_xtea_game_body(&mut body, keys, caps) {
             Ok(p) => p,
             Err(e) => {
-                tracing::warn!(?e, "xtea game body");
+                slot.release();
+                if bad.note(conn_id, "xtea game body", &e) {
+                    break;
+                }
                 continue;
             }
         };
@@ -148,20 +179,69 @@ pub async fn forward_game_packets_xtea<R: AsyncRead + Unpin>(
             Ok(cmd) => match cmd_tx.send(cmd) {
                 Ok(()) => {}
                 Err(crate::game_cmd_bus::GameCmdSendError::GameLaneFull) => {
+                    slot.release();
                     tracing::warn!(
                         conn_id = conn_id.0,
                         "game command lane full — shedding connection"
                     );
                     break;
                 }
-                Err(crate::game_cmd_bus::GameCmdSendError::Closed) => break,
+                Err(crate::game_cmd_bus::GameCmdSendError::Closed) => {
+                    slot.release();
+                    break;
+                }
             },
             Err(e) => {
-                tracing::warn!(?e, "game packet parse error");
+                slot.release();
+                if bad.note(conn_id, "game packet parse error", &e) {
+                    break;
+                }
             }
         }
     }
     Ok(())
+}
+
+/// Bad packets one connection may send inside [`BAD_PACKET_WINDOW`] before it is closed.
+pub const MAX_BAD_PACKETS: u32 = 50;
+pub const BAD_PACKET_WINDOW: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Rate-limits bad-packet logs and closes a connection that keeps sending them
+/// (audit M2: one `warn!` per bad packet let a client fill the disk). Unknown opcodes
+/// from a legitimate client stay well under the limit.
+#[derive(Default)]
+struct BadPacketTracker {
+    window_start: Option<std::time::Instant>,
+    in_window: u32,
+    total: u64,
+}
+
+impl BadPacketTracker {
+    /// Record one bad packet; true when the connection should be closed.
+    fn note(&mut self, conn_id: ConnId, what: &str, err: &dyn std::fmt::Debug) -> bool {
+        let now = std::time::Instant::now();
+        match self.window_start {
+            Some(t) if now.duration_since(t) <= BAD_PACKET_WINDOW => {}
+            _ => {
+                self.window_start = Some(now);
+                self.in_window = 0;
+            }
+        }
+        self.in_window += 1;
+        self.total += 1;
+        // First one, then every 100th, per connection.
+        if self.total == 1 || self.total.is_multiple_of(100) {
+            tracing::warn!(conn_id = conn_id.0, total = self.total, ?err, "{what}");
+        }
+        if self.in_window > MAX_BAD_PACKETS {
+            tracing::warn!(
+                conn_id = conn_id.0,
+                "closing connection: too many bad packets"
+            );
+            return true;
+        }
+        false
+    }
 }
 
 #[cfg(test)]
@@ -195,5 +275,19 @@ mod encrypt_tests {
         let mut body = frame[2..2 + bl].to_vec();
         let plain = decrypt_xtea_game_body(&mut body, &keys, &caps).expect("decrypt");
         assert_eq!(plain, payload);
+    }
+}
+
+#[cfg(test)]
+mod bad_packet_tests {
+    use super::*;
+
+    #[test]
+    fn closes_after_too_many_bad_packets_in_window() {
+        let mut t = BadPacketTracker::default();
+        for _ in 0..MAX_BAD_PACKETS {
+            assert!(!t.note(ConnId(1), "bad", &"e"));
+        }
+        assert!(t.note(ConnId(1), "bad", &"e"));
     }
 }

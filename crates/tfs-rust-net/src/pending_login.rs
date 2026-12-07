@@ -77,6 +77,7 @@ impl PendingLogin {
             | GameCommand::VipLookupFinished { .. }
             | GameCommand::MailLookupFinished { .. }
             | GameCommand::MailDeliveryFinished { .. }
+            | GameCommand::PlayerSaveFinished { .. }
             | GameCommand::HousePolicyScanFinished { .. }
             | GameCommand::ScheduleClose { .. } => PendingLoginPacketAction::Dropped,
         }

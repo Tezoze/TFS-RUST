@@ -97,16 +97,14 @@ impl GameWorld {
         }
         let time = unix_u32();
         let db = self.db.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                if let Err(e) = DeathStore::new(&db)
-                    .upsert_kill_statistics(&rows, time)
-                    .await
-                {
-                    tracing::error!(?e, "kill statistics flush failed");
-                }
-            });
-        }
+        let _ = crate::io_runtime::spawn_io(async move {
+            if let Err(e) = DeathStore::new(&db)
+                .upsert_kill_statistics(&rows, time)
+                .await
+            {
+                tracing::error!(?e, "kill statistics flush failed");
+            }
+        });
     }
 
     /// Drain RAM for an awaited shutdown / daily-save flush (game thread only).

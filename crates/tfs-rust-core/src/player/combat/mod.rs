@@ -951,6 +951,13 @@ impl GameWorld {
         if let Some(&cid) = self.creature_by_wire.get(&wire_id) {
             return Some(cid);
         }
+        // Production gives every player a `player_by_guid` entry and every monster/NPC an
+        // indexed wire id at spawn (`assign_creature_wire_id`), so a miss above is a bogus
+        // id. The full scan below let a client force a world walk per attack packet
+        // (audit M4); it stays only for unit-test fixtures that skip registration.
+        if !cfg!(test) {
+            return None;
+        }
         self.creatures.iter().find_map(|(cid, k)| match k {
             CreatureKind::Player(p) => (p.guid == wire_id).then_some(cid),
             CreatureKind::Monster(m) => {

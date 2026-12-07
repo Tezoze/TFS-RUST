@@ -290,8 +290,8 @@ pub fn apply_ability_attribute(a: &mut ItemAbilities, k: &str, value: &str) -> b
         }
         "absorbpercentall" | "absorbpercentallelements" => {
             if let Ok(d) = value.parse::<i16>() {
-                for i in 0..COMBAT_ABSORB_COUNT {
-                    a.absorb_percent[i] = a.absorb_percent[i].wrapping_add(d);
+                for v in a.absorb_percent.iter_mut().take(COMBAT_ABSORB_COUNT) {
+                    *v = v.wrapping_add(d);
                 }
             }
         }

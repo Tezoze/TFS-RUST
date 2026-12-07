@@ -37,19 +37,20 @@ impl ItemTable {
         }
     }
 
-    fn insert_sql(self) -> &'static str {
+    /// `INSERT … ` up to `VALUES`, for a multi-row insert built with bound values.
+    fn insert_prefix(self) -> &'static str {
         match self {
             ItemTable::Inventory => {
-                "INSERT INTO player_items (player_id, pid, sid, itemtype, count, attributes) VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO player_items (player_id, pid, sid, itemtype, count, attributes) "
             }
             ItemTable::Depot => {
-                "INSERT INTO player_depotitems (player_id, pid, sid, itemtype, count, attributes) VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO player_depotitems (player_id, pid, sid, itemtype, count, attributes) "
             }
             ItemTable::Inbox => {
-                "INSERT INTO player_inboxitems (player_id, pid, sid, itemtype, count, attributes) VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO player_inboxitems (player_id, pid, sid, itemtype, count, attributes) "
             }
             ItemTable::StoreInbox => {
-                "INSERT INTO player_storeinboxitems (player_id, pid, sid, itemtype, count, attributes) VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO player_storeinboxitems (player_id, pid, sid, itemtype, count, attributes) "
             }
         }
     }
@@ -123,15 +124,19 @@ impl<'a> ItemStore<'a> {
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
 
-        let ins = table.insert_sql();
-        for item in items {
-            sqlx::query(ins)
-                .bind(player_id)
-                .bind(item.pid)
-                .bind(item.sid)
-                .bind(item.itemtype)
-                .bind(item.count)
-                .bind(&item.attributes)
+        // Multi-row inserts, like TFS `DBInsert` (`database.cpp`): one round trip per
+        // chunk instead of per item. 500 rows × 6 binds stays far below the 65535 limit.
+        for chunk in items.chunks(INSERT_CHUNK_ROWS) {
+            let mut qb = sqlx::QueryBuilder::<MySql>::new(table.insert_prefix());
+            qb.push_values(chunk, |mut row, item| {
+                row.push_bind(player_id)
+                    .push_bind(item.pid)
+                    .push_bind(item.sid)
+                    .push_bind(item.itemtype)
+                    .push_bind(item.count)
+                    .push_bind(&item.attributes);
+            });
+            qb.build()
                 .execute(&mut **tx)
                 .await
                 .map_err(|e| TfsRustError::Database(e.to_string()))?;
@@ -139,3 +144,6 @@ impl<'a> ItemStore<'a> {
         Ok(())
     }
 }
+
+/// Rows per multi-row `INSERT` in [`ItemStore::save_items_tx`].
+const INSERT_CHUNK_ROWS: usize = 500;

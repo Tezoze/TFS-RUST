@@ -109,6 +109,13 @@ serverSaveNotifyDuration = 5
 serverSaveClose = true
 serverSaveShutdown = true
 
+-- Optional save of every online character every N minutes (1-60), taken in one
+-- game round and written in one transaction. 0 (default) matches 7.72: online
+-- characters are saved only at logout, server save and shutdown. Turning it on
+-- stalls the game loop while it snapshots (about 150 ms at 1000 players with
+-- full depots).
+onlinePlayerSaveInterval = 0
+
 -- Map Settings --
 -- mapName selects the OTBM under data/world/: "forgotten" → forgotten.otbm,
 -- "map" → map.otbm. The associated house file is always {mapName}-houses.xml

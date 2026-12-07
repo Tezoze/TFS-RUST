@@ -429,7 +429,9 @@ impl GameWorld {
             return;
         }
 
-        let target_pos = self.creatures.get(target_id).unwrap().position();
+        let Some(target_pos) = self.creatures.get(target_id).map(|k| k.position()) else {
+            return;
+        };
         // `ObjectDistance` is `INT_MAX` on other floors (`info.cc:313`) and Chebyshev
         // otherwise. `Distance > 8` or PZ → `StopAttack(0)` (`crcombat.cc:574-598`), no
         // 200 ms retry with a stale dest.
@@ -459,7 +461,10 @@ impl GameWorld {
         let _trace_atk = crate::sim_glibc_rand::sim_rng_trace_site("melee_attack_probe");
 
         let defense_snap = self.melee_defense_snapshot_for(target_id);
-        let target_immune_poison = creature_immune_poison(self.creatures.get(target_id).unwrap());
+        let Some(target_immune_poison) = self.creatures.get(target_id).map(creature_immune_poison)
+        else {
+            return;
+        };
 
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().delay_attack_ms(server_ms, 200);
@@ -548,7 +553,9 @@ impl GameWorld {
         }
 
         let notify_snap = self.combat_notify_snapshot(target_id);
-        let hp_before = self.creatures.get(target_id).unwrap().base().health;
+        let Some(hp_before) = self.creatures.get(target_id).map(|k| k.base().health) else {
+            return;
+        };
         let damage = CombatDamage {
             primary: (CombatType::Physical, -dmg),
             secondary: (CombatType::Physical, 0),
@@ -993,7 +1000,9 @@ impl GameWorld {
         {
             return MonsterCombatCloseChaseEnqueue::Skipped;
         }
-        let target_pos = self.creatures.get(attack_id).unwrap().position();
+        let Some(target_pos) = self.creatures.get(attack_id).map(|k| k.position()) else {
+            return MonsterCombatCloseChaseEnqueue::Skipped;
+        };
         let cheb = chebyshev(pos, target_pos);
         // C++ `CanToDoAttack` close `ToDoGo` at cheb>1 — LOS gates strike only (`crcombat.cc:496`).
         if cheb <= 1 {
@@ -2176,10 +2185,7 @@ impl GameWorld {
         let Some(MapStackEntry::Ground(head_id)) = chain.first() else {
             return false;
         };
-        if !self.items_db.is_terrain_bank(*head_id) {
-            return false;
-        }
-        true
+        self.items_db.is_terrain_bank(*head_id)
     }
 
     /// Spawn leash + pathfinding tile check — shared by A* and step selection (`monster.cpp` `canWalkTo`).

@@ -249,14 +249,29 @@ fn use_quest_door(
         transform(world, item_id, item_type.saturating_add(1));
         teleport(world, cid, to, true);
     } else {
-        send_text(
+        let text = door_denial_text(
             world,
-            cid,
-            MESSAGE_INFO_DESCR,
-            "The door seems to be sealed against unwanted intruders.",
+            item_type,
+            "The door seems to be sealed against unwanted intruders",
         );
+        send_text(world, cid, MESSAGE_INFO_DESCR, &text);
     }
     true
+}
+
+/// 772 `UseQuestDoor` / `UseLevelDoor` deny with `"%s.", GetInfo(Door)`
+/// (`moveuse.cc:2075`, `:2111`), and `GetInfo` is the door type's description
+/// (`info.cc:95-101`). Stock types carry the texts used as fallback here
+/// (`objects.srv` 1642/1644 and 1646/1648). Audit P5.
+fn door_denial_text(world: &GameWorld, door_type: u16, fallback: &str) -> String {
+    let desc = world
+        .items_db
+        .items
+        .get(&door_type)
+        .map(|t| t.description.trim())
+        .filter(|d| !d.is_empty())
+        .unwrap_or(fallback);
+    format!("{}.", desc.trim_end_matches('.'))
 }
 
 fn use_level_door(
@@ -275,7 +290,8 @@ fn use_level_door(
         transform(world, item_id, item_type.saturating_add(1));
         teleport(world, cid, to, true);
     } else {
-        send_text(world, cid, MESSAGE_INFO_DESCR, "Only the worthy may pass.");
+        let text = door_denial_text(world, item_type, "Only the worthy may pass");
+        send_text(world, cid, MESSAGE_INFO_DESCR, &text);
     }
     true
 }
@@ -425,6 +441,27 @@ mod tests {
         for &id in ids {
             db.items.entry(id).or_insert_with(|| pickup_item_type(id));
         }
+    }
+
+    #[test]
+    fn denial_text_is_the_door_type_description() {
+        let mut world = minimal_world();
+        register_types(&mut world, &[1642]);
+        if let Some(t) = Arc::get_mut(&mut world.items_db)
+            .expect("unique items_db")
+            .items
+            .get_mut(&1642)
+        {
+            t.description = "This door is barred".into();
+        }
+        assert_eq!(
+            door_denial_text(&world, 1642, "fallback"),
+            "This door is barred."
+        );
+        assert_eq!(
+            door_denial_text(&world, 9999, "Only the worthy may pass"),
+            "Only the worthy may pass."
+        );
     }
 
     #[test]

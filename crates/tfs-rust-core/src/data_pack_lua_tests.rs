@@ -460,7 +460,12 @@ fn player_death_aol_consumed_at_mark_dead() {
         "gold stays equipped until destructor"
     );
     world.process_creatures();
-    assert!(world.items.get(gold).is_some(), "AoL → LOSE_INVENTORY_NONE");
+    // Kept items leave with the body (audit H3); an item dropped into the corpse would
+    // still exist on the tile.
+    assert!(
+        world.items.get(gold).is_none(),
+        "AoL → LOSE_INVENTORY_NONE: gold stays in the inventory, not the corpse"
+    );
     assert!(tile_has_corpse_type(&world, pos, DEAD_HUMAN));
 }
 
@@ -487,9 +492,10 @@ fn player_death_aol(version: ProtocolVersion, with_lua: bool) {
         world.items.get(aol).is_none(),
         "AoL 3057 must be consumed (LOSE_INVENTORY_NONE)"
     );
+    // Kept items leave with the body (audit H3); a dropped one would sit in the corpse.
     assert!(
-        world.items.get(gold).is_some(),
-        "gold in slot 1 must be kept under AoL"
+        world.items.get(gold).is_none(),
+        "gold in slot 1 must be kept under AoL, not dropped into the corpse"
     );
     assert!(
         tile_has_corpse_type(&world, pos, DEAD_HUMAN),

@@ -22,6 +22,13 @@ pub fn logout_all_players(world: &mut GameWorld) {
             world.forget_known_creatures_for_conn(conn);
         }
         if world.player_logout_possible(cid) == LogoutPossible::Ok {
+            // 772 deletes the player into the pool slot, which the exit path writes
+            // (`crplayer.cc:1874-1892`, `ExitPlayerPool`). Snapshot before the body and
+            // its items go; the shutdown flush drains the queue.
+            match world.build_player_save_data(cid) {
+                Ok(data) => world.queue_player_save(data, "logout all"),
+                Err(e) => tracing::warn!(?e, ?cid, "logout-all save snapshot failed"),
+            }
             world.remove_creature(cid);
         }
     }
@@ -66,6 +73,28 @@ mod tests {
             "LogoutAllPlayers must drop in-memory players (players_online delete is spawned)"
         );
         assert!(world.creatures.get(cid).is_none());
+    }
+
+    #[test]
+    fn logout_all_players_queues_a_save_before_removing_the_body() {
+        let _rt = crate::test_support::test_runtime().enter();
+        let mut world = beat_driven_test_world();
+        let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+        world.scheduler = Some(std::rc::Rc::new(crate::scheduler::Scheduler::new(
+            tx,
+            tokio::runtime::Handle::current(),
+        )));
+        let pos = Position::new(100, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, 150);
+        let cid = insert_player(&mut world, test_player("Saver", pos));
+        world.register_conn_mapping(tfs_rust_common::ConnId(1), cid);
+        super::logout_all_players(&mut world);
+        assert!(world.creatures.get(cid).is_none());
+        assert_eq!(
+            world.player_saves.in_flight_count(),
+            1,
+            "LogoutAllPlayers must save each body it removes"
+        );
     }
 
     #[test]

@@ -125,7 +125,7 @@ impl GameWorld {
         let tx = sched.ctrl_sender();
         let db = self.db.clone();
         let text = text.to_string();
-        tokio::spawn(async move {
+        let _ = crate::io_runtime::spawn_io(async move {
             let store = tfs_rust_db::HouseStore::new(&db);
             let mut resolved = Vec::new();
             for name in unresolved {

@@ -17,7 +17,9 @@ pub use account::{
     loginserver_authentication_by_number, update_premium_ends_at,
 };
 pub use death::{DeathStore, KillStatisticDelta, PlayerDeathRow};
-pub use house::{HouseInfoUpsert, HouseListRow, HouseOwnerRow, HouseStore, TileStoreRow};
+pub use house::{
+    HouseInfoUpsert, HouseListRow, HouseOwnerRow, HouseStore, HouseTilesSave, TileStoreRow,
+};
 pub use items::{ItemRecord, ItemStore, ItemTable};
 pub use market::{
     HistoryInsert, MarketHistoryRecord, MarketOffer, MarketOfferRecord, MarketOfferType,

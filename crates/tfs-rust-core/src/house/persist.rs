@@ -144,6 +144,9 @@ impl GameWorld {
         self.run_house_policy_scan().await;
         self.flush_pending_depot_dumps().await?;
         if force_save || self.houses.persist_needed {
+            // Linked houses ride in queued player saves; let those land first so an
+            // older house snapshot cannot overwrite this one.
+            crate::player_save_queue::drain_player_save_queue(self).await;
             self.save_houses().await?;
             self.houses.persist_needed = false;
         }
