@@ -14,7 +14,6 @@ use std::time::{Duration, Instant};
 
 use tokio::signal;
 use tokio::sync::mpsc::{Receiver, UnboundedReceiver};
-use tokio::task::JoinSet;
 use tokio::time::{MissedTickBehavior, interval_at};
 
 use tfs_rust_common::{ConnId, GameCommand, GamePacket, OwnedPlayerLoad};
@@ -112,49 +111,34 @@ async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()>
     if datas.is_empty() {
         info!("shutdown: no online players to flush");
     } else {
+        // One transaction with the houses they exchanged items with (`house_save_links`),
+        // so no house and character can land on different sides of a failure.
+        let houses = world.take_linked_house_saves(&mut datas);
         let n = datas.len();
-        info!(saved = n, "shutdown: flushing online players to DB");
+        info!(
+            saved = n,
+            houses = houses.house_ids.len(),
+            "shutdown: flushing online players to DB"
+        );
         let db = world.db.clone();
-        const MAX_IN_FLIGHT: usize = 8;
-        let mut set = JoinSet::new();
-        for data in datas {
-            while set.len() >= MAX_IN_FLIGHT {
-                if let Some(j) = set.join_next().await {
-                    match j {
-                        Ok(Ok(())) => {}
-                        Ok(Err(e)) => {
-                            any_err = true;
-                            error!(?e, "player save on shutdown failed");
-                        }
-                        Err(e) => {
-                            any_err = true;
-                            error!(?e, "shutdown save task join error");
-                        }
-                    }
-                }
+        let fut = async move {
+            PlayerStore::new(&db)
+                .save_players_and_houses(&datas, &houses)
+                .await
+        };
+        let joined = match crate::io_runtime::io_handle() {
+            Some(h) => h.spawn(fut).await,
+            None => Ok(fut.await),
+        };
+        match joined {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                any_err = true;
+                error!(?e, "player save on shutdown failed");
             }
-            let dpool = db.clone();
-            let fut = async move { PlayerStore::new(&dpool).save_player(&data).await };
-            match crate::io_runtime::io_handle() {
-                Some(h) => {
-                    set.spawn_on(fut, &h);
-                }
-                None => {
-                    set.spawn(fut);
-                }
-            }
-        }
-        while let Some(j) = set.join_next().await {
-            match j {
-                Ok(Ok(())) => {}
-                Ok(Err(e)) => {
-                    any_err = true;
-                    error!(?e, "player save on shutdown failed");
-                }
-                Err(e) => {
-                    any_err = true;
-                    error!(?e, "shutdown save task join error");
-                }
+            Err(e) => {
+                any_err = true;
+                error!(?e, "shutdown save task join error");
             }
         }
         info!(saved = n, "shutdown: flushed online players to DB");

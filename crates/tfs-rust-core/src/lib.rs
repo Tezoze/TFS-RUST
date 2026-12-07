@@ -59,6 +59,7 @@ mod game_world_tick;
 pub mod guild;
 mod hotkey_use;
 pub mod house;
+pub mod house_save_links;
 mod idle_stimulus;
 pub mod ids;
 pub mod inventory;

@@ -44,13 +44,22 @@ async fn emergency_save(world: &mut GameWorld) -> usize {
             Err(_) => tracing::warn!(?cid, "emergency save snapshot panicked; skipped"),
         }
     }
+    // Houses linked to these characters go in the same transaction (`house_save_links`).
+    let houses = match guard(|| world.take_linked_house_saves(&mut datas)) {
+        Ok(h) => h,
+        Err(_) => {
+            tracing::warn!("emergency house snapshot panicked; saving characters alone");
+            tfs_rust_db::HouseTilesSave::default()
+        }
+    };
     let n = datas.len();
     let db = world.db.clone();
     let write = async move {
-        for data in datas {
-            if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
-                tracing::error!(?e, guid = data.player.id, "emergency player save failed");
-            }
+        if let Err(e) = PlayerStore::new(&db)
+            .save_players_and_houses(&datas, &houses)
+            .await
+        {
+            tracing::error!(?e, "emergency player save failed");
         }
     };
     let drain = crate::player_save_queue::drain_player_save_queue(world);

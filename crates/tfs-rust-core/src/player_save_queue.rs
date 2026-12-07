@@ -33,6 +33,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use tfs_rust_common::{ConnId, GameCommand};
+use tfs_rust_db::HouseTilesSave;
 use tfs_rust_db::player::{PlayerSaveData, PlayerStore};
 use tokio::task::JoinHandle;
 
@@ -53,8 +54,27 @@ fn online_save_due(interval_minutes: i64, minute: u32) -> bool {
 struct SaveJob {
     id: u64,
     players: Vec<Arc<PlayerSaveData>>,
+    /// Houses linked to these players (`house_save_links`), written in the same transaction.
+    houses: Arc<HouseTilesSave>,
     reason: &'static str,
     retries: u8,
+}
+
+/// Players and houses of one job, as the flush path writes them.
+pub(crate) type FlushJob = (Vec<Arc<PlayerSaveData>>, Arc<HouseTilesSave>);
+
+/// `older` with `newer`'s rows in place of any house both hold.
+fn merge_house_saves(older: &HouseTilesSave, newer: &HouseTilesSave) -> HouseTilesSave {
+    let mut out = newer.clone();
+    for &h in &older.house_ids {
+        if !newer.house_ids.contains(&h) {
+            out.house_ids.push(h);
+            let h = i32::try_from(h).unwrap_or(i32::MAX);
+            out.rows
+                .extend(older.rows.iter().filter(|r| r.house_id == h).cloned());
+        }
+    }
+    out
 }
 
 impl SaveJob {
@@ -150,18 +170,25 @@ impl PlayerSaveQueue {
 
     /// Take the in-flight handle and every queued job, in order (shutdown / panic).
     /// The queue is empty afterwards; a late ack for the taken job is ignored.
-    pub(crate) fn take_for_flush(
-        &mut self,
-    ) -> (Option<JoinHandle<()>>, Vec<Vec<Arc<PlayerSaveData>>>) {
+    pub(crate) fn take_for_flush(&mut self) -> (Option<JoinHandle<()>>, Vec<FlushJob>) {
         let handle = self.in_flight.take().and_then(|(_, h)| h);
-        let queued = self.waiting.drain(..).map(|j| j.players).collect();
+        let queued = self
+            .waiting
+            .drain(..)
+            .map(|j| (j.players, j.houses))
+            .collect();
         self.pending.clear();
         (handle, queued)
     }
 
     /// Queue `players` as one job. A solo snapshot replaces a queued, not yet started
     /// solo snapshot of the same character when no later job holds that character.
-    fn push(&mut self, players: Vec<Arc<PlayerSaveData>>, reason: &'static str) {
+    fn push(
+        &mut self,
+        players: Vec<Arc<PlayerSaveData>>,
+        houses: HouseTilesSave,
+        reason: &'static str,
+    ) {
         if let [only] = players.as_slice() {
             let guid = guid_of(only);
             if let Some(job) = self
@@ -172,6 +199,9 @@ impl PlayerSaveQueue {
                 && job.players.len() == 1
             {
                 job.players[0] = only.clone();
+                if !houses.is_empty() {
+                    job.houses = Arc::new(merge_house_saves(&job.houses, &houses));
+                }
                 job.reason = reason;
                 return;
             }
@@ -183,6 +213,7 @@ impl PlayerSaveQueue {
         self.waiting.push_back(SaveJob {
             id: self.next_job_id,
             players,
+            houses: Arc::new(houses),
             reason,
             retries: 0,
         });
@@ -212,23 +243,33 @@ impl GameWorld {
     }
 
     /// Queue several characters as one transaction, behind every save already queued.
-    pub(crate) fn queue_player_saves(&mut self, datas: Vec<PlayerSaveData>, reason: &'static str) {
+    /// Houses linked to these characters, and the online characters linked to those
+    /// houses, join the same transaction (`house_save_links`).
+    pub(crate) fn queue_player_saves(
+        &mut self,
+        mut datas: Vec<PlayerSaveData>,
+        reason: &'static str,
+    ) {
         if datas.is_empty() {
             return;
         }
+        let houses = self.take_linked_house_saves(&mut datas);
         let players: Vec<_> = datas.into_iter().map(Arc::new).collect();
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             // Unit tests without a scheduler: no ack lane, keep plain fire-and-forget.
             let db = self.db.clone();
             let _ = crate::io_runtime::spawn_io(async move {
-                if let Err(e) = PlayerStore::new(&db).save_players(&players).await {
+                if let Err(e) = PlayerStore::new(&db)
+                    .save_players_and_houses(&players, &houses)
+                    .await
+                {
                     tracing::error!(?e, reason, "player save failed");
                 }
             });
             return;
         };
         let db = self.db.clone();
-        self.player_saves.push(players, reason);
+        self.player_saves.push(players, houses, reason);
         self.player_saves.start_next(&db, &tx);
     }
 
@@ -341,9 +382,13 @@ fn spawn_save(
     let job_id = job.id;
     let reason = job.reason;
     let players = job.players.clone();
+    let houses = job.houses.clone();
     crate::io_runtime::spawn_io(async move {
         let started = std::time::Instant::now();
-        let ok = match PlayerStore::new(&db).save_players(&players).await {
+        let ok = match PlayerStore::new(&db)
+            .save_players_and_houses(&players, &houses)
+            .await
+        {
             Ok(()) => {
                 if players.len() > 2 {
                     tracing::info!(
@@ -379,8 +424,11 @@ pub(crate) async fn drain_player_save_queue(world: &mut GameWorld) {
         let _ = h.await;
     }
     let db = world.db.clone();
-    for players in queued {
-        if let Err(e) = PlayerStore::new(&db).save_players(&players).await {
+    for (players, houses) in queued {
+        if let Err(e) = PlayerStore::new(&db)
+            .save_players_and_houses(&players, &houses)
+            .await
+        {
             tracing::error!(
                 ?e,
                 players = players.len(),

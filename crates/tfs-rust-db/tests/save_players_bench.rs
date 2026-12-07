@@ -64,3 +64,65 @@ async fn save_players_in_one_transaction() {
         );
     }
 }
+
+/// One player save that also replaces two houses' tile rows, leaving other houses alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs a seeded MariaDB"]
+async fn player_save_replaces_only_its_houses_rows() {
+    use tfs_rust_db::{HouseStore, HouseTilesSave, TileStoreRow};
+    let url = std::env::var("TFS_BENCH_DATABASE_URL").expect("TFS_BENCH_DATABASE_URL");
+    let pool = DbPool::connect(&url, &DbPoolConnectOptions::default())
+        .await
+        .expect("connect");
+    let houses = HouseStore::new(&pool);
+    let store = PlayerStore::new(&pool);
+    let before = houses.load_tile_store().await.expect("load tile_store");
+    houses
+        .replace_all_tile_store(&[
+            TileStoreRow::new(1, vec![1]),
+            TileStoreRow::new(2, vec![2]),
+            TileStoreRow::new(3, vec![3]),
+        ])
+        .await
+        .expect("seed tile_store");
+    let loaded = store
+        .load_player_full("Test")
+        .await
+        .expect("load")
+        .expect("seeded character");
+    let data = PlayerSaveData {
+        player: loaded.player,
+        spells: loaded.spells,
+        items: loaded.items,
+        storage: loaded.storage,
+        skip_depot_save: true,
+    };
+    let save = HouseTilesSave {
+        house_ids: vec![1, 2],
+        rows: vec![
+            TileStoreRow::new(1, vec![10]),
+            TileStoreRow::new(1, vec![11]),
+        ],
+    };
+    store
+        .save_players_and_houses(&[data], &save)
+        .await
+        .expect("save");
+    let mut after: Vec<(u32, Vec<u8>)> = houses
+        .load_tile_store()
+        .await
+        .expect("reload")
+        .into_iter()
+        .map(|r| (r.house_id_u32(), r.data))
+        .collect();
+    after.sort();
+    houses
+        .replace_all_tile_store(&before)
+        .await
+        .expect("restore");
+    assert_eq!(
+        after,
+        vec![(1, vec![10]), (1, vec![11]), (3, vec![3])],
+        "house 2 emptied, house 3 untouched"
+    );
+}

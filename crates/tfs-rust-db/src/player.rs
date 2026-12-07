@@ -367,6 +367,19 @@ impl<'a> PlayerStore<'a> {
     where
         D: std::borrow::Borrow<PlayerSaveData> + Sync,
     {
+        self.save_players_and_houses(datas, &crate::house::HouseTilesSave::default())
+            .await
+    }
+
+    /// `save_players` plus the tile rows of `houses`, all in one transaction.
+    pub async fn save_players_and_houses<D>(
+        &self,
+        datas: &[D],
+        houses: &crate::house::HouseTilesSave,
+    ) -> Result<()>
+    where
+        D: std::borrow::Borrow<PlayerSaveData> + Sync,
+    {
         let mut tx = self
             .pool
             .inner()
@@ -387,6 +400,7 @@ impl<'a> PlayerStore<'a> {
                 Self::write_player_tx(&mut tx, data).await?;
             }
         }
+        crate::house::replace_house_tiles_tx(&mut tx, houses).await?;
         tx.commit()
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
