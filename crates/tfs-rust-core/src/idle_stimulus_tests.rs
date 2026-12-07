@@ -8722,3 +8722,39 @@ fn test_yield_without_pending_walk_rearms_next_millisecond() {
         Some(2401)
     );
 }
+
+/// Queued monster `Talk` (e.g. drunk "Hicks!") uses `TALK_ANIMAL_LOW` (0x10), not the
+/// TFS-era `MonsterSay` id. `TCreature::Execute` TDTalk (`cract.cc:409`):
+/// `Mode = (this->Type == MONSTER) ? TALK_ANIMAL_LOW : TALK_SAY`.
+#[test]
+fn queued_monster_talk_uses_talk_animal_low() {
+    let mut w = beat_driven_test_world();
+    let mpos = Position::new(100, 100, 7);
+    ensure_walkable_tile(&mut w.map, mpos, TEST_SYNTHETIC_GROUND_WP);
+    let m = insert_monster(&mut w, "Rat", mpos, 200);
+    let cn = tfs_rust_common::ConnId(3);
+    let _v = insert_spectator_player(&mut w, cn, test_player("Spec", Position::new(101, 100, 7)));
+    w.known_creatures_by_conn
+        .insert(cn, KnownCreatureTable::default());
+    w.pending_outgoing.clear();
+
+    let _ = w.enqueue_creature_talk(m, "Hicks!");
+    w.todo_start_from_action(m, 1);
+    w.run_monster_todo_execute(m);
+
+    let pkts = w
+        .pending_outgoing
+        .get(&cn)
+        .expect("spectator gets the speech");
+    let say = pkts
+        .iter()
+        .find(|b| !b.is_empty() && b[0] == 0xAA)
+        .expect("0xAA speech packet");
+    // 772 layout: 0xAA, u32 statement id, u16 name length, name, u8 speak type, ...
+    let name_len = u16::from_le_bytes([say[5], say[6]]) as usize;
+    assert_eq!(
+        say[7 + name_len],
+        0x10,
+        "monster Talk must be TALK_ANIMAL_LOW"
+    );
+}

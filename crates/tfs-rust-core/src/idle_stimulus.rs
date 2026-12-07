@@ -44,6 +44,11 @@ use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_
 use crate::return_value::ReturnValue;
 use crate::tile::MapStackEntry;
 
+/// 7.72 `TALK_ANIMAL_LOW` (`enums.hh:667`): monster speech, written raw on the wire.
+pub(crate) const TALKTYPE_MONSTER_SAY: u8 = 0x10;
+/// 7.72 `TALK_ANIMAL_LOUD` (`enums.hh:668`): monster yell.
+pub(crate) const TALKTYPE_MONSTER_YELL: u8 = 0x11;
+
 /// C++ `TMonster::IdleStimulus` walking arms — `crnonpl.cc:2676`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MonsterIdleWalkBranch {
@@ -2616,8 +2621,6 @@ impl GameWorld {
         // C++ `if (Text[0] == '#' && Text[1] != 0 && Text[2] == ' ')` yell marker (`crnonpl.cc:2450`).
         // TVP equivalent: `<voice yell="1">` sets `voiceBlock.yellText` (`monster.cpp:851`).
         // We support the decompile `#y `/`#Y ` prefix in the sentence text.
-        const TALKTYPE_MONSTER_SAY: u8 = 0x10;
-        const TALKTYPE_MONSTER_YELL: u8 = 0x11;
         let (speak_type, text) = if raw.len() >= 3
             && raw.as_bytes()[0] == b'#'
             && (raw.as_bytes()[1] == b'y' || raw.as_bytes()[1] == b'Y')
@@ -3750,8 +3753,10 @@ impl GameWorld {
                         .creatures
                         .get(cid)
                         .is_some_and(|k| matches!(k, CreatureKind::Monster(_)));
+                    // `TCreature::Execute` TDTalk (`cract.cc:409`):
+                    // `Mode = (this->Type == MONSTER) ? TALK_ANIMAL_LOW : TALK_SAY`.
                     let speak_type = if is_monster {
-                        SpeakType::MonsterSay as u8
+                        TALKTYPE_MONSTER_SAY
                     } else {
                         SpeakType::Say as u8
                     };
