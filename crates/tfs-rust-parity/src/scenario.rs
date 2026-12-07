@@ -21,7 +21,7 @@
 //!
 //! Commands after `at <beat> <player>`: `go <dir8>`, `turn <dir4>`, `path <dir8>...`,
 //! `stop`, `cancel`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
-//! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `use <type> <dx> <dy>`.
+//! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `use <type> <dx> <dy>`, `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
 
 use anyhow::{Context, Result, bail};
@@ -97,6 +97,8 @@ pub enum Action {
         item: u16,
         at: (i32, i32),
     },
+    /// `say <word>`: talk in the default channel.
+    Say(String),
     /// `world item`: place an object.
     PlaceItem {
         item: u16,
@@ -282,6 +284,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
         },
+        ("say", 2) => Action::Say(w[1].to_string()),
         ("item", 4) => Action::PlaceItem {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),

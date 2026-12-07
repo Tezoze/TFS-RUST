@@ -16,7 +16,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::{Context, Result, anyhow, bail};
 use slotmap::{Key, SlotMap};
 use tfs_rust_common::enums::{Direction, ZoneType};
-use tfs_rust_common::game_packet::{ThrowPayload, UseItemPayload};
+use tfs_rust_common::game_packet::{SayPayload, ThrowPayload, UseItemPayload};
 use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position, ProtocolVersion};
 use tfs_rust_content::groups::GroupDatabase;
 use tfs_rust_content::items::ItemDatabase;
@@ -459,6 +459,12 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
                 index: 0,
             })
         }
+        Action::Say(text) => GamePacket::Say(SayPayload {
+            speak_class: 1,
+            channel_id: 0,
+            receiver: String::new(),
+            text: text.clone(),
+        }),
         Action::PlaceItem { .. } | Action::ClearTile { .. } => bail!("map edit is not a packet"),
     })
 }
