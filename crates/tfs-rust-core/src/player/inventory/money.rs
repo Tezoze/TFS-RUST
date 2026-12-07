@@ -90,7 +90,12 @@ impl GameWorld {
     }
 }
 
-fn give_coins(world: &mut GameWorld, cid: CreatureId, item_id: u16, count: u32) -> Result<(), String> {
+fn give_coins(
+    world: &mut GameWorld,
+    cid: CreatureId,
+    item_id: u16,
+    count: u32,
+) -> Result<(), String> {
     let mut remaining = count;
     while remaining > 0 {
         let chunk = remaining.min(100);

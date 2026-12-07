@@ -80,7 +80,9 @@ pub enum ActorKind {
         home: Option<String>,
     },
     /// `npc <label> <file> dx dy`: the data pack NPC imported from `<file>.npc`.
-    Npc { file: String },
+    Npc {
+        file: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,10 +121,12 @@ pub enum Action {
     },
     /// `say <word>`: talk in the default channel.
     Say(String),
-    /// `world item`: place an object.
+    /// `world item <type> dx dy [value]`: place an object; `value` is the amount of a
+    /// cumulative object (default 0, as the oracle's `Create(.., 0)`).
     PlaceItem {
         item: u16,
         at: (i32, i32),
+        value: u16,
     },
     /// `world clear`: remove a tile's top object.
     ClearTile {
@@ -150,8 +154,8 @@ pub struct Scenario {
     pub actors: Vec<Actor>,
     pub commands: Vec<Command>,
     pub lags: Vec<(u32, u64)>,
-    /// `item <type> dx dy`: objects laid at setup.
-    pub items: Vec<(u16, i32, i32)>,
+    /// `item <type> dx dy [value]`: objects laid at setup.
+    pub items: Vec<(u16, i32, i32, u16)>,
     /// `watch dx dy`: tiles whose object list is traced.
     pub watches: Vec<(i32, i32)>,
     /// `house dx0 dy0 dx1 dy1 <owner|-> [guest...]`: one house (id 1) on that rectangle.
@@ -371,7 +375,12 @@ impl Scenario {
                 max: w[3].parse()?,
             }),
             ("lag", 3) => self.lags.push((w[1].parse()?, w[2].parse()?)),
-            ("item", 4) => self.items.push((w[1].parse()?, int(2)?, int(3)?)),
+            ("item", 4 | 5) => self.items.push((
+                w[1].parse()?,
+                int(2)?,
+                int(3)?,
+                w.get(4).map_or(Ok(0), |v| v.parse())?,
+            )),
             ("watch", 3) => self.watches.push((int(1)?, int(2)?)),
             ("pz", 5) => self.pz.push((int(1)?, int(2)?, int(3)?, int(4)?)),
             ("house", n) if n >= 6 => {
@@ -484,9 +493,10 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[2].parse()?, w[3].parse()?),
         },
         ("say", n) if n >= 2 => Action::Say(w[1..].join(" ")),
-        ("item", 4) => Action::PlaceItem {
+        ("item", 4 | 5) => Action::PlaceItem {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
+            value: w.get(4).map_or(Ok(0), |v| v.parse())?,
         },
         ("clear", 3) => Action::ClearTile {
             at: (w[1].parse()?, w[2].parse()?),

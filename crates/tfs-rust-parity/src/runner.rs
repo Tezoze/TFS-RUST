@@ -604,12 +604,12 @@ fn emit_tiles(
 /// `at N world ...`: map edits, run before that beat's packets.
 fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
     match action {
-        Action::PlaceItem { item, at } => {
+        Action::PlaceItem { item, at, value } => {
             let p = offset(at.0, at.1);
-            // The oracle lays objects with `Create(Con, Type, 0)`: Value 0, so an empty
-            // fluid container.
+            // The oracle lays objects with `Create(Con, Type, Value)`: Value 0 by default,
+            // so an empty fluid container.
             world
-                .lua_script_game_create_item(*item, 0, Some((p.x, p.y, p.z)))
+                .lua_script_game_create_item(*item, *value, Some((p.x, p.y, p.z)))
                 .map_err(|e| anyhow!("place {item}: {e}"))?
                 .with_context(|| format!("place {item} at {at:?} failed"))?;
         }
@@ -856,7 +856,14 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
             raw.borrow_mut().push(Raw::Event(beat.get(), ev));
         }));
     }
-    let result = drive(&mut world, scenario, &content.mechanics_dir, &raw, &beat, beat_ms);
+    let result = drive(
+        &mut world,
+        scenario,
+        &content.mechanics_dir,
+        &raw,
+        &beat,
+        beat_ms,
+    );
     parity_trace::clear();
     let actors = result?;
 
@@ -904,12 +911,13 @@ fn drive(
     beat_ms: u64,
 ) -> Result<Vec<Actor>> {
     // The oracle lays these with the arena, before srand() and the logins.
-    for (item, dx, dy) in &scenario.items {
+    for (item, dx, dy, value) in &scenario.items {
         run_world_edit(
             world,
             &Action::PlaceItem {
                 item: *item,
                 at: (*dx, *dy),
+                value: *value,
             },
         )?;
     }

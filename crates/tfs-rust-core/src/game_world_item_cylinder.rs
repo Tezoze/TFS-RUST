@@ -274,9 +274,10 @@ impl GameWorld {
         if flags.contains(CylinderFlags::NO_LIMIT) {
             return ReturnValue::NoError;
         }
-        // C++ ref: `operate.cc:451` `IsMapBlocked` — BANK/UNPASS/UNLAY/HANG hooks.
+        // C++ ref: `operate.cc:451` `IsMapBlocked` — BANK/UNPASS/UNLAY/HANG hooks;
+        // `CheckMapDestination` / `CheckMapPlace` throw `NOROOM` (`operate.cc:486`, `:601`).
         if self.is_map_blocked(pos, item_id) {
-            return ReturnValue::NotPossible;
+            return ReturnValue::NotEnoughRoom;
         }
         let Some(item) = self.items.get(item_id) else {
             return ReturnValue::NotPossible;

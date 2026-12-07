@@ -1,0 +1,16 @@
+# Stacking on the floor: merge into a stack, merge into a full stack (new pile),
+# split part of a stack off, move part of a stack onto the player's tile.
+name item_stack
+seed 61
+beats 120
+arena 7
+player p1 0 0
+item 3031 1 0 50
+item 3031 2 0 80
+watch 1 0
+watch 2 0
+at 5 p1 move 3031 1 0 2 0 20
+at 30 p1 move 3031 1 0 2 0 30
+at 60 p1 move 3031 2 0 1 0 5
+at 90 p1 move 3031 1 0 0 1 5
+wire

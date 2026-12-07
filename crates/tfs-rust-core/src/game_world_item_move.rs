@@ -129,6 +129,11 @@ impl GameWorld {
         };
         let from_pos = self.cylinder_position(from).unwrap_or(actor_pos);
 
+        // 772 `IsMapBlocked` → `NOROOM` comes first (`operate.cc:485-487`); a spot with
+        // no ground (or no tile at all) is blocked.
+        if self.is_map_blocked(*to_pos, item_id) {
+            return Err(ReturnValue::NotEnoughRoom);
+        }
         // 772 `!TAKE && !ObjectInRange(Creature, dest, 2)` → `OUTOFRANGE`
         // (`operate.cc:489-490`). XML `allowpickupable` is place-*onto* (tables),
         // not TAKE — use [`ItemType::takeable`], not [`ItemType::pickupable`].
@@ -385,7 +390,19 @@ impl GameWorld {
                     let to_pos = *to_pos;
 
                     if is_stackable && m < item_count {
-                        // Partial stack move — reduce source count, create new item for destination
+                        // Partial stack move. 7.72 `Move` announces a new object at the
+                        // destination first, then the remainder left behind
+                        // (`operate.cc:1426-1435`); `Merge` changes the remainder first.
+                        let new_item = self
+                            .items
+                            .get(item_id)
+                            .ok_or(ReturnValue::NotPossible)?
+                            .clone_for_split(m);
+                        let new_id = self.items.insert(new_item);
+                        let merging = to_merge_item.is_some();
+                        if !merging {
+                            self.internal_add_item_to_tile(to_pos, new_id, flags)?;
+                        }
                         if let Some(src) = self.items.get_mut(item_id) {
                             src.count -= m;
                         }
@@ -397,15 +414,9 @@ impl GameWorld {
                             tvp_src_stack_pos,
                             cip_src_stack_pos,
                         );
-
-                        // Create new item for the moved portion
-                        let new_item = self
-                            .items
-                            .get(item_id)
-                            .ok_or(ReturnValue::NotPossible)?
-                            .clone_for_split(m);
-                        let new_id = self.items.insert(new_item);
-                        self.internal_add_item_to_tile(to_pos, new_id, flags)?;
+                        if merging {
+                            self.internal_add_item_to_tile(to_pos, new_id, flags)?;
+                        }
                         Ok(new_id)
                     } else {
                         // Full move — reset source tile flags (TFS `removeThing`/`resetTileFlags`).
