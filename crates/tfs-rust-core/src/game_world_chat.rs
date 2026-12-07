@@ -384,16 +384,6 @@ impl GameWorld {
                 return true;
             }
 
-            // Mana / soul — 772 `CheckMana` skips when `UNLIMITED_MANA`.
-            if !infinite_mana && player_mana < mana_cost as i32 {
-                self.send_spell_fail(cid, ReturnValue::NotEnoughMana);
-                return true;
-            }
-            if !infinite_soul && player_soul < spell.soul as i32 {
-                self.send_spell_fail(cid, ReturnValue::NotEnoughSoul);
-                return true;
-            }
-
             // Aggressive spell in PZ — 772 `CastSpell` `magic.cc:3403-3407`.
             if spell.is_aggressive {
                 let player_pos = self
@@ -439,6 +429,33 @@ impl GameWorld {
                     return true;
                 }
             }
+        }
+
+        // 772 `RuneSpell`: no blank rune in either hand → `MAGICITEM`, nothing spent.
+        if crate::conjure::rune_spell_without_blank(self, cid, &spell.words) {
+            self.send_spell_fail(cid, ReturnValue::YouNeedAMagicItemToCastSpell);
+            return true;
+        }
+
+        // Mana / soul — 772 `CheckMana` (`magic.cc:731-774`) runs inside the spell's
+        // handler, after the exhaustion and PZ checks and after the handler's
+        // `ComputeDamage` roll (`magic.cc:3411-3600`): a refused cast still draws it.
+        if !ignore_spell_check
+            && ((!infinite_mana && player_mana < mana_cost as i32)
+                || (!infinite_soul && player_soul < spell.soul as i32))
+        {
+            if let Some(variation) =
+                crate::combat::corpus_spells::roll_before_mana_check(&spell.words)
+            {
+                let _ = self.parity_random(-variation, variation);
+            }
+            let fail = if !infinite_mana && player_mana < mana_cost as i32 {
+                ReturnValue::NotEnoughMana
+            } else {
+                ReturnValue::NotEnoughSoul
+            };
+            self.send_spell_fail(cid, fail);
+            return true;
         }
 
         // Deduct mana + soul — 772 `CheckMana` `magic.cc:753-763` (skipped under

@@ -215,6 +215,31 @@ fn resolve_damage(
             additive,
         } => {
             let additive = additive.map(|coeffs| coeffs.to_f64());
+            if world.mechanics.profile.spell_coeff.mode
+                != crate::formulas::SpellFormulaMode::Additive
+            {
+                // 772 `ComputeDamage` (`magic.cc:776-797`): one `random(-Variation,
+                // Variation)` on the base, then the level/magic scale, once per cast;
+                // every target takes that value. A uniform roll between the scaled
+                // endpoints is a different distribution and draws once per target.
+                let level = world.get_player_level(cid_u64).unwrap_or(0);
+                let magic = world.get_player_magic_level(cid_u64).unwrap_or(0);
+                let rolled = if *variation != 0 {
+                    *base + world.parity_random(-*variation, *variation)
+                } else {
+                    *base
+                };
+                let hit = crate::combat::math::spell_damage(
+                    &world.mechanics.profile,
+                    &world.mechanics.hooks,
+                    level,
+                    magic,
+                    rolled,
+                    *limit_max,
+                    *limit_min,
+                );
+                return if *healing { (hit, hit) } else { (-hit, -hit) };
+            }
             let (lo, hi) = world
                 .compute_spell_range(cid_u64, *base, *variation, *limit_min, *limit_max, additive);
             if *healing { (lo, hi) } else { (-lo, -hi) }
