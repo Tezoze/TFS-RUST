@@ -1607,13 +1607,18 @@ impl GameWorld {
             self.broadcast_creature_disappear(cid, pos);
         }
         if let Some(slot_index) = self.spawn_slot_by_creature.remove(&cid) {
-            let regen_ms = self
-                .spawns
-                .slot(slot_index)
-                .filter(|s| s.respawns)
-                .map(|s| s.spawntime_ms)
-                .unwrap_or(0);
-            let delay_ms = self.compute_respawn_delay_ms(regen_ms);
+            // The respawn draw happens only when this death starts the home timer
+            // (`crnonpl.cc:1510`); a death while the timer runs draws nothing.
+            let delay_ms = if self.spawns.death_starts_home_timer(slot_index) {
+                let regen_ms = self
+                    .spawns
+                    .slot(slot_index)
+                    .map(|s| s.spawntime_ms)
+                    .unwrap_or(0);
+                self.compute_respawn_delay_ms(regen_ms)
+            } else {
+                0
+            };
             self.spawns.on_creature_removed(
                 slot_index,
                 self.round_nr,
