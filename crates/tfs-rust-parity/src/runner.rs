@@ -223,7 +223,7 @@ end"#,
     world.spells = Arc::new(spells);
     // Spells the server runs natively, as `run_server` compiles them.
     parity_trace::install_native_spell_combats(world, data_dir);
-    world.events = Box::new(
+    world.events = std::rc::Rc::new(
         tfs_rust_core::lua_event_dispatcher::LuaEventDispatcher::new(
             lua,
             tfs_rust_lua::MoveEventsRegistry::default(),

@@ -200,9 +200,7 @@ fn apply_lua_mutation(world: &mut dyn std::any::Any, mutation: LuaMutation) -> R
         LuaMutation::PlayerDrinkFluid { creature_id, life } => {
             world.drink_potion(creature_id, life)
         }
-        LuaMutation::PlayerConjureFood { creature_id } => {
-            unsafe { &mut *world }.conjure_food(creature_id)
-        }
+        LuaMutation::PlayerConjureFood { creature_id } => world.conjure_food(creature_id),
         LuaMutation::ItemTransform {
             item_id,
             new_type,
