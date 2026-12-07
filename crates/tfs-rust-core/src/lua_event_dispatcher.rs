@@ -83,6 +83,12 @@ impl LuaEventDispatcher {
         &mut self.runtime
     }
 
+    /// Shared access to the Lua runtime (tests run chunks inside a lent world).
+    #[cfg(test)]
+    pub(crate) fn runtime(&self) -> &LuaRuntime {
+        &self.runtime
+    }
+
     fn slot_mask_for_slot(slot: u8) -> u32 {
         match slot {
             1 => 1 << 0,
