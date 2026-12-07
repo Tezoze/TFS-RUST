@@ -27,6 +27,7 @@ impl GameWorld {
             self.net_load_check();
         }
         self.tick_other_minute_jobs();
+        self.pump_periodic_player_saves();
         // N1: Lua GC stays off the movement path; skip when this AdvanceGame is already lagging.
         if delay_ms < LAG_SKIP_MOVEMENT_MS {
             self.events.lua_gc_step();
@@ -59,6 +60,10 @@ impl GameWorld {
         let _ = self.refresh_cylinders();
         if minute.is_multiple_of(5) {
             self.log_online_player_list(unix);
+        }
+        // Same arm as `SavePlayerDataOrder` (`main.cc:387-389`); see `player_save_queue`.
+        if minute.is_multiple_of(crate::player_save_queue::PERIODIC_SAVE_MINUTES) {
+            self.start_periodic_player_save();
         }
         if minute == 0 {
             let (recv, send) = self.net_load.summary();

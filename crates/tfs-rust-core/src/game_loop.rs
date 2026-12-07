@@ -90,6 +90,8 @@ fn defer_extra_same_conn_game(
 /// while this LocalSet task yields.
 // C++ ref: `src/game.cpp` `Game::saveGameState`
 async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()> {
+    // Older queued snapshots must land before these (audit H1).
+    crate::player_save_queue::drain_player_save_queue(world).await;
     let cids: Vec<CreatureId> = world.conn_to_creature.values().copied().collect();
     let mut datas = Vec::with_capacity(cids.len());
     for cid in cids {
@@ -190,7 +192,8 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             if let Err(e) = world.process_and_persist_houses().await {
                 tracing::warn!(error = %e, "house process/save on daily save failed");
             }
-            flush_online_players_to_db(world).await?;
+            // The world keeps running: snapshot now, write on the I/O pool (audit H5).
+            world.queue_online_player_saves("server save");
             // House dumps skip online guids (`player_by_guid`); online flush first is
             // then harmless for mail (mail uses `mail_outbox`, not pending_depot_dumps).
             Ok(false)
@@ -618,6 +621,7 @@ fn spawn_player_login_load(
     login_started.insert(conn_id, Instant::now());
     world.obs.note_concurrent_logins(pending_login_conns.len());
 
+    world.player_saves.note_load_started(conn_id);
     let db = world.db.clone();
     let tx = cmd_tx.clone();
     let load_name = name.clone();
@@ -642,6 +646,29 @@ fn spawn_player_login_load(
             }
         }
     });
+}
+
+/// Start the login loads that a player save held back (`player_save_queue`).
+fn restart_login_loads(
+    world: &mut GameWorld,
+    cmd_tx: &GameCmdTx,
+    pending_login_conns: &mut LoginIngest,
+    login_started: &mut HashMap<ConnId, Instant>,
+    reloads: Vec<crate::player_save_queue::LoginReload>,
+) {
+    for r in reloads {
+        begin_player_login_load(
+            world,
+            cmd_tx,
+            pending_login_conns,
+            login_started,
+            r.conn_id,
+            r.name,
+            r.operating_system,
+            r.otclient_v8,
+            r.peer_ip,
+        );
+    }
 }
 
 fn pump_login_wait_queue(
@@ -763,6 +790,55 @@ fn handle_player_loaded(
         }
     };
     let guid = u32::try_from(loaded.player.id).unwrap_or(0);
+    // Relog gate (audit H1): a load that raced a save of this character is stale.
+    // TakeOver keeps the live body, so the loaded row is not used there.
+    if !world.player_by_guid.contains_key(&guid) {
+        use crate::player_save_queue::{LoginReload, LoginSaveGate};
+        let reload = LoginReload {
+            conn_id,
+            name: name.clone(),
+            operating_system,
+            otclient_v8,
+            peer_ip,
+        };
+        match world.player_saves.login_gate(guid, conn_id) {
+            LoginSaveGate::Ready => world.player_saves.note_logged_in(guid),
+            LoginSaveGate::WaitForSave => {
+                debug!(
+                    guid,
+                    conn_id = conn_id.0,
+                    "login waits for an in-flight save"
+                );
+                world.player_saves.wait_for_save(guid, reload);
+                pump_login_wait_queue(
+                    world,
+                    cmd_tx,
+                    pending_login_conns,
+                    login_started,
+                    output_sinks,
+                    out_registry,
+                );
+                return;
+            }
+            LoginSaveGate::Reload => {
+                debug!(
+                    guid,
+                    conn_id = conn_id.0,
+                    "login reloads after a save committed"
+                );
+                restart_login_loads(
+                    world,
+                    cmd_tx,
+                    pending_login_conns,
+                    login_started,
+                    vec![reload],
+                );
+                return;
+            }
+        }
+    } else {
+        world.player_saves.forget_load(conn_id);
+    }
     if world.mail_login_should_defer(guid) {
         world.mail_deferred_login.insert(
             guid,
@@ -901,6 +977,7 @@ fn handle_player_load_failed(
     }
     pending_login_conns.remove(&conn_id);
     world.login_pending_conns.remove(&conn_id);
+    world.player_saves.forget_load(conn_id);
     warn!(
         conn_id = conn_id.0,
         %name,
@@ -954,17 +1031,10 @@ fn handle_player_disconnect(
         if display_effect {
             world.broadcast_player_logout_poff(cid);
         }
-        let db = world.db.clone();
         match world.build_player_save_data(cid) {
             Ok(data) => {
-                let guid = data.player.id;
-                // Fire-and-forget on the I/O pool. Do not `block_in_place` —
-                // the game loop is on a `LocalSet`, which panics on blocking calls.
-                let _ = crate::io_runtime::spawn_io(async move {
-                    if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
-                        tracing::error!(?e, guid, "player save on disconnect failed");
-                    }
-                });
+                // Ordered and acknowledged on the I/O pool; a relog waits for it (H1).
+                world.queue_player_save(data, "disconnect");
             }
             Err(e) => {
                 tracing::warn!(
@@ -1893,6 +1963,17 @@ fn dispatch_command(
             }
             ControlFlow::Continue(())
         }
+        GameCommand::PlayerSaveFinished { guid, ok } => {
+            let outcome = world.apply_player_save_finished(guid, ok);
+            restart_login_loads(
+                world,
+                cmd_tx,
+                pending_login_conns,
+                login_started,
+                outcome.reload,
+            );
+            ControlFlow::Continue(())
+        }
         GameCommand::HousePolicyScanFinished { evict } => {
             world.apply_house_policy_scan(evict);
             ControlFlow::Continue(())
@@ -2188,17 +2269,24 @@ pub async fn run_game_loop(
                 obs_note_ingress(&mut world, &game_rx, &pending);
                 let first_game_conn = cmd.as_ref().and_then(game_packet_conn);
                 let dispatch_start = Instant::now();
-                match dispatch_command(
-                    &mut world,
-                    cmd,
-                    &mut game_rx,
-                    &cmd_tx,
-                    &mut pending,
-                    &mut pending_login_conns,
-                    &mut login_started,
-                    &mut output_sinks,
-                    &out_registry,
-                ) {
+                let step = crate::panic_save::guard(|| {
+                    dispatch_command(
+                        &mut world,
+                        cmd,
+                        &mut game_rx,
+                        &cmd_tx,
+                        &mut pending,
+                        &mut pending_login_conns,
+                        &mut login_started,
+                        &mut output_sinks,
+                        &out_registry,
+                    )
+                });
+                let step = match step {
+                    Ok(flow) => flow,
+                    Err(p) => crate::panic_save::save_after_panic(&mut world, p).await,
+                };
+                match step {
                     ControlFlow::Break(LoopExit::Shutdown) => {
                         crate::lua_scope::fire_on_shutdown(&mut world);
                         crate::shutdown::run_interrupt(&mut world);
@@ -2239,17 +2327,26 @@ pub async fn run_game_loop(
                             if let Some(c) = game_packet_conn(&more) {
                                 served_game_conns.insert(c);
                             }
-                            match dispatch_command(
-                                &mut world,
-                                Some(more),
-                                &mut game_rx,
-                                &cmd_tx,
-                                &mut pending,
-                                &mut pending_login_conns,
-                                &mut login_started,
-                                &mut output_sinks,
-                                &out_registry,
-                            ) {
+                            let step = crate::panic_save::guard(|| {
+                                dispatch_command(
+                                    &mut world,
+                                    Some(more),
+                                    &mut game_rx,
+                                    &cmd_tx,
+                                    &mut pending,
+                                    &mut pending_login_conns,
+                                    &mut login_started,
+                                    &mut output_sinks,
+                                    &out_registry,
+                                )
+                            });
+                            let step = match step {
+                                Ok(flow) => flow,
+                                Err(p) => {
+                                    crate::panic_save::save_after_panic(&mut world, p).await
+                                }
+                            };
+                            match step {
                                 ControlFlow::Break(LoopExit::Shutdown) => {
                                     crate::lua_scope::fire_on_shutdown(&mut world);
                                     crate::shutdown::run_interrupt(&mut world);
@@ -2280,16 +2377,21 @@ pub async fn run_game_loop(
                         );
                         world.obs_record_commands(processed);
                         world.obs_maybe_emit();
-                        advance_due_beats_after_receive_data(
-                            ready_beats,
-                            &mut world,
-                            &mut next_beat_deadline,
-                            beat_ms,
-                            &mut pending_login_conns,
-                            &mut output_sinks,
-                            &out_registry,
-                            &mut pending_output_shed,
-                        );
+                        let step = crate::panic_save::guard(|| {
+                            advance_due_beats_after_receive_data(
+                                ready_beats,
+                                &mut world,
+                                &mut next_beat_deadline,
+                                beat_ms,
+                                &mut pending_login_conns,
+                                &mut output_sinks,
+                                &out_registry,
+                                &mut pending_output_shed,
+                            )
+                        });
+                        if let Err(p) = step {
+                            crate::panic_save::save_after_panic(&mut world, p).await;
+                        }
                     }
                 }
             }
@@ -2298,16 +2400,21 @@ pub async fn run_game_loop(
                 if beats == 0 {
                     beats = 1;
                 }
-                obs_advance_beats(
-                    &mut world,
-                    &mut next_beat_deadline,
-                    beat_ms,
-                    beats,
-                    &mut pending_login_conns,
-                    &mut output_sinks,
-                    &out_registry,
-                    &mut pending_output_shed,
-                );
+                let step = crate::panic_save::guard(|| {
+                    obs_advance_beats(
+                        &mut world,
+                        &mut next_beat_deadline,
+                        beat_ms,
+                        beats,
+                        &mut pending_login_conns,
+                        &mut output_sinks,
+                        &out_registry,
+                        &mut pending_output_shed,
+                    )
+                });
+                if let Err(p) = step {
+                    crate::panic_save::save_after_panic(&mut world, p).await;
+                }
                 if handle_pending_save_tick(&mut world).await? {
                     break;
                 }

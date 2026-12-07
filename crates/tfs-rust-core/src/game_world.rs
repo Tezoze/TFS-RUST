@@ -299,6 +299,8 @@ pub struct GameWorld {
     /// Offline mailbox items waiting for DB ack / login splice (`mail_delivery.rs`).
     pub(crate) mail_outbox: HashMap<u32, crate::mail_delivery::MailOutbox>,
     pub(crate) mail_deferred_login: HashMap<u32, crate::mail_delivery::DeferredLogin>,
+    /// Ordered, acknowledged player saves and the relog gate (audit H1/H2).
+    pub(crate) player_saves: crate::player_save_queue::PlayerSaveQueue,
     /// Detached unstamped mail waiting for `MailLookupFinished` (item already off the tile).
     pub(crate) mail_lookup_holds: HashMap<u64, tfs_rust_common::Position>,
     /// Skip one mailbox specials pass after a failed lookup restore.
@@ -569,6 +571,7 @@ impl GameWorld {
             obs: crate::obs::GameObs::new(),
             mail_outbox: HashMap::new(),
             mail_deferred_login: HashMap::new(),
+            player_saves: Default::default(),
             mail_lookup_holds: HashMap::new(),
             mail_skip_mailbox_specials: HashSet::new(),
             global_storage: HashMap::new(),

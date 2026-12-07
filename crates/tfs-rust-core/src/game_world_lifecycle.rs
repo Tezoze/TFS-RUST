@@ -13,7 +13,6 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use crate::tile::flags as tilestate;
-use tfs_rust_db::player::PlayerStore;
 
 /// 772 `TCreature::LogoutPossible` result (`crmain.cc:417-431`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -408,14 +407,9 @@ impl GameWorld {
             return false;
         }
         // Re-save: body may have taken damage / finished strikes while deferred.
+        // Chained behind the disconnect save of the same character (audit H1).
         if let Ok(data) = self.build_player_save_data(cid) {
-            let db = self.db.clone();
-            let guid = data.player.id;
-            let _ = crate::io_runtime::spawn_io(async move {
-                if let Err(e) = PlayerStore::new(&db).save_player(&data).await {
-                    tracing::error!(?e, guid, "player save on deferred logout failed");
-                }
-            });
+            self.queue_player_save(data, "deferred logout");
         }
         self.remove_creature(cid);
         true
