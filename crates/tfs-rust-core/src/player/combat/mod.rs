@@ -720,6 +720,12 @@ impl GameWorld {
                     // Categorical distance 1 → CloseAttack only (`crcombat.cc:612-616`).
                     self.player_close_attack_strike(cid, target_id);
                 }
+                // The strike killed the target: `StopAttack` cleared `AttackDest`, so
+                // `TPlayer::IdleStimulus` queues no new `TDAttack` (`crplayer.cc:392-409`).
+                if self.player_attack_ended_by_strike(cid) {
+                    trace_creature_todo(self, cid, "player_attack_strike_target_gone");
+                    return TodoExecuteKind::AttackDeferred;
+                }
                 let _ = self.enqueue_creature_attack(cid);
                 let delay = self.todo_attack_delay_ms(cid).max(1);
                 self.todo_start_from_action(cid, delay);
@@ -741,6 +747,10 @@ impl GameWorld {
                     // `TARGETOUTOFRANGE` / `TARGETHIDDEN` — Execute catch, not a new `TDAttack`.
                     self.player_attack_silent_yield(cid);
                     trace_creature_todo(self, cid, "player_attack_ranged_silent_yield");
+                    return TodoExecuteKind::AttackDeferred;
+                }
+                if self.player_attack_ended_by_strike(cid) {
+                    trace_creature_todo(self, cid, "player_attack_ranged_target_gone");
                     return TodoExecuteKind::AttackDeferred;
                 }
                 let _ = self.enqueue_creature_attack(cid);
@@ -773,6 +783,14 @@ impl GameWorld {
                 TodoExecuteKind::AttackDeferred
             }
         }
+    }
+
+    /// After a strike: `true` when it ended the attack (the target died and
+    /// `StopAttack` cleared `AttackDest`), so nothing re-arms the next `TDAttack`.
+    fn player_attack_ended_by_strike(&self, cid: CreatureId) -> bool {
+        self.creatures
+            .get(cid)
+            .is_none_or(|k| k.base().attack_target.is_none())
     }
 
     /// `TARGETOUTOFRANGE` / `TARGETHIDDEN` catch — `cract.cc:870-887`.

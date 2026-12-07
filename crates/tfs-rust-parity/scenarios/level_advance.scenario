@@ -1,0 +1,22 @@
+# Level advance from a kill: a knight a few experience points short of level 9 kills a
+# rat (the other flees). Covers the experience number, the level message, the stats
+# packet, speed and capacity on the way up, the order of those packets as
+# `TSkillLevel::Increase` and `Jump` send them, and no new attack once the target is dead.
+name level_advance
+seed 13
+beats 300
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 8 2196
+hp p1 255 255
+mana p1 35 35
+skill p1 sword 30
+equip p1 right 3264
+monster m1 rat 1 0
+monster m2 rat 0 2
+player p2 -2 -2
+at 2 p1 attack m1
+at 120 p1 attack m2
+
+wire
