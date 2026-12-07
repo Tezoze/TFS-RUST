@@ -60,10 +60,8 @@ impl GameWorld {
         if minute.is_multiple_of(5) {
             self.log_online_player_list(unix);
         }
-        // Same arm as `SavePlayerDataOrder` (`main.cc:387-389`); see `player_save_queue`.
-        if minute.is_multiple_of(crate::player_save_queue::PERIODIC_SAVE_MINUTES) {
-            self.queue_online_player_saves("periodic");
-        }
+        // `SavePlayerDataOrder` (`main.cc:387-389`) flushes offline pool slots only; Rust
+        // writes those at logout, and online characters wait for logout or server save.
         if minute == 0 {
             let (recv, send) = self.net_load.summary();
             tracing::info!(target: "netload", recv, send, "network load");

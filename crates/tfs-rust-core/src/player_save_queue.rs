@@ -1,5 +1,5 @@
 //! Player saves: one ordered writer on the I/O pool, the login gate that keeps a relog
-//! from reading a row that is still being written, and the periodic save of online
+//! from reading a row that is still being written, and the server save of online
 //! players as one consistent snapshot.
 //!
 //! 772 reference: logout copies the character into the in-memory `PlayerDataPool`
@@ -18,14 +18,14 @@
 //! 3. Shutdown and panic saves wait for the job in flight and write the queued jobs, in
 //!    order, before their own.
 //!
-//! The periodic save of *online* characters (audit H2) has no 772 counterpart: in 772 an
-//! online character lives only in RAM until logout. It writes nothing a player can see;
-//! it only bounds what a crash can lose. Every online character is snapshotted in the
-//! same game round and the snapshot commits as one transaction, so a crash restores all
-//! of them to the same moment and an item that changed hands cannot come back twice.
+//! Online characters are not saved on a timer, as in 772: an online character lives only
+//! in RAM until logout, server save or shutdown. A timed save that snapshots everyone in
+//! one round stalls the game thread (153 ms at 1000 players with full depots), and a
+//! staggered or dirty-flag save opens crash-rollback dupes, so neither is used.
+//! The server save snapshots every online character in the same game round and commits
+//! them as one transaction, so a crash restores all of them to the same moment.
 //! A completed trade saves both sides the same way, so a logout right after a trade
-//! cannot split them either. Staggering snapshots across the interval was rejected:
-//! two characters snapshotted on either side of a hand-over make a crash-rollback dupe.
+//! cannot leave one side saved and the other rolled back.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -39,8 +39,6 @@ use crate::ids::CreatureId;
 
 /// How often a failed job is retried before giving up.
 const MAX_SAVE_RETRIES: u8 = 3;
-/// Periodic online save cadence (same minute arm as `main.cc:387` `Minute % 15 == 0`).
-pub(crate) const PERIODIC_SAVE_MINUTES: u32 = 15;
 
 /// Characters written together in one transaction.
 struct SaveJob {
@@ -281,8 +279,7 @@ impl GameWorld {
     }
 
     /// Snapshot every online character in this game round and queue them as one
-    /// transaction: the periodic save (`main.cc:387-389` cadence) and the server save
-    /// that keeps the world running.
+    /// transaction: the server save that keeps the world running.
     pub(crate) fn queue_online_player_saves(&mut self, reason: &'static str) {
         let started = std::time::Instant::now();
         let cids: Vec<CreatureId> = self.player_by_guid.values().copied().collect();
@@ -461,7 +458,7 @@ mod tests {
         let mut world = world_with_ack_lane();
 
         world.queue_player_save(save_data(1, 10), "solo");
-        world.queue_player_saves(vec![save_data(1, 11), save_data(2, 20)], "periodic");
+        world.queue_player_saves(vec![save_data(1, 11), save_data(2, 20)], "server save");
         // Newer solo snapshots of either character go behind the group, never into it.
         world.queue_player_save(save_data(1, 12), "solo");
         world.queue_player_save(save_data(2, 21), "solo");
