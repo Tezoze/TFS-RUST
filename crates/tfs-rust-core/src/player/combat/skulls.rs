@@ -276,6 +276,11 @@ impl GameWorld {
             atk.attacked_players.push(victim);
             send_yellow_to_victim = true;
         }
+        // The victim's skull packet goes out before `Aggressor` is set
+        // (`crplayer.cc:1493-1505`), so it still shows the yellow skull.
+        if send_yellow_to_victim {
+            self.send_creature_skull_to_conn(attacker, victim);
+        }
 
         let unjustified = !self.player_is_attack_justified(attacker, victim);
         let mut became_aggressor = false;
@@ -287,9 +292,6 @@ impl GameWorld {
             became_aggressor = true;
         }
 
-        if send_yellow_to_victim {
-            self.send_creature_skull_to_conn(attacker, victim);
-        }
         if became_aggressor {
             self.announce_creature_skull(attacker);
         }
