@@ -468,7 +468,12 @@ impl ContainerRegistry {
     // C++ ref: closing views when container item is destroyed — `Player::onRemoveContainer`.
     pub fn remove(&mut self, item_id: ItemId) -> (Option<Container>, Vec<(CreatureId, u8)>) {
         let mut closed = Vec::new();
-        let players: Vec<CreatureId> = self.player_open.keys().copied().collect();
+        // `open_by` lists exactly the players with a window on this container.
+        let players: Vec<CreatureId> = self
+            .containers
+            .get(&item_id)
+            .map(|c| c.open_by.clone())
+            .unwrap_or_default();
         for pid in players {
             let Some(map) = self.player_open.get(&pid) else {
                 continue;
@@ -511,16 +516,17 @@ impl ContainerRegistry {
 
         if let Some(old_oc) = map.get_mut(&cid) {
             let old_id = old_oc.container_id;
+            old_oc.first_index = first_index;
             if old_id != container_id {
-                if let Some(c) = self.containers.get_mut(&old_id) {
+                old_oc.container_id = container_id;
+                let still_open = map.values().any(|oc| oc.container_id == old_id);
+                if !still_open && let Some(c) = self.containers.get_mut(&old_id) {
                     c.remove_viewer(player);
                 }
                 if let Some(c) = self.containers.get_mut(&container_id) {
                     c.add_viewer(player);
                 }
-                old_oc.container_id = container_id;
             }
-            old_oc.first_index = first_index;
             return Some(cid);
         }
 
@@ -562,7 +568,11 @@ impl ContainerRegistry {
             };
             oc.container_id
         };
-        if let Some(c) = self.containers.get_mut(&container_id) {
+        let still_open = self
+            .player_open
+            .get(&player)
+            .is_some_and(|m| m.values().any(|oc| oc.container_id == container_id));
+        if !still_open && let Some(c) = self.containers.get_mut(&container_id) {
             c.remove_viewer(player);
         }
         if self.player_open.get(&player).is_some_and(|m| m.is_empty()) {

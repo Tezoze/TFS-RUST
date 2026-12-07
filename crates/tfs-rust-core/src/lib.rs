@@ -68,6 +68,7 @@ pub mod item;
 pub mod item_attributes;
 mod item_blob;
 mod item_constants;
+mod item_delete;
 mod item_look;
 mod item_regen;
 mod kill_statistics;

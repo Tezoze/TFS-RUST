@@ -10,7 +10,7 @@ use crate::container_ui::ContainerContentChange;
 use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::decay::DecayEntry;
 use crate::game_world::GameWorld;
-use crate::ids::{CreatureId, ItemId};
+use crate::ids::ItemId;
 use crate::item::Item;
 use crate::item_attributes::DecayState;
 
@@ -459,36 +459,7 @@ impl GameWorld {
     ///
     /// Outcomes: decompile `Empty` corpse delete path (`operate.cc`).
     fn destroy_item_tree(&mut self, root: ItemId) {
-        let mut stack = vec![root];
-        let mut destroy_order = Vec::new();
-        while let Some(id) = stack.pop() {
-            destroy_order.push(id);
-            if let Some(children) = self.container_registry.get(id).map(|c| c.items.clone()) {
-                for child in children {
-                    stack.push(child);
-                }
-            }
-        }
-        destroy_order.reverse();
-        for item_id in destroy_order {
-            self.auto_close_containers_for_all_viewers_of(item_id);
-            if let Some(reg) = self.container_registry.get_mut(item_id) {
-                reg.items.clear();
-            }
-            self.cancel_item_decay(item_id);
-            self.items.remove(item_id);
-        }
-    }
-
-    fn auto_close_containers_for_all_viewers_of(&mut self, container_id: ItemId) {
-        let viewers: Vec<CreatureId> = self
-            .container_registry
-            .get(container_id)
-            .map(|c| c.open_by.clone())
-            .unwrap_or_default();
-        for viewer in viewers {
-            self.auto_close_containers_for_container_item(viewer, container_id);
-        }
+        self.delete_item_tree(root);
     }
 
     /// Move a detached child onto the parent cylinder of `container_id` (non-corpse Empty).

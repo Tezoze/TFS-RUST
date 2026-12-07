@@ -880,8 +880,8 @@ impl GameWorld {
             crate::lua_scope::fire_item_move_events(self, item_id, pos, false);
         } else {
             self.detach_item_from_tile(pos, item_id)?;
-            self.cancel_item_decay(item_id);
-            self.items.remove(item_id);
+            // 772 `Delete` closes windows and deletes the contents (`operate.cc:1685`).
+            self.delete_item_tree(item_id);
         }
         Ok(())
     }
