@@ -436,6 +436,11 @@ impl UserData for CreatureRef {
                 .map_err(mlua::Error::runtime)?;
             Ok(true)
         });
+        // `CreateFood` (`magic.cc`): one or two foods, rolled on the glibc stream.
+        methods.add_method("conjureFood", |_, this, ()| {
+            crate::lua_mutation::call_lua_conjure_food(this.0).map_err(mlua::Error::runtime)?;
+            Ok(true)
+        });
         // Life fluid is `Heal` (`magic.cc:4333`): hit points, paralyze clear, blue effect.
         methods.add_method("drinkLifeFluid", |_, this, ()| {
             crate::lua_mutation::call_lua_drink_fluid(this.0, true)

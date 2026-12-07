@@ -163,6 +163,11 @@ pub enum LuaMutation {
         creature_id: u64,
         life: bool,
     },
+    /// `player:conjureFood()` — `CreateFood` (`magic.cc`): count and kinds are rolled on
+    /// the game-thread glibc stream.
+    PlayerConjureFood {
+        creature_id: u64,
+    },
     /// `item:transform(itemId[, count/subType])` — `luascript.cpp`
     /// `luaItemTransform` → `Game::transformItem`. PC-3a Phase 5: in-place
     /// type/subtype change + cylinder notify (inventory/container).
@@ -1081,6 +1086,11 @@ pub fn call_lua_add_mana_spent(creature_id: u64, amount: u64) -> Result<(), Stri
 /// `player:drinkManaFluid` / `drinkLifeFluid` — `DrinkPotion` (`magic.cc:4327`).
 pub fn call_lua_drink_fluid(creature_id: u64, life: bool) -> Result<(), String> {
     apply_mutation(LuaMutation::PlayerDrinkFluid { creature_id, life })
+}
+
+/// `player:conjureFood()` — `CreateFood` (`magic.cc`).
+pub fn call_lua_conjure_food(creature_id: u64) -> Result<(), String> {
+    apply_mutation(LuaMutation::PlayerConjureFood { creature_id })
 }
 
 /// `item:transform(itemId[, count/subType])` — PC-3a Phase 5.

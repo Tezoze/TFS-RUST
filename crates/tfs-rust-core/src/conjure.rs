@@ -126,14 +126,16 @@ fn conjure_from_hands(
 
     if req.reagent_id != 0 {
         let mut total: u32 = 0;
-        if slot_is_reagent(world, left_item, req.reagent_id) {
-            let Some(iid) = left_item else {
+        // 772 `RuneSpell` (`magic.cc`): right hand first, then left; the second rune
+        // only when its own `CheckMana` passes.
+        if slot_is_reagent(world, right_item, req.reagent_id) {
+            let Some(iid) = right_item else {
                 return fail(world, cid, ReturnValue::NotPossible);
             };
             let _ = world.lua_script_item_remove(iid.data().as_ffi(), -1);
             let sub = count.map(|c| c as i32).unwrap_or(-1);
             let Ok(Some(new_id)) =
-                world.lua_script_player_add_item_full(player, req.conjure_id, 1, sub, true, left)
+                world.lua_script_player_add_item_full(player, req.conjure_id, 1, sub, true, right)
             else {
                 return fail(world, cid, ReturnValue::NotPossible);
             };
@@ -144,7 +146,7 @@ fn conjure_from_hands(
             total = 1;
         }
 
-        if slot_is_reagent(world, right_item, req.reagent_id) {
+        if slot_is_reagent(world, left_item, req.reagent_id) {
             let infinite = world.player_has_flag(cid, PLAYER_FLAG_HAS_INFINITE_MANA);
             let mana = world
                 .creatures
@@ -154,8 +156,8 @@ fn conjure_from_hands(
                     _ => None,
                 })
                 .unwrap_or(0);
-            let need_two = req.mana_cost.saturating_mul(2);
-            let not_enough = mana < need_two && !infinite;
+            // The cast already paid for the first rune; the second needs its own cost.
+            let not_enough = mana < req.mana_cost && !infinite;
             if total == 1 && not_enough {
                 return true;
             }
@@ -164,13 +166,13 @@ fn conjure_from_hands(
                 let spent = req.mana_cost.max(0) as u64;
                 let _ = world.lua_script_player_add_mana_spent(player, spent);
             }
-            let Some(iid) = right_item else {
+            let Some(iid) = left_item else {
                 return fail(world, cid, ReturnValue::NotPossible);
             };
             let _ = world.lua_script_item_remove(iid.data().as_ffi(), -1);
             let sub = count.map(|c| c as i32).unwrap_or(-1);
             let Ok(Some(new_id)) =
-                world.lua_script_player_add_item_full(player, req.conjure_id, 1, sub, true, right)
+                world.lua_script_player_add_item_full(player, req.conjure_id, 1, sub, true, left)
             else {
                 return fail(world, cid, ReturnValue::NotPossible);
             };
@@ -198,6 +200,23 @@ fn conjure_from_hands(
     }
     success_effect(world, cid, req.effect);
     true
+}
+
+/// 772 `RUNE_BLANK` (`GetSpecialObject`), the reagent of every rune spell.
+const BLANK_RUNE: u16 = 3147;
+
+/// 772 `RuneSpell` (`magic.cc`) throws `MAGICITEM` before any `CheckMana` when neither
+/// hand holds a blank rune: no mana, soul or exhaustion is spent. Rune spells are the
+/// `ad...` words. Only with hands-only conjuring (the 772 profile).
+pub(crate) fn rune_spell_without_blank(world: &GameWorld, cid: CreatureId, words: &str) -> bool {
+    if !world.mechanics.profile.conjure_from_hands_only
+        || !words.get(..2).is_some_and(|w| w.eq_ignore_ascii_case("ad"))
+    {
+        return false;
+    }
+    let hand = |slot: InventorySlot| world.get_player_inventory_item(cid, slot as u8);
+    !slot_is_reagent(world, hand(InventorySlot::Right), BLANK_RUNE)
+        && !slot_is_reagent(world, hand(InventorySlot::Left), BLANK_RUNE)
 }
 
 fn slot_is_reagent(world: &GameWorld, slot: Option<ItemId>, reagent_id: u16) -> bool {
@@ -380,8 +399,9 @@ mod tests {
         let right = world
             .get_player_inventory_item(cid, InventorySlot::Right as u8)
             .expect("right");
-        assert_eq!(world.items.get(left).map(|i| i.item_type), Some(RUNE));
-        assert_eq!(world.items.get(right).map(|i| i.item_type), Some(BLANK));
+        // 772 `RuneSpell` converts the right hand first.
+        assert_eq!(world.items.get(right).map(|i| i.item_type), Some(RUNE));
+        assert_eq!(world.items.get(left).map(|i| i.item_type), Some(BLANK));
         if let Some(CreatureKind::Player(pl)) = world.creatures.get(cid) {
             assert_eq!(pl.mana, 50);
         }
