@@ -94,6 +94,9 @@ pub struct LuaRuntime {
     /// so `ScriptsInterfaceGuard` can reset it on `Drop` without borrowing
     /// `LuaRuntime`. Pack surface: `luascript.cpp` `isScriptsInterface`.
     scripts_interface: Rc<Cell<bool>>,
+    /// `loadTestScripts` from config.lua: load the load-test scripts
+    /// (`scripts_interface::LOAD_TEST_SCRIPTS`). Off on a normal server.
+    load_test_scripts: Cell<bool>,
     /// `load_data_lib` already succeeded. A second call (e.g. `load_spell_scripts`
     /// on boot) must not re-exec `event_callbacks.lua`, which ends in
     /// `EventCallback:clear()` and would wipe scripts-interface registrations.
@@ -324,12 +327,22 @@ impl LuaRuntime {
             shop_callbacks,
             instruction_budget: Cell::new(DEFAULT_LUA_INSTRUCTION_BUDGET),
             scripts_interface,
+            load_test_scripts: Cell::new(false),
             data_lib_loaded: Cell::new(false),
             spell_areas_loaded: Cell::new(false),
             creature_events: RefCell::new(HashMap::new()),
             global_events: RefCell::new(HashMap::new()),
             event_callbacks: RefCell::new(EventCallbackRegistry::default()),
         })
+    }
+
+    /// Allow the load-test scripts on the next scripts-interface load (`loadTestScripts`).
+    pub fn set_load_test_scripts(&self, on: bool) {
+        self.load_test_scripts.set(on);
+    }
+
+    pub(crate) fn load_test_scripts(&self) -> bool {
+        self.load_test_scripts.get()
     }
 
     /// True only while a [`ScriptsInterfaceGuard`] from [`Self::enter_scripts_interface`]

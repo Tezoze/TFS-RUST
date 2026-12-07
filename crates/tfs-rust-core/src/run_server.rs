@@ -382,6 +382,13 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
             // After lib load (`event_callbacks.lua` replaced the stubs) and before
             // content loaders. `load_spell_scripts` also calls `load_data_lib`; that
             // second call is a no-op so it cannot `EventCallback:clear()` this bus.
+            // Load-test scripts (hunt pressure) only when `loadTestScripts = true`.
+            let load_test = crate::config::get_bool_or(config.as_ref(), "loadTestScripts", false)
+                .unwrap_or(false);
+            if load_test {
+                tracing::warn!("loadTestScripts = true: load-test scripts are enabled");
+            }
+            lua_runtime.set_load_test_scripts(load_test);
             if let Err(e) = load_scripts_interface(&lua_runtime, &data_path) {
                 tracing::error!(
                     "Scripts-interface load failed: {e}. \

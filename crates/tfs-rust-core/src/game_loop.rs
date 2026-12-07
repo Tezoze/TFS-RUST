@@ -2274,6 +2274,9 @@ pub async fn run_game_loop(
                         &out_registry,
                     )
                 });
+                if step.is_ok() {
+                    world.end_save_step();
+                }
                 let step = match step {
                     Ok(flow) => flow,
                     Err(p) => crate::panic_save::save_after_panic(&mut world, p).await,
@@ -2333,6 +2336,9 @@ pub async fn run_game_loop(
                                     &out_registry,
                                 )
                             });
+                            if step.is_ok() {
+                                world.end_save_step();
+                            }
                             let step = match step {
                                 Ok(flow) => flow,
                                 Err(p) => {
@@ -2383,6 +2389,9 @@ pub async fn run_game_loop(
                                 &mut pending_output_shed,
                             )
                         });
+                        if step.is_ok() {
+                            world.end_save_step();
+                        }
                         if let Err(p) = step {
                             crate::panic_save::save_after_panic(&mut world, p).await;
                         }
@@ -2407,6 +2416,9 @@ pub async fn run_game_loop(
                         &mut pending_output_shed,
                     )
                 });
+                if step.is_ok() {
+                    world.end_save_step();
+                }
                 if let Err(p) = step {
                     crate::panic_save::save_after_panic(&mut world, p).await;
                 }

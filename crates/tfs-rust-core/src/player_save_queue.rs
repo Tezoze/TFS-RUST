@@ -134,6 +134,9 @@ pub(crate) struct PlayerSaveQueue {
     push_seq: u64,
     /// `push_seq` when the current simulation step began (`begin_step`).
     step_start_seq: u64,
+    /// Between `begin_step` and `end_save_step`: a job queued by this step must not
+    /// start writing yet, so a panic later in the step can still drop it.
+    in_step: bool,
 }
 
 impl PlayerSaveQueue {
@@ -177,6 +180,7 @@ impl PlayerSaveQueue {
     /// Mark the start of one guarded simulation step (`panic_save::guard`).
     pub(crate) fn begin_step(&mut self) {
         self.step_start_seq = self.push_seq;
+        self.in_step = true;
     }
 
     /// Take the in-flight handle and every queued job, in order (shutdown).
@@ -186,7 +190,8 @@ impl PlayerSaveQueue {
     }
 
     /// As `take_for_flush`, but drop every job whose snapshot was taken after `max_seq`.
-    /// An in-flight job from after `max_seq` is aborted (it may already have committed).
+    /// A job queued inside a step never starts before the step ends (`in_step`), so the
+    /// in-flight job is always older than the failing step; the abort is only a backstop.
     fn take_for_flush_up_to(&mut self, max_seq: u64) -> (Option<JoinHandle<()>>, Vec<FlushJob>) {
         let handle = match self.in_flight.take() {
             Some((job, Some(h))) if job.seq > max_seq => {
@@ -218,12 +223,16 @@ impl PlayerSaveQueue {
         let seq = self.push_seq;
         if let [only] = players.as_slice() {
             let guid = guid_of(only);
+            // Only a job this step queued may be overwritten: an older one holds a
+            // snapshot the panic path must still be able to write.
+            let step_start = self.step_start_seq;
             if let Some(job) = self
                 .waiting
                 .iter_mut()
                 .rev()
                 .find(|j| j.guids().any(|g| g == guid))
                 && job.players.len() == 1
+                && job.seq > step_start
             {
                 job.players[0] = only.clone();
                 if !houses.is_empty() {
@@ -255,6 +264,15 @@ impl PlayerSaveQueue {
         tx: &tokio::sync::mpsc::UnboundedSender<GameCommand>,
     ) {
         if self.in_flight.is_some() {
+            return;
+        }
+        // Inside a step, start only jobs queued before it (see `in_step`).
+        if self.in_step
+            && self
+                .waiting
+                .front()
+                .is_some_and(|j| j.seq > self.step_start_seq)
+        {
             return;
         }
         let Some(job) = self.waiting.pop_front() else {
@@ -355,6 +373,16 @@ impl GameWorld {
         }
         q.start_next(&db, &tx);
         outcome
+    }
+
+    /// The guarded step finished without a panic: its queued saves may start.
+    pub(crate) fn end_save_step(&mut self) {
+        self.player_saves.in_step = false;
+        let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
+            return;
+        };
+        let db = self.db.clone();
+        self.player_saves.start_next(&db, &tx);
     }
 
     /// Optional timed save of online characters, run from the minute arm. Off unless
@@ -514,18 +542,19 @@ mod tests {
         world.player_saves.in_flight.as_ref().unwrap().0.id
     }
 
-    /// The panic path keeps only snapshots taken before the failing step began, including
-    /// a queued job that the step overwrote with a newer solo snapshot.
+    /// The panic path keeps every snapshot taken before the failing step began, even
+    /// for a character the step saved again, and drops only what the step queued.
     #[test]
-    fn panic_flush_drops_every_snapshot_the_failing_step_took() {
+    fn panic_flush_keeps_pre_step_saves_and_drops_the_steps_own() {
         let _rt = test_runtime().enter();
         let mut world = world_with_ack_lane();
         world.queue_player_save(save_data(1, 10), "solo");
-        world.queue_player_save(save_data(2, 20), "solo");
+        world.queue_player_save(save_data(2, 20), "logout");
         world.queue_player_save(save_data(4, 40), "solo");
         world.player_saves.begin_step();
         world.queue_player_save(save_data(3, 30), "solo");
         world.queue_player_save(save_data(2, 21), "solo");
+        world.queue_player_save(save_data(2, 22), "solo");
         let (_, queued) = world
             .player_saves
             .take_for_flush_up_to(world.player_saves.step_start_seq);
@@ -535,8 +564,27 @@ mod tests {
             .collect();
         assert_eq!(
             levels,
-            vec![vec![40]],
-            "job 2 was rewritten mid-step, job 3 is new"
+            vec![vec![20], vec![40]],
+            "the logout save of 2 survives; 3 and the step's re-saves of 2 are dropped"
+        );
+    }
+
+    /// A save queued inside a step does not start writing until the step ends, so a
+    /// panic later in the same step can still drop it.
+    #[test]
+    fn save_queued_in_a_step_starts_only_after_the_step() {
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+        world.player_saves.begin_step();
+        world.queue_player_save(save_data(1, 10), "logout");
+        assert!(
+            world.player_saves.in_flight.is_none(),
+            "held during the step"
+        );
+        world.end_save_step();
+        assert!(
+            world.player_saves.in_flight.is_some(),
+            "starts once the step ends"
         );
     }
 

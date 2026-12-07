@@ -24,8 +24,14 @@ const SCRIPTS_INTERFACE_ALLOWLIST: &[&str] = &[
     "eventcallbacks/player/default_onReportBug.lua",
     "eventcallbacks/player/moveitem.lua",
     "eventcallbacks/monster/rarity.lua", // Phase 4; missing file is not an error
-    "eventcallbacks/monster/hunt_pressure.lua",
     "globalevents/record.lua",
+];
+
+/// Load-test scripts, loaded only when `loadTestScripts = true` in config.lua.
+/// `hunt_pressure` kills random wild monsters every second to simulate hunting load;
+/// 7.72 has nothing like it, so a normal server must never run it.
+const LOAD_TEST_SCRIPTS: &[&str] = &[
+    "eventcallbacks/monster/hunt_pressure.lua",
     "globalevents/hunt_pressure.lua",
 ];
 
@@ -90,7 +96,13 @@ pub fn load_scripts_interface(runtime: &LuaRuntime, data_dir: &Path) -> Result<(
             );
             continue;
         };
-        if !SCRIPTS_INTERFACE_ALLOWLIST
+        if LOAD_TEST_SCRIPTS.iter().any(|t| *t == rel) {
+            if !runtime.load_test_scripts() {
+                tracing::debug!(file = %rel, "scripts-interface: load-test script skipped");
+                continue;
+            }
+            tracing::warn!(file = %rel, "scripts-interface: loading LOAD-TEST script");
+        } else if !SCRIPTS_INTERFACE_ALLOWLIST
             .iter()
             .any(|allowed| *allowed == rel)
         {
@@ -382,8 +394,8 @@ mod tests {
             runtime.undispatched_event_callbacks()
         );
         assert!(
-            has_event_callback(&runtime, EVENT_CALLBACK_ONSPAWN),
-            "hunt_pressure.lua must register onSpawn"
+            !has_event_callback(&runtime, EVENT_CALLBACK_ONSPAWN),
+            "hunt_pressure.lua is a load-test script and must not load by default"
         );
         assert!(
             !has_event_callback(&runtime, EVENT_CALLBACK_ONDROPLOOT),
@@ -398,8 +410,8 @@ mod tests {
             "allowlisted record.lua must drain GlobalEvent PlayerRecord"
         );
         assert!(
-            runtime.has_global_event("HuntPressure"),
-            "allowlisted hunt_pressure.lua must drain GlobalEvent HuntPressure"
+            !runtime.has_global_event("HuntPressure"),
+            "hunt_pressure.lua is a load-test script and must not load by default"
         );
         assert!(
             !runtime.has_creature_event("DropLoot"),
@@ -535,5 +547,24 @@ mod tests {
             unexpected.is_empty(),
             "script-registry XML outside content allowlist: {unexpected:?}"
         );
+    }
+
+    /// `loadTestScripts = true` loads the hunt-pressure load-test scripts.
+    #[test]
+    fn load_test_scripts_load_only_when_enabled() {
+        let data_root = workspace_data_root();
+        if !data_root
+            .join("scripts/globalevents/hunt_pressure.lua")
+            .exists()
+        {
+            eprintln!("data pack not present — skipping");
+            return;
+        }
+        let runtime = LuaRuntime::new().expect("runtime init");
+        load_data_lib(&runtime, &data_root).expect("data lib");
+        runtime.set_load_test_scripts(true);
+        load_scripts_interface(&runtime, &data_root).expect("scripts interface");
+        assert!(has_event_callback(&runtime, EVENT_CALLBACK_ONSPAWN));
+        assert!(runtime.has_global_event("HuntPressure"));
     }
 }
