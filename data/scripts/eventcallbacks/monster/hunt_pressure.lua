@@ -1,4 +1,5 @@
 -- Bench hunt pressure — live monster id index.
+-- LOAD TEST ONLY: loads only with `loadTestScripts = true` in config.lua.
 -- Pack surface: EventCallback onSpawn (`events.cpp` / Rust `monster_spawn.rs`).
 -- Store numeric ids only. Do not stash Monster userdata (spawn-scoped inventory).
 

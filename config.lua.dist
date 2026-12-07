@@ -116,6 +116,11 @@ serverSaveShutdown = true
 -- full depots).
 onlinePlayerSaveInterval = 0
 
+-- Load testing only. true loads data/scripts load-test scripts such as
+-- hunt_pressure.lua, which kills random wild monsters every second to simulate
+-- hunting load. Keep false on any server players use.
+loadTestScripts = false
+
 -- Map Settings --
 -- mapName selects the OTBM under data/world/: "forgotten" → forgotten.otbm,
 -- "map" → map.otbm. The associated house file is always {mapName}-houses.xml
