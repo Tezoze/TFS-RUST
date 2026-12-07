@@ -18,13 +18,13 @@
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
 //! vocation p1 knight          # knight paladin sorcerer druid (skill factors)
-//! level p1 20                 # experience level (exactly at the level, no progress)
+//! level p1 20 [40]            # experience level, optional experience past it
 //! hp p1 100 185                # current and max hit points
 //! mana p1 90 90                # current and max mana
 //! learn p1 exura               # mark a spell known, by its words
 //! wire                         # also trace each player's plaintext output per beat
-//! skill p1 sword 50            # a saved skill level (fist club sword axe distance
-//!                              # shielding magic)
+//! skill p1 sword 50 [12]       # a saved skill level (fist club sword axe distance
+//!                              # shielding magic), optional tries/mana past the level
 //! equip p1 right 3264          # an object in an inventory slot at login (head neck bag
 //!                              # torso right left legs feet finger ammo), optional count
 //! ```
@@ -152,8 +152,8 @@ pub struct Scenario {
     pub homes: Vec<Home>,
     /// `vocation <player> <name>`: Rust vocation id (1 sorcerer, 2 druid, 3 paladin, 4 knight).
     pub vocations: Vec<(String, i32)>,
-    /// `level <player> <n>`.
-    pub levels: Vec<(String, u32)>,
+    /// `level <player> <n> [progress]`.
+    pub levels: Vec<(String, u32, u64)>,
     /// `hp <player> <cur> <max>`.
     pub hps: Vec<(String, i32, i32)>,
     /// `mana <player> <cur> <max>`.
@@ -185,6 +185,8 @@ pub struct SkillSet {
     pub label: String,
     pub skill: SkillName,
     pub value: u16,
+    /// Skill tries (mana spent for magic) already gained past `value`.
+    pub progress: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -348,11 +350,15 @@ impl Scenario {
                 },
             )),
             ("wire", 1) => self.wire = true,
-            ("level", 3) => self.levels.push((w[1].to_string(), w[2].parse()?)),
+            ("level", 3 | 4) => self.levels.push((
+                w[1].to_string(),
+                w[2].parse()?,
+                w.get(3).map_or(Ok(0), |p| p.parse())?,
+            )),
             ("hp", 4) => self.hps.push((w[1].to_string(), int(2)?, int(3)?)),
             ("mana", 4) => self.manas.push((w[1].to_string(), int(2)?, int(3)?)),
             ("learn", n) if n >= 3 => self.learns.push((w[1].to_string(), w[2..].join(" "))),
-            ("skill", 4) => self.skills.push(SkillSet {
+            ("skill", 4 | 5) => self.skills.push(SkillSet {
                 label: w[1].to_string(),
                 skill: match w[2] {
                     "fist" => SkillName::Fist,
@@ -365,6 +371,7 @@ impl Scenario {
                     other => bail!("unknown skill `{other}`"),
                 },
                 value: w[3].parse()?,
+                progress: w.get(4).map_or(Ok(0), |p| p.parse())?,
             }),
             ("equip", 4 | 5) => self.gear.push(Gear {
                 label: w[1].to_string(),

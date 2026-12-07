@@ -314,11 +314,14 @@ struct Actor {
     label: String,
     cid: Option<CreatureId>,
     conn: Option<ConnId>,
+    /// Wire id at spawn: kept after the creature is gone (a dead player's id still
+    /// shows up in what others receive, e.g. a killer's stats).
+    wire: u32,
     last_state: String,
 }
 
-/// `skill` lines: a saved character exactly at that level, no progress (`tries` 0), as the
-/// oracle loads it with `TSkill::Load(Act, ..., Exp = GetExpForLevel(Act))`.
+/// `skill` lines: a saved character at that level with `progress` tries past it, as the
+/// oracle loads it with `TSkill::Load(Act, ..., Exp = GetExpForLevel(Act) + progress)`.
 fn apply_skills(
     record: &mut PlayerRecord,
     scenario: &Scenario,
@@ -328,14 +331,15 @@ fn apply_skills(
     if let Some((_, voc)) = scenario.vocations.iter().find(|v| v.0 == label) {
         record.vocation = *voc;
     }
-    if let Some((_, level)) = scenario.levels.iter().find(|v| v.0 == label) {
+    if let Some((_, level, progress)) = scenario.levels.iter().find(|v| v.0 == label) {
         record.level = i32::try_from(*level).unwrap_or(i32::MAX);
         // 772 `TSkillLevel::GetExpForLevel` with the human race's level Delta 100.
         record.experience = u64::try_from(tfs_rust_core::combat::math::experience_for_level_poly(
             i64::from(*level),
             100,
         ))
-        .unwrap_or(0);
+        .unwrap_or(0)
+            + *progress;
         // Capacity as `TSkillLevel::Jump` adds it on the way up: the vocation's gain per
         // level (the oracle's `CarryStrength->Advance(Level - 1)`).
         let gain = vocations.get(record.vocation).map_or(0, |v| v.gain_cap);
@@ -352,7 +356,7 @@ fn apply_skills(
     for k in scenario.skills.iter().filter(|k| k.label == label) {
         if k.skill == SkillName::Magic {
             record.maglevel = k.value.into();
-            record.manaspent = 0;
+            record.manaspent = k.progress;
             continue;
         }
         let (level, tries) = match k.skill {
@@ -368,7 +372,7 @@ fn apply_skills(
             ),
         };
         *level = k.value.into();
-        *tries = 0;
+        *tries = k.progress;
     }
 }
 
@@ -564,7 +568,7 @@ fn emit_wire(
     }
     let ids: Vec<(u32, &str)> = actors
         .iter()
-        .filter_map(|a| a.cid.map(|c| (wire_id(world, c), a.label.as_str())))
+        .map(|a| (a.wire, a.label.as_str()))
         .filter(|(id, _)| *id != 0)
         .collect();
     for a in actors {
@@ -881,6 +885,7 @@ fn drive(
             label: a.label.clone(),
             cid: Some(cid),
             conn,
+            wire: wire_id(world, cid),
             last_state: String::new(),
         });
     }

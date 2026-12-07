@@ -1,0 +1,29 @@
+# Skill training: a knight a few tries short of sword 11 and shielding 11 fights an orc,
+# and a sorcerer a few mana short of magic level 1 casts light. Covers skill tries from
+# attacking and blocking, the skills packet on percent changes and advances, the
+# "You advanced" messages, and magic level from mana spent.
+name skill_advance
+seed 11
+beats 300
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 8
+hp p1 185 185
+skill p1 sword 10 49
+skill p1 shielding 10 97
+equip p1 right 3264
+equip p1 left 3409
+monster m1 orc 1 0
+at 2 p1 attack m1
+player p2 -3 -3
+vocation p2 sorcerer
+level p2 8
+mana p2 120 120
+skill p2 magic 0 1560
+learn p2 utevo lux
+at 3 p2 say utevo lux
+at 40 p2 say utevo lux
+at 80 p2 say utevo lux
+
+wire
