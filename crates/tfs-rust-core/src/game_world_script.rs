@@ -1801,8 +1801,8 @@ impl tfs_rust_common::ScriptContext for GameWorld {
 
     fn house_door_id_at(&self, house_id: u32, x: u16, y: u16, z: u8) -> Option<u8> {
         let rec = self.houses.records.get(&house_id)?;
-        let pos = tfs_rust_common::Position { x, y, z };
-        rec.door_id_at(pos, |iid| self.map.find_item_position(iid))
+        let tile = self.map.get_tile(tfs_rust_common::Position { x, y, z })?;
+        rec.door_id_at(|iid| tile.has_item(iid))
     }
 
     fn house_can_edit_access_list(

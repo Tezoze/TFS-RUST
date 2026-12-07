@@ -58,17 +58,15 @@ impl House {
         self.highest_bidder = 0;
     }
 
-    pub fn door_id_at(
-        &self,
-        pos: Position,
-        find_item: impl Fn(ItemId) -> Option<Position>,
-    ) -> Option<u8> {
-        for &(door_id, item_id) in &self.doors {
-            if find_item(item_id) == Some(pos) {
-                return Some(door_id);
-            }
-        }
-        None
+    /// TFS `House::getDoorByPosition`: the house door whose item lies on `pos`.
+    ///
+    /// `tile_has_item` answers for the one tile at `pos`. The old version located every
+    /// door with a full-world scan per door (audit C2, `aleta grav` froze the server).
+    pub fn door_id_at(&self, tile_has_item: impl Fn(ItemId) -> bool) -> Option<u8> {
+        self.doors
+            .iter()
+            .find(|&&(_, item_id)| tile_has_item(item_id))
+            .map(|&(door_id, _)| door_id)
     }
 }
 
@@ -91,5 +89,25 @@ impl HouseRentPeriod {
             "never" => Self::Never,
             _ => Self::Monthly,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use slotmap::{KeyData, SlotMap};
+
+    use super::*;
+
+    #[test]
+    fn door_id_at_checks_only_the_given_tile() {
+        let mut keys: SlotMap<ItemId, ()> = SlotMap::with_key();
+        let door_a = keys.insert(());
+        let door_b = keys.insert(());
+        let other = ItemId::from(KeyData::from_ffi(999));
+        let mut house = House::new(1);
+        house.doors = vec![(3, door_a), (7, door_b)];
+        assert_eq!(house.door_id_at(|iid| iid == door_b), Some(7));
+        assert_eq!(house.door_id_at(|iid| iid == door_a), Some(3));
+        assert_eq!(house.door_id_at(|iid| iid == other), None);
     }
 }
