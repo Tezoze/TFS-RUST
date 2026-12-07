@@ -2076,7 +2076,7 @@ impl GameWorld {
                         // the move batch and the transform batch.  Firing here — after the self
                         // move packet but before the spectator broadcast — preserves the 772
                         // ordering while keeping the 0x6B-after-NotifyGo safety invariant.
-                        self.flush_pending_creature_step_events();
+                        let npc_stimuli = self.flush_step_events_keep_npc_stimuli();
 
                         // Spectators must see the live tile after StepIn (`doRelocate` on
                         // grass 293 has no items.xml floorchange, so the chain may not have
@@ -2088,6 +2088,9 @@ impl GameWorld {
                             .map(|k| k.position())
                             .unwrap_or(new_pos);
                         self.broadcast_spectator_move(cid, old_pos, spectate_to, &old_snap);
+                        for (moved, from, to) in npc_stimuli {
+                            self.npc_dispatch_creature_move(moved, from, to, false);
+                        }
 
                         // TFS `Tile::postAddNotification` teleport — after walk packets.
                         // Pad specials must not emit 0x64 before NotifyGo (official 772 crash).
@@ -2625,17 +2628,29 @@ impl GameWorld {
                 step_out_items,
                 step_in_items,
                 land_fields: false,
+                npc_stimulus: true,
             });
 
         self.monster_dispatch_creature_move(cid, from, to);
         self.player_dispatch_combat_move_stimulus(cid, from, to);
-        self.npc_dispatch_creature_move(cid, from, to, false);
     }
 
     /// Fire deferred StepOut/StepIn after move packets (C++ postRemove/postAdd order).
     ///
     /// Loops until empty so a StepOut script that relocates another creature still flushes.
     pub(crate) fn flush_pending_creature_step_events(&mut self) {
+        for (cid, from, to) in self.flush_step_events_keep_npc_stimuli() {
+            self.npc_dispatch_creature_move(cid, from, to, false);
+        }
+    }
+
+    /// [`Self::flush_pending_creature_step_events`] without the NPC move stimuli, which
+    /// come back for the caller to run once the spectators have the move
+    /// (`NotifyAllCreatures` closes 7.72 `Move`, `operate.cc:1456`).
+    pub(crate) fn flush_step_events_keep_npc_stimuli(
+        &mut self,
+    ) -> Vec<(CreatureId, Position, Position)> {
+        let mut npc_stimuli = Vec::new();
         while !self.pending_creature_step_events.is_empty() {
             let pending = std::mem::take(&mut self.pending_creature_step_events);
             for ev in pending {
@@ -2657,8 +2672,15 @@ impl GameWorld {
                     &ev.step_in_items,
                 );
                 self.flushing_step_creature = prev;
+                // 7.72 `Move` ends with `NotifyAllCreatures(Obj, OBJECT_MOVED, ..)`, after
+                // the move packets and the movement/collision events (`operate.cc:1454-1456`):
+                // an NPC turns to a walking interlocutor only then.
+                if ev.npc_stimulus {
+                    npc_stimuli.push((ev.cid, ev.from, ev.to));
+                }
             }
         }
+        npc_stimuli
     }
 
     /// Item ids + types + action ids on a tile for `MoveEvents::onCreatureMove`.
