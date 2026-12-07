@@ -300,7 +300,8 @@ pub fn player_from_loaded(
         fist_defense: 5,
         fist_attack: 7,
         attack_mode: Default::default(),
-        secure_mode: false,
+        // TCombat::TCombat starts with SECURE_MODE_ENABLED (`crcombat.cc:16`).
+        secure_mode: true,
         earliest_protection_zone_round: 0,
         client_icons: 0,
         client_skills: None,

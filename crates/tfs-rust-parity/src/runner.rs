@@ -146,7 +146,15 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
                 ground_item: None,
                 stacks: None,
                 flags: 0,
-                zone: ZoneType::Normal,
+                zone: if scenario
+                    .pz
+                    .iter()
+                    .any(|r| (r.0..=r.2).contains(&dx) && (r.1..=r.3).contains(&dy))
+                {
+                    ZoneType::Protection
+                } else {
+                    ZoneType::Normal
+                },
             };
             let tile = if scenario.house.as_ref().is_some_and(|h| h.contains(dx, dy)) {
                 Tile::House(HouseTile {

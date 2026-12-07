@@ -135,8 +135,9 @@ impl ReturnValue {
             ReturnValue::CannotThrow => "You cannot throw there.",
             ReturnValue::ThereIsNoWay => "There is no way.",
             ReturnValue::ThisIsImpossible => "This is impossible.",
+            // 772 `ENTERPROTECTIONZONE` (`sending.cc:336`).
             ReturnValue::PlayerIsPzLocked => {
-                "You can not enter a protection zone after attacking another player."
+                "Characters who attacked other players may not enter a protection zone."
             }
             ReturnValue::PlayerIsNotInvited => "You are not invited.",
             ReturnValue::CreatureDoesNotExist => "Creature does not exist.",
