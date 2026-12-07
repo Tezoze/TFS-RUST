@@ -187,6 +187,23 @@ impl SparseGrid {
         self.sectors.insert(x, y, id, is_player);
     }
 
+    /// One step between tiles: the sector lists follow `MoveChainCreature`.
+    pub(super) fn relocate_creature(
+        &mut self,
+        from: (u16, u16),
+        to: (u16, u16, u8),
+        id: CreatureId,
+        is_player: bool,
+    ) {
+        let key = ChunkKey::from_pos(to.0, to.1, to.2);
+        if !self.chunks.contains_key(&key) {
+            self.sectors.remove(from.0, from.1, id);
+            return;
+        }
+        self.sectors
+            .relocate(from.0, from.1, to.0, to.1, id, is_player);
+    }
+
     /// Conn-mapping hook — player list membership independent of tile register order.
     pub(crate) fn note_sector_player(&mut self, x: u16, y: u16, id: CreatureId) {
         self.sectors.note_player(x, y, id);

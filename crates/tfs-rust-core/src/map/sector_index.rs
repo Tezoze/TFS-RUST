@@ -49,9 +49,11 @@ impl SectorIndex {
         self.sectors.entry(key).or_default()
     }
 
+    /// `InsertChainCreature` puts a creature at the head of its block's chain
+    /// (`crmain.cc:995-1016`), so the newest arrival is visited first.
     fn push_unique(list: &mut Vec<CreatureId>, id: CreatureId) {
         if !list.contains(&id) {
-            list.push(id);
+            list.insert(0, id);
         }
     }
 
@@ -100,6 +102,25 @@ impl SectorIndex {
         lists.creatures.retain(|c| *c != id);
         lists.players.retain(|c| *c != id);
         self.drop_empty(key);
+    }
+
+    /// A step from `(old_x, old_y)` to `(x, y)`. `MoveChainCreature` re-chains only when the
+    /// 16×16 block changes (`crmain.cc:1059-1072`); inside one block the order is kept.
+    pub fn relocate(
+        &mut self,
+        old_x: u16,
+        old_y: u16,
+        x: u16,
+        y: u16,
+        id: CreatureId,
+        is_player: bool,
+    ) {
+        let same_block = SectorKey::from_xy(old_x, old_y) == SectorKey::from_xy(x, y);
+        if same_block && self.contains_creature(x, y, id) {
+            return;
+        }
+        self.remove(old_x, old_y, id);
+        self.insert(x, y, id, is_player);
     }
 
     /// Mark `id` as a player at `(x, y)` (conn mapping; may precede tile register).
@@ -168,7 +189,6 @@ impl SectorIndex {
         }
     }
 
-    #[allow(dead_code)]
     pub fn contains_creature(&self, x: u16, y: u16, id: CreatureId) -> bool {
         self.sectors
             .get(&SectorKey::from_xy(x, y))

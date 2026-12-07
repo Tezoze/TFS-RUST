@@ -2587,8 +2587,7 @@ impl GameWorld {
             self.creatures.get(cid),
             Some(crate::creature::CreatureKind::Player(_))
         );
-        self.map.unregister_creature_at(from, cid);
-        self.map.register_creature_role_at(to, cid, is_player);
+        self.map.move_creature_between(from, to, cid, is_player);
         if let Some(k) = self.creatures.get_mut(cid) {
             k.set_position(to);
         }

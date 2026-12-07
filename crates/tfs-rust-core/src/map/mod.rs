@@ -167,6 +167,33 @@ impl Map {
         }
     }
 
+    /// Move a creature between two tiles. Tile stacks update as an unregister + register; the
+    /// 16×16 sector lists keep the creature's place inside one block (`MoveChainCreature`,
+    /// `crmain.cc:1059-1072`).
+    pub fn move_creature_between(
+        &mut self,
+        from: Position,
+        to: Position,
+        id: CreatureId,
+        is_player: bool,
+    ) {
+        if let Some(t) = self.get_tile_mut(from) {
+            t.remove_creature(id);
+        }
+        let tile_present = self.get_tile(to).is_some();
+        if let Some(t) = self.get_tile_mut(to)
+            && !t.body().creatures().contains(&id)
+        {
+            t.add_creature(id);
+        }
+        self.grid
+            .relocate_creature((from.x, from.y), (to.x, to.y, to.z), id, is_player);
+        debug_assert!(
+            tile_present,
+            "move_creature_between: target tile at {to:?} must exist"
+        );
+    }
+
     /// Audit #3 / #7: unregistering on a void tile is a silent no-op in the old code; log at
     /// `warn` so untracked-state bugs are observable. Routes through the grid's `pub(super)`
     /// seam so the dual lists cannot desync via direct grid calls (audit #7).
