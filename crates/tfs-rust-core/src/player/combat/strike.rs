@@ -181,14 +181,8 @@ impl GameWorld {
         } else {
             0
         };
-        // Poff — `TCreature::Damage(…, 0, …)` plays `EFFECT_POFF` after it marked the attacker
-        // on a player victim's screen (`crmain.cc:494`, `577-579`). The armor spark (4) and
-        // everything a hit sends come from `combat_execute_with_stimulus`.
-        if dmg <= 0
-            && let Some(pos) = self.creatures.get(target_id).map(|k| k.base().position)
-        {
-            self.broadcast_magic_effect(pos, 3u8);
-        }
+        // A blocked hit gets its poff inside `combat_execute_with_stimulus`, after the
+        // attacker mark (`crmain.cc:494`, `577-579`).
 
         // `if (DamageDone > 0) ActivateLearning()` (`crcombat.cc:655`).
         if damage_done > 0

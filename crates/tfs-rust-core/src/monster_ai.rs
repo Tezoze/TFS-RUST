@@ -426,7 +426,6 @@ impl GameWorld {
         // `CloseAttack` on it (attack and defense rolls, then `Damage` returns 0 at
         // `IsDead`), delays the next attack by 2000 ms and only then calls `StopAttack`
         // (`crcombat.cc:530-645`, `crmain.cc:487-489`).
-        let target_dead = self.creature_is_dead(target_id);
 
         let Some(target_pos) = self.creatures.get(target_id).map(|k| k.position()) else {
             return;
@@ -558,14 +557,8 @@ impl GameWorld {
                 ..CombatParams::default()
             },
         );
-        // Poff — C++ `TCreature::Damage(…, 0, …)` plays `EFFECT_POFF` after it marked the
-        // attacker on the victim's screen (`crmain.cc:494`, `577-579`).
-        if dmg <= 0
-            && !target_dead
-            && let Some(pos) = self.creatures.get(target_id).map(|k| k.base().position)
-        {
-            self.broadcast_magic_effect(pos, 3u8);
-        }
+        // A blocked hit gets its poff inside `combat_execute_with_stimulus`, after the
+        // attacker mark (`crmain.cc:494`, `577-579`).
         // M2 — Use the real `Damage` scalar (includes mana-shield absorb and remaining-HP clamp)
         // for `ActivateLearning` and damage text instead of the HP delta.
         let damage_done = damage_scalar;
