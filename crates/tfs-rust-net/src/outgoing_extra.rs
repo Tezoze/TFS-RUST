@@ -622,7 +622,7 @@ pub fn send_text_window_item(
         m.write_u16(maxlen);
         m.write_string(text);
     } else {
-        m.write_u16(text.len() as u16);
+        m.write_u16(crate::message::wire_string_len(text));
         m.write_string(text);
     }
     if !writer.is_empty() {
@@ -663,7 +663,7 @@ pub fn send_text_window_simple_item(
         is_animation,
         with_description,
     );
-    m.write_u16(text.len() as u16);
+    m.write_u16(crate::message::wire_string_len(text));
     m.write_string(text);
     m.write_u16(0);
     m.write_u16(0);

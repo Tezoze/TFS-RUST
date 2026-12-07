@@ -414,7 +414,7 @@ impl Codec800 {
         let maxlen = if w.can_write {
             w.max_text_len
         } else {
-            w.text.len() as u16
+            crate::message::wire_string_len(&w.text)
         };
         m.write_u16(maxlen);
         m.write_string(&w.text);
