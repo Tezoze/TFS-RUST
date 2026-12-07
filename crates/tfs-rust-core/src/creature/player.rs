@@ -459,16 +459,16 @@ impl Player {
             && self.experience >= total_experience_for_level((self.level + 1) as u32)
         {
             self.level += 1;
-            let (max_hp, max_mana, cap) = self.vocation_profile.recalculate_vitals(self.level);
-            self.base.max_health = max_hp;
-            self.base.health = (self.base.health + self.vocation_profile.gain_hp)
-                .min(max_hp)
+            // `TSkillLevel::Jump` -> `TSkillAdd::Advance(+1)` (`crskill.cc:664-675`): each
+            // level adds the vocation's gain to Max and Act, whatever Max was before.
+            let voc = &self.vocation_profile;
+            self.base.max_health += voc.gain_hp;
+            self.base.health = (self.base.health + voc.gain_hp)
+                .min(self.base.max_health)
                 .max(1);
-            self.max_mana = max_mana;
-            self.mana = (self.mana + self.vocation_profile.gain_mana)
-                .min(max_mana)
-                .max(0);
-            self.capacity = cap;
+            self.max_mana += voc.gain_mana;
+            self.mana = (self.mana + voc.gain_mana).min(self.max_mana).max(0);
+            self.capacity += voc.gain_cap;
             let sp = base_walk_speed(
                 step_speed_model,
                 &self.vocation_profile,
@@ -499,7 +499,15 @@ impl Player {
         self.experience = self.experience.saturating_sub(amount);
         while self.level > 1 && self.experience < total_experience_for_level(self.level as u32) {
             self.level -= 1;
-            let (max_hp, max_mana, cap) = self.vocation_profile.recalculate_vitals(self.level);
+            // `TSkillAdd::Advance(-1)`: Max and Act lose the vocation's gain.
+            let (max_hp, max_mana, cap) = {
+                let voc = &self.vocation_profile;
+                (
+                    self.base.max_health - voc.gain_hp,
+                    self.max_mana - voc.gain_mana,
+                    self.capacity - voc.gain_cap,
+                )
+            };
             self.base.max_health = max_hp;
             // `TSkillAdd::Advance(-1)` (`crskill.cc:664-675`) has no floor; `TSkill::Get`
             // clamps at `Min` 0 (`crskill.cc:19-25`), so a dead player reads 0, not 1.
