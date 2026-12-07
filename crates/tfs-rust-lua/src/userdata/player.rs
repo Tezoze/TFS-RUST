@@ -1559,13 +1559,16 @@ fn parse_conjure_item_args(
     player: u64,
     args: &mlua::Variadic<Value>,
 ) -> Result<ConjureRequest, mlua::Error> {
-    let mana_cost = match args.first() {
+    let (mana_cost, soul_cost) = match args.first() {
         Some(Value::UserData(ud)) => match ud.borrow::<SpellBuilder>() {
-            Ok(spell) => spell.spell.borrow().mana as i32,
-            Err(_) => 0,
+            Ok(spell) => {
+                let spell = spell.spell.borrow();
+                (spell.mana as i32, spell.soul as i32)
+            }
+            Err(_) => (0, 0),
         },
-        Some(v) => value_as_i32(v).unwrap_or(0),
-        None => 0,
+        Some(v) => (value_as_i32(v).unwrap_or(0), 0),
+        None => (0, 0),
     };
     let reagent_id = args.get(1).and_then(value_as_u16).unwrap_or(0);
     let conjure_id = args.get(2).and_then(value_as_u16).unwrap_or(0);
@@ -1581,6 +1584,7 @@ fn parse_conjure_item_args(
     Ok(ConjureRequest {
         player,
         mana_cost,
+        soul_cost,
         reagent_id,
         conjure_id,
         conjure_count,
@@ -1761,7 +1765,7 @@ pub(crate) fn return_value_message(code: i32) -> String {
         53 => "You can not enter a pvp zone after attacking another player.".to_string(),
         54 => "This action is not permitted in a non pvp zone.".to_string(),
         55 => "You can not logout here.".to_string(),
-        56 => "You need a magic item to cast this spell.".to_string(),
+        56 => "A magic item is necessary to cast this spell.".to_string(), // 7.72 `MAGICITEM`
         57 => "Player name is ambiguous.".to_string(),
         58 => "You may use only one shield.".to_string(),
         59 => "No party members in range.".to_string(),

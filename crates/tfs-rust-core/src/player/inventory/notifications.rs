@@ -267,6 +267,20 @@ impl GameWorld {
         link: CylinderLink,
         old_parent: NotificationParent,
     ) {
+        self.player_post_add_notification_with(cid, item_id, slot, link, old_parent, true);
+    }
+
+    /// [`Self::player_post_add_notification`]; `send_stats = false` when the caller's
+    /// inventory packet already sent the player data.
+    pub(crate) fn player_post_add_notification_with(
+        &mut self,
+        cid: CreatureId,
+        item_id: ItemId,
+        slot: u8,
+        link: CylinderLink,
+        old_parent: NotificationParent,
+        send_stats: bool,
+    ) {
         if link == CylinderLink::Owner {
             fire_on_player_equip(self, cid, item_id, slot);
             fire_on_player_inventory_update(self, cid, item_id, slot, true);
@@ -280,7 +294,9 @@ impl GameWorld {
             let require_list_update = self.notification_require_list_update(cid, old_parent, true);
             self.recompute_player_inventory_weight(cid);
             self.update_player_items_light(cid, false);
-            self.send_player_stats(cid);
+            if send_stats {
+                self.send_player_stats(cid);
+            }
             if require_list_update {
                 self.try_update_sale_shop_list(cid, item_id);
             }
@@ -579,6 +595,7 @@ mod tests {
             secure_mode: false,
             earliest_protection_zone_round: 0,
             client_icons: 0,
+            client_skills: None,
             talk_guard: Default::default(),
             message_buffer_count: 0,
             message_buffer_ticks: 0,

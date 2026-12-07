@@ -677,6 +677,8 @@ pub struct ConjureRequest {
     pub player: u64,
     /// Extra dual-hand mana (integer first arg, or `Spell.mana`).
     pub mana_cost: i32,
+    /// `Spell.soul` when the first arg is a Spell userdata, else 0.
+    pub soul_cost: i32,
     pub reagent_id: u16,
     pub conjure_id: u16,
     /// `None` / `Some(0)` trigger `ItemType:getCharges()` fallback.

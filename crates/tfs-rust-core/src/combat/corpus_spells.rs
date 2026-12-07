@@ -87,17 +87,13 @@ impl GameWorld {
     /// `CreateFood` (`magic.cc`) after its `CheckMana`: `rand() % 2 + 1` foods, each kind
     /// `rand() % 7`, created at the caster (`CreateAtCreature`: inventory, else the floor).
     pub(crate) fn conjure_food(&mut self, creature_u64: u64) -> Result<(), String> {
+        let cid = self
+            .resolve_creature_u64(creature_u64)
+            .ok_or_else(|| "creature not found".to_string())?;
         let count = self.parity_random(0, 1) + 1;
         for _ in 0..count {
             let kind = usize::try_from(self.parity_random(0, 6)).unwrap_or(0);
-            self.lua_script_player_add_item_full(
-                creature_u64,
-                CONJURED_FOOD[kind],
-                1,
-                -1,
-                true,
-                0,
-            )?;
+            self.create_at_creature(cid, CONJURED_FOOD[kind], 1);
         }
         Ok(())
     }

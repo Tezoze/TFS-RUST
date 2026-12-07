@@ -303,6 +303,7 @@ pub fn player_from_loaded(
         secure_mode: false,
         earliest_protection_zone_round: 0,
         client_icons: 0,
+        client_skills: None,
         talk_guard: Default::default(),
         message_buffer_count: 0,
         message_buffer_ticks: 0,

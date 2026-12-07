@@ -147,6 +147,7 @@ fn test_player(name: &str, guid: u32, pos: Position) -> Player {
         secure_mode: false,
         earliest_protection_zone_round: 0,
         client_icons: 0,
+        client_skills: None,
         talk_guard: Default::default(),
         message_buffer_count: 0,
         message_buffer_ticks: 0,

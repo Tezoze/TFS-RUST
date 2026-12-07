@@ -96,6 +96,9 @@ impl GameWorld {
             bases[idx] = skill.level(&p.skills).clamp(0, u16::MAX as i32) as u16;
             percents[idx] = p.skill_percent(skill, profile, hooks);
         }
+        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            p.client_skills = Some((levels, percents));
+        }
         let wire = PlayerSkillsWire {
             levels,
             bases,
@@ -104,6 +107,21 @@ impl GameWorld {
             additional_bases: [0u16; 6],
         };
         self.enqueue_encoded(conn_id, self.codec.encode_player_skills(&wire));
+    }
+
+    /// Whether `skill`'s level or percent differs from what the client last got.
+    fn skill_progress_changed(&self, cid: CreatureId, skill: SkillNr) -> bool {
+        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+            return false;
+        };
+        let Some((levels, percents)) = p.client_skills else {
+            return true;
+        };
+        let idx = skill.try_index();
+        let profile = &self.mechanics.profile;
+        let hooks = &self.mechanics.hooks;
+        let level = p.skill_level(skill).clamp(0, u16::MAX as i32) as u16;
+        levels[idx] != level || percents[idx] != p.skill_percent(skill, profile, hooks)
     }
 
     /// 772/1098 `MESSAGE_EVENT_ADVANCE` (0x13 / 19) — white console + game-window text.
@@ -148,9 +166,13 @@ impl GameWorld {
         skill: SkillNr,
         levels_gained: u32,
     ) {
-        self.send_player_skills(cid);
-        for _ in 0..levels_gained {
-            // 772 `addSkillAdvance` — `player.cpp:442`: "You advanced in {skill}."
+        // 7.72 `TSkillProbe::Increase` sends skills only when the skill advanced or its
+        // progress percent changed (`crskill.cc:410-423`).
+        if levels_gained > 0 || self.skill_progress_changed(cid, skill) {
+            self.send_player_skills(cid);
+        }
+        if levels_gained > 0 {
+            // 772 `TSkillProbe::Jump`: one message however many levels (`crskill.cc:599-630`).
             self.send_player_advance_message(
                 cid,
                 &format!("You advanced in {}.", skill.display_name()),
@@ -169,11 +191,11 @@ impl GameWorld {
         if levels_gained == 0 {
             return;
         }
-        let first = new_maglevel - levels_gained as i32 + 1;
-        for ml in first..=new_maglevel {
-            // 772 `addManaSpent` — `player.cpp:1425`.
-            self.send_player_advance_message(cid, &format!("You advanced to magic level {ml}."));
-        }
+        // 772 `TSkillProbe::Jump`: one message with the new level (`crskill.cc:599-604`).
+        self.send_player_advance_message(
+            cid,
+            &format!("You advanced to magic level {new_maglevel}."),
+        );
     }
 
     pub fn player_is_access_player(&self, cid: CreatureId) -> bool {

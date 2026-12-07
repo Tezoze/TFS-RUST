@@ -10,7 +10,7 @@ spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid")
 spell:words("ad,evo, res, flam")
 
 function spell.onCastSpell(creature, variant)
-	return creature:conjureItem(600, 3147, 3195, 2)
+	return creature:conjureItem(spell, 3147, 3195, 2)
 end
 
 spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc

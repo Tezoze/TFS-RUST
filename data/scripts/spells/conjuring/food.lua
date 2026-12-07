@@ -9,6 +9,7 @@ end
 
 spell:mana(120)
 spell:level(14)
+spell:soul(1) -- 7.72 spell 42 SoulPoints = 1 (magic.cc InitSpells)
 spell:isAggressive(false)
 spell:name("Food")
 spell:vocation("Druid", "Elder Druid", "Paladin", "Royal Paladin")

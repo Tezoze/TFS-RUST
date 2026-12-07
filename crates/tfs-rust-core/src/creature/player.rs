@@ -380,6 +380,10 @@ pub struct Player {
     /// 772 `TPlayer::OldState` — last icons byte sent via `CheckState` / `0xA2` (`crplayer.cc:1249`).
     /// Compared before `send_player_icons` so we only emit on change.
     pub client_icons: u16,
+    /// Combat-skill levels and percents in the last `0xA1` this client got. 7.72
+    /// `TSkillProbe::Increase` resends skills only when a skill's progress changed
+    /// (`crskill.cc:410-423`).
+    pub client_skills: Option<([u16; 7], [u8; 7])>,
     /// Blessing bits. Order: shielding, embrace, suns, spark, solitude, twist.
     /// 772 grants them through quests 104, 105, 103, 102, 101 (`crplayer.cc:343-348`).
     pub blessings: i8,

@@ -23,7 +23,6 @@ use crate::chat_talk::{
 };
 use crate::combat::{apply_condition, set_dot_damage_origin};
 use crate::condition::{ActiveCondition, ConditionData};
-use crate::config::ConfigManager;
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -458,36 +457,9 @@ impl GameWorld {
             return true;
         }
 
-        // Deduct mana + soul — 772 `CheckMana` `magic.cc:753-763` (skipped under
-        // `UNLIMITED_MANA` / TFS `HasInfiniteMana` / `HasInfiniteSoul`).
-        // PC-5: mana spent advances magic level (`Player::addManaSpent`).
-        let profile = self.mechanics.profile;
-        let mana_for_tries = if infinite_mana { 0 } else { mana_cost };
-        let magic_tries = ConfigManager::scale_tries(
-            mana_for_tries as u64,
-            self.config.rate_magic().unwrap_or(1.0),
-        );
-        let mut levels_gained = 0u32;
-        let mut new_maglevel = 0i32;
-        {
-            let hooks = &self.mechanics.hooks;
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
-                if !infinite_mana {
-                    p.mana -= mana_cost as i32;
-                }
-                if !infinite_soul {
-                    p.economy.soul -= spell.soul as i32;
-                }
-                if mana_for_tries > 0 {
-                    levels_gained = p.magic_increase(magic_tries, &profile, hooks);
-                    new_maglevel = p.skills.maglevel;
-                }
-            }
-        }
-        // 772 `TSkillMana::Set` / `TSkillSoulpoints::Set` → `SendPlayerData`
-        // (`crskill.cc:704-713, 780-789`) on every CheckMana deduct. Always refresh
-        // `0xA0` (magic-level advances also send advance text via this helper).
-        self.notify_magic_tries_gained(cid, levels_gained, new_maglevel);
+        // Deduct mana + soul and train magic level — 772 `CheckMana` `magic.cc:753-767`
+        // (skipped under `UNLIMITED_MANA` / TFS `HasInfiniteMana` / `HasInfiniteSoul`).
+        self.spell_spend_mana(cid, mana_cost, spell.soul);
 
         // Exhaustion set — 772 `CheckMana` Delay + TFS groupCooldown knob.
         let cooldown_ms = self.spell_exhaust_delay_ms(spell.cooldown);
@@ -1334,12 +1306,13 @@ impl GameWorld {
     /// so 772 clients get `TALK_FAILURE_MESSAGE` (status bar), not
     /// `TALK_STATUS_MESSAGE` (console/chat).
     fn send_spell_fail(&mut self, cid: CreatureId, rv: ReturnValue) {
-        if let Some(conn) = self.conn_for_creature(cid) {
-            self.send_cancel_message(conn, rv);
-        }
-        // TFS `playerSpellCheck` also emits `CONST_ME_POFF` on most spell fails.
+        // 7.72 `CheckForSpell` catch: `EFFECT_POFF` first, then `SendResult`
+        // (`magic.cc:4032-4046`).
         if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
             self.broadcast_magic_effect(pos, 3u8);
+        }
+        if let Some(conn) = self.conn_for_creature(cid) {
+            self.send_cancel_message(conn, rv);
         }
     }
 

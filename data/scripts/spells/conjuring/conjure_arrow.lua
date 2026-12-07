@@ -1,7 +1,8 @@
 local spell = Spell(SPELL_INSTANT)
 
 function spell.onCastSpell(creature, variant)
-	return creature:conjureItem(spell, 0, 3447, 10)
+	-- 7.72 `CreateArrows` (`magic.cc:1848-1871`): `CreateAtCreature`, then `EFFECT_MAGIC_BLUE`.
+	return creature:conjureItem(spell, 0, 3447, 10, CONST_ME_MAGIC_BLUE)
 end
 
 spell:mana(100)
