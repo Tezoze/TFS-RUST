@@ -73,10 +73,7 @@ pub fn talk_in_yell_range(speaker: Position, viewer: Position) -> bool {
         return false;
     }
     let dz = speaker.z.abs_diff(viewer.z);
-    if dz > 0 && (viewer.z > 7 || speaker.z > 7) {
-        return false;
-    }
-    true
+    !(dz > 0 && (viewer.z > 7 || speaker.z > 7))
 }
 
 /// Whisper clear-text Chebyshev ≤1 (`operate.cc:2381-2384`).

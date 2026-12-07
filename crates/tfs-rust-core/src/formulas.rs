@@ -1208,20 +1208,20 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
 
     if let Ok(Value::Table(st)) = formulas.get::<Value>("skillTuning") {
         if let Ok(Value::Table(bases)) = st.get::<Value>("skillBase") {
-            for i in 0..7 {
+            for (i, slot) in p.skill_tries.skill_base.iter_mut().enumerate().take(7) {
                 if let Ok(Value::Integer(v)) = bases.get::<Value>(i + 1) {
-                    p.skill_tries.skill_base[i] = (v as u64).max(1);
+                    *slot = (v as u64).max(1);
                 } else if let Ok(Value::Number(v)) = bases.get::<Value>(i + 1) {
-                    p.skill_tries.skill_base[i] = (v as u64).max(1);
+                    *slot = (v as u64).max(1);
                 }
             }
         }
         if let Ok(Value::Table(mins)) = st.get::<Value>("minLevel") {
-            for i in 0..7 {
+            for (i, slot) in p.skill_tries.min_level.iter_mut().enumerate().take(7) {
                 if let Ok(Value::Integer(v)) = mins.get::<Value>(i + 1) {
-                    p.skill_tries.min_level[i] = v as i32;
+                    *slot = v as i32;
                 } else if let Ok(Value::Number(v)) = mins.get::<Value>(i + 1) {
-                    p.skill_tries.min_level[i] = v as i32;
+                    *slot = v as i32;
                 }
             }
         }

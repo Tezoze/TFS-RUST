@@ -76,23 +76,20 @@ pub fn check_creature_known<F: FnMut(u32) -> bool>(
     known.ensure_len(limit);
     let n = known.slots.len().min(limit);
 
-    for i in 0..n {
-        if known.slots[i] == id {
-            return (true, 0);
-        }
+    let slots = &mut known.slots[..n];
+    if slots.contains(&id) {
+        return (true, 0);
     }
 
-    for i in 0..n {
-        if known.slots[i] == 0 {
-            known.slots[i] = id;
-            return (false, 0);
-        }
+    if let Some(slot) = slots.iter_mut().find(|s| **s == 0) {
+        *slot = id;
+        return (false, 0);
     }
 
-    for i in 0..n {
-        let old = known.slots[i];
+    for slot in slots.iter_mut() {
+        let old = *slot;
         if !can_see_creature(old) {
-            known.slots[i] = id;
+            *slot = id;
             return (false, old);
         }
     }

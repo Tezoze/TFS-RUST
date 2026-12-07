@@ -2176,10 +2176,7 @@ impl GameWorld {
         let Some(MapStackEntry::Ground(head_id)) = chain.first() else {
             return false;
         };
-        if !self.items_db.is_terrain_bank(*head_id) {
-            return false;
-        }
-        true
+        self.items_db.is_terrain_bank(*head_id)
     }
 
     /// Spawn leash + pathfinding tile check — shared by A* and step selection (`monster.cpp` `canWalkTo`).

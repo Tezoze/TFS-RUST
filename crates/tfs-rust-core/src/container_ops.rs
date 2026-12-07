@@ -105,10 +105,7 @@ impl GameWorld {
             return false;
         }
         let splash = self.items_db.is_splash_or_fluid_for_server(ia.item_type);
-        if splash && ia.fluid_type() != ib.fluid_type() {
-            return false;
-        }
-        true
+        !(splash && ia.fluid_type() != ib.fluid_type())
     }
 
     /// Recompute `total_weight` / `total_item_count` for one container instance.

@@ -822,14 +822,10 @@ impl InboundState {
             return true;
         }
         *i = start;
-        if payload
+        payload
             .get(start)
             .copied()
             .is_some_and(is_known_inbound_opcode)
-        {
-            return true;
-        }
-        false
     }
 
     fn skip_floor_up(&self, payload: &[u8], i: &mut usize) -> bool {
