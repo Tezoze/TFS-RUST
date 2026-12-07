@@ -1,0 +1,17 @@
+# Poison fields: p1 steps onto a lasting poison field (2121), steps off, then onto a
+# second poison field (2127) while still poisoned. 7.72 moveuse.dat "Trap Damage":
+# `Damage(Obj1,Obj2,32,100), Effect(Obj2,9)` - poison pool, then the green rings effect.
+name field_poison_walk
+seed 5
+beats 400
+arena 7
+player p1 0 0
+hp p1 300 300
+item 2121 1 0
+item 2127 0 1
+at 2 p1 go e
+at 40 p1 go w
+at 80 p1 go s
+at 140 p1 go n
+
+wire
