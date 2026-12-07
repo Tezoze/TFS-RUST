@@ -414,8 +414,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
     Ok(match action {
         Action::Go(d) => GamePacket::Move(dir_to_direction(*d)),
         Action::Turn(d) => GamePacket::Turn(dir_to_direction(*d)),
+        // The 772 parser hands `AutoWalk` the steps last-first (`game_parse.rs` `parse_auto_walk`).
         Action::Path(steps) => GamePacket::AutoWalk {
-            path: steps.iter().map(|d| dir_to_direction(*d)).collect(),
+            path: steps.iter().rev().map(|d| dir_to_direction(*d)).collect(),
         },
         Action::Stop => GamePacket::StopAutoWalk,
         Action::Cancel => GamePacket::CancelAttackAndFollow,
