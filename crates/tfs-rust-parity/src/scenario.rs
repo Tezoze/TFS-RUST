@@ -10,7 +10,7 @@
 //! arena 7                      # walkable grass (type 102) square of this radius
 //! hole 2 0                     # no ground on this tile (blocks walking)
 //! player p1 0 0                # logs in through the real login path
-//! monster m1 rat 3 0           # spawns a monster by race name
+//! monster m1 rat 3 0           # spawns a monster by race name (`_` for a space)
 //! at 1 p1 go e                 # client packet sent before beat 1 advances
 //! lag 40 1200                  # beat 40 advances by 1200 ms instead of one beat
 //! item 1112 1 0                # lay an object (7.72 type id) on a tile at setup
@@ -22,6 +22,7 @@
 //! hp p1 100 185                # current and max hit points
 //! mana p1 90 90                # current and max mana
 //! learn p1 exura               # mark a spell known, by its words
+//! wire                         # also trace each player's plaintext output per beat
 //! skill p1 sword 50            # a saved skill level (fist club sword axe distance
 //!                              # shielding magic)
 //! equip p1 right 3264          # an object in an inventory slot at login (head neck bag
@@ -157,6 +158,8 @@ pub struct Scenario {
     pub hps: Vec<(String, i32, i32)>,
     /// `mana <player> <cur> <max>`.
     pub manas: Vec<(String, i32, i32)>,
+    /// `wire`: trace each player's plaintext output per beat (`"k":"wire"`).
+    pub wire: bool,
     /// `learn <player> <words...>`: spells the player knows, by their words.
     pub learns: Vec<(String, String)>,
     /// `skill <player> <name> <value>`: skill levels the player logs in with.
@@ -219,6 +222,7 @@ impl Scenario {
             hps: Vec::new(),
             manas: Vec::new(),
             learns: Vec::new(),
+            wire: false,
             skills: Vec::new(),
             gear: Vec::new(),
         };
@@ -343,6 +347,7 @@ impl Scenario {
                     other => bail!("unknown vocation `{other}`"),
                 },
             )),
+            ("wire", 1) => self.wire = true,
             ("level", 3) => self.levels.push((w[1].to_string(), w[2].parse()?)),
             ("hp", 4) => self.hps.push((w[1].to_string(), int(2)?, int(3)?)),
             ("mana", 4) => self.manas.push((w[1].to_string(), int(2)?, int(3)?)),

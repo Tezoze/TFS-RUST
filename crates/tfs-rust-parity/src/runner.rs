@@ -43,8 +43,8 @@ use crate::scenario::{Action, ActorKind, Dir, Scenario, SkillName, WORLD};
 const ARENA_GROUND_TYPE: u16 = 102;
 // A multiple of 16 like the oracle's [32016,32016], so both arenas cut 16×16 blocks at the same
 // relative tiles (block order decides spectator order, `crmain.cc:101`).
-const ARENA_CENTER: (u16, u16, u8) = (1008, 1008, 7);
-const MAP_SIZE: u16 = 2048;
+const ARENA_CENTER: (u16, u16, u8) = (32016, 32016, 7);
+const MAP_SIZE: u16 = 65000;
 
 fn runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
@@ -93,8 +93,9 @@ fn temp_config() -> Result<ConfigManager> {
     ));
     std::fs::write(
         &path,
-        // 7.72 always checks the spellbook (`CheckSpellbook`, magic.cc).
-        "depotFreeLimit = 2000\ndepotPremiumLimit = 10000\nfreePremium = false\nlearnSpells = true\n",
+        // 7.72 always checks the spellbook (`CheckSpellbook`, magic.cc); its login
+        // message names "Tibia", which `login.lua` takes from `serverName`.
+        "depotFreeLimit = 2000\ndepotPremiumLimit = 10000\nfreePremium = false\nlearnSpells = true\nserverName = \"Tibia\"\n",
     )?;
     let config = ConfigManager::load(&path).map_err(|e| anyhow!("config: {e}"));
     let _ = std::fs::remove_file(&path);
@@ -173,11 +174,15 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         mechanics,
     );
     install_lua(&mut world, &content.mechanics_dir)?;
+    // 7.72 checks the player record when it writes the player list every five real
+    // minutes (`main.cc` `CreatePlayerList`), which the oracle skips; Rust checks it
+    // at login. Keep the record out of the lab.
+    world.players_record = u32::MAX;
     Ok(world)
 }
 
 /// The data pack's Lua as `run_server` loads it, cut to what the lab exercises: the
-/// `data/lib` stage, weapon and spell scripts, and the natively compiled spells (native
+/// `data/lib` stage, the scripts interface, weapon and spell scripts, and the natively compiled spells (native
 /// code runs first, Lua after, as live).
 fn install_lua(world: &mut GameWorld, data_dir: &Path) -> Result<()> {
     tfs_rust_core::lua_scope::register_lua_mutation_hooks();
@@ -189,6 +194,23 @@ fn install_lua(world: &mut GameWorld, data_dir: &Path) -> Result<()> {
         .map_err(|e| anyhow!("era formulas: {e}"))?;
     lua.register_data_lib_native()
         .map_err(|e| anyhow!("data lib natives: {e}"))?;
+    // The oracle runtime runs on UTC (`login.lua` prints the last-login time), so the
+    // lab's Lua clock reads UTC whatever the host time zone is.
+    lua.exec_chunk(
+        "parity_utc_clock",
+        r#"local date = os.date
+os.date = function(fmt, t)
+    if type(fmt) == "string" and fmt:sub(1, 1) ~= "!" then
+        fmt = "!" .. fmt:gsub("%%Z", "UTC")
+    end
+    return date(fmt, t)
+end"#,
+    )
+    .map_err(|e| anyhow!("utc clock: {e}"))?;
+    // Allowlisted creature scripts and event callbacks (`login.lua` sends the login
+    // message), as `run_server` loads them before the content scripts.
+    tfs_rust_lua::load_scripts_interface(&lua, data_dir)
+        .map_err(|e| anyhow!("scripts interface: {e}"))?;
     let weapons = lua
         .load_weapon_scripts(data_dir)
         .map_err(|e| anyhow!("weapon scripts: {e}"))?;
@@ -232,13 +254,13 @@ fn first_login_record(guid: u32, name: &str, pos: Position) -> PlayerRecord {
         lookfeet: 0,
         lookhead: 0,
         looklegs: 0,
-        looktype: 128,
+        looktype: 0, // empty slot; login `CheckOutfit` picks the base outfit
         lookaddons: 0,
         posx: i32::from(pos.x),
         posy: i32::from(pos.y),
         posz: i32::from(pos.z),
         cap: 400,
-        lastlogin: 0,
+        lastlogin: 1, // the oracle's `LastLoginTime = 1`: no first-login kit or outfit window
         lastlogout: 0,
         lastip: 0,
         conditions: None,
@@ -282,6 +304,8 @@ enum Raw {
     State(i64, String, String),
     /// Watched tile: beat, offset, sorted object types.
     Tile(i64, (i32, i32), String),
+    /// Wire: beat, player label, tokenized hex.
+    Wire(i64, String, String),
 }
 
 struct Actor {
@@ -514,6 +538,58 @@ fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
         .with_context(|| format!("item {item} has no stack position"))
 }
 
+/// Take this beat's output (the oracle traces it at `ParitySendAll`, the end of
+/// `AdvanceGame`) and trace each player's bytes, with actor ids as `<label>`.
+fn emit_wire(
+    world: &mut GameWorld,
+    scenario: &Scenario,
+    actors: &[Actor],
+    beat: i64,
+    raw: &RefCell<Vec<Raw>>,
+) {
+    let mut out = world.flush_output_buffers();
+    if !scenario.wire {
+        return;
+    }
+    let ids: Vec<(u32, &str)> = actors
+        .iter()
+        .filter_map(|a| a.cid.map(|c| (wire_id(world, c), a.label.as_str())))
+        .filter(|(id, _)| *id != 0)
+        .collect();
+    for a in actors {
+        let Some(conn) = a.conn else {
+            continue;
+        };
+        let bytes: Vec<u8> = out
+            .remove(&conn)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|p| p.iter().copied())
+            .collect();
+        if bytes.is_empty() {
+            continue;
+        }
+        let mut hex = String::with_capacity(bytes.len() * 2);
+        let mut i = 0;
+        while i < bytes.len() {
+            let hit = bytes.get(i..i + 4).and_then(|w| {
+                let v = u32::from_le_bytes([w[0], w[1], w[2], w[3]]);
+                ids.iter().rev().find(|(id, _)| *id == v)
+            });
+            if let Some((_, label)) = hit {
+                hex.push('<');
+                hex.push_str(label);
+                hex.push('>');
+                i += 4;
+            } else {
+                hex.push_str(&format!("{:02x}", bytes[i]));
+                i += 1;
+            }
+        }
+        raw.borrow_mut().push(Raw::Wire(beat, a.label.clone(), hex));
+    }
+}
+
 fn emit_states(world: &GameWorld, actors: &mut [Actor], beat: i64, raw: &RefCell<Vec<Raw>>) {
     for i in 0..actors.len() {
         let body = state_body(world, actors, actors[i].cid);
@@ -706,6 +782,9 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
             Raw::Tile(b, (x, y), items) => {
                 format!("{{\"b\":{b},\"k\":\"tile\",\"x\":{x},\"y\":{y},\"items\":[{items}]}}")
             }
+            Raw::Wire(b, label, hex) => {
+                format!("{{\"b\":{b},\"k\":\"wire\",\"c\":\"{label}\",\"hex\":\"{hex}\"}}")
+            }
         };
         out.push_str(&line);
         out.push('\n');
@@ -762,7 +841,7 @@ fn drive(
                         .map_err(|e| anyhow!("login of {}: {e}", a.label))?
                         .creature_id();
                 let conn = ConnId(guid);
-                world.register_conn_mapping(conn, cid);
+                parity_trace::complete_login(world, conn, cid);
                 (cid, Some(conn))
             }
             ActorKind::Monster { race, .. } => {
@@ -770,7 +849,14 @@ fn drive(
                 // `Game.createMonster` path, forced onto the tile. A home member then joins
                 // its spawn slot, as `ActMonsters += 1` does in the oracle.
                 let id = world
-                    .lua_script_create_monster(race, pos.x, pos.y, pos.z, false, true)
+                    .lua_script_create_monster(
+                        &race.replace('_', " "),
+                        pos.x,
+                        pos.y,
+                        pos.z,
+                        false,
+                        true,
+                    )
                     .map_err(|e| anyhow!("spawn of {} ({race}): {e}", a.label))?
                     .with_context(|| format!("spawn of {} ({race}) failed", a.label))?;
                 let cid = CreatureId::from(slotmap::KeyData::from_ffi(id));
@@ -787,6 +873,7 @@ fn drive(
             last_state: String::new(),
         });
     }
+    emit_wire(world, scenario, &actors, 0, raw);
     emit_tiles(world, &mut watches, 0, raw);
     emit_states(world, &mut actors, 0, raw);
 
@@ -833,6 +920,7 @@ fn drive(
             }
         }
         world.advance_beat(scenario.delay_for(b, beat_ms));
+        emit_wire(world, scenario, &actors, i64::from(b), raw);
         emit_tiles(world, &mut watches, i64::from(b), raw);
         emit_states(world, &mut actors, i64::from(b), raw);
     }

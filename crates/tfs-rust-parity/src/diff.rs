@@ -89,6 +89,14 @@ impl Report {
 pub fn diff(scenario: &str, decompile: &[Line], rust: &[Line]) -> Report {
     let streams = Stream::ALL
         .iter()
+        // The wire stream is opt-in: leave it out when neither side traced it.
+        .filter(|&&stream| {
+            stream != Stream::Wire
+                || decompile
+                    .iter()
+                    .chain(rust)
+                    .any(|l| l.stream == Stream::Wire)
+        })
         .map(|&stream| {
             let a: Vec<&Line> = decompile.iter().filter(|l| l.stream == stream).collect();
             let b: Vec<&Line> = rust.iter().filter(|l| l.stream == stream).collect();
@@ -107,17 +115,52 @@ fn diff_stream(a: &[&Line], b: &[&Line]) -> StreamResult {
         let (x, y) = (a.get(i), b.get(i));
         if x.map(|l| &l.value) != y.map(|l| &l.value) {
             let beat = x.or(y).map_or(-1, |l| l.beat);
+            let (decompile, rust) = match (x, y) {
+                (Some(x), Some(y)) if x.stream == Stream::Wire => wire_excerpts(&x.value, &y.value),
+                _ => (
+                    x.map(|l| l.value.to_string()),
+                    y.map(|l| l.value.to_string()),
+                ),
+            };
             return StreamResult::Diverged {
                 index: i,
                 beat,
-                decompile: x.map(|l| l.value.to_string()),
-                rust: y.map(|l| l.value.to_string()),
+                decompile,
+                rust,
                 decompile_lines: a.len(),
                 rust_lines: b.len(),
             };
         }
     }
     StreamResult::Match { lines: n }
+}
+
+/// Wire lines are long: show who and where they first differ, and a window of hex.
+fn wire_excerpts(a: &serde_json::Value, b: &serde_json::Value) -> (Option<String>, Option<String>) {
+    let field = |v: &serde_json::Value, k: &str| {
+        v.get(k)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
+    let (ha, hb) = (field(a, "hex"), field(b, "hex"));
+    let at = ha
+        .bytes()
+        .zip(hb.bytes())
+        .position(|(p, q)| p != q)
+        .unwrap_or(ha.len().min(hb.len()));
+    let window = |h: &str| {
+        let from = at.saturating_sub(24);
+        let to = (at + 56).min(h.len());
+        format!(
+            "{} hex[{}] ({} chars): ...{}...",
+            field(a, "c"),
+            at,
+            h.len(),
+            h.get(from..to).unwrap_or("")
+        )
+    };
+    (Some(window(&ha)), Some(window(&hb)))
 }
 
 #[cfg(test)]

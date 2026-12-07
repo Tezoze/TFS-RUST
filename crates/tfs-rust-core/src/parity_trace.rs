@@ -132,3 +132,17 @@ pub fn install_native_spell_combats(
             tfs_rust_lua::compile_native_spell_combats(data_dir),
         );
 }
+
+/// The rest of a live login after `apply_loaded_player` spawns the body, as
+/// `game_loop` runs it: map the connection, queue the login packets, then
+/// `finalize_player_login`.
+#[cfg(feature = "parity-trace")]
+pub fn complete_login(
+    world: &mut crate::game_world::GameWorld,
+    conn: tfs_rust_common::ConnId,
+    cid: crate::ids::CreatureId,
+) {
+    world.register_conn_mapping(conn, cid);
+    crate::login_out::enqueue_initial_login_packets(world, conn, cid);
+    crate::login::finalize_player_login(world, cid);
+}

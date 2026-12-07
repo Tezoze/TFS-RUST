@@ -1,0 +1,5 @@
+scenario wire_walk
+heap: match (19 lines)
+rng: match (14 lines)
+state: match (9 lines)
+wire: match (18 lines)

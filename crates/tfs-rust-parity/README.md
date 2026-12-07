@@ -46,13 +46,16 @@ Then, every beat, it injects that beat's client packets through `ReceiveData`, c
 `AdvanceGame(Delay)`, and writes the state lines.
 
 **Rust runner** (`src/runner.rs`). It drives a headless `GameWorld` the same way:
-- The arena is at (1008,1008,7): like the oracle's centre it sits on a 16-tile block edge. `seed_parity_rng(seed)` is applied before setup.
+- The arena is at (32016,32016,7), as in the oracle. `seed_parity_rng(seed)` is applied before setup.
 - Players log in through `login::apply_loaded_player` with a first-login record, edited by
   the scenario's player setup lines (below).
+- Players log in with `LastLoginTime` 1 on both sides, so neither gets the first-login kit
+  or outfit window; the Rust login runs the live login burst and `onLogin`.
 - The data pack's Lua is loaded as `run_server` loads it, cut to the `data/lib` stage,
-  weapon and spell scripts and the natively compiled spells; vocations come from
+  the scripts interface (`login.lua` and the other allowlisted creature scripts), weapon
+  and spell scripts and the natively compiled spells; vocations come from
   `defs/vocations.lua`. The config sets `learnSpells = true`, as 7.72 always checks the
-  spellbook.
+  spellbook, and `serverName = "Tibia"`.
 - Monsters are created with `lua_script_create_monster` (no home, like `/m`). A monster in a
   `home` is then bound to a spawn zone of radius 1 at the first member's position, with
   that home's regen time and max.
@@ -82,6 +85,8 @@ level, no progress), then `equip <p> head|neck|bag|torso|right|left|legs|feet|fi
 player record and its `player_items` and `player_spells` rows. A skill far above what the
 vocation can reach overflows `GetExpForLevel` in 7.72; give a vocation first.
 
+A `wire` line turns on the wire stream for that scenario.
+
 ## Trace schema
 
 Each line is a flat JSON object with `b` (the beat; 0 is setup) and `k` (the kind). The
@@ -92,7 +97,12 @@ full table is in `src/trace.rs`.
 - `rng`: every raw glibc `rand()` value, in draw order.
 - `st` (state stream): position relative to the centre, look direction, hit points,
   client speed and attack target, and mana (`mp`) for players. A line is written only when
-  a creature's state changes.
+  a creature's state changes. `tile` lines (items on watched tiles) are part of the same
+  stream.
+- `wire` (only with the `wire` directive): the bytes each player's client got in a beat, as
+  hex, with every 4-byte creature id written as its label. The oracle records what
+  `SendAll` sends; Rust records what the connection's output buffer flushes. A mismatch
+  shows the first differing byte with some context.
 
 Creatures are named by their scenario label. Any creature the scenario does not name
 appears as `?<id>`, which is itself a divergence.
@@ -114,6 +124,12 @@ appears as `?<id>`, which is itself a divergence.
   Spell scenarios avoid turns until that is fixed.
 - A second rune from the other hand costs soul in 7.72 (its own `CheckMana`); Rust
   charges only its mana. Soul is not traced.
+- 7.72 checks the player record when it writes the player list every five minutes; Rust
+  checks it at login. The lab sets the record out of reach so neither side prints it.
+- Monster names in the data pack now use their 7.72 spelling; a few monsters that 7.72
+  does not have (the coloured butterflies, `Illusion`) keep theirs.
+- The 7.72 gamemaster outfit right (`GAMEMASTER_OUTFIT`) has no group flag in the pack, so
+  the login outfit check leaves gamemaster accounts alone.
 - The Rust `AutoWalk` packet carries its steps last-first, as the 772 parser produces
   them; the runner reverses the scenario's `path` to match.
 
@@ -147,6 +163,9 @@ appears as `?<id>`, which is itself a divergence.
 | spell_healing | match | match | match | |
 | spell_attack | match | match | match | |
 | spell_conjure | match | match | match | |
+| condition_poison | match | match | match | |
+| field_fire_walk | match | match | match | |
+| wire_walk | match | match | match | wire: match |
 
 The last four were ported from the old `tfs-rust-sim` chase harness, which is now
 deleted. Getting them to match fixed four engine gaps: monster loot was rolled in the
@@ -177,6 +196,24 @@ and with no blank rune in either hand it fails before any mana is spent.
 Two early gaps were harness artifacts, now fixed: the oracle handed the players the
 first-login newbie kit (`TPlayer::LoadInventory`), which changed the damage, and the Rust
 trace logged `attack_target` where the oracle logs `TMonster::Target` (Rust `follow_target`).
+
+`condition_poison` (a poison spider on p1) and `field_fire_walk` (p1 walks over fire,
+energy and poison fields, which also decay) matched as soon as they ran.
+
+`wire_walk` compares the bytes of every packet: two players log in, walk, talk, and a rat
+chases them. It fixed six gaps. The login burst now follows `TPlayer::TPlayer`: the energy
+effect right after the map, `0x78` only for slots that hold an item (Rust sent `0x79` for
+each empty one), player data, ambient light, the player's light to every spectator (Rust
+broadcast it before the player was on the map), skills, `0xA2` only when the state is not
+zero, then the buddy list; `login.lua` now sends the one 7.72 login message
+(`TALK_LOGIN_MESSAGE`, "Your last visit in Tibia: ..." with the server name for
+"Tibia"). A login now resets an outfit outside the player's sex range to the base outfit
+in colours 78/69/58/76 (`CheckOutfit`). Talk sends statement id 0 to every client
+without the log-communication right (`LogListener`), and a monster's speech takes no
+statement id. A monster's `Rotate(Target)` is announced even when its direction does not
+change. A melee hit for 0 marks the attacker on the victim's screen before the puff, as
+`TCreature::Damage` does. Monster names use their 7.72 spelling ("rat", not "Rat").
+The lab's Lua clock reads UTC, as the oracle runtime does.
 
 Set `RUST_LOG` (for example `chase=trace,tfs_rust_core::creature_todo=debug`) to see the
 core's tracing on stderr when chasing a divergence.

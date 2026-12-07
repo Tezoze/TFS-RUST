@@ -1,0 +1,17 @@
+# Magic fields: p1 walks through a lasting fire and steps onto an energy field, then a
+# short-lived fire decays in place. Covers field damage on entry, burning and electrified
+# conditions, and timed decay of a map object.
+name field_fire_walk
+seed 3
+beats 500
+arena 7
+player p1 0 0
+hp p1 300 300
+item 2123 1 0
+item 2122 3 0
+item 2132 0 2
+watch 0 2
+at 2 p1 go e
+at 30 p1 go e
+at 60 p1 go e
+at 90 p1 go w
