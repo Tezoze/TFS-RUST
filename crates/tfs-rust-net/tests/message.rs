@@ -9,7 +9,8 @@ proptest! {
         u16_val in any::<u16>(),
         u32_val in any::<u32>(),
         u64_val in any::<u64>(),
-        str_val in ".*",
+        // Client strings are Latin-1 (one byte per char); see `message.rs` `write_string`.
+        str_val in "[\\x00-\\xff]*",
         x in any::<u16>(),
         y in any::<u16>(),
         z in any::<u8>(),
@@ -29,5 +30,18 @@ proptest! {
         prop_assert_eq!(msg.read_u64().unwrap(), u64_val);
         prop_assert_eq!(msg.read_string().unwrap(), str_val);
         prop_assert_eq!(msg.read_position().unwrap(), pos);
+    }
+}
+
+proptest! {
+    #[test]
+    fn non_latin1_chars_become_question_marks(str_val in ".*") {
+        let mut msg = NetworkMessage::new();
+        msg.write_string(&str_val);
+        let expected: String = str_val
+            .chars()
+            .map(|c| if u32::from(c) <= 0xFF { c } else { '?' })
+            .collect();
+        prop_assert_eq!(msg.read_string().unwrap(), expected);
     }
 }
