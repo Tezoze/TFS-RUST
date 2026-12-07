@@ -422,6 +422,9 @@ impl GameWorld {
         // `~TPlayer`: `SaveData`, then the poff for a live body, then `~TCreature`
         // takes it off the map (`crplayer.cc:231-245`, `crmain.cc:293-294`).
         self.broadcast_player_logout_poff(cid);
+        // `~TPlayer` clears the PvP marks (`crplayer.cc:319`) before `~TCreature`
+        // takes the body off the map.
+        self.clear_playerkilling_marks(cid);
         self.remove_creature(cid);
         true
     }

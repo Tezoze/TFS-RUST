@@ -349,7 +349,7 @@ fn emit_action(out: &mut String, act: &DialogueAction, indent: usize) {
             }
         }
         DialogueAction::CreateMoney { amount, .. } => {
-            if matches!(amount, DialogueExpr::Session(SessionVar::Amount)) {
+            if matches!(amount, DialogueExpr::Session(SessionVar::Price)) {
                 out.push_str(&format!("{pad}{{ createMoney = true }},\n"));
             } else {
                 out.push_str(&format!(

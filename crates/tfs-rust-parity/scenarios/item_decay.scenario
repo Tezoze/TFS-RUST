@@ -1,0 +1,16 @@
+# Decay: a fire chain, a magic wall and rush wood expire on their timers; moving
+# the unmovable rush wood is refused with the top-object message.
+name item_decay
+seed 63
+beats 1100
+arena 7
+player p1 0 0
+item 2131 1 0
+item 2128 2 0
+item 2130 -1 0
+watch 1 0
+watch 2 0
+watch -1 0
+watch -2 0
+at 50 p1 move 2130 -1 0 -2 0
+wire

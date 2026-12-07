@@ -367,8 +367,10 @@ impl GameWorld {
         item_id: ItemId,
         new_parent: NotificationParent,
     ) {
+        // 7.72 `Delete` / `Move` announce the emptied slot first, then `NotifyCreature`
+        // sends the player data with the new weight (`operate.cc:1685-1750`).
+        self.send_player_inventory_slot(cid, slot, None);
         self.player_post_remove_notification(cid, item_id, slot, CylinderLink::Owner, new_parent);
-        self.broadcast_player_inventory_slot(cid, slot, None);
     }
 
     /// Weight/light/stats when a carried container tree changes (LINK_TOPPARENT).

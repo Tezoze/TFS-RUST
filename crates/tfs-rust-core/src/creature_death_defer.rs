@@ -53,7 +53,6 @@ impl GameWorld {
         let is_player = matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)));
         if is_player {
             self.consume_amulet_of_loss_on_death(cid);
-            self.player_on_pvp_death_marks(cid);
             // 772 `TPlayer::Death` (`crplayer.cc:328-365`): player data and the
             // message first (trailing newline is required), then the losses.
             self.send_player_stats(cid);
@@ -87,6 +86,9 @@ impl GameWorld {
             if let Some(fraction) = skill_loss_fraction {
                 self.apply_player_death_skill_loss(cid, fraction);
             }
+            // `TCreature::Damage` runs `BlockLogout(900)` and `RecordDeath` (murder
+            // warning, skulls) only after `Death()` returns (`crmain.cc:820-870`).
+            self.player_on_pvp_death_marks(cid);
         }
     }
 
@@ -151,6 +153,9 @@ impl GameWorld {
             .is_some_and(|k| k.base().master.is_some());
 
         if is_player {
+            // `~TPlayer` clears the PvP marks (`crplayer.cc:319`) before `~TCreature`
+            // lays the corpse and takes the body off the map.
+            self.clear_playerkilling_marks(victim);
             self.player_death_drop_inventory(victim);
         }
 

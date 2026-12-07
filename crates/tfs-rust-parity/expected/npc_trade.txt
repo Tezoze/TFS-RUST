@@ -1,0 +1,5 @@
+scenario npc_trade
+heap: match (97 lines)
+rng: match (4 lines)
+state: match (8 lines)
+wire: match (33 lines)

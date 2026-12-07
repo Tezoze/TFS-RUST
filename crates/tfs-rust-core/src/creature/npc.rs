@@ -69,7 +69,9 @@ impl NpcRuntimeState {
     /// Fresh idle state at `home` with definition radius and conversation policy.
     pub fn at_home(home: Position, radius: u16, policy: DialoguePolicy) -> Self {
         Self {
-            activity: NpcActivity::Idle,
+            // `TNonplayer::TNonplayer` starts every NPC asleep (`crnonpl.cc:1533`); a
+            // player's move or appearance wakes it (`TNPC::CreatureMoveStimulus`).
+            activity: NpcActivity::Sleeping,
             policy,
             topic: 0,
             price: 0,

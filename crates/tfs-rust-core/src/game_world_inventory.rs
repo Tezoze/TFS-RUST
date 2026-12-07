@@ -1141,7 +1141,7 @@ impl GameWorld {
         amount == 0
     }
 
-    fn remove_inventory_item_count(
+    pub(crate) fn remove_inventory_item_count(
         &mut self,
         cid: CreatureId,
         entry: InventoryItemRef,
@@ -1200,6 +1200,9 @@ impl GameWorld {
             if let Some(item) = self.items.get_mut(item_id) {
                 item.count = item.count.saturating_sub(count as u16);
             }
+            // 7.72 `Change(Obj, AMOUNT, ..)` sends the slot, then the player data with
+            // the new weight (`operate.cc:1651-1683`).
+            self.recompute_player_inventory_weight(cid);
             self.broadcast_player_inventory_slot(cid, slot, Some(item_id));
             count
         } else {
@@ -1213,6 +1216,17 @@ impl GameWorld {
     }
 
     pub(crate) fn broadcast_player_inventory_slot(
+        &mut self,
+        cid: CreatureId,
+        slot: u8,
+        item_id: Option<ItemId>,
+    ) {
+        self.send_player_inventory_slot(cid, slot, item_id);
+        self.send_player_stats(cid);
+    }
+
+    /// The slot packet alone (0x78 / 0x79), without the player data that follows it.
+    pub(crate) fn send_player_inventory_slot(
         &mut self,
         cid: CreatureId,
         slot: u8,
@@ -1266,7 +1280,6 @@ impl GameWorld {
         } else {
             self.enqueue_outgoing(conn, send_inventory_slot_empty(slot).into_bytes());
         }
-        self.send_player_stats(cid);
     }
 
     /// `Game::playerEquipItem` — `game.cpp` ~1851–1877.

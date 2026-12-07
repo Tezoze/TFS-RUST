@@ -81,6 +81,8 @@ pub(crate) struct PendingCreatureStepEvent {
     pub step_in_items: Vec<TileMoveEventItem>,
     /// Run magic-field collisions on `to` first (set on the step's last segment).
     pub land_fields: bool,
+    /// `NotifyAllCreatures(OBJECT_MOVED)` for NPCs, which 7.72 runs last in `Move`.
+    pub npc_stimulus: bool,
 }
 
 /// One queued payload. Viewers that receive the same bytes share this allocation.

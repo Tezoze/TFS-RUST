@@ -139,9 +139,9 @@ impl GameWorld {
         let result = self.validate_player_attack_target(cid, target_id, follow);
         if result != CombatResult::NoError {
             self.player_stop_attack(conn_id, cid);
-            // `CAttack` catch: `ToDoClear` + `SendResult` (unless NOERROR) + `ToDoYield`
-            // (`receiving.cc:1149-1153`). `ToDoWait(1000)` is the idle-re-arm path (`crplayer.cc`).
-            self.creature_todo_clear(cid);
+            // `CAttack` catch: `SendResult` (unless NOERROR) + `ToDoYield`
+            // (`receiving.cc:1149-1153`). No `ToDoClear`: a locked list (an attack
+            // already running) keeps its wakeup and `ToDoYield` does nothing.
             if !result.is_noerror_or_noway() {
                 self.send_combat_result(conn_id, result);
             }

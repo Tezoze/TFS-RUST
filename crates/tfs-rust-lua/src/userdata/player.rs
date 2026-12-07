@@ -1714,7 +1714,7 @@ fn resolve_cancel_message_text(value: mlua::Value) -> Result<String, mlua::Error
 pub(crate) fn return_value_message(code: i32) -> String {
     match code {
         2 | 13 => "There is not enough room.".to_string(),
-        3 => "You can not enter a protection zone after attacking another player.".to_string(),
+        3 => "Characters who attacked other players may not enter a protection zone.".to_string(),
         4 => "You are not invited.".to_string(),
         5 => "You cannot throw there.".to_string(),
         6 => "There is no way.".to_string(),

@@ -35,6 +35,7 @@ mod death;
 mod death_record;
 mod decay;
 mod decay_apply;
+mod delete_at_creature;
 mod depot_append;
 mod doors;
 pub mod event_dispatcher;

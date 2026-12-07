@@ -15,7 +15,7 @@ use crate::creature_todo::CreatureAction;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::monster_ai::compute_look_toward_target;
-use crate::walk::creature_turn_with_broadcast;
+use crate::walk::creature_rotate_announce;
 
 impl GameWorld {
     /// 772 `TNPC::TalkStimulus` — `crnonpl.cc:1682-1711`.
@@ -411,7 +411,7 @@ impl GameWorld {
 
         // Wake sleeping NPCs on nearby player move (`crnonpl.cc:1863-1867`).
         if focus.is_none() {
-            if activity == NpcActivity::Sleeping && !deleted {
+            if activity == NpcActivity::Sleeping && !deleted && moved != npc_id {
                 if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
                     npc.runtime.activity = NpcActivity::Idle;
                 }
@@ -1083,10 +1083,10 @@ impl GameWorld {
             Some(k) => k.position(),
             None => return,
         };
+        // 7.72 `TCreature::Rotate(TCreature*)` announces the turn even when the
+        // direction stays the same (`cract.cc:447-473`).
         let new_dir = compute_look_toward_target(pos, target_pos, current);
-        if new_dir != current {
-            creature_turn_with_broadcast(self, npc_id, new_dir);
-        }
+        creature_rotate_announce(self, npc_id, new_dir);
         trace.push(DialogueEvent::TurnTo { player: target });
     }
 

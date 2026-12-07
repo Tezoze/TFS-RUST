@@ -532,7 +532,20 @@ impl GameWorld {
             // Check moveable
             let is_moveable = it.map(|t| t.moveable()).unwrap_or(false);
             if !is_moveable {
-                return Err(ReturnValue::NotMoveable);
+                // 7.72 `Move` runs `CheckTopMoveObject` before `CheckMoveObject`
+                // (`operate.cc:1356-1361`). On a map tile an unmovable object is never the
+                // top move object unless it is the tile's first object (the ground), so the
+                // player gets NOTACCESSIBLE there (`operate.cc:296-341`).
+                let on_map_above_ground = from_pos.x != 0xFFFF
+                    && self
+                        .map
+                        .get_tile(from_pos)
+                        .is_some_and(|t| t.body().ground_item != Some(item_id));
+                return Err(if on_map_above_ground {
+                    ReturnValue::NotPossible
+                } else {
+                    ReturnValue::NotMoveable
+                });
             }
         } else {
             return Err(ReturnValue::NotPossible);
@@ -544,6 +557,10 @@ impl GameWorld {
         };
         let to_cylinder = if to_pos.x == 0xFFFF && to_pos.y == 0 {
             self.resolve_inventory_any(cid, item_id, count as u32, CylinderFlags::NONE)?
+        } else if to_pos.x != 0xFFFF && self.map.get_tile(to_pos).is_none() {
+            // A map spot with no tile is a 7.72 map container with no ground:
+            // `CheckMapDestination` finds it blocked → `NOROOM` (`operate.cc:485-487`).
+            return Err(ReturnValue::NotEnoughRoom);
         } else {
             self.internal_get_cylinder(cid, to_pos)
                 .ok_or(ReturnValue::NotPossible)?

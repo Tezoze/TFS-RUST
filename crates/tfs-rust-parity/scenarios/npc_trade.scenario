@@ -1,0 +1,26 @@
+# Talk-based trade: buy with change, buy two, too poor, sell (paid Price), sell
+# without the item, decline; objects go to a free hand, then the floor.
+name npc_trade
+seed 53
+beats 1100
+arena 7
+player p1 0 0
+equip p1 left 3031 50
+equip p1 head 3376
+npc al aldee 2 0
+at 5 p1 say hi
+at 75 p1 say dagger
+at 145 p1 say yes
+at 215 p1 say 2 spears
+at 285 p1 say yes
+at 355 p1 say rope
+at 425 p1 say yes
+at 495 p1 say sell studded helmet
+at 565 p1 say yes
+at 635 p1 say sell wooden shield
+at 705 p1 say yes
+at 775 p1 say axe
+at 845 p1 say no
+at 915 p1 say bye
+watch 0 0
+wire

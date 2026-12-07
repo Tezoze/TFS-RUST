@@ -16,6 +16,7 @@
 //! item 1112 1 0                # lay an object (7.72 type id) on a tile at setup
 //! watch 1 0                    # trace this tile's objects ("k":"tile")
 //! house 2 -1 4 1 p1 p2         # house id 1 on that rectangle: owner (or `-`), guests
+//! pz -1 -1 1 1                 # protection zone on that rectangle
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
 //! vocation p1 knight          # knight paladin sorcerer druid (skill factors)
@@ -78,6 +79,10 @@ pub enum ActorKind {
         race: String,
         home: Option<String>,
     },
+    /// `npc <label> <file> dx dy`: the data pack NPC imported from `<file>.npc`.
+    Npc {
+        file: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,10 +121,12 @@ pub enum Action {
     },
     /// `say <word>`: talk in the default channel.
     Say(String),
-    /// `world item`: place an object.
+    /// `world item <type> dx dy [value]`: place an object; `value` is the amount of a
+    /// cumulative object (default 0, as the oracle's `Create(.., 0)`).
     PlaceItem {
         item: u16,
         at: (i32, i32),
+        value: u16,
     },
     /// `world clear`: remove a tile's top object.
     ClearTile {
@@ -147,12 +154,14 @@ pub struct Scenario {
     pub actors: Vec<Actor>,
     pub commands: Vec<Command>,
     pub lags: Vec<(u32, u64)>,
-    /// `item <type> dx dy`: objects laid at setup.
-    pub items: Vec<(u16, i32, i32)>,
+    /// `item <type> dx dy [value]`: objects laid at setup.
+    pub items: Vec<(u16, i32, i32, u16)>,
     /// `watch dx dy`: tiles whose object list is traced.
     pub watches: Vec<(i32, i32)>,
     /// `house dx0 dy0 dx1 dy1 <owner|-> [guest...]`: one house (id 1) on that rectangle.
     pub house: Option<HouseSpec>,
+    /// `pz dx0 dy0 dx1 dy1`: protection-zone rectangles.
+    pub pz: Vec<(i32, i32, i32, i32)>,
     /// `home <label> <regen_seconds> <max>`: a monster home centred on its first monster.
     pub homes: Vec<Home>,
     /// `vocation <player> <name>`: Rust vocation id (1 sorcerer, 2 druid, 3 paladin, 4 knight).
@@ -238,6 +247,7 @@ impl Scenario {
             items: Vec::new(),
             watches: Vec::new(),
             house: None,
+            pz: Vec::new(),
             homes: Vec::new(),
             vocations: Vec::new(),
             levels: Vec::new(),
@@ -351,14 +361,28 @@ impl Scenario {
                 dx: int(3)?,
                 dy: int(4)?,
             }),
+            ("npc", 5) => self.actors.push(Actor {
+                label: w[1].to_string(),
+                kind: ActorKind::Npc {
+                    file: w[2].to_string(),
+                },
+                dx: int(3)?,
+                dy: int(4)?,
+            }),
             ("home", 4) => self.homes.push(Home {
                 label: w[1].to_string(),
                 regen_seconds: w[2].parse()?,
                 max: w[3].parse()?,
             }),
             ("lag", 3) => self.lags.push((w[1].parse()?, w[2].parse()?)),
-            ("item", 4) => self.items.push((w[1].parse()?, int(2)?, int(3)?)),
+            ("item", 4 | 5) => self.items.push((
+                w[1].parse()?,
+                int(2)?,
+                int(3)?,
+                w.get(4).map_or(Ok(0), |v| v.parse())?,
+            )),
             ("watch", 3) => self.watches.push((int(1)?, int(2)?)),
+            ("pz", 5) => self.pz.push((int(1)?, int(2)?, int(3)?, int(4)?)),
             ("house", n) if n >= 6 => {
                 self.house = Some(HouseSpec {
                     rect: (int(1)?, int(2)?, int(3)?, int(4)?),
@@ -469,9 +493,10 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[2].parse()?, w[3].parse()?),
         },
         ("say", n) if n >= 2 => Action::Say(w[1..].join(" ")),
-        ("item", 4) => Action::PlaceItem {
+        ("item", 4 | 5) => Action::PlaceItem {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
+            value: w.get(4).map_or(Ok(0), |v| v.parse())?,
         },
         ("clear", 3) => Action::ClearTile {
             at: (w[1].parse()?, w[2].parse()?),

@@ -1,0 +1,19 @@
+# NPC wait queue: two players queue while p1 talks, p3 walks off the queue,
+# p2 is addressed after p1's goodbye and the NPC turns to follow p2.
+name npc_queue
+seed 55
+beats 900
+arena 7
+player p1 0 0
+player p2 0 2
+player p3 -1 2
+npc al aldee 2 0
+at 5 p1 say hi
+at 20 p2 say hello
+at 25 p3 say hi
+at 40 p1 say name
+at 60 p3 path w w w w
+at 100 p1 say bye
+at 140 p2 say job
+at 200 p2 path s s s
+wire

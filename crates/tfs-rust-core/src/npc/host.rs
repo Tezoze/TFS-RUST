@@ -307,12 +307,23 @@ impl GameWorld {
         } else {
             -1
         };
+        // Each object goes through `CreateAtCreature` (`crnonpl.cc:1883-1893`): the first
+        // empty body slot that takes it, then a body container, then the floor. Keys
+        // and runes keep the script path, which stamps the key number / charges.
+        let is_key = it.is_some_and(|t| t.is_key() || t.is_rune());
         if stackable {
             let mut remaining = amount;
             while remaining > 0 {
                 let chunk = remaining.min(100);
-                self.player_add_item_count(player, item_id, chunk, effective_data)?;
+                self.create_at_creature(player, item_id, chunk as u16)
+                    .ok_or_else(|| format!("failed to add item {item_id} x{chunk}"))?;
                 remaining -= chunk;
+            }
+        } else if !is_key {
+            let value = u16::try_from(effective_data.max(0)).unwrap_or(0);
+            for _ in 0..amount {
+                self.create_at_creature(player, item_id, value)
+                    .ok_or_else(|| format!("failed to add item {item_id}"))?;
             }
         } else {
             let ffi = player.data().as_ffi();
@@ -359,7 +370,7 @@ impl GameWorld {
         };
         // `player_remove_item_of_type` already branches on CUMULATIVE internally, mirroring
         // `DeleteAtCreature`; the split is explicit here for parity with `npc_give_to`.
-        if !self.player_remove_item_of_type(player, item_id, amount, effective_data, false) {
+        if !self.delete_at_creature(player, item_id, amount, effective_data) {
             return Err(format!("failed to delete item {item_id} x{amount}"));
         }
         Ok(())
