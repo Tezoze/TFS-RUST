@@ -8,7 +8,7 @@
 //! - each beat: client packets through the live packet handler, then `advance_beat`.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -521,11 +521,59 @@ fn install_house(world: &mut GameWorld, scenario: &Scenario) {
     }
 }
 
+// Creatures that are not scenario actors (summons, respawns) are labelled `~1`, `~2`, ...
+// by wire id, which both servers hand out in creation order. Like the oracle, the wire
+// and heap lines carry `@@<id>@@` until the whole trace is known.
+thread_local! {
+    static EXTRAS: RefCell<(HashMap<CreatureId, u32>, BTreeSet<u32>)> =
+        RefCell::new((HashMap::new(), BTreeSet::new()));
+}
+
+/// Remember the wire id of every non-actor monster and NPC alive now.
+fn note_extras(world: &GameWorld, actors: &[Actor]) {
+    EXTRAS.with(|e| {
+        let mut e = e.borrow_mut();
+        for (cid, kind) in world.creatures.iter() {
+            if matches!(kind, CreatureKind::Player(_)) || actors.iter().any(|a| a.cid == Some(cid))
+            {
+                continue;
+            }
+            let id = wire_id(world, cid);
+            if id != 0 {
+                e.0.insert(cid, id);
+                e.1.insert(id);
+            }
+        }
+    });
+}
+
 fn label_of(actors: &[Actor], cid: CreatureId) -> String {
-    actors
-        .iter()
-        .find(|a| a.cid == Some(cid))
-        .map_or_else(|| format!("?{}", cid.data().as_ffi()), |a| a.label.clone())
+    if let Some(a) = actors.iter().find(|a| a.cid == Some(cid)) {
+        return a.label.clone();
+    }
+    EXTRAS.with(|e| match e.borrow().0.get(&cid) {
+        Some(id) => format!("@@{id}@@"),
+        None => "?".to_string(),
+    })
+}
+
+/// Replace `@@<id>@@` with `~<rank>` among all ids the trace names.
+fn resolve_extras(out: &str) -> String {
+    let mut ids = BTreeSet::new();
+    let mut rest = out;
+    while let Some(start) = rest.find("@@") {
+        let tail = &rest[start + 2..];
+        let end = tail.find("@@").unwrap_or(0);
+        if let Ok(id) = tail[..end].parse::<u32>() {
+            ids.insert(id);
+        }
+        rest = &tail[end + 2..];
+    }
+    let mut out = out.to_string();
+    for (rank, id) in ids.iter().enumerate() {
+        out = out.replace(&format!("@@{id}@@"), &format!("~{}", rank + 1));
+    }
+    out
 }
 
 fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> String {
@@ -649,6 +697,7 @@ fn emit_wire(
     beat: i64,
     raw: &RefCell<Vec<Raw>>,
 ) {
+    note_extras(world, actors);
     let mut out = world.flush_output_buffers();
     if !scenario.wire {
         return;
@@ -674,14 +723,20 @@ fn emit_wire(
         let mut hex = String::with_capacity(bytes.len() * 2);
         let mut i = 0;
         while i < bytes.len() {
-            let hit = bytes.get(i..i + 4).and_then(|w| {
-                let v = u32::from_le_bytes([w[0], w[1], w[2], w[3]]);
-                ids.iter().rev().find(|(id, _)| *id == v)
+            let v = bytes
+                .get(i..i + 4)
+                .map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
+            let hit = v.and_then(|v| ids.iter().rev().find(|(id, _)| *id == v));
+            let extra = v.filter(|v| {
+                hit.is_none() && *v >= 0x4000_0000 && EXTRAS.with(|e| e.borrow().1.contains(v))
             });
             if let Some((_, label)) = hit {
                 hex.push('<');
                 hex.push_str(label);
                 hex.push('>');
+                i += 4;
+            } else if let Some(v) = extra {
+                hex.push_str(&format!("<@@{v}@@>"));
                 i += 4;
             } else {
                 hex.push_str(&format!("{:02x}", bytes[i]));
@@ -843,6 +898,7 @@ fn install_homes(
 /// Run `scenario` and return the JSONL trace.
 pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
     let _rt = runtime().enter();
+    EXTRAS.with(|e| *e.borrow_mut() = (HashMap::new(), BTreeSet::new()));
     let mut world = build_world(content, scenario)?;
     let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
     let t0 = world.server_ms();
@@ -899,7 +955,7 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
         out.push_str(&line);
         out.push('\n');
     }
-    Ok(out)
+    Ok(resolve_extras(&out))
 }
 
 fn drive(

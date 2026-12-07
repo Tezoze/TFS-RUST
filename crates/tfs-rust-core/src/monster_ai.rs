@@ -422,13 +422,11 @@ impl GameWorld {
             )
         };
 
-        let target_alive = self
-            .creatures
-            .get(target_id)
-            .is_some_and(|k| k.base().health > 0 && !k.base().is_dead);
-        if !target_alive {
-            return;
-        }
+        // A target that died this round is still in the creature list: 7.72 `Attack` runs
+        // `CloseAttack` on it (attack and defense rolls, then `Damage` returns 0 at
+        // `IsDead`), delays the next attack by 2000 ms and only then calls `StopAttack`
+        // (`crcombat.cc:530-645`, `crmain.cc:487-489`).
+        let target_dead = self.creature_is_dead(target_id);
 
         let Some(target_pos) = self.creatures.get(target_id).map(|k| k.position()) else {
             return;
@@ -446,6 +444,9 @@ impl GameWorld {
             }
             return;
         }
+        // `Master->BlockLogout` (a no-op for a monster) and `Target->BlockLogout(60, false)`
+        // before the range dispatch (`crcombat.cc:601-602`).
+        self.player_block_logout_infight(target_id, false);
 
         if cheb > 1 || melee_skill <= 0 {
             if let Some(k) = self.creatures.get_mut(cid) {
@@ -560,6 +561,7 @@ impl GameWorld {
         // Poff — C++ `TCreature::Damage(…, 0, …)` plays `EFFECT_POFF` after it marked the
         // attacker on the victim's screen (`crmain.cc:494`, `577-579`).
         if dmg <= 0
+            && !target_dead
             && let Some(pos) = self.creatures.get(target_id).map(|k| k.base().position)
         {
             self.broadcast_magic_effect(pos, 3u8);
@@ -1521,7 +1523,10 @@ impl GameWorld {
         if is_summon {
             let master = self.creatures.get(cid).and_then(|k| k.base().master);
             if master == Some(follow_id) {
-                fpp.max_target_dist = 2;
+                // 772 master follow is `ToDoGo(master, MustReach=false, 3)`
+                // (`crnonpl.cc:2789`): `TShortway::Calculate` walks the path until the
+                // summon is next to its master (`cract.cc:282-283`), even from two away.
+                fpp.max_target_dist = 1;
                 fpp.full_path_search = true;
             } else if target_distance <= 1 {
                 fpp.full_path_search = true;

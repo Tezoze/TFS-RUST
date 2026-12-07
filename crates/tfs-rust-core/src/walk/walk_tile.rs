@@ -447,29 +447,25 @@ pub(crate) fn tile_query_add_monster(
         return ReturnValue::NotPossible;
     }
 
-    // 772 `AVOID` furniture/terrain — immovable `blockPathFind` (stairs, trapdoors) is
-    // a hard block for monsters (`crnonpl.cc:2268` `UNMOVE || !CanKickBoxes`). Movable
-    // furniture (chairs, boxes) is kickable when `can_push_items`.
-    if (body.flags & tilestate::IMMOVABLEBLOCKPATH) != 0
-        && !(can_push_items || (flags & FLAG_IGNOREBLOCKITEM) != 0)
-    {
-        return ReturnValue::NotPossible;
-    }
-
     if (flags & FLAG_PATHFINDING) != 0 && (body.flags & tilestate::IMMOVABLENOFIELDBLOCKPATH) != 0 {
         return ReturnValue::NotPossible;
     }
 
     if ((body.flags & tilestate::BLOCKSOLID) != 0
-        || (body.flags & tilestate::BLOCKPATH) != 0
         || ((flags & FLAG_PATHFINDING) != 0 && (body.flags & tilestate::NOFIELDBLOCKPATH) != 0))
         && !(can_push_items || (flags & FLAG_IGNOREBLOCKITEM) != 0)
     {
         return ReturnValue::NotPossible;
     }
 
-    // Full field immunity deferred until Monster combat fields land; block damaging fields without ignore flag.
-    if (body.flags & tilestate::MAGICFIELD) != 0 && (flags & FLAG_IGNOREFIELDDAMAGE) == 0 {
+    // 772 `MovePossible` `AVOID` branch (`crnonpl.cc:2262-2280`), per item: a damaging
+    // field is ignored while PANIC or when the mover is immune to its damage type; any
+    // other `AVOID` item (furniture, stairs, the other fields) blocks unless it is movable
+    // and the mover kicks boxes (it was kicked away before the step).
+    if (body.flags & (tilestate::BLOCKPATH | tilestate::MAGICFIELD)) != 0
+        && (flags & (FLAG_IGNOREBLOCKITEM | FLAG_IGNOREFIELDDAMAGE)) == 0
+        && world.monster_blocked_by_avoid(mover, tile, can_push_items)
+    {
         return ReturnValue::NotPossible;
     }
 

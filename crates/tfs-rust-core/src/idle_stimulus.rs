@@ -15,7 +15,6 @@ use tfs_rust_common::enums::{
 };
 use tfs_rust_common::game_packet::ThrowPayload;
 
-use crate::combat::math::spell_damage;
 use crate::combat::{CombatDamage, CombatParams, disc_offsets};
 use crate::condition::{ActiveCondition, ConditionData};
 use crate::creature::{
@@ -289,19 +288,7 @@ impl GameWorld {
             && !healing
             && params.apply_condition.is_none()
         {
-            let target_is_player =
-                matches!(self.creatures.get(target), Some(CreatureKind::Player(_)));
-            self.player_block_logout_infight(attacker_id, target_is_player);
-            if target_is_player {
-                self.player_block_logout_infight(target, false);
-                // 772 `SendMarkCreature(Connection, Attacker->ID, COLOR_BLACK)` — `crmain.cc:494`.
-                self.send_mark_creature_on_attacker(target, attacker_id);
-                // 772 Damage `RecordAttack` — player responsible (incl. summon master)
-                // vs player victim (`crmain.cc` Damage arm).
-                if let Some(resp) = self.player_responsible_for_attack(attacker_id) {
-                    self.player_record_attack(resp, target);
-                }
-            }
+            self.damage_attacker_block(attacker_id, target);
         }
 
         // NPCs are not attackable by default — TFS `Npc::isAttackable` / `isImmune`
@@ -730,34 +717,33 @@ impl GameWorld {
         self.enqueue_encoded(conn_id, msg);
     }
 
-    /// Refresh in-fight logout + mark creature for a player target taking non-heal damage.
-    fn player_damage_side_effects(
-        &mut self,
-        attacker: Option<CreatureId>,
-        target: CreatureId,
-        damaging: bool,
-    ) {
-        let Some(attacker_id) = attacker else {
-            return;
-        };
-        if !damaging {
-            return;
-        }
+    /// The attacker block at the top of 7.72 `TCreature::Damage` (`crmain.cc:491-532`):
+    /// a player victim marks the attacker black, then the attacker and its master (the
+    /// responsible creature) block logout, then a player responsible records the attack.
+    /// The victim's own logout block comes later, from `DamageStimulus` (`crmain.cc:632`).
+    fn damage_attacker_block(&mut self, attacker_id: CreatureId, target: CreatureId) {
         let target_is_player = matches!(self.creatures.get(target), Some(CreatureKind::Player(_)));
-        self.player_block_logout_infight(attacker_id, target_is_player);
         if target_is_player {
-            self.player_block_logout_infight(target, false);
             self.send_mark_creature_on_attacker(target, attacker_id);
-            if let Some(resp) = self.player_responsible_for_attack(attacker_id) {
-                self.player_record_attack(resp, target);
-            }
+        }
+        self.player_block_logout_infight(attacker_id, target_is_player);
+        let master = self
+            .creatures
+            .get(attacker_id)
+            .and_then(|k| k.base().master)
+            .filter(|m| self.creatures.contains_key(*m));
+        if let Some(master) = master {
+            self.player_block_logout_infight(master, target_is_player);
+        }
+        if target_is_player && let Some(resp) = self.player_responsible_for_attack(attacker_id) {
+            self.player_record_attack(resp, target);
         }
     }
 
     /// 772 `DAMAGE_MANADRAIN` — `crmain.cc:649-657`.
     fn apply_mana_drain_arm(
         &mut self,
-        attacker: Option<CreatureId>,
+        _attacker: Option<CreatureId>,
         target: CreatureId,
         damage: &CombatDamage,
     ) -> i32 {
@@ -765,7 +751,7 @@ impl GameWorld {
         if drain <= 0 {
             return 0;
         }
-        self.player_damage_side_effects(attacker, target, true);
+        // The attacker block already ran at the top of `Damage` (`crmain.cc:491-532`).
 
         let Some(CreatureKind::Player(p)) = self.creatures.get_mut(target) else {
             return 0;
@@ -779,6 +765,8 @@ impl GameWorld {
         }
         p.mana -= drain;
         let pos = p.base.position;
+        // `SKILL_MANA->Change` sends player data at once (`TSkillMana::Set`, `crskill.cc:705`).
+        self.send_player_stats(target);
 
         self.send_player_status_message(target, &format!("You lose {drain} mana."));
         self.broadcast_magic_effect(pos, 14u8); // EFFECT_MAGIC_RED
@@ -791,7 +779,6 @@ impl GameWorld {
         if !animated.as_bytes().is_empty() {
             self.broadcast_to_spectators(pos, animated.into_bytes());
         }
-        self.send_player_stats(target);
         // M2 — Return the real mana drained (C++ `return Damage`, `crmain.cc:659`).
         drain
     }
@@ -1535,7 +1522,7 @@ impl GameWorld {
     /// - `Destination`: 772 `DestinationShapeSpell` → `CircleShapeSpell` at victim tile
     ///   (`magic.cc:537`) — circle of `radius` around the target.
     /// - `Origin`: 772 `OriginShapeSpell` (`magic.cc:503`) — circle of `radius` around caster.
-    fn monster_idle_spell_tiles(
+    pub(crate) fn monster_idle_spell_tiles(
         spell: &MonsterSpell,
         caster_pos: Position,
         caster_dir: Direction,
@@ -1599,12 +1586,10 @@ impl GameWorld {
 
     /// C++ CASTING block — `crnonpl.cc:2521-2667`.
     fn monster_idle_try_casting(&mut self, cid: CreatureId) {
-        let (spell_len, cast_target, pos) = match self.creatures.get(cid) {
-            Some(CreatureKind::Monster(m)) if !m.spells.is_empty() => (
-                m.spells.len(),
-                Self::monster_cast_target_id(&m.base),
-                m.base.position,
-            ),
+        let (spell_len, cast_target) = match self.creatures.get(cid) {
+            Some(CreatureKind::Monster(m)) if !m.spells.is_empty() => {
+                (m.spells.len(), Self::monster_cast_target_id(&m.base))
+            }
             _ => return,
         };
         // `machineGun` falls through. `round` returns here without drawing delay rolls.
@@ -1617,11 +1602,6 @@ impl GameWorld {
         // pass the `!isAggressive()` gate and cast on self; aggressive spells skip
         // (`crnonpl.cc:2682`: `!isAggressive() || (Target != 0 && Target != Master)`).
         let target_id = cast_target;
-        let target_pos = target_id.and_then(|tid| self.creatures.get(tid).map(|k| k.position()));
-        let fleeing = self
-            .creatures
-            .get(cid)
-            .is_some_and(|k| matches!(k, CreatureKind::Monster(m) if m.is_fleeing()));
 
         for spell_idx in 0..spell_len {
             let Some(spell) = self.creatures.get(cid).and_then(|k| match k {
@@ -1633,175 +1613,18 @@ impl GameWorld {
             if spell.delay <= 0 || self.parity_rand_mod(spell.delay as u32) != 0 {
                 continue;
             }
+            // `IsFleeing()` is asked per spell: a heal earlier in this loop can end it.
+            let fleeing = self
+                .creatures
+                .get(cid)
+                .is_some_and(|k| matches!(k, CreatureKind::Monster(m) if m.is_fleeing()));
             if fleeing && self.parity_random(1, 3) != 1 {
                 continue;
             }
 
-            // 772 `isAggressive` gate (`crnonpl.cc:2682`):
-            // `if(!Impact->isAggressive() || (this->Target != 0 && this->Target != this->Master))`
-            // Non-aggressive spells (Healing) always cast; aggressive spells need a valid
-            // target that isn't the master.
-            let is_aggressive = spell.impact.is_aggressive();
-            if is_aggressive {
-                let Some(tid) = target_id else { continue };
-                if self.creatures.get(cid).is_some_and(
-                    |k| matches!(k, CreatureKind::Monster(m) if m.base.master == Some(tid)),
-                ) {
-                    continue;
-                }
-            }
-            let Some(target_pos) = target_pos else {
-                // No target — only non-aggressive spells with self-centered shapes can fire.
-                // 772 shape dispatch: Actor/Origin/Angle don't need Target; Victim/Destination
-                // check `if(Target != NULL)`.
-                if !is_aggressive {
-                    match spell.shape {
-                        SpellShape::Actor => {
-                            if let Some(effect) = spell.area_effect {
-                                self.broadcast_magic_effect(pos, effect);
-                            }
-                            self.monster_idle_apply_spell_impact(cid, cid, &spell);
-                        }
-                        SpellShape::Origin | SpellShape::Angle => {
-                            let caster_dir = self
-                                .creatures
-                                .get(cid)
-                                .map(|k| k.base().direction)
-                                .unwrap_or(Direction::North);
-                            let tiles =
-                                Self::monster_idle_spell_tiles(&spell, pos, caster_dir, pos);
-                            // Shared `ExecuteCircleSpell` tile filtering — non-aggressive,
-                            // LoS from caster, skip self.
-                            let iter =
-                                self.filter_area_positions(&tiles, pos, false, Some(cid), false);
-                            for &tile in &iter.tiles {
-                                if let Some(effect) = spell.area_effect {
-                                    self.broadcast_magic_effect(tile, effect);
-                                }
-                            }
-                            for (victim_id, _) in &iter.targets {
-                                self.monster_idle_apply_spell_impact(cid, *victim_id, &spell);
-                            }
-                        }
-                        // Victim/Destination require a target — skip.
-                        _ => {}
-                    }
-                }
-                continue;
-            };
-
-            let dist = chebyshev(pos, target_pos);
-            if spell.range > 0 && dist > spell.range {
-                continue;
-            }
-            // C++ `VictimShapeSpell` (`magic.cc:423`) and `CircleShapeSpell` (used by
-            // `DestinationShapeSpell`, `magic.cc:522`) both check `Actor->posz != DestZ`
-            // → return. `OriginShapeSpell`/`AngleShapeSpell` use `Actor->posz` for all
-            // tiles (implicitly same-Z). `Actor` is self-cast. So only `Victim` and
-            // `Destination` need the gate — `Origin`/`Angle` tiles already use `caster_pos.z`
-            // (`monster_idle_spell_tiles` lines 684, 701).
-            if matches!(spell.shape, SpellShape::Victim | SpellShape::Destination)
-                && pos.z != target_pos.z
-            {
-                continue;
-            }
-            // 772 CASTING (`crnonpl.cc:2521-2667`) has no adjacent-melee spell suppression —
-            // melee and spells run on independent cooldowns. The dragon casts fire wave/fireball
-            // even when adjacent to the target. Range checks are inside the shape spell
-            // functions (`VictimShapeSpell` `magic.cc:423`, `CircleShapeSpell` `magic.cc:520`),
-            // NOT in the CASTING block. `AngleShapeSpell` has no range check at all.
-
-            // 772 `SHAPE_ANGLE` calls `this->Rotate(Target)` before building the beam
-            // (`crnonpl.cc:2725`), so the cone follows the freshly-faced direction.
-            // At this point `target_id` is guaranteed `Some` — aggressive spells without
-            // a target `continue`d above, and non-aggressive without target took the
-            // self-cast `continue` path.
-            let tid = target_id.unwrap();
-            let caster_dir = if matches!(spell.shape, SpellShape::Angle) {
-                self.monster_face_toward(cid, tid, true);
-                self.creatures
-                    .get(cid)
-                    .map(|k| k.base().direction)
-                    .unwrap_or(Direction::North)
-            } else {
-                Direction::North
-            };
-            let tiles = Self::monster_idle_spell_tiles(&spell, pos, caster_dir, target_pos);
-
-            match spell.shape {
-                SpellShape::Victim => {
-                    if !self.monster_sight_clear(pos, target_pos) {
-                        continue;
-                    }
-                    // `Rotate` before the missile (`cract.cc:452`). Unchanged facing sends nothing.
-                    self.monster_face_toward(cid, tid, true);
-                    if let Some(shoot) = spell.shoot_effect {
-                        self.broadcast_distance_shoot(pos, target_pos, shoot);
-                    }
-                    if let Some(effect) = spell.area_effect {
-                        self.broadcast_magic_effect(target_pos, effect);
-                    }
-                    self.monster_idle_apply_spell_impact(cid, tid, &spell);
-                }
-                SpellShape::Destination => {
-                    // 772 `DestinationShapeSpell` → `CircleShapeSpell` (`magic.cc:537,522`):
-                    // gate actor→dest center + `Missile` to dest, then `ExecuteCircleSpell`
-                    // over `radius` applying impact + `GraphicalEffect` per tile.
-                    if !self.monster_sight_clear(pos, target_pos) {
-                        continue;
-                    }
-                    self.monster_face_toward(cid, tid, true);
-                    if let Some(shoot) = spell.shoot_effect {
-                        self.broadcast_distance_shoot(pos, target_pos, shoot);
-                    }
-                    // Shared `ExecuteCircleSpell` tile filtering — PZ skip when
-                    // aggressive, LoS from caster, skip self.
-                    let aggressive = spell.impact.is_aggressive();
-                    let iter =
-                        self.filter_area_positions(&tiles, pos, aggressive, Some(cid), false);
-                    for &tile in &iter.tiles {
-                        if let Some(effect) = spell.area_effect {
-                            self.broadcast_magic_effect(tile, effect);
-                        }
-                        // `TFieldImpact` / `TSummonImpact` override `handleField` only.
-                        self.monster_idle_apply_spell_field(cid, tile, &spell);
-                    }
-                    for (victim_id, _) in &iter.targets {
-                        self.monster_idle_apply_spell_impact(cid, *victim_id, &spell);
-                    }
-                }
-                SpellShape::Actor => {
-                    // 772 `ActorShapeSpell` — aggressive + PZ → return (`magic.cc:406–408`).
-                    if spell.impact.is_aggressive() && self.tile_in_protection_zone(pos) {
-                        continue;
-                    }
-                    // 772 `ActorShapeSpell` — `GraphicalEffect` on actor tile (`magic.cc:400`).
-                    if let Some(effect) = spell.area_effect {
-                        self.broadcast_magic_effect(pos, effect);
-                    }
-                    self.monster_idle_apply_spell_impact(cid, cid, &spell);
-                }
-                SpellShape::Origin | SpellShape::Angle => {
-                    // 772 `OriginShapeSpell`/`AngleShapeSpell` — `ExecuteCircleSpell`/beam:
-                    // `handleField` then `handleCreature` per victim (`magic.cc:483–494`).
-                    let aggressive = spell.impact.is_aggressive();
-                    let iter =
-                        self.filter_area_positions(&tiles, pos, aggressive, Some(cid), false);
-                    for &tile in &iter.tiles {
-                        if let Some(effect) = spell.area_effect {
-                            self.broadcast_magic_effect(tile, effect);
-                        }
-                        // `TSummonImpact` / `TFieldImpact` override `handleField` only.
-                        self.monster_idle_apply_spell_field(cid, tile, &spell);
-                    }
-                    for (victim_id, tile) in &iter.targets {
-                        if let Some(shoot) = spell.shoot_effect {
-                            self.broadcast_distance_shoot(pos, *tile, shoot);
-                        }
-                        self.monster_idle_apply_spell_impact(cid, *victim_id, &spell);
-                    }
-                }
-            }
+            // 772 builds the impact (with its `ComputeDamage` roll) and casts the shape
+            // (`crnonpl.cc:2603-2760`) — see `monster_cast.rs`.
+            self.monster_cast_spell(cid, &spell, target_id);
 
             // C++ CASTING (`crnonpl.cc:2521-2667`) has **no** `break` — every spell whose delay/flee
             // gates pass is evaluated and cast in the same idle, and each spell's delay roll is drawn
@@ -1809,11 +1632,14 @@ impl GameWorld {
         }
     }
 
+    /// 772 `TImpact::handleCreature` for one victim. `power` is the value the impact was
+    /// built with (`ComputeDamage`, drawn once per cast in `monster_cast_power`).
     pub(crate) fn monster_idle_apply_spell_impact(
         &mut self,
         caster_id: CreatureId,
         target_id: CreatureId,
         spell: &MonsterSpell,
+        power: i32,
     ) {
         if tracing::enabled!(target: "chase", tracing::Level::TRACE)
             && let Some(CreatureKind::Monster(m)) = self.creatures.get(caster_id)
@@ -1848,18 +1674,14 @@ impl GameWorld {
                 range = spell.range,
             );
         }
-        let profile = self.mechanics.profile;
-        let hooks = &self.mechanics.hooks;
 
         match &spell.impact {
-            SpellImpact::Condition {
-                condition,
-                cycle,
-                min_cycle,
-            } => {
-                let min_c = (*min_cycle).max(1);
-                let max_c = (*cycle).max(min_c);
-                let strength = self.parity_random(min_c, max_c);
+            SpellImpact::Condition { condition, .. } => {
+                // `TDamageImpact::handleCreature` skips the actor (`magic.cc:143`).
+                if caster_id == target_id {
+                    return;
+                }
+                let strength = power;
                 // 772 condition spells arm via `DAMAGE_*_PERIODIC` (`crmain.cc:582-613`).
                 let periodic = match condition {
                     ConditionType::Poison => CombatType::PoisonPeriodic,
@@ -1908,24 +1730,12 @@ impl GameWorld {
                     &CombatParams::default(),
                 );
             }
-            SpellImpact::Damage {
-                element,
-                base,
-                variation,
-            } => {
-                let min_dmg = (*base).saturating_sub(*variation);
-                let max_dmg = (*base).saturating_add(*variation);
-                let scaled = spell_damage(&profile, hooks, 0, 0, max_dmg, false, false);
-                let mut dmg = if scaled > 0 {
-                    scaled
-                } else if *variation == 0 {
-                    // `ComputeDamage`: draw only when `Variation != 0` (`magic.cc:776-778`).
-                    (*base).max(0)
-                } else {
-                    // C++ `ComputeDamage` monster path: `Damage + random(-Var, Var)` (`magic.cc:776`)
-                    // — glibc parity stream, not `ai_rng` (Finding 14).
-                    self.parity_random(min_dmg, max_dmg).max(0)
-                };
+            SpellImpact::Damage { element, .. } => {
+                // `TDamageImpact::handleCreature` skips the actor (`magic.cc:143`).
+                if caster_id == target_id {
+                    return;
+                }
+                let mut dmg = power.max(0);
                 // 772 CASTING `TDamageImpact(..., AllowDefense=true)` (`crnonpl.cc:2592`) —
                 // physical always subtracts GetDefendDamage then armor (`magic.cc:147-151`).
                 // H1 — armor is now passed via `CombatParams` for the shared path.
@@ -1955,51 +1765,35 @@ impl GameWorld {
                     &params,
                 );
             }
-            SpellImpact::Healing { base, variation } => {
-                let min_heal = (*base).saturating_sub(*variation);
-                let max_heal = (*base).saturating_add(*variation);
-                let heal = self.parity_random(min_heal, max_heal).max(0);
-                // 772 `THealingImpact::handleCreature` (`magic.cc:191`) changes HP directly — no
-                // `TextualEffect` (animated text), but the health bar must still update. We capture
-                // the snapshot for pos/wire_id, then broadcast health + stats only (no damage text).
-                let notify_snap = self.combat_notify_snapshot(target_id);
-                let hp_before = self
+            SpellImpact::Healing { .. } => {
+                // 772 `THealingImpact::handleCreature` (`magic.cc:191-208`): a living victim gets
+                // `SKILL_HITPOINTS->Change(Power)`. `TSkillHitpoints::Set` (`crskill.cc:679`)
+                // sends player data and announces the health bar even when nothing changed
+                // (full hit points). Then paralyze is removed.
+                let Some((hp_before, max_hp)) = self
                     .creatures
                     .get(target_id)
-                    .map(|k| k.base().health)
-                    .unwrap_or(0);
-                let _ = self.combat_execute_with_stimulus(
-                    Some(caster_id),
-                    target_id,
-                    &CombatDamage {
-                        primary: (CombatType::Healing, heal),
-                        secondary: (CombatType::Physical, 0),
-                    },
-                    &CombatParams::default(),
-                );
-                // `THealingImpact` clears paralyze when the target was alive (`magic.cc:202-205`).
-                self.clear_paralyze_after_heal_spell(target_id, hp_before);
-                let hp_after = self
-                    .creatures
-                    .get(target_id)
-                    .map(|k| k.base().health)
-                    .unwrap_or(hp_before);
-                if let Some(snap) = notify_snap {
-                    let heal_done = hp_after.saturating_sub(hp_before);
-                    if heal_done > 0 {
-                        self.notify_creature_healed(target_id, snap);
-                    }
+                    .map(|k| (k.base().health, k.base().max_health))
+                else {
+                    return;
+                };
+                if power < 0 || hp_before <= 0 {
+                    return;
                 }
+                let hp_after = hp_before.saturating_add(power).min(max_hp);
+                if let Some(kind) = self.creatures.get_mut(target_id) {
+                    kind.base_mut().health = hp_after;
+                }
+                self.damage_announce_hitpoints(target_id);
+                self.clear_paralyze_after_heal_spell(target_id, hp_before);
             }
-            SpellImpact::Speed {
-                percent,
-                variation,
-                duration,
-            } => {
-                // 772 `TSpeedImpact` (`magic.cc:226-250`): roll percent, MDAct from Go Act.
-                let min_pct = (*percent).saturating_sub(*variation);
-                let max_pct = (*percent).saturating_add(*variation);
-                let rolled_pct = self.parity_random(min_pct, max_pct);
+            SpellImpact::Speed { duration, .. } => {
+                // 772 `TSpeedImpact` (`magic.cc:226-250`): MDAct from Go Act. A slow needs
+                // `IsAggressionValid`, which refuses the actor itself (`magic.cc:90`).
+                let rolled_pct = power;
+                if rolled_pct < 0 && caster_id == target_id {
+                    return;
+                }
                 let go_act = self
                     .creatures
                     .get(target_id)
@@ -2025,33 +1819,39 @@ impl GameWorld {
                     sub_id: 0,
                     ctype,
                     data: ConditionData::Speed { flat_delta },
+                    // `SetTimer(SKILL_GO_STRENGTH, Duration, 1, 1, -1)` (`magic.cc:249`):
+                    // Cycle = duration in seconds, Count = MaxCount = 1.
                     timer_rounds_left: duration_ms_to_rounds(*duration),
-                    skill_count: 0,
-                    skill_max_count: 0,
+                    skill_count: 1,
+                    skill_max_count: 1,
                     field_dot: false,
                 };
-                let params = CombatParams {
-                    primary_type: CombatType::Physical,
-                    dispel: None,
-                    apply_condition: Some(cond),
-                    armor: None,
-                    skip_pvp_half: false,
-                };
-                let _ = self.combat_execute_with_stimulus(
-                    Some(caster_id),
-                    target_id,
-                    &CombatDamage {
-                        primary: (CombatType::Physical, 0),
-                        secondary: (CombatType::Physical, 0),
-                    },
-                    &params,
-                );
-                self.on_condition_started(target_id, ctype);
+                // `SetMDAct` replaces any haste or slow (one `SKILL_GO_STRENGTH`) and runs
+                // `CheckState` (icons); then `SetTimer` (`DelTimer` + `TSkillGoStrength::
+                // SetTimer`) announces the speed once (`crskill.cc:715-740`, `:1206-1216`).
+                // No `Damage`, so no attacker mark or damage stimulus.
+                if let Some(kind) = self.creatures.get_mut(target_id) {
+                    kind.base_mut().active_conditions.retain(|c| {
+                        !matches!(c.ctype, ConditionType::Haste | ConditionType::Paralyze)
+                    });
+                }
+                crate::combat::apply_condition(&mut self.creatures, target_id, cond);
+                if let Some(kind) = self.creatures.get_mut(target_id) {
+                    Self::recompute_speed_from_conditions(kind.base_mut());
+                }
+                if matches!(self.creatures.get(target_id), Some(CreatureKind::Player(_))) {
+                    self.send_player_icons(target_id);
+                }
+                self.announce_creature_speed(target_id);
             }
             SpellImpact::Drunk {
                 drunkness,
                 duration,
             } => {
+                // `TDrunkenImpact::handleCreature` needs `IsAggressionValid` (`magic.cc:276`).
+                if caster_id == target_id {
+                    return;
+                }
                 // 772 `TDrunkenImpact` (`magic.cc:255-285`): Power = drunkness/20 ≤ 6.
                 let power = drunk_power_from_xml(*drunkness);
                 let suppressed = match self.creatures.get(target_id) {
@@ -2286,7 +2086,7 @@ impl GameWorld {
     /// 772 `TImpact::handleField` path — `ExecuteCircleSpell` (`magic.cc:483`).
     ///
     /// `TSummonImpact` / `TFieldImpact` override this; damage/heal leave it as a no-op.
-    fn monster_idle_apply_spell_field(
+    pub(crate) fn monster_idle_apply_spell_field(
         &mut self,
         caster_id: CreatureId,
         field_pos: Position,

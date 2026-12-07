@@ -3004,7 +3004,7 @@ fn test_casting_physical_mitigate_reduces_damage() {
         shoot_effect: None,
         area_effect: None,
     };
-    world.monster_idle_apply_spell_impact(caster, target, &spell);
+    world.monster_idle_apply_spell_impact(caster, target, &spell, 40);
     let hp = world.creatures.get(target).unwrap().base().health;
     assert!(
         hp > 60,

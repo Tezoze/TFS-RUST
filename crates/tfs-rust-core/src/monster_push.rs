@@ -356,6 +356,49 @@ impl GameWorld {
         false
     }
 
+    /// Whether an `AVOID` item on `tile` stops `mover` (`crnonpl.cc:2262-2280`): a damaging
+    /// field is ignored when PANIC or immune to its damage type; the rest block unless
+    /// movable and the mover kicks boxes.
+    pub(crate) fn monster_blocked_by_avoid(
+        &self,
+        mover: CreatureId,
+        tile: &crate::tile::Tile,
+        can_kick_boxes: bool,
+    ) -> bool {
+        let Some(CreatureKind::Monster(m)) = self.creatures.get(mover) else {
+            return true;
+        };
+        let panic = m.state == MonsterState::Panic;
+        let body = tile.body();
+        body.ground
+            .into_iter()
+            .chain(
+                body.down_items()
+                    .iter()
+                    .chain(body.top_items().iter())
+                    .filter_map(|&iid| self.items.get(iid))
+                    .map(|item| item.item_type),
+            )
+            .any(|sid| {
+                if !self.items_db.is_avoid(sid) {
+                    return false;
+                }
+                let ignored = match self.items_db.avoid_damage_type(sid) {
+                    Some(tfs_rust_content::items::FieldDamageType::Poison) => {
+                        panic || m.immunity_poison
+                    }
+                    Some(tfs_rust_content::items::FieldDamageType::Fire) => {
+                        panic || m.immunity_fire
+                    }
+                    Some(tfs_rust_content::items::FieldDamageType::Energy) => {
+                        panic || m.immunity_energy
+                    }
+                    None => false,
+                };
+                !ignored && (self.items_db.is_immovable(sid) || !can_kick_boxes)
+            })
+    }
+
     /// Move one box to an adjacent `BANK && !UNPASS` tile, or delete it (`crnonpl.cc:3001-3027`).
     fn monster_kick_single_box(
         &mut self,
