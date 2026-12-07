@@ -1,0 +1,13 @@
+# Ported from the old tfs-rust-sim kite lab: p1 kites a rat in a long line, doubling
+# back twice, so the rat re-plans its chase after every step (7.72 CreatureMoveStimulus
+# crmain.cc:920, IdleStimulus ToDoGo crnonpl.cc).
+name kite_rat_melee
+seed 11
+beats 400
+arena 7
+player p1 -4 0
+monster m1 rat 0 0
+at 40 p1 path w w s s e e e e
+at 120 p1 path n n w w w w
+at 200 p1 path e e e e s s
+at 300 p1 path w w w n n

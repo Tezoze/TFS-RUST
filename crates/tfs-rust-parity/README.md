@@ -55,6 +55,12 @@ enables. Each hook costs one thread-local check when no sink is installed.
 
 Arena: grass (type 102, waypoints 150) within `arena R` of the centre, and no ground
 anywhere else, so those tiles are not walkable. `hole dx dy` removes one tile's ground.
+`item <type> dx dy` lays a map object at setup (type ids are 7.72 TypeIDs on both sides),
+and `at <beat> world item|clear ...` adds or removes one mid-run, before that beat's
+packets. `watch dx dy` adds a `tile` line whenever the loose objects on that tile change.
+Use a non-bank object (for example 1112, a mountain) as a blocker: the oracle leaves bank
+objects out of `tile` lines. Player actions are in `src/scenario.rs`; phase 1 added
+`move`, `use` and `say`.
 
 ## Trace schema
 
@@ -81,9 +87,11 @@ appears as `?<id>`, which is itself a divergence.
 - The 772 minute arm runs on the wall clock in both servers. The oracle skips it.
   Scenarios stay under 30 rounds, so the Rust arm never fires either.
 - Two-object use while exhausted needs inventory setup, which the scenario format does
-  not have yet. It is planned for phase 1.
+  not have yet.
+- The Rust `AutoWalk` packet carries its steps last-first, as the 772 parser produces
+  them; the runner reverses the scenario's `path` to match.
 
-## Phase 0 results (2026-12-07)
+## Results (2026-12-07)
 
 | scenario | heap | rng | state | what differs |
 |---|---|---|---|---|
@@ -96,6 +104,21 @@ appears as `?<id>`, which is itself a divergence.
 | attack_while_walking | match | match | match | |
 | chase_target_unreachable | match | match | match | |
 | target_steps_away | match | match | match | |
+| target_steps_out_of_reach | match | match | match | |
+| move_item_while_walking | match | match | match | |
+| use_item_while_walking | match | match | match | |
+| talk_while_walking | match | match | match | |
+| walk_during_use_wait | match | match | match | |
+| follow_fleeing_target | match | match | match | |
+| follow_target | match | match | match | |
+| kite_rat_melee | beat 119 | beat 1 | beat 119 | rat re-plans differently after p1 doubles back |
+| cyclops_quad_chase | beat 1 | beat 1 | beat 2 | 7.72 cyclops steps around p1 at once; Rust waits for its attack |
+| cyclops_uloop_kite | beat 83 | beat 1 | beat 83 | damage and re-arm time differ mid-loop |
+| dual_cyclops_chase | beat 156 | beat 1 | beat 115 | damage differs by 1 at beat 115 |
+
+The last four were ported from the old `tfs-rust-sim` chase harness, which is now
+deleted. In all four, one spawn-time `rand()` lands at beat 0 in Rust and beat 1 in the
+oracle (same values); the other gaps are open.
 
 Two early gaps were harness artifacts, now fixed: the oracle handed the players the
 first-login newbie kit (`TPlayer::LoadInventory`), which changed the damage, and the Rust

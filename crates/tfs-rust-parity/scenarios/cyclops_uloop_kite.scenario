@@ -1,0 +1,9 @@
+# Ported from the old tfs-rust-sim cyclops bowl: p1 walks a U-loop around a cyclops that
+# chases it; the chase must not re-path inline on every player step.
+name cyclops_uloop_kite
+seed 3
+beats 300
+arena 7
+player p1 -3 0
+monster m1 cyclops 3 0
+at 4 p1 path n n n e e e e e e s s s s s s w w w w w w n n n

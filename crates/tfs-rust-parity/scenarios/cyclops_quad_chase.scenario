@@ -1,0 +1,14 @@
+# Ported from the old tfs-rust-sim cyclops quad: four cyclopes appear on the four sides of
+# p1 in the same beat; p1 then walks out of the gap once one opens. Checks same-beat
+# ToDoYield order and Go execution order between siblings (crmain.cc MoveCreatures).
+name cyclops_quad_chase
+seed 5
+beats 120
+arena 7
+player p1 0 0
+monster m1 cyclops 0 -1
+monster m2 cyclops 1 0
+monster m3 cyclops 0 1
+monster m4 cyclops -1 0
+at 30 p1 path ne ne ne
+at 60 p1 path sw sw sw sw
