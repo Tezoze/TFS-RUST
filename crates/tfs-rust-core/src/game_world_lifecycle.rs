@@ -419,6 +419,9 @@ impl GameWorld {
         if let Ok(data) = self.build_player_save_data(cid) {
             self.queue_player_save(data, "deferred logout");
         }
+        // `~TPlayer`: `SaveData`, then the poff for a live body, then `~TCreature`
+        // takes it off the map (`crplayer.cc:231-245`, `crmain.cc:293-294`).
+        self.broadcast_player_logout_poff(cid);
         self.remove_creature(cid);
         true
     }

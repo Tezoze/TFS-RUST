@@ -186,6 +186,13 @@ impl GameWorld {
         if self.creatures.get(target).is_none_or(|k| k.base().is_dead) {
             return;
         }
+        // Poison fields 2121/2127/2134: `Damage(Obj1,Obj2,32,100), Effect(Obj2,9)`
+        // (`moveuse.dat` "Trap Damage"): the green rings follow the poison pool.
+        if field_kind == FieldDamageType::Poison
+            && let Some(pos) = self.creatures.get(target).map(|c| c.base().position)
+        {
+            self.broadcast_magic_effect(pos, 9);
+        }
         if init_damage > 0 {
             let attacker = self.field_owner_attacker(field_item_id);
             let damage = CombatDamage {

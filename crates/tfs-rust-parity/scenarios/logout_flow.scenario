@@ -1,0 +1,21 @@
+# Logout: p1 logs out in peace and p2 sees him go; p3 hits a rat and tries to log out
+# during the fight (refused), then again once the fight block has run out.
+name logout_flow
+seed 29
+beats 1400
+arena 7
+player p1 0 0
+player p2 2 0
+player p3 -3 -3
+vocation p3 knight
+level p3 8
+hp p3 255 255
+skill p3 sword 30
+equip p3 right 3264
+monster m1 rat -3 -2
+at 5 p1 logout
+at 3 p3 attack m1
+at 60 p3 logout
+at 1300 p3 logout
+
+wire

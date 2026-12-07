@@ -51,7 +51,6 @@ async fn socket_drop_keeps_attack_for_60_rounds() {
         &mut pending_login,
         conn,
         false,
-        false,
         &mut sinks,
         &None,
     );
@@ -73,7 +72,6 @@ async fn logout_packet_clears_attack_now() {
         &mut world,
         &mut pending_login,
         conn,
-        true,
         true,
         &mut sinks,
         &None,
@@ -117,21 +115,25 @@ async fn logout_packet_enqueues_stop_fight_true() {
     );
     let logout = immediate_logout.expect("same-call logout");
     assert!(logout.stop_fight);
-    assert!(logout.display_effect);
     let mut pending_login = LoginIngest::new();
     let mut sinks = HashMap::new();
     handle_player_disconnect(
         &mut world,
         &mut pending_login,
         conn,
-        logout.display_effect,
         logout.stop_fight,
         &mut sinks,
         &None,
     );
     assert!(
+        world.creatures.contains_key(pid),
+        "the body waits for ProcessCreatures (`crmain.cc:1113-1125`)"
+    );
+    world.pending_outgoing.clear();
+    world.process_creatures();
+    assert!(
         !world.creatures.contains_key(pid),
-        "allowed logout removes the body before the client returns to login"
+        "ProcessCreatures deletes the logged-out body"
     );
     let _ = pending;
 }
@@ -173,14 +175,18 @@ async fn logout_packet_on_800_closes_in_the_same_call() {
         &mut world,
         &mut pending_login,
         conn,
-        logout.display_effect,
         logout.stop_fight,
         &mut sinks,
         &None,
     );
     assert!(
+        world.creatures.contains_key(pid),
+        "the body waits for ProcessCreatures on 8.0 too"
+    );
+    world.process_creatures();
+    assert!(
         !world.creatures.contains_key(pid),
-        "allowed 8.0 logout removes the body before the client returns to login"
+        "ProcessCreatures deletes the logged-out body"
     );
 }
 
@@ -205,7 +211,6 @@ async fn death_ok_during_linger_leaves_body_for_destructor() {
         &mut world,
         &mut pending_login,
         conn,
-        false,
         true,
         &mut sinks,
         &None,
@@ -249,7 +254,6 @@ fn disconnect_without_sink_drops_pending_outgoing() {
         &mut world,
         &mut pending_login,
         conn,
-        false,
         false,
         &mut sinks,
         &None,
