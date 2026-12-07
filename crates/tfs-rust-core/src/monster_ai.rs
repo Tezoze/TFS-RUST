@@ -636,13 +636,13 @@ impl GameWorld {
             k.base_mut().delay_attack_ms(server_ms, 2000);
         }
 
-        // A1 — `if (Target->IsDead) this->StopAttack(0)` (`crcombat.cc:643-645`).
+        // A1 — `if (Target->IsDead) this->StopAttack(0)` (`crcombat.cc:643-645`). `StopAttack`
+        // clears `Combat.AttackDest` only; `TMonster::Target` stays until the idle range checks
+        // find the creature gone (`crnonpl.cc:2436-2452`).
         if self.creature_is_dead(target_id)
             && let Some(k) = self.creatures.get_mut(cid)
         {
-            let base = k.base_mut();
-            base.attack_target = None;
-            base.follow_target = None;
+            k.base_mut().attack_target = None;
         }
 
         // C++ panic melee at band 1 — observable `combat_state` logs `attacking` after first hit.
