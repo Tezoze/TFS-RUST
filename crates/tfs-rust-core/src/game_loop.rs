@@ -367,16 +367,13 @@ fn flush_conn_outgoing(
         return;
     }
     let Some(tx) = ensure_output_sink(conn_id, output_sinks, out_registry) else {
-        warn!(
+        // The client closed the socket: the net task unregisters the writer before it
+        // reports the disconnect (audit M5), so there is nobody left to send these to.
+        debug!(
             conn_id = conn_id.0,
             packets = blobs.len(),
-            "disconnect flush: no output sink — re-queuing"
+            "disconnect flush: socket already closed — dropping"
         );
-        world
-            .pending_outgoing
-            .entry(conn_id)
-            .or_default()
-            .extend(blobs);
         return;
     };
     if let Err((err, batch)) = tx.try_send(blobs) {
