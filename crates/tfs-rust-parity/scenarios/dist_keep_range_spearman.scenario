@@ -1,0 +1,21 @@
+# An orc spearman walks in to four tiles, runs when the knight closes in and walks back in when the knight retreats (crnonpl.cc:2862-2873).
+name dist_keep_range_spearman
+seed 117
+beats 600
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 40
+hp p1 600 600
+skill p1 sword 45
+equip p1 right 3264
+monster m orc_spearman 7 0
+at 120 p1 go e
+at 135 p1 go e
+at 150 p1 go e
+at 165 p1 go e
+at 180 p1 go e
+at 300 p1 go w
+at 315 p1 go w
+at 330 p1 go w
+wire

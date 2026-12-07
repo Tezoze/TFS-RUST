@@ -1,0 +1,5 @@
+scenario monster_spells_dwarf_geomancer
+heap: match (127 lines)
+rng: match (269 lines)
+state: match (32 lines)
+wire: match (39 lines)

@@ -85,17 +85,11 @@ pub enum SpellImpact {
 }
 
 impl SpellImpact {
-    /// 772 `TImpact::isAggressive` (`magic.cc:119`) — base returns `true`.
-    /// Overrides: Healing; Outfit/Invisible (TFS AGGRESSIVE=0); Speed when percent≥0
-    /// (self haste defenses with Target=0). Used by CASTING gate (`crnonpl.cc:2682`).
+    /// 772 `TImpact::isAggressive` (`magic.cc:119`) returns `true`; only
+    /// `THealingImpact` overrides it (`magic.cc:210`). So haste, outfit and invisibility
+    /// spells need a target too. Used by the CASTING gate (`crnonpl.cc:2696`).
     pub fn is_aggressive(&self) -> bool {
-        match self {
-            SpellImpact::Healing { .. }
-            | SpellImpact::Outfit { .. }
-            | SpellImpact::Invisible { .. } => false,
-            SpellImpact::Speed { percent, .. } => *percent < 0,
-            _ => true,
-        }
+        !matches!(self, SpellImpact::Healing { .. })
     }
 }
 
@@ -255,20 +249,44 @@ pub fn combat_from_monster_type(mtype: &MonsterType) -> MonsterCombatSnapshot {
                 force: block.force,
             },
             shoot_effect: None,
-            area_effect: None,
+            // Every 7.72 `.mon` summon is `Origin (0, 13)`: `EFFECT_MAGIC_BLUE` on the
+            // caster's tile (the data pack carries no effect). Only the bosses Infernatil
+            // (effect 16) and Pharaoh Thalas (radius 2) differ.
+            area_effect: Some(13),
         });
     }
 
-    // 772 `RaceData.Spells` is one list (attack then defense) — `crnonpl.cc:2521-2667`.
-    // TFS XML splits `<attacks>` / `<defenses>`; merge at spawn so idle CASTING does not
-    // rebuild defense spells each pass (audit IDLE-1).
+    // 772 `RaceData.Spells` is one list (`crnonpl.cc:2590-2600`): CASTING rolls
+    // `rand() % Delay` for each spell in that order, so the order decides which spell a
+    // draw belongs to. TFS XML splits `<attacks>` / `<defenses>`; merge at spawn so idle
+    // CASTING does not rebuild defense spells each pass (audit IDLE-1).
     for node in &mtype.defenses.spells {
         if let Some(spell) = MonsterSpell::try_from_node(node) {
             snap.spells.push(spell);
         }
     }
+    snap.spells = race_spell_order(std::mem::take(&mut snap.spells));
 
     snap
+}
+
+/// The 7.72 `.mon` `Spells` order of a data-pack spell list laid out as attacks,
+/// summons, defenses: the `.mon` files list spells by shape (Actor, Victim, Origin,
+/// Destination, Angle) and, within one shape, in the reverse of the data pack's order.
+/// Summons (all `Origin`) come after the other `Origin` spells (lich, murius).
+/// Checked against all 59 `.mon` files that have a data-pack monster.
+fn race_spell_order(mut spells: Vec<MonsterSpell>) -> Vec<MonsterSpell> {
+    spells.reverse();
+    // Stable: same-shape spells keep the reversed order.
+    spells.sort_by_key(|s| match (s.shape, &s.impact) {
+        (SpellShape::Actor, _) => 0,
+        (SpellShape::Victim, _) => 1,
+        (SpellShape::Origin, SpellImpact::Summon { .. }) => 3,
+        (SpellShape::Origin, _) => 2,
+        (SpellShape::Destination, _) => 4,
+        (SpellShape::Angle, _) => 5,
+    });
+    spells
 }
 
 /// Whether a runtime spell can reach `distance` (Chebyshev tiles).
@@ -1064,8 +1082,9 @@ mod tests {
         let mtype = load_monster_type("dragon");
         let cfg = MonsterAiConfig::from_monster_type(&mtype);
         assert_eq!(cfg.spells.len(), 3, "2 attacks + 1 healing defense");
+        // dragon.mon lists the Actor healing first, then Destination, then Angle.
         assert!(matches!(
-            cfg.spells.last().map(|s| &s.impact),
+            cfg.spells.first().map(|s| &s.impact),
             Some(SpellImpact::Healing { .. })
         ));
     }
@@ -1664,7 +1683,7 @@ mod tests {
                 duration: 20000,
             } if name == "Rabbit"
         ));
-        assert!(!outfit.impact.is_aggressive());
+        assert!(outfit.impact.is_aggressive());
 
         let invis = MonsterSpell::try_from_node(&spell_node(
             "invisible",
@@ -1676,7 +1695,7 @@ mod tests {
             invis.impact,
             SpellImpact::Invisible { duration: 2000 }
         ));
-        assert!(!invis.impact.is_aggressive());
+        assert!(invis.impact.is_aggressive());
     }
 
     #[test]
@@ -1695,7 +1714,7 @@ mod tests {
         assert_eq!(spell_speed_flat_delta(70, -101), -90);
         assert_eq!(spell_speed_flat_delta(70, 200), 200);
         assert!(
-            !SpellImpact::Speed {
+            SpellImpact::Speed {
                 percent: 60,
                 variation: 5,
                 duration: 3000,

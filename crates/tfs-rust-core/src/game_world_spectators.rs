@@ -61,6 +61,11 @@ impl GameWorld {
 }
 
 /// C++ `ProtocolGame::canSee(int32_t x, int32_t y, int32_t z)` — `protocolgame.cpp` ~796–823.
+/// Player search radius around a position before the exact `protocol_can_see` filter
+/// (`operate.cc:41-42`: `TFindCreatures(16 + ..., 14 + ...)`).
+const SPECTATOR_SEARCH_RADIUS_X: u16 = 16;
+const SPECTATOR_SEARCH_RADIUS_Y: u16 = 14;
+
 pub fn protocol_can_see(viewer_pos: Position, target: Position) -> bool {
     let my_x = i32::from(viewer_pos.x);
     let my_y = i32::from(viewer_pos.y);
@@ -230,11 +235,15 @@ impl GameWorld {
         out: &mut Vec<ConnId>,
     ) {
         players.clear();
+        // A viewer sees one more column right and one more row down than left/up, shifted by
+        // up to 7 floors, so `pos` can be 9+7 columns / 7+7 rows from the viewer. 7.72 searches
+        // radius 16 x 14 for the same reason (`operate.cc:41-42`); `can_see_position` below
+        // then keeps exactly the `TConnection::IsVisible` viewers (`connections.cc:357-377`).
         self.map.grid.collect_spectator_players(
             pos.x,
             pos.y,
-            MAX_CLIENT_VIEWPORT_X as u16,
-            MAX_CLIENT_VIEWPORT_Y as u16,
+            SPECTATOR_SEARCH_RADIUS_X,
+            SPECTATOR_SEARCH_RADIUS_Y,
             players,
         );
         players.sort_by_key(|id| id.data().as_ffi());

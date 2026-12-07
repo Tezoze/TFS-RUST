@@ -1,0 +1,5 @@
+scenario monster_spells_orc_shaman
+heap: match (233 lines)
+rng: match (459 lines)
+state: match (40 lines)
+wire: match (86 lines)

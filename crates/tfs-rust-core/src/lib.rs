@@ -96,6 +96,7 @@ mod map_point;
 pub mod matrix_area;
 mod monster_ai;
 mod monster_appear;
+mod monster_cast;
 mod monster_distance_step;
 mod monster_events;
 mod monster_push;

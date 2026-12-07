@@ -1,0 +1,5 @@
+scenario monster_spells_hydra
+heap: match (30 lines)
+rng: match (129 lines)
+state: match (19 lines)
+wire: match (16 lines)

@@ -1,0 +1,24 @@
+# A passive chicken boxed in by walls has no flight field and stays put while attacked (crnonpl.cc SearchFlightField).
+name passive_flee_chicken_cornered
+seed 115
+beats 400
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 300 300
+skill p1 sword 45
+equip p1 right 3264
+item 388 1 -1
+item 388 1 1
+item 388 2 -1
+item 388 2 1
+item 388 3 -1
+item 388 3 1
+item 388 4 -1
+item 388 4 1
+item 388 5 0
+monster m chicken 3 0
+at 2 p1 tactics 1 1 0
+at 3 p1 attack m
+wire

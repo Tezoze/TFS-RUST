@@ -1,0 +1,20 @@
+# Eight rats surround a player; a minotaur guard kicks one aside when the kick is chosen during its dance step.
+name push_surround
+seed 91
+beats 400
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 60
+hp p1 1035 1035
+mana p1 295 295
+monster r0 rat 1 0
+monster r1 rat 1 1
+monster r2 rat 0 1
+monster r3 rat -1 1
+monster r4 rat -1 0
+monster r5 rat -1 -1
+monster r6 rat 0 -1
+monster r7 rat 1 -1
+monster m minotaur_guard 4 0
+wire

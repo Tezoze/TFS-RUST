@@ -1,0 +1,5 @@
+scenario monster_spells_giant_spider
+heap: match (126 lines)
+rng: match (193 lines)
+state: match (18 lines)
+wire: match (22 lines)

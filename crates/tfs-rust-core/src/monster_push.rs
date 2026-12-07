@@ -81,6 +81,23 @@ impl GameWorld {
         self.monster_kick_before_step(mover, dest, now)
     }
 
+    /// 772 `TMonster::MovePossible(x, y, z, Execute=true)` for the idle arms that test a
+    /// single step (dance `crnonpl.cc:2852`, `:2890`; roam `:2948`): the planning gate, then
+    /// the kicks run at once. `Err` is the `EXHAUSTED` throw (player tile or kick-kill).
+    pub(crate) fn monster_move_possible_execute(
+        &mut self,
+        mover: CreatureId,
+        dest: Position,
+    ) -> Result<bool, ()> {
+        if !self.monster_move_possible_planning(mover, dest, false) {
+            return Ok(false);
+        }
+        match self.monster_kick_before_step(mover, dest, Instant::now()) {
+            MonsterKickOutcome::Proceed => Ok(true),
+            MonsterKickOutcome::Exhausted | MonsterKickOutcome::ExhaustedDropTarget => Err(()),
+        }
+    }
+
     // ───────────────────────── 772 (`MovePossible` / `KickCreature`) ─────────────────────────
 
     /// 772 `CanKickBoxes()` — race `KickBoxes` flag, or inherited from a monster master
@@ -356,6 +373,49 @@ impl GameWorld {
         false
     }
 
+    /// Whether an `AVOID` item on `tile` stops `mover` (`crnonpl.cc:2262-2280`): a damaging
+    /// field is ignored when PANIC or immune to its damage type; the rest block unless
+    /// movable and the mover kicks boxes.
+    pub(crate) fn monster_blocked_by_avoid(
+        &self,
+        mover: CreatureId,
+        tile: &crate::tile::Tile,
+        can_kick_boxes: bool,
+    ) -> bool {
+        let Some(CreatureKind::Monster(m)) = self.creatures.get(mover) else {
+            return true;
+        };
+        let panic = m.state == MonsterState::Panic;
+        let body = tile.body();
+        body.ground
+            .into_iter()
+            .chain(
+                body.down_items()
+                    .iter()
+                    .chain(body.top_items().iter())
+                    .filter_map(|&iid| self.items.get(iid))
+                    .map(|item| item.item_type),
+            )
+            .any(|sid| {
+                if !self.items_db.is_avoid(sid) {
+                    return false;
+                }
+                let ignored = match self.items_db.avoid_damage_type(sid) {
+                    Some(tfs_rust_content::items::FieldDamageType::Poison) => {
+                        panic || m.immunity_poison
+                    }
+                    Some(tfs_rust_content::items::FieldDamageType::Fire) => {
+                        panic || m.immunity_fire
+                    }
+                    Some(tfs_rust_content::items::FieldDamageType::Energy) => {
+                        panic || m.immunity_energy
+                    }
+                    None => false,
+                };
+                !ignored && (self.items_db.is_immovable(sid) || !can_kick_boxes)
+            })
+    }
+
     /// Move one box to an adjacent `BANK && !UNPASS` tile, or delete it (`crnonpl.cc:3001-3027`).
     fn monster_kick_single_box(
         &mut self,
@@ -552,9 +612,9 @@ impl GameWorld {
             // detects the displacement via the same adjacency check as players.
             // NotifyGo already applied facing — pass `apply_notify_turn=false`.
             self.apply_notify_go_after_relocate(blocker, blocker_pos, final_pos, kick_dir, false);
-            // Pending wakeup may predate the kick; push it out to EarliestWalkTime so a
-            // premature `Go` cannot race the client walk animation (OTC dash/skip).
-            self.reschedule_wakeup_for_earliest_walk(blocker);
+            // The kicked creature's wakeup stays as it is: `Move` does not touch the ToDo
+            // heap, and its next `Execute` defers a `Go` by `EarliestWalkTime`
+            // (`cract.cc:795-801`, `:917-921`).
             return true;
         }
 

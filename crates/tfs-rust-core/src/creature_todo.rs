@@ -198,6 +198,10 @@ pub struct CreatureTodo {
     /// (`cract.cc:813-817`, `:935-939`). A push `TDMove` behind a wait that has not
     /// finished is part of that rest.
     pub todo_stop: bool,
+    /// Set when an action's `catch(RESULT)` already re-armed the list (`ToDoWait(1000);
+    /// ToDoStart()`): 7.72 `Execute` then `break`s out of its loop (`cract.cc:904-932`)
+    /// instead of running the new entry in the same pass.
+    pub catch_break: bool,
 }
 
 impl CreatureTodo {
@@ -776,13 +780,14 @@ impl GameWorld {
             .unwrap_or(0)
     }
 
-    /// Enqueue Wait and arm an immediate execute wakeup (`cract.cc` `ToDoStart`).
+    /// Enqueue Wait and `ToDoStart` (`cract.cc:1061-1075`): the wakeup is at
+    /// `CalculateDelay()` of the front entry, so a lone `Wait(1000)` sleeps 1000 ms.
     pub(crate) fn idle_enqueue_wait_and_start(&mut self, cid: CreatureId, delay_ms: u64) {
         if !self.enqueue_creature_wait(cid, delay_ms) {
             return;
         }
         trace_creature_todo(self, cid, "idle_enqueue_wait");
-        self.schedule_immediate_todo_wakeup(cid);
+        self.todo_start(cid);
     }
 
     /// Enqueue `Wait` then `Go` and arm the first step — master follow Manhattan 3 (`crnonpl.cc:2769-2773`).
@@ -846,7 +851,9 @@ impl GameWorld {
                 }
             }
         }
-        let _ = self.todo_start_go_delay(cid, true);
+        // `ToDoStart` takes `CalculateDelay()` of the front entry, here the `Wait`
+        // (`cract.cc:1061-1075`), not the step delay of the `Go` behind it.
+        self.todo_start(cid);
     }
 
     fn idle_todo_go_trace_contract(

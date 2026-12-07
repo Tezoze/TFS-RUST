@@ -91,6 +91,7 @@ impl GameWorld {
         let mut ended_ctypes: Vec<ConditionType> = Vec::new();
         let mut light_event = false;
         let mut speed_ended = false;
+        let mut speed_timer_spent = false;
         let mut invis_ended = false;
 
         {
@@ -199,7 +200,14 @@ impl GameWorld {
                                     drunkenness = 0;
                                 }
                                 remove_indices.push(idx);
-                                ended_ctypes.push(ctype);
+                                if matches!(ctype, ConditionType::Haste | ConditionType::Paralyze) {
+                                    // The speed was announced at the last `Event`
+                                    // (`TSkillGoStrength::Event`, `crskill.cc:742-759`); the
+                                    // spent timer only runs `CheckState` (`crskill.cc:3-8`).
+                                    speed_timer_spent = true;
+                                } else {
+                                    ended_ctypes.push(ctype);
+                                }
                             }
                             TimerStep::Event => {
                                 cond.set_skill_timer(timer);
@@ -400,6 +408,17 @@ impl GameWorld {
         // PC-3a Phase 4b — client notifies on expiry (icons / speed / light / invis).
         // C++ `Player::onEndCondition` + `Condition*::endCondition`; speed via
         // `crskill.cc:366,741,761` `CREATURE_SPEED_CHANGED`.
+        if speed_timer_spent {
+            if let Some(kind) = self.creatures.get_mut(cid) {
+                Self::recompute_speed_from_conditions(kind.base_mut());
+            }
+            if matches!(
+                self.creatures.get(cid),
+                Some(crate::creature::CreatureKind::Player(_))
+            ) {
+                self.send_player_icons(cid);
+            }
+        }
         ended_ctypes.sort_unstable_by_key(|c| *c as u8);
         ended_ctypes.dedup();
         for ctype in ended_ctypes {

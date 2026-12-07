@@ -61,7 +61,11 @@ impl GameWorld {
             level,
             level_percent,
             mana: p.mana.max(0).min(u16::MAX as i32) as u16,
-            max_mana: p.effective_max_mana().min(u16::MAX as i32) as u16,
+            // `SendWord((uint16)Skills[SKILL_MANA]->Max)` (`sending.cc:1201`, `:1219`): the raw
+            // max is truncated, so a level loss below 0 max mana shows as 0xfff6 etc.
+            max_mana: (p.max_mana
+                + p.var_stats[tfs_rust_content::item_abilities::STAT_MAXMANAPOINTS])
+                as u16,
             magic_level,
             base_magic_level: base_magic,
             magic_level_percent,

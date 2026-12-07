@@ -422,13 +422,10 @@ impl GameWorld {
             )
         };
 
-        let target_alive = self
-            .creatures
-            .get(target_id)
-            .is_some_and(|k| k.base().health > 0 && !k.base().is_dead);
-        if !target_alive {
-            return;
-        }
+        // A target that died this round is still in the creature list: 7.72 `Attack` runs
+        // `CloseAttack` on it (attack and defense rolls, then `Damage` returns 0 at
+        // `IsDead`), delays the next attack by 2000 ms and only then calls `StopAttack`
+        // (`crcombat.cc:530-645`, `crmain.cc:487-489`).
 
         let Some(target_pos) = self.creatures.get(target_id).map(|k| k.position()) else {
             return;
@@ -446,6 +443,9 @@ impl GameWorld {
             }
             return;
         }
+        // `Master->BlockLogout` (a no-op for a monster) and `Target->BlockLogout(60, false)`
+        // before the range dispatch (`crcombat.cc:601-602`).
+        self.player_block_logout_infight(target_id, false);
 
         if cheb > 1 || melee_skill <= 0 {
             if let Some(k) = self.creatures.get_mut(cid) {
@@ -557,13 +557,8 @@ impl GameWorld {
                 ..CombatParams::default()
             },
         );
-        // Poff — C++ `TCreature::Damage(…, 0, …)` plays `EFFECT_POFF` after it marked the
-        // attacker on the victim's screen (`crmain.cc:494`, `577-579`).
-        if dmg <= 0
-            && let Some(pos) = self.creatures.get(target_id).map(|k| k.base().position)
-        {
-            self.broadcast_magic_effect(pos, 3u8);
-        }
+        // A blocked hit gets its poff inside `combat_execute_with_stimulus`, after the
+        // attacker mark (`crmain.cc:494`, `577-579`).
         // M2 — Use the real `Damage` scalar (includes mana-shield absorb and remaining-HP clamp)
         // for `ActivateLearning` and damage text instead of the HP delta.
         let damage_done = damage_scalar;
@@ -796,7 +791,9 @@ impl GameWorld {
         for _ in 0..10 {
             // C++ `switch(rand()%4)` (`crnonpl.cc:2833`) — glibc parity stream, not `ai_rng` (Finding 10).
             let dir = ROAM_DIRS[self.parity_rand_mod(4) as usize];
-            if !self.monster_can_walk_to(cid, pos, dir) {
+            // `MovePossible(Execute=true)`: a roaming box kicker shoves boxes right away; the
+            // loop's catch is a no-op (`crnonpl.cc:2944-2953`).
+            if self.monster_move_possible_execute(cid, pos.offset(dir)) != Ok(true) {
                 continue;
             }
             let dest = pos.offset(dir);
@@ -979,13 +976,8 @@ impl GameWorld {
                 .is_none_or(|k| { k.base().follow_target == Some(attack_id) }),
             "close-chase repath requires follow_target == attack_target"
         );
-        if self
-            .creatures
-            .get(attack_id)
-            .is_none_or(|k| k.base().health <= 0)
-        {
-            return MonsterCombatCloseChaseEnqueue::Skipped;
-        }
+        // No alive check: `CanToDoAttack` chases a player who just died while the body is
+        // still on the map (`crcombat.cc:454-498`).
         let Some(target_pos) = self.creatures.get(attack_id).map(|k| k.position()) else {
             return MonsterCombatCloseChaseEnqueue::Skipped;
         };
@@ -1217,12 +1209,19 @@ impl GameWorld {
             match dir {
                 Some(step) => {
                     let dest = pos.offset(step);
-                    if chebyshev(dest, target_pos) == band
-                        && self.monster_can_walk_to(cid, pos, step)
-                    {
-                        Some(dest)
-                    } else {
+                    if chebyshev(dest, target_pos) != band {
                         None
+                    } else {
+                        match self.monster_move_possible_execute(cid, dest) {
+                            Ok(true) => Some(dest),
+                            Ok(false) => None,
+                            Err(()) => {
+                                // `IdleStimulus` catch (`crnonpl.cc:2909-2917`): Target = 0,
+                                // ToDoClear, ToDoWait(1000), ToDoStart, return.
+                                self.monster_exhausted_wait(cid, true);
+                                return false;
+                            }
+                        }
                     }
                 }
                 None => Some(pos),
@@ -1521,7 +1520,10 @@ impl GameWorld {
         if is_summon {
             let master = self.creatures.get(cid).and_then(|k| k.base().master);
             if master == Some(follow_id) {
-                fpp.max_target_dist = 2;
+                // 772 master follow is `ToDoGo(master, MustReach=false, 3)`
+                // (`crnonpl.cc:2789`): `TShortway::Calculate` walks the path until the
+                // summon is next to its master (`cract.cc:282-283`), even from two away.
+                fpp.max_target_dist = 1;
                 fpp.full_path_search = true;
             } else if target_distance <= 1 {
                 fpp.full_path_search = true;
@@ -2007,18 +2009,19 @@ impl GameWorld {
         // path passes `allow_floorchange_teleport = true` so a pushed monster can land on
         // stairs/teleport (`crnonpl.cc:2141-2293` has no such rejection).
         let tile_block_mask = if allow_floorchange_teleport {
-            tilestate::PROTECTIONZONE | tilestate::BLOCKSOLID
-        } else {
             tilestate::PROTECTIONZONE
-                | tilestate::FLOORCHANGE
-                | tilestate::TELEPORT
-                | tilestate::BLOCKSOLID
+        } else {
+            tilestate::PROTECTIONZONE | tilestate::FLOORCHANGE | tilestate::TELEPORT
         };
         if (body.flags & tile_block_mask) != 0 {
             return false;
         }
 
         let chain = body.map_object_chain();
+        // `GetFirstObject` must be a BANK ground (`crnonpl.cc:2187-2189`).
+        if body.ground.is_none() {
+            return false;
+        }
         for entry in &chain {
             match entry {
                 // Ground BANK with objects.srv Unpass (incl. Bank+wp0 after cliff clear-solid).

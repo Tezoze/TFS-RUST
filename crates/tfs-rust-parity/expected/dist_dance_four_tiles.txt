@@ -1,0 +1,5 @@
+scenario dist_dance_four_tiles
+heap: match (137 lines)
+rng: match (161 lines)
+state: match (30 lines)
+wire: match (43 lines)

@@ -22,7 +22,7 @@ return {
     hostile = false,
     summonable = false,
     illusionable = false,
-    pushable = false,
+    pushable = true, -- deathslicer.mon has no Unpushable flag
     convinceable = false,
     can_push_items = true,
     can_push_creatures = true,

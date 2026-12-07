@@ -1,0 +1,14 @@
+# A wolf flees on low health (crnonpl.cc TMonster::IsFleeing, IdleStimulus flee arm).
+name flee_low_health_wolf
+seed 115
+beats 500
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 8
+hp p1 150 150
+skill p1 fist 12
+monster m wolf 2 0
+at 2 p1 tactics 1 1 0
+at 3 p1 attack m
+wire

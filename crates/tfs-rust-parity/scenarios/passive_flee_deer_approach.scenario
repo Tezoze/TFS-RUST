@@ -1,0 +1,18 @@
+# A passive deer runs from an approaching knight and leaves its view; the remove packet reaches a viewer seven rows up (sending.cc:659-694 SendMoveCreature, operate.cc:41 search radius).
+name passive_flee_deer_approach
+seed 116
+beats 400
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 300 300
+skill p1 sword 45
+equip p1 right 3264
+monster m deer 3 0
+at 5 p1 go e
+at 20 p1 go e
+at 35 p1 go e
+at 50 p1 go ne
+at 65 p1 go e
+wire

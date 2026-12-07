@@ -113,10 +113,21 @@ impl GameWorld {
             }
             return;
         }
-        if self.creature_immune_to_field(target, field_kind) {
+        // `TCreature::Damage` returns 0 at once for a dead creature or an NPC
+        // (`crmain.cc:487-489`): no damage effects, but the poison rule's own
+        // `Effect(Obj2,9)` still runs (`moveuse.dat` "Trap Damage").
+        let inert = self
+            .creatures
+            .get(target)
+            .is_some_and(|k| k.base().is_dead || matches!(k, CreatureKind::Npc(_)));
+        if inert {
+            if field_kind == FieldDamageType::Poison
+                && let Some(pos) = self.creatures.get(target).map(|c| c.base().position)
+            {
+                self.broadcast_magic_effect(pos, 9);
+            }
             return;
         }
-
         let attrs = self
             .items_db
             .items
@@ -127,6 +138,20 @@ impl GameWorld {
             .and_then(|s| s.parse::<i32>().ok())
             .unwrap_or(0)
             .abs();
+        if self.creature_immune_to_field(target, field_kind) {
+            // The "Trap Damage" actions still run on an immune race: the periodic
+            // `Damage` returns 0 silently (`crmain.cc:582-613`), the poison rings
+            // `Effect(Obj2,9)` still show, and the instant hit shows EFFECT_BLOCK_HIT
+            // (`crmain.cc:616-621`).
+            if let Some(pos) = self.creatures.get(target).map(|c| c.base().position) {
+                if field_kind == FieldDamageType::Poison {
+                    self.broadcast_magic_effect(pos, 9);
+                } else if init_damage > 0 {
+                    self.broadcast_magic_effect(pos, 4); // EFFECT_BLOCK_HIT
+                }
+            }
+            return;
+        }
         let cycles = attrs
             .and_then(|a| a.get("field.cycles"))
             .and_then(|s| s.parse::<i32>().ok())

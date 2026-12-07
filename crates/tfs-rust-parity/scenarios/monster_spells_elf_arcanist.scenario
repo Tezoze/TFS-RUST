@@ -1,0 +1,11 @@
+name monster_spells_elf_arcanist
+seed 71
+beats 600
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 60
+hp p1 1035 1035
+mana p1 295 295
+monster m elf_arcanist 3 0
+wire

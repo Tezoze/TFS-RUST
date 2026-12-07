@@ -1816,7 +1816,8 @@ fn test_772_dist_flee_fail_enqueues_wait() {
         world.map.insert_tile(
             Position::new(x, y, 7),
             Tile::Normal(TileBody {
-                ground: Some(TEST_SYNTHETIC_GROUND_WP),
+                // No ground: `MovePossible` needs a BANK first object (`crnonpl.cc:2187`).
+                ground: None,
 
                 ground_item: None,
                 stacks: None,
@@ -3004,7 +3005,7 @@ fn test_casting_physical_mitigate_reduces_damage() {
         shoot_effect: None,
         area_effect: None,
     };
-    world.monster_idle_apply_spell_impact(caster, target, &spell);
+    world.monster_idle_apply_spell_impact(caster, target, &spell, 40);
     let hp = world.creatures.get(target).unwrap().base().health;
     assert!(
         hp > 60,

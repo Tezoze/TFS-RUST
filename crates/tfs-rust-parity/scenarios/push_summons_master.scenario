@@ -1,0 +1,35 @@
+# A giant spider walled in a corridor summons; when the wall opens it kicks its own summons out of its way.
+name push_summons_master
+seed 301
+beats 700
+arena 14
+player p1 10 0
+vocation p1 knight
+level p1 150
+hp p1 3000 3000
+mana p1 295 295
+item 388 0 -1
+item 388 0 1
+item 388 1 -1
+item 388 1 1
+item 388 2 -1
+item 388 2 1
+item 388 3 -1
+item 388 3 1
+item 388 4 -1
+item 388 4 1
+item 388 5 -1
+item 388 5 1
+item 388 6 -1
+item 388 6 1
+item 388 7 -1
+item 388 7 1
+item 388 8 -1
+item 388 8 1
+item 388 9 -1
+item 388 9 1
+item 388 -1 0
+item 388 9 0
+monster m giant_spider 1 0
+at 300 world clear 9 0
+wire
