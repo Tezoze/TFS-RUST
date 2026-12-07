@@ -4,10 +4,11 @@ use std::sync::{Arc, Mutex};
 use rsa::RsaPrivateKey;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufWriter};
 use tokio::net::{TcpListener, TcpStream};
-use tracing::{error, info, trace};
+use tracing::{debug, error, info, trace};
 
 use tfs_rust_common::{ConnId, GameCommand, ProtocolCaps, ProtocolVersion};
 
+use crate::accept_guard::{AcceptGuard, HANDSHAKE_TIMEOUT, PreauthPermit};
 use crate::frame_coalesce::encode_coalesced_frames;
 use crate::game_challenge::{GameChallenge, send_game_challenge};
 use crate::game_cmd_bus::GameCmdTx;
@@ -96,21 +97,31 @@ impl Server {
         game: Option<GameWireConfig>,
         login: Option<LoginWireConfig>,
     ) {
+        let guard = AcceptGuard::global();
         loop {
             match self.listener.accept().await {
                 Ok((stream, addr)) => {
+                    // TFS `Ban::acceptConnection` + pre-auth cap (audit M1).
+                    let Some(permit) = guard.admit(addr.ip(), std::time::Instant::now()) else {
+                        trace!(%addr, "connection refused by accept limits");
+                        drop(stream);
+                        continue;
+                    };
                     let game = game.clone();
                     let login = login.clone();
                     let peer = addr;
+                    let guard = guard.clone();
                     tokio::spawn(async move {
                         let r = match (game, login) {
-                            (Some(w), _) => handle_game_connection(stream, w).await,
-                            (None, Some(l)) => handle_login_connection(stream, l).await,
+                            (Some(w), _) => handle_game_connection(stream, w, permit, guard).await,
+                            (None, Some(l)) => {
+                                handle_login_connection(stream, l, permit, guard).await
+                            }
                             _ => drain_connection(stream).await,
                         };
                         if let Err(e) = r {
-                            eprintln!("[tfs-rust-net] connection error from {}: {}", peer, e);
-                            error!("Connection error: {}", e);
+                            // Debug, not error: any client can trigger these (audit M2).
+                            debug!(%peer, error = %e, "connection ended with error");
                         }
                     });
                 }
@@ -139,16 +150,21 @@ async fn drain_connection(mut stream: TcpStream) -> anyhow::Result<()> {
 async fn handle_login_connection(
     mut stream: TcpStream,
     cfg: LoginWireConfig,
+    permit: PreauthPermit,
+    guard: std::sync::Arc<AcceptGuard>,
 ) -> anyhow::Result<()> {
     trace!(
         version = %cfg.protocol_version,
         "login connection accept"
     );
-    let first_body = match read_sized_payload(&mut stream).await {
-        Ok(Some(b)) => b,
-        Ok(None) => return Ok(()),
-        Err(e) => return Err(e.into()),
-    };
+    let peer = stream.peer_addr().ok().map(|a| a.ip());
+    let first_body =
+        match tokio::time::timeout(HANDSHAKE_TIMEOUT, read_sized_payload(&mut stream)).await {
+            Ok(Ok(Some(b))) => b,
+            Ok(Ok(None)) => return Ok(()),
+            Ok(Err(e)) => return Err(e.into()),
+            Err(_) => return Err(anyhow::anyhow!("login handshake timed out")),
+        };
 
     let parsed = parse_first_client_packet(&first_body, &cfg.rsa_private_key, &cfg.protocol_caps)
         .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -166,6 +182,18 @@ async fn handle_login_connection(
     };
 
     let round_keys = expand_key(&xtea_key);
+    let now_i = std::time::Instant::now();
+    if let Some(ip) = peer
+        && guard.login_blocked(ip, now_i)
+    {
+        let plain = build_login_error(
+            &cfg.protocol_caps,
+            "Too many failed login attempts. Please wait a minute.",
+        );
+        let frame = encrypt_xtea_game_frame(&plain, &round_keys, &cfg.protocol_caps);
+        stream.write_all(&frame).await?;
+        return Ok(());
+    }
     // Account identity is capability-gated: 1098 logs in by account name, 772 by account number
     // (`docs/PROTOCOL_VERSIONING.md` §2.2). Auth is the only version-specific DB surface (§3.4).
     let auth = match &identity {
@@ -184,6 +212,14 @@ async fn handle_login_connection(
         }
     }
     .map_err(|e| anyhow::anyhow!(e))?;
+    if let Some(ip) = peer {
+        if auth.is_some() {
+            guard.note_login_success(ip);
+        } else {
+            guard.note_login_failure(ip, now_i);
+        }
+    }
+    drop(permit);
 
     let (read_half, mut write_half) = stream.into_split();
     let now = std::time::SystemTime::now()
@@ -226,7 +262,12 @@ async fn handle_login_connection(
     Ok(())
 }
 
-async fn handle_game_connection(stream: TcpStream, wire: GameWireConfig) -> anyhow::Result<()> {
+async fn handle_game_connection(
+    stream: TcpStream,
+    wire: GameWireConfig,
+    permit: PreauthPermit,
+    guard: std::sync::Arc<AcceptGuard>,
+) -> anyhow::Result<()> {
     // Corpus: `communication.cc:1354` sets `TCP_NODELAY=1` on the *accepted* fd (also `:1504`
     // on listen). TFS/TVP only set `acceptor->set_option(no_delay(true))` (`server.cpp:160`)
     // and never the client socket — Linux usually inherits it, other kernels may not, which
@@ -256,23 +297,23 @@ async fn handle_game_connection(stream: TcpStream, wire: GameWireConfig) -> anyh
 
     let mut stream = stream.into_inner();
 
-    let first_body = match read_sized_payload_with_recv(&mut stream, Some(&wire.recv_bytes)).await {
-        Ok(Some(b)) => b,
-        Ok(None) => {
+    let first_body = match tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        read_sized_payload_with_recv(&mut stream, Some(&wire.recv_bytes)),
+    )
+    .await
+    {
+        Ok(Ok(Some(b))) => b,
+        Ok(Ok(None)) => {
             let _ = stream.shutdown().await;
             return Ok(());
         }
-        Err(e) => return Err(e.into()),
+        Ok(Err(e)) => return Err(e.into()),
+        Err(_) => return Err(anyhow::anyhow!("game handshake timed out")),
     };
 
     let parsed = parse_first_client_packet(&first_body, &wire.rsa_private_key, &wire.protocol_caps)
-        .map_err(|e| {
-            eprintln!(
-                "[tfs-rust-net] conn {}: first packet parse: {}",
-                conn_id.0, e
-            );
-            anyhow::anyhow!(e)
-        })?;
+        .map_err(|e| anyhow::anyhow!("conn {}: first packet parse: {e}", conn_id.0))?;
 
     let game = match parsed {
         FirstClientPacket::Game(g) => g,
@@ -291,6 +332,13 @@ async fn handle_game_connection(stream: TcpStream, wire: GameWireConfig) -> anyh
         return Err(anyhow::anyhow!("game login challenge mismatch"));
     }
 
+    let peer = stream.peer_addr().ok().map(|a| a.ip());
+    let now_i = std::time::Instant::now();
+    if peer.is_some_and(|ip| guard.login_blocked(ip, now_i)) {
+        return Err(anyhow::anyhow!(
+            "game login refused: too many failed attempts"
+        ));
+    }
     let acc = match &game.identity {
         LoginIdentity::AccountName(name) => {
             tfs_rust_db::gameworld_authentication(
@@ -314,6 +362,14 @@ async fn handle_game_connection(stream: TcpStream, wire: GameWireConfig) -> anyh
         }
     }
     .map_err(|e| anyhow::anyhow!(e))?;
+    if let Some(ip) = peer {
+        if acc.is_some() {
+            guard.note_login_success(ip);
+        } else {
+            guard.note_login_failure(ip, now_i);
+        }
+    }
+    drop(permit);
     if acc.is_none() {
         return Err(anyhow::anyhow!(
             "Account name or password is not correct (gameworld auth)."
@@ -388,16 +444,21 @@ async fn handle_game_connection(stream: TcpStream, wire: GameWireConfig) -> anyh
     // TCP connection dropped (client crash / disconnect). Send PlayerDisconnect so the
     // game loop removes the creature from the map — otherwise it stays as a ghost that
     // other players see (no name, no health bar) and desyncs their client.
+    //
+    // Unregister the writer *before* the disconnect (audit M5): a `PlayerLoaded` that
+    // lands between the two must already see the connection as gone, or it would spawn
+    // a body onto a connection whose disconnect was handled.
+    wire.out_registry
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&conn_id);
+    let _ = wire
+        .cmd_tx
+        .send(GameCommand::UnregisterOutputSink { conn_id });
     let _ = wire.cmd_tx.send(GameCommand::PlayerDisconnect {
         conn_id,
         display_effect: false,
         stop_fight: false,
     });
-    let _ = wire
-        .cmd_tx
-        .send(GameCommand::UnregisterOutputSink { conn_id });
-
-    let mut g = wire.out_registry.lock().expect("out_registry lock");
-    g.remove(&conn_id);
     Ok(())
 }
