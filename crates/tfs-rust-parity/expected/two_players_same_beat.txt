@@ -1,8 +1,4 @@
 scenario two_players_same_beat
-heap: diverges at line 1 (beat 1); decompile 6 lines, rust 6 lines
-  decompile: {"b":1,"c":"p1","k":"ins","t":1}
-  rust:      {"b":1,"c":"p2","k":"ins","t":1}
+heap: match (6 lines)
 rng: match (0 lines)
-state: diverges at line 3 (beat 1); decompile 3 lines, rust 3 lines
-  decompile: {"b":1,"c":"p1","d":"e","hp":150,"k":"st","spd":220,"tgt":null,"x":1,"y":0,"z":0}
-  rust:      {"b":1,"c":"p2","d":"w","hp":150,"k":"st","spd":220,"tgt":null,"x":1,"y":0,"z":0}
+state: match (3 lines)

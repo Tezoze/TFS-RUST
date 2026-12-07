@@ -1153,7 +1153,7 @@ fn handle_game_packet(
         GamePacket::Turn(dir) => {
             if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
                 world.player_turn_request(cid, dir, now);
-                match game_rx.try_recv() {
+                match crate::receive_order::next_walk_followup(conn_id, pending, game_rx) {
                     Ok(next) => match next {
                         GameCommand::Game {
                             conn_id: next_conn,
@@ -1198,7 +1198,7 @@ fn handle_game_packet(
                 // plus a due beat would `ToDoStop` then complete the next `TDGo` before
                 // the Move arrives — same skip as beat-before-ReceiveData. Coalesce to
                 // `CGoDirection` when the walk packet is already on the wire.
-                match game_rx.try_recv() {
+                match crate::receive_order::next_walk_followup(conn_id, pending, game_rx) {
                     Ok(next) => match next {
                         GameCommand::Game {
                             conn_id: next_conn,
@@ -2005,6 +2005,40 @@ async fn recv_next_command(
     }
 }
 
+/// Everything already waiting when the game thread wakes: `first` plus what the lanes
+/// hold, at most [`MAX_GAME_COMMANDS_PER_TURN`], one game packet per connection (the rest
+/// go to `deferred`). 772 `ReceiveData` (`receiving.cc:1796-1812`).
+fn collect_receive_batch(
+    first: Option<GameCommand>,
+    game_rx: &mut Receiver<GameCommand>,
+    ctrl_rx: &mut UnboundedReceiver<GameCommand>,
+    pending: &mut PendingQueue,
+    served: &mut HashSet<ConnId>,
+    deferred: &mut VecDeque<GameCommand>,
+) -> VecDeque<GameCommand> {
+    let mut batch = VecDeque::new();
+    let Some(first) = first else {
+        return batch;
+    };
+    if let Some(c) = game_packet_conn(&first) {
+        served.insert(c);
+    }
+    batch.push_back(first);
+    while batch.len() < MAX_GAME_COMMANDS_PER_TURN {
+        let Some(cmd) = try_recv_next_command(game_rx, ctrl_rx, pending) else {
+            break;
+        };
+        let Some(cmd) = defer_extra_same_conn_game(cmd, served, deferred) else {
+            continue;
+        };
+        if let Some(c) = game_packet_conn(&cmd) {
+            served.insert(c);
+        }
+        batch.push_back(cmd);
+    }
+    batch
+}
+
 /// Prefer control-lane, then pending, then one game-lane try_recv.
 fn try_recv_next_command(
     game_rx: &mut Receiver<GameCommand>,
@@ -2276,7 +2310,27 @@ pub async fn run_game_loop(
                     break;
                 }
                 obs_note_ingress(&mut world, &game_rx, &pending);
-                let first_game_conn = cmd.as_ref().and_then(game_packet_conn);
+                // 772 `ReceiveData` (`receiving.cc:1796-1812`): what is already waiting is
+                // one pass, one packet per connection, in connection-slot order.
+                let mut served_game_conns = HashSet::new();
+                let mut deferred = VecDeque::new();
+                let mut batch = collect_receive_batch(
+                    cmd,
+                    &mut game_rx,
+                    &mut ctrl_rx,
+                    &mut pending,
+                    &mut served_game_conns,
+                    &mut deferred,
+                );
+                crate::receive_order::order_receive_batch(batch.make_contiguous(), |c| {
+                    cmd_tx.conn_slot(c)
+                });
+                // Held-back packets go back now, so the walk coalescing can still see a
+                // walk queued right behind a turn or stop from the same connection.
+                while let Some(c) = deferred.pop_back() {
+                    pending.push_front((Instant::now(), c));
+                }
+                let cmd = batch.pop_front();
                 let dispatch_start = Instant::now();
                 world.player_saves.begin_step();
                 let step = crate::panic_save::guard(|| {
@@ -2319,27 +2373,30 @@ pub async fn run_game_loop(
                     ControlFlow::Break(LoopExit::ChannelClosed) => break,
                     ControlFlow::Continue(()) => {
                         // One Game packet per connection per wakeup (`receiving.cc` WaitingForACK);
-                        // 64 is a global safety valve, not the fair-share unit.
-                        let mut served_game_conns = HashSet::new();
-                        if let Some(c) = first_game_conn {
-                            served_game_conns.insert(c);
-                        }
+                        // 64 is a global safety valve, not the fair-share unit. The ordered
+                        // batch runs first; anything that arrived since follows.
                         let mut processed = 1usize;
-                        let mut deferred = VecDeque::new();
                         while processed < MAX_GAME_COMMANDS_PER_TURN {
-                            let Some(more) =
-                                try_recv_next_command(&mut game_rx, &mut ctrl_rx, &mut pending)
-                            else {
-                                break;
+                            let more = if let Some(b) = batch.pop_front() {
+                                b
+                            } else {
+                                let Some(more) =
+                                    try_recv_next_command(&mut game_rx, &mut ctrl_rx, &mut pending)
+                                else {
+                                    break;
+                                };
+                                let Some(more) = defer_extra_same_conn_game(
+                                    more,
+                                    &served_game_conns,
+                                    &mut deferred,
+                                ) else {
+                                    continue;
+                                };
+                                if let Some(c) = game_packet_conn(&more) {
+                                    served_game_conns.insert(c);
+                                }
+                                more
                             };
-                            let Some(more) =
-                                defer_extra_same_conn_game(more, &served_game_conns, &mut deferred)
-                            else {
-                                continue;
-                            };
-                            if let Some(c) = game_packet_conn(&more) {
-                                served_game_conns.insert(c);
-                            }
                             world.player_saves.begin_step();
                             let step = crate::panic_save::guard(|| {
                                 dispatch_command(
@@ -3749,6 +3806,51 @@ mod f8_s6_handler_routing_tests {
             .expect("other connection still gets one packet this wakeup");
         assert_eq!(game_packet_conn(&taken), Some(ConnId(2)));
         assert_eq!(deferred.len(), 1);
+    }
+
+    /// 772 `ReceiveData` (`receiving.cc:1796-1812`): packets that wait together run one per
+    /// connection, in connection-slot order; a second packet from a connection waits.
+    #[test]
+    fn waiting_packets_run_in_connection_slot_order() {
+        use std::collections::{HashSet, VecDeque};
+
+        use tfs_rust_common::{ConnId, enums::Direction};
+
+        use super::{PendingQueue, collect_receive_batch, game_packet_conn};
+
+        let (tx, mut game_rx, mut ctrl_rx) = tfs_rust_net::open_game_command_channels();
+        // Conn 5 connected first (slot 0), conn 3 second (slot 1).
+        let _s5 = tx.assign_conn_slot(ConnId(5));
+        let _s3 = tx.assign_conn_slot(ConnId(3));
+        let walk = |c: u32| GameCommand::Game {
+            conn_id: ConnId(c),
+            packet: GamePacket::Move(Direction::North),
+        };
+        tx.send(walk(3)).unwrap();
+        tx.send(walk(3)).unwrap();
+        tx.send(walk(5)).unwrap();
+
+        let mut pending = PendingQueue::new();
+        let mut served = HashSet::new();
+        let mut deferred = VecDeque::new();
+        let first = game_rx.try_recv().ok();
+        let mut batch = collect_receive_batch(
+            first,
+            &mut game_rx,
+            &mut ctrl_rx,
+            &mut pending,
+            &mut served,
+            &mut deferred,
+        );
+        crate::receive_order::order_receive_batch(batch.make_contiguous(), |c| tx.conn_slot(c));
+
+        let order: Vec<_> = batch.iter().filter_map(game_packet_conn).collect();
+        assert_eq!(order, vec![ConnId(5), ConnId(3)]);
+        assert_eq!(
+            deferred.len(),
+            1,
+            "conn 3's second packet waits for the next pass"
+        );
     }
 
     // Suppress unused-import warning for `Player` (re-exported via test_player; kept for

@@ -16,7 +16,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::{Context, Result, anyhow, bail};
 use slotmap::{Key, SlotMap};
 use tfs_rust_common::enums::{Direction, ZoneType};
-use tfs_rust_common::{ConnId, GamePacket, Position, ProtocolVersion};
+use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position, ProtocolVersion};
 use tfs_rust_content::groups::GroupDatabase;
 use tfs_rust_content::items::ItemDatabase;
 use tfs_rust_content::monsters::MonsterDatabase;
@@ -468,6 +468,9 @@ fn drive(
 
     for b in 1..=scenario.beats {
         beat.set(i64::from(b));
+        // A beat's commands wait for the game thread together: one `ReceiveData` pass,
+        // in connection-slot order. Players took slots in login order, as in the oracle.
+        let mut batch = Vec::new();
         for cmd in scenario.commands.iter().filter(|c| c.beat == b) {
             let Some(actor) = actors.iter().find(|a| a.label == cmd.label) else {
                 bail!("unknown player {}", cmd.label);
@@ -476,7 +479,23 @@ fn drive(
                 .conn
                 .ok_or_else(|| anyhow!("{} is not a player", cmd.label))?;
             let packet = packet_for(&cmd.action, world, &actors)?;
-            tfs_rust_core::game_loop::parity_dispatch_packet(world, conn, packet);
+            batch.push(GameCommand::Game {
+                conn_id: conn,
+                packet,
+            });
+        }
+        let slot_of = |c: ConnId| {
+            actors
+                .iter()
+                .filter(|a| a.conn.is_some())
+                .position(|a| a.conn == Some(c))
+                .map(|i| i as u32)
+        };
+        tfs_rust_core::receive_order::order_receive_batch(&mut batch, slot_of);
+        for cmd in batch {
+            if let GameCommand::Game { conn_id, packet } = cmd {
+                tfs_rust_core::game_loop::parity_dispatch_packet(world, conn_id, packet);
+            }
         }
         world.advance_beat(scenario.delay_for(b, beat_ms));
         emit_states(world, &mut actors, i64::from(b), raw);

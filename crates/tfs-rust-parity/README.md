@@ -92,7 +92,7 @@ appears as `?<id>`, which is itself a divergence.
 | stop_mid_walk | match | match | match | |
 | monster_idle_roam | match | match | match | |
 | lag_burst | match | match | match | |
-| two_players_same_beat | beat 1 | match | beat 1 | S4: 7.72 runs packets in connection order, so p1 wins the tile. Rust runs them in arrival order, so p2 wins. |
+| two_players_same_beat | match | match | match | |
 | attack_while_walking | match | match | match | |
 | chase_target_unreachable | match | match | match | |
 

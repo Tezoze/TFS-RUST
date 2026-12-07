@@ -1,6 +1,7 @@
 pub mod accept_guard;
 pub mod adler;
 pub mod codec;
+pub mod conn_slots;
 pub mod creature_encode;
 pub mod creature_known;
 pub mod frame_coalesce;

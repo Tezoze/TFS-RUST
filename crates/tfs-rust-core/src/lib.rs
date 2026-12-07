@@ -116,6 +116,7 @@ mod player_save_queue;
 mod process_skills;
 pub mod protocol_hooks;
 mod raid_waves;
+pub mod receive_order;
 pub mod return_value;
 mod rule_violation;
 mod run_server;
