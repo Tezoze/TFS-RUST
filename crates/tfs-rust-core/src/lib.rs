@@ -160,6 +160,7 @@ mod tile_stacks;
 pub mod todo_queue;
 mod tool_use;
 mod trade;
+mod use_object_gate;
 mod vip;
 mod visibility;
 mod waiting_list;

@@ -1294,6 +1294,10 @@ fn handle_game_packet(
             {
                 return;
             }
+            // `CUseObject` drops a multi-use type before queueing (`receiving.cc:402-405`).
+            if world.use_object_type_refused(payload.sprite_id) {
+                return;
+            }
             if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
                 // F8 S6 — 772 `CUseObject` (`receiving.cc:384`): `ToDoWait(100)` + `ToDoUse(1,…)`
                 // + `ToDoStart`. Route through the unified ToDo engine; the `Wait{100}` entry

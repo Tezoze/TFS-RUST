@@ -1,0 +1,11 @@
+# A plain "use" of a multi-use type (an empty vial) is dropped by `CUseObject` before
+# anything is queued (`receiving.cc:402-405`): no ToDo entry, no "Sorry, not possible.".
+name use_multiuse_type
+seed 1
+beats 80
+arena 5
+player p1 1 1
+item 2874 2 1
+at 3 p1 use 2874 2 1
+at 30 p1 go e
+wire
