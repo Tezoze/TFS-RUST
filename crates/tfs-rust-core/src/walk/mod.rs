@@ -2076,6 +2076,10 @@ impl GameWorld {
                         // the move batch and the transform batch.  Firing here — after the self
                         // move packet but before the spectator broadcast — preserves the 772
                         // ordering while keeping the 0x6B-after-NotifyGo safety invariant.
+                        // Field collisions ("Trap Damage") wait for the spectator move
+                        // packets: 7.72 `Move` sends every spectator's move in
+                        // `AnnounceMovingCreature` before `CollisionEvent` (`operate.cc:1418-1456`).
+                        let field_landings = self.take_field_landings();
                         let npc_stimuli = self.flush_step_events_keep_npc_stimuli();
 
                         // Spectators must see the live tile after StepIn (`doRelocate` on
@@ -2088,6 +2092,7 @@ impl GameWorld {
                             .map(|k| k.position())
                             .unwrap_or(new_pos);
                         self.broadcast_spectator_move(cid, old_pos, spectate_to, &old_snap);
+                        self.apply_field_landings(field_landings);
                         for (moved, from, to) in npc_stimuli {
                             self.npc_dispatch_creature_move(moved, from, to, false);
                         }
@@ -2633,6 +2638,33 @@ impl GameWorld {
 
         self.monster_dispatch_creature_move(cid, from, to);
         self.player_dispatch_combat_move_stimulus(cid, from, to);
+    }
+
+    /// Takes the field collisions of the pending step events, for a caller that runs
+    /// them after the spectator move packets (`operate.cc:1418-1456`).
+    pub(crate) fn take_field_landings(&mut self) -> Vec<(CreatureId, Position)> {
+        let mut out = Vec::new();
+        for ev in &mut self.pending_creature_step_events {
+            if ev.land_fields {
+                ev.land_fields = false;
+                out.push((ev.cid, ev.to));
+            }
+        }
+        out
+    }
+
+    /// Runs field collisions taken by [`Self::take_field_landings`] on creatures still
+    /// alive on the landing tile.
+    pub(crate) fn apply_field_landings(&mut self, landings: Vec<(CreatureId, Position)>) {
+        for (cid, to) in landings {
+            if self
+                .creatures
+                .get(cid)
+                .is_some_and(|k| k.position() == to && !k.base().is_dead)
+            {
+                self.apply_magic_fields_under_creature(cid, to);
+            }
+        }
     }
 
     /// Fire deferred StepOut/StepIn after move packets (C++ postRemove/postAdd order).

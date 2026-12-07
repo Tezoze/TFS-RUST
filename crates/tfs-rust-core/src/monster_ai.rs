@@ -798,7 +798,9 @@ impl GameWorld {
         for _ in 0..10 {
             // C++ `switch(rand()%4)` (`crnonpl.cc:2833`) — glibc parity stream, not `ai_rng` (Finding 10).
             let dir = ROAM_DIRS[self.parity_rand_mod(4) as usize];
-            if !self.monster_can_walk_to(cid, pos, dir) {
+            // `MovePossible(Execute=true)`: a roaming box kicker shoves boxes right away; the
+            // loop's catch is a no-op (`crnonpl.cc:2944-2953`).
+            if self.monster_move_possible_execute(cid, pos.offset(dir)) != Ok(true) {
                 continue;
             }
             let dest = pos.offset(dir);
@@ -981,13 +983,8 @@ impl GameWorld {
                 .is_none_or(|k| { k.base().follow_target == Some(attack_id) }),
             "close-chase repath requires follow_target == attack_target"
         );
-        if self
-            .creatures
-            .get(attack_id)
-            .is_none_or(|k| k.base().health <= 0)
-        {
-            return MonsterCombatCloseChaseEnqueue::Skipped;
-        }
+        // No alive check: `CanToDoAttack` chases a player who just died while the body is
+        // still on the map (`crcombat.cc:454-498`).
         let Some(target_pos) = self.creatures.get(attack_id).map(|k| k.position()) else {
             return MonsterCombatCloseChaseEnqueue::Skipped;
         };
@@ -1219,12 +1216,19 @@ impl GameWorld {
             match dir {
                 Some(step) => {
                     let dest = pos.offset(step);
-                    if chebyshev(dest, target_pos) == band
-                        && self.monster_can_walk_to(cid, pos, step)
-                    {
-                        Some(dest)
-                    } else {
+                    if chebyshev(dest, target_pos) != band {
                         None
+                    } else {
+                        match self.monster_move_possible_execute(cid, dest) {
+                            Ok(true) => Some(dest),
+                            Ok(false) => None,
+                            Err(()) => {
+                                // `IdleStimulus` catch (`crnonpl.cc:2909-2917`): Target = 0,
+                                // ToDoClear, ToDoWait(1000), ToDoStart, return.
+                                self.monster_exhausted_wait(cid, true);
+                                return false;
+                            }
+                        }
                     }
                 }
                 None => Some(pos),
@@ -2012,18 +2016,19 @@ impl GameWorld {
         // path passes `allow_floorchange_teleport = true` so a pushed monster can land on
         // stairs/teleport (`crnonpl.cc:2141-2293` has no such rejection).
         let tile_block_mask = if allow_floorchange_teleport {
-            tilestate::PROTECTIONZONE | tilestate::BLOCKSOLID
-        } else {
             tilestate::PROTECTIONZONE
-                | tilestate::FLOORCHANGE
-                | tilestate::TELEPORT
-                | tilestate::BLOCKSOLID
+        } else {
+            tilestate::PROTECTIONZONE | tilestate::FLOORCHANGE | tilestate::TELEPORT
         };
         if (body.flags & tile_block_mask) != 0 {
             return false;
         }
 
         let chain = body.map_object_chain();
+        // `GetFirstObject` must be a BANK ground (`crnonpl.cc:2187-2189`).
+        if body.ground.is_none() {
+            return false;
+        }
         for entry in &chain {
             match entry {
                 // Ground BANK with objects.srv Unpass (incl. Bank+wp0 after cliff clear-solid).

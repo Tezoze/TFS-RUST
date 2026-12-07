@@ -198,6 +198,10 @@ pub struct CreatureTodo {
     /// (`cract.cc:813-817`, `:935-939`). A push `TDMove` behind a wait that has not
     /// finished is part of that rest.
     pub todo_stop: bool,
+    /// Set when an action's `catch(RESULT)` already re-armed the list (`ToDoWait(1000);
+    /// ToDoStart()`): 7.72 `Execute` then `break`s out of its loop (`cract.cc:904-932`)
+    /// instead of running the new entry in the same pass.
+    pub catch_break: bool,
 }
 
 impl CreatureTodo {

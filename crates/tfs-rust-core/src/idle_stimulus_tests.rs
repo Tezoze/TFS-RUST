@@ -1816,7 +1816,8 @@ fn test_772_dist_flee_fail_enqueues_wait() {
         world.map.insert_tile(
             Position::new(x, y, 7),
             Tile::Normal(TileBody {
-                ground: Some(TEST_SYNTHETIC_GROUND_WP),
+                // No ground: `MovePossible` needs a BANK first object (`crnonpl.cc:2187`).
+                ground: None,
 
                 ground_item: None,
                 stacks: None,

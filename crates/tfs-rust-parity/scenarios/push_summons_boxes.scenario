@@ -1,0 +1,24 @@
+# Like push_summons with a table in the corridor: the giant spider (KickBoxes) clears it on the way.
+name push_summons_boxes
+seed 102
+beats 800
+arena 12
+player p1 0 0
+vocation p1 knight
+level p1 150
+hp p1 3000 3000
+mana p1 295 295
+item 388 -1 -1
+item 388 -1 1
+item 388 0 -1
+item 388 0 1
+item 388 1 -1
+item 388 1 1
+item 388 2 -1
+item 388 2 1
+item 388 3 -1
+item 388 3 1
+item 388 -1 0
+item 2315 2 0
+monster m giant_spider 7 0
+wire

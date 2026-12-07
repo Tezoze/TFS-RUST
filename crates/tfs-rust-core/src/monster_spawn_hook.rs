@@ -40,6 +40,11 @@ impl GameWorld {
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().delay_attack_ms(server_ms, 2000);
         }
+        // `Create` of the creature container ends with `NotifyAllCreatures(OBJECT_CREATED)`:
+        // a sleeping NPC in range wakes for any creature (`crnonpl.cc:1863-1867`).
+        if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
+            self.npc_dispatch_creature_move(cid, pos, pos, false);
+        }
         fire_on_monster_spawned(self, cid, startup, artificial);
         if self.events.has_monster_spawned_callback()
             && matches!(self.creatures.get(cid), Some(CreatureKind::Monster(_)))

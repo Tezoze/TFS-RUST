@@ -81,6 +81,23 @@ impl GameWorld {
         self.monster_kick_before_step(mover, dest, now)
     }
 
+    /// 772 `TMonster::MovePossible(x, y, z, Execute=true)` for the idle arms that test a
+    /// single step (dance `crnonpl.cc:2852`, `:2890`; roam `:2948`): the planning gate, then
+    /// the kicks run at once. `Err` is the `EXHAUSTED` throw (player tile or kick-kill).
+    pub(crate) fn monster_move_possible_execute(
+        &mut self,
+        mover: CreatureId,
+        dest: Position,
+    ) -> Result<bool, ()> {
+        if !self.monster_move_possible_planning(mover, dest, false) {
+            return Ok(false);
+        }
+        match self.monster_kick_before_step(mover, dest, Instant::now()) {
+            MonsterKickOutcome::Proceed => Ok(true),
+            MonsterKickOutcome::Exhausted | MonsterKickOutcome::ExhaustedDropTarget => Err(()),
+        }
+    }
+
     // ───────────────────────── 772 (`MovePossible` / `KickCreature`) ─────────────────────────
 
     /// 772 `CanKickBoxes()` — race `KickBoxes` flag, or inherited from a monster master
@@ -595,9 +612,9 @@ impl GameWorld {
             // detects the displacement via the same adjacency check as players.
             // NotifyGo already applied facing — pass `apply_notify_turn=false`.
             self.apply_notify_go_after_relocate(blocker, blocker_pos, final_pos, kick_dir, false);
-            // Pending wakeup may predate the kick; push it out to EarliestWalkTime so a
-            // premature `Go` cannot race the client walk animation (OTC dash/skip).
-            self.reschedule_wakeup_for_earliest_walk(blocker);
+            // The kicked creature's wakeup stays as it is: `Move` does not touch the ToDo
+            // heap, and its next `Execute` defers a `Go` by `EarliestWalkTime`
+            // (`cract.cc:795-801`, `:917-921`).
             return true;
         }
 

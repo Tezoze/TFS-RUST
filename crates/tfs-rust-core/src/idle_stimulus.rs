@@ -248,6 +248,9 @@ impl GameWorld {
         }
         trace_creature_todo(self, cid, "monster_exhausted_wait");
         self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
+        if let Some(k) = self.creatures.get_mut(cid) {
+            k.base_mut().todo.catch_break = true;
+        }
     }
 
     /// Apply combat damage and fire 772 `DamageStimulus` when a monster loses HP.
@@ -1465,7 +1468,10 @@ impl GameWorld {
 
         if let Some(target_id) = best_id {
             self.monster_add_opponent(cid, target_id, true);
-            let _ = self.monster_select_target(cid, target_id);
+            // 7.72 sets `this->Target = TargetID` with no further check (`crnonpl.cc:2557`):
+            // a player who just died is still on the map and is picked again. The TFS
+            // `selectTarget` gate (`health > 0`) would refuse it.
+            let _ = self.monster_set_follow_creature(cid, Some(target_id));
         }
 
         let state = self.creatures.get(cid).and_then(|k| match k {
@@ -2235,6 +2241,10 @@ impl GameWorld {
         }
 
         self.monster_idle_prepare_and_enqueue_go(cid);
+        if self.monster_idle_caught(cid) {
+            // The catch already ran ToDoWait(1000) + ToDoStart (`crnonpl.cc:2909-2917`).
+            return;
+        }
 
         // C++ order is `Rotate(Target)` then `ToDoAttack` (`crnonpl.cc:2902-2906`).
         self.monster_idle_rotate_toward_attack_target(cid);
@@ -2443,20 +2453,20 @@ impl GameWorld {
     /// `SKILL_FIST > 0 && State != PANIC` → `State = ATTACKING`. Then if
     /// `ATTACKING || PANIC` → `Combat.SetAttackDest(Target, false)` + `SetChaseMode(NONE)`.
     /// No melee-range / ranged-spell gate — that is only for later walk/attack arms.
-    pub(crate) fn monster_idle_maybe_enter_attacking(&mut self, cid: CreatureId) {
+    pub(crate) fn monster_idle_maybe_enter_attacking(&mut self, cid: CreatureId) -> bool {
         let snapshot = {
             let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
-                return;
+                return false;
             };
             if m.is_fleeing() {
-                return;
+                return false;
             }
             // 772 `this->Target` — Rust chase target (`follow_target`).
             let Some(target_id) = m.base.follow_target else {
-                return;
+                return false;
             };
             if m.base.master == Some(target_id) {
-                return;
+                return false;
             }
             (target_id, m.melee_skill, m.state, m.base.attack_target)
         };
@@ -2479,7 +2489,7 @@ impl GameWorld {
             combat_state,
             Some(MonsterState::Attacking | MonsterState::Panic)
         ) {
-            return;
+            return false;
         }
 
         // `ObjectDistance > 8` → `StopAttack` (`crcombat.cc:424-427`, also `:574` in Attack).
@@ -2499,7 +2509,11 @@ impl GameWorld {
             if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
                 m.base.chase_mode = ChaseMode::None;
             }
-            return;
+            // `StopAttack(0); throw TARGETLOST` — from `SetAttackDest` for a new dest
+            // (`crcombat.cc:424-427`), or from `CanToDoAttack` in the idle tail when the
+            // dest was already set (`crcombat.cc:486-490`). Either way the `IdleStimulus`
+            // catch clears `Target` and roams (`crnonpl.cc:2909-2917`).
+            return true;
         }
 
         // `Combat.SetAttackDest(this->Target, false)` — early-out when AttackDest unchanged
@@ -2510,7 +2524,7 @@ impl GameWorld {
             if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
                 m.base.chase_mode = ChaseMode::None;
             }
-            return;
+            return false;
         }
 
         if let Some(k) = self.creatures.get_mut(cid) {
@@ -2520,6 +2534,7 @@ impl GameWorld {
             m.base.chase_mode = ChaseMode::None;
         }
         self.combat_on_attack_dest_changed(cid, target_id);
+        false
     }
 
     /// C++ ATTACKING walk prelude — `crnonpl.cc:2709-2726` (`SetChaseMode` reset then CLOSE for melee).
@@ -2778,6 +2793,8 @@ impl GameWorld {
             if !matches!(m.state, MonsterState::Attacking | MonsterState::Panic) {
                 return None;
             }
+            // `Rotate(Target)` sits in the `Target != NULL` walking branch (`crnonpl.cc:2904`).
+            m.base.follow_target?;
             m.base.attack_target
         });
         let Some(target_id) = target_id else {
@@ -2872,6 +2889,11 @@ impl GameWorld {
         let (attack_id, pos) = match self.creatures.get(cid) {
             Some(CreatureKind::Monster(m)) => {
                 if m.is_fleeing() {
+                    return false;
+                }
+                // `ToDoAttack` sits in the `Target != NULL` walking branch (`crnonpl.cc:2902-2906`):
+                // a lost `Target` with a stale `AttackDest` roams without one.
+                if m.base.follow_target.is_none() {
                     return false;
                 }
                 let Some(attack_id) = m.base.attack_target else {
@@ -3329,7 +3351,7 @@ impl GameWorld {
                 }
             }
             MonsterIdleWalkBranch::MeleeDance => {
-                if self.monster_idle_dance_step(cid) {
+                if self.monster_idle_dance_step(cid) && !self.monster_idle_caught(cid) {
                     let queued = self
                         .creatures
                         .get(cid)
@@ -3348,7 +3370,11 @@ impl GameWorld {
                 }
             }
             MonsterIdleWalkBranch::DistDance => {
-                if self.monster_idle_dance_step(cid)
+                let stepped = self.monster_idle_dance_step(cid);
+                if self.monster_idle_caught(cid) {
+                    return MonsterIdleWalkOutcome::Hold;
+                }
+                if stepped
                     && self
                         .creatures
                         .get(cid)
@@ -3388,7 +3414,16 @@ impl GameWorld {
     ///
     /// C++ walking section — `crnonpl.cc:2676`.
     fn monster_idle_prepare_and_enqueue_go(&mut self, cid: CreatureId) {
-        self.monster_idle_maybe_enter_attacking(cid);
+        if let Some(k) = self.creatures.get_mut(cid) {
+            k.base_mut().todo.catch_break = false;
+        }
+        if self.monster_idle_maybe_enter_attacking(cid) {
+            self.monster_idle_noway_clear_and_roam(cid);
+            if let Some(k) = self.creatures.get_mut(cid) {
+                k.base_mut().todo.catch_break = true;
+            }
+            return;
+        }
         self.monster_idle_set_combat_chase_mode(cid);
         let branch = self.monster_idle_classify_walk_branch(cid);
         let mut outcome = self.monster_idle_execute_walk_branch(cid, branch);
@@ -3441,6 +3476,13 @@ impl GameWorld {
             // another second. Distance standoff already waited once inside the arm.
             self.monster_idle_enqueue_non_attacking_wait(cid, branch);
         }
+    }
+
+    /// True when an `EXHAUSTED` catch re-armed the list during this idle pass.
+    fn monster_idle_caught(&self, cid: CreatureId) -> bool {
+        self.creatures
+            .get(cid)
+            .is_some_and(|k| k.base().todo.catch_break)
     }
 
     /// Extra `ToDoWait(1000)` when fist skill did not promote to attacking (`crnonpl.cc:2886`).
@@ -4379,6 +4421,9 @@ impl GameWorld {
     pub(crate) fn run_monster_todo_execute(&mut self, cid: CreatureId) {
         const MAX_TODO_EXECUTE_ITERATIONS: u32 = 512;
         let mut iterations = 0u32;
+        if let Some(k) = self.creatures.get_mut(cid) {
+            k.base_mut().todo.catch_break = false;
+        }
         loop {
             iterations = iterations.saturating_add(1);
             if iterations > MAX_TODO_EXECUTE_ITERATIONS {
@@ -4408,6 +4453,15 @@ impl GameWorld {
                 Some(k) => k,
                 None => break,
             };
+
+            let caught = self
+                .creatures
+                .get_mut(cid)
+                .is_some_and(|k| std::mem::take(&mut k.base_mut().todo.catch_break));
+            if caught {
+                // The catch re-armed the list; `Execute` breaks (`cract.cc:904-932`).
+                break;
+            }
 
             let control = match kind {
                 TodoExecuteKind::Go | TodoExecuteKind::Attack => {

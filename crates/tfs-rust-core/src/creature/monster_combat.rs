@@ -1082,8 +1082,9 @@ mod tests {
         let mtype = load_monster_type("dragon");
         let cfg = MonsterAiConfig::from_monster_type(&mtype);
         assert_eq!(cfg.spells.len(), 3, "2 attacks + 1 healing defense");
+        // dragon.mon lists the Actor healing first, then Destination, then Angle.
         assert!(matches!(
-            cfg.spells.last().map(|s| &s.impact),
+            cfg.spells.first().map(|s| &s.impact),
             Some(SpellImpact::Healing { .. })
         ));
     }
