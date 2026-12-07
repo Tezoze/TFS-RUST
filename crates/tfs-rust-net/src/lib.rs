@@ -9,6 +9,7 @@ pub mod game_command;
 pub mod game_first_packet;
 pub mod game_frame;
 pub mod game_parse;
+pub mod ingress_gate;
 pub mod item_encode;
 pub mod map_description;
 pub mod map_skip;

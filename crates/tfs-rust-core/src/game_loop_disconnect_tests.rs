@@ -99,7 +99,7 @@ async fn logout_packet_enqueues_stop_fight_true() {
     let conn = ConnId(1);
     world.register_conn_mapping(conn, pid);
 
-    let (_tx, mut game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+    let (tx, mut game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
     let mut pending = VecDeque::new();
     let mut immediate_logout = None;
     super::handle_game_packet(
@@ -107,6 +107,7 @@ async fn logout_packet_enqueues_stop_fight_true() {
         conn,
         GamePacket::Logout,
         &mut game_rx,
+        &tx,
         &mut pending,
         &mut immediate_logout,
     );
@@ -148,7 +149,7 @@ async fn logout_packet_on_800_closes_in_the_same_call() {
     let conn = ConnId(2);
     world.register_conn_mapping(conn, pid);
 
-    let (_tx, mut game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+    let (tx, mut game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
     let mut pending = VecDeque::new();
     let mut immediate_logout = None;
     super::handle_game_packet(
@@ -156,6 +157,7 @@ async fn logout_packet_on_800_closes_in_the_same_call() {
         conn,
         GamePacket::Logout,
         &mut game_rx,
+        &tx,
         &mut pending,
         &mut immediate_logout,
     );

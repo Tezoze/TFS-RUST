@@ -136,10 +136,38 @@ pub async fn forward_game_packets_xtea<R: AsyncRead + Unpin>(
     caps: &ProtocolCaps,
     recv_bytes: &std::sync::atomic::AtomicU64,
 ) -> std::io::Result<()> {
-    while let Some(mut body) = read_sized_payload_with_recv(&mut read, Some(recv_bytes)).await? {
+    let slot = cmd_tx.ingress().slot(conn_id);
+    let result = forward_game_packets_xtea_inner(
+        &mut read, conn_id, &cmd_tx, &slot, keys, version, caps, recv_bytes,
+    )
+    .await;
+    cmd_tx.ingress().remove(conn_id);
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn forward_game_packets_xtea_inner<R: AsyncRead + Unpin>(
+    read: &mut R,
+    conn_id: ConnId,
+    cmd_tx: &crate::game_cmd_bus::GameCmdTx,
+    slot: &crate::ingress_gate::ConnIngressSlot,
+    keys: &RoundKeys,
+    version: ProtocolVersion,
+    caps: &ProtocolCaps,
+    recv_bytes: &std::sync::atomic::AtomicU64,
+) -> std::io::Result<()> {
+    loop {
+        // 772 reads the next packet only after the game thread took the last one
+        // (`receiving.cc:1799-1801`); here a small per-connection cap (audit H4).
+        slot.acquire().await;
+        let Some(mut body) = read_sized_payload_with_recv(read, Some(recv_bytes)).await? else {
+            slot.release();
+            break;
+        };
         let plain = match decrypt_xtea_game_body(&mut body, keys, caps) {
             Ok(p) => p,
             Err(e) => {
+                slot.release();
                 tracing::warn!(?e, "xtea game body");
                 continue;
             }
@@ -148,15 +176,20 @@ pub async fn forward_game_packets_xtea<R: AsyncRead + Unpin>(
             Ok(cmd) => match cmd_tx.send(cmd) {
                 Ok(()) => {}
                 Err(crate::game_cmd_bus::GameCmdSendError::GameLaneFull) => {
+                    slot.release();
                     tracing::warn!(
                         conn_id = conn_id.0,
                         "game command lane full — shedding connection"
                     );
                     break;
                 }
-                Err(crate::game_cmd_bus::GameCmdSendError::Closed) => break,
+                Err(crate::game_cmd_bus::GameCmdSendError::Closed) => {
+                    slot.release();
+                    break;
+                }
             },
             Err(e) => {
+                slot.release();
                 tracing::warn!(?e, "game packet parse error");
             }
         }

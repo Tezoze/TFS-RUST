@@ -1079,6 +1079,7 @@ fn handle_game_packet(
     conn_id: tfs_rust_common::ConnId,
     packet: GamePacket,
     game_rx: &mut Receiver<GameCommand>,
+    cmd_tx: &GameCmdTx,
     pending: &mut PendingQueue,
     immediate_logout: &mut Option<ImmediateLogout>,
 ) {
@@ -1160,10 +1161,12 @@ fn handle_game_packet(
                             packet: next_pkt,
                         } if next_conn == conn_id => match next_pkt {
                             GamePacket::Move(d) => {
+                                cmd_tx.release_game_slot(next_conn);
                                 world.flush_deferred_turn_broadcast(cid);
                                 world.player_move_request(conn_id, cid, d, now);
                             }
                             GamePacket::AutoWalk { path } => {
+                                cmd_tx.release_game_slot(next_conn);
                                 world.flush_deferred_turn_broadcast(cid);
                                 world.player_auto_walk_path(conn_id, cid, path, now);
                             }
@@ -1203,9 +1206,11 @@ fn handle_game_packet(
                             packet: next_pkt,
                         } if next_conn == conn_id => match next_pkt {
                             GamePacket::Move(d) => {
+                                cmd_tx.release_game_slot(next_conn);
                                 world.player_move_request(conn_id, cid, d, now);
                             }
                             GamePacket::AutoWalk { path } => {
+                                cmd_tx.release_game_slot(next_conn);
                                 world.player_auto_walk_path(conn_id, cid, path, now);
                             }
                             other => {
@@ -1893,6 +1898,8 @@ fn dispatch_command(
             ControlFlow::Continue(())
         }
         GameCommand::Game { conn_id, packet } => {
+            // The game thread took this packet: its reader may queue another (audit H4).
+            cmd_tx.release_game_slot(conn_id);
             let class = cmd_obs_class(&packet);
             let t0 = Instant::now();
             let mut immediate_logout = None;
@@ -1901,6 +1908,7 @@ fn dispatch_command(
                 conn_id,
                 packet,
                 game_rx,
+                cmd_tx,
                 pending,
                 &mut immediate_logout,
             );
@@ -2735,7 +2743,7 @@ mod f8_s6_handler_routing_tests {
 
     /// Drive one packet through `handle_game_packet` with empty cmd/pending queues.
     fn dispatch(world: &mut crate::game_world::GameWorld, conn_id: ConnId, packet: GamePacket) {
-        let (_tx, mut game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+        let (tx, mut game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
         let mut pending = VecDeque::new();
         let mut immediate_logout = None;
         handle_game_packet(
@@ -2743,6 +2751,7 @@ mod f8_s6_handler_routing_tests {
             conn_id,
             packet,
             &mut game_rx,
+            &tx,
             &mut pending,
             &mut immediate_logout,
         );
@@ -2751,7 +2760,7 @@ mod f8_s6_handler_routing_tests {
             pending.is_empty(),
             "Use/Throw/RotateItem must not push commands"
         );
-        let _ = _tx;
+        let _ = tx;
     }
 
     /// `UseItem` (single-object) routes to `[Wait{100}, Use{obj2:None}]` + arms a wakeup.

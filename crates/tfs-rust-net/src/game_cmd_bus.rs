@@ -9,8 +9,12 @@
 //! - at most [`MAX_GAME_COMMANDS_PER_TURN`] game-lane commands before yielding to a ready beat
 //! - when the game lane is full, the net reader **sheds the connection** (does not drop packets silently)
 
+use std::sync::Arc;
+
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
+
+use crate::ingress_gate::IngressGate;
 
 use tfs_rust_common::GameCommand;
 
@@ -25,6 +29,8 @@ pub const MAX_GAME_COMMANDS_PER_TURN: usize = 64;
 pub struct GameCmdTx {
     game: mpsc::Sender<GameCommand>,
     ctrl: mpsc::UnboundedSender<GameCommand>,
+    /// Per-connection in-flight cap for game packets (audit H4).
+    ingress: Arc<IngressGate>,
 }
 
 #[derive(Debug)]
@@ -36,7 +42,21 @@ pub enum GameCmdSendError {
 
 impl GameCmdTx {
     pub fn new(game: mpsc::Sender<GameCommand>, ctrl: mpsc::UnboundedSender<GameCommand>) -> Self {
-        Self { game, ctrl }
+        Self {
+            game,
+            ctrl,
+            ingress: Arc::new(IngressGate::default()),
+        }
+    }
+
+    /// Per-connection in-flight gate shared by readers and the game loop.
+    pub fn ingress(&self) -> &IngressGate {
+        &self.ingress
+    }
+
+    /// Game loop handled a game packet from `conn_id`: let its reader queue another.
+    pub fn release_game_slot(&self, conn_id: tfs_rust_common::ConnId) {
+        self.ingress.release(conn_id);
     }
 
     /// Route `Game` packets to the bounded lane; everything else to control.
