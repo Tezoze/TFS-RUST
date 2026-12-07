@@ -4,8 +4,6 @@
 //! - `Creature::canSeeCreature` — `creature.cpp` / `player.cpp`.
 //! - `Game::internalCreatureSay`, magic effect broadcasts — `game.cpp`.
 
-use std::collections::HashMap;
-
 use slotmap::Key;
 use tfs_rust_common::enums::{CombatType, ConditionType};
 use tfs_rust_common::protocol_constants::{MAX_CLIENT_VIEWPORT_X, MAX_CLIENT_VIEWPORT_Y};
@@ -209,9 +207,17 @@ impl GameWorld {
     /// keeps those that (a) still hold a `ConnId` and (b) pass `ProtocolGame::canSee` for `pos`.
     /// Sorted + deduped by SlotMap key for deterministic fan-out order.
     pub(crate) fn spectator_conns_via_grid(&self, pos: Position) -> Vec<ConnId> {
-        let mut players = Vec::new();
+        // Reuse one player scratch buffer per thread instead of a new `Vec` per broadcast
+        // (audit L3). Not re-entered: `append_spectator_conns` calls nothing that broadcasts.
+        thread_local! {
+            static PLAYERS: std::cell::RefCell<Vec<CreatureId>> =
+                const { std::cell::RefCell::new(Vec::new()) };
+        }
         let mut conns = Vec::new();
-        self.append_spectator_conns(pos, &mut players, &mut conns);
+        PLAYERS.with(|cell| match cell.try_borrow_mut() {
+            Ok(mut players) => self.append_spectator_conns(pos, &mut players, &mut conns),
+            Err(_) => self.append_spectator_conns(pos, &mut Vec::new(), &mut conns),
+        });
         conns
     }
 
@@ -513,7 +519,7 @@ impl GameWorld {
     }
 
     /// Drain all queued outgoing packets at end of tick; IO layer sends each blob in order per connection.
-    pub fn flush_output_buffers(&mut self) -> HashMap<ConnId, Vec<OutgoingPacket>> {
+    pub fn flush_output_buffers(&mut self) -> rustc_hash::FxHashMap<ConnId, Vec<OutgoingPacket>> {
         std::mem::take(&mut self.pending_outgoing)
     }
 

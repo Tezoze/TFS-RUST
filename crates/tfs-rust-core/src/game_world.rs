@@ -97,9 +97,9 @@ pub struct GameWorld {
     /// GAME THREAD ONLY — insert/remove from IO threads must not be added without review.
     pub player_by_name: HashMap<String, CreatureId>,
     /// GAME THREAD ONLY — paired with `player_by_name`.
-    pub player_by_guid: HashMap<u32, CreatureId>,
+    pub player_by_guid: rustc_hash::FxHashMap<u32, CreatureId>,
     /// GAME THREAD ONLY — monster/NPC wire id → `CreatureId` (`GetCreature` hash).
-    pub(crate) creature_by_wire: HashMap<u32, CreatureId>,
+    pub(crate) creature_by_wire: rustc_hash::FxHashMap<u32, CreatureId>,
     /// TFS `GAME_STATE_*` — Closed blocks new logins; Shutdown ends the loop after save.
     pub game_state: crate::game_state::GameState,
     /// Wall-clock unix seconds when this world was constructed (`getWorldUpTime`).
@@ -130,7 +130,7 @@ pub struct GameWorld {
     pub stability: StabilityManager,
     pub tick_counter: u64,
     /// Per-connection outgoing payloads queued on the game thread; drained each tick (`flush_output_buffers`).
-    pub pending_outgoing: HashMap<ConnId, Vec<OutgoingPacket>>,
+    pub pending_outgoing: rustc_hash::FxHashMap<ConnId, Vec<OutgoingPacket>>,
     /// Extended opcode + async Lua result hooks (Phase 8: Lua `PacketHandler`).
     pub protocol_hooks: SharedProtocolHooks,
     /// Wire encoder for `clientVersion` (GAME THREAD ONLY — Phase A1 codec seam).
@@ -148,12 +148,12 @@ pub struct GameWorld {
     /// Tool / rope / scarab id tables from `data/defs/tools.lua`.
     pub tool_ids: crate::tool_use::ToolIdTables,
     /// TCP connection → logged-in player (`conn_id` from `tfs-rust-net`).
-    pub conn_to_creature: HashMap<ConnId, CreatureId>,
+    pub conn_to_creature: rustc_hash::FxHashMap<ConnId, CreatureId>,
     /// Reverse index of [`Self::conn_to_creature`] — `CreatureId → ConnId`.
     /// Maintained by [`Self::register_conn_mapping`] / [`Self::unregister_conn_mapping`]
     /// so spatial fan-out (`spectator_conns_via_grid`, audit #4) can resolve a creature's
     /// connection in O(1) instead of scanning all online players.
-    pub creature_to_conn: HashMap<CreatureId, ConnId>,
+    pub creature_to_conn: rustc_hash::FxHashMap<CreatureId, ConnId>,
     /// 772 `CONNECTION_DEAD` — set on player death (`connections.cc` `TConnection::Die`).
     /// Survives `remove_creature` so OK→`CL_CMD_LOGOUT` still finalizes the TCP session
     /// after the body is gone. Cleared on disconnect.
@@ -168,17 +168,17 @@ pub struct GameWorld {
     /// (`doRelocate` / `teleportTo`); the walk still broadcasts walk-origin → live.
     pub(crate) flushing_step_creature: Option<CreatureId>,
     /// `TConnection::KnownCreatureTable` — must persist across `0x64` / move strips (`connections.cc`).
-    pub known_creatures_by_conn: HashMap<ConnId, KnownCreatureTable>,
+    pub known_creatures_by_conn: rustc_hash::FxHashMap<ConnId, KnownCreatureTable>,
     /// Wire ids this conn received with a full `AddCreature` block (map `known=false` or `0x6A`).
     /// Prevents `known=true` short encoding before the client has outfit/name data.
-    pub creature_fully_sent_by_conn: HashMap<ConnId, HashSet<u32>>,
+    pub creature_fully_sent_by_conn: rustc_hash::FxHashMap<ConnId, rustc_hash::FxHashSet<u32>>,
     /// Wire ids whose sprite is on this client's map right now.
     ///
     /// The known table keeps a creature after the map shift drops the column.
     /// A later `0x6D` then names an empty tile (`Communication.cpp` `bug0000017`).
-    pub(crate) creatures_on_client: HashMap<ConnId, HashSet<u32>>,
+    pub(crate) creatures_on_client: rustc_hash::FxHashMap<ConnId, rustc_hash::FxHashSet<u32>>,
     /// Reverse of [`Self::known_creatures_by_conn`] — `AnnounceChangedCreature` knowers.
-    pub(crate) conns_by_known_wire: HashMap<u32, HashSet<ConnId>>,
+    pub(crate) conns_by_known_wire: rustc_hash::FxHashMap<u32, rustc_hash::FxHashSet<ConnId>>,
     /// OTB + `items.xml` — server item id → client id for map / `addItem` (`src/items.cpp`).
     pub items_db: Arc<ItemDatabase>,
     /// `data/monster/` — spawn instantiation (`monsters.cpp`).
@@ -455,8 +455,8 @@ impl GameWorld {
             config: config.clone(),
             db,
             player_by_name: HashMap::new(),
-            player_by_guid: HashMap::new(),
-            creature_by_wire: HashMap::new(),
+            player_by_guid: Default::default(),
+            creature_by_wire: Default::default(),
             game_state: crate::game_state::GameState::Normal,
             started_at_unix: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -495,7 +495,7 @@ impl GameWorld {
             wildcards: WildcardTree::default(),
             stability: StabilityManager::default(),
             tick_counter: 0,
-            pending_outgoing: HashMap::new(),
+            pending_outgoing: Default::default(),
             protocol_hooks: Arc::new(NullProtocolHooks),
             codec,
             mechanics,
@@ -504,17 +504,17 @@ impl GameWorld {
             native_spell_combats: crate::native_spell_combat::NativeSpellCombatRegistry::default(),
             door_ids: crate::doors::DoorIdTables::default(),
             tool_ids: crate::tool_use::ToolIdTables::default(),
-            conn_to_creature: HashMap::new(),
-            creature_to_conn: HashMap::new(),
+            conn_to_creature: Default::default(),
+            creature_to_conn: Default::default(),
             dead_connections: HashSet::new(),
             dead_conn_state: HashMap::new(),
             deferred_turn_broadcast: HashMap::new(),
             pending_creature_step_events: Vec::new(),
             flushing_step_creature: None,
-            known_creatures_by_conn: HashMap::new(),
-            creature_fully_sent_by_conn: HashMap::new(),
-            creatures_on_client: HashMap::new(),
-            conns_by_known_wire: HashMap::new(),
+            known_creatures_by_conn: Default::default(),
+            creature_fully_sent_by_conn: Default::default(),
+            creatures_on_client: Default::default(),
+            conns_by_known_wire: Default::default(),
             items_db,
             monsters_db,
             npcs_db,

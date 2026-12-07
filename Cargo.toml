@@ -59,3 +59,9 @@ tokio = { workspace = true }
 anyhow = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
+
+# Audit L2: whole-crate inlining across the workspace for the game thread's hot paths.
+# Thin LTO keeps link time reasonable; set `lto = "fat"` for a release you ship.
+[profile.release]
+lto = "thin"
+codegen-units = 1

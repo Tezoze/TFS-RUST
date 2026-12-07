@@ -162,6 +162,7 @@ impl GameWorld {
         }
 
         self.deferred_turn_broadcast.remove(&id);
+        self.questlog_toasted_round.remove(&id);
         self.sleep_until_damage.remove(&id);
         self.stop_event_walk(id);
         self.unindex_creature_wire(id);

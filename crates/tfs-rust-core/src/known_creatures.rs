@@ -96,7 +96,7 @@ impl GameWorld {
 
     /// Full `0x64` replaces the client map. Keep only bodies that description drew.
     pub(crate) fn replace_client_bodies_with_viewport(&mut self, conn: ConnId, viewer: CreatureId) {
-        self.creatures_on_client.insert(conn, HashSet::new());
+        self.creatures_on_client.insert(conn, Default::default());
         self.note_client_bodies_where(conn, viewer, |_| true);
     }
 
