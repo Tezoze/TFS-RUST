@@ -102,6 +102,7 @@ mod npc;
 pub mod obs;
 pub mod output_queue;
 mod panic_save;
+pub mod parity_trace;
 pub mod party;
 pub mod pathfinding;
 mod player;
