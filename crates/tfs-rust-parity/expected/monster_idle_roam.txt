@@ -1,6 +1,4 @@
 scenario monster_idle_roam
 heap: match (79 lines)
 rng: match (75 lines)
-state: diverges at line 3 (beat 1); decompile 26 lines, rust 24 lines
-  decompile: {"b":1,"c":"m1","d":"s","hp":25,"k":"st","spd":196,"tgt":"p1","x":2,"y":2,"z":0}
-  rust:      {"b":2,"c":"m1","d":"e","hp":25,"k":"st","spd":196,"tgt":null,"x":3,"y":2,"z":0}
+state: match (26 lines)

@@ -292,7 +292,14 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
     };
     let base = kind.base();
     let c = center();
-    let target = base.attack_target.map_or_else(
+    // The oracle traces `TMonster::Target` for monsters and `Combat.AttackDest` otherwise.
+    // Rust keeps the monster's `Target` in `follow_target` (`idle_stimulus.rs`
+    // `monster_cast_target_id`) and `AttackDest` in `attack_target`.
+    let target_id = match kind {
+        CreatureKind::Monster(_) => base.follow_target,
+        _ => base.attack_target,
+    };
+    let target = target_id.map_or_else(
         || "null".to_string(),
         |t| format!("\"{}\"", label_of(actors, t)),
     );

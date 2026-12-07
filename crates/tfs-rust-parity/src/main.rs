@@ -6,6 +6,7 @@
 //! parity check [name...]                       # scenarios/ vs golden/, writes expected/
 //! ```
 //! `TFS_DATA_DIR` overrides the `data/` directory (default: this checkout's).
+//! `RUST_LOG` (e.g. `chase=trace`) prints the core's tracing to stderr.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -18,6 +19,13 @@ fn data_dir() -> PathBuf {
 }
 
 fn main() -> ExitCode {
+    if std::env::var_os("RUST_LOG").is_some() {
+        tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_writer(std::io::stderr)
+            .without_time()
+            .init();
+    }
     match real_main() {
         Ok(code) => code,
         Err(e) => {

@@ -90,8 +90,15 @@ appears as `?<id>`, which is itself a divergence.
 | walk_path_from_rest | match | match | match | |
 | go_spam_during_step | match | match | match | |
 | stop_mid_walk | match | match | match | |
+| monster_idle_roam | match | match | match | |
+| lag_burst | match | match | match | |
 | two_players_same_beat | beat 1 | match | beat 1 | S4: 7.72 runs packets in connection order, so p1 wins the tile. Rust runs them in arrival order, so p2 wins. |
-| attack_while_walking | beat 3 | match | beat 48 | Attack while walking: 7.72 arms one wakeup at `EarliestAttackTime` (+2000 ms). Rust arms +101, then re-arms every beat (28 pops against 13), and the first hits land at different beats. |
-| chase_target_unreachable | beat 1 | match | beat 95 | Same attack arming as above, then a different hit-point loss from the same draws, and a different facing while the rat cannot reach p1. |
-| monster_idle_roam | match | match | beat 1 | A passive deer in 7.72 takes the player as `Target` and turns at once. Rust keeps no target. Steps and wakeups match until beat 102. |
-| lag_burst | match | match | beat 1 | Same deer target gap. The 1200 ms lag beat matches. |
+| attack_while_walking | beat 3 | match | beat 209 | 7.72 delays a fresh login's first swing by 2 s (`CheckCombatValues` → `DelayAttack(2000)`); Rust arms +101. Then the rat's facing after a sidestep. |
+| chase_target_unreachable | beat 1 | match | beat 118 | Same 2 s login delay, then the rat's facing after a step. |
+
+Two early gaps were harness artifacts, now fixed: the oracle handed the players the
+first-login newbie kit (`TPlayer::LoadInventory`), which changed the damage, and the Rust
+trace logged `attack_target` where the oracle logs `TMonster::Target` (Rust `follow_target`).
+
+Set `RUST_LOG` (for example `chase=trace,tfs_rust_core::creature_todo=debug`) to see the
+core's tracing on stderr when chasing a divergence.
