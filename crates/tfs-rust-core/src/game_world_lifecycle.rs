@@ -136,6 +136,8 @@ impl GameWorld {
 
         let player_cleanup_done = player_cleanup.is_some();
         if let Some((name, guid, in_guild, session_logout)) = player_cleanup {
+            // 772 `TPlayer::SaveData` keeps the exhaust and mute timers (`crplayer.cc:574-580`).
+            self.stash_relog_timers(id);
             if session_logout {
                 self.console_player_session(&name, false);
             }

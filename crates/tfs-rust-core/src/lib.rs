@@ -109,6 +109,7 @@ mod player_list;
 mod player_lua_context;
 mod player_money_lib;
 mod player_move_policy;
+mod player_relog_carry;
 mod player_save_queue;
 mod process_skills;
 pub mod protocol_hooks;
