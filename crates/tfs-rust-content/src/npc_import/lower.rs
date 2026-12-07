@@ -163,13 +163,14 @@ fn lower_action(a: RawAction, items: Option<&ItemDatabase>) -> ImportResult<Dial
             "nop" => Ok(DialogueAction::Nop { span }),
             "promote" => Ok(DialogueAction::Promote { span }),
             "startposition" => Ok(DialogueAction::StartPosition { pos: None, span }),
-            // Bare money ops: 772 DeleteMoney uses Price; CreateMoney uses Amount.
+            // Bare money ops both use Price: `GiveMoney(Npc->Price)` /
+            // `GetMoney(Npc->Price)` (`crnonpl.cc:1190-1191`).
             "deletemoney" => Ok(DialogueAction::DeleteMoney {
                 amount: DialogueExpr::Session(SessionVar::Price),
                 span,
             }),
             "createmoney" => Ok(DialogueAction::CreateMoney {
-                amount: DialogueExpr::Session(SessionVar::Amount),
+                amount: DialogueExpr::Session(SessionVar::Price),
                 span,
             }),
             other => Err(ImportError::spanned(

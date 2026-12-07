@@ -313,9 +313,9 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
         });
     }
     if let Some(v) = get_non_nil(table, "createMoney")? {
-        // Boolean true = bare CreateMoney → Amount session (772).
+        // Boolean true = bare CreateMoney → `GiveMoney(Npc->Price)` (`crnonpl.cc:1190`).
         let amount = match v {
-            Value::Boolean(true) => DialogueExpr::Session(SessionVar::Amount),
+            Value::Boolean(true) => DialogueExpr::Session(SessionVar::Price),
             other => parse_expr(&other)?,
         };
         return Ok(DialogueAction::CreateMoney {
