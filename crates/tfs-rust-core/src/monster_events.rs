@@ -476,13 +476,37 @@ impl GameWorld {
                 self.idle_enqueue_wait_and_start(monster_id, MONSTER_CLOSE_CHASE_RETRY_MS);
             }
             MonsterEnqueueAttackResult::Noway => {
-                // C++ NOWAY catch: clear `Target` + fall through to roam (`crnonpl.cc:2890-2898`).
-                self.monster_idle_noway_clear_and_roam(monster_id);
+                // `ToDoAttack` threw NOWAY. This is `CreatureMoveStimulus`'s own catch, not
+                // `IdleStimulus`'s: the target stays, the list is cleared, and the monster
+                // waits for its next swing (`crmain.cc:957-963`: `ToDoClear`,
+                // `ToDoWaitUntil(EarliestAttackTime)`, `ToDoStart`).
+                self.monster_combat_move_rearm_catch(monster_id);
             }
             MonsterEnqueueAttackResult::Failed => {
                 self.monster_combat_handle_close_chase_blocked(monster_id);
             }
         }
+    }
+
+    /// `catch(RESULT)` of `TCreature::CreatureMoveStimulus` (`crmain.cc:957-963`).
+    fn monster_combat_move_rearm_catch(&mut self, monster_id: CreatureId) {
+        let server_ms = self.server_ms;
+        let earliest_attack = match self.creatures.get_mut(monster_id) {
+            Some(k) => {
+                let base = k.base_mut();
+                base.todo.queue.clear();
+                base.walk_queue.clear();
+                base.walk_destinations.clear();
+                base.has_follow_path = false;
+                base.earliest_attack_ms
+            }
+            None => return,
+        };
+        if !self.enqueue_creature_wait(monster_id, earliest_attack.saturating_sub(server_ms)) {
+            return;
+        }
+        let delay = self.todo_calculate_delay_ms(monster_id);
+        self.todo_start_from_action(monster_id, delay);
     }
 
     /// TFS `Monster::onFollowCreatureComplete` — `monster.cpp` ~599.
