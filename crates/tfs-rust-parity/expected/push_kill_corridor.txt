@@ -1,0 +1,5 @@
+scenario push_kill_corridor
+heap: match (45 lines)
+rng: match (87 lines)
+state: match (22 lines)
+wire: match (21 lines)

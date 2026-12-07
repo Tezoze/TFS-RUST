@@ -336,6 +336,19 @@ impl GameWorld {
             damage.primary.0,
             CombatType::PoisonPeriodic | CombatType::FirePeriodic | CombatType::EnergyPeriodic
         );
+        // `Damage <= 0` plays `EFFECT_POFF` after the attacker mark and before the race
+        // immunity check (`crmain.cc:577-579`), e.g. a physical spell the defense ate.
+        if !healing
+            && params.apply_condition.is_none()
+            && damage.primary.0 != CombatType::Healing
+            && damage.primary.1 == 0
+            && damage.secondary.1 == 0
+        {
+            if let Some(pos) = self.creatures.get(target).map(|k| k.position()) {
+                self.broadcast_magic_effect(pos, 3u8);
+            }
+            return 0;
+        }
         if params.apply_condition.is_none() && !is_periodic {
             let immune = self.creatures.get(target).is_some_and(|k| match k {
                 CreatureKind::Monster(m) => match damage.primary.0 {
@@ -3698,16 +3711,9 @@ impl GameWorld {
                             )
                         });
                             trace_creature_todo(self, cid, "execute_attack");
+                            // `TDAttack` runs `Attack()` and the Execute loop goes on; nothing is
+                            // put on the heap here (`cract.cc:874-879`).
                             self.monster_do_attacking(cid, EVENT_CREATURE_THINK_INTERVAL_MS);
-                            if distance_fighter
-                                && let Some(wakeup) = self
-                                    .creatures
-                                    .get(cid)
-                                    .map(|k| k.base().earliest_attack_ms)
-                                    .filter(|&wakeup| wakeup > self.server_ms)
-                            {
-                                self.schedule_creature_wakeup(cid, wakeup);
-                            }
                             trace_creature_todo(self, cid, "execute_attack_done");
                             if distance_fighter {
                                 TodoExecuteKind::DistanceAttack
@@ -4468,7 +4474,8 @@ impl GameWorld {
                     self.finish_creature_todo_execute_step(cid)
                 }
                 TodoExecuteKind::DistanceAttack => {
-                    self.monster_idle_try_casting(cid);
+                    // Casting belongs to the IdleStimulus that runs once the list is
+                    // drained, after the lose-target and talk rolls (`crnonpl.cc:2433-2600`).
                     if self.creature_todo_queue_empty(cid) {
                         // Future attack cadence lives in `earliest_attack_ms`; do not block the
                         // post-`TDAttack` idle walk arm (`cract.cc:764-767`, `crnonpl.cc:2741`).
@@ -4479,7 +4486,7 @@ impl GameWorld {
                             }
                         }
                         self.creature_todo_release_lock_if_drained(cid);
-                        self.monster_idle_stimulus_inner(cid, true);
+                        self.monster_idle_stimulus_inner(cid, false);
                         self.monster_idle_reschedule_target_bound_if_parked(cid);
                         TodoExecuteLoopControl::Break
                     } else {

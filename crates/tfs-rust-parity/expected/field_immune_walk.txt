@@ -1,0 +1,5 @@
+scenario field_immune_walk
+heap: match (33 lines)
+rng: match (127 lines)
+state: match (18 lines)
+wire: match (16 lines)

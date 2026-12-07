@@ -1,0 +1,5 @@
+scenario monster_spells_necromancer
+heap: match (215 lines)
+rng: match (498 lines)
+state: match (49 lines)
+wire: match (80 lines)

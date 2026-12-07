@@ -123,10 +123,9 @@ impl GameWorld {
         } else {
             None
         };
-        if abs_dmg <= 0 {
-            // Defense >= attack → poff (3).
-            self.broadcast_magic_effect(target_pos, 3u8);
-        }
+        // A blocked hit (0) gets its poff from `TCreature::Damage`, after the attacker
+        // mark (`crmain.cc:494`, `:577-579`).
+        let _ = target_pos;
         (abs_dmg, armor)
     }
 

@@ -1,0 +1,5 @@
+scenario monster_spells_black_knight
+heap: match (30 lines)
+rng: match (85 lines)
+state: match (20 lines)
+wire: match (16 lines)

@@ -1,0 +1,5 @@
+scenario monster_spells_elf_arcanist
+heap: match (139 lines)
+rng: match (277 lines)
+state: match (39 lines)
+wire: match (45 lines)
