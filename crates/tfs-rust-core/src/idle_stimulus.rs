@@ -4541,34 +4541,8 @@ impl GameWorld {
         }
 
         if !self.creature_todo_queue_empty(cid) {
-            // C++ `ToDoGo` completes before chained `TDAttack` when target kited away (`crmain.cc:950`).
-            let defer_attack_after_go = self.creatures.get(cid).is_some_and(|k| {
-                let CreatureKind::Monster(m) = k else {
-                    return false;
-                };
-                if !m.base.todo.has_attack() || m.base.todo.has_go() {
-                    return false;
-                }
-                if !self.monster_idle_skip_idle_melee_chase(cid) {
-                    return false;
-                }
-                m.base.attack_target.is_some_and(|aid| {
-                    self.creatures
-                        .get(aid)
-                        .is_some_and(|t| chebyshev(k.position(), t.position()) > 1)
-                })
-            });
-            if defer_attack_after_go {
-                if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
-                    m.base.next_wakeup = None;
-                }
-                let mut delay_ms = self.todo_attack_delay_ms(cid);
-                if delay_ms == 0 {
-                    delay_ms = 200;
-                }
-                self.todo_start_from_action(cid, delay_ms);
-                return TodoExecuteLoopControl::Break;
-            }
+            // C++ `Execute` loops straight on to the next entry (`cract.cc:787-830`); a
+            // `TDAttack` whose target moved out of reach runs and throws (`crcombat.cc:608-614`).
             return TodoExecuteLoopControl::Continue;
         }
 

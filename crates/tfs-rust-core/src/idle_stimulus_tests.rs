@@ -8674,3 +8674,50 @@ fn fistless_dist_standoff_waits_twice() {
     }
     assert!(held, "distance dance must roll a hold within 40 idles");
 }
+
+/// C++ `ToDoYield` = `ToDoWait(0)` + `ToDoStart`, and `ToDoStart` takes `CalculateDelay`,
+/// which for `TDWait` is `max(Wait.Time, EarliestWalkTime)` (`cract.cc:952-966`, `:1076`).
+/// A yield right after a step waits out the step instead of re-arming at +1.
+#[test]
+fn test_yield_after_step_waits_for_earliest_walk_time() {
+    let mut world = beat_driven_test_world();
+    world.server_ms = 2400;
+    let (monster, _player) = e1_melee_target_setup(&mut world, 15);
+    if let Some(k) = world.creatures.get_mut(monster) {
+        let base = k.base_mut();
+        base.todo.queue.clear();
+        base.todo.locked = false;
+        base.next_wakeup = None;
+        base.earliest_walk_server_ms = 3550;
+    }
+
+    world.creature_todo_yield(monster);
+
+    assert_eq!(
+        world.creatures.get(monster).unwrap().base().next_wakeup,
+        Some(3550)
+    );
+}
+
+/// With no walk pending, a yield still re-arms one millisecond later (`ToDoStart`
+/// clamps `Delay < 1` to 1, `cract.cc:1067`).
+#[test]
+fn test_yield_without_pending_walk_rearms_next_millisecond() {
+    let mut world = beat_driven_test_world();
+    world.server_ms = 2400;
+    let (monster, _player) = e1_melee_target_setup(&mut world, 15);
+    if let Some(k) = world.creatures.get_mut(monster) {
+        let base = k.base_mut();
+        base.todo.queue.clear();
+        base.todo.locked = false;
+        base.next_wakeup = None;
+        base.earliest_walk_server_ms = 0;
+    }
+
+    world.creature_todo_yield(monster);
+
+    assert_eq!(
+        world.creatures.get(monster).unwrap().base().next_wakeup,
+        Some(2401)
+    );
+}

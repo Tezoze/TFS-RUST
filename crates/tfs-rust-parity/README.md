@@ -94,7 +94,7 @@ appears as `?<id>`, which is itself a divergence.
 | lag_burst | match | match | match | |
 | two_players_same_beat | beat 1 | match | beat 1 | S4: 7.72 runs packets in connection order, so p1 wins the tile. Rust runs them in arrival order, so p2 wins. |
 | attack_while_walking | match | match | match | |
-| chase_target_unreachable | beat 48 | match | match | After a step, the rat's out-of-range `TDAttack`: 7.72 runs it and yields until `EarliestWalkTime` (3550); Rust defers 200 ms, then yields +1. |
+| chase_target_unreachable | match | match | match | |
 
 Two early gaps were harness artifacts, now fixed: the oracle handed the players the
 first-login newbie kit (`TPlayer::LoadInventory`), which changed the damage, and the Rust
