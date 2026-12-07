@@ -27,6 +27,7 @@ mod creature_scan;
 mod creature_think;
 mod creature_todo;
 pub mod cylinder;
+mod damage_notify;
 #[cfg(test)]
 mod data_pack_lua_tests;
 mod death;

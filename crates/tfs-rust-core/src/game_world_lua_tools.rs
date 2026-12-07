@@ -178,12 +178,6 @@ impl GameWorld {
 
         let value = crate::combat::uniform_random_glibc(&self.parity_rng, damage_min, damage_max);
         let notify_snap = self.combat_notify_snapshot(target_id);
-        let hp_before = self
-            .creatures
-            .get(target_id)
-            .map(|k| k.base().health)
-            .unwrap_or(0);
-
         let mut physical_armor: Option<i32> = None;
         let signed_value = if combat_type == CombatType::Healing {
             value.max(0)
@@ -213,24 +207,11 @@ impl GameWorld {
             self.broadcast_magic_effect(target_pos, effect as u8);
         }
 
-        if let Some(snap) = notify_snap {
-            if combat_type == CombatType::Healing {
-                self.notify_creature_healed(target_id, snap);
-            } else {
-                let hp_after = self
-                    .creatures
-                    .get(target_id)
-                    .map(|k| k.base().health)
-                    .unwrap_or(0);
-                let damage_done = (hp_before - hp_after).max(0);
-                self.notify_player_combat_damage(
-                    attacker_id,
-                    target_id,
-                    damage_done,
-                    combat_type,
-                    snap,
-                );
-            }
+        // Damage notifies inside `combat_execute_with_stimulus` (`TCreature::Damage`).
+        if combat_type == CombatType::Healing
+            && let Some(snap) = notify_snap
+        {
+            self.notify_creature_healed(target_id, snap);
         }
         Ok(true)
     }

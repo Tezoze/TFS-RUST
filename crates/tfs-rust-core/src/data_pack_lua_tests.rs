@@ -35,7 +35,8 @@ const GOLD: u16 = 2148;
 const RAT_CORPSE: u16 = 2813;
 const SPLASH: u16 = 2016;
 const AOL: u16 = 3057;
-const DEAD_HUMAN: u16 = 4311;
+// Male human corpse (`human.mon` `Corpses = 4240, 4247`).
+const DEAD_HUMAN: u16 = 4240;
 const RARITY_AID: u16 = 4242;
 
 fn data_root() -> PathBuf {
@@ -499,7 +500,7 @@ fn player_death_aol(version: ProtocolVersion, with_lua: bool) {
     );
     assert!(
         tile_has_corpse_type(&world, pos, DEAD_HUMAN),
-        "player corpse 4311 must exist on the tile"
+        "player corpse 4240 must exist on the tile"
     );
 }
 
@@ -549,7 +550,7 @@ fn player_death_some_lua(version: ProtocolVersion) {
     apply_death(&mut world, cid);
     assert!(
         tile_has_corpse_type(&world, pos, DEAD_HUMAN),
-        "SOME death must still place corpse 4311"
+        "SOME death must still place corpse 4240"
     );
 }
 

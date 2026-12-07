@@ -24,6 +24,18 @@ impl GameWorld {
     ///
     /// Body stays on the map until [`Self::finalize_pending`]. Idempotent if already `is_dead`.
     pub fn mark_dead(&mut self, cid: CreatureId) {
+        self.mark_dead_inner(cid, true);
+    }
+
+    /// [`Self::mark_dead`] from the lethal branch of `TCreature::Damage`, which has
+    /// already sent the zero health bar (`TSkillHitpoints::Set`) and announces it
+    /// once more after `Death()` (`crmain.cc:821`, `:874`); `Death()` itself sends
+    /// no health bar.
+    pub(crate) fn mark_dead_from_damage(&mut self, cid: CreatureId) {
+        self.mark_dead_inner(cid, false);
+    }
+
+    fn mark_dead_inner(&mut self, cid: CreatureId, announce_health: bool) {
         let Some(kind) = self.creatures.get_mut(cid) else {
             return;
         };
@@ -33,24 +45,32 @@ impl GameWorld {
         kind.base_mut().is_dead = true;
         kind.base_mut().logging_out = true;
 
-        self.announce_health_zero(cid);
+        if announce_health {
+            self.announce_health_zero(cid);
+        }
         self.record_lethal_outcome(cid);
 
         let is_player = matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)));
         if is_player {
             self.consume_amulet_of_loss_on_death(cid);
             self.player_on_pvp_death_marks(cid);
-            if matches!(
+            // 772 `TPlayer::Death` (`crplayer.cc:328-365`): player data and the
+            // message first (trailing newline is required), then the losses.
+            self.send_player_stats(cid);
+            self.send_player_advance_message(cid, "You are dead.\n");
+            let skill_loss_fraction = matches!(
                 self.creatures.get(cid),
                 Some(CreatureKind::Player(p)) if p.base.skill_loss
-            ) {
-                self.apply_player_death_skill_loss(cid);
-            }
+            )
+            .then(|| self.player_death_loss_fraction(cid))
+            .flatten();
             // Player exp loss + PvP-enforced XP (`crplayer.cc:339-340`) — not monster XP.
+            // Its victim grant sends the player data of `TSkillLevel::Decrease`
+            // (`crskill.cc:328-330`).
             self.run_handle_creature_death(cid, false, true, true);
-            self.send_player_skills(cid);
-            // 772 `TPlayer::Death` — `crplayer.cc:331-334`. Trailing newline is required.
-            self.send_player_advance_message(cid, "You are dead.\n");
+            if let Some(fraction) = skill_loss_fraction {
+                self.apply_player_death_skill_loss(cid, fraction);
+            }
             if let Some(conn) = self.conn_for_creature(cid) {
                 self.dead_connections.insert(conn);
                 let is_otclient = matches!(

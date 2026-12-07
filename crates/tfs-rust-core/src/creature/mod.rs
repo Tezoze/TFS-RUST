@@ -27,6 +27,7 @@ pub use monster_combat::{
 pub use monster_inventory::{
     DEFAULT_MONSTER_BAG_TYPE, MonsterInventory, damage_text_color, effective_monster_combat_stats,
 };
+pub(crate) use monster_inventory::{item_decay_schedule, physical_hit_effect};
 pub use npc::{Npc, NpcActivity, NpcPlayerSession, NpcRuntimeState, QueuedNpcAddress};
 pub use player::{
     OutfitEntry, PSTRG_OUTFITS_RANGE_SIZE, PSTRG_OUTFITS_RANGE_START, Player, PlayerEconomy,

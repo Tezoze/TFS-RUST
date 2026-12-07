@@ -148,25 +148,6 @@ impl GameWorld {
         }
         let dmg = (attack_roll - defense_roll).max(0);
 
-        // Poff / spark effects — C++ `TCreature::Damage` (`crmain.cc:577-579, 624-628`):
-        // `Damage <= 0` (defense >= attack) → `EFFECT_POFF` (3); physical + armor absorbs all
-        // → `EFFECT_BLOCK_HIT` (4). Blood + animated text for `dmg > 0` is handled by
-        // `combat_execute_with_stimulus` (`apply_physical_hit_blood`) + `notify_player_combat_damage`.
-        if dmg <= 0 {
-            let target_pos = self.creatures.get(target_id).map(|k| k.base().position);
-            if let Some(pos) = target_pos {
-                let effect = if attack_roll <= defense_roll {
-                    3u8
-                } else {
-                    4u8
-                };
-                self.broadcast_magic_effect(pos, effect);
-            }
-        }
-
-        // Capture the notify snapshot BEFORE `combat_execute_with_stimulus` — HP may hit 0
-        // and `mark_dead` runs; the snapshot still carries pos/wire_id for the killing blow.
-        let notify_snap = self.combat_notify_snapshot(target_id);
         let hp_before = self
             .creatures
             .get(target_id)
@@ -200,14 +181,13 @@ impl GameWorld {
         } else {
             0
         };
-        if let Some(snap) = notify_snap {
-            self.notify_player_combat_damage(
-                Some(cid),
-                target_id,
-                damage_done,
-                CombatType::Physical,
-                snap,
-            );
+        // Poff — `TCreature::Damage(…, 0, …)` plays `EFFECT_POFF` after it marked the attacker
+        // on a player victim's screen (`crmain.cc:494`, `577-579`). The armor spark (4) and
+        // everything a hit sends come from `combat_execute_with_stimulus`.
+        if dmg <= 0
+            && let Some(pos) = self.creatures.get(target_id).map(|k| k.base().position)
+        {
+            self.broadcast_magic_effect(pos, 3u8);
         }
 
         // `if (DamageDone > 0) ActivateLearning()` (`crcombat.cc:655`).

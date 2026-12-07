@@ -541,7 +541,6 @@ impl GameWorld {
         }
         let dmg = (attack_roll - defense_roll).max(0);
 
-        let notify_snap = self.combat_notify_snapshot(target_id);
         let Some(hp_before) = self.creatures.get(target_id).map(|k| k.base().health) else {
             return;
         };
@@ -573,15 +572,6 @@ impl GameWorld {
             .get(target_id)
             .map(|k| k.base().health)
             .unwrap_or(hp_before);
-        if let Some(snap) = notify_snap {
-            self.notify_player_combat_damage(
-                Some(cid),
-                target_id,
-                damage_done,
-                CombatType::Physical,
-                snap,
-            );
-        }
 
         // A2 — `if (DamageDone > 0) ActivateLearning()` (`crcombat.cc:664-666`). Mirrors the
         // player strike path; monsters rarely live long enough to level, but the C++ `CloseAttack`

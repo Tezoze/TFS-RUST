@@ -517,12 +517,14 @@ impl Codec772 {
         m
     }
 
-    /// 7.72 `Game::combatChangeHealth` — `sendTextMessage` simple branch (`gameserver/src/const.h` `MESSAGE_EVENT_DEFAULT`).
+    /// 7.72 `TCreature::Damage` loss message (`crmain.cc:777-784`): text only, as `TALK_STATUS_MESSAGE`.
     pub fn encode_combat_damage_text_message(&self, w: &CombatDamageNotifyWire) -> NetworkMessage {
-        const MESSAGE_EVENT_DEFAULT: u8 = 0x14;
+        // `TCreature::Damage` sends the loss message as `TALK_STATUS_MESSAGE`
+        // (`crmain.cc:777-784`, `enums.hh:672`).
+        const TALK_STATUS_MESSAGE: u8 = 0x15;
         let mut m = NetworkMessage::new();
         m.write_u8(server::TEXT_MESSAGE);
-        m.write_u8(MESSAGE_EVENT_DEFAULT);
+        m.write_u8(TALK_STATUS_MESSAGE);
         m.write_string(&w.text);
         m
     }

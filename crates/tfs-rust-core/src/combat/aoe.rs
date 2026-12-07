@@ -463,39 +463,49 @@ impl GameWorld {
             self.broadcast_distance_shoot(from, center, request.distance_effect as u8);
         }
 
-        // Broadcast magic effects at all passing tiles — deferred until after
-        // `CheckAffectedPlayers` (which may abort the cast). 772 `ExecuteCircleSpell`
-        // applies `GraphicalEffect` per-tile (`magic.cc:496-498`); TFS
-        // `Combat::postCombatEffects` (`combat.cpp:643`) also broadcasts per-tile.
-        if request.effect > 0 {
-            for &pos in &iter.tiles {
-                self.broadcast_magic_effect(pos, request.effect as u8);
-            }
-        }
+        // CREATEITEM invariants — `combatTileEffects` (`combat.cpp:557-631`).
+        let world_type = self.pvp_config.world_type;
+        let (caster_is_player_or_summon, owner_wire, infight_player) =
+            match caster_id.and_then(|cid| self.creatures.get(cid).map(|k| (cid, k))) {
+                Some((cid, kind)) => {
+                    let owner = creature_wire_id(cid, kind);
+                    let is_player = matches!(kind, CreatureKind::Player(_));
+                    let is_summon = kind.base().is_summon();
+                    let infight = if is_player {
+                        Some(cid)
+                    } else if is_summon {
+                        kind.base().master
+                    } else {
+                        None
+                    };
+                    (is_player || is_summon, Some(owner), infight)
+                }
+                None => (false, None, None),
+            };
 
-        // CREATEITEM — `combatTileEffects` (`combat.cpp:557-631`).
-        if request.create_item > 0 {
-            let world_type = self.pvp_config.world_type;
-            let (caster_is_player_or_summon, owner_wire, infight_player) =
-                match caster_id.and_then(|cid| self.creatures.get(cid).map(|k| (cid, k))) {
-                    Some((cid, kind)) => {
-                        let owner = creature_wire_id(cid, kind);
-                        let is_player = matches!(kind, CreatureKind::Player(_));
-                        let is_summon = kind.base().is_summon();
-                        let infight = if is_player {
-                            Some(cid)
-                        } else if is_summon {
-                            kind.base().master
-                        } else {
-                            None
-                        };
-                        (is_player || is_summon, Some(owner), infight)
-                    }
-                    None => (false, None, None),
-                };
+        let mut applied_infight = false;
 
-            let mut applied_infight = false;
-            for (tile_pos, zone) in create_tiles {
+        // Apply damage / heal / conditions / dispel per target.
+        // C++ `Combat::doTargetCombat` + `postCombatEffects` (`combat.cpp:643`):
+        // damage first, then conditionList, then dispelType. Heal+DISPEL both run
+        // (antidote is damage=0 + dispel only).
+        // `COMBAT_PARAM_NODAMAGE` skips the damage arm only (soulfire FX path).
+        let damage_min = request.damage_min;
+        let damage_max = request.damage_max;
+        let block_armor = request.block_armor;
+        let block_shield = request.block_shield;
+        let condition_specs = &request.conditions;
+        let dispel_flag = request.dispel_type;
+        let no_damage = request.no_damage
+            || combat_type == CombatType::Undefined
+            || (damage_min == 0 && damage_max == 0);
+
+        // 772 `ExecuteCircleSpell` (`magic.cc:468-500`) works one tile at a time:
+        // the field, then each creature on the tile, then `GraphicalEffect`.
+        for &tile in &iter.tiles {
+            if request.create_item > 0
+                && let Some(&(tile_pos, zone)) = create_tiles.iter().find(|(p, _)| *p == tile)
+            {
                 let item_type = remap_create_item_id(
                     request.create_item as u16,
                     world_type,
@@ -530,146 +540,125 @@ impl GameWorld {
                     }
                 }
             }
-        }
 
-        // Apply damage / heal / conditions / dispel per target.
-        // C++ `Combat::doTargetCombat` + `postCombatEffects` (`combat.cpp:643`):
-        // damage first, then conditionList, then dispelType. Heal+DISPEL both run
-        // (antidote is damage=0 + dispel only).
-        // `COMBAT_PARAM_NODAMAGE` skips the damage arm only (soulfire FX path).
-        let damage_min = request.damage_min;
-        let damage_max = request.damage_max;
-        let block_armor = request.block_armor;
-        let block_shield = request.block_shield;
-        let condition_specs = &request.conditions;
-        let dispel_flag = request.dispel_type;
-        let no_damage = request.no_damage
-            || combat_type == CombatType::Undefined
-            || (damage_min == 0 && damage_max == 0);
-
-        for (target_id, target_pos) in targets {
-            // Don't damage the caster with their own aggressive spell — 772
-            // `CheckAffectedPlayers` / 1098 `Combat::canDoCombat(caster, target)`.
-            // Non-aggressive buffs (light/haste) still apply to the caster.
-            if request.aggressive && Some(target_id) == caster_id {
-                continue;
-            }
-
-            // Capture the notify snapshot BEFORE `combat_execute_with_stimulus` —
-            // `mark_dead` leaves the body, but `apply_creature_death` (tests/Lua) still
-            // removes immediately. Snapshot also forces killing-blow HP percent to 0.
-            let notify_snap = self.combat_notify_snapshot(target_id);
-            let hp_before = self
-                .creatures
-                .get(target_id)
-                .map(|k| k.base().health)
-                .unwrap_or(0);
-
-            if !no_damage {
-                // Roll damage — 1098 `getCombatDamage` (`combat.cpp:100`). For
-                // `COMBAT_FORMULA_DAMAGE` the min/max are the literal range. For
-                // level/magic formula the Lua side already resolved the values.
-                let value =
-                    crate::combat::uniform_random_glibc(&self.parity_rng, damage_min, damage_max);
-
-                // Healing spells (COMBAT_HEALING) use positive deltas; damage uses
-                // negative. 772 `THealingImpact` vs `TDamageImpact` (`magic.cc:210,119`).
-                let mut physical_armor: Option<i32> = None;
-                let signed_value = if combat_type == CombatType::Healing {
-                    value.max(0)
-                } else if combat_type == CombatType::Physical {
-                    // Shared with monster CASTING — `mitigate_physical_spell_damage`.
-                    let (abs_dmg, armor) = self.mitigate_physical_spell_damage(
-                        target_id,
-                        target_pos,
-                        value,
-                        block_shield,
-                        block_armor,
-                    );
-                    physical_armor = armor;
-                    -abs_dmg
-                } else {
-                    -value.abs()
-                };
-
-                let damage = CombatDamage {
-                    primary: (combat_type, signed_value),
-                    secondary: (CombatType::Undefined, 0),
-                };
-                // Dispel is applied after damage so heal+paralyze-clear both work.
-                let params = CombatParams {
-                    primary_type: combat_type,
-                    dispel: None,
-                    apply_condition: None,
-                    armor: physical_armor,
-                    skip_pvp_half: false,
-                };
-
-                self.combat_execute_with_stimulus(caster_id, target_id, &damage, &params);
-                // Spell heals clear paralyze on their own (`magic.cc:202-205`).
-                // The pack dispel flag is a separate condition removal.
-                if combat_type == CombatType::Healing {
-                    self.clear_paralyze_after_heal_spell(target_id, hp_before);
+            for &(target_id, target_pos) in targets.iter().filter(|(_, p)| *p == tile) {
+                // Don't damage the caster with their own aggressive spell — 772
+                // `CheckAffectedPlayers` / 1098 `Combat::canDoCombat(caster, target)`.
+                // Non-aggressive buffs (light/haste) still apply to the caster.
+                if request.aggressive && Some(target_id) == caster_id {
+                    continue;
                 }
-            }
 
-            // Apply `combat:addCondition` list — C++ `conditionList` post-effects.
-            for spec in condition_specs {
-                let mut cond = active_condition_from_apply_spec(spec, &self.mechanics.profile);
-                let go_act = self
+                // Capture the notify snapshot BEFORE `combat_execute_with_stimulus` —
+                // `mark_dead` leaves the body, but `apply_creature_death` (tests/Lua) still
+                // removes immediately. Snapshot also forces killing-blow HP percent to 0.
+                let notify_snap = self.combat_notify_snapshot(target_id);
+                let hp_before = self
                     .creatures
                     .get(target_id)
-                    .map(|k| k.base().base_speed)
+                    .map(|k| k.base().health)
                     .unwrap_or(0);
-                crate::creature::apply_spell_speed_mdact(&mut cond, go_act, spec.speed);
-                let ctype = cond.ctype;
-                apply_condition(&mut self.creatures, target_id, cond);
-                self.on_condition_started(target_id, ctype);
-            }
 
-            // `COMBAT_PARAM_DISPEL` — C++ `dispelType` in `postCombatEffects`.
-            if let Some(flag) = dispel_flag {
-                let dtype = condition_type_from_lua(flag);
-                if dtype != ConditionType::None {
-                    let removed = if let Some(kind) = self.creatures.get_mut(target_id) {
-                        let before = kind.base().active_conditions.len();
-                        kind.base_mut()
-                            .active_conditions
-                            .retain(|c| c.ctype != dtype);
-                        before != kind.base().active_conditions.len()
+                if !no_damage {
+                    // Roll damage — 1098 `getCombatDamage` (`combat.cpp:100`). For
+                    // `COMBAT_FORMULA_DAMAGE` the min/max are the literal range. For
+                    // level/magic formula the Lua side already resolved the values.
+                    let value = crate::combat::uniform_random_glibc(
+                        &self.parity_rng,
+                        damage_min,
+                        damage_max,
+                    );
+
+                    // Healing spells (COMBAT_HEALING) use positive deltas; damage uses
+                    // negative. 772 `THealingImpact` vs `TDamageImpact` (`magic.cc:210,119`).
+                    let mut physical_armor: Option<i32> = None;
+                    let signed_value = if combat_type == CombatType::Healing {
+                        value.max(0)
+                    } else if combat_type == CombatType::Physical {
+                        // Shared with monster CASTING — `mitigate_physical_spell_damage`.
+                        let (abs_dmg, armor) = self.mitigate_physical_spell_damage(
+                            target_id,
+                            target_pos,
+                            value,
+                            block_shield,
+                            block_armor,
+                        );
+                        physical_armor = armor;
+                        -abs_dmg
                     } else {
-                        false
+                        -value.abs()
                     };
-                    if removed {
-                        self.on_condition_ended(target_id, dtype);
+
+                    let damage = CombatDamage {
+                        primary: (combat_type, signed_value),
+                        secondary: (CombatType::Undefined, 0),
+                    };
+                    // Dispel is applied after damage so heal+paralyze-clear both work.
+                    let params = CombatParams {
+                        primary_type: combat_type,
+                        dispel: None,
+                        apply_condition: None,
+                        armor: physical_armor,
+                        skip_pvp_half: false,
+                    };
+
+                    self.combat_execute_with_stimulus(caster_id, target_id, &damage, &params);
+                    // Spell heals clear paralyze on their own (`magic.cc:202-205`).
+                    // The pack dispel flag is a separate condition removal.
+                    if combat_type == CombatType::Healing {
+                        self.clear_paralyze_after_heal_spell(target_id, hp_before);
                     }
                 }
-            }
 
-            // Client HP/mana bar fan-out after combat apply.
-            // Damage: `notify_player_combat_damage` (animated text + stats).
-            // Healing: `notify_creature_healed` — 772 `THealingImpact` has no
-            // TextualEffect but still `SendPlayerData` + health announce
-            // (`TSkillHitpoints::Set` `crskill.cc:682-683`). Using damage_done
-            // alone would skip heals (`hp_after > hp_before` → delta 0).
-            if !no_damage && let Some(snap) = notify_snap {
-                if combat_type == CombatType::Healing {
-                    self.notify_creature_healed(target_id, snap);
-                } else {
-                    let hp_after = self
+                // Apply `combat:addCondition` list — C++ `conditionList` post-effects.
+                for spec in condition_specs {
+                    let mut cond = active_condition_from_apply_spec(spec, &self.mechanics.profile);
+                    let go_act = self
                         .creatures
                         .get(target_id)
-                        .map(|k| k.base().health)
+                        .map(|k| k.base().base_speed)
                         .unwrap_or(0);
-                    let damage_done = (hp_before - hp_after).max(0);
-                    self.notify_player_combat_damage(
-                        caster_id,
-                        target_id,
-                        damage_done,
-                        combat_type,
-                        snap,
-                    );
+                    crate::creature::apply_spell_speed_mdact(&mut cond, go_act, spec.speed);
+                    let ctype = cond.ctype;
+                    apply_condition(&mut self.creatures, target_id, cond);
+                    self.on_condition_started(target_id, ctype);
                 }
+
+                // `COMBAT_PARAM_DISPEL` — C++ `dispelType` in `postCombatEffects`.
+                if let Some(flag) = dispel_flag {
+                    let dtype = condition_type_from_lua(flag);
+                    if dtype != ConditionType::None {
+                        let removed = if let Some(kind) = self.creatures.get_mut(target_id) {
+                            let before = kind.base().active_conditions.len();
+                            kind.base_mut()
+                                .active_conditions
+                                .retain(|c| c.ctype != dtype);
+                            before != kind.base().active_conditions.len()
+                        } else {
+                            false
+                        };
+                        if removed {
+                            self.on_condition_ended(target_id, dtype);
+                        }
+                    }
+                }
+
+                // Client HP/mana bar fan-out after combat apply.
+                // Damage notifies inside `combat_execute_with_stimulus` (`TCreature::Damage`).
+                // Healing: `notify_creature_healed` — 772 `THealingImpact` has no
+                // TextualEffect but still `SendPlayerData` + health announce
+                // (`TSkillHitpoints::Set` `crskill.cc:682-683`). Using damage_done
+                // alone would skip heals (`hp_after > hp_before` → delta 0).
+                if !no_damage
+                    && combat_type == CombatType::Healing
+                    && let Some(snap) = notify_snap
+                {
+                    self.notify_creature_healed(target_id, snap);
+                }
+            }
+
+            if request.effect > 0 {
+                self.broadcast_magic_effect(tile, request.effect as u8);
             }
         }
 
