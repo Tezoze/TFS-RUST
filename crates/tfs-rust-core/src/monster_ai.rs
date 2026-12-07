@@ -395,7 +395,8 @@ impl GameWorld {
             return;
         }
 
-        self.monster_update_look_direction(cid);
+        // 772 `TCombat::Attack` never turns the attacker (`crcombat.cc:530-607`); the only
+        // attack-side turn is `Rotate(Target)` in `IdleStimulus` (`crnonpl.cc:2902`).
 
         let server_ms = self.server_ms;
         let profile = self.mechanics.profile;

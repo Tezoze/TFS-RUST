@@ -226,7 +226,12 @@ impl GameWorld {
             if let Some(k) = self.creatures.get_mut(cid) {
                 let base = k.base_mut();
                 base.attack_target = None;
-                base.follow_target = None;
+                // Player `follow_target` is the Rust half of `AttackDest` in follow mode.
+                // A monster's `follow_target` is `TMonster::Target`, which `StopAttack`
+                // never touches (`crcombat.cc:513-522`); idle range checks drop it.
+                if is_player {
+                    base.follow_target = None;
+                }
             }
             if is_player {
                 let conn_id = conn_hint.or_else(|| self.conn_for_creature(cid));
@@ -674,11 +679,15 @@ impl GameWorld {
                     base.attack_target = None;
                     base.follow_target = None;
                 }
-                self.creature_todo_clear(cid);
+                // `Attack()` throws `TARGETLOST`; the `Execute` catch clears, yields and sends
+                // the result (`cract.cc:905-934`). Only `EXHAUSTED` waits 1000 ms there.
                 if let Some(conn) = conn_id {
+                    self.player_todo_clear_with_snapback(conn, cid);
                     self.send_combat_result(conn, CombatResult::TargetLost);
+                } else {
+                    let _ = self.creature_todo_clear(cid);
                 }
-                self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
+                self.creature_todo_yield(cid);
                 trace_creature_todo(self, cid, "player_attack_target_lost");
                 TodoExecuteKind::AttackDeferred
             }
