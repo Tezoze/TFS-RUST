@@ -1,21 +1,8 @@
-local foods = {
-	3577, -- meat
-	3582, -- ham
-	3592, -- grape
-	3585, -- apple
-	3600, -- bread
-	3601, -- roll
-	3607  -- cheese
-}
-
 local spell = Spell(SPELL_INSTANT)
 
+-- 7.72 `CreateFood` rolls count and kinds on the server's glibc stream (native).
 function spell.onCastSpell(creature, variant)
-	if math.random(0, 1) == 1 then
-		creature:addItem(foods[math.random(#foods)])
-	end
-
-	creature:addItem(foods[math.random(#foods)])
+	creature:conjureFood()
 	creature:getPosition():sendMagicEffect(CONST_ME_MAGIC_GREEN)
 	return true
 end
@@ -26,4 +13,5 @@ spell:isAggressive(false)
 spell:name("Food")
 spell:vocation("Druid", "Elder Druid", "Paladin", "Royal Paladin")
 spell:words("ex,evo, pan")
+spell:cooldown(1000) -- 7.72 CreateFood: CheckMana(..., 1000) in magic.cc
 spell:register()

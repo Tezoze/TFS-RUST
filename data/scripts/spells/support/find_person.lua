@@ -83,4 +83,5 @@ spell:hasParams(true)
 spell:name("Find Person")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin", "Royal Paladin", "Knight", "Elite Knight")
 spell:words("ex,iva")
+spell:cooldown(1000) -- 7.72 FindPerson: CheckMana(..., 1000) in magic.cc
 spell:register()

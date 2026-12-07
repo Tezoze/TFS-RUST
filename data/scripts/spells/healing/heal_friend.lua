@@ -52,4 +52,5 @@ spell:needTarget(true)
 spell:name("Heal Friend")
 spell:vocation("Druid", "Elder Druid")
 spell:words("ex,ura, sio")
+spell:cooldown(1000) -- 7.72 HealFriend: CheckMana(..., 1000) in magic.cc
 spell:register()

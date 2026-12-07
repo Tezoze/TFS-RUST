@@ -12,4 +12,5 @@ spell:isAggressive(false)
 spell:name("Conjure Power Bolt")
 spell:vocation("Royal Paladin")
 spell:words("ex,evo, con, vis")
+spell:cooldown(1000) -- 7.72 CreateArrows: CheckMana(..., 1000) in magic.cc
 spell:register()

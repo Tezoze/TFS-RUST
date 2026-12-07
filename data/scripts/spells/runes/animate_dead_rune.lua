@@ -12,6 +12,7 @@ function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(600, 3147, 3203, 1)
 end
 
+spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc
 spell:register()
 
 local rune = Spell(SPELL_RUNE)

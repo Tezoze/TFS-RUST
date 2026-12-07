@@ -32,4 +32,5 @@ spell:hasParams(true)
 spell:name("Creature Illusion")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid")
 spell:words("ut,evo, res, ina")
+spell:cooldown(1000) -- 7.72 CreatureIllusion: CheckMana(..., 1000) in magic.cc
 spell:register()

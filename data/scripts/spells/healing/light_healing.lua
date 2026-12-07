@@ -24,4 +24,5 @@ spell:isAggressive(false)
 spell:name("Light Healing")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin", "Royal Paladin", "Knight", "Elite knight")
 spell:words("ex,ura")
+spell:cooldown(1000) -- 7.72 Heal: CheckMana(..., 1000) in magic.cc
 spell:register()

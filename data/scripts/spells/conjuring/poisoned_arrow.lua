@@ -11,4 +11,5 @@ spell:isAggressive(false)
 spell:name("Poisoned Arrow")
 spell:vocation("Paladin", "Royal Paladin")
 spell:words("ex,evo, con, pox")
+spell:cooldown(1000) -- 7.72 CreateArrows: CheckMana(..., 1000) in magic.cc
 spell:register()
