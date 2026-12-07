@@ -1,10 +1,4 @@
 scenario cyclops_uloop_kite
-heap: diverges at line 32 (beat 83); decompile 86 lines, rust 105 lines
-  decompile: {"b":83,"c":"m1","k":"ins","t":6150}
-  rust:      {"b":83,"c":"m1","k":"ins","t":4950}
-rng: diverges at line 13 (beat 1); decompile 47 lines, rust 48 lines
-  decompile: {"b":1,"k":"rng","v":378651393}
-  rust:      {"b":0,"k":"rng","v":378651393}
-state: diverges at line 16 (beat 83); decompile 41 lines, rust 48 lines
-  decompile: {"b":83,"c":"p1","d":"e","hp":120,"k":"st","spd":220,"tgt":null,"x":0,"y":-3,"z":0}
-  rust:      {"b":83,"c":"p1","d":"e","hp":104,"k":"st","spd":220,"tgt":null,"x":0,"y":-3,"z":0}
+heap: match (86 lines)
+rng: match (47 lines)
+state: match (41 lines)

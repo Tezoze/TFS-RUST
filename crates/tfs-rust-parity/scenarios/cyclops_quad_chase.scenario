@@ -1,6 +1,9 @@
 # Ported from the old tfs-rust-sim cyclops quad: four cyclopes appear on the four sides of
 # p1 in the same beat; p1 then walks out of the gap once one opens. Checks same-beat
-# ToDoYield order and Go execution order between siblings (crmain.cc MoveCreatures).
+# ToDoYield order and Go execution order between siblings (crmain.cc MoveCreatures), and
+# the spectator order of p1's steps (16x16 block chains, crmain.cc:101). The cyclopes kill
+# p1 at beat 68: the killer keeps its Target (crcombat.cc:643) and the others' attacks
+# throw TARGETLOST once the body is removed (crcombat.cc:543).
 name cyclops_quad_chase
 seed 5
 beats 120

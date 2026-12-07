@@ -3813,6 +3813,21 @@ impl GameWorld {
                         self.todo_start_from_action(cid, delay);
                         trace_creature_todo(self, cid, "execute_attack_deferred_done");
                         TodoExecuteKind::AttackDeferred
+                    } else if self.creatures.get(cid).is_some_and(|k| {
+                        k.base()
+                            .attack_target
+                            .is_some_and(|t| !self.creatures.contains_key(t))
+                    }) {
+                        // `Attack()`: `AttackDest` names a creature that is gone →
+                        // `StopAttack(0)` + throw `TARGETLOST` (`crcombat.cc:543-547`); the
+                        // `Execute` catch clears the list and yields (`cract.cc:870-877`).
+                        if let Some(k) = self.creatures.get_mut(cid) {
+                            k.base_mut().attack_target = None;
+                        }
+                        trace_creature_todo(self, cid, "execute_attack_target_lost");
+                        self.creature_todo_clear(cid);
+                        self.creature_todo_yield(cid);
+                        TodoExecuteKind::AttackDeferred
                     } else {
                         // Fist `TDAttack` at chebyshev > 1 throws `TARGETOUTOFRANGE`
                         // after `DelayAttack(200)` (`crcombat.cc:608-614`). Close chase

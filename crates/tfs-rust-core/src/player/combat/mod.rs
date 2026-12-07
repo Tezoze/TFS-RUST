@@ -968,14 +968,9 @@ impl GameWorld {
         old_pos: tfs_rust_common::Position,
         new_pos: tfs_rust_common::Position,
     ) {
-        let mut watchers = self.collect_creature_spectators(old_pos, true);
-        let arrived = self.collect_creature_spectators(new_pos, true);
-        for id in &arrived {
-            if !watchers.contains(id) {
-                watchers.push(*id);
-            }
-        }
-        Self::restore_larger_scratch(&mut self.scratch_spectators, arrived);
+        // One `TFindCreatures` pass over both ends (`operate.cc:937-985`).
+        self.fill_move_spectators(old_pos, new_pos);
+        let mut watchers = std::mem::take(&mut self.scratch_spectators);
         watchers.retain(|&id| {
             id != moved
                 && self.creatures.get(id).is_some_and(|k| {

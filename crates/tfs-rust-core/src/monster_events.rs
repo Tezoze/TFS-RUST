@@ -90,6 +90,41 @@ impl GameWorld {
         self.scratch_sector_buf = sector_buf;
     }
 
+    /// Every creature near a step from `old_pos` to `new_pos`, in one block-row-major pass over
+    /// the box that covers both ends. `NotifyAllCreatures` runs a single `TFindCreatures`
+    /// centred between the two tiles, widened by half the step (`operate.cc:937-985`), so a
+    /// spectator's place in the order does not depend on which end it sees.
+    pub(crate) fn fill_move_spectators(&mut self, old_pos: Position, new_pos: Position) {
+        self.scratch_spectators.clear();
+        let spectator_gen = self.bump_spectator_gen();
+        let r = MAP_MAX_VIEWPORT;
+        let x0 = old_pos.x.min(new_pos.x).saturating_sub(r);
+        let x1 = old_pos.x.max(new_pos.x).saturating_add(r);
+        let y0 = old_pos.y.min(new_pos.y).saturating_sub(r);
+        let y1 = old_pos.y.max(new_pos.y).saturating_add(r);
+        let (cx, rx) = (x0 + (x1 - x0) / 2, (x1 - x0).div_ceil(2));
+        let (cy, ry) = (y0 + (y1 - y0) / 2, (y1 - y0).div_ceil(2));
+        let mut sector_buf = std::mem::take(&mut self.scratch_sector_buf);
+        sector_buf.clear();
+        self.map
+            .grid
+            .collect_spectators_sector_order(cx, cy, new_pos.z, rx, ry, &mut sector_buf);
+        let z_ok_old = Self::spectator_z_range(old_pos.z, true);
+        let z_ok_new = Self::spectator_z_range(new_pos.z, true);
+        for id in sector_buf.drain(..) {
+            let Some(z) = self.creatures.get(id).map(|k| k.position().z) else {
+                continue;
+            };
+            if !z_ok_old.contains(&z) && !z_ok_new.contains(&z) {
+                continue;
+            }
+            if self.spectator_mark_new(id, spectator_gen) {
+                self.scratch_spectators.push(id);
+            }
+        }
+        self.scratch_sector_buf = sector_buf;
+    }
+
     /// Creatures within `Creature::canSee` of `center` (monster `updateTargetList` / spawn scan).
     pub(crate) fn collect_creature_spectators(
         &mut self,
@@ -131,10 +166,7 @@ impl GameWorld {
         // One generation across old+new so overlaps dedup without SlotMap-key sort (IDLE-3).
         // Order: all old_pos sectors, then new_pos sectors not already seen — matches
         // iterating both `TFindCreatures` searches with first-seen wins.
-        self.scratch_spectators.clear();
-        let spectator_gen = self.bump_spectator_gen();
-        self.fill_spatial_spectators(old_pos, true, Some(spectator_gen));
-        self.fill_spatial_spectators(new_pos, true, Some(spectator_gen));
+        self.fill_move_spectators(old_pos, new_pos);
         self.scratch_spectators.retain(|&id| {
             self.creatures
                 .get(id)

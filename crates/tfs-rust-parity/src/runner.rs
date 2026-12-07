@@ -40,7 +40,9 @@ use crate::scenario::{Action, ActorKind, Dir, Scenario, WORLD};
 
 /// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
 const ARENA_GROUND_TYPE: u16 = 102;
-const ARENA_CENTER: (u16, u16, u8) = (1000, 1000, 7);
+// A multiple of 16 like the oracle's [32016,32016], so both arenas cut 16×16 blocks at the same
+// relative tiles (block order decides spectator order, `crmain.cc:101`).
+const ARENA_CENTER: (u16, u16, u8) = (1008, 1008, 7);
 const MAP_SIZE: u16 = 2048;
 
 fn runtime() -> &'static tokio::runtime::Runtime {

@@ -44,7 +44,7 @@ Then, every beat, it injects that beat's client packets through `ReceiveData`, c
 `AdvanceGame(Delay)`, and writes the state lines.
 
 **Rust runner** (`src/runner.rs`). It drives a headless `GameWorld` the same way:
-- The arena is at (1000,1000,7). `seed_parity_rng(seed)` is applied before setup.
+- The arena is at (1008,1008,7): like the oracle's centre it sits on a 16-tile block edge. `seed_parity_rng(seed)` is applied before setup.
 - Players log in through `login::apply_loaded_player` with a first-login record.
 - Monsters are created with `lua_script_create_monster` (no home, like `/m`).
 - Packets go through the live packet handler (`game_loop::parity_dispatch_packet`).
@@ -111,14 +111,17 @@ appears as `?<id>`, which is itself a divergence.
 | walk_during_use_wait | match | match | match | |
 | follow_fleeing_target | match | match | match | |
 | follow_target | match | match | match | |
-| kite_rat_melee | beat 119 | beat 1 | beat 119 | rat re-plans differently after p1 doubles back |
-| cyclops_quad_chase | beat 1 | beat 1 | beat 2 | 7.72 cyclops steps around p1 at once; Rust waits for its attack |
-| cyclops_uloop_kite | beat 83 | beat 1 | beat 83 | damage and re-arm time differ mid-loop |
-| dual_cyclops_chase | beat 156 | beat 1 | beat 115 | damage differs by 1 at beat 115 |
+| kite_rat_melee | match | match | match | |
+| cyclops_quad_chase | match | match | match | |
+| cyclops_uloop_kite | match | match | match | |
+| dual_cyclops_chase | match | match | match | |
 
 The last four were ported from the old `tfs-rust-sim` chase harness, which is now
-deleted. In all four, one spawn-time `rand()` lands at beat 0 in Rust and beat 1 in the
-oracle (same values); the other gaps are open.
+deleted. Getting them to match fixed four engine gaps: monster loot was rolled in the
+wrong order (the data pack lists it last-first), spectators of a step were visited in the
+wrong order (7.72 walks 16×16 block chains, newest arrival first), a monster dropped its
+target on the killing blow, and an attack on a removed target did not yield. In
+`cyclops_quad_chase` the cyclopes kill p1, so it also covers death and removal.
 
 Two early gaps were harness artifacts, now fixed: the oracle handed the players the
 first-login newbie kit (`TPlayer::LoadInventory`), which changed the damage, and the Rust
