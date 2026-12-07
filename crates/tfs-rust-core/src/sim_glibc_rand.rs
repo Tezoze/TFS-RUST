@@ -1,4 +1,4 @@
-//! Per-world glibc TYPE_3 `rand()` stream — live combat/AI and headless sim share one generator.
+//! Per-world glibc `rand()` stream (exact TYPE_3 port) — live combat/AI and headless sim share one generator.
 //!
 //! C++ reference: `utils.cc` `random`; `crskill.cc` `TSkillProbe::ProbeValue`;
 //! `crcombat.cc` `GetArmorStrength`; `chase_kite_scenario.cc` `srand(TFS_SIM_SEED)` (seeded by the
@@ -8,11 +8,22 @@ use std::cell::Cell;
 
 use tfs_rust_common::enums::Direction;
 
-/// Per-world glibc TYPE_3 `rand()` state — isolates parallel tests (audit Finding 8/15).
+/// glibc TYPE_3 additive-feedback degree (`random_r.c` `DEG_3`).
+const DEG: usize = 31;
+/// glibc TYPE_3 separation (`random_r.c` `SEP_3`).
+const SEP: usize = 3;
+
+/// Per-world glibc `rand()` state — isolates parallel tests (audit Finding 8/15).
 /// Always compiled: used as `GameWorld::parity_rng` for the 772 beat-driven loop.
+///
+/// Exact port of glibc's default `rand()` (`stdlib/random_r.c`, `TYPE_3`, `RAND_MAX` = 2^31 − 1),
+/// which the decompile's `utils.cc` `random` and every bare `rand()` call draw from. Same seed ⇒
+/// same draws as the C++ server.
 #[derive(Debug, Clone)]
 pub struct GlibcRngState {
-    next: Cell<u32>,
+    table: Cell<[i32; DEG]>,
+    front: Cell<usize>,
+    rear: Cell<usize>,
     draws: Cell<u64>,
 }
 
@@ -23,28 +34,60 @@ impl Default for GlibcRngState {
 }
 
 impl GlibcRngState {
-    /// Mirrors `libc::srand(seed)` — glibc TYPE_3 initial state.
+    /// Mirrors glibc `srand(seed)` (`srandom_r`): Park–Miller fill, then 310 discarded draws.
     pub fn seed(seed: u32) -> Self {
-        Self {
-            next: Cell::new(seed),
-            draws: Cell::new(0),
+        let mut table = [0i32; DEG];
+        // glibc: `if (seed == 0) seed = 1;` then the state holds the seed as a signed word.
+        let mut word = if seed == 0 { 1i32 } else { seed as i32 };
+        table[0] = word;
+        for slot in table.iter_mut().skip(1) {
+            // `word = 16807 * hi ...` — Schrage's method for `(16807 * word) % 2147483647`.
+            let hi = word / 127_773;
+            let lo = word % 127_773;
+            word = 16_807i32
+                .wrapping_mul(lo)
+                .wrapping_sub(2_836i32.wrapping_mul(hi));
+            if word < 0 {
+                word = word.wrapping_add(2_147_483_647);
+            }
+            *slot = word;
         }
+        let state = Self {
+            table: Cell::new(table),
+            front: Cell::new(SEP),
+            rear: Cell::new(0),
+            draws: Cell::new(0),
+        };
+        for _ in 0..(DEG * 10) {
+            state.next_word();
+        }
+        state.draws.set(0);
+        state
     }
 
     pub fn draw_count(&self) -> u64 {
         self.draws.get()
     }
 
-    /// One glibc `rand()` draw — TYPE_3: `(next/65536) % 32768`.
+    /// One `random_r` step: `*fptr += *rptr; result = (uint32)*fptr >> 1`.
+    fn next_word(&self) -> i32 {
+        let mut table = self.table.get();
+        let front = self.front.get();
+        let rear = self.rear.get();
+        let val = table[front].wrapping_add(table[rear]);
+        table[front] = val;
+        self.table.set(table);
+        self.front.set((front + 1) % DEG);
+        self.rear.set((rear + 1) % DEG);
+        ((val as u32) >> 1) as i32
+    }
+
+    /// One glibc `rand()` draw in `0..=RAND_MAX` (2^31 − 1).
     pub fn rand(&self) -> i32 {
-        let n = self
-            .next
-            .get()
-            .wrapping_mul(1_103_515_245)
-            .wrapping_add(12_345);
-        self.next.set(n);
         self.draws.set(self.draws.get().saturating_add(1));
-        ((n / 65_536) % 32_768) as i32
+        let value = self.next_word();
+        crate::parity_trace::rng(value);
+        value
     }
 
     pub fn random(&self, min: i32, max: i32) -> i32 {
@@ -129,13 +172,28 @@ mod tests {
     }
 
     #[test]
-    fn type3_rand_mod_is_stable_for_seed_772() {
-        // ANSI TYPE_3 LCG — not host `libc::rand()` (glibc `random()` uses a state array).
-        let rng = GlibcRngState::seed(772);
-        assert_eq!(rng.rand_mod(5), 4);
-        assert_eq!(rng.rand_mod(5), 3);
-        assert_eq!(rng.rand_mod(5), 3);
+    fn matches_host_glibc_rand_for_known_seeds() {
+        // Reference values from glibc `srand(seed); rand();` (x86-64, glibc 2.39).
+        let rng = GlibcRngState::seed(42);
+        assert_eq!(rng.rand(), 71_876_166);
+        assert_eq!(rng.rand(), 708_592_740);
+        assert_eq!(rng.rand(), 1_483_128_881);
         assert_eq!(rng.draw_count(), 3);
+        let one = GlibcRngState::seed(1);
+        assert_eq!(one.rand(), 1_804_289_383);
+        assert_eq!(one.rand(), 846_930_886);
+        let zero = GlibcRngState::seed(0);
+        assert_eq!(zero.rand(), 1_804_289_383, "glibc treats seed 0 as 1");
+    }
+
+    #[test]
+    fn random_reaches_ranges_above_32768() {
+        let rng = GlibcRngState::seed(772);
+        let high = (0..64).map(|_| rng.random(0, 99_999)).max().unwrap_or(0);
+        assert!(
+            high > 32_768,
+            "RAND_MAX is 2^31-1, so wide ranges are fully covered"
+        );
     }
 
     #[test]
