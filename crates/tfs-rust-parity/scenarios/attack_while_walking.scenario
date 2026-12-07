@@ -1,0 +1,9 @@
+# The player starts an auto-walk, then attacks a rat mid-path; the rat fights back.
+name attack_while_walking
+seed 42
+beats 300
+arena 7
+player p1 0 0
+monster m1 rat 4 0
+at 1 p1 path s s s
+at 3 p1 attack m1

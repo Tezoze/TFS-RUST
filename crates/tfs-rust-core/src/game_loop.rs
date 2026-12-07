@@ -1055,6 +1055,24 @@ struct ImmediateLogout {
     stop_fight: bool,
 }
 
+/// Drive one client packet through the live packet handler, for the differential parity
+/// runner (`crates/tfs-rust-parity`). Built only with the `parity-trace` feature.
+#[cfg(feature = "parity-trace")]
+pub fn parity_dispatch_packet(world: &mut GameWorld, conn_id: ConnId, packet: GamePacket) {
+    let (tx, mut game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+    let mut pending = PendingQueue::new();
+    let mut immediate_logout = None;
+    handle_game_packet(
+        world,
+        conn_id,
+        packet,
+        &mut game_rx,
+        &tx,
+        &mut pending,
+        &mut immediate_logout,
+    );
+}
+
 fn handle_game_packet(
     world: &mut GameWorld,
     conn_id: tfs_rust_common::ConnId,

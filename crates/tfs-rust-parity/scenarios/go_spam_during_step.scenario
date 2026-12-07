@@ -1,0 +1,11 @@
+# Single-step commands sent faster than the step time: each one clears the last.
+name go_spam_during_step
+seed 42
+beats 60
+arena 7
+player p1 0 0
+at 1 p1 go e
+at 2 p1 go e
+at 3 p1 go e
+at 4 p1 go e
+at 5 p1 go e

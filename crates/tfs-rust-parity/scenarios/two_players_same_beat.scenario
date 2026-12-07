@@ -1,0 +1,10 @@
+# Two players step onto the same tile in the same beat. 7.72 handles packets per
+# connection in slot order (p1 logged in first), so p1 should win the tile.
+name two_players_same_beat
+seed 42
+beats 40
+arena 7
+player p1 0 0
+player p2 2 0
+at 1 p2 go w
+at 1 p1 go e

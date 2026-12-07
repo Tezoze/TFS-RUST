@@ -85,3 +85,18 @@ pub(crate) fn rng(value: i32) {
     #[cfg(not(feature = "parity-trace"))]
     let _ = value;
 }
+
+/// Speed the client is told for `creature` (772 `GetSpeed`, `crmain.cc:477`), for the
+/// runner's per-beat state lines.
+#[cfg(feature = "parity-trace")]
+pub fn wire_speed(world: &crate::game_world::GameWorld, creature: CreatureId) -> Option<u16> {
+    use crate::creature::CreatureKind;
+    use crate::walk::{WalkSpeedRole, wire_step_speed};
+
+    let kind = world.creatures.get(creature)?;
+    let role = match kind {
+        CreatureKind::Player(_) => WalkSpeedRole::Player,
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => WalkSpeedRole::MonsterOrNpc,
+    };
+    Some(wire_step_speed(role, kind.base(), &world.mechanics))
+}

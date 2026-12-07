@@ -1,0 +1,7 @@
+# A player at rest auto-walks five tiles east (first step from standstill, then step waits).
+name walk_path_from_rest
+seed 42
+beats 80
+arena 7
+player p1 0 0
+at 1 p1 path e e e e e

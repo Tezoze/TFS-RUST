@@ -1,0 +1,4 @@
+scenario stop_mid_walk
+heap: match (6 lines)
+rng: match (0 lines)
+state: match (4 lines)

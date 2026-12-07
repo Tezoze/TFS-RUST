@@ -1,0 +1,4 @@
+scenario go_spam_during_step
+heap: match (10 lines)
+rng: match (0 lines)
+state: match (3 lines)

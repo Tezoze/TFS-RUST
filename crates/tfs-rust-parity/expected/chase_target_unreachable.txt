@@ -1,0 +1,8 @@
+scenario chase_target_unreachable
+heap: diverges at line 2 (beat 1); decompile 300 lines, rust 320 lines
+  decompile: {"b":1,"c":"p1","k":"ins","t":2000}
+  rust:      {"b":1,"c":"p1","k":"ins","t":1}
+rng: match (45 lines)
+state: diverges at line 13 (beat 95); decompile 16 lines, rust 16 lines
+  decompile: {"b":95,"c":"p2","d":"n","hp":149,"k":"st","spd":220,"tgt":null,"x":0,"y":0,"z":0}
+  rust:      {"b":95,"c":"p2","d":"n","hp":147,"k":"st","spd":220,"tgt":null,"x":0,"y":0,"z":0}

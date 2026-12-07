@@ -1,0 +1,478 @@
+//! Rust side of the lab: run a [`Scenario`] on a headless beat-driven `GameWorld`.
+//!
+//! Mirrors `parity_oracle.cc` step for step:
+//! - synthetic arena of grass (type 102) with radius `R`, no tiles outside (not walkable);
+//! - `seed_parity_rng(seed)` before setup;
+//! - players log in through `login::apply_loaded_player` (first-login defaults), monsters
+//!   spawn through `GameWorld::spawn_monster`;
+//! - each beat: client packets through the live packet handler, then `advance_beat`.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
+
+use anyhow::{Context, Result, anyhow, bail};
+use slotmap::{Key, SlotMap};
+use tfs_rust_common::enums::{Direction, ZoneType};
+use tfs_rust_common::{ConnId, GamePacket, Position, ProtocolVersion};
+use tfs_rust_content::groups::GroupDatabase;
+use tfs_rust_content::items::ItemDatabase;
+use tfs_rust_content::monsters::MonsterDatabase;
+use tfs_rust_content::npcs::NpcDatabase;
+use tfs_rust_content::otbm::TownData;
+use tfs_rust_content::vocations::VocationRegistry;
+use tfs_rust_core::config::ConfigManager;
+use tfs_rust_core::creature::CreatureKind;
+use tfs_rust_core::event_dispatcher::NullEventDispatcher;
+use tfs_rust_core::game_world::GameWorld;
+use tfs_rust_core::ids::CreatureId;
+use tfs_rust_core::map::{Map, SparseGrid};
+use tfs_rust_core::parity_trace::{self, ParityEvent};
+use tfs_rust_core::spawn::SpawnManager;
+use tfs_rust_core::tile::{Tile, TileBody};
+use tfs_rust_db::DbPool;
+use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
+
+use crate::scenario::{Action, ActorKind, Dir, Scenario};
+
+/// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
+const ARENA_GROUND_TYPE: u16 = 102;
+const ARENA_CENTER: (u16, u16, u8) = (1000, 1000, 7);
+const MAP_SIZE: u16 = 2048;
+
+fn runtime() -> &'static tokio::runtime::Runtime {
+    static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    RT.get_or_init(|| tokio::runtime::Runtime::new().expect("tokio runtime"))
+}
+
+/// Content loaded once per process (items and the monster pack are the slow part).
+pub struct Content {
+    items: Arc<ItemDatabase>,
+    monsters: Arc<MonsterDatabase>,
+    mechanics_dir: std::path::PathBuf,
+}
+
+impl Content {
+    pub fn load(data_dir: &Path) -> Result<Self> {
+        let ron = ItemDatabase::ron_path(data_dir, ProtocolVersion::V772);
+        let items =
+            Arc::new(ItemDatabase::load_ron(&ron).map_err(|e| anyhow!("{}: {e}", ron.display()))?);
+        let monsters = Arc::new(
+            MonsterDatabase::load_dir(&data_dir.join("monster"), items.as_ref())
+                .map_err(|e| anyhow!("monster pack: {e}"))?,
+        );
+        Ok(Self {
+            items,
+            monsters,
+            mechanics_dir: data_dir.to_path_buf(),
+        })
+    }
+}
+
+/// Default `data/` directory of this checkout.
+pub fn default_data_dir() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+}
+
+fn temp_config() -> Result<ConfigManager> {
+    let path = std::env::temp_dir().join(format!(
+        "tfs_parity_config_{}_{:?}.lua",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::write(
+        &path,
+        "depotFreeLimit = 2000\ndepotPremiumLimit = 10000\nfreePremium = false\n",
+    )?;
+    let config = ConfigManager::load(&path).map_err(|e| anyhow!("config: {e}"));
+    let _ = std::fs::remove_file(&path);
+    config
+}
+
+fn center() -> Position {
+    Position::new(ARENA_CENTER.0, ARENA_CENTER.1, ARENA_CENTER.2)
+}
+
+fn offset(dx: i32, dy: i32) -> Position {
+    Position::new(
+        (i32::from(ARENA_CENTER.0) + dx) as u16,
+        (i32::from(ARENA_CENTER.1) + dy) as u16,
+        ARENA_CENTER.2,
+    )
+}
+
+fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
+    let mut map = Map {
+        width: MAP_SIZE,
+        height: MAP_SIZE,
+        grid: SparseGrid::new(),
+        towns: HashMap::new(),
+        waypoints: HashMap::new(),
+        house_tiles: Vec::new(),
+        refresh_positions: Default::default(),
+        refresh_snapshots: HashMap::new(),
+        live_dirty: Default::default(),
+        live_baselines: HashMap::new(),
+    };
+    map.towns.insert(
+        1,
+        TownData {
+            id: 1,
+            name: "Parity".into(),
+            temple_position: center(),
+        },
+    );
+    let r = scenario.radius;
+    for dy in -r..=r {
+        for dx in -r..=r {
+            if scenario.holes.contains(&(dx, dy)) {
+                continue;
+            }
+            map.insert_tile(
+                offset(dx, dy),
+                Tile::Normal(TileBody {
+                    ground: Some(ARENA_GROUND_TYPE),
+                    ground_item: None,
+                    stacks: None,
+                    flags: 0,
+                    zone: ZoneType::Normal,
+                }),
+            );
+        }
+    }
+
+    let mechanics = tfs_rust_core::load_mechanics(&content.mechanics_dir, ProtocolVersion::V772);
+    Ok(GameWorld::new(
+        map,
+        SlotMap::default(),
+        Box::new(NullEventDispatcher),
+        Rc::new(temp_config()?),
+        DbPool::lazy_for_tests().map_err(|e| anyhow!("db pool: {e}"))?,
+        SpawnManager::from_zones(Vec::new()),
+        content.items.clone(),
+        content.monsters.clone(),
+        Arc::new(NpcDatabase::new()),
+        Arc::new(GroupDatabase {
+            groups: HashMap::new(),
+        }),
+        Arc::new(VocationRegistry {
+            vocations: HashMap::new(),
+        }),
+        tfs_rust_net::Codec::from_version(ProtocolVersion::V772)
+            .map_err(|e| anyhow!("772 codec: {e}"))?,
+        mechanics,
+    ))
+}
+
+/// First-login character, as `LoadPlayerData` leaves a slot with no saved file
+/// (`crplayer.cc` `LoadPlayerData`: race 1, no profession, race default skills).
+fn first_login_record(guid: u32, name: &str, pos: Position) -> PlayerRecord {
+    PlayerRecord {
+        id: guid as i32,
+        name: name.into(),
+        account_id: guid as i32,
+        group_id: 1,
+        sex: 1,
+        vocation: 0,
+        experience: 0,
+        level: 1,
+        maglevel: 0,
+        health: 150,
+        healthmax: 150,
+        blessings: 0,
+        mana: 0,
+        manamax: 0,
+        manaspent: 0,
+        soul: 100,
+        lookbody: 0,
+        lookfeet: 0,
+        lookhead: 0,
+        looklegs: 0,
+        looktype: 128,
+        lookaddons: 0,
+        posx: i32::from(pos.x),
+        posy: i32::from(pos.y),
+        posz: i32::from(pos.z),
+        cap: 400,
+        lastlogin: 0,
+        lastlogout: 0,
+        lastip: 0,
+        conditions: None,
+        skulltime: 0,
+        murder_timestamps: String::new(),
+        skull: 0,
+        town_id: 1,
+        balance: 0,
+        offlinetraining_time: 0,
+        offlinetraining_skill: 0,
+        stamina: 2520,
+        skill_fist: 10,
+        skill_fist_tries: 0,
+        skill_club: 10,
+        skill_club_tries: 0,
+        skill_sword: 10,
+        skill_sword_tries: 0,
+        skill_axe: 10,
+        skill_axe_tries: 0,
+        skill_dist: 10,
+        skill_dist_tries: 0,
+        skill_shielding: 10,
+        skill_shielding_tries: 0,
+        skill_fishing: 10,
+        skill_fishing_tries: 0,
+        direction: 2,
+        save: 1,
+        onlinetime: 0,
+        deletion: 0,
+        food_remaining: 0,
+        soul_cycle: 0,
+        soul_count: 0,
+        soul_max_count: 0,
+    }
+}
+
+/// Raw event kept until the run ends, so creatures can be labelled even when an event
+/// fires before the spawn call returns their id (as the oracle does).
+enum Raw {
+    Event(i64, ParityEvent),
+    State(i64, String, String),
+}
+
+struct Actor {
+    label: String,
+    cid: Option<CreatureId>,
+    conn: Option<ConnId>,
+    last_state: String,
+}
+
+fn dir_to_direction(d: Dir) -> Direction {
+    match d {
+        Dir::N => Direction::North,
+        Dir::E => Direction::East,
+        Dir::S => Direction::South,
+        Dir::W => Direction::West,
+        Dir::Ne => Direction::NorthEast,
+        Dir::Se => Direction::SouthEast,
+        Dir::Sw => Direction::SouthWest,
+        Dir::Nw => Direction::NorthWest,
+    }
+}
+
+fn dir_letter(d: Direction) -> &'static str {
+    match d {
+        Direction::North => "n",
+        Direction::East => "e",
+        Direction::South => "s",
+        Direction::West => "w",
+        _ => "?",
+    }
+}
+
+fn wire_id(world: &GameWorld, cid: CreatureId) -> u32 {
+    match world.creatures.get(cid) {
+        Some(CreatureKind::Player(p)) => p.guid,
+        Some(CreatureKind::Monster(m)) => m.wire_id,
+        Some(CreatureKind::Npc(n)) => n.wire_id,
+        None => 0,
+    }
+}
+
+fn label_of(actors: &[Actor], cid: CreatureId) -> String {
+    actors
+        .iter()
+        .find(|a| a.cid == Some(cid))
+        .map_or_else(|| format!("?{}", cid.data().as_ffi()), |a| a.label.clone())
+}
+
+fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> String {
+    let Some(kind) = cid.and_then(|c| world.creatures.get(c)) else {
+        return "\"gone\":true".to_string();
+    };
+    let base = kind.base();
+    let c = center();
+    let target = base.attack_target.map_or_else(
+        || "null".to_string(),
+        |t| format!("\"{}\"", label_of(actors, t)),
+    );
+    format!(
+        "\"x\":{},\"y\":{},\"z\":{},\"d\":\"{}\",\"hp\":{},\"spd\":{},\"tgt\":{}",
+        i32::from(base.position.x) - i32::from(c.x),
+        i32::from(base.position.y) - i32::from(c.y),
+        i32::from(base.position.z) - i32::from(c.z),
+        dir_letter(base.direction),
+        base.health,
+        cid.and_then(|c| parity_trace::wire_speed(world, c))
+            .unwrap_or(0),
+        target,
+    )
+}
+
+fn emit_states(world: &GameWorld, actors: &mut [Actor], beat: i64, raw: &RefCell<Vec<Raw>>) {
+    for i in 0..actors.len() {
+        let body = state_body(world, actors, actors[i].cid);
+        if body != actors[i].last_state {
+            actors[i].last_state.clone_from(&body);
+            raw.borrow_mut()
+                .push(Raw::State(beat, actors[i].label.clone(), body));
+        }
+    }
+}
+
+fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<GamePacket> {
+    let target_wire = |label: &str| -> Result<u32> {
+        let cid = actors
+            .iter()
+            .find(|a| a.label == label)
+            .and_then(|a| a.cid)
+            .ok_or_else(|| anyhow!("target `{label}` was not created"))?;
+        Ok(wire_id(world, cid))
+    };
+    Ok(match action {
+        Action::Go(d) => GamePacket::Move(dir_to_direction(*d)),
+        Action::Turn(d) => GamePacket::Turn(dir_to_direction(*d)),
+        Action::Path(steps) => GamePacket::AutoWalk {
+            path: steps.iter().map(|d| dir_to_direction(*d)).collect(),
+        },
+        Action::Stop => GamePacket::StopAutoWalk,
+        Action::Cancel => GamePacket::CancelAttackAndFollow,
+        Action::Attack(t) => GamePacket::Attack {
+            creature_id: target_wire(t)?,
+        },
+        Action::Follow(t) => GamePacket::Follow {
+            creature_id: target_wire(t)?,
+        },
+        Action::Tactics {
+            fight,
+            chase,
+            secure,
+        } => GamePacket::FightModes {
+            raw_fight_mode: *fight,
+            raw_chase_mode: *chase,
+            raw_secure_mode: *secure,
+            raw_pvp_mode: 0,
+        },
+    })
+}
+
+/// Run `scenario` and return the JSONL trace.
+pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
+    let _rt = runtime().enter();
+    let mut world = build_world(content, scenario)?;
+    let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
+    let t0 = world.server_ms();
+
+    let raw: Rc<RefCell<Vec<Raw>>> = Rc::new(RefCell::new(Vec::new()));
+    let beat = Rc::new(Cell::new(0i64));
+    {
+        let raw = raw.clone();
+        let beat = beat.clone();
+        parity_trace::install(Box::new(move |ev| {
+            raw.borrow_mut().push(Raw::Event(beat.get(), ev));
+        }));
+    }
+    let result = drive(&mut world, scenario, &raw, &beat, beat_ms);
+    parity_trace::clear();
+    let actors = result?;
+
+    let mut out = format!(
+        "{{\"b\":0,\"k\":\"meta\",\"side\":\"rust\",\"scenario\":\"{}\",\"seed\":{},\"beat_ms\":{}}}\n",
+        scenario.name, scenario.seed, beat_ms
+    );
+    for r in raw.borrow().iter() {
+        let line = match r {
+            Raw::Event(b, ParityEvent::HeapInsert { key, creature }) => format!(
+                "{{\"b\":{b},\"k\":\"ins\",\"t\":{},\"c\":\"{}\"}}",
+                key.wrapping_sub(t0) as i64,
+                label_of(&actors, *creature)
+            ),
+            Raw::Event(b, ParityEvent::HeapPop { key, creature, ran }) => format!(
+                "{{\"b\":{b},\"k\":\"pop\",\"t\":{},\"c\":\"{}\",\"ran\":{ran}}}",
+                key.wrapping_sub(t0) as i64,
+                label_of(&actors, *creature)
+            ),
+            Raw::Event(b, ParityEvent::Rng { value }) => {
+                format!("{{\"b\":{b},\"k\":\"rng\",\"v\":{value}}}")
+            }
+            Raw::State(b, label, body) => {
+                format!("{{\"b\":{b},\"k\":\"st\",\"c\":\"{label}\",{body}}}")
+            }
+        };
+        out.push_str(&line);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+fn drive(
+    world: &mut GameWorld,
+    scenario: &Scenario,
+    raw: &RefCell<Vec<Raw>>,
+    beat: &Cell<i64>,
+    beat_ms: u64,
+) -> Result<Vec<Actor>> {
+    world.seed_parity_rng(scenario.seed);
+    let mut actors: Vec<Actor> = Vec::new();
+    let mut next_guid = 1u32;
+    for a in &scenario.actors {
+        let pos = offset(a.dx, a.dy);
+        let (cid, conn) = match &a.kind {
+            ActorKind::Player => {
+                let guid = next_guid;
+                next_guid += 1;
+                let loaded = LoadedPlayerData {
+                    player: first_login_record(guid, &format!("Parity {}", a.label), pos),
+                    premium_ends_at: 0,
+                    account_type: 1,
+                    spells: Vec::new(),
+                    storage: Vec::new(),
+                    vip_list: Vec::new(),
+                    guild: None,
+                    items: PlayerItemPayload::default(),
+                };
+                let cid =
+                    tfs_rust_core::login::apply_loaded_player(world, loaded, 0, 0, 0x0100_007f)
+                        .map_err(|e| anyhow!("login of {}: {e}", a.label))?
+                        .creature_id();
+                let conn = ConnId(guid);
+                world.register_conn_mapping(conn, cid);
+                (cid, Some(conn))
+            }
+            ActorKind::Monster { race } => {
+                // 772 `new TMonster(Race, x, y, z, 0, 0)` (no home), as `/m` creates one:
+                // the `Game.createMonster` path, forced onto the tile.
+                let id = world
+                    .lua_script_create_monster(race, pos.x, pos.y, pos.z, false, true)
+                    .map_err(|e| anyhow!("spawn of {} ({race}): {e}", a.label))?
+                    .with_context(|| format!("spawn of {} ({race}) failed", a.label))?;
+                let cid = CreatureId::from(slotmap::KeyData::from_ffi(id));
+                (cid, None)
+            }
+        };
+        actors.push(Actor {
+            label: a.label.clone(),
+            cid: Some(cid),
+            conn,
+            last_state: String::new(),
+        });
+    }
+    emit_states(world, &mut actors, 0, raw);
+
+    for b in 1..=scenario.beats {
+        beat.set(i64::from(b));
+        for cmd in scenario.commands.iter().filter(|c| c.beat == b) {
+            let Some(actor) = actors.iter().find(|a| a.label == cmd.label) else {
+                bail!("unknown player {}", cmd.label);
+            };
+            let conn = actor
+                .conn
+                .ok_or_else(|| anyhow!("{} is not a player", cmd.label))?;
+            let packet = packet_for(&cmd.action, world, &actors)?;
+            tfs_rust_core::game_loop::parity_dispatch_packet(world, conn, packet);
+        }
+        world.advance_beat(scenario.delay_for(b, beat_ms));
+        emit_states(world, &mut actors, i64::from(b), raw);
+    }
+    Ok(actors)
+}

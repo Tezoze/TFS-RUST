@@ -1,0 +1,97 @@
+# tfs-rust-parity
+
+Differential parity lab. Each scenario runs twice: once on the 7.72 decompile and once on
+TFS Rust. Both runs write the same JSONL trace, and the diff reports the first
+divergence in each stream.
+
+```
+scenarios/*.scenario   beat-mode scenarios (format: src/scenario.rs)
+golden/*.jsonl         decompile traces, made by the oracle and committed
+expected/*.txt         current diff report per scenario (checked in CI)
+tools/regen-golden.sh  rebuild golden/ with a local oracle build
+```
+
+## Running it
+
+```sh
+cargo run -p tfs-rust-parity --bin parity -- run scenarios/lag_burst.scenario /tmp/rust.jsonl
+cargo run -p tfs-rust-parity --bin parity -- diff golden/lag_burst.jsonl /tmp/rust.jsonl
+cargo run -p tfs-rust-parity --bin parity -- check            # all scenarios, rewrites expected/
+cargo test -p tfs-rust-parity                                  # CI replay
+PARITY_BLESS=1 cargo test -p tfs-rust-parity --test golden     # accept new reports
+```
+
+CI does not need the decompile. The `golden` test runs the Rust side of every scenario,
+diffs it against `golden/`, and fails if the report differs from `expected/`. A fix that
+removes a divergence fails the test too: review the new report, then bless it.
+
+## The two sides
+
+**Decompile oracle.** This is `parity_oracle.cc` plus small hooks in `cract.cc`
+(`ToDoStart` and `Execute` inserts), `crmain.cc` (`MoveCreatures` pops), `common.hh`
+(`rand()`) and `main.cc` (`AdvanceGame` and the `parity` CLI). It lives on the local
+`parity-oracle` branch of `reference/cipsoft-772/tibia-game-master` and is never pushed.
+It runs headless: no query manager, sockets, shared memory, threads, houses or raids.
+
+Setup:
+1. Purge every monster and NPC, then lay the arena at [32016,32016,7].
+2. `srand(seed)`.
+3. Log each player in through the real login packet (`ReceiveData`, then
+   `TConnection::JoinGame`, then `TPlayer::TPlayer`) with first-login defaults.
+4. Create each monster with `new TMonster(Race, x, y, z, 0, 0)`.
+
+Then, every beat, it injects that beat's client packets through `ReceiveData`, calls
+`AdvanceGame(Delay)`, and writes the state lines.
+
+**Rust runner** (`src/runner.rs`). It drives a headless `GameWorld` the same way:
+- The arena is at (1000,1000,7). `seed_parity_rng(seed)` is applied before setup.
+- Players log in through `login::apply_loaded_player` with a first-login record.
+- Monsters are created with `lua_script_create_monster` (no home, like `/m`).
+- Packets go through the live packet handler (`game_loop::parity_dispatch_packet`).
+- Each beat ends with `advance_beat`.
+
+The hooks in `tfs-rust-core` are behind the `parity-trace` feature, which this crate
+enables. Each hook costs one thread-local check when no sink is installed.
+
+Arena: grass (type 102, waypoints 150) within `arena R` of the centre, and no ground
+anywhere else, so those tiles are not walkable. `hole dx dy` removes one tile's ground.
+
+## Trace schema
+
+Each line is a flat JSON object with `b` (the beat; 0 is setup) and `k` (the kind). The
+full table is in `src/trace.rs`.
+
+- `ins` / `pop` (heap stream): ToDo heap keys, in ms since setup. `ran` says whether
+  `Execute` did any work.
+- `rng`: every raw glibc `rand()` value, in draw order.
+- `st` (state stream): position relative to the centre, look direction, hit points,
+  client speed and attack target. A line is written only when a creature's state changes.
+
+Creatures are named by their scenario label. Any creature the scenario does not name
+appears as `?<id>`, which is itself a divergence.
+
+## Known gaps in the harness itself
+
+- `TConnection::Connect` draws one `rand()` for the XTEA padding seed. The oracle has no
+  socket, so it skips that draw. A real 7.72 login moves the RNG stream by one per
+  connection.
+- 7.72 reads at most one packet per connection per `ReceiveData` pass, and runs several
+  passes per beat. The oracle runs all of a connection's packets for a beat together,
+  with connections in login order.
+- The 772 minute arm runs on the wall clock in both servers. The oracle skips it.
+  Scenarios stay under 30 rounds, so the Rust arm never fires either.
+- Two-object use while exhausted needs inventory setup, which the scenario format does
+  not have yet. It is planned for phase 1.
+
+## Phase 0 results (2026-12-07)
+
+| scenario | heap | rng | state | what differs |
+|---|---|---|---|---|
+| walk_path_from_rest | match | match | match | |
+| go_spam_during_step | match | match | match | |
+| stop_mid_walk | match | match | match | |
+| two_players_same_beat | beat 1 | match | beat 1 | S4: 7.72 runs packets in connection order, so p1 wins the tile. Rust runs them in arrival order, so p2 wins. |
+| attack_while_walking | beat 3 | match | beat 48 | Attack while walking: 7.72 arms one wakeup at `EarliestAttackTime` (+2000 ms). Rust arms +101, then re-arms every beat (28 pops against 13), and the first hits land at different beats. |
+| chase_target_unreachable | beat 1 | match | beat 95 | Same attack arming as above, then a different hit-point loss from the same draws, and a different facing while the rat cannot reach p1. |
+| monster_idle_roam | match | match | beat 1 | A passive deer in 7.72 takes the player as `Target` and turns at once. Rust keeps no target. Steps and wakeups match until beat 102. |
+| lag_burst | match | match | beat 1 | Same deer target gap. The 1200 ms lag beat matches. |
