@@ -79,6 +79,8 @@ pub enum ActorKind {
         race: String,
         home: Option<String>,
     },
+    /// `npc <label> <file> dx dy`: the data pack NPC imported from `<file>.npc`.
+    Npc { file: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,6 +353,14 @@ impl Scenario {
                 kind: ActorKind::Monster {
                     race: w[2].to_string(),
                     home: w.get(5).map(|h| h.to_string()),
+                },
+                dx: int(3)?,
+                dy: int(4)?,
+            }),
+            ("npc", 5) => self.actors.push(Actor {
+                label: w[1].to_string(),
+                kind: ActorKind::Npc {
+                    file: w[2].to_string(),
                 },
                 dx: int(3)?,
                 dy: int(4)?,

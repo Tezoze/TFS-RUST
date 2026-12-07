@@ -1,0 +1,12 @@
+# NPC talk: a sleeping NPC wakes on a greeting, answers name/job, says goodbye.
+name npc_talk
+seed 51
+beats 300
+arena 7
+player p1 0 0
+npc al aldee 2 0
+at 5 p1 say hi
+at 30 p1 say name
+at 60 p1 say job
+at 90 p1 say bye
+wire

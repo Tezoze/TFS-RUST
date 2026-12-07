@@ -187,7 +187,11 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
             .map_err(|e| anyhow!("772 codec: {e}"))?,
         mechanics,
     );
-    install_lua(&mut world, &content.mechanics_dir)?;
+    let npcs = scenario
+        .actors
+        .iter()
+        .any(|a| matches!(a.kind, ActorKind::Npc { .. }));
+    install_lua(&mut world, &content.mechanics_dir, npcs)?;
     // 7.72 checks the player record when it writes the player list every five real
     // minutes (`main.cc` `CreatePlayerList`), which the oracle skips; Rust checks it
     // at login. Keep the record out of the lab.
@@ -200,7 +204,7 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
 /// The data pack's Lua as `run_server` loads it, cut to what the lab exercises: the
 /// `data/lib` stage, the scripts interface, weapon and spell scripts, and the natively compiled spells (native
 /// code runs first, Lua after, as live).
-fn install_lua(world: &mut GameWorld, data_dir: &Path) -> Result<()> {
+fn install_lua(world: &mut GameWorld, data_dir: &Path, npcs: bool) -> Result<()> {
     tfs_rust_core::lua_scope::register_lua_mutation_hooks();
     let mut lua = tfs_rust_lua::LuaRuntime::new().map_err(|e| anyhow!("lua: {e}"))?;
     tfs_rust_lua::inject_door_tables_from_global(&lua, data_dir)
@@ -235,6 +239,13 @@ end"#,
         .map_err(|e| anyhow!("spell scripts: {e}"))?;
     world.weapons = Arc::new(weapons);
     world.spells = Arc::new(spells);
+    if npcs {
+        // The imported NPC pack (`data/npc/scripts`), as `run_server` loads it.
+        let db = lua
+            .load_npc_definitions(data_dir, world.items_db.as_ref())
+            .map_err(|e| anyhow!("npc definitions: {e}"))?;
+        world.npcs_db = Arc::new(db);
+    }
     // Spells the server runs natively, as `run_server` compiles them.
     parity_trace::install_native_spell_combats(world, data_dir);
     world.events = std::rc::Rc::new(
@@ -455,6 +466,28 @@ fn wire_id(world: &GameWorld, cid: CreatureId) -> u32 {
     }
 }
 
+/// The NPC name (`NpcType("<name>")`) of the script imported from `<file>.npc`: the
+/// import names scripts after the NPC and records the source in a `-- Source:` line.
+fn npc_script_name(data_dir: &Path, file: &str) -> Result<String> {
+    let dir = data_dir.join("npc/scripts");
+    let source = format!("-- Source: {file}.npc");
+    for entry in std::fs::read_dir(&dir).with_context(|| dir.display().to_string())? {
+        let path = entry?.path();
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        if !text.lines().any(|l| l.trim_end() == source) {
+            continue;
+        }
+        return text
+            .split_once("NpcType(\"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(name, _)| name.to_string())
+            .with_context(|| format!("{}: no NpcType name", path.display()));
+    }
+    bail!("no NPC script imported from {file}.npc")
+}
+
 /// The lab's one house id (the oracle adds it as house 1 too).
 const LAB_HOUSE_ID: u32 = 1;
 
@@ -518,7 +551,12 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
         i32::from(base.position.y) - i32::from(c.y),
         i32::from(base.position.z) - i32::from(c.z),
         dir_letter(base.direction),
-        base.health,
+        // NPC hit points come from the 7.72 race (`SetSkills`), which the imported
+        // NPC scripts do not carry; NPCs trace the health percent the wire shows.
+        match kind {
+            CreatureKind::Npc(_) => base.health * 100 / base.max_health.max(1),
+            _ => base.health,
+        },
         cid.and_then(|c| parity_trace::wire_speed(world, c))
             .unwrap_or(0),
         target,
@@ -818,7 +856,7 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
             raw.borrow_mut().push(Raw::Event(beat.get(), ev));
         }));
     }
-    let result = drive(&mut world, scenario, &raw, &beat, beat_ms);
+    let result = drive(&mut world, scenario, &content.mechanics_dir, &raw, &beat, beat_ms);
     parity_trace::clear();
     let actors = result?;
 
@@ -860,6 +898,7 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
 fn drive(
     world: &mut GameWorld,
     scenario: &Scenario,
+    data_dir: &Path,
     raw: &RefCell<Vec<Raw>>,
     beat: &Cell<i64>,
     beat_ms: u64,
@@ -930,6 +969,16 @@ fn drive(
                     tfs_rust_core::parity_trace::bind_home_member(world, cid, slot, center, 1);
                 }
                 (cid, None)
+            }
+            ActorKind::Npc { file } => {
+                // 772 `new TNPC(FileName)` (`crnonpl.cc:1566`): placed on its home tile,
+                // then `ToDoYield`. The import names the script after the `.npc` file.
+                let name = npc_script_name(data_dir, file)?;
+                let id = world
+                    .lua_script_create_npc(&name, pos.x, pos.y, pos.z, true)
+                    .map_err(|e| anyhow!("spawn of {} ({file}): {e}", a.label))?
+                    .with_context(|| format!("spawn of {} ({file}) failed", a.label))?;
+                (CreatureId::from(slotmap::KeyData::from_ffi(id)), None)
             }
         };
         actors.push(Actor {
