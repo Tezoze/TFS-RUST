@@ -5443,9 +5443,10 @@ fn test_player_walk_while_attacking_re_arms_attack() {
     );
 }
 
-/// Phase 1.4: `player_set_attack_dest` (Follow) sets `follow_target` + `ChaseMode::Close`.
+/// `player_set_attack_dest` (Follow) sets `follow_target` and leaves the player's chase mode
+/// alone: 7.72 `SetAttackDest` only sets `Following` (`crcombat.cc:430-431`).
 #[test]
-fn test_phase1_player_follow_sets_follow_and_close_chase() {
+fn test_phase1_player_follow_sets_follow_and_keeps_chase_mode() {
     let (mut world, player, conn) = setup_player_world_with_conn();
     let tpos = Position::new(101, 100, 7);
     ensure_walkable_tile(&mut world.map, tpos, TEST_SYNTHETIC_GROUND_WP);
@@ -5462,8 +5463,8 @@ fn test_phase1_player_follow_sets_follow_and_close_chase() {
     );
     assert_eq!(
         base.chase_mode,
-        ChaseMode::Close,
-        "follow must set CLOSE chase"
+        ChaseMode::None,
+        "follow must not change the chase mode"
     );
 }
 

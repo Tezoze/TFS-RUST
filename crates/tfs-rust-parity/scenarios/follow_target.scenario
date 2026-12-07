@@ -1,0 +1,11 @@
+# p1 follows a deer three tiles away. Following makes Attack() return at once
+# (crcombat.cc:532-534); each time the list runs dry IdleStimulus queues the next
+# ToDoAttack, whose CanToDoAttack walks toward the deer (crplayer.cc:388,
+# crcombat.cc:492-500).
+name follow_target
+seed 7
+beats 300
+arena 7
+player p1 0 0
+monster m1 deer 3 0
+at 2 p1 follow m1
