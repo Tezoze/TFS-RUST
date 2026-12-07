@@ -23,6 +23,7 @@ mod container_ui;
 pub mod creature;
 mod creature_death_defer;
 mod creature_lib;
+mod creature_scan;
 mod creature_think;
 mod creature_todo;
 pub mod cylinder;

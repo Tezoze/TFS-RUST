@@ -254,23 +254,18 @@ impl GameWorld {
             Some(CreatureKind::Npc(n)) => n.base.position,
             _ => return false,
         };
-        let rx = i32::from(tuning.sleep_search_range_x);
-        let ry = i32::from(tuning.sleep_search_range_y);
-        for (_id, k) in self.creatures.iter() {
-            let CreatureKind::Player(p) = k else {
-                continue;
-            };
-            let ppos = p.base.position;
-            if ppos.z != npc_pos.z {
-                continue;
-            }
-            if (ppos.x as i32 - npc_pos.x as i32).abs() <= rx
-                && (ppos.y as i32 - npc_pos.y as i32).abs() <= ry
-            {
-                return true;
-            }
-        }
-        false
+        // Sector lookup instead of a world scan (audit M4).
+        let mut found = false;
+        self.for_each_player_near(
+            npc_pos,
+            tuning.sleep_search_range_x,
+            tuning.sleep_search_range_y,
+            |p| {
+                found = p.base.position.z == npc_pos.z;
+                !found
+            },
+        );
+        found
     }
 
     /// Up to `idle_roam_attempts` random cardinal steps; queues walk on success.

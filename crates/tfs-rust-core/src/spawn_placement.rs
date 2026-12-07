@@ -9,7 +9,6 @@ use std::cell::RefCell;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
 
-use crate::creature::CreatureKind;
 use crate::formulas::{SpawnNearPlayer, SpawnPlacement};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -58,25 +57,21 @@ pub(crate) fn shrink_spawn_radius_near_players(
     let search_x = max_radius + 9;
     let search_y = max_radius + 7;
 
-    for (_, kind) in world.creatures.iter() {
-        if !matches!(kind, CreatureKind::Player(_)) {
-            continue;
-        }
-        let pos = kind.position();
-        // Corpus `TFindCreatures(FIND_PLAYERS)` + `CanSeeFloor` (`crnonpl.cc:1432-1446`).
+    // Corpus `TFindCreatures(FIND_PLAYERS)` over sectors + `CanSeeFloor`
+    // (`crnonpl.cc:1432-1446`); sector index instead of a world scan (audit M4).
+    world.for_each_player_near(home, search_x as u16, search_y as u16, |p| {
+        let pos = p.base.position;
         if !can_see_floor(pos.z, home.z) {
-            continue;
+            return true;
         }
         let dx = (pos.x as i32 - home.x as i32).abs();
         let dy = (pos.y as i32 - home.y as i32).abs();
-        if dx > search_x || dy > search_y {
-            continue;
-        }
         let radius = (dx - 9).max(dy - 7);
         if radius < max_radius {
             max_radius = radius;
         }
-    }
+        true
+    });
 
     max_radius
 }
@@ -566,7 +561,9 @@ mod tests {
         let viewer = Position::new(100, 100, 6);
         ensure_walkable_tile(&mut world.map, home, 150);
         ensure_walkable_tile(&mut world.map, viewer, 150);
-        insert_player(&mut world, test_player("Above", viewer));
+        let cid = insert_player(&mut world, test_player("Above", viewer));
+        // Placed players are in the sector index like in production (login places them).
+        world.map.register_creature_role_at(viewer, cid, true);
         let shrunk = shrink_spawn_radius_near_players(&world, home, 10);
         assert!(
             shrunk < 0,

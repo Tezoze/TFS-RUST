@@ -404,6 +404,11 @@ impl tfs_rust_common::ScriptContext for GameWorld {
 
     /// TFS `Game::getCreatureByName` — case-insensitive, first live match.
     fn get_creature_by_name(&self, name: &str) -> Option<tfs_rust_common::ScriptCreatureId> {
+        // TFS checks the player name map first (`Game::getCreatureByName`); only then
+        // walk NPCs and monsters (audit M4).
+        if let Some(id) = self.get_player_by_name(name) {
+            return Some(id);
+        }
         self.creatures.iter().find_map(|(cid, kind)| {
             kind.base()
                 .name

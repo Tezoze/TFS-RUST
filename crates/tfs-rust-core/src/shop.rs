@@ -290,6 +290,12 @@ impl GameWorld {
 
     /// NPC with dialogue focus on `player` (shop open from `.npc` scripts).
     pub fn find_shop_npc_for_player(&self, player: CreatureId) -> Option<CreatureId> {
+        // Fast path: the shop owner the player already has (audit M4).
+        if let Some(npc) = self.player_shop_npc(player)
+            && matches!(self.creatures.get(npc), Some(CreatureKind::Npc(n)) if n.runtime.focus == Some(player))
+        {
+            return Some(npc);
+        }
         self.creatures.iter().find_map(|(cid, kind)| {
             if let CreatureKind::Npc(n) = kind {
                 (n.runtime.focus == Some(player)).then_some(cid)
