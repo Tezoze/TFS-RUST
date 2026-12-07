@@ -1,0 +1,23 @@
+# p1 attacks a rat, then hides in a one-tile-wide pocket; p2 then blocks its only
+# entrance, so the rat cannot reach p1 (7.72 CreatureMoveStimulus catch, crmain.cc:957).
+name chase_target_unreachable
+seed 42
+beats 300
+arena 7
+# Pocket at (0,-1) and (0,-2), entered only from (0,0).
+hole -1 0
+hole 1 0
+hole -1 -1
+hole 1 -1
+hole -1 -2
+hole 1 -2
+hole -1 -3
+hole 0 -3
+hole 1 -3
+player p1 0 0
+player p2 0 2
+monster m1 rat 0 6
+at 1 p1 attack m1
+at 1 p1 path n n
+at 2 p2 go n
+at 30 p2 go n

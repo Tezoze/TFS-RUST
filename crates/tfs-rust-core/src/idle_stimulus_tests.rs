@@ -3059,9 +3059,8 @@ fn test_rotate_direct_call_turns_monster_immediately() {
         .count();
 }
 
-/// A queued step that does not already face the target defers the turn until
-/// that step has run (`face_after_step`). The direction stays put and no `0x6B`
-/// goes out while the step is still queued.
+/// C++ `Rotate(Target)` (`cract.cc:452`) turns at once even with a step queued; the step
+/// sets its own direction when it runs. No turn is deferred to after the step.
 #[test]
 fn test_rotate_direct_call_fires_when_walk_armed() {
     let mut world = beat_driven_test_world();
@@ -3073,42 +3072,18 @@ fn test_rotate_direct_call_fires_when_walk_armed() {
 
     assert!(world.enqueue_creature_go(monster));
     world.schedule_immediate_todo_wakeup(monster);
-    assert!(
-        !world
-            .creatures
-            .get(monster)
-            .unwrap()
-            .base()
-            .walk_timer_idle(),
-        "test precondition: walk timer must be armed (walk_timer_idle == false)"
-    );
 
     world.monster_idle_rotate_toward_attack_target(monster);
 
-    let monster_kind = world.creatures.get(monster).unwrap();
-    assert_eq!(monster_kind.base().direction, Direction::North);
-    let CreatureKind::Monster(m) = monster_kind else {
-        panic!("monster");
-    };
-    assert!(
-        m.face_after_step,
-        "sidestep arms the turn for after the step"
-    );
-
-    if let Some(k) = world.creatures.get_mut(monster) {
-        k.base_mut().walk_queue.clear();
-    }
-    world.monster_face_after_queued_step(monster);
     assert_eq!(
         world.creatures.get(monster).unwrap().base().direction,
         Direction::East,
-        "the deferred turn faces the target after the step"
+        "Rotate turns toward the target at once, step queued or not"
     );
 }
 
-/// Idle combat tail: Attack enqueue then Rotate. When Attack prepends Go, Rotate must
-/// still update facing but must **not** broadcast 0x6B (deferred Execute would show a
-/// stand-still turn every chase batch).
+/// Idle combat tail: Attack enqueue then Rotate. Rotate turns the monster toward the
+/// target and Attack stays queued.
 #[test]
 fn test_idle_tail_rotate_direct_then_attack_enqueued() {
     let mut world = beat_driven_test_world();
@@ -3119,10 +3094,10 @@ fn test_idle_tail_rotate_direct_then_attack_enqueued() {
         m.melee_attack = 7;
     }
 
-    // Production order after P4-3 turn-spam fix: Attack then Rotate.
+    // Production order, as in `crnonpl.cc:2902-2906`: Rotate then Attack.
+    world.monster_idle_rotate_toward_attack_target(monster);
     let attack_enqueued = world.monster_idle_maybe_enqueue_attack(monster);
     assert!(attack_enqueued);
-    world.monster_idle_rotate_toward_attack_target(monster);
 
     assert_eq!(
         world.creatures.get(monster).unwrap().base().direction,
@@ -3138,11 +3113,10 @@ fn test_idle_tail_rotate_direct_then_attack_enqueued() {
     );
 }
 
-/// When a Go is already queued and that step does not face the target, idle
-/// Rotate keeps the current direction and emits no `0x6B`. The turn runs after
-/// the queue drains.
+/// With a Go queued, idle Rotate still turns and broadcasts `0x6B` at once, like
+/// `TCreature::Rotate` (`cract.cc:447-450`: set `Direction`, `AnnounceChangedObject`).
 #[test]
-fn test_idle_rotate_suppresses_turn_packet_when_go_pending() {
+fn test_idle_rotate_broadcasts_turn_when_go_pending() {
     let mut world = beat_driven_test_world();
     world.server_ms = 1000;
     let conn = ConnId(99);
@@ -3167,27 +3141,6 @@ fn test_idle_rotate_suppresses_turn_packet_when_go_pending() {
 
     assert_eq!(
         world.creatures.get(monster).unwrap().base().direction,
-        Direction::North,
-        "facing waits until the queued sidestep has run"
-    );
-    let packets = world
-        .pending_outgoing
-        .get(&conn)
-        .cloned()
-        .unwrap_or_default();
-    assert!(
-        !packets.iter().any(|p| p.first() == Some(&0x6B)),
-        "must not broadcast 0x6B when Go is pending, got {} packets",
-        packets.len()
-    );
-
-    if let Some(k) = world.creatures.get_mut(monster) {
-        k.base_mut().walk_queue.clear();
-    }
-    world.pending_outgoing.remove(&conn);
-    world.monster_face_after_queued_step(monster);
-    assert_eq!(
-        world.creatures.get(monster).unwrap().base().direction,
         Direction::East
     );
     let packets = world
@@ -3197,7 +3150,7 @@ fn test_idle_rotate_suppresses_turn_packet_when_go_pending() {
         .unwrap_or_default();
     assert!(
         packets.iter().any(|p| p.first() == Some(&0x6B)),
-        "the deferred turn broadcasts 0x6B"
+        "Rotate broadcasts 0x6B even with a Go queued"
     );
 }
 
@@ -8720,4 +8673,51 @@ fn fistless_dist_standoff_waits_twice() {
         }
     }
     assert!(held, "distance dance must roll a hold within 40 idles");
+}
+
+/// C++ `ToDoYield` = `ToDoWait(0)` + `ToDoStart`, and `ToDoStart` takes `CalculateDelay`,
+/// which for `TDWait` is `max(Wait.Time, EarliestWalkTime)` (`cract.cc:952-966`, `:1076`).
+/// A yield right after a step waits out the step instead of re-arming at +1.
+#[test]
+fn test_yield_after_step_waits_for_earliest_walk_time() {
+    let mut world = beat_driven_test_world();
+    world.server_ms = 2400;
+    let (monster, _player) = e1_melee_target_setup(&mut world, 15);
+    if let Some(k) = world.creatures.get_mut(monster) {
+        let base = k.base_mut();
+        base.todo.queue.clear();
+        base.todo.locked = false;
+        base.next_wakeup = None;
+        base.earliest_walk_server_ms = 3550;
+    }
+
+    world.creature_todo_yield(monster);
+
+    assert_eq!(
+        world.creatures.get(monster).unwrap().base().next_wakeup,
+        Some(3550)
+    );
+}
+
+/// With no walk pending, a yield still re-arms one millisecond later (`ToDoStart`
+/// clamps `Delay < 1` to 1, `cract.cc:1067`).
+#[test]
+fn test_yield_without_pending_walk_rearms_next_millisecond() {
+    let mut world = beat_driven_test_world();
+    world.server_ms = 2400;
+    let (monster, _player) = e1_melee_target_setup(&mut world, 15);
+    if let Some(k) = world.creatures.get_mut(monster) {
+        let base = k.base_mut();
+        base.todo.queue.clear();
+        base.todo.locked = false;
+        base.next_wakeup = None;
+        base.earliest_walk_server_ms = 0;
+    }
+
+    world.creature_todo_yield(monster);
+
+    assert_eq!(
+        world.creatures.get(monster).unwrap().base().next_wakeup,
+        Some(2401)
+    );
 }

@@ -2456,14 +2456,9 @@ impl GameWorld {
 
         self.monster_idle_prepare_and_enqueue_go(cid);
 
-        // C++ order is Rotate then ToDoAttack (`crnonpl.cc:2871-2877`). Attack's
-        // `CanToDoAttack` often prepends `ToDoGo`. CipSoft Execute runs that Go in the same
-        // stimulus window so the turn is masked by the move packet. Our P4-3 deferral arms
-        // Go for a later wakeup — broadcasting 0x6B *before* Attack would face-turn on the
-        // spot every idle. Enqueue Attack first, then Rotate: suppress the wire turn when a
-        // Go is pending (direction still updates for combat/LOS).
-        let attack_enqueued = self.monster_idle_maybe_enqueue_attack(cid);
+        // C++ order is `Rotate(Target)` then `ToDoAttack` (`crnonpl.cc:2902-2906`).
         self.monster_idle_rotate_toward_attack_target(cid);
+        let attack_enqueued = self.monster_idle_maybe_enqueue_attack(cid);
         if self.creature_todo_queue_empty(cid) {
             self.monster_idle_maybe_enqueue_at_goal_wait(cid, attack_enqueued);
         }
@@ -2860,6 +2855,42 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
     ) -> MonsterEnqueueAttackResult {
+        let result = self.monster_enqueue_todo_attack_actions_unstarted(cid);
+        if result == MonsterEnqueueAttackResult::Enqueued {
+            // C++ `ToDoStart` always arms `NextWakeup` for the head todo entry when the list is
+            // non-empty (`cract.cc:1010-1023`). The walk branch normally schedules the Go via
+            // `idle_enqueue_paced_go`, but when `skip_idle_melee_chase` is true (ATTACKING/PANIC
+            // at dist>1) the walk branch is `Hold` and the Go is enqueued here by
+            // `monster_combat_enqueue_close_chase_go` — without a wakeup. That left the monster
+            // parked with `[Go, Attack]` and no heap entry until the ~1 Hz think tick rescued it
+            // via `monster_combat_reschedule_if_stalled`, causing a visible ~1 s stall after every
+            // chase-batch drain while the target was kiting (audit: close-chase-wakeup-gap).
+            let needs_wakeup = self
+                .creatures
+                .get(cid)
+                .is_some_and(|k| k.base().next_wakeup.is_none());
+            if needs_wakeup {
+                let has_go = self
+                    .creatures
+                    .get(cid)
+                    .is_some_and(|k| k.base().todo.has_go());
+                if has_go {
+                    // Go was enqueued by close-chase — schedule its walk delay (head entry).
+                    let _ = self.todo_start_go_delay(cid, true);
+                } else {
+                    let delay_ms = self.todo_attack_delay_ms(cid);
+                    self.todo_start_from_action(cid, delay_ms);
+                }
+            }
+        }
+        result
+    }
+
+    /// C++ `TCreature::ToDoAttack` without the caller's `ToDoStart` (`cract.cc:1412-1427`).
+    pub(crate) fn monster_enqueue_todo_attack_actions_unstarted(
+        &mut self,
+        cid: CreatureId,
+    ) -> MonsterEnqueueAttackResult {
         let (weapon_distance, needs_close_step) = self
             .creatures
             .get(cid)
@@ -2926,31 +2957,6 @@ impl GameWorld {
                     close_chase = close_label,
                 );
             }
-            // C++ `ToDoStart` always arms `NextWakeup` for the head todo entry when the list is
-            // non-empty (`cract.cc:1010-1023`). The walk branch normally schedules the Go via
-            // `idle_enqueue_paced_go`, but when `skip_idle_melee_chase` is true (ATTACKING/PANIC
-            // at dist>1) the walk branch is `Hold` and the Go is enqueued here by
-            // `monster_combat_enqueue_close_chase_go` — without a wakeup. That left the monster
-            // parked with `[Go, Attack]` and no heap entry until the ~1 Hz think tick rescued it
-            // via `monster_combat_reschedule_if_stalled`, causing a visible ~1 s stall after every
-            // chase-batch drain while the target was kiting (audit: close-chase-wakeup-gap).
-            let needs_wakeup = self
-                .creatures
-                .get(cid)
-                .is_some_and(|k| k.base().next_wakeup.is_none());
-            if needs_wakeup {
-                let has_go = self
-                    .creatures
-                    .get(cid)
-                    .is_some_and(|k| k.base().todo.has_go());
-                if has_go {
-                    // Go was enqueued by close-chase — schedule its walk delay (head entry).
-                    let _ = self.todo_start_go_delay(cid, true);
-                } else {
-                    let delay_ms = self.todo_attack_delay_ms(cid);
-                    self.todo_start_from_action(cid, delay_ms);
-                }
-            }
             MonsterEnqueueAttackResult::Enqueued
         } else {
             MonsterEnqueueAttackResult::Failed
@@ -2980,10 +2986,12 @@ impl GameWorld {
         self.monster_can_use_attack(cid, pos, attack_id)
     }
 
-    /// C++ `Rotate(Target)` at idle combat tail — `crnonpl.cc:2871`.
+    /// C++ `Rotate(Target)` at the idle combat tail (`crnonpl.cc:2902`).
     ///
-    /// A queued step that already looks at the target carries facing in the move packet.
-    /// A sidestep arms a corrective `0x6B` for after that step executes.
+    /// `TCreature::Rotate(TCreature*)` (`cract.cc:452`) sets `Direction` and calls
+    /// `AnnounceChangedObject` at once, whether or not a `TDGo` is queued. A step that runs
+    /// later sets its own direction (`TCreature::Go`), so the monster ends up facing its
+    /// last step, not the target. There is no deferred turn after the step.
     pub(crate) fn monster_idle_rotate_toward_attack_target(&mut self, cid: CreatureId) {
         let target_id = self.creatures.get(cid).and_then(|k| {
             let CreatureKind::Monster(m) = k else {
@@ -2997,50 +3005,9 @@ impl GameWorld {
         let Some(target_id) = target_id else {
             return;
         };
-        let Some(target_pos) = self.creatures.get(target_id).map(|k| k.position()) else {
-            return;
-        };
-        let (go_pending, step_faces_target) = self.creatures.get(cid).map_or((false, false), |k| {
-            let b = k.base();
-            let pending = b.todo.has_go() || !b.walk_queue.is_empty();
-            let look = compute_look_toward_target(b.position, target_pos, b.direction);
-            let faces = b.walk_queue.front().is_some_and(|step| *step == look);
-            (pending, faces)
-        });
-        if go_pending && !step_faces_target {
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
-                m.face_after_step = true;
-            }
-            return;
-        }
-        self.monster_face_toward(cid, target_id, !go_pending);
+        self.monster_face_toward(cid, target_id, true);
     }
 
-    fn monster_face_after_queued_step(&mut self, cid: CreatureId) {
-        let armed = self
-            .creatures
-            .get(cid)
-            .and_then(|k| match k {
-                CreatureKind::Monster(m) if m.face_after_step => Some(m.base.attack_target),
-                _ => None,
-            })
-            .flatten();
-        let more_steps = self
-            .creatures
-            .get(cid)
-            .is_some_and(|k| !k.base().walk_queue.is_empty());
-        if more_steps {
-            return;
-        }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
-            m.face_after_step = false;
-        }
-        if let Some(target_id) = armed {
-            self.monster_face_toward(cid, target_id, true);
-        }
-    }
-
-    /// Face `target_id` — optional spectator `0x6B`. C++ `Rotate(TCreature*)` — `cract.cc:452-473`.
     pub(crate) fn monster_face_toward(
         &mut self,
         cid: CreatureId,
@@ -3748,7 +3715,6 @@ impl GameWorld {
                 trace_creature_todo(self, cid, "execute_go");
                 let now = Instant::now();
                 self.on_walk(cid, false, now, None);
-                self.monster_face_after_queued_step(cid);
                 trace_creature_todo(self, cid, "execute_go_done");
                 TodoExecuteKind::Go
             }
@@ -4586,34 +4552,8 @@ impl GameWorld {
         }
 
         if !self.creature_todo_queue_empty(cid) {
-            // C++ `ToDoGo` completes before chained `TDAttack` when target kited away (`crmain.cc:950`).
-            let defer_attack_after_go = self.creatures.get(cid).is_some_and(|k| {
-                let CreatureKind::Monster(m) = k else {
-                    return false;
-                };
-                if !m.base.todo.has_attack() || m.base.todo.has_go() {
-                    return false;
-                }
-                if !self.monster_idle_skip_idle_melee_chase(cid) {
-                    return false;
-                }
-                m.base.attack_target.is_some_and(|aid| {
-                    self.creatures
-                        .get(aid)
-                        .is_some_and(|t| chebyshev(k.position(), t.position()) > 1)
-                })
-            });
-            if defer_attack_after_go {
-                if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
-                    m.base.next_wakeup = None;
-                }
-                let mut delay_ms = self.todo_attack_delay_ms(cid);
-                if delay_ms == 0 {
-                    delay_ms = 200;
-                }
-                self.todo_start_from_action(cid, delay_ms);
-                return TodoExecuteLoopControl::Break;
-            }
+            // C++ `Execute` loops straight on to the next entry (`cract.cc:787-830`); a
+            // `TDAttack` whose target moved out of reach runs and throws (`crcombat.cc:608-614`).
             return TodoExecuteLoopControl::Continue;
         }
 

@@ -1,0 +1,11 @@
+# A walking player and an idle monster through a 1200 ms lag burst (MoveCreatures is
+# skipped for that beat) and 15 seconds of staggered subsystem counters.
+name lag_burst
+seed 42
+beats 300
+arena 7
+player p1 -3 0
+monster m1 deer 3 3
+at 1 p1 path e e e e e e
+lag 20 1200
+lag 21 400

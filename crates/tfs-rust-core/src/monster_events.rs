@@ -464,9 +464,12 @@ impl GameWorld {
             kind = "combat_move_rearm",
             cheb = chebyshev(pos, target_pos),
         );
-        match self.monster_enqueue_todo_attack_actions(monster_id) {
+        match self.monster_enqueue_todo_attack_actions_unstarted(monster_id) {
             MonsterEnqueueAttackResult::Enqueued => {
-                self.schedule_immediate_todo_wakeup(monster_id);
+                // `ToDoStart` takes `CalculateDelay` for the head entry, here the
+                // `ToDoWait(200)` (`crmain.cc:955`, `cract.cc:1061-1075`).
+                let delay = self.todo_calculate_delay_ms(monster_id);
+                self.todo_start_from_action(monster_id, delay);
             }
             MonsterEnqueueAttackResult::Retry => {
                 // Target retained — `ToDoWait(100)` chase re-arm (`cract.cc:1353-1364`).

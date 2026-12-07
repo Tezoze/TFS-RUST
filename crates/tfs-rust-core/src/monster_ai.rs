@@ -1034,7 +1034,9 @@ impl GameWorld {
         if outcome != MonsterIdleChaseRepathOutcome::PathQueued {
             return MonsterCombatCloseChaseEnqueue::Skipped;
         }
-        if !self.enqueue_creature_go_at(cid, true) {
+        // `ToDoGo` appends to the list (`cract.cc:1105-1160`): after a `ToDoWait(200)` from
+        // `CreatureMoveStimulus` (`crmain.cc:955`), before the `TDAttack` that follows.
+        if !self.enqueue_creature_go_at(cid, false) {
             if self.monster_close_chase_go_already_armed(cid) {
                 return MonsterCombatCloseChaseEnqueue::Queued;
             }

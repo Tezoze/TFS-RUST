@@ -1,0 +1,4 @@
+scenario attack_while_walking
+heap: match (54 lines)
+rng: match (77 lines)
+state: match (18 lines)

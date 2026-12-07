@@ -1017,9 +1017,34 @@ impl GameWorld {
             return;
         }
         trace_creature_todo(self, cid, "todo_yield");
-        // C++ `ToDoWait(0)` → `ToDoStart` clamps `Delay<1` to 1 ⇒ wakeup at `server_ms + 1`
-        // (next beat), the oracle's yield-defers-a-beat contract (`cract.cc:1016`, audit Finding 17).
-        self.todo_start_from_action(cid, 0);
+        // C++ `ToDoYield` = `ToDoWait(0)` + `ToDoStart` (`cract.cc:1076-1082`). `ToDoStart`
+        // takes `CalculateDelay()`, and for a `TDWait` that is `max(Wait.Time,
+        // EarliestWalkTime)` (`cract.cc:952-966`): a yield right after a step waits out the
+        // step. `ToDoStart` clamps `Delay < 1` to 1 (`cract.cc:1067`).
+        let delay = self.todo_calculate_delay_ms(cid);
+        self.todo_start_from_action(cid, delay);
+    }
+
+    /// C++ `TCreature::CalculateDelay` (`cract.cc:952-1000`) for the front of the queue.
+    pub(crate) fn todo_calculate_delay_ms(&self, cid: CreatureId) -> u64 {
+        let Some(k) = self.creatures.get(cid) else {
+            return 0;
+        };
+        let base = k.base();
+        let now = self.server_ms;
+        match base.todo.queue.front() {
+            Some(CreatureAction::Wait { deadline_ms }) => (*deadline_ms)
+                .max(base.earliest_walk_server_ms)
+                .saturating_sub(now),
+            Some(CreatureAction::Go) => base.earliest_walk_server_ms.saturating_sub(now),
+            Some(CreatureAction::Use { obj2, .. }) => crate::exhaust::multiuse_delay_ms(
+                base.earliest_multiuse_server_ms,
+                now,
+                obj2.is_some(),
+            ),
+            Some(CreatureAction::Attack) => self.todo_attack_delay_ms(cid),
+            _ => 0,
+        }
     }
 
     /// Whether `cid` runs on the unified 772 ToDo/`Execute`/`IdleStimulus` path.

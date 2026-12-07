@@ -1,0 +1,102 @@
+//! Differential parity trace hooks for the `tfs-rust-parity` lab.
+//!
+//! The decompile oracle emits the same events from `cract.cc` `ToDoStart` / `Execute`
+//! (`ToDoQueue.insert`), `crmain.cc` `MoveCreatures` (pop) and glibc `rand()`. Without the
+//! `parity-trace` feature every hook is an empty inline function, so release builds pay nothing.
+
+use crate::ids::CreatureId;
+
+/// One scheduler-level (L0) event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParityEvent {
+    /// `ToDoQueue.insert(key, creature)`.
+    HeapInsert { key: u64, creature: CreatureId },
+    /// `MoveCreatures` popped `key`; `ran` is whether `Execute` ran for it.
+    HeapPop {
+        key: u64,
+        creature: CreatureId,
+        ran: bool,
+    },
+    /// One raw glibc `rand()` draw.
+    Rng { value: i32 },
+}
+
+#[cfg(feature = "parity-trace")]
+mod imp {
+    use std::cell::RefCell;
+
+    use super::ParityEvent;
+
+    type Sink = Box<dyn FnMut(ParityEvent)>;
+
+    thread_local! {
+        static SINK: RefCell<Option<Sink>> = const { RefCell::new(None) };
+    }
+
+    pub fn install(sink: Sink) {
+        SINK.with(|s| *s.borrow_mut() = Some(sink));
+    }
+
+    pub fn clear() {
+        SINK.with(|s| *s.borrow_mut() = None);
+    }
+
+    pub fn emit(event: ParityEvent) {
+        SINK.with(|s| {
+            if let Some(sink) = s.borrow_mut().as_mut() {
+                sink(event);
+            }
+        });
+    }
+}
+
+/// Route this thread's events to `sink` until [`clear`]. Runner-only.
+#[cfg(feature = "parity-trace")]
+pub fn install(sink: Box<dyn FnMut(ParityEvent)>) {
+    imp::install(sink);
+}
+
+/// Stop routing this thread's events.
+#[cfg(feature = "parity-trace")]
+pub fn clear() {
+    imp::clear();
+}
+
+#[inline]
+pub(crate) fn heap_insert(key: u64, creature: CreatureId) {
+    #[cfg(feature = "parity-trace")]
+    imp::emit(ParityEvent::HeapInsert { key, creature });
+    #[cfg(not(feature = "parity-trace"))]
+    let _ = (key, creature);
+}
+
+#[inline]
+pub(crate) fn heap_pop(key: u64, creature: CreatureId, ran: bool) {
+    #[cfg(feature = "parity-trace")]
+    imp::emit(ParityEvent::HeapPop { key, creature, ran });
+    #[cfg(not(feature = "parity-trace"))]
+    let _ = (key, creature, ran);
+}
+
+#[inline]
+pub(crate) fn rng(value: i32) {
+    #[cfg(feature = "parity-trace")]
+    imp::emit(ParityEvent::Rng { value });
+    #[cfg(not(feature = "parity-trace"))]
+    let _ = value;
+}
+
+/// Speed the client is told for `creature` (772 `GetSpeed`, `crmain.cc:477`), for the
+/// runner's per-beat state lines.
+#[cfg(feature = "parity-trace")]
+pub fn wire_speed(world: &crate::game_world::GameWorld, creature: CreatureId) -> Option<u16> {
+    use crate::creature::CreatureKind;
+    use crate::walk::{WalkSpeedRole, wire_step_speed};
+
+    let kind = world.creatures.get(creature)?;
+    let role = match kind {
+        CreatureKind::Player(_) => WalkSpeedRole::Player,
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => WalkSpeedRole::MonsterOrNpc,
+    };
+    Some(wire_step_speed(role, kind.base(), &world.mechanics))
+}

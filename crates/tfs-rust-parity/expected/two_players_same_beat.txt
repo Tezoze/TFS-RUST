@@ -1,0 +1,4 @@
+scenario two_players_same_beat
+heap: match (6 lines)
+rng: match (0 lines)
+state: match (3 lines)

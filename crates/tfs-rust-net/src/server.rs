@@ -289,6 +289,8 @@ async fn handle_game_connection(
         version = %wire.protocol_version,
         "game connection accept"
     );
+    // 772 `AssignFreeConnection` at accept; the slot is freed when this task ends.
+    let _conn_slot = wire.cmd_tx.assign_conn_slot(conn_id);
     let mut stream = BufWriter::new(stream);
 
     let challenge: Option<GameChallenge> =

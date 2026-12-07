@@ -614,6 +614,11 @@ impl GameWorld {
                 .get(entry.creature_id)
                 .and_then(|k| k.base().next_wakeup);
             let due = next_wakeup_snap.is_some_and(|w| w <= self.server_ms);
+            let runnable = self
+                .creatures
+                .get(entry.creature_id)
+                .is_some_and(|k| k.base().health > 0 && !k.base().is_dead);
+            crate::parity_trace::heap_pop(entry.execution_time, entry.creature_id, due && runnable);
             tracing::debug!(
                 ?entry.creature_id,
                 entry_time = entry.execution_time,
@@ -729,6 +734,7 @@ impl GameWorld {
             k.base_mut().next_wakeup = Some(execution_time);
         }
         self.todo_queue.insert(execution_time, cid);
+        crate::parity_trace::heap_insert(execution_time, cid);
         trace_creature_todo(self, cid, "schedule_wakeup");
     }
 

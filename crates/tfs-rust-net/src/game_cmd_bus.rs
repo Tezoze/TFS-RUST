@@ -14,6 +14,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
 
+use crate::conn_slots::{ConnSlotGuard, ConnSlots};
 use crate::ingress_gate::IngressGate;
 
 use tfs_rust_common::GameCommand;
@@ -31,6 +32,8 @@ pub struct GameCmdTx {
     ctrl: mpsc::UnboundedSender<GameCommand>,
     /// Per-connection in-flight cap for game packets (audit H4).
     ingress: Arc<IngressGate>,
+    /// 772 connection slots (`ReceiveData` order).
+    conn_slots: Arc<ConnSlots>,
 }
 
 #[derive(Debug)]
@@ -46,7 +49,18 @@ impl GameCmdTx {
             game,
             ctrl,
             ingress: Arc::new(IngressGate::default()),
+            conn_slots: Arc::new(ConnSlots::default()),
         }
+    }
+
+    /// Give a new connection the lowest free 772 slot (`AssignFreeConnection`).
+    pub fn assign_conn_slot(&self, conn_id: tfs_rust_common::ConnId) -> ConnSlotGuard {
+        self.conn_slots.assign(conn_id)
+    }
+
+    /// A live connection's 772 slot, which orders same-wakeup packets.
+    pub fn conn_slot(&self, conn_id: tfs_rust_common::ConnId) -> Option<u32> {
+        self.conn_slots.slot_of(conn_id)
     }
 
     /// Per-connection in-flight gate shared by readers and the game loop.
