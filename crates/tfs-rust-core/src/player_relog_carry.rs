@@ -120,9 +120,11 @@ impl GameWorld {
         self.relog_carry.stash(guid, timers);
     }
 
-    /// `TPlayer::LoadData` timer half: put back what the last logout kept.
+    /// `TPlayer::LoadData` timer half: put back what the last logout kept. The entry
+    /// stays (as the 772 pool slot does), so a login that fails after this point loses
+    /// nothing; the next logout overwrites or clears it.
     pub(crate) fn restore_relog_timers(&mut self, guid: u32, player: &mut Player) {
-        if let Some(timers) = self.relog_carry.take(guid) {
+        if let Some(timers) = self.relog_carry.by_guid.get(&guid) {
             timers.apply_to(player);
         }
     }
@@ -161,7 +163,12 @@ mod tests {
         fresh.guid = 42;
         world.restore_relog_timers(42, &mut fresh);
         assert_eq!(CarriedTimers::from_player(&fresh), before);
-        assert_eq!(world.relog_carry.len(), 0, "the entry is used once");
+
+        // A login that failed after restoring must not have used the timers up.
+        let mut retry = test_player("Spammer", Position::new(100, 100, 7));
+        retry.guid = 42;
+        world.restore_relog_timers(42, &mut retry);
+        assert_eq!(CarriedTimers::from_player(&retry), before);
     }
 
     #[test]
