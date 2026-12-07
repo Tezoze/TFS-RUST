@@ -177,7 +177,4 @@ fn script_context_writes_only_inside_an_enclosing_script() {
             Err("Lua mutation scope not active".to_string())
         );
     });
-    crate::lua_lend::with_enclosing_script_scope(&mut world, |_| {
-        assert!(tfs_rust_lua::current_ctx(|_| ()).is_none());
-    });
 }

@@ -127,6 +127,8 @@ pub mod scheduler;
 mod sector_refresh;
 mod server_save;
 mod shop;
+#[cfg(test)]
+mod shop_lua_tests;
 mod shop_purchase;
 mod shutdown;
 mod sim_glibc_rand;

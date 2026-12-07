@@ -207,7 +207,9 @@ impl GameWorld {
             return;
         }
 
-        let invoked = crate::lua_lend::with_enclosing_script_scope(self, |events| {
+        // TFS `Npc::onPlayerTrade` runs the callback in a full script env. The packet arrives
+        // with no script on the stack, so lend the world for read and write here.
+        let invoked = crate::lua_lend::with_script_world(self, |events| {
             events.on_npc_shop_buy(
                 npc,
                 player,
@@ -254,7 +256,8 @@ impl GameWorld {
             return;
         }
 
-        let invoked = crate::lua_lend::with_enclosing_script_scope(self, |events| {
+        // Same full script env as the buy callback (`Npc::onPlayerTrade`).
+        let invoked = crate::lua_lend::with_script_world(self, |events| {
             events.on_npc_shop_sell(npc, player, server_id, sub_type, amount, ignore_equipped)
         });
         if !invoked {
@@ -767,7 +770,7 @@ impl GameWorld {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
 
     use super::*;
@@ -778,7 +781,7 @@ mod tests {
     use tfs_rust_common::ConnId;
     use tfs_rust_common::Position;
 
-    fn shop_fixture() -> (GameWorld, CreatureId, CreatureId) {
+    pub(crate) fn shop_fixture() -> (GameWorld, CreatureId, CreatureId) {
         let mut world = minimal_world();
         {
             let db = Arc::make_mut(&mut world.items_db);

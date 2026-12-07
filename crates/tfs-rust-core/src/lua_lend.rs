@@ -4,13 +4,11 @@
 //! `tfs_rust_lua::with_lua_world` (a borrow-checked mlua scoped handle), and the event
 //! dispatcher is cloned out of the world first so the script call never borrows the world twice.
 //!
-//! Three lending modes mirror the two thread-local slots the bridge used before (read context and
+//! Two lending modes mirror the two thread-local slots the bridge used before (read context and
 //! mutation world), so which scripts may read or mutate the world is unchanged:
 //! - [`with_script_world`]: read + write (the old `with_lua_mutation_scope` + `with_lua_context`).
 //! - [`with_script_context`]: read, plus write only if an enclosing script already allowed it
 //!   (the old dispatcher-level `with_lua_context(world)`).
-//! - [`with_enclosing_script_scope`]: whatever the enclosing script lent, or nothing at top level
-//!   (native code that runs scripts without opening a scope of its own).
 //!
 //! C++ reference: `LuaScriptInterface::reserveScriptEnv` / `resetScriptEnv` (`luascript.cpp`) —
 //! one env per nesting level on the single game thread.
@@ -57,20 +55,6 @@ pub(crate) fn with_script_context<R>(
 ) -> R {
     let write = tfs_rust_lua::lua_mutation_scope_active();
     lend(world, true, write, f)
-}
-
-/// Run `f` with `world` lent the way the enclosing script lent it (nothing at top level).
-///
-/// For native code that fires script events (`onHear`, shop callbacks, `onWalkComplete`, …)
-/// without a scope of its own: when it runs inside a script's mutation, the nested event keeps
-/// the access the enclosing script had.
-pub(crate) fn with_enclosing_script_scope<R>(
-    world: &mut GameWorld,
-    f: impl FnOnce(&dyn EventDispatcher) -> R,
-) -> R {
-    let read = tfs_rust_lua::lua_context_active();
-    let write = tfs_rust_lua::lua_mutation_scope_active();
-    lend(world, read, write, f)
 }
 
 /// Queue a `Game.reload(type)` until the running script returns.
