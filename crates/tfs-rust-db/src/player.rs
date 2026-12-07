@@ -353,7 +353,51 @@ impl<'a> PlayerStore<'a> {
             .begin()
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        Self::write_player_tx(&mut tx, data).await?;
+        tx.commit()
+            .await
+            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        Ok(())
+    }
 
+    /// Several characters in one transaction: every row commits or none does. A crash then
+    /// restores all of them to the same moment, so an item that changed hands between them
+    /// cannot exist twice (or zero times) after a rollback.
+    pub async fn save_players<D>(&self, datas: &[D]) -> Result<()>
+    where
+        D: std::borrow::Borrow<PlayerSaveData> + Sync,
+    {
+        let mut tx = self
+            .pool
+            .inner()
+            .begin()
+            .await
+            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        for data in datas {
+            let data: &PlayerSaveData = data.borrow();
+            if data.player.save == 0 {
+                sqlx::query("UPDATE players SET lastlogin = ?, lastip = ? WHERE id = ?")
+                    .bind(data.player.lastlogin)
+                    .bind(data.player.lastip)
+                    .bind(data.player.id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            } else {
+                Self::write_player_tx(&mut tx, data).await?;
+            }
+        }
+        tx.commit()
+            .await
+            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        Ok(())
+    }
+
+    /// The row writes of one `savePlayer`, inside the caller's transaction.
+    async fn write_player_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+        data: &PlayerSaveData,
+    ) -> Result<()> {
         let p = &data.player;
         sqlx::query(
             r#"UPDATE players SET
@@ -426,13 +470,13 @@ impl<'a> PlayerStore<'a> {
         .bind(p.soul_count)
         .bind(p.soul_max_count)
         .bind(p.id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(|e| TfsRustError::Database(e.to_string()))?;
 
         sqlx::query("DELETE FROM player_spells WHERE player_id = ?")
             .bind(p.id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
 
@@ -440,30 +484,23 @@ impl<'a> PlayerStore<'a> {
             sqlx::query("INSERT INTO player_spells (player_id, name) VALUES (?, ?)")
                 .bind(p.id)
                 .bind(spell)
-                .execute(&mut *tx)
+                .execute(&mut **tx)
                 .await
                 .map_err(|e| TfsRustError::Database(e.to_string()))?;
         }
 
-        ItemStore::save_items_tx(&mut tx, p.id, ItemTable::Inventory, &data.items.inventory)
-            .await?;
+        ItemStore::save_items_tx(tx, p.id, ItemTable::Inventory, &data.items.inventory).await?;
 
         if !data.skip_depot_save {
-            ItemStore::save_items_tx(&mut tx, p.id, ItemTable::Depot, &data.items.depot).await?;
+            ItemStore::save_items_tx(tx, p.id, ItemTable::Depot, &data.items.depot).await?;
         }
 
-        ItemStore::save_items_tx(&mut tx, p.id, ItemTable::Inbox, &data.items.inbox).await?;
-        ItemStore::save_items_tx(
-            &mut tx,
-            p.id,
-            ItemTable::StoreInbox,
-            &data.items.store_inbox,
-        )
-        .await?;
+        ItemStore::save_items_tx(tx, p.id, ItemTable::Inbox, &data.items.inbox).await?;
+        ItemStore::save_items_tx(tx, p.id, ItemTable::StoreInbox, &data.items.store_inbox).await?;
 
         sqlx::query("DELETE FROM player_storage WHERE player_id = ?")
             .bind(p.id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
 
@@ -472,14 +509,10 @@ impl<'a> PlayerStore<'a> {
                 .bind(p.id)
                 .bind(k)
                 .bind(v)
-                .execute(&mut *tx)
+                .execute(&mut **tx)
                 .await
                 .map_err(|e| TfsRustError::Database(e.to_string()))?;
         }
-
-        tx.commit()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
         Ok(())
     }
 

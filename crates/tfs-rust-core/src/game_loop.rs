@@ -1970,8 +1970,8 @@ fn dispatch_command(
             }
             ControlFlow::Continue(())
         }
-        GameCommand::PlayerSaveFinished { guid, ok } => {
-            let outcome = world.apply_player_save_finished(guid, ok);
+        GameCommand::PlayerSaveFinished { job, ok } => {
+            let outcome = world.apply_player_save_finished(job, ok);
             restart_login_loads(
                 world,
                 cmd_tx,

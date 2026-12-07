@@ -469,6 +469,8 @@ impl GameWorld {
             crate::cylinder::CylinderFlags::NONE,
             None,
         );
+        // Persistence only, no 772 counterpart: both sides in one transaction.
+        self.queue_trade_pair_save(a, b);
     }
 
     fn validate_trade_accept(
