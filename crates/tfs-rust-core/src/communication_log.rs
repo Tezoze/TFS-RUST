@@ -94,7 +94,8 @@ impl CommunicationLog {
 impl GameWorld {
     /// `LogCommunication` — one statement id for the speech event (`operate.cc:3155`).
     ///
-    /// Non-players still get a wire id and are not stored (`CharacterID` is a player id).
+    /// Only players are logged: a monster or NPC statement is 0 and takes no id
+    /// (`operate.cc:2344-2348`).
     pub(crate) fn log_player_speech(
         &mut self,
         speaker: CreatureId,
@@ -102,13 +103,13 @@ impl GameWorld {
         channel: i32,
         text: &str,
     ) -> u32 {
-        let id = self.alloc_statement_id();
         let Some(guid) = self.creatures.get(speaker).and_then(|k| match k {
             CreatureKind::Player(p) if p.guid != 0 => Some(p.guid),
             _ => None,
         }) else {
-            return id;
+            return 0;
         };
+        let id = self.alloc_statement_id();
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
@@ -118,19 +119,21 @@ impl GameWorld {
         id
     }
 
-    /// `LogListener` — only a player with the log-communication right is stored.
-    /// The pack has no such group flag today, so this is a no-op until one is set.
-    pub(crate) fn log_listener(&mut self, statement_id: u32, listener: CreatureId) {
+    /// `LogListener` (`operate.cc:3178`) — only a player with the log-communication
+    /// right is stored. Returns the statement id that listener's client gets: the id
+    /// when stored, else 0, so other clients never see statement ids.
+    pub(crate) fn log_listener(&mut self, statement_id: u32, listener: CreatureId) -> u32 {
         if statement_id == 0 || !self.player_has_flag(listener, PLAYER_FLAG_LOG_COMMUNICATION) {
-            return;
+            return 0;
         }
         let Some(guid) = self.creatures.get(listener).and_then(|k| match k {
             CreatureKind::Player(p) if p.guid != 0 => Some(p.guid),
             _ => None,
         }) else {
-            return;
+            return 0;
         };
         self.communication_log.push_listener(statement_id, guid);
+        statement_id
     }
 
     /// `ProcessCommunicationControl` — every Other round (`main.cc:356`).

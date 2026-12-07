@@ -773,9 +773,10 @@ impl GameWorld {
         let statement_id =
             self.log_player_speech(cid, i32::from(speak_class), i32::from(channel_id), text);
         for conn_id in recipients {
-            if let Some(listener) = self.conn_to_creature.get(&conn_id).copied() {
-                self.log_listener(statement_id, listener);
-            }
+            let wire_statement = match self.conn_to_creature.get(&conn_id).copied() {
+                Some(listener) => self.log_listener(statement_id, listener),
+                None => 0,
+            };
             let wire = ToChannelWire {
                 speaker_name: Some(speaker_name.clone()),
                 level: speaker_level as u16,
@@ -783,7 +784,7 @@ impl GameWorld {
                 channel_id,
                 text: text.to_string(),
             };
-            let msg = self.codec.encode_to_channel(statement_id, &wire);
+            let msg = self.codec.encode_to_channel(wire_statement, &wire);
             self.enqueue_outgoing(conn_id, msg.into_bytes());
         }
     }
@@ -1161,14 +1162,14 @@ impl GameWorld {
         if let Some(target_conn) = self.conn_for_creature(target_cid) {
             let statement_id = self.log_player_speech(cid, i32::from(actual_speak_class), 0, text);
             self.log_listener(statement_id, cid);
-            self.log_listener(statement_id, target_cid);
+            let wire_statement = self.log_listener(statement_id, target_cid);
             let wire = PrivateMessageWire {
                 speaker_name: Some(speaker_name.clone()),
                 level: speaker_level as u16,
                 speak_type: actual_speak_class,
                 text: text.to_string(),
             };
-            let msg = self.codec.encode_private_message(statement_id, &wire);
+            let msg = self.codec.encode_private_message(wire_statement, &wire);
             self.enqueue_outgoing(target_conn, msg.into_bytes());
 
             // C++ `toPlayer->onCreatureSay(player, type, text);` — `game.cpp:3670`.
@@ -1243,14 +1244,14 @@ impl GameWorld {
             .collect();
 
         for (target_conn, listener) in target_conns {
-            self.log_listener(statement_id, listener);
+            let wire_statement = self.log_listener(statement_id, listener);
             let wire = PrivateMessageWire {
                 speaker_name: Some(speaker_name.clone()),
                 level: speaker_level as u16,
                 speak_type: TALKTYPE_BROADCAST,
                 text: text.to_string(),
             };
-            let msg = self.codec.encode_private_message(statement_id, &wire);
+            let msg = self.codec.encode_private_message(wire_statement, &wire);
             self.enqueue_outgoing(target_conn, msg.into_bytes());
         }
     }

@@ -371,9 +371,9 @@ impl GameWorld {
         // C++ `internalCreatureSay` two-pass loop — "send to client" then "event method"
         // (`gameserver/src/game.cpp:3529-3544`). Pass 1: per-viewer `sendCreatureSay`.
         for (conn, viewer) in &viewers {
-            self.log_listener(sid, *viewer);
+            let wire_statement = self.log_listener(sid, *viewer);
             let pkt = self.codec.encode_creature_say(
-                sid,
+                wire_statement,
                 &CreatureSayWire {
                     speaker_name: name.clone(),
                     level,
@@ -421,14 +421,14 @@ impl GameWorld {
         let sid = self.log_player_speech(speaker, i32::from(speak_type), 0, text);
         // Pass 1: per-viewer `sendCreatureSay` with distance-based text selection.
         for (conn, viewer, viewer_pos) in &viewers {
-            self.log_listener(sid, *viewer);
+            let wire_statement = self.log_listener(sid, *viewer);
             let viewer_text = if crate::chat_talk::talk_whisper_clear(pos, *viewer_pos) {
                 text
             } else {
                 "pspsps"
             };
             let pkt = self.codec.encode_creature_say(
-                sid,
+                wire_statement,
                 &CreatureSayWire {
                     speaker_name: name.clone(),
                     level,
@@ -478,9 +478,9 @@ impl GameWorld {
         // speakers (the common case) all viewers receive the packet.
         let sid = self.log_player_speech(speaker, i32::from(speak_type), 0, text);
         for (conn, viewer, _viewer_pos) in &viewers {
-            self.log_listener(sid, *viewer);
+            let wire_statement = self.log_listener(sid, *viewer);
             let pkt = self.codec.encode_creature_say(
-                sid,
+                wire_statement,
                 &CreatureSayWire {
                     speaker_name: name.clone(),
                     level,
