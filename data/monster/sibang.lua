@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/sibang.xml
 return {
   schema = 1,
-  name = "Sibang",
+  name = "sibang",
   description = "a sibang",
   race = "blood",
   experience = 100,

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/green djinn.xml
 return {
   schema = 1,
-  name = "Green Djinn",
+  name = "green djinn",
   description = "a green djinn",
   race = "blood",
   experience = 190,

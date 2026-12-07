@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/ghost.xml
 return {
   schema = 1,
-  name = "Ghost",
+  name = "ghost",
   description = "a ghost",
   race = "undead",
   experience = 120,

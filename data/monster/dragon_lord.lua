@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/dragon lord.xml
 return {
   schema = 1,
-  name = "Dragon Lord",
+  name = "dragon lord",
   description = "a dragon lord",
   race = "blood",
   experience = 2100,

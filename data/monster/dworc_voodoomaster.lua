@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/dworc voodoomaster.xml
 return {
   schema = 1,
-  name = "Dworc Voodoomaster",
+  name = "dworc voodoomaster",
   description = "a dworc voodoomaster",
   race = "blood",
   experience = 50,

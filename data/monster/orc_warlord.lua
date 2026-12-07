@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/orc warlord.xml
 return {
   schema = 1,
-  name = "Orc Warlord",
+  name = "orc warlord",
   description = "an orc warlord",
   race = "blood",
   experience = 670,

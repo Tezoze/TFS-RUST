@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/carniphila.xml
 return {
   schema = 1,
-  name = "Carniphila",
+  name = "carniphila",
   description = "a carniphila",
   race = "venom",
   experience = 150,

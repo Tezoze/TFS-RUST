@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/warlock.xml
 return {
   schema = 1,
-  name = "Warlock",
+  name = "warlock",
   description = "a warlock",
   race = "blood",
   experience = 4000,

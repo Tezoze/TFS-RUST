@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/crypt shambler.xml
 return {
   schema = 1,
-  name = "Crypt Shambler",
+  name = "crypt shambler",
   description = "a crypt shambler",
   race = "undead",
   experience = 195,

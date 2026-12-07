@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/lizard sentinel.xml
 return {
   schema = 1,
-  name = "Lizard Sentinel",
+  name = "lizard sentinel",
   description = "a lizard sentinel",
   race = "blood",
   experience = 105,

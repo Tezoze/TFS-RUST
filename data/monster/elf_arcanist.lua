@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/elf arcanist.xml
 return {
   schema = 1,
-  name = "Elf Arcanist",
+  name = "elf arcanist",
   description = "an elf arcanist",
   race = "blood",
   experience = 175,

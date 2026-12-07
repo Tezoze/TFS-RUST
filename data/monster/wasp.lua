@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/wasp.xml
 return {
   schema = 1,
-  name = "Wasp",
+  name = "wasp",
   description = "a wasp",
   race = "venom",
   experience = 24,

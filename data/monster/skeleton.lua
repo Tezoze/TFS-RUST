@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/skeleton.xml
 return {
   schema = 1,
-  name = "Skeleton",
+  name = "skeleton",
   description = "a skeleton",
   race = "undead",
   experience = 35,

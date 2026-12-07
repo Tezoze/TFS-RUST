@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/swamp troll.xml
 return {
   schema = 1,
-  name = "Swamp Troll",
+  name = "swamp troll",
   description = "a swamp troll",
   race = "blood",
   experience = 25,

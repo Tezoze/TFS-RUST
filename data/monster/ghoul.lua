@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/ghoul.xml
 return {
   schema = 1,
-  name = "Ghoul",
+  name = "ghoul",
   description = "a ghoul",
   race = "blood",
   experience = 85,

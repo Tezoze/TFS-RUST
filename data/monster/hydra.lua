@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/hydra.xml
 return {
   schema = 1,
-  name = "Hydra",
+  name = "hydra",
   description = "a hydra",
   race = "blood",
   experience = 2100,

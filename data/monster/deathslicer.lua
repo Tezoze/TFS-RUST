@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/deathslicer.xml
 return {
   schema = 1,
-  name = "Deathslicer",
+  name = "deathslicer",
   description = "a deathslicer",
   race = "undead",
   experience = 0,

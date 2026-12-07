@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/elf scout.xml
 return {
   schema = 1,
-  name = "Elf Scout",
+  name = "elf scout",
   description = "an elf scout",
   race = "blood",
   experience = 75,

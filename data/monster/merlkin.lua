@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/merlkin.xml
 return {
   schema = 1,
-  name = "Merlkin",
+  name = "merlkin",
   description = "a merlkin",
   race = "blood",
   experience = 135,

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/dark monk.xml
 return {
   schema = 1,
-  name = "Dark Monk",
+  name = "dark monk",
   description = "a dark monk",
   race = "blood",
   experience = 145,

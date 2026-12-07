@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/smuggler.xml
 return {
   schema = 1,
-  name = "Smuggler",
+  name = "smuggler",
   description = "a smuggler",
   race = "blood",
   experience = 48,

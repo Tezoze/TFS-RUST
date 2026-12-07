@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/behemoth.xml
 return {
   schema = 1,
-  name = "Behemoth",
+  name = "behemoth",
   description = "a behemoth",
   race = "blood",
   experience = 2500,

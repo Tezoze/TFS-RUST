@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/polar bear.xml
 return {
   schema = 1,
-  name = "Polar Bear",
+  name = "polar bear",
   description = "a polar bear",
   race = "blood",
   experience = 28,

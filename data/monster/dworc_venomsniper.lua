@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/dworc venomsniper.xml
 return {
   schema = 1,
-  name = "Dworc Venomsniper",
+  name = "dworc venomsniper",
   description = "a dworc venomsniper",
   race = "blood",
   experience = 30,

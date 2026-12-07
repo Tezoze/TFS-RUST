@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/flamingo.xml
 return {
   schema = 1,
-  name = "Flamingo",
+  name = "flamingo",
   description = "a flamingo",
   race = "blood",
   experience = 0,

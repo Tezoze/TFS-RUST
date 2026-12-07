@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/terror bird.xml
 return {
   schema = 1,
-  name = "Terror Bird",
+  name = "terror bird",
   description = "a terror bird",
   race = "blood",
   experience = 150,

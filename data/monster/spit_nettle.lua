@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/spit nettle.xml
 return {
   schema = 1,
-  name = "Spit Nettle",
+  name = "spit nettle",
   description = "a spit nettle",
   race = "venom",
   experience = 20,

@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/giant spider.xml
 return {
   schema = 1,
-  name = "Giant Spider",
+  name = "giant spider",
   description = "a giant spider",
   race = "venom",
   experience = 900,

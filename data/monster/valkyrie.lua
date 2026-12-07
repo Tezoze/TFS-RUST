@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/valkyrie.xml
 return {
   schema = 1,
-  name = "Valkyrie",
+  name = "valkyrie",
   description = "a valkyrie",
   race = "blood",
   experience = 85,

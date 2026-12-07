@@ -1,7 +1,7 @@
 -- Generated from XML. Source: monsters/magicthrower.xml
 return {
   schema = 1,
-  name = "Magicthrower",
+  name = "magicthrower",
   description = "a magicthrower",
   race = "undead",
   experience = 18,
