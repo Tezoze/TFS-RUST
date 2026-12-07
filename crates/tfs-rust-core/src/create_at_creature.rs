@@ -16,8 +16,8 @@ const BODY_SLOTS: std::ops::RangeInclusive<u8> = 1..=10;
 impl GameWorld {
     /// Create `count` of `item_type` at player `cid` as `CreateAtCreature` does.
     ///
-    /// Objects with a movement event look in containers first; the data pack's food,
-    /// runes and arrows have none, so the body-slot pass always runs first here.
+    /// Objects with a movement event (`MOVEMENTEVENT`) try the body containers first,
+    /// everything else the empty body slots first; the other pass runs second.
     pub(crate) fn create_at_creature(
         &mut self,
         cid: CreatureId,
@@ -36,7 +36,46 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => p.equipment_slots,
             _ => [None; 11],
         };
-        let mut too_heavy = false;
+        let mut containers_first = self.item_has_movement_event(item_type);
+        for _ in 0..2 {
+            let placed = if containers_first {
+                self.create_in_body_container(&slots, iid)
+            } else {
+                self.create_in_empty_body_slot(cid, &slots, iid, amount)
+            };
+            match placed {
+                Placed::Done => return Some(iid),
+                Placed::TooHeavy => break,
+                Placed::NotYet => containers_first = !containers_first,
+            }
+        }
+        match self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT) {
+            Ok(placed) => Some(placed),
+            Err(_) => {
+                self.items.remove(iid);
+                None
+            }
+        }
+    }
+
+    /// 7.72 `MOVEMENTEVENT` (objects.srv): in the 7.72 item set these are the rings
+    /// that transform on equip / de-equip (`moveuse.dat` movement rules), which the
+    /// item data carries as `transformequipto` / `transformdeequipto`.
+    fn item_has_movement_event(&self, item_type: u16) -> bool {
+        self.items_db.items.get(&item_type).is_some_and(|it| {
+            it.xml_attributes.contains_key("transformequipto")
+                || it.xml_attributes.contains_key("transformdeequipto")
+        })
+    }
+
+    /// The slot pass: the first empty body slot that takes the object.
+    fn create_in_empty_body_slot(
+        &mut self,
+        cid: CreatureId,
+        slots: &[Option<ItemId>; 11],
+        iid: ItemId,
+        amount: u32,
+    ) -> Placed {
         for slot in BODY_SLOTS {
             if slots[usize::from(slot - 1)].is_some() {
                 continue;
@@ -59,39 +98,40 @@ impl GameWorld {
                             NotificationParent::None,
                             false,
                         );
-                        return Some(iid);
+                        return Placed::Done;
                     }
                 }
-                ReturnValue::NotEnoughCapacity => {
-                    too_heavy = true;
-                    break;
-                }
+                ReturnValue::NotEnoughCapacity => return Placed::TooHeavy,
                 _ => {}
             }
         }
-        if !too_heavy {
-            for slot in BODY_SLOTS {
-                let Some(body) = slots[usize::from(slot - 1)] else {
-                    continue;
-                };
-                let is_container = self
-                    .items
-                    .get(body)
-                    .is_some_and(|b| self.items_db.is_container(b.item_type));
-                if is_container {
-                    self.hydrate_container_if_needed(body);
-                    if self.container_add_thing(body, 0, iid).is_ok() {
-                        return Some(iid);
-                    }
+        Placed::NotYet
+    }
+
+    /// The container pass: the first body container that takes the object.
+    fn create_in_body_container(&mut self, slots: &[Option<ItemId>; 11], iid: ItemId) -> Placed {
+        for slot in BODY_SLOTS {
+            let Some(body) = slots[usize::from(slot - 1)] else {
+                continue;
+            };
+            let is_container = self
+                .items
+                .get(body)
+                .is_some_and(|b| self.items_db.is_container(b.item_type));
+            if is_container {
+                self.hydrate_container_if_needed(body);
+                if self.container_add_thing(body, 0, iid).is_ok() {
+                    return Placed::Done;
                 }
             }
         }
-        match self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT) {
-            Ok(placed) => Some(placed),
-            Err(_) => {
-                self.items.remove(iid);
-                None
-            }
-        }
+        Placed::NotYet
     }
+}
+
+/// Outcome of one `CreateAtCreature` pass.
+enum Placed {
+    Done,
+    TooHeavy,
+    NotYet,
 }

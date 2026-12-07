@@ -21,6 +21,7 @@ pub mod container;
 mod container_ops;
 mod container_ui;
 mod create_at_creature;
+mod delete_at_creature;
 pub mod creature;
 mod creature_death_defer;
 mod creature_lib;

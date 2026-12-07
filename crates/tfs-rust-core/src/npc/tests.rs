@@ -2049,9 +2049,13 @@ fn vial_deposit_no_money_duplication() {
     let p1 = insert_player(&mut world, hero);
     equip_backpack(&mut world, p1);
 
-    world
-        .player_add_item_count(p1, 2006, 5, -1)
-        .expect("give vials");
+    // Five separate vials: 7.72 `DeleteAtCreature` takes non-cumulative objects one at
+    // a time (`operate.cc:2756-2758`).
+    for _ in 0..5 {
+        world
+            .player_add_item_count(p1, 2006, 1, -1)
+            .expect("give vial");
+    }
     assert_eq!(world.player_get_item_type_count(p1, 2006, -1), 5);
     assert_eq!(world.player_count_money(p1), 0);
 
@@ -2063,7 +2067,7 @@ fn vial_deposit_no_money_duplication() {
         0,
         "all vials removed"
     );
-    // Bare CreateMoney uses Amount → one gold per vial. The critical invariant is that
+    // This rule pays `Amount` explicitly → one gold per vial. The critical invariant is that
     // the number of deleted vials equals the gold paid (no 1-vial-delete / N-gold-print exploit).
     assert_eq!(
         world.player_count_money(p1),

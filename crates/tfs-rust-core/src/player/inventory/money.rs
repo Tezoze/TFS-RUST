@@ -39,15 +39,10 @@ impl GameWorld {
         let rem = amount % 10_000;
         let platinum = rem / 100;
         let gold = rem % 100;
-        if crystal > 0 {
-            self.player_add_item_count(cid, ITEM_CRYSTAL_COIN, crystal, -1)?;
-        }
-        if platinum > 0 {
-            self.player_add_item_count(cid, ITEM_PLATINUM_COIN, platinum, -1)?;
-        }
-        if gold > 0 {
-            self.player_add_item_count(cid, ITEM_GOLD_COIN, gold, -1)?;
-        }
+        // `TNPC::GiveMoney` (`crnonpl.cc:1903-1910`): crystal, platinum, then gold.
+        give_coins(self, cid, ITEM_CRYSTAL_COIN, crystal)?;
+        give_coins(self, cid, ITEM_PLATINUM_COIN, platinum)?;
+        give_coins(self, cid, ITEM_GOLD_COIN, gold)?;
         Ok(())
     }
 
@@ -95,6 +90,18 @@ impl GameWorld {
     }
 }
 
+fn give_coins(world: &mut GameWorld, cid: CreatureId, item_id: u16, count: u32) -> Result<(), String> {
+    let mut remaining = count;
+    while remaining > 0 {
+        let chunk = remaining.min(100);
+        world
+            .create_at_creature(cid, item_id, chunk as u16)
+            .ok_or_else(|| format!("failed to add item {item_id} x{chunk}"))?;
+        remaining -= chunk;
+    }
+    Ok(())
+}
+
 fn apply_coin_delta(
     world: &mut GameWorld,
     cid: CreatureId,
@@ -102,11 +109,15 @@ fn apply_coin_delta(
     delta: i32,
 ) -> Result<(), String> {
     if delta > 0 {
-        if !world.player_remove_item_of_type(cid, item_id, delta as u32, -1, false) {
+        // `TNPC::GetMoney` takes coins through `GetFrom` = `DeleteAtCreature`
+        // (`crnonpl.cc:1896-1901`, `operate.cc:2739-2761`).
+        if !world.delete_at_creature(cid, item_id, delta as u32, -1) {
             return Err(format!("failed to remove {delta} of item {item_id}"));
         }
     } else if delta < 0 {
-        world.player_add_item_count(cid, item_id, (-delta) as u32, -1)?;
+        // Change goes out as `TNPC::GiveTo` does: stacks of up to 100 through
+        // `CreateAtCreature` (`crnonpl.cc:1883-1888`).
+        give_coins(world, cid, item_id, (-delta) as u32)?;
     }
     Ok(())
 }
