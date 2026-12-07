@@ -92,7 +92,9 @@ fn defer_extra_same_conn_game(
 async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()> {
     // Older queued snapshots must land before these (audit H1).
     crate::player_save_queue::drain_player_save_queue(world).await;
-    let cids: Vec<CreatureId> = world.conn_to_creature.values().copied().collect();
+    // Every body still in the world, connected or not: `LogoutAllPlayers` has already
+    // unmapped connections, and bodies that could not log out (fight) stay here.
+    let cids: Vec<CreatureId> = world.player_by_guid.values().copied().collect();
     let mut datas = Vec::with_capacity(cids.len());
     for cid in cids {
         match world.build_player_save_data(cid) {
