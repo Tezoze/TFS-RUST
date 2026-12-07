@@ -18,10 +18,12 @@
 //! 3. Shutdown and panic saves wait for the job in flight and write the queued jobs, in
 //!    order, before their own.
 //!
-//! Online characters are not saved on a timer, as in 772: an online character lives only
-//! in RAM until logout, server save or shutdown. A timed save that snapshots everyone in
-//! one round stalls the game thread (153 ms at 1000 players with full depots), and a
-//! staggered or dirty-flag save opens crash-rollback dupes, so neither is used.
+//! Online characters are not saved on a timer by default, as in 772: an online character
+//! lives only in RAM until logout, server save or shutdown. `onlinePlayerSaveInterval`
+//! (minutes, default 0 = off) turns on a timed save of every online character. It is off
+//! because it stalls the game thread for the whole snapshot (153 ms at 1000 players with
+//! full depots). A staggered or dirty-flag save would open crash-rollback dupes, so the
+//! timed save, when on, takes everyone in one round like the server save.
 //! The server save snapshots every online character in the same game round and commits
 //! them as one transaction, so a crash restores all of them to the same moment.
 //! A completed trade saves both sides the same way, so a logout right after a trade
@@ -39,6 +41,13 @@ use crate::ids::CreatureId;
 
 /// How often a failed job is retried before giving up.
 const MAX_SAVE_RETRIES: u8 = 3;
+/// Config key for the optional timed save of online characters, in minutes; 0 is off.
+const ONLINE_SAVE_INTERVAL_KEY: &str = "onlinePlayerSaveInterval";
+
+/// Whether the timed online save fires on this wall-clock minute (`main.cc:387` minute arm).
+fn online_save_due(interval_minutes: i64, minute: u32) -> bool {
+    interval_minutes > 0 && interval_minutes <= 60 && minute.is_multiple_of(interval_minutes as u32)
+}
 
 /// Characters written together in one transaction.
 struct SaveJob {
@@ -278,8 +287,19 @@ impl GameWorld {
         outcome
     }
 
+    /// Optional timed save of online characters, run from the minute arm. Off unless
+    /// `onlinePlayerSaveInterval` is set; 772 has no such save.
+    pub(crate) fn maybe_queue_timed_online_save(&mut self, minute: u32) {
+        let interval = crate::config::get_i64_or(self.config.as_ref(), ONLINE_SAVE_INTERVAL_KEY, 0)
+            .unwrap_or(0);
+        if online_save_due(interval, minute) {
+            self.queue_online_player_saves("timed");
+        }
+    }
+
     /// Snapshot every online character in this game round and queue them as one
-    /// transaction: the server save that keeps the world running.
+    /// transaction: the server save that keeps the world running, and the optional
+    /// timed save.
     pub(crate) fn queue_online_player_saves(&mut self, reason: &'static str) {
         let started = std::time::Instant::now();
         let cids: Vec<CreatureId> = self.player_by_guid.values().copied().collect();
@@ -399,6 +419,17 @@ mod tests {
 
     fn in_flight_id(world: &GameWorld) -> u64 {
         world.player_saves.in_flight.as_ref().unwrap().0.id
+    }
+
+    #[test]
+    fn timed_online_save_is_off_by_default_and_follows_the_interval() {
+        assert!(!online_save_due(0, 0));
+        assert!(!online_save_due(-5, 30));
+        assert!(!online_save_due(61, 0));
+        assert!(online_save_due(15, 0));
+        assert!(online_save_due(15, 45));
+        assert!(!online_save_due(15, 20));
+        assert!(online_save_due(1, 7));
     }
 
     #[test]
