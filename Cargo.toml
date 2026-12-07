@@ -21,6 +21,11 @@ members = [
 ]
 resolver = "2"
 
+[workspace.lints.rust]
+# The Lua bridge lends the world through mlua scopes (`tfs-rust-lua/src/world_scope.rs`);
+# no crate needs `unsafe`.
+unsafe_code = "forbid"
+
 [workspace.package]
 version = "1.0.0"
 

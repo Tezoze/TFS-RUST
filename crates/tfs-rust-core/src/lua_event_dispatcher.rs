@@ -19,7 +19,6 @@ use tfs_rust_common::Position;
 use tfs_rust_lua::{
     CallbackRef, CreatureEventKind, EVENT_CALLBACK_ONSPAWN, LuaRuntime, MoveEventKind,
     MoveEventsRegistry, MoveItemCylinder, load_all_talkaction_scripts, load_scripts_interface,
-    with_lua_context,
 };
 
 /// Lua-based event dispatcher.
@@ -411,42 +410,39 @@ impl EventDispatcher for LuaEventDispatcher {
         self.runtime.event_callback_registered_type_count()
     }
 
-    fn on_login(&self, creature: CreatureId, ctx: &dyn tfs_rust_common::ScriptContext) {
-        with_lua_context(ctx, || {
-            if let Err(e) = self
-                .runtime
-                .fire_creature_events_of_kind(CreatureEventKind::Login, creature.data().as_ffi())
-            {
-                tracing::error!("Lua CreatureEvent onLogin failed for {:?}: {}", creature, e);
-            }
-        });
+    fn on_login(&self, creature: CreatureId) {
+        if let Err(e) = self
+            .runtime
+            .fire_creature_events_of_kind(CreatureEventKind::Login, creature.data().as_ffi())
+        {
+            tracing::error!("Lua CreatureEvent onLogin failed for {:?}: {}", creature, e);
+        }
     }
 
-    fn on_logout(&self, creature: CreatureId, ctx: &dyn tfs_rust_common::ScriptContext) -> bool {
+    fn on_logout(&self, creature: CreatureId) -> bool {
         // C++: `g_creatureEvents->playerLogout(player)` — false cancels logout.
         let mut allow = true;
-        with_lua_context(ctx, || {
-            match self
-                .runtime
-                .fire_creature_events_of_kind(CreatureEventKind::Logout, creature.data().as_ffi())
-            {
-                Ok(true) => {}
-                Ok(false) => {
-                    tracing::warn!(
-                        "Lua CreatureEvent onLogout returned false for {:?}",
-                        creature
-                    );
-                    allow = false;
-                }
-                Err(e) => {
-                    tracing::error!(
-                        "Lua CreatureEvent onLogout failed for {:?}: {}",
-                        creature,
-                        e
-                    );
-                }
+        match self
+            .runtime
+            .fire_creature_events_of_kind(CreatureEventKind::Logout, creature.data().as_ffi())
+        {
+            Ok(true) => {}
+            Ok(false) => {
+                tracing::warn!(
+                    "Lua CreatureEvent onLogout returned false for {:?}",
+                    creature
+                );
+                allow = false;
             }
-        });
+            Err(e) => {
+                tracing::error!(
+                    "Lua CreatureEvent onLogout failed for {:?}: {}",
+                    creature,
+                    e
+                );
+            }
+        }
+
         allow
     }
 
@@ -462,12 +458,10 @@ impl EventDispatcher for LuaEventDispatcher {
         }
     }
 
-    fn on_record(&self, current: u32, old: u32, ctx: &dyn tfs_rust_common::ScriptContext) {
-        with_lua_context(ctx, || {
-            if let Err(e) = self.runtime.fire_global_record(current, old) {
-                tracing::error!("Lua GlobalEvent onRecord failed: {e}");
-            }
-        });
+    fn on_record(&self, current: u32, old: u32) {
+        if let Err(e) = self.runtime.fire_global_record(current, old) {
+            tracing::error!("Lua GlobalEvent onRecord failed: {e}");
+        }
     }
 
     fn on_death(
@@ -835,9 +829,8 @@ impl EventDispatcher for LuaEventDispatcher {
 
     fn on_npc_shop_close(&self, _npc: CreatureId, _player: CreatureId) {}
 
-    fn clear_player_shop_lua_callbacks(&mut self, player: CreatureId) {
-        self.runtime_mut()
-            .clear_shop_callbacks(player.data().as_ffi());
+    fn clear_player_shop_lua_callbacks(&self, player: CreatureId) {
+        self.runtime.clear_shop_callbacks(player.data().as_ffi());
     }
 
     fn on_monster_spawned(
@@ -846,23 +839,20 @@ impl EventDispatcher for LuaEventDispatcher {
         pos: Position,
         startup: bool,
         artificial: bool,
-        ctx: &dyn tfs_rust_common::ScriptContext,
     ) {
-        with_lua_context(ctx, || {
-            if let Err(e) = self.runtime.call_monster_on_spawned(
-                creature.data().as_ffi(),
-                pos.x,
-                pos.y,
-                pos.z,
-                startup,
-                artificial,
-            ) {
-                tracing::error!(
-                    ?creature,
-                    "Lua Monster:onSpawn / EventCallback onSpawn failed: {e}"
-                );
-            }
-        });
+        if let Err(e) = self.runtime.call_monster_on_spawned(
+            creature.data().as_ffi(),
+            pos.x,
+            pos.y,
+            pos.z,
+            startup,
+            artificial,
+        ) {
+            tracing::error!(
+                ?creature,
+                "Lua Monster:onSpawn / EventCallback onSpawn failed: {e}"
+            );
+        }
     }
 
     fn has_monster_spawned_callback(&self) -> bool {
@@ -878,29 +868,27 @@ impl EventDispatcher for LuaEventDispatcher {
         to_pos: Position,
         from_cylinder: EventCylinder,
         to_cylinder: EventCylinder,
-        ctx: &dyn tfs_rust_common::ScriptContext,
     ) -> ReturnValue {
         let mut rv = ReturnValue::NoError;
-        with_lua_context(ctx, || {
-            match self.runtime.call_player_on_move_item(
-                player.data().as_ffi(),
-                item.data().as_ffi(),
-                count,
-                from_pos.x,
-                from_pos.y,
-                from_pos.z,
-                to_pos.x,
-                to_pos.y,
-                to_pos.z,
-                event_cyl_to_lua(from_cylinder),
-                event_cyl_to_lua(to_cylinder),
-            ) {
-                Ok(n) => rv = ReturnValue::from_script_int(n),
-                Err(e) => {
-                    tracing::error!(?player, ?item, "Lua EventCallback onMoveItem failed: {e}");
-                }
+        match self.runtime.call_player_on_move_item(
+            player.data().as_ffi(),
+            item.data().as_ffi(),
+            count,
+            from_pos.x,
+            from_pos.y,
+            from_pos.z,
+            to_pos.x,
+            to_pos.y,
+            to_pos.z,
+            event_cyl_to_lua(from_cylinder),
+            event_cyl_to_lua(to_cylinder),
+        ) {
+            Ok(n) => rv = ReturnValue::from_script_int(n),
+            Err(e) => {
+                tracing::error!(?player, ?item, "Lua EventCallback onMoveItem failed: {e}");
             }
-        });
+        }
+
         rv
     }
 
@@ -913,47 +901,35 @@ impl EventDispatcher for LuaEventDispatcher {
         to_pos: Position,
         from_cylinder: EventCylinder,
         to_cylinder: EventCylinder,
-        ctx: &dyn tfs_rust_common::ScriptContext,
     ) {
-        with_lua_context(ctx, || {
-            if let Err(e) = self.runtime.call_player_on_item_moved(
-                player.data().as_ffi(),
-                item.data().as_ffi(),
-                count,
-                from_pos.x,
-                from_pos.y,
-                from_pos.z,
-                to_pos.x,
-                to_pos.y,
-                to_pos.z,
-                event_cyl_to_lua(from_cylinder),
-                event_cyl_to_lua(to_cylinder),
-            ) {
-                tracing::error!(?player, ?item, "Lua EventCallback onItemMoved failed: {e}");
-            }
-        });
+        if let Err(e) = self.runtime.call_player_on_item_moved(
+            player.data().as_ffi(),
+            item.data().as_ffi(),
+            count,
+            from_pos.x,
+            from_pos.y,
+            from_pos.z,
+            to_pos.x,
+            to_pos.y,
+            to_pos.z,
+            event_cyl_to_lua(from_cylinder),
+            event_cyl_to_lua(to_cylinder),
+        ) {
+            tracing::error!(?player, ?item, "Lua EventCallback onItemMoved failed: {e}");
+        }
     }
 
-    fn on_player_report_bug(
-        &self,
-        player: CreatureId,
-        message: &str,
-        pos: Position,
-        category: u8,
-        ctx: &dyn tfs_rust_common::ScriptContext,
-    ) {
-        with_lua_context(ctx, || {
-            if let Err(e) = self.runtime.call_player_on_report_bug(
-                player.data().as_ffi(),
-                message,
-                pos.x,
-                pos.y,
-                pos.z,
-                category,
-            ) {
-                tracing::error!(?player, "Lua EventCallback onReportBug failed: {e}");
-            }
-        });
+    fn on_player_report_bug(&self, player: CreatureId, message: &str, pos: Position, category: u8) {
+        if let Err(e) = self.runtime.call_player_on_report_bug(
+            player.data().as_ffi(),
+            message,
+            pos.x,
+            pos.y,
+            pos.z,
+            category,
+        ) {
+            tracing::error!(?player, "Lua EventCallback onReportBug failed: {e}");
+        }
     }
 
     fn reload_scripts(&mut self, reload_type: i32) {

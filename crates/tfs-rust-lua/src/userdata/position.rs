@@ -4,10 +4,8 @@
 //! `data/lib/core/position.lua` (`getNextPosition`, `moveUpstairs`).
 //! Pack `getDistanceBetween`: former `data/global.lua` (not corpus map distance).
 
-use mlua::{MetaMethod, UserData, UserDataFields, UserDataMethods, Value};
-
-use crate::context::CURRENT_CTX;
 use crate::lua_mutation::call_lua_send_magic_effect;
+use mlua::{MetaMethod, UserData, UserDataFields, UserDataMethods, Value};
 
 /// Position handle wrapping `(x, y, z)` coordinates for Lua.
 #[derive(Clone, Copy, Debug)]
@@ -85,14 +83,7 @@ impl UserData for PositionRef {
             let base_y = this.y;
             let z = this.z;
 
-            let pick = CURRENT_CTX.with(|c| {
-                let Some(ptr) = *c.borrow() else {
-                    return Some((base_x, (base_y as i32 + 1) as u16));
-                };
-                if ptr.is_null() {
-                    return Some((base_x, (base_y as i32 + 1) as u16));
-                }
-                let ctx = unsafe { &*ptr };
+            let pick = crate::context::current_ctx(|ctx| {
                 for (dx, dy) in candidates {
                     let x = (base_x as i32 + dx as i32) as u16;
                     let y = (base_y as i32 + dy as i32) as u16;
@@ -102,7 +93,8 @@ impl UserData for PositionRef {
                 }
                 // Fallback: south even if not walkable (matches lib swap).
                 Some((base_x, (base_y as i32 + 1) as u16))
-            });
+            })
+            .unwrap_or(Some((base_x, (base_y as i32 + 1) as u16)));
 
             if let Some((x, y)) = pick {
                 this.x = x;

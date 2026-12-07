@@ -18,3 +18,6 @@ path = "src/bin/import_npcs.rs"
 [[bin]]
 name = "emit-lua-defs"
 path = "src/bin/emit_lua_defs.rs"
+
+[lints]
+workspace = true

@@ -1081,7 +1081,7 @@ mod item_move_event_tests {
 
     fn install_recorder(world: &mut GameWorld) -> Arc<ItemMoveRecorder> {
         let recorder = Arc::new(ItemMoveRecorder::default());
-        world.events = Box::new(ItemMoveRecorderProxy(recorder.clone()));
+        world.events = std::rc::Rc::new(ItemMoveRecorderProxy(recorder.clone()));
         recorder
     }
 

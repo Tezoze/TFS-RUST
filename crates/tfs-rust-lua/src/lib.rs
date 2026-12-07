@@ -36,6 +36,7 @@ pub mod talkactions;
 pub mod timer_events;
 pub mod tool_use;
 pub mod userdata;
+pub mod world_scope;
 
 // Re-export commonly used types
 pub use actions::{
@@ -76,7 +77,7 @@ pub use lua_mutation::{
     call_lua_set_action_id, call_lua_set_in_fight, call_lua_set_store_item, call_lua_set_unique_id,
     call_lua_tile_add_item, call_npc_set_master_pos, call_party_set_shared_experience,
     call_set_game_state, call_start_raid, register_lua_mutation_applier, set_mutation_bool_result,
-    set_mutation_i32_result, set_mutation_item_result, with_lua_mutation_scope,
+    set_mutation_i32_result, set_mutation_item_result,
 };
 pub use move_events::{
     MoveEventDef, MoveEventEntry, MoveEventKind, MoveEventsRegistry, load_move_event_scripts,
@@ -103,4 +104,8 @@ pub use userdata::{
     ConditionBuilder, ContainerRef, NpcRef, VocationRef, register_condition_metatable,
     register_container_metatable, register_creature_metatable, register_item_metatable,
     register_monster_metatable, register_npc_metatable, register_vocation_metatable,
+};
+pub use world_scope::{
+    LuaMutationApplier, current_ctx, lua_context_active, lua_mutation_scope_active,
+    with_lua_mutation_scope, with_lua_world,
 };

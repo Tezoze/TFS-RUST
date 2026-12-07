@@ -3,9 +3,8 @@
 //! C++ reference: `src/luascript.cpp` — `Creature` / `Player` userdata methods.
 
 use mlua::{MetaMethod, UserData, UserDataFields, UserDataMethods, Value};
-use std::cell::RefCell;
 
-use crate::context::{CURRENT_CTX, CreatureData, CreatureRef, ItemRef, LuaContext};
+use crate::context::{CreatureData, CreatureRef, ItemRef, LuaContext};
 use crate::lua_mutation::{
     ConjureRequest, call_add_damage_condition, call_lua_add_condition, call_lua_add_health,
     call_lua_add_item, call_lua_add_item_full, call_lua_add_mana, call_lua_add_mana_spent,
@@ -60,14 +59,9 @@ fn with_ctx<F, R>(f: F) -> Result<R, mlua::Error>
 where
     F: FnOnce(&dyn LuaContext) -> Result<R, mlua::Error>,
 {
-    CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-        let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-        if ptr.is_null() {
-            return Err(mlua::Error::runtime("LuaContext not set"));
-        }
-        let ctx = unsafe { &*ptr };
-        f(ctx)
-    })
+    crate::context::current_ctx(|ctx| f(ctx))
+        .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        .and_then(|r| r)
 }
 
 impl UserData for CreatureRef {
@@ -1953,7 +1947,7 @@ mod tests {
     }
 
     fn capture_say_applier(
-        _: *mut (),
+        _: &mut dyn std::any::Any,
         mutation: crate::lua_mutation::LuaMutation,
     ) -> Result<(), String> {
         if let crate::lua_mutation::LuaMutation::PlayerSay {
@@ -1975,7 +1969,7 @@ mod tests {
 
         let lua = Lua::new();
         crate::userdata::register_creature_metatable(&lua).expect("creature");
-        crate::lua_mutation::with_lua_mutation_scope(std::ptr::without_provenance_mut(1), || {
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
             with_lua_context(&GmPlayerCtx, || {
                 let ud = lua.create_userdata(CreatureRef(GM_CID)).expect("ud");
                 lua.globals().set("player", ud).unwrap();
@@ -1992,7 +1986,7 @@ mod tests {
         assert_eq!(speak, 1, "default TALKTYPE_SAY");
 
         CAPTURED_SAY.with(|c| *c.borrow_mut() = None);
-        crate::lua_mutation::with_lua_mutation_scope(std::ptr::without_provenance_mut(1), || {
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
             with_lua_context(&GmPlayerCtx, || {
                 let _: bool = lua
                     .load("return player:say('Urgh!', 17)")
@@ -2368,7 +2362,7 @@ mod tests {
     }
 
     fn capture_set_town_applier(
-        _: *mut (),
+        _: &mut dyn std::any::Any,
         mutation: crate::lua_mutation::LuaMutation,
     ) -> Result<(), String> {
         if let crate::lua_mutation::LuaMutation::PlayerSetTown {
@@ -2423,7 +2417,7 @@ mod tests {
             }
         }
 
-        crate::lua_mutation::with_lua_mutation_scope(std::ptr::without_provenance_mut(1), || {
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
             with_lua_context(&TownSetCtx, || {
                 let ok: bool = lua
                     .load("return player:setTown(Town('Thais'))")

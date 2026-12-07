@@ -137,8 +137,8 @@ mod tests {
     use crate::context::with_lua_context;
     use crate::lua_mutation::{
         LuaMutation, register_lua_mutation_applier, set_mutation_bool_result,
-        with_lua_mutation_scope,
     };
+    use crate::world_scope::with_lua_mutation_scope;
     use std::cell::Cell;
     use std::path::{Path, PathBuf};
     use tfs_rust_common::{
@@ -352,7 +352,7 @@ ec:register()
             ground: None,
             ground_action_id: 0,
         };
-        let rv = with_lua_mutation_scope(1 as *mut (), || call_move(&runtime, &ctx));
+        let rv = with_lua_mutation_scope(&mut (), || call_move(&runtime, &ctx));
         assert_eq!(rv, 0);
         assert_eq!(TRANSFORMED.with(|c| c.get()), Some((ITEM, 2042)));
     }
@@ -390,7 +390,7 @@ ec:register()
             ground_action_id: 0,
         };
         let (from, to) = tile_pair();
-        with_lua_mutation_scope(1 as *mut (), || {
+        with_lua_mutation_scope(&mut (), || {
             with_lua_context(&ctx, || {
                 runtime
                     .call_player_on_item_moved(1, ITEM, 1, 100, 100, 7, 101, 100, 7, from, to)

@@ -7,8 +7,6 @@
 
 use mlua::{UserData, UserDataMethods, Value};
 
-use crate::context::CURRENT_CTX;
-
 /// Name-backed monster type handle for Lua.
 #[derive(Clone, Debug)]
 pub struct MonsterTypeRef {
@@ -24,15 +22,11 @@ impl UserData for MonsterTypeRef {
         // `monsterType:getOutfit()` — returns a table with `lookType` (and extras).
         // C++ `luaMonsterTypeGetOutfit` — used by `condition:setOutfit(monsterType:getOutfit())`.
         methods.add_method("getOutfit", |lua, this, ()| {
-            let look_type = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let look_type = crate::context::current_ctx(|ctx| {
                 Ok(ctx.get_monster_type_look_type(&this.name).unwrap_or(0))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             let t = lua.create_table()?;
             t.set("lookType", look_type)?;
             // `ConditionBuilder::setOutfit` accepts a table with lookType.
@@ -40,51 +34,27 @@ impl UserData for MonsterTypeRef {
         });
 
         methods.add_method("isIllusionable", |_, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_monster_type_is_illusionable(&this.name))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_monster_type_is_illusionable(&this.name)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         methods.add_method("isSummonable", |_, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_monster_type_is_summonable(&this.name))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_monster_type_is_summonable(&this.name)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         methods.add_method("isConvinceable", |_, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_monster_type_is_convinceable(&this.name))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_monster_type_is_convinceable(&this.name)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         methods.add_method("getManaCost", |_, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_monster_type_mana_cost(&this.name))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_monster_type_mana_cost(&this.name)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         methods.add_method("name", |_, this, ()| Ok(this.name.clone()));
@@ -95,16 +65,11 @@ impl UserData for MonsterTypeRef {
 pub fn register_monster_type_constructor(lua: &mlua::Lua) -> Result<(), mlua::Error> {
     lua.register_userdata_type::<MonsterTypeRef>(|_registry| {})?;
     let ctor = lua.create_function(|lua, name: String| {
-        let exists = CURRENT_CTX.with(|c| {
-            let Some(ptr) = *c.borrow() else {
-                return true; // load-time — allow construct
-            };
-            if ptr.is_null() {
-                return true;
-            }
-            let ctx = unsafe { &*ptr };
+        let exists = crate::context::current_ctx(|ctx| {
             ctx.monster_type_exists(&name)
-        });
+        })
+.unwrap_or(true) // load-time — allow construct
+;
         if !exists {
             return Ok(Value::Nil);
         }

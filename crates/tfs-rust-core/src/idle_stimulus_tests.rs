@@ -7280,7 +7280,7 @@ fn setup_action_far_use_world(
     ActionObjectRef,
 ) {
     let mut world = beat_driven_test_world();
-    world.events = Box::new(AllowFarUseDispatcher);
+    world.events = std::rc::Rc::new(AllowFarUseDispatcher);
     let player_pos = Position::new(100, 100, 7);
     let water_pos = Position::new(104, 100, 7);
     let wall_pos = Position::new(102, 100, 7);

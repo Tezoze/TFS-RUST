@@ -7,9 +7,6 @@
 //! through `ScriptContext`.
 
 use mlua::{MetaMethod, UserData, UserDataMethods, Value};
-use std::cell::RefCell;
-
-use crate::context::{CURRENT_CTX, LuaContext};
 
 /// Item type handle wrapping a server item type id. `id = 0` means "not found"
 /// (matching C++ `ItemType::id == 0` for invalid items).
@@ -29,44 +26,26 @@ impl UserData for ItemTypeRef {
         // `ItemType:isStackable()` — `ItemType::stackable` (`src/items.h`).
         // CH-6 talkaction `/i` count clamping.
         methods.add_method("isStackable", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_item_type_is_stackable(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_item_type_is_stackable(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `ItemType:isFluidContainer()` — `ItemType::isFluidContainer`
         // (`src/items.h`). CH-6 talkaction `/i` count clamping.
         methods.add_method("isFluidContainer", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_item_type_is_fluid_container(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_item_type_is_fluid_container(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `ItemType:getCharges()` — `ItemType::charges` (`src/items.h`).
         // PC-3a Phase 5: `Player:conjureItem` falls back to charges when count
         // is omitted.
         methods.add_method("getCharges", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_item_type_charges(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_item_type_charges(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `ItemType:getDestroyId()` — `luaItemTypeGetDestroyId` (`luascript.cpp`).
@@ -155,39 +134,21 @@ impl UserData for ItemTypeRef {
         });
 
         methods.add_method("isCorpse", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_item_type_is_corpse(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_item_type_is_corpse(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         methods.add_method("isMovable", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_item_type_is_movable(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_item_type_is_movable(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         methods.add_method("isGroundTile", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_item_type_is_ground_tile(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_item_type_is_ground_tile(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // Gap 7b — `__index` fallback so `itemtype:usesSlot(slot)` resolves
@@ -214,15 +175,11 @@ pub fn register_item_type_constructor(lua: &mlua::Lua) -> Result<(), mlua::Error
             Value::Number(n) => n as u16,
             Value::String(s) => {
                 let name = s.to_str()?.to_string();
-                CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                    let ptr =
-                        (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                    if ptr.is_null() {
-                        return Err(mlua::Error::runtime("LuaContext not set"));
-                    }
-                    let ctx = unsafe { &*ptr };
+                crate::context::current_ctx(|ctx| {
                     Ok(ctx.get_item_type_id_by_name(&name).unwrap_or(0))
-                })?
+                })
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)?
             }
             _ => 0,
         };

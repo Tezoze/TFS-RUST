@@ -1312,19 +1312,7 @@ fn build_cast_variant_spec(
         }
         CastVariantSpec::FixedPosition { x, y, z } => build_position_variant(lua, x, y, z),
         CastVariantSpec::Position { need_direction } => {
-            use crate::context::CURRENT_CTX;
-            let (x, y, z) = CURRENT_CTX.with(|c| {
-                let ptr = (*c.borrow()).ok_or_else(|| {
-                    LuaError::Init(mlua::Error::runtime(
-                        "build_cast_variant: LuaContext not set",
-                    ))
-                })?;
-                if ptr.is_null() {
-                    return Err(LuaError::Init(mlua::Error::runtime(
-                        "build_cast_variant: LuaContext is null",
-                    )));
-                }
-                let ctx = unsafe { &*ptr };
+            let (x, y, z) = crate::context::current_ctx(|ctx| {
                 let pos = ctx.get_player_position(caster).ok_or_else(|| {
                     mlua::Error::runtime("build_cast_variant: caster position not found")
                 })?;
@@ -1350,7 +1338,13 @@ fn build_cast_variant_spec(
                     (pos.y as i16 + dy) as u16,
                     pos.z,
                 ))
-            })?;
+            })
+            .ok_or_else(|| {
+                LuaError::Init(mlua::Error::runtime(
+                    "build_cast_variant: LuaContext not set",
+                ))
+            })
+            .and_then(|r| r)?;
             build_position_variant(lua, x, y, z)
         }
     }
@@ -2083,19 +2077,12 @@ pub(crate) fn register_event_script_bootstrap_with(
     globals.set(
         "getDepotId",
         lua.create_function(|_, uid: u32| {
-            use crate::context::CURRENT_CTX;
-            CURRENT_CTX.with(|c| {
-                let ptr = (*c.borrow())
-                    .ok_or_else(|| mlua::Error::runtime("getDepotId: LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("getDepotId: LuaContext is null"));
-                }
-                let ctx = unsafe { &*ptr };
-                match ctx.get_depot_id_by_uid(uid) {
-                    Some(depot_id) => Ok(mlua::Value::Number(f64::from(depot_id))),
-                    None => Ok(mlua::Value::Boolean(false)),
-                }
+            crate::context::current_ctx(|ctx| match ctx.get_depot_id_by_uid(uid) {
+                Some(depot_id) => Ok(mlua::Value::Number(f64::from(depot_id))),
+                None => Ok(mlua::Value::Boolean(false)),
             })
+            .ok_or_else(|| mlua::Error::runtime("getDepotId: LuaContext not set"))
+            .and_then(|r| r)
         })?,
     )?;
 

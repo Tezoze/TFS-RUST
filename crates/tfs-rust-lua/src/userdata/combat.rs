@@ -21,7 +21,7 @@ use mlua::{Lua, MetaMethod, UserData, UserDataMethods, Value};
 
 use tfs_rust_common::enums::CombatType;
 
-use crate::context::{CURRENT_CTX, CreatureRef};
+use crate::context::CreatureRef;
 use crate::instruction_budget::with_lua_instruction_budget;
 use crate::lua_mutation::{CombatExecuteRequest, call_combat_execute};
 use crate::userdata::position::PositionRef;
@@ -519,15 +519,10 @@ impl UserData for CombatRef {
                             // TFS `fma(levelFormula, …)` shape; coeffs from profile
                             // (`772.lua` `spell.levelMult` / `magicMult`), not hardcoded.
                             let (level, magic) = read_caster_level_magic(caster_id)?;
-                            let (lm, mm) = CURRENT_CTX.with(|c| {
-                                let ptr = (*c.borrow())
-                                    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                                if ptr.is_null() {
-                                    return Err(mlua::Error::runtime("LuaContext not set"));
-                                }
-                                let ctx = unsafe { &*ptr };
-                                Ok(ctx.get_spell_coeff())
-                            })?;
+                            let (lm, mm) =
+                                crate::context::current_ctx(|ctx| Ok(ctx.get_spell_coeff()))
+                                    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                                    .and_then(|r| r)?;
                             let lf = lm * level + mm * magic;
                             let lo = (lf as f64 * f.min_a + f.min_b) as i32;
                             let hi = (lf as f64 * f.max_a + f.max_b) as i32;
@@ -538,17 +533,13 @@ impl UserData for CombatRef {
                         // `772.lua` damageTuning; 1098 TFS getMaxWeaponDamage).
                         FormulaType::Skill => {
                             let (mina, minb, maxa, maxb) = (f.min_a, f.min_b, f.max_a, f.max_b);
-                            CURRENT_CTX.with(|c| {
-                                let ptr = (*c.borrow())
-                                    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                                if ptr.is_null() {
-                                    return Err(mlua::Error::runtime("LuaContext not set"));
-                                }
-                                let ctx = unsafe { &*ptr };
+                            crate::context::current_ctx(|ctx| {
                                 Ok(ctx.get_formula_skill_damage_bounds(
                                     caster_id, mina, minb, maxa, maxb,
                                 ))
-                            })?
+                            })
+                            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                            .and_then(|r| r)?
                         }
                         FormulaType::Undefined => (f.min_b as i32, f.max_b as i32),
                     },
@@ -617,15 +608,11 @@ impl UserData for CombatRef {
                 let combat = this.0.borrow();
                 let (center_x, center_y, center_z, area_offsets) =
                     resolve_combat_area_context(&combat, &creature, &variant)?;
-                let ids = CURRENT_CTX.with(|c| {
-                    let ptr =
-                        (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                    if ptr.is_null() {
-                        return Err(mlua::Error::runtime("LuaContext not set"));
-                    }
-                    let ctx = unsafe { &*ptr };
+                let ids = crate::context::current_ctx(|ctx| {
                     Ok(ctx.get_creatures_on_area(center_x, center_y, center_z, &area_offsets))
-                })?;
+                })
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)?;
                 let table = lua.create_table()?;
                 for (i, id) in ids.into_iter().enumerate() {
                     let ud = lua.create_userdata(CreatureRef(id))?;
@@ -752,30 +739,20 @@ fn resolve_variant_center(variant: &Value, caster_id: u64) -> Result<(u16, u16, 
                 let number: u64 = t
                     .get("number")
                     .map_err(|_| mlua::Error::runtime("variant: missing number field"))?;
-                let pos = CURRENT_CTX.with(|c| {
-                    let ptr =
-                        (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                    if ptr.is_null() {
-                        return Err(mlua::Error::runtime("LuaContext not set"));
-                    }
-                    let ctx = unsafe { &*ptr };
-                    Ok(ctx.get_player_position(number))
-                })?;
+                let pos = crate::context::current_ctx(|ctx| Ok(ctx.get_player_position(number)))
+                    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                    .and_then(|r| r)?;
                 pos.map(|p| (p.x, p.y, p.z))
                     .ok_or_else(|| mlua::Error::runtime("variant: target creature not found"))
             } else if vtype == 4 {
                 // VARIANT_STRING — resolve online player by name (`spells.cpp`).
                 let name: String = t.get("string").unwrap_or_default();
-                let pos = CURRENT_CTX.with(|c| {
-                    let ptr =
-                        (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                    if ptr.is_null() {
-                        return Err(mlua::Error::runtime("LuaContext not set"));
-                    }
-                    let ctx = unsafe { &*ptr };
+                let pos = crate::context::current_ctx(|ctx| {
                     let id = ctx.get_player_by_name(&name);
                     Ok(id.and_then(|pid| ctx.get_player_position(pid)))
-                })?;
+                })
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)?;
                 pos.map(|p| (p.x, p.y, p.z))
                     .ok_or_else(|| mlua::Error::runtime("variant: string player not found"))
             } else {
@@ -797,16 +774,13 @@ fn resolve_caster_position(caster_id: u64) -> Result<(u16, u16, u8), mlua::Error
             "combat:execute: no caster and no variant position",
         ));
     }
-    CURRENT_CTX.with(|c| {
-        let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-        if ptr.is_null() {
-            return Err(mlua::Error::runtime("LuaContext not set"));
-        }
-        let ctx = unsafe { &*ptr };
+    crate::context::current_ctx(|ctx| {
         ctx.get_player_position(caster_id)
             .map(|p| (p.x, p.y, p.z))
             .ok_or_else(|| mlua::Error::runtime("combat:execute: caster position not found"))
     })
+    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+    .and_then(|r| r)
 }
 
 /// Pick cardinal or diagonal area offsets from caster→center direction.
@@ -896,16 +870,13 @@ fn read_caster_level_magic(caster_id: u64) -> Result<(i32, i32), mlua::Error> {
     if caster_id == 0 {
         return Ok((0, 0));
     }
-    CURRENT_CTX.with(|c| {
-        let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-        if ptr.is_null() {
-            return Err(mlua::Error::runtime("LuaContext not set"));
-        }
-        let ctx = unsafe { &*ptr };
+    crate::context::current_ctx(|ctx| {
         let level = ctx.get_player_level(caster_id).unwrap_or(0);
         let magic = ctx.get_player_magic_level(caster_id).unwrap_or(0);
         Ok((level, magic))
     })
+    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+    .and_then(|r| r)
 }
 
 /// Invoke a value callback registered via `combat:setCallback` and return the
@@ -964,15 +935,11 @@ fn invoke_value_callback(
             // C++ `ValueCallback::getMinMaxValues` — `combat.cpp:1155-1163`:
             // `player->getWeaponSkill()`, `player->getWeapon()->getAttack()`,
             // `player->getAttackFactor()`.
-            let params = CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            let params = crate::context::current_ctx(|ctx| {
                 Ok(ctx.get_player_weapon_combat_params(caster_id))
-            })?;
+            })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)?;
             func.call::<(f64, f64)>((player_ud, params.skill, params.attack, params.attack_factor))
         }
     })?;
@@ -1035,14 +1002,11 @@ fn invoke_event_callbacks_inner(
                 return Ok(());
             }
         };
-        let target_ids = CURRENT_CTX.with(|c| {
-            let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-            if ptr.is_null() {
-                return Err(mlua::Error::runtime("LuaContext not set"));
-            }
-            let ctx = unsafe { &*ptr };
+        let target_ids = crate::context::current_ctx(|ctx| {
             Ok(ctx.get_creatures_on_area(center_x, center_y, center_z, area_offsets))
-        })?;
+        })
+        .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        .and_then(|r| r)?;
         for tid in target_ids {
             let caster_ud = lua.create_userdata(CreatureRef(caster_id))?;
             let target_ud = lua.create_userdata(CreatureRef(tid))?;
@@ -1428,8 +1392,7 @@ mod tests {
 
             // Execute inside a mutation scope so `call_combat_execute` can dispatch.
             // The dummy non-null pointer is fine — the test applier ignores it.
-            let dummy_world = 0x1usize as *mut ();
-            crate::lua_mutation::with_lua_mutation_scope(dummy_world, || {
+            crate::world_scope::with_lua_mutation_scope(&mut (), || {
                 let _: () = lua
                     .load("combat:execute(caster, nil)")
                     .set_name("execute")
@@ -1540,8 +1503,7 @@ mod tests {
                 .expect("SKILL combat setup must succeed");
 
             // Execute inside a mutation scope so `call_combat_execute` can dispatch.
-            let dummy_world = 0x1usize as *mut ();
-            crate::lua_mutation::with_lua_mutation_scope(dummy_world, || {
+            crate::world_scope::with_lua_mutation_scope(&mut (), || {
                 let _: () = lua
                     .load("combat:execute(caster, nil)")
                     .set_name("skill_execute")
@@ -1646,9 +1608,7 @@ mod tests {
                 .set_name("skill_formula_setup")
                 .exec()
                 .expect("FORMULA_SKILL setup must succeed");
-
-            let dummy_world = 0x1usize as *mut ();
-            crate::lua_mutation::with_lua_mutation_scope(dummy_world, || {
+            crate::world_scope::with_lua_mutation_scope(&mut (), || {
                 let _: () = lua
                     .load("combat:execute(caster, nil)")
                     .set_name("skill_formula_execute")

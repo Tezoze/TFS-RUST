@@ -388,7 +388,7 @@ mod tests {
     }
 
     fn capture_text_dialog_applier(
-        _: *mut (),
+        _: &mut dyn std::any::Any,
         mutation: crate::lua_mutation::LuaMutation,
     ) -> Result<(), String> {
         if let crate::lua_mutation::LuaMutation::PlayerShowTextDialog {
@@ -1812,7 +1812,7 @@ mod tests {
         );
         let on_use = action.on_use.as_ref().expect("onUse");
 
-        crate::lua_mutation::with_lua_mutation_scope(std::ptr::without_provenance_mut(1), || {
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
             crate::context::with_lua_context(&SpellbookCtx, || {
                 runtime
                     .call_action_on_use(

@@ -4,9 +4,6 @@
 //! (`Group::getAccess`, …). Wraps a group id resolved from `players.group_id`.
 
 use mlua::{UserData, UserDataMethods};
-use std::cell::RefCell;
-
-use crate::context::{CURRENT_CTX, LuaContext};
 
 /// ID handle wrapper for a player group passed to Lua userdata.
 #[derive(Clone, Copy, Debug)]
@@ -22,15 +19,9 @@ impl UserData for GroupRef {
         // talkaction access gating; reads the `access` flag from the group
         // database via `ScriptContext::get_group_access`.
         methods.add_method("getAccess", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_group_access(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_group_access(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `group:getId()` — `Group::getId` (`src/groups.cpp`). Returns the
@@ -40,61 +31,39 @@ impl UserData for GroupRef {
         // `group:hasFlag(flag)` — `Group::flags & flag` (`src/groups.cpp`).
         // PC-3a Phase 5: `conjureItem` dual-hand infinite-mana gate.
         methods.add_method("hasFlag", |_, this, flag: u64| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.group_has_flag(this.0, flag))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.group_has_flag(this.0, flag)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `group:getName()` — `Group::getName` (`src/groups.cpp`). Returns the
         // group name. Reads through ScriptContext to avoid duplicating the
         // group database in the lua crate.
         methods.add_method("getName", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
+            crate::context::current_ctx(|ctx| {
                 // Group name isn't on ScriptContext (only access is needed for
                 // talkactions). Return the id as a string fallback — scripts
                 // that need the name can use getId.
                 let _ = ctx;
                 Ok(format!("group_{}", this.0))
             })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)
         });
 
         // `group:getMaxDepotItems()` — `Group::maxDepotItems` (`luascript.cpp:11459`).
         // Used by `data/scripts/movements/other/tiles.lua` depot-full check.
         methods.add_method("getMaxDepotItems", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_group_max_depot_items(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_group_max_depot_items(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `group:getMaxVipEntries()` — `Group::maxVipEntries` (`luascript.cpp:11471`).
         methods.add_method("getMaxVipEntries", |_, this, ()| {
-            CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_group_max_vip_entries(this.0))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_group_max_vip_entries(this.0)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
     }
 }

@@ -1,34 +1,21 @@
 //! Talk / idle stimulus and queued-single-focus ownership.
 
+use std::cell::RefCell;
+
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_content::npcs::{DialoguePolicy, DialogueProgram};
 
 use super::events::{DialogueEvent, DialogueSituationKind, DialogueTrace, QueueOp};
 use super::expr::{EvalContext, PlayerVocationKind};
-use super::match_rule::{CustomPredicateHost, match_dialogue_rule_with_custom};
+use super::match_rule::match_dialogue_rule_with_custom;
 use super::react::{ReactMeta, apply_dialogue_plan};
+use super::shared_world::SharedWorldHost;
 use crate::creature::{CreatureKind, NpcActivity, QueuedNpcAddress};
 use crate::creature_todo::CreatureAction;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::monster_ai::compute_look_toward_target;
 use crate::walk::creature_turn_with_broadcast;
-use tfs_rust_content::npcs::NpcCallbackId;
-
-/// Evaluates custom predicates via `fire_npc_custom_predicate` on the live world.
-struct FocusCustomPredicateHost {
-    world: *mut GameWorld,
-    npc_id: CreatureId,
-    player: CreatureId,
-}
-
-impl CustomPredicateHost for FocusCustomPredicateHost {
-    fn eval_custom(&mut self, callback_id: NpcCallbackId) -> bool {
-        // SAFETY: game-thread only; host lives for the duration of matching on `self`.
-        let world = unsafe { &mut *self.world };
-        crate::lua_scope::fire_npc_custom_predicate(world, self.npc_id, self.player, callback_id)
-    }
-}
 
 impl GameWorld {
     /// 772 `TNPC::TalkStimulus` — `crnonpl.cc:1682-1711`.
@@ -761,64 +748,57 @@ impl GameWorld {
             self.npc_session_vars(npc_id, player, &program);
         let (world_pvp_enforced, world_non_pvp) = self.npc_world_pvp_flags();
 
-        // Live inventory / quest / spell / RNG reads for this reaction.
-        // Game-thread only: queries run outside overlapping `&mut` host mutation calls.
-        let world_ptr = self as *const GameWorld;
-        let inv = move |id: i32| -> i32 {
+        // Live inventory / quest / spell / RNG reads for this reaction. Reads and the
+        // dialogue's mutations share one `RefCell` borrow of the world, so they alternate
+        // (`shared_world.rs`).
+        let shared = RefCell::new(&mut *self);
+        let inv = |id: i32| -> i32 {
             if id <= 0 {
                 return 0;
             }
             let Ok(item_id) = u16::try_from(id) else {
                 return 0;
             };
+            let world = shared.borrow();
             // 772 `Count(...)` checks `Npc->Data` against fluid/key subtype
             // (`info.cc:541-588`). Read the live value so `SetSession data=...`
             // inside the same rule is visible to later predicates/actions.
-            let data = unsafe {
-                (*world_ptr)
-                    .creatures
-                    .get(npc_id)
-                    .and_then(|k| match k {
-                        crate::creature::CreatureKind::Npc(n) => Some(n),
-                        _ => None,
-                    })
-                    .map(|n| {
-                        if program.policy == DialoguePolicy::PerPlayer {
-                            n.runtime
-                                .player_sessions
-                                .get(&player)
-                                .map(|s| s.data)
-                                .unwrap_or(0)
-                        } else {
-                            n.runtime.data
-                        }
-                    })
-                    .unwrap_or(0)
-            };
-            // SAFETY: single-threaded game loop; host mutations finish before next eval read.
-            unsafe { (*world_ptr).player_get_item_type_count_npc(player, item_id, data) as i32 }
+            let data = world
+                .creatures
+                .get(npc_id)
+                .and_then(|k| match k {
+                    crate::creature::CreatureKind::Npc(n) => Some(n),
+                    _ => None,
+                })
+                .map(|n| {
+                    if program.policy == DialoguePolicy::PerPlayer {
+                        n.runtime
+                            .player_sessions
+                            .get(&player)
+                            .map(|s| s.data)
+                            .unwrap_or(0)
+                    } else {
+                        n.runtime.data
+                    }
+                })
+                .unwrap_or(0);
+            world.player_get_item_type_count_npc(player, item_id, data) as i32
         };
-        let quest =
-            move |id: u32| -> i32 { unsafe { (*world_ptr).player_get_storage(player, id) } };
-        let spell_k = move |id: i32| -> i32 {
-            unsafe {
-                match (*world_ptr).creatures.get(player) {
-                    Some(CreatureKind::Player(p)) => p
-                        .persist
-                        .as_ref()
-                        .map(|b| {
-                            i32::from(crate::spell_learn::persist_knows_spell_nr(&b.spells, id))
-                        })
-                        .unwrap_or(0),
-                    _ => 0,
-                }
+        let quest = |id: u32| -> i32 { shared.borrow().player_get_storage(player, id) };
+        let spell_k = |id: i32| -> i32 {
+            match shared.borrow().creatures.get(player) {
+                Some(CreatureKind::Player(p)) => p
+                    .persist
+                    .as_ref()
+                    .map(|b| i32::from(crate::spell_learn::persist_knows_spell_nr(&b.spells, id)))
+                    .unwrap_or(0),
+                _ => 0,
             }
         };
-        let spell_l = move |id: i32| -> i32 {
-            unsafe { crate::spell_learn::spell_level_for_nr(&(*world_ptr).spells, id) }
+        let spell_l = |id: i32| -> i32 {
+            crate::spell_learn::spell_level_for_nr(&shared.borrow().spells, id)
         };
-        let mut rng =
-            move |lo: i32, hi: i32| -> i32 { unsafe { (*world_ptr).parity_random(lo, hi) } };
+        let mut rng = |lo: i32, hi: i32| -> i32 { shared.borrow().parity_random(lo, hi) };
 
         let game_minutes = crate::world_light::world_time_from_local_clock();
         let (game_hour, game_minute) = ((game_minutes / 60) as u8, (game_minutes % 60) as u8);
@@ -860,8 +840,8 @@ impl GameWorld {
             text,
             situation,
             &mut ctx,
-            &mut FocusCustomPredicateHost {
-                world: self as *mut GameWorld,
+            &mut SharedWorldHost {
+                world: &shared,
                 npc_id,
                 player,
             },
@@ -877,8 +857,22 @@ impl GameWorld {
             npc_name: &npc_name,
         };
         let plan = apply_dialogue_plan(
-            &program, matched, situation, player, text, &mut ctx, tuning, self, &meta, trace,
+            &program,
+            matched,
+            situation,
+            player,
+            text,
+            &mut ctx,
+            tuning,
+            &mut SharedWorldHost {
+                world: &shared,
+                npc_id,
+                player,
+            },
+            &meta,
+            trace,
         );
+        drop(ctx);
 
         self.npc_apply_plan(npc_id, player, text, situation, &plan, &program, trace);
     }

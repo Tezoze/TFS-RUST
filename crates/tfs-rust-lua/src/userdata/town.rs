@@ -6,7 +6,7 @@
 
 use mlua::{UserData, UserDataMethods, Value};
 
-use crate::context::{CURRENT_CTX, current_ctx};
+use crate::context::current_ctx;
 use crate::userdata::position::PositionRef;
 
 /// Town handle — wraps the OTBM town id (`Town::id`).
@@ -24,38 +24,26 @@ impl UserData for TownRef {
 
         // `town:getName()` — `luaTownGetName`.
         methods.add_method("getName", |_, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
-                }
-                let ctx = unsafe { &*ptr };
-                Ok(ctx.get_town_by_id(this.0).map(|t| t.name))
-            })
+            crate::context::current_ctx(|ctx| Ok(ctx.get_town_by_id(this.0).map(|t| t.name)))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+                .and_then(|r| r)
         });
 
         // `town:getTemplePosition()` — `luaTownGetTemplePosition`.
         methods.add_method("getTemplePosition", |lua, this, ()| {
-            CURRENT_CTX.with(|c| {
-                let ptr =
-                    (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-                if ptr.is_null() {
-                    return Err(mlua::Error::runtime("LuaContext not set"));
+            crate::context::current_ctx(|ctx| match ctx.get_town_by_id(this.0) {
+                Some(town) => {
+                    let ud = lua.create_userdata(PositionRef {
+                        x: town.temple.x,
+                        y: town.temple.y,
+                        z: town.temple.z,
+                    })?;
+                    Ok(Value::UserData(ud))
                 }
-                let ctx = unsafe { &*ptr };
-                match ctx.get_town_by_id(this.0) {
-                    Some(town) => {
-                        let ud = lua.create_userdata(PositionRef {
-                            x: town.temple.x,
-                            y: town.temple.y,
-                            z: town.temple.z,
-                        })?;
-                        Ok(Value::UserData(ud))
-                    }
-                    None => Ok(Value::Nil),
-                }
+                None => Ok(Value::Nil),
             })
+            .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            .and_then(|r| r)
         });
     }
 }

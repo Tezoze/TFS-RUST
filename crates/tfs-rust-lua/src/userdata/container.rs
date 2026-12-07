@@ -3,9 +3,8 @@
 //! C++ reference: `src/luascript.cpp` — `Container` class registration ~2343–2359.
 
 use mlua::{Lua, MetaMethod, UserData, UserDataMethods, Value};
-use std::cell::RefCell;
 
-use crate::context::{CURRENT_CTX, ItemRef, LuaContext};
+use crate::context::{ItemRef, LuaContext};
 use crate::lua_mutation::{call_lua_container_add_item, call_lua_item_remove};
 use crate::userdata::item::push_item_userdata;
 use crate::userdata::position::PositionRef;
@@ -22,14 +21,9 @@ fn with_ctx<F, R>(f: F) -> Result<R, mlua::Error>
 where
     F: FnOnce(&dyn LuaContext) -> Result<R, mlua::Error>,
 {
-    CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-        let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-        if ptr.is_null() {
-            return Err(mlua::Error::runtime("LuaContext not set"));
-        }
-        let ctx = unsafe { &*ptr };
-        f(ctx)
-    })
+    crate::context::current_ctx(|ctx| f(ctx))
+        .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        .and_then(|r| r)
 }
 
 impl UserData for ContainerRef {

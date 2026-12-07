@@ -291,7 +291,7 @@ impl GameWorld {
 
             // Scripting event - onLogout
             // C++ ref: src/protocolgame.cpp:357 (`g_creatureEvents->playerLogout(player)`).
-            if !self.events.on_logout(cid, self) {
+            if !crate::lua_lend::with_script_context(self, |events| events.on_logout(cid)) {
                 return false;
             }
         }

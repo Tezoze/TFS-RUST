@@ -30,3 +30,6 @@ path = "src/bin/client_id_cutover.rs"
 [[bin]]
 name = "client-id-pass2"
 path = "src/bin/client_id_pass2.rs"
+
+[lints]
+workspace = true

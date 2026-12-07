@@ -90,7 +90,9 @@ pub struct GameWorld {
     pub map: Map,
     /// `persistMapItems` overlay path. `None` skips load and save.
     pub live_map_path: Option<std::path::PathBuf>,
-    pub events: Box<dyn EventDispatcher>,
+    /// Shared so a script call can hold the dispatcher while the world is lent to Lua
+    /// (`lua_lend.rs`). Game-thread-only.
+    pub events: Rc<dyn EventDispatcher>,
     /// Game-thread-only: holds an `mlua::Lua` (`!Send`), so `Rc` not `Arc`.
     pub config: Rc<ConfigManager>,
     pub db: DbPool,
@@ -453,7 +455,7 @@ impl GameWorld {
             items,
             map,
             live_map_path: None,
-            events,
+            events: Rc::from(events),
             config: config.clone(),
             db,
             player_by_name: HashMap::new(),

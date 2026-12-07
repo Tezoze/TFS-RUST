@@ -3,9 +3,8 @@
 //! C++ reference: `src/luascript.cpp` — `LuaScriptInterface` item userdata (`Item::getID`, `getName`, …).
 
 use mlua::{Lua, MetaMethod, UserData, UserDataFields, UserDataMethods, Value};
-use std::cell::RefCell;
 
-use crate::context::{CURRENT_CTX, CreatureRef, ItemData, ItemRef, LuaContext};
+use crate::context::{CreatureRef, ItemData, ItemRef, LuaContext};
 use crate::lua_mutation::{
     LuaMoveDestination, call_lua_item_decay, call_lua_item_move_to, call_lua_item_remove,
     call_lua_item_set_decay, call_lua_item_transform, call_lua_set_action_id,
@@ -72,14 +71,9 @@ fn with_ctx<F, R>(f: F) -> Result<R, mlua::Error>
 where
     F: FnOnce(&dyn LuaContext) -> Result<R, mlua::Error>,
 {
-    CURRENT_CTX.with(|c: &RefCell<Option<*const dyn LuaContext>>| {
-        let ptr = (*c.borrow()).ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?;
-        if ptr.is_null() {
-            return Err(mlua::Error::runtime("LuaContext not set"));
-        }
-        let ctx = unsafe { &*ptr };
-        f(ctx)
-    })
+    crate::context::current_ctx(|ctx| f(ctx))
+        .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        .and_then(|r| r)
 }
 
 fn push_cylinder(lua: &Lua, cyl: tfs_rust_common::ScriptCylinder) -> Result<Value, mlua::Error> {
@@ -696,7 +690,7 @@ mod tests {
     }
 
     fn r2_create_item_applier(
-        _: *mut (),
+        _: &mut dyn std::any::Any,
         mutation: crate::lua_mutation::LuaMutation,
     ) -> Result<(), String> {
         match mutation {
@@ -724,7 +718,7 @@ mod tests {
         crate::lua_mutation::register_lua_mutation_applier(r2_create_item_applier);
         let runtime = crate::runtime::LuaRuntime::new().expect("runtime");
         let lua = &runtime.lua;
-        crate::lua_mutation::with_lua_mutation_scope(std::ptr::without_provenance_mut(1), || {
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
             with_lua_context(&R2CreateItemCtx, || {
                 let bag_size: u32 = lua
                     .load("local bag = Game.createItem(1987); return bag:getSize()")
@@ -780,7 +774,7 @@ mod tests {
         let gold = lua.create_userdata(ItemRef(2)).expect("gold");
         lua.globals().set("player", player).unwrap();
         lua.globals().set("gold", gold).unwrap();
-        crate::lua_mutation::with_lua_mutation_scope(std::ptr::without_provenance_mut(1), || {
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
             with_lua_context(&R2CreateItemCtx, || {
                 let rv: i32 = lua
                     .load("return player:addItemEx(gold)")
