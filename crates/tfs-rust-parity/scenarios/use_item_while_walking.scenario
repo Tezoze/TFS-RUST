@@ -1,0 +1,11 @@
+# p1 starts a five-step walk, then uses a box on the way (opens it). 7.72 CUseObject
+# queues ToDoWait(100) + ToDoUse on the locked walk list, which ToDoAdd clears first
+# (cract.cc:1042-1050; receiving.cc:419-422).
+name use_item_while_walking
+seed 42
+beats 80
+arena 7
+player p1 0 0
+item 2469 3 1
+at 1 p1 path e e e e e
+at 6 p1 use 2469 3 1

@@ -1,0 +1,13 @@
+# p1 starts a five-step walk, then drags a box between two tiles mid-walk. 7.72
+# ToDoMove adds to the locked walk list, and ToDoAdd clears a locked list first
+# (cract.cc:1042-1050), so the walk stops (audit S6).
+name move_item_while_walking
+seed 42
+beats 80
+arena 7
+player p1 0 0
+item 2469 2 1
+watch 2 1
+watch 2 2
+at 1 p1 path e e e e e
+at 6 p1 move 2469 2 1 2 2

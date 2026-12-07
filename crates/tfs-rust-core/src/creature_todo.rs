@@ -1025,6 +1025,16 @@ impl GameWorld {
         self.todo_start_from_action(cid, delay);
     }
 
+    /// C++ `TCreature::ToDoStart` (`cract.cc:1061-1075`): arm the next wakeup at
+    /// `CalculateDelay()` (at least 1 ms) when the list is not empty.
+    pub(crate) fn todo_start(&mut self, cid: CreatureId) {
+        if self.creature_todo_queue_empty(cid) {
+            return;
+        }
+        let delay = self.todo_calculate_delay_ms(cid);
+        self.todo_start_from_action(cid, delay);
+    }
+
     /// C++ `TCreature::CalculateDelay` (`cract.cc:952-1000`) for the front of the queue.
     pub(crate) fn todo_calculate_delay_ms(&self, cid: CreatureId) -> u64 {
         let Some(k) = self.creatures.get(cid) else {
