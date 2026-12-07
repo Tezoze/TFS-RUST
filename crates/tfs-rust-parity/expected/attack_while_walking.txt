@@ -1,6 +1,4 @@
 scenario attack_while_walking
 heap: match (54 lines)
 rng: match (77 lines)
-state: diverges at line 13 (beat 209); decompile 18 lines, rust 18 lines
-  decompile: {"b":209,"c":"m1","d":"w","hp":20,"k":"st","spd":134,"tgt":"p1","x":-1,"y":0,"z":0}
-  rust:      {"b":209,"c":"m1","d":"e","hp":20,"k":"st","spd":134,"tgt":"p1","x":-1,"y":0,"z":0}
+state: match (18 lines)
