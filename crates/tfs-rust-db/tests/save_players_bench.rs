@@ -25,6 +25,7 @@ async fn save_players_in_one_transaction() {
         .expect("connect");
     let store = PlayerStore::new(&pool);
 
+    let load_started = Instant::now();
     let mut datas = Vec::with_capacity(n);
     for i in 0..n {
         let name = if i == 0 {
@@ -45,6 +46,10 @@ async fn save_players_in_one_transaction() {
             skip_depot_save: !with_depot,
         });
     }
+    println!(
+        "loaded {n} players one by one in {} ms",
+        load_started.elapsed().as_millis()
+    );
     let rows: usize = datas
         .iter()
         .map(|d| d.items.inventory.len() + if with_depot { d.items.depot.len() } else { 0 })
