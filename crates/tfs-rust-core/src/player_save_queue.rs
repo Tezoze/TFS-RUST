@@ -58,6 +58,8 @@ struct SaveJob {
     houses: Arc<HouseTilesSave>,
     reason: &'static str,
     retries: u8,
+    /// `push_seq` when this job last took a snapshot (set again when a solo job is replaced).
+    seq: u64,
 }
 
 /// Players and houses of one job, as the flush path writes them.
@@ -128,6 +130,10 @@ pub(crate) struct PlayerSaveQueue {
     /// `conn` → `ack_epoch` when its login load started.
     load_epoch: HashMap<ConnId, u64>,
     waiting_logins: HashMap<u32, Vec<LoginReload>>,
+    /// Bumped on every push; orders snapshots against simulation steps.
+    push_seq: u64,
+    /// `push_seq` when the current simulation step began (`begin_step`).
+    step_start_seq: u64,
 }
 
 impl PlayerSaveQueue {
@@ -168,13 +174,32 @@ impl PlayerSaveQueue {
         }
     }
 
-    /// Take the in-flight handle and every queued job, in order (shutdown / panic).
+    /// Mark the start of one guarded simulation step (`panic_save::guard`).
+    pub(crate) fn begin_step(&mut self) {
+        self.step_start_seq = self.push_seq;
+    }
+
+    /// Take the in-flight handle and every queued job, in order (shutdown).
     /// The queue is empty afterwards; a late ack for the taken job is ignored.
     pub(crate) fn take_for_flush(&mut self) -> (Option<JoinHandle<()>>, Vec<FlushJob>) {
-        let handle = self.in_flight.take().and_then(|(_, h)| h);
+        self.take_for_flush_up_to(u64::MAX)
+    }
+
+    /// As `take_for_flush`, but drop every job whose snapshot was taken after `max_seq`.
+    /// An in-flight job from after `max_seq` is aborted (it may already have committed).
+    fn take_for_flush_up_to(&mut self, max_seq: u64) -> (Option<JoinHandle<()>>, Vec<FlushJob>) {
+        let handle = match self.in_flight.take() {
+            Some((job, Some(h))) if job.seq > max_seq => {
+                h.abort();
+                None
+            }
+            Some((_, h)) => h,
+            None => None,
+        };
         let queued = self
             .waiting
             .drain(..)
+            .filter(|j| j.seq <= max_seq)
             .map(|j| (j.players, j.houses))
             .collect();
         self.pending.clear();
@@ -189,6 +214,8 @@ impl PlayerSaveQueue {
         houses: HouseTilesSave,
         reason: &'static str,
     ) {
+        self.push_seq += 1;
+        let seq = self.push_seq;
         if let [only] = players.as_slice() {
             let guid = guid_of(only);
             if let Some(job) = self
@@ -203,6 +230,7 @@ impl PlayerSaveQueue {
                     job.houses = Arc::new(merge_house_saves(&job.houses, &houses));
                 }
                 job.reason = reason;
+                job.seq = seq;
                 return;
             }
         }
@@ -216,6 +244,7 @@ impl PlayerSaveQueue {
             houses: Arc::new(houses),
             reason,
             retries: 0,
+            seq,
         });
     }
 
@@ -419,7 +448,23 @@ fn spawn_save(
 /// Await the job in flight, then write the queued jobs in order.
 /// Used before shutdown and panic saves so an older snapshot cannot land last.
 pub(crate) async fn drain_player_save_queue(world: &mut GameWorld) {
-    let (handle, queued) = world.player_saves.take_for_flush();
+    let flush = world.player_saves.take_for_flush();
+    write_flush(world, flush).await;
+}
+
+/// Panic path: write only the jobs snapshotted before the step that panicked began.
+/// Returns how many jobs were dropped.
+pub(crate) async fn drain_player_save_queue_before_step(world: &mut GameWorld) -> usize {
+    let q = &mut world.player_saves;
+    let total = q.waiting.len() + usize::from(q.in_flight.is_some());
+    let flush = q.take_for_flush_up_to(q.step_start_seq);
+    let kept = flush.1.len() + usize::from(flush.0.is_some());
+    write_flush(world, flush).await;
+    total.saturating_sub(kept)
+}
+
+async fn write_flush(world: &mut GameWorld, flush: (Option<JoinHandle<()>>, Vec<FlushJob>)) {
+    let (handle, queued) = flush;
     if let Some(h) = handle {
         let _ = h.await;
     }
@@ -467,6 +512,32 @@ mod tests {
 
     fn in_flight_id(world: &GameWorld) -> u64 {
         world.player_saves.in_flight.as_ref().unwrap().0.id
+    }
+
+    /// The panic path keeps only snapshots taken before the failing step began, including
+    /// a queued job that the step overwrote with a newer solo snapshot.
+    #[test]
+    fn panic_flush_drops_every_snapshot_the_failing_step_took() {
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+        world.queue_player_save(save_data(1, 10), "solo");
+        world.queue_player_save(save_data(2, 20), "solo");
+        world.queue_player_save(save_data(4, 40), "solo");
+        world.player_saves.begin_step();
+        world.queue_player_save(save_data(3, 30), "solo");
+        world.queue_player_save(save_data(2, 21), "solo");
+        let (_, queued) = world
+            .player_saves
+            .take_for_flush_up_to(world.player_saves.step_start_seq);
+        let levels: Vec<Vec<i32>> = queued
+            .iter()
+            .map(|(players, _)| players.iter().map(|d| d.player.level).collect())
+            .collect();
+        assert_eq!(
+            levels,
+            vec![vec![40]],
+            "job 2 was rewritten mid-step, job 3 is new"
+        );
     }
 
     #[test]

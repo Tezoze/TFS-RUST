@@ -2260,6 +2260,7 @@ pub async fn run_game_loop(
                 obs_note_ingress(&mut world, &game_rx, &pending);
                 let first_game_conn = cmd.as_ref().and_then(game_packet_conn);
                 let dispatch_start = Instant::now();
+                world.player_saves.begin_step();
                 let step = crate::panic_save::guard(|| {
                     dispatch_command(
                         &mut world,
@@ -2318,6 +2319,7 @@ pub async fn run_game_loop(
                             if let Some(c) = game_packet_conn(&more) {
                                 served_game_conns.insert(c);
                             }
+                            world.player_saves.begin_step();
                             let step = crate::panic_save::guard(|| {
                                 dispatch_command(
                                     &mut world,
@@ -2368,6 +2370,7 @@ pub async fn run_game_loop(
                         );
                         world.obs_record_commands(processed);
                         world.obs_maybe_emit();
+                        world.player_saves.begin_step();
                         let step = crate::panic_save::guard(|| {
                             advance_due_beats_after_receive_data(
                                 ready_beats,
@@ -2391,6 +2394,7 @@ pub async fn run_game_loop(
                 if beats == 0 {
                     beats = 1;
                 }
+                world.player_saves.begin_step();
                 let step = crate::panic_save::guard(|| {
                     obs_advance_beats(
                         &mut world,
