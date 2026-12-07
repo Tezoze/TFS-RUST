@@ -1,0 +1,14 @@
+# An orc spearman held at exactly four tiles dances: rand()%5, a step only if it stays at four and MovePossible, then Wait(1000), attacking between steps (crnonpl.cc:2875-2895).
+name dist_dance_four_tiles
+seed 121
+beats 600
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 40
+hp p1 600 600
+mana p1 200 200
+skill p1 shielding 60
+equip p1 right 3264
+monster m orc_spearman 4 0
+wire

@@ -1,0 +1,16 @@
+# An amazon without a clear throw line falls back to close chase and melee (crnonpl.cc:2815-2860 ThrowPossible).
+name dist_no_sight_amazon
+seed 119
+beats 500
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 40
+hp p1 600 600
+skill p1 sword 45
+equip p1 right 3264
+item 388 3 -1
+item 388 3 0
+item 388 3 1
+monster m amazon 6 0
+wire

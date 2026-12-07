@@ -1,0 +1,15 @@
+# A bear flees on low health (crnonpl.cc TMonster::IsFleeing, IdleStimulus flee arm).
+name flee_low_health_bear
+seed 111
+beats 700
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 300 300
+skill p1 sword 45
+equip p1 right 3264
+monster m bear 2 0
+at 2 p1 tactics 1 1 0
+at 3 p1 attack m
+wire

@@ -1,0 +1,27 @@
+# A hunter in a walled corridor cannot flee from a knight at close range and shoots until the knight loses a level (crnonpl.cc TMonster::IdleStimulus SearchFlightField; 7.72 sends the raw negative max mana, sending.cc:1201).
+name dist_cornered_hunter
+seed 118
+beats 500
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 40
+hp p1 600 600
+skill p1 sword 45
+equip p1 right 3264
+item 388 1 -1
+item 388 1 1
+item 388 2 -1
+item 388 2 1
+item 388 3 -1
+item 388 3 1
+item 388 4 -1
+item 388 4 1
+item 388 5 -1
+item 388 5 1
+item 388 6 0
+monster m hunter 4 0
+at 40 p1 go e
+at 55 p1 go e
+at 70 p1 go e
+wire
