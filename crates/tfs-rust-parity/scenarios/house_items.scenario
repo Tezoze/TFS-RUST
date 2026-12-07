@@ -1,0 +1,19 @@
+# House items: a stranger throws an object into a house and gets refused; the owner moves
+# one inside the house and one out of it.
+name house_items
+seed 37
+beats 120
+arena 7
+house 2 -2 4 2 p1
+player p1 3 0
+player p2 1 1
+item 3264 1 0
+item 3264 3 1
+at 3 p2 move 3264 1 0 2 0
+at 20 p1 move 3264 3 1 4 1
+at 40 p1 move 3264 4 1 1 0
+watch 1 0
+watch 2 0
+watch 4 1
+
+wire

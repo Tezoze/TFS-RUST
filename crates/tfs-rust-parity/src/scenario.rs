@@ -15,6 +15,7 @@
 //! lag 40 1200                  # beat 40 advances by 1200 ms instead of one beat
 //! item 1112 1 0                # lay an object (7.72 type id) on a tile at setup
 //! watch 1 0                    # trace this tile's objects ("k":"tile")
+//! house 2 -1 4 1 p1 p2         # house id 1 on that rectangle: owner (or `-`), guests
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
 //! vocation p1 knight          # knight paladin sorcerer druid (skill factors)
@@ -150,6 +151,8 @@ pub struct Scenario {
     pub items: Vec<(u16, i32, i32)>,
     /// `watch dx dy`: tiles whose object list is traced.
     pub watches: Vec<(i32, i32)>,
+    /// `house dx0 dy0 dx1 dy1 <owner|-> [guest...]`: one house (id 1) on that rectangle.
+    pub house: Option<HouseSpec>,
     /// `home <label> <regen_seconds> <max>`: a monster home centred on its first monster.
     pub homes: Vec<Home>,
     /// `vocation <player> <name>`: Rust vocation id (1 sorcerer, 2 druid, 3 paladin, 4 knight).
@@ -180,6 +183,20 @@ pub enum SkillName {
     Distance,
     Shielding,
     Magic,
+}
+
+/// One lab house: tiles `rect` = (dx0, dy0, dx1, dy1), owner and guests by label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HouseSpec {
+    pub rect: (i32, i32, i32, i32),
+    pub owner: Option<String>,
+    pub guests: Vec<String>,
+}
+
+impl HouseSpec {
+    pub fn contains(&self, dx: i32, dy: i32) -> bool {
+        (self.rect.0..=self.rect.2).contains(&dx) && (self.rect.1..=self.rect.3).contains(&dy)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -220,6 +237,7 @@ impl Scenario {
             lags: Vec::new(),
             items: Vec::new(),
             watches: Vec::new(),
+            house: None,
             homes: Vec::new(),
             vocations: Vec::new(),
             levels: Vec::new(),
@@ -341,6 +359,13 @@ impl Scenario {
             ("lag", 3) => self.lags.push((w[1].parse()?, w[2].parse()?)),
             ("item", 4) => self.items.push((w[1].parse()?, int(2)?, int(3)?)),
             ("watch", 3) => self.watches.push((int(1)?, int(2)?)),
+            ("house", n) if n >= 6 => {
+                self.house = Some(HouseSpec {
+                    rect: (int(1)?, int(2)?, int(3)?, int(4)?),
+                    owner: (w[5] != "-").then(|| w[5].to_string()),
+                    guests: w[6..].iter().map(|g| g.to_string()).collect(),
+                });
+            }
             ("vocation", 3) => self.vocations.push((
                 w[1].to_string(),
                 match w[2] {

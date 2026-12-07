@@ -1,0 +1,19 @@
+# House access: the owner, a guest and a stranger each walk east into a house. The
+# stranger is refused twice ("You are not invited.", no snapback) while the owner and the
+# guest walk in; a rat picks the one player left outside as its target.
+name house_access
+seed 31
+beats 300
+arena 7
+house 2 -2 4 2 p1 p2
+player p1 0 0
+player p2 0 2
+player p3 0 -2
+monster m1 rat -3 0
+at 2 p1 path e e e
+at 2 p2 path e e
+at 2 p3 path e e
+at 60 p3 go e
+at 100 p1 go w
+
+wire

@@ -32,7 +32,7 @@ use tfs_rust_core::ids::{CreatureId, ItemId};
 use tfs_rust_core::map::{Map, SparseGrid};
 use tfs_rust_core::parity_trace::{self, ParityEvent};
 use tfs_rust_core::spawn::SpawnManager;
-use tfs_rust_core::tile::{Tile, TileBody};
+use tfs_rust_core::tile::{HouseTile, Tile, TileBody};
 use tfs_rust_db::DbPool;
 use tfs_rust_db::items::ItemRecord;
 use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
@@ -141,16 +141,22 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
             if scenario.holes.contains(&(dx, dy)) {
                 continue;
             }
-            map.insert_tile(
-                offset(dx, dy),
-                Tile::Normal(TileBody {
-                    ground: Some(ARENA_GROUND_TYPE),
-                    ground_item: None,
-                    stacks: None,
-                    flags: 0,
-                    zone: ZoneType::Normal,
-                }),
-            );
+            let body = TileBody {
+                ground: Some(ARENA_GROUND_TYPE),
+                ground_item: None,
+                stacks: None,
+                flags: 0,
+                zone: ZoneType::Normal,
+            };
+            let tile = if scenario.house.as_ref().is_some_and(|h| h.contains(dx, dy)) {
+                Tile::House(HouseTile {
+                    inner: body,
+                    house_id: LAB_HOUSE_ID,
+                })
+            } else {
+                Tile::Normal(body)
+            };
+            map.insert_tile(offset(dx, dy), tile);
         }
     }
 
@@ -441,6 +447,39 @@ fn wire_id(world: &GameWorld, cid: CreatureId) -> u32 {
     }
 }
 
+/// The lab's one house id (the oracle adds it as house 1 too).
+const LAB_HOUSE_ID: u32 = 1;
+
+/// `house`: owner and guests by guid, which follows player order from 1 on both sides.
+fn install_house(world: &mut GameWorld, scenario: &Scenario) {
+    let Some(house) = &scenario.house else {
+        return;
+    };
+    let guid_of = |label: &str| -> u32 {
+        scenario
+            .actors
+            .iter()
+            .filter(|a| matches!(a.kind, ActorKind::Player))
+            .position(|a| a.label == label)
+            .map_or(0, |i| u32::try_from(i + 1).unwrap_or(0))
+    };
+    world.houses.ensure_houses([LAB_HOUSE_ID]);
+    if let Some(owner) = &house.owner {
+        world.houses.set_owner(LAB_HOUSE_ID, guid_of(owner));
+        world
+            .houses
+            .set_owner_name(LAB_HOUSE_ID, format!("Parity {owner}"));
+    }
+    if let Some(access) = world.houses.houses.get_mut(&LAB_HOUSE_ID) {
+        for g in &house.guests {
+            access.guests.insert(guid_of(g));
+        }
+    }
+    if let Some(rec) = world.houses.records.get_mut(&LAB_HOUSE_ID) {
+        rec.entry_pos = offset(house.rect.0 - 1, house.rect.1);
+    }
+}
+
 fn label_of(actors: &[Actor], cid: CreatureId) -> String {
     actors
         .iter()
@@ -521,8 +560,10 @@ fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
     match action {
         Action::PlaceItem { item, at } => {
             let p = offset(at.0, at.1);
+            // The oracle lays objects with `Create(Con, Type, 0)`: Value 0, so an empty
+            // fluid container.
             world
-                .lua_script_game_create_item(*item, 1, Some((p.x, p.y, p.z)))
+                .lua_script_game_create_item(*item, 0, Some((p.x, p.y, p.z)))
                 .map_err(|e| anyhow!("place {item}: {e}"))?
                 .with_context(|| format!("place {item} at {at:?} failed"))?;
         }
@@ -827,6 +868,7 @@ fn drive(
     }
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();
+    install_house(world, scenario);
     let home_slots = install_homes(world, scenario)?;
     world.seed_parity_rng(scenario.seed);
     let mut actors: Vec<Actor> = Vec::new();
