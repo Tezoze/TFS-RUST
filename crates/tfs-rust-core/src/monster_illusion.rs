@@ -85,9 +85,16 @@ impl GameWorld {
     }
 
     /// `TSkillIllusion::Event` at `Cycle == 0` (`crskill.cc:948-962`): `Outfit = OrgOutfit`
-    /// and `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)`.
+    /// and `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)`, then
+    /// `NotifyAllCreatures(OBJECT_CHANGED)`: a sleeping monster wakes on its own change
+    /// (`crnonpl.cc:2976-2980`) and nearby creatures get a move stimulus.
     pub(crate) fn restore_illusion_outfit(&mut self, cid: CreatureId) {
         self.announce_player_change_visible(cid, true);
+        let Some(pos) = self.creatures.get(cid).map(|k| k.position()) else {
+            return;
+        };
+        self.monster_dispatch_creature_move(cid, pos, pos);
+        self.npc_dispatch_creature_move(cid, pos, pos, false);
     }
 
     fn announce_illusion_outfit(&mut self, cid: CreatureId, o: IllusionOutfit) {

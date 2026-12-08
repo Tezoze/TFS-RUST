@@ -99,7 +99,7 @@ return {
   },
   summons = {
     max = 2,
-    { name = "Dragon Lord", delay = 6, max = 2 },
+    { name = "Dragon", delay = 6, max = 2 },
   },
   loot = {
     { id = 3428, chance = 600 }, -- tower shield

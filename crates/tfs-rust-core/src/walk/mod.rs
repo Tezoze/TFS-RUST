@@ -1973,6 +1973,12 @@ impl GameWorld {
                 // `ToDoClear + Wait(1000) + ToDoStart` (`cract.cc:870-877`). F3: the player-tile
                 // case clears `Target` (`crnonpl.cc:2236-2238`); the kick-kill case preserves it
                 // (`crnonpl.cc:2241-2242`).
+                // `TCreature::Go` -> `TMonster::MovePossible(Execute=true)` summon gate
+                // (`cract.cc:415-436`, `crnonpl.cc:2171-2181`): `MOVENOTPOSSIBLE`.
+                if self.summon_blocked_next_to_master(cid, old_pos.offset(dir)) {
+                    self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
+                    return;
+                }
                 let kick_outcome = if self
                     .creatures
                     .get(cid)

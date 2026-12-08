@@ -76,7 +76,7 @@ return {
       delay = 60,
       radius = 8,
       duration = 5000,
-      item = 3058,
+      item = 4240,
       target = false,
       effect = "bluebubble",
     },
@@ -155,7 +155,7 @@ return {
         name = "outfit",
         delay = 60,
         duration = 7000,
-        item = 2916,
+        item = 4097,
         effect = "blueshimmer",
       },
       {

@@ -79,7 +79,7 @@ return {
       range = 5,
       radius = 4,
       duration = 6000000,
-      item = 2097,
+      item = 2978,
       target = true,
       shoot = "death",
       effect = "poff",

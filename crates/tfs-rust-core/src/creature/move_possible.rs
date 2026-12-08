@@ -151,6 +151,34 @@ impl GameWorld {
         Ok(true)
     }
 
+    /// 772 `TMonster::MovePossible(Execute=true)` summon gate (`crnonpl.cc:2171-2181`): a
+    /// summon that is not ATTACKING/PANIC, with its master on the same floor, may not step
+    /// from a tile more than 1 (Manhattan) from the master onto one at most 1 away.
+    pub(crate) fn summon_blocked_next_to_master(&self, cid: CreatureId, dest: Position) -> bool {
+        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+            return false;
+        };
+        if matches!(m.state, MonsterState::Attacking | MonsterState::Panic) {
+            return false;
+        }
+        let Some(master_pos) = m
+            .base
+            .master
+            .and_then(|id| self.creatures.get(id))
+            .map(|k| k.position())
+        else {
+            return false;
+        };
+        let cur = m.base.position;
+        if master_pos.z != cur.z {
+            return false;
+        }
+        let manhattan = |p: Position| {
+            (master_pos.x as i32 - p.x as i32).abs() + (master_pos.y as i32 - p.y as i32).abs()
+        };
+        manhattan(cur) > 1 && manhattan(dest) <= 1
+    }
+
     /// 772 `TMonster::MovePossible(x, y, z, Execute=true, Jump)` — `crnonpl.cc:2141-2293`.
     ///
     /// Pre-tile gates (same-z, home-range, per-creature `Radius`, `GO_STRENGTH`, `!PZ`,
@@ -171,14 +199,8 @@ impl GameWorld {
 
         // `crnonpl.cc:2142-2146`: `posz != z` → false. C5 already gates this (only called
         // when `dz == 0` for monsters), but guard defensively.
-        let (cur_pos, speed, state, master, radius) = match self.creatures.get(cid) {
-            Some(CreatureKind::Monster(m)) => (
-                m.base.position,
-                m.base.speed,
-                m.state,
-                m.base.master,
-                m.radius,
-            ),
+        let (cur_pos, speed, state, radius) = match self.creatures.get(cid) {
+            Some(CreatureKind::Monster(m)) => (m.base.position, m.base.speed, m.state, m.radius),
             _ => return Ok(false),
         };
         if cur_pos.z != dest.z {
@@ -205,27 +227,8 @@ impl GameWorld {
         }
 
         // `crnonpl.cc:2171-2181`: summon anti-crowd (C4).
-        // `Execute && Master != 0 && State ∉ {ATTACKING, PANIC}` and master on same z:
-        // reject when summon currently **not** adjacent (manhattan > 1) and dest **would be**
-        // adjacent (≤ 1). This is the inverse of a leash — stops a summon from snapping onto
-        // the master's tile. Do NOT implement a distance cap.
-        if master.is_some()
-            && state != MonsterState::Attacking
-            && state != MonsterState::Panic
-            && let Some(master_cid) = master
-            && let Some(master_k) = self.creatures.get(master_cid)
-        {
-            let master_pos = master_k.position();
-            if master_pos.z == cur_pos.z {
-                let cur_dist = (master_pos.x as i32 - cur_pos.x as i32).unsigned_abs() as i32
-                    + (master_pos.y as i32 - cur_pos.y as i32).unsigned_abs() as i32;
-                let dest_dist = (master_pos.x as i32 - dest.x as i32).unsigned_abs() as i32
-                    + (master_pos.y as i32 - dest.y as i32).unsigned_abs() as i32;
-                // Anti-crowd: currently not adjacent (> 1) and dest would be adjacent (≤ 1).
-                if cur_dist > 1 && dest_dist <= 1 {
-                    return Ok(false);
-                }
-            }
+        if self.summon_blocked_next_to_master(cid, dest) {
+            return Ok(false);
         }
 
         // ── Planning gate: home range, PZ, house, tile-stack (Execute=false) ──
