@@ -172,8 +172,10 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/world/forgotten.otbm");
         let otbm = crate::otbm::OtbmLoader::open(&path).expect("otbm");
         let tally = otbm.tally_item_ids().expect("tally");
+        // 168 of the 177 sandstone 425 tiles were 7.72 blocking sandstone 426/427, put back
+        // by `restore-772-disguises`.
         let survivors = [
-            (425, 177),
+            (425, 9),
             (2474, 128),
             (2772, 267),
             (2773, 20),

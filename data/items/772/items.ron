@@ -1416,7 +1416,7 @@ ItemCatalog(
         ),
         Item(id: 425, name: "sandstone floor",
             group: Ground,
-            flags: [BlockSolid, BlockPathFind],
+            flags: [BlockPathFind],
             speed: 70,
         ),
         Item(id: 426, name: "sandstone floor",

@@ -31,5 +31,9 @@ path = "src/bin/client_id_cutover.rs"
 name = "client-id-pass2"
 path = "src/bin/client_id_pass2.rs"
 
+[[bin]]
+name = "restore-772-disguises"
+path = "src/bin/restore_772_disguises.rs"
+
 [lints]
 workspace = true
