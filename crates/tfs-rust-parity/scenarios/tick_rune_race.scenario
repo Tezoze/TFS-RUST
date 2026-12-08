@@ -1,0 +1,36 @@
+# Tick timing on runes: two sorcerers fire sudden death at one rat in the same beat (both orders) and one beat apart, and a magic wall is placed the beat a player steps onto the tile, one beat before and one beat after, and a rune aimed off-screen (CheckVisibility drops it, receiving.cc; ToDoUse Wait, rune target checked at execute, magic.cc/cract.cc).
+name tick_rune_race
+seed 77
+beats 240
+arena 9
+player s1 -2 -4
+vocation s1 sorcerer
+level s1 50
+skill s1 magic 40
+mana s1 900 900
+equip s1 right 3155 3
+equip s1 feet 3180 3
+player s2 2 -4
+vocation s2 sorcerer
+level s2 50
+skill s2 magic 40
+mana s2 900 900
+equip s2 right 3155 3
+equip s2 feet 3180 3
+monster r1 rat 0 -6
+monster r2 rat 0 -2
+player w1 -4 -1
+player w2 4 -1
+player w3 -4 -7
+at 2 s1 usewith 3155 right 99 0 -6
+at 2 s2 usewith 3155 right 99 0 -6
+at 2 s2 usewith 3155 right 99 0 -2
+at 3 s1 usewith 3155 right 99 0 -2
+at 60 w1 go e
+at 60 s1 usewith 3180 feet 102 -3 -1
+at 100 w2 go w
+at 101 s2 usewith 3180 feet 102 3 -1
+at 140 w3 go e
+at 139 s1 usewith 3180 feet 102 -3 -7
+at 180 s1 usewith 3180 feet 102 -2 9
+wire

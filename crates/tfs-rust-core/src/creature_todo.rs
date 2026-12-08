@@ -151,6 +151,8 @@ pub enum CreatureAction {
         obj1: ActionObjectRef,
         obj2: Option<ActionObjectRef>,
         open_index: u8,
+        /// Obj1 as `ToDoUse` found it at packet time (`cract.cc:1319`, `use_bound_772`).
+        bound: Option<crate::ids::ItemId>,
     },
     /// `TDMove` — `cract.cc:1123-1172` `ToDoMove` (`CMoveObject` `receiving.cc:233`).
     /// `obj` = source, `dest` = throw destination (map/inventory/container encoded in
@@ -578,6 +580,9 @@ impl GameWorld {
             // obj2 may be a creature (needTarget runes) — not only an item.
             self.validate_use_ex_target_ref(cid, o2)?;
         }
+        // `ToDoUse` binds both objects at packet time (`cract.cc:1319-1330`).
+        let bound = self.resolve_use_object(cid, obj1.pos, obj1.stack_pos, obj1.sprite_id);
+        let obj2 = obj2.map(|o2| self.bind_use_target_creature(o2));
         // D2/D6 — `UPSTAIRS`/`DOWNSTAIRS` z-floor before walk/wait (`cract.cc:1272-1276`).
         self.validate_action_object_z_floor(cid, obj1)?;
         // D6 — `ObjectInRange(1)` enqueue-time range check (`cract.cc:1281-1283`).
@@ -606,6 +611,7 @@ impl GameWorld {
                 obj1,
                 obj2,
                 open_index,
+                bound,
             });
         }
         trace_creature_todo(self, cid, "enqueue_player_use");
@@ -1356,6 +1362,7 @@ mod tests {
             obj1: obj,
             obj2: None,
             open_index: 0,
+            bound: None,
         });
         assert!(todo.has_use());
         assert!(!todo.has_move());
@@ -1520,6 +1527,7 @@ mod tests {
                 obj1: ref o1,
                 obj2,
                 open_index,
+                ..
             } => {
                 assert_eq!(*o1, obj1);
                 assert!(obj2.is_none(), "single-object use has no obj2");
@@ -1554,6 +1562,7 @@ mod tests {
                 obj1: _,
                 obj2: Some(ref o2),
                 open_index,
+                ..
             } => {
                 assert_eq!(*o2, obj2);
                 assert_eq!(open_index, 3);
@@ -2274,10 +2283,15 @@ mod tests {
             matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Wait)),
             "adjacent Use → Wait (no Go-prepend)"
         );
+        // The test bag type is not an openable container here, so `Use` ends in the
+        // `NOTUSABLE` catch (`ToDoYield` = one `Wait{0}`); no `Go` and no `Use` remain.
         let base = world.creatures.get(cid).unwrap().base();
         assert!(
-            base.todo.queue.is_empty(),
-            "queue drained after adjacent Use execute"
+            base.todo
+                .queue
+                .iter()
+                .all(|a| matches!(a, CreatureAction::Wait { .. })),
+            "adjacent Use executed without a Go-prepend"
         );
         assert!(base.walk_queue.is_empty(), "no walk_queue for adjacent Use");
     }
@@ -2306,6 +2320,7 @@ mod tests {
                 obj1: inv_obj,
                 obj2: None,
                 open_index: 0,
+                bound: None,
             });
         }
 
@@ -2927,6 +2942,7 @@ mod tests {
             obj1,
             obj2,
             open_index,
+            ..
         } = use_action
         else {
             panic!("expected Use, got {use_action:?}");
@@ -2973,6 +2989,7 @@ mod tests {
             obj1,
             obj2,
             open_index,
+            ..
         } = use_action
         else {
             panic!("expected Use, got {use_action:?}");
@@ -3017,6 +3034,7 @@ mod tests {
             obj1,
             obj2,
             open_index,
+            ..
         } = use_action
         else {
             panic!("expected Use, got {use_action:?}");
@@ -3186,6 +3204,7 @@ mod tests {
             obj1,
             obj2,
             open_index,
+            ..
         }) = use_action
         else {
             panic!("expected Use, got {use_action:?}");
@@ -3236,6 +3255,7 @@ mod tests {
             obj1,
             obj2,
             open_index,
+            ..
         }) = use_action
         else {
             panic!("expected Use, got {use_action:?}");

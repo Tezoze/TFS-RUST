@@ -1,0 +1,30 @@
+# Tick timing on steps: two players step into the same free tile in the same beat (both creation orders) and one beat apart either way, and a player steps into a tile the other is leaving in the same beat and one beat later (ToDoGo, Execute order by heap, CheckMoveObject/Move at execute, cract.cc).
+name tick_walk_same_tile
+seed 42
+beats 120
+arena 9
+player a1 -1 -6
+player b1 1 -6
+player b2 1 -3
+player a2 -1 -3
+player a3 -1 0
+player b3 1 0
+player a4 -1 3
+player b4 1 3
+player c5 0 6
+player d5 1 6
+player c6 0 8
+player d6 1 8
+at 2 a1 go e
+at 2 b1 go w
+at 2 a2 go e
+at 2 b2 go w
+at 2 a3 go e
+at 3 b3 go w
+at 3 a4 go e
+at 2 b4 go w
+at 2 c5 go w
+at 2 d5 go w
+at 3 c6 go w
+at 2 d6 go w
+wire

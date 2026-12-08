@@ -3706,6 +3706,7 @@ impl GameWorld {
                 obj1,
                 obj2,
                 open_index,
+                bound,
             } => {
                 // F8 S3 — C++ `CalculateDelay(TDUse)` gate (`cract.cc:925-932`): two-object
                 // use defers when `EarliestMultiuseTime > ServerMilliseconds`; single-object
@@ -3721,13 +3722,24 @@ impl GameWorld {
                             obj1,
                             obj2,
                             open_index,
+                            bound,
                         });
                     }
                     trace_creature_todo(self, cid, "execute_use_deferred");
                     self.todo_start_from_action(cid, delay);
                     trace_creature_todo(self, cid, "execute_use_deferred_done");
                     TodoExecuteKind::Deferred
+                } else if let Err(rv) = self.rebind_use_object(cid, bound, obj1).and_then(|_| {
+                    obj2.map(|o2| self.rebind_use_target_creature(o2))
+                        .transpose()
+                }) {
+                    // A bound object is gone (`use_bound_772`).
+                    self.apply_todo_result_catch(cid, rv);
+                    TodoExecuteKind::Wait
                 } else {
+                    // `use_bound_772`: bound objects are used where and as they are now.
+                    let obj1 = self.rebind_use_object(cid, bound, obj1).unwrap_or(obj1);
+                    let obj2 = obj2.map(|o2| self.rebind_use_target_creature(o2).unwrap_or(o2));
                     // F8 S5 — walk-to-reach via `Go`-prepend (C++ `Use` executor
                     // `cract.cc:600-760`): if obj1 is a map tile and the player isn't
                     // adjacent, prepend `Go` + re-enqueue `Use` + `ToDoStart`. This
@@ -3756,6 +3768,7 @@ impl GameWorld {
                                         obj1,
                                         obj2,
                                         open_index,
+                                        bound,
                                     });
                                     k.base_mut().todo.queue.push_front(CreatureAction::Go);
                                 }
@@ -3911,6 +3924,7 @@ impl GameWorld {
                                                             obj1,
                                                             obj2,
                                                             open_index,
+                                                            bound,
                                                         },
                                                     );
                                                     k.base_mut()

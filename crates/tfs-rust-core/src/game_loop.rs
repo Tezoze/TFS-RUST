@@ -1244,6 +1244,9 @@ fn handle_game_packet(
                     sprite_id: payload.sprite_id,
                     creature_id: None,
                 };
+                if !world.packet_positions_visible(cid, &[payload.from_pos, payload.to_pos]) {
+                    return;
+                }
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_move(cid, obj, payload.to_pos, payload.count)
                 {
@@ -1278,6 +1281,9 @@ fn handle_game_packet(
                     sprite_id: payload.sprite_id,
                     creature_id: None,
                 };
+                if !world.packet_positions_visible(cid, &[payload.pos]) {
+                    return;
+                }
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_use(cid, obj, None, payload.index) {
                     // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
@@ -1313,6 +1319,9 @@ fn handle_game_packet(
                     sprite_id: payload.to_sprite_id,
                     creature_id: None,
                 };
+                if !world.packet_positions_visible(cid, &[payload.from_pos, payload.to_pos]) {
+                    return;
+                }
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
                     // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,

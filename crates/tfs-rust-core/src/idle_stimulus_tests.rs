@@ -7235,13 +7235,20 @@ fn single_object_use_does_not_defer() {
 
     // Queue drained — Use was consumed, not pushed back.
     let base = world.creatures.get(player).unwrap().base();
+    // The test bag ends in the `NOTUSABLE` catch (`ToDoYield` = `Wait{0}`); the `Use`
+    // itself is gone.
     assert!(
-        base.todo.queue.is_empty(),
+        !base
+            .todo
+            .queue
+            .iter()
+            .any(|a| matches!(a, CreatureAction::Use { .. })),
         "single-object Use must not be pushed back (no deferral)"
     );
-    assert_eq!(
-        base.next_wakeup, None,
-        "no wakeup armed — single-object Use is ungated"
+    assert_ne!(
+        base.next_wakeup,
+        Some(5000),
+        "no wakeup at the multiuse time — single-object Use is ungated"
     );
 }
 
@@ -7341,6 +7348,7 @@ fn action_far_use_blocked_by_unthrow_los() {
             obj1,
             obj2: Some(obj2),
             open_index: 0,
+            bound: None,
         });
     }
     world.pending_outgoing.clear();
@@ -7380,6 +7388,7 @@ fn action_far_use_clear_los_does_not_reject() {
             obj1,
             obj2: Some(obj2),
             open_index: 0,
+            bound: None,
         });
     }
     world.pending_outgoing.clear();
@@ -7456,6 +7465,7 @@ fn two_object_use_picks_up_map_item_then_walks() {
             obj1,
             obj2: Some(obj2),
             open_index: 0,
+            bound: None,
         });
     }
     let kind = world.execute_creature_todo_action(player);

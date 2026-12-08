@@ -937,7 +937,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             GamePacket::UseItem(UseItemPayload {
                 pos,
                 sprite_id: *item,
-                stack_pos: stack_pos_of(world, pos, *item)?,
+                // The oracle always sends RNum 1 (`GetObject` finds the object by type), so
+                // an object that is no longer there still goes out as a packet.
+                stack_pos: stack_pos_of(world, pos, *item).unwrap_or(1),
                 index: 0,
             })
         }
