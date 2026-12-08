@@ -1,0 +1,16 @@
+# Pharaoh Thalas summons race 20 slimes within radius 2 (.mon Summon (20, 8), TSummonImpact magic.cc:369-420).
+name monster_spells_thalas
+seed 131
+beats 600
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 9000 9000
+mana p1 495 495
+skill p1 sword 70
+skill p1 shielding 70
+skill p1 distance 40
+equip p1 right 3264
+monster m thalas 3 0
+wire

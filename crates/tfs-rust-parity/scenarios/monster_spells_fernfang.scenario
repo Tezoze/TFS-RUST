@@ -1,0 +1,16 @@
+# Fernfang's Outfit spell on itself: one illusion timer, outfit restored at the Cycle 0 Event (crskill.cc:948-962).
+name monster_spells_fernfang
+seed 131
+beats 600
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 9000 9000
+mana p1 495 495
+skill p1 sword 70
+skill p1 shielding 70
+skill p1 distance 40
+equip p1 right 3264
+monster m fernfang 3 0
+wire

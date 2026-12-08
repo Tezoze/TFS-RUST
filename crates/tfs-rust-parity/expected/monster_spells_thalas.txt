@@ -1,0 +1,5 @@
+scenario monster_spells_thalas
+heap: match (351 lines)
+rng: match (875 lines)
+state: match (39 lines)
+wire: match (82 lines)
