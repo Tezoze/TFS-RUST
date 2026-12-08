@@ -133,6 +133,19 @@ pub fn install_native_spell_combats(
         );
 }
 
+/// The data pack's action scripts and tool tables, as `run_server` loads them: map
+/// objects used by the player (levers, tools) run their pack script.
+#[cfg(feature = "parity-trace")]
+pub fn install_actions(
+    world: &mut crate::game_world::GameWorld,
+    dispatcher: &mut crate::lua_event_dispatcher::LuaEventDispatcher,
+    defs: Vec<tfs_rust_lua::ActionDef>,
+    data_dir: &std::path::Path,
+) {
+    dispatcher.set_actions(crate::actions::ActionRegistry::from_defs(defs));
+    world.tool_ids = crate::tool_use::load_from_data_dir(data_dir);
+}
+
 /// The rest of a live login after `apply_loaded_player` spawns the body, as
 /// `game_loop` runs it: map the connection, queue the login packets, then
 /// `finalize_player_login`.

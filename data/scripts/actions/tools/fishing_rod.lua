@@ -27,6 +27,13 @@ local waterItems = {
 	[4612] = {canFish = false},
 	[4613] = {canFish = false},
 	[4614] = {canFish = false},
+	-- 7.72 water without fish (moveuse.dat MultiUse 3483: Effect 2 only)
+	[4615] = {canFish = false},
+	[4616] = {canFish = false},
+	[4617] = {canFish = false},
+	[4618] = {canFish = false},
+	[4619] = {canFish = false},
+	[4620] = {canFish = false},
 	[4614] = {canFish = false},
 	[4653] = {canFish = false},
 	[4654] = {canFish = false},

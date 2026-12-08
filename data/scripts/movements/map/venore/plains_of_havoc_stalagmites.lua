@@ -3,7 +3,7 @@ local moveevent = MoveEvent()
 function moveevent.onStepIn(creature, item, position, fromPosition)
 	if creature:isPlayer() and Game.isItemInPosition({x = 32771, y = 32297, z = 10},389) then 
 		Game.removeItemInPosition({x = 32771, y = 32297, z = 10}, 389)
-		Game.transformItemInPosition({x = 32770, y = 32282, z = 10}, 353, 355)
+		Game.transformItemInPosition({x = 32770, y = 32282, z = 10}, 371, 395)
 	end
 end
 
@@ -16,7 +16,7 @@ function moveevent.onStepOut(creature, item, position, fromPosition)
 	if not Game.isItemInPosition({x = 32771, y = 32297, z = 10}, 389) and creature:isPlayer() then
 		doRelocate({x = 32771, y = 32297, z = 10},{x = 32771, y = 32296, z = 10})
 		Game.createItem(389, 1, {x = 32771, y = 32297, z = 10})
-		Game.transformItemInPosition({x = 32770, y = 32282, z = 10}, 355, 353)
+		Game.transformItemInPosition({x = 32770, y = 32282, z = 10}, 395, 371)
 	end
 end
 

@@ -17,7 +17,8 @@ return {
 		[3702] = 3701,
 	},
 	pickGrounds = {354, 355}, -- pick usable ground
-	sandIds = {231}, -- desert sand for shovel (scarab coins, scarab spawn)
+	pickHoleGrounds = {372}, -- 7.72 muddy floor with a hidden hole: a pick opens it, no action id needed
+	sandIds = {231, 614, 616}, -- desert sand for shovel (scarab coins, scarab spawn); 614 hides a hole, 616 is scarab sand (7.72)
 	holes = {593, 606, 608}, -- holes opened by shovel
 	holeId = { -- usable rope holes (for roping creatures/items from below)
 		294, 369, 370, 385, 394, 411, 412, 413, 432, 433, 434, 435, 476, 594, 595, 607,

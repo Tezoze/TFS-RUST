@@ -231,7 +231,7 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
 }
 
 /// The data pack's Lua as `run_server` loads it, cut to what the lab exercises: the
-/// `data/lib` stage, the scripts interface, weapon and spell scripts, and the natively compiled spells (native
+/// `data/lib` stage, the scripts interface, action, weapon and spell scripts, and the natively compiled spells (native
 /// code runs first, Lua after, as live).
 fn install_lua(world: &mut GameWorld, data_dir: &Path, npcs: bool) -> Result<()> {
     tfs_rust_core::lua_scope::register_lua_mutation_hooks();
@@ -260,6 +260,8 @@ end"#,
     // message), as `run_server` loads them before the content scripts.
     tfs_rust_lua::load_scripts_interface(&lua, data_dir)
         .map_err(|e| anyhow!("scripts interface: {e}"))?;
+    let action_defs = tfs_rust_lua::load_action_scripts(&mut lua, data_dir)
+        .map_err(|e| anyhow!("action scripts: {e}"))?;
     let weapons = lua
         .load_weapon_scripts(data_dir)
         .map_err(|e| anyhow!("weapon scripts: {e}"))?;
@@ -277,12 +279,12 @@ end"#,
     }
     // Spells the server runs natively, as `run_server` compiles them.
     parity_trace::install_native_spell_combats(world, data_dir);
-    world.events = std::rc::Rc::new(
-        tfs_rust_core::lua_event_dispatcher::LuaEventDispatcher::new(
-            lua,
-            tfs_rust_lua::MoveEventsRegistry::default(),
-        ),
+    let mut dispatcher = tfs_rust_core::lua_event_dispatcher::LuaEventDispatcher::new(
+        lua,
+        tfs_rust_lua::MoveEventsRegistry::default(),
     );
+    parity_trace::install_actions(world, &mut dispatcher, action_defs, data_dir);
+    world.events = std::rc::Rc::new(dispatcher);
     Ok(())
 }
 
