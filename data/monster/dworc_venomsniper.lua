@@ -5,6 +5,7 @@ return {
   description = "a dworc venomsniper",
   race = "blood",
   experience = 30,
+  carry_strength = 400,
   speed = 36,
   mana_cost = 300,
   health = 80,

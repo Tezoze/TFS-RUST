@@ -53,6 +53,7 @@ fn monster_outfit_to_base(o: &MonsterOutfit) -> Outfit {
 /// the full spell/summon/defense tree twice (`MonsterType::clone` then `from_monster_type`).
 struct MonsterSpawnFields {
     name: String,
+    wire_name: String,
     now_hp: i32,
     max_hp: i32,
     speed: i32,
@@ -73,9 +74,10 @@ fn monster_spawn_fields(t: &MonsterType) -> MonsterSpawnFields {
     };
     MonsterSpawnFields {
         name: t.name.clone(),
+        wire_name: crate::login_out::monster_wire_name(&t.name, &t.name_description),
         now_hp,
         max_hp,
-        speed: t.speed as i32,
+        speed: t.speed,
         outfit: t.outfit.clone(),
         ai_config: MonsterAiConfig::from_monster_type(t),
         experience: t.experience,
@@ -463,6 +465,7 @@ impl GameWorld {
             if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
                 m.experience = mtype.experience;
                 m.corpse_id = mtype.corpse_id;
+                m.wire_name = Some(mtype.wire_name.clone());
                 m.blood = mtype.blood;
             }
             self.finish_monster_spawn(cid, &mtype.loot, startup, false);
@@ -711,6 +714,7 @@ impl GameWorld {
         if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
             m.experience = mtype.experience;
             m.corpse_id = mtype.corpse_id;
+            m.wire_name = Some(mtype.wire_name.clone());
             m.blood = mtype.blood;
         }
         if !self.find_and_place_creature_tfs(cid, center, extended, force, 0) {
@@ -967,6 +971,25 @@ impl GameWorld {
         let place_at = self
             .search_free_field(summon_field, 2)
             .unwrap_or(summon_field);
+        self.monster_create_summon_at(
+            effective_master,
+            master_is_player,
+            race_name,
+            force,
+            place_at,
+        )
+    }
+
+    /// `new TMonster(Race, x, y, z, 0, MasterID)` plus `CreateMonster`'s `EFFECT_ENERGY`
+    /// (`crnonpl.cc:3190-3206`) once the field is chosen.
+    pub(crate) fn monster_create_summon_at(
+        &mut self,
+        effective_master: CreatureId,
+        master_is_player: bool,
+        race_name: &str,
+        force: bool,
+        place_at: Position,
+    ) -> Option<CreatureId> {
         let mtype = self
             .monsters_db
             .get_by_name(race_name)
@@ -1038,6 +1061,7 @@ impl GameWorld {
             // Summons do not grant XP / drop loot (`setDropLoot(false)` / master gate).
             m.experience = 0;
             m.corpse_id = mtype.corpse_id;
+            m.wire_name = Some(mtype.wire_name.clone());
             m.blood = mtype.blood;
         }
         if !self.find_and_place_creature_tfs(cid, place_at, false, force, 0) {
@@ -1279,7 +1303,7 @@ impl GameWorld {
         };
         self.next_window_text_id = self.next_window_text_id.wrapping_add(1);
         let window_text_id = self.next_window_text_id;
-        let client_id = item_type;
+        let client_id = self.items_db.wire_id_for_server(item_type);
         let stackable = self.items_db.stackable_for_server(item_type);
         let splash = self.items_db.is_splash_or_fluid_for_server(item_type);
         let anim = self.items_db.is_animation_for_server(item_type);
@@ -1606,6 +1630,12 @@ impl GameWorld {
             // Players included — skipping left ghosts on death/logout (spectators + OTClient self).
             self.broadcast_creature_disappear(cid, pos);
         }
+        self.notify_monsterhome_of_death(cid);
+    }
+
+    /// 772 `NotifyMonsterhomeOfDeath` (`crnonpl.cc:1491`): the monster leaves its spawn
+    /// slot, on death (`crnonpl.cc:2137`) or when convinced (`crnonpl.cc:3139`).
+    pub(crate) fn notify_monsterhome_of_death(&mut self, cid: CreatureId) {
         if let Some(slot_index) = self.spawn_slot_by_creature.remove(&cid) {
             // The respawn draw happens only when this death starts the home timer
             // (`crnonpl.cc:1510`); a death while the timer runs draws nothing.
@@ -1694,6 +1724,7 @@ mod tests {
             name_description: "a rat".into(),
             race: "blood".into(),
             experience: 5,
+            carry_strength: None,
             speed: 200,
             health_now: 20,
             health_max: 20,
@@ -1792,7 +1823,7 @@ mod tests {
         monsters.insert("rat".into(), gold_loot_rat());
         world.monsters_db = Arc::new(MonsterDatabase { monsters });
         let mut items = HashMap::new();
-        items.insert(1987u16, crate::test_support::bag_item_type(1987));
+        items.insert(2853u16, crate::test_support::bag_item_type(2853));
         items.insert(2148u16, stackable_gold_type());
         world.items_db = Arc::new(ItemDatabase {
             items,
@@ -1810,9 +1841,7 @@ mod tests {
             panic!("expected monster");
         };
         assert!(m.base.master.is_none(), "/m must not attach a master");
-        let has_loot = m.inventory.bag.is_some()
-            || m.inventory.equipment.iter().any(|s| s.is_some())
-            || !m.inventory.body.is_empty();
+        let has_loot = m.inventory.equipment.iter().any(|s| s.is_some());
         assert!(
             has_loot,
             "Game.createMonster must roll spawn loot like map spawn"
@@ -2307,6 +2336,7 @@ mod tests {
             name_description: "a poison spider".into(),
             race: "venom".into(),
             experience: 0,
+            carry_strength: None,
             speed: 40,
             health_now: 26,
             health_max: 26,

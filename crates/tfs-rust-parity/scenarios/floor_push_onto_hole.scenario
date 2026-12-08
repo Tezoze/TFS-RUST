@@ -1,0 +1,12 @@
+# The player tries to push a rat onto a hole: refused with "There is not enough room." (the hole is Avoid; TCreature::Move push, cract.cc:489).
+name floor_push_onto_hole
+seed 164
+beats 300
+arena 6
+floor 1
+player p1 0 0
+monster m rat 1 0
+hole 2 0
+item 385 2 0
+at 130 p1 move 99 1 0 2 0
+wire

@@ -5,6 +5,7 @@ return {
   description = "a green djinn",
   race = "blood",
   experience = 190,
+  carry_strength = 600,
   speed = 70,
   mana_cost = 0,
   health = 330,

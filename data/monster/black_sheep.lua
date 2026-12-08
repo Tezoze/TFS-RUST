@@ -5,6 +5,7 @@ return {
   description = "a black sheep",
   race = "blood",
   experience = 0,
+  carry_strength = 100,
   speed = 18,
   mana_cost = 250,
   health = 20,

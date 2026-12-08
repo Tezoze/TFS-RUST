@@ -280,16 +280,15 @@ fn is_adjacent_move(
     }
 }
 
+mod floor_rules;
 pub(crate) mod walk_tile;
 mod walk_timing;
 
 #[cfg(test)]
 mod elevation_climb_tests;
 
-pub(crate) use walk_tile::query_destination_chain;
 use walk_tile::{
-    query_destination, tile_query_add_monster, tile_query_add_npc, tile_query_add_player,
-    try_player_elevation_climb,
+    tile_query_add_monster, tile_query_add_npc, tile_query_add_player, try_player_elevation_climb,
 };
 #[cfg(test)]
 pub(crate) use walk_timing::get_step_duration_ms_with_direction;
@@ -1351,11 +1350,8 @@ impl GameWorld {
         const MAP_MAX_LAYERS: usize = 16;
         let mut pos = landed;
         for _ in 0..MAP_MAX_LAYERS {
-            let tile_flags = match self.map.get_tile(pos) {
-                Some(t) => t.body().flags,
-                None => break,
-            };
-            let Some((new_pos, _extra)) = query_destination(&self.map, pos, tile_flags) else {
+            // 7.72 `MoveTopRel` per type, else TFS flags (`floor_rules.rs`).
+            let Some((new_pos, _extra)) = self.floor_change_step(pos, true) else {
                 break;
             };
             if new_pos == pos {
@@ -1753,6 +1749,27 @@ impl GameWorld {
     /// `MOVENOTPOSSIBLE` (client desync). The extra-snapback case only arises on a
     /// mid-walk push (adjacency fail) with no remaining steps — rare and harmless.
     fn on_walk_step_rejected(&mut self, cid: CreatureId, ret: ReturnValue) {
+        self.on_walk_step_rejected_snapback(cid, ret, true);
+    }
+
+    /// `Go` adjacency abort: 7.72 throws `NOTACCESSIBLE` (`cract.cc:386-389`), which
+    /// `SendResult` does not snap back for (`sending.cc:354`). The `Execute` catch then
+    /// snaps back only when `SnapbackNecessary` (`cract.cc:871,880-886`): a later `TDGo`
+    /// was cleared, or `Stop` was set.
+    fn on_walk_step_not_accessible(&mut self, cid: CreatureId) {
+        let necessary = self.creatures.get(cid).is_some_and(|k| {
+            let b = k.base();
+            !b.walk_queue.is_empty() || b.todo.todo_stop
+        });
+        self.on_walk_step_rejected_snapback(cid, ReturnValue::NotPossible, necessary);
+    }
+
+    fn on_walk_step_rejected_snapback(
+        &mut self,
+        cid: CreatureId,
+        ret: ReturnValue,
+        snapback: bool,
+    ) {
         if let Some(conn) = self.conn_for_creature(cid) {
             let d = self
                 .creatures
@@ -1764,7 +1781,9 @@ impl GameWorld {
                 conn,
                 send_text_message_simple(self.codec.failure_message_type(), msg).into_bytes(),
             );
-            self.enqueue_outgoing(conn, self.codec.encode_cancel_walk(d as u8).into_bytes());
+            if snapback {
+                self.enqueue_outgoing(conn, self.codec.encode_cancel_walk(d as u8).into_bytes());
+            }
         }
         // TFS `Creature::onWalk` — `listWalkDir` is **not** cleared on failed move; step was already
         // popped in `getNextStep` (`src/creature.cpp` ~205–213).
@@ -1917,7 +1936,7 @@ impl GameWorld {
                     let dx = (cur_pos.x as i32 - dest.x as i32).unsigned_abs();
                     let dy = (cur_pos.y as i32 - dest.y as i32).unsigned_abs();
                     if dx > 1 || dy > 1 || cur_pos.z != dest.z {
-                        self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
+                        self.on_walk_step_not_accessible(cid);
                         return;
                     }
                     // 772 `Go(DestX, DestY, DestZ)` moves to the EXACT destination
@@ -1973,6 +1992,12 @@ impl GameWorld {
                 // `ToDoClear + Wait(1000) + ToDoStart` (`cract.cc:870-877`). F3: the player-tile
                 // case clears `Target` (`crnonpl.cc:2236-2238`); the kick-kill case preserves it
                 // (`crnonpl.cc:2241-2242`).
+                // `TCreature::Go` -> `TMonster::MovePossible(Execute=true)` summon gate
+                // (`cract.cc:415-436`, `crnonpl.cc:2171-2181`): `MOVENOTPOSSIBLE`.
+                if self.summon_blocked_next_to_master(cid, old_pos.offset(dir)) {
+                    self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
+                    return;
+                }
                 let kick_outcome = if self
                     .creatures
                     .get(cid)
@@ -2038,7 +2063,17 @@ impl GameWorld {
                         let use_notify_go = is_772 && !is_otclient;
                         let overall_old_stack = segments.first().map(|s| s.old_stack).unwrap_or(1);
                         if let Some(conn) = self.conn_for_creature(cid) {
-                            if use_notify_go {
+                            // A step onto stairs is two 7.72 `Move`s: the step, then the
+                            // collision's `MoveTopRel` (`moveuse.cc` MoveTopRel -> `::Move`),
+                            // each with its own `SendMoveCreature` + `NotifyGo`
+                            // (`operate.cc:1407-1456`, `cract.cc:1462-1522`).
+                            let per_move = segments.len() > 1
+                                && segments.iter().all(|s| are_in_range_1_1_1(s.from, s.to));
+                            if use_notify_go && per_move {
+                                for seg in &segments {
+                                    self.emit_notify_go(cid, conn, seg.from, seg.to, seg.old_stack);
+                                }
+                            } else if use_notify_go {
                                 self.emit_notify_go(cid, conn, old_pos, new_pos, overall_old_stack);
                             } else {
                                 for seg in &segments {
@@ -2375,12 +2410,8 @@ impl GameWorld {
         let mut final_pos = dest_pos;
         let mut from_pos: Option<Position> = None;
         for _ in 0..MAP_MAX_LAYERS {
-            let tile_flags = match self.map.get_tile(final_pos) {
-                Some(t) => t.body().flags,
-                None => break,
-            };
-            let Some((new_pos, _new_flags)) = query_destination(&self.map, final_pos, tile_flags)
-            else {
+            // 7.72 `MoveTopRel` per type, else TFS flags (`floor_rules.rs`).
+            let Some((new_pos, _new_flags)) = self.floor_change_step(final_pos, true) else {
                 break;
             };
 
@@ -2467,7 +2498,31 @@ impl GameWorld {
         // returns, so the `0x6B` must be deferred to the caller to avoid sending it
         // before the client knows the creature moved to the new position.
         let mut pending_turn: Option<PendingChainTurn> = None;
-        if let Some(fp) = from_pos
+        // OTClient on 7.72 keeps the TVP move/turn contract (see `use_notify_go` in `on_walk`).
+        let is_772 = !self.codec.caps().move_creature_self_packet && !otclient;
+        if is_772 {
+            // 7.72 `::Move` calls `NotifyTurn` for each move (`operate.cc:1414-1420`): it only
+            // sets `Direction`, east/west before north/south (`cract.cc:1628-1644`), and no
+            // `0x6B` goes out. Replay it for the collision moves after the step.
+            for seg in segments.iter().skip(1) {
+                let (ox, oy) = (
+                    i32::from(seg.to.x) - i32::from(seg.from.x),
+                    i32::from(seg.to.y) - i32::from(seg.from.y),
+                );
+                let dir = match (ox.signum(), oy.signum()) {
+                    (1, _) => Some(Direction::East),
+                    (-1, _) => Some(Direction::West),
+                    (0, -1) => Some(Direction::North),
+                    (0, 1) => Some(Direction::South),
+                    _ => None,
+                };
+                if let Some(dir) = dir
+                    && let Some(k) = self.creatures.get_mut(cid)
+                {
+                    k.base_mut().direction = dir;
+                }
+            }
+        } else if let Some(fp) = from_pos
             && fp.z != final_pos.z
             && (fp.x != final_pos.x || fp.y != final_pos.y)
         {

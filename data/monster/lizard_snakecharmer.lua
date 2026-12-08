@@ -5,6 +5,7 @@ return {
   description = "a lizard snakecharmer",
   race = "blood",
   experience = 200,
+  carry_strength = 400,
   speed = 52,
   mana_cost = 0,
   health = 325,

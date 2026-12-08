@@ -5,6 +5,7 @@ return {
   description = "an elf",
   race = "blood",
   experience = 42,
+  carry_strength = 500,
   speed = 55,
   mana_cost = 320,
   health = 100,

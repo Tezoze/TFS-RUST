@@ -1,0 +1,175 @@
+//! 7.72 floor changes from moveuse.dat `Collision ... -> MoveTopRel(Obj1,[dx,dy,dz])`.
+//!
+//! 7.72 has no floor-change tile flags. A stair, hole or ramp carries `CollisionEvent`
+//! (`objects.srv`) and its moveuse rule moves everything above it by a fixed offset
+//! (`moveuse.cc` `CollisionEvent` walks the field's objects from the bank up, and
+//! `MOVEUSE_ACTION_MOVETOPREL` calls `MoveAllObjects` onto `GetMapContainer(x+dx, y+dy, z+dz)`).
+//! The offset belongs to the item type, so corner stairs and ramps land diagonally.
+//!
+//! Tiles whose type has no rule here (the TFS map's merged stair 469, trapdoors that also
+//! `Change`) keep the flag-based `queryDestination` in `walk_tile.rs`.
+
+use crate::game_world::GameWorld;
+use crate::walk::FLAG_NOLIMIT;
+use crate::walk::walk_tile::query_destination;
+use tfs_rust_common::Position;
+
+/// `(type, dx, dy, dz, creature_only)` — every unconditional `Collision` rule in 7.72
+/// `dat/moveuse.dat` whose only action is `MoveTopRel(Obj1, ...)`, in file order.
+/// `creature_only` is the `IsCreature (Obj2)` condition (open trapdoor 476).
+const MOVE_TOP_REL: &[(u16, i8, i8, i8, bool)] = &[
+    (294, 0, 0, 1, false),
+    (369, 0, 0, 1, false),
+    (370, 0, 0, 1, false),
+    (385, 0, 0, 1, false),
+    (394, 0, 0, 1, false),
+    (411, 0, 0, 1, false),
+    (412, 0, 0, 1, false),
+    (413, 0, 1, 1, false),
+    (414, 0, 1, 1, false),
+    (428, 0, 1, 1, false),
+    (4823, 0, 1, 1, false),
+    (4824, 0, 1, 1, false),
+    (4825, 0, 1, 1, false),
+    (4826, 0, 1, 1, false),
+    (432, 0, 0, 1, false),
+    (433, 0, 0, 1, false),
+    (434, 0, 1, 1, false),
+    (437, 0, 1, 1, false),
+    (438, 0, 1, 1, false),
+    (451, 0, 1, 1, false),
+    (465, 0, -1, 1, false),
+    (466, -1, 0, 1, false),
+    (467, 1, 0, 1, false),
+    (471, -1, -1, 1, false),
+    (472, 1, -1, 1, false),
+    (473, -1, 1, 1, false),
+    (474, 1, 1, 1, false),
+    (476, 0, 0, 1, true),
+    (482, 0, 0, 1, false),
+    (5081, 0, 0, 1, false),
+    (483, 0, 0, 1, false),
+    (484, 0, 1, 1, false),
+    (485, 0, 1, 1, false),
+    (566, 0, 1, 1, false),
+    (567, 1, 0, 1, false),
+    (594, 0, 0, 1, false),
+    (595, 0, 0, 1, false),
+    (600, -1, 0, 1, false),
+    (601, 1, 0, 1, false),
+    (604, -1, 0, 1, false),
+    (605, 1, 0, 1, false),
+    (607, 0, 0, 1, false),
+    (609, 0, 0, 1, false),
+    (610, 0, 0, 1, false),
+    (615, 0, 0, 1, false),
+    (1067, 0, 0, 1, false),
+    (1080, 0, 0, 1, false),
+    (1156, 0, 1, 1, false),
+    (1947, 0, -1, -1, false),
+    (1950, 1, 0, -1, false),
+    (1952, -1, 0, -1, false),
+    (1954, 0, 1, -1, false),
+    (1956, 0, -1, -1, false),
+    (1958, 0, -1, -1, false),
+    (1960, 1, 0, -1, false),
+    (1962, -1, 0, -1, false),
+    (1964, 0, 1, -1, false),
+    (1966, 0, -1, -1, false),
+    (1969, 1, 0, -1, false),
+    (1971, -1, 0, -1, false),
+    (1973, 0, 1, -1, false),
+    (1975, 0, -1, -1, false),
+    (1977, 0, -1, -1, false),
+    (1978, -1, 0, -1, false),
+    (2192, -1, -1, -1, false),
+    (2194, 1, -1, -1, false),
+    (2196, 1, 1, -1, false),
+    (2198, -1, 1, -1, false),
+];
+
+/// The 7.72 `MoveTopRel` offset for `type_id`, if its collision rule fires for this mover.
+pub(crate) fn move_top_rel(type_id: u16, mover_is_creature: bool) -> Option<(i32, i32, i32)> {
+    MOVE_TOP_REL
+        .iter()
+        .find(|r| r.0 == type_id && (mover_is_creature || !r.4))
+        .map(|r| (i32::from(r.1), i32::from(r.2), i32::from(r.3)))
+}
+
+fn offset(pos: Position, d: (i32, i32, i32)) -> Position {
+    Position {
+        x: (i32::from(pos.x) + d.0) as u16,
+        y: (i32::from(pos.y) + d.1) as u16,
+        z: (i32::from(pos.z) + d.2) as u8,
+    }
+}
+
+impl GameWorld {
+    /// One floor-change hop for a thing that landed on `pos`.
+    ///
+    /// 7.72 `CollisionEvent` (`moveuse.cc:2354`) checks the field's objects from the first
+    /// (bank) up; the first `MoveTopRel` rule moves the mover. Without a rule, falls back to
+    /// TFS `Tile::queryDestination` flags (`tile.cpp:735-830`).
+    pub(crate) fn floor_change_step(
+        &self,
+        pos: Position,
+        mover_is_creature: bool,
+    ) -> Option<(Position, u32)> {
+        let tile = self.map.get_tile(pos)?;
+        let body = tile.body();
+        let item_types = body.ground.into_iter().chain(
+            body.top_items()
+                .iter()
+                .chain(body.down_items().iter())
+                .filter_map(|&iid| self.items.get(iid).map(|it| it.item_type)),
+        );
+        for type_id in item_types {
+            if let Some(d) = move_top_rel(type_id, mover_is_creature) {
+                let dest = offset(pos, d);
+                // `GetMapContainer` throws on a missing field, so nothing moves.
+                return self.map.get_tile(dest).map(|_| (dest, FLAG_NOLIMIT));
+            }
+        }
+        query_destination(&self.map, pos, body.flags)
+    }
+
+    /// `floor_change_step` chained up to `MAP_MAX_LAYERS` (16) hops, for items.
+    /// Returns the final position and `FLAG_NOLIMIT` when the item left `start`.
+    pub(crate) fn floor_change_chain_item(&self, start: Position) -> (Position, u32) {
+        const MAP_MAX_LAYERS: usize = 16;
+        let mut pos = start;
+        let mut extra_flags = 0u32;
+        for _ in 0..MAP_MAX_LAYERS {
+            let Some((new_pos, extra)) = self.floor_change_step(pos, false) else {
+                break;
+            };
+            if new_pos == pos {
+                break;
+            }
+            pos = new_pos;
+            extra_flags |= extra;
+        }
+        (pos, extra_flags)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::move_top_rel;
+
+    #[test]
+    fn corner_stairs_and_ramps_move_diagonally() {
+        assert_eq!(move_top_rel(471, true), Some((-1, -1, 1)));
+        assert_eq!(move_top_rel(474, true), Some((1, 1, 1)));
+        assert_eq!(move_top_rel(2192, true), Some((-1, -1, -1)));
+        assert_eq!(move_top_rel(2196, true), Some((1, 1, -1)));
+        assert_eq!(move_top_rel(413, false), Some((0, 1, 1)));
+    }
+
+    #[test]
+    fn merged_stair_469_and_creature_only_trapdoor() {
+        assert_eq!(move_top_rel(469, true), None);
+        assert_eq!(move_top_rel(476, true), Some((0, 0, 1)));
+        assert_eq!(move_top_rel(476, false), None);
+    }
+}

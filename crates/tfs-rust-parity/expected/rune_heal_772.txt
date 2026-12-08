@@ -1,0 +1,5 @@
+scenario rune_heal_772
+heap: match (31 lines)
+rng: match (52 lines)
+state: match (14 lines)
+wire: match (34 lines)

@@ -1,0 +1,5 @@
+scenario summon_lizard_snakecharmer
+heap: match (310 lines)
+rng: match (647 lines)
+state: match (53 lines)
+wire: match (117 lines)

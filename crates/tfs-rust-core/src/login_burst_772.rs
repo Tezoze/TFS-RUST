@@ -88,6 +88,8 @@ pub(crate) fn enqueue_login_burst_772(
         }
     }
 
+    world.update_player_items_light(creature_id, true);
+
     // `NotifyChangeInventory` ends with `SendPlayerData` (`cract.cc:1747`).
     world.send_player_stats(creature_id);
 

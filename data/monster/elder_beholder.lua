@@ -5,6 +5,7 @@ return {
   description = "an elder beholder",
   race = "blood",
   experience = 280,
+  carry_strength = 400,
   speed = 45,
   mana_cost = 0,
   health = 500,

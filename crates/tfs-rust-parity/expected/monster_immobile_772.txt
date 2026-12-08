@@ -1,0 +1,4 @@
+scenario monster_immobile_772
+heap: match (61 lines)
+rng: match (625 lines)
+state: match (11 lines)

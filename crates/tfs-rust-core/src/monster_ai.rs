@@ -17,7 +17,6 @@ use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, Direction, ZoneType};
 
-use crate::combat::math::req_skill_tries;
 use crate::combat::{CombatDamage, CombatParams, FightMode, weapon_damage};
 use crate::creature::{ChaseMode, CreatureKind, MonsterState};
 use crate::creature::{creature_immune_poison, melee_poison_on_hit, roll_target_defense};
@@ -346,41 +345,17 @@ impl GameWorld {
         }
     }
 
-    /// 772 `TSkillProbe::ProbeValue` Increase(1) then Get (`crskill.cc:532`).
-    /// `LearningPoints` decremented with the Increase (`crcombat.cc:220` GetAttackDamage).
+    /// 772 `TSkillProbe::ProbeValue` Increase(1) then Get (`crskill.cc:532`), with
+    /// `LearningPoints` decremented after it (`crcombat.cc:220` GetAttackDamage).
     fn monster_fist_probe_increase(&mut self, cid: CreatureId) {
-        let profile = self.mechanics.profile;
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) else {
             return;
         };
         if m.base.learning_points <= 0 {
             return;
         }
-        let mut tries = m.melee_skill_tries.saturating_add(1);
-        let mut level = m.melee_skill;
-        let lp = m.base.learning_points.saturating_sub(1);
-        let skill_base = profile.skill_tries.skill_base[0];
-        let min_level = profile.skill_tries.min_level[0];
-        loop {
-            let need = req_skill_tries(
-                &self.mechanics.hooks,
-                0,
-                level + 1,
-                skill_base,
-                1.0,
-                min_level,
-            );
-            if need == 0 || tries < need {
-                break;
-            }
-            tries -= need;
-            level += 1;
-        }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
-            m.melee_skill_tries = tries;
-            m.melee_skill = level;
-            m.base.learning_points = lp;
-        }
+        m.base.learning_points -= 1;
+        crate::monster_skill_772::fist_increase(m, 1);
     }
 
     /// B3.1 — lowest-health opponent from `candidates`, using the profile's [`WeakestTargetMetric`]
@@ -478,7 +453,8 @@ impl GameWorld {
             .creatures
             .get(cid)
             .and_then(|k| match k {
-                CreatureKind::Monster(m) => Some(m.melee_skill),
+                // `Skills[SKILL_FIST]->Get()` includes `MDAct` (`crskill.cc:19-25`).
+                CreatureKind::Monster(m) => Some(m.melee_skill + m.fist_mdact),
                 _ => None,
             })
             .unwrap_or(melee_skill);
@@ -766,7 +742,9 @@ impl GameWorld {
     pub(crate) fn monster_on_chase_noway(&mut self, cid: CreatureId) {
         if let Some(k) = self.creatures.get_mut(cid) {
             let base = k.base_mut();
-            base.clear_targets();
+            // The `IdleStimulus` catch sets only `Target = 0`; NOWAY comes from `ToDoGo`,
+            // which never calls `StopAttack`, so `AttackDest` stays (`crnonpl.cc:2909-2911`).
+            base.follow_target = None;
             base.has_follow_path = false;
             base.walk_queue.clear();
             base.walk_destinations.clear();
@@ -1070,6 +1048,13 @@ impl GameWorld {
             return false;
         };
         if m.is_idle || m.is_fleeing() {
+            return false;
+        }
+        // A killed or sleeping monster (summon despawn: `Kill(); State = SLEEPING`,
+        // `crnonpl.cc:2403-2409`) only wakes through the sleep branch of
+        // `TMonster::CreatureMoveStimulus` (`crnonpl.cc:2994-3009`), and a dead one never
+        // (`crmain.cc:921`).
+        if m.base.is_dead || m.state == MonsterState::Sleeping {
             return false;
         }
         let base = &m.base;
@@ -1995,6 +1980,15 @@ impl GameWorld {
             if chebyshev(pos, cur) > creature_radius {
                 return false;
             }
+        }
+        // `Skills[SKILL_GO_STRENGTH]->Act < 0`: the monster may not move at all
+        // (`crnonpl.cc:2162-2166`), e.g. a spit nettle (GoStrength -1).
+        if self
+            .creatures
+            .get(cid)
+            .is_some_and(|k| k.base().base_speed < 0)
+        {
+            return false;
         }
         let Some(tile) = self.map.get_tile(pos) else {
             return false;

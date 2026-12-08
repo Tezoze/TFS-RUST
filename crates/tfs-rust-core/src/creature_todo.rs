@@ -484,10 +484,39 @@ impl GameWorld {
         if self.validate_action_object_ref(cid, obj).is_ok() {
             return Ok(obj);
         }
-        if obj.pos.x != 0xFFFF && self.map.get_tile(obj.pos).is_some() {
+        // 7.72 `ToDoUse` resolves Obj2 with `GetObject` (`cract.cc:1326`), which walks the
+        // map chain for the first object whose disguise is the client's type, ignoring
+        // `RNum` (`info.cc:412-427`); none → `NOTACCESSIBLE` at once.
+        // `CUseOnCreature` passes the creature itself (`receiving.cc:512`).
+        if obj
+            .creature_id
+            .is_some_and(|c| self.creatures.contains_key(c))
+        {
+            return Ok(obj);
+        }
+        if obj.pos.x != 0xFFFF && self.map_has_client_type(obj.pos, obj.sprite_id) {
             return Ok(obj);
         }
         Err(ReturnValue::NotPossible)
+    }
+
+    /// Whether the tile at `pos` holds an object the client calls `client_type`
+    /// (99 = a creature).
+    fn map_has_client_type(&self, pos: Position, client_type: u16) -> bool {
+        let Some(tile) = self.map.get_tile(pos) else {
+            return false;
+        };
+        let body = tile.body();
+        if client_type == 99 {
+            return !body.creatures().is_empty();
+        }
+        let ground = body.ground.into_iter();
+        let items = body
+            .script_stack_item_ids()
+            .filter_map(|id| self.items.get(id).map(|i| i.item_type));
+        ground
+            .chain(items)
+            .any(|t| self.items_db.wire_id_for_server(t) == client_type)
     }
 
     /// F8 D2/D6 — `ObjectInRange` z-floor gate shared by `ToDoUse`/`ToDoMove`/
@@ -2810,7 +2839,8 @@ mod tests {
         let obj2 = ActionObjectRef {
             pos: ground_pos,
             stack_pos: 0,
-            sprite_id: 99, // any; tile accepted by position, not sprite match,
+            // 7.72 `GetObject` matches the client type: the ground's own.
+            sprite_id: TEST_SYNTHETIC_GROUND_WP,
             creature_id: None,
         };
         (conn, cid, obj1, obj2)
@@ -2827,12 +2857,21 @@ mod tests {
         let obj = ActionObjectRef {
             pos: ground_pos,
             stack_pos: 0,
-            sprite_id: 99,
+            sprite_id: TEST_SYNTHETIC_GROUND_WP,
             creature_id: None,
         };
         world
             .validate_use_ex_target_ref(cid, obj)
             .expect("empty ground map tile must be a valid UseItemEx target");
+        // No creature there: type 99 is `NOTACCESSIBLE` (`cract.cc:1326`).
+        let creature_aim = ActionObjectRef {
+            sprite_id: 99,
+            ..obj
+        };
+        assert_eq!(
+            world.validate_use_ex_target_ref(cid, creature_aim),
+            Err(crate::return_value::ReturnValue::NotPossible)
+        );
     }
 
     #[test]
@@ -2882,11 +2921,9 @@ mod tests {
         };
         world.pending_outgoing.clear();
         let result = world.execute_player_use(cid, obj1, obj2, open_index);
-        assert_eq!(
-            result,
-            Err(crate::return_value::ReturnValue::CanOnlyUseThisRuneOnCreatures),
-            "SD miss must use creature-only cancel, not bare NotPossible"
-        );
+        // `UseMagicItem` catches `NOCREATURE` itself (`magic.cc:4329-4337`): the use
+        // returns normally after the POFF and the result text.
+        assert_eq!(result, Ok(()), "SD miss is answered inside the rune use");
 
         let pkts = world
             .pending_outgoing

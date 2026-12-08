@@ -48,7 +48,7 @@ impl Stream {
         match kind {
             "ins" | "pop" => Some(Stream::Heap),
             "rng" => Some(Stream::Rng),
-            "st" | "tile" => Some(Stream::State),
+            "st" | "tile" | "mi" => Some(Stream::State),
             "wire" => Some(Stream::Wire),
             _ => None,
         }

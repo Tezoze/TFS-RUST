@@ -136,6 +136,18 @@ impl ActiveCondition {
     }
 }
 
+/// 772 `TSkillBase::SetTimer` list order (`crskill.cc:1206-1247`): `DelTimer` swap-and-pops
+/// the skill's old entry out of `TimerList`, then the new timer is appended at the end.
+pub fn set_timer_swap_pop(list: &mut Vec<ActiveCondition>, incoming: ActiveCondition) {
+    if let Some(i) = list
+        .iter()
+        .position(|c| c.ctype == incoming.ctype && c.sub_id == incoming.sub_id)
+    {
+        list.swap_remove(i);
+    }
+    list.push(incoming);
+}
+
 /// Insert or merge with an existing condition of the same `(ctype, sub_id)`.
 // C++ reference: `ConditionDamage::addCondition`, `ConditionGeneric::addCondition`.
 pub fn add_condition_merge(list: &mut Vec<ActiveCondition>, incoming: ActiveCondition) {

@@ -5,6 +5,7 @@ return {
   description = "a fire devil",
   race = "blood",
   experience = 110,
+  carry_strength = 600,
   speed = 50,
   mana_cost = 530,
   health = 200,

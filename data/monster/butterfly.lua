@@ -6,6 +6,7 @@ return {
   description = "a butterfly",
   race = "venom",
   experience = 0,
+  carry_strength = 100,
   speed = 180,
   mana_cost = 0,
   health = 2,

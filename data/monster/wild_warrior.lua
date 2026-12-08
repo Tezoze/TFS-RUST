@@ -5,6 +5,7 @@ return {
   description = "a wild warrior",
   race = "blood",
   experience = 60,
+  carry_strength = 900,
   speed = 55,
   mana_cost = 420,
   health = 135,

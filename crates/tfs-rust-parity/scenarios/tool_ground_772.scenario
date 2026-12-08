@@ -1,0 +1,43 @@
+# 7.72 disguised grounds with tools (moveuse.dat 487-534): pick on dirt 372, shovel on
+# sand 614 (20% hole) and 616 (95% scarab), fishing rod on fished-out water 4615.
+# The client names each disguised ground by its disguise (355, 231, 4609).
+name tool_ground_772
+seed 191
+beats 160
+arena 7
+player p1 0 0
+equip p1 right 3456
+equip p1 left 3457
+player p2 3 0
+equip p2 right 3483
+equip p2 ammo 3492 5
+hole 1 0
+item 372 1 0
+hole -1 0
+item 614 -1 0
+hole 0 1
+item 616 0 1
+hole 3 -1
+item 4615 3 -1
+hole 3 1
+item 4597 3 1
+at 5 p1 usewith 3456 right 355 1 0
+at 15 p1 usewith 3457 left 231 -1 0
+at 25 p1 usewith 3457 left 231 -1 0
+at 35 p1 usewith 3457 left 231 -1 0
+at 45 p1 usewith 3457 left 231 -1 0
+at 55 p1 usewith 3457 left 231 -1 0
+at 65 p1 usewith 3457 left 231 0 1
+at 75 p1 usewith 3457 left 231 0 1
+at 85 p1 usewith 3457 left 231 0 1
+at 5 p2 usewith 3483 right 4609 3 -1
+at 15 p2 usewith 3483 right 4597 3 1
+at 25 p2 usewith 3483 right 4597 3 1
+at 35 p2 usewith 3483 right 4597 3 1
+at 45 p2 usewith 3483 right 4597 3 1
+at 55 p2 usewith 3483 right 4597 3 1
+watch 1 0
+watch -1 0
+watch 0 1
+watch 3 1
+wire

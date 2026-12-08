@@ -1,0 +1,13 @@
+# 7.72 levers on the map are their own types: puzzle lever 2566 (shown as 2772) goes to 2567 and then "It doesn't move.", lever 2569 toggles with 2570 (moveuse.dat Use rules; pack puzzle_switches.lua and transforms.lua).
+name lever_772_types
+seed 183
+beats 120
+arena 7
+player p1 0 0
+item 2566 1 0
+item 2569 -1 0
+at 10 p1 use 2772 1 0
+at 40 p1 use 2773 1 0
+at 60 p1 use 2772 -1 0
+at 90 p1 use 2773 -1 0
+wire

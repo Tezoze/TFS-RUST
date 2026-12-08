@@ -5,6 +5,7 @@ return {
   description = "an orc berserker",
   race = "blood",
   experience = 195,
+  carry_strength = 400,
   speed = 85,
   mana_cost = 590,
   health = 210,

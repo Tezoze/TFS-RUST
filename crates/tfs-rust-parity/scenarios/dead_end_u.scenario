@@ -1,0 +1,17 @@
+# p1 waits beyond a U-shaped wall: the direct line leads the orc into the dead end, the path leads around.
+name dead_end_u
+seed 146
+beats 400
+arena 7
+hole -2 -2
+hole -1 -2
+hole 0 -2
+hole 1 -2
+hole 2 -2
+hole -2 -1
+hole -2 0
+hole 2 -1
+hole 2 0
+player p1 0 -4
+monster m orc 0 1
+wire

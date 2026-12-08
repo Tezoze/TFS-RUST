@@ -5,6 +5,7 @@ return {
   description = "a hyaena",
   race = "blood",
   experience = 20,
+  carry_strength = 100,
   speed = 58,
   mana_cost = 275,
   health = 60,

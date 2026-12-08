@@ -5,6 +5,7 @@ return {
   description = "a yeti",
   race = "blood",
   experience = 460,
+  carry_strength = 600,
   speed = 85,
   mana_cost = 0,
   health = 950,

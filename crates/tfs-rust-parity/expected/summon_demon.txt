@@ -1,0 +1,5 @@
+scenario summon_demon
+heap: match (53 lines)
+rng: match (250 lines)
+state: match (38 lines)
+wire: match (29 lines)

@@ -5,6 +5,7 @@ return {
   description = "",
   race = "blood",
   experience = 400,
+  carry_strength = 800,
   speed = 95,
   mana_cost = 0,
   health = 400,
@@ -75,6 +76,15 @@ return {
         duration = 14000,
         monster = "War Wolf",
         effect = "blueshimmer",
+      },
+      {
+        name = "strength",
+        delay = 21,
+        skills = 1,
+        percent = 85,
+        variation = 5,
+        duration = 10000,
+        effect = "redshimmer",
       },
       {
         name = "speed",

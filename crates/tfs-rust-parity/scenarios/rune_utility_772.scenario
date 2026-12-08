@@ -1,0 +1,29 @@
+# Utility runes in 7.72: destroy field on a fire and on bare ground (DeleteField),
+# antidote on a poisoned player's field (NegatePoison), chameleon on the ground
+# (NOTMOVABLE) and on a bag (ObjectIllusion). Each runs CheckMana(0, 0, 1000).
+name rune_utility_772
+seed 211
+beats 200
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 30
+skill p1 magic 20
+mana p1 600 600
+equip p1 right 3148 3
+equip p1 left 3153 2
+equip p1 ammo 3178 1
+player p2 2 0
+hp p2 300 300
+item 2127 3 0
+item 2123 0 2
+item 2853 1 1
+at 2 p2 go e
+at 20 p2 go w
+at 30 p1 usewith 3148 right 2123 0 2
+at 50 p1 usewith 3148 right 102 -2 0
+at 70 p1 usewith 3153 left 99 2 0
+at 90 p1 usewith 3178 ammo 102 1 -1
+at 110 p1 usewith 3178 ammo 2853 1 1
+watch 0 2
+wire

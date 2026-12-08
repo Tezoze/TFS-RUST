@@ -749,7 +749,18 @@ impl GameWorld {
                     .internal_remove_item_from_inventory_slot(victim, slot, iid)
                     .is_ok()
                 {
-                    self.move_body_item_into_corpse(corpse_id, iid);
+                    let _ = self.move_body_item_into_corpse(corpse_id, iid);
+                    // `::Move(0, Item, Corpse, ...)` still notifies the dead player's connection:
+                    // the emptied slot, then the player data with the new weight
+                    // (`crmain.cc:276-279`, `operate.cc:1685-1750`).
+                    self.notify_player_inventory_slot_remove(
+                        victim,
+                        slot,
+                        iid,
+                        crate::player_inventory_notifications::NotificationParent::Container(
+                            corpse_id,
+                        ),
+                    );
                 }
             }
         }

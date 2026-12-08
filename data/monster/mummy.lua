@@ -5,6 +5,7 @@ return {
   description = "a mummy",
   race = "undead",
   experience = 150,
+  carry_strength = 600,
   speed = 35,
   mana_cost = 510,
   health = 240,

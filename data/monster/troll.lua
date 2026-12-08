@@ -5,6 +5,7 @@ return {
   description = "a troll",
   race = "blood",
   experience = 20,
+  carry_strength = 200,
   speed = 23,
   mana_cost = 290,
   health = 50,

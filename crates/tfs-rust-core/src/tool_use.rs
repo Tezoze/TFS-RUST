@@ -37,6 +37,8 @@ pub struct ToolIdTables {
     pub named_ids: HashMap<String, u16>,
     pub jungle_grass: HashMap<u16, u16>,
     pub pick_grounds: HashSet<u16>,
+    /// Grounds a pick opens with no action id: 7.72 `MultiUse 3456 on 372` (`moveuse.dat`).
+    pub pick_hole_grounds: HashSet<u16>,
     pub sand_ids: HashSet<u16>,
     pub holes: HashSet<u16>,
     pub hole_id: HashSet<u16>,
@@ -136,6 +138,7 @@ fn load_tools_file(path: &Path) -> Result<ToolIdTables, String> {
         named_ids: parse_named_u16(&root, "ids")?,
         jungle_grass: parse_id_map(&root, "jungleGrass")?,
         pick_grounds: parse_id_set(&root, "pickGrounds")?,
+        pick_hole_grounds: parse_id_set(&root, "pickHoleGrounds")?,
         sand_ids: parse_id_set(&root, "sandIds")?,
         holes: parse_id_set(&root, "holes")?,
         hole_id: parse_id_set(&root, "holeId")?,
@@ -464,8 +467,9 @@ fn on_use_pick(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     };
     let gtype = ground.item_type;
     let aid = ground.action_id();
-    if world.tool_ids.pick_grounds.contains(&gtype)
-        && world.tool_ids.pick_hole_aid() == Some(aid)
+    if (world.tool_ids.pick_hole_grounds.contains(&gtype)
+        || (world.tool_ids.pick_grounds.contains(&gtype)
+            && world.tool_ids.pick_hole_aid() == Some(aid)))
         && let Some(open_id) = world.tool_ids.named("pickHoleOpen")
     {
         let _ = world.lua_script_item_transform(ground_id.data().as_ffi(), open_id, -1);

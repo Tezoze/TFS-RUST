@@ -1,0 +1,24 @@
+# Stairs fill the only gap in a wall of holes: an orc chasing the player does not step on the stairs (Avoid).
+name floor_stairs_block_path
+seed 165
+beats 400
+arena 6
+floor 1
+player p1 0 -3
+monster m orc 0 3
+hole -6 0
+hole -5 0
+hole -4 0
+hole -3 0
+hole -2 0
+hole -1 0
+hole 1 0
+hole 2 0
+hole 3 0
+hole 4 0
+hole 5 0
+hole 6 0
+hole 0 0
+item 413 0 0
+itemz 1947 0 0 1
+wire

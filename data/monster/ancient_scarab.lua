@@ -5,6 +5,7 @@ return {
   description = "an ancient scarab",
   race = "venom",
   experience = 720,
+  carry_strength = 500,
   speed = 69,
   mana_cost = 0,
   health = 1000,

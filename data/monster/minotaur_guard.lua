@@ -5,6 +5,7 @@ return {
   description = "a minotaur guard",
   race = "blood",
   experience = 160,
+  carry_strength = 800,
   speed = 55,
   mana_cost = 550,
   health = 185,

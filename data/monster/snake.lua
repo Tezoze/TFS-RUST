@@ -5,6 +5,7 @@ return {
   description = "a snake",
   race = "blood",
   experience = 10,
+  carry_strength = 100,
   speed = 20,
   mana_cost = 205,
   health = 15,

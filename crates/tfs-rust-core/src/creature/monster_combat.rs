@@ -82,6 +82,15 @@ pub enum SpellImpact {
     Invisible {
         duration: i32,
     },
+    /// 772 `IMPACT_STRENGTH` / `TStrengthImpact` (`crnonpl.cc:2647-2654`, `magic.cc:289-340`):
+    /// `skills` bits 1 = sword/club/axe/fist, 2 = distance, 4 = shielding; `percent` of the
+    /// skill's `Act` becomes its `MDAct` for `duration` (ms, `.mon` seconds).
+    Strength {
+        skills: i32,
+        percent: i32,
+        variation: i32,
+        duration: i32,
+    },
 }
 
 impl SpellImpact {
@@ -125,6 +134,9 @@ pub struct MonsterSpell {
 pub struct MonsterCombatSnapshot {
     pub melee_skill: i32,
     pub melee_attack: i32,
+    /// `skillnextlevel` / `skillfactor`: race fist `NextLevel` and `FactorPercent`.
+    pub melee_next_level: i32,
+    pub melee_factor_percent: i32,
     pub poison_cycles: i32,
     pub armor: i32,
     pub defense: i32,
@@ -220,6 +232,8 @@ pub fn combat_from_monster_type(mtype: &MonsterType) -> MonsterCombatSnapshot {
         if name.eq_ignore_ascii_case("melee") {
             snap.melee_skill = parse_attr_i32(node, "skill", 0);
             snap.melee_attack = parse_attr_i32(node, "attack", 0);
+            snap.melee_next_level = parse_attr_i32(node, "skillnextlevel", 0);
+            snap.melee_factor_percent = parse_attr_i32(node, "skillfactor", 0);
             snap.poison_cycles = parse_attr_i32(node, "poisoncycles", 0);
         } else if let Some(spell) = MonsterSpell::try_from_node(node) {
             snap.spells.push(spell);
@@ -238,7 +252,9 @@ pub fn combat_from_monster_type(mtype: &MonsterType) -> MonsterCombatSnapshot {
         snap.spells.push(MonsterSpell {
             delay: block.delay.max(1),
             range: 0,
-            radius: 0,
+            // `Origin (radius, effect)`: `ExecuteCircleSpell` calls `handleField` on every
+            // tile of the circle (`magic.cc:458-510`), each trying one more summon.
+            radius: block.radius,
             length: 0,
             spread: 0,
             min_cycle: 0,
@@ -249,10 +265,16 @@ pub fn combat_from_monster_type(mtype: &MonsterType) -> MonsterCombatSnapshot {
                 force: block.force,
             },
             shoot_effect: None,
-            // Every 7.72 `.mon` summon is `Origin (0, 13)`: `EFFECT_MAGIC_BLUE` on the
-            // caster's tile (the data pack carries no effect). Only the bosses Infernatil
-            // (effect 16) and Pharaoh Thalas (radius 2) differ.
-            area_effect: Some(13),
+            // Every 7.72 `.mon` summon is `Origin (0, 13)` (`EFFECT_MAGIC_BLUE`) except
+            // Infernatil `Origin (0, 16)` and Pharaoh Thalas `Origin (2, 13)`; those two
+            // carry `effect` / `radius` in their data-pack summon rows.
+            area_effect: Some(
+                block
+                    .effect
+                    .as_deref()
+                    .and_then(parse_area_effect_name)
+                    .unwrap_or(13),
+            ),
         });
     }
 
@@ -417,7 +439,7 @@ pub fn melee_defense_snapshot(kind: &CreatureKind) -> MeleeDefenseSnapshot {
             // (`crcombat.cc:213,153`); `ProbeValue` uses `Skills[SKILL_FIST]->Get()` which for
             // monsters is their `FistFighting` skill (= `race_melee_skill` / `melee_skill`).
             // World-aware path: [`GameWorld::melee_defense_snapshot_for`].
-            defense_skill: m.race_melee_skill,
+            defense_skill: m.race_melee_skill + m.fist_mdact,
             defense_value: m.race_defense,
             armor: m.race_armor,
             defend_mode,
@@ -668,6 +690,14 @@ fn parse_spell_impact(name: &str, node: &MonsterSpellNode) -> Option<SpellImpact
             duration: parse_attr_i32(node, "duration", 10000),
         });
     }
+    if name.eq_ignore_ascii_case("strength") {
+        return Some(SpellImpact::Strength {
+            skills: parse_attr_i32(node, "skills", 0),
+            percent: parse_attr_i32(node, "percent", 0),
+            variation: parse_attr_i32(node, "variation", 0),
+            duration: parse_attr_i32(node, "duration", 0),
+        });
+    }
     if name.eq_ignore_ascii_case("poisonfield") {
         return Some(SpellImpact::Field {
             field_type: MonsterFieldType::Poison,
@@ -721,7 +751,9 @@ fn default_shape_for_node(name: &str, node: &MonsterSpellNode) -> SpellShape {
         .get("target")
         .and_then(|s| s.parse::<i32>().ok());
     // TFS `length`+`spread` → `AreaCombat::setupArea` + `needDirection` = 772 beam (`SHAPE_ANGLE`).
-    if length > 0 {
+    // A `length = 0` row is still an `Angle` with range 0 (apocalypse `Angle (30, 0, 11)`):
+    // `AngleShapeSpell` turns but hits no tile (`magic.cc:550-561`).
+    if length > 0 || node.attributes.contains_key("length") {
         return SpellShape::Angle;
     }
     if radius > 0 && target == Some(0) {

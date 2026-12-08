@@ -5,6 +5,7 @@ return {
   description = "a warlock",
   race = "blood",
   experience = 4000,
+  carry_strength = 900,
   speed = 75,
   mana_cost = 0,
   health = 3200,
@@ -37,7 +38,7 @@ return {
       skill = 50,
       attack = 40,
       skill_factor = 1100,
-      skill_next_level = 50,
+      skill_next_level = 100,
       skill_add_count = 2,
     },
     {

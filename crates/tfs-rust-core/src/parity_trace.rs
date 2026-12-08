@@ -41,6 +41,10 @@ mod imp {
         SINK.with(|s| *s.borrow_mut() = None);
     }
 
+    pub fn active() -> bool {
+        SINK.with(|s| s.borrow().is_some())
+    }
+
     pub fn emit(event: ParityEvent) {
         SINK.with(|s| {
             if let Some(sink) = s.borrow_mut().as_mut() {
@@ -60,6 +64,21 @@ pub fn install(sink: Box<dyn FnMut(ParityEvent)>) {
 #[cfg(feature = "parity-trace")]
 pub fn clear() {
     imp::clear();
+}
+
+/// Whether a parity lab run is tracing this thread. The oracle's stand-in for
+/// `ProcessConnections` keeps only the ping and logout arms (lab connections have no
+/// client sending commands), so the idle and command-timeout logouts stay off here too.
+#[inline]
+pub(crate) fn lab_active() -> bool {
+    #[cfg(feature = "parity-trace")]
+    {
+        imp::active()
+    }
+    #[cfg(not(feature = "parity-trace"))]
+    {
+        false
+    }
 }
 
 #[inline]
@@ -131,6 +150,19 @@ pub fn install_native_spell_combats(
         crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(
             tfs_rust_lua::compile_native_spell_combats(data_dir),
         );
+}
+
+/// The data pack's action scripts and tool tables, as `run_server` loads them: map
+/// objects used by the player (levers, tools) run their pack script.
+#[cfg(feature = "parity-trace")]
+pub fn install_actions(
+    world: &mut crate::game_world::GameWorld,
+    dispatcher: &mut crate::lua_event_dispatcher::LuaEventDispatcher,
+    defs: Vec<tfs_rust_lua::ActionDef>,
+    data_dir: &std::path::Path,
+) {
+    dispatcher.set_actions(crate::actions::ActionRegistry::from_defs(defs));
+    world.tool_ids = crate::tool_use::load_from_data_dir(data_dir);
 }
 
 /// The rest of a live login after `apply_loaded_player` spawns the body, as

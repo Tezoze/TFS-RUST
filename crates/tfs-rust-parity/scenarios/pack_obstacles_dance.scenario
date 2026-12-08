@@ -1,0 +1,20 @@
+# Four orcs behind scattered rocks converge on p1 and then dance around it (adjacent monsters keep stepping).
+name pack_obstacles_dance
+seed 148
+beats 600
+arena 7
+hole 2 0
+hole 2 1
+hole -2 0
+hole -2 -1
+hole 0 2
+hole 1 -2
+player p1 0 0
+vocation p1 knight
+level p1 60
+hp p1 5000 5000
+monster m1 orc 5 0
+monster m2 orc -5 1
+monster m3 orc 0 5
+monster m4 orc 1 -5
+wire

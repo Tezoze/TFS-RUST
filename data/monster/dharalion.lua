@@ -5,6 +5,7 @@ return {
   description = "",
   race = "blood",
   experience = 380,
+  carry_strength = 800,
   speed = 72,
   mana_cost = 0,
   health = 390,
@@ -32,6 +33,17 @@ return {
     run_health = 0,
   },
   attacks = {
+    {
+      name = "strength",
+      delay = 8,
+      range = 7,
+      skills = 2,
+      percent = -80,
+      variation = 10,
+      duration = 15000,
+      shoot = "poison",
+      effect = "poison",
+    },
     {
       name = "melee",
       skill = 30,

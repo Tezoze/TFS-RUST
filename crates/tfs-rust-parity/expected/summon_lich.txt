@@ -1,0 +1,5 @@
+scenario summon_lich
+heap: match (84 lines)
+rng: match (437 lines)
+state: match (32 lines)
+wire: match (34 lines)

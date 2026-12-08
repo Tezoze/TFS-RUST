@@ -5,6 +5,7 @@ return {
   description = "a smuggler",
   race = "blood",
   experience = 48,
+  carry_strength = 800,
   speed = 48,
   mana_cost = 390,
   health = 130,

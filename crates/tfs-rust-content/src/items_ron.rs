@@ -57,6 +57,9 @@ struct RonItem {
     corpse_type: Option<CorpseType>,
     #[serde(default)]
     floor_change: Option<FloorChange>,
+    /// 7.72 `Disguise` + `DisguiseTarget` (`objects.srv`): the client is sent this type.
+    #[serde(default)]
+    disguise: Option<u16>,
     #[serde(default)]
     destroy_to: Option<u16>,
     #[serde(default)]
@@ -444,7 +447,7 @@ impl RonItem {
         let mut item = ItemType {
             id: self.id,
             server_id: self.id,
-            client_id: self.id,
+            client_id: self.disguise.unwrap_or(self.id),
             name: self.name,
             article: self.article,
             plural_name: self.plural,
@@ -858,10 +861,14 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
         let db = ItemDatabase::load_ron(&path).expect("772 items.ron");
         assert!(db.items.len() > 4000);
+        // 7.72 `objects.srv`: 425 is plain sandstone; the blocking one is 427, shown as 425.
         let sand = db.items.get(&425).expect("sandstone");
         assert_eq!(sand.speed, 70);
-        assert!(sand.block_solid());
+        assert!(!sand.block_solid());
         assert!(!sand.is_animation());
+        let blocking = db.items.get(&427).expect("blocking sandstone");
+        assert!(blocking.block_solid());
+        assert_eq!(blocking.client_id, 425);
         let lever = db.items.get(&2773).expect("lever");
         assert_eq!(lever.decay_time, 0);
         assert_eq!(lever.decay_to, -1);

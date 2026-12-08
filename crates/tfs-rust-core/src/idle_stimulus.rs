@@ -41,7 +41,6 @@ use crate::monster_ai::{
 };
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
 use crate::return_value::ReturnValue;
-use crate::tile::MapStackEntry;
 
 /// 7.72 `TALK_ANIMAL_LOW` (`enums.hh:667`): monster speech, written raw on the wire.
 pub(crate) const TALKTYPE_MONSTER_SAY: u8 = 0x10;
@@ -1390,10 +1389,18 @@ impl GameWorld {
             .grid
             .collect_spectators_sector_order(pos.x, pos.y, pos.z, 12, 12, &mut sector_buf);
         for target_id in sector_buf.drain(..) {
-            let Some(tz) = self.creatures.get(target_id).map(|k| k.position().z) else {
+            let Some(tp) = self.creatures.get(target_id).map(|k| k.position()) else {
                 continue;
             };
-            if !z_ok.contains(&tz) {
+            if !z_ok.contains(&tp.z) {
+                continue;
+            }
+            // `TFindCreatures::getNext` skips creatures outside the exact search box
+            // (`crmain.cc:134-136`); sectors only bound the walk. This box decides
+            // `ShouldSleep` before the 10-tile targeting check.
+            if (i32::from(tp.x) - i32::from(pos.x)).abs() > 12
+                || (i32::from(tp.y) - i32::from(pos.y)).abs() > 12
+            {
                 continue;
             }
             if self.spectator_mark_new(target_id, spectator_gen) {
@@ -1673,6 +1680,7 @@ impl GameWorld {
                 SpellImpact::Drunk { .. } => "drunk".into(),
                 SpellImpact::Outfit { .. } => "outfit".into(),
                 SpellImpact::Invisible { .. } => "invisible".into(),
+                SpellImpact::Strength { .. } => "strength".into(),
             };
             let shape = match spell.shape {
                 SpellShape::Victim => "victim",
@@ -1902,6 +1910,22 @@ impl GameWorld {
                             skill_max_count: rounds,
                             field_dot: false,
                         };
+                        // 772 `SetTimer` runs `DelTimer` first (`crskill.cc:1206-1213`): a
+                        // running drunk timer drops its icon before the new one sets it.
+                        let running = self.creatures.get(target_id).is_some_and(|k| {
+                            k.base()
+                                .active_conditions
+                                .iter()
+                                .any(|c| c.ctype == ConditionType::Drunk && c.skill_effect_active())
+                        });
+                        if running
+                            && matches!(
+                                self.creatures.get(target_id),
+                                Some(CreatureKind::Player(_))
+                            )
+                        {
+                            self.send_player_icons_timer_cleared(target_id, ConditionType::Drunk);
+                        }
                         let params = CombatParams {
                             primary_type: CombatType::Physical,
                             dispel: None,
@@ -1922,81 +1946,49 @@ impl GameWorld {
                     }
                 }
             }
+            // `TOutfitImpact::handleCreature` (`magic.cc:359-367`): no `Damage`, no checks.
             SpellImpact::Outfit {
                 monster,
                 item,
                 duration,
             } => {
-                let look_type = monster
+                let race = monster
                     .as_ref()
-                    .and_then(|name| {
-                        self.monsters_db
-                            .get_by_name(name)
-                            .map(|t| t.outfit.look_type)
-                    })
-                    .unwrap_or(0);
+                    .and_then(|name| self.monsters_db.get_by_name(name))
+                    .map(|t| t.outfit.clone());
                 let look_type_ex = item.unwrap_or(0);
-                if look_type != 0 || look_type_ex != 0 {
-                    let cond = ActiveCondition {
-                        id: 0,
-                        sub_id: 0,
-                        ctype: ConditionType::Outfit,
-                        data: ConditionData::Outfit {
-                            look_type,
-                            look_type_ex,
-                        },
-                        timer_rounds_left: duration_ms_to_rounds(*duration),
-                        skill_count: 0,
-                        skill_max_count: 0,
-                        field_dot: false,
-                    };
-                    let params = CombatParams {
-                        primary_type: CombatType::Physical,
-                        dispel: None,
-                        apply_condition: Some(cond),
-                        armor: None,
-                        skip_pvp_half: false,
-                    };
-                    let _ = self.combat_execute_with_stimulus(
-                        Some(caster_id),
-                        target_id,
-                        &CombatDamage {
-                            primary: (CombatType::Physical, 0),
-                            secondary: (CombatType::Physical, 0),
-                        },
-                        &params,
-                    );
-                    self.on_condition_started(target_id, ConditionType::Outfit);
-                }
+                let outfit = match race {
+                    Some(o) if o.look_type != 0 => Some(crate::monster_illusion::IllusionOutfit {
+                        look_type: o.look_type,
+                        look_head: o.look_head.clamp(0, 255) as u8,
+                        look_body: o.look_body.clamp(0, 255) as u8,
+                        look_legs: o.look_legs.clamp(0, 255) as u8,
+                        look_feet: o.look_feet.clamp(0, 255) as u8,
+                        look_type_ex: 0,
+                    }),
+                    _ if look_type_ex != 0 => Some(crate::monster_illusion::IllusionOutfit {
+                        look_type: 0,
+                        look_head: 0,
+                        look_body: 0,
+                        look_legs: 0,
+                        look_feet: 0,
+                        look_type_ex,
+                    }),
+                    // `Outfit ((0, 0), n)` is `TOutfit::Invisible()`.
+                    _ => None,
+                };
+                self.outfit_impact_handle_creature(target_id, outfit, *duration / 1000);
             }
+            // 7.72 invisibility is `Outfit ((0, 0), n)` (`TOutfit::Invisible`).
             SpellImpact::Invisible { duration } => {
-                let cond = ActiveCondition {
-                    id: 0,
-                    sub_id: 0,
-                    ctype: ConditionType::Invisible,
-                    data: ConditionData::Generic { ticks: *duration },
-                    timer_rounds_left: duration_ms_to_rounds(*duration),
-                    skill_count: 0,
-                    skill_max_count: 0,
-                    field_dot: false,
-                };
-                let params = CombatParams {
-                    primary_type: CombatType::Physical,
-                    dispel: None,
-                    apply_condition: Some(cond),
-                    armor: None,
-                    skip_pvp_half: false,
-                };
-                let _ = self.combat_execute_with_stimulus(
-                    Some(caster_id),
-                    target_id,
-                    &CombatDamage {
-                        primary: (CombatType::Physical, 0),
-                        secondary: (CombatType::Physical, 0),
-                    },
-                    &params,
+                self.outfit_impact_handle_creature(target_id, None, *duration / 1000);
+            }
+            SpellImpact::Strength {
+                skills, duration, ..
+            } => {
+                self.strength_impact_handle_creature(
+                    caster_id, target_id, *skills, power, *duration,
                 );
-                self.on_condition_started(target_id, ConditionType::Invisible);
             }
             SpellImpact::Field { .. } => {
                 // Field is `handleField`-only (`magic.cc:167`); creature hits are no-ops.
@@ -2007,38 +1999,9 @@ impl GameWorld {
         }
     }
 
-    /// 772 `FieldPossible` — `info.cc:728` (fire/poison/energy; no MAGICWALL/WILDGROWTH arm).
-    fn monster_field_possible(&self, pos: Position) -> bool {
-        let Some(tile) = self.map.get_tile(pos) else {
-            return false;
-        };
-        let body = tile.body();
-        let chain = body.map_object_chain();
-        let Some(MapStackEntry::Ground(server_id)) = chain.first() else {
-            return false;
-        };
-        if !self.items_db.is_terrain_bank(*server_id) {
-            return false;
-        }
-        for entry in &chain {
-            match entry {
-                MapStackEntry::Creature(_) => {}
-                MapStackEntry::Ground(sid) => {
-                    if self.items_db.is_unpassable(*sid) {
-                        return false;
-                    }
-                }
-                MapStackEntry::Item(item_id) => {
-                    let Some(item) = self.items.get(*item_id) else {
-                        return false;
-                    };
-                    if self.items_db.is_unpassable(item.item_type) {
-                        return false;
-                    }
-                }
-            }
-        }
-        true
+    /// 772 `FieldPossible` — `info.cc:728` for fire/poison/energy fields.
+    pub(crate) fn monster_field_possible(&self, pos: Position) -> bool {
+        self.field_possible_772(pos, false)
     }
 
     /// 772 `CreateField` — `magic.cc:984` (PvP/dangerous ids; NoPvP remap for peaceful casters).
@@ -2516,6 +2479,12 @@ impl GameWorld {
             _ => true,
         };
         if too_far {
+            // With `AttackDest` unchanged, `SetAttackDest` returns at once (`crcombat.cc:358-360`)
+            // and the throw comes from `CanToDoAttack` in the idle tail, after the walk arm's
+            // `Rotate(Target)` (`crnonpl.cc:2901-2906`, `crcombat.cc:486-490`).
+            if prev_attack == Some(target_id) {
+                self.monster_face_toward(cid, target_id, true);
+            }
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().attack_target = None;
             }
@@ -2907,6 +2876,11 @@ impl GameWorld {
                 // `ToDoAttack` sits in the `Target != NULL` walking branch (`crnonpl.cc:2902-2906`):
                 // a lost `Target` with a stale `AttackDest` roams without one.
                 if m.base.follow_target.is_none() {
+                    return false;
+                }
+                // A summon whose `Target` is its master only follows; `ToDoAttack` needs
+                // `Master != Target` (`crnonpl.cc:2902-2909`).
+                if m.base.master.is_some() && m.base.follow_target == m.base.master {
                     return false;
                 }
                 let Some(attack_id) = m.base.attack_target else {
@@ -4143,30 +4117,30 @@ impl GameWorld {
                 return Err(ReturnValue::NotPossible);
             }
             if let Some(o2) = obj2 {
-                // Obj2: same gate unless DistUse / allowFarUse, which fall through to
-                // `ThrowPossible` in the ToDo arm (`operate.cc:2506-2527`).
-                if o2.pos.x != 0xFFFF {
-                    let item_type = self.items.get(item_id).map(|i| i.item_type);
-                    let action_id = self.items.get(item_id).map(|i| i.action_id()).unwrap_or(0);
-                    let far_obj2 = item_type.is_some_and(|t| {
-                        self.items_db.is_distuse(t)
-                            || self
-                                .spells
-                                .runes_by_id
-                                .get(&t)
-                                .is_some_and(|r| r.allow_far_use)
-                            || self.events.action_allows_far_use(t, action_id)
-                    });
-                    if !far_obj2
-                        && let Some(o2_id) =
-                            self.resolve_use_object(cid, o2.pos, o2.stack_pos, o2.sprite_id)
-                        && !self.object_accessible(cid, o2.pos, o2_id, 1)
-                    {
-                        return Err(ReturnValue::NotPossible);
-                    }
-                }
+                // `DISTUSE` (runes via `allowFarUse`, actions via `Action:allowFarUse`)
+                // skips both `CheckTopMultiuseObject` and the Obj2 reach gate, which falls
+                // through to `ThrowPossible` in the ToDo arm (`operate.cc:2500-2527`).
+                let item_type = self.items.get(item_id).map(|i| i.item_type);
+                let action_id = self.items.get(item_id).map(|i| i.action_id()).unwrap_or(0);
+                let far_obj2 = item_type.is_some_and(|t| {
+                    self.items_db.is_distuse(t)
+                        || self
+                            .spells
+                            .runes_by_id
+                            .get(&t)
+                            .is_some_and(|r| r.allow_far_use)
+                        || self.events.action_allows_far_use(t, action_id)
+                });
                 // 772 `CheckTopMultiuseObject` (`operate.cc:380`) — `NOTACCESSIBLE`.
-                if o2.pos.x != 0xFFFF && !self.multiuse_target_is_best(o2) {
+                if !far_obj2 && o2.pos.x != 0xFFFF && !self.multiuse_target_is_best(o2) {
+                    return Err(ReturnValue::NotPossible);
+                }
+                if !far_obj2
+                    && o2.pos.x != 0xFFFF
+                    && let Some(o2_id) =
+                        self.resolve_use_object(cid, o2.pos, o2.stack_pos, o2.sprite_id)
+                    && !self.object_accessible(cid, o2.pos, o2_id, 1)
+                {
                     return Err(ReturnValue::NotPossible);
                 }
                 let Some(conn_id) = self.conn_for_creature(cid) else {

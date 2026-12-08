@@ -5,6 +5,7 @@ return {
   description = "a cave rat",
   race = "blood",
   experience = 10,
+  carry_strength = 100,
   speed = 35,
   mana_cost = 250,
   health = 30,

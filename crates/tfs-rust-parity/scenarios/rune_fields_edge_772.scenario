@@ -1,0 +1,29 @@
+# Field rune edge cases in 7.72: magic wall on a monster, a wall on the caster's own
+# tile, a bomb next to a protection zone and a field thrown at a player in secure mode.
+name rune_fields_edge_772
+seed 228
+beats 260
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 2000 2000
+equip p1 head 3180 3
+equip p1 right 3190 3
+equip p1 left 3149 3
+equip p1 neck 3188 3
+player p2 3 0
+pz -6 -6 -4 6
+at 5 p1 usewith 3180 head 99 3 0
+at 40 p1 usewith 3190 right 102 0 0
+at 80 p1 usewith 3149 left 102 -3 2
+at 120 p1 usewith 3188 neck 99 3 0
+at 160 p1 usewith 3180 head 102 -2 -2
+watch 3 0
+watch -4 2
+watch -3 2
+watch -2 -2
+watch 0 0
+wire

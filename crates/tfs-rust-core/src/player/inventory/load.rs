@@ -36,7 +36,12 @@ impl GameWorld {
         // No light broadcast: the player is not on the map yet. The login burst
         // announces it (772 `AnnounceChangedCreature`, `crplayer.cc:206`) and the
         // placement `AddCreature` carries it for other versions.
-        self.update_player_items_light(cid, true);
+        // 7.72 places the player before `LoadInventory` (`crplayer.cc:197-209`), so its
+        // `AddCreature` and full screen carry no item light; the 772 login burst sets it
+        // at the inventory step.
+        if !matches!(self.codec, tfs_rust_net::Codec::V772(_)) {
+            self.update_player_items_light(cid, true);
+        }
         // TFS login: equipped items get `EquipItem` abilities when placed
         // (`iologindata` → inventory; MoveEvent equip runs on add). Apply here after slots fill.
         self.apply_login_equipment_abilities(cid);

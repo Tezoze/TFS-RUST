@@ -35,22 +35,18 @@ impl GameWorld {
                 base, variation, ..
             }
             | SpellImpact::Healing { base, variation } => compute_damage(self, *base, *variation),
+            SpellImpact::Strength {
+                percent, variation, ..
+            } => compute_damage(self, *percent, *variation),
             SpellImpact::Speed {
                 percent, variation, ..
             } => compute_damage(self, *percent, *variation),
-            // Data-pack conditions are 772 periodic `Damage` spells. `min..max` is
-            // `Damage ± Variation`, so a range of one value has no variation (no draw).
+            // Data-pack conditions are 772 periodic `Damage` spells: `cycle` is the `.mon`
+            // `Damage` and `min_cycle` its `Variation` (ferumbras `Damage (32, 400, 350)` is
+            // `cycle = 400, min_cycle = 350`), rolled by `ComputeDamage` like any damage.
             SpellImpact::Condition {
                 cycle, min_cycle, ..
-            } => {
-                let lo = (*min_cycle).max(1);
-                let hi = (*cycle).max(lo);
-                if lo == hi {
-                    lo
-                } else {
-                    self.parity_random(lo, hi)
-                }
-            }
+            } => compute_damage(self, *cycle, *min_cycle),
             // `Drunken` variation is 0 in every `.mon`; Field, Outfit and Summon draw nothing.
             SpellImpact::Drunk { .. }
             | SpellImpact::Field { .. }
@@ -67,6 +63,16 @@ impl GameWorld {
         spell: &MonsterSpell,
         target_id: Option<CreatureId>,
     ) {
+        // `IMPACT_SUMMON` builds no impact for a summoned caster (`crnonpl.cc:2665-2671`), so
+        // nothing is cast: no `handleField`, no effect.
+        if matches!(spell.impact, SpellImpact::Summon { .. })
+            && self
+                .creatures
+                .get(cid)
+                .is_some_and(|k| k.base().is_summon())
+        {
+            return;
+        }
         let power = self.monster_cast_power(spell);
 
         // `crnonpl.cc:2696`: `!isAggressive() || (Target != 0 && Target != Master)`.

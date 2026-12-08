@@ -5,6 +5,7 @@ return {
   description = "",
   race = "venom",
   experience = 9999,
+  carry_strength = 5000,
   speed = 155,
   mana_cost = 0,
   health = 28000,
@@ -32,6 +33,17 @@ return {
     run_health = 2500,
   },
   attacks = {
+    {
+      name = "strength",
+      delay = 19,
+      radius = 5,
+      target = false,
+      skills = 2,
+      percent = -70,
+      variation = 20,
+      duration = 6000,
+      effect = "blackspark",
+    },
     {
       name = "melee",
       skill = 165,

@@ -1,0 +1,30 @@
+# Runes in 7.72: heavy magic missile from the battle list (CUseOnCreature) and on the
+# monster's tile (CUseTwoObjects with type 99), sudden death on bare ground (no target),
+# ultimate healing on yourself and a great fireball on a tile.
+name rune_use_772
+seed 197
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 45
+skill p1 magic 40
+mana p1 900 900
+equip p1 right 3198 5
+equip p1 left 3155 3
+player p2 -2 0
+vocation p2 druid
+level p2 40
+skill p2 magic 40
+mana p2 900 900
+equip p2 right 3160 2
+equip p2 left 3191 4
+monster m1 orc 2 2
+at 5 p1 useon 3198 right m1
+at 30 p1 usewith 3198 right 99 2 2
+at 55 p1 usewith 3155 left 102 0 3
+at 80 p1 usewith 3155 left 99 2 2
+at 10 p2 usewith 3160 right 99 -2 0
+at 40 p2 usewith 3191 left 102 1 3
+at 70 p2 useon 3160 right p1
+wire

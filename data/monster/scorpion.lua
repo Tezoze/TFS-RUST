@@ -5,6 +5,7 @@ return {
   description = "a scorpion",
   race = "venom",
   experience = 45,
+  carry_strength = 100,
   speed = 35,
   mana_cost = 310,
   health = 45,

@@ -1,0 +1,16 @@
+# Bazir's Outfit and Invisible spells: TOutfitImpact overwrites the outfit with no Damage and SetTimer(SKILL_ILLUSION, 1, Duration, Duration) restores it a round after Duration (magic.cc:359-367, crskill.cc:925-962).
+name monster_spells_bazir
+seed 131
+beats 600
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 9000 9000
+mana p1 495 495
+skill p1 sword 70
+skill p1 shielding 70
+skill p1 distance 40
+equip p1 right 3264
+monster m bazir 3 0
+wire

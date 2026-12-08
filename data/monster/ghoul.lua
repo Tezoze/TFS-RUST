@@ -5,6 +5,7 @@ return {
   description = "a ghoul",
   race = "blood",
   experience = 85,
+  carry_strength = 400,
   speed = 32,
   mana_cost = 450,
   health = 100,

@@ -6,6 +6,7 @@ return {
   description = "a human",
   race = "blood",
   experience = 50,
+  carry_strength = 400,
   speed = 70,
   mana_cost = 350,
   health = 150,

@@ -91,6 +91,8 @@ pub struct Actor {
     pub kind: ActorKind,
     pub dx: i32,
     pub dy: i32,
+    /// `on <label> <dz>`: starts on the arena floor plus `dz`.
+    pub dz: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +120,21 @@ pub enum Action {
     Use {
         item: u16,
         at: (i32, i32),
+    },
+    /// `usewith <type> <slot> <totype> dx dy`: use an inventory object on a map object
+    /// (`CUseTwoObjects`); `totype` 99 is a creature.
+    UseWith {
+        item: u16,
+        slot: u8,
+        target: u16,
+        at: (i32, i32),
+    },
+    /// `useon <type> <slot> <label>`: use an inventory object on a creature from the
+    /// battle list (`CUseOnCreature`).
+    UseOn {
+        item: u16,
+        slot: u8,
+        target: String,
     },
     /// `say <word>`: talk in the default channel.
     Say(String),
@@ -151,6 +168,12 @@ pub struct Scenario {
     pub beats: u32,
     pub radius: i32,
     pub holes: Vec<(i32, i32)>,
+    /// `floor <dz>`: another grass arena of the same radius on the arena floor plus `dz`.
+    pub floors: Vec<i32>,
+    /// `hole dx dy dz`: no ground on that tile of a `floor`.
+    pub holes_z: Vec<(i32, i32, i32)>,
+    /// `itemz <type> dx dy dz [value]`: like `item`, on another floor.
+    pub items_z: Vec<(u16, i32, i32, i32, u16)>,
     pub actors: Vec<Actor>,
     pub commands: Vec<Command>,
     pub lags: Vec<(u32, u64)>,
@@ -174,6 +197,9 @@ pub struct Scenario {
     pub manas: Vec<(String, i32, i32)>,
     /// `wire`: trace each player's plaintext output per beat (`"k":"wire"`).
     pub wire: bool,
+    /// `minfo`: trace each monster's body objects, bag, level and fist experience and
+    /// learning points when they change (`"k":"mi"`).
+    pub minfo: bool,
     /// `learn <player> <words...>`: spells the player knows, by their words.
     pub learns: Vec<(String, String)>,
     /// `skill <player> <name> <value>`: skill levels the player logs in with.
@@ -241,6 +267,9 @@ impl Scenario {
             beats: 0,
             radius: 7,
             holes: Vec::new(),
+            floors: Vec::new(),
+            holes_z: Vec::new(),
+            items_z: Vec::new(),
             actors: Vec::new(),
             commands: Vec::new(),
             lags: Vec::new(),
@@ -255,6 +284,7 @@ impl Scenario {
             manas: Vec::new(),
             learns: Vec::new(),
             wire: false,
+            minfo: false,
             skills: Vec::new(),
             gear: Vec::new(),
         };
@@ -316,7 +346,8 @@ impl Scenario {
             if c.beat == 0 || c.beat > s.beats {
                 bail!("command beat {} is outside 1..={}", c.beat, s.beats);
             }
-            if let Action::Attack(t) | Action::Follow(t) = &c.action
+            if let Action::Attack(t) | Action::Follow(t) | Action::UseOn { target: t, .. } =
+                &c.action
                 && s.actor(t).is_none()
             {
                 bail!("unknown target `{t}`");
@@ -346,11 +377,28 @@ impl Scenario {
             ("beats", 2) => self.beats = w[1].parse()?,
             ("arena", 2) => self.radius = int(1)?,
             ("hole", 3) => self.holes.push((int(1)?, int(2)?)),
+            ("hole", 4) => self.holes_z.push((int(1)?, int(2)?, int(3)?)),
+            ("floor", 2) => self.floors.push(int(1)?),
+            ("itemz", 5 | 6) => self.items_z.push((
+                w[1].parse()?,
+                int(2)?,
+                int(3)?,
+                int(4)?,
+                w.get(5).map_or(Ok(0), |v| v.parse())?,
+            )),
+            ("on", 3) => {
+                let dz = int(2)?;
+                let Some(a) = self.actors.iter_mut().find(|a| a.label == w[1]) else {
+                    bail!("`on` names unknown actor `{}`", w[1]);
+                };
+                a.dz = dz;
+            }
             ("player", 4) => self.actors.push(Actor {
                 label: w[1].to_string(),
                 kind: ActorKind::Player,
                 dx: int(2)?,
                 dy: int(3)?,
+                dz: 0,
             }),
             ("monster", 5 | 6) => self.actors.push(Actor {
                 label: w[1].to_string(),
@@ -360,6 +408,7 @@ impl Scenario {
                 },
                 dx: int(3)?,
                 dy: int(4)?,
+                dz: 0,
             }),
             ("npc", 5) => self.actors.push(Actor {
                 label: w[1].to_string(),
@@ -368,6 +417,7 @@ impl Scenario {
                 },
                 dx: int(3)?,
                 dy: int(4)?,
+                dz: 0,
             }),
             ("home", 4) => self.homes.push(Home {
                 label: w[1].to_string(),
@@ -401,6 +451,7 @@ impl Scenario {
                 },
             )),
             ("wire", 1) => self.wire = true,
+            ("minfo", 1) => self.minfo = true,
             ("level", 3 | 4) => self.levels.push((
                 w[1].to_string(),
                 w[2].parse()?,
@@ -426,19 +477,7 @@ impl Scenario {
             }),
             ("equip", 4 | 5) => self.gear.push(Gear {
                 label: w[1].to_string(),
-                slot: match w[2] {
-                    "head" => 1,
-                    "neck" => 2,
-                    "bag" => 3,
-                    "torso" => 4,
-                    "right" => 5,
-                    "left" => 6,
-                    "legs" => 7,
-                    "feet" => 8,
-                    "finger" => 9,
-                    "ammo" => 10,
-                    other => bail!("unknown slot `{other}`"),
-                },
+                slot: slot_nr(w[2])?,
                 item: w[3].parse()?,
                 count: w.get(4).map_or(Ok(0), |c| c.parse())?,
             }),
@@ -492,6 +531,17 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
         },
+        ("usewith", 6) => Action::UseWith {
+            item: w[1].parse()?,
+            slot: slot_nr(w[2])?,
+            target: w[3].parse()?,
+            at: (w[4].parse()?, w[5].parse()?),
+        },
+        ("useon", 4) => Action::UseOn {
+            item: w[1].parse()?,
+            slot: slot_nr(w[2])?,
+            target: w[3].to_string(),
+        },
         ("say", n) if n >= 2 => Action::Say(w[1..].join(" ")),
         ("item", 4 | 5) => Action::PlaceItem {
             item: w[1].parse()?,
@@ -502,6 +552,23 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[1].parse()?, w[2].parse()?),
         },
         _ => bail!("unknown command `{}`", w.join(" ")),
+    })
+}
+
+/// Inventory slot number of a DSL slot name (the oracle's `ParitySlotNr`).
+fn slot_nr(name: &str) -> Result<u8> {
+    Ok(match name {
+        "head" => 1,
+        "neck" => 2,
+        "bag" => 3,
+        "torso" => 4,
+        "right" => 5,
+        "left" => 6,
+        "legs" => 7,
+        "feet" => 8,
+        "finger" => 9,
+        "ammo" => 10,
+        other => bail!("unknown slot `{other}`"),
     })
 }
 

@@ -5,6 +5,7 @@ return {
   description = "a dark monk",
   race = "blood",
   experience = 145,
+  carry_strength = 500,
   speed = 75,
   mana_cost = 480,
   health = 190,

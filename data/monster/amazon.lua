@@ -5,6 +5,7 @@ return {
   description = "an amazon",
   race = "blood",
   experience = 60,
+  carry_strength = 800,
   speed = 46,
   mana_cost = 390,
   health = 110,

@@ -5,6 +5,7 @@ return {
   description = "",
   race = "fire",
   experience = 9999,
+  carry_strength = 5000,
   speed = 150,
   mana_cost = 0,
   health = 22500,
@@ -32,6 +33,17 @@ return {
     run_health = 2500,
   },
   attacks = {
+    {
+      name = "strength",
+      delay = 18,
+      radius = 5,
+      target = false,
+      skills = 2,
+      percent = -70,
+      variation = 20,
+      duration = 6000,
+      effect = "blackspark",
+    },
     {
       name = "melee",
       skill = 190,

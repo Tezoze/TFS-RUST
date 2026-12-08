@@ -1,0 +1,14 @@
+# The player goes down stairs while an orc chases, waits below, then comes back up: the orc loses and re-finds its target across floors (stairs 413 MoveTopRel [0,1,1], 1947 [0,-1,-1]).
+name floor_stairs_down_chase
+seed 161
+beats 500
+arena 7
+floor 1
+player p1 0 0
+monster m orc 4 -4
+hole 0 2
+item 413 0 2
+itemz 1947 0 2 1
+at 40 p1 path s s
+at 300 p1 path n
+wire

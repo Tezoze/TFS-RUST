@@ -543,7 +543,7 @@ fn rewrite_tile_props(props: &[u8], house: bool, map: &ClientIdMap) -> Vec<u8> {
     out
 }
 
-fn read_raw_props(data: &[u8], i: &mut usize) -> Result<Vec<u8>> {
+pub(crate) fn read_raw_props(data: &[u8], i: &mut usize) -> Result<Vec<u8>> {
     let start = *i;
     while *i < data.len() {
         match data[*i] {
@@ -555,7 +555,7 @@ fn read_raw_props(data: &[u8], i: &mut usize) -> Result<Vec<u8>> {
     Ok(data[start..*i].to_vec())
 }
 
-fn unescape(buf: &[u8]) -> Vec<u8> {
+pub(crate) fn unescape(buf: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(buf.len());
     let mut i = 0;
     while i < buf.len() {
@@ -573,7 +573,7 @@ fn unescape(buf: &[u8]) -> Vec<u8> {
     out
 }
 
-fn write_escaped(out: &mut Vec<u8>, logical: &[u8]) {
+pub(crate) fn write_escaped(out: &mut Vec<u8>, logical: &[u8]) {
     for &b in logical {
         if b == ESCAPE || b == NODE_START || b == NODE_END {
             out.push(ESCAPE);
@@ -582,7 +582,7 @@ fn write_escaped(out: &mut Vec<u8>, logical: &[u8]) {
     }
 }
 
-fn read_data_u16(data: &[u8], i: &mut usize) -> Result<u16> {
+pub(crate) fn read_data_u16(data: &[u8], i: &mut usize) -> Result<u16> {
     let lo = read_data_u8(data, i)?;
     let hi = read_data_u8(data, i)?;
     Ok(u16::from_le_bytes([lo, hi]))
@@ -611,7 +611,7 @@ fn read_data_u8(data: &[u8], i: &mut usize) -> Result<u8> {
     Ok(value)
 }
 
-fn write_data_u16(out: &mut Vec<u8>, value: u16) {
+pub(crate) fn write_data_u16(out: &mut Vec<u8>, value: u16) {
     let bytes = value.to_le_bytes();
     write_escaped(out, &bytes);
 }

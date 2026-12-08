@@ -1,0 +1,19 @@
+# Spawn loot of four races, traced with minfo: the bag is made first in the container slot,
+# weapons and wear-out/expiring items go in it, everything else (meat, gold, ammunition,
+# armor) goes to the first body slot that takes it (crnonpl.cc:2046-2103, operate.cc:2679).
+# Monsters spawn wearing their loot in 7.72: armor, helmets and legs go on the body,
+# weapons and shields into the bag, the rest where CreateAtCreature puts it.
+name monster_loot_equip_772
+seed 301
+beats 20
+arena 7
+minfo
+player p1 0 0
+monster m1 valkyrie 5 5
+monster m2 valkyrie -5 5
+monster m3 bandit 5 -5
+monster m4 bandit -5 -5
+monster m5 amazon 6 0
+monster m6 hunter -6 0
+monster m7 dwarf_soldier 0 6
+monster m8 orc_warrior 0 -6

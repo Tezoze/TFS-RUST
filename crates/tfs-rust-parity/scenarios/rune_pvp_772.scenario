@@ -1,0 +1,44 @@
+# Damage runes on players in 7.72: secure mode refusal, then sudden death, heavy and
+# light magic missile, fireball, great fireball, explosion, soulfire and envenom on
+# unmarked players, and a marked caster hit back while the victim keeps secure mode.
+name rune_pvp_772
+seed 230
+beats 560
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 3000 3000
+equip p1 right 3155 3
+equip p1 left 3198 3
+equip p1 head 3174 3
+equip p1 neck 3189 3
+equip p1 torso 3191 3
+equip p1 legs 3200 3
+equip p1 feet 3195 3
+equip p1 ammo 3179 3
+player p2 3 0
+vocation p2 sorcerer
+level p2 50
+skill p2 magic 40
+hp p2 3000 3000
+equip p2 right 3155 3
+player p3 3 2
+vocation p3 knight
+level p3 50
+hp p3 3000 3000
+at 5 p1 usewith 3155 right 99 3 0
+at 10 p1 tactics 1 0 0
+at 15 p1 usewith 3155 right 99 3 0
+at 60 p1 usewith 3198 left 99 3 0
+at 105 p1 usewith 3174 head 99 3 2
+at 150 p1 usewith 3189 neck 99 3 0
+at 195 p1 usewith 3191 torso 102 3 1
+at 240 p1 usewith 3200 legs 102 3 1
+at 285 p1 usewith 3195 feet 99 3 0
+at 330 p1 usewith 3179 ammo 99 3 2
+at 375 p2 usewith 3155 right 99 0 0
+at 420 p1 usewith 3198 left 99 3 0
+wire

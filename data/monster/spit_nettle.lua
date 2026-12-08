@@ -5,7 +5,8 @@ return {
   description = "a spit nettle",
   race = "venom",
   experience = 20,
-  speed = 0,
+  carry_strength = 100,
+  speed = -1,
   mana_cost = 0,
   health = 150,
   max_health = 150,
@@ -36,7 +37,7 @@ return {
       attack = 9,
       poison_cycles = 18,
       skill_factor = 1000,
-      skill_next_level = 100,
+      skill_next_level = 50,
       skill_add_count = 1,
     },
     {

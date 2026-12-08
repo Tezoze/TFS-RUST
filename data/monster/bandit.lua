@@ -5,6 +5,7 @@ return {
   description = "a bandit",
   race = "blood",
   experience = 65,
+  carry_strength = 500,
   speed = 50,
   mana_cost = 450,
   health = 245,

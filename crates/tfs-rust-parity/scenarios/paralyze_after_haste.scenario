@@ -1,0 +1,34 @@
+# A hasted knight is paralyzed by a warlock; the paralysis replaces the haste timer.
+name paralyze_after_haste
+seed 142
+beats 700
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 9000 9000
+mana p1 495 495
+learn p1 utani hur
+monster m warlock 4 3
+at 2 p1 say utani hur
+at 200 p1 say utani hur
+at 400 p1 say utani hur
+
+at 20 p1 path e e w w
+at 60 p1 path e e w w
+at 100 p1 path e e w w
+at 140 p1 path e e w w
+at 180 p1 path e e w w
+at 220 p1 path e e w w
+at 260 p1 path e e w w
+at 300 p1 path e e w w
+at 340 p1 path e e w w
+at 380 p1 path e e w w
+at 420 p1 path e e w w
+at 460 p1 path e e w w
+at 500 p1 path e e w w
+at 540 p1 path e e w w
+at 580 p1 path e e w w
+at 620 p1 path e e w w
+at 660 p1 path e e w w
+wire

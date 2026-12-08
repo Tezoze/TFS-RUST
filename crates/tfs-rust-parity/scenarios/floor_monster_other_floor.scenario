@@ -1,0 +1,15 @@
+# A demon skeleton on the floor below and a troll on the floor above never notice a player on the surface floor between them; an orc on the same floor does.
+name floor_monster_other_floor
+seed 163
+beats 300
+arena 6
+floor 1
+floor -1
+player p1 0 0
+monster d demon_skeleton 2 2
+on d 1
+monster t troll -2 -2
+on t -1
+monster o orc 5 5
+at 20 p1 path e e n
+wire

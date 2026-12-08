@@ -1,0 +1,16 @@
+# Ferumbras kills the player; its demon summons then follow it without stepping next to it (TMonster::MovePossible summon gate, crnonpl.cc:2171-2181).
+name summon_ferumbras_player_dies
+seed 131
+beats 230
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 9000 9000
+mana p1 495 495
+skill p1 sword 70
+skill p1 shielding 70
+skill p1 distance 40
+equip p1 right 3264
+monster m ferumbras 3 0
+wire

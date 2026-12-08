@@ -4,44 +4,67 @@
 //!   `NewKnownCreature`.
 //! - 1098 domain: repo-root TFS `protocolgame.cpp` (`size() > 1300`).
 
-/// 150-slot (772) / 1300-slot (1098) table. Slot value `0` is free
-/// (`GetCreature(0) == NULL` — `crmain.cc`).
+/// One `TKnownCreature` entry: the creature id and whether the slot is `KNOWNCREATURE_FREE`.
+///
+/// A freed slot keeps its old id (`crmain.cc:308-315` sets only `State`), so the next
+/// `NewKnownCreature` that takes it tells the client to drop that id (`connections.cc:411-418`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct KnownSlot {
+    id: u32,
+    used: bool,
+}
+
+/// 150-slot (772) / 1300-slot (1098) table. A slot is free until it is used.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KnownCreatureTable {
-    slots: Vec<u32>,
+    slots: Vec<KnownSlot>,
 }
 
 impl KnownCreatureTable {
     pub fn with_limit(limit: usize) -> Self {
         Self {
-            slots: vec![0; limit],
+            slots: vec![KnownSlot::default(); limit],
         }
     }
 
     fn ensure_len(&mut self, limit: usize) {
         if self.slots.len() < limit {
-            self.slots.resize(limit, 0);
+            self.slots.resize(limit, KnownSlot::default());
         }
     }
 
+    /// `KnownCreature(id) != KNOWNCREATURE_FREE`: the first slot holding `id` is in use.
     pub fn contains(&self, id: u32) -> bool {
-        id != 0 && self.slots.contains(&id)
+        id != 0
+            && self
+                .slots
+                .iter()
+                .find(|s| s.id == id)
+                .is_some_and(|s| s.used)
     }
 
     pub fn occupied_len(&self) -> usize {
-        self.slots.iter().filter(|&&id| id != 0).count()
+        self.slots.iter().filter(|s| s.used).count()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = u32> + '_ {
-        self.slots.iter().copied().filter(|&id| id != 0)
+        self.slots.iter().filter(|s| s.used).map(|s| s.id)
     }
 
-    /// Zero slots that fail `keep`. Next insert reuses the first hole
-    /// (`KNOWNCREATURE_FREE`) without a visibility walk.
+    /// Free the used slots that fail `keep`, keeping their ids (`KNOWNCREATURE_FREE`).
     pub fn retain(&mut self, mut keep: impl FnMut(u32) -> bool) {
         for slot in &mut self.slots {
-            if *slot != 0 && !keep(*slot) {
-                *slot = 0;
+            if slot.used && !keep(slot.id) {
+                slot.used = false;
+            }
+        }
+    }
+
+    /// `TCreature::~TCreature` (`crmain.cc:308-315`): every slot that knows `id` turns free.
+    pub fn mark_free(&mut self, id: u32) {
+        for slot in &mut self.slots {
+            if slot.used && slot.id == id {
+                slot.used = false;
             }
         }
     }
@@ -51,18 +74,20 @@ impl KnownCreatureTable {
         if id == 0 || self.contains(id) {
             return false;
         }
-        if let Some(slot) = self.slots.iter_mut().find(|s| **s == 0) {
-            *slot = id;
+        if let Some(slot) = self.slots.iter_mut().find(|s| !s.used) {
+            *slot = KnownSlot { id, used: true };
             return true;
         }
-        self.slots.push(id);
+        self.slots.push(KnownSlot { id, used: true });
         true
     }
 }
 
 /// `TConnection::KnownCreature` then `NewKnownCreature` (`connections.cc:380-454`).
 ///
-/// Walks from slot 0 and stops: already known; first free (`0`); first `!can_see`.
+/// Returns `(known, remove_id)`. `NewKnownCreature` takes, in order: the slot that already
+/// holds `id` (even a free one, which answers `id` itself), the first free slot (answering
+/// the id it last held), then the first slot whose creature is gone or out of view.
 /// A full table of visible creatures is not mutated (`KnownCreatureTable ausgelastet`).
 pub fn check_creature_known<F: FnMut(u32) -> bool>(
     id: u32,
@@ -75,21 +100,26 @@ pub fn check_creature_known<F: FnMut(u32) -> bool>(
     }
     known.ensure_len(limit);
     let n = known.slots.len().min(limit);
-
     let slots = &mut known.slots[..n];
-    if slots.contains(&id) {
-        return (true, 0);
+
+    if let Some(slot) = slots.iter_mut().find(|s| s.id == id) {
+        if slot.used {
+            return (true, 0);
+        }
+        slot.used = true;
+        return (false, id);
     }
 
-    if let Some(slot) = slots.iter_mut().find(|s| **s == 0) {
-        *slot = id;
-        return (false, 0);
+    if let Some(slot) = slots.iter_mut().find(|s| !s.used) {
+        let old = slot.id;
+        *slot = KnownSlot { id, used: true };
+        return (false, old);
     }
 
     for slot in slots.iter_mut() {
-        let old = *slot;
+        let old = slot.id;
         if !can_see_creature(old) {
-            *slot = id;
+            *slot = KnownSlot { id, used: true };
             return (false, old);
         }
     }
@@ -100,6 +130,20 @@ pub fn check_creature_known<F: FnMut(u32) -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn freed_slot_of_returning_creature_removes_itself() {
+        let mut known = KnownCreatureTable::with_limit(150);
+        known.insert(5);
+        known.insert(6);
+        known.mark_free(5);
+        assert!(!known.contains(5));
+        let mut see = |_| true;
+        let (known_flag, remove) = check_creature_known(5, &mut known, &mut see, 150);
+        assert!(!known_flag);
+        assert_eq!(remove, 5);
+        assert!(known.contains(5));
+    }
 
     #[test]
     fn under_limit_no_remove() {
@@ -178,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn retain_zeros_holes_next_insert_skips_can_see() {
+    fn retain_frees_slot_next_insert_removes_old_id() {
         let mut known = KnownCreatureTable::with_limit(150);
         known.insert(1);
         known.insert(2);
@@ -190,7 +234,7 @@ mod tests {
         };
         let (known_flag, remove) = check_creature_known(3, &mut known, &mut see, 150);
         assert!(!known_flag);
-        assert_eq!(remove, 0);
+        assert_eq!(remove, 1, "the freed slot still names creature 1");
         assert_eq!(see_calls, 0);
         assert!(known.contains(2));
         assert!(known.contains(3));

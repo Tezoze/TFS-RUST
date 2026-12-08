@@ -5,6 +5,7 @@ return {
   description = "a behemoth",
   race = "blood",
   experience = 2500,
+  carry_strength = 900,
   speed = 130,
   mana_cost = 0,
   health = 4000,

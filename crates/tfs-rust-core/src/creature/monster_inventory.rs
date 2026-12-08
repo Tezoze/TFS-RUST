@@ -6,18 +6,12 @@
 
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::BloodType;
-use tfs_rust_content::monsters::{LootBlock, MAX_LOOTCHANCE};
-use tfs_rust_content::otb::ItemType;
 
-use crate::container::Container;
 use crate::creature::CreatureKind;
 use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::inventory::{
-    WEAPON_NONE, WEAPON_SHIELD, item_counts_as_armor_at_slot, item_fits_equipment_slot,
-    slot_to_array_index,
-};
+use crate::inventory::{WEAPON_SHIELD, item_counts_as_armor_at_slot, slot_to_array_index};
 use crate::item::Item;
 
 /// Default internal bag for spawn-rolled loot. Catalog id of the old bag 1987.
@@ -71,108 +65,19 @@ pub(crate) fn splash_fluid(blood: BloodType) -> Option<u16> {
     }
 }
 
-/// Spawn-rolled body items — mirror player equip + optional bag + loose body slots.
+/// The monster's body objects (`GetBodyObject`), spawn-rolled in `monster_loot_772.rs`.
 #[derive(Debug, Clone, Default)]
 pub struct MonsterInventory {
-    /// Player-style slots 1..=10 (`equipment[0]` = slot 1).
+    /// Slots 1..=10 (`equipment[0]` = slot 1). Slot 3 holds the spawn bag, deleted when
+    /// it stays empty (crnonpl.cc:2100).
     pub equipment: [Option<ItemId>; 11],
-    /// Internal bag item when any loot goes to bag; empty bag omitted (`crnonpl.cc:2100`).
-    pub bag: Option<ItemId>,
-    /// Non-bag items that filled a free body slot (`CreateAtCreature` in `crnonpl.cc:2081`).
-    /// These are moved directly into the corpse on death, not wrapped in a bag.
-    pub body: Vec<ItemId>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LootDestination {
-    Bag,
-    Equip(u8),
-    Body,
-}
-
-/// Whether rolled loot goes to internal bag, an equip slot, or a loose body slot.
-///
-/// C++ `TMonster::TMonster` only puts items into the internal bag if they are
-/// weapons/shields/bows/throwables/wands or wearout/expire items (`crnonpl.cc:2071-2082`).
-/// Everything else is placed on the creature via `CreateAtCreature` and later moved
-/// into the corpse by `~TCreature` (`crmain.cc:267-282`).
-fn loot_destination(item_type: &ItemType) -> LootDestination {
-    // Weapons, shields, distance weapons, wands and ammunition go into the bag.
-    if item_type.weapon_type != WEAPON_NONE {
-        return LootDestination::Bag;
+impl MonsterInventory {
+    /// The object in the container slot (`INVENTORY_BAG`).
+    pub fn bag(&self) -> Option<ItemId> {
+        self.equipment[2]
     }
-    // Armor/accessories that fit an equipment slot are equipped.
-    for slot in [1u8, 2, 4, 5, 6, 7, 8, 9, 10] {
-        if item_fits_equipment_slot(slot, item_type) {
-            return LootDestination::Equip(slot);
-        }
-    }
-    // Stackable gold/worms, food, containers, etc. take a free body slot, not the bag.
-    LootDestination::Body
-}
-
-fn roll_loot_count_glibc(world: &GameWorld, countmax: i32) -> u16 {
-    let max = countmax.max(1);
-    world.parity_random(1, max) as u16
-}
-
-fn loot_block_passes_glibc(world: &GameWorld, chance: i32) -> bool {
-    // C++ `TMonster` ctor — `random(0, 999) > Probability` skip (`crnonpl.cc:2056`). The draw
-    // happens for every entry, even one that always (or never) drops.
-    let cip_prob = (chance * 1000) / MAX_LOOTCHANCE;
-    world.parity_random(0, 999) <= cip_prob
-}
-
-fn roll_loot_block_glibc(
-    world: &mut GameWorld,
-    block: &LootBlock,
-    registry: &mut crate::container::ContainerRegistry,
-    _owner: CreatureId,
-) -> Option<ItemId> {
-    if !loot_block_passes_glibc(world, block.chance) {
-        return None;
-    }
-    let server_id = block.id as u16;
-    // `random(1, Maximum)` comes right after a passing roll (`crnonpl.cc:2061`).
-    let count = roll_loot_count_glibc(world, block.countmax);
-    if !world.items_db.items.contains_key(&server_id) {
-        return None;
-    }
-    let item_type = world.items_db.items.get(&server_id)?;
-    let mut item = Item::from_item_type(item_type, count);
-    if block.sub_type != 0 {
-        item.set_duration(block.sub_type);
-    }
-    if block.action_id != 0 {
-        item.set_action_id(block.action_id as u16);
-    }
-    if !block.text.is_empty() {
-        item.set_text(block.text.clone());
-    }
-
-    let item_id = world.items.insert(item);
-
-    if !block.child_loot.is_empty() && world.items_db.is_container(server_id) {
-        let cap = world.container_capacity(server_id);
-        let mut container = Container::new(item_id, cap);
-        for child in &block.child_loot {
-            if let Some(child_id) = roll_loot_block_glibc(world, child, registry, _owner) {
-                let _ = container.add_item(child_id);
-                if let Some(ch) = registry.get_mut(child_id) {
-                    ch.parent_container = Some(item_id);
-                }
-                if let Some(item) = world.items.get_mut(child_id) {
-                    item.parent = Some(crate::cylinder::Cylinder::Container {
-                        item_id,
-                        index: crate::cylinder::INDEX_WHEREEVER,
-                    });
-                }
-            }
-        }
-        registry.register(container);
-    }
-
-    Some(item_id)
 }
 
 /// Combat stats after equipped loot — weapon override + slot-matched armor sum.
@@ -204,7 +109,17 @@ pub fn effective_monster_combat_stats(
         let Some(it) = items_db.items.get(&item.item_type) else {
             continue;
         };
-        if it.weapon_type != WEAPON_NONE && it.weapon_type != WEAPON_SHIELD {
+        // `GetWeapon` (crcombat.cc:36-102): only `WEAPON`/`BOW`/`THROW`/`WAND` arm the
+        // monster. Ammunition (a spawn's arrows or bolts in a hand) is not a weapon.
+        if matches!(
+            crate::player::combat::values::classify_weapon(it.weapon_type, it.ammo_type),
+            Some(
+                crate::player::combat::values::HandWeapon::Close
+                    | crate::player::combat::values::HandWeapon::Missile
+                    | crate::player::combat::values::HandWeapon::Throw
+                    | crate::player::combat::values::HandWeapon::Wand
+            )
+        ) {
             if it.attack > 0 {
                 attack = it.attack;
             }
@@ -238,99 +153,6 @@ pub fn effective_monster_combat_stats(
 }
 
 impl GameWorld {
-    /// Roll `MonsterType.loot` once at spawn; skip summons (`Master != 0`).
-    ///
-    /// C++ reference: `TMonster::TMonster` — `crnonpl.cc:2050`.
-    pub fn roll_monster_spawn_loot(&mut self, monster_id: CreatureId, loot: &[LootBlock]) {
-        if self
-            .creatures
-            .get(monster_id)
-            .is_some_and(|k| k.base().master.is_some())
-        {
-            return;
-        }
-        if loot.is_empty() {
-            return;
-        }
-
-        let mut rolled: Vec<(LootDestination, ItemId)> = Vec::new();
-
-        // Phase 3: both eras use the glibc parity loot path (772 monster AI is the single system).
-        {
-            let mut registry = std::mem::take(&mut self.container_registry);
-            // The data pack lists each race's loot last-first relative to the 7.72 `.mon`
-            // `Inventory`, and the ctor rolls `Inventory` in file order (`crnonpl.cc:2054`).
-            for block in loot.iter().rev() {
-                let Some(item_id) = roll_loot_block_glibc(self, block, &mut registry, monster_id)
-                else {
-                    continue;
-                };
-                let dest = self
-                    .items_db
-                    .items
-                    .get(&(block.id as u16))
-                    .map(loot_destination)
-                    .unwrap_or(LootDestination::Bag);
-                rolled.push((dest, item_id));
-            }
-            self.container_registry = registry;
-        }
-
-        let mut bag_items: Vec<ItemId> = Vec::new();
-        let mut equip_placements: Vec<(u8, ItemId)> = Vec::new();
-        let mut body_items: Vec<ItemId> = Vec::new();
-
-        for (dest, item_id) in rolled {
-            match dest {
-                LootDestination::Bag => bag_items.push(item_id),
-                LootDestination::Equip(slot) => equip_placements.push((slot, item_id)),
-                LootDestination::Body => body_items.push(item_id),
-            }
-        }
-
-        let mut bag_id: Option<ItemId> = None;
-        if !bag_items.is_empty() {
-            let bag_item = self.items.insert(Item::new(DEFAULT_MONSTER_BAG_TYPE, 1));
-            let cap = self.container_capacity(DEFAULT_MONSTER_BAG_TYPE);
-            let mut bag = Container::new(bag_item, cap);
-            let mut registry = std::mem::take(&mut self.container_registry);
-            for item_id in bag_items {
-                let _ = bag.add_item(item_id);
-                if let Some(ch) = registry.get_mut(item_id) {
-                    ch.parent_container = Some(bag_item);
-                }
-                if let Some(item) = self.items.get_mut(item_id) {
-                    item.parent = Some(crate::cylinder::Cylinder::Container {
-                        item_id: bag_item,
-                        index: crate::cylinder::INDEX_WHEREEVER,
-                    });
-                }
-            }
-            registry.register(bag);
-            self.container_registry = registry;
-            self.refresh_container_chain(bag_item);
-            bag_id = Some(bag_item);
-        }
-
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) {
-            m.inventory.bag = bag_id;
-            m.inventory.body = body_items;
-            for (slot, item_id) in equip_placements {
-                let Some(idx) = slot_to_array_index(slot) else {
-                    // No valid equipment slot — treat as a loose body item, not a bag item.
-                    m.inventory.body.push(item_id);
-                    continue;
-                };
-                if m.inventory.equipment[idx].is_none() {
-                    m.inventory.equipment[idx] = Some(item_id);
-                } else {
-                    // Slot already occupied by another rolled item; fall back to a body slot.
-                    m.inventory.body.push(item_id);
-                }
-            }
-        }
-    }
-
     /// Recompute melee/armor from spawn inventory — `CheckCombatValues` (`crcombat.cc:128`).
     ///
     /// Uses immutable `race_*` bases so repeated calls do not double-count equipped armor.
@@ -438,7 +260,8 @@ impl GameWorld {
         if has_missile {
             return (0, race_skill);
         }
-        (race_def, race_skill)
+        // No shield or weapon: `SKILL_FIST`, whose `Get()` adds `MDAct` (`crskill.cc:19-25`).
+        (race_def, race_skill + m.fist_mdact)
     }
 
     /// True when the monster holds a shield in a hand slot.
@@ -467,13 +290,21 @@ impl GameWorld {
         false
     }
 
-    pub(crate) fn move_body_item_into_corpse(&mut self, corpse_id: ItemId, item_id: ItemId) {
+    /// `::Move(0, Item, Corpse, -1, ...)` from `~TCreature` (crmain.cc:278): the object
+    /// goes in front of the corpse's contents. `false` (and the object deleted) when the
+    /// corpse is full (`CONTAINERFULL`).
+    pub(crate) fn move_body_item_into_corpse(
+        &mut self,
+        corpse_id: ItemId,
+        item_id: ItemId,
+    ) -> bool {
         self.hydrate_container_if_needed(corpse_id);
         if let Some(cont) = self.container_registry.get_mut(corpse_id) {
             if cont.is_full() {
-                return;
+                self.delete_item_tree(item_id);
+                return false;
             }
-            let _ = cont.add_item(item_id);
+            cont.items.insert(0, item_id);
         }
         if let Some(ch) = self.container_registry.get_mut(item_id) {
             ch.parent_container = Some(corpse_id);
@@ -485,6 +316,7 @@ impl GameWorld {
             });
         }
         self.refresh_container_chain(corpse_id);
+        true
     }
 
     /// Drop race corpse with bag + equipped + body-slot loot on the death tile (772 only).
@@ -506,14 +338,16 @@ impl GameWorld {
         let corpse_id = self.items.insert(Item::new(corpse_type, 1));
         self.hydrate_container_if_needed(corpse_id);
 
-        if let Some(bag) = inventory.bag {
-            self.move_body_item_into_corpse(corpse_id, bag);
-        }
-        for slot_item in inventory.equipment.iter().flatten() {
-            self.move_body_item_into_corpse(corpse_id, *slot_item);
-        }
-        for body_item in &inventory.body {
-            self.move_body_item_into_corpse(corpse_id, *body_item);
+        // `LOSE_INVENTORY_ALL`: every body object in slot order, each `Move`d in front
+        // (crmain.cc:267-282). A full corpse throws, which ends the loop.
+        let mut moving = true;
+        for &slot_item in inventory.equipment.iter().take(10).flatten() {
+            if moving {
+                moving = self.move_body_item_into_corpse(corpse_id, slot_item);
+            } else {
+                // Left on the dead body, which goes away with it.
+                self.delete_item_tree(slot_item);
+            }
         }
 
         // C++ `~TCreature` creates the blood/slime pool BEFORE the corpse (`crmain.cc:210-226`).
@@ -913,6 +747,7 @@ mod tests {
             name_description: "a rat".into(),
             race: "blood".into(),
             experience: 5,
+            carry_strength: None,
             speed: 27,
             health_now: 20,
             health_max: 20,
@@ -994,11 +829,10 @@ mod tests {
         // In the decompile they would fill an empty hand slot via `CreateAtCreature`
         // (`crnonpl.cc:2081`) and then be moved into the corpse.
         assert!(
-            inventory.bag.is_none(),
-            "stackable gold loot must not create a bag"
+            inventory.bag().is_none(),
+            "stackable gold loot must not leave a bag"
         );
-        let has_gold =
-            inventory.equipment.iter().any(|s| s.is_some()) || !inventory.body.is_empty();
+        let has_gold = inventory.equipment.iter().any(|s| s.is_some());
         assert!(
             has_gold,
             "guaranteed gold loot must be stored on the monster"
@@ -1020,12 +854,7 @@ mod tests {
             .copied()
             .expect("corpse on tile");
 
-        let snapshot: BTreeSet<_> = inventory
-            .bag
-            .into_iter()
-            .chain(inventory.equipment.iter().copied().flatten())
-            .chain(inventory.body.iter().copied())
-            .collect();
+        let snapshot: BTreeSet<_> = inventory.equipment.iter().copied().flatten().collect();
 
         world.hydrate_container_if_needed(corpse_item_id);
         let cont = world
@@ -1063,9 +892,7 @@ mod tests {
             Some(CreatureKind::Monster(m)) => m,
             _ => panic!("monster"),
         };
-        assert!(m.inventory.bag.is_none());
         assert!(m.inventory.equipment.iter().all(|s| s.is_none()));
-        assert!(m.inventory.body.is_empty());
     }
 
     #[test]

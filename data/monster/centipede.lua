@@ -5,6 +5,7 @@ return {
   description = "a centipede",
   race = "blood",
   experience = 30,
+  carry_strength = 600,
   speed = 43,
   mana_cost = 335,
   health = 70,

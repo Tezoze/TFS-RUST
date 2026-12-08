@@ -5,6 +5,7 @@ return {
   description = "a kongra",
   race = "blood",
   experience = 110,
+  carry_strength = 500,
   speed = 52,
   mana_cost = 0,
   health = 340,

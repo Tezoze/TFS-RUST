@@ -5,6 +5,7 @@ return {
   description = "a cyclops",
   race = "blood",
   experience = 150,
+  carry_strength = 600,
   speed = 55,
   mana_cost = 490,
   health = 260,

@@ -5,6 +5,7 @@ return {
   description = "a tarantula",
   race = "venom",
   experience = 120,
+  carry_strength = 600,
   speed = 67,
   mana_cost = 485,
   health = 225,

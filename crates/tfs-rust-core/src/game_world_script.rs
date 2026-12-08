@@ -1527,7 +1527,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let CreatureKind::Monster(m) = self.creatures.get(cid)? else {
             return None;
         };
-        m.inventory.bag.map(|id| id.data().as_ffi())
+        m.inventory.bag().map(|id| id.data().as_ffi())
     }
 
     fn get_monster_body_item_ids(&self, creature_id: ScriptCreatureId) -> Vec<ScriptItemId> {
@@ -1537,9 +1537,13 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
             return Vec::new();
         };
+        // Body objects outside the bag slot.
         m.inventory
-            .body
+            .equipment
             .iter()
+            .enumerate()
+            .filter(|&(i, _)| i != 2)
+            .filter_map(|(_, id)| *id)
             .map(|id| id.data().as_ffi())
             .collect()
     }

@@ -1,0 +1,33 @@
+# p1 runs down a one-tile corridor; three rats chase it single file and gather at the far end.
+name corridor_single_file
+seed 147
+beats 400
+arena 7
+hole -5 -1
+hole -5 1
+hole -4 -1
+hole -4 1
+hole -3 -1
+hole -3 1
+hole -2 -1
+hole -2 1
+hole -1 -1
+hole -1 1
+hole 0 -1
+hole 0 1
+hole 1 -1
+hole 1 1
+hole 2 -1
+hole 2 1
+hole 3 -1
+hole 3 1
+hole 4 -1
+hole 4 1
+hole 5 -1
+hole 5 1
+player p1 -6 0
+monster m1 rat -6 4
+monster m2 rat -5 5
+monster m3 rat -4 4
+at 30 p1 path e e e e e e e e e e e e
+wire

@@ -128,7 +128,10 @@ impl GameWorld {
             let _ = ICON_DROWNING;
             icons |= bit;
         }
-        if p.base.drunkenness > 0 && suppress & CONDITION_DRUNK == 0 {
+        if p.base.drunkenness > 0
+            && suppress & CONDITION_DRUNK == 0
+            && cleared != Some(ConditionType::Drunk)
+        {
             icons |= ICON_DRUNK;
         }
         // 772 `CheckState` — swords while `RoundNr < EarliestLogoutRound` (`crplayer.cc:1246`).

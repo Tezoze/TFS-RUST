@@ -5,6 +5,7 @@ return {
   description = "a wolf",
   race = "blood",
   experience = 18,
+  carry_strength = 100,
   speed = 42,
   mana_cost = 255,
   health = 25,

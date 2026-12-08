@@ -5,6 +5,7 @@ return {
   description = "",
   race = "undead",
   experience = 3000,
+  carry_strength = 900,
   speed = 175,
   mana_cost = 0,
   health = 4800,
@@ -85,6 +86,15 @@ return {
         delay = 13,
         duration = 1000,
         effect = "blueshimmer",
+      },
+      {
+        name = "strength",
+        delay = 14,
+        skills = 1,
+        percent = 60,
+        variation = 10,
+        duration = 5000,
+        effect = "greenshimmer",
       },
       {
         name = "speed",

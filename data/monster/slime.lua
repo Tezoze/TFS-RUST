@@ -5,6 +5,7 @@ return {
   description = "a slime",
   race = "venom",
   experience = 160,
+  carry_strength = 100,
   speed = 20,
   mana_cost = 0,
   health = 150,
@@ -58,6 +59,6 @@ return {
   },
   summons = {
     max = 3,
-    { name = "Slime", delay = 11, max = 3 },
+    { name = "slime2", delay = 11, max = 3 },
   },
 }

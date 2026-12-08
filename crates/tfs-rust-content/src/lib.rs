@@ -18,6 +18,7 @@ pub mod otb;
 pub mod otb_identity;
 pub mod otb_patch;
 pub mod otbm;
+pub mod otbm_disguise;
 pub mod outfits;
 pub mod pipeline;
 pub mod quests;

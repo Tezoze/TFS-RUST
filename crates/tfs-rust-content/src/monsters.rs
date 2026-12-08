@@ -165,6 +165,12 @@ pub struct SummonBlock {
     pub force: bool,
     /// XML `chance` (default 100); unused by 772 CASTING (delay modulus only).
     pub chance: i32,
+    /// 7.72 `.mon` `Origin (radius, effect) -> Summon`: circle radius around the caster.
+    /// Every `.mon` summon is radius 0 except Pharaoh Thalas (2).
+    pub radius: i32,
+    /// 7.72 `.mon` summon effect name; `None` = `EFFECT_MAGIC_BLUE` (13), the effect of every
+    /// `.mon` summon except Infernatil's (16).
+    pub effect: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -174,7 +180,11 @@ pub struct MonsterType {
     pub name_description: String,
     pub race: String,
     pub experience: u32,
-    pub speed: u32,
+    /// 7.72 race `CarryStrength` (`.mon` `Skills`), in oz: spawn loot weighs at most
+    /// `CarryStrength * 100` (`CheckWeight`, operate.cc:840). `None` = no weight limit.
+    pub carry_strength: Option<u32>,
+    /// 7.72 race `GoStrength`; `-1` = may not move (`MovePossible`, crnonpl.cc:2162).
+    pub speed: i32,
     pub health_now: u32,
     pub health_max: u32,
     pub outfit: MonsterOutfit,

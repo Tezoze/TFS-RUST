@@ -5,6 +5,7 @@ return {
   description = "an orc spearman",
   race = "blood",
   experience = 38,
+  carry_strength = 150,
   speed = 48,
   mana_cost = 310,
   health = 105,

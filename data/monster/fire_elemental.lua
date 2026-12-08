@@ -5,6 +5,7 @@ return {
   description = "a fire elemental",
   race = "fire",
   experience = 220,
+  carry_strength = 500,
   speed = 55,
   mana_cost = 690,
   health = 280,

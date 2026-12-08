@@ -5,6 +5,7 @@ return {
   description = "a Gamemaster",
   race = "blood",
   experience = 0,
+  carry_strength = 800,
   speed = 199,
   mana_cost = 0,
   health = 8200,

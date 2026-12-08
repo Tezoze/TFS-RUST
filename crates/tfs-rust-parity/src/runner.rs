@@ -16,7 +16,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::{Context, Result, anyhow, bail};
 use slotmap::{Key, SlotMap};
 use tfs_rust_common::enums::{Direction, ZoneType};
-use tfs_rust_common::game_packet::{SayPayload, ThrowPayload, UseItemPayload};
+use tfs_rust_common::game_packet::{SayPayload, ThrowPayload, UseItemExPayload, UseItemPayload};
 use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position, ProtocolVersion};
 use tfs_rust_content::groups::GroupDatabase;
 use tfs_rust_content::items::ItemDatabase;
@@ -114,6 +114,12 @@ fn offset(dx: i32, dy: i32) -> Position {
     )
 }
 
+/// [`offset`] on the arena floor plus `dz`.
+fn offset_z(dx: i32, dy: i32, dz: i32) -> Position {
+    let p = offset(dx, dy);
+    Position::new(p.x, p.y, (i32::from(p.z) + dz) as u8)
+}
+
 fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
     let mut map = Map {
         width: MAP_SIZE,
@@ -167,6 +173,24 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
             map.insert_tile(offset(dx, dy), tile);
         }
     }
+    // `floor <dz>`: same-radius grass on other floors (holes are on the arena floor only).
+    for &dz in &scenario.floors {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if scenario.holes_z.contains(&(dx, dy, dz)) {
+                    continue;
+                }
+                let body = TileBody {
+                    ground: Some(ARENA_GROUND_TYPE),
+                    ground_item: None,
+                    stacks: None,
+                    flags: 0,
+                    zone: ZoneType::Normal,
+                };
+                map.insert_tile(offset_z(dx, dy, dz), Tile::Normal(body));
+            }
+        }
+    }
 
     let mechanics = tfs_rust_core::load_mechanics(&content.mechanics_dir, ProtocolVersion::V772);
     let mut world = GameWorld::new(
@@ -196,13 +220,18 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
     // minutes (`main.cc` `CreatePlayerList`), which the oracle skips; Rust checks it
     // at login. Keep the record out of the lab.
     world.players_record = u32::MAX;
+    // Both sides label creature ids in the wire by matching every 4-byte window. The oracle's
+    // first id depends on its boot map, so a Rust id of exactly 0x40000000 could match plain
+    // data bytes (speed 320 after an empty light is `00 00 00 40`) that the oracle leaves
+    // unlabelled. Start Rust ids where no packet field lands.
+    world.next_monster_wire_id = 0x4000_1000;
     // The oracle's game clock is pinned to noon: brightness 0xFF, colour 0xD7 (`GetAmbiente`).
     parity_trace::pin_world_light(&mut world, 0xFF, 0xD7);
     Ok(world)
 }
 
 /// The data pack's Lua as `run_server` loads it, cut to what the lab exercises: the
-/// `data/lib` stage, the scripts interface, weapon and spell scripts, and the natively compiled spells (native
+/// `data/lib` stage, the scripts interface, action, weapon and spell scripts, and the natively compiled spells (native
 /// code runs first, Lua after, as live).
 fn install_lua(world: &mut GameWorld, data_dir: &Path, npcs: bool) -> Result<()> {
     tfs_rust_core::lua_scope::register_lua_mutation_hooks();
@@ -231,6 +260,8 @@ end"#,
     // message), as `run_server` loads them before the content scripts.
     tfs_rust_lua::load_scripts_interface(&lua, data_dir)
         .map_err(|e| anyhow!("scripts interface: {e}"))?;
+    let action_defs = tfs_rust_lua::load_action_scripts(&mut lua, data_dir)
+        .map_err(|e| anyhow!("action scripts: {e}"))?;
     let weapons = lua
         .load_weapon_scripts(data_dir)
         .map_err(|e| anyhow!("weapon scripts: {e}"))?;
@@ -248,12 +279,12 @@ end"#,
     }
     // Spells the server runs natively, as `run_server` compiles them.
     parity_trace::install_native_spell_combats(world, data_dir);
-    world.events = std::rc::Rc::new(
-        tfs_rust_core::lua_event_dispatcher::LuaEventDispatcher::new(
-            lua,
-            tfs_rust_lua::MoveEventsRegistry::default(),
-        ),
+    let mut dispatcher = tfs_rust_core::lua_event_dispatcher::LuaEventDispatcher::new(
+        lua,
+        tfs_rust_lua::MoveEventsRegistry::default(),
     );
+    parity_trace::install_actions(world, &mut dispatcher, action_defs, data_dir);
+    world.events = std::rc::Rc::new(dispatcher);
     Ok(())
 }
 
@@ -333,6 +364,8 @@ enum Raw {
     Tile(i64, (i32, i32), String),
     /// Wire: beat, player label, tokenized hex.
     Wire(i64, String, String),
+    /// `minfo`: beat, monster label, body.
+    MonsterInfo(i64, String, String),
 }
 
 struct Actor {
@@ -343,6 +376,7 @@ struct Actor {
     /// shows up in what others receive, e.g. a killer's stats).
     wire: u32,
     last_state: String,
+    last_info: String,
 }
 
 /// `skill` lines: a saved character at that level with `progress` tries past it, as the
@@ -632,9 +666,11 @@ fn emit_tiles(
     raw: &RefCell<Vec<Raw>>,
 ) {
     for (at, last) in watches.iter_mut() {
+        // The oracle's `EmitTiles` skips BANK objects (grounds).
         let mut types: Vec<u16> = loose_items(world, offset(at.0, at.1))
             .into_iter()
             .map(|(_, t)| t)
+            .filter(|t| !world.items_db.is_terrain_bank(*t))
             .collect();
         types.sort_unstable();
         let list = types
@@ -650,10 +686,28 @@ fn emit_tiles(
 }
 
 /// `at N world ...`: map edits, run before that beat's packets.
+/// A `hole` tile has no tile at all; the oracle still `Create`s objects there, so lay an
+/// empty one first (stairs and holes are ground-like objects on real maps).
+fn ensure_tile(world: &mut GameWorld, p: Position) {
+    if world.map.get_tile(p).is_none() {
+        world.map.insert_tile(
+            p,
+            Tile::Normal(TileBody {
+                ground: None,
+                ground_item: None,
+                stacks: None,
+                flags: 0,
+                zone: ZoneType::Normal,
+            }),
+        );
+    }
+}
+
 fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
     match action {
         Action::PlaceItem { item, at, value } => {
             let p = offset(at.0, at.1);
+            ensure_tile(world, p);
             // The oracle lays objects with `Create(Con, Type, Value)`: Value 0 by default,
             // so an empty fluid container.
             world
@@ -673,7 +727,8 @@ fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
     Ok(())
 }
 
-/// Client stack position of the first object of `item` type on a tile.
+/// Client stack position of the first object of `item` type on a tile. The client
+/// names a disguised object by its disguise, so that matches too.
 fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
     let tile = world
         .map
@@ -681,7 +736,7 @@ fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
         .with_context(|| format!("no tile at {pos:?}"))?;
     let id = loose_items(world, pos)
         .into_iter()
-        .find(|(_, t)| *t == item)
+        .find(|(_, t)| *t == item || world.items_db.wire_id_for_server(*t) == item)
         .map(|(id, _)| id)
         .with_context(|| format!("no item {item} at {pos:?}"))?;
     tile.get_item_stack_pos(id)
@@ -747,7 +802,13 @@ fn emit_wire(
     }
 }
 
-fn emit_states(world: &GameWorld, actors: &mut [Actor], beat: i64, raw: &RefCell<Vec<Raw>>) {
+fn emit_states(
+    world: &GameWorld,
+    actors: &mut [Actor],
+    beat: i64,
+    raw: &RefCell<Vec<Raw>>,
+    minfo: bool,
+) {
     for i in 0..actors.len() {
         let body = state_body(world, actors, actors[i].cid);
         if body != actors[i].last_state {
@@ -755,7 +816,63 @@ fn emit_states(world: &GameWorld, actors: &mut [Actor], beat: i64, raw: &RefCell
             raw.borrow_mut()
                 .push(Raw::State(beat, actors[i].label.clone(), body));
         }
+        if !minfo {
+            continue;
+        }
+        if let Some(info) = actors[i].cid.and_then(|c| monster_info(world, c))
+            && info != actors[i].last_info
+        {
+            actors[i].last_info.clone_from(&info);
+            raw.borrow_mut()
+                .push(Raw::MonsterInfo(beat, actors[i].label.clone(), info));
+        }
     }
+}
+
+/// `minfo` body, as the oracle's `MonsterInfoLine`: body objects by slot as
+/// `[slot,type,count]`, the objects of body containers in container order, the level
+/// skill's experience, the fist skill `[level,experience]` and the learning points.
+fn monster_info(world: &GameWorld, cid: CreatureId) -> Option<String> {
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(cid) else {
+        return None;
+    };
+    let entry = |iid: ItemId| -> Option<(u16, u32)> {
+        let item = world.items.get(iid)?;
+        let stackable = world
+            .items_db
+            .items
+            .get(&item.item_type)
+            .is_some_and(|t| t.stackable());
+        let count = if stackable { u32::from(item.count) } else { 1 };
+        Some((item.item_type, count))
+    };
+    let mut eq = Vec::new();
+    let mut bag = Vec::new();
+    for slot in 1u8..=10 {
+        let Some(iid) = m.inventory.equipment[usize::from(slot - 1)] else {
+            continue;
+        };
+        let Some((t, n)) = entry(iid) else {
+            continue;
+        };
+        eq.push(format!("[{slot},{t},{n}]"));
+        if let Some(cont) = world.container_registry.get(iid) {
+            for &child in &cont.items {
+                if let Some((t, n)) = entry(child) {
+                    bag.push(format!("[{t},{n}]"));
+                }
+            }
+        }
+    }
+    Some(format!(
+        "\"eq\":[{}],\"bag\":[{}],\"lx\":{},\"fist\":[{},{}],\"lp\":{}",
+        eq.join(","),
+        bag.join(","),
+        m.skill_level_exp,
+        m.melee_skill,
+        m.fist_exp,
+        m.base.learning_points,
+    ))
 }
 
 fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<GamePacket> {
@@ -803,7 +920,12 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             GamePacket::Throw(ThrowPayload {
                 from_pos,
                 sprite_id: *item,
-                from_stack_pos: stack_pos_of(world, from_pos, *item)?,
+                // Type 99 is a creature; the oracle always sends stack position 1.
+                from_stack_pos: if *item == 99 {
+                    1
+                } else {
+                    stack_pos_of(world, from_pos, *item)?
+                },
                 to_pos: offset(to.0, to.1),
                 count: *count,
             })
@@ -817,6 +939,36 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
                 index: 0,
             })
         }
+        // Inventory objects go as the special coordinate (0xFFFF, slot, 0) with RNum 0,
+        // as the 7.72 client sends them (`GetObject`, info.cc:398).
+        Action::UseWith {
+            item,
+            slot,
+            target,
+            at,
+        } => {
+            let to_pos = offset(at.0, at.1);
+            GamePacket::UseItemEx(UseItemExPayload {
+                from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+                from_sprite_id: *item,
+                from_stack_pos: 0,
+                to_pos,
+                to_sprite_id: *target,
+                // A target that is gone (dug, fished) still goes out, as the oracle's
+                // does, with its RNum 1.
+                to_stack_pos: if *target == 99 {
+                    1
+                } else {
+                    stack_pos_of(world, to_pos, *target).unwrap_or(1)
+                },
+            })
+        }
+        Action::UseOn { item, slot, target } => GamePacket::UseWithCreature {
+            from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+            sprite_id: *item,
+            from_stack_pos: 0,
+            creature_id: target_wire(target)?,
+        },
         Action::Say(text) => GamePacket::Say(SayPayload {
             speak_class: 1,
             channel_id: 0,
@@ -852,7 +1004,7 @@ fn install_homes(
             if *h != home.label {
                 continue;
             }
-            let pos = offset(a.dx, a.dy);
+            let pos = offset_z(a.dx, a.dy, a.dz);
             let center = *center.get_or_insert(pos);
             entries.push(SpawnEntry::Monster {
                 name: race.clone(),
@@ -951,6 +1103,9 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
             Raw::Wire(b, label, hex) => {
                 format!("{{\"b\":{b},\"k\":\"wire\",\"c\":\"{label}\",\"hex\":\"{hex}\"}}")
             }
+            Raw::MonsterInfo(b, label, body) => {
+                format!("{{\"b\":{b},\"k\":\"mi\",\"c\":\"{label}\",{body}}}")
+            }
         };
         out.push_str(&line);
         out.push('\n');
@@ -977,6 +1132,14 @@ fn drive(
             },
         )?;
     }
+    for &(item, dx, dy, dz, value) in &scenario.items_z {
+        let p = offset_z(dx, dy, dz);
+        ensure_tile(world, p);
+        world
+            .lua_script_game_create_item(item, value, Some((p.x, p.y, p.z)))
+            .map_err(|e| anyhow!("place {item}: {e}"))?
+            .with_context(|| format!("place {item} at {dx},{dy},{dz} failed"))?;
+    }
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();
     install_house(world, scenario);
@@ -985,7 +1148,7 @@ fn drive(
     let mut actors: Vec<Actor> = Vec::new();
     let mut next_guid = 1u32;
     for a in &scenario.actors {
-        let pos = offset(a.dx, a.dy);
+        let pos = offset_z(a.dx, a.dy, a.dz);
         let (cid, conn) = match &a.kind {
             ActorKind::Player => {
                 let guid = next_guid;
@@ -1051,11 +1214,12 @@ fn drive(
             conn,
             wire: wire_id(world, cid),
             last_state: String::new(),
+            last_info: String::new(),
         });
     }
     emit_wire(world, scenario, &actors, 0, raw);
     emit_tiles(world, &mut watches, 0, raw);
-    emit_states(world, &mut actors, 0, raw);
+    emit_states(world, &mut actors, 0, raw, scenario.minfo);
 
     for b in 1..=scenario.beats {
         beat.set(i64::from(b));
@@ -1102,7 +1266,7 @@ fn drive(
         world.advance_beat(scenario.delay_for(b, beat_ms));
         emit_wire(world, scenario, &actors, i64::from(b), raw);
         emit_tiles(world, &mut watches, i64::from(b), raw);
-        emit_states(world, &mut actors, i64::from(b), raw);
+        emit_states(world, &mut actors, i64::from(b), raw, scenario.minfo);
     }
     Ok(actors)
 }

@@ -61,7 +61,7 @@ impl GameWorld {
     /// 7.72 `MOVEMENTEVENT` (objects.srv): in the 7.72 item set these are the rings
     /// that transform on equip / de-equip (`moveuse.dat` movement rules), which the
     /// item data carries as `transformequipto` / `transformdeequipto`.
-    fn item_has_movement_event(&self, item_type: u16) -> bool {
+    pub(crate) fn item_has_movement_event(&self, item_type: u16) -> bool {
         self.items_db.items.get(&item_type).is_some_and(|it| {
             it.xml_attributes.contains_key("transformequipto")
                 || it.xml_attributes.contains_key("transformdeequipto")

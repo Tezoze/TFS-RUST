@@ -5,6 +5,7 @@ return {
   description = "a swamp troll",
   race = "blood",
   experience = 25,
+  carry_strength = 300,
   speed = 24,
   mana_cost = 320,
   health = 55,

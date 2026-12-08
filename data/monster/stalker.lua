@@ -5,6 +5,7 @@ return {
   description = "a stalker",
   race = "blood",
   experience = 90,
+  carry_strength = 500,
   speed = 90,
   mana_cost = 0,
   health = 120,

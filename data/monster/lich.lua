@@ -5,6 +5,7 @@ return {
   description = "a lich",
   race = "undead",
   experience = 900,
+  carry_strength = 600,
   speed = 65,
   mana_cost = 0,
   health = 880,

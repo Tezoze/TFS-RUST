@@ -5,6 +5,7 @@ return {
   description = "a giant spider",
   race = "venom",
   experience = 900,
+  carry_strength = 500,
   speed = 80,
   mana_cost = 0,
   health = 1300,

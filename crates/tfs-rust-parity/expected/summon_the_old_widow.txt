@@ -1,0 +1,5 @@
+scenario summon_the_old_widow
+heap: match (97 lines)
+rng: match (422 lines)
+state: match (33 lines)
+wire: match (39 lines)

@@ -1,0 +1,5 @@
+scenario summon_the_evil_eye
+heap: match (315 lines)
+rng: match (879 lines)
+state: match (73 lines)
+wire: match (113 lines)

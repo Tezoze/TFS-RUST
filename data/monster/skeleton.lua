@@ -5,6 +5,7 @@ return {
   description = "a skeleton",
   race = "undead",
   experience = 35,
+  carry_strength = 400,
   speed = 37,
   mana_cost = 300,
   health = 50,

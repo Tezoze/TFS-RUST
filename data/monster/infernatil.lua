@@ -5,6 +5,7 @@ return {
   description = "",
   race = "fire",
   experience = 30000,
+  carry_strength = 5000,
   speed = 210,
   mana_cost = 0,
   health = 110000,
@@ -150,7 +151,7 @@ return {
   },
   summons = {
     max = 4,
-    { name = "Demon", delay = 14, max = 4 },
+    { name = "Demon", delay = 14, max = 4, effect = "fire" },
   },
   loot = {
     { id = 3026, chance = 12500, count_max = 15 }, -- white pearl

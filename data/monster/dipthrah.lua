@@ -5,6 +5,7 @@ return {
   description = "",
   race = "undead",
   experience = 2900,
+  carry_strength = 900,
   speed = 120,
   mana_cost = 0,
   health = 4200,
@@ -32,6 +33,17 @@ return {
     run_health = 0,
   },
   attacks = {
+    {
+      name = "strength",
+      delay = 8,
+      radius = 5,
+      target = false,
+      skills = 3,
+      percent = -50,
+      variation = 10,
+      duration = 40000,
+      effect = "bluebubble",
+    },
     {
       name = "melee",
       skill = 70,

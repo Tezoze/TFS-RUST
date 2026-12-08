@@ -5,6 +5,7 @@ return {
   description = "a necromancer",
   race = "blood",
   experience = 580,
+  carry_strength = 300,
   speed = 54,
   mana_cost = 0,
   health = 580,

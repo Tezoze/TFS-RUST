@@ -5,6 +5,7 @@ return {
   description = "a carniphila",
   race = "venom",
   experience = 150,
+  carry_strength = 600,
   speed = 15,
   mana_cost = 490,
   health = 255,

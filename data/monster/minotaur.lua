@@ -5,6 +5,7 @@ return {
   description = "a minotaur",
   race = "blood",
   experience = 50,
+  carry_strength = 800,
   speed = 44,
   mana_cost = 330,
   health = 100,

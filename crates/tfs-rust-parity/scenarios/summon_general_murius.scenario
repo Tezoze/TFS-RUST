@@ -1,0 +1,15 @@
+# General Murius summons its .mon Summon (24, 2) : 7 Summon (29, 2) : 9: race, count, place and timing, and how the summons follow and fight (TSummonImpact, magic.cc:369-420).
+name summon_general_murius
+seed 151
+beats 600
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 9000 9000
+mana p1 495 495
+skill p1 sword 70
+skill p1 shielding 70
+equip p1 right 3264
+monster m General_Murius 3 0
+wire

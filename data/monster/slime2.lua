@@ -1,0 +1,62 @@
+-- 7.72 slime2.mon (race 20): the slime Pharaoh Thalas summons. Same as slime but
+-- 55 experience and no summon spell.
+return {
+  schema = 1,
+  name = "slime2",
+  title = "slime",
+  description = "a slime",
+  race = "venom",
+  experience = 55,
+  carry_strength = 100,
+  speed = 20,
+  mana_cost = 0,
+  health = 150,
+  max_health = 150,
+  outfit = {
+    look_type = 19,
+    look_head = 0,
+    look_body = 0,
+    look_legs = 0,
+    look_feet = 0,
+    corpse = 2121,
+  },
+  target_strategy = { nearest = 100, weakest = 0, most_damage = 0, random = 0 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    can_push_creatures = false,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 22,
+      attack = 42,
+      skill_factor = 1100,
+      skill_next_level = 100,
+      skill_add_count = 1,
+    },
+  },
+  defenses = {
+    armor = 3,
+    defense = 10,
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = true,
+    physical = false,
+    outfit = true,
+    life_drain = false,
+    paralyze = false,
+    invisible = false,
+  },
+  voices = {
+    { text = "Blubb", yell = false },
+  },
+}
