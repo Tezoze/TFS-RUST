@@ -20,7 +20,7 @@ use crate::cylinder::{Cylinder, CylinderFlags, INDEX_WHEREEVER};
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::item::Item;
-use crate::item_blob::{parse_item_blob, write_item_blob};
+use crate::item::blob::{parse_item_blob, write_item_blob};
 use crate::map::{LiveItemBaseline, LiveTileBaseline};
 use crate::tile::Tile;
 

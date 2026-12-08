@@ -21,10 +21,8 @@
 //! reschedules after a step match C++ `addEventWalk` by anchoring to `Instant::now()` at reschedule time
 //! (`tasks/walk-audit.md` Issue 3).
 //!
-//! **Scheduling (Phase 5):** the 1098 reactive walk-wake machinery (`walk_wake_tx`,
-//! `tokio::time::sleep_until` one-shots, `process_walk_deadlines` polling fallback) is deleted.
-//! Both eras now schedule steps through the 772 ToDo queue (`schedule_creature_wakeup` +
-//! `next_wakeup`). The `Instant`-based `next_walk_check` / `walk_timer` fields are gone.
+//! **Scheduling:** every client version schedules steps through the 772 ToDo queue
+//! (`schedule_creature_wakeup` + `next_wakeup`, see [`crate::todo_engine`]).
 //!
 //! Speed/timing: [`walk_timing`]. Tile traversal: [`walk_tile`].
 
@@ -734,7 +732,7 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => p.last_activity = now,
             _ => return,
         }
-        self.creature_todo_add(cid, crate::creature_todo::CreatureAction::Rotate { dir });
+        self.creature_todo_add(cid, crate::creature::todo::CreatureAction::Rotate { dir });
         self.todo_start(cid);
     }
 
@@ -1685,20 +1683,20 @@ impl GameWorld {
                 {
                     self.monster_push_before_step(cid, old_pos.offset(dir), now)
                 } else {
-                    crate::monster_push::MonsterKickOutcome::Proceed
+                    crate::monster::push::MonsterKickOutcome::Proceed
                 };
                 match kick_outcome {
-                    crate::monster_push::MonsterKickOutcome::Exhausted => {
+                    crate::monster::push::MonsterKickOutcome::Exhausted => {
                         // Kick-kill: Target preserved (C++ Execute catch + `crnonpl.cc:2241-2242`).
                         self.monster_exhausted_wait(cid, false);
                         return;
                     }
-                    crate::monster_push::MonsterKickOutcome::ExhaustedDropTarget => {
+                    crate::monster::push::MonsterKickOutcome::ExhaustedDropTarget => {
                         // Player-tile: Target cleared (C++ `crnonpl.cc:2237`).
                         self.monster_exhausted_wait(cid, true);
                         return;
                     }
-                    crate::monster_push::MonsterKickOutcome::Proceed => {}
+                    crate::monster::push::MonsterKickOutcome::Proceed => {}
                 }
                 // Snapshot the old tile before the step removes the mover.
                 // `broadcast_spectator_move` uses it for one `GetObjectRNum` (`info.cc:205`),
@@ -2427,7 +2425,7 @@ impl GameWorld {
                     self.apply_magic_fields_under_creature(ev.cid, ev.to);
                 }
                 let prev = self.flushing_step_creature.replace(ev.cid);
-                crate::lua_scope::fire_creature_step_events(
+                crate::lua::scope::fire_creature_step_events(
                     self,
                     ev.cid,
                     ev.from,

@@ -24,7 +24,7 @@ use crate::creature::{
 use crate::formulas::StepSpeedModel;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::lua_scope::{after_player_online, fire_on_login};
+use crate::lua::scope::{after_player_online, fire_on_login};
 use crate::player_flags::{PLAYER_FLAG_SET_MAX_SPEED, flags_for_group, has_player_flag};
 use tfs_rust_content::groups::GroupDatabase;
 use tfs_rust_content::vocations::VocationRegistry;
@@ -546,7 +546,7 @@ pub fn apply_loaded_player(
     // clients have more outfits, so this stays a 7.72 rule.
     if world.codec.version().raw() == 772 {
         let (sex, account_type) = (player.sex, player.account_type);
-        crate::player_outfit_check::check_outfit(&mut player.base.outfit, sex, account_type);
+        crate::player::outfit_check::check_outfit(&mut player.base.outfit, sex, account_type);
     }
     // 772 `TPlayer::LoadData` restores the exhaust and mute timers (`crplayer.cc:504-510`).
     world.restore_relog_timers(guid, &mut player);

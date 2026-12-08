@@ -20,7 +20,7 @@ use tfs_rust_lua::{LuaMoveDestination, QuestRewardSpec, ToolUseKind, ToolUseRequ
 
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
-use crate::item_attributes::CustomAttrValue;
+use crate::item::attributes::CustomAttrValue;
 use crate::player_flags::PLAYER_FLAG_HAS_INFINITE_CAPACITY;
 use crate::return_value::ReturnValue;
 
@@ -54,7 +54,7 @@ pub struct ToolIdTables {
     pub move_item_policy: MoveItemPolicyTables,
 }
 
-/// Pack tables for native player item-move policy (`player_move_policy.rs`).
+/// Pack tables for native player item-move policy (`player/move_policy.rs`).
 #[derive(Clone, Debug, Default)]
 pub struct MoveItemPolicyTables {
     pub quest_object_aid_min: Option<u16>,
@@ -685,7 +685,7 @@ fn check_scarab_tile(world: &mut GameWorld, pos: Position) {
     let timer_secs = world.tool_ids.scarab_timer_secs;
     if let Some(item) = world.items.get_mut(ground_id) {
         item.attributes
-            .get_or_insert_with(|| Box::new(crate::item_attributes::ItemAttributes::new()))
+            .get_or_insert_with(|| Box::new(crate::item::attributes::ItemAttributes::new()))
             .set_custom_attribute(
                 "scarabtiletimer",
                 CustomAttrValue::Integer(now + timer_secs),

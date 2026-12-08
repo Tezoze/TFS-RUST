@@ -85,7 +85,7 @@ pub struct CombatListCredit {
 /// Returns `true` if any change was applied.  
 // C++ reference: `Game::combatChangeHealth`, `Combat::Combat::doTargetCombat`.
 pub fn execute(
-    creatures: &mut crate::creature_store::CreatureStore,
+    creatures: &mut crate::creature::store::CreatureStore,
     attacker: Option<CreatureId>,
     target: CreatureId,
     damage: &CombatDamage,
@@ -96,7 +96,7 @@ pub fn execute(
 
 /// Like [`execute`], but records combat-list credit with round/summon split when `credit` is set.
 pub fn execute_with_credit(
-    creatures: &mut crate::creature_store::CreatureStore,
+    creatures: &mut crate::creature::store::CreatureStore,
     attacker: Option<CreatureId>,
     target: CreatureId,
     damage: &CombatDamage,
@@ -129,7 +129,7 @@ pub fn execute_with_credit(
 }
 
 fn apply_mana_change(
-    creatures: &mut crate::creature_store::CreatureStore,
+    creatures: &mut crate::creature::store::CreatureStore,
     target: CreatureId,
     delta: i32,
 ) -> bool {
@@ -146,7 +146,7 @@ fn apply_mana_change(
 }
 
 fn apply_health_delta(
-    creatures: &mut crate::creature_store::CreatureStore,
+    creatures: &mut crate::creature::store::CreatureStore,
     attacker: Option<CreatureId>,
     target: CreatureId,
     delta: i32,
@@ -198,7 +198,7 @@ fn apply_health_delta(
 }
 
 fn dispel_conditions(
-    creatures: &mut crate::creature_store::CreatureStore,
+    creatures: &mut crate::creature::store::CreatureStore,
     target: CreatureId,
     dtype: tfs_rust_common::enums::ConditionType,
 ) -> bool {
@@ -213,7 +213,7 @@ fn dispel_conditions(
 
 /// Store poison/fire/energy DoT credit origin on the target (`crmain.cc:587-609`).
 pub fn set_dot_damage_origin(
-    creatures: &mut crate::creature_store::CreatureStore,
+    creatures: &mut crate::creature::store::CreatureStore,
     target: CreatureId,
     origin: CreatureId,
     ctype: tfs_rust_common::enums::ConditionType,
@@ -236,7 +236,7 @@ pub fn set_dot_damage_origin(
 
 /// Add or merge a condition on the target creature.
 pub fn apply_condition(
-    creatures: &mut crate::creature_store::CreatureStore,
+    creatures: &mut crate::creature::store::CreatureStore,
     target: CreatureId,
     cond: ActiveCondition,
 ) {

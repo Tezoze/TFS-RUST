@@ -11,7 +11,7 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::slot_to_array_index;
 use crate::item::Item;
-use crate::item_attributes::DecayState;
+use crate::item::attributes::DecayState;
 
 impl GameWorld {
     /// Hydrate runtime items from DB rows (`loadItems` + placement loop — `iologindata.cpp`).

@@ -65,7 +65,7 @@ pub(crate) fn splash_fluid(blood: BloodType) -> Option<u16> {
     }
 }
 
-/// The monster's body objects (`GetBodyObject`), spawn-rolled in `monster_loot_772.rs`.
+/// The monster's body objects (`GetBodyObject`), spawn-rolled in `monster/loot_772.rs`.
 #[derive(Debug, Clone, Default)]
 pub struct MonsterInventory {
     /// Slots 1..=10 (`equipment[0]` = slot 1). Slot 3 holds the spawn bag, deleted when

@@ -3,8 +3,8 @@ use tfs_rust_common::Position;
 use tfs_rust_db::ItemRecord;
 
 use crate::container::ContainerType;
-use crate::item_attributes::DecayState;
-use crate::item_blob::write_item_blob;
+use crate::item::attributes::DecayState;
+use crate::item::blob::write_item_blob;
 use crate::test_world::support::{insert_player, minimal_world, test_player};
 use tfs_rust_content::otb::ItemType;
 

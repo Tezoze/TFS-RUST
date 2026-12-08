@@ -10,8 +10,8 @@ use super::actions::NpcActionHost;
 use crate::creature::{CreatureKind, NpcActivity};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::player_money_lib::player_remove_total_money;
-use crate::spell_learn::persist_knows_spell_nr;
+use crate::player::money_lib::player_remove_total_money;
+use crate::spell::learn::persist_knows_spell_nr;
 
 const STORAGE_PROMOTION: u32 = 30018;
 const TRAVEL_EFFECT: u8 = 11;

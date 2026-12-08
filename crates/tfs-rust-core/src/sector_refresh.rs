@@ -20,7 +20,7 @@ use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::item::Item;
-use crate::item_attributes::ItemAttributes;
+use crate::item::attributes::ItemAttributes;
 use crate::tile::TileBody;
 use crate::visibility::can_see_floor;
 

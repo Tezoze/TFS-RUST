@@ -1,6 +1,6 @@
 //! Dispatch `EventCallback(EVENT_CALLBACK_ONMOVEITEM / ONITEMMOVED)` when registered.
 //!
-//! Default server policy lives in `tfs_rust_core::player_move_policy` (native hot path).
+//! Default server policy lives in `tfs_rust_core::player::move_policy` (native hot path).
 //! These entry points remain for optional pack EventCallback overrides loaded via Lua.
 
 use mlua::{MultiValue, Value};

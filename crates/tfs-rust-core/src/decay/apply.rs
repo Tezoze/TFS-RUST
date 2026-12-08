@@ -1,0 +1,607 @@
+//! Item decay apply — schedule, pause, transform/remove on expiry.
+//!
+//! Domain: TFS `Game::startDecay` / `stopDecay` / `internalDecayItem`,
+//! `Item::canDecay` (`game.cpp` / `item.cpp`).
+//! Outcomes: decompile `CronExpire` / `CronStop` / `ProcessCronSystem`
+//! (`map.cc` / `operate.cc`) — deadline fire on all cylinders.
+
+use crate::container::ContainerType;
+use crate::container::ui::ContainerContentChange;
+use crate::cylinder::{Cylinder, CylinderFlags};
+use crate::decay::DecayEntry;
+use crate::game_world::GameWorld;
+use crate::ids::ItemId;
+use crate::item::Item;
+use crate::item::attributes::DecayState;
+
+/// Resolved fire action for an expired (or immediately decaying) item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DecayFire {
+    Transform(u16),
+    Remove,
+    /// `decay_to < 0` — type cannot decay further.
+    None,
+}
+
+impl GameWorld {
+    /// TVP `Item::canDecay` — uniqueId, quest actionId band, depot policy, typed duration.
+    ///
+    /// Domain: TVP `item.cpp` `Item::canDecay`; TFS uniqueId + duration/decayTo.
+    pub fn can_decay(&self, item_id: ItemId) -> bool {
+        let Some(item) = self.items.get(item_id) else {
+            return false;
+        };
+        if item.attributes.as_ref().is_some_and(|a| a.has_unique_id()) {
+            return false;
+        }
+        let action_id = item.action_id();
+        if (1000..=2000).contains(&action_id) {
+            return false;
+        }
+        let Some(decay_time) = self
+            .items_db
+            .items
+            .get(&item.item_type)
+            .map(|t| t.decay_time)
+        else {
+            return false;
+        };
+        // Type duration, or instance duration + decay target (one lever type, puzzle state).
+        let instance_timed = item
+            .attributes
+            .as_ref()
+            .is_some_and(|a| a.has_duration() && a.get_duration_raw() > 0);
+        if decay_time == 0 && !instance_timed {
+            return false;
+        }
+        if self.effective_decay_to(item) < 0 {
+            return false;
+        }
+        // TVP `itemsDecayInsideDepots` default false — cached at startup (DEC-4).
+        if !self.settings.items_decay_inside_depots && self.is_inside_depot_locker(item_id) {
+            return false;
+        }
+        true
+    }
+
+    /// Whether any ancestor container is a depot chest/locker.
+    fn is_inside_depot_locker(&self, item_id: ItemId) -> bool {
+        if self.container_is_depot_root(item_id) {
+            return true;
+        }
+        let mut cur = match self.resolve_item_parent_cylinder(item_id) {
+            Some(Cylinder::Container {
+                item_id: parent, ..
+            }) => Some(parent),
+            _ => None,
+        };
+        while let Some(id) = cur {
+            if self.container_is_depot_root(id) {
+                return true;
+            }
+            cur = self
+                .container_registry
+                .get(id)
+                .and_then(|c| c.parent_container);
+        }
+        false
+    }
+
+    fn container_is_depot_root(&self, id: ItemId) -> bool {
+        self.container_registry.get(id).is_some_and(|c| {
+            c.container_type == ContainerType::Depot || c.depot_locker_town_id.is_some()
+        })
+    }
+
+    /// Instance decay on a type that has no `duration` (puzzle lever on the switched id).
+    ///
+    /// Writes duration in milliseconds and `decay_to`, then [`Self::start_decay`].
+    /// `decay_to == 0` vanishes. A type-level `decay_time` of 0 is allowed.
+    pub fn set_item_decay(&mut self, item_id: ItemId, seconds: u32, decay_to: u16) -> bool {
+        if self.items.get(item_id).is_none() {
+            return false;
+        }
+        if self
+            .items
+            .get(item_id)
+            .is_some_and(|i| i.decaying() == DecayState::True)
+        {
+            self.stop_decay(item_id);
+        }
+        if let Some(item) = self.items.get_mut(item_id) {
+            item.set_duration((seconds as i32).saturating_mul(1000));
+            item.set_decay_to(u32::from(decay_to));
+        }
+        self.start_decay(item_id);
+        self.items
+            .get(item_id)
+            .is_some_and(|i| i.decaying() == DecayState::True)
+    }
+
+    /// TFS `Game::startDecay` — schedule remaining duration, or fire immediately if ≤ 0.
+    pub fn start_decay(&mut self, item_id: ItemId) {
+        if self.items.get(item_id).is_none() {
+            return;
+        }
+        if !self.can_decay(item_id) {
+            return;
+        }
+        if self
+            .items
+            .get(item_id)
+            .is_some_and(|i| i.decaying() == DecayState::True)
+        {
+            return;
+        }
+
+        let decay_time_sec = self
+            .items
+            .get(item_id)
+            .and_then(|i| self.items_db.items.get(&i.item_type))
+            .map(|t| t.decay_time)
+            .unwrap_or(0);
+
+        let mut duration_ms = self.item_duration_raw_ms(item_id);
+        if duration_ms <= 0 {
+            duration_ms = (decay_time_sec as i32).saturating_mul(1000);
+            if let Some(item) = self.items.get_mut(item_id) {
+                item.set_duration(duration_ms);
+            }
+        }
+
+        if duration_ms > 0 {
+            let replace_with = match self
+                .items
+                .get(item_id)
+                .map(|i| self.effective_decay_to(i))
+                .unwrap_or(-1)
+            {
+                to if to > 0 => Some(to as u16),
+                _ => None,
+            };
+            if let Some(item) = self.items.get_mut(item_id) {
+                item.set_decaying(DecayState::True);
+            }
+            let deadline = self.decay_schedule_deadline(duration_ms);
+            self.decay.schedule(item_id, deadline, replace_with);
+        } else {
+            self.internal_decay_item(item_id, None, None);
+        }
+    }
+
+    /// TFS `Game::stopDecay` — cancel cron and keep remaining **item milliseconds** on the item.
+    ///
+    /// Returns remaining duration in **item ms** (same units as `Item::duration` / `change_item_type`),
+    /// not raw decay-clock ticks. On 772 (`RoundNumber`) the heap stores rounds; converting here
+    /// prevents `change_item_type` from treating rounds as milliseconds.
+    pub fn stop_decay(&mut self, item_id: ItemId) -> u64 {
+        let now = self.decay_clock_now();
+        let remaining = self.decay.remaining_ms(item_id, now).unwrap_or(0);
+        self.decay.cancel(item_id);
+        let item_ms = self.decay_clock_remaining_to_item_ms(remaining);
+        if let Some(item) = self.items.get_mut(item_id) {
+            item.set_duration(item_ms.min(i32::MAX as u64) as i32);
+            item.set_decaying(DecayState::False);
+        }
+        item_ms
+    }
+
+    /// Cancel scheduler entry when the item is being destroyed (`CronStop` / `stopDecaying`).
+    pub(crate) fn cancel_item_decay(&mut self, item_id: ItemId) {
+        self.decay.cancel(item_id);
+    }
+
+    /// In-place type change with `stopduration` pause/resume (plan §4.3).
+    ///
+    /// Domain: TFS `Item::setID` + `transformItem` duration block (`item.cpp` / `game.cpp`).
+    /// Outcomes: decompile `ChangeObject` Expire / ExpireStop (`map.cc`).
+    ///
+    /// On tiles: `Tile::updateThing` — `resetTileFlags(old)` then `setTileFlags(new)`
+    /// (`tile.cpp:963-966`) so door open/close updates `BLOCKSOLID` / walkability.
+    pub fn change_item_type(&mut self, item_id: ItemId, new_type: u16) {
+        self.change_item_type_inner(item_id, new_type, None);
+    }
+
+    /// `saved_clock` is `CronInfo` units from a popped cron entry (`map.cc:316-318`).
+    fn change_item_type_inner(&mut self, item_id: ItemId, new_type: u16, saved_clock: Option<u64>) {
+        let Some(item) = self.items.get(item_id) else {
+            return;
+        };
+        let old_type = item.item_type;
+        if old_type == new_type {
+            return;
+        }
+        if !self.items_db.items.contains_key(&new_type) {
+            return;
+        }
+
+        // Use the maintained parent only. `resolve_item_parent_cylinder` would
+        // scan every registered container (and used to walk the whole map) when
+        // parent is None — the mailbox stamp path detaches first (`SendMail`).
+        let tile_pos = match self.items.get(item_id).and_then(|i| i.parent) {
+            Some(crate::cylinder::Cylinder::Tile { pos }) => Some(pos),
+            _ => None,
+        };
+        if let Some(pos) = tile_pos {
+            self.map.snapshot_refresh_if_needed(pos, &self.items);
+            self.note_live_tile(pos);
+        }
+
+        // Reset old-type tile flags before the id swap — TFS `updateThing`
+        // (`tile.cpp:963-966`): `resetTileFlags` then `setTileFlags`.
+        if let Some(pos) = tile_pos
+            && let Some(old_it) = self.items_db.items.get(&old_type).cloned()
+            && let Some(tile) = self.map.get_tile(pos)
+        {
+            let rem =
+                crate::map::tile_remaining_props(tile.body(), &self.items, &self.items_db, item_id);
+            if let Some(tile) = self.map.get_tile_mut(pos) {
+                crate::map::reset_item_tile_flags(tile.body_mut(), &old_it, &rem, &self.items_db);
+            }
+        }
+
+        let old_decay_time = self
+            .items_db
+            .items
+            .get(&old_type)
+            .map(|t| t.decay_time)
+            .unwrap_or(0);
+        let remaining = if let Some(clock) = saved_clock {
+            // Entry already left the heap. `CronInfo` stored at least 1 clock unit.
+            let _ = self.stop_decay(item_id);
+            self.decay_clock_remaining_to_item_ms(clock)
+        } else if old_decay_time > 0 {
+            self.stop_decay(item_id)
+        } else {
+            self.item_duration_raw_ms(item_id).max(0) as u64
+        };
+
+        let (new_stop_time, new_decay_time) = self
+            .items_db
+            .items
+            .get(&new_type)
+            .map(|t| (t.stop_time, t.decay_time))
+            .unwrap_or((false, 0));
+
+        // `ChangeObject` clears `RESPONSIBLE` when the old type is a `MAGICFIELD`
+        // (`map.cc:1945-1947`), so a decayed field no longer credits its caster.
+        let old_is_field = self
+            .items_db
+            .items
+            .get(&old_type)
+            .is_some_and(|t| t.is_magic_field());
+        if let Some(item) = self.items.get_mut(item_id) {
+            item.item_type = new_type;
+            if old_is_field && let Some(attrs) = item.attributes.as_mut() {
+                attrs.set_owner(0);
+            }
+        }
+
+        if new_stop_time {
+            if let Some(item) = self.items.get_mut(item_id) {
+                item.set_duration(remaining.min(i32::MAX as u64) as i32);
+                item.set_decaying(DecayState::False);
+            }
+        } else if new_decay_time > 0 {
+            // A popped cron stamps remainder 1 at the due round (`map.cc`). That
+            // sentinel is not leftover time — the successor arms its own decay.
+            let duration_ms = if saved_clock.is_some() || remaining == 0 {
+                (new_decay_time as i32).saturating_mul(1000)
+            } else {
+                remaining.min(i32::MAX as u64) as i32
+            };
+            if let Some(item) = self.items.get_mut(item_id) {
+                item.set_duration(duration_ms);
+                item.set_decaying(DecayState::False);
+            }
+            self.start_decay(item_id);
+        } else if let Some(item) = self.items.get_mut(item_id) {
+            item.set_duration(0);
+            item.set_decaying(DecayState::False);
+        }
+
+        if let Some(pos) = tile_pos
+            && let Some(new_it) = self.items_db.items.get(&new_type).cloned()
+            && let Some(tile) = self.map.get_tile_mut(pos)
+        {
+            // Sync cached ground type if the transformed item is this tile's ground.
+            if tile.body().ground_item == Some(item_id) {
+                tile.body_mut().ground = Some(new_type);
+            }
+            crate::map::apply_item_tile_flags(tile.body_mut(), &new_it, &self.items_db);
+        }
+
+        self.notify_item_appearance_changed(item_id);
+    }
+
+    /// TFS `Game::internalDecayItem` — transform to `decay_to` or remove.
+    ///
+    /// Outcomes: decompile `ProcessCronSystem` empties containers before `Change`
+    /// (`operate.cc` `Empty` + `ProcessCronSystem`).
+    ///
+    /// `replace_hint` comes from a popped [`DecayEntry`] when firing from cron;
+    /// otherwise the effective type/attr `decay_to` is used.
+    pub fn internal_decay_item(
+        &mut self,
+        item_id: ItemId,
+        replace_hint: Option<u16>,
+        saved_clock: Option<u64>,
+    ) {
+        if self.items.get(item_id).is_none() {
+            self.decay.cancel(item_id);
+            return;
+        }
+
+        let fire = match replace_hint {
+            Some(id) if id > 0 => DecayFire::Transform(id),
+            Some(_) => DecayFire::Remove,
+            None => {
+                let to = self
+                    .items
+                    .get(item_id)
+                    .map(|i| self.effective_decay_to(i))
+                    .unwrap_or(-1);
+                match to {
+                    t if t > 0 => DecayFire::Transform(t as u16),
+                    0 => DecayFire::Remove,
+                    _ => DecayFire::None,
+                }
+            }
+        };
+
+        // Cron already removed the entry; cancel any residual / transform reschedule path.
+        self.decay.cancel(item_id);
+
+        match fire {
+            DecayFire::None => {}
+            DecayFire::Transform(new_type) => {
+                if !self.items_db.items.contains_key(&new_type) {
+                    self.empty_container_for_expire(item_id, 0);
+                    self.remove_decayed_item(item_id);
+                    return;
+                }
+                let remainder = self.expire_empty_remainder(new_type);
+                self.empty_container_for_expire(item_id, remainder);
+                self.change_item_type_inner(item_id, new_type, saved_clock);
+            }
+            DecayFire::Remove => {
+                self.empty_container_for_expire(item_id, 0);
+                self.remove_decayed_item(item_id);
+            }
+        }
+    }
+
+    /// Next-stage container capacity, or 0 if target is not a container (`operate.cc`).
+    fn expire_empty_remainder(&self, new_type: u16) -> usize {
+        if !self.items_db.is_container(new_type) {
+            return 0;
+        }
+        self.items_db
+            .items
+            .get(&new_type)
+            .map(|t| t.max_items as usize)
+            .unwrap_or(0)
+    }
+
+    /// Decompile `Empty(Con, Remainder)` before expire transform (`operate.cc`).
+    ///
+    /// Corpse: delete excess beyond `remainder`. Non-corpse: move excess to parent cylinder.
+    /// Batch path: snapshot children once, incremental chain deltas, one carry-weight notify.
+    fn empty_container_for_expire(&mut self, container_id: ItemId, remainder: usize) {
+        let Some(item_type) = self.items.get(container_id).map(|i| i.item_type) else {
+            return;
+        };
+        if !self.items_db.is_container(item_type) {
+            return;
+        }
+
+        // Ensure registry entry so we can iterate children (map corpses may be lazy).
+        self.hydrate_container_if_needed(container_id);
+        let Some((_viewers, children)) = self
+            .container_registry
+            .get(container_id)
+            .map(|c| (c.open_by.clone(), c.items.clone()))
+        else {
+            return;
+        };
+
+        let count = children.len();
+        if count <= remainder {
+            return;
+        }
+
+        let is_corpse = self.is_corpse_item_type(item_type);
+        let excess = count - remainder;
+        let to_remove: Vec<ItemId> = children[..excess].to_vec();
+
+        let mut total_weight_delta = 0u32;
+        let mut total_count_delta = 0u32;
+        for &child in &to_remove {
+            let (w, h) = self.item_subtree_weight_and_holding_count(child);
+            total_weight_delta = total_weight_delta.saturating_add(w);
+            total_count_delta = total_count_delta.saturating_add(h);
+        }
+
+        if let Some(cont) = self.container_registry.get_mut(container_id) {
+            if remainder == 0 {
+                cont.items.clear();
+            } else {
+                cont.items.drain(..excess);
+            }
+        }
+        for &child in &to_remove {
+            if let Some(ch) = self.container_registry.get_mut(child) {
+                ch.parent_container = None;
+            }
+            if let Some(item) = self.items.get_mut(child) {
+                item.parent = None;
+            }
+        }
+
+        self.apply_container_remove_delta_chain(
+            container_id,
+            total_weight_delta,
+            total_count_delta,
+        );
+        self.notify_container_front_removals(container_id, excess);
+
+        for child in to_remove {
+            if is_corpse {
+                self.destroy_item_tree(child);
+            } else {
+                self.move_detached_item_to_parent_of(container_id, child);
+            }
+        }
+
+        // 772 `CloseContainer(Con, false)` keeps the window open and refreshes it when the
+        // container is still accessible (`operate.cc:1060-1100`).
+        self.refresh_container_ui_for_all_viewers(container_id);
+    }
+
+    fn is_corpse_item_type(&self, item_type: u16) -> bool {
+        self.items_db
+            .items
+            .get(&item_type)
+            .is_some_and(|t| t.is_corpse())
+    }
+
+    /// Iteratively destroy an item and nested container contents (post-order stack).
+    ///
+    /// Outcomes: decompile `Empty` corpse delete path (`operate.cc`).
+    fn destroy_item_tree(&mut self, root: ItemId) {
+        self.delete_item_tree(root);
+    }
+
+    /// Move a detached child onto the parent cylinder of `container_id` (non-corpse Empty).
+    fn move_detached_item_to_parent_of(&mut self, container_id: ItemId, child: ItemId) {
+        match self.resolve_item_parent_cylinder(container_id) {
+            Some(Cylinder::Tile { pos }) => {
+                let _ = self.internal_add_item_to_tile(pos, child, CylinderFlags::NO_LIMIT);
+            }
+            Some(Cylinder::Container {
+                item_id: parent, ..
+            }) => {
+                let _ = self.container_add_thing(parent, 0, child);
+            }
+            Some(Cylinder::Inventory { player_id, slot }) => {
+                // Prefer tile under player if inventory add is awkward; try container-like fallback.
+                if let Some(pos) = self.creatures.get(player_id).map(|c| c.position()) {
+                    let _ = self.internal_add_item_to_tile(pos, child, CylinderFlags::NO_LIMIT);
+                } else {
+                    let _ = slot; // unused — destroy if no position
+                    self.destroy_item_tree(child);
+                }
+            }
+            None => {
+                self.destroy_item_tree(child);
+            }
+        }
+    }
+
+    /// Cron apply — all cylinders. Equip branch strips abilities first.
+    ///
+    /// O(1) equip resolution via [`Item::parent`] — not `find_equipment_owner` scan.
+    pub(crate) fn process_decay_expiry(&mut self, expired: &[(ItemId, DecayEntry)]) {
+        for &(item_id, ref entry) in expired {
+            if let Some(Cylinder::Inventory { player_id, slot }) =
+                self.resolve_item_parent_cylinder(item_id)
+            {
+                self.strip_equip_abilities_keep_type(player_id, item_id, slot);
+            }
+            // Scheduler `replace_with: None` means vanish (`decayto` 0).
+            match entry.replace_with {
+                Some(id) if id > 0 => {
+                    self.internal_decay_item(item_id, Some(id), Some(entry.saved_remaining))
+                }
+                _ => self.internal_decay_item(item_id, Some(0), Some(entry.saved_remaining)),
+            }
+        }
+    }
+
+    fn item_duration_raw_ms(&self, item_id: ItemId) -> i32 {
+        self.items
+            .get(item_id)
+            .and_then(|i| i.attributes.as_ref())
+            .map(|a| a.get_duration_raw())
+            .unwrap_or(0)
+    }
+
+    /// Attr `DecayTo` override, else [`ItemType::decay_to`] (default −1).
+    fn effective_decay_to(&self, item: &Item) -> i32 {
+        if let Some(attrs) = item.attributes.as_ref()
+            && attrs.has_decay_to()
+        {
+            return attrs.get_decay_to() as i32;
+        }
+        self.items_db
+            .items
+            .get(&item.item_type)
+            .map(|t| t.decay_to)
+            .unwrap_or(-1)
+    }
+
+    fn notify_item_appearance_changed(&mut self, item_id: ItemId) {
+        // Detached items (mailbox stamp) have `parent == None` on purpose.
+        let Some(parent) = self.items.get(item_id).and_then(|i| i.parent) else {
+            return;
+        };
+        match parent {
+            Cylinder::Inventory { player_id, slot } => {
+                self.broadcast_player_inventory_slot(player_id, slot, Some(item_id));
+            }
+            Cylinder::Container {
+                item_id: container_id,
+                ..
+            } => {
+                if let Some(slot) = self.get_thing_index_in_container(container_id, item_id) {
+                    self.notify_container_content_changed(
+                        container_id,
+                        ContainerContentChange::Update { slot: slot as u16 },
+                    );
+                } else {
+                    self.notify_container_content_changed(
+                        container_id,
+                        ContainerContentChange::FullRefresh,
+                    );
+                }
+            }
+            Cylinder::Tile { pos } => {
+                let (tvp_stack_pos, cip_stack_pos) = self.item_stack_pos_pair(pos, item_id);
+                // Only broadcast if the item is still findable on the tile.
+                if self
+                    .map
+                    .get_tile(pos)
+                    .and_then(|t| t.get_item_stack_pos(item_id))
+                    .is_some()
+                {
+                    self.broadcast_tile_item_update(pos, item_id, tvp_stack_pos, cip_stack_pos);
+                }
+            }
+        }
+    }
+
+    fn remove_decayed_item(&mut self, item_id: ItemId) {
+        self.decay.cancel(item_id);
+        match self.resolve_item_parent_cylinder(item_id) {
+            Some(Cylinder::Inventory { player_id, slot }) => {
+                self.unequip_decayed_item(player_id, slot, item_id);
+            }
+            Some(Cylinder::Tile { pos }) => {
+                let _ = self.internal_remove_item_from_tile(pos, item_id, u16::MAX);
+            }
+            Some(Cylinder::Container {
+                item_id: container_id,
+                ..
+            }) => {
+                let _ = self.container_remove_thing(container_id, item_id, u32::MAX);
+            }
+            None => {
+                self.items.remove(item_id);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "decay_apply_tests.rs"]
+mod tests;

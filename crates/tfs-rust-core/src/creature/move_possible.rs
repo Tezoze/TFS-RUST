@@ -21,7 +21,7 @@ use tfs_rust_common::Position;
 use crate::creature::{CreatureKind, MonsterState};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::monster_push::MonsterKickOutcome;
+use crate::monster::push::MonsterKickOutcome;
 use crate::player_flags::PLAYER_FLAG_CAN_EDIT_HOUSES;
 use crate::return_value::ReturnValue;
 use crate::tile::Tile;

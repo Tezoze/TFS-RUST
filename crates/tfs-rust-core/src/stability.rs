@@ -1,4 +1,4 @@
-//! Error counters and tick health (Phase 10 expands recovery hooks).
+//! Error counters and tick health.
 // C++ reference: operational monitoring; pairs with `tasks.md` 10.10.
 
 use dashmap::DashMap;

@@ -388,7 +388,7 @@ mod tests {
     /// Field init + burning ticks skip PvP `(d+1)/2` even when the field owner is a player.
     #[test]
     fn fire_field_pvp_init_not_halved() {
-        use crate::item_attributes::ItemAttributes;
+        use crate::item::attributes::ItemAttributes;
         use crate::login_out::creature_wire_id;
 
         let mut world = beat_driven_test_world();

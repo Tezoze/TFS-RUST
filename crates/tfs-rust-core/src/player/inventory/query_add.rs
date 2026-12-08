@@ -308,7 +308,7 @@ impl GameWorld {
         }
 
         if index != InventorySlot::Wherever as u8 {
-            let probe = crate::lua_scope::fire_on_player_equip_check(self, cid, item_id, index);
+            let probe = crate::lua::scope::fire_on_player_equip_check(self, cid, item_id, index);
             if probe != ReturnValue::NoError {
                 return probe;
             }

@@ -1,0 +1,389 @@
+//! Mailbox delivery — 772 `SendMail` / `SendMails`.
+//!
+//! Corpus: `SendMail` / `SendMails` (`moveuse.cc:712-919`); Collision dat
+//! `IsType(Obj1,3501|3508) -> SendMail(Obj2)`. 772 lands in the **locker**
+//! (`Player->Depot` / `LoadDepotBox`) beside the chest, not inside it.
+//! 1098 locker `queryAdd` blocks that; gated path still uses the town chest.
+
+pub(crate) mod delivery;
+pub(crate) mod state;
+
+use slotmap::Key;
+use tfs_rust_common::GameCommand;
+use tfs_rust_common::Position;
+use tfs_rust_db::player::PlayerStore;
+
+use crate::container::ui::ContainerContentChange;
+use crate::creature::CreatureKind;
+use crate::cylinder::{Cylinder, CylinderFlags};
+use crate::formulas::DepotLockerStructure;
+use crate::game_world::GameWorld;
+use crate::ids::ItemId;
+use crate::item::constants::{
+    ITEM_LABEL, ITEM_LETTER, ITEM_LETTER_STAMPED, ITEM_PARCEL, ITEM_PARCEL_STAMPED,
+};
+use crate::tile::flags as tilestate;
+
+/// `strlen(Addressee) >= 30` (`moveuse.cc:761`).
+const MAX_ADDRESSEE_BYTES: usize = 29;
+const MESSAGE_INFO_DESCR: u8 = 0x16;
+const NEW_MAIL: &str = "New mail has arrived.";
+
+/// Parse line 1 (name) + line 2 (town) — `ReadLine` (`moveuse.cc:693-763`).
+pub fn parse_mail_address(text: &str) -> Option<(String, String)> {
+    let mut lines = text.split('\n').map(|l| l.trim().trim_end_matches('\r'));
+    let addressee = lines.next().unwrap_or("").to_string();
+    let town = lines.next().unwrap_or("").to_string();
+    if addressee.is_empty() || town.is_empty() {
+        return None;
+    }
+    if addressee.len() > MAX_ADDRESSEE_BYTES {
+        return None;
+    }
+    Some((addressee, town))
+}
+
+fn is_new_letter(item_type: u16) -> bool {
+    item_type == ITEM_LETTER
+}
+
+fn is_new_parcel(item_type: u16) -> bool {
+    item_type == ITEM_PARCEL
+}
+
+impl GameWorld {
+    /// Collision `SendMail(Obj2)` after an item lands on a mailbox tile.
+    pub(crate) fn apply_mailbox_send(&mut self, pos: Position, item_id: ItemId) {
+        if self.mail.skip_mailbox_specials.remove(&item_id) {
+            return;
+        }
+        let flags = self.map.get_tile(pos).map(|t| t.body().flags).unwrap_or(0);
+        if flags & tilestate::MAILBOX == 0 {
+            return;
+        }
+        let Some(item) = self.items.get(item_id) else {
+            return;
+        };
+        if self
+            .items_db
+            .items
+            .get(&item.item_type)
+            .is_some_and(|t| t.is_mailbox())
+        {
+            return;
+        }
+        let _ = self.send_mail(item_id);
+    }
+
+    /// `SendMail` (`moveuse.cc:712-851`). Failures are silent — item stays.
+    pub(crate) fn send_mail(&mut self, item_id: ItemId) -> bool {
+        let Some((kind, text)) = self.mail_kind_and_text(item_id) else {
+            return false;
+        };
+        let Some((addressee, town_name)) = parse_mail_address(&text) else {
+            return false;
+        };
+        let Some(town_id) = self.depot_number_for_town(&town_name) else {
+            return false;
+        };
+        if let Some(cid) = self.find_online_player_by_name(&addressee) {
+            return self.deliver_mail_to_online(item_id, cid, town_id, kind);
+        }
+        if let Some(guid) = self.guid_from_name_cache(&addressee) {
+            return self.deliver_mail_offline(item_id, guid, town_id, kind);
+        }
+        self.spawn_mail_lookup(item_id, town_id, addressee);
+        false
+    }
+
+    /// Async `GetCharacterID` result — stamp+queue a held (already detached) item.
+    pub(crate) fn apply_mail_lookup_finished(
+        &mut self,
+        item_ffi: u64,
+        town_id: u32,
+        guid: Option<u32>,
+    ) {
+        let item_id = ItemId::from(slotmap::KeyData::from_ffi(item_ffi));
+        let held_pos = self.mail.lookup_holds.remove(&item_ffi);
+        let Some(guid) = guid else {
+            if let Some(pos) = held_pos {
+                self.restore_mail_to_mailbox(item_id, pos);
+            }
+            return;
+        };
+        if held_pos.is_none() && !self.item_still_on_mailbox(item_id) {
+            return;
+        }
+        let Some(kind) = self.mail_kind(item_id) else {
+            if let Some(pos) = held_pos {
+                self.restore_mail_to_mailbox(item_id, pos);
+            }
+            return;
+        };
+        let ok = if let Some(&cid) = self.player_by_guid.get(&guid) {
+            self.deliver_mail_to_online(item_id, cid, town_id, kind)
+        } else {
+            self.deliver_mail_offline(item_id, guid, town_id, kind)
+        };
+        if !ok && let Some(pos) = held_pos {
+            self.restore_mail_to_mailbox(item_id, pos);
+        }
+    }
+
+    fn mail_kind(&self, item_id: ItemId) -> Option<MailKind> {
+        let ty = self.items.get(item_id)?.item_type;
+        if is_new_letter(ty) {
+            Some(MailKind::Letter)
+        } else if is_new_parcel(ty) {
+            Some(MailKind::Parcel)
+        } else {
+            None
+        }
+    }
+
+    fn mail_kind_and_text(&mut self, item_id: ItemId) -> Option<(MailKind, String)> {
+        let ty = self.items.get(item_id)?.item_type;
+        if is_new_letter(ty) {
+            let text = self.items.get(item_id)?.text().to_string();
+            return Some((MailKind::Letter, text));
+        }
+        if is_new_parcel(ty) {
+            self.hydrate_container_if_needed(item_id);
+            let label = self.parcel_label_text(item_id)?;
+            return Some((MailKind::Parcel, label));
+        }
+        None
+    }
+
+    fn parcel_label_text(&self, parcel_id: ItemId) -> Option<String> {
+        let children = self.container_registry.get(parcel_id)?.items.clone();
+        for child in children {
+            if self
+                .items
+                .get(child)
+                .is_some_and(|i| i.item_type == ITEM_LABEL)
+            {
+                return Some(self.items.get(child)?.text().to_string());
+            }
+        }
+        None
+    }
+
+    fn depot_number_for_town(&self, name: &str) -> Option<u32> {
+        self.map
+            .towns
+            .iter()
+            .find(|(_, t)| t.name.eq_ignore_ascii_case(name))
+            .map(|(id, _)| *id)
+    }
+
+    fn guid_from_name_cache(&self, name: &str) -> Option<u32> {
+        if let Some(&g) = self.houses.name_to_guid.get(name) {
+            return Some(g);
+        }
+        self.houses
+            .name_to_guid
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, &g)| g)
+    }
+
+    fn item_still_on_mailbox(&self, item_id: ItemId) -> bool {
+        let Some(item) = self.items.get(item_id) else {
+            return false;
+        };
+        let Some(Cylinder::Tile { pos }) = item.parent else {
+            return false;
+        };
+        self.map
+            .get_tile(pos)
+            .is_some_and(|t| t.body().flags & tilestate::MAILBOX != 0)
+    }
+
+    fn deliver_mail_to_online(
+        &mut self,
+        item_id: ItemId,
+        cid: crate::ids::CreatureId,
+        town_id: u32,
+        kind: MailKind,
+    ) -> bool {
+        if self.mail_destination_full(cid, town_id) {
+            return false;
+        }
+        // Corpus: `"New mail has arrived."` only when `Player->Depot` (locker) is open
+        // (`moveuse.cc:791-803`). Snapshot before auto-create.
+        let locker_open = self.mail_window_open(cid, town_id);
+        if !self.take_unstamped_mail(item_id) {
+            return false;
+        }
+        self.stamp_mail(item_id, kind);
+        self.place_mail_in_depot(cid, town_id, item_id);
+        if locker_open {
+            let _ = self.lua_script_player_send_text_message(
+                cid.data().as_ffi(),
+                MESSAGE_INFO_DESCR,
+                NEW_MAIL.to_string(),
+            );
+        }
+        true
+    }
+
+    fn deliver_mail_offline(
+        &mut self,
+        item_id: ItemId,
+        guid: u32,
+        town_id: u32,
+        kind: MailKind,
+    ) -> bool {
+        if !self.take_unstamped_mail(item_id) {
+            return false;
+        }
+        self.stamp_mail(item_id, kind);
+        self.queue_offline_mail(item_id, guid, town_id)
+    }
+
+    /// Take the letter off the mailbox, or accept an already-detached lookup hold.
+    fn take_unstamped_mail(&mut self, item_id: ItemId) -> bool {
+        if let Some(pos) = self.mail_tile_pos(item_id) {
+            return self.detach_item_from_tile(pos, item_id).is_ok();
+        }
+        self.items.get(item_id).is_some_and(|i| i.parent.is_none())
+    }
+
+    fn restore_mail_to_mailbox(&mut self, item_id: ItemId, pos: Position) {
+        if self.items.get(item_id).is_none() {
+            return;
+        }
+        self.mail.skip_mailbox_specials.insert(item_id);
+        if self
+            .internal_add_item_to_tile(pos, item_id, CylinderFlags::NO_LIMIT)
+            .is_err()
+        {
+            self.mail.skip_mailbox_specials.remove(&item_id);
+        }
+    }
+
+    fn existing_depot_locker(&self, cid: crate::ids::CreatureId, town_id: u32) -> Option<ItemId> {
+        match self.creatures.get(cid)? {
+            CreatureKind::Player(p) => p.depot_lockers.get(&town_id).copied(),
+            _ => None,
+        }
+    }
+
+    fn existing_depot_chest(&self, cid: crate::ids::CreatureId, town_id: u32) -> Option<ItemId> {
+        match self.creatures.get(cid)? {
+            CreatureKind::Player(p) => p.depot_chests.get(&town_id).copied(),
+            _ => None,
+        }
+    }
+
+    fn mail_destination_full(&self, cid: crate::ids::CreatureId, town_id: u32) -> bool {
+        match self.mechanics.profile.depot_locker_structure {
+            DepotLockerStructure::ClassicDepotChest => self
+                .existing_depot_locker(cid, town_id)
+                .is_some_and(|id| self.container_is_slot_full(id)),
+            DepotLockerStructure::TfsMarketInbox => self
+                .existing_depot_chest(cid, town_id)
+                .is_some_and(|id| self.container_is_slot_full(id)),
+        }
+    }
+
+    fn mail_window_open(&self, cid: crate::ids::CreatureId, town_id: u32) -> bool {
+        let root = match self.mechanics.profile.depot_locker_structure {
+            DepotLockerStructure::ClassicDepotChest => self.existing_depot_locker(cid, town_id),
+            DepotLockerStructure::TfsMarketInbox => self.existing_depot_chest(cid, town_id),
+        };
+        root.is_some_and(|id| {
+            self.container_registry
+                .get_cid_for_container(cid, id)
+                .is_some()
+        })
+    }
+
+    /// 772: prepend into the locker. 1098: town chest (`queryAdd` rejects locker adds).
+    pub(crate) fn place_mail_in_depot(
+        &mut self,
+        cid: crate::ids::CreatureId,
+        town_id: u32,
+        item_id: ItemId,
+    ) {
+        match self.mechanics.profile.depot_locker_structure {
+            DepotLockerStructure::ClassicDepotChest => {
+                let Some(locker) = self.player_get_depot_locker(cid, town_id) else {
+                    return;
+                };
+                crate::house::add_to_container_front(self, locker, item_id);
+                self.player_set_last_depot_id(cid, town_id);
+                self.notify_container_content_changed(
+                    locker,
+                    ContainerContentChange::Add { slot: 0 },
+                );
+            }
+            DepotLockerStructure::TfsMarketInbox => {
+                self.house_add_item_to_town_depot(cid, town_id, item_id);
+                self.player_set_last_depot_id(cid, town_id);
+            }
+        }
+    }
+
+    fn mail_tile_pos(&self, item_id: ItemId) -> Option<Position> {
+        match self.items.get(item_id)?.parent {
+            Some(Cylinder::Tile { pos }) => Some(pos),
+            _ => None,
+        }
+    }
+
+    fn stamp_mail(&mut self, item_id: ItemId, kind: MailKind) {
+        let stamped = match kind {
+            MailKind::Letter => ITEM_LETTER_STAMPED,
+            MailKind::Parcel => ITEM_PARCEL_STAMPED,
+        };
+        self.change_item_type(item_id, stamped);
+    }
+
+    fn container_is_slot_full(&self, chest: ItemId) -> bool {
+        self.container_registry
+            .get(chest)
+            .is_some_and(|c| c.items.len() as u32 >= c.capacity)
+    }
+
+    fn spawn_mail_lookup(&mut self, item_id: ItemId, town_id: u32, name: String) {
+        let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
+            return;
+        };
+        let Some(handle) = crate::io_runtime::io_handle() else {
+            return;
+        };
+        let Some(pos) = self.mail_tile_pos(item_id) else {
+            return;
+        };
+        if self.detach_item_from_tile(pos, item_id).is_err() {
+            return;
+        }
+        let item_ffi = item_id.data().as_ffi();
+        self.mail.lookup_holds.insert(item_ffi, pos);
+        let db = self.db.clone();
+        handle.spawn(async move {
+            let found = PlayerStore::new(&db)
+                .guid_and_name_by_name(&name)
+                .await
+                .ok()
+                .flatten();
+            let _ = tx.send(GameCommand::MailLookupFinished {
+                item_id: item_ffi,
+                town_id,
+                guid: found.map(|(g, _)| g),
+            });
+        });
+    }
+}
+
+#[derive(Clone, Copy)]
+enum MailKind {
+    Letter,
+    Parcel,
+}
+
+#[cfg(test)]
+#[path = "mail_tests.rs"]
+pub(crate) mod tests;

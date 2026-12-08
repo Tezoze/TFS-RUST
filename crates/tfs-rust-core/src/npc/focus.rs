@@ -10,11 +10,11 @@ use super::expr::{EvalContext, PlayerVocationKind};
 use super::match_rule::match_dialogue_rule_with_custom;
 use super::react::{ReactMeta, apply_dialogue_plan};
 use super::shared_world::SharedWorldHost;
+use crate::creature::todo::CreatureAction;
 use crate::creature::{CreatureKind, NpcActivity, QueuedNpcAddress};
-use crate::creature_todo::CreatureAction;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::monster_ai::compute_look_toward_target;
+use crate::monster::ai::compute_look_toward_target;
 use crate::walk::creature_rotate_announce;
 
 impl GameWorld {
@@ -40,7 +40,7 @@ impl GameWorld {
         if let Some(n) = self.creatures.npc(npc_id) {
             let def_id = n.definition;
             if let Some(cb) = self.npcs_db.get(def_id).and_then(|d| d.on_say) {
-                crate::lua_scope::fire_npc_say(self, npc_id, cb, speaker, text);
+                crate::lua::scope::fire_npc_say(self, npc_id, cb, speaker, text);
             }
         }
 
@@ -68,7 +68,7 @@ impl GameWorld {
         let on_think = self.npcs_db.get(def_id).and_then(|d| d.on_think);
         if let Some(cb) = on_think {
             let interval = self.mechanics.profile.npc.talking_keepalive_ms;
-            crate::lua_scope::fire_npc_think(self, npc_id, cb, interval);
+            crate::lua::scope::fire_npc_think(self, npc_id, cb, interval);
         }
 
         let Some(npc) = self.creatures.npc(npc_id) else {
@@ -790,17 +790,17 @@ impl GameWorld {
                 Some(CreatureKind::Player(p)) => p
                     .persist
                     .as_ref()
-                    .map(|b| i32::from(crate::spell_learn::persist_knows_spell_nr(&b.spells, id)))
+                    .map(|b| i32::from(crate::spell::learn::persist_knows_spell_nr(&b.spells, id)))
                     .unwrap_or(0),
                 _ => 0,
             }
         };
         let spell_l = |id: i32| -> i32 {
-            crate::spell_learn::spell_level_for_nr(&shared.borrow().spells, id)
+            crate::spell::learn::spell_level_for_nr(&shared.borrow().spells, id)
         };
         let mut rng = |lo: i32, hi: i32| -> i32 { shared.borrow().parity_random(lo, hi) };
 
-        let game_minutes = crate::world_light::world_time_from_local_clock();
+        let game_minutes = crate::world::light::world_time_from_local_clock();
         let (game_hour, game_minute) = ((game_minutes / 60) as u8, (game_minutes % 60) as u8);
 
         let mut ctx = EvalContext {
@@ -1213,7 +1213,7 @@ impl GameWorld {
         if !deleted && let Some(n) = self.creatures.npc(moved) {
             let cb = self.npcs_db.get(n.definition).and_then(|d| d.on_move);
             if let Some(cb) = cb {
-                crate::lua_scope::fire_npc_move(self, moved, cb, old_pos, new_pos);
+                crate::lua::scope::fire_npc_move(self, moved, cb, old_pos, new_pos);
             }
         }
 

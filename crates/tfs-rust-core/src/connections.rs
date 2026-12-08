@@ -172,8 +172,8 @@ impl GameWorld {
             // TFS default day light when automatic world light is disabled.
             return (0xFA, 0xD7);
         }
-        let wt = crate::world_light::world_time_from_local_clock();
-        crate::world_light::ambient_from_world_time(wt)
+        let wt = crate::world::light::world_time_from_local_clock();
+        crate::world::light::ambient_from_world_time(wt)
     }
 
     /// C++ `SendAmbiente` on brightness change (`main.cc:361-372`).

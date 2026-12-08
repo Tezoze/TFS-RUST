@@ -1,12 +1,12 @@
 //! Monster attack, chase and walk arms of `TMonster::IdleStimulus` (`crnonpl.cc:2676-2902`).
 
-use crate::creature::{ChaseMode, CreatureKind, MonsterState, monster_weapon_attack_distance};
-use crate::creature_todo::{
+use crate::creature::todo::{
     MONSTER_CLOSE_CHASE_RETRY_MS, MONSTER_IDLE_WAIT_MS, trace_creature_todo,
 };
+use crate::creature::{ChaseMode, CreatureKind, MonsterState, monster_weapon_attack_distance};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::monster_ai::{
+use crate::monster::ai::{
     MonsterCombatCloseChaseEnqueue, MonsterEnqueueAttackResult, MonsterIdleChaseRepathOutcome,
     chebyshev, compute_look_toward_target, manhattan, monster_idle_chase_step_budget,
     monster_master_follow_wait_before_go, monster_master_follow_wait_only_band,

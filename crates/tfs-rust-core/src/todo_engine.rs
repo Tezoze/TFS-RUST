@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use tfs_rust_common::ConnId;
 
+use crate::creature::todo::{CreatureAction, trace_creature_todo};
 use crate::creature::{CreatureKind, NpcActivity};
-use crate::creature_todo::{CreatureAction, trace_creature_todo};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 

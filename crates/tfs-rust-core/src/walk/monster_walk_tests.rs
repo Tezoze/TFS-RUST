@@ -553,7 +553,7 @@ fn beat_driven_stale_todo_entry_is_skipped() {
 /// `run_monster_todo_execute` and run `idle_stimulus`, masking the F1 contract.
 #[test]
 fn hard_block_reruns_idle_next_beat() {
-    use crate::creature_todo::CreatureAction;
+    use crate::creature::todo::CreatureAction;
 
     let mut world = support::beat_driven_world();
     world.clock.server_ms = 100;
@@ -619,7 +619,7 @@ fn hard_block_reruns_idle_next_beat() {
 /// todo-execute creatures (`crplayer.cc:388-405`); this test pins the player seam.
 #[test]
 fn hard_block_player_stops_cleanly() {
-    use crate::creature_todo::CreatureAction;
+    use crate::creature::todo::CreatureAction;
 
     let mut world = support::beat_driven_world();
     world.clock.server_ms = 100;

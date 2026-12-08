@@ -8,7 +8,7 @@
 //! `ObjectAccessible(CreatureID, Obj, 1)`). So a monster that steps aside during the wait
 //! is still pushed, from its new tile.
 
-use crate::creature_todo::ActionObjectRef;
+use crate::creature::todo::ActionObjectRef;
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;

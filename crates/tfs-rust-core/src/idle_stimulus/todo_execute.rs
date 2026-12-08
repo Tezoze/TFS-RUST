@@ -1,12 +1,12 @@
 //! ToDo execution: `TCreature::Execute` loop (`cract.cc:783-898`) and the player
 //! use/move executors.
 
+use crate::creature::think::EVENT_CREATURE_THINK_INTERVAL_MS;
+use crate::creature::todo::{ActionObjectRef, CreatureAction, trace_creature_todo};
 use crate::creature::{CreatureKind, monster_weapon_attack_distance};
-use crate::creature_think::EVENT_CREATURE_THINK_INTERVAL_MS;
-use crate::creature_todo::{ActionObjectRef, CreatureAction, trace_creature_todo};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::monster_ai::chebyshev;
+use crate::monster::ai::chebyshev;
 use crate::return_value::ReturnValue;
 use std::time::Instant;
 use tfs_rust_common::Position;
@@ -671,7 +671,7 @@ impl GameWorld {
         // Prefer a real ItemId; else bare ground type (TFS getUseItem → ground).
         let item_id = self.resolve_use_object(cid, obj1.pos, obj1.stack_pos, obj1.sprite_id);
         if let Some(item_id) = item_id {
-            if crate::lua_scope::is_hotkey_use_position(obj1.pos) {
+            if crate::lua::scope::is_hotkey_use_position(obj1.pos) {
                 self.notify_hotkey_use(cid, item_id);
             }
             // 772 `Use` → `ObjectAccessible(CreatureID, Obj1, 1)` (`operate.cc:2495`).

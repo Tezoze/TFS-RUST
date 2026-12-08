@@ -17,7 +17,7 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
-use crate::item_look::{classic_item_look, item_look_description, look_distance_tfs};
+use crate::item::look::{classic_item_look, item_look_description, look_distance_tfs};
 use crate::login_out::creature_wire_id;
 use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
 const MESSAGE_INFO_DESCR: u8 = 0x16;
@@ -209,7 +209,7 @@ impl GameWorld {
 
         // TFS `Npc::onPlayerTrade` runs the callback in a full script env. The packet arrives
         // with no script on the stack, so lend the world for read and write here.
-        let invoked = crate::lua_lend::with_script_world(self, |events| {
+        let invoked = crate::lua::lend::with_script_world(self, |events| {
             events.on_npc_shop_buy(
                 npc,
                 player,
@@ -257,7 +257,7 @@ impl GameWorld {
         }
 
         // Same full script env as the buy callback (`Npc::onPlayerTrade`).
-        let invoked = crate::lua_lend::with_script_world(self, |events| {
+        let invoked = crate::lua::lend::with_script_world(self, |events| {
             events.on_npc_shop_sell(npc, player, server_id, sub_type, amount, ignore_equipped)
         });
         if !invoked {

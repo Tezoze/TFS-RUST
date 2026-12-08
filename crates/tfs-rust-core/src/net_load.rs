@@ -153,7 +153,7 @@ impl GameWorld {
 mod tests {
     use super::*;
     use crate::creature::CreatureKind;
-    use crate::game_world_lifecycle::LogoutPossible;
+    use crate::game_world::lifecycle::LogoutPossible;
     use crate::test_world::support::{
         beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
     };

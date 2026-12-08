@@ -8,7 +8,7 @@ use tfs_rust_common::enums::ConditionType;
 use tfs_rust_common::{PropStream, PropWriteStream};
 
 use crate::condition::{ActiveCondition, ConditionData};
-use crate::game_world_chat::condition_type_from_lua;
+use crate::game_world::chat::condition_type_from_lua;
 
 /// `ConditionAttr_t` — `condition.h`.
 const CONDITIONATTR_TYPE: u8 = 1;

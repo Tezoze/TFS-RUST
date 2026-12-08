@@ -534,10 +534,10 @@ fn ranged_attack_builder_prepends_wait_100() {
     assert_eq!(todo.queue.len(), 2);
     assert!(matches!(
         todo.queue[0],
-        crate::creature_todo::CreatureAction::Wait { deadline_ms: 100 }
+        crate::creature::todo::CreatureAction::Wait { deadline_ms: 100 }
     ));
     assert!(matches!(
         todo.queue[1],
-        crate::creature_todo::CreatureAction::Attack
+        crate::creature::todo::CreatureAction::Attack
     ));
 }

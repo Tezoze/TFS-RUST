@@ -88,7 +88,7 @@ pub fn eval_expr(expr: &DialogueExpr, ctx: &mut EvalContext<'_>) -> i32 {
 pub fn spell_id(expr: &DialogueExpr, ctx: &mut EvalContext<'_>) -> i32 {
     match expr {
         DialogueExpr::SessionString => {
-            crate::spell_learn::spell_nr_for_name(&ctx.session_string).unwrap_or(0)
+            crate::spell::learn::spell_nr_for_name(&ctx.session_string).unwrap_or(0)
         }
         other => eval_expr(other, ctx),
     }

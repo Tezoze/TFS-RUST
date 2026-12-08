@@ -8,7 +8,7 @@ use crate::creature::LightInfo;
 use crate::cylinder::CylinderLink;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::lua_scope::{
+use crate::lua::scope::{
     fire_on_player_deequip, fire_on_player_equip, fire_on_player_inventory_update,
 };
 

@@ -327,7 +327,7 @@ pub struct Player {
     /// Persisted as `players.murder_timestamps` CSV.
     pub murder_timestamps: [i64; 20],
     /// 772 `RecordTalk` / `RecordMessage` / trade-channel gate (`crplayer.cc`).
-    pub talk_guard: crate::chat_talk::PlayerTalkGuard,
+    pub talk_guard: crate::chat::talk::PlayerTalkGuard,
     /// C++ `MessageBufferCount` — leftover TFS buffer (inert; RecordTalk is live).
     /// Incremented by `removeMessageBuffer` per say, decremented by `addMessageBuffer`
     /// every 1500ms. Triggers mute escalation when exceeding `maxMessageBuffer`.

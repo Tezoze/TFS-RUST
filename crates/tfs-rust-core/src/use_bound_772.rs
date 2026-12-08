@@ -6,7 +6,7 @@
 //! use runs (after `Wait(100)` and the multiuse delay), and fails with `NOTACCESSIBLE`
 //! if it is gone.
 
-use crate::creature_todo::ActionObjectRef;
+use crate::creature::todo::ActionObjectRef;
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};

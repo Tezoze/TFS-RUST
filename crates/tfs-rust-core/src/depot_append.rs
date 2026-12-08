@@ -5,7 +5,7 @@ use tfs_rust_db::items::ItemRecord;
 
 use crate::formulas::DepotLockerStructure;
 
-/// 772 locker-root pid (`game_world_save.rs` / `load_depot_table`): `0x10000 + town_id`.
+/// 772 locker-root pid (`game_world/save.rs` / `load_depot_table`): `0x10000 + town_id`.
 pub const LOCKER_ROOT_PID_BASE: i32 = 0x10000;
 
 /// Offline depot-table parent for mail / house dump.

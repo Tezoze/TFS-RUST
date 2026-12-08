@@ -940,7 +940,7 @@ fn reply_todo_schedules_wait_talk_chain() {
         .queue
         .iter()
         .filter_map(|a| match a {
-            crate::creature_todo::CreatureAction::Talk { text, .. } => Some(text.as_str()),
+            crate::creature::todo::CreatureAction::Talk { text, .. } => Some(text.as_str()),
             _ => None,
         })
         .collect();
@@ -996,7 +996,7 @@ fn talking_keepalive_schedules_wait_2000() {
     assert!(
         matches!(
             base.todo.queue.front(),
-            Some(crate::creature_todo::CreatureAction::Wait { deadline_ms })
+            Some(crate::creature::todo::CreatureAction::Wait { deadline_ms })
                 if *deadline_ms == world.clock.server_ms.saturating_add(2000)
                     || *deadline_ms == 52_000
         ),
@@ -1215,7 +1215,7 @@ fn multi_reply_delay_accounting_tom_job() {
         .queue
         .iter()
         .filter_map(|a| match a {
-            crate::creature_todo::CreatureAction::Wait { deadline_ms } => {
+            crate::creature::todo::CreatureAction::Wait { deadline_ms } => {
                 Some(deadline_ms.saturating_sub(700_000))
             }
             _ => None,
@@ -1796,7 +1796,7 @@ fn talk_interrupt_clears_pending_replies() {
         .queue
         .iter()
         .find_map(|a| match a {
-            crate::creature_todo::CreatureAction::Wait { deadline_ms } => Some(*deadline_ms),
+            crate::creature::todo::CreatureAction::Wait { deadline_ms } => Some(*deadline_ms),
             _ => None,
         })
         .expect("wait after ADDRESS");
@@ -1828,7 +1828,7 @@ fn talk_interrupt_clears_pending_replies() {
         .queue
         .iter()
         .filter_map(|a| match a {
-            crate::creature_todo::CreatureAction::Wait { deadline_ms } => Some(*deadline_ms),
+            crate::creature::todo::CreatureAction::Wait { deadline_ms } => Some(*deadline_ms),
             _ => None,
         })
         .collect();
@@ -1861,7 +1861,7 @@ fn deferred_idle_survives_todo_clear() {
     }
     assert!(world.creature_todo_add(
         npc,
-        crate::creature_todo::CreatureAction::ChangeNpcState { to_idle: true },
+        crate::creature::todo::CreatureAction::ChangeNpcState { to_idle: true },
     ));
 
     let _ = world.creature_todo_clear(npc);

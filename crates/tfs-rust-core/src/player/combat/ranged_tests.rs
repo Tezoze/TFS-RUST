@@ -326,7 +326,7 @@ fn bow_without_line_of_sight_yields_without_text() {
         p.base
             .todo
             .queue
-            .push_back(crate::creature_todo::CreatureAction::Go);
+            .push_back(crate::creature::todo::CreatureAction::Go);
     }
     let arrow_it = make_ammo(2544, 1, 25, 0);
     if !world.items_db.items.contains_key(&2544) {
@@ -347,7 +347,7 @@ fn bow_without_line_of_sight_yields_without_text() {
     assert!(!base.todo.has_attack());
     assert!(matches!(
         base.todo.queue.front(),
-        Some(crate::creature_todo::CreatureAction::Wait { deadline_ms: 1_000 })
+        Some(crate::creature::todo::CreatureAction::Wait { deadline_ms: 1_000 })
     ));
     let hp = world.creatures.get(target).map(|k| k.base().health);
     assert_eq!(hp, Some(100), "a hidden target must not be hit");

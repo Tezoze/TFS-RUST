@@ -124,7 +124,7 @@ impl NpcActionHost for GameWorld {
     }
 
     fn teach_spell(&mut self, player: CreatureId, spell: i32) -> Result<(), String> {
-        let name = crate::spell_learn::teach_spell_persist_key_for_registry(spell, &self.spells);
+        let name = crate::spell::learn::teach_spell_persist_key_for_registry(spell, &self.spells);
         let Some(p) = self.creatures.player_mut(player) else {
             return Err("teach_spell: player not found".into());
         };
@@ -132,7 +132,7 @@ impl NpcActionHost for GameWorld {
             .persist
             .as_mut()
             .ok_or_else(|| "teach_spell: player has no persist baseline".to_string())?;
-        if !crate::spell_learn::persist_knows_spell_nr(&persist.spells, spell) {
+        if !crate::spell::learn::persist_knows_spell_nr(&persist.spells, spell) {
             persist.spells.push(name);
         }
         Ok(())
@@ -264,7 +264,7 @@ impl NpcActionHost for GameWorld {
         player: CreatureId,
         callback_id: tfs_rust_content::npcs::NpcCallbackId,
     ) -> Result<(), String> {
-        if crate::lua_scope::fire_npc_custom_action(self, npc, player, callback_id) {
+        if crate::lua::scope::fire_npc_custom_action(self, npc, player, callback_id) {
             Ok(())
         } else {
             Err("custom action failed or returned false".into())

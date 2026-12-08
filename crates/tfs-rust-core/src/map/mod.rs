@@ -15,7 +15,7 @@ use tfs_rust_content::items::ItemDatabase;
 
 use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
-use crate::item_attributes::ItemAttributes;
+use crate::item::attributes::ItemAttributes;
 use crate::tile::{Tile, TileBody, flags};
 
 pub use grid::{CHUNK_AREA, CHUNK_SIZE, SECTOR_SIZE, SparseGrid};

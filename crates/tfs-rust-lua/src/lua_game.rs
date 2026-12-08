@@ -1,4 +1,4 @@
-//! Talkaction Phase 5 helpers — Game admin Lua surface (not `runtime.rs` dump).
+//! Game admin Lua surface for talkactions (not `runtime.rs` dump).
 //!
 //! C++ reference: `luascript.cpp` `luaGameCreateNpc` / `luaGameSetGameState` /
 //! `luaGameReload` / `luaGameUnlockAccount` / `luaGameUnlockIP` /

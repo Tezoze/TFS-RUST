@@ -25,7 +25,7 @@ pub(super) struct SharedWorldHost<'a, 'w> {
 impl CustomPredicateHost for SharedWorldHost<'_, '_> {
     fn eval_custom(&mut self, callback_id: NpcCallbackId) -> bool {
         let mut world = self.world.borrow_mut();
-        crate::lua_scope::fire_npc_custom_predicate(
+        crate::lua::scope::fire_npc_custom_predicate(
             &mut world,
             self.npc_id,
             self.player,

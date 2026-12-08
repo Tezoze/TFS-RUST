@@ -10,7 +10,7 @@ use tfs_rust_db::{
 };
 
 use crate::game_world::GameWorld;
-use crate::game_world_save::append_save_item_tree;
+use crate::game_world::save::append_save_item_tree;
 use crate::ids::ItemId;
 
 use super::HouseManager;
@@ -146,7 +146,7 @@ impl GameWorld {
         if force_save || self.houses.persist_needed {
             // Linked houses ride in queued player saves; let those land first so an
             // older house snapshot cannot overwrite this one.
-            crate::player_save_queue::drain_player_save_queue(self).await;
+            crate::persistence::player_save_queue::drain_player_save_queue(self).await;
             self.save_houses().await?;
             self.houses.persist_needed = false;
         }

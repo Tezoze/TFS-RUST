@@ -24,8 +24,8 @@ use crate::config::{
 use crate::event_dispatcher::NullEventDispatcher;
 use crate::game_loop::{ShutdownSignal, run_game_loop, wait_for_shutdown_signal};
 use crate::game_world::GameWorld;
-use crate::lua_event_dispatcher::LuaEventDispatcher;
-use crate::lua_scope::register_lua_mutation_hooks;
+use crate::lua::event_dispatcher::LuaEventDispatcher;
+use crate::lua::scope::register_lua_mutation_hooks;
 use crate::map::Map;
 use crate::spawn::SpawnManager;
 use tfs_rust_lua::{
@@ -296,7 +296,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         Ok(r) => world.players_record = r,
         Err(e) => tracing::warn!(error = %e, "load players_record failed"),
     }
-    crate::lua_scope::fire_on_startup(&mut world);
+    crate::lua::scope::fire_on_startup(&mut world);
     info!(
         map_chunks = world.map.grid.chunk_count(),
         map_tiles = world.map.grid.populated_tile_count(),
@@ -506,7 +506,7 @@ async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db:
     let db = tfs_rust_db::DbPool::connect(&database_url, &pool_cfg.to_db_pool_options())
         .await
         .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
-    crate::lua_database::bind_lua_db_pool(db.clone());
+    crate::lua::database::bind_lua_db_pool(db.clone());
     let migrations_dir =
         tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
     tfs_rust_db::run_migrations(&db, &migrations_dir)
@@ -822,7 +822,7 @@ fn boot_lua(
             // registry holds `mlua::RegistryKey`s tied to the runtime.
             dispatcher.set_talkactions(talkactions);
             dispatcher.set_actions(actions);
-            dispatcher.set_chat_hooks(crate::chat_hooks::ChatChannelHookRegistry::from_defs(
+            dispatcher.set_chat_hooks(crate::chat::hooks::ChatChannelHookRegistry::from_defs(
                 &chat_channels,
             ));
             dispatcher.set_data_dir(data_path.to_path_buf());

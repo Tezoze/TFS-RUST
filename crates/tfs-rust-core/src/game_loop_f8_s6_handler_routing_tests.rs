@@ -2,8 +2,8 @@ use std::collections::{HashMap, VecDeque};
 
 use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position};
 
+use crate::creature::todo::{ActionObjectRef, CreatureAction};
 use crate::creature::{CreatureKind, Player};
-use crate::creature_todo::{ActionObjectRef, CreatureAction};
 use crate::item::Item;
 use crate::login::LoginIngest;
 use crate::test_world::support::{

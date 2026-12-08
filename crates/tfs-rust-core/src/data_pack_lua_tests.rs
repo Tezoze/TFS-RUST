@@ -23,8 +23,8 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::{InventorySlot, SLOTP_NECKLACE};
 use crate::item::Item;
-use crate::lua_event_dispatcher::LuaEventDispatcher;
-use crate::lua_scope::register_lua_mutation_hooks;
+use crate::lua::event_dispatcher::LuaEventDispatcher;
+use crate::lua::scope::register_lua_mutation_hooks;
 use crate::test_support::{
     bag_item_type, insert_monster, insert_player, pickup_item_type, test_player,
 };

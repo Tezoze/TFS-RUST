@@ -274,7 +274,7 @@ pub(crate) fn handle_game_packet(
                         .map(|k| k.position())
                         .unwrap_or_default()
                 });
-                crate::lua_scope::fire_on_player_report_bug(
+                crate::lua::scope::fire_on_player_report_bug(
                     world,
                     cid,
                     &payload.message,

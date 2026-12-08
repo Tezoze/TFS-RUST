@@ -69,7 +69,7 @@ fn register_account_types(globals: &mlua::Table) -> Result<(), mlua::Error> {
 // numbering (ChannelYellow=7, ChannelWhite=8, …). Until a 772-correct
 // `SpeakClasses` enum is added to `tfs_rust_common::enums`, we hardcode here
 // with `const.h:NN` cites — the single source of truth for 772 wire talktype
-// values is `game_world_chat.rs`'s local `const`s, which match these exactly.
+// values is `game_world/chat.rs`'s local `const`s, which match these exactly.
 
 fn register_talk_types(globals: &mlua::Table) -> Result<(), mlua::Error> {
     // const.h:62-76 — 772 `SpeakClasses`. TFS 1.4.2 `TALKTYPE_MONSTER_SAY` is 36.

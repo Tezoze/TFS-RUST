@@ -422,7 +422,7 @@ fn rope_on_creature_or_item_does_not_climb() {
 
 #[test]
 fn multiuse_rope_spot_requires_the_ground() {
-    use crate::creature_todo::ActionObjectRef;
+    use crate::creature::todo::ActionObjectRef;
 
     let (mut world, pos, cid) = rope_spot_world();
     world.map.get_tile_mut(pos).unwrap().remove_creature(cid);

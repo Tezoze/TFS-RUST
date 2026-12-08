@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::time::Instant;
 
 use crate::condition::ActiveCondition;
-use crate::creature_todo::CreatureTodo;
+use crate::creature::todo::CreatureTodo;
 use crate::ids::CreatureId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, Direction, SkullType};

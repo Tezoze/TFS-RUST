@@ -87,7 +87,7 @@ pub enum GameCommand {
         /// `None` when no living character matches the addressee.
         guid: Option<u32>,
     },
-    /// Offline mail DB append finished (`mail_delivery.rs`).
+    /// Offline mail DB append finished (`mail/delivery.rs`).
     MailDeliveryFinished {
         guid: u32,
         ok: bool,
@@ -95,7 +95,7 @@ pub enum GameCommand {
         /// Used to detect a stale `PlayerLoaded` that raced the persist.
         appended: Vec<(i32, i32, u16)>,
     },
-    /// A queued player save finished on the I/O pool (`player_save_queue.rs`).
+    /// A queued player save finished on the I/O pool (`persistence/player_save_queue.rs`).
     PlayerSaveFinished { job: u64, ok: bool },
     /// House policy eviction candidates from async SQL (`EvictFreeAccounts` /
     /// `EvictDeletedCharacters` / `EvictExGuildLeaders`).

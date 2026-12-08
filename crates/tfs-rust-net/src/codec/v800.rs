@@ -32,7 +32,7 @@ use super::wire::{
 };
 use super::{Codec772, ProtocolCodec};
 
-/// Corpus `TALKTYPE_CHANNEL_R2` (`game_world_chat.rs`). Classic 8.0 wire is 13
+/// Corpus `TALKTYPE_CHANNEL_R2` (`game_world/chat.rs`). Classic 8.0 wire is 13
 /// (`800src/const.h:116`).
 const CORPUS_CHANNEL_R2: u8 = 14;
 const WIRE_CHANNEL_R2: u8 = 13;

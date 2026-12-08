@@ -157,7 +157,7 @@ pub fn install_native_spell_combats(
 #[cfg(feature = "parity-trace")]
 pub fn install_actions(
     world: &mut crate::game_world::GameWorld,
-    dispatcher: &mut crate::lua_event_dispatcher::LuaEventDispatcher,
+    dispatcher: &mut crate::lua::event_dispatcher::LuaEventDispatcher,
     defs: Vec<tfs_rust_lua::ActionDef>,
     data_dir: &std::path::Path,
 ) {
