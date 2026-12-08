@@ -46,6 +46,7 @@ pub mod cylinder;
 mod damage_notify;
 #[cfg(test)]
 mod data_pack_lua_tests;
+mod db_writer;
 mod death;
 mod death_record;
 mod decay;

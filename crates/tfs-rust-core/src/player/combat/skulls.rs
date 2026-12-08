@@ -385,7 +385,7 @@ impl GameWorld {
         let expires = now.saturating_add(ban_secs);
         let reason = "Exceeding the limit of unjustified kills by 100%.".to_string();
         let db = self.db.clone();
-        let _ = crate::io_runtime::spawn_io(async move {
+        crate::db_writer::submit(async move {
             if let Err(e) = tfs_rust_db::player::PlayerStore::new(&db)
                 .insert_account_ban(account_id, &reason, now, expires, guid)
                 .await

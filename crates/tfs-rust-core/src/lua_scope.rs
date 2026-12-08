@@ -104,7 +104,7 @@ pub fn fire_on_record(world: &mut GameWorld, current: u32, old: u32) {
 /// After a successful spawn: `players_online` row + `Game::checkPlayersRecord`.
 pub fn after_player_online(world: &mut GameWorld, guid: u32) {
     let db = world.db.clone();
-    let _ = crate::io_runtime::spawn_io(async move {
+    crate::db_writer::submit(async move {
         if let Err(e) = tfs_rust_db::insert_player_online(&db, guid).await {
             tracing::warn!(error = %e, guid, "players_online insert failed");
         }
@@ -116,7 +116,7 @@ pub fn after_player_online(world: &mut GameWorld, guid: u32) {
     let old = world.players_record;
     world.players_record = current;
     let db = world.db.clone();
-    let _ = crate::io_runtime::spawn_io(async move {
+    crate::db_writer::submit(async move {
         if let Err(e) = tfs_rust_db::save_players_record(&db, current).await {
             tracing::warn!(error = %e, current, "players_record save failed");
         }

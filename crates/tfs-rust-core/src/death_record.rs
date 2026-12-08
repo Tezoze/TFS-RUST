@@ -173,7 +173,7 @@ impl GameWorld {
 
     fn persist_player_death(&self, row: PlayerDeathRow) {
         let db = self.db.clone();
-        let _ = crate::io_runtime::spawn_io(async move {
+        crate::db_writer::submit(async move {
             if let Err(e) = DeathStore::new(&db).insert_player_death(&row).await {
                 tracing::error!(?e, player_id = row.player_id, "player_deaths insert failed");
             }

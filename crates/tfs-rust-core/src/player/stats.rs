@@ -257,7 +257,7 @@ impl GameWorld {
             _ => return false,
         };
         let db = self.db.clone();
-        let _ = crate::io_runtime::spawn_io(async move {
+        crate::db_writer::submit(async move {
             if let Err(e) =
                 tfs_rust_db::update_premium_ends_at(&db, account_id as i32, ends_at).await
             {

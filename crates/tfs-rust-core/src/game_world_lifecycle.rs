@@ -147,7 +147,7 @@ impl GameWorld {
             self.player_by_name.remove(&name);
             self.player_by_guid.remove(&guid);
             let db = self.db.clone();
-            let _ = crate::io_runtime::spawn_io(async move {
+            crate::db_writer::submit(async move {
                 if let Err(e) = tfs_rust_db::delete_player_online(&db, guid).await {
                     tracing::warn!(error = %e, guid, "players_online delete failed");
                 }
