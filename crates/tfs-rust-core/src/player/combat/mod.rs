@@ -860,6 +860,20 @@ impl GameWorld {
                 return CombatResult::SecureMode;
             }
 
+            let master_pos = self
+                .creatures
+                .get(cid)
+                .map(|k| k.position())
+                .unwrap_or(target_pos);
+            // PZ, right after the secure-mode gate — skipped when `ATTACK_EVERYWHERE` / `IgnoreProtectionZone` (`crcombat.cc:383-388`).
+            if !self.player_has_flag(cid, PLAYER_FLAG_IGNORE_PROTECTION_ZONE) {
+                let in_pz = self.tile_in_protection_zone(master_pos)
+                    || self.tile_in_protection_zone(target_pos);
+                if in_pz {
+                    return CombatResult::ProtectionZone;
+                }
+            }
+
             // `CheckRight(NO_ATTACK)` → `ATTACKNOTALLOWED` (`crcombat.cc:391-394`).
             if self.player_attack_blocked_by_right(cid) {
                 return CombatResult::AttackNotAllowed;
@@ -877,20 +891,6 @@ impl GameWorld {
 
             if target_is_npc {
                 return CombatResult::AttackNotAllowed;
-            }
-
-            let master_pos = self
-                .creatures
-                .get(cid)
-                .map(|k| k.position())
-                .unwrap_or(target_pos);
-            // PZ — skipped when `ATTACK_EVERYWHERE` / `IgnoreProtectionZone` (`crcombat.cc:383-388`).
-            if !self.player_has_flag(cid, PLAYER_FLAG_IGNORE_PROTECTION_ZONE) {
-                let in_pz = self.tile_in_protection_zone(master_pos)
-                    || self.tile_in_protection_zone(target_pos);
-                if in_pz {
-                    return CombatResult::ProtectionZone;
-                }
             }
 
             // NON_PVP + both peaceful — `crcombat.cc:409-414`.

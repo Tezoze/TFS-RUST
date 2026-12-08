@@ -1,0 +1,30 @@
+# World type enforced. PvP kill: p1 kills unmarked p2 while p3 hits p1; death marks, penalties,
+# corpse, skull cleanup and level/vitals loss in 7.72 order.
+name pvp_kill_enforced
+seed 43
+world enforced
+beats 400
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 435 435
+mana p1 95 95
+skill p1 sword 60
+equip p1 right 3264
+player p2 1 0
+vocation p2 knight
+level p2 20
+hp p2 40 435
+mana p2 95 95
+player p3 0 2
+vocation p3 knight
+level p3 20
+hp p3 435 435
+mana p3 95 95
+equip p3 right 3264
+at 2 p1 tactics 1 0 0
+at 3 p1 attack p2
+at 2 p3 tactics 1 0 0
+at 5 p3 attack p1
+wire

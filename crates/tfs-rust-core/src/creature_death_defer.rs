@@ -275,13 +275,21 @@ impl GameWorld {
             grant_experience,
             fire_ondeath,
         );
-        for cid in leveled {
+        // A dead player's own level loss comes last: `TPlayer::Death` runs
+        // `DistributeExperiencePoints` (PVP_ENFORCED) before `DecreasePercent`
+        // (`crplayer.cc:341-356`), so the killers' experience goes out first.
+        let victim_leveled = leveled.contains(&victim);
+        for cid in leveled.into_iter().filter(|&c| c != victim) {
             self.announce_creature_speed(cid);
             self.player_check_combat_values(cid);
         }
         // 7.72 `TSkillLevel::Increase`/`Decrease` (`crskill.cc:249-330`): `Jump` sends the
         // level message, then `SendPlayerData`; `DistributeExperiencePoints` shows the
         // exp number after `Increase` returns (`crcombat.cc:957-958`).
+        // Killers first, then the dead player's own loss (`crplayer.cc:341-356`).
+        let (mut xp_grants, victim_grants): (Vec<_>, Vec<_>) =
+            xp_grants.into_iter().partition(|g| g.cid != victim);
+        xp_grants.extend(victim_grants);
         for grant in xp_grants {
             let is_player = matches!(self.creatures.get(grant.cid), Some(CreatureKind::Player(_)));
             if is_player && grant.new_level > grant.old_level {
@@ -309,6 +317,10 @@ impl GameWorld {
             {
                 self.broadcast_experience_popup(pos, grant.amount);
             }
+        }
+        if victim_leveled {
+            self.announce_creature_speed(victim);
+            self.player_check_combat_values(victim);
         }
     }
 }
