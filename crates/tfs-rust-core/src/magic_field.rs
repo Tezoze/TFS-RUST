@@ -76,10 +76,29 @@ impl GameWorld {
     }
 
     /// Resolve field `RESPONSIBLE` / owner wire id → caster for kill credit (`moveuse.cc:1118-1123`).
+    ///
+    /// The caster counts only while the field is under 5 seconds old:
+    /// `TOTALEXPIRETIME - CronInfo(Obj) < 5` (`moveuse.cc:1119-1124`).
     fn field_owner_attacker(&self, field_item_id: Option<ItemId>) -> Option<CreatureId> {
         let iid = field_item_id?;
-        let owner_wire = self.items.get(iid)?.attributes.as_ref()?.get_owner();
+        let item = self.items.get(iid)?;
+        let owner_wire = item.attributes.as_ref()?.get_owner();
         if owner_wire == 0 {
+            return None;
+        }
+        let total_s = self
+            .items_db
+            .items
+            .get(&item.item_type)
+            .map(|t| i64::from(t.decay_time))
+            .unwrap_or(0);
+        // `CronInfo` answers 0 for an object outside the cron table (`map.cc:328-329`).
+        let cur_s = self
+            .decay
+            .remaining_ms(iid, self.decay_clock_now())
+            .map(|r| self.decay_clock_remaining_to_item_ms(r).div_ceil(1000) as i64)
+            .unwrap_or(0);
+        if total_s - cur_s >= 5 {
             return None;
         }
         self.creature_by_wire_id(owner_wire)

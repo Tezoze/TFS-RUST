@@ -263,8 +263,18 @@ impl GameWorld {
             .map(|t| (t.stop_time, t.decay_time))
             .unwrap_or((false, 0));
 
+        // `ChangeObject` clears `RESPONSIBLE` when the old type is a `MAGICFIELD`
+        // (`map.cc:1945-1947`), so a decayed field no longer credits its caster.
+        let old_is_field = self
+            .items_db
+            .items
+            .get(&old_type)
+            .is_some_and(|t| t.is_magic_field());
         if let Some(item) = self.items.get_mut(item_id) {
             item.item_type = new_type;
+            if old_is_field && let Some(attrs) = item.attributes.as_mut() {
+                attrs.set_owner(0);
+            }
         }
 
         if new_stop_time {

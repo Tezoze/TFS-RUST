@@ -707,13 +707,15 @@ impl GameWorld {
         // Broadcast add
         self.broadcast_tile_item_add(pos, item_id, tvp_stack, cip_stack);
 
+        // 772 `Create` enters the object's expiry in the cron table before any collision
+        // runs, so a fresh field's `CronInfo` is its full time (`moveuse.cc:1119-1124`).
+        self.start_decay(item_id);
         // TFS `AddItemField` / `onStepInField` — fields under standing creatures deal DoT.
         // (Lua `onStepInField` is a C++ native; movements.xml cannot register it as a Lua global.)
         if is_magic_field {
             self.apply_magic_field_to_tile_creatures(pos, item_id);
         }
         crate::lua_scope::fire_item_move_events(self, item_id, pos, true);
-        self.start_decay(item_id);
         self.apply_tile_item_specials(pos, item_id);
         self.fire_movement_event(item_id);
         Ok(item_id)
