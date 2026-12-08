@@ -720,7 +720,8 @@ fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
     Ok(())
 }
 
-/// Client stack position of the first object of `item` type on a tile.
+/// Client stack position of the first object of `item` type on a tile. The client
+/// names a disguised object by its disguise, so that matches too.
 fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
     let tile = world
         .map
@@ -728,7 +729,7 @@ fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
         .with_context(|| format!("no tile at {pos:?}"))?;
     let id = loose_items(world, pos)
         .into_iter()
-        .find(|(_, t)| *t == item)
+        .find(|(_, t)| *t == item || world.items_db.wire_id_for_server(*t) == item)
         .map(|(id, _)| id)
         .with_context(|| format!("no item {item} at {pos:?}"))?;
     tile.get_item_stack_pos(id)

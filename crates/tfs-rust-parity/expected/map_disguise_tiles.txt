@@ -1,0 +1,5 @@
+scenario map_disguise_tiles
+heap: match (16 lines)
+rng: match (0 lines)
+state: match (4 lines)
+wire: match (8 lines)

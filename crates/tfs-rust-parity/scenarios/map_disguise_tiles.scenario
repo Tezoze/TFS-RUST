@@ -1,0 +1,15 @@
+# 7.72 disguised map objects: blocking sandstone 427 (shown as 425) stops the player, ominous pillar 2217 (shown as 2190) can be walked through, and box 2470 (shown as 2469) is found by its disguise but cannot be moved (objects.srv; info.cc:412-427 GetObject matches getDisguise()).
+name map_disguise_tiles
+seed 182
+beats 200
+arena 7
+player p1 0 0
+hole 1 0
+item 427 1 0
+item 2217 0 2
+item 2470 -1 0
+at 10 p1 path e
+at 40 p1 move 2469 -1 0 -2 0
+at 70 p1 move 2470 -1 0 -2 0
+at 100 p1 path s s s
+wire

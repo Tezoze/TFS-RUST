@@ -587,11 +587,12 @@ impl GameWorld {
     }
 
     /// Match client sprite id to `ItemId` when multiple items could match (validates `sprite_id`).
+    /// 7.72 `GetObject` compares the client's type with `getDisguise()` (`info.cc:412-427`).
     pub(crate) fn validate_item_sprite(&self, item_id: ItemId, sprite_id: u16) -> bool {
         let Some(item) = self.items.get(item_id) else {
             return false;
         };
-        item.item_type == sprite_id
+        self.items_db.wire_id_for_server(item.item_type) == sprite_id
     }
 
     /// Resolve `Position` + stack to an item instance for `UseItem` / `UseItemEx`.
@@ -815,7 +816,7 @@ impl GameWorld {
             return None;
         }
         let ground = self.map.get_tile(pos)?.body().ground?;
-        if sprite_id == ground {
+        if sprite_id == self.items_db.wire_id_for_server(ground) {
             return Some(ground);
         }
         None

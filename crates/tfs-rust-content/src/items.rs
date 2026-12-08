@@ -143,12 +143,14 @@ impl ItemDatabase {
     }
 
     /// Type id the client is sent: 7.72 `DisguiseTarget` for `Disguise` types
-    /// (`objects.srv`), otherwise the type itself. Unknown types pass through.
+    /// (`objects.srv`), otherwise the type itself. Unknown types and rows without a
+    /// client id pass through.
     #[inline]
     pub fn wire_id_for_server(&self, server_id: u16) -> u16 {
-        self.items
-            .get(&server_id)
-            .map_or(server_id, |t| t.client_id)
+        match self.items.get(&server_id) {
+            Some(t) if t.client_id != 0 => t.client_id,
+            _ => server_id,
+        }
     }
 
     /// OTB `FLAG_STACKABLE` — `ItemType::stackable` (`src/items.cpp`).
