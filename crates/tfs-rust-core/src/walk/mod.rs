@@ -280,16 +280,15 @@ fn is_adjacent_move(
     }
 }
 
+mod floor_rules;
 pub(crate) mod walk_tile;
 mod walk_timing;
 
 #[cfg(test)]
 mod elevation_climb_tests;
 
-pub(crate) use walk_tile::query_destination_chain;
 use walk_tile::{
-    query_destination, tile_query_add_monster, tile_query_add_npc, tile_query_add_player,
-    try_player_elevation_climb,
+    tile_query_add_monster, tile_query_add_npc, tile_query_add_player, try_player_elevation_climb,
 };
 #[cfg(test)]
 pub(crate) use walk_timing::get_step_duration_ms_with_direction;
@@ -1351,11 +1350,8 @@ impl GameWorld {
         const MAP_MAX_LAYERS: usize = 16;
         let mut pos = landed;
         for _ in 0..MAP_MAX_LAYERS {
-            let tile_flags = match self.map.get_tile(pos) {
-                Some(t) => t.body().flags,
-                None => break,
-            };
-            let Some((new_pos, _extra)) = query_destination(&self.map, pos, tile_flags) else {
+            // 7.72 `MoveTopRel` per type, else TFS flags (`floor_rules.rs`).
+            let Some((new_pos, _extra)) = self.floor_change_step(pos, true) else {
                 break;
             };
             if new_pos == pos {
@@ -1753,6 +1749,27 @@ impl GameWorld {
     /// `MOVENOTPOSSIBLE` (client desync). The extra-snapback case only arises on a
     /// mid-walk push (adjacency fail) with no remaining steps — rare and harmless.
     fn on_walk_step_rejected(&mut self, cid: CreatureId, ret: ReturnValue) {
+        self.on_walk_step_rejected_snapback(cid, ret, true);
+    }
+
+    /// `Go` adjacency abort: 7.72 throws `NOTACCESSIBLE` (`cract.cc:386-389`), which
+    /// `SendResult` does not snap back for (`sending.cc:354`). The `Execute` catch then
+    /// snaps back only when `SnapbackNecessary` (`cract.cc:871,880-886`): a later `TDGo`
+    /// was cleared, or `Stop` was set.
+    fn on_walk_step_not_accessible(&mut self, cid: CreatureId) {
+        let necessary = self.creatures.get(cid).is_some_and(|k| {
+            let b = k.base();
+            !b.walk_queue.is_empty() || b.todo.todo_stop
+        });
+        self.on_walk_step_rejected_snapback(cid, ReturnValue::NotPossible, necessary);
+    }
+
+    fn on_walk_step_rejected_snapback(
+        &mut self,
+        cid: CreatureId,
+        ret: ReturnValue,
+        snapback: bool,
+    ) {
         if let Some(conn) = self.conn_for_creature(cid) {
             let d = self
                 .creatures
@@ -1764,7 +1781,9 @@ impl GameWorld {
                 conn,
                 send_text_message_simple(self.codec.failure_message_type(), msg).into_bytes(),
             );
-            self.enqueue_outgoing(conn, self.codec.encode_cancel_walk(d as u8).into_bytes());
+            if snapback {
+                self.enqueue_outgoing(conn, self.codec.encode_cancel_walk(d as u8).into_bytes());
+            }
         }
         // TFS `Creature::onWalk` — `listWalkDir` is **not** cleared on failed move; step was already
         // popped in `getNextStep` (`src/creature.cpp` ~205–213).
@@ -1917,7 +1936,7 @@ impl GameWorld {
                     let dx = (cur_pos.x as i32 - dest.x as i32).unsigned_abs();
                     let dy = (cur_pos.y as i32 - dest.y as i32).unsigned_abs();
                     if dx > 1 || dy > 1 || cur_pos.z != dest.z {
-                        self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
+                        self.on_walk_step_not_accessible(cid);
                         return;
                     }
                     // 772 `Go(DestX, DestY, DestZ)` moves to the EXACT destination
@@ -2391,12 +2410,8 @@ impl GameWorld {
         let mut final_pos = dest_pos;
         let mut from_pos: Option<Position> = None;
         for _ in 0..MAP_MAX_LAYERS {
-            let tile_flags = match self.map.get_tile(final_pos) {
-                Some(t) => t.body().flags,
-                None => break,
-            };
-            let Some((new_pos, _new_flags)) = query_destination(&self.map, final_pos, tile_flags)
-            else {
+            // 7.72 `MoveTopRel` per type, else TFS flags (`floor_rules.rs`).
+            let Some((new_pos, _new_flags)) = self.floor_change_step(final_pos, true) else {
                 break;
             };
 
