@@ -84,7 +84,7 @@ fn ground_cost(map: &Map, pos: Position) -> u32 {
         .map_or(0, |g| effective_terrain_waypoints(u32::from(g)))
 }
 
-/// Chase-equivalent `FindPathParams` (`monster_ai.rs` `monster_path_search_params`:
+/// Chase-equivalent `FindPathParams` (`monster/ai.rs` `monster_path_search_params`:
 /// not fleeing/summon, `target_distance=1`, `has_follow_path=false`).
 fn chase_path_params() -> FindPathParams {
     FindPathParams {

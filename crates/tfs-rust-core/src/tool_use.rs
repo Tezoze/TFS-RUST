@@ -54,7 +54,7 @@ pub struct ToolIdTables {
     pub move_item_policy: MoveItemPolicyTables,
 }
 
-/// Pack tables for native player item-move policy (`player_move_policy.rs`).
+/// Pack tables for native player item-move policy (`player/move_policy.rs`).
 #[derive(Clone, Debug, Default)]
 pub struct MoveItemPolicyTables {
     pub quest_object_aid_min: Option<u16>,

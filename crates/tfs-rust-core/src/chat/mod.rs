@@ -21,7 +21,7 @@
 //! ## Talkactions/Spell Integration Contract (CH-6 stub)
 //!
 //! The future Lua talkactions runtime must replace the `player_say_spell` stub in
-//! `game_world_chat.rs` with the C++ `TalkActionResult_t` contract from
+//! `game_world/chat.rs` with the C++ `TalkActionResult_t` contract from
 //! `talkaction.h:14-18`:
 //!
 //! - `TALKACTION_CONTINUE` (false): Text is plain chat, proceed to normal talk-type

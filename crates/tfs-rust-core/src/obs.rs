@@ -1,4 +1,4 @@
-//! Aggregated game-thread observability (OBS-1 / Phase 0).
+//! Aggregated game-thread observability (OBS-1).
 //!
 //! Fixed-bucket histograms + window counters; periodic `tracing` summary at
 //! target `tfs_obs`. No per-action INFO in hot paths.

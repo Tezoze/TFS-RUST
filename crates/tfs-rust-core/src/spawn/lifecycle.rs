@@ -2,7 +2,7 @@
 // C++ reference: `game.cpp` `internalPlaceCreature` / `placeCreature` / `removeCreature`,
 // `spawn.cpp` `Spawn::spawnMonster`, `protocolgame.cpp` `sendAddCreature`.
 // 772 appear/remove wire: `sending.cc` `SendMapObject` / `SendAddField` / `SendDeleteField`.
-// 772 placement: `spawn_placement.rs` (`info.cc` `SearchSpawnField`, `crnonpl.cc` `LoadMonsterhomes`).
+// 772 placement: `spawn/placement.rs` (`info.cc` `SearchSpawnField`, `crnonpl.cc` `LoadMonsterhomes`).
 
 use rand::seq::SliceRandom;
 use slotmap::Key;

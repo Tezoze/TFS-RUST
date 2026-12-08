@@ -3,8 +3,10 @@
 //! - `TCreature::IdleStimulus` — virtual dispatch after `Execute` drains the action list.
 //! - `TMonster::IdleStimulus` — `crnonpl.cc:2345`.
 //!
-//! Phase 3: monsters run on this engine for **both** eras (1098 monster AI deleted).
-//! Phase 6: the `beat_driven_loop` flag is collapsed — both eras run on this engine.
+//! Every client version runs monsters, NPCs and players on this engine.
+//!
+//! Submodules: [`damage`] (damage and `DamageStimulus`), [`monster_spell`] (spell casting),
+//! [`combat_chase`] (attack, chase and walk arms), [`todo_execute`] (`TCreature::Execute`).
 
 mod combat_chase;
 mod damage;

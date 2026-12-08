@@ -31,7 +31,7 @@ impl GameWorld {
     /// `Creature.getClosestFreePosition` — spiral probe via [`search_free_field`] tile rules.
     ///
     /// C++ reference: pack `creature.lua` spiral; tile probe aligns with 772
-    /// `SearchFreeField` (`info.cc:761`, `spawn_placement.rs`).
+    /// `SearchFreeField` (`info.cc:761`, `spawn/placement.rs`).
     pub fn get_closest_free_position(
         &self,
         from: CreatureId,

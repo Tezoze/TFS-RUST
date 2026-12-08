@@ -1,6 +1,6 @@
 //! Lend the `GameWorld` to Lua for one script call, without `unsafe`.
 //!
-//! Every script entry point in `lua_scope.rs` goes through here. The world is lent through
+//! Every script entry point in `lua/scope.rs` goes through here. The world is lent through
 //! `tfs_rust_lua::with_lua_world` (a borrow-checked mlua scoped handle), and the event
 //! dispatcher is cloned out of the world first so the script call never borrows the world twice.
 //!

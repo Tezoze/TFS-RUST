@@ -398,7 +398,7 @@ impl Container {
         self.items.len()
     }
 
-    // === Query methods (legacy stubs — full logic in `container_ops.rs` / `GameWorld`) ===
+    // === Query methods (legacy stubs — full logic in `container/ops.rs` / `GameWorld`) ===
 
     /// Query if an item can be added at a specific index
     pub fn query_add(&self, _index: i32, _item_id: ItemId) -> Result<(), ContainerError> {

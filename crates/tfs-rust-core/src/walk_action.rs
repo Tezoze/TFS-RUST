@@ -60,7 +60,7 @@ impl GameWorld {
         // (`walk_queue` uses `push_back` in rev order + `pop_back` (LIFO) so `pop_back`
         // yields the first step). `get_creature_path_to` returns forward execution order
         // (first step first), so we must reverse before pushing — same as monster AI
-        // (`monster_ai.rs`) and player combat chase (`player/combat/mod.rs`).
+        // (`monster/ai.rs`) and player combat chase (`player/combat/mod.rs`).
         // WITHOUT `player_todo_clear_with_snapback` (the ToDo queue is already correct).
         let cur_pos = self.creatures.get(cid).map(|k| k.position());
         if let (Some(CreatureKind::Player(pl)), Some(pos)) = (self.creatures.get_mut(cid), cur_pos)

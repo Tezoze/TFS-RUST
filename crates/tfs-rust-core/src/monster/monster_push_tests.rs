@@ -1184,7 +1184,7 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
     // only sets `State = IDLE` + `ToDoYield()` for sleeping monsters and does NOT call
     // `updateTargetList` / `updateIdleStatus`. The opponent is kept here only to model a
     // realistic hostile-kick scenario; it is no longer required as a walk_queue-clear
-    // workaround (that divergence was fixed in `monster_events.rs`).
+    // workaround (that divergence was fixed in `monster/events.rs`).
     if let Some(m) = world.creatures.monster_mut(blocker) {
         m.state = MonsterState::Idle;
         m.is_idle = false;

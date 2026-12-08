@@ -132,7 +132,7 @@ impl GameWorld {
             }
 
             // 772 builds the impact (with its `ComputeDamage` roll) and casts the shape
-            // (`crnonpl.cc:2603-2760`) — see `monster_cast.rs`.
+            // (`crnonpl.cc:2603-2760`) — see `monster/cast.rs`.
             self.monster_cast_spell(cid, &spell, target_id);
 
             // C++ CASTING (`crnonpl.cc:2521-2667`) has **no** `break` — every spell whose delay/flee

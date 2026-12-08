@@ -8,7 +8,7 @@
 //! everything queued so far has run; the shutdown and server-save flush call it before
 //! the player save.
 //!
-//! Character saves keep their own ordered queue (`player_save_queue.rs`). Reads that send
+//! Character saves keep their own ordered queue (`persistence/player_save_queue.rs`). Reads that send
 //! an answer back to the game thread (VIP name lookup, house list names) stay on
 //! [`crate::io_runtime::spawn_io`]: their order does not matter.
 //!

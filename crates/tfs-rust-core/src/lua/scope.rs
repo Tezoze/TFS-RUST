@@ -14,7 +14,7 @@ use tfs_rust_lua::{self, MoveEventKind};
 
 /// Register the Lua database bridge once at server startup. Script writes need no
 /// registration: `GameWorld` is lent to scripts as a [`tfs_rust_lua::ScriptHost`]
-/// (`lua_script_host.rs`).
+/// (`lua/script_host.rs`).
 pub fn register_lua_mutation_hooks() {
     tfs_rust_lua::register_lua_db_bridge(crate::lua::database::apply_lua_db);
 }

@@ -7,8 +7,7 @@
 //! - `CAttack` packet handler — `receiving.cc:1133-1155`.
 //! - `TPlayer::IdleStimulus` thrown-`RESULT` path — `crplayer.cc:388-405`.
 //!
-//! Phase 1.4 walk-engine unification: routes 772 player attack/follow/cancel packets through the
-//! unified ToDo engine. Melee / ranged / wand strikes live in `strike.rs` / `ranged.rs`.
+//! Routes 772 player attack/follow/cancel packets through the ToDo engine. Melee / ranged / wand strikes live in `strike.rs` / `ranged.rs`.
 //!
 //! 772 has **no** separate `follow_target` semantics — follow == attack-with-`Following`
 //! (`crcombat.cc:493-495` sets `ChaseMode = CHASE_MODE_CLOSE` when `Following`). `Attack()`

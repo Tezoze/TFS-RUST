@@ -21,10 +21,8 @@
 //! reschedules after a step match C++ `addEventWalk` by anchoring to `Instant::now()` at reschedule time
 //! (`tasks/walk-audit.md` Issue 3).
 //!
-//! **Scheduling (Phase 5):** the 1098 reactive walk-wake machinery (`walk_wake_tx`,
-//! `tokio::time::sleep_until` one-shots, `process_walk_deadlines` polling fallback) is deleted.
-//! Both eras now schedule steps through the 772 ToDo queue (`schedule_creature_wakeup` +
-//! `next_wakeup`). The `Instant`-based `next_walk_check` / `walk_timer` fields are gone.
+//! **Scheduling:** every client version schedules steps through the 772 ToDo queue
+//! (`schedule_creature_wakeup` + `next_wakeup`, see [`crate::todo_engine`]).
 //!
 //! Speed/timing: [`walk_timing`]. Tile traversal: [`walk_tile`].
 

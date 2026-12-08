@@ -4,12 +4,8 @@
 //! - Monster AI is driven by the ToDoQueue / `IdleStimulus` / `CreatureMoveStimulus` /
 //!   `DamageStimulus`, not by a per-creature `onThink` sweep.
 //!
-//! The TFS 1098 `checkCreatures` bucket sweep, `Creature::onThink`, `Creature::onAttacking`,
-//! `Monster::onThink`, and `Npc::onThink` were deleted in Phase 3–5 of the unified beat
-//! engine effort. Both eras now run on the 772 ToDo engine. The accompanying
-//! `addCreatureCheck` / `removeCreatureCheck` bucket accounting (`game.cpp` ~3798–3828)
-//! was removed alongside — the bucket index was never incremented after the sweep
-//! deletion, so the per-creature `think_check_bucket` field and helpers were dead.
+//! There is no TFS `checkCreatures` bucket sweep or per-creature `onThink`: every client
+//! version runs on the 772 ToDo engine.
 
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;

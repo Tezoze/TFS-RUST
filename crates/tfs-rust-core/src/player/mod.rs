@@ -1,17 +1,8 @@
 //! Player subsystem — inventory, stats, flags, depot, ping, and combat dispatch.
 //!
-//! This module consolidates the formerly flat `player_*.rs` / `game_world_player.rs`
-//! files at the crate root into one `player/` directory, mirroring the Phase 4
-//! `monster_ai.rs` → `monster_ai/` split (`REFACTOR_AUDIT.md` §1/§4). The move is
-//! behavior-preserving; per-file `//!` C++ reference headers are kept verbatim.
-//!
-//! New player combat code (PC-1/PC-2/PC-3/PC-4 per `tasks/player-combat-plan.md`)
-//! lands inside `player/combat/` rather than as new crate-root `player_*.rs` files.
-//!
-//! Compatibility re-exports keep the `crate::player::…` surface stable; crate-root
-//! `use player::… as <old_name>` aliases in `lib.rs` keep legacy
-//! `crate::player_flags::…` / `crate::player_inventory_util::…` / etc. call sites
-//! resolving unchanged until they are repointed opportunistically.
+//! New player code goes in this folder (combat in `player/combat/`), not in new
+//! crate-root `player_*.rs` files. Crate-root `use player::… as <old_name>` aliases in
+//! `lib.rs` keep older `crate::player_flags::…`-style paths working.
 
 pub(crate) mod item_release;
 pub(crate) mod list;

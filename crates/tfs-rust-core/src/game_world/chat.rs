@@ -1,6 +1,6 @@
 //! Player chat dispatch — `Game::playerSay` and the per-talk-type handlers.
 //!
-//! Mirrors `game_world_spectators.rs`'s `impl GameWorld` extension-file pattern.
+//! Mirrors `game_world/spectators.rs`'s `impl GameWorld` extension-file pattern.
 //! Houses the chat-related `Game::player*` methods (`playerSay`, `playerWhisper`,
 //! `playerYell`, `playerSpeakTo`, `playerBroadcastMessage`, channel lifecycle, and
 //! the flood/mute tick hooks) per `tasks/chat-system-plan.md` §2.3.

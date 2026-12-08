@@ -1,9 +1,9 @@
 //! Tokio-driven game loop: command drain + `GameWorld::tick`.
 //!
-//! - **Single engine, both eras:** beat-driven loop + ToDoQueue — [`run_game_loop`].
-//!   Phase 5 deleted the 1098 reactive loop (`run_game_loop_1098`); Phase 7 collapsed the
-//!   last `*_772` loop-entry alias into the canonical `run_game_loop`. Per-era differences
-//!   live in `MechanicsProfile` / `ProtocolCodec` only.
+//! - **One engine for every client version:** beat-driven loop + ToDoQueue —
+//!   [`run_game_loop`]. Per-version differences live in `MechanicsProfile` /
+//!   `ProtocolCodec` only.
+//! - Client packets are routed by [`crate::receiving`].
 //!
 // C++ reference: `Game::gameLoop`, `ServiceManager::threadFunc` (1098);
 // `tibia-game-master/src/main.cc` `LaunchGame` / `AdvanceGame` (772).

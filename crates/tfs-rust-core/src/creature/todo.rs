@@ -4,7 +4,7 @@
 //! - `ToDoWait` — `cract.cc:1008`; idle pacing — `crnonpl.cc:2693–2807,2852`.
 //! - Global wakeup heap: [`ToDoQueue`](crate::todo_queue::ToDoQueue) + `next_wakeup`.
 //!
-//! # Clock seam (Phase 0 — documented, 1098 side not yet implemented)
+//! # Clock seam
 //!
 //! The ToDo engine is clock-agnostic by design. The seam is two methods on [`GameWorld`]:
 //!
@@ -17,7 +17,7 @@
 //!
 //! **772 (current):** `server_ms` + `ToDoQueue` (Beat-quantized). All references to
 //! `server_ms` / `next_wakeup` / `Beat` in this module are the 772 realization of this seam.
-//! **1098 (future Phase 2):** continuous `Instant` → `server_ms` mapping, same heap, no
+//! **Other clock (not built):** a continuous `Instant` → `server_ms` mapping, same heap, no
 //! Beat quantization. The API contract (`schedule_at` / `now_beat`) does not change.
 
 use std::collections::VecDeque;

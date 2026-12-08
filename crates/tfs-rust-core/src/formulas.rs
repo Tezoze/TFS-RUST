@@ -57,7 +57,7 @@ pub enum ArmorReduction {
     Randomized,
 }
 
-/// Monster "weakest target" comparison metric (`monster_ai.rs` target strategy).
+/// Monster "weakest target" comparison metric (`monster/ai.rs` target strategy).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WeakestTargetMetric {
     /// 772 — current HP (`crnonpl.cc` `Strategy`).
@@ -66,7 +66,7 @@ pub enum WeakestTargetMetric {
     MaxHp,
 }
 
-/// Monster distance-keeping range (`monster_distance_step.rs`).
+/// Monster distance-keeping range (`monster/distance_step.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DistanceKeep {
     /// TFS — per-`MonsterType` `targetDistance`.
@@ -122,7 +122,7 @@ pub enum StepSpeedModel {
     LinearGo,
 }
 
-/// Damage text format — K10 (`game_world_spectators.rs` combat damage notify).
+/// Damage text format — K10 (`game_world/spectators.rs` combat damage notify).
 /// 772 attributes the attacker; 1098 uses a simpler "You lose N hitpoints." form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DamageTextFormat {
@@ -218,7 +218,7 @@ pub fn linear_go_effective_speed(go_strength: i32) -> i32 {
     go_strength.saturating_mul(2).saturating_add(80).max(1)
 }
 
-/// Spawn behavior when a player is near the spawn point (`spawn_lifecycle.rs`).
+/// Spawn behavior when a player is near the spawn point (`spawn/lifecycle.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpawnNearPlayer {
     /// TFS — block the spawn while a player occupies the block tile (`spawn.cpp`).
@@ -227,7 +227,7 @@ pub enum SpawnNearPlayer {
     RadiusShrink,
 }
 
-/// Tile search used when placing spawn slots (`spawn_lifecycle.rs` / `spawn_placement.rs`).
+/// Tile search used when placing spawn slots (`spawn/lifecycle.rs` / `spawn/placement.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpawnPlacement {
     /// TFS `Map::placeCreature` offset shuffle (`map.cpp`, `spawn.cpp`).

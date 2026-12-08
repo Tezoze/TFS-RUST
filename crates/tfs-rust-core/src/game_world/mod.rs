@@ -85,7 +85,7 @@ pub struct GameWorld {
     /// `persistMapItems` overlay path. `None` skips load and save.
     pub live_map_path: Option<std::path::PathBuf>,
     /// Shared so a script call can hold the dispatcher while the world is lent to Lua
-    /// (`lua_lend.rs`). Game-thread-only.
+    /// (`lua/lend.rs`). Game-thread-only.
     pub events: Rc<dyn EventDispatcher>,
     /// Game-thread-only: holds an `mlua::Lua` (`!Send`), so `Rc` not `Arc`.
     pub config: Rc<ConfigManager>,
@@ -216,13 +216,13 @@ pub struct GameWorld {
     pub(crate) player_saves: crate::persistence::player_save_queue::PlayerSaveQueue,
     /// Exhaust and mute timers kept from logout to the next login (`player_relog_carry`).
     pub(crate) relog_carry: crate::player::relog_carry::RelogCarry,
-    /// Reusable game-thread buffers (`world_scratch.rs`). Never hold game state between calls.
+    /// Reusable game-thread buffers (`world/scratch.rs`). Never hold game state between calls.
     pub(crate) scratch: crate::world::scratch::WorldScratch,
-    /// Beat clock, `RoundNr` and lag flag (`world_clock.rs`).
+    /// Beat clock, `RoundNr` and lag flag (`world/clock.rs`).
     pub(crate) clock: crate::world::clock::WorldClock,
-    /// `config.lua` values read once at startup (`world_settings.rs`).
+    /// `config.lua` values read once at startup (`world/settings.rs`).
     pub settings: crate::world::settings::WorldSettings,
-    /// Mail waiting for a DB ack, a login or a lookup (`mail_state.rs`).
+    /// Mail waiting for a DB ack, a login or a lookup (`mail/state.rs`).
     pub(crate) mail: crate::mail::state::MailState,
     /// Per-connection state: login, wire caches, outgoing queues, logout and death (`sessions.rs`).
     pub sessions: crate::sessions::Sessions,

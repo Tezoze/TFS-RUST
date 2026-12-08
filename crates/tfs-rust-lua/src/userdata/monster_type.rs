@@ -1,4 +1,4 @@
-//! `MonsterType` Lua userdata — PC-3a Phase 3 residual / illusion spells.
+//! `MonsterType` Lua userdata — illusion spells and monster type reads.
 //!
 //! C++ reference: `luascript.cpp` `luaMonsterTypeCreate` / `luaMonsterTypeGetOutfit` /
 //! `luaMonsterTypeIsIllusionable` — `monsters.h`.

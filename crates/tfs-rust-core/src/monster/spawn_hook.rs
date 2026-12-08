@@ -1,4 +1,4 @@
-//! Native spawn loot then Lua `onSpawn` mutate hook (data-pack Lua Phase 4).
+//! Native spawn loot then Lua `onSpawn` mutate hook.
 //!
 //! Ordering: allow-gate → place → roll loot (non-summons, non-empty) → combat
 //! recompute when loot rolled → `on_monster_spawned` → combat recompute again

@@ -1,4 +1,4 @@
-//! Script re-entry through the safe world lending (`lua_lend.rs`).
+//! Script re-entry through the safe world lending (`lua/lend.rs`).
 //!
 //! These drive the same Rust entry points a Lua callback uses (`tfs_rust_lua::call_*` for
 //! mutations, `current_ctx` for reads) from a recording dispatcher, so they exercise the real

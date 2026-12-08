@@ -3,10 +3,9 @@
 //! - `Position::getDistanceX/Y` / `getOffsetX/Y` — `position.h`.
 //! - `SearchFlightField` — `info.cc` ~1030.
 //!
-//! The TFS `getRandomStep` / `getDanceStep` / `getDistanceStep` step pickers were deleted
-//! in Phase 3–5 of the unified beat engine effort — both eras now run on the 772 ToDo /
-//! IdleStimulus engine, which uses `search_flight_field` for flee and A* (`get_creature_path_to`)
-//! for chase. Only the offset/distance primitives and `search_flight_field` remain live.
+//! There are no TFS `getRandomStep` / `getDanceStep` / `getDistanceStep` pickers: every
+//! client version runs on the 772 ToDo / IdleStimulus engine, which uses
+//! `search_flight_field` for flee and A* (`get_creature_path_to`) for chase.
 
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::Direction;
