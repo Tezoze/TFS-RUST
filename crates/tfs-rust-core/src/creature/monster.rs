@@ -238,6 +238,9 @@ pub struct Monster {
     /// 772 `Skills[SKILL_FIST]->MDAct` — set by `TStrengthImpact` (`magic.cc:302-340`) and
     /// zeroed when its timer runs out (`TSkillProbe::Event`, `crskill.cc:641-658`).
     pub fist_mdact: i32,
+    /// The name 7.72 puts on the wire: `TMonster::Name` (article + race name) after its
+    /// first space (`sending.cc:229-238`). `None` sends `base.name`.
+    pub wire_name: Option<String>,
     /// 772 fist `TSkillProbe::Exp` — `Increase(1)` before `Get` (`crskill.cc:532`).
     pub melee_skill_tries: u64,
     pub melee_attack: i32,
@@ -346,6 +349,7 @@ impl Monster {
             talk_texts: config.talk_texts,
             melee_skill: config.melee_skill,
             fist_mdact: 0,
+            wire_name: None,
             melee_skill_tries: 0,
             melee_attack: config.melee_attack,
             poison_cycles: config.poison_cycles,

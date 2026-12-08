@@ -104,6 +104,21 @@ impl GameWorld {
 
     /// Drop `creature_by_wire` before `creatures.remove` on a failed place.
     pub(crate) fn unindex_creature_wire(&mut self, cid: CreatureId) {
+        // `TCreature::~TCreature` frees every known-creature slot that names this
+        // creature, keeping the id for the next `NewKnownCreature` (`crmain.cc:308-315`).
+        if let Some(kind) = self.creatures.get(cid) {
+            let any_wire = creature_wire_id(cid, kind);
+            if let Some(conns) = self.conns_by_known_wire.remove(&any_wire) {
+                for conn in conns {
+                    if let Some(table) = self.known_creatures_by_conn.get_mut(&conn) {
+                        table.mark_free(any_wire);
+                    }
+                    if let Some(sent) = self.creature_fully_sent_by_conn.get_mut(&conn) {
+                        sent.remove(&any_wire);
+                    }
+                }
+            }
+        }
         let wire = match self.creatures.get(cid) {
             Some(CreatureKind::Monster(m)) if m.wire_id != 0 => Some(m.wire_id),
             Some(CreatureKind::Npc(n)) if n.wire_id != 0 => Some(n.wire_id),
@@ -259,6 +274,22 @@ fn player_to_add_creature_wire(
     out
 }
 
+/// 7.72 `TMonster::Name` is `"<Article> <Name>"`, or the bare race name when the article
+/// is empty (`crnonpl.cc:2030-2035`); `SendAddCreature` sends what follows its first space
+/// (`sending.cc:229-238`). So "a demon" shows "demon" and "General Murius" shows "Murius".
+/// The data pack's `description` holds the article form, empty when there is no article.
+pub(crate) fn monster_wire_name(name: &str, description: &str) -> String {
+    let full = if description.is_empty() {
+        name
+    } else {
+        description
+    };
+    match full.split_once(' ') {
+        Some((_, rest)) => rest.to_string(),
+        None => full.to_string(),
+    }
+}
+
 pub(crate) fn fill_monster_wire(
     out: &mut AddCreatureWire,
     cid: CreatureId,
@@ -275,7 +306,8 @@ pub(crate) fn fill_monster_wire(
     out.uptodate = false;
     out.creature_type = 1;
     out.name.clear();
-    out.name.push_str(&m.base.name);
+    out.name
+        .push_str(m.wire_name.as_deref().unwrap_or(&m.base.name));
     out.health_percent = health_percent(m.base.health, m.base.max_health);
     out.direction = m.base.direction as u8;
     out.outfit = outfit_wire_visible(&m.base);

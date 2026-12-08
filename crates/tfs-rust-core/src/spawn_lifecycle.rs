@@ -53,6 +53,7 @@ fn monster_outfit_to_base(o: &MonsterOutfit) -> Outfit {
 /// the full spell/summon/defense tree twice (`MonsterType::clone` then `from_monster_type`).
 struct MonsterSpawnFields {
     name: String,
+    wire_name: String,
     now_hp: i32,
     max_hp: i32,
     speed: i32,
@@ -73,6 +74,7 @@ fn monster_spawn_fields(t: &MonsterType) -> MonsterSpawnFields {
     };
     MonsterSpawnFields {
         name: t.name.clone(),
+        wire_name: crate::login_out::monster_wire_name(&t.name, &t.name_description),
         now_hp,
         max_hp,
         speed: t.speed as i32,
@@ -463,6 +465,7 @@ impl GameWorld {
             if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
                 m.experience = mtype.experience;
                 m.corpse_id = mtype.corpse_id;
+                m.wire_name = Some(mtype.wire_name.clone());
                 m.blood = mtype.blood;
             }
             self.finish_monster_spawn(cid, &mtype.loot, startup, false);
@@ -711,6 +714,7 @@ impl GameWorld {
         if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
             m.experience = mtype.experience;
             m.corpse_id = mtype.corpse_id;
+            m.wire_name = Some(mtype.wire_name.clone());
             m.blood = mtype.blood;
         }
         if !self.find_and_place_creature_tfs(cid, center, extended, force, 0) {
@@ -1038,6 +1042,7 @@ impl GameWorld {
             // Summons do not grant XP / drop loot (`setDropLoot(false)` / master gate).
             m.experience = 0;
             m.corpse_id = mtype.corpse_id;
+            m.wire_name = Some(mtype.wire_name.clone());
             m.blood = mtype.blood;
         }
         if !self.find_and_place_creature_tfs(cid, place_at, false, force, 0) {

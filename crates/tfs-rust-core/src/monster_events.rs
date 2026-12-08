@@ -426,6 +426,10 @@ impl GameWorld {
             let CreatureKind::Monster(m) = k else {
                 return None;
             };
+            // `crmain.cc:921-922`: a dead body still in the creature list does not re-arm.
+            if m.base.is_dead {
+                return None;
+            }
             let attack_id = m.base.attack_target?;
             if attack_id != target_id {
                 return None;
