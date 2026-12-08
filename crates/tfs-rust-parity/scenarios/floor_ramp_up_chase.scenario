@@ -9,12 +9,10 @@ on p1 1
 monster m rotworm -3 0
 on m 1
 monster w wolf 5 3
-hole 2 0 1
 itemz 1950 2 0 1
 hole 2 0
 hole -3 -3
 item 413 -3 -3
-hole -3 -3 1
 itemz 1947 -3 -3 1
 at 30 p1 path e e
 at 250 p1 path w w w w w w n n n

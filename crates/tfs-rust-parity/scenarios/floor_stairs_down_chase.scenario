@@ -8,7 +8,6 @@ player p1 0 0
 monster m orc 4 -4
 hole 0 2
 item 413 0 2
-hole 0 2 1
 itemz 1947 0 2 1
 at 40 p1 path s s
 at 300 p1 path n

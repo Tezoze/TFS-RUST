@@ -1,0 +1,28 @@
+# The player walks down each straight stair type 451, 465, 466 and 467 and back up its ramp (moveuse 451 [0,1,1], 465 [0,-1,1], 466 [-1,0,1], 467 [1,0,1]; ramps 1947, 1954, 1950, 1952).
+name floor_straight_stairs_types
+seed 173
+beats 700
+arena 7
+floor 1
+player p1 0 0
+hole 0 2
+item 451 0 2
+itemz 1947 0 2 1
+hole 0 -2
+item 465 0 -2
+itemz 1954 0 -2 1
+hole -2 0
+item 466 -2 0
+itemz 1950 -2 0 1
+hole 2 0
+item 467 2 0
+itemz 1952 2 0 1
+at 20 p1 path s s
+at 80 p1 path n
+at 140 p1 path n n n
+at 220 p1 path s
+at 280 p1 path s w w
+at 360 p1 path e
+at 420 p1 path e e e
+at 500 p1 path w
+wire

@@ -182,7 +182,7 @@ impl GameWorld {
             self.refresh_container_ui_for_all_viewers(container_item_id);
             return;
         }
-        let ccid = ch_sid;
+        let ccid = self.items_db.wire_id_for_server(ch_sid);
         if ccid == 0 {
             self.refresh_container_ui_for_all_viewers(container_item_id);
             return;
@@ -337,7 +337,7 @@ impl GameWorld {
         if !self.items_db.items.contains_key(&sid) {
             return None;
         }
-        let client_id_hdr = sid;
+        let client_id_hdr = self.items_db.wire_id_for_server(sid);
         if client_id_hdr == 0 {
             return None;
         }
@@ -383,7 +383,7 @@ impl GameWorld {
             if !self.items_db.items.contains_key(&ch_sid) {
                 continue;
             }
-            let ccid = ch_sid;
+            let ccid = self.items_db.wire_id_for_server(ch_sid);
             if ccid == 0 {
                 continue;
             }

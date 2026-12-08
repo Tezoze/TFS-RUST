@@ -142,6 +142,15 @@ impl ItemDatabase {
         self.items.get(&server_id).is_some_and(|t| t.is_animation())
     }
 
+    /// Type id the client is sent: 7.72 `DisguiseTarget` for `Disguise` types
+    /// (`objects.srv`), otherwise the type itself. Unknown types pass through.
+    #[inline]
+    pub fn wire_id_for_server(&self, server_id: u16) -> u16 {
+        self.items
+            .get(&server_id)
+            .map_or(server_id, |t| t.client_id)
+    }
+
     /// OTB `FLAG_STACKABLE` — `ItemType::stackable` (`src/items.cpp`).
     #[inline]
     pub fn stackable_for_server(&self, server_id: u16) -> bool {

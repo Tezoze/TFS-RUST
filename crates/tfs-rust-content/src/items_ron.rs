@@ -57,6 +57,9 @@ struct RonItem {
     corpse_type: Option<CorpseType>,
     #[serde(default)]
     floor_change: Option<FloorChange>,
+    /// 7.72 `Disguise` + `DisguiseTarget` (`objects.srv`): the client is sent this type.
+    #[serde(default)]
+    disguise: Option<u16>,
     #[serde(default)]
     destroy_to: Option<u16>,
     #[serde(default)]
@@ -444,7 +447,7 @@ impl RonItem {
         let mut item = ItemType {
             id: self.id,
             server_id: self.id,
-            client_id: self.id,
+            client_id: self.disguise.unwrap_or(self.id),
             name: self.name,
             article: self.article,
             plural_name: self.plural,

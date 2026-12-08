@@ -678,7 +678,7 @@ impl GameWorld {
                 }
                 Cylinder::Tile { pos } => {
                     // TFS `Tile::queryDestination` (`tile.cpp` ~735–830) — holes/stairs/ladders.
-                    let (dest, extra) = crate::walk::query_destination_chain(&self.map, pos);
+                    let (dest, extra) = self.floor_change_chain_item(pos);
                     if extra & crate::walk::FLAG_NOLIMIT != 0 {
                         flags = flags.union(CylinderFlags::NO_LIMIT);
                     }

@@ -1,0 +1,21 @@
+# The player stands underground next to corner ramps 2194 and 2198 with a rotworm; it climbs ramp 2194, a wolf chases, then the player goes back down stairs 473 (2194 [1,-1,-1], 2198 [-1,1,-1], 473 [-1,1,1], 472 [1,-1,1]).
+name floor_corner_ramps_chase
+seed 172
+beats 500
+arena 7
+floor 1
+player p1 0 0
+on p1 1
+monster m rotworm -3 2
+on m 1
+monster w wolf 4 -4
+itemz 2194 1 -1 1
+hole 1 -1
+item 473 1 -1
+itemz 2198 -2 3 1
+hole -2 3
+item 472 -2 3
+at 30 p1 path ne
+at 120 p1 path e
+at 200 p1 path w sw
+wire

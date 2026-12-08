@@ -386,7 +386,7 @@ pub(crate) fn item_stack_from_server_id(
     if !world.items_db.items.contains_key(&iid) {
         return None;
     }
-    let cid = iid;
+    let cid = world.items_db.wire_id_for_server(iid);
     let stackable = world.item_wire_has_count(iid);
     let splash_fluid = world.items_db.is_splash_or_fluid_for_server(iid);
     Some(ItemStack {
@@ -860,7 +860,7 @@ pub(crate) fn enqueue_inventory_item(
         world.codec.encode_inventory_item(
             slot,
             ItemTemplateArgs {
-                client_id: sid,
+                client_id: world.items_db.wire_id_for_server(sid),
                 count,
                 stackable,
                 is_splash_or_fluid: splash && !stackable,
@@ -949,7 +949,7 @@ fn enqueue_initial_login_packets_1098(
                 world.enqueue_outgoing(conn_id, send_inventory_slot_empty(slot).into_bytes());
                 continue;
             }
-            let cid = sid;
+            let cid = world.items_db.wire_id_for_server(sid);
             if cid == 0 {
                 world.enqueue_outgoing(conn_id, send_inventory_slot_empty(slot).into_bytes());
                 continue;

@@ -1,0 +1,18 @@
+# The player walks down corner stairs 474 and 471 and back up corner ramps 2192 and 2196 (moveuse MoveTopRel 474 [1,1,1], 471 [-1,-1,1], 2192 [-1,-1,-1], 2196 [1,1,-1]).
+name floor_corner_stairs
+seed 171
+beats 400
+arena 7
+floor 1
+player p1 0 0
+hole 2 2
+item 474 2 2
+itemz 2192 2 2 1
+hole -2 -2
+item 471 -2 -2
+itemz 2196 -2 -2 1
+at 20 p1 path se se
+at 80 p1 path nw nw
+at 140 p1 path w w nw nw
+at 220 p1 path se se
+wire
