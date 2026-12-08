@@ -77,6 +77,15 @@ return {
         effect = "blueshimmer",
       },
       {
+        name = "strength",
+        delay = 21,
+        skills = 1,
+        percent = 85,
+        variation = 5,
+        duration = 10000,
+        effect = "redshimmer",
+      },
+      {
         name = "speed",
         delay = 15,
         duration = 10000,

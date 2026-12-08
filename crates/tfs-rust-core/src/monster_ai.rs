@@ -478,7 +478,8 @@ impl GameWorld {
             .creatures
             .get(cid)
             .and_then(|k| match k {
-                CreatureKind::Monster(m) => Some(m.melee_skill),
+                // `Skills[SKILL_FIST]->Get()` includes `MDAct` (`crskill.cc:19-25`).
+                CreatureKind::Monster(m) => Some(m.melee_skill + m.fist_mdact),
                 _ => None,
             })
             .unwrap_or(melee_skill);

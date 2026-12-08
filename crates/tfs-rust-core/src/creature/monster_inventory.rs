@@ -438,7 +438,8 @@ impl GameWorld {
         if has_missile {
             return (0, race_skill);
         }
-        (race_def, race_skill)
+        // No shield or weapon: `SKILL_FIST`, whose `Get()` adds `MDAct` (`crskill.cc:19-25`).
+        (race_def, race_skill + m.fist_mdact)
     }
 
     /// True when the monster holds a shield in a hand slot.

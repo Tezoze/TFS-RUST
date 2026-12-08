@@ -33,6 +33,17 @@ return {
   },
   attacks = {
     {
+      name = "strength",
+      delay = 8,
+      range = 7,
+      skills = 2,
+      percent = -80,
+      variation = 10,
+      duration = 15000,
+      shoot = "poison",
+      effect = "poison",
+    },
+    {
       name = "melee",
       skill = 30,
       attack = 28,

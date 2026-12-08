@@ -33,6 +33,17 @@ return {
   },
   attacks = {
     {
+      name = "strength",
+      delay = 18,
+      radius = 5,
+      target = false,
+      skills = 2,
+      percent = -70,
+      variation = 20,
+      duration = 6000,
+      effect = "blackspark",
+    },
+    {
       name = "melee",
       skill = 190,
       attack = 199,
