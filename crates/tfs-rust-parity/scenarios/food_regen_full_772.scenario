@@ -1,0 +1,17 @@
+# Regeneration at full health and mana: TSkillFed::Event still calls Change(1)/Change(2), and Set sends the player data and the health announce every time (crskill.cc TSkillFed::Event, TSkillHitpoints::Set, TSkillMana::Set). A druid regenerates on the druid timings.
+name food_regen_full_772
+seed 42
+beats 500
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 20
+player p2 2 0
+vocation p2 knight
+level p2 20
+hp p2 100 245
+item 3583 1 0 2
+item 3583 2 1 2
+at 5 p1 use 3583 1 0
+at 10 p2 use 3583 2 1
+wire

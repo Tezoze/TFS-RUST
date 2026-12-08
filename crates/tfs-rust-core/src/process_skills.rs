@@ -63,29 +63,7 @@ impl GameWorld {
                 continue;
             }
             // Fed before DoT (`crskill.cc` ProcessSkills: SKILL_FED Event then timer skills).
-            let snap = self.combat_notify_snapshot(cid);
-            let hp_before = self
-                .creatures
-                .get(cid)
-                .map(|k| k.base().health)
-                .unwrap_or(0);
-            if self.process_player_fed_regen(cid) {
-                let hp_after = self
-                    .creatures
-                    .get(cid)
-                    .map(|k| k.base().health)
-                    .unwrap_or(0);
-                if hp_after != hp_before {
-                    if let Some(snap) = snap {
-                        self.notify_creature_healed(cid, snap);
-                    } else {
-                        self.send_player_stats(cid);
-                    }
-                } else {
-                    // Mana-only (or HP already at cap): corpus mana is SendPlayerData only.
-                    self.send_player_stats(cid);
-                }
-            }
+            self.process_player_fed_regen(cid);
             self.process_creature_skills(cid);
             self.process_player_soul_regen(cid);
             // CH-5: flood protection message buffer decrement (1500ms interval).
@@ -600,19 +578,27 @@ impl GameWorld {
         } else {
             0
         };
-        if hp_gain == 0 && mana_gain == 0 {
-            return false;
-        }
-
-        if let Some(p) = self.creatures.player_mut(cid) {
-            if hp_gain > 0 {
+        // `Skills[SKILL_HITPOINTS]->Change(1)`: `TSkillHitpoints::Set` sends the player
+        // data and announces the health even when it is already full (`crskill.cc`).
+        if hp_gain > 0 {
+            let snap = self.combat_notify_snapshot(cid);
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.base.health = (p.base.health + hp_gain).min(p.base.max_health);
             }
-            if mana_gain > 0 {
-                p.mana = (p.mana + mana_gain).min(p.max_mana);
+            match snap {
+                Some(snap) => self.notify_creature_healed(cid, snap),
+                None => self.send_player_stats(cid),
             }
         }
-        true
+        // `Skills[SKILL_MANA]->Change(2)`: `TSkillMana::Set` sends the player data
+        // (`crskill.cc:701-711`).
+        if mana_gain > 0 {
+            if let Some(p) = self.creatures.player_mut(cid) {
+                p.mana = (p.mana + mana_gain).min(p.max_mana);
+            }
+            self.send_player_stats(cid);
+        }
+        hp_gain > 0 || mana_gain > 0
     }
 }
 

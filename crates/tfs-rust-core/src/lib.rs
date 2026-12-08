@@ -56,6 +56,7 @@ mod doors;
 pub mod event_dispatcher;
 mod exhaust;
 mod floor_change_use;
+mod food_772;
 pub mod formulas;
 pub mod game_loop;
 mod game_map_helpers;

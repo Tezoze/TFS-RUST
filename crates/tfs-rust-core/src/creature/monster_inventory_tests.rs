@@ -371,6 +371,40 @@ fn test_e6_corpse_contains_spawn_loot() {
     );
 }
 
+/// Loot that fits nowhere falls onto the monster's tile, merges into a matching
+/// cumulative pile and `TMonster::TMonster` deletes the merged pile
+/// (crnonpl.cc:2089-2093, operate.cc `Create` merge with top object).
+#[test]
+fn spawn_loot_falling_onto_a_pile_deletes_the_pile() {
+    let mut items = HashMap::new();
+    items.insert(
+        DEFAULT_MONSTER_BAG_TYPE,
+        bag_item_type(DEFAULT_MONSTER_BAG_TYPE),
+    );
+    let mut gold = stackable_pickup_item_type(2148);
+    gold.weight = 10;
+    items.insert(2148u16, gold);
+    let mut world = beat_world(items);
+    world.seed_parity_rng(42);
+
+    let pos = Position::new(100, 100, 7);
+    let monster = insert_test_monster(&mut world, pos);
+    let pile = world.items.insert(crate::item::Item::new(2148, 10));
+    world
+        .internal_add_item_to_tile(pos, pile, crate::cylinder::CylinderFlags::NO_LIMIT)
+        .expect("pile on tile");
+    if let Some(m) = world.creatures.monster_mut(monster) {
+        m.carry_strength = Some(0);
+    }
+
+    world.roll_monster_spawn_loot(monster, &rat_with_loot().loot);
+
+    assert!(
+        world.items.get(pile).is_none(),
+        "the merged pile must be deleted"
+    );
+}
+
 #[test]
 fn test_e6_summon_spawns_without_loot() {
     let mut items = HashMap::new();
