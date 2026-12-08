@@ -265,11 +265,11 @@ fn spectator_move_both_visible_always_uses_0x6d() {
     // C++ always sends 0x6D for both-visible non-teleport moves — no 0x6A appear,
     // no 0x6C remove. A 0x6A would recreate the sprite and blink the HP bar/name.
     assert!(
-        opcodes.iter().any(|&o| o == 0x6D),
+        opcodes.contains(&0x6D),
         "expected 0x6D move for both-visible spectator, got {opcodes:?}"
     );
     assert!(
-        !opcodes.iter().any(|&o| o == 0x6A),
+        !opcodes.contains(&0x6A),
         "0x6A appear must not be sent for both-visible move (causes blink), got {opcodes:?}"
     );
 }

@@ -659,7 +659,7 @@ mod tests {
             "Vocation",
         ] {
             let kind: String = lua
-                .load(&format!("return type({name})"))
+                .load(format!("return type({name})"))
                 .eval()
                 .unwrap_or_else(|_| panic!("type({name})"));
             assert_eq!(kind, "table", "{name} should be a table");
@@ -753,13 +753,13 @@ mod tests {
 
         for (name, callable) in &entries {
             let kind: String = lua
-                .load(&format!("return type({name})"))
+                .load(format!("return type({name})"))
                 .eval()
                 .unwrap_or_else(|e| panic!("type({name}): {e}"));
             assert_eq!(kind, "table", "{name} must be a class table, got {kind}");
 
             let has_call: bool = lua
-                .load(&format!(
+                .load(format!(
                     "local mt = getmetatable({name})
                      return mt ~= nil and type(mt.__call) == 'function'"
                 ))
@@ -773,7 +773,7 @@ mod tests {
 
         for name in HELPER_CTOR_CLASSES {
             let has_call: bool = lua
-                .load(&format!(
+                .load(format!(
                     "local mt = getmetatable({name})
                      return mt ~= nil and type(mt.__call) == 'function'"
                 ))

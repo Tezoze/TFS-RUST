@@ -159,10 +159,10 @@ fn load_xml_for_golden_test(path: &Path) -> Result<Vec<Group>> {
                         enabled = matches!(value.as_str(), "1" | "yes" | "true");
                     }
                 }
-                if let Some(key_name) = key_name {
-                    if let Some(group) = groups.iter_mut().find(|g| g.id == group_id) {
-                        group.flags.insert(key_name, enabled);
-                    }
+                if let Some(key_name) = key_name
+                    && let Some(group) = groups.iter_mut().find(|g| g.id == group_id)
+                {
+                    group.flags.insert(key_name, enabled);
                 }
             }
             Ok(Event::End(e)) if e.name().as_ref() == b"group" => {

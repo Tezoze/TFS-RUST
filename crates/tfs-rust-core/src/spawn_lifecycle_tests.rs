@@ -2,7 +2,7 @@ use super::*;
 use crate::spawn::SpawnManager;
 use crate::test_world::support::{
     TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_monster,
-    insert_player, insert_spectator_player, minimal_world, test_player,
+    insert_spectator_player, minimal_world, test_player,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -243,7 +243,7 @@ fn respawn_queues_appear_packet() {
     world.startup_spawns();
     let (monster_cid, _) = world.creatures.iter().next().unwrap();
     let conn = ConnId(1);
-    let viewer = insert_spectator_player(
+    let _viewer = insert_spectator_player(
         &mut world,
         conn,
         test_player("Spec", Position::new(101, 100, 7)),
@@ -277,7 +277,7 @@ fn respawn_appear_772_creature_marker_follows_position() {
     world.startup_spawns();
     let (monster_cid, _) = world.creatures.iter().next().unwrap();
     let conn = ConnId(3);
-    let viewer = insert_spectator_player(
+    let _viewer = insert_spectator_player(
         &mut world,
         conn,
         test_player("Spec", Position::new(101, 100, 7)),
@@ -458,7 +458,7 @@ fn player_death_broadcasts_remove_including_self() {
     );
     assert_eq!(world.logout_at_round.get(&conn), Some(&logout_round));
     assert!(
-        world.conn_to_creature.get(&conn).is_none(),
+        !world.conn_to_creature.contains_key(&conn),
         "dead session must drop ConnId↔CreatureId mapping"
     );
     assert!(world.creatures.get(victim).is_none());
@@ -591,7 +591,7 @@ fn respawn_772_scales_down_above_200_players() {
     for _ in 0..50 {
         let delay = world.compute_respawn_delay_ms(regen);
         assert!(
-            delay >= 24_000 && delay <= 48_000,
+            (24_000..=48_000).contains(&delay),
             "delay {delay} outside [24000, 48000] for 300 players"
         );
     }
@@ -612,7 +612,7 @@ fn respawn_772_halves_above_800_players() {
     for _ in 0..50 {
         let delay = world.compute_respawn_delay_ms(regen);
         assert!(
-            delay >= 12_000 && delay <= 24_000,
+            (12_000..=24_000).contains(&delay),
             "delay {delay} outside [12000, 24000] for 900 players"
         );
     }
@@ -972,7 +972,7 @@ fn lua_script_create_npc_places_without_spawn_slot() {
     };
     assert_eq!(n.base.name, "Quentin");
     assert_eq!(n.runtime.home_position, n.base.position);
-    assert!(world.spawn_slot_by_creature.get(&cid).is_none());
+    assert!(!world.spawn_slot_by_creature.contains_key(&cid));
     assert!(
         world
             .lua_script_create_npc("Nobody", home.x, home.y, home.z, true)

@@ -340,10 +340,10 @@ mod tests {
     fn stepping_tile_depot_pad_transforms_in_pz() {
         let mut world = minimal_world();
         register_types(&mut world, &[416, 417, 2589]);
-        if let Some(db) = Arc::get_mut(&mut world.items_db) {
-            if let Some(t) = db.items.get_mut(&2589) {
-                t.type_tag = ITEM_TYPE_DEPOT;
-            }
+        if let Some(db) = Arc::get_mut(&mut world.items_db)
+            && let Some(t) = db.items.get_mut(&2589)
+        {
+            t.type_tag = ITEM_TYPE_DEPOT;
         }
         world.stepping_tiles.step_in.insert(416, 417);
         let pos = Position::new(50, 50, 7);

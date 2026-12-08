@@ -30,7 +30,6 @@ use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PL
 use crate::test_support::{
     ensure_walkable_tile, insert_player, minimal_creature_base, minimal_world, sim_hero_player,
 };
-use slotmap::Key;
 
 fn span() -> SourceSpan {
     SourceSpan {
@@ -1270,7 +1269,7 @@ fn custom_predicate_host_selects_rule() {
             span: sp,
         }],
     };
-    let mut money = 0i32;
+    let money = 0i32;
     let mut rng = |lo: i32, hi: i32| lo.max(hi);
     let inv = |_id: i32| 0i32;
     let quest = |_id: u32| -1i32;
@@ -1421,7 +1420,7 @@ fn custom_action_host_records_mutate() {
     let quest = |_id: u32| -1i32;
     let spell_k = |_id: i32| 0i32;
     let spell_l = |_id: i32| 0i32;
-    let mut rng = |lo: i32, hi: i32| lo;
+    let mut rng = |lo: i32, _hi: i32| lo;
     let mut ctx = EvalContext {
         topic: 0,
         price: 0,
@@ -1563,7 +1562,7 @@ fn teach_spell_resolves_session_string() {
     let quest = |_id: u32| -1i32;
     let spell_k = |_id: i32| 0i32;
     let spell_l = |_id: i32| 0i32;
-    let mut rng = |lo: i32, hi: i32| lo;
+    let mut rng = |lo: i32, _hi: i32| lo;
     let mut ctx = eval_ctx(&inv, &quest, &spell_k, &spell_l, &mut rng);
     ctx.session_string = "find person".into();
     assert_eq!(
@@ -1698,16 +1697,16 @@ fn add_item_type(world: &mut GameWorld, server_id: u16, stackable: bool) {
 
 fn count_item_instances(world: &GameWorld, cid: CreatureId, item_type: u16) -> usize {
     let mut count = 0;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(cid) {
-        if let Some(bag) = p.equipment_slots[2] {
-            for child in ContainerIterator::new(&world.container_registry, bag) {
-                if world
-                    .items
-                    .get(child)
-                    .is_some_and(|i| i.item_type == item_type)
-                {
-                    count += 1;
-                }
+    if let Some(CreatureKind::Player(p)) = world.creatures.get(cid)
+        && let Some(bag) = p.equipment_slots[2]
+    {
+        for child in ContainerIterator::new(&world.container_registry, bag) {
+            if world
+                .items
+                .get(child)
+                .is_some_and(|i| i.item_type == item_type)
+            {
+                count += 1;
             }
         }
     }
@@ -1716,14 +1715,14 @@ fn count_item_instances(world: &GameWorld, cid: CreatureId, item_type: u16) -> u
 
 fn collect_stacks(world: &GameWorld, cid: CreatureId, item_type: u16) -> Vec<u16> {
     let mut stacks = Vec::new();
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(cid) {
-        if let Some(bag) = p.equipment_slots[2] {
-            for child in ContainerIterator::new(&world.container_registry, bag) {
-                if let Some(item) = world.items.get(child) {
-                    if item.item_type == item_type {
-                        stacks.push(item.count);
-                    }
-                }
+    if let Some(CreatureKind::Player(p)) = world.creatures.get(cid)
+        && let Some(bag) = p.equipment_slots[2]
+    {
+        for child in ContainerIterator::new(&world.container_registry, bag) {
+            if let Some(item) = world.items.get(child)
+                && item.item_type == item_type
+            {
+                stacks.push(item.count);
             }
         }
     }
@@ -2638,7 +2637,6 @@ fn player_set_storage_erases_on_minus_one() {
 /// `Player::addStorageValue` quest line — client 7.9+, once per round.
 #[test]
 fn quest_storage_toasts_once_per_round_from_790() {
-    use super::actions::NpcActionHost;
     use crate::test_support::insert_spectator_player;
     use tfs_rust_common::{ConnId, ProtocolVersion};
 
@@ -2769,7 +2767,6 @@ fn npc_self_walk_blocked_by_furniture() {
 /// AVOID at `Execute=true`). The player queryAdd only checks BLOCKSOLID, not BLOCKPATH.
 #[test]
 fn player_walk_unchanged_on_furniture() {
-    use crate::tile::Tile;
     use crate::walk::tile_query_add_creature;
     let mut world = minimal_world();
     install_furniture_type(&mut world);

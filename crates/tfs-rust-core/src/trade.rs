@@ -968,8 +968,8 @@ mod tests {
         let (mut world, a, b, _, _) = two_traders();
         world.houses.ensure_houses([1]);
         world.houses.set_owner(1, 10);
-        let seller = a.data().as_ffi() as u64;
-        let buyer = b.data().as_ffi() as u64;
+        let seller = a.data().as_ffi();
+        let buyer = b.data().as_ffi();
         assert_eq!(world.lua_house_start_trade(1, seller, buyer), 0);
         world.player_accept_trade(a);
         world.player_accept_trade(b);

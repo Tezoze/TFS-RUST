@@ -439,6 +439,18 @@ fn read_u32(input: &[u8], pos: &mut usize, path: &Path) -> Result<u32> {
     Ok(v)
 }
 
+fn read_bytes(input: &[u8], pos: &mut usize, len: usize, path: &Path) -> Result<Vec<u8>> {
+    if *pos + len > input.len() {
+        return Err(TfsRustError::Content {
+            file: path.to_string_lossy().into_owned(),
+            message: format!("unexpected EOF reading {len} bytes"),
+        });
+    }
+    let v = input[*pos..*pos + len].to_vec();
+    *pos += len;
+    Ok(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -479,16 +491,4 @@ mod tests {
             "stairs server {stairs} expected Waypoints 100 in patches"
         );
     }
-}
-
-fn read_bytes(input: &[u8], pos: &mut usize, len: usize, path: &Path) -> Result<Vec<u8>> {
-    if *pos + len > input.len() {
-        return Err(TfsRustError::Content {
-            file: path.to_string_lossy().into_owned(),
-            message: format!("unexpected EOF reading {len} bytes"),
-        });
-    }
-    let v = input[*pos..*pos + len].to_vec();
-    *pos += len;
-    Ok(v)
 }

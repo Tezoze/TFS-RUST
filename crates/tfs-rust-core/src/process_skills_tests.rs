@@ -988,16 +988,15 @@ fn dot_kill_credits_origin() {
     );
 
     // Force an immediate poison Event (Count already 0).
-    if let Some(kind) = world.creatures.get_mut(victim) {
-        if let Some(cond) = kind
+    if let Some(kind) = world.creatures.get_mut(victim)
+        && let Some(cond) = kind
             .base_mut()
             .active_conditions
             .iter_mut()
             .find(|c| c.ctype == ConditionType::Poison)
-        {
-            cond.skill_count = 0;
-            cond.skill_max_count = 3;
-        }
+    {
+        cond.skill_count = 0;
+        cond.skill_max_count = 3;
     }
     world.process_skills();
     let map_dmg = world
@@ -1441,10 +1440,10 @@ fn standing_on_poison_field_extends_damage_pool() {
         .active_conditions
         .iter()
         .find_map(|c| {
-            if c.ctype == ConditionType::Poison {
-                if let ConditionData::Damage { total_rank, .. } = c.data {
-                    return Some(total_rank);
-                }
+            if c.ctype == ConditionType::Poison
+                && let ConditionData::Damage { total_rank, .. } = c.data
+            {
+                return Some(total_rank);
             }
             None
         })
@@ -1461,10 +1460,10 @@ fn standing_on_poison_field_extends_damage_pool() {
         .get(player)
         .and_then(|k| {
             k.base().active_conditions.iter().find_map(|c| {
-                if c.ctype == ConditionType::Poison {
-                    if let ConditionData::Damage { total_rank, .. } = c.data {
-                        return Some(total_rank);
-                    }
+                if c.ctype == ConditionType::Poison
+                    && let ConditionData::Damage { total_rank, .. } = c.data
+                {
+                    return Some(total_rank);
                 }
                 None
             })

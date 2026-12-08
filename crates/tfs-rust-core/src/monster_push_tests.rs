@@ -866,7 +866,7 @@ fn f3_kick_kill_reengages_same_target() {
     // Advance past the 1000 ms wait. ProcessCreatures runs on that same Creatures
     // fire (`crmain.cc:1113-1125`) and removes the lingering body so idle does not
     // kick a corpse into the player tile (F3 drop-target).
-    world.server_ms += MONSTER_IDLE_WAIT_MS as u64 + 1;
+    world.server_ms += MONSTER_IDLE_WAIT_MS + 1;
     world.process_creatures();
     world.monster_idle_stimulus(mover);
 
@@ -1779,7 +1779,7 @@ fn monster_kick_boxes_handles_furniture_avoid() {
         can_push_items: true,
         ..MonsterAiConfig::default()
     };
-    let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, cfg);
+    let _mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, cfg);
     // The furniture item must be kickable.
     let furniture_iid = world
         .map

@@ -15,7 +15,7 @@ use super::{
     effective_monster_combat_stats,
 };
 use crate::combat::{CombatDamage, CombatParams};
-use crate::creature::{CreatureKind, MonsterAiConfig};
+use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::{SLOTP_ARMOR, SLOTP_LEFT, SLOTP_RIGHT, WEAPON_SHIELD, WEAPON_SWORD};
@@ -50,7 +50,7 @@ fn beat_world(items: HashMap<u16, ItemType>) -> GameWorld {
     world.mechanics =
         crate::formulas::Mechanics::for_version(tfs_rust_common::ProtocolVersion::V772);
     world.items_db = Arc::new(ItemDatabase {
-        items: items,
+        items,
         client_to_server: HashMap::new(),
     });
     world

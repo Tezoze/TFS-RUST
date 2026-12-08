@@ -164,6 +164,7 @@ fn additive_spell_range_is_level_over_five_plus_magic() {
     assert_eq!((lo, hi), (2, 2));
 }
 
+#[test]
 fn spell_damage_range_matches_compute_damage() {
     let m = p772();
     // level=20, magic=10 → mult=70; damage=45, variation=10 → (24, 38)
@@ -327,7 +328,7 @@ fn experience_for_level_poly_matches_total() {
 fn experience_for_level_poly_overflow_guard() {
     // 772 `Level > 500 → -1` (`crskill.cc:342-346`).
     assert_eq!(experience_for_level_poly(501, 100), -1);
-    assert_eq!(experience_for_level_poly(500, 100) > 0, true);
+    assert!(experience_for_level_poly(500, 100) > 0);
 }
 
 #[test]

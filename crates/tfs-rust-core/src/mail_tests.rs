@@ -259,7 +259,7 @@ fn offline_guid_queues_mail_outbox() {
         Some(ITEM_LETTER_STAMPED)
     );
     assert!(
-        world.houses.pending_depot_dumps.get(&99).is_none(),
+        !world.houses.pending_depot_dumps.contains_key(&99),
         "mail must not use house pending_depot_dumps"
     );
     let pending = &world.mail_outbox.get(&99).expect("mail outbox").pending;

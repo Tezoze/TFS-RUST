@@ -1,7 +1,5 @@
 use std::collections::{HashMap, VecDeque};
 
-use tokio::sync::mpsc;
-
 use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position};
 
 use crate::creature::{CreatureKind, Player};
@@ -333,7 +331,6 @@ fn look_at_stays_reactive_no_todo_entry() {
 /// GL-1: `PlayerLogin` must not await DB — beats continue while a load is in flight.
 #[tokio::test(flavor = "current_thread")]
 async fn player_login_does_not_block_beats_while_load_pending() {
-    use std::collections::HashSet;
     use std::ops::ControlFlow;
     use std::time::Duration;
 
@@ -507,7 +504,6 @@ async fn login_load_cap_queues_overflow_without_blocking() {
 /// GL-2: sustained game-lane flood must not prevent beat advancement when budget yields.
 #[tokio::test(flavor = "current_thread")]
 async fn command_budget_allows_beats_under_game_lane_flood() {
-    use std::collections::HashSet;
     use std::ops::ControlFlow;
     use std::time::Duration;
 
@@ -576,7 +572,6 @@ async fn command_budget_allows_beats_under_game_lane_flood() {
 /// Audit #1 full-scale: multi-second flood keeps beat lateness bounded by one command budget turn.
 #[tokio::test(flavor = "current_thread")]
 async fn command_flood_bounds_beat_lateness_over_multi_second() {
-    use std::collections::HashSet;
     use std::ops::ControlFlow;
     use std::time::{Duration, Instant};
 
@@ -691,8 +686,6 @@ fn outbound_slow_client_flush_sheds_connection() {
 /// Audit #3: decay + ToDo continue while an async login load is in flight.
 #[tokio::test(flavor = "current_thread")]
 async fn login_load_pending_allows_decay_and_todo() {
-    use std::collections::HashSet;
-
     use tfs_rust_common::ConnId;
     use tfs_rust_content::otb::ItemType;
 
@@ -804,7 +797,6 @@ async fn beat_timer_waits_one_beat_before_first_tick() {
 /// 772 `LaunchGame`: `ReceiveData` without a pending alarm does not `SendAll` (`main.cc:488-497`).
 #[tokio::test(flavor = "current_thread")]
 async fn command_only_wakeup_does_not_send_all() {
-    use std::collections::HashSet;
     use std::time::Duration;
 
     use tfs_rust_common::ConnId;
@@ -864,7 +856,6 @@ async fn command_only_wakeup_does_not_send_all() {
 /// click must not ride the same SendAll.
 #[tokio::test(flavor = "current_thread")]
 async fn due_beat_then_command_keeps_clear_target_queued() {
-    use std::collections::HashSet;
     use std::time::Duration;
 
     use tfs_rust_common::ConnId;
@@ -930,7 +921,6 @@ async fn due_beat_then_command_keeps_clear_target_queued() {
 /// SendAll — holding it would leave the client auto-walking for another tile.
 #[tokio::test(flavor = "current_thread")]
 async fn due_beat_after_receive_data_flushes_snapback() {
-    use std::collections::HashSet;
     use std::time::Duration;
 
     use tfs_rust_common::ConnId;
@@ -974,7 +964,6 @@ async fn due_beat_after_receive_data_flushes_snapback() {
 /// Login burst (`0x0A` self-appear) uses the same SendAll gate as commands (`crplayer.cc:199`).
 #[tokio::test(flavor = "current_thread")]
 async fn login_burst_waits_for_beat_send_all() {
-    use std::collections::HashSet;
     use std::time::Duration;
 
     use tfs_rust_common::ConnId;

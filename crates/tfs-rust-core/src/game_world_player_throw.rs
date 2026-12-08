@@ -1396,14 +1396,14 @@ mod push_gm_bypass_tests {
     //! Tests that the flag bypasses Gate A (race unpushable) + Gate B (MovePossible) but
     //! keeps Gate C (range cap, AVOID, PZ→non-PZ). See `docs/772_PLAYER_PUSH_AUDIT.md`.
     use super::*;
-    use crate::creature::{CreatureBase, MonsterAiConfig, MonsterState, Npc, Outfit, Player};
+    use crate::creature::MonsterAiConfig;
     use crate::test_support::{
         beat_driven_world, ensure_walkable_tile, insert_monster_with_config, insert_player,
         test_player,
     };
     use crate::tile::{HouseTile, Tile, TileBody};
     use tfs_rust_common::Position;
-    use tfs_rust_common::enums::{Direction, SkullType, ZoneType};
+    use tfs_rust_common::enums::ZoneType;
     use tfs_rust_content::groups::Group;
 
     /// Register a GM group (id 2) with `canpushallcreatures` flag and assign the actor to it.
@@ -1752,7 +1752,7 @@ mod push_followup_d4_d8_tests {
     ///
     /// Setup: the mover's live position is 1 tile from `to`, but the stale `from_pos` is
     /// >1 tile away. With the D4 fix, the range cap uses the live position → passes. Without
-    /// it, the range cap uses the stale position → `DestinationOutOfReach`.
+    /// > it, the range cap uses the stale position → `DestinationOutOfReach`.
     ///
     /// To avoid the actual move step (which would ghost with a stale `from_pos`), the dest
     /// tile has a `MAGICFIELD` (AVOID) flag so the push fails at the AVOID gate with

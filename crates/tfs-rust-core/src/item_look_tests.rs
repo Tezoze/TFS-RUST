@@ -1,5 +1,4 @@
 use super::*;
-use crate::ids::ItemId;
 use crate::item::Item;
 
 const FLAG_STACKABLE: u32 = 1 << 7;

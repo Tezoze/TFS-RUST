@@ -476,8 +476,8 @@ fn takeover_detaches_old_connection() {
         .unwrap();
     assert_eq!(cid, player);
     assert_eq!(old_conn, Some(old));
-    assert!(world.conn_to_creature.get(&old).is_none());
-    assert!(world.creature_to_conn.get(&player).is_none());
+    assert!(!world.conn_to_creature.contains_key(&old));
+    assert!(!world.creature_to_conn.contains_key(&player));
     if let Some(CreatureKind::Player(p)) = world.creatures.get(player) {
         assert_eq!(p.operating_system, 1);
         assert_eq!(p.otclient_v8, 2);

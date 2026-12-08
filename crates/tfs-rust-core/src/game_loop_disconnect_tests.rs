@@ -110,7 +110,7 @@ async fn logout_packet_enqueues_stop_fight_true() {
         &mut immediate_logout,
     );
     assert!(
-        world.logout_at_round.get(&conn).is_none(),
+        !world.logout_at_round.contains_key(&conn),
         "quit must not wait a round"
     );
     let logout = immediate_logout.expect("same-call logout");
@@ -164,7 +164,7 @@ async fn logout_packet_on_800_closes_in_the_same_call() {
         &mut immediate_logout,
     );
     assert!(
-        world.logout_at_round.get(&conn).is_none(),
+        !world.logout_at_round.contains_key(&conn),
         "8.0 must not wait a round"
     );
     assert!(immediate_logout.is_some());
@@ -220,7 +220,7 @@ async fn death_ok_during_linger_leaves_body_for_destructor() {
         "death-screen OK / TCP drop must not remove_creature"
     );
     assert!(
-        world.conn_to_creature.get(&conn).is_none(),
+        !world.conn_to_creature.contains_key(&conn),
         "TCP mapping is gone"
     );
     assert!(!world.dead_connections.contains(&conn));

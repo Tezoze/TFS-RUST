@@ -910,7 +910,7 @@ mod depot_query_tests {
         let pos = Position::new(50, 50, 7);
         let cid = insert_player(&mut world, test_player("count", pos));
 
-        let locker = world.player_get_depot_locker(cid, 1).expect("locker");
+        let _locker = world.player_get_depot_locker(cid, 1).expect("locker");
         let chest = world
             .creatures
             .get(cid)

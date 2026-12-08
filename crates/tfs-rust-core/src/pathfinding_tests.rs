@@ -823,7 +823,7 @@ fn tshortway_skips_blocked_sibling_tile_in_fill() {
 
     // Missing tile (path_compare style) — same outcome.
     let map_without_tile = cyclops_quad_uniform_map_excluding(start, target, &[blocked]);
-    let mut walk_order = path_matching_tshortway(
+    let walk_order = path_matching_tshortway(
         &mut scratch,
         &map_without_tile,
         start,

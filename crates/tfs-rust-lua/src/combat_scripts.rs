@@ -336,6 +336,21 @@ impl LuaRuntime {
     }
 }
 
+/// Recursively collect all `.lua` files in a directory.
+pub(crate) fn collect_lua_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_lua_files(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "lua") {
+            out.push(path);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,27 +378,12 @@ mod tests {
 
         // Should have loaded both instant and rune spells.
         assert!(
-            registry.instant_by_words.len() > 0,
+            !registry.instant_by_words.is_empty(),
             "should have instant spells"
         );
         assert!(
-            registry.runes_by_id.len() > 0,
+            !registry.runes_by_id.is_empty(),
             "should have rune spells — check for load errors above"
         );
-    }
-}
-
-/// Recursively collect all `.lua` files in a directory.
-pub(crate) fn collect_lua_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_lua_files(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "lua") {
-            out.push(path);
-        }
     }
 }

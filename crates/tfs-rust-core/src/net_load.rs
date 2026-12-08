@@ -220,8 +220,8 @@ mod tests {
         };
         assert_eq!(fresh_cmd, 100, "round-100 rewind");
         assert_eq!(stale_cmd, 100, "idle ≥80 keeps stamp");
-        assert!(world.pending_outgoing.get(&ConnId(1)).is_some());
-        assert!(world.pending_outgoing.get(&ConnId(2)).is_some());
+        assert!(world.pending_outgoing.contains_key(&ConnId(1)));
+        assert!(world.pending_outgoing.contains_key(&ConnId(2)));
     }
 
     #[test]

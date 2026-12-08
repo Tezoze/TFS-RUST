@@ -2182,12 +2182,12 @@ fn test_e1_idle_reset_reasserts_attacking_each_tick() {
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
 
     for tick in 0..2 {
-        if tick > 0 {
-            if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
-                m.base.todo.queue.clear();
-                m.base.walk_queue.clear();
-                m.base.next_wakeup = None;
-            }
+        if tick > 0
+            && let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster)
+        {
+            m.base.todo.queue.clear();
+            m.base.walk_queue.clear();
+            m.base.next_wakeup = None;
         }
         world.monster_idle_stimulus(monster);
         assert_eq!(
@@ -3028,7 +3028,7 @@ fn test_casting_physical_mitigate_reduces_damage() {
 fn test_rotate_direct_call_turns_monster_immediately() {
     let mut world = beat_driven_test_world();
     world.server_ms = 1000;
-    let (monster, player) = e1_melee_target_setup(&mut world, 15);
+    let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
         m.state = MonsterState::Attacking;
     }
@@ -3056,8 +3056,7 @@ fn test_rotate_direct_call_turns_monster_immediately() {
         .base()
         .todo
         .queue
-        .iter()
-        .count();
+        .len();
 }
 
 /// C++ `Rotate(Target)` (`cract.cc:452`) turns at once even with a step queued; the step
@@ -3364,7 +3363,7 @@ fn test_e4_spell_delay_gate() {
         }
     }
     assert!(
-        casts >= 4 && casts <= 16,
+        (4..=16).contains(&casts),
         "delay=4 gate should yield roughly 1-in-4 cast attempts over 40 idles, got {casts}"
     );
 }
@@ -4618,17 +4617,17 @@ fn monster_talk_emits_packet_on_gate_hit() {
             mon.is_idle = false;
         }
         let cn = tfs_rust_common::ConnId(3);
-        let v =
+        let _v =
             insert_spectator_player(&mut w, cn, test_player("Spec", Position::new(101, 100, 7)));
         w.known_creatures_by_conn
             .insert(cn, KnownCreatureTable::default());
         w.pending_outgoing.clear();
         w.monster_idle_stimulus(m);
-        if let Some(pkts) = w.pending_outgoing.get(&cn) {
-            if pkts.iter().any(|b| !b.is_empty() && b[0] == 0xAA) {
-                found_packet = true;
-                break;
-            }
+        if let Some(pkts) = w.pending_outgoing.get(&cn)
+            && pkts.iter().any(|b| !b.is_empty() && b[0] == 0xAA)
+        {
+            found_packet = true;
+            break;
         }
     }
     assert!(
@@ -4649,7 +4648,7 @@ fn monster_no_talk_when_talk_texts_empty() {
         m.is_idle = false;
     }
     let conn = tfs_rust_common::ConnId(3);
-    let viewer = insert_spectator_player(
+    let _viewer = insert_spectator_player(
         &mut world,
         conn,
         test_player("Spec", Position::new(101, 100, 7)),

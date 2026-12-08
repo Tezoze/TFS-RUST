@@ -1143,35 +1143,6 @@ fn vocation_kind_tfs_ids(vocation_id: i32) -> PlayerVocationKind {
     }
 }
 
-#[cfg(test)]
-mod vocation_kind_tests {
-    use super::*;
-
-    #[test]
-    fn elite_knight_is_knight_property() {
-        assert_eq!(
-            vocation_kind_from_name("Elite Knight"),
-            PlayerVocationKind::Knight
-        );
-        assert_eq!(vocation_kind_tfs_ids(8), PlayerVocationKind::Knight);
-        assert_eq!(vocation_kind_tfs_ids(4), PlayerVocationKind::Knight);
-        assert_eq!(
-            vocation_kind_from_name("Master Sorcerer"),
-            PlayerVocationKind::Sorcerer
-        );
-        assert_eq!(vocation_kind_tfs_ids(5), PlayerVocationKind::Sorcerer);
-        assert_eq!(
-            vocation_kind_from_name("Royal Paladin"),
-            PlayerVocationKind::Paladin
-        );
-        assert_eq!(
-            vocation_kind_from_name("Elder Druid"),
-            PlayerVocationKind::Druid
-        );
-        assert_eq!(vocation_kind_from_name("None"), PlayerVocationKind::None);
-    }
-}
-
 /// Deliver normal-say talk stimuli to nearby NPCs after player SAY broadcast.
 pub(crate) fn deliver_npc_say_stimuli(world: &mut GameWorld, speaker: CreatureId, text: &str) {
     let pos = match world.creatures.get(speaker) {
@@ -1276,5 +1247,34 @@ impl GameWorld {
         for npc_id in due {
             self.npc_idle_stimulus(npc_id, &mut sink);
         }
+    }
+}
+
+#[cfg(test)]
+mod vocation_kind_tests {
+    use super::*;
+
+    #[test]
+    fn elite_knight_is_knight_property() {
+        assert_eq!(
+            vocation_kind_from_name("Elite Knight"),
+            PlayerVocationKind::Knight
+        );
+        assert_eq!(vocation_kind_tfs_ids(8), PlayerVocationKind::Knight);
+        assert_eq!(vocation_kind_tfs_ids(4), PlayerVocationKind::Knight);
+        assert_eq!(
+            vocation_kind_from_name("Master Sorcerer"),
+            PlayerVocationKind::Sorcerer
+        );
+        assert_eq!(vocation_kind_tfs_ids(5), PlayerVocationKind::Sorcerer);
+        assert_eq!(
+            vocation_kind_from_name("Royal Paladin"),
+            PlayerVocationKind::Paladin
+        );
+        assert_eq!(
+            vocation_kind_from_name("Elder Druid"),
+            PlayerVocationKind::Druid
+        );
+        assert_eq!(vocation_kind_from_name("None"), PlayerVocationKind::None);
     }
 }

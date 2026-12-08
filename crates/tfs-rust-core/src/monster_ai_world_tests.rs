@@ -1,6 +1,5 @@
 use std::time::{Duration, Instant};
 
-use std::collections::VecDeque;
 use tfs_rust_common::ConnId;
 
 use tfs_rust_common::Position;
@@ -16,7 +15,7 @@ use crate::pathfinding::{
     CHASE_PATH_MAX_STEPS, truncate_tshortway_go_queue, uses_reverse_terrain_path,
 };
 use crate::test_world::support::{
-    TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, beat_driven_world, dist_idle_monster_config,
+    TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, dist_idle_monster_config,
     ensure_walkable_tile, insert_monster_with_config, insert_player, insert_spectator_player,
     minimal_world, test_player,
 };

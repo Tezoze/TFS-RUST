@@ -785,12 +785,12 @@ pub(crate) mod tests {
         let mut world = minimal_world();
         {
             let db = Arc::make_mut(&mut world.items_db);
-            if !db.items.contains_key(&ITEM_GOLD_COIN) {
+            db.items.entry(ITEM_GOLD_COIN).or_insert_with(|| {
                 let mut it = pickup_item_type(ITEM_GOLD_COIN);
                 it.client_id = ITEM_GOLD_COIN;
                 it.flags |= 1 << 7;
-                db.items.insert(ITEM_GOLD_COIN, it);
-            }
+                it
+            });
             for &sid in &[ITEM_GOLD_COIN, 1987u16] {
                 if let Some(it) = db.items.get_mut(&sid) {
                     it.client_id = sid;

@@ -1,4 +1,3 @@
-
 //! LUA-2 unit tests: a fake `ScriptContext` backs the new player read
 //! methods (`getLevel` / `getAccountType` / `getVocation():getId()` /
 //! `hasFlag`), exercised through the real mlua userdata bindings via
@@ -442,7 +441,9 @@ fn player_constructor_resolves_by_name() {
         })
         .expect("meta fn");
     player_meta.set("__call", meta_fn).expect("set __call");
-    player_table.set_metatable(Some(player_meta));
+    player_table
+        .set_metatable(Some(player_meta))
+        .expect("set Player metatable");
     lua.globals()
         .set("Player", player_table)
         .expect("set Player");

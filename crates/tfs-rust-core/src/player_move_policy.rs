@@ -75,7 +75,6 @@ mod tests {
     use std::sync::Arc;
     use tfs_rust_common::Position;
     use tfs_rust_common::enums::ZoneType;
-    use tfs_rust_content::otb::ItemType;
 
     fn workspace_data() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
@@ -93,7 +92,7 @@ mod tests {
     fn register_item_types(world: &mut GameWorld, type_ids: &[u16]) {
         let db = Arc::make_mut(&mut world.items_db);
         for &id in type_ids {
-            db.items.entry(id).or_insert_with(ItemType::default);
+            db.items.entry(id).or_default();
         }
     }
 

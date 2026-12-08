@@ -279,7 +279,7 @@ fn p4_c3_push_monster_onto_player_blocker_exhausted() {
     ensure_walkable_tile(&mut world.map, target_pos, 1);
     let target = insert_player(&mut world, test_player("Target", target_pos));
     // Blocker player on the dest tile — must be registered on the map for the kick loop.
-    let blocker = insert_player_on_tile(&mut world, test_player("Blocker", to), to);
+    let _blocker = insert_player_on_tile(&mut world, test_player("Blocker", to), to);
     if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);

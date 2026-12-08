@@ -5,8 +5,7 @@ use crate::creature_todo::{ActionObjectRef, CreatureAction, CreatureTodo, MONSTE
 use crate::ids::CreatureId;
 use crate::test_world::support::{
     TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, dist_idle_monster_config,
-    ensure_walkable_tile, insert_monster, insert_monster_with_config, insert_player, minimal_world,
-    test_player,
+    ensure_walkable_tile, insert_monster, insert_monster_with_config, insert_player, test_player,
 };
 
 fn beat_driven_test_world_at(ms: u64) -> crate::game_world::GameWorld {
@@ -1246,7 +1245,7 @@ fn s5_setup_player_walk_to_target_walk_queue_pop_order_matches_execution() {
 
     let base = world.creatures.get(cid).unwrap().base();
     // pop_back yields the first step — East toward (101,100,7).
-    let first_step = base.walk_queue.iter().rev().next().copied();
+    let first_step = base.walk_queue.iter().next_back().copied();
     assert_eq!(
         first_step,
         Some(tfs_rust_common::enums::Direction::East),
@@ -1254,7 +1253,7 @@ fn s5_setup_player_walk_to_target_walk_queue_pop_order_matches_execution() {
              forward-order path must be reversed before push_back"
     );
     // walk_destinations pop_back must give the first destination (101,100,7).
-    let first_dest = base.walk_destinations.iter().rev().next().copied();
+    let first_dest = base.walk_destinations.iter().next_back().copied();
     assert_eq!(
         first_dest,
         Some(Position::new(101, 100, 7)),

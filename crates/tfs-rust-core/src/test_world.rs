@@ -7,7 +7,7 @@ pub mod support {
 
     use crate::creature::{MonsterAiConfig, MonsterSpell, SpellImpact, SpellShape};
     use crate::event_dispatcher::EventDispatcher;
-    use crate::game_world::GameWorld;
+
     use crate::ids::CreatureId;
     use tfs_rust_common::enums::CombatType;
 

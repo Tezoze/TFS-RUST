@@ -150,7 +150,7 @@ mod tests {
     }
 
     fn temp_config(contents: &str) -> ConfigManager {
-        let mut path = PathBuf::from(std::env::temp_dir());
+        let mut path = std::env::temp_dir();
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())

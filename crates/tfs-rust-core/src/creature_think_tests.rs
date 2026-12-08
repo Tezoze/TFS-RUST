@@ -35,7 +35,7 @@ fn process_creatures_does_not_call_on_think() {
 
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, 100);
-    let npc = crate::test_world::support::insert_npc(&mut world, "Tom", pos, 100);
+    let _npc = crate::test_world::support::insert_npc(&mut world, "Tom", pos, 100);
 
     const BEAT_MS: u64 = 200;
     // 9 beats = 1800 ms → creature counter fires once at 1750 ms threshold.
@@ -146,7 +146,6 @@ use crate::inventory::InventorySlot;
 use crate::tile::{Tile, TileBody};
 use slotmap::Key;
 use tfs_rust_common::ConnId;
-use tfs_rust_common::enums::ConditionType;
 use tfs_rust_content::item_abilities::ItemAbilities;
 use tfs_rust_content::otb::ItemType;
 

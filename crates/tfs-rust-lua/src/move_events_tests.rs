@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::actions::inject_door_tables_from_global;
 use std::path::PathBuf;
