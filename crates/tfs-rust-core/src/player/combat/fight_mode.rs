@@ -64,7 +64,7 @@ impl GameWorld {
             );
             return;
         }
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
 
         // `SetAttackMode` — `crcombat.cc:325-337`.
         let new_attack_mode = FightMode::from_wire(raw_fight_mode);
@@ -94,7 +94,7 @@ impl GameWorld {
     /// 772 callers hardcode `BlockLogout(60, …)`; we map `pzLocked` ms → rounds
     /// ([`PvpConfig::pz_locked_rounds`](crate::config::PvpConfig::pz_locked_rounds)).
     pub(crate) fn player_block_logout_infight(&mut self, cid: CreatureId, block_pz: bool) {
-        let delay = self.pvp_config.pz_locked_rounds();
+        let delay = self.settings.pvp.pz_locked_rounds();
         self.player_block_logout(cid, delay, block_pz);
     }
 
@@ -127,7 +127,7 @@ impl GameWorld {
     /// 772 `BlockLogout(900, true)` on player kill (`crmain.cc:823`); TFS extends
     /// `CONDITION_INFIGHT` by `WHITE_SKULL_TIME * 1000` (`player.cpp:3671-3673`).
     pub(crate) fn player_block_logout_white_skull(&mut self, cid: CreatureId) {
-        let delay = self.pvp_config.white_skull_rounds();
+        let delay = self.settings.pvp.white_skull_rounds();
         self.player_block_logout(cid, delay, true);
     }
 
@@ -149,8 +149,8 @@ impl GameWorld {
         if self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_NOT_GAIN_IN_FIGHT) {
             return;
         }
-        let world_type = self.pvp_config.world_type;
-        let round_nr = self.round_nr;
+        let world_type = self.settings.pvp.world_type;
+        let round_nr = self.clock.round_nr;
         // `NON_PVP` clears `BlockProtectionZone` (`crmain.cc:434-436`).
         let block_pz = block_pz && world_type != WorldType::NoPvp;
         // Capture before `get_mut` — failsafe uses Connection==NULL (`crmain.cc:444-448`).
@@ -213,7 +213,7 @@ impl GameWorld {
         attacker: CreatureId,
         target: CreatureId,
     ) -> bool {
-        if self.pvp_config.world_type != WorldType::Pvp {
+        if self.settings.pvp.world_type != WorldType::Pvp {
             return false;
         }
         let (attacker_secure, both_players) =

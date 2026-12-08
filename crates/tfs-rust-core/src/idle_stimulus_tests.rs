@@ -1016,7 +1016,7 @@ fn test_772_idle_attack_front_deferred_after_idle_stimulus() {
         m.base.next_wakeup = None;
     }
 
-    world.schedule_creature_wakeup(monster, world.server_ms);
+    world.schedule_creature_wakeup(monster, world.clock.server_ms);
     world.process_creature_todo(monster);
 
     let base = world.creatures.get(monster).unwrap().base();
@@ -1535,7 +1535,7 @@ fn test_772_master_follow_manhattan_3_wait_then_go() {
     assert_eq!(
         base.todo.queue.front(),
         Some(&CreatureAction::Wait {
-            deadline_ms: world.server_ms + MONSTER_IDLE_WAIT_MS
+            deadline_ms: world.clock.server_ms + MONSTER_IDLE_WAIT_MS
         }),
         "Wait must be front of batch (C++ order)"
     );
@@ -1635,7 +1635,7 @@ fn test_772_master_follow_manhattan_5_chases() {
 #[test]
 fn test_772_wait_schedules_1000ms_wakeup() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 200;
+    world.clock.server_ms = 200;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
@@ -1728,11 +1728,11 @@ fn test_772_multi_step_chase_continues_after_first_go() {
         let Some(wu) = wakeup else {
             break;
         };
-        world.server_ms = wu;
+        world.clock.server_ms = wu;
         while world
             .todo_queue
             .peek()
-            .is_some_and(|e| e.execution_time <= world.server_ms)
+            .is_some_and(|e| e.execution_time <= world.clock.server_ms)
         {
             world.drain_todo_queue();
         }
@@ -1757,7 +1757,7 @@ fn test_772_multi_step_chase_continues_after_first_go() {
 #[test]
 fn test_772_roam_pacing_via_wait_not_last_step() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let pos = Position::new(100, 100, 7);
     for dx in -1..=1_i32 {
         for dy in -1..=1_i32 {
@@ -2305,7 +2305,7 @@ fn full_mana_shield_without_attacker_blocks_logout() {
     use crate::condition::{ActiveCondition, ConditionData};
 
     let mut world = beat_driven_test_world();
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("Shield", pos);
@@ -2341,7 +2341,7 @@ fn full_mana_shield_without_attacker_blocks_logout() {
     assert_eq!(p.base.health, 100, "mana shield took the whole hit");
     assert_eq!(p.mana, 30);
     assert!(
-        p.earliest_logout_round > world.round_nr,
+        p.earliest_logout_round > world.clock.round_nr,
         "DamageStimulus runs before the full absorb return"
     );
 }
@@ -2764,7 +2764,7 @@ fn test_e3_attacking_skips_idle_melee_chase() {
 #[test]
 fn test_e3_attack_path_enqueues_close_chase_at_cheb2() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e3_melee_target_at_cheb2(&mut world, 15);
 
     world.monster_idle_stimulus(monster);
@@ -2819,7 +2819,7 @@ fn test_e3_attack_path_enqueues_close_chase_at_cheb2() {
 #[test]
 fn test_e3_attacking_close_chase_arms_wakeup_after_idle() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e3_melee_target_at_cheb2(&mut world, 15);
 
     world.monster_idle_stimulus(monster);
@@ -2860,11 +2860,11 @@ fn e2_drain_until_idle(world: &mut GameWorld, monster: CreatureId) {
         let Some(wu) = wakeup else {
             break;
         };
-        world.server_ms = wu;
+        world.clock.server_ms = wu;
         while world
             .todo_queue
             .peek()
-            .is_some_and(|e| e.execution_time <= world.server_ms)
+            .is_some_and(|e| e.execution_time <= world.clock.server_ms)
         {
             world.drain_todo_queue();
         }
@@ -2876,7 +2876,7 @@ fn test_e2_melee_damage_and_damage_map() {
     use crate::max_melee_damage_monster;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, player) = e2_adjacent_combat_setup(&mut world, 15, 7);
     let hp_before = world.creatures.get(player).unwrap().base().health;
 
@@ -2905,7 +2905,7 @@ fn test_e2_melee_damage_and_damage_map() {
 #[test]
 fn test_e2_attack_cadence_2000ms() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let (monster, player) = e2_adjacent_combat_setup(&mut world, 15, 7);
 
     e2_run_attack_todo(&mut world, monster);
@@ -2918,7 +2918,7 @@ fn test_e2_attack_cadence_2000ms() {
         .earliest_attack_ms;
     assert_eq!(earliest, 5000 + 2000, "CloseAttack must DelayAttack(2000)");
 
-    world.server_ms = earliest - 1;
+    world.clock.server_ms = earliest - 1;
     e2_run_attack_todo(&mut world, monster);
     assert_eq!(
         world.creatures.get(player).unwrap().base().health,
@@ -2926,7 +2926,7 @@ fn test_e2_attack_cadence_2000ms() {
         "attack must not land before cadence elapses"
     );
 
-    world.server_ms = earliest;
+    world.clock.server_ms = earliest;
     e2_drain_until_idle(&mut world, monster);
     let hp_second = world
         .creatures
@@ -3027,7 +3027,7 @@ fn test_casting_physical_mitigate_reduces_damage() {
 #[test]
 fn test_rotate_direct_call_turns_monster_immediately() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
@@ -3064,7 +3064,7 @@ fn test_rotate_direct_call_turns_monster_immediately() {
 #[test]
 fn test_rotate_direct_call_fires_when_walk_armed() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
@@ -3087,7 +3087,7 @@ fn test_rotate_direct_call_fires_when_walk_armed() {
 #[test]
 fn test_idle_tail_rotate_direct_then_attack_enqueued() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
@@ -3118,7 +3118,7 @@ fn test_idle_tail_rotate_direct_then_attack_enqueued() {
 #[test]
 fn test_idle_rotate_broadcasts_turn_when_go_pending() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let conn = ConnId(99);
     let spectator_pos = Position::new(100, 99, 7);
     ensure_walkable_tile(&mut world.map, spectator_pos, TEST_SYNTHETIC_GROUND_WP);
@@ -3158,7 +3158,7 @@ fn test_idle_rotate_broadcasts_turn_when_go_pending() {
 #[test]
 fn test_idle_rotate_broadcasts_when_standing() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let conn = ConnId(100);
     let spectator_pos = Position::new(100, 99, 7);
     ensure_walkable_tile(&mut world.map, spectator_pos, TEST_SYNTHETIC_GROUND_WP);
@@ -3347,7 +3347,7 @@ fn test_e4_spell_delay_gate() {
 
     let mut casts = 0u32;
     for _ in 0..40 {
-        world.server_ms = world.server_ms.saturating_add(200);
+        world.clock.server_ms = world.clock.server_ms.saturating_add(200);
         if let Some(p) = world.creatures.player_mut(player) {
             p.base.active_conditions.clear();
         }
@@ -3371,7 +3371,7 @@ fn test_e4_spell_delay_gate() {
 #[test]
 fn test_e2_attack_deferred_until_cadence() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 2000;
+    world.clock.server_ms = 2000;
     let (monster, player) = e2_adjacent_combat_setup(&mut world, 15, 7);
     let hp_before = world.creatures.get(player).unwrap().base().health;
 
@@ -3405,7 +3405,7 @@ fn test_e2_attack_deferred_until_cadence() {
 #[test]
 fn test_e2_melee_adjacent_does_not_freeze_after_first_strike() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let (monster, player) = e2_adjacent_combat_setup(&mut world, 15, 7);
     let hp_before = world.creatures.get(player).unwrap().base().health;
 
@@ -3447,7 +3447,7 @@ fn test_e2_melee_adjacent_does_not_freeze_after_first_strike() {
 #[test]
 fn test_chase_empty_queue_attacking_does_not_idle_repath_on_target_kite() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     let ppos_kited = Position::new(102, 100, 7);
@@ -3476,7 +3476,7 @@ fn test_chase_empty_queue_attacking_does_not_idle_repath_on_target_kite() {
         m.base.next_wakeup = None;
         m.base.has_follow_path = false;
         m.base.force_update_follow_path = false;
-        m.base.earliest_attack_ms = world.server_ms + 2000;
+        m.base.earliest_attack_ms = world.clock.server_ms + 2000;
     }
 
     world.monster_dispatch_creature_move(player, ppos, ppos_kited);
@@ -3507,7 +3507,7 @@ fn test_chase_combat_move_stimulus_rearms_attack_on_target_kite() {
     use crate::creature_todo::CreatureAction;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     let ppos_kited = Position::new(102, 100, 7);
@@ -3535,7 +3535,7 @@ fn test_chase_combat_move_stimulus_rearms_attack_on_target_kite() {
         m.base.todo.queue.push_back(CreatureAction::Attack);
         m.base.todo.locked = false;
         m.base.next_wakeup = None;
-        m.base.earliest_attack_ms = world.server_ms;
+        m.base.earliest_attack_ms = world.clock.server_ms;
     }
 
     world.monster_dispatch_creature_move(player, ppos, ppos_kited);
@@ -3665,7 +3665,7 @@ fn test_772_close_chase_pending_go_clears_on_target_flee() {
         m.base.todo.queue.push_back(CreatureAction::Go);
         m.base.todo.locked = false;
         m.base.has_follow_path = true;
-        m.base.earliest_attack_ms = world.server_ms + 2000;
+        m.base.earliest_attack_ms = world.clock.server_ms + 2000;
     }
 
     world.monster_dispatch_creature_move(player, ppos, ppos_fled);
@@ -4225,7 +4225,7 @@ fn test_772_close_chase_blocked_rearms_100ms_off_band() {
     });
     assert_eq!(
         wait_deadline,
-        Some(world.server_ms + MONSTER_CLOSE_CHASE_RETRY_MS),
+        Some(world.clock.server_ms + MONSTER_CLOSE_CHASE_RETRY_MS),
         "off-band blocked chase must re-arm in 100 ms (cract.cc:1359), keeping the target"
     );
     let still_targeted = world.creatures.get(monster).is_some_and(|k| match k {
@@ -4880,7 +4880,7 @@ fn test_772_spell_blocked_across_z_levels() {
     };
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     // Monster on z=7, player on z=8 — same x/y (in spell range, different floor).
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(103, 100, 8);
@@ -4938,7 +4938,7 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
     use crate::creature::MonsterAiConfig;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(103, 100, 7); // directly east of dragon, cheb=3
     // Lay the full beam corridor so every cone tile is valid + sight-clear.
@@ -5144,7 +5144,7 @@ fn test_audit2_stop_from_standstill_sends_immediate_snapback() {
 #[test]
 fn stop_during_push_wait_drops_the_move() {
     let (mut world, player, conn) = setup_player_world_with_conn();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
     let from = Position::new(101, 100, 7);
     let dest = Position::new(101, 101, 7);
     ensure_walkable_tile(&mut world.map, dest, TEST_SYNTHETIC_GROUND_WP);
@@ -5347,7 +5347,7 @@ fn test_player_swap_target_mid_attack_cooldown() {
 
     // Simulate mid-attack cooldown: set `earliest_attack_ms` far into the future.
     // This is the state after a strike lands and `DelayAttack(attackspeed)` fires.
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().earliest_attack_ms = 5000; // 4 seconds in the future
     }
@@ -5422,7 +5422,7 @@ fn test_player_walk_while_attacking_re_arms_attack() {
     );
 
     // Advance time + drain the Go. The step should land and the attack should re-arm.
-    world.server_ms += 1000;
+    world.clock.server_ms += 1000;
     // Clear walk cooldown so the Go executes immediately.
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().earliest_walk_server_ms = 0;
@@ -5977,7 +5977,7 @@ fn test_audit1_first_step_from_standstill_arms_at_one_ms() {
     let (mut world, player, conn) = setup_player_world_with_conn();
     // `beat_driven_test_world` starts at `server_ms = 0` with `earliest_walk_server_ms = 0`
     // — the canonical "fresh walk from standstill" state.
-    assert_eq!(world.server_ms, 0);
+    assert_eq!(world.clock.server_ms, 0);
     assert_eq!(
         world
             .creatures
@@ -5999,7 +5999,7 @@ fn test_audit1_first_step_from_standstill_arms_at_one_ms() {
     // C++ clamp: `NextWakeup = ServerMilliseconds + 1` (`cract.cc:1020`).
     assert_eq!(
         wakeup,
-        Some(world.server_ms + 1),
+        Some(world.clock.server_ms + 1),
         "first step from standstill must arm at server_ms + 1 (C++ ToDoStart clamp), \
              not a full step duration"
     );
@@ -6015,7 +6015,7 @@ fn test_audit1_cooldown_active_arms_at_earliest_walk_time() {
     // Simulate a recent step's `NotifyGo` (`cract.cc:1515-1525`): cooldown 400 ms out.
     const COOLDOWN_MS: u64 = 400;
     if let Some(k) = world.creatures.get_mut(player) {
-        k.base_mut().earliest_walk_server_ms = world.server_ms + COOLDOWN_MS;
+        k.base_mut().earliest_walk_server_ms = world.clock.server_ms + COOLDOWN_MS;
     }
 
     let now = std::time::Instant::now();
@@ -6024,7 +6024,7 @@ fn test_audit1_cooldown_active_arms_at_earliest_walk_time() {
     let wakeup = world.creatures.get(player).unwrap().base().next_wakeup;
     assert_eq!(
         wakeup,
-        Some(world.server_ms + COOLDOWN_MS),
+        Some(world.clock.server_ms + COOLDOWN_MS),
         "cooldown-active walk must arm at EarliestWalkTime, not server_ms + 1"
     );
 }
@@ -6155,7 +6155,7 @@ fn test_audit6_on_walk_gate_uses_earliest_walk_time() {
     // Advance to `earliest_walk_server_ms` — the second step must fire.
     world.advance_beat(300);
     assert_eq!(
-        world.server_ms, 301,
+        world.clock.server_ms, 301,
         "server_ms must reach earliest_walk_server_ms"
     );
     assert_eq!(
@@ -6248,7 +6248,7 @@ fn test_audit4_push_mid_auto_walk_aborts_remaining_path() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms);
+    let advance = earliest.saturating_sub(world.clock.server_ms);
     world.pending_outgoing.clear();
     world.advance_beat(advance);
 
@@ -6450,7 +6450,7 @@ fn test_monster_wait_after_go_floors_at_earliest_walk_time() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let server_ms_after_go = world.server_ms;
+    let server_ms_after_go = world.clock.server_ms;
     assert_eq!(
         earliest,
         server_ms_after_go + 1900,
@@ -6480,7 +6480,7 @@ fn test_monster_wait_deadline_is_absolute_at_enqueue() {
     ensure_walkable_tile(&mut world.map, mpos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    assert_eq!(world.server_ms, 0);
+    assert_eq!(world.clock.server_ms, 0);
     assert!(world.enqueue_creature_wait(monster, 1000));
     assert!(matches!(
         world
@@ -6495,7 +6495,7 @@ fn test_monster_wait_deadline_is_absolute_at_enqueue() {
     ));
 
     // Simulate Go drain consuming logical time before Wait executes.
-    world.server_ms = 600;
+    world.clock.server_ms = 600;
     if let Some(k) = world.creatures.get_mut(monster) {
         k.base_mut().earliest_walk_server_ms = 0;
     }
@@ -6598,7 +6598,7 @@ fn test_monster_deep_zero_delay_execute_chain() {
     }
 
     world.todo_start_from_action(monster, 0);
-    let initial_server_ms = world.server_ms;
+    let initial_server_ms = world.clock.server_ms;
     world.advance_beat(200);
 
     let base = world.creatures.get(monster).unwrap().base();
@@ -6607,7 +6607,7 @@ fn test_monster_deep_zero_delay_execute_chain() {
         "deep zero-delay chain must fully drain in one beat"
     );
     assert_eq!(
-        world.server_ms,
+        world.clock.server_ms,
         initial_server_ms + 200,
         "deep chain must not advance extra beats"
     );
@@ -6677,7 +6677,7 @@ fn test_monster_wait_zero_chains_same_beat_to_next_action() {
 
     // Arm the Wait{0} — clamp 1 → fires next beat.
     world.todo_start_from_action(monster, 0);
-    let initial_server_ms = world.server_ms;
+    let initial_server_ms = world.clock.server_ms;
 
     // Advance one beat — Wait{0} fires, then Talk should chain same-beat.
     world.advance_beat(200);
@@ -6690,7 +6690,7 @@ fn test_monster_wait_zero_chains_same_beat_to_next_action() {
     );
     // Server time should have advanced by only one beat.
     assert_eq!(
-        world.server_ms,
+        world.clock.server_ms,
         initial_server_ms + 200,
         "same-beat chain must not advance extra beats"
     );
@@ -6724,7 +6724,7 @@ fn test_audit4_unpushed_auto_walk_completes_normally() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms);
+    let advance = earliest.saturating_sub(world.clock.server_ms);
     world.advance_beat(advance);
     assert_eq!(
         world.creatures.get(player).map(|k| k.position()),
@@ -6790,7 +6790,7 @@ fn test_arrow_override_does_not_break_subsequent_auto_walk() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     assert_eq!(
         world.creatures.get(player).map(|k| k.position()),
@@ -6824,7 +6824,7 @@ fn test_arrow_override_does_not_break_subsequent_auto_walk() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
         let pos = world.creatures.get(player).map(|k| k.position()).unwrap();
         assert_eq!(
@@ -6897,7 +6897,7 @@ fn test_arrow_interrupt_before_due_beat_does_not_skip_autowalk_tile() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     let pos = world.creatures.get(player).map(|k| k.position());
     assert_eq!(
@@ -6945,7 +6945,7 @@ fn test_due_beat_before_arrow_skips_one_autowalk_tile() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     assert_eq!(
         world.creatures.get(player).map(|k| k.position()),
@@ -6959,7 +6959,7 @@ fn test_due_beat_before_arrow_skips_one_autowalk_tile() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     assert_eq!(
         world.creatures.get(player).map(|k| k.position()),
@@ -7018,7 +7018,7 @@ fn test_rejected_step_does_not_strand_subsequent_auto_walk() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     // Player stays at (101,100,7) — the step was rejected.
     assert_eq!(
@@ -7058,7 +7058,7 @@ fn test_rejected_step_does_not_strand_subsequent_auto_walk() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
         let pos = world.creatures.get(player).map(|k| k.position()).unwrap();
         assert_eq!(
@@ -7116,7 +7116,7 @@ fn place_bag_on_tile_772(
 #[test]
 fn two_object_use_within_multiuse_gate_defers() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let player_pos = Position::new(100, 100, 7);
     let item_pos = Position::new(101, 100, 7);
     let item_pos2 = Position::new(102, 100, 7);
@@ -7147,7 +7147,7 @@ fn two_object_use_within_multiuse_gate_defers() {
     );
 
     // 2) Advance past the Wait floor and drain it, then run the Use.
-    world.server_ms = 1100;
+    world.clock.server_ms = 1100;
     // Clear the wakeup armed by the Wait so the next execute isn't blocked by
     // process_creature_todo's `next_wakeup` gate (we call execute directly here).
     if let Some(k) = world.creatures.get_mut(player) {
@@ -7188,7 +7188,7 @@ fn two_object_use_within_multiuse_gate_defers() {
 #[test]
 fn single_object_use_does_not_defer() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let player_pos = Position::new(100, 100, 7);
     let item_pos = Position::new(101, 100, 7);
     ensure_walkable_tile(&mut world.map, player_pos, TEST_SYNTHETIC_GROUND_WP);
@@ -7213,7 +7213,7 @@ fn single_object_use_does_not_defer() {
     );
 
     // 2) Advance past the Wait floor.
-    world.server_ms = 1100;
+    world.clock.server_ms = 1100;
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().next_wakeup = None;
     }
@@ -7577,7 +7577,7 @@ fn otclient_772_west_onto_south_stairs_uses_teleport_path() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
     }
     assert_eq!(
@@ -7636,7 +7636,7 @@ fn real_772_client_west_onto_south_stairs_uses_notify_go() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
     }
     assert_eq!(
@@ -7728,7 +7728,7 @@ fn otclient_772_up_from_surface_skips_remove() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
     }
     assert_eq!(
@@ -7779,7 +7779,7 @@ fn otclient_772_chain_turn_emitted_after_move_packets() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
     }
     assert_eq!(
@@ -7965,7 +7965,7 @@ fn test_772_poisonfield_places_item_on_destination() {
     use crate::creature::MonsterFieldType;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     register_magic_field_type(&mut world, 2121);
 
     let mpos = Position::new(100, 100, 7);
@@ -8109,7 +8109,7 @@ fn test_772_aggressive_destination_skips_pz_tiles() {
     use crate::creature::MonsterFieldType;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     register_magic_field_type(&mut world, 2121);
 
     let mpos = Position::new(100, 100, 7);
@@ -8194,9 +8194,9 @@ fn idle_despawns_when_life_end_round_due() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     if let Some(m) = world.creatures.monster_mut(monster) {
-        m.life_end_round = Some(world.round_nr);
+        m.life_end_round = Some(world.clock.round_nr);
     }
     world.monster_idle_stimulus(monster);
     world.process_creatures();
@@ -8213,9 +8213,9 @@ fn idle_keeps_monster_when_life_end_round_in_future() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     if let Some(m) = world.creatures.monster_mut(monster) {
-        m.life_end_round = Some(world.round_nr + 10);
+        m.life_end_round = Some(world.clock.round_nr + 10);
     }
     world.monster_idle_stimulus(monster);
     assert!(
@@ -8231,7 +8231,7 @@ fn idle_keeps_monster_when_life_end_round_unset() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     if let Some(m) = world.creatures.monster_mut(monster) {
         m.life_end_round = None;
     }
@@ -8249,9 +8249,9 @@ fn raid_tick_does_not_despawn_due_life_end_idle_does() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     if let Some(m) = world.creatures.monster_mut(monster) {
-        m.life_end_round = Some(world.round_nr);
+        m.life_end_round = Some(world.clock.round_nr);
     }
     world.process_monster_raids();
     assert!(
@@ -8462,7 +8462,7 @@ fn second_idle_in_same_millisecond_runs() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.server_ms = 5_000;
+    world.clock.server_ms = 5_000;
     world.monster_idle_stimulus(monster);
     world.monster_idle_stimulus(monster);
     assert_eq!(
@@ -8620,7 +8620,7 @@ fn fistless_melee_chase_waits_once() {
     let base = world.creatures.get(monster).unwrap().base();
     assert!(base.todo.has_go(), "fist-less melee chase must still step");
     assert_eq!(
-        idle_wait_count(&base.todo, world.server_ms),
+        idle_wait_count(&base.todo, world.clock.server_ms),
         1,
         "fist-less melee chase waits one second"
     );
@@ -8671,7 +8671,7 @@ fn fistless_dist_standoff_waits_twice() {
             m.base.next_wakeup = None;
         }
         world.monster_idle_stimulus(monster);
-        let server_ms = world.server_ms;
+        let server_ms = world.clock.server_ms;
         let todo = &world.creatures.get(monster).unwrap().base().todo;
         if !todo.has_go() {
             assert_eq!(
@@ -8692,7 +8692,7 @@ fn fistless_dist_standoff_waits_twice() {
 #[test]
 fn test_yield_after_step_waits_for_earliest_walk_time() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 2400;
+    world.clock.server_ms = 2400;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(k) = world.creatures.get_mut(monster) {
         let base = k.base_mut();
@@ -8715,7 +8715,7 @@ fn test_yield_after_step_waits_for_earliest_walk_time() {
 #[test]
 fn test_yield_without_pending_walk_rearms_next_millisecond() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 2400;
+    world.clock.server_ms = 2400;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(k) = world.creatures.get_mut(monster) {
         let base = k.base_mut();

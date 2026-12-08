@@ -186,7 +186,7 @@ impl GameWorld {
         // GM bypass: `CanPushAllCreatures` skips the race-unpushable check entirely.
         if !can_push_all
             && unpushable
-            && !(matches!(self.pvp_config.world_type, WorldType::NoPvp)
+            && !(matches!(self.settings.pvp.world_type, WorldType::NoPvp)
                 && self.creature_is_peaceful(moving_creature))
         {
             return Err(ReturnValue::NotMoveable);
@@ -254,7 +254,7 @@ impl GameWorld {
 
         // 772 `TCreature::Move` `this->Combat.DelayAttack(2000)`.
         if let Some(k) = self.creatures.get_mut(actor) {
-            k.base_mut().delay_attack_ms(self.server_ms, 2000);
+            k.base_mut().delay_attack_ms(self.clock.server_ms, 2000);
         }
         Ok(())
     }
@@ -808,7 +808,7 @@ mod push_gate_a_tests {
     #[test]
     fn nopvp_peaceful_summon_of_unpushable_race_pushable() {
         let mut world = beat_driven_world();
-        world.pvp_config.world_type = WorldType::NoPvp;
+        world.settings.pvp.world_type = WorldType::NoPvp;
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
         let cfg = MonsterAiConfig {
@@ -830,7 +830,7 @@ mod push_gate_a_tests {
     #[test]
     fn nopvp_unpushable_non_peaceful_monster_blocked() {
         let mut world = beat_driven_world();
-        world.pvp_config.world_type = WorldType::NoPvp;
+        world.settings.pvp.world_type = WorldType::NoPvp;
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
         let cfg = MonsterAiConfig {
@@ -865,7 +865,7 @@ mod push_gate_a_tests {
         use tfs_rust_common::enums::{CombatType, Direction, SkullType};
 
         let mut world = beat_driven_world();
-        world.pvp_config.world_type = WorldType::NoPvp;
+        world.settings.pvp.world_type = WorldType::NoPvp;
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
         ensure_walkable_tile(&mut world.map, from, 1);
@@ -967,7 +967,7 @@ mod push_phase_b_tests {
         from: Position,
         to: Position,
     ) -> (CreatureId, CreatureId, ActionObjectRef) {
-        world.server_ms = server_ms;
+        world.clock.server_ms = server_ms;
         ensure_walkable_tile(&mut world.map, from, 1);
         ensure_walkable_tile(&mut world.map, to, 1);
         // Actor adjacent to `from` (dy=1) for P12's `ObjectAccessible(…, 1)`.
@@ -1045,7 +1045,7 @@ mod push_phase_b_tests {
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
         // Only set up `from` tile + actor; leave `to` without a tile (no ground).
-        world.server_ms = 5000;
+        world.clock.server_ms = 5000;
         ensure_walkable_tile(&mut world.map, from, 1);
         let actor_pos = Position::new(100, 99, 7);
         ensure_walkable_tile(&mut world.map, actor_pos, 1);

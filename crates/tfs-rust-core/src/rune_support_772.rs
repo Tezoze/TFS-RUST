@@ -81,7 +81,7 @@ impl GameWorld {
         {
             return Err(ReturnValue::NotPossible);
         }
-        if self.pvp_config.world_type == WorldType::NoPvp
+        if self.settings.pvp.world_type == WorldType::NoPvp
             && self.is_peaceful_772(cid)
             && self.is_peaceful_772(target)
         {
@@ -155,7 +155,7 @@ impl GameWorld {
         if actor_is_player && summoned >= 2 {
             return Err(ReturnValue::CannotControlMoreCreatures);
         }
-        if self.pvp_config.world_type == WorldType::NoPvp
+        if self.settings.pvp.world_type == WorldType::NoPvp
             && self.is_peaceful_772(cid)
             && self.is_peaceful_772(target)
         {
@@ -171,7 +171,7 @@ impl GameWorld {
         if !convinceable {
             return Err(ReturnValue::NotPossible);
         }
-        let delay = match self.pvp_config.world_type {
+        let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             _ => 2000,
         };
@@ -263,7 +263,7 @@ impl GameWorld {
             Some(p) if !self.tile_in_protection_zone(p) => p,
             _ => return Err(ReturnValue::NotEnoughRoom),
         };
-        let delay = match self.pvp_config.world_type {
+        let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             _ => 2000,
         };

@@ -580,7 +580,9 @@ pub(crate) fn tile_query_add_player(
     // Skip when already standing in PZ (movement within / out of PZ is allowed).
     if body.zone == ZoneType::Protection {
         let pz_lock_from = match world.creatures.get(mover) {
-            Some(CreatureKind::Player(p)) if p.earliest_protection_zone_round > world.round_nr => {
+            Some(CreatureKind::Player(p))
+                if p.earliest_protection_zone_round > world.clock.round_nr =>
+            {
                 Some(p.base.position)
             }
             _ => None,
@@ -685,7 +687,7 @@ mod pz_entry_lock_tests {
     #[test]
     fn pz_locked_blocks_entry_from_normal() {
         let mut world = beat_driven_test_world();
-        world.round_nr = 100;
+        world.clock.round_nr = 100;
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
         ensure_walkable_tile(&mut world.map, from, TEST_SYNTHETIC_GROUND_WP);
@@ -705,7 +707,7 @@ mod pz_entry_lock_tests {
     #[test]
     fn pz_locked_allows_move_within_pz() {
         let mut world = beat_driven_test_world();
-        world.round_nr = 100;
+        world.clock.round_nr = 100;
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
         ensure_pz_tile(&mut world.map, from);
@@ -725,7 +727,7 @@ mod pz_entry_lock_tests {
     #[test]
     fn expired_pz_lock_allows_entry() {
         let mut world = beat_driven_test_world();
-        world.round_nr = 160;
+        world.clock.round_nr = 160;
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
         ensure_walkable_tile(&mut world.map, from, TEST_SYNTHETIC_GROUND_WP);

@@ -32,7 +32,7 @@ fn combat_locked_attacker() -> (
     world.map.register_creature_at(mpos, mon);
     let conn = ConnId(1);
     world.register_conn_mapping(conn, pid);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     if let Some(p) = world.creatures.player_mut(pid) {
         p.base.attack_target = Some(mon);
         p.earliest_logout_round = 160;

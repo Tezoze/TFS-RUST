@@ -282,7 +282,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     fn player_is_pz_locked(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<bool> {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
-            CreatureKind::Player(p) => Some(p.earliest_protection_zone_round > self.round_nr),
+            CreatureKind::Player(p) => Some(p.earliest_protection_zone_round > self.clock.round_nr),
             _ => None,
         })
     }
@@ -1126,7 +1126,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     }
 
     fn get_world_type(&self) -> i32 {
-        match self.pvp_config.world_type {
+        match self.settings.pvp.world_type {
             tfs_rust_common::WorldType::NoPvp => 0,
             tfs_rust_common::WorldType::Pvp => 1,
             tfs_rust_common::WorldType::PvpEnforced => 2,

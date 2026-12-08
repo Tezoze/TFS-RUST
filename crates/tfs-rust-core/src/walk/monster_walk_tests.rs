@@ -36,7 +36,7 @@ fn pushed_mid_walk_steps_toward_absolute_destination_not_queued_dir() {
         m.base.walk_destinations.push_back(dest);
         m.base.has_follow_path = true;
         m.base.earliest_walk_server_ms = 0;
-        m.base.next_wakeup = Some(world.server_ms + 1);
+        m.base.next_wakeup = Some(world.clock.server_ms + 1);
     }
 
     // Simulate a kick: relocate the monster South to (101,101).
@@ -73,7 +73,7 @@ fn pushed_to_exact_destination_skips_step() {
         m.base.walk_destinations.push_back(dest);
         m.base.has_follow_path = true;
         m.base.earliest_walk_server_ms = 0;
-        m.base.next_wakeup = Some(world.server_ms + 1);
+        m.base.next_wakeup = Some(world.clock.server_ms + 1);
     }
 
     // Kick the creature to exactly its destination.
@@ -130,7 +130,7 @@ fn monster_walk_step_broadcasts_spectator_move() {
         if world.creatures.get(monster).map(|k| k.position()) == Some(monster_end) {
             break;
         }
-        world.server_ms = world.server_ms.saturating_add(200);
+        world.clock.server_ms = world.clock.server_ms.saturating_add(200);
         world.drain_todo_queue();
     }
 
@@ -209,14 +209,14 @@ fn same_stack_spectators_share_one_move_packet() {
     );
     assert_ne!(pkt_a.as_ref(), pkt_ghost.as_ref());
 
-    let conn_cap = world.scratch_conn_ids.capacity();
+    let conn_cap = world.scratch.conn_ids.capacity();
     assert!(
         conn_cap > 0,
         "move broadcast must retain the connection buffer"
     );
     world.pending_outgoing.clear();
     world.broadcast_spectator_move(monster, origin, dest, &snap);
-    assert_eq!(world.scratch_conn_ids.capacity(), conn_cap);
+    assert_eq!(world.scratch.conn_ids.capacity(), conn_cap);
 }
 
 /// Both-visible spectator move must always use 0x6D (never 0x6C+0x6A), matching
@@ -251,7 +251,7 @@ fn spectator_move_both_visible_always_uses_0x6d() {
         if world.creatures.get(monster).map(|k| k.position()) == Some(monster_end) {
             break;
         }
-        world.server_ms = world.server_ms.saturating_add(200);
+        world.clock.server_ms = world.clock.server_ms.saturating_add(200);
         world.drain_todo_queue();
     }
 
@@ -496,7 +496,7 @@ fn monster_wire_ids_never_reuse_after_slot_recycle() {
 #[test]
 fn beat_driven_walk_schedules_todo_queue_not_tokio() {
     let mut world = support::beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let pos = Position::new(100, 100, 7);
     support::ensure_walkable_tile(&mut world.map, pos, 2148);
     let cid = support::insert_monster(&mut world, "Rat", pos, 200);
@@ -546,7 +546,7 @@ fn hard_block_reruns_idle_next_beat() {
     use crate::creature_todo::CreatureAction;
 
     let mut world = support::beat_driven_world();
-    world.server_ms = 100;
+    world.clock.server_ms = 100;
 
     let pos = Position::new(100, 100, 7);
     // Destination tile (100, 99, 7) is intentionally NOT created → `internal_move_creature_step`
@@ -594,7 +594,7 @@ fn hard_block_reruns_idle_next_beat() {
     // IdleStimulus re-armed for the next beat.
     assert_eq!(
         base.next_wakeup,
-        Some(world.server_ms + 1),
+        Some(world.clock.server_ms + 1),
         "hard-blocked monster must re-run IdleStimulus at server_ms + 1 (ToDoStart clamps Delay<1 to 1)"
     );
     // The blocked North step was consumed (popped before the failed move).
@@ -612,7 +612,7 @@ fn hard_block_player_stops_cleanly() {
     use crate::creature_todo::CreatureAction;
 
     let mut world = support::beat_driven_world();
-    world.server_ms = 100;
+    world.clock.server_ms = 100;
 
     let pos = Position::new(100, 100, 7);
     // Destination tile (100, 99, 7) is intentionally missing → Err(NotPossible).
@@ -667,7 +667,7 @@ fn hard_block_player_stops_cleanly() {
     // Yield armed for the next beat (IdleStimulus re-arm seam).
     assert_eq!(
         base.next_wakeup,
-        Some(world.server_ms + 1),
+        Some(world.clock.server_ms + 1),
         "player Err arm must re-arm IdleStimulus at server_ms + 1"
     );
 }

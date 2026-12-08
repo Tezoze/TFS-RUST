@@ -274,13 +274,13 @@ impl GameWorld {
             return ReturnValue::AnotherRaidIsAlreadyExecuting;
         }
         self.raids.executing = Some(def.name.clone());
-        self.raids.enqueue_definition(&def, self.round_nr);
+        self.raids.enqueue_definition(&def, self.clock.round_nr);
         ReturnValue::NoError
     }
 
     /// Boot interval / dated raids gated by `SecondsToReboot` (`crmain.cc:1980-2010`).
     pub fn schedule_interval_raids_at_boot(&mut self) {
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         let now = unix_now_secs();
         let seconds_to_reboot = self.server_save.seconds_until_fire(now);
         let defs: Vec<RaidDefinition> = self.raids.catalog.by_name.values().cloned().collect();
@@ -299,7 +299,7 @@ impl GameWorld {
     /// C++ `ProcessMonsterRaids` — drain due waves after ProcessMonsterhomes (`main.cc:355`).
     /// Corpus only *sets* `LifeEndRound` at spawn; `IdleStimulus` drains it (`crnonpl.cc:2352`).
     pub fn process_monster_raids(&mut self) {
-        let due = self.raids.drain_due(self.round_nr);
+        let due = self.raids.drain_due(self.clock.round_nr);
         for wave in due {
             if let Some(ref text) = wave.message
                 && !text.is_empty()
@@ -329,7 +329,7 @@ impl GameWorld {
         let cap = self.mechanics.profile.raid_wave_max_count.max(1);
         let count = (self.parity_random(min, max).max(0) as u32).min(cap);
         let life_end = if wave.lifetime_rounds > 0 {
-            Some(self.round_nr.saturating_add(wave.lifetime_rounds))
+            Some(self.clock.round_nr.saturating_add(wave.lifetime_rounds))
         } else {
             None
         };

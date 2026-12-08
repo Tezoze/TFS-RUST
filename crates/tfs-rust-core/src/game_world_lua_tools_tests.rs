@@ -543,7 +543,7 @@ fn create_liquid_splash_missing_tile_does_not_leak() {
 #[test]
 fn player_is_pz_locked_matches_protection_zone_round() {
     let mut world = minimal_world();
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let pos = Position::new(50, 50, 7);
     let cid = insert_player(&mut world, test_player("Locked", pos));
     let id = cid.data().as_ffi();

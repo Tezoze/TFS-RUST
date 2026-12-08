@@ -405,7 +405,7 @@ impl GameWorld {
         // gates; only `HasNoExhaustion` / `NO_EXHAUSTION` skips). Was wrongly nested under
         // `IgnoreSpellCheck`, and `spell.cooldown == 0` made `delay_spell_ms` a no-op.
         // TFS `:group` / `:groupCooldown` is an additive map gate (not a second 772 clock).
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         if !no_exhaustion {
             let spell_ready = self
                 .creatures
@@ -527,7 +527,7 @@ impl GameWorld {
         if spell_cooldown > 0 {
             return u64::from(spell_cooldown);
         }
-        match self.pvp_config.world_type {
+        match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             WorldType::Pvp | WorldType::NoPvp => 2000,
         }
@@ -690,7 +690,7 @@ impl GameWorld {
 
         // Pack Trade id 6 — corpus `EarliestTradeChannelRound + 120` (`operate.cc:2263-2270`).
         if channel_id == CHANNEL_TRADE {
-            let round_nr = self.round_nr;
+            let round_nr = self.clock.round_nr;
             let blocked = match self.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => trade_channel_blocked(&p.talk_guard, round_nr),
                 _ => false,
@@ -1005,9 +1005,9 @@ impl GameWorld {
             _ => return,
         };
 
-        let min_level = self.chat_config.yell_minimum_level as i32;
+        let min_level = self.settings.chat.yell_minimum_level as i32;
         if level < min_level {
-            if self.chat_config.yell_allow_premium && is_premium {
+            if self.settings.chat.yell_allow_premium && is_premium {
                 // C++ premium bypass — `game.cpp:3433-3436`.
                 if self.player_record_talk_and_maybe_mute(cid) {
                     return;
@@ -1018,7 +1018,7 @@ impl GameWorld {
             }
             if let Some(conn) = self.conn_for_creature(cid) {
                 use tfs_rust_net::outgoing_extra::send_text_message_simple;
-                let msg = if self.chat_config.yell_allow_premium {
+                let msg = if self.settings.chat.yell_allow_premium {
                     format!(
                         "You may not yell unless you have reached level {min_level} or have a premium account."
                     )
@@ -1104,7 +1104,7 @@ impl GameWorld {
             return;
         }
         if !self.player_has_flag(cid, PLAYER_FLAG_CANNOT_BE_MUTED) {
-            let round_nr = self.round_nr;
+            let round_nr = self.clock.round_nr;
             let muting = match self.creatures.get_mut(cid) {
                 Some(CreatureKind::Player(p)) => {
                     record_message(&mut p.talk_guard, target_guid, round_nr)
@@ -1254,8 +1254,8 @@ impl GameWorld {
         if self.player_has_flag(cid, PLAYER_FLAG_CANNOT_BE_MUTED) {
             return false;
         }
-        let server_ms = self.server_ms;
-        let round_nr = self.round_nr;
+        let server_ms = self.clock.server_ms;
+        let round_nr = self.clock.round_nr;
         let muting = match self.creatures.get_mut(cid) {
             Some(CreatureKind::Player(p)) => record_talk(&mut p.talk_guard, server_ms, round_nr),
             _ => 0,
@@ -1286,7 +1286,7 @@ impl GameWorld {
             return 0;
         };
 
-        let from_round = check_for_muting(&p.talk_guard, self.round_nr);
+        let from_round = check_for_muting(&p.talk_guard, self.clock.round_nr);
         let mut max_ticks = 0i32;
         for cond in &p.base.active_conditions {
             if cond.ctype == ConditionType::Muted

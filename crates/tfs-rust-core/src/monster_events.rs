@@ -58,7 +58,7 @@ impl GameWorld {
 
     /// C++ `Map::getSpectators` / `TFindCreatures` — viewport in 16×16 sector order (IDLE-3).
     ///
-    /// Appends into `scratch_spectators` using generation-marked dedup across floors.
+    /// Appends into `scratch.spectators` using generation-marked dedup across floors.
     /// When `reuse_gen` is `Some`, continues the same generation (old+new merge).
     fn fill_spatial_spectators(
         &mut self,
@@ -67,11 +67,11 @@ impl GameWorld {
         reuse_gen: Option<u32>,
     ) {
         let spectator_gen = reuse_gen.unwrap_or_else(|| {
-            self.scratch_spectators.clear();
+            self.scratch.spectators.clear();
             self.bump_spectator_gen()
         });
         // Sector collect writes into a drain buffer so we can mark/filter without aliasing.
-        let mut sector_buf = std::mem::take(&mut self.scratch_sector_buf);
+        let mut sector_buf = std::mem::take(&mut self.scratch.sector_buf);
         sector_buf.clear();
         self.map.grid.collect_spectators_sector_order(
             center.x,
@@ -90,10 +90,10 @@ impl GameWorld {
                 continue;
             }
             if self.spectator_mark_new(id, spectator_gen) {
-                self.scratch_spectators.push(id);
+                self.scratch.spectators.push(id);
             }
         }
-        self.scratch_sector_buf = sector_buf;
+        self.scratch.sector_buf = sector_buf;
     }
 
     /// Every creature near a step from `old_pos` to `new_pos`, in one block-row-major pass over
@@ -101,7 +101,7 @@ impl GameWorld {
     /// centred between the two tiles, widened by half the step (`operate.cc:937-985`), so a
     /// spectator's place in the order does not depend on which end it sees.
     pub(crate) fn fill_move_spectators(&mut self, old_pos: Position, new_pos: Position) {
-        self.scratch_spectators.clear();
+        self.scratch.spectators.clear();
         let spectator_gen = self.bump_spectator_gen();
         let r = MAP_MAX_VIEWPORT;
         let x0 = old_pos.x.min(new_pos.x).saturating_sub(r);
@@ -110,7 +110,7 @@ impl GameWorld {
         let y1 = old_pos.y.max(new_pos.y).saturating_add(r);
         let (cx, rx) = (x0 + (x1 - x0) / 2, (x1 - x0).div_ceil(2));
         let (cy, ry) = (y0 + (y1 - y0) / 2, (y1 - y0).div_ceil(2));
-        let mut sector_buf = std::mem::take(&mut self.scratch_sector_buf);
+        let mut sector_buf = std::mem::take(&mut self.scratch.sector_buf);
         sector_buf.clear();
         self.map
             .grid
@@ -125,10 +125,10 @@ impl GameWorld {
                 continue;
             }
             if self.spectator_mark_new(id, spectator_gen) {
-                self.scratch_spectators.push(id);
+                self.scratch.spectators.push(id);
             }
         }
-        self.scratch_sector_buf = sector_buf;
+        self.scratch.sector_buf = sector_buf;
     }
 
     /// Creatures within `Creature::canSee` of `center` (monster `updateTargetList` / spawn scan).
@@ -139,13 +139,13 @@ impl GameWorld {
     ) -> Vec<CreatureId> {
         let range = i32::from(MAP_MAX_VIEWPORT);
         self.fill_spatial_spectators(center, multifloor, None);
-        self.scratch_spectators.retain(|&other| {
+        self.scratch.spectators.retain(|&other| {
             let Some(other_pos) = self.creatures.get(other).map(|k| k.position()) else {
                 return false;
             };
             monster_can_see(center, other_pos, range, range)
         });
-        std::mem::take(&mut self.scratch_spectators)
+        std::mem::take(&mut self.scratch.spectators)
     }
 
     /// TVP `luaPlayerSetGhostMode`: leaving ghost calls `Monster::onCreatureAppear`
@@ -173,12 +173,12 @@ impl GameWorld {
         // Order: all old_pos sectors, then new_pos sectors not already seen — matches
         // iterating both `TFindCreatures` searches with first-seen wins.
         self.fill_move_spectators(old_pos, new_pos);
-        self.scratch_spectators.retain(|&id| {
+        self.scratch.spectators.retain(|&id| {
             self.creatures
                 .get(id)
                 .is_some_and(|k| matches!(k, CreatureKind::Monster(_)))
         });
-        std::mem::take(&mut self.scratch_spectators)
+        std::mem::take(&mut self.scratch.spectators)
     }
 
     /// TFS `Monster::onCreatureMove` — `monster.cpp` ~212.
@@ -456,11 +456,9 @@ impl GameWorld {
             return;
         }
         // C++ `CreatureMoveStimulus` — only when strike is >200ms away (`crmain.cc:924`).
-        if self
-            .creatures
-            .get(monster_id)
-            .is_some_and(|k| k.base().earliest_attack_ms <= self.server_ms.saturating_add(200))
-        {
+        if self.creatures.get(monster_id).is_some_and(|k| {
+            k.base().earliest_attack_ms <= self.clock.server_ms.saturating_add(200)
+        }) {
             return;
         }
         if chebyshev(pos, target_pos) <= 1 {
@@ -516,7 +514,7 @@ impl GameWorld {
 
     /// `catch(RESULT)` of `TCreature::CreatureMoveStimulus` (`crmain.cc:957-963`).
     fn monster_combat_move_rearm_catch(&mut self, monster_id: CreatureId) {
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let earliest_attack = match self.creatures.get_mut(monster_id) {
             Some(k) => {
                 let base = k.base_mut();
@@ -567,14 +565,14 @@ impl GameWorld {
     ) {
         let monsters: Vec<CreatureId> = {
             self.fill_spatial_spectators(pos, true, None);
-            self.scratch_spectators.retain(|&id| {
+            self.scratch.spectators.retain(|&id| {
                 id != creature_id
                     && self
                         .creatures
                         .get(id)
                         .is_some_and(|k| matches!(k, CreatureKind::Monster(_)))
             });
-            std::mem::take(&mut self.scratch_spectators)
+            std::mem::take(&mut self.scratch.spectators)
         };
         self.monster_viewport_notify_depth += 1;
         for monster_id in monsters.iter().copied() {
@@ -583,7 +581,7 @@ impl GameWorld {
         }
         self.monster_viewport_notify_depth = self.monster_viewport_notify_depth.saturating_sub(1);
         // The loop needed `&mut self`, so the list was taken. Put the allocation back.
-        Self::restore_larger_scratch(&mut self.scratch_spectators, monsters);
+        Self::restore_larger_scratch(&mut self.scratch.spectators, monsters);
     }
 
     /// Notify monsters near a creature move (`Map::moveCreature` spectator fan-out).
@@ -598,7 +596,7 @@ impl GameWorld {
             self.monster_on_creature_move(monster_id, moved, old_pos, new_pos);
         }
         // The loop needed `&mut self`, so the list was taken. Put the allocation back.
-        Self::restore_larger_scratch(&mut self.scratch_spectators, monsters);
+        Self::restore_larger_scratch(&mut self.scratch.spectators, monsters);
     }
 }
 

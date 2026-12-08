@@ -220,14 +220,14 @@ fn spell_exhaust_delay_uses_cooldown_or_world_default() {
     use tfs_rust_common::enums::WorldType;
 
     let mut world = beat_driven_test_world();
-    world.pvp_config.world_type = WorldType::Pvp;
+    world.settings.pvp.world_type = WorldType::Pvp;
     assert_eq!(world.spell_exhaust_delay_ms(1500), 1500);
     assert_eq!(
         world.spell_exhaust_delay_ms(0),
         2000,
         "open PvP CheckMana Delay default"
     );
-    world.pvp_config.world_type = WorldType::PvpEnforced;
+    world.settings.pvp.world_type = WorldType::PvpEnforced;
     assert_eq!(world.spell_exhaust_delay_ms(0), 1000);
 }
 
@@ -241,8 +241,8 @@ fn player_say_spell_applies_earliest_spell_time() {
     use tfs_rust_content::spells::InstantSpellDef;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 5_000;
-    world.pvp_config.world_type = WorldType::Pvp;
+    world.clock.server_ms = 5_000;
+    world.settings.pvp.world_type = WorldType::Pvp;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("ExhaustHero", pos);
@@ -311,8 +311,8 @@ fn player_say_spell_group_cooldown_blocks_same_group() {
     use tfs_rust_content::spells::InstantSpellDef;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1_000;
-    world.pvp_config.world_type = WorldType::PvpEnforced; // CheckMana fallback 1000
+    world.clock.server_ms = 1_000;
+    world.settings.pvp.world_type = WorldType::PvpEnforced; // CheckMana fallback 1000
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("GroupCdHero", pos);
@@ -352,7 +352,7 @@ fn player_say_spell_group_cooldown_blocks_same_group() {
     }
 
     assert!(world.player_say_spell(cid, 1, "exori groupa"));
-    world.server_ms = 1_100; // past EarliestSpellTime (+1) but inside group window
+    world.clock.server_ms = 1_100; // past EarliestSpellTime (+1) but inside group window
     assert!(world.player_say_spell(cid, 1, "exori groupb"));
     let mana = match world.creatures.get(cid).unwrap() {
         CreatureKind::Player(p) => p.mana,
@@ -372,8 +372,8 @@ fn aggressive_spell_does_not_pz_lock_without_player_target() {
 
     // 772 `CastSpell` → `BlockLogout(60, false)` (`magic.cc:3636-3638`).
     let mut world = beat_driven_test_world();
-    world.round_nr = 100;
-    world.pvp_config.world_type = WorldType::Pvp;
+    world.clock.round_nr = 100;
+    world.settings.pvp.world_type = WorldType::Pvp;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("NoPzLock", pos);
@@ -404,7 +404,7 @@ fn aggressive_spell_does_not_pz_lock_without_player_target() {
         panic!("player");
     };
     assert!(
-        p.earliest_logout_round > world.round_nr,
+        p.earliest_logout_round > world.clock.round_nr,
         "aggressive cast still blocks logout / swords"
     );
     assert_eq!(
@@ -423,7 +423,7 @@ fn rune_exhaust_cst_false_only_multiuse() {
     use tfs_rust_content::spells::RuneSpellDef;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 3_000;
+    world.clock.server_ms = 3_000;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_player(&mut world, test_player("RuneCst", pos));
@@ -451,8 +451,8 @@ fn rune_exhaust_cst_true_bumps_spell_clock() {
     use tfs_rust_content::spells::RuneSpellDef;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 3_000;
-    world.pvp_config.world_type = WorldType::Pvp;
+    world.clock.server_ms = 3_000;
+    world.settings.pvp.world_type = WorldType::Pvp;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_player(&mut world, test_player("RuneCstOn", pos));
@@ -700,7 +700,7 @@ fn trade_channel_two_minute_gate() {
     use tfs_rust_common::Position;
 
     let mut world = beat_driven_test_world();
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_spectator_player(&mut world, ConnId(1), test_player("Trader", pos));

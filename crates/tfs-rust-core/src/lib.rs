@@ -105,6 +105,7 @@ mod lua_script_talkaction;
 mod magic_field;
 mod mail;
 mod mail_delivery;
+mod mail_state;
 pub mod map;
 mod map_live;
 mod map_point;
@@ -199,7 +200,10 @@ pub mod walk;
 pub mod walk_action;
 pub mod weapon;
 pub mod wildcard;
+mod world_clock;
 pub mod world_light;
+mod world_scratch;
+pub mod world_settings;
 
 // Phase PM — player module consolidation. The formerly flat `player_*.rs` /
 // `game_world_player.rs` files moved into `player/` (see `player/mod.rs`).

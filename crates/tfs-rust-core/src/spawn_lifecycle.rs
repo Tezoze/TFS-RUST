@@ -448,7 +448,8 @@ impl GameWorld {
                 .map(|s| s.spawntime_ms)
                 .unwrap_or(0);
             let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
-            self.spawns.stall_respawn(slot_index, self.round_nr, delay);
+            self.spawns
+                .stall_respawn(slot_index, self.clock.round_nr, delay);
             return None;
         }
 
@@ -1100,7 +1101,7 @@ impl GameWorld {
                 let _ = self.lua_script_player_add_mana(master_u64, -(cost as i32));
                 let _ = self.lua_script_player_add_mana_spent(master_u64, u64::from(cost));
             }
-            let now = self.server_ms;
+            let now = self.clock.server_ms;
             if let Some(k) = self.creatures.get_mut(master) {
                 k.base_mut().delay_spell_ms(now, 1000);
             }
@@ -1652,7 +1653,7 @@ impl GameWorld {
             };
             self.spawns.on_creature_removed(
                 slot_index,
-                self.round_nr,
+                self.clock.round_nr,
                 crate::spawn::ms_to_rounds(delay_ms),
             );
         }

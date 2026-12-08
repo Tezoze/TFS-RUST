@@ -425,7 +425,7 @@ mod tests {
     #[test]
     fn save_writes_decay_remaining_not_schedule_snapshot() {
         let mut world = minimal_world();
-        world.server_ms = 10_000;
+        world.clock.server_ms = 10_000;
         let mut it = ItemType::default();
         it.id = 2169;
         it.server_id = 2169;
@@ -448,7 +448,7 @@ mod tests {
             p.equipment_slots[5] = Some(ring_id); // CONST_SLOT_RING
         }
         world.start_decay(ring_id);
-        world.server_ms = 60_000; // 50s elapsed → 150_000 remaining
+        world.clock.server_ms = 60_000; // 50s elapsed → 150_000 remaining
 
         let save = world.build_player_save_data(cid).expect("save");
         let rec = save

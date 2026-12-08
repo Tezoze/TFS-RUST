@@ -375,16 +375,16 @@ async fn player_login_does_not_block_beats_while_load_pending() {
         });
     });
 
-    let before_ms = world.server_ms;
+    let before_ms = world.clock.server_ms;
     let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
     for _ in 0..5 {
         world.advance_beat(beat_ms);
         tokio::task::yield_now().await;
     }
     assert!(
-        world.server_ms > before_ms,
+        world.clock.server_ms > before_ms,
         "simulation time must advance while login load is pending (before={before_ms}, after={})",
-        world.server_ms
+        world.clock.server_ms
     );
 
     // Drain any load-result commands without blocking the test forever.
@@ -535,7 +535,7 @@ async fn command_budget_allows_beats_under_game_lane_flood() {
     // Consume the immediate first tick so subsequent ready ticks are real.
     beat_timer.tick().await;
 
-    let before = world.server_ms;
+    let before = world.clock.server_ms;
     // Simulate several command turns with budget + beat yield.
     for _ in 0..8 {
         let mut processed = 0usize;
@@ -564,7 +564,7 @@ async fn command_budget_allows_beats_under_game_lane_flood() {
         }
     }
     assert!(
-        world.server_ms > before,
+        world.clock.server_ms > before,
         "beats must advance under sustained game-lane flood"
     );
 }
@@ -697,7 +697,7 @@ async fn login_load_pending_allows_decay_and_todo() {
     use super::begin_player_login_load;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     // Decay item due after clock advance.
     let mut it = ItemType::default();
@@ -726,7 +726,7 @@ async fn login_load_pending_allows_decay_and_todo() {
     ensure_walkable_tile(&mut world.map, mpos, 100);
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 50, MonsterAiConfig::default());
-    world.schedule_creature_wakeup(monster, world.server_ms);
+    world.schedule_creature_wakeup(monster, world.clock.server_ms);
 
     let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
     let mut pending_logins = LoginIngest::new();

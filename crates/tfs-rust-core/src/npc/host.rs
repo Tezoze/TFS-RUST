@@ -454,10 +454,10 @@ impl GameWorld {
         if !self.quests.is_quest_storage(key, value, old_value) {
             return;
         }
-        if self.questlog_toasted_round.get(&cid) == Some(&self.round_nr) {
+        if self.questlog_toasted_round.get(&cid) == Some(&self.clock.round_nr) {
             return;
         }
-        self.questlog_toasted_round.insert(cid, self.round_nr);
+        self.questlog_toasted_round.insert(cid, self.clock.round_nr);
         let id = cid.data().as_ffi();
         let _ = self.lua_script_player_send_text_message(
             id,
@@ -480,7 +480,7 @@ impl GameWorld {
     }
 
     pub(crate) fn npc_world_pvp_flags(&self) -> (bool, bool) {
-        match self.pvp_config.world_type {
+        match self.settings.pvp.world_type {
             WorldType::PvpEnforced => (true, false),
             WorldType::NoPvp => (false, true),
             _ => (false, false),

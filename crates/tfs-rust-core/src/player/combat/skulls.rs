@@ -197,10 +197,10 @@ impl GameWorld {
         let Some(vic) = self.creatures.player(victim) else {
             return true;
         };
-        if self.pvp_config.world_type == WorldType::PvpEnforced || vic.playerkiller_end != 0 {
+        if self.settings.pvp.world_type == WorldType::PvpEnforced || vic.playerkiller_end != 0 {
             return true;
         }
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         if vic.is_aggressor(true, round_nr) {
             return true;
         }
@@ -219,7 +219,7 @@ impl GameWorld {
         subject: CreatureId,
         observer: CreatureId,
     ) -> SkullType {
-        if self.pvp_config.world_type != WorldType::Pvp {
+        if self.settings.pvp.world_type != WorldType::Pvp {
             return SkullType::None;
         }
         let Some(subj) = self.creatures.player(subject) else {
@@ -234,10 +234,10 @@ impl GameWorld {
         if subj.aggressor {
             return SkullType::White;
         }
-        if subj.in_party_with(obs, false, self.round_nr) {
+        if subj.in_party_with(obs, false, self.clock.round_nr) {
             return SkullType::Green;
         }
-        if subj.is_attacker(observer, false, self.round_nr) {
+        if subj.is_attacker(observer, false, self.clock.round_nr) {
             return SkullType::Yellow;
         }
         SkullType::None
@@ -245,7 +245,7 @@ impl GameWorld {
 
     /// 772 `TPlayer::RecordAttack` — `crplayer.cc:1462–1490`.
     pub(crate) fn player_record_attack(&mut self, attacker: CreatureId, victim: CreatureId) {
-        if self.pvp_config.world_type != WorldType::Pvp || attacker == victim {
+        if self.settings.pvp.world_type != WorldType::Pvp || attacker == victim {
             return;
         }
         if !self.creatures.player(victim).is_some() {
@@ -255,7 +255,7 @@ impl GameWorld {
             return;
         }
 
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         let skip_yellow = {
             let Some(vic) = self.creatures.player(victim) else {
                 return;
@@ -303,7 +303,7 @@ impl GameWorld {
         attacker: CreatureId,
         victim: CreatureId,
     ) -> bool {
-        if self.pvp_config.world_type != WorldType::Pvp || attacker == victim {
+        if self.settings.pvp.world_type != WorldType::Pvp || attacker == victim {
             return false;
         }
         if self.player_is_attack_justified(attacker, victim) {
@@ -321,7 +321,7 @@ impl GameWorld {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        let cfg = self.pvp_config;
+        let cfg = self.settings.pvp;
 
         let (old_end, verdict) = {
             let Some(atk) = self.creatures.player_mut(attacker) else {
@@ -377,7 +377,7 @@ impl GameWorld {
         };
         let account_id = p.account_id as i32;
         let guid = p.guid as i32;
-        let ban_secs = i64::from(self.pvp_config.ban_days_length).saturating_mul(86_400);
+        let ban_secs = i64::from(self.settings.pvp.ban_days_length).saturating_mul(86_400);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
@@ -405,7 +405,7 @@ impl GameWorld {
 
     /// 772 `CheckAffectedPlayers` — `magic.cc:708–728`.
     pub(crate) fn check_affected_players(&self, caster: CreatureId, pos: Position) -> bool {
-        if self.pvp_config.world_type != WorldType::Pvp {
+        if self.settings.pvp.world_type != WorldType::Pvp {
             return true;
         }
         let secure = matches!(
@@ -466,7 +466,7 @@ impl GameWorld {
 
         let most_dangerous = {
             let window = self.mechanics.profile.exp_attribution_rounds;
-            let round = self.round_nr;
+            let round = self.clock.round_nr;
             // 772 filters by window then picks max damage among players; ties keep lowest index.
             damage_map
                 .iter_active()
@@ -519,7 +519,7 @@ impl GameWorld {
             p.former_attacked_players = former_victims.clone();
             p.attacked_players.clear();
             p.former_aggressor = was_aggressor;
-            p.former_logout_round = self.round_nr;
+            p.former_logout_round = self.clock.round_nr;
             p.aggressor = false;
         }
 
@@ -653,7 +653,7 @@ impl GameWorld {
 
     /// Apply FormerParty window when a player leaves a party — `crplayer.cc:1701`.
     pub(crate) fn player_leave_party(&mut self, cid: CreatureId) {
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         if let Some(p) = self.creatures.player_mut(cid) {
             p.leave_party_marks(round_nr);
         }

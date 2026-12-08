@@ -136,7 +136,7 @@ impl GameWorld {
         }
         // 772 `CheckState` — swords while `RoundNr < EarliestLogoutRound` (`crplayer.cc:1246`).
         // Also covers the case where Infight was cleared early but the logout round remains.
-        if p.earliest_logout_round > self.round_nr {
+        if p.earliest_logout_round > self.clock.round_nr {
             icons |= ICON_SWORDS;
         }
         icons

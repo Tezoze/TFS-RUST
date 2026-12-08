@@ -47,7 +47,7 @@ fn strike_cadence_advances_earliest_attack() {
         .insert(CreatureKind::Player(sim_hero_player("Hero", pos)));
     let cfg = MonsterAiConfig::default();
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 100, cfg);
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_close_attack_strike(player, target);
     // `DelayAttack(200)` then `DelayAttack(attack_speed_ms=2000)` → 1000 + 2000 = 3000.
     let earliest = world
@@ -69,7 +69,7 @@ fn strike_fist_fallback_runs_without_panic() {
         .insert(CreatureKind::Player(sim_hero_player("Hero", pos)));
     let cfg = MonsterAiConfig::default();
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 100, cfg);
-    world.server_ms = 500;
+    world.clock.server_ms = 500;
     world.player_close_attack_strike(player, target);
     let earliest = world
         .creatures
@@ -99,7 +99,7 @@ fn strike_zero_melee_multiplier_deals_no_damage() {
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 100, cfg);
     let hp_before = world.creatures.get(target).unwrap().base().health;
     for i in 0..5 {
-        world.server_ms = i * 3000;
+        world.clock.server_ms = i * 3000;
         world.player_close_attack_strike(pid, target);
     }
     let hp_after = world.creatures.get(target).unwrap().base().health;
@@ -141,7 +141,7 @@ fn strike_kills_target_stops_attack_and_activates_learning() {
             died = true;
             break;
         }
-        world.server_ms = i * 3000;
+        world.clock.server_ms = i * 3000;
         world.player_close_attack_strike(pid, target);
     }
     if world.creature_is_dead(target) {
@@ -192,7 +192,7 @@ fn strike_learning_points_decrement_gated_on_active() {
     let pid = world.creatures.insert(CreatureKind::Player(player));
     let cfg = MonsterAiConfig::default();
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 100, cfg);
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     world.player_close_attack_strike(pid, target);
     // One decrement from the attack probe (learning was active); no ActivateLearning
     // (zero multiplier → DamageDone = 0).
@@ -232,7 +232,7 @@ fn strike_killing_blow_sends_damage_text() {
         m.base.health = 1;
         m.base.max_health = 1;
     }
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.pending_outgoing.clear();
     // Loop strikes until the target dies (fresh from_entropy rng per strike).
     let mut died = false;
@@ -241,7 +241,7 @@ fn strike_killing_blow_sends_damage_text() {
             died = true;
             break;
         }
-        world.server_ms = i * 3000;
+        world.clock.server_ms = i * 3000;
         world.pending_outgoing.clear();
         world.player_close_attack_strike(pid, target);
     }
@@ -292,7 +292,7 @@ fn strike_killing_blow_damage_text_is_remaining_hp() {
         m.base.health = 15;
         m.base.max_health = 15;
     }
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.pending_outgoing.clear();
     let mut killing_text_hp: Option<i32> = None;
     for i in 0..20 {
@@ -304,7 +304,7 @@ fn strike_killing_blow_damage_text_is_remaining_hp() {
             .get(target)
             .map(|k| k.base().health)
             .unwrap_or(0);
-        world.server_ms = i * 3000;
+        world.clock.server_ms = i * 3000;
         world.pending_outgoing.clear();
         world.player_close_attack_strike(pid, target);
         if world.creature_is_dead(target) {
@@ -383,7 +383,7 @@ fn chargeable_weapon_wearout_destroys_last_charge() {
         p.equipment_slots[idx] = Some(sword_iid);
     }
 
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_close_attack_strike(pid, target);
 
     assert!(
@@ -417,7 +417,7 @@ fn probe_value_rolls_with_post_increase_skill() {
     cfg.armor = 0;
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 500, cfg);
 
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_close_attack_strike(pid, target);
 
     let p = match world.creatures.get(pid) {

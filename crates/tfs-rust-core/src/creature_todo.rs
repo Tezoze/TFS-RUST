@@ -62,7 +62,7 @@ pub(crate) fn trace_creature_todo(world: &GameWorld, cid: CreatureId, event: &st
         event,
         creature = name,
         ?cid,
-        server_ms = world.server_ms,
+        server_ms = world.clock.server_ms,
         action_queue_len,
         action_locked,
         walk_queue_len,
@@ -301,7 +301,7 @@ impl GameWorld {
     /// Push `Wait` onto the action queue with an absolute deadline
     /// (`cract.cc:1033` `ToDoWait` → `TD.Wait.Time = ServerMilliseconds + Delay`).
     pub(crate) fn enqueue_creature_wait(&mut self, cid: CreatureId, delay_ms: u64) -> bool {
-        let deadline_ms = self.server_ms.saturating_add(delay_ms);
+        let deadline_ms = self.clock.server_ms.saturating_add(delay_ms);
         let Some(k) = self.creatures.get_mut(cid) else {
             return false;
         };
@@ -686,8 +686,8 @@ impl GameWorld {
             let mut d: u64 = 1000;
             if let Some(k) = self.creatures.get(cid) {
                 let base = k.base();
-                if base.earliest_walk_server_ms > self.server_ms {
-                    d += base.earliest_walk_server_ms - self.server_ms;
+                if base.earliest_walk_server_ms > self.clock.server_ms {
+                    d += base.earliest_walk_server_ms - self.clock.server_ms;
                 }
             }
             d
@@ -763,7 +763,7 @@ impl GameWorld {
         {
             k.base_mut().todo.locked = true;
         }
-        self.schedule_creature_wakeup(cid, self.server_ms.saturating_add(delay));
+        self.schedule_creature_wakeup(cid, self.clock.server_ms.saturating_add(delay));
     }
 
     /// Clear `LockToDo` when the todo batch and walk segment are fully drained
@@ -773,7 +773,7 @@ impl GameWorld {
     /// (`cract.cc:795-801` leaves `TDWait` pending until Delay expires). Keep the lock
     /// so IdleStimulus cannot re-enter and erase the pause (NPC roam Wait(2000)).
     pub(crate) fn creature_todo_release_lock_if_drained(&mut self, cid: CreatureId) {
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let Some(k) = self.creatures.get_mut(cid) else {
             return;
         };
@@ -796,7 +796,7 @@ impl GameWorld {
                 crate::exhaust::swing_delay_ms(
                     base.earliest_attack_ms,
                     base.earliest_spell_server_ms,
-                    self.server_ms,
+                    self.clock.server_ms,
                 )
             })
             .unwrap_or(0)
@@ -818,7 +818,7 @@ impl GameWorld {
             .map(|k| {
                 crate::exhaust::multiuse_delay_ms(
                     k.base().earliest_multiuse_server_ms,
-                    self.server_ms,
+                    self.clock.server_ms,
                     true,
                 )
             })
@@ -1052,7 +1052,7 @@ impl GameWorld {
                 base.todo.locked = true;
             }
         }
-        self.schedule_creature_wakeup(cid, self.server_ms.saturating_add(1));
+        self.schedule_creature_wakeup(cid, self.clock.server_ms.saturating_add(1));
     }
 
     /// C++ `TCreature::ToDoYield` — `cract.cc:1001` (`ToDoWait(0)` + `ToDoStart` when not `LockToDo`).
@@ -1093,7 +1093,7 @@ impl GameWorld {
             return 0;
         };
         let base = k.base();
-        let now = self.server_ms;
+        let now = self.clock.server_ms;
         match base.todo.queue.front() {
             Some(CreatureAction::Wait { deadline_ms }) => (*deadline_ms)
                 .max(base.earliest_walk_server_ms)

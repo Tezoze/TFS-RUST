@@ -18,7 +18,7 @@ impl GameWorld {
     /// call is not closed until the next round (`connections.cc:44-49`).
     pub(crate) fn take_due_connection_logouts(&mut self) -> Vec<(ConnId, bool)> {
         let shutdown = self.game_state == GameState::Shutdown;
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
         let due: Vec<ConnId> = self
             .logout_at_round
             .iter()
@@ -56,7 +56,7 @@ impl GameWorld {
             self.dead_conn_state.remove(&conn);
         }
         self.logout_at_round
-            .insert(conn, self.round_nr.saturating_add(delay_rounds));
+            .insert(conn, self.clock.round_nr.saturating_add(delay_rounds));
     }
 
     /// TCP close with no `StartLogout` (takeover old conn, death after the body is gone).
@@ -64,6 +64,6 @@ impl GameWorld {
         self.dead_connections.remove(&conn);
         self.dead_conn_state.remove(&conn);
         self.logout_at_round
-            .insert(conn, self.round_nr.saturating_add(delay_rounds));
+            .insert(conn, self.clock.round_nr.saturating_add(delay_rounds));
     }
 }

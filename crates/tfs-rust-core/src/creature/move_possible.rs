@@ -67,7 +67,7 @@ impl GameWorld {
         let (earliest_pz_round, round_nr, guid, group_flags) = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => (
                 p.earliest_protection_zone_round,
-                self.round_nr,
+                self.clock.round_nr,
                 p.guid,
                 self.player_group_flags(cid),
             ),

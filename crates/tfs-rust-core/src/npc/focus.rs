@@ -79,7 +79,7 @@ impl GameWorld {
             return;
         }
 
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
         let tuning = self.mechanics.profile.npc;
         let timeout = tuning.conversation_timeout_rounds;
         let talking = npc.runtime.activity == NpcActivity::Talking;
@@ -92,7 +92,7 @@ impl GameWorld {
                 let _ = self.creature_todo_add(
                     npc_id,
                     CreatureAction::Wait {
-                        deadline_ms: self.server_ms.saturating_add(keepalive_ms),
+                        deadline_ms: self.clock.server_ms.saturating_add(keepalive_ms),
                     },
                 );
                 self.todo_start_from_action(npc_id, keepalive_ms.max(1));
@@ -178,7 +178,7 @@ impl GameWorld {
             if still_talking {
                 self.npc_turn_to(npc_id, entry.player, trace);
                 if let Some(npc) = self.creatures.npc_mut(npc_id) {
-                    npc.runtime.last_talk_round = self.round_nr;
+                    npc.runtime.last_talk_round = self.clock.round_nr;
                 }
                 return;
             }
@@ -217,18 +217,18 @@ impl GameWorld {
         }
 
         let delay = u64::from(tuning.idle_roam_delay_ms);
-        let deadline_ms = self.server_ms.saturating_add(delay);
+        let deadline_ms = self.clock.server_ms.saturating_add(delay);
         if self.npc_try_roam_step(npc_id) {
             let _ = self.enqueue_creature_go(npc_id);
             let _ = self.creature_todo_add(npc_id, CreatureAction::Wait { deadline_ms });
             if let Some(npc) = self.creatures.npc_mut(npc_id) {
-                npc.runtime.next_walk = Some(self.server_ms.saturating_add(delay));
+                npc.runtime.next_walk = Some(self.clock.server_ms.saturating_add(delay));
             }
             self.todo_start_from_action(npc_id, 1);
         } else {
             let _ = self.creature_todo_add(npc_id, CreatureAction::Wait { deadline_ms });
             if let Some(npc) = self.creatures.npc_mut(npc_id) {
-                npc.runtime.next_walk = Some(self.server_ms.saturating_add(delay));
+                npc.runtime.next_walk = Some(self.clock.server_ms.saturating_add(delay));
             }
             self.todo_start_from_action(npc_id, delay.max(1));
         }
@@ -493,7 +493,7 @@ impl GameWorld {
             };
             if Some(speaker) == focus {
                 if let Some(n) = self.creatures.npc_mut(npc_id) {
-                    n.runtime.last_talk_round = self.round_nr;
+                    n.runtime.last_talk_round = self.clock.round_nr;
                 }
                 self.npc_react(
                     npc_id,
@@ -542,7 +542,7 @@ impl GameWorld {
             if let Some(n) = self.creatures.npc_mut(npc_id) {
                 n.runtime.activity = NpcActivity::Talking;
                 n.runtime.focus = Some(speaker);
-                n.runtime.last_talk_round = self.round_nr;
+                n.runtime.last_talk_round = self.clock.round_nr;
             }
             trace.push(DialogueEvent::State { value: "talking" });
             trace.push(DialogueEvent::Focus {
@@ -593,7 +593,7 @@ impl GameWorld {
             if let Some(n) = self.creatures.npc_mut(npc_id) {
                 let session = n.runtime.player_sessions.entry(speaker).or_default();
                 session.active = true;
-                session.last_talk_round = self.round_nr;
+                session.last_talk_round = self.clock.round_nr;
             }
             trace.push(DialogueEvent::State { value: "talking" });
             trace.push(DialogueEvent::Focus {
@@ -603,7 +603,7 @@ impl GameWorld {
         } else if let Some(n) = self.creatures.npc_mut(npc_id)
             && let Some(s) = n.runtime.player_sessions.get_mut(&speaker)
         {
-            s.last_talk_round = self.round_nr;
+            s.last_talk_round = self.clock.round_nr;
         }
         if let Some(n) = self.creatures.npc_mut(npc_id) {
             n.runtime.focus = Some(speaker);
@@ -615,7 +615,7 @@ impl GameWorld {
 
     fn npc_idle_per_player(&mut self, npc_id: CreatureId, trace: &mut DialogueTrace) {
         let timeout = self.mechanics.profile.npc.conversation_timeout_rounds;
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
         let expired: Vec<CreatureId> = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => n
                 .runtime
@@ -735,7 +735,7 @@ impl GameWorld {
                             premium,
                             premium_promotion,
                         ),
-                        p.earliest_protection_zone_round > self.round_nr,
+                        p.earliest_protection_zone_round > self.clock.round_nr,
                         poison,
                         burning,
                     )
@@ -918,7 +918,7 @@ impl GameWorld {
         program: &DialogueProgram,
         trace: &mut DialogueTrace,
     ) {
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
 
         if plan.queue_player {
             self.npc_enqueue(npc_id, player, text, trace);
@@ -1015,7 +1015,10 @@ impl GameWorld {
             .unwrap_or(0);
 
         for reply in &plan.replies {
-            let deadline_ms = self.server_ms.saturating_add(u64::from(reply.delay_ms));
+            let deadline_ms = self
+                .clock
+                .server_ms
+                .saturating_add(u64::from(reply.delay_ms));
             let _ = self.creature_todo_add(npc_id, CreatureAction::Wait { deadline_ms });
             let _ = self.creature_todo_add(npc_id, CreatureAction::talk_text(reply.text.clone()));
             trace.push(DialogueEvent::Todo {
@@ -1031,7 +1034,7 @@ impl GameWorld {
 
         if plan.start_todo {
             let final_delay = u64::from(plan.final_talk_delay_ms);
-            let final_deadline_ms = self.server_ms.saturating_add(final_delay);
+            let final_deadline_ms = self.clock.server_ms.saturating_add(final_delay);
             let _ = self.creature_todo_add(
                 npc_id,
                 CreatureAction::Wait {
@@ -1226,7 +1229,7 @@ impl GameWorld {
     /// catches orphaned talkers (no pending Wait) so we do not double-fire with an armed batch.
     pub(crate) fn npc_tick_conversation_timeouts(&mut self) {
         let timeout = self.mechanics.profile.npc.conversation_timeout_rounds;
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
         let due: Vec<CreatureId> = self
             .creatures
             .iter()

@@ -81,7 +81,9 @@ impl GameWorld {
     pub fn creature_can_access_pz(&self, cid: CreatureId) -> bool {
         match self.creatures.get(cid) {
             Some(CreatureKind::Monster(_)) => false,
-            Some(CreatureKind::Player(p)) => p.earliest_protection_zone_round <= self.round_nr,
+            Some(CreatureKind::Player(p)) => {
+                p.earliest_protection_zone_round <= self.clock.round_nr
+            }
             Some(CreatureKind::Npc(_)) => true,
             None => false,
         }
@@ -207,7 +209,7 @@ impl GameWorld {
     /// Pack items use `abilities.invisible` for the illusion skillboost. On a
     /// PVP-enforced world, `random(1, 5) == 1` deletes the first equipped one.
     pub fn lua_script_try_break_illusion_item(&mut self, creature_u64: u64) -> bool {
-        if self.pvp_config.world_type != tfs_rust_common::enums::WorldType::PvpEnforced {
+        if self.settings.pvp.world_type != tfs_rust_common::enums::WorldType::PvpEnforced {
             return false;
         }
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {

@@ -440,7 +440,7 @@ impl GameWorld {
                 .creatures
                 .get(member)
                 .and_then(|k| match k {
-                    CreatureKind::Player(p) => Some(p.earliest_logout_round > self.round_nr),
+                    CreatureKind::Player(p) => Some(p.earliest_logout_round > self.clock.round_nr),
                     _ => None,
                 })
                 .unwrap_or(false);
@@ -608,7 +608,9 @@ impl GameWorld {
 
     pub(crate) fn player_has_party(&self, cid: CreatureId, check_former: bool) -> bool {
         match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p.party_key(check_former, self.round_nr).is_some(),
+            Some(CreatureKind::Player(p)) => {
+                p.party_key(check_former, self.clock.round_nr).is_some()
+            }
             _ => false,
         }
     }
@@ -628,7 +630,7 @@ impl GameWorld {
     ) -> bool {
         match (self.creatures.get(a), self.creatures.get(b)) {
             (Some(CreatureKind::Player(pa)), Some(CreatureKind::Player(pb))) => {
-                pa.in_party_with(pb, check_former, self.round_nr)
+                pa.in_party_with(pb, check_former, self.clock.round_nr)
             }
             _ => false,
         }
@@ -651,7 +653,7 @@ impl GameWorld {
         let CreatureKind::Player(p) = self.creatures.get(cid)? else {
             return None;
         };
-        let party_id = p.party_key(check_former, self.round_nr)?;
+        let party_id = p.party_key(check_former, self.clock.round_nr)?;
         self.parties.get(&party_id).map(|party| party.leader)
     }
 
@@ -659,7 +661,7 @@ impl GameWorld {
         let Some(p) = self.creatures.player(cid) else {
             return false;
         };
-        if p.earliest_logout_round > self.round_nr {
+        if p.earliest_logout_round > self.clock.round_nr {
             return true;
         }
         p.base
@@ -783,7 +785,7 @@ mod tests {
         world.player_party_invite(ConnId(1), a, 11);
         world.player_party_join(ConnId(2), b, 10);
         if let Some(p) = world.creatures.player_mut(b) {
-            p.earliest_logout_round = world.round_nr + 10;
+            p.earliest_logout_round = world.clock.round_nr + 10;
         }
         world.player_party_leave(b, false);
         assert_eq!(

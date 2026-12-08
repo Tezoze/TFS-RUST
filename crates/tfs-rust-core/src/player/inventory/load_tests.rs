@@ -11,7 +11,7 @@ use tfs_rust_content::otb::ItemType;
 #[test]
 fn hydrate_pending_decay_reschedules_remaining_ms() {
     let mut world = minimal_world();
-    world.server_ms = 5_000;
+    world.clock.server_ms = 5_000;
     let mut it = ItemType::default();
     it.id = 2169;
     it.server_id = 2169;
@@ -54,7 +54,7 @@ fn hydrate_pending_decay_reschedules_remaining_ms() {
         Some(DecayState::True)
     );
     assert_eq!(
-        world.decay.remaining_ms(ring_id, world.server_ms),
+        world.decay.remaining_ms(ring_id, world.clock.server_ms),
         Some(120_000)
     );
 }

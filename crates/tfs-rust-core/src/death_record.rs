@@ -115,7 +115,7 @@ impl GameWorld {
         });
 
         let window = self.mechanics.profile.exp_attribution_rounds;
-        let most_id = damage_map.most_dangerous(self.round_nr, window);
+        let most_id = damage_map.most_dangerous(self.clock.round_nr, window);
         let most_damage_id_actor = most_id.and_then(|id| {
             if Some(id) == last_hit {
                 return None;

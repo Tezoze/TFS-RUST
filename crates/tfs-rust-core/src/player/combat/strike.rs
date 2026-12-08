@@ -37,7 +37,7 @@ impl GameWorld {
     /// gates it. The target-side defense probe `LearningPoints`/shield-skill `Increase` is
     /// likewise PC-5 (no tries counters + `roll_target_defense` has no `learning` flag yet).
     pub(crate) fn player_close_attack_strike(&mut self, cid: CreatureId, target_id: CreatureId) {
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let profile = self.mechanics.profile;
 
         // `GetAttackValue` (PC-1) + attacker mode/level — skill read **after** ProbeValue Increase.

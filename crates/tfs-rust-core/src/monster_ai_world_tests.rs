@@ -602,7 +602,7 @@ fn idle_monster_does_not_random_walk() {
         k.base_mut().last_step = Some(now - Duration::from_secs(2));
     }
     // Phase 5: both eras schedule steps via the ToDoQueue — arm a wakeup and drain.
-    world.schedule_creature_wakeup(monster, world.server_ms);
+    world.schedule_creature_wakeup(monster, world.clock.server_ms);
     world.drain_todo_queue();
 
     assert_eq!(world.creatures.get(monster).unwrap().position(), pos);
@@ -1187,7 +1187,7 @@ fn test_772_empty_queue_triggers_idle_repath() {
     let repathed = !base.walk_queue.is_empty();
     let immediate_wakeup = base
         .next_wakeup
-        .is_some_and(|w| w <= world.server_ms.saturating_add(1));
+        .is_some_and(|w| w <= world.clock.server_ms.saturating_add(1));
     assert!(
         repathed || immediate_wakeup,
         "empty chase queue must idle-repath immediately, not poll step delay; \
@@ -1196,7 +1196,7 @@ fn test_772_empty_queue_triggers_idle_repath() {
         base.next_wakeup
     );
     if let Some(w) = base.next_wakeup {
-        let delay = w.saturating_sub(world.server_ms);
+        let delay = w.saturating_sub(world.clock.server_ms);
         assert!(
             delay <= 1 || repathed,
             "expected immediate wakeup (<=1 beat), got delay={delay}ms"
@@ -1452,7 +1452,7 @@ fn test_772_attack_blocked_across_z_levels() {
     };
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     // Monster on z=7, player on z=8 — same x/y (adjacent in chebyshev, different floor).
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 8);
@@ -1505,7 +1505,7 @@ fn test_772_attack_clears_dest_in_protection_zone() {
     use tfs_rust_common::enums::ZoneType;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     world.map.insert_tile(

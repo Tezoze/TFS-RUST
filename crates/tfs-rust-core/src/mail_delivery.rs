@@ -75,7 +75,8 @@ impl GameWorld {
         if append_save_item_tree(self, &roots, &mut records).is_err() {
             return false;
         }
-        self.mail_outbox
+        self.mail
+            .outbox
             .entry(guid)
             .or_default()
             .pending
@@ -96,7 +97,7 @@ impl GameWorld {
     }
 
     pub(crate) fn splice_outbox_into_loaded(&self, guid: u32, loaded: &mut LoadedPlayerData) {
-        let Some(outbox) = self.mail_outbox.get(&guid) else {
+        let Some(outbox) = self.mail.outbox.get(&guid) else {
             return;
         };
         for pending in &outbox.pending {
@@ -109,14 +110,15 @@ impl GameWorld {
         if self.player_by_guid.contains_key(&guid) {
             return false;
         }
-        self.mail_outbox
+        self.mail
+            .outbox
             .get(&guid)
             .is_some_and(|b| b.has_inflight())
     }
 
     /// Fresh login after ack: splice if the load missed the append, else drop (no duplicate).
     pub(crate) fn apply_outbox_to_loaded(&mut self, guid: u32, loaded: &mut LoadedPlayerData) {
-        let Some(outbox) = self.mail_outbox.get(&guid) else {
+        let Some(outbox) = self.mail.outbox.get(&guid) else {
             return;
         };
         if outbox.pending.iter().all(|p| p.delivered_live) {
@@ -138,7 +140,7 @@ impl GameWorld {
     }
 
     pub(crate) fn consume_mail_outbox(&mut self, guid: u32) {
-        if let Some(outbox) = self.mail_outbox.remove(&guid) {
+        if let Some(outbox) = self.mail.outbox.remove(&guid) {
             for pending in outbox.pending {
                 if !pending.delivered_live {
                     self.items_pending_release.extend(pending.item_ids);
@@ -149,7 +151,7 @@ impl GameWorld {
 
     /// TakeOver: live town depot wins; mark so ack does not splice a duplicate.
     pub(crate) fn deliver_pending_mail_live(&mut self, cid: crate::ids::CreatureId, guid: u32) {
-        let Some(outbox) = self.mail_outbox.get_mut(&guid) else {
+        let Some(outbox) = self.mail.outbox.get_mut(&guid) else {
             return;
         };
         let jobs: Vec<(u32, Vec<ItemId>)> = outbox
@@ -178,7 +180,7 @@ impl GameWorld {
         ok: bool,
         appended: Vec<(i32, i32, u16)>,
     ) {
-        let Some(outbox) = self.mail_outbox.get_mut(&guid) else {
+        let Some(outbox) = self.mail.outbox.get_mut(&guid) else {
             return;
         };
         if ok {
@@ -210,7 +212,7 @@ impl GameWorld {
         if self.mail_login_should_defer(guid) {
             return None;
         }
-        self.mail_deferred_login.remove(&guid)
+        self.mail.deferred_login.remove(&guid)
     }
 
     fn spawn_mail_append(&mut self, guid: u32) {
@@ -220,7 +222,7 @@ impl GameWorld {
         let Some(handle) = crate::io_runtime::io_handle() else {
             return;
         };
-        let Some(outbox) = self.mail_outbox.get_mut(&guid) else {
+        let Some(outbox) = self.mail.outbox.get_mut(&guid) else {
             return;
         };
         if outbox.has_inflight() || outbox.fail_count >= MAX_APPEND_FAILS {

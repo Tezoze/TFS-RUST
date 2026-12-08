@@ -121,7 +121,6 @@ pub struct GameWorld {
     pub houses: HouseManager,
     pub wildcards: WildcardTree,
     pub stability: StabilityManager,
-    pub tick_counter: u64,
     /// Per-connection outgoing payloads queued on the game thread; drained each tick (`flush_output_buffers`).
     pub pending_outgoing: rustc_hash::FxHashMap<ConnId, Vec<OutgoingPacket>>,
     /// Extended opcode + async Lua result hooks (Phase 8: Lua `PacketHandler`).
@@ -204,8 +203,6 @@ pub struct GameWorld {
     pub next_monster_wire_id: u32,
     /// 772 global action scheduler (`crmain.cc` `MoveCreatures`).
     pub(crate) todo_queue: crate::todo_queue::ToDoQueue,
-    /// Logical game clock — advanced in `beat_ms` steps on the beat loop (`crmain.cc` `ServerMilliseconds`).
-    pub(crate) server_ms: u64,
     /// TFS `Game::ReleaseCreature` → `ToReleaseCreatures` (`src/game.cpp` ~4766–4768), drained in [`Self::cleanup`].
     pub(crate) creatures_pending_release: Vec<CreatureId>,
     /// TFS `Game::ReleaseItem` → `ToReleaseItems` (`src/game.cpp` ~4771–4773).
@@ -216,14 +213,6 @@ pub struct GameWorld {
     pub(crate) spawn_slot_by_creature: HashMap<CreatureId, usize>,
     /// 772 `AdvanceGame` staggered ~1000 ms subsystem counters (772 loop only).
     pub(crate) subsystem_counters: crate::subsystem_counters::SubsystemCounters,
-    /// Monster despawn / walk-back radii from `config.lua` (`configmanager.cpp`).
-    pub monster_world_config: crate::config::MonsterWorldConfig,
-    /// Connection idle/timeout settings from `config.lua` (`kickIdlePlayerAfterMinutes`).
-    pub connection_config: crate::config::ConnectionConfig,
-    /// Chat / yell settings from `config.lua` (`yellMinimumLevel`, `yellAlwaysAllowPremium`).
-    pub chat_config: crate::config::ChatConfig,
-    /// PvP world settings from `config.lua` (`worldType`, `protectionLevel`) — PC-4.
-    pub pvp_config: crate::config::PvpConfig,
     /// Nesting depth for [`crate::monster_events::GameWorld::monster_notify_creature_enter_viewport`]
     /// (login fan-out). Suppresses synchronous chase acquire on idle-wake while > 0.
     pub(crate) monster_viewport_notify_depth: u32,
@@ -232,10 +221,6 @@ pub struct GameWorld {
     pub(crate) sleep_until_damage: HashSet<CreatureId>,
     /// Per-world glibc `rand()` stream — sole production RNG for combat / AI / spawn.
     pub(crate) parity_rng: crate::sim_glibc_rand::GlibcRngState,
-    /// 772 `RoundNr` — incremented each `Other` subsystem tick (`main.cc:350`).
-    pub(crate) round_nr: u32,
-    /// `NextMinute` — first minute jobs at round 30 (`main.cc` Other, `time.cc` GetRoundForNextMinute).
-    pub(crate) next_minute_round: u32,
     /// `RefreshCylinders` raster (`operate.cc:2964`) — one ORIGMAP 32×32 XY per minute.
     pub(crate) refresh_cylinder_state: crate::sector_refresh::RefreshCylinderState,
     /// `CONNECTION_LOGIN` sockets not yet mapped to a creature (`connections.cc:42–44`).
@@ -252,8 +237,6 @@ pub struct GameWorld {
     /// Manual `setWorldLight(level, color)` override when `defaultWorldLight` is false.
     /// TFS `Game::setWorldLightInfo` (`gameserver/src/luascript.cpp:3132-3145`).
     pub(crate) world_light_override: Option<(u8, u8)>,
-    /// True when last beat advance skipped `MoveCreatures` due to lag (`main.cc:449`).
-    pub(crate) lag: bool,
     /// Corpus recv-bandwidth lag (`communication.cc:141-229`) — not beat-stall.
     pub(crate) net_load: crate::net_load::NetLoad,
     /// Idle-kick / dead-connection disconnects queued from `process_connections`.
@@ -265,39 +248,12 @@ pub struct GameWorld {
     /// `addEvent` / `stopEvent` scheduler — `None` in tests / when Lua is unavailable.
     /// Game-thread only (`Rc` → `!Send`); used by the game loop to `forget` fired timers.
     pub(crate) scheduler: Option<std::rc::Rc<crate::scheduler::Scheduler>>,
-    /// Reusable 772 `TShortway` search buffer — game thread only (`pathfinding.rs`).
-    pub(crate) tshortway_scratch: RefCell<crate::pathfinding::TShortwayScratch>,
-    /// Cached `config.lua` `itemsDecayInsideDepots` — DEC-4.
-    pub(crate) items_decay_inside_depots: bool,
-    /// Game-thread scratch `Vec`s — GL-4 / IDLE-3 (reuse capacity across periodic passes).
-    pub(crate) scratch_creature_ids: Vec<CreatureId>,
-    pub(crate) scratch_stats_dirty: Vec<CreatureId>,
-    pub(crate) scratch_pk_marks: Vec<CreatureId>,
-    pub(crate) scratch_dead: Vec<CreatureId>,
-    pub(crate) scratch_spectators: Vec<CreatureId>,
-    /// IDLE-3: temporary buffer for one-floor sector collect before gen-dedup into `scratch_spectators`.
-    pub(crate) scratch_sector_buf: Vec<CreatureId>,
-    /// IDLE-3: generation-stamped spectator dedup (avoids sort+dedup across Z / old+new).
-    pub(crate) scratch_spectator_seen: rustc_hash::FxHashMap<CreatureId, u32>,
-    pub(crate) scratch_spectator_gen: u32,
-    /// Grid player ids for one spectator-conn collect. Separate from `scratch_spectators`,
-    /// which the monster fan-out holds across a step.
-    pub(crate) scratch_grid_players: Vec<CreatureId>,
-    /// Old+new viewport connection ids for one move broadcast.
-    pub(crate) scratch_conn_ids: Vec<ConnId>,
     /// OBS-1: aggregated window histograms / counters (Phase 0).
     pub(crate) obs: crate::obs::GameObs,
-    /// Offline mailbox items waiting for DB ack / login splice (`mail_delivery.rs`).
-    pub(crate) mail_outbox: HashMap<u32, crate::mail_delivery::MailOutbox>,
-    pub(crate) mail_deferred_login: HashMap<u32, crate::mail_delivery::DeferredLogin>,
     /// Ordered, acknowledged player saves and the relog gate (audit H1/H2).
     pub(crate) player_saves: crate::player_save_queue::PlayerSaveQueue,
     /// Exhaust and mute timers kept from logout to the next login (`player_relog_carry`).
     pub(crate) relog_carry: crate::player_relog_carry::RelogCarry,
-    /// Detached unstamped mail waiting for `MailLookupFinished` (item already off the tile).
-    pub(crate) mail_lookup_holds: HashMap<u64, tfs_rust_common::Position>,
-    /// Skip one mailbox specials pass after a failed lookup restore.
-    pub(crate) mail_skip_mailbox_specials: HashSet<ItemId>,
     /// Ephemeral quest globals; reset on restart (772 pack parity).
     pub global_storage: HashMap<u32, i32>,
     /// TFS `ScriptEnvironment::localMap` — per-script-execution UID → ItemId mapping
@@ -309,13 +265,21 @@ pub struct GameWorld {
     /// Reverse index for `script_env_local_map` — O(1) "is this item already registered?".
     pub(crate) script_env_item_to_uid: RefCell<HashMap<ItemId, u32>>,
     pub(crate) script_env_last_uid: Cell<u32>,
+    /// Reusable game-thread buffers (`world_scratch.rs`). Never hold game state between calls.
+    pub(crate) scratch: crate::world_scratch::WorldScratch,
+    /// Beat clock, `RoundNr` and lag flag (`world_clock.rs`).
+    pub(crate) clock: crate::world_clock::WorldClock,
+    /// `config.lua` values read once at startup (`world_settings.rs`).
+    pub settings: crate::world_settings::WorldSettings,
+    /// Mail waiting for a DB ack, a login or a lookup (`mail_state.rs`).
+    pub(crate) mail: crate::mail_state::MailState,
 }
 
 impl GameWorld {
     /// Logical millisecond clock for subsystem scheduling — always `server_ms` (the beat clock).
     /// Phase 6: the `beat_driven_loop` fork is collapsed; both eras run on the unified beat engine.
     pub(crate) fn now_ms(&self) -> u64 {
-        self.server_ms
+        self.clock.server_ms
     }
 
     /// Active decay/cron clock — `MechanicsProfile::decay_clock` (DEC-3).
@@ -323,21 +287,22 @@ impl GameWorld {
     /// 772: `RoundNr` (`map.cc` `CronCheck`); 1098: movement `server_ms`.
     pub(crate) fn decay_clock_now(&self) -> u64 {
         match self.mechanics.profile.decay_clock {
-            crate::formulas::DecayClockModel::ServerMilliseconds => self.server_ms,
-            crate::formulas::DecayClockModel::RoundNumber => u64::from(self.round_nr),
+            crate::formulas::DecayClockModel::ServerMilliseconds => self.clock.server_ms,
+            crate::formulas::DecayClockModel::RoundNumber => u64::from(self.clock.round_nr),
         }
     }
 
     /// Schedule deadline in the active decay clock's units.
     pub(crate) fn decay_schedule_deadline(&self, duration_ms: i32) -> u64 {
         match self.mechanics.profile.decay_clock {
-            crate::formulas::DecayClockModel::ServerMilliseconds => {
-                self.server_ms.saturating_add(duration_ms.max(0) as u64)
-            }
+            crate::formulas::DecayClockModel::ServerMilliseconds => self
+                .clock
+                .server_ms
+                .saturating_add(duration_ms.max(0) as u64),
             crate::formulas::DecayClockModel::RoundNumber => {
                 let sec = duration_ms.max(0) as u64 / 1000;
                 let sec = sec.max(1);
-                u64::from(self.round_nr).saturating_add(sec)
+                u64::from(self.clock.round_nr).saturating_add(sec)
             }
         }
     }
@@ -487,7 +452,6 @@ impl GameWorld {
             houses: HouseManager::default(),
             wildcards: WildcardTree::default(),
             stability: StabilityManager::default(),
-            tick_counter: 0,
             pending_outgoing: Default::default(),
             protocol_hooks: Arc::new(NullProtocolHooks),
             codec,
@@ -522,21 +486,14 @@ impl GameWorld {
             write_windows: HashMap::new(),
             next_monster_wire_id: 0x4000_0000,
             todo_queue: crate::todo_queue::ToDoQueue::default(),
-            server_ms: 0,
             creatures_pending_release: Vec::new(),
             items_pending_release: Vec::new(),
             container_registry: ContainerRegistry::new(),
             spawn_slot_by_creature: HashMap::new(),
             subsystem_counters: crate::subsystem_counters::SubsystemCounters::default(),
-            monster_world_config,
-            connection_config,
-            chat_config,
-            pvp_config,
             monster_viewport_notify_depth: 0,
             sleep_until_damage: HashSet::new(),
             parity_rng: crate::sim_glibc_rand::GlibcRngState::default(),
-            round_nr: 0,
-            next_minute_round: 30,
             refresh_cylinder_state: crate::sector_refresh::RefreshCylinderState::default(),
             login_pending_conns: HashSet::new(),
             logout_at_round: HashMap::new(),
@@ -544,29 +501,22 @@ impl GameWorld {
             raids: crate::raid_waves::RaidScheduler::default(),
             last_ambiente_brightness: -1,
             world_light_override: None,
-            lag: false,
             net_load: crate::net_load::NetLoad::default(),
             pending_idle_kick: Vec::new(),
             scheduler: None,
-            tshortway_scratch: RefCell::new(crate::pathfinding::TShortwayScratch::new()),
-            items_decay_inside_depots,
-            scratch_creature_ids: Vec::new(),
-            scratch_stats_dirty: Vec::new(),
-            scratch_pk_marks: Vec::new(),
-            scratch_dead: Vec::new(),
-            scratch_spectators: Vec::new(),
-            scratch_sector_buf: Vec::new(),
-            scratch_spectator_seen: rustc_hash::FxHashMap::default(),
-            scratch_spectator_gen: 0,
-            scratch_grid_players: Vec::new(),
-            scratch_conn_ids: Vec::new(),
             obs: crate::obs::GameObs::new(),
-            mail_outbox: HashMap::new(),
-            mail_deferred_login: HashMap::new(),
+            mail: crate::mail_state::MailState::default(),
+            settings: crate::world_settings::WorldSettings {
+                monster_world: monster_world_config,
+                connection: connection_config,
+                chat: chat_config,
+                pvp: pvp_config,
+                items_decay_inside_depots,
+            },
+            clock: crate::world_clock::WorldClock::default(),
+            scratch: crate::world_scratch::WorldScratch::default(),
             player_saves: Default::default(),
             relog_carry: Default::default(),
-            mail_lookup_holds: HashMap::new(),
-            mail_skip_mailbox_specials: HashSet::new(),
             global_storage: HashMap::new(),
             script_env_local_map: RefCell::new(HashMap::new()),
             script_env_item_to_uid: RefCell::new(HashMap::new()),
@@ -576,12 +526,12 @@ impl GameWorld {
 
     /// IDLE-3: bump spectator-seen generation; clear map on wrap to avoid stale hits.
     pub(crate) fn bump_spectator_gen(&mut self) -> u32 {
-        self.scratch_spectator_gen = self.scratch_spectator_gen.wrapping_add(1);
-        if self.scratch_spectator_gen == 0 {
-            self.scratch_spectator_seen.clear();
-            self.scratch_spectator_gen = 1;
+        self.scratch.spectator_gen = self.scratch.spectator_gen.wrapping_add(1);
+        if self.scratch.spectator_gen == 0 {
+            self.scratch.spectator_seen.clear();
+            self.scratch.spectator_gen = 1;
         }
-        self.scratch_spectator_gen
+        self.scratch.spectator_gen
     }
 
     /// Put a taken scratch list back when it holds at least as much capacity as `slot`.
@@ -596,7 +546,7 @@ impl GameWorld {
 
     /// IDLE-3: mark `id` seen for `spectator_gen`; returns `true` on first sight this generation.
     pub(crate) fn spectator_mark_new(&mut self, id: CreatureId, spectator_gen: u32) -> bool {
-        let entry = self.scratch_spectator_seen.entry(id).or_insert(0);
+        let entry = self.scratch.spectator_seen.entry(id).or_insert(0);
         if *entry == spectator_gen {
             false
         } else {

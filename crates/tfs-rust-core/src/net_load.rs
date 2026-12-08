@@ -100,7 +100,7 @@ impl GameWorld {
     pub(crate) fn net_load_check(&mut self) {
         // `InGame()` counts each connection once. A dead linger is in both maps.
         let players = self.players_in_game();
-        if !self.net_load.check(self.round_nr, players) {
+        if !self.net_load.check(self.clock.round_nr, players) {
             return;
         }
         self.emergency_ping();
@@ -117,7 +117,7 @@ impl GameWorld {
     }
 
     fn emergency_ping(&mut self) {
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
         let online: Vec<(tfs_rust_common::ConnId, crate::ids::CreatureId)> = self
             .conn_to_creature
             .iter()
@@ -201,7 +201,7 @@ mod tests {
         ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), 150);
         world.register_conn_mapping(ConnId(1), fresh);
         world.register_conn_mapping(ConnId(2), stale);
-        world.round_nr = 200;
+        world.clock.round_nr = 200;
         if let Some(p) = world.creatures.player_mut(fresh) {
             p.last_command_round = 150; // idle 50 < 80
         }
@@ -231,7 +231,7 @@ mod tests {
         let pid = insert_player(&mut world, test_player("Dead", pos));
         let conn = ConnId(4);
         world.register_conn_mapping(conn, pid);
-        world.round_nr = 50;
+        world.clock.round_nr = 50;
         world.mark_dead(pid);
         assert!(world.conn_to_creature.contains_key(&conn));
         assert!(world.dead_conn_state.contains_key(&conn));
@@ -249,8 +249,8 @@ mod tests {
     #[test]
     fn beat_stall_does_not_trigger_net_load() {
         let mut world = beat_driven_test_world();
-        world.lag = true;
-        world.round_nr = 4000;
+        world.clock.lag = true;
+        world.clock.round_nr = 4000;
         world.net_load_check();
         assert!(!world.net_load.lag_detected(4000));
     }
@@ -263,7 +263,7 @@ mod tests {
         let mut p = test_player("LagLogout", pos);
         p.earliest_logout_round = 500;
         let pid = insert_player(&mut world, p);
-        world.round_nr = 100;
+        world.clock.round_nr = 100;
         assert_eq!(world.player_logout_possible(pid), LogoutPossible::Combat);
 
         world.net_load.lag_end = 130;

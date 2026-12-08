@@ -644,7 +644,7 @@ mod tests {
 
         // Arm a due wakeup then a stale heap entry (re-arm to a future time without
         // removing the old heap key — reference insert-and-recheck model).
-        world.server_ms = 1000;
+        world.clock.server_ms = 1000;
         if let Some(k) = world.creatures.get_mut(monster) {
             k.base_mut().next_wakeup = Some(500);
         }
@@ -688,9 +688,12 @@ mod tests {
         };
 
         let mut expected_stale = 0u64;
-        world.server_ms = 10_000;
+        world.clock.server_ms = 10_000;
         for _ in 0..40 {
-            let t1 = world.server_ms.saturating_sub(100 + (next_u64() % 50));
+            let t1 = world
+                .clock
+                .server_ms
+                .saturating_sub(100 + (next_u64() % 50));
             world.schedule_creature_wakeup(monster, t1);
             // Clear without removing heap keys (reference insert-and-recheck).
             if next_u64() % 3 == 0 {
@@ -698,12 +701,15 @@ mod tests {
                 // Old due key is now stale when drained.
                 expected_stale = expected_stale.saturating_add(1);
             } else {
-                let t2 = world.server_ms.saturating_add(500 + (next_u64() % 200));
+                let t2 = world
+                    .clock
+                    .server_ms
+                    .saturating_add(500 + (next_u64() % 200));
                 // Reschedule into the future — previous due key becomes stale on drain.
                 if let Some(k) = world.creatures.get_mut(monster) {
                     let prev = k.base().next_wakeup;
                     k.base_mut().next_wakeup = Some(t2);
-                    if prev.is_some_and(|p| p <= world.server_ms) {
+                    if prev.is_some_and(|p| p <= world.clock.server_ms) {
                         expected_stale = expected_stale.saturating_add(1);
                     }
                 }
@@ -728,9 +734,9 @@ mod tests {
             .and_then(|k| k.base().next_wakeup)
         {
             assert!(
-                wake > world.server_ms
+                wake > world.clock.server_ms
                     || world.todo_queue.is_empty()
-                    || wake == world.server_ms + 1,
+                    || wake == world.clock.server_ms + 1,
                 "surviving wakeup must be current NextWakeup ({wake})"
             );
         }

@@ -181,7 +181,7 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             // The world keeps running: snapshot now, write on the I/O pool (audit H5).
             world.queue_online_player_saves("server save");
             // House dumps skip online guids (`player_by_guid`); online flush first is
-            // then harmless for mail (mail uses `mail_outbox`, not pending_depot_dumps).
+            // then harmless for mail (mail uses `mail.outbox`, not pending_depot_dumps).
             Ok(false)
         }
         crate::server_save::ServerSaveTick::FlushReboot => {
@@ -820,7 +820,7 @@ fn handle_player_loaded(
         world.player_saves.forget_load(conn_id);
     }
     if world.mail_login_should_defer(guid) {
-        world.mail_deferred_login.insert(
+        world.mail.deferred_login.insert(
             guid,
             crate::mail_delivery::DeferredLogin {
                 conn_id,
@@ -1089,7 +1089,7 @@ fn handle_game_packet(
             | GamePacket::BugReport(_)
             | GamePacket::DebugAssert { .. } => {
                 if let Some(state) = world.dead_conn_state.get_mut(&conn_id) {
-                    state.last_command_round = world.round_nr;
+                    state.last_command_round = world.clock.round_nr;
                 }
             }
             _ => {

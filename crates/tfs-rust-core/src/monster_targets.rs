@@ -87,7 +87,7 @@ impl GameWorld {
             self.monster_on_creature_found(cid, other, false);
         }
         // The loop needed `&mut self`, so the list was taken. Put the allocation back.
-        Self::restore_larger_scratch(&mut self.scratch_spectators, spectators);
+        Self::restore_larger_scratch(&mut self.scratch.spectators, spectators);
     }
     pub(crate) fn monster_remove_creature_from_lists(
         &mut self,

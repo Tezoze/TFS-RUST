@@ -10,7 +10,7 @@ use crate::test_world::support::{
 
 fn beat_driven_test_world_at(ms: u64) -> crate::game_world::GameWorld {
     let mut world = beat_driven_test_world();
-    world.server_ms = ms;
+    world.clock.server_ms = ms;
     world
 }
 
@@ -1830,7 +1830,7 @@ fn rune_cast_blocks_when_magic_level_too_low() {
 #[test]
 fn rune_cast_blocks_when_earliest_spell_time_pending() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
     let (_conn, cid, obj1, obj2) = inventory_rune_and_empty_ground(&mut world, 2304, false);
     if let Some(k) = world.creatures.get_mut(cid) {
         k.base_mut().earliest_spell_server_ms = 5_000;

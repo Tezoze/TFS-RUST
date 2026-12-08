@@ -255,7 +255,7 @@ fn respawn_queues_appear_packet() {
     world.remove_creature(monster_cid);
     world.pending_outgoing.clear();
 
-    world.round_nr = 0;
+    world.clock.round_nr = 0;
     // 5s XML delay → 5 Other fires (`ms_to_rounds`). 30 × 200 ms = 6 Other ticks.
     for _ in 0..30 {
         world.advance_beat(200);
@@ -289,7 +289,7 @@ fn respawn_appear_772_creature_marker_follows_position() {
     world.remove_creature(monster_cid);
     world.pending_outgoing.clear();
 
-    world.round_nr = 0;
+    world.clock.round_nr = 0;
     for _ in 0..30 {
         world.advance_beat(200);
     }
@@ -317,13 +317,16 @@ fn lag_skip_still_decrements_monsterhome_timer() {
     world.startup_spawns();
     let (monster_cid, _) = world.creatures.iter().next().unwrap();
     world.remove_creature(monster_cid);
-    world.server_ms = 50;
-    world.round_nr = 0;
+    world.clock.server_ms = 50;
+    world.clock.round_nr = 0;
     for _ in 0..8 {
         world.advance_beat(2000);
     }
-    assert_eq!(world.server_ms, 50, "lag skip must freeze movement clock");
-    assert!(world.lag);
+    assert_eq!(
+        world.clock.server_ms, 50,
+        "lag skip must freeze movement clock"
+    );
+    assert!(world.clock.lag);
     let monsters = world
         .creatures
         .iter()
@@ -451,7 +454,7 @@ fn player_death_broadcasts_remove_including_self() {
     }
     world.apply_creature_death(victim);
 
-    let logout_round = world.round_nr.saturating_add(30);
+    let logout_round = world.clock.round_nr.saturating_add(30);
     assert!(
         !world.dead_connections.contains(&conn),
         "destructor Logout(30) is CONNECTION_LOGOUT, not DEAD"
@@ -1198,7 +1201,7 @@ fn failed_placement_rearms_with_random_half_to_full() {
     world.spawns = SpawnManager::from_zones(vec![zone]);
     world.mechanics.profile.respawn_model = crate::formulas::RespawnModel::Monsterhome772;
     world.seed_parity_rng(42);
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     world.process_spawn_request(crate::spawn::SpawnRequest {
         slot_index: 0,
         monster_name: Some("Rat".into()),

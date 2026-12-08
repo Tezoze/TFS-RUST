@@ -1247,7 +1247,7 @@ impl GameWorld {
             return Err(ReturnValue::NotRequiredLevelToUseRune);
         }
         if !no_exhaustion {
-            let server_ms = self.server_ms;
+            let server_ms = self.clock.server_ms;
             let spell_ready = self
                 .creatures
                 .get(cid)

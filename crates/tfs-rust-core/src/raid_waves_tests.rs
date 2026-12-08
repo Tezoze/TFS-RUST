@@ -58,7 +58,7 @@ fn raid_wave_spawns_when_round_nr_due() {
         center.z,
         TEST_SYNTHETIC_GROUND_WP,
     );
-    world.round_nr = 5;
+    world.clock.round_nr = 5;
     world.raids.push_wave(AttackWave {
         execution_round: 5,
         message: None,
@@ -107,7 +107,7 @@ fn raid_spawn_copies_wave_radius() {
         center.z,
         TEST_SYNTHETIC_GROUND_WP,
     );
-    world.round_nr = 5;
+    world.clock.round_nr = 5;
     world.raids.push_wave(AttackWave {
         execution_round: 5,
         message: None,
@@ -246,7 +246,7 @@ fn raid_monster_not_placed_in_pz() {
             }
         }
     }
-    world.round_nr = 1;
+    world.clock.round_nr = 1;
     world.raids.push_wave(AttackWave {
         execution_round: 1,
         message: None,
@@ -284,7 +284,7 @@ fn raid_count_capped_64() {
         center.z,
         TEST_SYNTHETIC_GROUND_WP,
     );
-    world.round_nr = 1;
+    world.clock.round_nr = 1;
     world.raids.push_wave(AttackWave {
         execution_round: 1,
         message: None,

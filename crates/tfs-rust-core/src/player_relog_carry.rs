@@ -112,7 +112,7 @@ impl GameWorld {
         };
         let guid = p.guid;
         let timers = CarriedTimers::from_player(p);
-        if timers.is_spent(self.server_ms, self.round_nr) {
+        if timers.is_spent(self.clock.server_ms, self.clock.round_nr) {
             self.relog_carry.take(guid);
             return;
         }
@@ -139,12 +139,12 @@ mod tests {
     fn muted_player(world: &mut GameWorld, guid: u32) -> CreatureId {
         let mut p = test_player("Spammer", Position::new(100, 100, 7));
         p.guid = guid;
-        p.base.earliest_spell_server_ms = world.server_ms + 2_000;
-        p.base.earliest_multiuse_server_ms = world.server_ms + 1_000;
-        p.talk_guard.muting_end_round = world.round_nr + 45;
+        p.base.earliest_spell_server_ms = world.clock.server_ms + 2_000;
+        p.base.earliest_multiuse_server_ms = world.clock.server_ms + 1_000;
+        p.talk_guard.muting_end_round = world.clock.round_nr + 45;
         p.talk_guard.number_of_mutings = 3;
-        p.talk_guard.earliest_trade_channel_round = world.round_nr + 120;
-        p.talk_guard.talk_buffer_full_time = world.server_ms + 7_500;
+        p.talk_guard.earliest_trade_channel_round = world.clock.round_nr + 120;
+        p.talk_guard.talk_buffer_full_time = world.clock.server_ms + 7_500;
         insert_player(world, p)
     }
 

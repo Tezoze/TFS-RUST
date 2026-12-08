@@ -109,7 +109,7 @@ fn kicker_onto_own_target_tile_proceeds() {
 #[test]
 fn exhausted_wait_clears_target_and_waits_1000() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
 
     let mpos = Position::new(100, 100, 7);
     let tpos = Position::new(101, 100, 7);
@@ -251,7 +251,7 @@ fn kicker_paths_through_pushable_bear_not_stall() {
 #[test]
 fn boxed_in_blocker_is_killed_and_step_exhausted() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -288,7 +288,7 @@ fn boxed_in_blocker_is_killed_and_step_exhausted() {
 #[test]
 fn master_kicks_own_boxed_summon() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -337,7 +337,7 @@ fn master_kicks_own_boxed_summon() {
 #[test]
 fn master_pushes_own_summon_when_escape_exists() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -397,7 +397,7 @@ fn cyclops_kills_boxed_in_pushable_blocker_end_to_end() {
     use crate::creature::ChaseMode;
 
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -703,7 +703,7 @@ fn house_tile_is_hard_block_in_move_possible() {
 #[test]
 fn f3_kick_kill_preserves_target() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -768,7 +768,7 @@ fn f3_kick_kill_preserves_target() {
 #[test]
 fn f3_player_tile_clears_target() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -866,7 +866,7 @@ fn f3_kick_kill_reengages_same_target() {
     // Advance past the 1000 ms wait. ProcessCreatures runs on that same Creatures
     // fire (`crmain.cc:1113-1125`) and removes the lingering body so idle does not
     // kick a corpse into the player tile (F3 drop-target).
-    world.server_ms += MONSTER_IDLE_WAIT_MS + 1;
+    world.clock.server_ms += MONSTER_IDLE_WAIT_MS + 1;
     world.process_creatures();
     world.monster_idle_stimulus(mover);
 
@@ -1198,7 +1198,7 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
         m.base.has_follow_path = true;
         // Arm the walk timer so `on_walk` processes the step.
         m.base.earliest_walk_server_ms = 0;
-        m.base.next_wakeup = Some(world.server_ms + 1);
+        m.base.next_wakeup = Some(world.clock.server_ms + 1);
     }
 
     let outcome = world.monster_push_before_step(mover, bpos, now);
@@ -1226,11 +1226,11 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
     // `Go` Execute only runs after that delay, then hits Distance > 1 → NOTACCESSIBLE.
     let earliest = base.earliest_walk_server_ms;
     assert!(
-        earliest > world.server_ms,
+        earliest > world.clock.server_ms,
         "NotifyGo must lock EarliestWalkTime past now (got {earliest}, server_ms={})",
-        world.server_ms
+        world.clock.server_ms
     );
-    world.server_ms = earliest;
+    world.clock.server_ms = earliest;
 
     // Now trigger `on_walk` — the adjacency check detects the displacement.
     // Destination (101,101,7) vs current (101,99,7): dy=2 → Chebyshev=2 > 1 → NOTACCESSIBLE.
@@ -1269,7 +1269,7 @@ fn kick_applies_notify_go_dest_floor_speed_and_facing() {
     use crate::walk::{get_step_duration_ms_with_direction, ground_speed_for_tile_body};
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -1372,7 +1372,7 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
     use crate::walk::{get_step_duration_ms_with_direction, ground_speed_for_tile_body};
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let now = std::time::Instant::now();
     let wp = TEST_SYNTHETIC_GROUND_WP;
 
@@ -1447,7 +1447,7 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
             m.base.todo.queue.clear();
             m.base.todo.locked = false;
             m.base.next_wakeup = None;
-            m.base.earliest_walk_server_ms = world.server_ms; // ready now
+            m.base.earliest_walk_server_ms = world.clock.server_ms; // ready now
             m.base.walk_queue.push_back(Direction::East);
             m.base.walk_destinations.push_back(expected_kicker_pos);
         }
@@ -1489,13 +1489,13 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
             .unwrap_or(0);
         assert_eq!(
             earliest,
-            world.server_ms + fast_ms as u64,
+            world.clock.server_ms + fast_ms as u64,
             "step {step}: kicker EarliestWalkTime must use kicker speed ({fast_ms}ms), \
              not blocker speed ({slow_ms}ms)"
         );
 
         // Next push only after the kicker's own walk lock (matches C++ CalculateDelay).
-        world.server_ms = earliest;
+        world.clock.server_ms = earliest;
     }
 
     assert_eq!(

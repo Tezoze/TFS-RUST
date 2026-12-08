@@ -41,7 +41,7 @@ impl GameWorld {
         counts_as_action: bool,
     ) {
         // Phase 4: 1098 defer deleted — both eras use 772 round tracking.
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
         if let Some(p) = self.creatures.player_mut(cid) {
             p.last_command_round = round;
             if counts_as_action {
@@ -60,9 +60,9 @@ impl GameWorld {
     /// `StopFight=false` (`connections.cc:35-38`).
     pub(crate) fn process_connections(&mut self) -> Vec<(ConnId, bool)> {
         // Phase 4: 1098 defer deleted — both eras use 772 ProcessConnections.
-        let round = self.round_nr;
-        let idle_warn_rounds = self.connection_config.idle_warn_rounds();
-        let idle_kick_rounds = self.connection_config.idle_kick_rounds();
+        let round = self.clock.round_nr;
+        let idle_warn_rounds = self.settings.connection.idle_warn_rounds();
+        let idle_kick_rounds = self.settings.connection.idle_kick_rounds();
         let mut kick: Vec<(ConnId, bool)> = Vec::new();
 
         // Due `CONNECTION_LOGOUT` sockets (`connections.cc:44-49`), including Shutdown.
@@ -122,7 +122,7 @@ impl GameWorld {
             if !idle_exempt && last_action == idle_warn_rounds {
                 let msg = format!(
                     "You have been idle for {} minutes. You will be disconnected in one minute if you are still idle then.",
-                    self.connection_config.kick_idle_after_minutes
+                    self.settings.connection.kick_idle_after_minutes
                 );
                 self.enqueue_outgoing(
                     conn_id,

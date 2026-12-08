@@ -35,7 +35,7 @@ impl GameWorld {
         if old_weapons == new_weapons {
             return;
         }
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         if let Some(p) = self.creatures.player_mut(cid) {
             p.last_combat_weapons = new_weapons;
             p.base.delay_attack_ms(server_ms, 2000);

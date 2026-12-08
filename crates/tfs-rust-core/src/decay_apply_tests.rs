@@ -31,7 +31,7 @@ fn place_on_tile(world: &mut GameWorld, pos: Position, type_id: u16) -> ItemId {
 #[test]
 fn start_decay_schedules_deadline_from_typed_duration() {
     let mut world = minimal_world();
-    world.server_ms = 10_000;
+    world.clock.server_ms = 10_000;
     let mut it = ItemType::default();
     it.decay_time = 200;
     it.decay_to = 1488;
@@ -45,7 +45,7 @@ fn start_decay_schedules_deadline_from_typed_duration() {
         Some(DecayState::True)
     );
     assert_eq!(
-        world.decay.remaining_ms(iid, world.server_ms),
+        world.decay.remaining_ms(iid, world.clock.server_ms),
         Some(200_000)
     );
 }
@@ -53,7 +53,7 @@ fn start_decay_schedules_deadline_from_typed_duration() {
 #[test]
 fn instance_decay_without_type_duration_transforms() {
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut on = ItemType::default();
     on.decay_time = 0;
@@ -69,7 +69,7 @@ fn instance_decay_without_type_duration_transforms() {
     assert!(world.set_item_decay(iid, 240, 2772));
     assert!(world.game_is_decaying_item_in_position(pos, 2773).unwrap());
     assert_eq!(
-        world.decay.remaining_ms(iid, world.server_ms),
+        world.decay.remaining_ms(iid, world.clock.server_ms),
         Some(240_000)
     );
 
@@ -82,7 +82,7 @@ fn instance_decay_without_type_duration_transforms() {
             .unwrap()
     );
 
-    let expired = world.decay.tick(world.server_ms + 240_000);
+    let expired = world.decay.tick(world.clock.server_ms + 240_000);
     assert_eq!(expired.len(), 1);
     world.process_decay_expiry(&expired);
     assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2772));
@@ -103,13 +103,18 @@ fn can_decay_false_with_unique_id() {
     }
     assert!(!world.can_decay(iid));
     world.start_decay(iid);
-    assert!(world.decay.remaining_ms(iid, world.server_ms).is_none());
+    assert!(
+        world
+            .decay
+            .remaining_ms(iid, world.clock.server_ms)
+            .is_none()
+    );
 }
 
 #[test]
 fn tile_item_decays_to_next_type_and_reschedules() {
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut stage1 = ItemType::default();
     stage1.decay_time = 10;
@@ -125,7 +130,7 @@ fn tile_item_decays_to_next_type_and_reschedules() {
     let iid = place_on_tile(&mut world, pos, 2806);
     world.start_decay(iid);
 
-    let expired = world.decay.tick(world.server_ms + 10_000);
+    let expired = world.decay.tick(world.clock.server_ms + 10_000);
     assert_eq!(expired.len(), 1);
     world.process_decay_expiry(&expired);
 
@@ -134,13 +139,16 @@ fn tile_item_decays_to_next_type_and_reschedules() {
         world.map.get_tile(pos).is_some_and(|t| t.has_item(iid)),
         "transformed item remains on tile"
     );
-    assert_eq!(world.decay.remaining_ms(iid, world.server_ms), Some(20_000));
+    assert_eq!(
+        world.decay.remaining_ms(iid, world.clock.server_ms),
+        Some(20_000)
+    );
 }
 
 #[test]
 fn tile_item_decayto_zero_removes() {
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut it = ItemType::default();
     it.decay_time = 5;
@@ -151,7 +159,7 @@ fn tile_item_decayto_zero_removes() {
     let iid = place_on_tile(&mut world, pos, 1490);
     world.start_decay(iid);
 
-    let expired = world.decay.tick(world.server_ms + 5_000);
+    let expired = world.decay.tick(world.clock.server_ms + 5_000);
     world.process_decay_expiry(&expired);
 
     assert!(world.items.get(iid).is_none());
@@ -161,7 +169,7 @@ fn tile_item_decayto_zero_removes() {
 #[test]
 fn stopduration_pause_keeps_remaining_unscheduled() {
     let mut world = minimal_world();
-    world.server_ms = 5_000;
+    world.clock.server_ms = 5_000;
 
     let mut lit = ItemType::default();
     lit.decay_time = 3000;
@@ -177,8 +185,11 @@ fn stopduration_pause_keeps_remaining_unscheduled() {
     let iid = world.items.insert(Item::new_single(2042));
     world.start_decay(iid);
     // Burn 1000ms of the 3000s lamp.
-    world.server_ms = 6_000;
-    let before = world.decay.remaining_ms(iid, world.server_ms).unwrap();
+    world.clock.server_ms = 6_000;
+    let before = world
+        .decay
+        .remaining_ms(iid, world.clock.server_ms)
+        .unwrap();
     assert!(before < 3_000_000);
 
     world.change_item_type(iid, 2041);
@@ -187,7 +198,12 @@ fn stopduration_pause_keeps_remaining_unscheduled() {
         world.items.get(iid).map(|i| i.decaying()),
         Some(DecayState::False)
     );
-    assert!(world.decay.remaining_ms(iid, world.server_ms).is_none());
+    assert!(
+        world
+            .decay
+            .remaining_ms(iid, world.clock.server_ms)
+            .is_none()
+    );
     let kept = world.item_duration_raw_ms(iid) as u64;
     assert_eq!(kept, before);
 }
@@ -195,7 +211,7 @@ fn stopduration_pause_keeps_remaining_unscheduled() {
 #[test]
 fn stopduration_resume_restarts_with_remaining() {
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut lit = ItemType::default();
     lit.decay_time = 100;
@@ -211,7 +227,7 @@ fn stopduration_resume_restarts_with_remaining() {
         item.set_duration(40_000);
     }
     world.start_decay(iid);
-    world.server_ms = 11_000; // 10s elapsed → 30s left
+    world.clock.server_ms = 11_000; // 10s elapsed → 30s left
     world.change_item_type(iid, 2041);
     let paused = world.item_duration_raw_ms(iid);
     assert_eq!(paused, 30_000);
@@ -221,7 +237,10 @@ fn stopduration_resume_restarts_with_remaining() {
         world.items.get(iid).map(|i| i.decaying()),
         Some(DecayState::True)
     );
-    assert_eq!(world.decay.remaining_ms(iid, world.server_ms), Some(30_000));
+    assert_eq!(
+        world.decay.remaining_ms(iid, world.clock.server_ms),
+        Some(30_000)
+    );
 }
 
 #[test]
@@ -230,7 +249,7 @@ fn stop_decay_returns_item_ms_under_round_clock() {
 
     let mut world = minimal_world();
     world.mechanics.profile.decay_clock = DecayClockModel::RoundNumber;
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
 
     let mut lit = ItemType::default();
     lit.decay_time = 30; // 30s → 30 rounds on schedule
@@ -243,7 +262,7 @@ fn stop_decay_returns_item_ms_under_round_clock() {
 
     let iid = world.items.insert(Item::new_single(2042));
     world.start_decay(iid);
-    world.round_nr = 110; // 10 rounds elapsed → 20s left
+    world.clock.round_nr = 110; // 10 rounds elapsed → 20s left
     assert_eq!(
         world.stop_decay(iid),
         20_000,
@@ -256,7 +275,7 @@ fn stop_decay_returns_item_ms_under_round_clock() {
         item.set_duration(20_000);
     }
     world.start_decay(iid);
-    world.round_nr = 110;
+    world.clock.round_nr = 110;
     world.change_item_type(iid, 2041);
     assert_eq!(world.item_duration_raw_ms(iid), 20_000);
 }
@@ -267,7 +286,7 @@ fn expire_stop_at_due_round_stores_one_round() {
 
     let mut world = minimal_world();
     world.mechanics.profile.decay_clock = DecayClockModel::RoundNumber;
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
 
     let mut lit = ItemType::default();
     lit.decay_time = 30;
@@ -280,7 +299,7 @@ fn expire_stop_at_due_round_stores_one_round() {
 
     let iid = world.items.insert(Item::new_single(2042));
     world.start_decay(iid);
-    world.round_nr = 130;
+    world.clock.round_nr = 130;
     let expired = world.decay.tick(world.decay_clock_now());
     assert_eq!(expired.len(), 1);
     assert_eq!(expired[0].1.saved_remaining, 1);
@@ -305,8 +324,8 @@ fn item_decay_remaining_ms_uses_round_clock() {
 
     let mut world = minimal_world();
     world.mechanics.profile.decay_clock = DecayClockModel::RoundNumber;
-    world.round_nr = 100;
-    world.server_ms = 50_000; // must not be used as heap "now"
+    world.clock.round_nr = 100;
+    world.clock.server_ms = 50_000; // must not be used as heap "now"
 
     let mut it = ItemType::default();
     it.decay_time = 30;
@@ -315,7 +334,7 @@ fn item_decay_remaining_ms_uses_round_clock() {
 
     let iid = world.items.insert(Item::new_single(1490));
     world.start_decay(iid);
-    world.round_nr = 110;
+    world.clock.round_nr = 110;
     assert_eq!(
         world.item_decay_remaining_ms(iid),
         Some(20_000),
@@ -323,7 +342,7 @@ fn item_decay_remaining_ms_uses_round_clock() {
     );
     // Bug shape: querying with server_ms would yield 0 / nonsense.
     assert_eq!(
-        world.decay.remaining_ms(iid, world.server_ms),
+        world.decay.remaining_ms(iid, world.clock.server_ms),
         Some(1),
         "sanity: raw heap query with server_ms is the CronInfo floor, not 20s"
     );
@@ -334,7 +353,7 @@ fn tile_add_schedules_decaying_type() {
     use crate::cylinder::CylinderFlags;
 
     let mut world = minimal_world();
-    world.server_ms = 2_000;
+    world.clock.server_ms = 2_000;
 
     let mut it = ItemType::default();
     it.decay_time = 200;
@@ -349,7 +368,7 @@ fn tile_add_schedules_decaying_type() {
         .expect("add");
     assert_eq!(placed, iid);
     assert_eq!(
-        world.decay.remaining_ms(iid, world.server_ms),
+        world.decay.remaining_ms(iid, world.clock.server_ms),
         Some(200_000)
     );
 }
@@ -359,7 +378,7 @@ fn tile_remove_cancels_decay() {
     use crate::cylinder::CylinderFlags;
 
     let mut world = minimal_world();
-    world.server_ms = 2_000;
+    world.clock.server_ms = 2_000;
 
     let mut it = ItemType::default();
     it.decay_time = 50;
@@ -372,12 +391,22 @@ fn tile_remove_cancels_decay() {
     world
         .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
         .expect("add");
-    assert!(world.decay.remaining_ms(iid, world.server_ms).is_some());
+    assert!(
+        world
+            .decay
+            .remaining_ms(iid, world.clock.server_ms)
+            .is_some()
+    );
 
     world
         .internal_remove_item_from_tile(pos, iid, u16::MAX)
         .expect("remove");
-    assert!(world.decay.remaining_ms(iid, world.server_ms).is_none());
+    assert!(
+        world
+            .decay
+            .remaining_ms(iid, world.clock.server_ms)
+            .is_none()
+    );
     assert!(world.items.get(iid).is_none());
 }
 
@@ -423,7 +452,12 @@ fn can_decay_false_inside_depot_by_default() {
     }
     assert!(!world.can_decay(iid));
     world.start_decay(iid);
-    assert!(world.decay.remaining_ms(iid, world.server_ms).is_none());
+    assert!(
+        world
+            .decay
+            .remaining_ms(iid, world.clock.server_ms)
+            .is_none()
+    );
 }
 
 #[test]
@@ -432,7 +466,7 @@ fn corpse_empty_trims_excess_before_stage_transform() {
     use std::collections::HashMap;
 
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut stage1 = ItemType::default();
     stage1.group = ItemType::GROUP_CONTAINER;
@@ -464,7 +498,7 @@ fn corpse_empty_trims_excess_before_stage_transform() {
     }
 
     world.start_decay(corpse);
-    let expired = world.decay.tick(world.server_ms + 10_000);
+    let expired = world.decay.tick(world.clock.server_ms + 10_000);
     world.process_decay_expiry(&expired);
 
     assert_eq!(world.items.get(corpse).map(|i| i.item_type), Some(2810));
@@ -485,7 +519,7 @@ fn non_corpse_empty_moves_excess_to_tile() {
     use crate::container::Container;
 
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut bag = ItemType::default();
     bag.group = ItemType::GROUP_CONTAINER;
@@ -504,7 +538,7 @@ fn non_corpse_empty_moves_excess_to_tile() {
     }
 
     world.start_decay(bag_id);
-    let expired = world.decay.tick(world.server_ms + 5_000);
+    let expired = world.decay.tick(world.clock.server_ms + 5_000);
     world.process_decay_expiry(&expired);
 
     assert!(world.items.get(bag_id).is_none());
@@ -519,7 +553,7 @@ fn field_expire_transforms_via_cron() {
     use crate::cylinder::CylinderFlags;
 
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut fire = ItemType::default();
     fire.decay_time = 200;
@@ -538,11 +572,16 @@ fn field_expire_transforms_via_cron() {
         .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
         .expect("add field");
 
-    let expired = world.decay.tick(world.server_ms + 200_000);
+    let expired = world.decay.tick(world.clock.server_ms + 200_000);
     world.process_decay_expiry(&expired);
 
     assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(1488));
-    assert!(world.decay.remaining_ms(iid, world.server_ms).is_some());
+    assert!(
+        world
+            .decay
+            .remaining_ms(iid, world.clock.server_ms)
+            .is_some()
+    );
 }
 
 #[test]
@@ -552,7 +591,7 @@ fn equipped_decay_strips_abilities_via_parent() {
     use tfs_rust_content::item_abilities::ItemAbilities;
 
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
     let pos = Position::new(80, 80, 7);
     let cid = insert_player(&mut world, test_player("ring_decay", pos));
     let slot = InventorySlot::Ring as u8;
@@ -586,7 +625,7 @@ fn equipped_decay_strips_abilities_via_parent() {
     );
 
     world.start_decay(iid);
-    let expired = world.decay.tick(world.server_ms + 10_000);
+    let expired = world.decay.tick(world.clock.server_ms + 10_000);
     assert_eq!(expired.len(), 1);
     world.process_decay_expiry(&expired);
 
@@ -604,7 +643,7 @@ fn equipped_decay_strips_abilities_via_parent() {
 #[test]
 fn decay_burst_processes_many_expiries() {
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut it = ItemType::default();
     it.decay_time = 5;
@@ -619,7 +658,7 @@ fn decay_burst_processes_many_expiries() {
         ids.push(iid);
     }
 
-    let expired = world.decay.tick(world.server_ms + 5_000);
+    let expired = world.decay.tick(world.clock.server_ms + 5_000);
     assert_eq!(expired.len(), 12);
     world.process_decay_expiry(&expired);
 
@@ -634,7 +673,7 @@ fn decay_burst_thousands_bounded_wall_time() {
     use std::time::Instant;
 
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut it = ItemType::default();
     it.decay_time = 5;
@@ -653,7 +692,7 @@ fn decay_burst_thousands_bounded_wall_time() {
     }
 
     let start = Instant::now();
-    let expired = world.decay.tick(world.server_ms + 5_000);
+    let expired = world.decay.tick(world.clock.server_ms + 5_000);
     assert_eq!(expired.len(), N);
     world.process_decay_expiry(&expired);
     let elapsed = start.elapsed();
@@ -673,7 +712,7 @@ fn corpse_empty_remainder_zero_destroys_all_loot() {
     use std::collections::HashMap;
 
     let mut world = minimal_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     let mut stage1 = ItemType::default();
     stage1.group = ItemType::GROUP_CONTAINER;
@@ -708,7 +747,7 @@ fn corpse_empty_remainder_zero_destroys_all_loot() {
     }
 
     world.start_decay(corpse);
-    let expired = world.decay.tick(world.server_ms + 10_000);
+    let expired = world.decay.tick(world.clock.server_ms + 10_000);
     world.process_decay_expiry(&expired);
 
     assert_eq!(world.items.get(corpse).map(|i| i.item_type), Some(2148));

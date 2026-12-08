@@ -508,7 +508,7 @@ impl GameWorld {
                     .or(attacker)
             });
             let credit = attacker.map(|_| crate::combat::CombatListCredit {
-                round_nr: self.round_nr,
+                round_nr: self.clock.round_nr,
                 responsible,
             });
             crate::combat::execute_with_credit(
@@ -1089,7 +1089,7 @@ impl GameWorld {
             return false;
         };
         m.life_end_round
-            .is_some_and(|end| end != 0 && end <= self.round_nr)
+            .is_some_and(|end| end != 0 && end <= self.clock.round_nr)
     }
 
     /// 772 `!MonsterhomeInRange` for wild monsters — `crnonpl.cc:2407-2415`.
@@ -1380,10 +1380,10 @@ impl GameWorld {
         // C++ `TFindCreatures Search(12, 12, …, FIND_PLAYERS | FIND_MONSTERS)` — XY box;
         // sector lists span floors (`crmain.cc:101–144`). Filter Z below.
         // IDLE-3: 16×16 sector order + generation-marked dedup (no SlotMap-key sort).
-        self.scratch_spectators.clear();
+        self.scratch.spectators.clear();
         let spectator_gen = self.bump_spectator_gen();
         let z_ok = Self::idle_acquire_search_z_range(pos.z);
-        let mut sector_buf = std::mem::take(&mut self.scratch_sector_buf);
+        let mut sector_buf = std::mem::take(&mut self.scratch.sector_buf);
         sector_buf.clear();
         self.map
             .grid
@@ -1404,14 +1404,14 @@ impl GameWorld {
                 continue;
             }
             if self.spectator_mark_new(target_id, spectator_gen) {
-                self.scratch_spectators.push(target_id);
+                self.scratch.spectators.push(target_id);
             }
         }
-        self.scratch_sector_buf = sector_buf;
+        self.scratch.sector_buf = sector_buf;
         self.obs
-            .record_idle_candidates(self.scratch_spectators.len());
+            .record_idle_candidates(self.scratch.spectators.len());
 
-        for target_id in self.scratch_spectators.iter().copied() {
+        for target_id in self.scratch.spectators.iter().copied() {
             if target_id == cid {
                 continue;
             }
@@ -2023,7 +2023,7 @@ impl GameWorld {
             Some(CreatureKind::Monster(m)) => (false, m.base.master),
             _ => (false, None),
         };
-        let peaceful = self.pvp_config.world_type == WorldType::NoPvp
+        let peaceful = self.settings.pvp.world_type == WorldType::NoPvp
             && (caster_is_player
                 || summon_master.is_some_and(|mid| self.creatures.player(mid).is_some()));
 
@@ -3536,7 +3536,7 @@ impl GameWorld {
                     .map(|k| k.base().earliest_walk_server_ms)
                     .unwrap_or(0);
                 let wait_time = deadline_ms.max(earliest);
-                if wait_time > self.server_ms {
+                if wait_time > self.clock.server_ms {
                     if let Some(k) = self.creatures.get_mut(cid) {
                         k.base_mut()
                             .todo
@@ -3545,7 +3545,7 @@ impl GameWorld {
                     }
                     self.schedule_creature_wakeup(
                         cid,
-                        wait_time.max(self.server_ms.saturating_add(1)),
+                        wait_time.max(self.clock.server_ms.saturating_add(1)),
                     );
                 }
                 trace_creature_todo(self, cid, "execute_wait_done");
@@ -3661,7 +3661,7 @@ impl GameWorld {
                             })
                             .unwrap_or(false);
                         if fist_out_of_range {
-                            let server_ms = self.server_ms;
+                            let server_ms = self.clock.server_ms;
                             if let Some(k) = self.creatures.get_mut(cid) {
                                 k.base_mut().delay_attack_ms(server_ms, 200);
                             }
@@ -4497,7 +4497,7 @@ impl GameWorld {
                         // post-`TDAttack` idle walk arm (`cract.cc:764-767`, `crnonpl.cc:2741`).
                         if let Some(k) = self.creatures.get_mut(cid) {
                             let base = k.base_mut();
-                            if base.next_wakeup.is_some_and(|w| w > self.server_ms) {
+                            if base.next_wakeup.is_some_and(|w| w > self.clock.server_ms) {
                                 base.next_wakeup = None;
                             }
                         }
@@ -4516,10 +4516,11 @@ impl GameWorld {
                     // IdleStimulus — otherwise Go+Wait(2000) roam re-idles and loses the pause.
                     // Once the wait is due, `Stop` clears the rest (`cract.cc:935-939`) before
                     // a following push `TDMove` runs.
-                    let has_future_wakeup = self
-                        .creatures
-                        .get(cid)
-                        .is_some_and(|k| k.base().next_wakeup.is_some_and(|w| w > self.server_ms));
+                    let has_future_wakeup = self.creatures.get(cid).is_some_and(|k| {
+                        k.base()
+                            .next_wakeup
+                            .is_some_and(|w| w > self.clock.server_ms)
+                    });
                     if has_future_wakeup {
                         self.monster_combat_reschedule_if_stalled(cid);
                         TodoExecuteLoopControl::Break
@@ -4537,7 +4538,9 @@ impl GameWorld {
                             // `ToDoStart` clamps Delay < 1 to 1 (`cract.cc:1016`). The Go
                             // armed by this idle runs on the next beat, not in this Execute.
                             let deferred = self.creatures.get(cid).is_some_and(|k| {
-                                k.base().next_wakeup.is_some_and(|w| w > self.server_ms)
+                                k.base()
+                                    .next_wakeup
+                                    .is_some_and(|w| w > self.clock.server_ms)
                             });
                             if deferred {
                                 TodoExecuteLoopControl::Break

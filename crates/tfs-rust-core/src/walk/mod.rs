@@ -617,12 +617,12 @@ impl GameWorld {
         let mut executed = 0u64;
         let mut stale = 0u64;
         while let Some(entry) = self.todo_queue.peek() {
-            if entry.execution_time > self.server_ms {
+            if entry.execution_time > self.clock.server_ms {
                 break;
             }
             if drained >= RUNAWAY_GUARD {
                 tracing::error!(
-                    server_ms = self.server_ms,
+                    server_ms = self.clock.server_ms,
                     "drain_todo_queue runaway guard tripped — a creature is re-arming at <= server_ms (ToDoStart +1 clamp violated)"
                 );
                 break;
@@ -636,7 +636,7 @@ impl GameWorld {
                 .creatures
                 .get(entry.creature_id)
                 .and_then(|k| k.base().next_wakeup);
-            let due = next_wakeup_snap.is_some_and(|w| w <= self.server_ms);
+            let due = next_wakeup_snap.is_some_and(|w| w <= self.clock.server_ms);
             let runnable = self
                 .creatures
                 .get(entry.creature_id)
@@ -645,12 +645,12 @@ impl GameWorld {
             tracing::debug!(
                 ?entry.creature_id,
                 entry_time = entry.execution_time,
-                server_ms = self.server_ms,
+                server_ms = self.clock.server_ms,
                 next_wakeup = ?next_wakeup_snap,
                 due,
             );
             if due {
-                let lateness = self.server_ms.saturating_sub(entry.execution_time);
+                let lateness = self.clock.server_ms.saturating_sub(entry.execution_time);
                 self.obs.record_todo_lateness_ms(lateness);
                 self.process_creature_todo(entry.creature_id);
                 executed = executed.saturating_add(1);
@@ -690,7 +690,7 @@ impl GameWorld {
         if self.creature_uses_todo_execute(cid) {
             tracing::debug!(
                 ?cid,
-                server_ms = self.server_ms,
+                server_ms = self.clock.server_ms,
                 todo_queue_len = self
                     .creatures
                     .get(cid)
@@ -728,7 +728,7 @@ impl GameWorld {
                     // C++ `Execute` breaks after `IdleStimulus` — fresh batch runs at `ToDoStart`
                     // wakeup (`cract.cc:789-793`), not only when front is `Go`.
                     match self.creatures.get(cid).and_then(|k| k.base().next_wakeup) {
-                        Some(wakeup) if wakeup > self.server_ms => {
+                        Some(wakeup) if wakeup > self.clock.server_ms => {
                             self.cleanup();
                             return;
                         }
@@ -772,7 +772,7 @@ impl GameWorld {
     pub(crate) fn todo_start_go_delay(&mut self, cid: CreatureId, first_step: bool) -> bool {
         // Phase 4: 1098 wall-clock `get_event_step_ticks` path deleted — both eras use the
         // 772 `CalculateDelay` + `ToDoStart` beat path.
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let earliest = self
             .creatures
             .get(cid)
@@ -981,7 +981,7 @@ impl GameWorld {
         // map-click; the stop is meant for the *previous* walk, not the fresh one.
         // `player_stop_auto_walk` ignores stops that arrive within 400 ms of a fresh arm.
         if let Some(k) = self.creatures.get_mut(cid) {
-            k.base_mut().last_auto_walk_armed_ms = self.server_ms;
+            k.base_mut().last_auto_walk_armed_ms = self.clock.server_ms;
         }
         if immediate {
             self.schedule_immediate_todo_wakeup(cid);
@@ -1029,7 +1029,7 @@ impl GameWorld {
             _ => u64::MAX,
         };
         if last_armed != u64::MAX {
-            let since_armed = self.server_ms.saturating_sub(last_armed);
+            let since_armed = self.clock.server_ms.saturating_sub(last_armed);
             if since_armed <= 400 {
                 return;
             }
@@ -1262,9 +1262,12 @@ impl GameWorld {
             base.last_step = Some(Instant::now());
             base.last_step_cost = last_step_cost_for_move(old_pos, new_pos);
             base.last_step_ground_speed = gs_dest;
-            base.last_step_server_ms = Some(self.server_ms);
+            base.last_step_server_ms = Some(self.clock.server_ms);
             if notify_go_ms > 0 {
-                let new_earliest = self.server_ms.saturating_add(notify_go_ms.max(1) as u64);
+                let new_earliest = self
+                    .clock
+                    .server_ms
+                    .saturating_add(notify_go_ms.max(1) as u64);
                 base.earliest_walk_server_ms = new_earliest;
             }
         }
@@ -1351,7 +1354,7 @@ impl GameWorld {
             .get(cid)
             .map(|k| k.base().earliest_walk_server_ms)
             .unwrap_or(0);
-        if earliest <= self.server_ms {
+        if earliest <= self.clock.server_ms {
             return;
         }
         let armed = self
@@ -1402,8 +1405,8 @@ impl GameWorld {
         // position viewports, union + dedup, then apply per-viewer can_see checks.
         // C++ `Map::getSpectators` collects the union of old+new spectator sets
         // (`map.cpp` ~264–323).
-        let mut spectator_conns = std::mem::take(&mut self.scratch_conn_ids);
-        let mut grid_players = std::mem::take(&mut self.scratch_grid_players);
+        let mut spectator_conns = std::mem::take(&mut self.scratch.conn_ids);
+        let mut grid_players = std::mem::take(&mut self.scratch.grid_players);
         spectator_conns.clear();
         self.append_spectator_conns(old_pos, &mut grid_players, &mut spectator_conns);
         self.append_spectator_conns(new_pos, &mut grid_players, &mut spectator_conns);
@@ -1421,8 +1424,8 @@ impl GameWorld {
             })
             .collect();
         // Nested sends must not see an empty scratch. Keep the larger buffer.
-        Self::restore_larger_scratch(&mut self.scratch_conn_ids, spectator_conns);
-        Self::restore_larger_scratch(&mut self.scratch_grid_players, grid_players);
+        Self::restore_larger_scratch(&mut self.scratch.conn_ids, spectator_conns);
+        Self::restore_larger_scratch(&mut self.scratch.grid_players, grid_players);
 
         // Pre-move snapshot (`GetObjectRNum` before `MoveObject`, `operate.cc:1422`).
         // One 772 index (BOTTOM + tops) and one OTC index (tops only). Hidden bodies
@@ -1527,7 +1530,7 @@ impl GameWorld {
             .get_tile(pos)
             .map(|t| ground_speed_for_tile_body(t.body(), self.items_db.as_ref()))
             .unwrap_or(150);
-        let server_ms_opt = Some(self.server_ms);
+        let server_ms_opt = Some(self.clock.server_ms);
         let ticks = {
             let Some(k) = self.creatures.get(cid) else {
                 return;
@@ -1547,7 +1550,7 @@ impl GameWorld {
             return;
         }
         let delay_ms = ticks.max(1) as u64;
-        self.schedule_creature_wakeup(cid, self.server_ms.saturating_add(delay_ms));
+        self.schedule_creature_wakeup(cid, self.clock.server_ms.saturating_add(delay_ms));
     }
 
     /// Queue one step and arm the walk timer (monster/NPC AI and tests).
@@ -1606,7 +1609,7 @@ impl GameWorld {
         }
 
         let wall_now = Instant::now();
-        let server_ms_opt = Some(self.server_ms);
+        let server_ms_opt = Some(self.clock.server_ms);
 
         let ground_speed = self
             .map
@@ -1639,13 +1642,13 @@ impl GameWorld {
             if first_step {
                 self.schedule_walk_followup_deadline(cid);
             } else {
-                self.schedule_creature_wakeup(cid, self.server_ms.saturating_add(1));
+                self.schedule_creature_wakeup(cid, self.clock.server_ms.saturating_add(1));
             }
             return;
         }
 
         let delay_ms = ticks.max(1) as u64;
-        let execution_time = self.server_ms.saturating_add(delay_ms);
+        let execution_time = self.clock.server_ms.saturating_add(delay_ms);
         self.schedule_creature_wakeup(cid, execution_time);
     }
 
@@ -1807,11 +1810,11 @@ impl GameWorld {
                 let d = k
                     .base()
                     .earliest_walk_server_ms
-                    .saturating_sub(self.server_ms) as i64;
+                    .saturating_sub(self.clock.server_ms) as i64;
                 tracing::debug!(
                     ?cid,
                     earliest_walk_ms = k.base().earliest_walk_server_ms,
-                    server_ms = self.server_ms,
+                    server_ms = self.clock.server_ms,
                     walk_delay = d,
                     queue_len = k.base().walk_queue.len(),
                 );
@@ -1867,7 +1870,7 @@ impl GameWorld {
             };
 
             if let Some(mut dir) = pop_dir {
-                tracing::debug!(?cid, ?dir, ?pop_dest, server_ms = self.server_ms,);
+                tracing::debug!(?cid, ?dir, ?pop_dest, server_ms = self.clock.server_ms,);
                 // 772 absolute-destination adjacency check — `cract.cc:386-389`:
                 // `Distance = max(abs(OrigX - DestX), abs(OrigY - DestY)); if(Distance > 1 || OrigZ != DestZ) throw NOTACCESSIBLE`.
                 // C++ `TDGo` stores absolute coordinates; if the player was pushed mid-walk the
@@ -1972,7 +1975,7 @@ impl GameWorld {
                 let result = self.internal_move_creature_step(cid, dir, now);
                 match result {
                     Err(ret) => {
-                        tracing::debug!(?cid, ?dir, ?ret, server_ms = self.server_ms,);
+                        tracing::debug!(?cid, ?dir, ?ret, server_ms = self.clock.server_ms,);
                         self.on_walk_step_rejected(cid, ret);
                     }
                     Ok((segments, pending_turn)) => {
@@ -2149,7 +2152,7 @@ impl GameWorld {
                                 effective_speed = eff_dbg,
                                 wire_speed = wire_dbg,
                                 step_duration_ms = step_ms,
-                                server_ms = self.server_ms,
+                                server_ms = self.clock.server_ms,
                                 earliest_walk_ms = self
                                     .creatures
                                     .get(cid)
@@ -2792,7 +2795,7 @@ impl GameWorld {
             cid: CreatureId,
         }
         let ctx = PathCtx { world: self, cid };
-        let mut scratch = self.tshortway_scratch.borrow_mut();
+        let mut scratch = self.scratch.tshortway.borrow_mut();
         let path = get_path_matching(
             &self.map,
             start,

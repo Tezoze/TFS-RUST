@@ -16,14 +16,14 @@ const LAG_SKIP_MOVEMENT_MS: u64 = 1000;
 impl GameWorld {
     /// 772 Other arm — `main.cc:347–437`. Order: RoundNr++ → connections → homes → raids.
     pub(crate) fn run_other_subsystems(&mut self, delay_ms: u64) {
-        self.round_nr = self.round_nr.saturating_add(1);
+        self.clock.round_nr = self.clock.round_nr.saturating_add(1);
         let kick = self.process_connections();
         self.process_communication_control();
-        self.poll_spawn_respawns(self.round_nr);
+        self.poll_spawn_respawns(self.clock.round_nr);
         self.process_monster_raids();
         self.tick_ambient_light();
         self.npc_tick_conversation_timeouts();
-        if self.round_nr.is_multiple_of(10) {
+        if self.clock.round_nr.is_multiple_of(10) {
             self.net_load_check();
         }
         self.tick_other_minute_jobs();
@@ -48,7 +48,7 @@ impl GameWorld {
     /// Minute jobs on Other (`main.cc:375–436`) — `RefreshCylinders`, kill stats, netload.
     /// House `ProcessHouses` runs at boot and on save/reboot fire (`houses.cc:1943-1960`).
     fn tick_other_minute_jobs(&mut self) {
-        if self.round_nr < self.next_minute_round {
+        if self.clock.round_nr < self.clock.next_minute_round {
             return;
         }
         // One `GetRealTime` sample for the whole minute arm (`main.cc:380-381`).
@@ -73,7 +73,7 @@ impl GameWorld {
         }
         // 5/3/1 warnings and the reboot compare only inside this arm (`main.cc:397-433`).
         self.tick_server_save(unix);
-        self.next_minute_round = Self::get_round_for_next_minute(self.round_nr);
+        self.clock.next_minute_round = Self::get_round_for_next_minute(self.clock.round_nr);
     }
 
     /// 772 `AdvanceGame` beat step — staggered subsystems + logical clock + ToDoQueue drain.
@@ -126,17 +126,17 @@ impl GameWorld {
         }
         if delay_ms < LAG_SKIP_MOVEMENT_MS {
             self.move_creatures(delay_ms);
-            self.lag = false;
-        } else if !self.lag && self.round_nr > 10 {
+            self.clock.lag = false;
+        } else if !self.clock.lag && self.clock.round_nr > 10 {
             tracing::error!(
                 delay_ms,
                 todo_queue_len = todo_len_before,
                 creatures = self.creatures.len(),
                 "772 beat advance skipped MoveCreatures due to lag (Delay >= 1000)"
             );
-            self.lag = true;
+            self.clock.lag = true;
         } else {
-            self.lag = true;
+            self.clock.lag = true;
         }
         let todo_us = t0.elapsed().as_micros();
         let wall_ms = wall_start.elapsed().as_millis();
@@ -197,7 +197,7 @@ impl GameWorld {
     /// Logical `ServerMilliseconds` — C++ `time.cc` / `common.hh`.
     #[inline]
     pub fn server_ms(&self) -> u64 {
-        self.server_ms
+        self.clock.server_ms
     }
 
     /// Next ToDo heap wakeup, if any — C++ `ToDoQueue.Entry->at(1).Key`.
@@ -210,7 +210,7 @@ impl GameWorld {
     ///
     /// No lag guard and no subsystem firing — those belong to [`Self::advance_beat`] / `AdvanceGame`.
     pub fn move_creatures(&mut self, delay_ms: u64) {
-        self.server_ms = self.server_ms.saturating_add(delay_ms);
+        self.clock.server_ms = self.clock.server_ms.saturating_add(delay_ms);
         self.drain_todo_queue();
     }
 }
@@ -222,29 +222,29 @@ mod tests {
     #[test]
     fn lag_guard_skips_move_creatures_at_1000ms() {
         let mut world = beat_driven_test_world();
-        world.server_ms = 500;
+        world.clock.server_ms = 500;
         world.advance_beat(1000);
         assert_eq!(
             world.server_ms(),
             500,
             "server_ms must not advance under lag guard"
         );
-        assert!(world.lag);
+        assert!(world.clock.lag);
     }
 
     #[test]
     fn lag_flag_stays_set_until_a_short_beat() {
         let mut world = beat_driven_test_world();
-        world.round_nr = 11;
+        world.clock.round_nr = 11;
         world.advance_beat(1000);
-        assert!(world.lag);
+        assert!(world.clock.lag);
         world.advance_beat(1000);
         assert!(
-            world.lag,
+            world.clock.lag,
             "a second stalled beat stays inside the same episode"
         );
         world.advance_beat(50);
-        assert!(!world.lag);
+        assert!(!world.clock.lag);
     }
 
     #[test]
@@ -252,14 +252,14 @@ mod tests {
         let mut world = beat_driven_test_world();
         let now = chrono::Local::now().timestamp();
         world.server_save.set_next_save_unix(now + 60);
-        world.next_minute_round = 10_000;
+        world.clock.next_minute_round = 10_000;
         world.advance_beat(2000);
         assert_eq!(
             world.game_state,
             crate::game_state::GameState::Normal,
             "poll stays off until RoundNr >= NextMinute"
         );
-        world.next_minute_round = 0;
+        world.clock.next_minute_round = 0;
         world.advance_beat(2000);
         assert_eq!(
             world.game_state,
@@ -273,9 +273,12 @@ mod tests {
         let mut world = beat_driven_test_world();
         // Cross all subsystem thresholds in one coalesced step.
         world.advance_beat(2000);
-        assert!(world.lag);
-        assert_eq!(world.server_ms, 0);
-        assert!(world.round_nr > 0, "Other subsystem should have fired");
+        assert!(world.clock.lag);
+        assert_eq!(world.clock.server_ms, 0);
+        assert!(
+            world.clock.round_nr > 0,
+            "Other subsystem should have fired"
+        );
     }
 
     /// DEC-3: 772 decay uses `RoundNr`, not movement `server_ms` — lag guard must not freeze expiry.
@@ -293,10 +296,10 @@ mod tests {
 
         let mut scratch: SlotMap<ItemId, ()> = SlotMap::with_key();
         let item_id = scratch.insert(());
-        world.round_nr = 0;
+        world.clock.round_nr = 0;
         world.decay.schedule(item_id, 1, None);
 
-        world.server_ms = 100;
+        world.clock.server_ms = 100;
         world.advance_beat(2000);
 
         assert_eq!(
@@ -304,7 +307,7 @@ mod tests {
             100,
             "movement clock must stay frozen under lag guard"
         );
-        assert!(world.lag);
+        assert!(world.clock.lag);
         assert!(
             world.decay_clock_now() >= 1,
             "round-based decay clock must advance while movement is paused"
@@ -336,10 +339,10 @@ mod tests {
                 .unwrap_or_else(Instant::now);
             p.last_command_round = 0;
         }
-        world.round_nr = 0;
+        world.clock.round_nr = 0;
         world.pending_outgoing.clear();
         world.run_other_subsystems(200);
-        assert_eq!(world.round_nr, 1);
+        assert_eq!(world.clock.round_nr, 1);
         let has_keepalive_ping = world
             .pending_outgoing
             .get(&conn)
@@ -353,9 +356,9 @@ mod tests {
     #[test]
     fn spawn_poll_sees_round_nr_after_increment() {
         let mut world = beat_driven_test_world();
-        world.round_nr = 0;
+        world.clock.round_nr = 0;
         world.run_other_subsystems(200);
-        assert_eq!(world.round_nr, 1);
+        assert_eq!(world.clock.round_nr, 1);
         assert_eq!(world.spawns.last_check, Some(1));
     }
 
@@ -385,7 +388,7 @@ mod tests {
         let mut world = beat_driven_test_world();
         world.move_creatures(1000);
         assert_eq!(world.server_ms(), 1000);
-        assert!(!world.lag);
+        assert!(!world.clock.lag);
     }
 
     #[test]

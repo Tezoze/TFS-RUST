@@ -18,7 +18,7 @@ fn idle_kick_at_960_rounds() {
         p.last_action_round = 0;
         p.last_command_round = 960;
     }
-    world.round_nr = 960;
+    world.clock.round_nr = 960;
     let conn = tfs_rust_common::ConnId(1);
     let kick = world.process_connections();
     assert!(
@@ -71,14 +71,14 @@ fn gm_not_idle_kicked() {
         p.last_action_round = 0;
         p.last_command_round = 960;
     }
-    world.round_nr = 960;
+    world.clock.round_nr = 960;
     let kick = world.process_connections();
     assert!(kick.is_empty(), "NO_LOGOUT_BLOCK skips idle kick");
 
     if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 0;
     }
-    world.round_nr = 90;
+    world.clock.round_nr = 90;
     let conn = tfs_rust_common::ConnId(1);
     let kick = world.process_connections();
     assert!(
@@ -101,7 +101,7 @@ fn gm_not_idle_kicked() {
 #[test]
 fn idle_kick_uses_config_minutes() {
     let mut world = beat_driven_test_world();
-    world.connection_config.kick_idle_after_minutes = 10;
+    world.settings.connection.kick_idle_after_minutes = 10;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, 150);
     let player = insert_player(&mut world, test_player("Idle", pos));
@@ -114,7 +114,7 @@ fn idle_kick_uses_config_minutes() {
         p.last_command_round = 0;
     }
     // 600 rounds = 10 min → warning, not kick yet (command still recent).
-    world.round_nr = 600;
+    world.clock.round_nr = 600;
     // Refresh command round so connection-timeout (>=90) doesn't fire.
     if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 600;
@@ -123,7 +123,7 @@ fn idle_kick_uses_config_minutes() {
     assert!(kick.is_empty(), "warn at 600 must not kick");
 
     // 660 rounds = 11 min → kick (command still recent).
-    world.round_nr = 660;
+    world.clock.round_nr = 660;
     if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 660;
     }
@@ -149,7 +149,7 @@ fn login_mapping_does_not_trip_command_timeout() {
     ensure_walkable_tile(&mut world.map, pos, 150);
     let player = insert_player(&mut world, test_player("FreshLogin", pos));
     let conn = tfs_rust_common::ConnId(1);
-    world.round_nr = 200;
+    world.clock.round_nr = 200;
     world.register_conn_mapping(conn, player);
     let kick = world.process_connections();
     assert!(
@@ -176,7 +176,7 @@ fn round_based_ping_at_30_rounds() {
         p.last_command_round = 0;
         p.last_action_round = 0;
     }
-    world.round_nr = 30;
+    world.clock.round_nr = 30;
     let kick = world.process_connections();
     assert!(kick.is_empty(), "ping round must not kick");
     let outgoing = world.pending_outgoing.get(&conn);
@@ -204,7 +204,7 @@ fn round_based_ping_otclient_uses_0x1d() {
         p.last_action_round = 0;
         p.operating_system = CLIENTOS_OTCLIENT_LINUX;
     }
-    world.round_nr = 30;
+    world.clock.round_nr = 30;
     let kick = world.process_connections();
     assert!(kick.is_empty(), "ping round must not kick");
     let outgoing = world.pending_outgoing.get(&conn);
@@ -228,7 +228,7 @@ fn connection_timeout_kick_at_90_rounds() {
         p.last_command_round = 0;
         p.last_action_round = 0;
     }
-    world.round_nr = 90;
+    world.clock.round_nr = 90;
     let conn = tfs_rust_common::ConnId(1);
     let kick = world.process_connections();
     assert!(
@@ -314,7 +314,7 @@ fn dead_connection_map_presence_until_logout_possible() {
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
 
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     if let Some(p) = world.creatures.player_mut(player) {
         p.base.attack_target = Some(mon);
         p.earliest_logout_round = 160; // combat lock
@@ -346,7 +346,7 @@ fn dead_connection_map_presence_until_logout_possible() {
         "still combat-locked — ProcessCreatures must not remove"
     );
 
-    world.round_nr = 160;
+    world.clock.round_nr = 160;
     // PK-mark clear + logout finalize on same ProcessCreatures pass.
     world.process_creatures();
     assert!(
@@ -371,7 +371,7 @@ fn idle_kick_uses_stop_fight_true() {
     if let Some(p) = world.creatures.player_mut(player) {
         p.base.attack_target = Some(player);
     }
-    world.round_nr = 960;
+    world.clock.round_nr = 960;
     let kick = world.process_connections();
     assert!(kick.is_empty(), "StopFight applies before TCP close");
     assert!(
@@ -402,7 +402,7 @@ fn relog_takeover_while_combat_locked_logging_out() {
     world.player_by_guid.insert(42, player);
     world.player_by_name.insert("TakeOver".into(), player);
 
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     if let Some(p) = world.creatures.player_mut(player) {
         p.base.attack_target = Some(mon);
         p.earliest_logout_round = 160;
@@ -444,7 +444,7 @@ fn relog_rejected_when_logout_finalize_ready() {
     world.player_by_guid.insert(7, player);
     world.player_by_name.insert("Finishing".into(), player);
 
-    world.round_nr = 200;
+    world.clock.round_nr = 200;
     if let Some(p) = world.creatures.player_mut(player) {
         p.earliest_logout_round = 0;
         p.base.logging_out = true;
@@ -520,13 +520,13 @@ fn dead_linger_skips_live_idle_kick() {
     let player = insert_player(&mut world, test_player("DyingIdle", pos));
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 0;
         p.last_action_round = 0;
     }
     world.mark_dead(player);
-    world.round_nr = 960;
+    world.clock.round_nr = 960;
     let kick = world.process_connections();
     assert!(
         kick.is_empty(),
@@ -556,7 +556,7 @@ fn dead_conn_ping_at_30_and_60() {
     let conn = tfs_rust_common::ConnId(7);
     insert_dead_conn(&mut world, conn);
 
-    world.round_nr = 30;
+    world.clock.round_nr = 30;
     let kick = world.process_connections();
     assert!(kick.is_empty());
     assert_eq!(
@@ -570,7 +570,7 @@ fn dead_conn_ping_at_30_and_60() {
     );
 
     world.pending_outgoing.clear();
-    world.round_nr = 60;
+    world.clock.round_nr = 60;
     let kick = world.process_connections();
     assert!(kick.is_empty());
     assert_eq!(
@@ -589,7 +589,7 @@ fn dead_conn_kick_at_90_without_stop_fight() {
     let mut world = beat_driven_test_world();
     let conn = tfs_rust_common::ConnId(7);
     insert_dead_conn(&mut world, conn);
-    world.round_nr = 90;
+    world.clock.round_nr = 90;
     let kick = world.process_connections();
     assert!(kick.is_empty());
     assert_eq!(world.logout_at_round.get(&conn), Some(&90));
@@ -602,11 +602,11 @@ fn dead_conn_ping_resets_stamp() {
     let mut world = beat_driven_test_world();
     let conn = tfs_rust_common::ConnId(7);
     insert_dead_conn(&mut world, conn);
-    world.round_nr = 40;
+    world.clock.round_nr = 40;
     if let Some(state) = world.dead_conn_state.get_mut(&conn) {
         state.last_command_round = 40;
     }
-    world.round_nr = 90;
+    world.clock.round_nr = 90;
     let kick = world.process_connections();
     assert!(
         kick.is_empty(),
@@ -646,7 +646,7 @@ fn closed_does_not_kick_dead_conns() {
     let conn = tfs_rust_common::ConnId(7);
     insert_dead_conn(&mut world, conn);
     world.game_state = crate::game_state::GameState::Closed;
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     let kick = world.process_connections();
     assert!(
         kick.is_empty(),

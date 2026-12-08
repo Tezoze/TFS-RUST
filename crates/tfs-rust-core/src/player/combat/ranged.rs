@@ -110,7 +110,7 @@ impl GameWorld {
             RangedArm::None => {
                 // No ranged weapon equipped — re-arm without striking. C++ throws `ERROR`
                 // (`crcombat.cc:637`) which the `Execute` catch turns into `ToDoYield`.
-                let server_ms = self.server_ms;
+                let server_ms = self.clock.server_ms;
                 if let Some(k) = self.creatures.get_mut(cid) {
                     k.base_mut().delay_attack_ms(server_ms, 200);
                 }
@@ -187,7 +187,7 @@ impl GameWorld {
     /// `WANDRANGE` is the wand item's `shoot_range` (`items.xml` `range`).
     /// `WANDMISSILE` is read from the wand item's `shoot_effect` (`items.xml` `shoottype`).
     fn player_wand_attack(&mut self, cid: CreatureId, target_id: CreatureId) -> RangedAttackResult {
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
 
         // Read the wand item id + WandDef snapshot before any mutation.
         let (wand_iid, wand_item_type) = match self.player_get_weapon(cid, true) {
@@ -393,7 +393,7 @@ impl GameWorld {
         cid: CreatureId,
         target_id: CreatureId,
     ) -> RangedAttackResult {
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let profile = self.mechanics.profile;
 
         // H5 — Drive the distance strike off `player_resolve_combat_weapons` (C++ `GetWeapon`

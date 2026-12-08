@@ -181,7 +181,7 @@ impl GameWorld {
         if !self.map.throw_possible(actor, dest, 0) {
             return Err(ReturnValue::CannotThrow);
         }
-        let delay = match self.pvp_config.world_type {
+        let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             _ => 2000,
         };
@@ -246,7 +246,7 @@ impl GameWorld {
         if victim == cid || !self.creatures.contains_key(victim) {
             return;
         }
-        if self.pvp_config.world_type == WorldType::NoPvp
+        if self.settings.pvp.world_type == WorldType::NoPvp
             && self.is_peaceful_772(cid)
             && self.is_peaceful_772(victim)
         {

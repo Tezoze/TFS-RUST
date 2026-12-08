@@ -128,7 +128,7 @@ fn test_772_close_flee_clear_skips_mid_batch_between_go_exec() {
         // Post-Go-execute inter-step gap: Go popped, Attack still queued, segment wakeup pending.
         m.base.todo.queue.push_back(CreatureAction::Attack);
         m.base.todo.locked = true;
-        m.base.next_wakeup = Some(world.server_ms + 200);
+        m.base.next_wakeup = Some(world.clock.server_ms + 200);
     }
 
     let attack_queued_before = world
@@ -427,7 +427,7 @@ fn test_772_self_move_wakes_sleeping_monster() {
     );
 }
 
-/// The three fan-outs take `scratch_spectators` so the loop can mutate the world.
+/// The three fan-outs take `scratch.spectators` so the loop can mutate the world.
 /// The allocation has to come back, or the next step builds the list again.
 #[test]
 fn nearby_monster_list_keeps_capacity_across_fanouts() {
@@ -442,26 +442,26 @@ fn nearby_monster_list_keeps_capacity_across_fanouts() {
     let _other = insert_monster(&mut world, "Rat", east, 200);
 
     world.monster_update_target_list(rat);
-    let cap = world.scratch_spectators.capacity();
+    let cap = world.scratch.spectators.capacity();
     assert!(
         cap > 0,
         "target-list fan-out must retain a spectator buffer"
     );
     world.monster_update_target_list(rat);
-    assert_eq!(world.scratch_spectators.capacity(), cap);
+    assert_eq!(world.scratch.spectators.capacity(), cap);
 
     world.monster_dispatch_creature_move(player, pos, east);
-    let cap = world.scratch_spectators.capacity();
+    let cap = world.scratch.spectators.capacity();
     assert!(cap > 0, "move fan-out must retain a spectator buffer");
     world.monster_dispatch_creature_move(player, pos, east);
-    assert_eq!(world.scratch_spectators.capacity(), cap);
+    assert_eq!(world.scratch.spectators.capacity(), cap);
 
     world.monster_notify_creature_enter_viewport(player, pos);
-    let cap = world.scratch_spectators.capacity();
+    let cap = world.scratch.spectators.capacity();
     assert!(
         cap > 0,
         "enter-viewport fan-out must retain a spectator buffer"
     );
     world.monster_notify_creature_enter_viewport(player, pos);
-    assert_eq!(world.scratch_spectators.capacity(), cap);
+    assert_eq!(world.scratch.spectators.capacity(), cap);
 }
