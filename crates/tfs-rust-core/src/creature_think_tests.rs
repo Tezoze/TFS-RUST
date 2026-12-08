@@ -35,7 +35,7 @@ fn process_creatures_does_not_call_on_think() {
 
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, 100);
-    let npc = crate::test_world::support::insert_npc(&mut world, "Tom", pos, 100);
+    let _npc = crate::test_world::support::insert_npc(&mut world, "Tom", pos, 100);
 
     const BEAT_MS: u64 = 200;
     // 9 beats = 1800 ms → creature counter fires once at 1750 ms threshold.
@@ -103,7 +103,7 @@ fn process_creatures_does_not_clear_targets() {
     let monster = crate::test_world::support::insert_monster(&mut world, "Rat", mpos, 200);
 
     // Manually set a target (simulating a chase that went out of view).
-    if let Some(crate::creature::CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -146,7 +146,6 @@ use crate::inventory::InventorySlot;
 use crate::tile::{Tile, TileBody};
 use slotmap::Key;
 use tfs_rust_common::ConnId;
-use tfs_rust_common::enums::ConditionType;
 use tfs_rust_content::item_abilities::ItemAbilities;
 use tfs_rust_content::otb::ItemType;
 
@@ -185,7 +184,7 @@ fn equip_regen_ring(
         .items
         .insert(crate::item::Item::new_single(item_type_id));
     let slot = InventorySlot::Ring as u8;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(slot).expect("slot");
         p.equipment_slots[idx] = Some(iid);
     }
@@ -347,7 +346,7 @@ fn item_regen_skips_dead() {
     player.mana = 0;
     player.max_mana = 50;
     let pid = insert_player(&mut world, player);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(pid) {
+    if let Some(p) = world.creatures.player_mut(pid) {
         p.item_regen_interval = 1;
     }
 
@@ -494,7 +493,7 @@ fn process_creatures_sends_icons_when_round_crosses_logout() {
     let conn = ConnId(1);
     world.register_conn_mapping(conn, player);
     world.round_nr = 10;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.earliest_logout_round = 10;
         p.client_icons = 0x80;
     }

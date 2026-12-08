@@ -18,7 +18,6 @@ use std::collections::VecDeque;
 use rustc_hash::FxHashMap;
 
 use crate::chat_talk::PlayerTalkGuard;
-use crate::creature::CreatureKind;
 use crate::creature::Player;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -108,7 +107,7 @@ impl RelogCarry {
 impl GameWorld {
     /// `TPlayer::SaveData` timer half: keep the player's timers for the next login.
     pub(crate) fn stash_relog_timers(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let guid = p.guid;
@@ -133,6 +132,7 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::creature::CreatureKind;
     use crate::test_support::{insert_player, minimal_world, test_player};
     use tfs_rust_common::Position;
 

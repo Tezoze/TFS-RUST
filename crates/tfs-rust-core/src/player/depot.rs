@@ -17,7 +17,7 @@ const INBOX_CAPACITY: u32 = 30;
 impl GameWorld {
     /// C++ `Player::getMaxDepotItems` — `player.cpp` ~4667.
     pub fn player_get_max_depot_items(&self, cid: CreatureId) -> u32 {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return 2000;
         };
         if let Some(g) = self.groups.groups.get(&p.group_id)
@@ -34,7 +34,7 @@ impl GameWorld {
 
     /// C++ `Player::setLastDepotId` — enables depot save on logout.
     pub fn player_set_last_depot_id(&mut self, cid: CreatureId, depot_id: u32) {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.last_depot_id = i32::try_from(depot_id).unwrap_or(-1);
             if let Some(ref mut persist) = p.persist {
                 persist.last_depot_id = p.last_depot_id;
@@ -68,7 +68,7 @@ impl GameWorld {
 
     /// Whether `root` is a depot chest, inbox, or virtual locker owned by `player`.
     pub fn player_owns_depot_root(&self, cid: CreatureId, root: ItemId) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         if p.inbox_root == Some(root) {
@@ -110,7 +110,7 @@ impl GameWorld {
 
     /// C++ `Player::getInbox` — `player.h` / constructor `player.cpp` ~37.
     pub fn player_get_inbox(&mut self, cid: CreatureId, auto_create: bool) -> Option<ItemId> {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get(cid)
+        if let Some(p) = self.creatures.player(cid)
             && let Some(iid) = p.inbox_root
         {
             return Some(iid);
@@ -122,7 +122,7 @@ impl GameWorld {
         let mut reg = std::mem::take(&mut self.container_registry);
         reg.register(Container::new_inbox(iid, INBOX_CAPACITY));
         self.container_registry = reg;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.inbox_root = Some(iid);
         }
         Some(iid)
@@ -135,7 +135,7 @@ impl GameWorld {
         town_id: u32,
         auto_create: bool,
     ) -> Option<ItemId> {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get(cid)
+        if let Some(p) = self.creatures.player(cid)
             && let Some(&iid) = p.depot_chests.get(&town_id)
         {
             return Some(iid);
@@ -155,7 +155,7 @@ impl GameWorld {
             item.set_description(format!("Depot of {}.", town.name));
         }
         self.refresh_container_derived(iid);
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.depot_chests.insert(town_id, iid);
         }
         Some(iid)
@@ -210,7 +210,7 @@ impl GameWorld {
                 chest.parent_container = Some(locker_iid);
                 reg.register(chest);
                 self.container_registry = reg;
-                if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+                if let Some(p) = self.creatures.player_mut(cid) {
                     p.depot_chests.insert(depot_id, new_chest);
                 }
                 new_chest
@@ -230,7 +230,7 @@ impl GameWorld {
             chest_iid,
         );
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.depot_lockers.insert(depot_id, locker_iid);
         }
 
@@ -277,7 +277,7 @@ impl GameWorld {
         self.refresh_container_chain(uni_iid);
         self.refresh_container_chain(locker_iid);
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.depot_lockers.insert(depot_id, locker_iid);
         }
         Some(locker_iid)

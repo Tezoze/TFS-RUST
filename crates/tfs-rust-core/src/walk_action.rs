@@ -16,7 +16,7 @@ pub const MULTIUSE_EXHAUST_MS: u64 = 1000;
 impl GameWorld {
     /// TFS `Player::onWalkAborted` / `Game::playerMove` clearing `walkTask` (`player.cpp` ~3386, `game.cpp` ~1893).
     pub(crate) fn clear_player_walk_action(&mut self, cid: CreatureId) {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.walk_action = None;
         }
     }

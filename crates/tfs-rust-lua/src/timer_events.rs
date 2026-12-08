@@ -385,7 +385,7 @@ mod tests {
 
         // stopEvent should return true and remove the entry
         let stopped: bool = lua
-            .load(&format!("return stopEvent({id})"))
+            .load(format!("return stopEvent({id})"))
             .eval()
             .expect("stopEvent call");
         assert!(stopped, "stopEvent should return true for existing id");

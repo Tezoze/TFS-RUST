@@ -47,7 +47,7 @@ impl GameWorld {
     /// Wake monster and run appear/target acquisition — `monster_appear` scenario step.
     pub fn appear_monster(&mut self, cid: CreatureId) {
         if !self.monster_sleeps_until_damage(cid)
-            && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid)
+            && let Some(m) = self.creatures.monster_mut(cid)
         {
             m.is_idle = false;
         }
@@ -60,8 +60,7 @@ impl GameWorld {
     /// `updateTargetList` or dirty the chase path (`chase_kite_scenario.cc`).
     pub(crate) fn appear_monster_without_idle(&mut self, monster_id: CreatureId) {
         let keep_sleeping = self.monster_sleeps_until_damage(monster_id);
-        if !keep_sleeping && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id)
-        {
+        if !keep_sleeping && let Some(m) = self.creatures.monster_mut(monster_id) {
             // Rust `IdleStimulus` returns on `Sleeping && is_idle`; C++ promotes `SLEEPING`
             // to `IDLE` on the first yield (`crnonpl.cc:2437`). Clear idle so that yield
             // still runs chase. Do not set `is_updating_path`.
@@ -85,7 +84,7 @@ impl GameWorld {
 
     /// Set follow/attack without `request_idle_stimulus` or a forced repath — appear-batch only.
     fn assign_appear_chase_target(&mut self, monster_id: CreatureId, target_id: CreatureId) {
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) {
+        if let Some(m) = self.creatures.monster_mut(monster_id) {
             // C++ `Target = g_Player->ID` is unconditional (`chase_kite_scenario.cc`).
             m.base.attack_target = Some(target_id);
             m.base.follow_target = Some(target_id);
@@ -111,7 +110,7 @@ impl GameWorld {
         if new_dir != current {
             creature_turn_with_broadcast(self, cid, new_dir);
             if tracing::enabled!(target: "chase", tracing::Level::TRACE)
-                && let Some(CreatureKind::Monster(m)) = self.creatures.get(cid)
+                && let Some(m) = self.creatures.monster(cid)
             {
                 tracing::trace!(
                     target: "chase",

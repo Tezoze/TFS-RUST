@@ -209,7 +209,6 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::test_support::minimal_world;
 
     #[test]

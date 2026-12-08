@@ -1,7 +1,6 @@
 //! House access-list edit window — TFS `Player::setEditHouse` / `Game::playerUpdateHouseWindow`.
 //! Wire: S→C `0x97` (`sendHouseWindow`), C→S `0x8A` (`parseHouseWindow`).
 
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::player_flags::{PLAYER_FLAG_CAN_EDIT_HOUSES, has_player_flag};
@@ -32,7 +31,7 @@ impl GameWorld {
         house_id: u32,
         list_id: u32,
     ) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let guid = p.guid;
@@ -75,7 +74,7 @@ impl GameWorld {
         if !house_window_door_id_ok(door_id) {
             return false;
         }
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let guid = p.guid;
@@ -95,7 +94,7 @@ impl GameWorld {
         let cache = self.houses.name_to_guid.clone();
         let mut online: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
         for (name, &oid) in &self.player_by_name {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get(oid) {
+            if let Some(p) = self.creatures.player(oid) {
                 online.insert(name.to_ascii_lowercase(), p.guid);
             }
         }
@@ -155,7 +154,7 @@ impl GameWorld {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return false;
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let guid = p.guid;
@@ -186,7 +185,7 @@ impl GameWorld {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return false;
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let guid = p.guid;
@@ -240,7 +239,7 @@ impl GameWorld {
         id: u32,
         text: String,
     ) -> bool {
-        let Some(crate::creature::CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let guid = p.guid;
@@ -272,7 +271,7 @@ impl GameWorld {
         let cache = self.houses.name_to_guid.clone();
         let mut online: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
         for (name, &oid) in &self.player_by_name {
-            if let Some(crate::creature::CreatureKind::Player(p)) = self.creatures.get(oid) {
+            if let Some(p) = self.creatures.player(oid) {
                 online.insert(name.to_ascii_lowercase(), p.guid);
             }
         }

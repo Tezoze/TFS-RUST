@@ -19,8 +19,7 @@ use crate::walk::{capture_creature_stack_snapshot, stack_for_viewer, stack_index
 impl GameWorld {
     /// True when this creature's invisibility is a tile remove, not an outfit packet.
     pub(crate) fn monster_invisibility_hides_from_tile(&self, cid: CreatureId) -> bool {
-        self.codec.caps().monster_invis_removes_from_tile
-            && matches!(self.creatures.get(cid), Some(CreatureKind::Monster(_)))
+        self.codec.caps().monster_invis_removes_from_tile && self.creatures.monster(cid).is_some()
     }
 
     /// Hide or show a monster for viewers who cannot see invisibility.
@@ -38,7 +37,7 @@ impl GameWorld {
                 return;
             }
             self.remove_invisible_monster_from_tiles(cid);
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+            if let Some(m) = self.creatures.monster_mut(cid) {
                 m.invis_removed_from_clients = true;
             }
             return;
@@ -55,7 +54,7 @@ impl GameWorld {
         if still_listed || !hidden {
             return;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.invis_removed_from_clients = false;
         }
         self.add_visible_monster_to_tiles(cid);
@@ -113,7 +112,7 @@ mod tests {
 
     use crate::combat::{CombatDamage, CombatParams};
     use crate::condition::{ActiveCondition, ConditionData, add_condition_merge};
-    use crate::creature::CreatureKind;
+
     use crate::test_world::support::{
         TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_monster,
         insert_player, insert_spectator_player, test_player,
@@ -233,7 +232,7 @@ mod tests {
         let conn = ConnId(7);
         insert_spectator_player(&mut world, conn, test_player("Knight", player_pos));
         let monster = insert_monster(&mut world, "Warlock", monster_pos, 75);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+        if let Some(m) = world.creatures.monster_mut(monster) {
             m.base.outfit.look_type = 130;
         }
 
@@ -293,7 +292,7 @@ mod tests {
         let conn = ConnId(7);
         let viewer = insert_spectator_player(&mut world, conn, test_player("Knight", player_pos));
         let monster = insert_monster(&mut world, "Warlock", monster_pos, 75);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+        if let Some(m) = world.creatures.monster_mut(monster) {
             m.base.outfit.look_type = 130;
         }
         // The viewer knows the monster, so `AnnounceChangedCreature` reaches it.

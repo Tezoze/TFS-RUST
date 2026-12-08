@@ -97,12 +97,11 @@ mod tests {
     use crate::test_support::{ensure_walkable_tile, minimal_world};
     use std::sync::Arc;
     use tfs_rust_common::Position;
-    use tfs_rust_content::otb::ItemType;
 
     fn register_types(world: &mut GameWorld, ids: &[u16]) {
         let db = Arc::make_mut(&mut world.items_db);
         for &id in ids {
-            db.items.entry(id).or_insert_with(ItemType::default);
+            db.items.entry(id).or_default();
         }
     }
 

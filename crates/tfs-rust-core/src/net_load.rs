@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::connections::DeadConnState;
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 
 const HISTORY_LEN: usize = 360;
@@ -126,7 +125,7 @@ impl GameWorld {
             .map(|(&conn, &cid)| (conn, cid))
             .collect();
         for (conn_id, cid) in online {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid)
+            if let Some(p) = self.creatures.player_mut(cid)
                 && round.saturating_sub(p.last_command_round) < EMERGENCY_PING_IDLE
             {
                 p.last_command_round = round.saturating_sub(EMERGENCY_REWIND);
@@ -203,10 +202,10 @@ mod tests {
         world.register_conn_mapping(ConnId(1), fresh);
         world.register_conn_mapping(ConnId(2), stale);
         world.round_nr = 200;
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(fresh) {
+        if let Some(p) = world.creatures.player_mut(fresh) {
             p.last_command_round = 150; // idle 50 < 80
         }
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(stale) {
+        if let Some(p) = world.creatures.player_mut(stale) {
             p.last_command_round = 100; // idle 100 >= 80
         }
         world.emergency_ping();
@@ -220,8 +219,8 @@ mod tests {
         };
         assert_eq!(fresh_cmd, 100, "round-100 rewind");
         assert_eq!(stale_cmd, 100, "idle ≥80 keeps stamp");
-        assert!(world.pending_outgoing.get(&ConnId(1)).is_some());
-        assert!(world.pending_outgoing.get(&ConnId(2)).is_some());
+        assert!(world.pending_outgoing.contains_key(&ConnId(1)));
+        assert!(world.pending_outgoing.contains_key(&ConnId(2)));
     }
 
     #[test]

@@ -101,7 +101,7 @@ impl GameWorld {
         let max = self.mechanics.profile.stamina_max_minutes;
         let capped = if max == 0 { minutes } else { minutes.min(max) };
         {
-            let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+            let Some(p) = self.creatures.player_mut(cid) else {
                 return false;
             };
             p.stamina_minutes = capped;

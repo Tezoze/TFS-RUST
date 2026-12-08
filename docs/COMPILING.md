@@ -160,7 +160,7 @@ First build can take several minutes (LuaJIT + dependencies).
 ```bash
 # Same as CI
 SQLX_OFFLINE=true cargo test --workspace
-cargo clippy --workspace -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 

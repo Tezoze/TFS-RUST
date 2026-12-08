@@ -123,7 +123,7 @@ fn apply_step_in(world: &mut GameWorld, cid: CreatureId, pos: Position, item: &T
     let Some(&dest) = world.stepping_tiles.step_in.get(&item.item_type) else {
         return;
     };
-    if !matches!(world.creatures.get(cid), Some(CreatureKind::Player(_))) {
+    if !world.creatures.player(cid).is_some() {
         return;
     }
     if player_is_ghost(world, cid) {
@@ -141,9 +141,7 @@ fn apply_step_out(world: &mut GameWorld, cid: CreatureId, item: &TileMoveEventIt
     let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type) else {
         return;
     };
-    if matches!(world.creatures.get(cid), Some(CreatureKind::Player(_)))
-        && player_is_ghost(world, cid)
-    {
+    if world.creatures.player(cid).is_some() && player_is_ghost(world, cid) {
         return;
     }
     transform_floor(world, item.item_id, dest);
@@ -235,7 +233,7 @@ fn transform_floor(world: &mut GameWorld, item_id: ItemId, new_type: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::creature::CreatureKind;
+
     use crate::cylinder::Cylinder;
     use crate::item::Item;
     use crate::test_support::{insert_player, minimal_world, pickup_item_type, test_player};
@@ -328,7 +326,7 @@ mod tests {
         let pos = Position::new(50, 50, 7);
         let iid = place_ground(&mut world, pos, 416, 0);
         let cid = insert_player(&mut world, test_player("Ghost", pos));
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.ghost_mode = true;
         }
         let ev = snap(&world, iid);
@@ -340,10 +338,10 @@ mod tests {
     fn stepping_tile_depot_pad_transforms_in_pz() {
         let mut world = minimal_world();
         register_types(&mut world, &[416, 417, 2589]);
-        if let Some(db) = Arc::get_mut(&mut world.items_db) {
-            if let Some(t) = db.items.get_mut(&2589) {
-                t.type_tag = ITEM_TYPE_DEPOT;
-            }
+        if let Some(db) = Arc::get_mut(&mut world.items_db)
+            && let Some(t) = db.items.get_mut(&2589)
+        {
+            t.type_tag = ITEM_TYPE_DEPOT;
         }
         world.stepping_tiles.step_in.insert(416, 417);
         let pos = Position::new(50, 50, 7);

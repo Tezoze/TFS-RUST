@@ -96,7 +96,7 @@ mod tests {
         let mut chest_c = Container::new(chest, 30);
         chest_c.items.push(stored);
         world.container_registry.register(chest_c);
-        if let Some(crate::creature::CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[3] = Some(bag);
             p.depot_chests.insert(1, chest);
         }

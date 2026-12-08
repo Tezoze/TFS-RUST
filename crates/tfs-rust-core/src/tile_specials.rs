@@ -166,7 +166,7 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::creature::CreatureKind;
+
     use crate::item::Item;
     use crate::test_support::{
         beat_driven_test_world, ensure_walkable_tile, insert_player, insert_spectator_player,
@@ -409,7 +409,7 @@ mod tests {
         world
             .known_creatures_by_conn
             .insert(conn, KnownCreatureTable::default());
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.base.walk_queue.push_back(Direction::South);
             p.base.walk_destinations.push_back(pad);
         }

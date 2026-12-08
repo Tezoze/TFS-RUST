@@ -184,7 +184,7 @@ impl GameWorld {
         player: CreatureId,
         container_root: ItemId,
     ) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(player) else {
+        let Some(p) = self.creatures.player(player) else {
             return false;
         };
         for slot_item in p.equipment_slots.iter().flatten() {
@@ -910,7 +910,7 @@ mod depot_query_tests {
         let pos = Position::new(50, 50, 7);
         let cid = insert_player(&mut world, test_player("count", pos));
 
-        let locker = world.player_get_depot_locker(cid, 1).expect("locker");
+        let _locker = world.player_get_depot_locker(cid, 1).expect("locker");
         let chest = world
             .creatures
             .get(cid)

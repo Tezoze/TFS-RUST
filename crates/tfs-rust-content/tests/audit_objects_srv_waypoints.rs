@@ -86,10 +86,10 @@ fn srv_identity(
     it: &tfs_rust_content::otb::ItemType,
     srv: &HashMap<u16, SrvType>,
 ) -> Option<SrvType> {
-    if it.client_id != 0 {
-        if let Some(t) = srv.get(&it.client_id) {
-            return Some(*t);
-        }
+    if it.client_id != 0
+        && let Some(t) = srv.get(&it.client_id)
+    {
+        return Some(*t);
     }
     srv.get(&it.server_id).copied()
 }

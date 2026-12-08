@@ -21,12 +21,15 @@ jobs:
       uses: dtolnay/rust-toolchain@stable
       with:
         components: rustfmt, clippy
+
+    # Cargo registry and build cache, keyed on rustc version and Cargo.lock.
+    - uses: Swatinem/rust-cache@v2
         
     - name: Check Formatting
       run: cargo fmt --all -- --check
       
     - name: Run Clippy
-      run: cargo clippy --workspace -- -D warnings
+      run: cargo clippy --workspace --all-targets -- -D warnings
       
     - name: Run Tests
       run: cargo test --workspace

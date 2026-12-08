@@ -130,7 +130,7 @@ impl GameWorld {
     }
 
     fn rune_charge_total(&self, cid: CreatureId, item_type: u16) -> u32 {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return 0;
         };
         let mut total = 0u32;

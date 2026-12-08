@@ -36,7 +36,7 @@ impl GameWorld {
             return;
         }
         let server_ms = self.server_ms;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.last_combat_weapons = new_weapons;
             p.base.delay_attack_ms(server_ms, 2000);
         }
@@ -67,9 +67,7 @@ impl GameWorld {
         player: CreatureId,
         item_id: ItemId,
     ) -> Option<u8> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(player) else {
-            return None;
-        };
+        let p = self.creatures.player(player)?;
         for (idx, slot_item) in p.equipment_slots.iter().enumerate() {
             if *slot_item == Some(item_id) {
                 return Some((idx + 1) as u8);
@@ -84,9 +82,7 @@ impl GameWorld {
         player: CreatureId,
         container_root: ItemId,
     ) -> Option<u8> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(player) else {
-            return None;
-        };
+        let p = self.creatures.player(player)?;
         for (idx, slot_item) in p.equipment_slots.iter().enumerate() {
             let Some(root) = slot_item else {
                 continue;
@@ -117,7 +113,7 @@ impl GameWorld {
 
     /// TFS `Player::updateItemsLight` — `player.cpp` ~3411.
     pub(crate) fn update_player_items_light(&mut self, cid: CreatureId, internal: bool) {
-        let Some(CreatureKind::Player(_)) = self.creatures.get(cid) else {
+        let Some(_) = self.creatures.player(cid) else {
             return;
         };
         let mut max_light = LightInfo::default();
@@ -134,7 +130,7 @@ impl GameWorld {
             }
         }
         let changed = {
-            let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+            let Some(p) = self.creatures.player_mut(cid) else {
                 return;
             };
             let prev = p.items_light;
@@ -159,7 +155,7 @@ impl GameWorld {
 
     /// TFS `Game::changeLight` — `game.cpp` ~3911.
     pub(crate) fn change_creature_light(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let pos = p.base.position;
@@ -212,7 +208,7 @@ impl GameWorld {
     }
 
     fn clear_inventory_ability_on_deequip(&mut self, cid: CreatureId, slot: u8) {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.set_item_ability(slot, false);
         }
     }

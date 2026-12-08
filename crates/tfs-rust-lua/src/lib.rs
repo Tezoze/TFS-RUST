@@ -3,6 +3,9 @@
 //! This crate provides the Lua VM, script loading, and userdata bindings
 //! for game scripts. It maintains TFS compatibility while using idiomatic Rust.
 
+// Test fixtures build item types field by field; production code keeps the lint.
+#![cfg_attr(test, allow(clippy::field_reassign_with_default))]
+
 pub mod actions;
 mod aid_move_compile;
 pub mod chat_channels;

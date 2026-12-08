@@ -205,7 +205,7 @@ impl GameWorld {
                 self.teleport(player, *x, *y, *z)?;
                 self.broadcast_magic_effect(origin, TRAVEL_EFFECT);
                 self.broadcast_magic_effect(dest, TRAVEL_EFFECT);
-                if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc) {
+                if let Some(n) = self.creatures.npc_mut(npc) {
                     n.runtime.activity = NpcActivity::Idle;
                     n.runtime.focus = None;
                 }
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn total_purse_can_spend_bank() {
         let (mut world, player, npc) = fixture();
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+        if let Some(p) = world.creatures.player_mut(player) {
             p.economy.balance = 10_000;
         }
         world

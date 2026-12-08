@@ -19,7 +19,7 @@ impl GameWorld {
         let Some(conn_id) = self.conn_for_creature(cid) else {
             return;
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let flags = crate::player_flags::flags_for_group(&self.groups, p.group_id);
@@ -86,7 +86,7 @@ impl GameWorld {
         let Some(conn_id) = self.conn_for_creature(cid) else {
             return;
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let profile = &self.mechanics.profile;
@@ -100,7 +100,7 @@ impl GameWorld {
             bases[idx] = skill.level(&p.skills).clamp(0, u16::MAX as i32) as u16;
             percents[idx] = p.skill_percent(skill, profile, hooks);
         }
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.client_skills = Some((levels, percents));
         }
         let wire = PlayerSkillsWire {
@@ -115,7 +115,7 @@ impl GameWorld {
 
     /// Whether `skill`'s level or percent differs from what the client last got.
     fn skill_progress_changed(&self, cid: CreatureId, skill: SkillNr) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let Some((levels, percents)) = p.client_skills else {
@@ -203,7 +203,7 @@ impl GameWorld {
     }
 
     pub fn player_is_access_player(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         self.groups
@@ -214,7 +214,7 @@ impl GameWorld {
 
     /// Resolved `PlayerFlag` bits for `players.group_id`.
     pub fn player_group_flags(&self, cid: CreatureId) -> u64 {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return 0;
         };
         crate::player_flags::flags_for_group(&self.groups, p.group_id)
@@ -235,7 +235,7 @@ impl GameWorld {
         if self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_IS_ALWAYS_PREMIUM) {
             return true;
         }
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let now = std::time::SystemTime::now()
@@ -281,9 +281,7 @@ impl GameWorld {
     }
 
     pub fn player_capacity_u32(&self, cid: CreatureId) -> Option<u32> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
-            return None;
-        };
+        let p = self.creatures.player(cid)?;
         let cannot = self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_CANNOT_PICKUP_ITEM);
         let infinite =
             self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_HAS_INFINITE_CAPACITY);
@@ -291,9 +289,7 @@ impl GameWorld {
     }
 
     pub fn player_free_capacity_u32(&self, cid: CreatureId) -> Option<u32> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
-            return None;
-        };
+        let p = self.creatures.player(cid)?;
         let cannot = self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_CANNOT_PICKUP_ITEM);
         let infinite =
             self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_HAS_INFINITE_CAPACITY);

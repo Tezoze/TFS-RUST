@@ -167,7 +167,7 @@ fn corpse_container_ids(
 fn insert_rat(world: &mut GameWorld, pos: Position) -> CreatureId {
     ensure_walkable_tile(&mut world.map, pos, 100);
     let cid = insert_monster(world, "Rat", pos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+    if let Some(m) = world.creatures.monster_mut(cid) {
         m.corpse_id = RAT_CORPSE;
     }
     cid
@@ -221,7 +221,7 @@ fn summons_drop_nothing(version: ProtocolVersion) {
     ensure_walkable_tile(&mut world.map, pos, 100);
     let master = insert_player(&mut world, test_player("Hero", pos));
     let cid = insert_rat(&mut world, pos);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+    if let Some(m) = world.creatures.monster_mut(cid) {
         m.base.master = Some(master);
     }
     world.roll_monster_spawn_loot(cid, &rat_with_loot().loot);
@@ -321,7 +321,7 @@ end, 0}
         });
     }
     world.refresh_container_chain(bag);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+    if let Some(m) = world.creatures.monster_mut(cid) {
         m.inventory.equipment[2] = Some(bag);
     }
 

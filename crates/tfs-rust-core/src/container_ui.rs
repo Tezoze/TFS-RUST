@@ -1631,7 +1631,7 @@ impl GameWorld {
     /// TFS `Player::autoOpenContainers` — after inventory loaded (`player.cpp`).
     pub(crate) fn auto_open_containers_on_login(&mut self, conn_id: ConnId, cid: CreatureId) {
         let equipment_roots: Vec<ItemId> = {
-            let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+            let Some(p) = self.creatures.player(cid) else {
                 return;
             };
             p.equipment_slots.iter().flatten().copied().collect()

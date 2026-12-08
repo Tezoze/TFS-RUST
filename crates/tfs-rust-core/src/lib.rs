@@ -1,4 +1,17 @@
 //! Simulation core: map, entities, config, scheduler hooks.
+
+// Test code builds fixtures field by field and indexes small grids by loop counter; those
+// style lints stay on for production code (`cargo clippy --all-targets` in CI).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::field_reassign_with_default,
+        clippy::needless_range_loop,
+        clippy::explicit_counter_loop,
+        clippy::type_complexity,
+        clippy::drop_non_drop
+    )
+)]
 // C++ reference: `game.cpp`, `map.cpp`, `configmanager.cpp` (see per-module comments).
 
 mod actions;

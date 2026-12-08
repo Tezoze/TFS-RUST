@@ -327,7 +327,7 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::creature::CreatureKind;
+
     use crate::cylinder::CylinderFlags;
     use crate::game_world::GameWorld;
     use crate::item::Item;
@@ -491,7 +491,7 @@ mod tests {
         let player = insert_player(&mut world, test_player("Hero", ppos));
         world.map.register_creature_at(ppos, player);
         let summon = insert_monster(&mut world, "Rat", spos, 200);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+        if let Some(m) = world.creatures.monster_mut(summon) {
             m.base.master = Some(player);
         }
         let hp_before = hp(&world, summon);

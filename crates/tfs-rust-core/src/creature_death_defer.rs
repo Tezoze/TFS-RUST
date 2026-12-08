@@ -50,7 +50,7 @@ impl GameWorld {
         }
         self.record_lethal_outcome(cid);
 
-        let is_player = matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)));
+        let is_player = self.creatures.player(cid).is_some();
         if is_player {
             self.consume_amulet_of_loss_on_death(cid);
             // 772 `TPlayer::Death` (`crplayer.cc:328-365`): player data and the
@@ -95,7 +95,7 @@ impl GameWorld {
     /// 772 `StartLogout(true, true)` + monster `State = SLEEPING` (`crnonpl.cc:2352-2415`).
     pub(crate) fn start_logout_despawn(&mut self, cid: CreatureId) {
         self.creature_begin_logout(cid, true, true);
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.state = MonsterState::Sleeping;
         }
     }
@@ -106,7 +106,7 @@ impl GameWorld {
             k.base_mut().health = 0;
         }
         self.mark_dead(cid);
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.state = MonsterState::Sleeping;
         }
     }
@@ -132,7 +132,7 @@ impl GameWorld {
             let is_dead = self.creatures.get(cid).is_some_and(|k| k.base().is_dead);
             if is_dead {
                 self.finalize_creature_death(cid);
-            } else if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+            } else if self.creatures.player(cid).is_some() {
                 let _ = self.player_try_finalize_logout(cid);
             } else {
                 if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
@@ -151,7 +151,7 @@ impl GameWorld {
         if self.creatures.get(victim).is_none() {
             return;
         }
-        let is_player = matches!(self.creatures.get(victim), Some(CreatureKind::Player(_)));
+        let is_player = self.creatures.player(victim).is_some();
         let is_summon = self
             .creatures
             .get(victim)
@@ -189,7 +189,7 @@ impl GameWorld {
             self.drop_monster_corpse(pos, corpse_id, blood, &inventory);
         }
 
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get(victim) {
+        if let Some(m) = self.creatures.monster(victim) {
             let killer_id = m
                 .base
                 .damage_map
@@ -291,7 +291,7 @@ impl GameWorld {
             xp_grants.into_iter().partition(|g| g.cid != victim);
         xp_grants.extend(victim_grants);
         for grant in xp_grants {
-            let is_player = matches!(self.creatures.get(grant.cid), Some(CreatureKind::Player(_)));
+            let is_player = self.creatures.player(grant.cid).is_some();
             if is_player && grant.new_level > grant.old_level {
                 self.send_player_advance_message(
                     grant.cid,
@@ -350,7 +350,7 @@ mod tests {
         let pos = Position::new(100, 100, 7);
         ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
         let monster = insert_monster(&mut world, "Rat", pos, 200);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+        if let Some(m) = world.creatures.monster_mut(monster) {
             m.base.health = 1;
             m.base.max_health = 1;
             m.base.drop_loot = true;
@@ -442,7 +442,7 @@ mod tests {
         ensure_walkable_tile(&mut world.map, mpos, TEST_SYNTHETIC_GROUND_WP);
         let master = insert_monster(&mut world, "Master", mpos, 200);
         let summon = insert_monster(&mut world, "Summon", mpos, 200);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+        if let Some(m) = world.creatures.monster_mut(summon) {
             m.base.bind_master(master, false);
         }
         world.remove_creature(master);
@@ -482,7 +482,7 @@ mod tests {
         let master = insert_player(&mut world, test_player("Hero", mpos));
         world.map.register_creature_at(mpos, master);
         let summon = insert_monster(&mut world, "Summon", mpos, 200);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+        if let Some(m) = world.creatures.monster_mut(summon) {
             m.base.bind_master(master, true);
         }
         world.remove_creature(master);
@@ -506,7 +506,7 @@ mod tests {
         let master = insert_player(&mut world, test_player("Hero", pos));
         world.map.register_creature_at(pos, master);
         let summon = insert_monster(&mut world, "Rat", pos, 200);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+        if let Some(m) = world.creatures.monster_mut(summon) {
             m.base.bind_master(master, true);
             m.base.drop_loot = false;
             m.base.health = 1;
@@ -538,7 +538,7 @@ mod tests {
         ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
         let kicker = insert_monster(&mut world, "Dragon", pos, 200);
         let victim = insert_monster(&mut world, "Rat", pos, 200);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(victim) {
+        if let Some(m) = world.creatures.monster_mut(victim) {
             m.base.health = 1;
             m.base.max_health = 1;
             m.experience = 5;

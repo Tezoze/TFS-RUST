@@ -11,7 +11,6 @@ use tfs_rust_common::ConnId;
 use tfs_rust_net::outgoing::{send_extended_opcode, send_magic_effect};
 use tfs_rust_net::outgoing_extra::send_world_light;
 
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::login_out::{build_initial_map_packet, enqueue_inventory_item};
@@ -25,7 +24,7 @@ pub(crate) fn enqueue_login_burst_772(
     creature_id: CreatureId,
 ) {
     let (pid, pos, equipment_slots, vip_list, with_desc_inv, is_otclient, account_type, group_id) = {
-        let Some(CreatureKind::Player(p)) = world.creatures.get(creature_id) else {
+        let Some(p) = world.creatures.player(creature_id) else {
             return;
         };
         let is_otclient =

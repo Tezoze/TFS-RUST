@@ -197,7 +197,7 @@ impl GameWorld {
     }
 
     fn reporter_may_banish(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         self.groups
@@ -330,7 +330,7 @@ impl GameWorld {
             if !report.pending {
                 continue;
             }
-            let Some(CreatureKind::Player(p)) = self.creatures.get(*cid) else {
+            let Some(p) = self.creatures.player(*cid) else {
                 continue;
             };
             pending.push((p.base.name.clone(), report.text.clone()));

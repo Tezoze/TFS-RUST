@@ -1,6 +1,6 @@
 use super::*;
 use std::collections::{HashSet, VecDeque};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::creature::Player;
 use crate::creature::PlayerEconomy;
@@ -188,7 +188,6 @@ fn can_cast_instant_772_blocks_on_earliest_spell_time() {
 }
 
 fn fake_cid(n: u64) -> CreatureId {
-    use slotmap::Key;
     CreatureId::from(slotmap::KeyData::from_ffi(n))
 }
 

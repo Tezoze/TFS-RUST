@@ -629,7 +629,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn pass2_rewrites_shop_type_and_range_ids() {
         let map = map_with(&[(1987, 2853), (1945, 2772), (1946, 2773)]);
         let shop = r#"{ set = { var = "type", value = 1987 } }"#;
@@ -647,6 +646,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn loot_and_position_calls_remap_without_touching_coordinates() {
         let map = map_with(&[(2148, 3031), (2229, 3111), (4384, 2773)]);
         let src = r#"

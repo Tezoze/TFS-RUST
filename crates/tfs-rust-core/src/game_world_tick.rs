@@ -322,7 +322,6 @@ mod tests {
 
         use tfs_rust_common::{ConnId, Position};
 
-        use crate::creature::CreatureKind;
         use crate::test_world::support::{ensure_walkable_tile, insert_player, test_player};
 
         let mut world = beat_driven_test_world();
@@ -331,7 +330,7 @@ mod tests {
         let player = insert_player(&mut world, test_player("Pinged", pos));
         let conn = ConnId(1);
         world.register_conn_mapping(conn, player);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+        if let Some(p) = world.creatures.player_mut(player) {
             p.last_ping_sent = Instant::now()
                 .checked_sub(Duration::from_secs(30))
                 .unwrap_or_else(Instant::now);

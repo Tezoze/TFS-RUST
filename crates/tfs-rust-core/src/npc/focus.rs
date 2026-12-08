@@ -29,15 +29,15 @@ impl GameWorld {
         if npc_id == speaker {
             return;
         }
-        let Some(CreatureKind::Npc(_)) = self.creatures.get(npc_id) else {
+        let Some(_) = self.creatures.npc(npc_id) else {
             return;
         };
-        let Some(CreatureKind::Player(_)) = self.creatures.get(speaker) else {
+        let Some(_) = self.creatures.player(speaker) else {
             return;
         };
 
         // NPC-7: optional custom onSay lifecycle (in addition to native dialogue).
-        if let Some(CreatureKind::Npc(n)) = self.creatures.get(npc_id) {
+        if let Some(n) = self.creatures.npc(npc_id) {
             let def_id = n.definition;
             if let Some(cb) = self.npcs_db.get(def_id).and_then(|d| d.on_say) {
                 crate::lua_scope::fire_npc_say(self, npc_id, cb, speaker, text);
@@ -61,7 +61,7 @@ impl GameWorld {
 
     /// 772 `TNPC::IdleStimulus` — timeout VANISH, ADDRESSQUEUE, sleep, roam (`crnonpl.cc:1718-1808`).
     pub fn npc_idle_stimulus(&mut self, npc_id: CreatureId, trace: &mut DialogueTrace) {
-        let Some(CreatureKind::Npc(npc)) = self.creatures.get(npc_id) else {
+        let Some(npc) = self.creatures.npc(npc_id) else {
             return;
         };
         let def_id = npc.definition;
@@ -71,7 +71,7 @@ impl GameWorld {
             crate::lua_scope::fire_npc_think(self, npc_id, cb, interval);
         }
 
-        let Some(CreatureKind::Npc(npc)) = self.creatures.get(npc_id) else {
+        let Some(npc) = self.creatures.npc(npc_id) else {
             return;
         };
         if npc.runtime.policy != DialoguePolicy::QueuedSingleFocus {
@@ -110,7 +110,7 @@ impl GameWorld {
                     trace,
                 );
             }
-            if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+            if let Some(npc) = self.creatures.npc_mut(npc_id) {
                 npc.runtime.activity = NpcActivity::Idle;
                 npc.runtime.focus = None;
                 trace.push(DialogueEvent::State { value: "idle" });
@@ -124,7 +124,7 @@ impl GameWorld {
         // Drain queue while idle.
         loop {
             let entry = {
-                let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) else {
+                let Some(npc) = self.creatures.npc_mut(npc_id) else {
                     return;
                 };
                 if npc.runtime.activity != NpcActivity::Idle {
@@ -151,7 +151,7 @@ impl GameWorld {
             // C++ clears ToDo before ADDRESSQUEUE react (`crnonpl.cc:1742`).
             let _ = self.creature_todo_clear(npc_id);
 
-            if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+            if let Some(npc) = self.creatures.npc_mut(npc_id) {
                 npc.runtime.activity = NpcActivity::Talking;
                 npc.runtime.focus = Some(entry.player);
             }
@@ -177,7 +177,7 @@ impl GameWorld {
             );
             if still_talking {
                 self.npc_turn_to(npc_id, entry.player, trace);
-                if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+                if let Some(npc) = self.creatures.npc_mut(npc_id) {
                     npc.runtime.last_talk_round = self.round_nr;
                 }
                 return;
@@ -209,7 +209,7 @@ impl GameWorld {
     fn npc_idle_roam_or_sleep(&mut self, npc_id: CreatureId, trace: &mut DialogueTrace) {
         let tuning = self.mechanics.profile.npc;
         if !self.npc_players_in_sleep_range(npc_id) {
-            if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+            if let Some(npc) = self.creatures.npc_mut(npc_id) {
                 npc.runtime.activity = NpcActivity::Sleeping;
             }
             trace.push(DialogueEvent::State { value: "sleeping" });
@@ -221,13 +221,13 @@ impl GameWorld {
         if self.npc_try_roam_step(npc_id) {
             let _ = self.enqueue_creature_go(npc_id);
             let _ = self.creature_todo_add(npc_id, CreatureAction::Wait { deadline_ms });
-            if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+            if let Some(npc) = self.creatures.npc_mut(npc_id) {
                 npc.runtime.next_walk = Some(self.server_ms.saturating_add(delay));
             }
             self.todo_start_from_action(npc_id, 1);
         } else {
             let _ = self.creature_todo_add(npc_id, CreatureAction::Wait { deadline_ms });
-            if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+            if let Some(npc) = self.creatures.npc_mut(npc_id) {
                 npc.runtime.next_walk = Some(self.server_ms.saturating_add(delay));
             }
             self.todo_start_from_action(npc_id, delay.max(1));
@@ -389,7 +389,7 @@ impl GameWorld {
                 });
             }
         }
-        if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+        if let Some(npc) = self.creatures.npc_mut(npc_id) {
             npc.runtime.queue = kept;
         }
     }
@@ -412,7 +412,7 @@ impl GameWorld {
         // Wake sleeping NPCs on nearby player move (`crnonpl.cc:1863-1867`).
         if focus.is_none() {
             if activity == NpcActivity::Sleeping && !deleted && moved != npc_id {
-                if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+                if let Some(npc) = self.creatures.npc_mut(npc_id) {
                     npc.runtime.activity = NpcActivity::Idle;
                 }
                 trace.push(DialogueEvent::State { value: "idle" });
@@ -423,7 +423,7 @@ impl GameWorld {
             if (activity == NpcActivity::Talking || activity == NpcActivity::Leaving)
                 && moved == npc_id
             {
-                if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+                if let Some(npc) = self.creatures.npc_mut(npc_id) {
                     npc.runtime.activity = NpcActivity::Idle;
                 }
                 trace.push(DialogueEvent::State { value: "idle" });
@@ -455,7 +455,7 @@ impl GameWorld {
                 false,
                 trace,
             );
-            if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+            if let Some(npc) = self.creatures.npc_mut(npc_id) {
                 npc.runtime.activity = NpcActivity::Idle;
                 npc.runtime.focus = None;
             }
@@ -492,7 +492,7 @@ impl GameWorld {
                 _ => return,
             };
             if Some(speaker) == focus {
-                if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id) {
+                if let Some(n) = self.creatures.npc_mut(npc_id) {
                     n.runtime.last_talk_round = self.round_nr;
                 }
                 self.npc_react(
@@ -509,7 +509,7 @@ impl GameWorld {
                 trace.push(DialogueEvent::Situation {
                     name: DialogueSituationKind::Busy.name(),
                 });
-                if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id) {
+                if let Some(n) = self.creatures.npc_mut(npc_id) {
                     n.runtime.focus = Some(speaker);
                 }
                 trace.push(DialogueEvent::Focus {
@@ -525,7 +525,7 @@ impl GameWorld {
                     false,
                     trace,
                 );
-                if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id) {
+                if let Some(n) = self.creatures.npc_mut(npc_id) {
                     n.runtime.focus = saved;
                 }
                 trace.push(DialogueEvent::Focus {
@@ -539,7 +539,7 @@ impl GameWorld {
                 name: DialogueSituationKind::Address.name(),
             });
             let _ = self.creature_todo_clear(npc_id);
-            if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id) {
+            if let Some(n) = self.creatures.npc_mut(npc_id) {
                 n.runtime.activity = NpcActivity::Talking;
                 n.runtime.focus = Some(speaker);
                 n.runtime.last_talk_round = self.round_nr;
@@ -590,7 +590,7 @@ impl GameWorld {
             DialogueSituationKind::Address
         };
         if !active {
-            if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id) {
+            if let Some(n) = self.creatures.npc_mut(npc_id) {
                 let session = n.runtime.player_sessions.entry(speaker).or_default();
                 session.active = true;
                 session.last_talk_round = self.round_nr;
@@ -600,12 +600,12 @@ impl GameWorld {
                 player: Some(speaker),
                 temporary: false,
             });
-        } else if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id)
+        } else if let Some(n) = self.creatures.npc_mut(npc_id)
             && let Some(s) = n.runtime.player_sessions.get_mut(&speaker)
         {
             s.last_talk_round = self.round_nr;
         }
-        if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id) {
+        if let Some(n) = self.creatures.npc_mut(npc_id) {
             n.runtime.focus = Some(speaker);
             n.runtime.activity = NpcActivity::Talking;
         }
@@ -635,7 +635,7 @@ impl GameWorld {
                 false,
                 trace,
             );
-            if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id) {
+            if let Some(n) = self.creatures.npc_mut(npc_id) {
                 if let Some(s) = n.runtime.player_sessions.get_mut(&player) {
                     s.active = false;
                 }
@@ -883,7 +883,7 @@ impl GameWorld {
         player: CreatureId,
         program: &DialogueProgram,
     ) -> (i32, i32, i32, i32, i32, String) {
-        let Some(CreatureKind::Npc(n)) = self.creatures.get(npc_id) else {
+        let Some(n) = self.creatures.npc(npc_id) else {
             return (0, 0, 0, 0, 0, String::new());
         };
         if program.policy == DialoguePolicy::PerPlayer
@@ -924,7 +924,7 @@ impl GameWorld {
             self.npc_enqueue(npc_id, player, text, trace);
         }
 
-        if let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) {
+        if let Some(npc) = self.creatures.npc_mut(npc_id) {
             let per_player = program.policy == DialoguePolicy::PerPlayer;
             if per_player {
                 let s = npc.runtime.player_sessions.entry(player).or_default();
@@ -1052,7 +1052,7 @@ impl GameWorld {
         text: &str,
         trace: &mut DialogueTrace,
     ) {
-        let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(npc_id) else {
+        let Some(npc) = self.creatures.npc_mut(npc_id) else {
             return;
         };
         if npc.runtime.queue.iter().any(|e| e.player == player) {
@@ -1143,35 +1143,6 @@ fn vocation_kind_tfs_ids(vocation_id: i32) -> PlayerVocationKind {
     }
 }
 
-#[cfg(test)]
-mod vocation_kind_tests {
-    use super::*;
-
-    #[test]
-    fn elite_knight_is_knight_property() {
-        assert_eq!(
-            vocation_kind_from_name("Elite Knight"),
-            PlayerVocationKind::Knight
-        );
-        assert_eq!(vocation_kind_tfs_ids(8), PlayerVocationKind::Knight);
-        assert_eq!(vocation_kind_tfs_ids(4), PlayerVocationKind::Knight);
-        assert_eq!(
-            vocation_kind_from_name("Master Sorcerer"),
-            PlayerVocationKind::Sorcerer
-        );
-        assert_eq!(vocation_kind_tfs_ids(5), PlayerVocationKind::Sorcerer);
-        assert_eq!(
-            vocation_kind_from_name("Royal Paladin"),
-            PlayerVocationKind::Paladin
-        );
-        assert_eq!(
-            vocation_kind_from_name("Elder Druid"),
-            PlayerVocationKind::Druid
-        );
-        assert_eq!(vocation_kind_from_name("None"), PlayerVocationKind::None);
-    }
-}
-
 /// Deliver normal-say talk stimuli to nearby NPCs after player SAY broadcast.
 pub(crate) fn deliver_npc_say_stimuli(world: &mut GameWorld, speaker: CreatureId, text: &str) {
     let pos = match world.creatures.get(speaker) {
@@ -1227,17 +1198,16 @@ impl GameWorld {
                 .collect_spectators_sector_order(cx, cy, new_pos.z, rx, ry, &mut raw);
             ids.extend(
                 raw.into_iter()
-                    .filter(|cid| matches!(self.creatures.get(*cid), Some(CreatureKind::Npc(_)))),
+                    .filter(|cid| self.creatures.npc(*cid).is_some()),
             );
         }
         // Also notify the moved creature if it is an NPC (self-move).
-        if matches!(self.creatures.get(moved), Some(CreatureKind::Npc(_))) && !ids.contains(&moved)
-        {
+        if self.creatures.npc(moved).is_some() && !ids.contains(&moved) {
             ids.push(moved);
         }
 
         // NPC-7: lifecycle onMove when the NPC itself walked (not deleted).
-        if !deleted && let Some(CreatureKind::Npc(n)) = self.creatures.get(moved) {
+        if !deleted && let Some(n) = self.creatures.npc(moved) {
             let cb = self.npcs_db.get(n.definition).and_then(|d| d.on_move);
             if let Some(cb) = cb {
                 crate::lua_scope::fire_npc_move(self, moved, cb, old_pos, new_pos);
@@ -1276,5 +1246,34 @@ impl GameWorld {
         for npc_id in due {
             self.npc_idle_stimulus(npc_id, &mut sink);
         }
+    }
+}
+
+#[cfg(test)]
+mod vocation_kind_tests {
+    use super::*;
+
+    #[test]
+    fn elite_knight_is_knight_property() {
+        assert_eq!(
+            vocation_kind_from_name("Elite Knight"),
+            PlayerVocationKind::Knight
+        );
+        assert_eq!(vocation_kind_tfs_ids(8), PlayerVocationKind::Knight);
+        assert_eq!(vocation_kind_tfs_ids(4), PlayerVocationKind::Knight);
+        assert_eq!(
+            vocation_kind_from_name("Master Sorcerer"),
+            PlayerVocationKind::Sorcerer
+        );
+        assert_eq!(vocation_kind_tfs_ids(5), PlayerVocationKind::Sorcerer);
+        assert_eq!(
+            vocation_kind_from_name("Royal Paladin"),
+            PlayerVocationKind::Paladin
+        );
+        assert_eq!(
+            vocation_kind_from_name("Elder Druid"),
+            PlayerVocationKind::Druid
+        );
+        assert_eq!(vocation_kind_from_name("None"), PlayerVocationKind::None);
     }
 }

@@ -31,7 +31,7 @@ impl GameWorld {
             return;
         }
         let now = self.server_ms;
-        if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id)
+        if let Some(n) = self.creatures.npc_mut(npc_id)
             && n.runtime.next_voice_at.len() < voices.len()
         {
             n.runtime.next_voice_at.resize(voices.len(), 0);
@@ -57,7 +57,7 @@ impl GameWorld {
                 advance.push((i, now.saturating_add(wait)));
             }
         }
-        if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc_id) {
+        if let Some(n) = self.creatures.npc_mut(npc_id) {
             for (index, at) in advance {
                 if let Some(slot) = n.runtime.next_voice_at.get_mut(index) {
                     *slot = at;

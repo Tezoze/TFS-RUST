@@ -120,7 +120,7 @@ impl GameWorld {
             );
             // `TSkillProbe::SetTimer` runs `CheckState` (no state bit changes) and sends
             // `SendPlayerData`, not the skills, once per skill (`crskill.cc:567-583`).
-            if matches!(self.creatures.get(victim), Some(CreatureKind::Player(_))) {
+            if self.creatures.player(victim).is_some() {
                 self.send_player_stats(victim);
             }
         }

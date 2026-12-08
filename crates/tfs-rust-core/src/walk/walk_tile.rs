@@ -552,7 +552,7 @@ pub(crate) fn tile_query_add_player(
     // onto a house tile. 772 `TPlayer::MovePossible` (`crplayer.cc:372-377`) throws
     // `NOTINVITED` for the same dest. `CanEditHouses` / `ENTER_HOUSES` bypasses.
     if let crate::tile::Tile::House(h) = tile
-        && let Some(CreatureKind::Player(p)) = world.creatures.get(mover)
+        && let Some(p) = world.creatures.player(mover)
         && !world.player_has_flag(mover, PLAYER_FLAG_CAN_EDIT_HOUSES)
         && !world.houses.is_invited(h.house_id, p.guid)
     {
@@ -658,7 +658,7 @@ pub(crate) fn tile_query_add_player(
 #[cfg(test)]
 mod pz_entry_lock_tests {
     use super::*;
-    use crate::creature::CreatureKind;
+
     use crate::test_support::{
         TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_player,
         test_player,
@@ -691,7 +691,7 @@ mod pz_entry_lock_tests {
         ensure_walkable_tile(&mut world.map, from, TEST_SYNTHETIC_GROUND_WP);
         ensure_pz_tile(&mut world.map, to);
         let cid = insert_player(&mut world, test_player("Locked", from));
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.earliest_protection_zone_round = 160;
         }
         let dest = world.map.get_tile(to).expect("pz tile");
@@ -711,7 +711,7 @@ mod pz_entry_lock_tests {
         ensure_pz_tile(&mut world.map, from);
         ensure_pz_tile(&mut world.map, to);
         let cid = insert_player(&mut world, test_player("InPz", from));
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.earliest_protection_zone_round = 160;
         }
         let dest = world.map.get_tile(to).expect("pz tile");
@@ -731,7 +731,7 @@ mod pz_entry_lock_tests {
         ensure_walkable_tile(&mut world.map, from, TEST_SYNTHETIC_GROUND_WP);
         ensure_pz_tile(&mut world.map, to);
         let cid = insert_player(&mut world, test_player("Free", from));
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.earliest_protection_zone_round = 160;
         }
         let dest = world.map.get_tile(to).expect("pz tile");

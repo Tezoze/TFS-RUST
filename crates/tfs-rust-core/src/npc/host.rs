@@ -57,7 +57,7 @@ impl NpcActionHost for GameWorld {
     }
 
     fn set_hp(&mut self, player: CreatureId, value: i32) -> Result<(), String> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) else {
+        let Some(p) = self.creatures.player_mut(player) else {
             return Err("set_hp: player not found".into());
         };
         let max = p.base.max_health.max(1);
@@ -107,7 +107,7 @@ impl NpcActionHost for GameWorld {
                 id: vocation,
                 ..VocationProfile::default()
             });
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) else {
+        let Some(p) = self.creatures.player_mut(player) else {
             return Err("set_profession: player not found".into());
         };
         p.vocation_id = vocation;
@@ -125,7 +125,7 @@ impl NpcActionHost for GameWorld {
 
     fn teach_spell(&mut self, player: CreatureId, spell: i32) -> Result<(), String> {
         let name = crate::spell_learn::teach_spell_persist_key_for_registry(spell, &self.spells);
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) else {
+        let Some(p) = self.creatures.player_mut(player) else {
             return Err("teach_spell: player not found".into());
         };
         let persist = p
@@ -146,7 +146,7 @@ impl NpcActionHost for GameWorld {
             self.player_set_storage(player, quest, 1)?;
             return Ok(());
         }
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) else {
+        let Some(p) = self.creatures.player_mut(player) else {
             return Err("add_blessing: player not found".into());
         };
         p.blessings |= blessing.mask();
@@ -227,7 +227,7 @@ impl NpcActionHost for GameWorld {
                 (i32::from(home.x), i32::from(home.y), i32::from(home.z))
             }
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) else {
+        let Some(p) = self.creatures.player_mut(player) else {
             return Err("set_start_position: player not found".into());
         };
         let persist = p
@@ -378,7 +378,7 @@ impl GameWorld {
 
     /// Read quest/storage value (missing → `-1`, matching 772 `GetQuestValue`).
     pub fn player_get_storage(&self, cid: CreatureId, storage_id: u32) -> i32 {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return -1;
         };
         p.persist
@@ -404,7 +404,7 @@ impl GameWorld {
     ) -> Result<(), String> {
         // `getStorageValue` reports a missing key as 0 (`800src/player.cpp`).
         let old_value = {
-            let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+            let Some(p) = self.creatures.player(cid) else {
                 return Err("set_storage: player not found".into());
             };
             p.persist
@@ -418,7 +418,7 @@ impl GameWorld {
                 .unwrap_or(0)
         };
         {
-            let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+            let Some(p) = self.creatures.player_mut(cid) else {
                 return Err("set_storage: player not found".into());
             };
             let persist = p
@@ -433,7 +433,7 @@ impl GameWorld {
                 persist.storage.push((storage_id, value));
             }
         }
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.blessings = crate::blessing::apply_quest_to_bits(p.blessings, storage_id, value);
             if let Some(persist) = p.persist.as_mut() {
                 persist.player_row.blessings = p.blessings;
@@ -550,7 +550,7 @@ impl GameWorld {
                     .ok_or_else(|| "player not found".to_string())?,
             ),
         };
-        if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(npc) {
+        if let Some(n) = self.creatures.npc_mut(npc) {
             n.runtime.focus = player;
             Ok(())
         } else {
@@ -568,7 +568,7 @@ impl GameWorld {
             .ok_or_else(|| "player not found".to_string())?;
         let amount_i = i32::try_from(amount).map_err(|_| "deposit amount too large".to_string())?;
         self.player_delete_money(cid, amount_i)?;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.economy.balance = p.economy.balance.saturating_add(amount);
             Ok(())
         } else {
@@ -587,7 +587,7 @@ impl GameWorld {
         let amount_i =
             i32::try_from(amount).map_err(|_| "withdraw amount too large".to_string())?;
         {
-            let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+            let Some(p) = self.creatures.player_mut(cid) else {
                 return Err("not a player".into());
             };
             if p.economy.balance < amount {
@@ -617,7 +617,7 @@ impl GameWorld {
         let Some(cid) = self.resolve_creature_u64(player_u64) else {
             return false;
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return false;
         };
         p.economy.balance = balance;

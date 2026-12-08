@@ -1,0 +1,865 @@
+use super::*;
+use crate::creature::CreatureKind;
+use crate::item::Item;
+use crate::test_support::minimal_world;
+use crate::tile::Tile;
+use tfs_rust_common::Position;
+use tfs_rust_content::otb::ItemType;
+
+fn register_type(world: &mut GameWorld, item_type_id: u16, mut it: ItemType) {
+    it.id = item_type_id;
+    it.server_id = item_type_id;
+    let mut items = std::collections::HashMap::clone(&world.items_db.items);
+    items.insert(item_type_id, it);
+    let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
+    world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
+        items,
+        client_to_server,
+    });
+}
+
+fn place_on_tile(world: &mut GameWorld, pos: Position, type_id: u16) -> ItemId {
+    world.map.insert_tile(pos, Tile::empty_normal());
+    let iid = world.items.insert(Item::new_single(type_id));
+    world.map.get_tile_mut(pos).expect("tile").add_item(iid);
+    if let Some(item) = world.items.get_mut(iid) {
+        item.parent = Some(crate::cylinder::Cylinder::Tile { pos });
+    }
+    iid
+}
+
+#[test]
+fn start_decay_schedules_deadline_from_typed_duration() {
+    let mut world = minimal_world();
+    world.server_ms = 10_000;
+    let mut it = ItemType::default();
+    it.decay_time = 200;
+    it.decay_to = 1488;
+    register_type(&mut world, 1487, it);
+
+    let iid = world.items.insert(Item::new_single(1487));
+    world.start_decay(iid);
+
+    assert_eq!(
+        world.items.get(iid).map(|i| i.decaying()),
+        Some(DecayState::True)
+    );
+    assert_eq!(
+        world.decay.remaining_ms(iid, world.server_ms),
+        Some(200_000)
+    );
+}
+
+#[test]
+fn instance_decay_without_type_duration_transforms() {
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut on = ItemType::default();
+    on.decay_time = 0;
+    on.decay_to = -1;
+    register_type(&mut world, 2773, on);
+    register_type(&mut world, 2772, ItemType::default());
+
+    let pos = Position::new(10, 10, 7);
+    let iid = place_on_tile(&mut world, pos, 2773);
+    assert!(!world.can_decay(iid));
+    assert!(!world.game_is_decaying_item_in_position(pos, 2773).unwrap());
+
+    assert!(world.set_item_decay(iid, 240, 2772));
+    assert!(world.game_is_decaying_item_in_position(pos, 2773).unwrap());
+    assert_eq!(
+        world.decay.remaining_ms(iid, world.server_ms),
+        Some(240_000)
+    );
+
+    let plain_pos = Position::new(11, 10, 7);
+    let plain = place_on_tile(&mut world, plain_pos, 2773);
+    assert!(!world.can_decay(plain));
+    assert!(
+        !world
+            .game_is_decaying_item_in_position(plain_pos, 2773)
+            .unwrap()
+    );
+
+    let expired = world.decay.tick(world.server_ms + 240_000);
+    assert_eq!(expired.len(), 1);
+    world.process_decay_expiry(&expired);
+    assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2772));
+    assert!(!world.game_is_decaying_item_in_position(pos, 2773).unwrap());
+}
+
+#[test]
+fn can_decay_false_with_unique_id() {
+    let mut world = minimal_world();
+    let mut it = ItemType::default();
+    it.decay_time = 100;
+    it.decay_to = 0;
+    register_type(&mut world, 1000, it);
+
+    let iid = world.items.insert(Item::new_single(1000));
+    if let Some(item) = world.items.get_mut(iid) {
+        item.set_unique_id(42);
+    }
+    assert!(!world.can_decay(iid));
+    world.start_decay(iid);
+    assert!(world.decay.remaining_ms(iid, world.server_ms).is_none());
+}
+
+#[test]
+fn tile_item_decays_to_next_type_and_reschedules() {
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut stage1 = ItemType::default();
+    stage1.decay_time = 10;
+    stage1.decay_to = 2810;
+    register_type(&mut world, 2806, stage1);
+
+    let mut stage2 = ItemType::default();
+    stage2.decay_time = 20;
+    stage2.decay_to = 0;
+    register_type(&mut world, 2810, stage2);
+
+    let pos = Position::new(50, 50, 7);
+    let iid = place_on_tile(&mut world, pos, 2806);
+    world.start_decay(iid);
+
+    let expired = world.decay.tick(world.server_ms + 10_000);
+    assert_eq!(expired.len(), 1);
+    world.process_decay_expiry(&expired);
+
+    assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2810));
+    assert!(
+        world.map.get_tile(pos).is_some_and(|t| t.has_item(iid)),
+        "transformed item remains on tile"
+    );
+    assert_eq!(world.decay.remaining_ms(iid, world.server_ms), Some(20_000));
+}
+
+#[test]
+fn tile_item_decayto_zero_removes() {
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut it = ItemType::default();
+    it.decay_time = 5;
+    it.decay_to = 0;
+    register_type(&mut world, 1490, it);
+
+    let pos = Position::new(51, 51, 7);
+    let iid = place_on_tile(&mut world, pos, 1490);
+    world.start_decay(iid);
+
+    let expired = world.decay.tick(world.server_ms + 5_000);
+    world.process_decay_expiry(&expired);
+
+    assert!(world.items.get(iid).is_none());
+    assert!(world.map.get_tile(pos).is_none_or(|t| !t.has_item(iid)));
+}
+
+#[test]
+fn stopduration_pause_keeps_remaining_unscheduled() {
+    let mut world = minimal_world();
+    world.server_ms = 5_000;
+
+    let mut lit = ItemType::default();
+    lit.decay_time = 3000;
+    lit.decay_to = 2041;
+    register_type(&mut world, 2042, lit);
+
+    let mut unlit = ItemType::default();
+    unlit.stop_time = true;
+    unlit.decay_time = 0;
+    unlit.decay_to = -1;
+    register_type(&mut world, 2041, unlit);
+
+    let iid = world.items.insert(Item::new_single(2042));
+    world.start_decay(iid);
+    // Burn 1000ms of the 3000s lamp.
+    world.server_ms = 6_000;
+    let before = world.decay.remaining_ms(iid, world.server_ms).unwrap();
+    assert!(before < 3_000_000);
+
+    world.change_item_type(iid, 2041);
+    assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2041));
+    assert_eq!(
+        world.items.get(iid).map(|i| i.decaying()),
+        Some(DecayState::False)
+    );
+    assert!(world.decay.remaining_ms(iid, world.server_ms).is_none());
+    let kept = world.item_duration_raw_ms(iid) as u64;
+    assert_eq!(kept, before);
+}
+
+#[test]
+fn stopduration_resume_restarts_with_remaining() {
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut lit = ItemType::default();
+    lit.decay_time = 100;
+    lit.decay_to = 0;
+    register_type(&mut world, 2042, lit);
+
+    let mut unlit = ItemType::default();
+    unlit.stop_time = true;
+    register_type(&mut world, 2041, unlit);
+
+    let iid = world.items.insert(Item::new_single(2042));
+    if let Some(item) = world.items.get_mut(iid) {
+        item.set_duration(40_000);
+    }
+    world.start_decay(iid);
+    world.server_ms = 11_000; // 10s elapsed → 30s left
+    world.change_item_type(iid, 2041);
+    let paused = world.item_duration_raw_ms(iid);
+    assert_eq!(paused, 30_000);
+
+    world.change_item_type(iid, 2042);
+    assert_eq!(
+        world.items.get(iid).map(|i| i.decaying()),
+        Some(DecayState::True)
+    );
+    assert_eq!(world.decay.remaining_ms(iid, world.server_ms), Some(30_000));
+}
+
+#[test]
+fn stop_decay_returns_item_ms_under_round_clock() {
+    use crate::formulas::DecayClockModel;
+
+    let mut world = minimal_world();
+    world.mechanics.profile.decay_clock = DecayClockModel::RoundNumber;
+    world.round_nr = 100;
+
+    let mut lit = ItemType::default();
+    lit.decay_time = 30; // 30s → 30 rounds on schedule
+    lit.decay_to = 2041;
+    register_type(&mut world, 2042, lit);
+
+    let mut unlit = ItemType::default();
+    unlit.stop_time = true;
+    register_type(&mut world, 2041, unlit);
+
+    let iid = world.items.insert(Item::new_single(2042));
+    world.start_decay(iid);
+    world.round_nr = 110; // 10 rounds elapsed → 20s left
+    assert_eq!(
+        world.stop_decay(iid),
+        20_000,
+        "stop_decay must return item ms, not rounds"
+    );
+    assert_eq!(world.item_duration_raw_ms(iid), 20_000);
+
+    // Resume path via change_item_type must keep item-ms (not raw rounds).
+    if let Some(item) = world.items.get_mut(iid) {
+        item.set_duration(20_000);
+    }
+    world.start_decay(iid);
+    world.round_nr = 110;
+    world.change_item_type(iid, 2041);
+    assert_eq!(world.item_duration_raw_ms(iid), 20_000);
+}
+
+#[test]
+fn expire_stop_at_due_round_stores_one_round() {
+    use crate::formulas::DecayClockModel;
+
+    let mut world = minimal_world();
+    world.mechanics.profile.decay_clock = DecayClockModel::RoundNumber;
+    world.round_nr = 100;
+
+    let mut lit = ItemType::default();
+    lit.decay_time = 30;
+    lit.decay_to = 2041;
+    register_type(&mut world, 2042, lit);
+
+    let mut unlit = ItemType::default();
+    unlit.stop_time = true;
+    register_type(&mut world, 2041, unlit);
+
+    let iid = world.items.insert(Item::new_single(2042));
+    world.start_decay(iid);
+    world.round_nr = 130;
+    let expired = world.decay.tick(world.decay_clock_now());
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].1.saved_remaining, 1);
+    world.process_decay_expiry(&expired);
+    assert_eq!(
+        world.item_duration_raw_ms(iid),
+        1000,
+        "due-round CronInfo is 1 round, not a full decayTime"
+    );
+
+    world.change_item_type(iid, 2042);
+    assert_eq!(
+        world.item_decay_remaining_ms(iid),
+        Some(1_000),
+        "resume arms the saved remainder"
+    );
+}
+
+#[test]
+fn item_decay_remaining_ms_uses_round_clock() {
+    use crate::formulas::DecayClockModel;
+
+    let mut world = minimal_world();
+    world.mechanics.profile.decay_clock = DecayClockModel::RoundNumber;
+    world.round_nr = 100;
+    world.server_ms = 50_000; // must not be used as heap "now"
+
+    let mut it = ItemType::default();
+    it.decay_time = 30;
+    it.decay_to = 0;
+    register_type(&mut world, 1490, it);
+
+    let iid = world.items.insert(Item::new_single(1490));
+    world.start_decay(iid);
+    world.round_nr = 110;
+    assert_eq!(
+        world.item_decay_remaining_ms(iid),
+        Some(20_000),
+        "look/save helper must convert rounds → item ms"
+    );
+    // Bug shape: querying with server_ms would yield 0 / nonsense.
+    assert_eq!(
+        world.decay.remaining_ms(iid, world.server_ms),
+        Some(1),
+        "sanity: raw heap query with server_ms is the CronInfo floor, not 20s"
+    );
+}
+
+#[test]
+fn tile_add_schedules_decaying_type() {
+    use crate::cylinder::CylinderFlags;
+
+    let mut world = minimal_world();
+    world.server_ms = 2_000;
+
+    let mut it = ItemType::default();
+    it.decay_time = 200;
+    it.decay_to = 1488;
+    register_type(&mut world, 1487, it);
+
+    let pos = Position::new(60, 60, 7);
+    world.map.insert_tile(pos, Tile::empty_normal());
+    let iid = world.items.insert(Item::new_single(1487));
+    let placed = world
+        .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+        .expect("add");
+    assert_eq!(placed, iid);
+    assert_eq!(
+        world.decay.remaining_ms(iid, world.server_ms),
+        Some(200_000)
+    );
+}
+
+#[test]
+fn tile_remove_cancels_decay() {
+    use crate::cylinder::CylinderFlags;
+
+    let mut world = minimal_world();
+    world.server_ms = 2_000;
+
+    let mut it = ItemType::default();
+    it.decay_time = 50;
+    it.decay_to = 0;
+    register_type(&mut world, 1490, it);
+
+    let pos = Position::new(61, 61, 7);
+    world.map.insert_tile(pos, Tile::empty_normal());
+    let iid = world.items.insert(Item::new_single(1490));
+    world
+        .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+        .expect("add");
+    assert!(world.decay.remaining_ms(iid, world.server_ms).is_some());
+
+    world
+        .internal_remove_item_from_tile(pos, iid, u16::MAX)
+        .expect("remove");
+    assert!(world.decay.remaining_ms(iid, world.server_ms).is_none());
+    assert!(world.items.get(iid).is_none());
+}
+
+#[test]
+fn can_decay_false_with_quest_action_id() {
+    let mut world = minimal_world();
+    let mut it = ItemType::default();
+    it.decay_time = 100;
+    it.decay_to = 0;
+    register_type(&mut world, 1001, it);
+
+    let iid = world.items.insert(Item::new_single(1001));
+    if let Some(item) = world.items.get_mut(iid) {
+        item.set_action_id(1500);
+    }
+    assert!(!world.can_decay(iid));
+}
+
+#[test]
+fn can_decay_false_inside_depot_by_default() {
+    use crate::test_world::support::{insert_player, test_player};
+
+    let mut world = minimal_world();
+    let mut it = ItemType::default();
+    it.decay_time = 100;
+    it.decay_to = 0;
+    register_type(&mut world, 2169, it);
+
+    let pos = Position::new(50, 50, 7);
+    let cid = insert_player(&mut world, test_player("depot_decay", pos));
+    let chest = world
+        .player_get_depot_chest(cid, 1, true)
+        .expect("depot chest");
+    let iid = world.items.insert(Item::new_single(2169));
+    if let Some(cont) = world.container_registry.get_mut(chest) {
+        let _ = cont.add_item(iid);
+    }
+    if let Some(item) = world.items.get_mut(iid) {
+        item.parent = Some(crate::cylinder::Cylinder::Container {
+            item_id: chest,
+            index: crate::cylinder::INDEX_WHEREEVER,
+        });
+    }
+    assert!(!world.can_decay(iid));
+    world.start_decay(iid);
+    assert!(world.decay.remaining_ms(iid, world.server_ms).is_none());
+}
+
+#[test]
+fn corpse_empty_trims_excess_before_stage_transform() {
+    use crate::container::Container;
+    use std::collections::HashMap;
+
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut stage1 = ItemType::default();
+    stage1.group = ItemType::GROUP_CONTAINER;
+    stage1.max_items = 7;
+    stage1.decay_time = 10;
+    stage1.decay_to = 2810;
+    stage1.xml_attributes = HashMap::from([("corpsetype".into(), "blood".into())]);
+    register_type(&mut world, 2806, stage1);
+
+    let mut stage2 = ItemType::default();
+    stage2.group = ItemType::GROUP_CONTAINER;
+    stage2.max_items = 3;
+    stage2.decay_time = 20;
+    stage2.decay_to = 0;
+    stage2.xml_attributes = HashMap::from([("corpsetype".into(), "blood".into())]);
+    register_type(&mut world, 2810, stage2);
+
+    let pos = Position::new(70, 70, 7);
+    let corpse = place_on_tile(&mut world, pos, 2806);
+    world.container_registry.register(Container::new(corpse, 7));
+
+    let mut loot_ids = Vec::new();
+    for _ in 0..5 {
+        let loot = world.items.insert(Item::new_single(2148));
+        if let Some(cont) = world.container_registry.get_mut(corpse) {
+            let _ = cont.add_item(loot);
+        }
+        loot_ids.push(loot);
+    }
+
+    world.start_decay(corpse);
+    let expired = world.decay.tick(world.server_ms + 10_000);
+    world.process_decay_expiry(&expired);
+
+    assert_eq!(world.items.get(corpse).map(|i| i.item_type), Some(2810));
+    let remaining = world
+        .container_registry
+        .get(corpse)
+        .map(|c| c.items.len())
+        .unwrap_or(0);
+    assert_eq!(remaining, 3);
+    // First two children destroyed (Empty walks from front).
+    assert!(world.items.get(loot_ids[0]).is_none());
+    assert!(world.items.get(loot_ids[1]).is_none());
+    assert!(world.items.get(loot_ids[2]).is_some());
+}
+
+#[test]
+fn non_corpse_empty_moves_excess_to_tile() {
+    use crate::container::Container;
+
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut bag = ItemType::default();
+    bag.group = ItemType::GROUP_CONTAINER;
+    bag.max_items = 5;
+    bag.decay_time = 5;
+    bag.decay_to = 0;
+    register_type(&mut world, 1988, bag);
+
+    let pos = Position::new(71, 71, 7);
+    let bag_id = place_on_tile(&mut world, pos, 1988);
+    world.container_registry.register(Container::new(bag_id, 5));
+
+    let loot = world.items.insert(Item::new_single(2148));
+    if let Some(cont) = world.container_registry.get_mut(bag_id) {
+        let _ = cont.add_item(loot);
+    }
+
+    world.start_decay(bag_id);
+    let expired = world.decay.tick(world.server_ms + 5_000);
+    world.process_decay_expiry(&expired);
+
+    assert!(world.items.get(bag_id).is_none());
+    assert!(
+        world.map.get_tile(pos).is_some_and(|t| t.has_item(loot)),
+        "loot moved to tile before bag removed"
+    );
+}
+
+#[test]
+fn field_expire_transforms_via_cron() {
+    use crate::cylinder::CylinderFlags;
+
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut fire = ItemType::default();
+    fire.decay_time = 200;
+    fire.decay_to = 1488;
+    register_type(&mut world, 1487, fire);
+
+    let mut mid = ItemType::default();
+    mid.decay_time = 200;
+    mid.decay_to = 0;
+    register_type(&mut world, 1488, mid);
+
+    let pos = Position::new(72, 72, 7);
+    world.map.insert_tile(pos, Tile::empty_normal());
+    let iid = world.items.insert(Item::new_single(1487));
+    world
+        .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+        .expect("add field");
+
+    let expired = world.decay.tick(world.server_ms + 200_000);
+    world.process_decay_expiry(&expired);
+
+    assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(1488));
+    assert!(world.decay.remaining_ms(iid, world.server_ms).is_some());
+}
+
+#[test]
+fn equipped_decay_strips_abilities_via_parent() {
+    use crate::inventory::InventorySlot;
+    use crate::test_world::support::{insert_player, test_player};
+    use tfs_rust_content::item_abilities::ItemAbilities;
+
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+    let pos = Position::new(80, 80, 7);
+    let cid = insert_player(&mut world, test_player("ring_decay", pos));
+    let slot = InventorySlot::Ring as u8;
+
+    let mut ring = ItemType::default();
+    ring.decay_time = 10;
+    ring.decay_to = 0;
+    let mut abl = ItemAbilities::default();
+    abl.speed = 15;
+    ring.abilities = abl;
+    register_type(&mut world, 2169, ring);
+
+    let iid = world.items.insert(Item::new_single(2169));
+    if let Some(p) = world.creatures.player_mut(cid) {
+        let idx = crate::inventory::slot_to_array_index(slot).expect("slot");
+        p.equipment_slots[idx] = Some(iid);
+    }
+    if let Some(item) = world.items.get_mut(iid) {
+        item.parent = Some(crate::cylinder::Cylinder::Inventory {
+            player_id: cid,
+            slot,
+        });
+    }
+    world.apply_equip_item_abilities(cid, iid, slot);
+    assert_eq!(
+        match world.creatures.get(cid) {
+            Some(CreatureKind::Player(p)) => p.base.var_speed,
+            _ => panic!("player"),
+        },
+        15
+    );
+
+    world.start_decay(iid);
+    let expired = world.decay.tick(world.server_ms + 10_000);
+    assert_eq!(expired.len(), 1);
+    world.process_decay_expiry(&expired);
+
+    assert!(world.items.get(iid).is_none());
+    assert_eq!(
+        match world.creatures.get(cid) {
+            Some(CreatureKind::Player(p)) => p.base.var_speed,
+            _ => panic!("player"),
+        },
+        0,
+        "equip abilities stripped via parent cylinder, not owner scan"
+    );
+}
+
+#[test]
+fn decay_burst_processes_many_expiries() {
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut it = ItemType::default();
+    it.decay_time = 5;
+    it.decay_to = 0;
+    register_type(&mut world, 1490, it);
+
+    let mut ids = Vec::new();
+    for i in 0..12 {
+        let pos = Position::new(90 + i, 90, 7);
+        let iid = place_on_tile(&mut world, pos, 1490);
+        world.start_decay(iid);
+        ids.push(iid);
+    }
+
+    let expired = world.decay.tick(world.server_ms + 5_000);
+    assert_eq!(expired.len(), 12);
+    world.process_decay_expiry(&expired);
+
+    for iid in ids {
+        assert!(world.items.get(iid).is_none(), "burst item removed");
+    }
+}
+
+/// Audit #5 full-scale: thousands of tile expiries with wall-time bound.
+#[test]
+fn decay_burst_thousands_bounded_wall_time() {
+    use std::time::Instant;
+
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut it = ItemType::default();
+    it.decay_time = 5;
+    it.decay_to = 0;
+    register_type(&mut world, 1490, it);
+
+    const N: usize = 2_000;
+    let mut ids = Vec::with_capacity(N);
+    for i in 0..N {
+        let x = 50 + (i % 200) as u16;
+        let y = 50 + (i / 200) as u16;
+        let pos = Position::new(x, y, 7);
+        let iid = place_on_tile(&mut world, pos, 1490);
+        world.start_decay(iid);
+        ids.push(iid);
+    }
+
+    let start = Instant::now();
+    let expired = world.decay.tick(world.server_ms + 5_000);
+    assert_eq!(expired.len(), N);
+    world.process_decay_expiry(&expired);
+    let elapsed = start.elapsed();
+
+    for iid in &ids {
+        assert!(world.items.get(*iid).is_none(), "burst item removed");
+    }
+    assert!(
+        elapsed.as_secs() < 5,
+        "2k decay burst must finish in <5s (took {elapsed:?})"
+    );
+}
+
+#[test]
+fn corpse_empty_remainder_zero_destroys_all_loot() {
+    use crate::container::Container;
+    use std::collections::HashMap;
+
+    let mut world = minimal_world();
+    world.server_ms = 1_000;
+
+    let mut stage1 = ItemType::default();
+    stage1.group = ItemType::GROUP_CONTAINER;
+    stage1.max_items = 7;
+    stage1.decay_time = 10;
+    stage1.decay_to = 2148;
+    stage1.xml_attributes = HashMap::from([("corpsetype".into(), "blood".into())]);
+    register_type(&mut world, 2806, stage1);
+
+    let mut coin = ItemType::default();
+    coin.decay_time = 0;
+    coin.decay_to = -1;
+    register_type(&mut world, 2148, coin);
+
+    let pos = Position::new(75, 75, 7);
+    let corpse = place_on_tile(&mut world, pos, 2806);
+    world.container_registry.register(Container::new(corpse, 7));
+
+    let mut loot_ids = Vec::new();
+    for _ in 0..5 {
+        let loot = world.items.insert(Item::new_single(2148));
+        if let Some(cont) = world.container_registry.get_mut(corpse) {
+            let _ = cont.add_item(loot);
+        }
+        if let Some(item) = world.items.get_mut(loot) {
+            item.parent = Some(crate::cylinder::Cylinder::Container {
+                item_id: corpse,
+                index: crate::cylinder::INDEX_WHEREEVER,
+            });
+        }
+        loot_ids.push(loot);
+    }
+
+    world.start_decay(corpse);
+    let expired = world.decay.tick(world.server_ms + 10_000);
+    world.process_decay_expiry(&expired);
+
+    assert_eq!(world.items.get(corpse).map(|i| i.item_type), Some(2148));
+    assert!(
+        world
+            .container_registry
+            .get(corpse)
+            .is_none_or(|c| c.items.is_empty()),
+        "remainder==0 fast path clears all corpse loot"
+    );
+    for loot in loot_ids {
+        assert!(world.items.get(loot).is_none());
+    }
+}
+
+/// Phase 2 doors: closed→open transform must clear `BLOCKSOLID` so the tile is walkable.
+/// C++ `Tile::updateThing` — `resetTileFlags` + `setTileFlags` (`tile.cpp:963-966`).
+#[test]
+fn transform_door_updates_blocksolid_tile_flag() {
+    use crate::cylinder::CylinderFlags;
+    use crate::tile::flags;
+
+    let mut world = minimal_world();
+    const CLOSED: u16 = 9101;
+    const OPEN: u16 = 9102;
+
+    let mut closed = ItemType::default();
+    closed.block_solid_override = Some(true);
+    closed.moveable_override = Some(false);
+    register_type(&mut world, CLOSED, closed);
+
+    let mut open = ItemType::default();
+    open.block_solid_override = Some(false);
+    open.moveable_override = Some(false);
+    register_type(&mut world, OPEN, open);
+
+    let pos = Position::new(50, 50, 7);
+    world.map.insert_tile(pos, Tile::empty_normal());
+    if let Some(tile) = world.map.get_tile_mut(pos) {
+        tile.body_mut().ground = Some(100);
+    }
+
+    let iid = world.items.insert(Item::new_single(CLOSED));
+    world
+        .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+        .expect("place closed door");
+
+    assert_ne!(
+        world.map.get_tile(pos).expect("tile").body().flags & flags::BLOCKSOLID,
+        0,
+        "closed door must set BLOCKSOLID"
+    );
+
+    world.change_item_type(iid, OPEN);
+    assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(OPEN));
+    assert_eq!(
+        world.map.get_tile(pos).expect("tile").body().flags & flags::BLOCKSOLID,
+        0,
+        "open door must clear BLOCKSOLID"
+    );
+
+    world.change_item_type(iid, CLOSED);
+    assert_ne!(
+        world.map.get_tile(pos).expect("tile").body().flags & flags::BLOCKSOLID,
+        0,
+        "re-close must restore BLOCKSOLID"
+    );
+}
+
+/// Water → drawbridge must clear `BLOCKSOLID`. The ground being transformed
+/// used to count as a remaining solid thing, so the flag stuck.
+#[test]
+fn transform_solid_ground_clears_blocksolid() {
+    use crate::cylinder::CylinderFlags;
+    use crate::tile::flags;
+
+    let mut world = minimal_world();
+    const WATER: u16 = 622;
+    const BRIDGE: u16 = 1771;
+
+    let mut water = ItemType::default();
+    water.group = ItemType::GROUP_GROUND;
+    water.block_solid_override = Some(true);
+    water.moveable_override = Some(false);
+    register_type(&mut world, WATER, water);
+
+    let mut bridge = ItemType::default();
+    bridge.group = ItemType::GROUP_GROUND;
+    bridge.block_solid_override = Some(false);
+    bridge.speed = 90;
+    register_type(&mut world, BRIDGE, bridge);
+
+    let pos = Position::new(50, 50, 7);
+    world.map.insert_tile(pos, Tile::empty_normal());
+    let iid = world.items.insert(Item::new_single(WATER));
+    world
+        .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+        .expect("place water");
+    assert_eq!(
+        world.map.get_tile(pos).expect("tile").body().ground,
+        Some(WATER)
+    );
+    assert_ne!(
+        world.map.get_tile(pos).expect("tile").body().flags & flags::BLOCKSOLID,
+        0,
+        "water must set BLOCKSOLID"
+    );
+
+    world.change_item_type(iid, BRIDGE);
+    let body = world.map.get_tile(pos).expect("tile").body();
+    assert_eq!(body.ground, Some(BRIDGE));
+    assert_eq!(
+        body.flags & flags::BLOCKSOLID,
+        0,
+        "drawbridge must clear BLOCKSOLID"
+    );
+}
+
+/// Phase 2: magic-field remove clears `MAGICFIELD` tile flag.
+#[test]
+fn remove_magic_field_clears_magicfield_flag() {
+    use crate::cylinder::CylinderFlags;
+    use crate::tile::flags;
+
+    let mut world = minimal_world();
+    const FIELD: u16 = 9103;
+    let mut field = ItemType::default();
+    field.type_tag = 6; // ITEM_TYPE_MAGICFIELD
+    register_type(&mut world, FIELD, field);
+
+    let pos = Position::new(51, 51, 7);
+    world.map.insert_tile(pos, Tile::empty_normal());
+    if let Some(tile) = world.map.get_tile_mut(pos) {
+        tile.body_mut().ground = Some(100);
+    }
+
+    let iid = world.items.insert(Item::new_single(FIELD));
+    world
+        .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+        .expect("place field");
+    assert_ne!(
+        world.map.get_tile(pos).expect("tile").body().flags & flags::MAGICFIELD,
+        0
+    );
+
+    world
+        .internal_remove_item_from_tile(pos, iid, u16::MAX)
+        .expect("remove field");
+    assert_eq!(
+        world.map.get_tile(pos).expect("tile").body().flags & flags::MAGICFIELD,
+        0,
+        "removing magic field must clear MAGICFIELD flag"
+    );
+}

@@ -212,13 +212,13 @@ impl GameWorld {
         kicker: CreatureId,
         target: CreatureId,
     ) -> bool {
-        let Some(CreatureKind::Player(kp)) = self.creatures.get(kicker) else {
+        let Some(kp) = self.creatures.player(kicker) else {
             return false;
         };
         let kicker_guid = kp.guid;
         let kicker_edit =
             has_player_flag(self.player_group_flags(kicker), PLAYER_FLAG_CAN_EDIT_HOUSES);
-        let Some(CreatureKind::Player(_)) = self.creatures.get(target) else {
+        let Some(_) = self.creatures.player(target) else {
             return false;
         };
         let target_guid = match self.creatures.get(target) {
@@ -254,7 +254,7 @@ impl GameWorld {
 
     /// Login on a house tile without invite → entry (`cract.cc` ~321).
     pub fn house_relocate_if_uninvited(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let guid = p.guid;
