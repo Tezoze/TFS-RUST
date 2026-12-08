@@ -2001,7 +2001,7 @@ impl GameWorld {
     }
 
     /// 772 `FieldPossible` — `info.cc:728` (fire/poison/energy; no MAGICWALL/WILDGROWTH arm).
-    fn monster_field_possible(&self, pos: Position) -> bool {
+    pub(crate) fn monster_field_possible(&self, pos: Position) -> bool {
         let Some(tile) = self.map.get_tile(pos) else {
             return false;
         };

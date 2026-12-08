@@ -1272,14 +1272,32 @@ impl GameWorld {
         } else {
             None
         };
-        let _rune_exhaust = crate::combat::aoe::RuneEffectExhaustScope::enter();
-        let ok = crate::lua_scope::fire_on_cast_rune(
-            self,
-            rune.rune_id,
-            cid,
-            target_creature,
-            target_pos,
-        );
+        let ok = if crate::rune_772::is_native_rune(rune.rune_id) {
+            let dest_item =
+                self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
+            match self.cast_native_rune_772(
+                cid,
+                rune.rune_id,
+                target.pos,
+                dest_item,
+                target_creature,
+            ) {
+                Ok(()) => true,
+                Err(rv) => {
+                    self.rune_use_failed(cid, rv);
+                    return Ok(());
+                }
+            }
+        } else {
+            let _rune_exhaust = crate::combat::aoe::RuneEffectExhaustScope::enter();
+            crate::lua_scope::fire_on_cast_rune(
+                self,
+                rune.rune_id,
+                cid,
+                target_creature,
+                target_pos,
+            )
+        };
         if !ok {
             if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
                 self.broadcast_magic_effect(pos, 3u8);
