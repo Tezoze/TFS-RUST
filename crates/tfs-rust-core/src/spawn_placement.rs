@@ -494,10 +494,7 @@ impl GameWorld {
                 self.map.unregister_creature_at(old, cid);
             }
         }
-        let is_player = matches!(
-            self.creatures.get(cid),
-            Some(crate::creature::CreatureKind::Player(_))
-        );
+        let is_player = self.creatures.player(cid).is_some();
         if let Some(kind) = self.creatures.get_mut(cid) {
             kind.set_position(pos);
         }

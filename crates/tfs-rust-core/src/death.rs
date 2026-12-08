@@ -164,7 +164,7 @@ pub fn handle_creature_death(
 
     let last_hit_by_player = damage_map
         .keys()
-        .any(|id| matches!(world.creatures.get(id), Some(CreatureKind::Player(_))));
+        .any(|id| world.creatures.player(id).is_some());
 
     let mut leveled_killers: Vec<CreatureId> = Vec::new();
     let mut xp_grants: Vec<XpShareGrant> = Vec::new();
@@ -183,7 +183,7 @@ pub fn handle_creature_death(
         // Player victim: experience loss with bless reduction (PC-5 M7, M6 era-gated).
         // 772 uses flat `(promoted ? 7 : 10) - blessings` percent; 1098 uses TFS curve.
         // Skill try loss is applied earlier via `GameWorld::apply_player_death_penalties`.
-        if let Some(CreatureKind::Player(v)) = world.creatures.get_mut(victim) {
+        if let Some(v) = world.creatures.player_mut(victim) {
             let promoted = victim_active_promotion;
             if matches!(
                 world.mechanics.profile.damage_formula,
@@ -258,10 +258,7 @@ pub fn handle_creature_death(
                 continue;
             }
 
-            if matches!(
-                world.creatures.get(*killer_id),
-                Some(CreatureKind::Player(_))
-            ) {
+            if world.creatures.player(*killer_id).is_some() {
                 let share = if is_pvp_kill {
                     share
                 } else if let Some(n) = party_size_for_xp.filter(|&n| n > 1) {
@@ -306,7 +303,7 @@ pub fn handle_creature_death(
                 };
                 let share = ((share as f64) * rate_exp).floor() as u64;
                 if share > 0
-                    && let Some(CreatureKind::Player(k)) = world.creatures.get_mut(*killer_id)
+                    && let Some(k) = world.creatures.player_mut(*killer_id)
                 {
                     // `800src/player.cpp` `gainExperience`: a bar at 0 grants nothing.
                     if world.mechanics.profile.stamina_max_minutes > 0 && k.stamina_minutes == 0 {
@@ -330,7 +327,7 @@ pub fn handle_creature_death(
             } else if share > 0 {
                 // `Skills[SKILL_LEVEL]->Increase` + white `TextualEffect` — not player-gated
                 // (`crcombat.cc:957-958`). PvP 11/10 cap is player-vs-player only (`:922`).
-                if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(*killer_id) {
+                if let Some(m) = world.creatures.monster_mut(*killer_id) {
                     m.skill_level_exp = m.skill_level_exp.saturating_add(share);
                 }
                 xp_grants.push(XpShareGrant {

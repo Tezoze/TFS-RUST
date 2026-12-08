@@ -437,10 +437,7 @@ impl GameWorld {
             }
             // `TSkillGoStrength::Event` at `Cycle == 0`: `MDAct = 0`, `CheckState`, then
             // the speed (`crskill.cc:742-759`).
-            if matches!(
-                self.creatures.get(cid),
-                Some(crate::creature::CreatureKind::Player(_))
-            ) {
+            if self.creatures.player(cid).is_some() {
                 self.send_player_icons(cid);
             }
             self.announce_creature_speed(cid);
@@ -476,12 +473,7 @@ impl GameWorld {
         if outfit_ended {
             self.restore_illusion_outfit(cid);
         }
-        if invis_timer_spent
-            && matches!(
-                self.creatures.get(cid),
-                Some(crate::creature::CreatureKind::Player(_))
-            )
-        {
+        if invis_timer_spent && self.creatures.player(cid).is_some() {
             self.send_player_icons(cid);
         }
         // PC-3a Phase 4b — client notifies on expiry (icons / speed / light / invis).
@@ -491,10 +483,7 @@ impl GameWorld {
             if let Some(kind) = self.creatures.get_mut(cid) {
                 Self::recompute_speed_from_conditions(kind.base_mut());
             }
-            if matches!(
-                self.creatures.get(cid),
-                Some(crate::creature::CreatureKind::Player(_))
-            ) {
+            if self.creatures.player(cid).is_some() {
                 self.send_player_icons(cid);
             }
         }
@@ -509,7 +498,7 @@ impl GameWorld {
     /// `crcombat.cc:938-955` arm).
     fn process_player_soul_regen(&mut self, cid: CreatureId) {
         let gained = {
-            let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+            let Some(p) = self.creatures.player_mut(cid) else {
                 return;
             };
             if p.soul_max_count <= 0 || p.soul_cycle <= 0 {
@@ -553,7 +542,7 @@ impl GameWorld {
 
         // C++ `MessageBufferTicks += interval;` — `player.cpp:1314`.
         // `ProcessSkills` fires every ~1000ms, so we add 1000ms per tick.
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.message_buffer_ticks += 1000;
 
             // C++ `if (MessageBufferTicks >= 1500) { MessageBufferTicks = 0; addMessageBuffer(); }`
@@ -586,7 +575,7 @@ impl GameWorld {
 
         // `TSkill::Process` decrements `Cycle` then calls `Event` (`crskill.cc:186-191`).
         let timer = food_remaining - 1;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.food_remaining = timer;
         }
 
@@ -614,7 +603,7 @@ impl GameWorld {
             return false;
         }
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             if hp_gain > 0 {
                 p.base.health = (p.base.health + hp_gain).min(p.base.max_health);
             }

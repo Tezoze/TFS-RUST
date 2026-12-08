@@ -124,7 +124,7 @@ impl GameWorld {
     }
 
     fn collect_player_item_ids(&self, cid: CreatureId) -> Vec<ItemId> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return Vec::new();
         };
         let mut roots: Vec<ItemId> = p.equipment_slots.iter().flatten().copied().collect();
@@ -257,7 +257,7 @@ impl GameWorld {
             };
             let pid = rec.pid;
             if (1..=10).contains(&pid) {
-                if let Some(CreatureKind::Player(player)) = self.creatures.get_mut(cid)
+                if let Some(player) = self.creatures.player_mut(cid)
                     && let Some(idx) = slot_to_array_index(pid as u8)
                 {
                     player.equipment_slots[idx] = Some(item_id);
@@ -338,7 +338,7 @@ impl GameWorld {
 
         if let Some(rec) = anchor_rec
             && let Some(&iid) = sid_map.get(&rec.sid)
-            && let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid)
+            && let Some(p) = self.creatures.player_mut(cid)
         {
             p.equipment_slots[10] = Some(iid);
         }
@@ -649,7 +649,7 @@ impl GameWorld {
         if self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_HAS_INFINITE_CAPACITY) {
             return;
         }
-        let Some(CreatureKind::Player(player)) = self.creatures.get(cid) else {
+        let Some(player) = self.creatures.player(cid) else {
             return;
         };
         let slots = player.equipment_slots;
@@ -657,7 +657,7 @@ impl GameWorld {
         for slot in slots.iter().flatten() {
             total = total.saturating_add(self.item_recursive_weight_oz(*slot));
         }
-        if let Some(CreatureKind::Player(player)) = self.creatures.get_mut(cid) {
+        if let Some(player) = self.creatures.player_mut(cid) {
             player.inventory_weight = total;
         }
     }

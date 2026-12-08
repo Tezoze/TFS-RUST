@@ -7,11 +7,11 @@
 //! packets) depends on it. The slot map reuses freed slots, so its own order drifts
 //! from the list once a creature is removed; [`CreatureStore::list_order`] keeps the list.
 
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 
 use slotmap::SlotMap;
 
-use crate::creature::CreatureKind;
+use crate::creature::{CreatureKind, Monster, Npc, Player};
 use crate::ids::CreatureId;
 
 /// Creature slot map that also tracks 7.72 `CreatureList` order.
@@ -51,6 +51,65 @@ impl CreatureStore {
     pub fn list_order(&self) -> &[CreatureId] {
         &self.list
     }
+
+    /// Mutable access to one creature. Insert and remove go through [`Self::insert`] and
+    /// [`Self::remove`] so the list order stays in step; there is no mutable `Deref`.
+    pub fn get_mut(&mut self, id: CreatureId) -> Option<&mut CreatureKind> {
+        self.map.get_mut(id)
+    }
+
+    /// Mutable iteration in slot-map order (not `CreatureList` order).
+    pub fn iter_mut(&mut self) -> slotmap::basic::IterMut<'_, CreatureId, CreatureKind> {
+        self.map.iter_mut()
+    }
+
+    /// The creature as a player, or `None` if it is missing or not a player.
+    pub fn player(&self, id: CreatureId) -> Option<&Player> {
+        match self.map.get(id)? {
+            CreatureKind::Player(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Mutable [`Self::player`].
+    pub fn player_mut(&mut self, id: CreatureId) -> Option<&mut Player> {
+        match self.map.get_mut(id)? {
+            CreatureKind::Player(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// The creature as a monster, or `None` if it is missing or not a monster.
+    pub fn monster(&self, id: CreatureId) -> Option<&Monster> {
+        match self.map.get(id)? {
+            CreatureKind::Monster(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// Mutable [`Self::monster`].
+    pub fn monster_mut(&mut self, id: CreatureId) -> Option<&mut Monster> {
+        match self.map.get_mut(id)? {
+            CreatureKind::Monster(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// The creature as an NPC, or `None` if it is missing or not an NPC.
+    pub fn npc(&self, id: CreatureId) -> Option<&Npc> {
+        match self.map.get(id)? {
+            CreatureKind::Npc(n) => Some(n),
+            _ => None,
+        }
+    }
+
+    /// Mutable [`Self::npc`].
+    pub fn npc_mut(&mut self, id: CreatureId) -> Option<&mut Npc> {
+        match self.map.get_mut(id)? {
+            CreatureKind::Npc(n) => Some(n),
+            _ => None,
+        }
+    }
 }
 
 impl Deref for CreatureStore {
@@ -61,16 +120,25 @@ impl Deref for CreatureStore {
     }
 }
 
-impl DerefMut for CreatureStore {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.map
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::minimal_player;
+
+    #[test]
+    fn typed_accessors_match_only_their_kind() {
+        let mut s = CreatureStore::new();
+        let p = s.insert(CreatureKind::Player(minimal_player()));
+        assert!(s.player(p).is_some());
+        assert!(s.player_mut(p).is_some());
+        assert!(s.monster(p).is_none());
+        assert!(s.monster_mut(p).is_none());
+        assert!(s.npc(p).is_none());
+        assert!(s.npc_mut(p).is_none());
+        s.remove(p);
+        assert!(s.player(p).is_none());
+        assert!(s.get_mut(p).is_none());
+    }
 
     #[test]
     fn remove_moves_last_into_place() {

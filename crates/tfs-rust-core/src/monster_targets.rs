@@ -94,7 +94,7 @@ impl GameWorld {
         monster_id: CreatureId,
         creature_id: CreatureId,
     ) {
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) {
+        if let Some(m) = self.creatures.monster_mut(monster_id) {
             m.opponent_ids.retain(|&id| id != creature_id);
             m.friend_ids.retain(|&id| id != creature_id);
         }
@@ -116,7 +116,7 @@ impl GameWorld {
         opponents.retain(|&oid| self.monster_creature_visible_to(cid, pos, oid));
         friends.retain(|&fid| self.monster_creature_visible_to(cid, pos, fid));
 
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.opponent_ids = opponents;
             m.friend_ids = friends;
         }
@@ -223,7 +223,7 @@ impl GameWorld {
         monster_id: CreatureId,
         creature_id: CreatureId,
     ) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(monster_id) else {
+        let Some(m) = self.creatures.monster(monster_id) else {
             return false;
         };
         if m.base.is_summon() {
@@ -237,7 +237,7 @@ impl GameWorld {
         monster_id: CreatureId,
         creature_id: CreatureId,
     ) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(monster_id) else {
+        let Some(m) = self.creatures.monster(monster_id) else {
             return false;
         };
         if m.base.is_summon() {
@@ -272,7 +272,7 @@ impl GameWorld {
     }
 
     pub(crate) fn monster_add_friend(&mut self, monster_id: CreatureId, friend_id: CreatureId) {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) else {
+        let Some(m) = self.creatures.monster_mut(monster_id) else {
             return;
         };
         if !m.friend_ids.contains(&friend_id) {
@@ -301,7 +301,7 @@ impl GameWorld {
         opponent_id: CreatureId,
         push_front: bool,
     ) {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) else {
+        let Some(m) = self.creatures.monster_mut(monster_id) else {
             return;
         };
         if m.opponent_ids.contains(&opponent_id) {
@@ -325,7 +325,7 @@ impl GameWorld {
 
     pub(crate) fn monster_set_idle(&mut self, cid: CreatureId, idle: bool) {
         let became_idle = {
-            let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) else {
+            let Some(m) = self.creatures.monster_mut(cid) else {
                 return;
             };
             if m.base.health <= 0 {
@@ -398,7 +398,7 @@ impl GameWorld {
         pos: Position,
         target_id: CreatureId,
     ) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(monster_id) else {
+        let Some(m) = self.creatures.monster(monster_id) else {
             return false;
         };
         if !m.is_hostile {
@@ -448,7 +448,7 @@ impl GameWorld {
         pos: Position,
         target_id: CreatureId,
     ) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(monster_id) else {
+        let Some(m) = self.creatures.monster(monster_id) else {
             return false;
         };
         if !m.is_hostile {
@@ -491,7 +491,7 @@ impl GameWorld {
         search_type: TargetSearchType,
     ) -> bool {
         let (pos, opponents, follow) = {
-            let Some(CreatureKind::Monster(m)) = self.creatures.get(monster_id) else {
+            let Some(m) = self.creatures.monster(monster_id) else {
                 return false;
             };
             (
@@ -639,7 +639,7 @@ impl GameWorld {
             return false;
         }
         // Ensure challenger is on the opponent list so `selectTarget` can succeed.
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id)
+        if let Some(m) = self.creatures.monster_mut(monster_id)
             && !m.opponent_ids.contains(&challenger_id)
         {
             m.opponent_ids.push(challenger_id);
@@ -647,7 +647,7 @@ impl GameWorld {
         if !self.monster_select_target(monster_id, challenger_id) {
             return false;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) {
+        if let Some(m) = self.creatures.monster_mut(monster_id) {
             m.target_change_cooldown = 8000;
             m.target_change_ticks = 0;
         }

@@ -32,7 +32,7 @@ fn equip_shield(world: &mut GameWorld, cid: CreatureId) {
         });
     }
     let iid = world.items.insert(Item::new_single(server_id));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Right as u8).unwrap();
         p.equipment_slots[idx] = Some(iid);
     }
@@ -126,7 +126,7 @@ fn strike_kills_target_stops_attack_and_activates_learning() {
     cfg.armor = 0;
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 100, cfg);
     // 1 HP target.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(target) {
+    if let Some(m) = world.creatures.monster_mut(target) {
         m.base.health = 1;
         m.base.max_health = 1;
     }
@@ -228,7 +228,7 @@ fn strike_killing_blow_sends_damage_text() {
     cfg.armor = 0;
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 100, cfg);
     // 1 HP target — any hit kills it.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(target) {
+    if let Some(m) = world.creatures.monster_mut(target) {
         m.base.health = 1;
         m.base.max_health = 1;
     }
@@ -288,7 +288,7 @@ fn strike_killing_blow_damage_text_is_remaining_hp() {
     cfg.defense = 0;
     cfg.armor = 0;
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 15, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(target) {
+    if let Some(m) = world.creatures.monster_mut(target) {
         m.base.health = 15;
         m.base.max_health = 15;
     }
@@ -378,7 +378,7 @@ fn chargeable_weapon_wearout_destroys_last_charge() {
         });
     }
     let sword_iid = world.items.insert(Item::new(SWORD_ID, 1));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(pid) {
+    if let Some(p) = world.creatures.player_mut(pid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Left as u8).unwrap();
         p.equipment_slots[idx] = Some(sword_iid);
     }
@@ -450,7 +450,7 @@ fn equip_item_sword(world: &mut GameWorld, cid: CreatureId, item_type: u16, atta
         });
     }
     let iid = world.items.insert(Item::new_single(item_type));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Left as u8).unwrap();
         p.equipment_slots[idx] = Some(iid);
     }

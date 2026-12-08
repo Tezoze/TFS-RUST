@@ -79,7 +79,7 @@ impl GameWorld {
             }
         }
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.attack_mode = new_attack_mode;
             // Do not override `Close` forced by an active follow (`Following ⇒ CLOSE`).
             if p.base.follow_target.is_none() {
@@ -118,7 +118,7 @@ impl GameWorld {
     /// `Target->AttackStimulus` then `Master->BlockLogout(60, Target->Type == PLAYER)`.
     pub(crate) fn combat_on_attack_dest_changed(&mut self, master: CreatureId, target: CreatureId) {
         self.player_attack_stimulus(target);
-        let target_is_player = matches!(self.creatures.get(target), Some(CreatureKind::Player(_)));
+        let target_is_player = self.creatures.player(target).is_some();
         self.player_block_logout_infight(master, target_is_player);
     }
 
@@ -156,7 +156,7 @@ impl GameWorld {
         // Capture before `get_mut` — failsafe uses Connection==NULL (`crmain.cc:444-448`).
         let has_conn = self.conn_for_creature(cid).is_some();
 
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
 

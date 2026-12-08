@@ -1,4 +1,5 @@
 use super::*;
+use crate::creature::CreatureKind;
 use crate::test_support::{TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, lay_arena_tiles};
 use std::collections::HashMap;
 use std::sync::Arc;

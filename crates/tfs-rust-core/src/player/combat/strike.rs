@@ -84,7 +84,7 @@ impl GameWorld {
         let attack_roll = {
             let hooks = &self.mechanics.hooks;
             if learning_active
-                && let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid)
+                && let Some(p) = self.creatures.player_mut(cid)
                 && p.base.learning_points > 0
             {
                 levels_gained = p.skill_increase(atk_skill_nr, skill_tries, &profile, hooks);
@@ -294,7 +294,7 @@ impl GameWorld {
         let hooks = &self.mechanics.hooks;
         let mut skill_trained = false;
         let mut levels_gained = 0u32;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid)
+        if let Some(p) = self.creatures.player_mut(cid)
             && p.base.learning_points > 0
         {
             levels_gained = p.skill_increase(

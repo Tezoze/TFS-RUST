@@ -198,10 +198,7 @@ impl GameWorld {
                     if skip_caster == Some(cid) {
                         continue;
                     }
-                    if skip_npcs
-                        && aggressive
-                        && matches!(self.creatures.get(cid), Some(CreatureKind::Npc(_)))
-                    {
+                    if skip_npcs && aggressive && self.creatures.npc(cid).is_some() {
                         continue;
                     }
                     targets.push((cid, tile_pos));
@@ -374,9 +371,9 @@ impl GameWorld {
             let block_monsters = self.player_cannot_attack_monster(caster);
             if block_players || block_monsters {
                 let had_blocked_player = block_players
-                    && targets.iter().any(|(id, _)| {
-                        matches!(self.creatures.get(*id), Some(CreatureKind::Player(_)))
-                    });
+                    && targets
+                        .iter()
+                        .any(|(id, _)| self.creatures.player(*id).is_some());
                 targets.retain(|(id, _)| match self.creatures.get(*id) {
                     Some(CreatureKind::Player(_)) => !block_players,
                     Some(CreatureKind::Monster(_)) => !block_monsters,
@@ -679,7 +676,7 @@ fn creature_position(world: &GameWorld, cid: CreatureId) -> Option<Position> {
 /// Helper: check if a creature is a player (for PVP secure-mode gating).
 #[allow(dead_code)]
 fn is_player(world: &GameWorld, cid: CreatureId) -> bool {
-    matches!(world.creatures.get(cid), Some(CreatureKind::Player(_)))
+    world.creatures.player(cid).is_some()
 }
 
 #[cfg(test)]

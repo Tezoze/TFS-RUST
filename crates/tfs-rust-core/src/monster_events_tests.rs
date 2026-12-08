@@ -26,7 +26,7 @@ fn monster_on_z8_sees_surface_on_both_profiles() {
         let player = insert_player(&mut world, test_player("Hero", unseen));
         world.map.register_creature_at(unseen, player);
         let monster = insert_monster(&mut world, "Rat", mpos, 200);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+        if let Some(p) = world.creatures.player_mut(player) {
             p.base.position = surface;
         }
         world.map.unregister_creature_at(unseen, player);
@@ -57,7 +57,7 @@ fn test_772_close_flee_clear_skips_inflight_go() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Attacking;
         m.base.chase_mode = ChaseMode::Close;
@@ -79,7 +79,7 @@ fn test_772_close_flee_clear_skips_inflight_go() {
         .len();
     let todo_go_before = world.creatures.get(monster).unwrap().base().todo.has_go();
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.position = ppos_new;
     }
     world.map.unregister_creature_at(ppos, player);
@@ -118,7 +118,7 @@ fn test_772_close_flee_clear_skips_mid_batch_between_go_exec() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Attacking;
         m.base.chase_mode = ChaseMode::Close;
@@ -139,7 +139,7 @@ fn test_772_close_flee_clear_skips_mid_batch_between_go_exec() {
         .todo
         .has_attack();
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.position = ppos_new;
     }
     world.map.unregister_creature_at(ppos, player);
@@ -172,12 +172,12 @@ fn test_772_opponent_move_defers_select_target() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = true;
         m.opponent_ids.push(player);
     }
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.position = ppos_new;
     }
     world.map.unregister_creature_at(ppos, player);
@@ -218,7 +218,7 @@ fn test_phase9_772_keeps_target_across_z_change() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
         m.base.chase_mode = ChaseMode::None;
@@ -227,7 +227,7 @@ fn test_phase9_772_keeps_target_across_z_change() {
         m.base.attack_target = Some(player);
     }
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.position = ppos_new;
     }
     world.map.unregister_creature_at(ppos, player);
@@ -264,7 +264,7 @@ fn test_phase9_move_stimulus_fires_when_head_is_attack() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Attacking;
         m.base.chase_mode = ChaseMode::Close;
@@ -278,7 +278,7 @@ fn test_phase9_move_stimulus_fires_when_head_is_attack() {
         m.base.earliest_attack_ms = 10_000;
     }
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.position = ppos_new;
     }
     world.map.unregister_creature_at(ppos, player);
@@ -310,7 +310,7 @@ fn test_phase9_move_stimulus_skips_when_head_is_go() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Attacking;
         m.base.chase_mode = ChaseMode::Close;
@@ -324,7 +324,7 @@ fn test_phase9_move_stimulus_skips_when_head_is_go() {
         m.base.earliest_attack_ms = 10_000;
     }
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.position = ppos_new;
     }
     world.map.unregister_creature_at(ppos, player);
@@ -360,7 +360,7 @@ fn test_772_self_move_does_not_reevaluate_idle_or_clear_walk_queue() {
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     // Non-sleeping, idle=false, NO opponents — the exact state that triggered the
     // `monster_set_idle(true)` walk_queue wipe under the divergent path.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
         m.opponent_ids.clear();
@@ -409,7 +409,7 @@ fn test_772_self_move_wakes_sleeping_monster() {
     ensure_walkable_tile(&mut world.map, mpos_new, TEST_SYNTHETIC_GROUND_WP);
 
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = true;
         m.state = MonsterState::Sleeping;
     }

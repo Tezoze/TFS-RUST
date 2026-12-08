@@ -13,7 +13,6 @@ use tfs_rust_lua::{
     RelocTo,
 };
 
-use crate::creature::CreatureKind;
 use crate::cylinder::CylinderFlags;
 use crate::event_dispatcher::TileMoveEventItem;
 use crate::game_world::GameWorld;
@@ -145,13 +144,12 @@ pub fn item_move_needs_lua(
 fn gate_allows(gate: &AidMoveGate, world: &GameWorld, actor: Option<CreatureId>) -> bool {
     match gate {
         AidMoveGate::None => true,
-        AidMoveGate::IsPlayer => actor
-            .is_some_and(|cid| matches!(world.creatures.get(cid), Some(CreatureKind::Player(_)))),
+        AidMoveGate::IsPlayer => actor.is_some_and(|cid| world.creatures.player(cid).is_some()),
         AidMoveGate::PlayerLevelBelow { level } => {
             let Some(cid) = actor else {
                 return false;
             };
-            let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+            let Some(p) = world.creatures.player(cid) else {
                 return false;
             };
             p.level < i32::try_from(*level).unwrap_or(i32::MAX)
@@ -164,9 +162,7 @@ fn gate_allows(gate: &AidMoveGate, world: &GameWorld, actor: Option<CreatureId>)
         }
         AidMoveGate::VocationBranch { is_player, .. } => {
             if *is_player {
-                actor.is_some_and(|cid| {
-                    matches!(world.creatures.get(cid), Some(CreatureKind::Player(_)))
-                })
+                actor.is_some_and(|cid| world.creatures.player(cid).is_some())
             } else {
                 true
             }
@@ -250,7 +246,7 @@ fn vocation_matches(world: &GameWorld, actor: Option<CreatureId>, ids: &[u8]) ->
     let Some(cid) = actor else {
         return false;
     };
-    let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+    let Some(p) = world.creatures.player(cid) else {
         return false;
     };
     let vid = u8::try_from(p.vocation_id).unwrap_or(0);

@@ -124,7 +124,7 @@ impl GameWorld {
             .is_some_and(|k| matches!(k, CreatureKind::Player(p) if p.soul_max_count > 0));
         let profile =
             profile_for_active_vocation(&self.vocations, stored, premium, premium_promotion);
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
         p.vocation_profile = profile;

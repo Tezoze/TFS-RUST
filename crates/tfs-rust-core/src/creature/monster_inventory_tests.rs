@@ -313,7 +313,7 @@ fn test_e6_corpse_contains_spawn_loot() {
 
     let pos = Position::new(100, 100, 7);
     let monster = insert_test_monster(&mut world, pos);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.corpse_id = 2813;
     }
 
@@ -385,7 +385,7 @@ fn test_e6_summon_spawns_without_loot() {
     let pos = Position::new(100, 100, 7);
     let player = insert_player(&mut world, test_player("Hero", pos));
     let monster = insert_test_monster(&mut world, pos);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.base.master = Some(player);
     }
 
@@ -409,7 +409,7 @@ fn test_e6_rat_experience_on_death() {
     };
 
     let monster = insert_test_monster(&mut world, pos);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.experience = 5;
     }
 

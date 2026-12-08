@@ -548,7 +548,7 @@ fn player_is_pz_locked_matches_protection_zone_round() {
     let cid = insert_player(&mut world, test_player("Locked", pos));
     let id = cid.data().as_ffi();
     assert_eq!(world.player_is_pz_locked(id), Some(false));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         p.earliest_protection_zone_round = 160;
     }
     assert_eq!(world.player_is_pz_locked(id), Some(true));

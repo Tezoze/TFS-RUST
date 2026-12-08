@@ -156,7 +156,7 @@ impl GameWorld {
             // No Lua wand def — still treat as wand for classify; `player_wand_attack` re-arms.
             return true;
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         if def.level > 0 && (p.level as u32) < def.level {
@@ -277,7 +277,7 @@ impl GameWorld {
         let mut new_maglevel = 0i32;
         {
             let hooks = &self.mechanics.hooks;
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 if !infinite_mana {
                     p.mana -= mana_cost;
                 }
@@ -526,7 +526,7 @@ impl GameWorld {
         let mut skill_trained = false;
         let mut levels_gained = 0u32;
         if learning_active
-            && let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid)
+            && let Some(p) = self.creatures.player_mut(cid)
             && p.base.learning_points > 0
         {
             levels_gained = p.skill_increase(
@@ -549,7 +549,7 @@ impl GameWorld {
             drop_pos = target_pos;
 
             // `GetAttackDamage` skill side-effect — second Increase while LP still > 0.
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid)
+            if let Some(p) = self.creatures.player_mut(cid)
                 && p.base.learning_points > 0
             {
                 levels_gained = levels_gained.saturating_add(p.skill_increase(
@@ -789,7 +789,7 @@ impl GameWorld {
         // `ComputeDamage(Master, 0, Strength, Strength)` — `magic.cc:776`.
         let variation = effect_strength;
         let mut damage = effect_strength + self.parity_rng.random(-variation, variation);
-        if let Some(CreatureKind::Player(p)) = self.creatures.get(attacker) {
+        if let Some(p) = self.creatures.player(attacker) {
             let multiplier = p.level * 2 + p.skills.maglevel * 3;
             damage = (damage * multiplier) / 100;
         }

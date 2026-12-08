@@ -104,7 +104,7 @@ fn player_money_and_bank(world: &GameWorld, cid: CreatureId) -> (u64, u64) {
 }
 
 fn set_player_bank_balance(world: &mut GameWorld, cid: CreatureId, balance: u64) {
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         p.economy.balance = balance;
     }
 }

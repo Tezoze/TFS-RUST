@@ -90,7 +90,7 @@ impl GameWorld {
         receiver: &str,
         text: &str,
     ) {
-        if !matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(cid).is_some() {
             return;
         }
         // 772 `TALK_GAMEMASTER_REQUEST` (`enums.hh:657`, `receiving.cc:888`).
@@ -131,13 +131,13 @@ impl GameWorld {
         text: &str,
     ) {
         // C++ `Player* player = getPlayerByID(playerId); if (!player) return;`
-        let is_player = matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)));
+        let is_player = self.creatures.player(cid).is_some();
         if !is_player {
             return;
         }
 
         // C++ `player->resetIdleTime();` — `player.cpp`. Mirrors `walk/mod.rs` inline reset.
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.last_activity = Instant::now();
         }
 
@@ -467,7 +467,7 @@ impl GameWorld {
         if spell.group != 0
             && spell.group_cooldown > 0
             && !no_exhaustion
-            && let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid)
+            && let Some(p) = self.creatures.player_mut(cid)
         {
             let end = server_ms.saturating_add(u64::from(spell.group_cooldown));
             p.spell_group_cooldown_end
@@ -540,7 +540,7 @@ impl GameWorld {
     ///
     /// C++ reference: `src/game.cpp` `Game::playerRequestChannels`.
     pub fn player_request_channels(&mut self, conn_id: ConnId, cid: CreatureId) {
-        let Some(CreatureKind::Player(player)) = self.creatures.get(cid) else {
+        let Some(player) = self.creatures.player(cid) else {
             return;
         };
 
@@ -656,7 +656,7 @@ impl GameWorld {
         channel_id: u16,
         text: &str,
     ) {
-        let Some(CreatureKind::Player(player)) = self.creatures.get(cid) else {
+        let Some(player) = self.creatures.player(cid) else {
             return;
         };
 
@@ -699,7 +699,7 @@ impl GameWorld {
                 self.send_player_failure_text(cid, "You may only place one offer in two minutes.");
                 return;
             }
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 stamp_trade_channel(&mut p.talk_guard, round_nr);
             }
         }
@@ -768,7 +768,7 @@ impl GameWorld {
     ///
     /// C++ reference: `src/game.cpp` `Game::playerCreatePrivateChannel`; `chat.cpp` `Chat::createChannel`.
     pub fn player_create_private_channel(&mut self, conn_id: ConnId, cid: CreatureId) {
-        if !matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(cid).is_some() {
             return;
         }
 
@@ -804,7 +804,7 @@ impl GameWorld {
 
     /// 772 `OpenChannel` invite (`operate.cc:3654-3669`).
     pub fn player_channel_invite(&mut self, cid: CreatureId, target_name: &str) {
-        let Some(CreatureKind::Player(owner)) = self.creatures.get(cid) else {
+        let Some(owner) = self.creatures.player(cid) else {
             return;
         };
         let owner_name = owner.base.name.clone();
@@ -826,7 +826,7 @@ impl GameWorld {
             return;
         };
 
-        let Some(CreatureKind::Player(target_player)) = self.creatures.get(target_id) else {
+        let Some(target_player) = self.creatures.player(target_id) else {
             return;
         };
         let target_guid = target_player.guid;
@@ -860,7 +860,7 @@ impl GameWorld {
 
     /// 772 `OpenChannel` exclude (`operate.cc:3743-3747`).
     pub fn player_channel_exclude(&mut self, cid: CreatureId, target_name: &str) {
-        if !matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(cid).is_some() {
             return;
         }
 
@@ -880,7 +880,7 @@ impl GameWorld {
             return;
         };
 
-        let Some(CreatureKind::Player(target_player)) = self.creatures.get(target_id) else {
+        let Some(target_player) = self.creatures.player(target_id) else {
             return;
         };
         let target_guid = target_player.guid;
@@ -1282,7 +1282,7 @@ impl GameWorld {
             return 0;
         }
 
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return 0;
         };
 
@@ -1423,13 +1423,13 @@ impl GameWorld {
             } else {
                 false
             };
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.earliest_logout_round = 0;
                 p.earliest_protection_zone_round = 0;
             }
             if removed {
                 self.on_condition_ended(cid, ConditionType::Infight);
-            } else if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+            } else if self.creatures.player(cid).is_some() {
                 self.send_player_icons(cid);
             }
         }
@@ -1550,7 +1550,7 @@ impl GameWorld {
             }
             _ => {}
         }
-        if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if self.creatures.player(cid).is_some() {
             self.send_player_icons(cid);
         }
     }
@@ -1603,7 +1603,7 @@ impl GameWorld {
             }
             _ => {}
         }
-        if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if self.creatures.player(cid).is_some() {
             self.send_player_icons(cid);
         }
     }
@@ -1611,7 +1611,7 @@ impl GameWorld {
     /// Copy strongest active `ConditionData::Light` into `Player::internal_light`, or clear.
     /// C++ `ConditionLight::startCondition` / `setNormalCreatureLight` — `condition.cpp` ~1876–1910.
     pub(crate) fn sync_internal_light_from_conditions(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
         let mut best = crate::creature::LightInfo::default();

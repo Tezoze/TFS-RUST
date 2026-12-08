@@ -21,7 +21,7 @@ impl GameWorld {
     // TVP 772: just records `lastPong`, **no reply**. The 1098 C++ also does not reply here
     // (`playerReceivePing` → `receivePing` only). Our previous code incorrectly sent `0x1E` back.
     pub(crate) fn player_receive_ping(&mut self, _conn_id: ConnId, cid: CreatureId, now: Instant) {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.last_pong_at = now;
         }
         // No reply — matches TVP `playerReceivePing` and 1098 `playerReceivePing`.
@@ -29,7 +29,7 @@ impl GameWorld {
 
     /// Client `0x1D` — `Game::playerReceivePingBack` → `ProtocolGame::sendPingBack` (`0x1E`).
     pub(crate) fn player_receive_ping_back(&mut self, conn_id: ConnId, cid: CreatureId) {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.last_pong_at = Instant::now();
         }
         self.enqueue_outgoing(conn_id, send_ping_back().into_bytes());
@@ -62,13 +62,13 @@ impl GameWorld {
             .map(|(&conn, &cid)| (conn, cid))
             .collect();
         for (conn_id, cid) in online {
-            let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+            let Some(p) = self.creatures.player(cid) else {
                 continue;
             };
             if now.duration_since(p.last_ping_sent) < PING_INTERVAL {
                 continue;
             }
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.last_ping_sent = now;
             }
             self.enqueue_periodic_ping(conn_id, cid);

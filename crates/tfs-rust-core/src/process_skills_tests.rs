@@ -265,7 +265,7 @@ fn poison_drains_pool_by_factor_percent_per_event() {
             field_dot: false,
         },
     );
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.active_conditions = conds;
     }
 
@@ -1021,7 +1021,7 @@ fn poison_event_deals_five_percent_of_pool() {
     p.base.max_health = 1000;
     let player = insert_player(&mut world, p);
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.active_conditions.push(ActiveCondition {
             id: 1,
             sub_id: 0,
@@ -1080,7 +1080,7 @@ fn poison_total_lifetime_damage_equals_initial_strength() {
     p.base.max_health = 10000;
     let player = insert_player(&mut world, p);
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.active_conditions.push(ActiveCondition {
             id: 1,
             sub_id: 0,

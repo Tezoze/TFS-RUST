@@ -350,7 +350,7 @@ fn backpack_order_survives_save_then_hydrate() {
     let pos = Position::new(50, 50, 7);
     let cid = insert_player(&mut world, test_player("bp_roundtrip", pos));
     let bag = world.items.insert(Item::new_single(1987));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         p.equipment_slots[2] = Some(bag);
     }
     let mut reg = std::mem::take(&mut world.container_registry);

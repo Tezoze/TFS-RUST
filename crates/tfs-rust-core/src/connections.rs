@@ -6,7 +6,6 @@ use tfs_rust_common::ConnId;
 use tfs_rust_common::GamePacket;
 use tfs_rust_net::outgoing::send_text_message;
 
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 
@@ -43,7 +42,7 @@ impl GameWorld {
     ) {
         // Phase 4: 1098 defer deleted — both eras use 772 round tracking.
         let round = self.round_nr;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.last_command_round = round;
             if counts_as_action {
                 p.last_action_round = round;
@@ -98,7 +97,7 @@ impl GameWorld {
                 continue;
             }
             let (last_command, last_action) = {
-                let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+                let Some(p) = self.creatures.player(cid) else {
                     continue;
                 };
                 (

@@ -86,9 +86,7 @@ impl GameWorld {
 
     /// `Player` inventory slot item — `Game::internalGetThing` inventory branch (`game.cpp` ~320–326).
     pub fn get_player_inventory_item(&self, cid: CreatureId, slot: u8) -> Option<ItemId> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
-            return None;
-        };
+        let p = self.creatures.player(cid)?;
         let idx = crate::inventory::slot_to_array_index(slot)?;
         p.equipment_slots[idx]
     }
@@ -132,7 +130,7 @@ impl GameWorld {
     ) -> Result<(), ReturnValue> {
         self.validate_inventory_item(cid, slot, item_id)?;
         let idx = crate::inventory::slot_to_array_index(slot).ok_or(ReturnValue::NotPossible)?;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.equipment_slots[idx] = None;
         }
         if let Some(item) = self.items.get_mut(item_id) {
@@ -148,7 +146,7 @@ impl GameWorld {
         item_id: ItemId,
     ) -> Result<(), ReturnValue> {
         let idx = crate::inventory::slot_to_array_index(slot).ok_or(ReturnValue::NotPossible)?;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.equipment_slots[idx] = Some(item_id);
         }
         if let Some(item) = self.items.get_mut(item_id) {
@@ -739,7 +737,7 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "creature not found".to_string())?;
-        if let Some(crate::creature::CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.food_remaining = (p.food_remaining.saturating_add(amount)).min(MAX_FOOD);
             Ok(())
         } else {
@@ -771,7 +769,7 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "creature not found".to_string())?;
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return Err("not a player".into());
         };
         p.town_id = town_id as i32;
@@ -791,7 +789,7 @@ impl GameWorld {
             return Ok(false);
         };
         let profile = crate::creature::vocation::VocationProfile::from_def(def);
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return Err("setVocation: not a player".into());
         };
         {
@@ -847,7 +845,7 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "creature not found".to_string())?;
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return Err("not a player".into());
         };
         let new_mana = (p.mana + mana_change).clamp(0, p.max_mana);
@@ -870,7 +868,7 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "creature not found".to_string())?;
-        let is_player = matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)));
+        let is_player = self.creatures.player(cid).is_some();
         let max_hp = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.effective_max_health(),
             Some(kind) => kind.base().max_health,
@@ -926,7 +924,7 @@ impl GameWorld {
         let profile = self.mechanics.profile;
         let (levels_gained, new_maglevel) = {
             let hooks = &self.mechanics.hooks;
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 let gained = p.magic_increase(magic_tries, &profile, hooks);
                 (gained, p.skills.maglevel)
             } else {

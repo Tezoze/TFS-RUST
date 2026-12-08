@@ -7,7 +7,6 @@ use std::time::Instant;
 
 use super::remap_walk_step_err;
 use super::walk_tile::{tile_elevation_sum, try_player_elevation_climb};
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::return_value::ReturnValue;
@@ -213,7 +212,7 @@ fn pz_locked_walk_keeps_player_is_pz_locked() {
         tile.body_mut().flags |= tilestate::PROTECTIONZONE;
     }
     let cid = insert_player_on_tile(&mut world, "Locked", origin);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         p.earliest_protection_zone_round = 160;
     }
 

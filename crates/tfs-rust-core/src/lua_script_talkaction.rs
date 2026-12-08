@@ -6,7 +6,6 @@
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::PlayerSex;
 
-use crate::creature::CreatureKind;
 use crate::game_state::GameState;
 use crate::game_world::GameWorld;
 
@@ -23,7 +22,7 @@ impl GameWorld {
         let Some(cid) = self.resolve_creature_u64(npc_u64) else {
             return false;
         };
-        let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(cid) else {
+        let Some(n) = self.creatures.npc_mut(cid) else {
             return false;
         };
         n.runtime.home_position = Position { x, y, z };
@@ -61,7 +60,7 @@ impl GameWorld {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return false;
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return false;
         };
         p.sex = if sex == 0 {

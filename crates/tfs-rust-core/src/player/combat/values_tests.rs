@@ -20,7 +20,7 @@ fn equip_item(world: &mut GameWorld, cid: CreatureId, slot: u8, item_type: u16, 
         });
     }
     let iid = world.items.insert(Item::new_single(item_type));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(slot).unwrap();
         p.equipment_slots[idx] = Some(iid);
     }

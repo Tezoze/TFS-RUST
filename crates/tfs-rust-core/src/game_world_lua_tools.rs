@@ -34,15 +34,12 @@ impl GameWorld {
         };
         let Some(skill_nr) = SkillNr::from_tfs_skill_id(skill) else {
             // C++ still returns `true` when the player userdata exists.
-            return Ok(matches!(
-                self.creatures.get(cid),
-                Some(CreatureKind::Player(_))
-            ));
+            return Ok(self.creatures.player(cid).is_some());
         };
         let profile = self.mechanics.profile;
         let levels_gained = {
             let hooks = &self.mechanics.hooks;
-            let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+            let Some(p) = self.creatures.player_mut(cid) else {
                 return Ok(false);
             };
             p.skill_increase(skill_nr, tries, &profile, hooks)
@@ -229,7 +226,7 @@ impl GameWorld {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(());
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return Ok(());
         };
         if p.ghost_mode == enabled {
@@ -246,7 +243,7 @@ impl GameWorld {
             })
             .collect();
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.ghost_mode = enabled;
         }
 
@@ -324,7 +321,7 @@ impl GameWorld {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(());
         };
-        if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
+        if self.creatures.player(cid).is_some()
             && let Some(conn) = self.creature_to_conn.get(&cid).copied()
         {
             self.player_logout(conn, cid, true, true);

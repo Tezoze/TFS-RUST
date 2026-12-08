@@ -160,7 +160,7 @@ impl GameWorld {
         // `ThrowPossible`) still applies.
         // 772 `Move` runs `CheckTopMoveObject` before `CheckMoveObject` (`operate.cc:1356`):
         // a movable item lying on top of the creature hides it (`top_move_772`).
-        if matches!(self.creatures.get(actor), Some(CreatureKind::Player(_)))
+        if self.creatures.player(actor).is_some()
             && !self.creature_is_top_move_object(actor, moving_creature, target_pos)
         {
             return Err(ReturnValue::NotPossible);
@@ -1423,7 +1423,7 @@ mod push_gm_bypass_tests {
             },
         );
         world.groups = std::sync::Arc::new(new_groups);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(actor) {
+        if let Some(p) = world.creatures.player_mut(actor) {
             p.group_id = 2;
         }
     }
@@ -1478,7 +1478,7 @@ mod push_gm_bypass_tests {
         let (actor, mover) = setup_arena(&mut world, from, to);
         make_gm(&mut world, actor);
         // Make the monster unpushable (race flag).
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+        if let Some(m) = world.creatures.monster_mut(mover) {
             m.pushable = false;
         }
 
@@ -1494,7 +1494,7 @@ mod push_gm_bypass_tests {
         let to = Position::new(101, 100, 7);
         let (actor, mover) = setup_arena(&mut world, from, to);
         // No make_gm — actor stays group 1 (no flags).
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+        if let Some(m) = world.creatures.monster_mut(mover) {
             m.pushable = false;
         }
 
@@ -1511,7 +1511,7 @@ mod push_gm_bypass_tests {
         let (actor, mover) = setup_arena(&mut world, from, to);
         make_gm(&mut world, actor);
         // Spawn at (100,100,7), home_radius=1 → dest (102,100,7) is distance 2 (out of range).
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+        if let Some(m) = world.creatures.monster_mut(mover) {
             m.spawn_position = Position::new(100, 100, 7);
             m.home_radius = 1;
         }
@@ -1605,7 +1605,7 @@ mod push_followup_d4_d8_tests {
     //! Follow-up audit D4 + D8 — live origin gates + end-to-end chain-push from the
     //! player-push entry. See `docs/772_PLAYER_PUSH_AUDIT_FOLLOWUP.md` §3 D4/D8.
     use super::*;
-    use crate::creature::{CreatureKind, MonsterAiConfig, MonsterState};
+    use crate::creature::{MonsterAiConfig, MonsterState};
     use crate::test_support::{
         beat_driven_world, ensure_walkable_tile, insert_monster_with_config, insert_player,
         test_player,
@@ -1631,7 +1631,7 @@ mod push_followup_d4_d8_tests {
     ) -> CreatureId {
         let cid = insert_monster_with_config(world, name, pos, 200, kicker_config());
         world.map.register_creature_at(pos, cid);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+        if let Some(m) = world.creatures.monster_mut(cid) {
             m.state = MonsterState::Attacking;
             m.base.attack_target = Some(target);
             m.base.follow_target = Some(target);

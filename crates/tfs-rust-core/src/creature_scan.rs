@@ -8,7 +8,7 @@
 
 use tfs_rust_common::Position;
 
-use crate::creature::{CreatureKind, Player};
+use crate::creature::Player;
 use crate::game_world::GameWorld;
 
 impl GameWorld {
@@ -26,7 +26,7 @@ impl GameWorld {
             .grid
             .collect_spectators(center.x, center.y, center.z, range_x, range_y, &mut ids);
         for id in ids {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get(id) {
+            if let Some(p) = self.creatures.player(id) {
                 let pos = p.base.position;
                 if pos.x.abs_diff(center.x) <= range_x
                     && pos.y.abs_diff(center.y) <= range_y

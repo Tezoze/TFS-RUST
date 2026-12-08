@@ -22,7 +22,7 @@ impl GameWorld {
         // `CreatureMoveStimulus` wakes it (`crnonpl.cc:2976-2980`). Whether it sleeps again is
         // up to its first `IdleStimulus` (`CanSeeFloor` from any floor, `crnonpl.cc:2504`).
         if !self.monster_sleeps_until_damage(cid)
-            && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid)
+            && let Some(m) = self.creatures.monster_mut(cid)
         {
             m.state = MonsterState::Idle;
             m.is_idle = false;
@@ -153,7 +153,7 @@ impl GameWorld {
     pub(crate) fn monsters_notice_revealed_player(&mut self, player: CreatureId, pos: Position) {
         let nearby = self.collect_creature_spectators(pos, true);
         for mid in nearby {
-            if !matches!(self.creatures.get(mid), Some(CreatureKind::Monster(_))) {
+            if !self.creatures.monster(mid).is_some() {
                 continue;
             }
             if self.monster_is_opponent(mid, player) {
@@ -545,7 +545,7 @@ impl GameWorld {
             Some(CreatureKind::Monster(m)) => (m.base.has_follow_path, m.base.is_summon()),
             _ => return,
         };
-        let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) else {
+        let Some(m) = self.creatures.monster_mut(cid) else {
             return;
         };
         let idx = m.opponent_ids.iter().position(|&id| id == target_id);

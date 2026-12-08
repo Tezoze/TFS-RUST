@@ -382,7 +382,7 @@ impl GameWorld {
         tile: &crate::tile::Tile,
         can_kick_boxes: bool,
     ) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(mover) else {
+        let Some(m) = self.creatures.monster(mover) else {
             return true;
         };
         let panic = m.state == MonsterState::Panic;

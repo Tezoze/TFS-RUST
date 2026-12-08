@@ -25,7 +25,7 @@ fn equip_item(world: &mut GameWorld, cid: CreatureId, slot: u8, item_type: u16, 
         });
     }
     let iid = world.items.insert(Item::new_single(item_type));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(slot).unwrap();
         p.equipment_slots[idx] = Some(iid);
     }
@@ -318,7 +318,7 @@ fn bow_without_line_of_sight_yields_without_text() {
         make_bow(2456, 1, 6),
     );
     let arrow_iid = world.items.insert(Item::new(2544, 10));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
         p.equipment_slots[idx] = Some(arrow_iid);
         p.base.attack_target = Some(target);
@@ -514,7 +514,7 @@ fn bow_strike_consumes_ammo_and_deals_damage() {
     );
     // Equip a stack of 10 arrows.
     let arrow_iid = world.items.insert(Item::new(2544, 10));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
         p.equipment_slots[idx] = Some(arrow_iid);
     }
@@ -610,7 +610,7 @@ fn bow_strike_mismatched_ammo_type_sends_outofammo() {
     );
     // Bolts with ammo_type=2 (bolt) — wrong type for this bow.
     let bolt_iid = world.items.insert(Item::new(2543, 10));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
         p.equipment_slots[idx] = Some(bolt_iid);
     }
@@ -662,7 +662,7 @@ fn throwing_strike_consumes_charge_and_deals_damage() {
     );
     // Spear (item 2389, attack=25, shoot_range=7, shoot_effect=Spear=1).
     let spear_iid = world.items.insert(Item::new(2389, 5));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Left as u8).unwrap();
         p.equipment_slots[idx] = Some(spear_iid);
     }
@@ -935,7 +935,7 @@ fn distance_attack_no_attacker_shield_skips_defense_subtraction() {
         make_bow(2456, 1, 6),
     );
     let arrow_iid = world.items.insert(Item::new(2544, 10));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
         p.equipment_slots[idx] = Some(arrow_iid);
     }
@@ -973,7 +973,7 @@ fn distance_attack_no_attacker_shield_skips_defense_subtraction() {
             .is_none()
         {
             let iid = world.items.insert(Item::new(2544, 10));
-            if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+            if let Some(p) = world.creatures.player_mut(cid) {
                 let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
                 p.equipment_slots[idx] = Some(iid);
             }
@@ -1034,7 +1034,7 @@ fn scripted_ammo_skips_native_primary_damage() {
         make_bow(2456, 1, 6),
     );
     let arrow_iid = world.items.insert(Item::new(2546, 5));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
         p.equipment_slots[idx] = Some(arrow_iid);
     }
@@ -1074,7 +1074,7 @@ fn scripted_ammo_skips_native_primary_damage() {
             .is_none()
         {
             let iid = world.items.insert(Item::new(2546, 5));
-            if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+            if let Some(p) = world.creatures.player_mut(cid) {
                 let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
                 p.equipment_slots[idx] = Some(iid);
             }
@@ -1118,7 +1118,7 @@ fn throwing_break_chance_zero_moves_to_drop_tile() {
     );
 
     let spear_iid = world.items.insert(Item::new(2389, 5));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Left as u8).unwrap();
         p.equipment_slots[idx] = Some(spear_iid);
     }
@@ -1210,7 +1210,7 @@ fn distance_hit_trains_skill_twice_when_learning() {
         make_bow(2456, 1, 6),
     );
     let arrow_iid = world.items.insert(Item::new(2544, 10));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
         p.equipment_slots[idx] = Some(arrow_iid);
     }
@@ -1233,7 +1233,7 @@ fn distance_hit_trains_skill_twice_when_learning() {
     world.server_ms = 1000;
     // Retry until a hit lands (high skill → almost always).
     for _ in 0..20 {
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.base.learning_points = 2;
             p.skills.dist_tries = 0;
         }
@@ -1380,7 +1380,7 @@ fn identical_weapon_swap_does_not_delay_attack() {
         make_weapon(2377, WEAPON_SWORD, 15, 8),
     );
     let snap = world.player_resolve_combat_weapons(cid);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         p.last_combat_weapons = snap;
     }
     // Non-weapon (WEAPON_NONE) in Left — Close/Fist unchanged.

@@ -833,9 +833,7 @@ fn emit_states(
 /// `[slot,type,count]`, the objects of body containers in container order, the level
 /// skill's experience, the fist skill `[level,experience]` and the learning points.
 fn monster_info(world: &GameWorld, cid: CreatureId) -> Option<String> {
-    let Some(CreatureKind::Monster(m)) = world.creatures.get(cid) else {
-        return None;
-    };
+    let m = world.creatures.monster(cid)?;
     let entry = |iid: ItemId| -> Option<(u16, u32)> {
         let item = world.items.get(iid)?;
         let stackable = world

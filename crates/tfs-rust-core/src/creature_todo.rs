@@ -343,8 +343,8 @@ impl GameWorld {
         {
             return false;
         }
-        let needs_ranged_wait = matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
-            && self.player_weapon_distance(cid) != 1;
+        let needs_ranged_wait =
+            self.creatures.player(cid).is_some() && self.player_weapon_distance(cid) != 1;
         if needs_ranged_wait {
             self.enqueue_creature_wait(cid, 100);
         }

@@ -566,7 +566,7 @@ fn equipped_decay_strips_abilities_via_parent() {
     register_type(&mut world, 2169, ring);
 
     let iid = world.items.insert(Item::new_single(2169));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(slot).expect("slot");
         p.equipment_slots[idx] = Some(iid);
     }

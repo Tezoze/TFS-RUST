@@ -131,7 +131,7 @@ pub fn bind_home_member(
     home_center: tfs_rust_common::Position,
     home_radius: i32,
 ) {
-    if let Some(crate::creature::CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+    if let Some(m) = world.creatures.monster_mut(cid) {
         m.spawn_position = home_center;
         m.home_radius = home_radius;
     }

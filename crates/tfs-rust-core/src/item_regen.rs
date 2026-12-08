@@ -14,7 +14,7 @@ use crate::ids::CreatureId;
 ///
 /// Returns 0 when nothing equipped — no Creatures-arm item regen.
 pub fn fed_regen_interval(world: &GameWorld, cid: CreatureId) -> u32 {
-    let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+    let Some(p) = world.creatures.player(cid) else {
         return 0;
     };
     // Store-inbox (index 10) is not an equipment slot for SkillNumber-14.
@@ -39,7 +39,7 @@ impl GameWorld {
     /// Call from the equip/de-equip hook after ability deltas.
     pub(crate) fn recompute_item_regen_interval(&mut self, cid: CreatureId) {
         let interval = fed_regen_interval(self, cid);
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.item_regen_interval = interval;
         }
     }
@@ -69,7 +69,7 @@ impl GameWorld {
         let hp = self.mechanics.profile.item_regen_hp;
         let mana = self.mechanics.profile.item_regen_mana;
         let snap = self.combat_notify_snapshot(cid);
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.base.health = (p.base.health + hp).min(p.base.max_health);
             p.mana = (p.mana + mana).min(p.max_mana);
         }

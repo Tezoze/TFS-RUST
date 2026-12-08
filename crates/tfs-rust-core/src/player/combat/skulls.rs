@@ -194,7 +194,7 @@ impl GameWorld {
         attacker: CreatureId,
         victim: CreatureId,
     ) -> bool {
-        let Some(CreatureKind::Player(vic)) = self.creatures.get(victim) else {
+        let Some(vic) = self.creatures.player(victim) else {
             return true;
         };
         if self.pvp_config.world_type == WorldType::PvpEnforced || vic.playerkiller_end != 0 {
@@ -204,7 +204,7 @@ impl GameWorld {
         if vic.is_aggressor(true, round_nr) {
             return true;
         }
-        let Some(CreatureKind::Player(atk)) = self.creatures.get(attacker) else {
+        let Some(atk) = self.creatures.player(attacker) else {
             return false;
         };
         if vic.in_party_with(atk, true, round_nr) {
@@ -222,10 +222,10 @@ impl GameWorld {
         if self.pvp_config.world_type != WorldType::Pvp {
             return SkullType::None;
         }
-        let Some(CreatureKind::Player(subj)) = self.creatures.get(subject) else {
+        let Some(subj) = self.creatures.player(subject) else {
             return SkullType::None;
         };
-        let Some(CreatureKind::Player(obs)) = self.creatures.get(observer) else {
+        let Some(obs) = self.creatures.player(observer) else {
             return SkullType::None;
         };
         if subj.playerkiller_end != 0 {
@@ -248,19 +248,19 @@ impl GameWorld {
         if self.pvp_config.world_type != WorldType::Pvp || attacker == victim {
             return;
         }
-        if !matches!(self.creatures.get(victim), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(victim).is_some() {
             return;
         }
-        if !matches!(self.creatures.get(attacker), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(attacker).is_some() {
             return;
         }
 
         let round_nr = self.round_nr;
         let skip_yellow = {
-            let Some(CreatureKind::Player(vic)) = self.creatures.get(victim) else {
+            let Some(vic) = self.creatures.player(victim) else {
                 return;
             };
-            let Some(CreatureKind::Player(atk)) = self.creatures.get(attacker) else {
+            let Some(atk) = self.creatures.player(attacker) else {
                 return;
             };
             vic.in_party_with(atk, true, round_nr)
@@ -270,7 +270,7 @@ impl GameWorld {
 
         let mut send_yellow_to_victim = false;
         if !skip_yellow
-            && let Some(CreatureKind::Player(atk)) = self.creatures.get_mut(attacker)
+            && let Some(atk) = self.creatures.player_mut(attacker)
             && !atk.attacked_players.contains(&victim)
         {
             atk.attacked_players.push(victim);
@@ -285,7 +285,7 @@ impl GameWorld {
         let unjustified = !self.player_is_attack_justified(attacker, victim);
         let mut became_aggressor = false;
         if unjustified
-            && let Some(CreatureKind::Player(atk)) = self.creatures.get_mut(attacker)
+            && let Some(atk) = self.creatures.player_mut(attacker)
             && !atk.aggressor
         {
             atk.aggressor = true;
@@ -313,7 +313,7 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => p.base.name.clone(),
             _ => return false,
         };
-        if !matches!(self.creatures.get(attacker), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(attacker).is_some() {
             return false;
         }
 
@@ -324,7 +324,7 @@ impl GameWorld {
         let cfg = self.pvp_config;
 
         let (old_end, verdict) = {
-            let Some(CreatureKind::Player(atk)) = self.creatures.get_mut(attacker) else {
+            let Some(atk) = self.creatures.player_mut(attacker) else {
                 return false;
             };
             atk.push_murder_timestamp(now);
@@ -356,7 +356,7 @@ impl GameWorld {
             return false;
         }
 
-        if let Some(CreatureKind::Player(atk)) = self.creatures.get_mut(attacker) {
+        if let Some(atk) = self.creatures.player_mut(attacker) {
             atk.playerkiller_end = now.saturating_add(i64::from(cfg.red_skull_duration_secs));
         }
         if old_end == 0 {
@@ -372,7 +372,7 @@ impl GameWorld {
 
     /// Minimal `PunishmentOrder` for excessive unjust kills — `crplayer.cc:1528–1533`.
     fn enqueue_unjust_kill_banishment(&mut self, killer: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(killer) else {
+        let Some(p) = self.creatures.player(killer) else {
             return;
         };
         let account_id = p.account_id as i32;
@@ -422,7 +422,7 @@ impl GameWorld {
             if cid == caster {
                 continue;
             }
-            if !matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+            if !self.creatures.player(cid).is_some() {
                 continue;
             }
             if !self.player_is_attack_justified(caster, cid) {
@@ -434,7 +434,7 @@ impl GameWorld {
 
     /// RecordDeath + BlockLogout(900) arms for a player victim — `crmain.cc:822–870`.
     pub(crate) fn player_on_pvp_death_marks(&mut self, victim: CreatureId) {
-        if !matches!(self.creatures.get(victim), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(victim).is_some() {
             return;
         }
         let last_hit = self
@@ -459,8 +459,7 @@ impl GameWorld {
             }
         }
 
-        let murderer = responsible
-            .filter(|&id| matches!(self.creatures.get(id), Some(CreatureKind::Player(_))));
+        let murderer = responsible.filter(|&id| self.creatures.player(id).is_some());
         if let Some(m) = murderer {
             self.player_record_murder(m, victim);
         }
@@ -472,8 +471,7 @@ impl GameWorld {
             damage_map
                 .iter_active()
                 .filter(|(id, _, ts)| {
-                    round.wrapping_sub(*ts) < window
-                        && matches!(self.creatures.get(*id), Some(CreatureKind::Player(_)))
+                    round.wrapping_sub(*ts) < window && self.creatures.player(*id).is_some()
                 })
                 .fold(
                     None,
@@ -494,7 +492,7 @@ impl GameWorld {
 
     /// 772 `TPlayer::ClearAttacker` — `crplayer.cc:1586–1609`.
     pub(crate) fn player_clear_attacker(&mut self, subject: CreatureId, cleared: CreatureId) {
-        let removed = if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(subject) {
+        let removed = if let Some(p) = self.creatures.player_mut(subject) {
             if let Some(idx) = p.attacked_players.iter().position(|&id| id == cleared) {
                 p.attacked_players.swap_remove(idx);
                 true
@@ -511,13 +509,13 @@ impl GameWorld {
 
     /// 772 `TPlayer::ClearPlayerkillingMarks` — `crplayer.cc:1611–1648`.
     pub(crate) fn clear_playerkilling_marks(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let was_aggressor = p.aggressor;
         let former_victims: Vec<CreatureId> = p.attacked_players.clone();
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.former_attacked_players = former_victims.clone();
             p.attacked_players.clear();
             p.former_aggressor = was_aggressor;
@@ -553,10 +551,10 @@ impl GameWorld {
     pub(crate) fn player_get_party_mark(&self, subject: CreatureId, observer: CreatureId) -> u8 {
         use crate::party::PartyShield;
 
-        let Some(CreatureKind::Player(_)) = self.creatures.get(subject) else {
+        let Some(_) = self.creatures.player(subject) else {
             return PartyShield::None.into();
         };
-        let Some(CreatureKind::Player(_)) = self.creatures.get(observer) else {
+        let Some(_) = self.creatures.player(observer) else {
             return PartyShield::None.into();
         };
 
@@ -656,14 +654,14 @@ impl GameWorld {
     /// Apply FormerParty window when a player leaves a party — `crplayer.cc:1701`.
     pub(crate) fn player_leave_party(&mut self, cid: CreatureId) {
         let round_nr = self.round_nr;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.leave_party_marks(round_nr);
         }
     }
 
     /// Assign live party id and clear FormerParty window — `crplayer.cc:1696`.
     pub(crate) fn player_join_party(&mut self, cid: CreatureId, party_id: u32) {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.join_party_marks(party_id);
         }
     }
@@ -675,7 +673,7 @@ impl GameWorld {
             Some(k) => k
                 .base()
                 .master
-                .filter(|&m| matches!(self.creatures.get(m), Some(CreatureKind::Player(_)))),
+                .filter(|&m| self.creatures.player(m).is_some()),
             None => None,
         }
     }

@@ -307,7 +307,7 @@ impl GameWorld {
             return false;
         };
         for &cid in tile.body().creatures() {
-            let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+            let Some(p) = self.creatures.player(cid) else {
                 continue;
             };
             if p.ghost_mode {
@@ -413,7 +413,7 @@ impl GameWorld {
         crate::login_out::assign_creature_wire_id(self, cid);
         // CipSoft `TMonsterhome::Radius` — per-home roam leash (`crnonpl.cc:2157`). Carried from the
         // spawn zone radius; ≤0 (TVP `-1` / no radius) falls back to the global despawn radius.
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.home_radius = spawn_radius;
         }
 
@@ -462,7 +462,7 @@ impl GameWorld {
 
         // Phase 3: both eras run the 772 spawn loot / combat recompute path.
         {
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+            if let Some(m) = self.creatures.monster_mut(cid) {
                 m.experience = mtype.experience;
                 m.corpse_id = mtype.corpse_id;
                 m.wire_name = Some(mtype.wire_name.clone());
@@ -605,7 +605,7 @@ impl GameWorld {
         }
 
         // Placement may offset from center — pin home to the final tile.
-        if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(cid) {
+        if let Some(n) = self.creatures.npc_mut(cid) {
             n.runtime.home_position = n.base.position;
         }
 
@@ -711,7 +711,7 @@ impl GameWorld {
                 mtype.ai_config,
             )));
         crate::login_out::assign_creature_wire_id(self, cid);
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.experience = mtype.experience;
             m.corpse_id = mtype.corpse_id;
             m.wire_name = Some(mtype.wire_name.clone());
@@ -821,7 +821,7 @@ impl GameWorld {
             self.creatures.remove(cid);
             return Ok(None);
         }
-        if let Some(CreatureKind::Npc(n)) = self.creatures.get_mut(cid) {
+        if let Some(n) = self.creatures.npc_mut(cid) {
             n.runtime.home_position = n.base.position;
         }
         let placed = self
@@ -849,10 +849,10 @@ impl GameWorld {
         let summon = self
             .resolve_creature_u64(summon_u64)
             .ok_or_else(|| "addSummon: summon not found".to_string())?;
-        let master_is_player = matches!(self.creatures.get(master), Some(CreatureKind::Player(_)));
+        let master_is_player = self.creatures.player(master).is_some();
         let previous_master = self.creatures.get(summon).and_then(|k| k.base().master);
         {
-            let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(summon) else {
+            let Some(m) = self.creatures.monster_mut(summon) else {
                 return Ok(false);
             };
             m.base.clear_targets();
@@ -961,10 +961,7 @@ impl GameWorld {
         // `TMonster` ctor reparents summon-of-summon up to the wild/player ancestor
         // (`crnonpl.cc:2012–2028`). CASTING still only *builds* IMPACT_SUMMON when Master==0.
         let effective_master = self.effective_summon_master(master_id)?;
-        let master_is_player = matches!(
-            self.creatures.get(effective_master),
-            Some(CreatureKind::Player(_))
-        );
+        let master_is_player = self.creatures.player(effective_master).is_some();
         let summon_field = self.search_summon_field(search_origin, 2)?;
         // `CreateMonster` ignores `SearchFreeField` failure — keep SearchSummonField coords
         // (`crnonpl.cc:3169`).
@@ -1057,7 +1054,7 @@ impl GameWorld {
                 mtype.ai_config,
             )));
         crate::login_out::assign_creature_wire_id(self, cid);
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             // Summons do not grant XP / drop loot (`setDropLoot(false)` / master gate).
             m.experience = 0;
             m.corpse_id = mtype.corpse_id;
@@ -1096,7 +1093,7 @@ impl GameWorld {
             .map(|m| m.mana_cost)
             .unwrap_or(0);
         let summon = self.monster_create_summon(master, name, true, origin)?;
-        if matches!(self.creatures.get(master), Some(CreatureKind::Player(_))) {
+        if self.creatures.player(master).is_some() {
             let infinite =
                 self.player_has_flag(master, crate::player_flags::PLAYER_FLAG_HAS_INFINITE_MANA);
             if !infinite && cost > 0 {
@@ -1275,7 +1272,7 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "registerEvent: creature not found".to_string())?;
-        let Some(CreatureKind::Player(player)) = self.creatures.get_mut(cid) else {
+        let Some(player) = self.creatures.player_mut(cid) else {
             return Ok(false);
         };
         let changed = if register {

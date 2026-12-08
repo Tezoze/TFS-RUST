@@ -142,10 +142,7 @@ impl GameWorld {
 
         if avoid_players {
             for &cid in body.creatures() {
-                if matches!(
-                    self.creatures.get(cid),
-                    Some(crate::creature::CreatureKind::Player(_))
-                ) {
+                if self.creatures.player(cid).is_some() {
                     return false;
                 }
             }

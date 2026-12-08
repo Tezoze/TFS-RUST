@@ -70,7 +70,7 @@ fn idle_todo_go_trace_contract_uses_dist_chase_step_budget() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
     }
@@ -1589,7 +1589,7 @@ fn inventory_rune_and_empty_ground(
     ensure_walkable_tile(&mut world.map, ground_pos, TEST_SYNTHETIC_GROUND_WP);
 
     let rune_id = world.items.insert(crate::item::Item::new_single(rune_type));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         // CONST_SLOT_AMMO = 10 → array index 9
         p.equipment_slots[9] = Some(rune_id);
     }
@@ -1801,7 +1801,7 @@ fn pop_and_execute_use(
 }
 
 fn ammo_rune_count(world: &crate::game_world::GameWorld, cid: CreatureId) -> u16 {
-    let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+    let Some(p) = world.creatures.player(cid) else {
         panic!("player");
     };
     let item_id = p.equipment_slots[9].expect("ammo rune");

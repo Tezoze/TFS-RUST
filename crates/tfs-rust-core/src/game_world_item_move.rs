@@ -8,7 +8,6 @@
 
 use tfs_rust_common::Position;
 
-use crate::creature::CreatureKind;
 use crate::cylinder::{Cylinder, CylinderFlags, CylinderLink};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
@@ -261,8 +260,7 @@ impl GameWorld {
         // `ignore` lets the 772 catch-and-swap (T8) re-check the source after the swapped
         // dest item has been placed on top of the source tile.
         if let Cylinder::Tile { pos } = from_cylinder
-            && acting_player
-                .is_some_and(|a| matches!(self.creatures.get(a), Some(CreatureKind::Player(_))))
+            && acting_player.is_some_and(|a| self.creatures.player(a).is_some())
             && self.get_top_object_for_move(pos, ignore) != Some(item_id)
         {
             return Err(ReturnValue::NotPossible);
@@ -368,7 +366,7 @@ impl GameWorld {
         }
 
         if let Some(actor) = acting_player
-            && matches!(self.creatures.get(actor), Some(CreatureKind::Player(_)))
+            && self.creatures.player(actor).is_some()
         {
             let rv = crate::lua_scope::fire_on_player_move_item(
                 self,
@@ -963,7 +961,7 @@ impl GameWorld {
                             .ok_or(ReturnValue::NotPossible)?;
                         let idx_t = crate::inventory::slot_to_array_index(*to_slot)
                             .ok_or(ReturnValue::NotPossible)?;
-                        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+                        if let Some(p) = self.creatures.player_mut(cid) {
                             p.equipment_slots[idx_f] = Some(did);
                             p.equipment_slots[idx_t] = Some(item_id);
                         }
@@ -1029,7 +1027,7 @@ impl GameWorld {
         })()?;
 
         if let Some(actor) = acting_player
-            && matches!(self.creatures.get(actor), Some(CreatureKind::Player(_)))
+            && self.creatures.player(actor).is_some()
         {
             crate::lua_scope::fire_on_player_item_moved(
                 self,

@@ -172,9 +172,7 @@ impl GameWorld {
         if !follow {
             self.combat_on_attack_dest_changed(cid, target_id);
             // 772 `RecordAttack` after BlockLogout — `crcombat.cc:436`.
-            if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
-                && matches!(self.creatures.get(target_id), Some(CreatureKind::Player(_)))
-            {
+            if self.creatures.player(cid).is_some() && self.creatures.player(target_id).is_some() {
                 self.player_record_attack(cid, target_id);
             }
         }
@@ -667,8 +665,7 @@ impl GameWorld {
             self.player_block_logout_infight(cid, target_is_player);
             self.player_block_logout_infight(target_id, false);
             // 772 `RecordAttack` after BlockLogout — `crcombat.cc:605`.
-            if target_is_player && matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
-            {
+            if target_is_player && self.creatures.player(cid).is_some() {
                 self.player_record_attack(cid, target_id);
             }
         }
@@ -923,9 +920,10 @@ impl GameWorld {
     /// (player summons).
     pub(crate) fn creature_is_peaceful(&self, cid: CreatureId) -> bool {
         match self.creatures.get(cid) {
-            Some(CreatureKind::Monster(m)) => m.base.master.is_some_and(|mid| {
-                matches!(self.creatures.get(mid), Some(CreatureKind::Player(_)))
-            }),
+            Some(CreatureKind::Monster(m)) => m
+                .base
+                .master
+                .is_some_and(|mid| self.creatures.player(mid).is_some()),
             Some(CreatureKind::Player(_)) | Some(CreatureKind::Npc(_)) => true,
             None => true,
         }
@@ -938,13 +936,13 @@ impl GameWorld {
         attacker: CreatureId,
         target: CreatureId,
     ) -> bool {
-        let Some(CreatureKind::Player(a)) = self.creatures.get(attacker) else {
+        let Some(a) = self.creatures.player(attacker) else {
             return false;
         };
         if a.vocation_profile.allow_pvp {
             return false;
         }
-        if !matches!(self.creatures.get(target), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(target).is_some() {
             return false;
         }
         !self.player_has_flag(attacker, PLAYER_FLAG_IGNORE_PROTECTION_ZONE)
@@ -964,7 +962,7 @@ impl GameWorld {
             return false;
         }
         // Non-players as master still blocked; players may bypass with ATTACK_EVERYWHERE.
-        if !matches!(self.creatures.get(attacker), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(attacker).is_some() {
             return true;
         }
         !self.player_has_flag(attacker, PLAYER_FLAG_IGNORE_PROTECTION_ZONE)

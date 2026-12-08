@@ -146,7 +146,7 @@ impl GameWorld {
         if host == guest {
             return;
         }
-        if !matches!(self.creatures.get(guest), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(guest).is_some() {
             return;
         }
         if !self.can_see_creature(host, guest) {
@@ -656,7 +656,7 @@ impl GameWorld {
     }
 
     fn player_in_fight(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         if p.earliest_logout_round > self.round_nr {
@@ -713,7 +713,7 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::creature::CreatureKind;
+
     use crate::test_support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
     use tfs_rust_common::{ConnId, Position};
 
@@ -782,7 +782,7 @@ mod tests {
         let (mut world, a, b) = two_players();
         world.player_party_invite(ConnId(1), a, 11);
         world.player_party_join(ConnId(2), b, 10);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(b) {
+        if let Some(p) = world.creatures.player_mut(b) {
             p.earliest_logout_round = world.round_nr + 10;
         }
         world.player_party_leave(b, false);
@@ -827,14 +827,13 @@ mod tests {
     /// ML 60 and combat skills unchanged → oversized try bars → `percent_level` overflow.
     #[tokio::test]
     async fn party_member_death_no_vocation() {
-        use crate::creature::CreatureKind;
         use crate::creature::vocation::VocationProfile;
 
         let (mut world, killer, victim) = two_players();
         world.player_party_invite(ConnId(1), killer, 11);
         world.player_party_join(ConnId(2), victim, 10);
 
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(victim) {
+        if let Some(p) = world.creatures.player_mut(victim) {
             p.vocation_id = 0;
             p.vocation_profile = VocationProfile::none_vocation();
             p.level = 1;
@@ -847,7 +846,7 @@ mod tests {
             p.skills.sword = 100;
             p.base.damage_map.insert(killer, 100);
         }
-        if let Some(CreatureKind::Player(k)) = world.creatures.get_mut(killer) {
+        if let Some(k) = world.creatures.player_mut(killer) {
             k.vocation_id = 1;
             k.level = 20;
         }

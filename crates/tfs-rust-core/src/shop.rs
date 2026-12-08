@@ -43,10 +43,10 @@ impl GameWorld {
         npc: CreatureId,
         items: Vec<ActiveShopItem>,
     ) {
-        let Some(CreatureKind::Player(_)) = self.creatures.get(player) else {
+        let Some(_) = self.creatures.player(player) else {
             return;
         };
-        let Some(CreatureKind::Npc(_)) = self.creatures.get(npc) else {
+        let Some(_) = self.creatures.npc(npc) else {
             return;
         };
         self.player_close_shop(player, false);
@@ -54,7 +54,7 @@ impl GameWorld {
             return;
         };
         let wire_id = creature_wire_id(npc, npc_kind);
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) {
+        if let Some(p) = self.creatures.player_mut(player) {
             p.shop_owner = Some(wire_id);
             p.shop_items = items;
             p.shop_messages = tfs_rust_content::npcs::NpcShopMessages::default();
@@ -97,7 +97,7 @@ impl GameWorld {
         };
         let bag_price = shop.bag_price;
         self.player_open_shop(player, npc, items);
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) {
+        if let Some(p) = self.creatures.player_mut(player) {
             p.shop_messages = messages;
             p.shop_bag_item_id = bag_item;
             p.shop_bag_price = bag_price;
@@ -115,7 +115,7 @@ impl GameWorld {
             })
             .is_some();
         if !had_shop {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) {
+            if let Some(p) = self.creatures.player_mut(player) {
                 p.shop_items.clear();
             }
             return;
@@ -127,7 +127,7 @@ impl GameWorld {
         }
         self.clear_player_shop_callbacks(player);
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(player) {
+        if let Some(p) = self.creatures.player_mut(player) {
             p.shop_owner = None;
             p.shop_items.clear();
         }
@@ -268,7 +268,7 @@ impl GameWorld {
 
     /// `Player::updateSaleShopList` — rebuild sellable counts and send 0x7B.
     pub fn player_update_sale_shop_list(&mut self, player: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(player) else {
+        let Some(p) = self.creatures.player(player) else {
             return;
         };
         if p.shop_owner.is_none() {
@@ -331,7 +331,7 @@ impl GameWorld {
         require_buy: bool,
         require_sell: bool,
     ) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(player) else {
+        let Some(p) = self.creatures.player(player) else {
             return false;
         };
         let Some(it) = self.items_db.items.get(&item_id) else {
@@ -347,7 +347,7 @@ impl GameWorld {
 
     /// Build wire rows for `sendShop` from the player's active catalog.
     pub fn build_shop_wire_items(&self, player: CreatureId) -> Vec<ShopItemWire> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(player) else {
+        let Some(p) = self.creatures.player(player) else {
             return Vec::new();
         };
         p.shop_items
@@ -749,7 +749,7 @@ impl GameWorld {
         ) {
             return true;
         }
-        let Some(CreatureKind::Player(p)) = self.creatures.get(player) else {
+        let Some(p) = self.creatures.player(player) else {
             return false;
         };
         if p.shop_items
@@ -807,7 +807,7 @@ pub(crate) mod tests {
         let npc = insert_npc(&mut world, "Merchant", pos, 100);
         world.register_conn_mapping(ConnId(1), player);
         equip_backpack(&mut world, player);
-        if let Some(CreatureKind::Npc(n)) = world.creatures.get_mut(npc) {
+        if let Some(n) = world.creatures.npc_mut(npc) {
             n.runtime.focus = Some(player);
         }
         (world, player, npc)
@@ -1019,12 +1019,12 @@ pub(crate) mod tests {
             db.client_to_server.insert(1988, 1988);
         }
         world.player_create_money(player, 20).expect("seed");
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+        if let Some(p) = world.creatures.player_mut(player) {
             p.shop_bag_item_id = 1988;
             p.shop_bag_price = 5;
         }
         world.player_open_shop(player, npc, vec![bag_shop_item()]);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+        if let Some(p) = world.creatures.player_mut(player) {
             p.shop_bag_item_id = 1988;
             p.shop_bag_price = 5;
         }

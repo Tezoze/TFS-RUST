@@ -112,7 +112,7 @@ impl GameWorld {
             .get(bag)
             .is_none_or(|c| c.items.is_empty())
         {
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) {
+            if let Some(m) = self.creatures.monster_mut(monster_id) {
                 m.inventory.equipment[usize::from(BAG_SLOT - 1)] = None;
             }
             self.delete_item_tree(bag);
@@ -205,7 +205,7 @@ impl GameWorld {
         }
         self.monster_check_weight(cid, type_id, value)?;
         let iid = self.monster_new_item(type_id, value);
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.inventory.equipment[usize::from(slot - 1)] = Some(iid);
         }
         Ok(iid)
@@ -306,7 +306,7 @@ impl GameWorld {
         if !it.takeable() {
             return Err(CreateError::TooHeavy);
         }
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return Err(CreateError::Refused);
         };
         let Some(carry) = m.carry_strength else {

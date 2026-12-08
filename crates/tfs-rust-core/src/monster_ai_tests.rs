@@ -53,7 +53,7 @@ fn chase_leash_skipped_when_attacking_bounded_when_roaming() {
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", spawn, 200, MonsterAiConfig::default());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.spawn_position = spawn;
         m.home_radius = 3;
         m.state = MonsterState::Idle;
@@ -63,7 +63,7 @@ fn chase_leash_skipped_when_attacking_bounded_when_roaming() {
         "roaming monster must stay within its home radius"
     );
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
     }
     assert!(
@@ -93,7 +93,7 @@ fn unset_home_has_no_roam_leash_set_home_stays_boxed() {
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", spawn, 200, MonsterAiConfig::default());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.spawn_position = spawn;
         m.home_radius = 0;
         m.state = MonsterState::Idle;
@@ -103,7 +103,7 @@ fn unset_home_has_no_roam_leash_set_home_stays_boxed() {
         "unset home_radius may plan past the global despawn radius"
     );
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.home_radius = 3;
     }
     assert!(
@@ -129,7 +129,7 @@ fn creature_radius_limits_non_combat_plans_only() {
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", spawn, 200, MonsterAiConfig::default());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.spawn_position = spawn;
         m.home_radius = 0;
         m.radius = 1;
@@ -140,7 +140,7 @@ fn creature_radius_limits_non_combat_plans_only() {
         "idle radius 1 cannot plan two tiles away"
     );
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
     }
     assert!(
@@ -148,7 +148,7 @@ fn creature_radius_limits_non_combat_plans_only() {
         "ATTACKING skips the creature radius"
     );
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Idle;
         m.radius = i32::MAX;
     }

@@ -107,7 +107,7 @@ fn pvp_kill_exp_open_pvp_is_zero() {
         p.experience = 0;
         p
     });
-    if let Some(CreatureKind::Player(v)) = world.creatures.get_mut(victim) {
+    if let Some(v) = world.creatures.player_mut(victim) {
         v.base.damage_map.insert(killer, 100);
     }
 
@@ -134,7 +134,7 @@ fn pvp_kill_exp_enforced_scales_by_max_level() {
         p.experience = 0;
         p
     });
-    if let Some(CreatureKind::Player(v)) = world.creatures.get_mut(victim) {
+    if let Some(v) = world.creatures.player_mut(victim) {
         v.base.damage_map.insert(killer, 100);
     }
 
@@ -165,7 +165,7 @@ fn pvp_kill_exp_party_skip() {
         p.social.party_id = Some(1);
         p
     });
-    if let Some(CreatureKind::Player(v)) = world.creatures.get_mut(victim) {
+    if let Some(v) = world.creatures.player_mut(victim) {
         v.base.damage_map.insert(killer, 100);
     }
 
@@ -352,7 +352,7 @@ fn monster_xp_grant_does_not_insert_generic_corpse() {
     let pos = Position::new(100, 100, 7);
     let kicker = insert_player(&mut world, test_player("Hero", pos));
     let victim = insert_monster(&mut world, "Rat", pos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(victim) {
+    if let Some(m) = world.creatures.monster_mut(victim) {
         m.experience = 5;
         m.base.damage_map.insert(kicker, 100);
     }
@@ -368,7 +368,7 @@ fn monster_killer_gains_skill_level_exp() {
     let pos = Position::new(100, 100, 7);
     let kicker = insert_monster(&mut world, "Cyclops", pos, 200);
     let victim = insert_monster(&mut world, "Rat", pos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(victim) {
+    if let Some(m) = world.creatures.monster_mut(victim) {
         m.experience = 5;
         m.base.damage_map.insert(kicker, 100);
     }
@@ -396,7 +396,7 @@ fn dead_monster_killer_is_skipped() {
     if let Some(k) = world.creatures.get_mut(kicker) {
         k.base_mut().is_dead = true;
     }
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(victim) {
+    if let Some(m) = world.creatures.monster_mut(victim) {
         m.experience = 5;
         m.base.damage_map.insert(kicker, 100);
     }

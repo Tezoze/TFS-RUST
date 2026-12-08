@@ -142,7 +142,7 @@ fn lua_create_monster_rolls_spawn_loot_like_map_spawn() {
         .expect("createMonster")
         .expect("placed");
     let cid = world.resolve_creature_u64(id).expect("created creature");
-    let Some(CreatureKind::Monster(m)) = world.creatures.get(cid) else {
+    let Some(m) = world.creatures.monster(cid) else {
         panic!("expected monster");
     };
     assert!(m.base.master.is_none(), "/m must not attach a master");
@@ -446,7 +446,7 @@ fn player_death_broadcasts_remove_including_self() {
         .insert(spec_conn, KnownCreatureTable::default());
 
     // Lethal HP → full death path (message + CONNECTION_DEAD + remove).
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(victim) {
+    if let Some(p) = world.creatures.player_mut(victim) {
         p.base.health = 0;
     }
     world.apply_creature_death(victim);
@@ -721,7 +721,6 @@ fn monster_create_summon_links_master() {
 /// 772 `TMonster` ctor reparents summon-of-summon (`crnonpl.cc:2012–2028`).
 #[test]
 fn monster_create_summon_reparents_summon_of_summon() {
-    use crate::creature::CreatureKind;
     use crate::test_world::support::{TEST_SYNTHETIC_GROUND_WP, insert_monster};
 
     let mut world = beat_driven_test_world();
@@ -759,10 +758,7 @@ fn monster_create_summon_reparents_summon_of_summon() {
         under_wild, 2,
         "wild master's summon count includes reparented child"
     );
-    assert!(matches!(
-        world.creatures.get(mid),
-        Some(CreatureKind::Monster(_))
-    ));
+    assert!(world.creatures.monster(mid).is_some());
 }
 
 /// `CreateMonster` `SearchFreeField` after `SearchSummonField` (`crnonpl.cc:3169`).
@@ -936,10 +932,7 @@ fn spawn_npc_lookup_case_insensitive() {
     let cid2 = world2
         .spawn_npc("QUENTIN", home, Direction::South, home, 0, 3, true, true)
         .expect("uppercase QUENTIN");
-    assert!(matches!(
-        world2.creatures.get(cid2),
-        Some(CreatureKind::Npc(_))
-    ));
+    assert!(world2.creatures.npc(cid2).is_some());
 }
 
 #[test]
@@ -1048,7 +1041,6 @@ fn spawn_npc_default_movement_when_minimal_def() {
 
 #[test]
 fn spawn_npc_places_on_protection_zone() {
-    use crate::creature::CreatureKind;
     use crate::tile::{Tile, TileBody, flags as tilestate};
     use tfs_rust_common::enums::ZoneType;
 
@@ -1093,10 +1085,7 @@ fn spawn_npc_places_on_protection_zone() {
     let cid = world
         .spawn_npc("Quentin", home, Direction::South, home, 0, 3, true, true)
         .expect("Quentin must place on PZ");
-    assert!(matches!(
-        world.creatures.get(cid),
-        Some(CreatureKind::Npc(_))
-    ));
+    assert!(world.creatures.npc(cid).is_some());
 }
 
 #[test]

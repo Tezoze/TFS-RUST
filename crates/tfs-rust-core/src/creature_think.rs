@@ -76,7 +76,7 @@ impl GameWorld {
         for cid in std::mem::take(&mut self.scratch_pk_marks) {
             // 772 `ClearPlayerkillingMarks` then zero `EarliestLogoutRound` (`crmain.cc:1102-1105`).
             self.clear_playerkilling_marks(cid);
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.earliest_logout_round = 0;
             }
             // Drop TFS-domain Infight when the 772 logout round expires (`CheckState` clear).
@@ -91,7 +91,7 @@ impl GameWorld {
             };
             if removed_infight {
                 self.on_condition_ended(cid, tfs_rust_common::enums::ConditionType::Infight);
-            } else if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+            } else if self.creatures.player(cid).is_some() {
                 self.send_player_icons(cid);
             }
             tracing::debug!(
@@ -104,9 +104,7 @@ impl GameWorld {
         // C++ `TPlayer::CheckState` every ProcessCreatures (`crmain.cc:1097–1099`).
         self.scratch_creature_ids.clear();
         for &cid in self.creatures.list_order() {
-            if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
-                && self.conn_for_creature(cid).is_some()
-            {
+            if self.creatures.player(cid).is_some() && self.conn_for_creature(cid).is_some() {
                 self.scratch_creature_ids.push(cid);
             }
         }

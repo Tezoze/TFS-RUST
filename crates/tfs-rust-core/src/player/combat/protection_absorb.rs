@@ -120,7 +120,7 @@ mod tests {
             .items
             .insert(crate::item::Item::from_item_type(typed, 1));
         let slot = InventorySlot::Ring as u8;
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[crate::inventory::slot_to_array_index(slot).unwrap()] = Some(iid);
             p.base.health = 200;
             p.base.max_health = 200;
@@ -161,7 +161,7 @@ mod tests {
         item.set_charges(1);
         let iid = world.items.insert(item);
         let slot = InventorySlot::Necklace as u8;
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[crate::inventory::slot_to_array_index(slot).unwrap()] = Some(iid);
             p.base.health = 200;
             p.base.max_health = 200;
@@ -202,7 +202,7 @@ mod tests {
             conn,
             test_player("Might", pos),
         );
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.base.health = 200;
             p.base.max_health = 200;
         }
@@ -217,7 +217,7 @@ mod tests {
             .items
             .insert(crate::item::Item::from_item_type(typed, 1));
         let slot = InventorySlot::Ring as u8;
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[crate::inventory::slot_to_array_index(slot).unwrap()] = Some(iid);
         }
         world.pending_outgoing.clear();
@@ -267,7 +267,7 @@ mod tests {
             conn,
             test_player("Might", pos),
         );
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.base.health = 200;
             p.base.max_health = 200;
         }
@@ -282,7 +282,7 @@ mod tests {
             .items
             .insert(crate::item::Item::from_item_type(typed, 1));
         let slot = InventorySlot::Ring as u8;
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[crate::inventory::slot_to_array_index(slot).unwrap()] = Some(iid);
         }
         world.pending_outgoing.clear();

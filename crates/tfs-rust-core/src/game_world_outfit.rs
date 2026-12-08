@@ -26,7 +26,7 @@ impl GameWorld {
         if !self.allow_change_outfit() {
             return;
         }
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
 
@@ -145,7 +145,7 @@ impl GameWorld {
             look_addons: i32::from(addons),
         };
 
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
         p.base.outfit = new_outfit.clone();
@@ -202,7 +202,7 @@ impl GameWorld {
         if self.player_is_access_player(cid) {
             return true;
         }
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let sex_byte = match p.sex {
@@ -240,7 +240,7 @@ impl GameWorld {
 
     /// `Player::addOutfit` — `800src/player.cpp`. `addons == 0` unlocks the look with no addon bits.
     pub fn player_add_outfit(&mut self, cid: CreatureId, look_type: u16, addons: u8) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return false;
         };
         if let Some(entry) = p.outfits.iter_mut().find(|e| e.look_type == look_type) {
@@ -260,9 +260,7 @@ impl GameWorld {
 
     /// `Player::removeOutfit` — erases the look. Returns `None` when `cid` is not a player.
     pub fn player_remove_outfit(&mut self, cid: CreatureId, look_type: u16) -> Option<bool> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
-            return None;
-        };
+        let p = self.creatures.player_mut(cid)?;
         let before = p.outfits.len();
         p.outfits.retain(|e| e.look_type != look_type);
         Some(p.outfits.len() != before)
@@ -280,9 +278,7 @@ impl GameWorld {
         look_type: u16,
         addons: u8,
     ) -> Option<bool> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
-            return None;
-        };
+        let p = self.creatures.player_mut(cid)?;
         let Some(entry) = p.outfits.iter_mut().find(|e| e.look_type == look_type) else {
             return Some(false);
         };
@@ -362,7 +358,7 @@ impl GameWorld {
             look_feet,
             look_addons,
         };
-        let Some(CreatureKind::Player(_)) = self.creatures.get(cid) else {
+        let Some(_) = self.creatures.player(cid) else {
             return Err("setOutfit: not a player".into());
         };
         self.internal_creature_change_outfit(cid, &new_outfit);
@@ -470,7 +466,7 @@ mod tests {
         world.codec = Codec::from_version(ProtocolVersion::V772).expect("772");
         let conn = ConnId(2);
         let cid = setup_player(&mut world, "Citizen", conn);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.operating_system = 1; // stock client
             p.sex = PlayerSex::Male;
             p.premium_ends_at = 0;
@@ -523,7 +519,7 @@ mod tests {
         world.codec = Codec::from_version(ProtocolVersion::V772).expect("772");
         let conn = ConnId(3);
         let cid = setup_player(&mut world, "Free", conn);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.premium_ends_at = 0;
             p.base.outfit.look_type = 128;
         }

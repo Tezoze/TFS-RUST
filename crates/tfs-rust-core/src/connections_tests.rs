@@ -14,7 +14,7 @@ fn idle_kick_at_960_rounds() {
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
 
     // `last_command_round` stays recent so only the idle-kick path is exercised.
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_action_round = 0;
         p.last_command_round = 960;
     }
@@ -67,7 +67,7 @@ fn gm_not_idle_kicked() {
         "god group must carry NO_LOGOUT_BLOCK"
     );
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_action_round = 0;
         p.last_command_round = 960;
     }
@@ -75,7 +75,7 @@ fn gm_not_idle_kicked() {
     let kick = world.process_connections();
     assert!(kick.is_empty(), "NO_LOGOUT_BLOCK skips idle kick");
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 0;
     }
     world.round_nr = 90;
@@ -109,14 +109,14 @@ fn idle_kick_uses_config_minutes() {
 
     // Keep `last_command_round` recent so the 90-round connection timeout
     // doesn't fire before the idle kick — we're testing idle timing only.
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_action_round = 0;
         p.last_command_round = 0;
     }
     // 600 rounds = 10 min → warning, not kick yet (command still recent).
     world.round_nr = 600;
     // Refresh command round so connection-timeout (>=90) doesn't fire.
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 600;
     }
     let kick = world.process_connections();
@@ -124,7 +124,7 @@ fn idle_kick_uses_config_minutes() {
 
     // 660 rounds = 11 min → kick (command still recent).
     world.round_nr = 660;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 660;
     }
     let kick = world.process_connections();
@@ -156,7 +156,7 @@ fn login_mapping_does_not_trip_command_timeout() {
         kick.is_empty(),
         "login attach must stamp LastCommand to RoundNr so timeout (90) does not fire"
     );
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(player) {
+    if let Some(p) = world.creatures.player(player) {
         assert_eq!(p.last_command_round, 200);
         assert_eq!(p.last_action_round, 200);
     }
@@ -172,7 +172,7 @@ fn round_based_ping_at_30_rounds() {
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 0;
         p.last_action_round = 0;
     }
@@ -199,7 +199,7 @@ fn round_based_ping_otclient_uses_0x1d() {
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 0;
         p.last_action_round = 0;
         p.operating_system = CLIENTOS_OTCLIENT_LINUX;
@@ -224,7 +224,7 @@ fn connection_timeout_kick_at_90_rounds() {
     let player = insert_player(&mut world, test_player("Timeout", pos));
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
 
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 0;
         p.last_action_round = 0;
     }
@@ -315,7 +315,7 @@ fn dead_connection_map_presence_until_logout_possible() {
     world.register_conn_mapping(conn, player);
 
     world.round_nr = 100;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.attack_target = Some(mon);
         p.earliest_logout_round = 160; // combat lock
     }
@@ -363,12 +363,12 @@ fn idle_kick_uses_stop_fight_true() {
     ensure_walkable_tile(&mut world.map, pos, 150);
     let player = insert_player(&mut world, test_player("Idle", pos));
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 0;
         p.last_action_round = 0;
     }
     // Default kickIdleAfterMinutes=15 → kick at 16*60=960.
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.attack_target = Some(player);
     }
     world.round_nr = 960;
@@ -403,7 +403,7 @@ fn relog_takeover_while_combat_locked_logging_out() {
     world.player_by_name.insert("TakeOver".into(), player);
 
     world.round_nr = 100;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.attack_target = Some(mon);
         p.earliest_logout_round = 160;
     }
@@ -445,7 +445,7 @@ fn relog_rejected_when_logout_finalize_ready() {
     world.player_by_name.insert("Finishing".into(), player);
 
     world.round_nr = 200;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.earliest_logout_round = 0;
         p.base.logging_out = true;
     }
@@ -478,7 +478,7 @@ fn takeover_detaches_old_connection() {
     assert_eq!(old_conn, Some(old));
     assert!(!world.conn_to_creature.contains_key(&old));
     assert!(!world.creature_to_conn.contains_key(&player));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(player) {
+    if let Some(p) = world.creatures.player(player) {
         assert_eq!(p.operating_system, 1);
         assert_eq!(p.otclient_v8, 2);
         assert!(!p.base.logging_out);
@@ -521,7 +521,7 @@ fn dead_linger_skips_live_idle_kick() {
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
     world.round_nr = 100;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.last_command_round = 0;
         p.last_action_round = 0;
     }

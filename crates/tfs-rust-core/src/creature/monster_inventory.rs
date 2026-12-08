@@ -179,7 +179,7 @@ impl GameWorld {
             &self.items,
             &self.items_db,
         );
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) {
+        if let Some(m) = self.creatures.monster_mut(monster_id) {
             m.melee_skill = skill;
             m.melee_attack = attack;
             m.armor = armor;
@@ -191,7 +191,7 @@ impl GameWorld {
     /// `RaceData.Armor` (`race_armor`) + equipped body armor at fitting slots. Raw sum;
     /// randomization is in [`crate::combat::math::armor_reduction`].
     pub(crate) fn monster_get_armor_strength(&self, cid: CreatureId) -> i32 {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return 0;
         };
         let (skill, attack, armor) = effective_monster_combat_stats(
@@ -215,7 +215,7 @@ impl GameWorld {
         use crate::inventory::InventorySlot;
         use crate::player::combat::values::{HandWeapon, classify_weapon};
 
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return (0, 0);
         };
         let race_def = m.race_defense;
@@ -267,7 +267,7 @@ impl GameWorld {
     /// True when the monster holds a shield in a hand slot.
     pub(crate) fn monster_has_shield(&self, cid: CreatureId) -> bool {
         use crate::inventory::InventorySlot;
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         for slot in [InventorySlot::Left as u8, InventorySlot::Right as u8] {

@@ -849,7 +849,7 @@ impl GameWorld {
             base.next_wakeup = None;
             base.has_follow_path = false;
         }
-        if pending_idle && let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(cid) {
+        if pending_idle && let Some(npc) = self.creatures.npc_mut(cid) {
             npc.runtime.activity = NpcActivity::Idle;
             npc.runtime.focus = None;
         }
@@ -887,7 +887,7 @@ impl GameWorld {
     ) {
         // TFS `Game::playerMove` clears pending walk-action (`game.cpp` ~1893).
         self.clear_player_walk_action(cid);
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         if p.base.movement_blocked {
@@ -931,7 +931,7 @@ impl GameWorld {
         path: Vec<Direction>,
         now: Instant,
     ) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         if p.base.movement_blocked {
@@ -1074,7 +1074,7 @@ impl GameWorld {
         new_pos: Position,
         old_stack: i32,
     ) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let with_description = p.item_with_description();
@@ -1127,7 +1127,7 @@ impl GameWorld {
         new_pos: Position,
         old_stack: i32,
     ) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let with_description = p.item_with_description();
@@ -1180,7 +1180,7 @@ impl GameWorld {
         new_pos: Position,
         old_stack: i32,
     ) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let with_description = p.item_with_description();
@@ -1910,7 +1910,7 @@ impl GameWorld {
                 // with a random cardinal, `ToDoClear` + `SendSnapback` (player) + `ToDoTalk("Hicks!")`
                 // + `ToDoStart`, then continue with the staggered step.
                 let mut drunk_staggered = false;
-                if let Some(CreatureKind::Player(p)) = self.creatures.get(cid)
+                if let Some(p) = self.creatures.player(cid)
                     && let Some(new_dir) = try_drunk_walk_direction(&p.base)
                 {
                     dir = new_dir;
@@ -2209,7 +2209,7 @@ impl GameWorld {
                 _ => None,
             });
             let conn = self.conn_for_creature(cid);
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.base.walk_queue.clear();
                 p.base.walk_destinations.clear();
                 p.base.cancel_next_walk = false;
@@ -2610,10 +2610,7 @@ impl GameWorld {
 
         // Snapshot tile items before unregister (StepOut) and after register (StepIn).
         let step_out_items = self.tile_move_event_items(from);
-        let is_player = matches!(
-            self.creatures.get(cid),
-            Some(crate::creature::CreatureKind::Player(_))
-        );
+        let is_player = self.creatures.player(cid).is_some();
         self.map.move_creature_between(from, to, cid, is_player);
         if let Some(k) = self.creatures.get_mut(cid) {
             k.set_position(to);

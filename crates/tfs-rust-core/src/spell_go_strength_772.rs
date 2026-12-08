@@ -9,7 +9,7 @@
 use tfs_rust_common::enums::ConditionType;
 
 use crate::condition::{ActiveCondition, ConditionData};
-use crate::creature::{CreatureKind, speed_mdact};
+use crate::creature::speed_mdact;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 
@@ -63,7 +63,7 @@ impl GameWorld {
         if let Some(kind) = self.creatures.get_mut(cid) {
             Self::recompute_speed_from_conditions(kind.base_mut());
         }
-        if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if self.creatures.player(cid).is_some() {
             self.send_player_icons(cid);
         }
         self.announce_creature_speed(cid);

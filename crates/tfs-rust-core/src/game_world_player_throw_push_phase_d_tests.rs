@@ -87,7 +87,7 @@ fn p4_push_monster_out_of_home_range_rejected() {
     let mover =
         insert_monster_with_config(&mut world, "Mover", from, 200, MonsterAiConfig::default());
     // Set spawn at (100,100,7) and home_radius=1.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.spawn_position = Position::new(100, 100, 7);
         m.home_radius = 1;
     }
@@ -220,7 +220,7 @@ fn p4_c2_push_player_into_pz_while_locked_rejected() {
     let actor = insert_player(&mut world, test_player("Actor", actor_pos));
     let mover = insert_player_on_tile(&mut world, test_player("Mover", from), from);
     // Set EarliestProtectionZoneRound > round_nr.
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(mover) {
+    if let Some(p) = world.creatures.player_mut(mover) {
         p.earliest_protection_zone_round = 160;
     }
 
@@ -280,7 +280,7 @@ fn p4_c3_push_monster_onto_player_blocker_exhausted() {
     let target = insert_player(&mut world, test_player("Target", target_pos));
     // Blocker player on the dest tile — must be registered on the map for the kick loop.
     let _blocker = insert_player_on_tile(&mut world, test_player("Blocker", to), to);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
     }
@@ -288,7 +288,7 @@ fn p4_c3_push_monster_onto_player_blocker_exhausted() {
     let rv = world.player_push_creature(actor, mover, from, to);
     assert_eq!(rv, Err(ReturnValue::YouAreExhausted)); // EXHAUSTED
     // C3: Target = 0 side effect applied at the throw site.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get(mover) {
+    if let Some(m) = world.creatures.monster(mover) {
         assert!(
             m.base.attack_target.is_none() && m.base.follow_target.is_none(),
             "Target must be cleared after EXHAUSTED (crnonpl.cc:2237)"
@@ -384,7 +384,7 @@ fn p4_push_monster_within_home_range_succeeds() {
     let to = Position::new(101, 100, 7);
     let (actor, mover) = setup_push_arena_pd(&mut world, from, to);
     // Set spawn at (100,100,7) and home_radius=1. Dest (101,100,7) is distance 1 — within range.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.spawn_position = from;
         m.home_radius = 1;
     }

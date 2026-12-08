@@ -8,7 +8,6 @@ use crate::login::LoginIngest;
 use tfs_rust_common::game_packet::GamePacket;
 use tfs_rust_common::{ConnId, Position};
 
-use crate::creature::CreatureKind;
 use crate::test_support::{
     TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, insert_monster, insert_player, test_player,
 };
@@ -34,7 +33,7 @@ fn combat_locked_attacker() -> (
     let conn = ConnId(1);
     world.register_conn_mapping(conn, pid);
     world.round_nr = 100;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(pid) {
+    if let Some(p) = world.creatures.player_mut(pid) {
         p.base.attack_target = Some(mon);
         p.earliest_logout_round = 160;
     }

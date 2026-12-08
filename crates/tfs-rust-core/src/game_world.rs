@@ -371,7 +371,7 @@ impl GameWorld {
     /// C++ ref: `cract.cc:906–940` `CalculateDelay`; `crmain.cc:924` combat gates.
     pub fn player_packet_action_ready(&self, cid: CreatureId, packet: &GamePacket) -> bool {
         let now_ms = self.now_ms();
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return true;
         };
         // Phase 4: 1098 `nextAction` gate deleted — both eras use `Earliest*Time`.
@@ -391,7 +391,7 @@ impl GameWorld {
     pub(crate) fn player_apply_multiuse_exhaust(&mut self, cid: CreatureId) {
         // Phase 4: 1098 defer deleted — both eras apply multiuse exhaust.
         let now_ms = self.now_ms();
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.base
                 .delay_multiuse_ms(now_ms, crate::walk_action::MULTIUSE_EXHAUST_MS);
         }
@@ -407,7 +407,7 @@ impl GameWorld {
             return;
         }
         let now_ms = self.now_ms();
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.base.delay_spell_ms(now_ms, delay_ms);
         }
     }

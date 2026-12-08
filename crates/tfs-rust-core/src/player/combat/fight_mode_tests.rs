@@ -26,7 +26,7 @@ fn secure_mode_blocks_in_pvp_world() {
     let mut world = make_pvp_world(WorldType::Pvp);
     let a = insert_player(&mut world, "alice");
     let t = insert_player(&mut world, "bob");
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
+    if let Some(p) = world.creatures.player_mut(a) {
         p.secure_mode = true;
     }
     assert!(world.player_secure_mode_blocks_attack(a, t));
@@ -37,7 +37,7 @@ fn secure_mode_does_not_block_in_no_pvp_world() {
     let mut world = make_pvp_world(WorldType::NoPvp);
     let a = insert_player(&mut world, "alice");
     let t = insert_player(&mut world, "bob");
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
+    if let Some(p) = world.creatures.player_mut(a) {
         p.secure_mode = true;
     }
     // WorldType != Pvp → secure mode gate does not fire.
@@ -63,7 +63,7 @@ fn secure_mode_does_not_block_monster_target() {
             crate::test_support::minimal_creature_base(),
             tfs_rust_common::Position::new(1, 1, 7),
         )));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
+    if let Some(p) = world.creatures.player_mut(a) {
         p.secure_mode = true;
     }
     assert!(!world.player_secure_mode_blocks_attack(a, m));
@@ -76,7 +76,7 @@ fn block_logout_extends_earliest_logout_round() {
     let a = insert_player(&mut world, "alice");
     world.register_conn_mapping(tfs_rust_common::ConnId(1), a);
     world.player_block_logout(a, 60, false);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(p.earliest_logout_round, 160);
         assert_eq!(p.earliest_protection_zone_round, 0);
     }
@@ -88,7 +88,7 @@ fn block_logout_with_pz_block_extends_protection_zone_round() {
     world.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     world.player_block_logout(a, 60, true);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(p.earliest_logout_round, 160);
         assert_eq!(p.earliest_protection_zone_round, 160);
     }
@@ -117,11 +117,11 @@ fn block_logout_skipped_for_not_gain_in_fight() {
         )]),
     });
     let a = insert_player(&mut world, "gm");
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
+    if let Some(p) = world.creatures.player_mut(a) {
         p.group_id = 6;
     }
     world.player_block_logout(a, 60, true);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(p.earliest_logout_round, 0);
         assert_eq!(p.earliest_protection_zone_round, 0);
     }
@@ -135,7 +135,7 @@ fn block_logout_pz_block_cleared_in_no_pvp_world() {
     world.register_conn_mapping(tfs_rust_common::ConnId(1), a);
     // block_pz=true but WorldType == NoPvp → PZ block cleared.
     world.player_block_logout(a, 60, true);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(p.earliest_logout_round, 160);
         assert_eq!(p.earliest_protection_zone_round, 0);
     }
@@ -149,11 +149,11 @@ fn block_logout_skips_logout_round_when_disconnected() {
     world.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     // No conn mapping → Connection == NULL.
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
+    if let Some(p) = world.creatures.player_mut(a) {
         p.earliest_logout_round = 130;
     }
     world.player_block_logout(a, 60, false);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(
             p.earliest_logout_round, 130,
             "disconnected failsafe must not extend EarliestLogoutRound"
@@ -168,11 +168,11 @@ fn block_logout_takes_max_of_existing_and_new() {
     let a = insert_player(&mut world, "alice");
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, a);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
+    if let Some(p) = world.creatures.player_mut(a) {
         p.earliest_logout_round = 200;
     }
     world.player_block_logout(a, 60, false);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         // max(200, 100+60=160) = 200.
         assert_eq!(p.earliest_logout_round, 200);
     }
@@ -186,7 +186,7 @@ fn block_logout_infight_uses_pz_locked_from_config() {
     let a = insert_player(&mut world, "alice");
     world.register_conn_mapping(tfs_rust_common::ConnId(1), a);
     world.player_block_logout_infight(a, false);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(p.earliest_logout_round, 130);
         assert!(
             p.base
@@ -230,7 +230,7 @@ fn logout_denied_while_earliest_logout_round_pending() {
         "expected 0xA2 icons update with ICON_SWORDS (0x80), got {queued:?}"
     );
     world.round_nr = 160;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
+    if let Some(p) = world.creatures.player_mut(a) {
         p.earliest_logout_round = 0;
         p.base
             .active_conditions
@@ -262,7 +262,7 @@ fn monster_damage_locks_player_victim_logout_and_icons() {
         &crate::combat::CombatParams::default(),
     );
     assert!(applied > 0);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(player) {
+    if let Some(p) = world.creatures.player(player) {
         assert!(
             p.earliest_logout_round > 100,
             "772 Attack Target->BlockLogout must lock the player victim"
@@ -315,7 +315,7 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
 
     let monster = crate::test_support::insert_monster(&mut world, "Rat", monster_pos, 100);
     world.map.register_creature_at(monster_pos, monster);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.melee_skill = 10;
         m.is_hostile = true;
         m.base.follow_target = Some(player);
@@ -333,7 +333,7 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
         Some(player),
         "SetAttackDest must copy Target → AttackDest"
     );
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(player) {
+    if let Some(p) = world.creatures.player(player) {
         assert!(
             p.earliest_logout_round > 100,
             "AttackStimulus must lock player on idle SetAttackDest"
@@ -368,7 +368,7 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
         })
         .unwrap_or(0);
     world.monster_idle_maybe_enter_attacking(monster);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(player) {
+    if let Some(p) = world.creatures.player(player) {
         assert_eq!(p.earliest_logout_round, logout_round);
     }
 }
@@ -380,7 +380,7 @@ fn set_fight_modes_writes_attack_mode_with_delay_on_change() {
     let a = insert_player(&mut world, "alice");
     // Default attack_mode is Balanced (wire byte 2). Change to Offensive (1).
     world.player_set_fight_modes(a, 1, 0, 0);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(p.attack_mode, FightMode::Offensive);
         // DelayAttack(2000) on change — `crcombat.cc:334`.
         assert_eq!(p.base.earliest_attack_ms, 7000);
@@ -394,7 +394,7 @@ fn set_fight_modes_no_delay_when_attack_mode_unchanged() {
     let a = insert_player(&mut world, "alice");
     // Default is Balanced (2). Setting Balanced again → no DelayAttack.
     world.player_set_fight_modes(a, 2, 0, 0);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(p.attack_mode, FightMode::Balanced);
         assert_eq!(p.base.earliest_attack_ms, 0);
     }
@@ -418,12 +418,12 @@ fn set_fight_modes_writes_secure_mode() {
     let mut world = make_pvp_world(WorldType::Pvp);
     let a = insert_player(&mut world, "alice");
     world.player_set_fight_modes(a, 2, 0, 1);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert!(p.secure_mode);
     }
     // Toggle back off.
     world.player_set_fight_modes(a, 2, 0, 0);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert!(!p.secure_mode);
     }
 }
@@ -433,13 +433,13 @@ fn set_fight_modes_does_not_override_chase_when_following() {
     let mut world = make_pvp_world(WorldType::Pvp);
     let a = insert_player(&mut world, "alice");
     // Simulate active follow → chase_mode forced to Close.
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
+    if let Some(p) = world.creatures.player_mut(a) {
         p.base.follow_target = Some(a); // dummy target
         p.base.chase_mode = ChaseMode::Close;
     }
     // Player sends chase_mode = NONE (0); should not override Close while following.
     world.player_set_fight_modes(a, 2, 0, 0);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(a) {
+    if let Some(p) = world.creatures.player(a) {
         assert_eq!(p.base.chase_mode, ChaseMode::Close);
     }
 }

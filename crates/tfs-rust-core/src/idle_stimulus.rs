@@ -297,7 +297,7 @@ impl GameWorld {
         // (`npc.h:302-310`, `Npc::reset` sets `attackable = false`).
         // `Game::combatChangeHealth` poffs and returns without HP change (`game.cpp:4176-4180`).
         // Covers melee, ranged, spells, AoE, and field DoT that share this path.
-        let target_is_npc = matches!(self.creatures.get(target), Some(CreatureKind::Npc(_)));
+        let target_is_npc = self.creatures.npc(target).is_some();
         if target_is_npc {
             let damaging = damage.primary.1 < 0 || damage.secondary.1 < 0;
             if damaging || params.apply_condition.is_some() {
@@ -456,7 +456,7 @@ impl GameWorld {
             // `TPlayer::DamageStimulus` blocks logout even when `Attacker` is NULL
             // (`crplayer.cc:382-385`) — field damage under a full mana shield.
             self.player_attack_stimulus(target);
-            if !matches!(self.creatures.get(target), Some(CreatureKind::Player(_))) {
+            if !self.creatures.player(target).is_some() {
                 self.clear_nonplayer_invisibility(target);
             }
         }
@@ -690,7 +690,7 @@ impl GameWorld {
         }
 
         if let Some(cond) = cond {
-            if matches!(self.creatures.get(target), Some(CreatureKind::Player(_))) {
+            if self.creatures.player(target).is_some() {
                 self.send_player_icons_timer_cleared(target, ctype);
             }
             crate::combat::apply_condition(&mut self.creatures, target, cond);
@@ -703,8 +703,7 @@ impl GameWorld {
         self.player_attack_stimulus(target);
         if let Some(attacker_id) = attacker {
             self.monster_damage_stimulus(target, attacker_id, strength);
-            let target_is_player =
-                matches!(self.creatures.get(target), Some(CreatureKind::Player(_)));
+            let target_is_player = self.creatures.player(target).is_some();
             self.player_block_logout_infight(attacker_id, target_is_player);
             if target_is_player && let Some(resp) = self.player_responsible_for_attack(attacker_id)
             {
@@ -737,7 +736,7 @@ impl GameWorld {
     /// responsible creature) block logout, then a player responsible records the attack.
     /// The victim's own logout block comes later, from `DamageStimulus` (`crmain.cc:632`).
     fn damage_attacker_block(&mut self, attacker_id: CreatureId, target: CreatureId) {
-        let target_is_player = matches!(self.creatures.get(target), Some(CreatureKind::Player(_)));
+        let target_is_player = self.creatures.player(target).is_some();
         if target_is_player {
             self.send_mark_creature_on_attacker(target, attacker_id);
         }
@@ -768,7 +767,7 @@ impl GameWorld {
         }
         // The attacker block already ran at the top of `Damage` (`crmain.cc:491-532`).
 
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(target) else {
+        let Some(p) = self.creatures.player_mut(target) else {
             return 0;
         };
         let mana_points = p.mana.max(0);
@@ -824,7 +823,7 @@ impl GameWorld {
             return 0;
         }
         // Borrow the player mutably to drain mana.
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(target) else {
+        let Some(p) = self.creatures.player_mut(target) else {
             return 0;
         };
         let mana_points = p.mana.max(0);
@@ -930,7 +929,7 @@ impl GameWorld {
         }
         self.clear_sleep_until_damage(victim_id);
         let snapshot = {
-            let Some(CreatureKind::Monster(m)) = self.creatures.get(victim_id) else {
+            let Some(m) = self.creatures.monster(victim_id) else {
                 return;
             };
             let has_target = m.base.attack_target.is_some() || m.base.follow_target.is_some();
@@ -959,7 +958,7 @@ impl GameWorld {
         };
         let (old_state, new_state, has_target, was_sleeping, name) = snapshot;
 
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(victim_id) {
+        if let Some(m) = self.creatures.monster_mut(victim_id) {
             m.state = new_state;
             if new_state == MonsterState::Panic || new_state == MonsterState::UnderAttack {
                 m.is_idle = false;
@@ -1036,7 +1035,7 @@ impl GameWorld {
             return;
         }
         if moved_id == monster_id {
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) {
+            if let Some(m) = self.creatures.monster_mut(monster_id) {
                 m.state = MonsterState::Idle;
                 m.is_idle = false;
             }
@@ -1051,14 +1050,15 @@ impl GameWorld {
             None => false,
             Some(CreatureKind::Npc(_)) => false,
             Some(CreatureKind::Player(_)) => true,
-            Some(CreatureKind::Monster(m)) => m.base.master.is_some_and(|mid| {
-                matches!(self.creatures.get(mid), Some(CreatureKind::Player(_)))
-            }),
+            Some(CreatureKind::Monster(m)) => m
+                .base
+                .master
+                .is_some_and(|mid| self.creatures.player(mid).is_some()),
         };
         if !should_wake || self.player_ignored_by_monsters(moved_id) {
             return;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(monster_id) {
+        if let Some(m) = self.creatures.monster_mut(monster_id) {
             m.state = MonsterState::Idle;
             m.is_idle = false;
         }
@@ -1085,7 +1085,7 @@ impl GameWorld {
     /// 772 `LifeEndRound` expired — `crnonpl.cc:2352-2356`.
     /// `None` ≡ C++ `LifeEndRound == 0` (no timed despawn).
     fn monster_idle_life_end_expired(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         m.life_end_round
@@ -1095,7 +1095,7 @@ impl GameWorld {
     /// 772 `!MonsterhomeInRange` for wild monsters — `crnonpl.cc:2407-2415`.
     /// Summons skip this (`Master != 0` else-arm). `home_radius <= 0` ≡ `Home == 0` → in range.
     fn monster_idle_outside_monsterhome(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         if m.base.is_summon() {
@@ -1260,7 +1260,7 @@ impl GameWorld {
     }
 
     fn monster_idle_should_lose_target(&self, cid: CreatureId, target_id: CreatureId) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return true;
         };
         let Some(target) = self.creatures.get(target_id) else {
@@ -1422,7 +1422,7 @@ impl GameWorld {
             // (`Master != 0 && Master->Type == PLAYER`, `crnonpl.cc:3139`). `is_summon()` is
             // any master — monster-owned summons must be skipped like wild monsters.
             if matches!(target, CreatureKind::Monster(m) if !m.base.master.is_some_and(|mid| {
-                matches!(self.creatures.get(mid), Some(CreatureKind::Player(_)))
+                self.creatures.player(mid).is_some()
             })) {
                 continue;
             }
@@ -1508,7 +1508,7 @@ impl GameWorld {
             && !matches!(state, Some(MonsterState::UnderAttack | MonsterState::Panic))
         {
             // C++ wild: `State = SLEEPING; return;` — no `ToDoStart` (`crnonpl.cc:2550-2556`).
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+            if let Some(m) = self.creatures.monster_mut(cid) {
                 m.state = MonsterState::Sleeping;
                 m.is_idle = true;
                 m.base.clear_targets();
@@ -1523,12 +1523,12 @@ impl GameWorld {
 
         if state == Some(MonsterState::Panic)
             && still_no_target
-            && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid)
+            && let Some(m) = self.creatures.monster_mut(cid)
         {
             m.state = MonsterState::Idle;
         }
         if state == Some(MonsterState::UnderAttack)
-            && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid)
+            && let Some(m) = self.creatures.monster_mut(cid)
         {
             m.state = MonsterState::Idle;
         }
@@ -1668,7 +1668,7 @@ impl GameWorld {
         power: i32,
     ) {
         if tracing::enabled!(target: "chase", tracing::Level::TRACE)
-            && let Some(CreatureKind::Monster(m)) = self.creatures.get(caster_id)
+            && let Some(m) = self.creatures.monster(caster_id)
         {
             let spell_label = match &spell.impact {
                 SpellImpact::Damage { .. } => "damage".into(),
@@ -1866,7 +1866,7 @@ impl GameWorld {
                 if let Some(kind) = self.creatures.get_mut(target_id) {
                     Self::recompute_speed_from_conditions(kind.base_mut());
                 }
-                if matches!(self.creatures.get(target_id), Some(CreatureKind::Player(_))) {
+                if self.creatures.player(target_id).is_some() {
                     self.send_player_icons(target_id);
                 }
                 self.announce_creature_speed(target_id);
@@ -1918,12 +1918,7 @@ impl GameWorld {
                                 .iter()
                                 .any(|c| c.ctype == ConditionType::Drunk && c.skill_effect_active())
                         });
-                        if running
-                            && matches!(
-                                self.creatures.get(target_id),
-                                Some(CreatureKind::Player(_))
-                            )
-                        {
+                        if running && self.creatures.player(target_id).is_some() {
                             self.send_player_icons_timer_cleared(target_id, ConditionType::Drunk);
                         }
                         let params = CombatParams {
@@ -2030,9 +2025,7 @@ impl GameWorld {
         };
         let peaceful = self.pvp_config.world_type == WorldType::NoPvp
             && (caster_is_player
-                || summon_master.is_some_and(|mid| {
-                    matches!(self.creatures.get(mid), Some(CreatureKind::Player(_)))
-                }));
+                || summon_master.is_some_and(|mid| self.creatures.player(mid).is_some()));
 
         let item_type = match (field_type, peaceful) {
             (MonsterFieldType::Fire, false) => ITEM_FIREFIELD_PVP,
@@ -2132,18 +2125,18 @@ impl GameWorld {
         if reentered {
             return;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.in_idle_stimulus = true;
         }
         self.monster_idle_stimulus_run(cid, skip_casting);
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.in_idle_stimulus = false;
         }
     }
 
     fn monster_idle_stimulus_run(&mut self, cid: CreatureId, skip_casting: bool) {
         self.obs.record_idle_pass();
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+        if let Some(m) = self.creatures.monster(cid) {
             tracing::trace!(
                 target: "chase",
                 event = "idle_stimulus",
@@ -2152,7 +2145,7 @@ impl GameWorld {
                 name = m.base.name.as_str(),
             );
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             // C++ logs `combat_state` each idle pass; harness compare is per-tick bucketed.
             m.last_combat_trace = None;
         }
@@ -2172,7 +2165,7 @@ impl GameWorld {
         }
 
         let (is_idle, has_opponents, follow, fleeing, pos, sleeping) = {
-            let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+            let Some(m) = self.creatures.monster(cid) else {
                 return;
             };
             (
@@ -2190,7 +2183,7 @@ impl GameWorld {
                 return;
             }
             // Bridge: legacy/test paths may clear `is_idle` before promoting `state` off Sleeping.
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+            if let Some(m) = self.creatures.monster_mut(cid) {
                 m.state = MonsterState::Idle;
             }
         }
@@ -2365,7 +2358,7 @@ impl GameWorld {
 
     /// C++ `TMonster::IdleStimulus` — `crnonpl.cc:2387` (reset unless PANIC/UNDERATTACK).
     fn monster_idle_reset_combat_state(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) else {
+        let Some(m) = self.creatures.monster_mut(cid) else {
             return;
         };
         if !matches!(m.state, MonsterState::Panic | MonsterState::UnderAttack) {
@@ -2431,7 +2424,7 @@ impl GameWorld {
     /// No melee-range / ranged-spell gate — that is only for later walk/attack arms.
     pub(crate) fn monster_idle_maybe_enter_attacking(&mut self, cid: CreatureId) -> bool {
         let snapshot = {
-            let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+            let Some(m) = self.creatures.monster(cid) else {
                 return false;
             };
             if m.is_fleeing() {
@@ -2452,7 +2445,7 @@ impl GameWorld {
         // `if (Skills[SKILL_FIST]->Get() > 0 && State != PANIC) State = ATTACKING`
         if melee_skill > 0
             && state != MonsterState::Panic
-            && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid)
+            && let Some(m) = self.creatures.monster_mut(cid)
         {
             m.state = MonsterState::Attacking;
         }
@@ -2488,7 +2481,7 @@ impl GameWorld {
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().attack_target = None;
             }
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+            if let Some(m) = self.creatures.monster_mut(cid) {
                 m.base.chase_mode = ChaseMode::None;
             }
             // `StopAttack(0); throw TARGETLOST` — from `SetAttackDest` for a new dest
@@ -2503,7 +2496,7 @@ impl GameWorld {
         if prev_attack == Some(target_id) {
             // Still reset chase mode like C++ `SetChaseMode(CHASE_MODE_NONE)` before the
             // distance arm re-selects CLOSE/NONE (`monster_idle_set_combat_chase_mode`).
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+            if let Some(m) = self.creatures.monster_mut(cid) {
                 m.base.chase_mode = ChaseMode::None;
             }
             return false;
@@ -2512,7 +2505,7 @@ impl GameWorld {
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().attack_target = Some(target_id);
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.base.chase_mode = ChaseMode::None;
         }
         self.combat_on_attack_dest_changed(cid, target_id);
@@ -2557,7 +2550,7 @@ impl GameWorld {
         } else {
             ChaseMode::None
         };
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.base.chase_mode = new_mode;
         }
     }
@@ -2719,7 +2712,7 @@ impl GameWorld {
             }
         };
         if self.enqueue_creature_attack(cid) {
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+            if let Some(m) = self.creatures.monster(cid) {
                 let wait_ms = if weapon_distance != 1 { 100 } else { 0 };
                 tracing::trace!(
                     target: "chase",
@@ -2746,7 +2739,7 @@ impl GameWorld {
         attack_id: CreatureId,
         target_pos: Position,
     ) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         let target_distance = self.monster_effective_target_distance(m.target_distance);
@@ -2811,7 +2804,7 @@ impl GameWorld {
         } else if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().direction = new_dir;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+        if let Some(m) = self.creatures.monster(cid) {
             tracing::trace!(
                 target: "chase",
                 event = "rotate",
@@ -3067,7 +3060,7 @@ impl GameWorld {
         &self,
         cid: CreatureId,
     ) -> MonsterIdleWalkBranch {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return MonsterIdleWalkBranch::Hold;
         };
 
@@ -3128,7 +3121,7 @@ impl GameWorld {
         if !tracing::enabled!(target: "chase", tracing::Level::TRACE) {
             return;
         }
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return;
         };
         match reason {
@@ -3225,7 +3218,7 @@ impl GameWorld {
                     return MonsterIdleWalkOutcome::Hold;
                 }
                 if monster_master_follow_wait_only_band(dist) {
-                    if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+                    if let Some(m) = self.creatures.monster(cid) {
                         tracing::trace!(
                             target: "chase",
                             event = "branch",
@@ -3599,7 +3592,7 @@ impl GameWorld {
                 // While `LockToDo` is set, `ToDoYield` is a no-op (`cract.cc:1026-1031`); the
                 // drain path calls `IdleStimulus` when the queue empties.
                 trace_creature_todo(self, cid, "execute_change_npc_state");
-                if to_idle && let Some(CreatureKind::Npc(npc)) = self.creatures.get_mut(cid) {
+                if to_idle && let Some(npc) = self.creatures.npc_mut(cid) {
                     npc.runtime.activity = crate::creature::NpcActivity::Idle;
                     npc.runtime.focus = None;
                 }

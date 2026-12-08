@@ -184,7 +184,7 @@ impl GameWorld {
         player: CreatureId,
         container_root: ItemId,
     ) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(player) else {
+        let Some(p) = self.creatures.player(player) else {
             return false;
         };
         for slot_item in p.equipment_slots.iter().flatten() {

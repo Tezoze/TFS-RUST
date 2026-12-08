@@ -10,7 +10,6 @@ use tfs_rust_common::Position;
 use tfs_rust_content::raids::{RaidCatalog, RaidDefinition, RaidWave};
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::return_value::ReturnValue;
 
@@ -381,7 +380,7 @@ fn set_monster_raid_spawn(
     let Some(cid) = world.resolve_creature_u64(id_bits) else {
         return;
     };
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+    if let Some(m) = world.creatures.monster_mut(cid) {
         m.radius = radius;
         if let Some(end) = life_end_round {
             m.life_end_round = Some(end);

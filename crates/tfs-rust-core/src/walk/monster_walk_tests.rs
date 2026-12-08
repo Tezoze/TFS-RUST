@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::creature::CreatureKind;
 use crate::login_out::creature_wire_id;
 use crate::test_world::support;
 use tfs_rust_common::ConnId;
@@ -32,7 +31,7 @@ fn pushed_mid_walk_steps_toward_absolute_destination_not_queued_dir() {
     let monster = support::insert_monster(&mut world, "Rat", start, 200);
 
     // Queue an East step with absolute destination (102,100).
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.base.walk_queue.push_back(Direction::East);
         m.base.walk_destinations.push_back(dest);
         m.base.has_follow_path = true;
@@ -69,7 +68,7 @@ fn pushed_to_exact_destination_skips_step() {
     support::ensure_walkable_tile(&mut world.map, dest, support::TEST_SYNTHETIC_GROUND_WP);
     let monster = support::insert_monster(&mut world, "Rat", start, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.base.walk_queue.push_back(Direction::East);
         m.base.walk_destinations.push_back(dest);
         m.base.has_follow_path = true;
