@@ -18,8 +18,14 @@ use crate::monster_ai::{MAP_MAX_VIEWPORT, MonsterEnqueueAttackResult, chebyshev}
 impl GameWorld {
     pub fn monster_on_creature_appear_self(&mut self, cid: CreatureId) {
         self.monster_update_target_list(cid);
-        if !self.monster_sleeps_until_damage(cid) {
-            self.monster_update_idle_status(cid);
+        // `Create` ends with `NotifyAllCreatures(OBJECT_CREATED)`; the new monster's own
+        // `CreatureMoveStimulus` wakes it (`crnonpl.cc:2976-2980`). Whether it sleeps again is
+        // up to its first `IdleStimulus` (`CanSeeFloor` from any floor, `crnonpl.cc:2504`).
+        if !self.monster_sleeps_until_damage(cid)
+            && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid)
+        {
+            m.state = MonsterState::Idle;
+            m.is_idle = false;
         }
         // 772: `TMonster::IdleStimulus` `Strategy[]` acquires targets (`crnonpl.cc:2468`).
         // TFS `searchTarget` on appear is 1098-only (`monster.cpp` ~159).
@@ -254,25 +260,9 @@ impl GameWorld {
             self.monster_on_follow_creature_moved(monster_id, creature_id, new_pos, has_path);
             self.monster_combat_creature_move_stimulus(monster_id, creature_id);
             self.monster_close_chase_clear_pending_go_on_target_flee(monster_id, creature_id);
-            let target_visible = self
-                .creatures
-                .get(creature_id)
-                .map(|k| monster_can_see(monster_pos, k.position(), range, range))
-                .unwrap_or(false);
-            // AI#24: C++ `CreatureMoveStimulus` (`crmain.cc:920`) does NOT clear targets on
-            // Z-change — it only re-arms close-chase combat. The Z-level clear was a 1098
-            // `Monster::onCreatureMove` behavior; 772 monsters keep tracking targets across
-            // ramp drops and re-acquire via the idle lose-target range check
-            // (`crnonpl.cc:2422`). The `!target_visible` clear stays (redundant with the idle
-            // range check, not flagged).
-            if !target_visible && let Some(k) = self.creatures.get_mut(monster_id) {
-                if k.base().follow_target == Some(creature_id) {
-                    k.base_mut().clear_follow_for_target(creature_id);
-                }
-                if k.base().attack_target == Some(creature_id) {
-                    k.base_mut().clear_attack_for_target(creature_id);
-                }
-            }
+            // 7.72 `CreatureMoveStimulus` (`crmain.cc:919-960`, `crnonpl.cc:2994-3009`) never
+            // clears `Target` when the target moves out of sight (another floor, too far):
+            // only the next `IdleStimulus` drops it (`crnonpl.cc:2422`).
             return;
         }
 
