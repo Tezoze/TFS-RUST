@@ -11,6 +11,8 @@ use tfs_rust_content::otb::ItemType;
 #[test]
 fn hydrate_pending_decay_reschedules_remaining_ms() {
     let mut world = minimal_world();
+    // This test covers the optional server-millisecond decay clock (`decayClock = "serverMs"`).
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
     world.clock.server_ms = 5_000;
     let mut it = ItemType::default();
     it.id = 2169;

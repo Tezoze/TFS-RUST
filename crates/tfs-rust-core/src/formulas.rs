@@ -742,6 +742,11 @@ impl MechanicsProfile {
                 stamina_drain_seconds: 60,
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
+            // 10.98 keeps the 7.72 values wherever the TFS number has no CipSoft source:
+            // armor roll (`crcombat.cc:303`), fight modes, decay on `RoundNr`, flat tries,
+            // client-chosen container windows (`moveuse.cc:1536`), `IsVisible` floors
+            // (`connections.cc:357`), probe fishing. Real later changes (damage formula 8.0,
+            // death penalty 8.41, autostack 8.6, depot inbox, stamina 7.8) stay.
             1098 => Self {
                 beat_ms: 50,
                 step_beat_ms: 50,
@@ -751,12 +756,12 @@ impl MechanicsProfile {
                 path_search: PathSearchModel::Reverse,
                 attack_speed_ms: 0,
                 defense_gate_ms: 2000,
-                armor: ArmorReduction::Full,
+                armor: ArmorReduction::Randomized,
                 fight_modes: FightModes {
                     offensive_atk: 1.20,
-                    defensive_atk: 0.80,
-                    offensive_def: 0.80,
-                    defensive_def: 1.20,
+                    defensive_atk: 0.60,
+                    offensive_def: 0.60,
+                    defensive_def: 1.80,
                 },
                 weakest_target_metric: WeakestTargetMetric::CurrentHp,
                 distance_keep: DistanceKeep::PerType,
@@ -791,16 +796,16 @@ impl MechanicsProfile {
                 level_exp: LevelExpModel::Tfs,
                 level_exp_delta: 100,
                 follow_repath_without_path: true,
-                corpse_decay_offset_ms: 600,
-                underground_sees_surface: false,
-                damage_text_format: DamageTextFormat::SimpleLoss,
+                corpse_decay_offset_ms: 30_000,
+                underground_sees_surface: true,
+                damage_text_format: DamageTextFormat::AttackerAttribution,
                 classic_equipment_slots: false,
                 conjure_from_hands_only: true,
                 skill_tries: SkillTriesTuning::classic(),
-                skill_try_scaling: SkillTryScaling::Rated,
-                decay_clock: DecayClockModel::ServerMilliseconds,
+                skill_try_scaling: SkillTryScaling::Flat,
+                decay_clock: DecayClockModel::RoundNumber,
                 container_autostack_any_slot: true,
-                container_window_alloc: ContainerWindowAlloc::ServerAllocates,
+                container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -809,7 +814,7 @@ impl MechanicsProfile {
                     per_blessing: 0,
                 },
                 depot_locker_structure: DepotLockerStructure::TfsMarketInbox,
-                fishing: FishingTuning::tfs_linear(),
+                fishing: FishingTuning::classic_772(),
                 destroyable_stone: DestroyableStoneTuning::tvp_pick(),
                 item_regen_hp: 1,
                 item_regen_mana: 4,
@@ -1434,7 +1439,7 @@ mod tests {
         assert_eq!(p.path_cost, PathCostModel::TerrainWeighted);
         assert_eq!(p.path_search, PathSearchModel::Reverse);
         assert_eq!(p.attack_speed_ms, 0);
-        assert_eq!(p.armor, ArmorReduction::Full);
+        assert_eq!(p.armor, ArmorReduction::Randomized);
         assert_eq!(p.weakest_target_metric, WeakestTargetMetric::CurrentHp);
         assert_eq!(p.distance_keep, DistanceKeep::PerType);
         assert_eq!(p.spawn_near_player, SpawnNearPlayer::RadiusShrink);
@@ -1443,9 +1448,17 @@ mod tests {
         assert_eq!(p.level_exp, LevelExpModel::Tfs);
         assert_eq!(p.step_speed, StepSpeedModel::TfsLog);
         assert!(p.follow_repath_without_path);
-        assert_eq!(p.corpse_decay_offset_ms, 600);
-        assert!(!p.underground_sees_surface);
-        assert_eq!(p.damage_text_format, DamageTextFormat::SimpleLoss);
+        assert_eq!(p.corpse_decay_offset_ms, 30_000);
+        assert!(p.underground_sees_surface);
+        assert_eq!(p.damage_text_format, DamageTextFormat::AttackerAttribution);
+        assert_eq!(p.decay_clock, DecayClockModel::RoundNumber);
+        assert_eq!(p.skill_try_scaling, SkillTryScaling::Flat);
+        assert_eq!(
+            p.container_window_alloc,
+            ContainerWindowAlloc::ClientChooses
+        );
+        assert_eq!(p.fishing, FishingTuning::classic_772());
+        assert_eq!(p.fight_modes.defensive_def, 1.80);
         assert!(!p.classic_equipment_slots);
         assert!(p.conjure_from_hands_only);
     }

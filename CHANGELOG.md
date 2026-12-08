@@ -24,6 +24,10 @@ Protocol 800 uses the same 772 mechanics corpus, with its own wire codec and `da
 - 2026-10-11 — The rule-violation channel is open to gamemasters. Reports, answers, and cancels use the 8.0 channel packets. 7.72 still uses the gamemaster request.
 - 2026-10-17 — 8.0 missile names from infernal bolt through ethereal spear are recognized. A 7.72 client does not receive those shots.
 
+### 10.98 mechanics
+
+- 2026-12-09 — 10.98 keeps the 7.72 values wherever the old TFS number has no CipSoft source: the armor roll, the fight-mode multipliers, decay on the round counter, one skill try per probe, client-chosen container windows, underground sight of the surface, probe fishing and the 7.72 auto-walk scheduling. The later CipSoft changes stay on 10.98 (damage formula, death penalty, autostack, depot inbox, stamina). The old TFS choices remain as `data/formulas/1098.lua` options.
+
 ### World
 
 - 2026-09-27 — Changed non-house tiles persist in `data/world/forgotten-live.bin` and are restored on boot. Ctrl+C refreshes those tiles before the write. The checked-in overlay is two tiles: mummy remains holding two worms at 33005, 32397, 11, and a dead spider with a pool at 32648, 32082, 12. The earlier persist test (empty vials, a rope, and a letter) is no longer in that file.

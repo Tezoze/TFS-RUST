@@ -1301,14 +1301,8 @@ impl GameWorld {
 
     /// TFS `Creature::startAutoWalk` + `addEventWalk` — all creature kinds (`creature.cpp` ~274–297).
     pub(crate) fn creature_start_auto_walk(&mut self, cid: CreatureId) {
-        // 772 and 800 share corpus walk scheduling. 1098 is the other path.
-        let classic_schedule = !matches!(self.codec, tfs_rust_net::codec::Codec::V1098(_));
-        let first_only = classic_schedule
-            || self
-                .creatures
-                .get(cid)
-                .is_some_and(|k| k.base().walk_queue.len() == 1);
-        self.add_event_walk(cid, first_only);
+        // Every version uses the 7.72 corpus walk scheduling; the TFS-only 1098 path is gone.
+        self.add_event_walk(cid, true);
     }
 
     /// TFS `Creature::addEventWalk` (`creature.cpp` ~299–322).
