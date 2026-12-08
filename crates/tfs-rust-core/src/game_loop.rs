@@ -1282,7 +1282,9 @@ fn handle_game_packet(
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_move(cid, obj, payload.to_pos, payload.count)
                 {
+                    // `CMoveObject` catch: `SendResult` + `ToDoYield` (`receiving.cc:280-285`).
                     world.send_cancel_message(conn_id, rv);
+                    world.creature_todo_yield(cid);
                 } else {
                     // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
                     world.todo_start(cid);
