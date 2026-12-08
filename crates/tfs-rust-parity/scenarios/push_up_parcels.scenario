@@ -1,0 +1,31 @@
+# Pushing a player up a floor from parcels. In 7.72 a poison field dropped on three parcels exposes the player (CheckTopMoveObject, operate.cc:296-341) and CheckMapDestination (DestZ = OrigZ-1 needs GetHeight(Orig) >= 24) lets them be pushed onto the floor above. That is a 7.72 bug Tezoze asked not to keep: the oracle carries the same deviation (operate.cc Move, NOTACCESSIBLE), so the field case is refused like the no-field case. Also three parcels without a field, two parcels, and a push down onto three parcels from above (GetHeight(Dest) >= 24 or NOWAY).
+name push_up_parcels
+seed 42
+beats 300
+arena 7
+floor -1
+player p 0 -3
+player v 1 -3
+hp v 3000 3000
+hole 1 -3 -1
+player q 0 0
+player w 1 0
+hp w 3000 3000
+hole 1 0 -1
+player r 0 3
+player x 1 3
+hp x 3000 3000
+hole 1 3 -1
+at 1 world item 3503 1 -3
+at 1 world item 3503 1 -3
+at 1 world item 3503 1 -3
+at 1 world item 2127 1 -3
+at 1 world item 3503 1 0
+at 1 world item 3503 1 0
+at 1 world item 3503 1 0
+at 1 world item 3503 1 3
+at 1 world item 3503 1 3
+at 2 p movez 99 1 -3 1 -4 -1
+at 2 q movez 99 1 0 1 -1 -1
+at 2 r movez 99 1 3 1 2 -1
+wire

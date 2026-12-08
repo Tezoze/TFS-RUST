@@ -1,0 +1,15 @@
+# Another player picks up the backpack p1 has open: ObjectAccessible is false for anyone but the new owner (info.cc:252-264), so CloseContainer(Obj, false) closes p1's window (operate.cc:1057-1103), and p1's drop into window 0 fails with OUTOFRANGE instead of landing in p2's backpack (cract.cc TCreature::Move, DestCon == NONE).
+name container_taken_by_other
+seed 42
+beats 200
+arena 7
+player p1 0 0
+player p2 2 1
+item 2854 1 0
+item 3003 -1 0
+watch 1 0
+watch -1 0
+at 1 p1 use 2854 1 0
+at 40 p2 take 2854 1 0 left
+at 100 p1 moveinto 3003 -1 0 0
+wire

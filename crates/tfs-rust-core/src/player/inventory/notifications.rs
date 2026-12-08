@@ -301,14 +301,9 @@ impl GameWorld {
                 self.try_update_sale_shop_list(cid, item_id);
             }
         }
-
-        if self
-            .items
-            .get(item_id)
-            .is_some_and(|i| self.items_db.is_container(i.item_type))
-        {
-            self.refresh_container_ui_for_all_viewers(item_id);
-        }
+        // Open windows on a container that lands in the inventory are refreshed or closed
+        // by 772 `CloseContainer(Obj, false)` at the end of `Move` (`container_close_772`),
+        // not here.
     }
 
     /// TFS `Player::postRemoveNotification` — `player.cpp` ~3131.
@@ -355,8 +350,10 @@ impl GameWorld {
         item_id: ItemId,
         old_parent: NotificationParent,
     ) {
+        // 7.72 `Move` announces the filled slot (`AnnounceChangedObject`) before
+        // `NotifyCreature` sends the player data with the new weight (`operate.cc:1425-1448`).
+        self.send_player_inventory_slot(cid, slot, Some(item_id));
         self.player_post_add_notification(cid, item_id, slot, CylinderLink::Owner, old_parent);
-        self.broadcast_player_inventory_slot(cid, slot, Some(item_id));
     }
 
     /// Notify player after direct slot unequip/remove — wraps postRemove + 0x78.

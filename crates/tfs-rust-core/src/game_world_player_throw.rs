@@ -16,6 +16,7 @@ use crate::player_flags::PLAYER_FLAG_CAN_PUSH_ALL_CREATURES;
 use crate::return_value::ReturnValue;
 use crate::thing::Thing;
 use crate::tile::flags as tilestate;
+use crate::top_move_772::push_up_a_floor_blocked;
 
 impl GameWorld {
     // === B.5: Player Throw (item move from client) ===
@@ -157,6 +158,21 @@ impl GameWorld {
         // (per-creature `MovePossible`). 772 has no such bypass — this is a custom
         // feature using TFS domain shape. Gate C (range, elevation, AVOID, PZ→non-PZ,
         // `ThrowPossible`) still applies.
+        // 772 `Move` runs `CheckTopMoveObject` before `CheckMoveObject` (`operate.cc:1356`):
+        // a movable item lying on top of the creature hides it (`top_move_772`).
+        if matches!(self.creatures.get(actor), Some(CreatureKind::Player(_)))
+            && !self.creature_is_top_move_object(actor, moving_creature, target_pos)
+        {
+            return Err(ReturnValue::NotPossible);
+        }
+        // **772 deviation (approved by Tezoze):** 7.72 lets a field dropped on parcels
+        // expose the player standing on them (`CheckTopMoveObject`, `operate.cc:296-341`),
+        // and `CheckMapDestination` (`operate.cc:499`) then allows pushing them up a floor
+        // from height >= 24. Rust treats that as a bug: nobody pushes another creature up a
+        // floor, the same refusal as when the parcels hide the player.
+        if push_up_a_floor_blocked(actor, moving_creature, target_pos, to_pos) {
+            return Err(ReturnValue::NotPossible);
+        }
         let can_push_all = self.player_has_flag(actor, PLAYER_FLAG_CAN_PUSH_ALL_CREATURES);
         // P12 (C7) — execute-time `ObjectAccessible(CreatureID, Obj, 1)` re-check
         // (`operate.cc:424` inside `CheckMoveObject`, runs before the race-flag
@@ -565,6 +581,11 @@ impl GameWorld {
             // A map spot with no tile is a 7.72 map container with no ground:
             // `CheckMapDestination` finds it blocked → `NOROOM` (`operate.cc:485-487`).
             return Err(ReturnValue::NotEnoughRoom);
+        } else if to_pos.x == 0xFFFF && to_pos.y & 0x40 != 0 {
+            // A closed window has no container: `DestCon == NONE` → `OUTOFRANGE`
+            // (`cract.cc` `TCreature::Move`, special-coordinate branch).
+            self.internal_get_cylinder(cid, to_pos)
+                .ok_or(ReturnValue::DestinationOutOfReach)?
         } else {
             self.internal_get_cylinder(cid, to_pos)
                 .ok_or(ReturnValue::NotPossible)?
@@ -1218,8 +1239,9 @@ mod push_phase_c_tests {
         assert_eq!(rv, Ok(()));
     }
 
-    /// P5 (C1): push up a floor from a low-elevation-sum origin → `NotEnoughRoom`
-    /// (772 `NOROOM`). Origin elevation sum < 24.
+    /// P5 (C1): push up a floor from a low-elevation-sum origin. 7.72 says `NOROOM`;
+    /// Rust refuses every push up a floor first (deviation approved by Tezoze,
+    /// `top_move_772::push_up_a_floor_blocked`).
     #[test]
     fn p5_push_up_low_elevation_origin_rejected() {
         let mut world = beat_driven_world();
@@ -1232,7 +1254,7 @@ mod push_phase_c_tests {
         ensure_walkable_tile(&mut world.map, to, 1);
 
         let rv = world.player_push_creature(actor, mover, from, to);
-        assert_eq!(rv, Err(ReturnValue::NotEnoughRoom)); // NOROOM
+        assert_eq!(rv, Err(ReturnValue::NotPossible));
     }
 
     /// P5 (C1): push up a floor from a sufficient-elevation-sum origin → passes the
