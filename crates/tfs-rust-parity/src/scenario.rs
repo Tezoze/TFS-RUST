@@ -146,6 +146,15 @@ pub enum Action {
         item: u16,
         at: (i32, i32),
     },
+    /// `trade <type> dx dy <label>`: offer a map object to another player (`CTradeObject`,
+    /// receiving.cc:290; the oracle sends RNum 1 like `CMoveObject`).
+    Trade {
+        item: u16,
+        at: (i32, i32),
+        partner: String,
+    },
+    /// `accepttrade`: accept the open trade (`CAcceptTrade`, receiving.cc:360).
+    AcceptTrade,
     /// `usewith <type> <slot> <totype> dx dy`: use an inventory object on a map object
     /// (`CUseTwoObjects`); `totype` 99 is a creature.
     UseWith {
@@ -615,6 +624,12 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             slot: slot_nr(w[2])?,
             target: w[3].to_string(),
         },
+        ("trade", 5) => Action::Trade {
+            item: w[1].parse()?,
+            at: (w[2].parse()?, w[3].parse()?),
+            partner: w[4].to_string(),
+        },
+        ("accepttrade", 1) => Action::AcceptTrade,
         ("say", n) if n >= 2 => Action::Say(w[1..].join(" ")),
         ("item", 4 | 5) => Action::PlaceItem {
             item: w[1].parse()?,

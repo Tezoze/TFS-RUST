@@ -430,46 +430,38 @@ impl GameWorld {
         let from_b = self.items.get(item_b).and_then(|i| i.parent);
         let tile_b = Cylinder::Tile { pos: pos_b };
         let tile_a = Cylinder::Tile { pos: pos_a };
-        if let Some(from) = from_a {
-            let _ = self.internal_move_item(
+        // 772 `TPlayer::AcceptTrade` (crplayer.cc:984-987): four `::Move` calls in this order,
+        // each object to the partner's tile, then into the partner's inventory. `Move` throws
+        // on failure, so the first failed move stops the rest.
+        // Moves 3 and 4 use the id that moves 1 and 2 returned (a stack merge can change it).
+        let mut cur = [item_a, item_b];
+        let moves = [
+            (0, from_a, tile_b),
+            (1, from_b, tile_a),
+            (0, Some(tile_b), dest_a),
+            (1, Some(tile_a), dest_b),
+        ];
+        for (side, from, to) in moves {
+            let Some(from) = from else {
+                break;
+            };
+            match self.internal_move_item(
                 None,
                 from,
-                tile_b,
-                item_a,
+                to,
+                cur[side],
                 u16::MAX,
-                crate::cylinder::CylinderFlags::NONE,
+                // `::Move(0, Obj, Con, -1, NoMerge = true, NONE)`.
+                crate::cylinder::CylinderFlags::NO_MERGE,
                 None,
-            );
+            ) {
+                Ok(moved) => cur[side] = moved,
+                Err(rv) => {
+                    tracing::warn!(?rv, "trade move failed; later trade moves skipped");
+                    break;
+                }
+            }
         }
-        if let Some(from) = from_b {
-            let _ = self.internal_move_item(
-                None,
-                from,
-                tile_a,
-                item_b,
-                u16::MAX,
-                crate::cylinder::CylinderFlags::NONE,
-                None,
-            );
-        }
-        let _ = self.internal_move_item(
-            None,
-            tile_b,
-            dest_a,
-            item_a,
-            u16::MAX,
-            crate::cylinder::CylinderFlags::NONE,
-            None,
-        );
-        let _ = self.internal_move_item(
-            None,
-            tile_a,
-            dest_b,
-            item_b,
-            u16::MAX,
-            crate::cylinder::CylinderFlags::NONE,
-            None,
-        );
         // Persistence only, no 772 counterpart: both sides in one transaction.
         self.queue_trade_pair_save(a, b);
     }

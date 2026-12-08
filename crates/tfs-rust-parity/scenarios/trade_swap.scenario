@@ -1,0 +1,18 @@
+# Two players swap map objects through the trade window. Each CTradeObject (receiving.cc:290) runs ToDoTrade, both accept, and TPlayer::AcceptTrade (crplayer.cc:846) checks both sides, closes both windows, then makes its four Moves in order: each object to the partner's tile, then into the partner's inventory (a free hand, crplayer.cc:930 GetBodyContainer).
+name trade_swap
+seed 42
+beats 200
+arena 7
+player p1 0 0
+player p2 1 0
+item 3003 0 1
+item 3267 1 1
+watch 0 0
+watch 1 0
+watch 0 1
+watch 1 1
+at 1 p1 trade 3003 0 1 p2
+at 20 p2 trade 3267 1 1 p1
+at 40 p1 accepttrade
+at 60 p2 accepttrade
+wire
