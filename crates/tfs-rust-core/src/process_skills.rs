@@ -87,12 +87,15 @@ impl GameWorld {
         // C2 — Track which condition index fired an Event for field re-extension.
         // (origin, combat_type, dmg, condition_index_for_field_extend)
         let mut dot_events: Vec<DotEvent> = Vec::new();
-        let mut remove_indices: Vec<usize> = Vec::new();
         let mut ended_ctypes: Vec<ConditionType> = Vec::new();
         let mut light_event = false;
         let mut speed_ended = false;
         let mut speed_timer_spent = false;
         let mut invis_ended = false;
+        let mut invis_timer_spent = false;
+        let mut outfit_ended = false;
+        // 772 skill numbers whose `TStrengthImpact` timer reached `Cycle == 0` this round.
+        let mut strength_ended: Vec<u32> = Vec::new();
 
         {
             let fire_interval = self.mechanics.profile.conditions.fire.ticks.max(1);
@@ -106,162 +109,214 @@ impl GameWorld {
             let poison_origin = base.poison_damage_origin;
             let mut drunkenness = base.drunkenness;
 
-            for (idx, cond) in base.active_conditions.iter_mut().enumerate() {
-                match cond.ctype {
-                    ConditionType::Fire | ConditionType::Energy => {
-                        let interval = if cond.ctype == ConditionType::Fire {
-                            fire_interval
-                        } else {
-                            energy_interval
-                        };
-                        if cond.skill_max_count <= 0 {
-                            cond.skill_max_count = interval;
-                            cond.skill_count = interval;
-                            if cond.timer_rounds_left.is_none() {
-                                cond.timer_rounds_left = Some(interval);
+            // 772 `TSkillBase::ProcessSkills` (`crskill.cc:1190-1203`): a spent timer is
+            // swap-and-popped out at once and the slot it leaves is processed next.
+            let mut idx = 0;
+            while idx < base.active_conditions.len() {
+                let mut remove = false;
+                'body: {
+                    let cond = &mut base.active_conditions[idx];
+                    match cond.ctype {
+                        ConditionType::Fire | ConditionType::Energy => {
+                            let interval = if cond.ctype == ConditionType::Fire {
+                                fire_interval
+                            } else {
+                                energy_interval
+                            };
+                            if cond.skill_max_count <= 0 {
+                                cond.skill_max_count = interval;
+                                cond.skill_count = interval;
+                                if cond.timer_rounds_left.is_none() {
+                                    cond.timer_rounds_left = Some(interval);
+                                }
+                                break 'body;
                             }
-                            continue;
+                            let mut timer = cond.skill_timer();
+                            match timer.process() {
+                                TimerStep::Expired => {
+                                    remove = true;
+                                    ended_ctypes.push(cond.ctype);
+                                }
+                                TimerStep::Event => {
+                                    cond.set_skill_timer(timer);
+                                    let combat = if cond.ctype == ConditionType::Fire {
+                                        CombatType::Fire
+                                    } else {
+                                        CombatType::Energy
+                                    };
+                                    let origin = if cond.ctype == ConditionType::Fire {
+                                        fire_origin
+                                    } else {
+                                        energy_origin
+                                    };
+                                    // Damage filled after this borrow (needs FormulaHooks).
+                                    dot_events.push(DotEvent {
+                                        origin,
+                                        combat,
+                                        dmg: 0,
+                                        cond_idx: Some(idx),
+                                        field_dot: cond.field_dot,
+                                    });
+                                }
+                                TimerStep::Idle => cond.set_skill_timer(timer),
+                            }
                         }
-                        let mut timer = cond.skill_timer();
-                        match timer.process() {
-                            TimerStep::Expired => {
-                                remove_indices.push(idx);
-                                ended_ctypes.push(cond.ctype);
+                        ConditionType::Poison => {
+                            if cond.skill_max_count <= 0 {
+                                cond.skill_max_count = 3;
+                                cond.skill_count = 3;
+                                break 'body;
                             }
-                            TimerStep::Event => {
-                                cond.set_skill_timer(timer);
-                                let combat = if cond.ctype == ConditionType::Fire {
-                                    CombatType::Fire
-                                } else {
-                                    CombatType::Energy
-                                };
-                                let origin = if cond.ctype == ConditionType::Fire {
-                                    fire_origin
-                                } else {
-                                    energy_origin
-                                };
-                                // Damage filled after this borrow (needs FormulaHooks).
+                            let pool = match cond.data {
+                                ConditionData::Damage { total_rank, .. } => total_rank,
+                                _ => 0,
+                            };
+                            if pool <= 0 {
+                                remove = true;
+                                ended_ctypes.push(cond.ctype);
+                                break 'body;
+                            }
+                            if cond.skill_count > 0 {
+                                cond.skill_count -= 1;
+                                break 'body;
+                            }
+                            cond.skill_count = cond.skill_max_count;
+                            if let ConditionData::Damage {
+                                total_rank,
+                                factor_percent,
+                            } = &mut cond.data
+                            {
+                                let fp = poison_factor_percent(*factor_percent);
+                                let mut range = (*total_rank * fp) / 1000;
+                                if range == 0 {
+                                    range = if *total_rank > 0 { 1 } else { -1 };
+                                }
+                                *total_rank -= range;
                                 dot_events.push(DotEvent {
-                                    origin,
-                                    combat,
-                                    dmg: 0,
+                                    origin: poison_origin,
+                                    combat: CombatType::Earth,
+                                    dmg: range.abs(),
                                     cond_idx: Some(idx),
                                     field_dot: cond.field_dot,
                                 });
                             }
-                            TimerStep::Idle => cond.set_skill_timer(timer),
                         }
-                    }
-                    ConditionType::Poison => {
-                        if cond.skill_max_count <= 0 {
-                            cond.skill_max_count = 3;
-                            cond.skill_count = 3;
-                            continue;
-                        }
-                        let pool = match cond.data {
-                            ConditionData::Damage { total_rank, .. } => total_rank,
-                            _ => 0,
-                        };
-                        if pool <= 0 {
-                            remove_indices.push(idx);
-                            ended_ctypes.push(cond.ctype);
-                            continue;
-                        }
-                        if cond.skill_count > 0 {
-                            cond.skill_count -= 1;
-                            continue;
-                        }
-                        cond.skill_count = cond.skill_max_count;
-                        if let ConditionData::Damage {
-                            total_rank,
-                            factor_percent,
-                        } = &mut cond.data
-                        {
-                            let fp = poison_factor_percent(*factor_percent);
-                            let mut range = (*total_rank * fp) / 1000;
-                            if range == 0 {
-                                range = if *total_rank > 0 { 1 } else { -1 };
-                            }
-                            *total_rank -= range;
-                            dot_events.push(DotEvent {
-                                origin: poison_origin,
-                                combat: CombatType::Earth,
-                                dmg: range.abs(),
-                                cond_idx: Some(idx),
-                                field_dot: cond.field_dot,
-                            });
-                        }
-                    }
-                    ctype if uses_skill_timer_process(ctype) => {
-                        let mut timer = cond.skill_timer();
-                        match timer.process() {
-                            TimerStep::Expired => {
-                                if ctype == ConditionType::Drunk {
-                                    drunkenness = 0;
+                        // `TStrengthImpact` skill timers (`magic.cc:338`): `TSkill::Process`, and
+                        // `TSkillProbe::Event` at `Cycle == 0` (`crskill.cc:641-658`).
+                        ConditionType::Attributes => {
+                            let mut timer = cond.skill_timer();
+                            match timer.process() {
+                                TimerStep::Expired => remove = true,
+                                TimerStep::Event => {
+                                    cond.set_skill_timer(timer);
+                                    if timer.cycle == 0 {
+                                        strength_ended.push(cond.sub_id);
+                                    }
                                 }
-                                remove_indices.push(idx);
-                                if matches!(ctype, ConditionType::Haste | ConditionType::Paralyze) {
-                                    // The speed was announced at the last `Event`
-                                    // (`TSkillGoStrength::Event`, `crskill.cc:742-759`); the
-                                    // spent timer only runs `CheckState` (`crskill.cc:3-8`).
-                                    speed_timer_spent = true;
-                                } else {
-                                    ended_ctypes.push(ctype);
-                                }
+                                TimerStep::Idle => cond.set_skill_timer(timer),
                             }
-                            TimerStep::Event => {
-                                cond.set_skill_timer(timer);
-                                match ctype {
-                                    ConditionType::Light => {
-                                        if let ConditionData::Light { level, .. } = &mut cond.data {
-                                            *level = timer.cycle.max(0) as u8;
+                        }
+                        ctype if uses_skill_timer_process(ctype) => {
+                            let mut timer = cond.skill_timer();
+                            match timer.process() {
+                                TimerStep::Expired => {
+                                    if ctype == ConditionType::Drunk {
+                                        drunkenness = 0;
+                                    }
+                                    remove = true;
+                                    if ctype == ConditionType::Invisible {
+                                        // `TSkill::Process` on a spent illusion only runs
+                                        // `CheckState`; `Event` already restored the outfit.
+                                        invis_timer_spent = true;
+                                    } else if matches!(
+                                        ctype,
+                                        ConditionType::Haste | ConditionType::Paralyze
+                                    ) {
+                                        // The speed was announced at the last `Event`
+                                        // (`TSkillGoStrength::Event`, `crskill.cc:742-759`); the
+                                        // spent timer only runs `CheckState` (`crskill.cc:3-8`).
+                                        speed_timer_spent = true;
+                                    } else {
+                                        ended_ctypes.push(ctype);
+                                    }
+                                }
+                                TimerStep::Event => {
+                                    cond.set_skill_timer(timer);
+                                    match ctype {
+                                        ConditionType::Light => {
+                                            if let ConditionData::Light { level, .. } =
+                                                &mut cond.data
+                                            {
+                                                *level = timer.cycle.max(0) as u8;
+                                            }
+                                            light_event = true;
                                         }
-                                        light_event = true;
+                                        ConditionType::Haste | ConditionType::Paralyze
+                                            if timer.cycle == 0 =>
+                                        {
+                                            speed_ended = true;
+                                        }
+                                        ConditionType::Invisible if timer.cycle == 0 => {
+                                            invis_ended = true;
+                                        }
+                                        ConditionType::Drunk => {
+                                            drunkenness = timer.cycle.max(0) as u32;
+                                        }
+                                        _ => {}
                                     }
-                                    ConditionType::Haste | ConditionType::Paralyze
-                                        if timer.cycle == 0 =>
-                                    {
-                                        speed_ended = true;
+                                }
+                                TimerStep::Idle => cond.set_skill_timer(timer),
+                            }
+                        }
+                        // `TSkillIllusion` from a `TOutfitImpact` (`crskill.cc:948-962`): the
+                        // `Cycle` 1 -> 0 `Event` restores `OrgOutfit`; the spent timer is dropped
+                        // without a packet.
+                        ConditionType::Outfit if cond.skill_max_count > 0 => {
+                            let mut timer = cond.skill_timer();
+                            match timer.process() {
+                                TimerStep::Expired => remove = true,
+                                TimerStep::Event => {
+                                    cond.set_skill_timer(timer);
+                                    if timer.cycle == 0 {
+                                        outfit_ended = true;
                                     }
-                                    ConditionType::Invisible if timer.cycle == 0 => {
-                                        invis_ended = true;
-                                    }
-                                    ConditionType::Drunk => {
-                                        drunkenness = timer.cycle.max(0) as u32;
-                                    }
-                                    _ => {}
+                                }
+                                TimerStep::Idle => cond.set_skill_timer(timer),
+                            }
+                        }
+                        ConditionType::Outfit | ConditionType::Infight => {
+                            if let Some(left) = cond.timer_rounds_left {
+                                if left <= 1 {
+                                    remove = true;
+                                    ended_ctypes.push(cond.ctype);
+                                } else {
+                                    cond.timer_rounds_left = Some(left - 1);
+                                }
+                            } else if let ConditionData::Generic { ticks } = &mut cond.data {
+                                if *ticks <= 0 {
+                                    remove = true;
+                                    ended_ctypes.push(cond.ctype);
+                                } else {
+                                    *ticks = (*ticks).saturating_sub(1000);
                                 }
                             }
-                            TimerStep::Idle => cond.set_skill_timer(timer),
                         }
-                    }
-                    ConditionType::Outfit | ConditionType::Infight => {
-                        if let Some(left) = cond.timer_rounds_left {
-                            if left <= 1 {
-                                remove_indices.push(idx);
-                                ended_ctypes.push(cond.ctype);
-                            } else {
-                                cond.timer_rounds_left = Some(left - 1);
-                            }
-                        } else if let ConditionData::Generic { ticks } = &mut cond.data {
-                            if *ticks <= 0 {
-                                remove_indices.push(idx);
-                                ended_ctypes.push(cond.ctype);
-                            } else {
+                        ConditionType::YellTicks
+                        | ConditionType::Muted
+                        | ConditionType::ChannelMutedTicks => {
+                            if let Some(left) = cond.timer_rounds_left.as_mut() {
+                                *left -= 1;
+                            } else if let ConditionData::Generic { ticks } = &mut cond.data {
                                 *ticks = (*ticks).saturating_sub(1000);
                             }
                         }
+                        _ => {}
                     }
-                    ConditionType::YellTicks
-                    | ConditionType::Muted
-                    | ConditionType::ChannelMutedTicks => {
-                        if let Some(left) = cond.timer_rounds_left.as_mut() {
-                            *left -= 1;
-                        } else if let ConditionData::Generic { ticks } = &mut cond.data {
-                            *ticks = (*ticks).saturating_sub(1000);
-                        }
-                    }
-                    _ => {}
+                }
+                if remove {
+                    base.active_conditions.swap_remove(idx);
+                } else {
+                    idx += 1;
                 }
             }
             base.drunkenness = drunkenness;
@@ -360,6 +415,9 @@ impl GameWorld {
             }
         }
 
+        for skill in strength_ended {
+            self.strength_timer_ended(cid, skill);
+        }
         if light_event {
             self.sync_internal_light_from_conditions(cid);
             self.change_creature_light(cid);
@@ -385,13 +443,6 @@ impl GameWorld {
 
         if let Some(kind) = self.creatures.get_mut(cid) {
             let base = kind.base_mut();
-            remove_indices.sort_unstable();
-            remove_indices.dedup();
-            for idx in remove_indices.into_iter().rev() {
-                if idx < base.active_conditions.len() {
-                    base.active_conditions.remove(idx);
-                }
-            }
             // Remove expired `ConditionGeneric` (YellTicks, Muted, ChannelMutedTicks) after tick-down.
             base.active_conditions.retain(|c| {
                 !matches!(
@@ -404,6 +455,17 @@ impl GameWorld {
                     )
                 )
             });
+        }
+        if outfit_ended {
+            self.restore_illusion_outfit(cid);
+        }
+        if invis_timer_spent
+            && matches!(
+                self.creatures.get(cid),
+                Some(crate::creature::CreatureKind::Player(_))
+            )
+        {
+            self.send_player_icons(cid);
         }
         // PC-3a Phase 4b — client notifies on expiry (icons / speed / light / invis).
         // C++ `Player::onEndCondition` + `Condition*::endCondition`; speed via
