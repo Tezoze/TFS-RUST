@@ -2,23 +2,14 @@
 //!
 //! Usage: `restore-772-disguises <7.72 map dir with *.sec> [otbm]`. The disguise pairs
 //! come from `data/items/772/items.ron` (`disguise`). Rewrites the OTBM in place and
-//! prints what it restored and any 7.72 spot it could not place.
+//! prints what it restored and any 7.72 spot it could not place. Run it on the
+//! lookalike map (it only rewrites lookalike ids, so a second run changes nothing).
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use tfs_rust_content::items::ItemDatabase;
 use tfs_rust_content::otbm_disguise::{restore_disguises, sec_disguise_spots};
-
-/// Types put back. Rust runs these natively from `items.ron` and the 7.72 floor rules:
-/// directional stairs, blocking sandstone, burning fires, the passable ominous pillar and
-/// the fixed box. Levers, quest chests, fished water, dig sand, drawbridges and the rest
-/// keep their lookalike: the TFS scripts check the lookalike's id, and 7.72 drives them
-/// with `moveuse.dat` rules Rust does not run.
-const RESTORE: &[u16] = &[
-    426, 427, 451, 465, 466, 467, 471, 472, 473, 474, 2139, 2141, 2142, 2143, 2149, 2150, 2151,
-    2217, 2470,
-];
 
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -33,7 +24,7 @@ fn main() {
     let disguise: HashMap<u16, u16> = db
         .items
         .iter()
-        .filter(|(id, t)| t.client_id != **id && RESTORE.contains(id))
+        .filter(|(id, t)| t.client_id != **id)
         .map(|(id, t)| (*id, t.client_id))
         .collect();
     let spots = sec_disguise_spots(&sec_dir, &disguise).expect("sec files");

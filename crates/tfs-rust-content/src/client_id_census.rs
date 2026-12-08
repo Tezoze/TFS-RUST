@@ -173,14 +173,15 @@ mod tests {
         let otbm = crate::otbm::OtbmLoader::open(&path).expect("otbm");
         let tally = otbm.tally_item_ids().expect("tally");
         // 168 of the 177 sandstone 425 tiles were 7.72 blocking sandstone 426/427, put back
-        // by `restore-772-disguises`.
+        // by `restore-772-disguises`, which also put back every other 7.72 disguise source
+        // (levers 2566/2569 were 2772, containers and trees were 2474/3617/4240 lookalikes).
         let survivors = [
             (425, 9),
-            (2474, 128),
-            (2772, 267),
+            (2474, 117),
+            (2772, 199),
             (2773, 20),
-            (3617, 2215),
-            (4240, 18),
+            (3617, 2213),
+            (4240, 0),
         ];
         for (id, n) in survivors {
             assert_eq!(tally.all.get(&id).copied().unwrap_or(0), n, "item {id}");
