@@ -26,7 +26,7 @@ impl GameWorld {
     /// `TSkillHitpoints::Set` after a hit: player data to the victim, then the
     /// health bar to everyone who sees it.
     pub(crate) fn damage_announce_hitpoints(&mut self, target: CreatureId) {
-        if matches!(self.creatures.get(target), Some(CreatureKind::Player(_))) {
+        if self.creatures.player(target).is_some() {
             self.send_player_stats(target);
         }
         self.announce_creature_health(target);
@@ -65,7 +65,7 @@ impl GameWorld {
         let packet = std::sync::Arc::<[u8]>::from(packet);
         let conns = self.spectator_conns(pos);
         for conn in conns {
-            if self.dead_connections.contains(&conn) {
+            if self.sessions.dead.contains(&conn) {
                 continue;
             }
             self.enqueue_outgoing(conn, std::sync::Arc::clone(&packet));
@@ -123,7 +123,7 @@ impl GameWorld {
         hp_damage: i32,
         text_color: u8,
     ) {
-        if !matches!(self.creatures.get(target), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(target).is_some() {
             return;
         }
         let Some(conn) = self.conn_for_creature(target) else {

@@ -122,7 +122,7 @@ impl GameWorld {
         if rune.variation != 0 {
             damage += self.parity_random(-rune.variation, rune.variation);
         }
-        if let Some(CreatureKind::Player(p)) = self.creatures.get(cid) {
+        if let Some(p) = self.creatures.player(cid) {
             let mut multiplier = p.level * 2 + p.skills.maglevel * 3;
             if rune.min_multiplier && multiplier < 100 {
                 multiplier = 100;
@@ -137,9 +137,10 @@ impl GameWorld {
     pub(crate) fn is_peaceful_772(&self, cid: CreatureId) -> bool {
         match self.creatures.get(cid) {
             Some(CreatureKind::Player(_)) => true,
-            Some(CreatureKind::Monster(m)) => m.base.master.is_some_and(|mid| {
-                matches!(self.creatures.get(mid), Some(CreatureKind::Player(_)))
-            }),
+            Some(CreatureKind::Monster(m)) => m
+                .base
+                .master
+                .is_some_and(|mid| self.creatures.player(mid).is_some()),
             _ => false,
         }
     }
@@ -180,7 +181,7 @@ impl GameWorld {
         if !self.map.throw_possible(actor, dest, 0) {
             return Err(ReturnValue::CannotThrow);
         }
-        let delay = match self.pvp_config.world_type {
+        let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             _ => 2000,
         };
@@ -245,7 +246,7 @@ impl GameWorld {
         if victim == cid || !self.creatures.contains_key(victim) {
             return;
         }
-        if self.pvp_config.world_type == WorldType::NoPvp
+        if self.settings.pvp.world_type == WorldType::NoPvp
             && self.is_peaceful_772(cid)
             && self.is_peaceful_772(victim)
         {

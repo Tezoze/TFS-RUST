@@ -194,17 +194,17 @@ impl GameWorld {
         attacker: CreatureId,
         victim: CreatureId,
     ) -> bool {
-        let Some(CreatureKind::Player(vic)) = self.creatures.get(victim) else {
+        let Some(vic) = self.creatures.player(victim) else {
             return true;
         };
-        if self.pvp_config.world_type == WorldType::PvpEnforced || vic.playerkiller_end != 0 {
+        if self.settings.pvp.world_type == WorldType::PvpEnforced || vic.playerkiller_end != 0 {
             return true;
         }
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         if vic.is_aggressor(true, round_nr) {
             return true;
         }
-        let Some(CreatureKind::Player(atk)) = self.creatures.get(attacker) else {
+        let Some(atk) = self.creatures.player(attacker) else {
             return false;
         };
         if vic.in_party_with(atk, true, round_nr) {
@@ -219,13 +219,13 @@ impl GameWorld {
         subject: CreatureId,
         observer: CreatureId,
     ) -> SkullType {
-        if self.pvp_config.world_type != WorldType::Pvp {
+        if self.settings.pvp.world_type != WorldType::Pvp {
             return SkullType::None;
         }
-        let Some(CreatureKind::Player(subj)) = self.creatures.get(subject) else {
+        let Some(subj) = self.creatures.player(subject) else {
             return SkullType::None;
         };
-        let Some(CreatureKind::Player(obs)) = self.creatures.get(observer) else {
+        let Some(obs) = self.creatures.player(observer) else {
             return SkullType::None;
         };
         if subj.playerkiller_end != 0 {
@@ -234,10 +234,10 @@ impl GameWorld {
         if subj.aggressor {
             return SkullType::White;
         }
-        if subj.in_party_with(obs, false, self.round_nr) {
+        if subj.in_party_with(obs, false, self.clock.round_nr) {
             return SkullType::Green;
         }
-        if subj.is_attacker(observer, false, self.round_nr) {
+        if subj.is_attacker(observer, false, self.clock.round_nr) {
             return SkullType::Yellow;
         }
         SkullType::None
@@ -245,22 +245,22 @@ impl GameWorld {
 
     /// 772 `TPlayer::RecordAttack` — `crplayer.cc:1462–1490`.
     pub(crate) fn player_record_attack(&mut self, attacker: CreatureId, victim: CreatureId) {
-        if self.pvp_config.world_type != WorldType::Pvp || attacker == victim {
+        if self.settings.pvp.world_type != WorldType::Pvp || attacker == victim {
             return;
         }
-        if !matches!(self.creatures.get(victim), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(victim).is_some() {
             return;
         }
-        if !matches!(self.creatures.get(attacker), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(attacker).is_some() {
             return;
         }
 
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         let skip_yellow = {
-            let Some(CreatureKind::Player(vic)) = self.creatures.get(victim) else {
+            let Some(vic) = self.creatures.player(victim) else {
                 return;
             };
-            let Some(CreatureKind::Player(atk)) = self.creatures.get(attacker) else {
+            let Some(atk) = self.creatures.player(attacker) else {
                 return;
             };
             vic.in_party_with(atk, true, round_nr)
@@ -270,7 +270,7 @@ impl GameWorld {
 
         let mut send_yellow_to_victim = false;
         if !skip_yellow
-            && let Some(CreatureKind::Player(atk)) = self.creatures.get_mut(attacker)
+            && let Some(atk) = self.creatures.player_mut(attacker)
             && !atk.attacked_players.contains(&victim)
         {
             atk.attacked_players.push(victim);
@@ -285,7 +285,7 @@ impl GameWorld {
         let unjustified = !self.player_is_attack_justified(attacker, victim);
         let mut became_aggressor = false;
         if unjustified
-            && let Some(CreatureKind::Player(atk)) = self.creatures.get_mut(attacker)
+            && let Some(atk) = self.creatures.player_mut(attacker)
             && !atk.aggressor
         {
             atk.aggressor = true;
@@ -303,7 +303,7 @@ impl GameWorld {
         attacker: CreatureId,
         victim: CreatureId,
     ) -> bool {
-        if self.pvp_config.world_type != WorldType::Pvp || attacker == victim {
+        if self.settings.pvp.world_type != WorldType::Pvp || attacker == victim {
             return false;
         }
         if self.player_is_attack_justified(attacker, victim) {
@@ -313,7 +313,7 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => p.base.name.clone(),
             _ => return false,
         };
-        if !matches!(self.creatures.get(attacker), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(attacker).is_some() {
             return false;
         }
 
@@ -321,10 +321,10 @@ impl GameWorld {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        let cfg = self.pvp_config;
+        let cfg = self.settings.pvp;
 
         let (old_end, verdict) = {
-            let Some(CreatureKind::Player(atk)) = self.creatures.get_mut(attacker) else {
+            let Some(atk) = self.creatures.player_mut(attacker) else {
                 return false;
             };
             atk.push_murder_timestamp(now);
@@ -356,7 +356,7 @@ impl GameWorld {
             return false;
         }
 
-        if let Some(CreatureKind::Player(atk)) = self.creatures.get_mut(attacker) {
+        if let Some(atk) = self.creatures.player_mut(attacker) {
             atk.playerkiller_end = now.saturating_add(i64::from(cfg.red_skull_duration_secs));
         }
         if old_end == 0 {
@@ -372,12 +372,12 @@ impl GameWorld {
 
     /// Minimal `PunishmentOrder` for excessive unjust kills — `crplayer.cc:1528–1533`.
     fn enqueue_unjust_kill_banishment(&mut self, killer: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(killer) else {
+        let Some(p) = self.creatures.player(killer) else {
             return;
         };
         let account_id = p.account_id as i32;
         let guid = p.guid as i32;
-        let ban_secs = i64::from(self.pvp_config.ban_days_length).saturating_mul(86_400);
+        let ban_secs = i64::from(self.settings.pvp.ban_days_length).saturating_mul(86_400);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
@@ -394,7 +394,7 @@ impl GameWorld {
             }
         });
         if let Some(conn) = self.conn_for_creature(killer) {
-            self.pending_idle_kick.push((conn, true));
+            self.sessions.idle_kicks.push((conn, true));
             tracing::warn!(
                 ?killer,
                 account_id,
@@ -405,7 +405,7 @@ impl GameWorld {
 
     /// 772 `CheckAffectedPlayers` — `magic.cc:708–728`.
     pub(crate) fn check_affected_players(&self, caster: CreatureId, pos: Position) -> bool {
-        if self.pvp_config.world_type != WorldType::Pvp {
+        if self.settings.pvp.world_type != WorldType::Pvp {
             return true;
         }
         let secure = matches!(
@@ -422,7 +422,7 @@ impl GameWorld {
             if cid == caster {
                 continue;
             }
-            if !matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+            if !self.creatures.player(cid).is_some() {
                 continue;
             }
             if !self.player_is_attack_justified(caster, cid) {
@@ -434,7 +434,7 @@ impl GameWorld {
 
     /// RecordDeath + BlockLogout(900) arms for a player victim — `crmain.cc:822–870`.
     pub(crate) fn player_on_pvp_death_marks(&mut self, victim: CreatureId) {
-        if !matches!(self.creatures.get(victim), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(victim).is_some() {
             return;
         }
         let last_hit = self
@@ -459,21 +459,19 @@ impl GameWorld {
             }
         }
 
-        let murderer = responsible
-            .filter(|&id| matches!(self.creatures.get(id), Some(CreatureKind::Player(_))));
+        let murderer = responsible.filter(|&id| self.creatures.player(id).is_some());
         if let Some(m) = murderer {
             self.player_record_murder(m, victim);
         }
 
         let most_dangerous = {
             let window = self.mechanics.profile.exp_attribution_rounds;
-            let round = self.round_nr;
+            let round = self.clock.round_nr;
             // 772 filters by window then picks max damage among players; ties keep lowest index.
             damage_map
                 .iter_active()
                 .filter(|(id, _, ts)| {
-                    round.wrapping_sub(*ts) < window
-                        && matches!(self.creatures.get(*id), Some(CreatureKind::Player(_)))
+                    round.wrapping_sub(*ts) < window && self.creatures.player(*id).is_some()
                 })
                 .fold(
                     None,
@@ -494,7 +492,7 @@ impl GameWorld {
 
     /// 772 `TPlayer::ClearAttacker` — `crplayer.cc:1586–1609`.
     pub(crate) fn player_clear_attacker(&mut self, subject: CreatureId, cleared: CreatureId) {
-        let removed = if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(subject) {
+        let removed = if let Some(p) = self.creatures.player_mut(subject) {
             if let Some(idx) = p.attacked_players.iter().position(|&id| id == cleared) {
                 p.attacked_players.swap_remove(idx);
                 true
@@ -511,17 +509,17 @@ impl GameWorld {
 
     /// 772 `TPlayer::ClearPlayerkillingMarks` — `crplayer.cc:1611–1648`.
     pub(crate) fn clear_playerkilling_marks(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let was_aggressor = p.aggressor;
         let former_victims: Vec<CreatureId> = p.attacked_players.clone();
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.former_attacked_players = former_victims.clone();
             p.attacked_players.clear();
             p.former_aggressor = was_aggressor;
-            p.former_logout_round = self.round_nr;
+            p.former_logout_round = self.clock.round_nr;
             p.aggressor = false;
         }
 
@@ -553,10 +551,10 @@ impl GameWorld {
     pub(crate) fn player_get_party_mark(&self, subject: CreatureId, observer: CreatureId) -> u8 {
         use crate::party::PartyShield;
 
-        let Some(CreatureKind::Player(_)) = self.creatures.get(subject) else {
+        let Some(_) = self.creatures.player(subject) else {
             return PartyShield::None.into();
         };
-        let Some(CreatureKind::Player(_)) = self.creatures.get(observer) else {
+        let Some(_) = self.creatures.player(observer) else {
             return PartyShield::None.into();
         };
 
@@ -581,7 +579,7 @@ impl GameWorld {
         subject: CreatureId,
         observer: CreatureId,
     ) {
-        let Some(obs_conn) = self.creature_to_conn.get(&observer).copied() else {
+        let Some(obs_conn) = self.sessions.creature_to_conn.get(&observer).copied() else {
             return;
         };
         let wire_id = match self.creatures.get(subject) {
@@ -589,7 +587,8 @@ impl GameWorld {
             None => return,
         };
         let known = self
-            .known_creatures_by_conn
+            .sessions
+            .known_creatures
             .get(&obs_conn)
             .is_some_and(|table| table.contains(wire_id));
         if !known {
@@ -605,7 +604,7 @@ impl GameWorld {
         subject: CreatureId,
         observer: CreatureId,
     ) {
-        let Some(obs_conn) = self.creature_to_conn.get(&observer).copied() else {
+        let Some(obs_conn) = self.sessions.creature_to_conn.get(&observer).copied() else {
             return;
         };
         let wire_id = match self.creatures.get(subject) {
@@ -613,7 +612,8 @@ impl GameWorld {
             None => return,
         };
         let known = self
-            .known_creatures_by_conn
+            .sessions
+            .known_creatures
             .get(&obs_conn)
             .is_some_and(|table| table.contains(wire_id));
         if !known {
@@ -635,11 +635,12 @@ impl GameWorld {
         let conns = self.spectator_conns(pos);
         let mut packets: Vec<(tfs_rust_common::ConnId, Vec<u8>)> = Vec::new();
         for conn in conns {
-            let Some(observer) = self.conn_to_creature.get(&conn).copied() else {
+            let Some(observer) = self.sessions.conn_to_creature.get(&conn).copied() else {
                 continue;
             };
             let known = self
-                .known_creatures_by_conn
+                .sessions
+                .known_creatures
                 .get(&conn)
                 .is_some_and(|table| table.contains(wire_id));
             if !known {
@@ -655,15 +656,15 @@ impl GameWorld {
 
     /// Apply FormerParty window when a player leaves a party — `crplayer.cc:1701`.
     pub(crate) fn player_leave_party(&mut self, cid: CreatureId) {
-        let round_nr = self.round_nr;
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        let round_nr = self.clock.round_nr;
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.leave_party_marks(round_nr);
         }
     }
 
     /// Assign live party id and clear FormerParty window — `crplayer.cc:1696`.
     pub(crate) fn player_join_party(&mut self, cid: CreatureId, party_id: u32) {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.join_party_marks(party_id);
         }
     }
@@ -675,317 +676,12 @@ impl GameWorld {
             Some(k) => k
                 .base()
                 .master
-                .filter(|&m| matches!(self.creatures.get(m), Some(CreatureKind::Player(_)))),
+                .filter(|&m| self.creatures.player(m).is_some()),
             None => None,
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::PvpConfig;
-    use crate::creature::CreatureKind;
-    use tfs_rust_common::WorldType;
-
-    fn make_pvp_world(world_type: WorldType) -> GameWorld {
-        let mut world = crate::test_support::minimal_world();
-        world.pvp_config = PvpConfig {
-            world_type,
-            ..PvpConfig::defaults()
-        };
-        world
-    }
-
-    fn insert_player(world: &mut GameWorld, name: &str) -> CreatureId {
-        let pos = tfs_rust_common::Position::new(0, 0, 7);
-        let mut player = crate::test_support::test_player(name, pos);
-        player.guid = (name.as_bytes().iter().map(|&b| b as u32).sum::<u32>())
-            .wrapping_add(name.len() as u32);
-        world.creatures.insert(CreatureKind::Player(player))
-    }
-
-    #[test]
-    fn unjustified_attack_sets_aggressor_and_attacked_list() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        world.player_record_attack(a, b);
-        let Some(CreatureKind::Player(pa)) = world.creatures.get(a) else {
-            panic!("missing alice");
-        };
-        assert!(pa.aggressor);
-        assert!(pa.attacked_players.contains(&b));
-        assert_eq!(
-            world.player_get_killing_mark(a, b),
-            SkullType::White,
-            "aggressor shows white to victim (white > yellow)"
-        );
-        assert_eq!(world.player_get_killing_mark(a, a), SkullType::White);
-    }
-
-    #[test]
-    fn secure_mode_allows_retaliation_after_record() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        // Alice attacks Bob → Alice is aggressor / listed attacker for Bob.
-        world.player_record_attack(a, b);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(b) {
-            p.secure_mode = true;
-        }
-        // Bob may retaliate (Alice is aggressor → justified).
-        assert!(!world.player_secure_mode_blocks_attack(b, a));
-        // Alice attacking unmarked Charlie is blocked under secure.
-        let c = insert_player(&mut world, "carol");
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
-            p.secure_mode = true;
-        }
-        assert!(world.player_secure_mode_blocks_attack(a, c));
-    }
-
-    #[test]
-    fn red_playerkiller_always_justified_and_red_mark() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(b) {
-            p.playerkiller_end = i64::MAX;
-        }
-        assert!(world.player_is_attack_justified(a, b));
-        assert_eq!(world.player_get_killing_mark(b, a), SkullType::Red);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
-            p.secure_mode = true;
-        }
-        assert!(!world.player_secure_mode_blocks_attack(a, b));
-    }
-
-    #[test]
-    fn party_mates_justified_and_green() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
-            p.social.party_id = Some(7);
-        }
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(b) {
-            p.social.party_id = Some(7);
-        }
-        assert!(world.player_is_attack_justified(a, b));
-        assert_eq!(world.player_get_killing_mark(b, a), SkullType::Green);
-        // RecordAttack should not add yellow for party mates.
-        world.player_record_attack(a, b);
-        let Some(CreatureKind::Player(pa)) = world.creatures.get(a) else {
-            panic!("missing");
-        };
-        assert!(!pa.aggressor);
-        assert!(pa.attacked_players.is_empty());
-    }
-
-    #[test]
-    fn clear_marks_copies_former_and_clears_display() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        world.round_nr = 100;
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        world.player_record_attack(a, b);
-        world.clear_playerkilling_marks(a);
-        let Some(CreatureKind::Player(pa)) = world.creatures.get(a) else {
-            panic!("missing");
-        };
-        assert!(!pa.aggressor);
-        assert!(pa.former_aggressor);
-        assert!(pa.attacked_players.is_empty());
-        assert!(pa.former_attacked_players.contains(&b));
-        assert_eq!(pa.former_logout_round, 100);
-        // Display gone (CheckFormer=false).
-        assert_eq!(world.player_get_killing_mark(a, b), SkullType::None);
-        // Still justified within +5 rounds via former.
-        world.round_nr = 104;
-        assert!(world.player_is_attack_justified(b, a));
-        world.round_nr = 106;
-        assert!(!world.player_is_attack_justified(b, a));
-    }
-
-    #[test]
-    fn clear_marks_removes_self_from_others_attacked_lists() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        // Bob lists Alice (Bob is aggressor vs Alice).
-        world.player_record_attack(b, a);
-        assert!(
-            world
-                .creatures
-                .get(b)
-                .and_then(|k| match k {
-                    CreatureKind::Player(p) => Some(p.attacked_players.contains(&a)),
-                    _ => None,
-                })
-                .unwrap_or(false)
-        );
-        // Clearing Alice's marks also ClearAttacker(Alice) on every player → drop from Bob.
-        world.clear_playerkilling_marks(a);
-        let Some(CreatureKind::Player(pb)) = world.creatures.get(b) else {
-            panic!("missing");
-        };
-        assert!(
-            !pb.attacked_players.contains(&a),
-            "ClearAttacker should drop alice from bob's list"
-        );
-    }
-
-    #[test]
-    fn record_attack_noop_outside_open_pvp() {
-        let mut world = make_pvp_world(WorldType::PvpEnforced);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        world.player_record_attack(a, b);
-        let Some(CreatureKind::Player(pa)) = world.creatures.get(a) else {
-            panic!("missing");
-        };
-        assert!(!pa.aggressor);
-        assert!(pa.attacked_players.is_empty());
-        assert_eq!(world.player_get_killing_mark(a, b), SkullType::None);
-    }
-
-    #[test]
-    fn unjust_murder_sets_red_after_three_day_kills() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        let now = 1_700_000_000i64;
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
-            // Two prior murders within day window; third via RecordMurder path.
-            p.murder_timestamps[18] = now - 100;
-            p.murder_timestamps[19] = now - 50;
-        }
-        // Bypass wall-clock: call check after manual push matching RecordMurder body.
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
-            p.push_murder_timestamp(now);
-            let v = p.check_playerkilling(
-                now,
-                world.pvp_config.unjust_day_secs,
-                world.pvp_config.unjust_week_secs,
-                world.pvp_config.unjust_month_secs,
-                world.pvp_config.kills_day_red,
-                world.pvp_config.kills_week_red,
-                world.pvp_config.kills_month_red,
-                world.pvp_config.kills_day_ban,
-                world.pvp_config.kills_week_ban,
-                world.pvp_config.kills_month_ban,
-            );
-            assert_eq!(v, PlayerkillingVerdict::RedSkull);
-            p.playerkiller_end = now + i64::from(world.pvp_config.red_skull_duration_secs);
-        }
-        assert_eq!(world.player_get_killing_mark(a, b), SkullType::Red);
-    }
-
-    #[test]
-    fn six_day_murders_is_banishment_verdict() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let a = insert_player(&mut world, "alice");
-        let now = 1_700_000_000i64;
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
-            for i in 0..6 {
-                p.murder_timestamps[14 + i] = now - (i as i64);
-            }
-            let v = p.check_playerkilling(
-                now,
-                world.pvp_config.unjust_day_secs,
-                world.pvp_config.unjust_week_secs,
-                world.pvp_config.unjust_month_secs,
-                world.pvp_config.kills_day_red,
-                world.pvp_config.kills_week_red,
-                world.pvp_config.kills_month_red,
-                world.pvp_config.kills_day_ban,
-                world.pvp_config.kills_week_ban,
-                world.pvp_config.kills_month_ban,
-            );
-            assert_eq!(v, PlayerkillingVerdict::Banishment);
-        }
-    }
-
-    #[test]
-    fn justified_murder_is_noop() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        world.player_record_attack(a, b); // a aggressor
-        assert!(!world.player_record_murder(b, a)); // b killing a is justified
-        let Some(CreatureKind::Player(pb)) = world.creatures.get(b) else {
-            panic!("missing");
-        };
-        assert!(pb.murder_timestamps.iter().all(|&t| t == 0));
-        assert_eq!(pb.playerkiller_end, 0);
-    }
-
-    #[test]
-    fn former_party_justifies_within_five_rounds() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        world.round_nr = 100;
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        world.player_join_party(a, 9);
-        world.player_join_party(b, 9);
-        world.player_leave_party(a);
-        world.round_nr = 104;
-        assert!(world.player_is_attack_justified(b, a));
-        // Green uses CheckFormer=false → no green after leave.
-        assert_eq!(world.player_get_killing_mark(a, b), SkullType::None);
-        world.round_nr = 106;
-        assert!(!world.player_is_attack_justified(b, a));
-    }
-
-    #[test]
-    fn check_affected_players_blocks_secure_unmarked() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        let pos = tfs_rust_common::Position::new(0, 0, 7);
-        let a = insert_player(&mut world, "alice");
-        let b = insert_player(&mut world, "bob");
-        if let Some(k) = world.creatures.get_mut(a) {
-            k.base_mut().position = pos;
-        }
-        if let Some(k) = world.creatures.get_mut(b) {
-            k.base_mut().position = pos;
-        }
-        crate::test_support::ensure_walkable_tile(&mut world.map, pos, 100);
-        if let Some(tile) = world.map.get_tile_mut(pos) {
-            *tile.body_mut().creatures_mut() = vec![a, b];
-        }
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(a) {
-            p.secure_mode = true;
-        }
-        assert!(!world.check_affected_players(a, pos));
-        world.player_record_attack(b, a);
-        assert!(world.check_affected_players(a, pos));
-    }
-
-    #[test]
-    fn encode_decode_murder_timestamps_roundtrip() {
-        let now = 1_700_000_000i64;
-        let mut ts = [0i64; 20];
-        ts[18] = now - 10;
-        ts[19] = now - 5;
-        let csv = encode_murder_timestamps(&ts, now);
-        assert_eq!(csv, format!("{},{}", now - 10, now - 5));
-        let back = decode_murder_timestamps(&csv);
-        assert_eq!(back[18], now - 10);
-        assert_eq!(back[19], now - 5);
-    }
-
-    #[test]
-    fn white_skull_block_logout_uses_config_rounds() {
-        let mut world = make_pvp_world(WorldType::Pvp);
-        world.round_nr = 50;
-        let a = insert_player(&mut world, "alice");
-        world.player_block_logout_white_skull(a);
-        let Some(CreatureKind::Player(p)) = world.creatures.get(a) else {
-            panic!("missing");
-        };
-        assert_eq!(
-            p.earliest_logout_round,
-            50 + world.pvp_config.white_skull_rounds()
-        );
-    }
-}
+#[path = "skulls_tests.rs"]
+mod tests;

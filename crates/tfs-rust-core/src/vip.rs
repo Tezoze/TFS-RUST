@@ -24,7 +24,7 @@ const VIP_STATUS_OFFLINE: u8 = 0;
 impl GameWorld {
     /// C++ `Player::getMaxVIPEntries` — `player.cpp`.
     pub fn player_get_max_vip_entries(&self, cid: CreatureId) -> u32 {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return VIP_FREE_DEFAULT;
         };
         if let Some(g) = self.groups.groups.get(&p.group_id)
@@ -46,7 +46,7 @@ impl GameWorld {
             self.send_vip_fail(cid, "A player with this name does not exist.");
             return;
         }
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let requester_guid = p.guid;
@@ -111,7 +111,7 @@ impl GameWorld {
 
     /// C++ `Game::playerRemoveVip` / `Player::removeVIP`.
     pub fn player_remove_vip(&mut self, cid: CreatureId, guid: u32) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
         let Some(i) = p.vip_list.iter().position(|e| e.player_id == guid) else {
@@ -135,7 +135,7 @@ impl GameWorld {
             return;
         }
         let description: String = description.chars().take(VIP_DESC_MAX).collect();
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+        let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
         let Some(entry) = p.vip_list.iter_mut().find(|e| e.player_id == guid) else {
@@ -150,7 +150,7 @@ impl GameWorld {
 
     /// C++ `Player::notifyStatusChange` — login/logout fan-out to watchers.
     pub fn broadcast_vip_status(&mut self, subject: CreatureId, online: bool) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(subject) else {
+        let Some(p) = self.creatures.player(subject) else {
             return;
         };
         let guid = p.guid;
@@ -220,7 +220,7 @@ impl GameWorld {
             self.send_vip_fail(cid, "You cannot add more buddies.");
             return;
         }
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.vip_list.push(VipEntry {
                 player_id: vip_guid,
                 name: vip_name.clone(),
@@ -381,7 +381,8 @@ mod tests {
 
     fn packets(world: &GameWorld, conn: ConnId) -> &[crate::game_world::OutgoingPacket] {
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .map(Vec::as_slice)
             .unwrap_or(&[])
@@ -413,7 +414,7 @@ mod tests {
     fn add_duplicate_is_rejected() {
         let (mut world, alice, _) = vip_fixture();
         world.player_add_vip(alice, "Bob".into());
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.player_add_vip(alice, "bob".into());
         assert_eq!(vip_list(&world, alice).len(), 1);
         let last = packets(&world, ConnId(1)).last().expect("fail text");
@@ -423,7 +424,7 @@ mod tests {
     #[test]
     fn add_over_free_cap_is_rejected() {
         let (mut world, alice, _) = vip_fixture();
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(alice) {
+        if let Some(p) = world.creatures.player_mut(alice) {
             p.vip_list = (100..=119)
                 .map(|i| VipEntry {
                     player_id: i,
@@ -462,7 +463,7 @@ mod tests {
     fn login_notify_reaches_watcher() {
         let (mut world, alice, bob) = vip_fixture();
         world.player_add_vip(alice, "Bob".into());
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.broadcast_vip_status(bob, true);
         let out = packets(&world, ConnId(1));
         assert!(out.iter().any(|p| p.first() == Some(&server::VIP_STATUS)));
@@ -473,7 +474,7 @@ mod tests {
     fn logout_notify_reaches_watcher() {
         let (mut world, alice, bob) = vip_fixture();
         world.player_add_vip(alice, "Bob".into());
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.broadcast_vip_status(bob, false);
         let out = packets(&world, ConnId(1));
         assert!(out.iter().any(|p| p.first() == Some(&server::VIP_STATUS)));

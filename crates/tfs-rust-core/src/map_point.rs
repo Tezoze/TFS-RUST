@@ -395,6 +395,18 @@ impl GameWorld {
     }
 }
 
+fn write_stack(codec: &tfs_rust_net::Codec, msg: &mut NetworkMessage, it: &ItemStack) {
+    codec.write_item_template(
+        msg,
+        it.client_id,
+        it.count,
+        it.stackable,
+        it.is_splash_or_fluid,
+        it.is_animation,
+        false,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use tfs_rust_common::ConnId;
@@ -432,16 +444,4 @@ mod tests {
         world.player_refresh_field(conn, cid, Position::new(200, 200, 7));
         assert!(world.flush_output_buffers().is_empty());
     }
-}
-
-fn write_stack(codec: &tfs_rust_net::Codec, msg: &mut NetworkMessage, it: &ItemStack) {
-    codec.write_item_template(
-        msg,
-        it.client_id,
-        it.count,
-        it.stackable,
-        it.is_splash_or_fluid,
-        it.is_animation,
-        false,
-    );
 }

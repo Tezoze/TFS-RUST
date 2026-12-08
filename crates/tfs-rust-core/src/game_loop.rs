@@ -181,7 +181,7 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             // The world keeps running: snapshot now, write on the I/O pool (audit H5).
             world.queue_online_player_saves("server save");
             // House dumps skip online guids (`player_by_guid`); online flush first is
-            // then harmless for mail (mail uses `mail_outbox`, not pending_depot_dumps).
+            // then harmless for mail (mail uses `mail.outbox`, not pending_depot_dumps).
             Ok(false)
         }
         crate::server_save::ServerSaveTick::FlushReboot => {
@@ -277,7 +277,8 @@ fn flush_pending_outgoing_inner(
                 "no output sink — re-queuing pending batch"
             );
             world
-                .pending_outgoing
+                .sessions
+                .outgoing
                 .entry(conn)
                 .or_default()
                 .extend(blobs);
@@ -294,7 +295,8 @@ fn flush_pending_outgoing_inner(
                     "outbound closed — re-queuing and shedding connection"
                 );
                 world
-                    .pending_outgoing
+                    .sessions
+                    .outgoing
                     .entry(conn)
                     .or_default()
                     .extend(batch);
@@ -311,7 +313,8 @@ fn flush_pending_outgoing_inner(
                 );
                 world.obs.record_output_full();
                 world
-                    .pending_outgoing
+                    .sessions
+                    .outgoing
                     .entry(conn)
                     .or_default()
                     .extend(batch);
@@ -326,7 +329,8 @@ fn flush_pending_outgoing_inner(
                 );
                 world.obs.record_output_slow_shed();
                 world
-                    .pending_outgoing
+                    .sessions
+                    .outgoing
                     .entry(conn)
                     .or_default()
                     .extend(returned);
@@ -344,7 +348,7 @@ fn flush_conn_outgoing(
     output_sinks: &mut OutputSinkMap,
     out_registry: &Option<OutRegistry>,
 ) {
-    let Some(blobs) = world.pending_outgoing.remove(&conn_id) else {
+    let Some(blobs) = world.sessions.outgoing.remove(&conn_id) else {
         return;
     };
     if blobs.is_empty() {
@@ -368,7 +372,8 @@ fn flush_conn_outgoing(
             "disconnect flush failed — re-queuing"
         );
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .entry(conn_id)
             .or_default()
             .extend(batch);
@@ -377,7 +382,7 @@ fn flush_conn_outgoing(
 
 /// Drop game-thread + registry `OutboundTx` so the writer task exits and TCP shuts down
 /// (TFS `ProtocolGame::disconnect` / 772 `logout` → connection close).
-/// Also drop `pending_outgoing` — a re-queued batch here can never drain and would be
+/// Also drop `sessions.outgoing` — a re-queued batch here can never drain and would be
 /// re-taken by `flush_output_buffers` every beat (`20260920T090253Z`).
 fn close_output_connection(
     world: &mut GameWorld,
@@ -386,7 +391,7 @@ fn close_output_connection(
     out_registry: &Option<OutRegistry>,
 ) {
     output_sinks.remove(&conn_id);
-    world.pending_outgoing.remove(&conn_id);
+    world.sessions.outgoing.remove(&conn_id);
     if let Some(reg) = out_registry
         && let Ok(mut g) = reg.lock()
     {
@@ -400,7 +405,7 @@ fn drain_dead_conns_on_shutdown(
     output_sinks: &mut OutputSinkMap,
     out_registry: &Option<OutRegistry>,
 ) {
-    let dead: Vec<ConnId> = world.dead_conn_state.keys().copied().collect();
+    let dead: Vec<ConnId> = world.sessions.dead_state.keys().copied().collect();
     for conn_id in dead {
         handle_player_disconnect(
             world,
@@ -544,7 +549,7 @@ fn begin_player_login_load(
             peer_ip,
         });
         if queued {
-            world.login_pending_conns.insert(conn_id);
+            world.sessions.login_pending.insert(conn_id);
             debug!(
                 conn_id = conn_id.0,
                 %name,
@@ -598,7 +603,7 @@ fn spawn_player_login_load(
     peer_ip: u32,
 ) {
     let _ = pending_login_conns.insert(conn_id);
-    world.login_pending_conns.insert(conn_id);
+    world.sessions.login_pending.insert(conn_id);
     login_started.insert(conn_id, Instant::now());
     world.obs.note_concurrent_logins(pending_login_conns.len());
 
@@ -665,7 +670,7 @@ fn pump_login_wait_queue(
             break;
         };
         if !conn_still_current(world, output_sinks, out_registry, next.conn_id) {
-            world.login_pending_conns.remove(&next.conn_id);
+            world.sessions.login_pending.remove(&next.conn_id);
             continue;
         }
         spawn_player_login_load(
@@ -688,7 +693,7 @@ fn conn_still_current(
     out_registry: &Option<OutRegistry>,
     conn_id: ConnId,
 ) -> bool {
-    if world.conn_to_creature.contains_key(&conn_id) {
+    if world.sessions.conn_to_creature.contains_key(&conn_id) {
         return false;
     }
     if output_sinks.contains_key(&conn_id) {
@@ -725,7 +730,7 @@ fn handle_player_loaded(
         );
     }
     pending_login_conns.remove(&conn_id);
-    world.login_pending_conns.remove(&conn_id);
+    world.sessions.login_pending.remove(&conn_id);
     if !conn_still_current(world, output_sinks, out_registry, conn_id) {
         warn!(
             conn_id = conn_id.0,
@@ -820,7 +825,7 @@ fn handle_player_loaded(
         world.player_saves.forget_load(conn_id);
     }
     if world.mail_login_should_defer(guid) {
-        world.mail_deferred_login.insert(
+        world.mail.deferred_login.insert(
             guid,
             crate::mail_delivery::DeferredLogin {
                 conn_id,
@@ -911,7 +916,7 @@ fn finish_loaded_player(
             // `StartLogout` on the body (`connections.cc:244-252`).
             if let Some(old) = old_conn {
                 pending_login_conns.remove(&old);
-                world.login_pending_conns.remove(&old);
+                world.sessions.login_pending.remove(&old);
                 // `OldConnection->Logout(0, true)` after CharacterID is cleared
                 // (`connections.cc:244-248`) — TCP on the next Process, no StartLogout.
                 world.schedule_tcp_close_after(old, 0);
@@ -954,7 +959,7 @@ fn handle_player_load_failed(
         );
     }
     pending_login_conns.remove(&conn_id);
-    world.login_pending_conns.remove(&conn_id);
+    world.sessions.login_pending.remove(&conn_id);
     world.player_saves.forget_load(conn_id);
     warn!(
         conn_id = conn_id.0,
@@ -1003,15 +1008,15 @@ fn handle_player_disconnect(
 /// World side of a disconnect: forget the connection and start the body's logout
 /// (772 `TConnection::Logout` -> `StartLogout`, `connections.cc:275-296`).
 fn disconnect_game_side(world: &mut GameWorld, conn_id: ConnId, stop_fight: bool) {
-    world.login_pending_conns.remove(&conn_id);
-    world.logout_at_round.remove(&conn_id);
-    let cid = world.conn_to_creature.get(&conn_id).copied();
-    // Linger window: `Die()` already ran (`dead_connections`) but `~TCreature` has not.
+    world.sessions.login_pending.remove(&conn_id);
+    world.sessions.logout_at_round.remove(&conn_id);
+    let cid = world.sessions.conn_to_creature.get(&conn_id).copied();
+    // Linger window: `Die()` already ran (`sessions.dead`) but `~TCreature` has not.
     // Closing TCP must not `remove_creature` — corpse / AoL / temple save wait for
     // `ProcessCreatures` (`crmain.cc:299-300, 1113-1124`).
     let dead_body = cid.is_some_and(|id| world.creatures.get(id).is_some_and(|k| k.base().is_dead));
-    world.dead_connections.remove(&conn_id);
-    world.dead_conn_state.remove(&conn_id);
+    world.sessions.dead.remove(&conn_id);
+    world.sessions.dead_state.remove(&conn_id);
     if dead_body {
         world.unregister_conn_mapping(conn_id);
         world.forget_known_creatures_for_conn(conn_id);
@@ -1081,15 +1086,15 @@ fn handle_game_packet(
 ) {
     let now = Instant::now();
     // 772 `CommandAllowed` for CONNECTION_DEAD / CONNECTION_LOGOUT (`receiving.cc:17-21`).
-    if world.dead_connections.contains(&conn_id) {
+    if world.sessions.dead.contains(&conn_id) {
         match &packet {
             GamePacket::Logout
             | GamePacket::Ping
             | GamePacket::PingBack
             | GamePacket::BugReport(_)
             | GamePacket::DebugAssert { .. } => {
-                if let Some(state) = world.dead_conn_state.get_mut(&conn_id) {
-                    state.last_command_round = world.round_nr;
+                if let Some(state) = world.sessions.dead_state.get_mut(&conn_id) {
+                    state.last_command_round = world.clock.round_nr;
                 }
             }
             _ => {
@@ -1102,7 +1107,7 @@ fn handle_game_packet(
             }
         }
     }
-    if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+    if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
         // Phase 4: 1098 no longer resets rounds differently — both eras use the 772
         // `ProcessConnections` round tracking.
         world.player_reset_connection_rounds(
@@ -1123,12 +1128,12 @@ fn handle_game_packet(
     match packet {
         GamePacket::EnterGame => {}
         GamePacket::Ping => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_receive_ping(conn_id, cid, now);
             }
         }
         GamePacket::PingBack => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_receive_ping_back(conn_id, cid);
             }
         }
@@ -1138,23 +1143,23 @@ fn handle_game_packet(
                 .extended_opcode(conn_id, opcode, buffer);
         }
         GamePacket::Move(dir) => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_move_request(conn_id, cid, dir, now);
             }
         }
         GamePacket::AutoWalk { path } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_auto_walk_path(conn_id, cid, path, now);
             }
         }
         GamePacket::Turn(dir) => {
             // 7.72 `CRotate` (`receiving.cc:213-231`): queued like any other ToDo entry.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_turn_request(cid, dir, now);
             }
         }
         GamePacket::StopAutoWalk => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // Official 772 client sends only `CGoDirection` to interrupt auto-walk.
                 // OTClient sends `0x69` (Stop) then `0x65–0x68` (Move). One-packet-per-conn
                 // plus a due beat would `ToDoStop` then complete the next `TDGo` before
@@ -1197,19 +1202,19 @@ fn handle_game_packet(
             }
         }
         GamePacket::Attack { creature_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CAttack(Follow=false)` — `receiving.cc:1133-1155`.
                 world.player_set_attack_dest(conn_id, cid, creature_id, false);
             }
         }
         GamePacket::Follow { creature_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CAttack(Follow=true)` — `receiving.cc:1133-1155`.
                 world.player_set_attack_dest(conn_id, cid, creature_id, true);
             }
         }
         GamePacket::CancelAttackAndFollow => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CCancelAttack` — `SetAttackDest(0)` + `ToDoStop` (`receiving.cc`,
                 // `cract.cc:1002-1008`). 1098 defers to Phase 2.
                 world.player_cancel_attack_and_follow(conn_id, cid);
@@ -1221,7 +1226,7 @@ fn handle_game_packet(
             raw_secure_mode,
             ..
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `0xA7` `FIGHT_MODES` — `SetAttackMode` + `SetChaseMode` + `SetSecureMode`
                 // (`crcombat.cc:325-355`). PC-4 wires all three setters; the attack-mode change
                 // applies `DelayAttack(2000)` (`crcombat.cc:334`).
@@ -1229,7 +1234,7 @@ fn handle_game_packet(
             }
         }
         GamePacket::Throw(payload) => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // F8 S6 — 772 `CMoveObject` (`receiving.cc:233`): `ToDoMove(…)` + `ToDoStart`
                 // (the *handler* adds no `ToDoWait`; the `ToDoMove` builder itself always
                 // prepends `Wait{100}` — `cract.cc:1155,1165`, D1). Route through the
@@ -1268,7 +1273,7 @@ fn handle_game_packet(
             if world.use_object_type_refused(payload.sprite_id) {
                 return;
             }
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // F8 S6 — 772 `CUseObject` (`receiving.cc:384`): `ToDoWait(100)` + `ToDoUse(1,…)`
                 // + `ToDoStart`. Route through the unified ToDo engine; the `Wait{100}` entry
                 // drives the 100ms floor and the execute arm applies the multiuse gate (S3,
@@ -1302,7 +1307,7 @@ fn handle_game_packet(
             {
                 return;
             }
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // F8 S6 — 772 `CUseTwoObjects` (`receiving.cc:430`): `ToDoWait(100)` +
                 // `ToDoUse(2,…)` + `ToDoStart`. Same ToDo routing as `UseItem`; the execute
                 // arm gates two-object use on `EarliestMultiuseTime` (S3). `open_index` = 0
@@ -1343,7 +1348,7 @@ fn handle_game_packet(
             from_stack_pos,
             creature_id: target_wire,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 let Some(target_cid) = world.creature_by_wire_id(target_wire) else {
                     world.send_cancel_message(conn_id, ReturnValue::NotPossible);
                     return;
@@ -1404,7 +1409,7 @@ fn handle_game_packet(
             sprite_id,
             stack_pos,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 let obj = ActionObjectRef {
                     pos,
                     stack_pos,
@@ -1422,17 +1427,17 @@ fn handle_game_packet(
             }
         }
         GamePacket::CloseContainer { cid: client_cid } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_container(conn_id, creature_id, client_cid);
             }
         }
         GamePacket::UpArrowContainer { cid: client_cid } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_up_container(conn_id, creature_id, client_cid);
             }
         }
         GamePacket::UpdateContainer { cid: client_cid } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_update_container(conn_id, creature_id, client_cid);
             }
         }
@@ -1440,28 +1445,28 @@ fn handle_game_packet(
             cid: client_cid,
             index,
         } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_seek_in_container(conn_id, creature_id, client_cid, index);
             }
         }
         GamePacket::EquipObject { sprite_id } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_quick_equip(conn_id, creature_id, sprite_id);
             }
         }
         GamePacket::LookAt { pos, stack_pos } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_look_at(conn_id, creature_id, pos, stack_pos);
             }
         }
         GamePacket::Logout => {
             // `CQuitGame` → `Logout(0, true)` (`receiving.cc:81-91`). Close in this call
             // on every version so the client does not drop after the poof.
-            if world.dead_connections.contains(&conn_id)
-                || world.logout_at_round.contains_key(&conn_id)
+            if world.sessions.dead.contains(&conn_id)
+                || world.sessions.logout_at_round.contains_key(&conn_id)
             {
                 world.schedule_connection_logout(conn_id, 0, true, false);
-            } else if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            } else if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 if world.player_logout_allowed(conn_id, cid, false) {
                     *immediate_logout = Some(ImmediateLogout { stop_fight: true });
                 }
@@ -1472,7 +1477,7 @@ fn handle_game_packet(
         GamePacket::Say(payload) => {
             // 772 `CTalk` — `receiving.cc:901-903`: enqueue `TDTalk` + `ToDoStart`.
             // `player_say` (spells / RecordTalk / SendTalk) runs in `Execute`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_request_say(
                     cid,
                     payload.speak_class,
@@ -1484,53 +1489,53 @@ fn handle_game_packet(
         }
         GamePacket::RequestChannels => {
             // CH-4: `Game::playerRequestChannels` — `game.cpp:3490-3502`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_request_channels(conn_id, cid);
             }
         }
         GamePacket::RequestOutfit => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_request_outfit(conn_id, cid);
             }
         }
         GamePacket::SetOutfit(payload) => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_change_outfit(conn_id, cid, payload);
             }
         }
         GamePacket::OpenChannel { channel_id } => {
             // CH-4: `Game::playerOpenChannel` — `game.cpp:3490-3502`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_open_channel(conn_id, cid, channel_id);
             }
         }
         GamePacket::CloseChannel { channel_id } => {
             // CH-4: `Game::playerCloseChannel` — `game.cpp:3490-3502`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_channel(cid, channel_id);
             }
         }
         GamePacket::OpenPrivateChannel { receiver } => {
             // CH-4: `Game::playerOpenPrivateChannel` — `game.cpp:3490-3502`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_open_private_channel(conn_id, cid, &receiver);
             }
         }
         GamePacket::CreatePrivateChannel => {
             // CH-4: `Game::playerCreatePrivateChannel` — `game.cpp:2023`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_create_private_channel(conn_id, cid);
             }
         }
         GamePacket::ChannelInvite { name } => {
             // CH-4: `Game::playerChannelInvite` — `chat.cpp:29-52`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_channel_invite(cid, &name);
             }
         }
         GamePacket::ChannelExclude { name } => {
             // CH-4: `Game::playerChannelExclude` — `chat.cpp:29-52`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_channel_exclude(cid, &name);
             }
         }
@@ -1538,7 +1543,7 @@ fn handle_game_packet(
             window_text_id,
             new_text,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied()
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied()
                 && let Err(rv) = world.player_write_item(cid, window_text_id, new_text)
             {
                 world.send_cancel_message(conn_id, rv);
@@ -1549,12 +1554,12 @@ fn handle_game_packet(
             house_id: window_text_id,
             text,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 let _ = world.player_update_house_window(cid, door_id, window_text_id, text);
             }
         }
         GamePacket::BugReport(payload) => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 let pos = payload.position.unwrap_or_else(|| {
                     world
                         .creatures
@@ -1577,7 +1582,7 @@ fn handle_game_packet(
             stack_pos,
             player_id,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_request_trade(conn_id, cid, pos, sprite_id, stack_pos, player_id);
             }
         }
@@ -1585,22 +1590,22 @@ fn handle_game_packet(
             counter_offer,
             index,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_look_in_trade(conn_id, cid, counter_offer, index);
             }
         }
         GamePacket::AcceptTrade => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_accept_trade(cid);
             }
         }
         GamePacket::CloseTrade => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_trade(cid);
             }
         }
         GamePacket::LookInShop { item_id, count } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_look_in_shop(conn_id, cid, item_id, count);
             }
         }
@@ -1611,7 +1616,7 @@ fn handle_game_packet(
             ignore_cap,
             in_backpacks,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_purchase_item(cid, item_id, count, amount, ignore_cap, in_backpacks);
             }
         }
@@ -1621,22 +1626,22 @@ fn handle_game_packet(
             amount,
             ignore_equipped,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_sell_item(cid, item_id, count, amount, ignore_equipped);
             }
         }
         GamePacket::CloseShop => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_shop(cid, true);
             }
         }
         GamePacket::VipAdd { name } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_add_vip(cid, name);
             }
         }
         GamePacket::VipRemove { guid } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_remove_vip(cid, guid);
             }
         }
@@ -1646,32 +1651,32 @@ fn handle_game_packet(
             icon,
             notify,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_edit_vip(cid, guid, description, icon, notify);
             }
         }
         GamePacket::PartyInvite { target_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_invite(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyJoin { target_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_join(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyRevokeInvite { target_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_revoke_invite(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyPassLeadership { target_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_pass_leadership(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyLeave => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_leave(cid, false);
             }
         }
@@ -1683,7 +1688,7 @@ fn handle_game_packet(
             statement_id,
             ip_banishment,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_classic_rule_violation(
                     cid,
                     &name,
@@ -1696,17 +1701,17 @@ fn handle_game_packet(
             }
         }
         GamePacket::ProcessRuleViolation { name } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_process_rule_request(cid, &name);
             }
         }
         GamePacket::RemoveRuleViolation { name } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_remove_rule_request(cid, &name);
             }
         }
         GamePacket::CancelRuleViolation => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_cancel_rule_request(cid);
             }
         }
@@ -1716,18 +1721,18 @@ fn handle_game_packet(
             description,
             comment,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.log_client_error_file(cid, &assert_line, &date, &description, &comment);
             }
         }
         GamePacket::UpdateTile { pos } => {
             // `CRefreshField` → `SendFieldData` (`receiving.cc:1349`, `sending.cc:580`).
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_refresh_field(conn_id, cid, pos);
             }
         }
         GamePacket::PartyShareExperience { active } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_share_experience(cid, active);
             }
         }
@@ -2037,12 +2042,12 @@ fn try_recv_next_command(
     game_rx.try_recv().ok()
 }
 
-/// Pull lone `0xA3` (`SendClearTarget`) out of `pending_outgoing` so a raced-beat
+/// Pull lone `0xA3` (`SendClearTarget`) out of `sessions.outgoing` so a raced-beat
 /// `SendAll` after `ReceiveData` does not drop the client's red square in the same
 /// millisecond as an NPC-attack click (lessons 344/346). Walk snapback `0xB5` stays.
 fn hold_lone_clear_target_packets(world: &mut GameWorld) -> HashMap<ConnId, Vec<OutgoingPacket>> {
     let mut held = HashMap::new();
-    for (conn, pkts) in world.pending_outgoing.iter_mut() {
+    for (conn, pkts) in world.sessions.outgoing.iter_mut() {
         let mut rest = Vec::new();
         let mut clear = Vec::new();
         for p in pkts.drain(..) {
@@ -2065,7 +2070,12 @@ fn restore_held_clear_target_packets(
     held: HashMap<ConnId, Vec<OutgoingPacket>>,
 ) {
     for (conn, pkts) in held {
-        world.pending_outgoing.entry(conn).or_default().extend(pkts);
+        world
+            .sessions
+            .outgoing
+            .entry(conn)
+            .or_default()
+            .extend(pkts);
     }
 }
 
@@ -2190,7 +2200,7 @@ fn obs_advance_beats(
     if *next_beat_deadline < now {
         *next_beat_deadline = now + Duration::from_millis(beat_ms);
     }
-    while let Some((conn_id, stop_fight)) = world.pending_idle_kick.pop() {
+    while let Some((conn_id, stop_fight)) = world.sessions.idle_kicks.pop() {
         handle_player_disconnect(
             world,
             pending_login_conns,
@@ -2723,1130 +2733,8 @@ mod timed_action_gate_tests {
 /// C++ ref: `receiving.cc:384/430/233/549` (`CUseObject`/`CUseTwoObjects`/`CMoveObject`/
 /// `CTurnObject`) → `ToDo*` builder + `ToDoStart` (`cract.cc:955-1024`).
 #[cfg(test)]
-mod f8_s6_handler_routing_tests {
-    use std::collections::{HashMap, VecDeque};
-
-    use tokio::sync::mpsc;
-
-    use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position};
-
-    use crate::creature::{CreatureKind, Player};
-    use crate::creature_todo::{ActionObjectRef, CreatureAction};
-    use crate::item::Item;
-    use crate::login::LoginIngest;
-    use crate::test_world::support::{
-        TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, test_player,
-    };
-
-    use super::handle_game_packet;
-
-    /// Place a bag (container, client_id=0 in the test items_db) on a tile and return its
-    /// `ActionObjectRef`. Mirrors `creature_todo` tests' `place_bag_on_tile`.
-    fn place_bag_on_tile(
-        world: &mut crate::game_world::GameWorld,
-        pos: Position,
-    ) -> ActionObjectRef {
-        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
-        let item_id = world.items.insert(Item::new_single(1987));
-        world
-            .map
-            .get_tile_mut(pos)
-            .expect("tile just inserted")
-            .add_item(item_id);
-        ActionObjectRef {
-            pos,
-            stack_pos: 0,
-            sprite_id: 1987,
-            creature_id: None,
-        }
-    }
-
-    /// Place a gold (pickupable + moveable) item on a tile for the Move/Throw test.
-    fn place_gold_on_tile(
-        world: &mut crate::game_world::GameWorld,
-        pos: Position,
-    ) -> ActionObjectRef {
-        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
-        let item_id = world.items.insert(Item::new_single(2148));
-        world
-            .map
-            .get_tile_mut(pos)
-            .expect("tile just inserted")
-            .add_item(item_id);
-        ActionObjectRef {
-            pos,
-            stack_pos: 0,
-            sprite_id: 2148,
-            creature_id: None,
-        }
-    }
-
-    fn insert_player(
-        world: &mut crate::game_world::GameWorld,
-        pos: Position,
-    ) -> (ConnId, crate::ids::CreatureId) {
-        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
-        let cid = world
-            .creatures
-            .insert(CreatureKind::Player(test_player("S6Hero", pos)));
-        world.map.register_creature_at(pos, cid);
-        let conn_id = ConnId(1);
-        world.register_conn_mapping(conn_id, cid);
-        (conn_id, cid)
-    }
-
-    /// Drive one packet through `handle_game_packet` with empty cmd/pending queues.
-    fn dispatch(world: &mut crate::game_world::GameWorld, conn_id: ConnId, packet: GamePacket) {
-        let (tx, mut game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
-        let mut pending = VecDeque::new();
-        let mut immediate_logout = None;
-        handle_game_packet(
-            world,
-            conn_id,
-            packet,
-            &mut game_rx,
-            &tx,
-            &mut pending,
-            &mut immediate_logout,
-        );
-        // None of the rerouted opcodes push to pending (only Logout does).
-        assert!(
-            pending.is_empty(),
-            "Use/Throw/RotateItem must not push commands"
-        );
-        let _ = tx;
-    }
-
-    /// `UseItem` (single-object) routes to `[Wait{100}, Use{obj2:None}]` + arms a wakeup.
-    #[test]
-    fn use_item_routes_through_todo_builder_when_beat_driven() {
-        let mut world = beat_driven_test_world();
-        let player_pos = Position::new(100, 100, 7);
-        let item_pos = Position::new(101, 100, 7);
-        let (conn_id, cid) = insert_player(&mut world, player_pos);
-        let obj = place_bag_on_tile(&mut world, item_pos);
-
-        dispatch(
-            &mut world,
-            conn_id,
-            GamePacket::UseItem(tfs_rust_common::game_packet::UseItemPayload {
-                pos: obj.pos,
-                sprite_id: obj.sprite_id,
-                stack_pos: obj.stack_pos,
-                index: 4,
-            }),
-        );
-
-        let base = world.creatures.get(cid).unwrap().base();
-        assert_eq!(base.todo.queue.len(), 2, "Use single → [Wait{{100}}, Use]");
-        assert!(matches!(
-            base.todo.queue[0],
-            CreatureAction::Wait { deadline_ms: 100 }
-        ));
-        match base.todo.queue[1] {
-            CreatureAction::Use {
-                obj2, open_index, ..
-            } => {
-                assert!(obj2.is_none(), "single-object use has no obj2");
-                assert_eq!(open_index, 4, "open_index carries UseItemPayload.index");
-            }
-            ref other => panic!("expected Use, got {other:?}"),
-        }
-        assert!(base.next_wakeup.is_some(), "ToDoStart armed a wakeup");
-    }
-
-    /// `UseItemEx` (two-object) routes to `[Wait{100}, Use{obj2:Some}]`.
-    #[test]
-    fn use_item_ex_routes_through_todo_builder_with_obj2() {
-        let mut world = beat_driven_test_world();
-        let player_pos = Position::new(100, 100, 7);
-        let item_pos = Position::new(101, 100, 7);
-        let item_pos2 = Position::new(102, 100, 7);
-        let (conn_id, cid) = insert_player(&mut world, player_pos);
-        let obj1 = place_bag_on_tile(&mut world, item_pos);
-        let obj2 = place_bag_on_tile(&mut world, item_pos2);
-
-        dispatch(
-            &mut world,
-            conn_id,
-            GamePacket::UseItemEx(tfs_rust_common::game_packet::UseItemExPayload {
-                from_pos: obj1.pos,
-                from_sprite_id: obj1.sprite_id,
-                from_stack_pos: obj1.stack_pos,
-                to_pos: obj2.pos,
-                to_sprite_id: obj2.sprite_id,
-                to_stack_pos: obj2.stack_pos,
-            }),
-        );
-
-        let base = world.creatures.get(cid).unwrap().base();
-        assert_eq!(
-            base.todo.queue.len(),
-            2,
-            "Use two-object → [Wait{{100}}, Use]"
-        );
-        assert!(matches!(
-            base.todo.queue[0],
-            CreatureAction::Wait { deadline_ms: 100 }
-        ));
-        match base.todo.queue[1] {
-            CreatureAction::Use {
-                obj2, open_index, ..
-            } => {
-                assert!(obj2.is_some(), "two-object use carries obj2");
-                assert_eq!(open_index, 0, "UseItemEx has no index byte → 0");
-            }
-            ref other => panic!("expected Use, got {other:?}"),
-        }
-        assert!(base.next_wakeup.is_some(), "ToDoStart armed a wakeup");
-    }
-
-    /// `Throw` routes to `[Wait{100}, Move]` — D1: `ToDoMove` itself always calls
-    /// `this->ToDoWait(100)` (`cract.cc:1155,1165`), even though the `CMoveObject`
-    /// handler adds no leading `ToDoWait`. Same queue shape as `Use`/`Turn`.
-    #[test]
-    fn throw_routes_through_todo_builder_with_wait_floor() {
-        let mut world = beat_driven_test_world();
-        let player_pos = Position::new(100, 100, 7);
-        let item_pos = Position::new(101, 100, 7);
-        let dest = Position::new(103, 100, 7);
-        let (conn_id, cid) = insert_player(&mut world, player_pos);
-        ensure_walkable_tile(&mut world.map, dest, TEST_SYNTHETIC_GROUND_WP);
-        let obj = place_gold_on_tile(&mut world, item_pos);
-
-        dispatch(
-            &mut world,
-            conn_id,
-            GamePacket::Throw(tfs_rust_common::game_packet::ThrowPayload {
-                from_pos: obj.pos,
-                sprite_id: obj.sprite_id,
-                from_stack_pos: obj.stack_pos,
-                to_pos: dest,
-                count: 1,
-            }),
-        );
-
-        let base = world.creatures.get(cid).unwrap().base();
-        assert_eq!(
-            base.todo.queue.len(),
-            2,
-            "Move → [Wait{{100}}, Move] (D1: ToDoMove prepends Wait{{100}})"
-        );
-        assert!(
-            matches!(
-                base.todo.queue[0],
-                CreatureAction::Wait { deadline_ms: 100 }
-            ),
-            "front = Wait{{100}}"
-        );
-        match base.todo.queue[1] {
-            CreatureAction::Move { dest: d, count, .. } => {
-                assert_eq!(d, dest);
-                assert_eq!(count, 1);
-            }
-            ref other => panic!("expected Move, got {other:?}"),
-        }
-        assert!(base.next_wakeup.is_some(), "ToDoStart armed a wakeup");
-    }
-
-    /// `RotateItem` (new arm in S6) routes to `[Wait{100}, Turn]`.
-    #[test]
-    fn rotate_item_routes_through_todo_builder() {
-        let mut world = beat_driven_test_world();
-        let player_pos = Position::new(100, 100, 7);
-        let item_pos = Position::new(101, 100, 7);
-        let (conn_id, cid) = insert_player(&mut world, player_pos);
-        let obj = place_bag_on_tile(&mut world, item_pos);
-
-        dispatch(
-            &mut world,
-            conn_id,
-            GamePacket::RotateItem {
-                pos: obj.pos,
-                sprite_id: obj.sprite_id,
-                stack_pos: obj.stack_pos,
-            },
-        );
-
-        let base = world.creatures.get(cid).unwrap().base();
-        assert_eq!(base.todo.queue.len(), 2, "Turn → [Wait{{100}}, Turn]");
-        assert!(matches!(
-            base.todo.queue[0],
-            CreatureAction::Wait { deadline_ms: 100 }
-        ));
-        assert!(matches!(base.todo.queue[1], CreatureAction::Turn { .. }));
-        assert!(base.next_wakeup.is_some(), "ToDoStart armed a wakeup");
-    }
-
-    /// Phase 4: `RotateItem` now always uses the ToDo `TDTurn` builder for both eras —
-    /// the 1098 no-op trace arm was deleted. Phase 6: `beat_driven_loop` is collapsed;
-    /// verify it enqueues on the unified beat engine.
-    #[test]
-    fn rotate_item_enqueues_on_beat_engine() {
-        let mut world = beat_driven_test_world();
-        let player_pos = Position::new(100, 100, 7);
-        let item_pos = Position::new(101, 100, 7);
-        let (conn_id, cid) = insert_player(&mut world, player_pos);
-        let obj = place_bag_on_tile(&mut world, item_pos);
-
-        dispatch(
-            &mut world,
-            conn_id,
-            GamePacket::RotateItem {
-                pos: obj.pos,
-                sprite_id: obj.sprite_id,
-                stack_pos: obj.stack_pos,
-            },
-        );
-
-        let base = world.creatures.get(cid).unwrap().base();
-        assert_eq!(base.todo.queue.len(), 2, "Turn → [Wait{{100}}, Turn]");
-        assert!(matches!(
-            base.todo.queue[0],
-            CreatureAction::Wait { deadline_ms: 100 }
-        ));
-        assert!(matches!(base.todo.queue[1], CreatureAction::Turn { .. }));
-    }
-
-    /// Builder failure (absent object) → `send_cancel_message`, no `Use` entry; the
-    /// `CUseObject` catch then `ToDoClear`s and `ToDoYield`s (`receiving.cc:420-424`),
-    /// which leaves one `Wait` and arms a wakeup.
-    #[test]
-    fn use_item_builder_failure_sends_cancel_and_enqueues_nothing() {
-        let mut world = beat_driven_test_world();
-        let player_pos = Position::new(100, 100, 7);
-        let (conn_id, cid) = insert_player(&mut world, player_pos);
-        // No item placed at (101,100,7) — sprite 100 won't resolve.
-
-        dispatch(
-            &mut world,
-            conn_id,
-            GamePacket::UseItem(tfs_rust_common::game_packet::UseItemPayload {
-                pos: Position::new(101, 100, 7),
-                sprite_id: 100,
-                stack_pos: 0,
-                index: 0,
-            }),
-        );
-
-        let base = world.creatures.get(cid).unwrap().base();
-        assert!(
-            base.todo
-                .queue
-                .iter()
-                .all(|a| matches!(a, CreatureAction::Wait { .. })),
-            "failed builder must not enqueue a Use"
-        );
-        assert_eq!(base.todo.queue.len(), 1, "ToDoYield adds one Wait");
-        assert!(base.next_wakeup.is_some(), "ToDoYield arms a wakeup");
-    }
-
-    /// `LookAt` stays reactive — no ToDo entry created (regression, F8 §1).
-    #[test]
-    fn look_at_stays_reactive_no_todo_entry() {
-        let mut world = beat_driven_test_world();
-        let player_pos = Position::new(100, 100, 7);
-        let (conn_id, cid) = insert_player(&mut world, player_pos);
-
-        dispatch(
-            &mut world,
-            conn_id,
-            GamePacket::LookAt {
-                pos: Position::new(101, 100, 7),
-                stack_pos: 0,
-            },
-        );
-
-        let base = world.creatures.get(cid).unwrap().base();
-        assert!(base.todo.is_empty(), "LookAt must not create a ToDo entry");
-        assert!(base.next_wakeup.is_none());
-    }
-
-    /// GL-1: `PlayerLogin` must not await DB — beats continue while a load is in flight.
-    #[tokio::test(flavor = "current_thread")]
-    async fn player_login_does_not_block_beats_while_load_pending() {
-        use std::collections::HashSet;
-        use std::ops::ControlFlow;
-        use std::time::Duration;
-
-        use tfs_rust_common::ConnId;
-
-        use super::{begin_player_login_load, dispatch_command, try_recv_next_command};
-
-        let mut world = beat_driven_test_world();
-        let (tx, mut game_rx, mut ctrl_rx) = tfs_rust_net::open_game_command_channels();
-        let mut pending = VecDeque::new();
-        let mut pending_logins = LoginIngest::new();
-        let mut login_started = HashMap::new();
-        let out_registry = None;
-        let mut output_sinks = HashMap::new();
-
-        let login_conn = ConnId(99);
-        begin_player_login_load(
-            &mut world,
-            &tx,
-            &mut pending_logins,
-            &mut login_started,
-            login_conn,
-            "DelayedHero".to_string(),
-            0,
-            0,
-            0,
-        );
-        assert!(
-            pending_logins.contains(&login_conn),
-            "load must be tracked as in-flight"
-        );
-
-        // Inject a delayed failure so the load stays pending across several beats.
-        let tx_delay = tx.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(80)).await;
-            // Real load may have already failed; ignore send errors.
-            let _ = tx_delay.send(GameCommand::PlayerLoadFailed {
-                conn_id: login_conn,
-                name: "DelayedHero".to_string(),
-                reason: "injected delay".to_string(),
-            });
-        });
-
-        let before_ms = world.server_ms;
-        let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
-        for _ in 0..5 {
-            world.advance_beat(beat_ms);
-            tokio::task::yield_now().await;
-        }
-        assert!(
-            world.server_ms > before_ms,
-            "simulation time must advance while login load is pending (before={before_ms}, after={})",
-            world.server_ms
-        );
-
-        // Drain any load-result commands without blocking the test forever.
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
-        while tokio::time::Instant::now() < deadline {
-            let cmd = try_recv_next_command(&mut game_rx, &mut ctrl_rx, &mut pending);
-            match cmd {
-                Some(cmd) => {
-                    let flow = dispatch_command(
-                        &mut world,
-                        Some(cmd),
-                        &mut game_rx,
-                        &tx,
-                        &mut pending,
-                        &mut pending_logins,
-                        &mut login_started,
-                        &mut output_sinks,
-                        &out_registry,
-                    );
-                    assert!(matches!(flow, ControlFlow::Continue(())));
-                }
-                None => {
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            }
-            if pending_logins.is_empty() {
-                break;
-            }
-        }
-    }
-
-    /// GL-1: concurrent login load cap queues overflow without awaiting or closing TCP.
-    #[tokio::test(flavor = "current_thread")]
-    async fn login_load_cap_queues_overflow_without_blocking() {
-        use tfs_rust_common::ConnId;
-
-        use super::{begin_player_login_load, pump_login_wait_queue};
-        use crate::login::MAX_CONCURRENT_LOGIN_LOADS;
-
-        let mut world = beat_driven_test_world();
-        let (tx, _game_rx, mut ctrl_rx) = tfs_rust_net::open_game_command_channels();
-        let mut pending_logins = LoginIngest::new();
-        let mut login_started = HashMap::new();
-        let output_sinks = HashMap::new();
-
-        for i in 0..MAX_CONCURRENT_LOGIN_LOADS {
-            begin_player_login_load(
-                &mut world,
-                &tx,
-                &mut pending_logins,
-                &mut login_started,
-                ConnId(i as u32),
-                format!("Hero{i}"),
-                0,
-                0,
-                0,
-            );
-        }
-        assert_eq!(pending_logins.len(), MAX_CONCURRENT_LOGIN_LOADS);
-
-        begin_player_login_load(
-            &mut world,
-            &tx,
-            &mut pending_logins,
-            &mut login_started,
-            ConnId(9000),
-            "Overflow".to_string(),
-            0,
-            0,
-            0,
-        );
-        assert_eq!(
-            pending_logins.len(),
-            MAX_CONCURRENT_LOGIN_LOADS,
-            "cap must not grow past MAX"
-        );
-        assert_eq!(
-            pending_logins.wait_len(),
-            1,
-            "overflow must wait, not reject"
-        );
-        assert!(pending_logins.contains(&ConnId(9000)));
-        assert!(world.login_pending_conns.contains(&ConnId(9000)));
-
-        let mut saw_reject = false;
-        while let Ok(cmd) = ctrl_rx.try_recv() {
-            if matches!(
-                cmd,
-                GameCommand::PlayerLoadFailed {
-                    conn_id: ConnId(9000),
-                    ..
-                }
-            ) {
-                saw_reject = true;
-            }
-        }
-        assert!(
-            !saw_reject,
-            "queued overflow must not produce PlayerLoadFailed"
-        );
-
-        pending_logins.remove(&ConnId(0));
-        world.login_pending_conns.remove(&ConnId(0));
-        pump_login_wait_queue(
-            &mut world,
-            &tx,
-            &mut pending_logins,
-            &mut login_started,
-            &output_sinks,
-            &None,
-        );
-        assert_eq!(pending_logins.wait_len(), 0);
-        assert!(pending_logins.contains(&ConnId(9000)));
-        assert_eq!(pending_logins.len(), MAX_CONCURRENT_LOGIN_LOADS);
-    }
-
-    /// GL-2: sustained game-lane flood must not prevent beat advancement when budget yields.
-    #[tokio::test(flavor = "current_thread")]
-    async fn command_budget_allows_beats_under_game_lane_flood() {
-        use std::collections::HashSet;
-        use std::ops::ControlFlow;
-        use std::time::Duration;
-
-        use tfs_rust_common::{ConnId, enums::Direction};
-        use tfs_rust_net::MAX_GAME_COMMANDS_PER_TURN;
-
-        use super::{dispatch_command, drain_ready_beats, try_recv_next_command};
-
-        let mut world = beat_driven_test_world();
-        let (tx, mut game_rx, mut ctrl_rx) = tfs_rust_net::open_game_command_channels();
-        let mut pending = VecDeque::new();
-        let mut pending_logins = LoginIngest::new();
-        let mut login_started = HashMap::new();
-        let out_registry = None;
-        let mut output_sinks = HashMap::new();
-
-        // Fill well beyond one turn's budget.
-        for _ in 0..(MAX_GAME_COMMANDS_PER_TURN * 4) {
-            tx.send(GameCommand::Game {
-                conn_id: ConnId(1),
-                packet: GamePacket::Move(Direction::North),
-            })
-            .expect("game lane accepts flood in test");
-        }
-
-        let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
-        let mut beat_timer = tokio::time::interval(Duration::from_millis(beat_ms));
-        beat_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Burst);
-        // Consume the immediate first tick so subsequent ready ticks are real.
-        beat_timer.tick().await;
-
-        let before = world.server_ms;
-        // Simulate several command turns with budget + beat yield.
-        for _ in 0..8 {
-            let mut processed = 0usize;
-            while processed < MAX_GAME_COMMANDS_PER_TURN {
-                let Some(cmd) = try_recv_next_command(&mut game_rx, &mut ctrl_rx, &mut pending)
-                else {
-                    break;
-                };
-                let flow = dispatch_command(
-                    &mut world,
-                    Some(cmd),
-                    &mut game_rx,
-                    &tx,
-                    &mut pending,
-                    &mut pending_logins,
-                    &mut login_started,
-                    &mut output_sinks,
-                    &out_registry,
-                );
-                assert!(matches!(flow, ControlFlow::Continue(())));
-                processed += 1;
-            }
-            tokio::time::sleep(Duration::from_millis(beat_ms + 1)).await;
-            let ready = drain_ready_beats(&mut beat_timer);
-            if ready > 0 {
-                world.advance_beat(beat_ms * ready);
-            }
-        }
-        assert!(
-            world.server_ms > before,
-            "beats must advance under sustained game-lane flood"
-        );
-    }
-
-    /// Audit #1 full-scale: multi-second flood keeps beat lateness bounded by one command budget turn.
-    #[tokio::test(flavor = "current_thread")]
-    async fn command_flood_bounds_beat_lateness_over_multi_second() {
-        use std::collections::HashSet;
-        use std::ops::ControlFlow;
-        use std::time::{Duration, Instant};
-
-        use tfs_rust_common::{ConnId, enums::Direction};
-        use tfs_rust_net::MAX_GAME_COMMANDS_PER_TURN;
-
-        use super::{dispatch_command, drain_ready_beats, new_beat_timer, try_recv_next_command};
-
-        let mut world = beat_driven_test_world();
-        let (tx, mut game_rx, mut ctrl_rx) = tfs_rust_net::open_game_command_channels();
-        let mut pending = VecDeque::new();
-        let mut pending_logins = LoginIngest::new();
-        let mut login_started = HashMap::new();
-        let out_registry = None;
-        let mut output_sinks = HashMap::new();
-
-        let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
-        let (mut beat_timer, _) = new_beat_timer(beat_ms);
-        // Wait for the delayed first tick so subsequent ready ticks are real.
-        tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
-        let _ = drain_ready_beats(&mut beat_timer);
-
-        let wall_start = Instant::now();
-        let mut max_lateness_ms = 0u64;
-        let mut total_ready = 0u64;
-        // Keep the lane topped up for ~2 wall seconds.
-        while wall_start.elapsed() < Duration::from_secs(2) {
-            while tx
-                .send(GameCommand::Game {
-                    conn_id: ConnId(1),
-                    packet: GamePacket::Move(Direction::North),
-                })
-                .is_ok()
-            {
-                // Fill until backpressure or enough queued for this turn.
-                if pending.len() + 8 >= MAX_GAME_COMMANDS_PER_TURN * 2 {
-                    break;
-                }
-            }
-
-            let turn_start = Instant::now();
-            let mut processed = 0usize;
-            while processed < MAX_GAME_COMMANDS_PER_TURN {
-                let Some(cmd) = try_recv_next_command(&mut game_rx, &mut ctrl_rx, &mut pending)
-                else {
-                    break;
-                };
-                let flow = dispatch_command(
-                    &mut world,
-                    Some(cmd),
-                    &mut game_rx,
-                    &tx,
-                    &mut pending,
-                    &mut pending_logins,
-                    &mut login_started,
-                    &mut output_sinks,
-                    &out_registry,
-                );
-                assert!(matches!(flow, ControlFlow::Continue(())));
-                processed += 1;
-            }
-
-            tokio::time::sleep(Duration::from_millis(beat_ms)).await;
-            let ready = drain_ready_beats(&mut beat_timer);
-            if ready > 0 {
-                total_ready = total_ready.saturating_add(ready);
-                world.advance_beat(beat_ms.saturating_mul(ready));
-                let lateness = turn_start.elapsed().as_millis() as u64;
-                max_lateness_ms = max_lateness_ms.max(lateness);
-            }
-        }
-
-        assert!(
-            total_ready >= 10,
-            "expected multiple beats over 2s flood (got {total_ready})"
-        );
-        // Budget turn + one beat sleep should keep lateness well under a second.
-        assert!(
-            max_lateness_ms < 1_000,
-            "beat lateness under flood must stay bounded (max={max_lateness_ms}ms)"
-        );
-    }
-
-    /// Audit #2: outbound SlowClient hard cap sheds the connection deterministically.
-    #[test]
-    fn outbound_slow_client_flush_sheds_connection() {
-        use tfs_rust_common::ConnId;
-        use tfs_rust_net::OutboundTx;
-
-        use super::flush_pending_outgoing;
-
-        let mut world = beat_driven_test_world();
-        let conn = ConnId(42);
-        // Hard cap 100 — a 200-byte flush must SlowClient-shed.
-        let (tx, _rx) = OutboundTx::pair_with_caps(8, 50, 100);
-        let mut sinks = HashMap::new();
-        sinks.insert(conn, tx);
-        world
-            .pending_outgoing
-            .insert(conn, vec![vec![0u8; 200].into()]);
-        let mut shed = Vec::new();
-        flush_pending_outgoing(&mut world, &mut sinks, &None, &mut shed);
-        assert!(
-            shed.contains(&conn),
-            "SlowClient flush must enqueue pending_output_shed"
-        );
-        assert!(
-            world.obs.output_slow_shed >= 1,
-            "OBS must record slow-client shed"
-        );
-    }
-
-    /// Audit #3: decay + ToDo continue while an async login load is in flight.
-    #[tokio::test(flavor = "current_thread")]
-    async fn login_load_pending_allows_decay_and_todo() {
-        use std::collections::HashSet;
-
-        use tfs_rust_common::ConnId;
-        use tfs_rust_content::otb::ItemType;
-
-        use crate::creature::MonsterAiConfig;
-        use crate::item::Item;
-        use crate::test_world::support::{ensure_walkable_tile, insert_monster_with_config};
-        use crate::tile::Tile;
-
-        use super::begin_player_login_load;
-
-        let mut world = beat_driven_test_world();
-        world.server_ms = 1_000;
-
-        // Decay item due after clock advance.
-        let mut it = ItemType::default();
-        it.id = 1490;
-        it.server_id = 1490;
-        it.decay_time = 1;
-        it.decay_to = 0;
-        let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(1490, it);
-        let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
-        world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
-            items,
-            client_to_server,
-        });
-        let pos = Position::new(120, 120, 7);
-        world.map.insert_tile(pos, Tile::empty_normal());
-        let iid = world.items.insert(Item::new_single(1490));
-        world.map.get_tile_mut(pos).unwrap().add_item(iid);
-        if let Some(item) = world.items.get_mut(iid) {
-            item.parent = Some(crate::cylinder::Cylinder::Tile { pos });
-        }
-        world.start_decay(iid);
-
-        // ToDo: due wakeup during pending login.
-        let mpos = Position::new(122, 120, 7);
-        ensure_walkable_tile(&mut world.map, mpos, 100);
-        let monster =
-            insert_monster_with_config(&mut world, "Rat", mpos, 50, MonsterAiConfig::default());
-        world.schedule_creature_wakeup(monster, world.server_ms);
-
-        let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
-        let mut pending_logins = LoginIngest::new();
-        let mut login_started = HashMap::new();
-        let login_conn = ConnId(77);
-        begin_player_login_load(
-            &mut world,
-            &tx,
-            &mut pending_logins,
-            &mut login_started,
-            login_conn,
-            "SlowHero".to_string(),
-            0,
-            0,
-            0,
-        );
-        assert!(pending_logins.contains(&login_conn));
-
-        let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
-        let before_todo_popped = world.obs.todo_popped;
-        for _ in 0..40 {
-            world.advance_beat(beat_ms);
-            tokio::task::yield_now().await;
-        }
-
-        // Force decay expiry if deadline units differ (round vs ms).
-        if world.items.get(iid).is_some() {
-            let expired = world.decay.tick(u64::MAX / 4);
-            world.process_decay_expiry(&expired);
-        }
-        assert!(
-            world.items.get(iid).is_none(),
-            "decay must process while login load was/is pending"
-        );
-        assert!(
-            world.obs.todo_popped > before_todo_popped,
-            "ToDo drain must run under pending login (before={before_todo_popped}, after={})",
-            world.obs.todo_popped
-        );
-    }
-
-    /// Beat startup: first tick must wait one full beat (772 waits for alarm — `main.cc:484–497`).
-    #[tokio::test(flavor = "current_thread")]
-    async fn beat_timer_waits_one_beat_before_first_tick() {
-        use std::time::{Duration, Instant};
-
-        use super::new_beat_timer;
-
-        let beat_ms = 40u64;
-        let (mut timer, deadline) = new_beat_timer(beat_ms);
-        assert!(
-            deadline > Instant::now(),
-            "next_beat_deadline must start one beat in the future"
-        );
-
-        // Half a period must not complete — unlike `interval()`, which fires at once.
-        let early = tokio::time::timeout(Duration::from_millis(beat_ms / 2), timer.tick()).await;
-        assert!(
-            early.is_err(),
-            "first beat tick must not fire before one full period"
-        );
-
-        tokio::time::timeout(Duration::from_millis(beat_ms + 20), timer.tick())
-            .await
-            .expect("first beat must fire after one period");
-    }
-
-    /// 772 `LaunchGame`: `ReceiveData` without a pending alarm does not `SendAll` (`main.cc:488-497`).
-    #[tokio::test(flavor = "current_thread")]
-    async fn command_only_wakeup_does_not_send_all() {
-        use std::collections::HashSet;
-        use std::time::Duration;
-
-        use tfs_rust_common::ConnId;
-
-        use super::{new_beat_timer, send_all_if_beat_pending};
-
-        let mut world = beat_driven_test_world();
-        let conn = ConnId(1);
-        world.pending_outgoing.insert(conn, vec![vec![0xA3].into()]);
-        let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
-        let (mut beat_timer, mut deadline) = new_beat_timer(beat_ms);
-        let mut logins = LoginIngest::new();
-        let mut sinks = HashMap::new();
-        let mut shed = Vec::new();
-
-        send_all_if_beat_pending(
-            &mut world,
-            &mut beat_timer,
-            &mut deadline,
-            beat_ms,
-            &mut logins,
-            &mut sinks,
-            &None,
-            &mut shed,
-        );
-        assert!(
-            world
-                .pending_outgoing
-                .get(&conn)
-                .is_some_and(|pkts| pkts.iter().any(|b| b.as_ref() == [0xA3])),
-            "0xA3 must stay queued until AdvanceGame SendAll, got {:?}",
-            world.pending_outgoing.get(&conn)
-        );
-
-        tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
-        send_all_if_beat_pending(
-            &mut world,
-            &mut beat_timer,
-            &mut deadline,
-            beat_ms,
-            &mut logins,
-            &mut sinks,
-            &None,
-            &mut shed,
-        );
-        assert!(
-            world
-                .pending_outgoing
-                .get(&conn)
-                .is_none_or(|pkts| pkts.is_empty()),
-            "SendAll on beat must drain queued 0xA3"
-        );
-    }
-
-    /// Tokio `Interval` is Ready as soon as the deadline passes. `ReceiveData` must
-    /// run before that due `AdvanceGame` (walk cancel), but lone `0xA3` from the
-    /// click must not ride the same SendAll.
-    #[tokio::test(flavor = "current_thread")]
-    async fn due_beat_then_command_keeps_clear_target_queued() {
-        use std::collections::HashSet;
-        use std::time::Duration;
-
-        use tfs_rust_common::ConnId;
-
-        use super::{
-            advance_due_beats_after_receive_data, drain_ready_beats, new_beat_timer,
-            send_all_if_beat_pending,
-        };
-
-        let mut world = beat_driven_test_world();
-        let conn = ConnId(1);
-        let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
-        let (mut beat_timer, mut deadline) = new_beat_timer(beat_ms);
-        let mut logins = LoginIngest::new();
-        let mut sinks = HashMap::new();
-        let mut shed = Vec::new();
-
-        tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
-        let ready = drain_ready_beats(&mut beat_timer);
-        assert!(ready >= 1, "deadline must have produced a due beat");
-        // Simulate ReceiveData after draining ticks (command arm order).
-        world.pending_outgoing.insert(conn, vec![vec![0xA3].into()]);
-        advance_due_beats_after_receive_data(
-            ready,
-            &mut world,
-            &mut deadline,
-            beat_ms,
-            &mut logins,
-            &mut sinks,
-            &None,
-            &mut shed,
-        );
-        assert!(
-            world
-                .pending_outgoing
-                .get(&conn)
-                .is_some_and(|pkts| pkts.iter().any(|b| b.as_ref() == [0xA3])),
-            "0xA3 from this click must wait until the next beat, got {:?}",
-            world.pending_outgoing.get(&conn)
-        );
-
-        tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
-        send_all_if_beat_pending(
-            &mut world,
-            &mut beat_timer,
-            &mut deadline,
-            beat_ms,
-            &mut logins,
-            &mut sinks,
-            &None,
-            &mut shed,
-        );
-        assert!(
-            world
-                .pending_outgoing
-                .get(&conn)
-                .is_none_or(|pkts| pkts.is_empty()),
-            "next beat SendAll must drain queued 0xA3"
-        );
-    }
-
-    /// Walk snapback `0xB5` queued by `CGoDirection` must flush with the due beat's
-    /// SendAll — holding it would leave the client auto-walking for another tile.
-    #[tokio::test(flavor = "current_thread")]
-    async fn due_beat_after_receive_data_flushes_snapback() {
-        use std::collections::HashSet;
-        use std::time::Duration;
-
-        use tfs_rust_common::ConnId;
-
-        use super::{advance_due_beats_after_receive_data, drain_ready_beats, new_beat_timer};
-
-        let mut world = beat_driven_test_world();
-        let conn = ConnId(1);
-        let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
-        let (mut beat_timer, mut deadline) = new_beat_timer(beat_ms);
-        let mut logins = LoginIngest::new();
-        let mut sinks = HashMap::new();
-        let mut shed = Vec::new();
-
-        tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
-        let ready = drain_ready_beats(&mut beat_timer);
-        assert!(ready >= 1, "deadline must have produced a due beat");
-        world
-            .pending_outgoing
-            .insert(conn, vec![vec![0xB5, 0].into()]);
-        advance_due_beats_after_receive_data(
-            ready,
-            &mut world,
-            &mut deadline,
-            beat_ms,
-            &mut logins,
-            &mut sinks,
-            &None,
-            &mut shed,
-        );
-        assert!(
-            world
-                .pending_outgoing
-                .get(&conn)
-                .is_none_or(|pkts| pkts.is_empty()),
-            "0xB5 snapback must flush with the raced-beat SendAll, got {:?}",
-            world.pending_outgoing.get(&conn)
-        );
-    }
-
-    /// Login burst (`0x0A` self-appear) uses the same SendAll gate as commands (`crplayer.cc:199`).
-    #[tokio::test(flavor = "current_thread")]
-    async fn login_burst_waits_for_beat_send_all() {
-        use std::collections::HashSet;
-        use std::time::Duration;
-
-        use tfs_rust_common::ConnId;
-
-        use super::{new_beat_timer, send_all_if_beat_pending};
-
-        let mut world = beat_driven_test_world();
-        let conn = ConnId(1);
-        world.pending_outgoing.insert(conn, vec![vec![0x0A].into()]);
-        let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
-        let (mut beat_timer, mut deadline) = new_beat_timer(beat_ms);
-        let mut logins = LoginIngest::new();
-        let mut sinks = HashMap::new();
-        let mut shed = Vec::new();
-
-        send_all_if_beat_pending(
-            &mut world,
-            &mut beat_timer,
-            &mut deadline,
-            beat_ms,
-            &mut logins,
-            &mut sinks,
-            &None,
-            &mut shed,
-        );
-        assert!(
-            world
-                .pending_outgoing
-                .get(&conn)
-                .is_some_and(|pkts| pkts.iter().any(|b| b.as_ref() == [0x0A])),
-            "login 0x0A must stay queued until AdvanceGame SendAll, got {:?}",
-            world.pending_outgoing.get(&conn)
-        );
-
-        tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
-        send_all_if_beat_pending(
-            &mut world,
-            &mut beat_timer,
-            &mut deadline,
-            beat_ms,
-            &mut logins,
-            &mut sinks,
-            &None,
-            &mut shed,
-        );
-        assert!(
-            world
-                .pending_outgoing
-                .get(&conn)
-                .is_none_or(|pkts| pkts.is_empty()),
-            "SendAll on beat must drain queued login 0x0A"
-        );
-    }
-
-    #[test]
-    fn one_packet_per_conn_then_beat_under_burst() {
-        use std::collections::HashSet;
-        use std::collections::VecDeque;
-
-        use tfs_rust_common::{ConnId, enums::Direction};
-
-        use super::{defer_extra_same_conn_game, game_packet_conn};
-
-        let mut served = HashSet::new();
-        served.insert(ConnId(1));
-        let mut deferred = VecDeque::new();
-        let extra = GameCommand::Game {
-            conn_id: ConnId(1),
-            packet: GamePacket::Move(Direction::North),
-        };
-        assert!(
-            defer_extra_same_conn_game(extra, &served, &mut deferred).is_none(),
-            "second packet from same conn must wait for the next wakeup"
-        );
-        assert_eq!(deferred.len(), 1);
-
-        let other = GameCommand::Game {
-            conn_id: ConnId(2),
-            packet: GamePacket::Move(Direction::South),
-        };
-        let taken = defer_extra_same_conn_game(other, &served, &mut deferred)
-            .expect("other connection still gets one packet this wakeup");
-        assert_eq!(game_packet_conn(&taken), Some(ConnId(2)));
-        assert_eq!(deferred.len(), 1);
-    }
-
-    /// 772 `ReceiveData` (`receiving.cc:1796-1812`): packets that wait together run one per
-    /// connection, in connection-slot order; a second packet from a connection waits.
-    #[test]
-    fn waiting_packets_run_in_connection_slot_order() {
-        use std::collections::{HashSet, VecDeque};
-
-        use tfs_rust_common::{ConnId, enums::Direction};
-
-        use super::{PendingQueue, collect_receive_batch, game_packet_conn};
-
-        let (tx, mut game_rx, mut ctrl_rx) = tfs_rust_net::open_game_command_channels();
-        // Conn 5 connected first (slot 0), conn 3 second (slot 1).
-        let _s5 = tx.assign_conn_slot(ConnId(5));
-        let _s3 = tx.assign_conn_slot(ConnId(3));
-        let walk = |c: u32| GameCommand::Game {
-            conn_id: ConnId(c),
-            packet: GamePacket::Move(Direction::North),
-        };
-        tx.send(walk(3)).unwrap();
-        tx.send(walk(3)).unwrap();
-        tx.send(walk(5)).unwrap();
-
-        let mut pending = PendingQueue::new();
-        let mut served = HashSet::new();
-        let mut deferred = VecDeque::new();
-        let first = game_rx.try_recv().ok();
-        let mut batch = collect_receive_batch(
-            first,
-            &mut game_rx,
-            &mut ctrl_rx,
-            &mut pending,
-            &mut served,
-            &mut deferred,
-        );
-        crate::receive_order::order_receive_batch(batch.make_contiguous(), |c| tx.conn_slot(c));
-
-        let order: Vec<_> = batch.iter().filter_map(game_packet_conn).collect();
-        assert_eq!(order, vec![ConnId(5), ConnId(3)]);
-        assert_eq!(
-            deferred.len(),
-            1,
-            "conn 3's second packet waits for the next pass"
-        );
-    }
-
-    // Suppress unused-import warning for `Player` (re-exported via test_player; kept for
-    // future tests that construct a Player directly).
-    #[allow(dead_code)]
-    fn _suppress_player_import() -> Player {
-        test_player("unused", Position::new(0, 0, 7))
-    }
-}
+#[path = "game_loop_f8_s6_handler_routing_tests.rs"]
+mod f8_s6_handler_routing_tests;
 
 #[cfg(test)]
 #[path = "game_loop_disconnect_tests.rs"]

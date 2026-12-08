@@ -166,7 +166,7 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::creature::CreatureKind;
+
     use crate::item::Item;
     use crate::test_support::{
         beat_driven_test_world, ensure_walkable_tile, insert_player, insert_spectator_player,
@@ -407,13 +407,14 @@ mod tests {
         let conn = ConnId(1);
         let cid = insert_spectator_player(&mut world, conn, test_player("Hero", start));
         world
-            .known_creatures_by_conn
+            .sessions
+            .known_creatures
             .insert(conn, KnownCreatureTable::default());
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.base.walk_queue.push_back(Direction::South);
             p.base.walk_destinations.push_back(pad);
         }
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.on_walk(cid, false, Instant::now(), None);
 
         assert_eq!(
@@ -423,7 +424,8 @@ mod tests {
         );
 
         let packets = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .cloned()
             .unwrap_or_default();

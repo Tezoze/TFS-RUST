@@ -9,7 +9,7 @@ use tfs_rust_common::error::{Result, TfsRustError};
 use tfs_rust_db::ItemRecord;
 use tfs_rust_db::player::{PlayerItemPayload, PlayerSaveData};
 
-use crate::creature::{CreatureKind, write_outfits_into_storage};
+use crate::creature::write_outfits_into_storage;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::slot_to_array_index;
@@ -101,7 +101,7 @@ impl GameWorld {
     /// Snapshot in-memory player + login baseline into `PlayerSaveData`.
     // C++ ref: `IOLoginData::savePlayer` (`iologindata.cpp`)
     pub fn build_player_save_data(&self, cid: CreatureId) -> Result<PlayerSaveData> {
-        let Some(CreatureKind::Player(player)) = self.creatures.get(cid) else {
+        let Some(player) = self.creatures.player(cid) else {
             return Err(TfsRustError::Protocol(
                 "build_player_save_data: not a player creature".into(),
             ));
@@ -296,7 +296,8 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+
+    use crate::creature::CreatureKind;
     use tfs_rust_common::Position;
 
     use crate::item::Item;
@@ -424,7 +425,7 @@ mod tests {
     #[test]
     fn save_writes_decay_remaining_not_schedule_snapshot() {
         let mut world = minimal_world();
-        world.server_ms = 10_000;
+        world.clock.server_ms = 10_000;
         let mut it = ItemType::default();
         it.id = 2169;
         it.server_id = 2169;
@@ -443,11 +444,11 @@ mod tests {
         let mut ring = Item::new_single(2169);
         ring.set_duration(200_000);
         let ring_id = world.items.insert(ring);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[5] = Some(ring_id); // CONST_SLOT_RING
         }
         world.start_decay(ring_id);
-        world.server_ms = 60_000; // 50s elapsed → 150_000 remaining
+        world.clock.server_ms = 60_000; // 50s elapsed → 150_000 remaining
 
         let save = world.build_player_save_data(cid).expect("save");
         let rec = save

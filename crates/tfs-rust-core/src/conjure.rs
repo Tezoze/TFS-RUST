@@ -12,7 +12,6 @@
 use slotmap::Key;
 use tfs_rust_lua::ConjureRequest;
 
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::InventorySlot;
@@ -29,7 +28,7 @@ pub fn apply(world: &mut GameWorld, req: &ConjureRequest) -> bool {
     let Some(cid) = world.resolve_creature_u64(req.player) else {
         return false;
     };
-    if !matches!(world.creatures.get(cid), Some(CreatureKind::Player(_))) {
+    if !world.creatures.player(cid).is_some() {
         return false;
     }
 
@@ -280,7 +279,7 @@ mod tests {
             slot,
         });
         let iid = world.items.insert(item);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[(slot - 1) as usize] = Some(iid);
         }
         iid
@@ -370,7 +369,7 @@ mod tests {
         // 772 `RuneSpell` converts the right hand first.
         assert_eq!(world.items.get(right).map(|i| i.item_type), Some(RUNE));
         assert_eq!(world.items.get(left).map(|i| i.item_type), Some(BLANK));
-        if let Some(CreatureKind::Player(pl)) = world.creatures.get(cid) {
+        if let Some(pl) = world.creatures.player(cid) {
             assert_eq!(pl.mana, 50);
         }
     }

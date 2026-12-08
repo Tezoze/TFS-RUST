@@ -9,7 +9,6 @@
 
 use tfs_rust_content::monsters::LootBlock;
 
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::lua_scope::fire_on_monster_spawned;
@@ -36,7 +35,7 @@ impl GameWorld {
         // A fresh `TCombat` has `Fist = false` (`crcombat.cc:25`) and `GetWeapon` always sets a
         // weapon or `Fist = true`, so the weapon check sees a change and calls
         // `DelayAttack(2000)` (`crcombat.cc:146`): no monster swings in its first 2 seconds.
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().delay_attack_ms(server_ms, 2000);
         }
@@ -46,9 +45,7 @@ impl GameWorld {
             self.npc_dispatch_creature_move(cid, pos, pos, false);
         }
         fire_on_monster_spawned(self, cid, startup, artificial);
-        if self.events.has_monster_spawned_callback()
-            && matches!(self.creatures.get(cid), Some(CreatureKind::Monster(_)))
-        {
+        if self.events.has_monster_spawned_callback() && self.creatures.monster(cid).is_some() {
             self.recompute_monster_combat_from_equipment(cid);
         }
     }

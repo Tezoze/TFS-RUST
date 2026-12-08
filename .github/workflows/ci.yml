@@ -18,18 +18,23 @@ jobs:
     - uses: actions/checkout@v4
     
     - name: Setup Rust
-      uses: dtolnay/rust-toolchain@stable
+      # Same version as `rust-toolchain.toml`.
+      uses: dtolnay/rust-toolchain@master
       with:
+        toolchain: 1.100.1
         components: rustfmt, clippy
+
+    # Cargo registry and build cache, keyed on rustc version and Cargo.lock.
+    - uses: Swatinem/rust-cache@v2
         
     - name: Check Formatting
       run: cargo fmt --all -- --check
       
     - name: Run Clippy
-      run: cargo clippy --workspace -- -D warnings
+      run: cargo clippy --workspace --all-targets --locked -- -D warnings
       
     - name: Run Tests
-      run: cargo test --workspace
+      run: cargo test --workspace --locked
 
     - name: LuaLS check
       env:

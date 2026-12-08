@@ -90,7 +90,7 @@ impl GameWorld {
         if let Some(master) = self.creatures.get(id).and_then(|k| k.base().master) {
             self.note_summon_released(master);
         }
-        if matches!(self.creatures.get(id), Some(CreatureKind::Player(_))) {
+        if self.creatures.player(id).is_some() {
             self.cancel_trade_for_player(id);
             self.player_forced_leave_party(id);
             self.player_close_shop(id, true);
@@ -207,7 +207,7 @@ impl GameWorld {
             // Non-players: Force/`Death` set `logout_allowed` / `is_dead`; otherwise wait.
             return LogoutPossible::Combat;
         };
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         let earliest = p.earliest_logout_round;
         let pos = p.base.position;
         if earliest > round_nr && !self.net_load.lag_detected(round_nr) {
@@ -241,11 +241,11 @@ impl GameWorld {
     ) -> bool {
         // Body already removed after death, or CONNECTION_DEAD — OK must still close TCP.
         // 772 `CommandAllowed` + `CQuitGame` after `TConnection::Die` (`receiving.cc:17-21`).
-        if self.dead_connections.contains(&conn_id) || self.creatures.get(cid).is_none() {
+        if self.sessions.dead.contains(&conn_id) || self.creatures.get(cid).is_none() {
             return true;
         }
 
-        let Some(CreatureKind::Player(player)) = self.creatures.get(cid) else {
+        let Some(player) = self.creatures.player(cid) else {
             return true;
         };
 
@@ -259,7 +259,7 @@ impl GameWorld {
             let has_access = player.ghost_mode;
             if !has_access {
                 // TFS Infight residual before sticky `LogoutAllowed` (`protocolgame.cpp:351`).
-                if let Some(CreatureKind::Player(player)) = self.creatures.get(cid) {
+                if let Some(player) = self.creatures.player(cid) {
                     let pos = player.base.position;
                     let has_infight = player
                         .base
@@ -304,7 +304,7 @@ impl GameWorld {
     /// `StopAttack(0)` or `StopAttack(60)` from `stop_fight`. Does **not** remove the
     /// creature — `ProcessCreatures` finalizes when `LogoutPossible` succeeds.
     pub(crate) fn creature_begin_logout(&mut self, cid: CreatureId, force: bool, stop_fight: bool) {
-        let force_or_lag = force || self.net_load.lag_detected(self.round_nr);
+        let force_or_lag = force || self.net_load.lag_detected(self.clock.round_nr);
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().logging_out = true;
             if force_or_lag {
@@ -334,7 +334,7 @@ impl GameWorld {
         let Some(&cid) = self.player_by_guid.get(&guid) else {
             return Ok(None);
         };
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             // Stale index — drop and allow a fresh spawn.
             self.player_by_guid.remove(&guid);
             if self.player_by_name.get(name).copied() == Some(cid) {
@@ -373,14 +373,14 @@ impl GameWorld {
         operating_system: u16,
         otclient_v8: u16,
     ) -> Option<ConnId> {
-        let old_conn = self.creature_to_conn.get(&cid).copied();
+        let old_conn = self.sessions.creature_to_conn.get(&cid).copied();
         if let Some(old) = old_conn {
             // `ClearConnection` — do not `StartLogout` (CharacterID already conceptually 0).
             self.unregister_conn_mapping(old);
             self.forget_known_creatures_for_conn(old);
         }
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.base.logging_out = false;
             p.base.logout_allowed = false;
             p.operating_system = operating_system;
@@ -435,7 +435,7 @@ impl GameWorld {
     /// Spectator logout puff — TFS `addMagicEffect(..., CONST_ME_POFF)` when
     /// `displayEffect && health > 0 && !ghost`. Used by protocol logout and TCP disconnect.
     pub(crate) fn broadcast_player_logout_poff(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Player(player)) = self.creatures.get(cid) else {
+        let Some(player) = self.creatures.player(cid) else {
             return;
         };
         if player.base.health <= 0 || player.ghost_mode {
@@ -459,7 +459,7 @@ impl GameWorld {
             return;
         }
 
-        let Some(CreatureKind::Player(_)) = self.creatures.get(cid) else {
+        let Some(_) = self.creatures.player(cid) else {
             return;
         };
 
@@ -497,7 +497,7 @@ impl GameWorld {
     /// `base.position` — TFS keeps the corpse tile for remove fan-out and stores temple
     /// separately as `loginPosition` (patched onto the save row after build).
     pub(crate) fn prepare_player_death_save(&mut self, victim: CreatureId) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get_mut(victim) else {
+        let Some(p) = self.creatures.player_mut(victim) else {
             return;
         };
         // Black skull — TFS `player.cpp:2157-2161` (40 HP / 0 mana); else full vitals.
@@ -533,16 +533,14 @@ impl GameWorld {
         if matches!(
             profile.damage_formula,
             crate::formulas::DamageFormula::ClassicProbe
-        ) && let Some(CreatureKind::Player(v)) = self.creatures.get_mut(victim)
+        ) && let Some(v) = self.creatures.player_mut(victim)
         {
             let storage = v.persist.as_ref().map(|b| b.storage.clone());
             if let Some(storage) = storage {
                 v.blessings = crate::blessing::fold_quest_blessings(v.blessings, &storage);
             }
         }
-        let Some(CreatureKind::Player(v)) = self.creatures.get(victim) else {
-            return None;
-        };
+        let v = self.creatures.player(victim)?;
         let promoted = v.vocation_profile.from_vocation != v.vocation_profile.id
             && v.vocation_profile.from_vocation != 0;
         Some(
@@ -576,7 +574,7 @@ impl GameWorld {
         let profile = self.mechanics.profile;
         let moved = {
             let hooks = &self.mechanics.hooks;
-            let Some(CreatureKind::Player(v)) = self.creatures.get_mut(victim) else {
+            let Some(v) = self.creatures.player_mut(victim) else {
                 return;
             };
             let before = (v.magic_level(), v.magic_percent(&profile, hooks));
@@ -590,7 +588,7 @@ impl GameWorld {
         for skill in DEATH_ORDER {
             let moved = {
                 let hooks = &self.mechanics.hooks;
-                let Some(CreatureKind::Player(v)) = self.creatures.get_mut(victim) else {
+                let Some(v) = self.creatures.player_mut(victim) else {
                     return;
                 };
                 let before = (
@@ -648,7 +646,7 @@ impl GameWorld {
             }
             let _ = self.internal_remove_item_from_inventory_slot(victim, slot, iid);
             self.items.remove(iid);
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(victim) {
+            if let Some(p) = self.creatures.player_mut(victim) {
                 p.amulet_of_loss_saved = true;
             }
             tracing::info!(?victim, slot, "player died with amulet of loss");
@@ -961,11 +959,12 @@ mod tests {
         let leaver =
             insert_spectator_player(&mut world, ConnId(2), test_player("Leaver", leaver_pos));
 
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.broadcast_player_logout_poff(leaver);
 
         let pkts = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&spectator_conn)
             .expect("spectator must receive logout packets");
         assert!(
@@ -996,14 +995,15 @@ mod tests {
         );
         let joiner = insert_player(&mut world, test_player("Joiner", joiner_pos));
 
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         let placed = world
             .place_player_on_login(joiner, joiner_pos, 1)
             .expect("login place");
         assert_eq!(placed, joiner_pos);
 
         let pkts = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&spectator_conn)
             .expect("spectator must receive login appear");
         assert!(

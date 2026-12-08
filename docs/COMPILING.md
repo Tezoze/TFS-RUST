@@ -14,7 +14,7 @@ Guide to building and running the server from source on Linux, macOS, and Window
 
 | Tool | Notes |
 |------|--------|
-| **Rust (stable, ≥ 1.94)** | Install via [rustup](https://rustup.rs/) — `rustup default stable`. MSRV is driven by sqlx 0.9. |
+| **Rust 1.100.1** | Install via [rustup](https://rustup.rs/). The repo pins the version in `rust-toolchain.toml`, so rustup installs it on the first `cargo` command. |
 | **C toolchain** | `gcc`/`clang` + `make` — needed to build vendored **LuaJIT** (`mlua`) |
 | **Git** | Clone the repository |
 | **MariaDB or MySQL** | Runtime only — for accounts, characters, save/load |
@@ -160,7 +160,7 @@ First build can take several minutes (LuaJIT + dependencies).
 ```bash
 # Same as CI
 SQLX_OFFLINE=true cargo test --workspace
-cargo clippy --workspace -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 

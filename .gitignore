@@ -271,7 +271,7 @@ __pycache__/
 #############
 /target/
 **/*.rs.bk
-Cargo.lock
+# Cargo.lock is committed: the server binary builds from locked dependency versions.
 .tmp/
 # Added by code-review-graph
 .code-review-graph/

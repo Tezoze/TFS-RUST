@@ -154,11 +154,11 @@ impl GameWorld {
         // TFS `BedItem::sleep` → `kickPlayer(id, false)` → `ProtocolGame::logout(false, true)`.
         // Forced so a protection-zone lock cannot keep the body. `logout_allowed` makes
         // the disconnect remove the creature; the body stays until then so the save sees it.
-        // `pending_idle_kick` is drained after this beat and closes TCP (`handle_player_disconnect`).
+        // `sessions.idle_kicks` is drained after this beat and closes TCP (`handle_player_disconnect`).
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().logout_allowed = true;
         }
-        self.pending_idle_kick.push((conn_id, true));
+        self.sessions.idle_kicks.push((conn_id, true));
         Ok(())
     }
 
@@ -203,7 +203,7 @@ impl GameWorld {
         let (food, health, mana, soul) = crate::login::named_bed_offline_regen(
             food, offline, health, max_health, mana, max_mana, soul, soul_max,
         );
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.food_remaining = food;
             p.base.health = health;
             p.mana = mana;
@@ -438,7 +438,7 @@ mod tests {
                 .get(cid)
                 .is_some_and(|k| k.base().logout_allowed)
         );
-        assert_eq!(world.pending_idle_kick, vec![(ConnId(1), true)]);
+        assert_eq!(world.sessions.idle_kicks, vec![(ConnId(1), true)]);
     }
 
     #[test]

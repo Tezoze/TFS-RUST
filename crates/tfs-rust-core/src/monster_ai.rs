@@ -263,7 +263,7 @@ impl GameWorld {
         });
         let keep = self.monster_effective_target_distance(keep);
         let interval = tuning.round_interval_ms(fleeing, distance, has_path, keep);
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.spell_round_ready_ms = now.saturating_add(u64::from(interval));
         }
         true
@@ -290,7 +290,7 @@ impl GameWorld {
         monster_id: CreatureId,
         target_pos: Position,
     ) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(monster_id) else {
+        let Some(m) = self.creatures.monster(monster_id) else {
             return true;
         };
         if m.base.walk_queue.is_empty() {
@@ -348,7 +348,7 @@ impl GameWorld {
     /// 772 `TSkillProbe::ProbeValue` Increase(1) then Get (`crskill.cc:532`), with
     /// `LearningPoints` decremented after it (`crcombat.cc:220` GetAttackDamage).
     fn monster_fist_probe_increase(&mut self, cid: CreatureId) {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) else {
+        let Some(m) = self.creatures.monster_mut(cid) else {
             return;
         };
         if m.base.learning_points <= 0 {
@@ -373,11 +373,11 @@ impl GameWorld {
         // 772 `TCombat::Attack` never turns the attacker (`crcombat.cc:530-607`); the only
         // attack-side turn is `Rotate(Target)` in `IdleStimulus` (`crnonpl.cc:2902`).
 
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let profile = self.mechanics.profile;
 
         let (target_id, monster_pos, melee_skill, melee_attack, poison_cycles) = {
-            let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+            let Some(m) = self.creatures.monster(cid) else {
                 return;
             };
             let Some(target_id) = m.base.attack_target else {
@@ -483,7 +483,7 @@ impl GameWorld {
         // ProbeValue Increase before Get when the defend gate will fire (`crcombat.cc:259-263`).
         if defense_gate_passed
             && defense_snap.has_shield
-            && matches!(self.creatures.get(target_id), Some(CreatureKind::Player(_)))
+            && self.creatures.player(target_id).is_some()
         {
             self.player_shield_skill_learning(target_id, true);
             defense_snap = self.melee_defense_snapshot_for(target_id);
@@ -510,9 +510,7 @@ impl GameWorld {
         // M11 — Shield wearout: decrement the player defender's shield `REMAININGUSES` when the
         // defense gate passed (`crcombat.cc:265-281`). Player-only. Called after `hooks` is last
         // used to avoid borrow conflict with `&mut self`.
-        if defense_gate_passed
-            && matches!(self.creatures.get(target_id), Some(CreatureKind::Player(_)))
-        {
+        if defense_gate_passed && self.creatures.player(target_id).is_some() {
             self.player_shield_wearout(target_id);
         }
         let dmg = (attack_roll - defense_roll).max(0);
@@ -584,7 +582,7 @@ impl GameWorld {
             }
             // M10 — `SendMessage(Target->Connection, TALK_STATUS_MESSAGE, "You are poisoned.")`
             // (`crcombat.cc:674-676`). Sent to a player target after the poison condition lands.
-            if let Some(CreatureKind::Player(_)) = self.creatures.get(target_id) {
+            if self.creatures.player(target_id).is_some() {
                 self.send_player_status_message(target_id, "You are poisoned.");
             }
         }
@@ -604,14 +602,14 @@ impl GameWorld {
 
         // C++ panic melee at band 1 — observable `combat_state` logs `attacking` after first hit.
         if cheb == 1
-            && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid)
+            && let Some(m) = self.creatures.monster_mut(cid)
             && m.state == MonsterState::Panic
             && m.melee_skill > 0
         {
             m.state = MonsterState::Attacking;
         }
 
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+        if let Some(m) = self.creatures.monster(cid) {
             let earliest = m.base.earliest_attack_ms;
             tracing::trace!(
                 target: "chase",
@@ -784,7 +782,7 @@ impl GameWorld {
                 base.has_follow_path = false;
                 base.force_update_follow_path = false;
             }
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+            if let Some(m) = self.creatures.monster(cid) {
                 tracing::trace!(
                     target: "chase",
                     event = "branch",
@@ -845,7 +843,7 @@ impl GameWorld {
             base.has_follow_path = true;
             base.force_update_follow_path = false;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+        if let Some(m) = self.creatures.monster(cid) {
             let branch = if m.is_fleeing() { "flee" } else { "dist_flee" };
             tracing::trace!(
                 target: "chase",
@@ -871,7 +869,7 @@ impl GameWorld {
     ///
     /// Close walk at distance comes from `ToDoAttack` → `CanToDoAttack` (`crcombat.cc:496`), not idle chase.
     pub(crate) fn monster_idle_skip_idle_melee_chase(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         if m.is_fleeing() {
@@ -900,7 +898,7 @@ impl GameWorld {
         monster_id: CreatureId,
         target_pos: Position,
     ) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(monster_id) else {
+        let Some(m) = self.creatures.monster(monster_id) else {
             return false;
         };
         if !matches!(m.state, MonsterState::Attacking | MonsterState::Panic) {
@@ -932,7 +930,7 @@ impl GameWorld {
         cid: CreatureId,
     ) -> MonsterCombatCloseChaseEnqueue {
         let (chase_mode, attack_id, pos, fleeing) = {
-            let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+            let Some(m) = self.creatures.monster(cid) else {
                 return MonsterCombatCloseChaseEnqueue::Skipped;
             };
             (
@@ -998,7 +996,7 @@ impl GameWorld {
             }
             return MonsterCombatCloseChaseEnqueue::Skipped;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+        if let Some(m) = self.creatures.monster(cid) {
             tracing::trace!(
                 target: "chase",
                 event = "todo_go",
@@ -1044,7 +1042,7 @@ impl GameWorld {
 
     /// Follower stalled with no todo/walk/wakeup while still off the follow band.
     pub(crate) fn monster_chase_stalled_without_wakeup(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         if m.is_idle || m.is_fleeing() {
@@ -1087,7 +1085,7 @@ impl GameWorld {
 
     /// Combat monster lost its self-refresh cadence — dead todo queue or parked on target.
     pub(crate) fn monster_combat_scheduler_needs_refresh(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         if m.is_idle || m.is_fleeing() {
@@ -1217,7 +1215,7 @@ impl GameWorld {
         // `crnonpl.cc:2834` — PANIC → ATTACKING after the melee roll, including hold
         // and a failed `MovePossible`. Dist dance does not promote.
         if band == 1
-            && let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid)
+            && let Some(m) = self.creatures.monster_mut(cid)
             && m.state == MonsterState::Panic
         {
             m.state = MonsterState::Attacking;
@@ -1236,7 +1234,7 @@ impl GameWorld {
             base.has_follow_path = true;
             base.force_update_follow_path = false;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+        if let Some(m) = self.creatures.monster(cid) {
             let branch = if target_distance > 1 {
                 "dist_dance"
             } else {
@@ -1288,7 +1286,7 @@ impl GameWorld {
             dist >= 3,
             "monster_idle_master_follow is for Manhattan ≥ 3 only (got {dist})"
         );
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+        if let Some(m) = self.creatures.monster(cid) {
             match repath_reason {
                 Some(reason) => {
                     tracing::trace!(
@@ -1567,7 +1565,7 @@ impl GameWorld {
                     ctx.world.monster_can_occupy_chase_tile(ctx.cid, pos)
                 }
             };
-            let mut scratch = world.tshortway_scratch.borrow_mut();
+            let mut scratch = world.scratch.tshortway.borrow_mut();
             get_path_matching_with_fill(
                 &world.map,
                 start,
@@ -1601,7 +1599,7 @@ impl GameWorld {
                 Some(&mut *scratch),
             )
         };
-        let expanded = self.tshortway_scratch.borrow().last_expanded;
+        let expanded = self.scratch.tshortway.borrow().last_expanded;
         let path_us = path_t0.elapsed().as_micros() as u64;
         self.obs
             .record_path_search(path_us, expanded, path.is_some());
@@ -1610,7 +1608,7 @@ impl GameWorld {
 
     /// Re-arm walk timer while actively chasing with an empty queue so `getNextStep` can repath.
     pub(crate) fn monster_should_keep_chase_walk_alive(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         !m.is_idle
@@ -1622,7 +1620,7 @@ impl GameWorld {
 
     /// True when an active melee chase should keep polling `getDanceStep` with an armed walk timer.
     pub(crate) fn monster_should_keep_dance_walk_alive(&self, cid: CreatureId) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         !m.is_idle
@@ -1664,7 +1662,7 @@ impl GameWorld {
         let new_dir = compute_look_toward_target(pos, target_pos, current);
         if new_dir != current {
             creature_turn_with_broadcast(self, cid, new_dir);
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) {
+            if let Some(m) = self.creatures.monster(cid) {
                 tracing::trace!(
                     target: "chase",
                     event = "rotate",
@@ -1701,7 +1699,7 @@ impl GameWorld {
         if path.is_none() {
             return;
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+        if let Some(m) = self.creatures.monster_mut(cid) {
             m.walking_to_spawn = true;
             m.base.walk_queue.clear();
             m.base.walk_destinations.clear();
@@ -1743,7 +1741,7 @@ impl GameWorld {
         };
 
         if walking_to_spawn {
-            if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(cid) {
+            if let Some(m) = self.creatures.monster_mut(cid) {
                 m.walking_to_spawn = false;
             }
             self.monster_walk_to_spawn(cid);
@@ -1953,7 +1951,7 @@ impl GameWorld {
             Some(CreatureKind::Monster(m)) => (
                 m.spawn_position,
                 m.base.position,
-                self.monster_world_config,
+                self.settings.monster_world,
                 m.home_radius,
                 m.radius,
                 m.can_push_creatures,

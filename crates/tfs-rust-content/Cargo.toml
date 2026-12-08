@@ -8,7 +8,6 @@ tfs-rust-common = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true, features = ["fs", "rt-multi-thread"] }
 thiserror = { workspace = true }
-byteorder = { workspace = true }
 quick-xml = { workspace = true }
 roxmltree = "0.21"
 mlua = { workspace = true }

@@ -493,7 +493,7 @@ pub fn apply_loaded_player(
     if let Some((cid, old_conn)) =
         world.player_try_takeover_for_login(guid, &name, operating_system, otclient_v8)?
     {
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.lastip = peer_ip;
             if let Some(persist) = p.persist.as_mut() {
                 persist.player_row.lastip = peer_ip;
@@ -597,7 +597,7 @@ pub fn apply_loaded_player(
     // `crcombat.cc:25`). The weapon check always sees a change and calls `DelayAttack(2000)`
     // (`crcombat.cc:146`), so a fresh login cannot swing for 2 seconds. TakeOver keeps the
     // existing body and its combat state, so it is not delayed.
-    let server_ms = world.server_ms;
+    let server_ms = world.clock.server_ms;
     if let Some(k) = world.creatures.get_mut(cid) {
         k.base_mut().delay_attack_ms(server_ms, 2000);
     }
@@ -658,7 +658,7 @@ fn stamp_last_login_saved(world: &mut GameWorld, cid: CreatureId) {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid)
+    if let Some(p) = world.creatures.player_mut(cid)
         && let Some(persist) = p.persist.as_mut()
     {
         persist.player_row.lastlogin = now.max(persist.player_row.lastlogin.saturating_add(1));

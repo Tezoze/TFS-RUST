@@ -64,7 +64,7 @@ impl GameWorld {
         max_radius: i32,
         must_be_reachable: bool,
     ) -> Position {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get(cid) {
+        if let Some(p) = self.creatures.player(cid) {
             let group_access = self
                 .groups
                 .groups
@@ -81,7 +81,9 @@ impl GameWorld {
     pub fn creature_can_access_pz(&self, cid: CreatureId) -> bool {
         match self.creatures.get(cid) {
             Some(CreatureKind::Monster(_)) => false,
-            Some(CreatureKind::Player(p)) => p.earliest_protection_zone_round <= self.round_nr,
+            Some(CreatureKind::Player(p)) => {
+                p.earliest_protection_zone_round <= self.clock.round_nr
+            }
             Some(CreatureKind::Npc(_)) => true,
             None => false,
         }
@@ -99,13 +101,13 @@ impl GameWorld {
         let summon = self
             .resolve_creature_u64(summon_u64)
             .ok_or_else(|| "removeSummon: summon not found".to_string())?;
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(summon) else {
+        let Some(m) = self.creatures.monster(summon) else {
             return Ok(false);
         };
         if m.base.master != Some(master) {
             return Ok(false);
         }
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(summon) {
+        if let Some(m) = self.creatures.monster_mut(summon) {
             m.base.clear_targets();
             m.base.master = None;
             m.base.drop_loot = true;
@@ -127,7 +129,7 @@ impl GameWorld {
         let Some(mtype) = self.monsters_db.get_by_name(monster_name) else {
             return Ok(false);
         };
-        if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
+        if self.creatures.player(cid).is_some()
             && !self.player_may_illusion_monster(cid, monster_name)
         {
             return Ok(false);
@@ -207,7 +209,7 @@ impl GameWorld {
     /// Pack items use `abilities.invisible` for the illusion skillboost. On a
     /// PVP-enforced world, `random(1, 5) == 1` deletes the first equipped one.
     pub fn lua_script_try_break_illusion_item(&mut self, creature_u64: u64) -> bool {
-        if self.pvp_config.world_type != tfs_rust_common::enums::WorldType::PvpEnforced {
+        if self.settings.pvp.world_type != tfs_rust_common::enums::WorldType::PvpEnforced {
             return false;
         }
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
@@ -243,7 +245,7 @@ impl GameWorld {
     }
 
     fn player_may_illusion_monster(&self, cid: CreatureId, monster_name: &str) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return true;
         };
         let flags = flags_for_group(&self.groups, p.group_id);

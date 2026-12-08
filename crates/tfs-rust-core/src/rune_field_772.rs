@@ -5,7 +5,7 @@
 use tfs_rust_common::{Position, WorldType};
 
 use crate::combat::disc_offsets;
-use crate::creature::{CreatureKind, MonsterFieldType};
+use crate::creature::MonsterFieldType;
 use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -177,7 +177,7 @@ impl GameWorld {
     }
 
     fn rune_field_delay(&self) -> u64 {
-        match self.pvp_config.world_type {
+        match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             _ => 2000,
         }
@@ -186,9 +186,7 @@ impl GameWorld {
     /// The `BlockLogout(60, true)` at the end of each field spell for fire, poison and
     /// energy (`magic.cc:1091`, `:1180`, `:1308`).
     fn rune_field_block_logout(&mut self, cid: CreatureId, field: RuneField) {
-        if field != RuneField::MagicWall
-            && matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
-        {
+        if field != RuneField::MagicWall && self.creatures.player(cid).is_some() {
             self.player_block_logout_infight(cid, true);
         }
     }

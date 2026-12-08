@@ -90,7 +90,7 @@ impl GameWorld {
             return (0, None);
         }
         let profile = self.mechanics.profile;
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let mut defense_snap = self.melee_defense_snapshot_for(target_id);
         if block_shield {
             let defense_gate_passed = self
@@ -198,10 +198,7 @@ impl GameWorld {
                     if skip_caster == Some(cid) {
                         continue;
                     }
-                    if skip_npcs
-                        && aggressive
-                        && matches!(self.creatures.get(cid), Some(CreatureKind::Npc(_)))
-                    {
+                    if skip_npcs && aggressive && self.creatures.npc(cid).is_some() {
                         continue;
                     }
                     targets.push((cid, tile_pos));
@@ -374,9 +371,9 @@ impl GameWorld {
             let block_monsters = self.player_cannot_attack_monster(caster);
             if block_players || block_monsters {
                 let had_blocked_player = block_players
-                    && targets.iter().any(|(id, _)| {
-                        matches!(self.creatures.get(*id), Some(CreatureKind::Player(_)))
-                    });
+                    && targets
+                        .iter()
+                        .any(|(id, _)| self.creatures.player(*id).is_some());
                 targets.retain(|(id, _)| match self.creatures.get(*id) {
                     Some(CreatureKind::Player(_)) => !block_players,
                     Some(CreatureKind::Monster(_)) => !block_monsters,
@@ -447,7 +444,7 @@ impl GameWorld {
         }
 
         // CREATEITEM invariants — `combatTileEffects` (`combat.cpp:557-631`).
-        let world_type = self.pvp_config.world_type;
+        let world_type = self.settings.pvp.world_type;
         let (caster_is_player_or_summon, owner_wire, infight_player) =
             match caster_id.and_then(|cid| self.creatures.get(cid).map(|k| (cid, k))) {
                 Some((cid, kind)) => {
@@ -679,7 +676,7 @@ fn creature_position(world: &GameWorld, cid: CreatureId) -> Option<Position> {
 /// Helper: check if a creature is a player (for PVP secure-mode gating).
 #[allow(dead_code)]
 fn is_player(world: &GameWorld, cid: CreatureId) -> bool {
-    matches!(world.creatures.get(cid), Some(CreatureKind::Player(_)))
+    world.creatures.player(cid).is_some()
 }
 
 #[cfg(test)]
@@ -784,8 +781,8 @@ mod tests {
         use tfs_rust_lua::CombatExecuteRequest;
 
         let mut world = minimal_world();
-        world.server_ms = 5_000;
-        world.pvp_config.world_type = WorldType::Pvp;
+        world.clock.server_ms = 5_000;
+        world.settings.pvp.world_type = WorldType::Pvp;
         let pos = Position::new(100, 100, 7);
         let caster = world
             .creatures

@@ -67,7 +67,7 @@ impl GameWorld {
         let (earliest_pz_round, round_nr, guid, group_flags) = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => (
                 p.earliest_protection_zone_round,
-                self.round_nr,
+                self.clock.round_nr,
                 p.guid,
                 self.player_group_flags(cid),
             ),
@@ -155,7 +155,7 @@ impl GameWorld {
     /// summon that is not ATTACKING/PANIC, with its master on the same floor, may not step
     /// from a tile more than 1 (Manhattan) from the master onto one at most 1 away.
     pub(crate) fn summon_blocked_next_to_master(&self, cid: CreatureId, dest: Position) -> bool {
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return false;
         };
         if matches!(m.state, MonsterState::Attacking | MonsterState::Panic) {

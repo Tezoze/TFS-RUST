@@ -14,7 +14,6 @@ tfs-rust-common = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-hex = "0.4"
 clap = { version = "4", features = ["derive"] }
 anyhow = { workspace = true }
 rsa = { workspace = true }

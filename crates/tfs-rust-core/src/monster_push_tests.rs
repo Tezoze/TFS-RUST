@@ -1,5 +1,5 @@
 use super::*;
-use crate::creature::{CreatureKind, MonsterAiConfig, MonsterState};
+use crate::creature::{MonsterAiConfig, MonsterState};
 use crate::creature_todo::{CreatureAction, MONSTER_IDLE_WAIT_MS};
 use crate::test_support::{
     beat_driven_world, ensure_walkable_tile, insert_monster_with_config, insert_player, test_player,
@@ -34,7 +34,7 @@ fn kicker_onto_player_tile_is_exhausted() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
     }
@@ -67,7 +67,7 @@ fn non_kicker_onto_player_tile_proceeds() {
         ..MonsterAiConfig::default()
     };
     let mover = insert_monster_with_config(&mut world, "Rat", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(player);
     }
@@ -92,7 +92,7 @@ fn kicker_onto_own_target_tile_proceeds() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(player);
     }
@@ -109,7 +109,7 @@ fn kicker_onto_own_target_tile_proceeds() {
 #[test]
 fn exhausted_wait_clears_target_and_waits_1000() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
 
     let mpos = Position::new(100, 100, 7);
     let tpos = Position::new(101, 100, 7);
@@ -117,7 +117,7 @@ fn exhausted_wait_clears_target_and_waits_1000() {
     ensure_walkable_tile(&mut world.map, tpos, 1);
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         m.base.follow_target = Some(target);
@@ -178,7 +178,7 @@ fn can_kick_boxes_inherits_from_master() {
         200,
         MonsterAiConfig::default(),
     );
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.base.master = Some(master);
     }
     assert!(world.monster_can_kick_boxes(summon));
@@ -217,7 +217,7 @@ fn kicker_paths_through_pushable_bear_not_stall() {
     world.map.register_creature_at(bpos, bear);
     let cyclops = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
     world.map.register_creature_at(mpos, cyclops);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cyclops) {
+    if let Some(m) = world.creatures.monster_mut(cyclops) {
         m.melee_skill = 15;
         m.is_hostile = true;
         m.opponent_ids.push(player);
@@ -251,7 +251,7 @@ fn kicker_paths_through_pushable_bear_not_stall() {
 #[test]
 fn boxed_in_blocker_is_killed_and_step_exhausted() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -267,7 +267,7 @@ fn boxed_in_blocker_is_killed_and_step_exhausted() {
     let blocker =
         insert_monster_with_config(&mut world, "Rat", bpos, 200, MonsterAiConfig::default());
     let kicker = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(kicker) {
+    if let Some(m) = world.creatures.monster_mut(kicker) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
     }
@@ -288,7 +288,7 @@ fn boxed_in_blocker_is_killed_and_step_exhausted() {
 #[test]
 fn master_kicks_own_boxed_summon() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -307,11 +307,11 @@ fn master_kicks_own_boxed_summon() {
         40,
         MonsterAiConfig::default(),
     );
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.base.master = Some(master);
         m.pushable = true;
     }
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(master) {
+    if let Some(m) = world.creatures.monster_mut(master) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         m.base.follow_target = Some(target);
@@ -337,7 +337,7 @@ fn master_kicks_own_boxed_summon() {
 #[test]
 fn master_pushes_own_summon_when_escape_exists() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -360,11 +360,11 @@ fn master_pushes_own_summon_when_escape_exists() {
         40,
         MonsterAiConfig::default(),
     );
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.base.master = Some(master);
         m.pushable = true;
     }
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(master) {
+    if let Some(m) = world.creatures.monster_mut(master) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         m.base.follow_target = Some(target);
@@ -397,7 +397,7 @@ fn cyclops_kills_boxed_in_pushable_blocker_end_to_end() {
     use crate::creature::ChaseMode;
 
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -413,7 +413,7 @@ fn cyclops_kills_boxed_in_pushable_blocker_end_to_end() {
     // Rat blocker: pushable (default), no KickCreatures.
     let rat = insert_monster_with_config(&mut world, "Rat", bpos, 200, MonsterAiConfig::default());
     let cyclops = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cyclops) {
+    if let Some(m) = world.creatures.monster_mut(cyclops) {
         m.melee_skill = 15;
         m.is_hostile = true;
         m.base.follow_target = Some(target);
@@ -467,7 +467,7 @@ fn summon_kicks_blocking_monster() {
     let master = insert_monster_with_config(&mut world, "Master", tpos, 200, kicker_config());
     let summon = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
     world.map.register_creature_at(mpos, summon);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.base.master = Some(master);
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
@@ -506,7 +506,7 @@ fn ignored_player_tile_is_hard_block_not_exhausted() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
     }
@@ -555,7 +555,7 @@ fn invisible_blocker_is_hard_block_in_planning() {
     }
 
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         // SeeInvisible is false by default.
@@ -568,7 +568,7 @@ fn invisible_blocker_is_hard_block_in_planning() {
     );
 
     // With SeeInvisible, the blocker is plannable-through.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.see_invisible = true;
     }
     assert!(
@@ -603,7 +603,7 @@ fn kick_and_retry_clears_two_deep_blockers() {
     world.map.register_creature_at(dest, b1);
     world.map.register_creature_at(dest, b2);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
     }
@@ -645,7 +645,7 @@ fn player_tile_is_plannable_through_in_move_possible() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
     }
@@ -685,7 +685,7 @@ fn house_tile_is_hard_block_in_move_possible() {
     );
 
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
     }
 
@@ -703,7 +703,7 @@ fn house_tile_is_hard_block_in_move_possible() {
 #[test]
 fn f3_kick_kill_preserves_target() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -720,7 +720,7 @@ fn f3_kick_kill_preserves_target() {
         insert_monster_with_config(&mut world, "Rat", bpos, 200, MonsterAiConfig::default());
     world.map.register_creature_at(bpos, blocker);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         m.base.follow_target = Some(target);
@@ -768,7 +768,7 @@ fn f3_kick_kill_preserves_target() {
 #[test]
 fn f3_player_tile_clears_target() {
     let mut world = beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -783,7 +783,7 @@ fn f3_player_tile_clears_target() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         m.base.follow_target = Some(target);
@@ -847,7 +847,7 @@ fn f3_kick_kill_reengages_same_target() {
     world.map.register_creature_at(bpos, blocker);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
     world.map.register_creature_at(mpos, mover);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(player);
         m.base.follow_target = Some(player);
@@ -866,7 +866,7 @@ fn f3_kick_kill_reengages_same_target() {
     // Advance past the 1000 ms wait. ProcessCreatures runs on that same Creatures
     // fire (`crmain.cc:1113-1125`) and removes the lingering body so idle does not
     // kick a corpse into the player tile (F3 drop-target).
-    world.server_ms += MONSTER_IDLE_WAIT_MS as u64 + 1;
+    world.clock.server_ms += MONSTER_IDLE_WAIT_MS + 1;
     world.process_creatures();
     world.monster_idle_stimulus(mover);
 
@@ -894,7 +894,7 @@ fn insert_chain_monster(
 ) -> CreatureId {
     let cid = insert_monster_with_config(world, name, pos, 200, kicker_config());
     world.map.register_creature_at(pos, cid);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+    if let Some(m) = world.creatures.monster_mut(cid) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         m.base.follow_target = Some(target);
@@ -1167,7 +1167,7 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
         insert_monster_with_config(&mut world, "Rat", bpos, 200, MonsterAiConfig::default());
     world.map.register_creature_at(bpos, blocker);
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         m.base.follow_target = Some(target);
@@ -1185,7 +1185,7 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
     // `updateTargetList` / `updateIdleStatus`. The opponent is kept here only to model a
     // realistic hostile-kick scenario; it is no longer required as a walk_queue-clear
     // workaround (that divergence was fixed in `monster_events.rs`).
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(blocker) {
+    if let Some(m) = world.creatures.monster_mut(blocker) {
         m.state = MonsterState::Idle;
         m.is_idle = false;
         m.opponent_ids.push(mover);
@@ -1198,7 +1198,7 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
         m.base.has_follow_path = true;
         // Arm the walk timer so `on_walk` processes the step.
         m.base.earliest_walk_server_ms = 0;
-        m.base.next_wakeup = Some(world.server_ms + 1);
+        m.base.next_wakeup = Some(world.clock.server_ms + 1);
     }
 
     let outcome = world.monster_push_before_step(mover, bpos, now);
@@ -1226,11 +1226,11 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
     // `Go` Execute only runs after that delay, then hits Distance > 1 → NOTACCESSIBLE.
     let earliest = base.earliest_walk_server_ms;
     assert!(
-        earliest > world.server_ms,
+        earliest > world.clock.server_ms,
         "NotifyGo must lock EarliestWalkTime past now (got {earliest}, server_ms={})",
-        world.server_ms
+        world.clock.server_ms
     );
-    world.server_ms = earliest;
+    world.clock.server_ms = earliest;
 
     // Now trigger `on_walk` — the adjacency check detects the displacement.
     // Destination (101,101,7) vs current (101,99,7): dy=2 → Chebyshev=2 > 1 → NOTACCESSIBLE.
@@ -1269,7 +1269,7 @@ fn kick_applies_notify_go_dest_floor_speed_and_facing() {
     use crate::walk::{get_step_duration_ms_with_direction, ground_speed_for_tile_body};
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
@@ -1286,14 +1286,14 @@ fn kick_applies_notify_go_dest_floor_speed_and_facing() {
     let blocker =
         insert_monster_with_config(&mut world, "Rat", bpos, 200, MonsterAiConfig::default());
     // Stale timing from a prior step on a different tile — kick must overwrite with dest WP.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(blocker) {
+    if let Some(m) = world.creatures.monster_mut(blocker) {
         m.base.earliest_walk_server_ms = 0;
         m.base.last_step_ground_speed = 50;
         m.base.last_step_server_ms = Some(0);
         m.base.direction = Direction::South;
     }
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
         m.base.follow_target = Some(target);
@@ -1372,7 +1372,7 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
     use crate::walk::{get_step_duration_ms_with_direction, ground_speed_for_tile_body};
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let now = std::time::Instant::now();
     let wp = TEST_SYNTHETIC_GROUND_WP;
 
@@ -1405,7 +1405,7 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
     let kicker_speed = 400; // much faster than blockers
     let kicker =
         insert_monster_with_config(&mut world, "Cyclops", kpos, kicker_speed, kicker_config());
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(kicker) {
+    if let Some(m) = world.creatures.monster_mut(kicker) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(player);
         m.base.follow_target = Some(player);
@@ -1441,13 +1441,13 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
         let escape = Position::new(101 + step as u16, 99, 7); // North kick
 
         // Arm one East step; clear any stale todo so on_walk is the sole driver.
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(kicker) {
+        if let Some(m) = world.creatures.monster_mut(kicker) {
             m.base.walk_queue.clear();
             m.base.walk_destinations.clear();
             m.base.todo.queue.clear();
             m.base.todo.locked = false;
             m.base.next_wakeup = None;
-            m.base.earliest_walk_server_ms = world.server_ms; // ready now
+            m.base.earliest_walk_server_ms = world.clock.server_ms; // ready now
             m.base.walk_queue.push_back(Direction::East);
             m.base.walk_destinations.push_back(expected_kicker_pos);
         }
@@ -1489,13 +1489,13 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
             .unwrap_or(0);
         assert_eq!(
             earliest,
-            world.server_ms + fast_ms as u64,
+            world.clock.server_ms + fast_ms as u64,
             "step {step}: kicker EarliestWalkTime must use kicker speed ({fast_ms}ms), \
              not blocker speed ({slow_ms}ms)"
         );
 
         // Next push only after the kicker's own walk lock (matches C++ CalculateDelay).
-        world.server_ms = earliest;
+        world.clock.server_ms = earliest;
     }
 
     assert_eq!(
@@ -1587,7 +1587,7 @@ fn d5_hard_block_does_not_kick_boxes() {
             ..MonsterAiConfig::default()
         },
     );
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
     }
@@ -1779,7 +1779,7 @@ fn monster_kick_boxes_handles_furniture_avoid() {
         can_push_items: true,
         ..MonsterAiConfig::default()
     };
-    let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, cfg);
+    let _mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, cfg);
     // The furniture item must be kickable.
     let furniture_iid = world
         .map
@@ -1810,7 +1810,7 @@ fn monster_panic_still_blocked_by_furniture() {
         ..MonsterAiConfig::default()
     };
     let mover = insert_monster_with_config(&mut world, "Rat", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mover) {
+    if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Panic;
     }
     // PANIC does NOT ignore furniture (AvoidDamageTypes=0) — still blocked.

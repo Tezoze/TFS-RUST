@@ -44,7 +44,7 @@ impl GameWorld {
 
     /// TFS `Player::getItemTypeCount` — `player.cpp` ~2974–2996.
     pub fn player_get_item_type_count(&self, cid: CreatureId, item_id: u16, sub_type: i32) -> u32 {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return 0;
         };
         let mut count = 0u32;
@@ -81,7 +81,7 @@ impl GameWorld {
         item_id: u16,
         sub_type: i32,
     ) -> u32 {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return 0;
         };
         let mut count = 0u32;
@@ -140,7 +140,7 @@ impl GameWorld {
         cid: CreatureId,
         count_map: &mut HashMap<u16, u32>,
     ) {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return;
         };
         for slot in PLAYER_INVENTORY_SLOT_FIRST..=PLAYER_INVENTORY_SLOT_LAST {
@@ -184,7 +184,7 @@ impl GameWorld {
         sub_type: i32,
         ignore_equipped: bool,
     ) -> Vec<InventoryItemRef> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return Vec::new();
         };
         let slots = p.equipment_slots;
@@ -233,9 +233,7 @@ impl GameWorld {
         depth_search: bool,
         sub_type: i32,
     ) -> Option<ItemId> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
-            return None;
-        };
+        let p = self.creatures.player(cid)?;
         let mut pending_containers: Vec<ItemId> = Vec::new();
 
         for slot in PLAYER_INVENTORY_SLOT_FIRST..=PLAYER_INVENTORY_SLOT_LAST {
@@ -523,7 +521,7 @@ impl GameWorld {
 
     /// TFS `Player::getWeaponSkill` — `player.cpp` ~243–278.
     pub fn player_get_weapon_skill(&self, cid: CreatureId, item_id: Option<ItemId>) -> i32 {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return 0;
         };
         use crate::player::combat::SkillNr;
@@ -563,7 +561,7 @@ mod find_item_of_type_tests {
         )));
         let bp = world.items.insert(Item::new_single(1987));
         let gold = world.items.insert(Item::new(gold_type, 10));
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[2] = Some(bp);
         }
         let mut reg = std::mem::take(&mut world.container_registry);

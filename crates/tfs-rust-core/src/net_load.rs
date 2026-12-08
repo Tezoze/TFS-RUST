@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::connections::DeadConnState;
-use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 
 const HISTORY_LEN: usize = 360;
@@ -101,16 +100,16 @@ impl GameWorld {
     pub(crate) fn net_load_check(&mut self) {
         // `InGame()` counts each connection once. A dead linger is in both maps.
         let players = self.players_in_game();
-        if !self.net_load.check(self.round_nr, players) {
+        if !self.net_load.check(self.clock.round_nr, players) {
             return;
         }
         self.emergency_ping();
     }
 
     fn players_in_game(&self) -> usize {
-        let mut n = self.conn_to_creature.len();
-        for conn in self.dead_conn_state.keys() {
-            if !self.conn_to_creature.contains_key(conn) {
+        let mut n = self.sessions.conn_to_creature.len();
+        for conn in self.sessions.dead_state.keys() {
+            if !self.sessions.conn_to_creature.contains_key(conn) {
                 n += 1;
             }
         }
@@ -118,27 +117,32 @@ impl GameWorld {
     }
 
     fn emergency_ping(&mut self) {
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
         let online: Vec<(tfs_rust_common::ConnId, crate::ids::CreatureId)> = self
+            .sessions
             .conn_to_creature
             .iter()
-            .filter(|(conn, _)| !self.dead_conn_state.contains_key(conn))
+            .filter(|(conn, _)| !self.sessions.dead_state.contains_key(conn))
             .map(|(&conn, &cid)| (conn, cid))
             .collect();
         for (conn_id, cid) in online {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid)
+            if let Some(p) = self.creatures.player_mut(cid)
                 && round.saturating_sub(p.last_command_round) < EMERGENCY_PING_IDLE
             {
                 p.last_command_round = round.saturating_sub(EMERGENCY_REWIND);
             }
             self.enqueue_periodic_ping(conn_id, cid);
         }
-        let dead: Vec<(tfs_rust_common::ConnId, DeadConnState)> =
-            self.dead_conn_state.iter().map(|(&c, &s)| (c, s)).collect();
+        let dead: Vec<(tfs_rust_common::ConnId, DeadConnState)> = self
+            .sessions
+            .dead_state
+            .iter()
+            .map(|(&c, &s)| (c, s))
+            .collect();
         for (conn_id, mut state) in dead {
             if round.saturating_sub(state.last_command_round) < EMERGENCY_PING_IDLE {
                 state.last_command_round = round.saturating_sub(EMERGENCY_REWIND);
-                self.dead_conn_state.insert(conn_id, state);
+                self.sessions.dead_state.insert(conn_id, state);
             }
             self.enqueue_conn_ping(conn_id, state.is_otclient);
         }
@@ -202,11 +206,11 @@ mod tests {
         ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), 150);
         world.register_conn_mapping(ConnId(1), fresh);
         world.register_conn_mapping(ConnId(2), stale);
-        world.round_nr = 200;
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(fresh) {
+        world.clock.round_nr = 200;
+        if let Some(p) = world.creatures.player_mut(fresh) {
             p.last_command_round = 150; // idle 50 < 80
         }
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(stale) {
+        if let Some(p) = world.creatures.player_mut(stale) {
             p.last_command_round = 100; // idle 100 >= 80
         }
         world.emergency_ping();
@@ -220,8 +224,8 @@ mod tests {
         };
         assert_eq!(fresh_cmd, 100, "round-100 rewind");
         assert_eq!(stale_cmd, 100, "idle ≥80 keeps stamp");
-        assert!(world.pending_outgoing.get(&ConnId(1)).is_some());
-        assert!(world.pending_outgoing.get(&ConnId(2)).is_some());
+        assert!(world.sessions.outgoing.contains_key(&ConnId(1)));
+        assert!(world.sessions.outgoing.contains_key(&ConnId(2)));
     }
 
     #[test]
@@ -232,15 +236,16 @@ mod tests {
         let pid = insert_player(&mut world, test_player("Dead", pos));
         let conn = ConnId(4);
         world.register_conn_mapping(conn, pid);
-        world.round_nr = 50;
+        world.clock.round_nr = 50;
         world.mark_dead(pid);
-        assert!(world.conn_to_creature.contains_key(&conn));
-        assert!(world.dead_conn_state.contains_key(&conn));
+        assert!(world.sessions.conn_to_creature.contains_key(&conn));
+        assert!(world.sessions.dead_state.contains_key(&conn));
         assert_eq!(world.players_in_game(), 1);
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.emergency_ping();
         let n = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .map(|q| q.len())
             .unwrap_or(0);
@@ -250,8 +255,8 @@ mod tests {
     #[test]
     fn beat_stall_does_not_trigger_net_load() {
         let mut world = beat_driven_test_world();
-        world.lag = true;
-        world.round_nr = 4000;
+        world.clock.lag = true;
+        world.clock.round_nr = 4000;
         world.net_load_check();
         assert!(!world.net_load.lag_detected(4000));
     }
@@ -264,7 +269,7 @@ mod tests {
         let mut p = test_player("LagLogout", pos);
         p.earliest_logout_round = 500;
         let pid = insert_player(&mut world, p);
-        world.round_nr = 100;
+        world.clock.round_nr = 100;
         assert_eq!(world.player_logout_possible(pid), LogoutPossible::Combat);
 
         world.net_load.lag_end = 130;

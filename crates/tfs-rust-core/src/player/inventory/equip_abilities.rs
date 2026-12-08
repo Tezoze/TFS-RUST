@@ -55,14 +55,15 @@ impl GameWorld {
         }
         let Some(conn_id) = self.conn_for_creature(cid).or_else(|| {
             // Fallback if reverse index drifted (should not happen after `register_conn_mapping`).
-            self.conn_to_creature
+            self.sessions
+                .conn_to_creature
                 .iter()
                 .find_map(|(c, id)| (*id == cid).then_some(*c))
         }) else {
             tracing::debug!(?cid, icons, "send_player_icons: no conn mapping — skipped");
             return;
         };
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.client_icons = icons;
         }
         use tfs_rust_net::outgoing_extra::{send_icons, send_icons_classic};
@@ -95,7 +96,7 @@ impl GameWorld {
         const ICON_CURSED: u16 = 1 << 11;
         const ICON_BLEEDING: u16 = 1 << 15;
 
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return 0;
         };
         let suppress = p.condition_suppressions;
@@ -136,7 +137,7 @@ impl GameWorld {
         }
         // 772 `CheckState` — swords while `RoundNr < EarliestLogoutRound` (`crplayer.cc:1246`).
         // Also covers the case where Infight was cleared early but the logout round remains.
-        if p.earliest_logout_round > self.round_nr {
+        if p.earliest_logout_round > self.clock.round_nr {
             icons |= ICON_SWORDS;
         }
         icons
@@ -195,7 +196,7 @@ impl GameWorld {
             .map(|it| it.abilities.clone())
             .unwrap_or_default();
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.set_item_ability(slot, true);
         }
 
@@ -218,7 +219,7 @@ impl GameWorld {
         }
 
         let Some(item_type) = self.items.get(item_id).map(|i| i.item_type) else {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.set_item_ability(slot, false);
             }
             return;
@@ -231,7 +232,7 @@ impl GameWorld {
             .map(|it| it.abilities.clone())
             .unwrap_or_default();
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.set_item_ability(slot, false);
         }
 
@@ -333,7 +334,7 @@ impl GameWorld {
 
         if abilities.condition_suppressions != 0 {
             need_icons = true;
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 if sign > 0 {
                     p.condition_suppressions |= abilities.condition_suppressions;
                     if abilities.condition_suppressions & CONDITION_DRUNK != 0 {
@@ -348,7 +349,7 @@ impl GameWorld {
         let mut need_skills = false;
         let mut need_stats = false;
 
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             for (i, &delta) in abilities.skills.iter().enumerate() {
                 if delta != 0 {
                     p.dact_skills[i] += delta * sign;
@@ -394,7 +395,7 @@ impl GameWorld {
         // Slot still holds the item during de-equip — increment DAct rather than rescan.
         if abilities.regeneration {
             let dact = abilities.health_ticks / 1000;
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 if sign > 0 {
                     p.item_regen_interval = p.item_regen_interval.saturating_add(dact);
                 } else {
@@ -462,7 +463,7 @@ impl GameWorld {
             return;
         }
         let Some(item_type) = self.items.get(item_id).map(|i| i.item_type) else {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.set_item_ability(slot, false);
             }
             return;
@@ -473,7 +474,7 @@ impl GameWorld {
             .get(&item_type)
             .map(|it| it.abilities.clone())
             .unwrap_or_default();
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             p.set_item_ability(slot, false);
         }
         self.apply_item_abilities_delta(cid, slot, &abilities, -1);
@@ -497,7 +498,7 @@ impl GameWorld {
     }
 
     pub(crate) fn unequip_decayed_item(&mut self, cid: CreatureId, slot: u8, item_id: ItemId) {
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+        if let Some(p) = self.creatures.player_mut(cid) {
             if let Some(idx) = crate::inventory::slot_to_array_index(slot)
                 && p.equipment_slots[idx] == Some(item_id)
             {
@@ -554,7 +555,7 @@ mod tests {
         let iid = world
             .items
             .insert(crate::item::Item::new_single(item_type_id));
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             let idx = crate::inventory::slot_to_array_index(slot).expect("slot");
             p.equipment_slots[idx] = Some(iid);
         }
@@ -597,7 +598,7 @@ mod tests {
             &mut world,
             test_player("SkillRing", Position::new(100, 100, 7)),
         );
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.skills.sword = 10;
         }
         let slot = InventorySlot::Ring as u8;
@@ -640,7 +641,7 @@ mod tests {
         register_type(&mut world, 2206, active);
 
         let iid = world.items.insert(crate::item::Item::new_single(2169));
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[slot_to_idx(slot)] = Some(iid);
         }
         world.apply_equip_item_abilities(cid, iid, slot);
@@ -717,7 +718,7 @@ mod tests {
             &mut world,
             test_player("Dwarven", Position::new(100, 100, 7)),
         );
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        if let Some(p) = world.creatures.player_mut(cid) {
             p.base.drunkenness = 10;
         }
         let slot = InventorySlot::Ring as u8;

@@ -108,12 +108,12 @@ impl GameWorld {
         // creature, keeping the id for the next `NewKnownCreature` (`crmain.cc:308-315`).
         if let Some(kind) = self.creatures.get(cid) {
             let any_wire = creature_wire_id(cid, kind);
-            if let Some(conns) = self.conns_by_known_wire.remove(&any_wire) {
+            if let Some(conns) = self.sessions.conns_by_known_wire.remove(&any_wire) {
                 for conn in conns {
-                    if let Some(table) = self.known_creatures_by_conn.get_mut(&conn) {
+                    if let Some(table) = self.sessions.known_creatures.get_mut(&conn) {
                         table.mark_free(any_wire);
                     }
-                    if let Some(sent) = self.creature_fully_sent_by_conn.get_mut(&conn) {
+                    if let Some(sent) = self.sessions.fully_sent.get_mut(&conn) {
                         sent.remove(&any_wire);
                     }
                 }
@@ -183,7 +183,7 @@ pub(crate) fn build_add_creature_wire(
                     _ => None,
                 })
                 .unwrap_or(false);
-            let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+            let Some(p) = world.creatures.player(cid) else {
                 return AddCreatureWire::default();
             };
             player_to_add_creature_wire(
@@ -464,16 +464,12 @@ impl MapDescribeCtx {
         self_cid: CreatureId,
         player_pos: Position,
     ) -> Option<Self> {
-        let Some(CreatureKind::Player(_)) = world.creatures.get(self_cid) else {
-            return None;
-        };
+        world.creatures.player(self_cid)?;
         let viewer_access = world.player_is_access_player(self_cid);
         let self_light = world.player_creature_light(self_cid);
         let self_skull = world.player_get_killing_mark(self_cid, self_cid);
         let self_party_shield = world.player_get_party_mark(self_cid, self_cid);
-        let Some(CreatureKind::Player(self_player)) = world.creatures.get(self_cid) else {
-            return None;
-        };
+        let self_player = world.creatures.player(self_cid)?;
         let is_772 = !world.codec.caps().move_creature_self_packet;
         let omit_invisible_monsters = world.codec.caps().monster_invis_removes_from_tile;
         Some(Self {
@@ -705,7 +701,7 @@ fn enqueue_initial_login_packets_classic(
     creature_id: CreatureId,
 ) {
     let (pid, pos, equipment_slots, vip_list, with_desc_inv, is_otclient, account_type, group_id) = {
-        let Some(CreatureKind::Player(p)) = world.creatures.get(creature_id) else {
+        let Some(p) = world.creatures.player(creature_id) else {
             return;
         };
         let is_otclient =
@@ -881,7 +877,7 @@ fn enqueue_initial_login_packets_1098(
     creature_id: CreatureId,
 ) {
     let (pid, pos, vocation_id, premium_ends_at, equipment_slots, vip_list, with_desc_inv) = {
-        let Some(CreatureKind::Player(p)) = world.creatures.get(creature_id) else {
+        let Some(p) = world.creatures.player(creature_id) else {
             return;
         };
         let with_desc_inv = p.item_with_description();

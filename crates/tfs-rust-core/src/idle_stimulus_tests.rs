@@ -56,7 +56,7 @@ fn idle_stimulus_enqueues_go_for_active_monster() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.attack_target = Some(player);
@@ -107,7 +107,7 @@ fn idle_go_enqueue_respects_wakeup_gate() {
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
     }
 
@@ -149,7 +149,7 @@ fn rc2_idle_stimulus_always_schedules_wakeup_when_no_action_queued() {
     let _spectator = register_distant_floor_spectator(&mut world, pos);
 
     // No target, no opponents — idle stimulus will try to roam and fail (Hold).
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
     }
@@ -190,7 +190,7 @@ fn rc2_idle_stimulus_does_not_double_schedule_when_already_armed() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.opponent_ids.push(player);
@@ -251,7 +251,7 @@ fn idle_acquire_wild_bystander_does_not_prevent_sleep() {
     let bystander = insert_monster(&mut world, "Spider", bystander_pos, 200);
     world.map.register_creature_at(bystander_pos, bystander);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
     }
@@ -294,7 +294,7 @@ fn idle_acquire_monster_owned_summon_does_not_prevent_sleep() {
     let summon = insert_summon(&mut world, "Fire Elemental", summon_pos, master);
     world.map.register_creature_at(summon_pos, summon);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
     }
@@ -326,7 +326,7 @@ fn idle_acquire_upstairs_player_keeps_awake_without_target() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
     }
@@ -369,7 +369,7 @@ fn idle_acquire_player_on_floor_8_keeps_surface_monster_awake() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
     }
@@ -404,7 +404,7 @@ fn idle_enter_attacking_drops_dest_when_target_kites_past_8() {
     ensure_walkable_tile(&mut world.map, ppos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     let player = insert_player(&mut world, test_player("Hero", ppos));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.melee_skill = 15;
         m.state = MonsterState::Attacking;
         m.base.follow_target = Some(player);
@@ -438,7 +438,7 @@ fn rc2_idle_trailing_wait_is_1000ms() {
     // Distant floor spectator prevents sleep without being a valid target (same as test above).
     let _spectator = register_distant_floor_spectator(&mut world, pos);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
     }
@@ -480,7 +480,7 @@ fn process_creature_todo_runs_idle_on_empty_queue() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 220);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -521,7 +521,7 @@ fn idle_repaths_after_segment_drain_clears_follow_path() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 220);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -558,7 +558,7 @@ fn idle_stimulus_enqueues_roam_for_active_monster_without_follow() {
 
     let monster = insert_monster(&mut world, "Wolf", pos, 200);
     register_distant_floor_spectator(&mut world, pos);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
     }
 
@@ -582,7 +582,7 @@ fn force_update_at_follow_goal_skips_idle_repath() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -609,7 +609,7 @@ fn test_772_classify_roam_without_follow() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Wolf", pos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
     }
     assert_eq!(
@@ -629,7 +629,7 @@ fn test_772_classify_flee_before_melee() {
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     let player = insert_player(&mut world, test_player("Hero", ppos));
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -655,7 +655,7 @@ fn test_772_adjacent_fleeing_classifies_flee_not_dance() {
     let monster = insert_monster(&mut world, "Dragon", mpos, 200);
     let player = insert_player(&mut world, test_player("Hero", ppos));
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -702,7 +702,7 @@ fn test_772_classify_melee_dance_when_throw_not_possible_at_adjacent() {
     });
     let monster = insert_monster_with_config(&mut world, "Dragon", mpos, 200, cfg);
     let player = insert_player(&mut world, test_player("Hero", ppos));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -737,7 +737,7 @@ fn test_772_classify_master_follow() {
     let master = insert_player(&mut world, test_player("Hero", ppos));
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.master = Some(master);
         m.base.follow_target = Some(master);
@@ -774,7 +774,7 @@ fn test_772_classify_melee_vs_dist() {
         },
     );
     let melee_player = insert_player(&mut world, test_player("Hero1", ppos_melee));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(melee_monster) {
+    if let Some(m) = world.creatures.monster_mut(melee_monster) {
         m.is_idle = false;
         m.base.follow_target = Some(melee_player);
     }
@@ -786,7 +786,7 @@ fn test_772_classify_melee_vs_dist() {
     let dist_monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, dist_idle_monster_config(4));
     let dist_player = insert_player(&mut world, test_player("Hero2", ppos_dist));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(dist_monster) {
+    if let Some(m) = world.creatures.monster_mut(dist_monster) {
         m.is_idle = false;
         m.base.follow_target = Some(dist_player);
     }
@@ -812,7 +812,7 @@ fn test_772_classify_dist_dance_at_band() {
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, dist_idle_monster_config(4));
     let player = insert_player(&mut world, test_player("Hero", ppos));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
     }
@@ -832,7 +832,7 @@ fn test_772_classify_melee_dance_adjacent() {
 
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     let player = insert_player(&mut world, test_player("Hero", ppos));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
     }
@@ -853,7 +853,7 @@ fn test_772_attacking_posture_keeps_melee_dance_at_adjacent() {
 
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     let player = insert_player(&mut world, test_player("Hero", ppos));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -883,7 +883,7 @@ fn test_772_flee_uses_flight_field_not_shortway() {
         insert_monster_with_config(&mut world, "Rat", mpos, 200, MonsterAiConfig::default());
     let player = insert_player(&mut world, test_player("Hero", ppos));
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -959,7 +959,7 @@ fn test_772_cornered_flee_falls_through_to_roam() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -976,7 +976,7 @@ fn test_772_cornered_flee_falls_through_to_roam() {
         !world.monster_idle_flee_step(monster),
         "fixture must block SearchFlightField"
     );
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.base.walk_queue.clear();
     }
 
@@ -1004,7 +1004,7 @@ fn test_772_idle_attack_front_deferred_after_idle_stimulus() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 50;
         m.state = MonsterState::Attacking;
@@ -1016,7 +1016,7 @@ fn test_772_idle_attack_front_deferred_after_idle_stimulus() {
         m.base.next_wakeup = None;
     }
 
-    world.schedule_creature_wakeup(monster, world.server_ms);
+    world.schedule_creature_wakeup(monster, world.clock.server_ms);
     world.process_creature_todo(monster);
 
     let base = world.creatures.get(monster).unwrap().base();
@@ -1050,7 +1050,7 @@ fn test_772_melee_chase_cheb2_must_false_max_three() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -1097,7 +1097,7 @@ fn test_772_melee_chase_cheb4_three_steps() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -1142,7 +1142,7 @@ fn test_772_dist_chase_step_budget_from_target_distance() {
     let dist_player = insert_player(&mut world, test_player("Hero4", ppos_band4));
     world.map.register_creature_at(ppos_band4, dist_player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(dist_monster) {
+    if let Some(m) = world.creatures.monster_mut(dist_monster) {
         m.is_idle = false;
         m.base.follow_target = Some(dist_player);
         m.base.attack_target = Some(dist_player);
@@ -1185,7 +1185,7 @@ fn test_772_dist_chase_step_budget_from_target_distance() {
     );
     let band3_player = insert_player(&mut world, test_player("Hero3", ppos_band3));
     world.map.register_creature_at(ppos_band3, band3_player);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(band3_monster) {
+    if let Some(m) = world.creatures.monster_mut(band3_monster) {
         m.is_idle = false;
         m.base.follow_target = Some(band3_player);
         m.base.attack_target = Some(band3_player);
@@ -1240,7 +1240,7 @@ fn test_772_idle_hold_no_dance_poll() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -1311,7 +1311,7 @@ fn test_772_chase_noway_clears_target_and_roams() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -1358,7 +1358,7 @@ fn test_772_get_next_step_no_inline_flee_on_772() {
         insert_monster_with_config(&mut world, "Rat", mpos, 200, MonsterAiConfig::default());
     let player = insert_player(&mut world, test_player("Hero", ppos));
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -1410,7 +1410,7 @@ fn test_772_dist_dance_via_idle() {
         insert_monster_with_config(&mut world, "Rat", mpos, 200, dist_idle_monster_config(4));
     let player = insert_player(&mut world, test_player("Hero", ppos));
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -1420,7 +1420,7 @@ fn test_772_dist_dance_via_idle() {
     }
 
     for _ in 0..50 {
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+        if let Some(m) = world.creatures.monster_mut(monster) {
             m.base.walk_queue.clear();
             m.base.has_follow_path = false;
         }
@@ -1451,7 +1451,7 @@ fn test_772_master_follow_manhattan_2_hold() {
     let master = insert_player(&mut world, test_player("Hero", ppos));
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.master = Some(master);
         m.base.master_is_player = true;
@@ -1507,7 +1507,7 @@ fn test_772_master_follow_manhattan_3_wait_then_go() {
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     world.map.register_creature_at(ppos, master);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.master = Some(master);
         m.base.master_is_player = true;
@@ -1535,7 +1535,7 @@ fn test_772_master_follow_manhattan_3_wait_then_go() {
     assert_eq!(
         base.todo.queue.front(),
         Some(&CreatureAction::Wait {
-            deadline_ms: world.server_ms + MONSTER_IDLE_WAIT_MS
+            deadline_ms: world.clock.server_ms + MONSTER_IDLE_WAIT_MS
         }),
         "Wait must be front of batch (C++ order)"
     );
@@ -1569,7 +1569,7 @@ fn test_772_master_follow_manhattan_1_roams() {
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     world.map.register_creature_at(ppos, master);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.master = Some(master);
         m.base.master_is_player = true;
@@ -1609,7 +1609,7 @@ fn test_772_master_follow_manhattan_5_chases() {
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     world.map.register_creature_at(ppos, master);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.master = Some(master);
         m.base.follow_target = Some(master);
@@ -1635,7 +1635,7 @@ fn test_772_master_follow_manhattan_5_chases() {
 #[test]
 fn test_772_wait_schedules_1000ms_wakeup() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 200;
+    world.clock.server_ms = 200;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
@@ -1671,7 +1671,7 @@ fn test_772_multi_step_chase_continues_after_first_go() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -1728,11 +1728,11 @@ fn test_772_multi_step_chase_continues_after_first_go() {
         let Some(wu) = wakeup else {
             break;
         };
-        world.server_ms = wu;
+        world.clock.server_ms = wu;
         while world
             .todo_queue
             .peek()
-            .is_some_and(|e| e.execution_time <= world.server_ms)
+            .is_some_and(|e| e.execution_time <= world.clock.server_ms)
         {
             world.drain_todo_queue();
         }
@@ -1757,7 +1757,7 @@ fn test_772_multi_step_chase_continues_after_first_go() {
 #[test]
 fn test_772_roam_pacing_via_wait_not_last_step() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let pos = Position::new(100, 100, 7);
     for dx in -1..=1_i32 {
         for dy in -1..=1_i32 {
@@ -1770,7 +1770,7 @@ fn test_772_roam_pacing_via_wait_not_last_step() {
     }
     let monster = insert_monster(&mut world, "Wolf", pos, 200);
     register_distant_floor_spectator(&mut world, pos);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
     }
 
@@ -1831,7 +1831,7 @@ fn test_772_dist_flee_fail_enqueues_wait() {
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, dist_idle_monster_config(4));
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -1887,7 +1887,7 @@ fn test_772_dist_dance_enqueues_go_and_wait() {
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, dist_idle_monster_config(4));
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -1902,7 +1902,7 @@ fn test_772_dist_dance_enqueues_go_and_wait() {
 
     let mut got_go = false;
     for _ in 0..50 {
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+        if let Some(m) = world.creatures.monster_mut(monster) {
             m.base.walk_queue.clear();
             m.base.todo.queue.clear();
             m.base.has_follow_path = false;
@@ -1938,7 +1938,7 @@ fn test_772_get_next_step_no_roam_on_beat_loop() {
         }
     }
     let monster = insert_monster(&mut world, "Wolf", pos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
     }
 
@@ -1979,7 +1979,7 @@ fn test_772_attack_from_idle_queue() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.opponent_ids.push(player);
@@ -2019,7 +2019,7 @@ fn test_772_change_target_only_on_process_creatures() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -2082,7 +2082,7 @@ fn test_772_melee_stick_fight_no_wait_after_attack() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -2117,7 +2117,7 @@ fn test_772_think_skips_creature_on_attacking() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.opponent_ids.push(player);
         m.base.attack_target = Some(player);
@@ -2146,7 +2146,7 @@ fn e1_melee_target_setup(world: &mut GameWorld, melee_skill: i32) -> (CreatureId
     let player = insert_player(world, player);
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = melee_skill;
         m.is_hostile = true;
@@ -2182,12 +2182,12 @@ fn test_e1_idle_reset_reasserts_attacking_each_tick() {
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
 
     for tick in 0..2 {
-        if tick > 0 {
-            if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
-                m.base.todo.queue.clear();
-                m.base.walk_queue.clear();
-                m.base.next_wakeup = None;
-            }
+        if tick > 0
+            && let Some(m) = world.creatures.monster_mut(monster)
+        {
+            m.base.todo.queue.clear();
+            m.base.walk_queue.clear();
+            m.base.next_wakeup = None;
         }
         world.monster_idle_stimulus(monster);
         assert_eq!(
@@ -2206,7 +2206,7 @@ fn test_e1_under_attack_promoted_to_attacking_in_walk_section() {
     let mut world = beat_driven_test_world();
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::UnderAttack;
     }
 
@@ -2254,7 +2254,7 @@ fn test_e1_panic_blocks_attacking_set() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 15;
         m.is_hostile = true;
@@ -2305,7 +2305,7 @@ fn full_mana_shield_without_attacker_blocks_logout() {
     use crate::condition::{ActiveCondition, ConditionData};
 
     let mut world = beat_driven_test_world();
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("Shield", pos);
@@ -2341,7 +2341,7 @@ fn full_mana_shield_without_attacker_blocks_logout() {
     assert_eq!(p.base.health, 100, "mana shield took the whole hit");
     assert_eq!(p.mana, 30);
     assert!(
-        p.earliest_logout_round > world.round_nr,
+        p.earliest_logout_round > world.clock.round_nr,
         "DamageStimulus runs before the full absorb return"
     );
 }
@@ -2371,7 +2371,7 @@ fn mana_drain_on_monster_clears_invisibility() {
             ),
         );
     }
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Sleeping;
         m.base.clear_targets();
     }
@@ -2410,7 +2410,7 @@ fn test_e5_idle_with_target_hit_becomes_under_attack() {
     let mut world = beat_driven_test_world();
     let (monster, player) = e1_melee_target_setup(&mut world, 15);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Idle;
         m.base.todo.queue.clear();
         m.base.next_wakeup = None;
@@ -2457,7 +2457,7 @@ fn test_e5_sleeping_no_target_hit_becomes_panic_and_yields() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Sleeping;
         m.is_idle = true;
         m.base.clear_targets();
@@ -2512,7 +2512,7 @@ fn test_e5_panic_dances_without_low_health() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Sleeping;
         m.is_idle = true;
         m.run_away_health = 0;
@@ -2550,7 +2550,7 @@ fn test_combat_execute_typed_damage_broadcasts_hit_effect() {
     let mpos = Position::new(101, 100, 7);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let applied = world.combat_execute_with_stimulus(
         Some(player),
         monster,
@@ -2563,7 +2563,8 @@ fn test_combat_execute_typed_damage_broadcasts_hit_effect() {
     assert!(applied > 0, "fire damage must apply");
 
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("spectator must receive packets");
     assert!(
@@ -2641,7 +2642,7 @@ fn test_combat_execute_overkill_clamps_to_remaining_hp() {
     let (mut world, player, _conn) = setup_player_world_with_conn();
     let mpos = Position::new(101, 100, 7);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.base.health = 15;
         m.base.max_health = 15;
     }
@@ -2693,7 +2694,7 @@ fn test_e5_rehit_attacking_no_redundant_yield() {
     let (monster, player) = e1_melee_target_setup(&mut world, 15);
 
     world.monster_idle_stimulus(monster);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         assert_eq!(m.state, MonsterState::Attacking);
         m.base.todo.queue.clear();
         m.base.next_wakeup = None;
@@ -2730,7 +2731,7 @@ fn e3_melee_target_at_cheb2(world: &mut GameWorld, melee_skill: i32) -> (Creatur
     let player = insert_player(world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = melee_skill;
@@ -2749,7 +2750,7 @@ fn test_e3_attacking_skips_idle_melee_chase() {
     let mut world = beat_driven_test_world();
     let (monster, _player) = e3_melee_target_at_cheb2(&mut world, 15);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
         m.base.chase_mode = ChaseMode::Close;
     }
@@ -2764,7 +2765,7 @@ fn test_e3_attacking_skips_idle_melee_chase() {
 #[test]
 fn test_e3_attack_path_enqueues_close_chase_at_cheb2() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e3_melee_target_at_cheb2(&mut world, 15);
 
     world.monster_idle_stimulus(monster);
@@ -2819,7 +2820,7 @@ fn test_e3_attack_path_enqueues_close_chase_at_cheb2() {
 #[test]
 fn test_e3_attacking_close_chase_arms_wakeup_after_idle() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e3_melee_target_at_cheb2(&mut world, 15);
 
     world.monster_idle_stimulus(monster);
@@ -2839,7 +2840,7 @@ fn e2_adjacent_combat_setup(
     melee_attack: i32,
 ) -> (CreatureId, CreatureId) {
     let (monster, player) = e1_melee_target_setup(world, melee_skill);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.melee_attack = melee_attack;
     }
     (monster, player)
@@ -2860,11 +2861,11 @@ fn e2_drain_until_idle(world: &mut GameWorld, monster: CreatureId) {
         let Some(wu) = wakeup else {
             break;
         };
-        world.server_ms = wu;
+        world.clock.server_ms = wu;
         while world
             .todo_queue
             .peek()
-            .is_some_and(|e| e.execution_time <= world.server_ms)
+            .is_some_and(|e| e.execution_time <= world.clock.server_ms)
         {
             world.drain_todo_queue();
         }
@@ -2876,7 +2877,7 @@ fn test_e2_melee_damage_and_damage_map() {
     use crate::max_melee_damage_monster;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, player) = e2_adjacent_combat_setup(&mut world, 15, 7);
     let hp_before = world.creatures.get(player).unwrap().base().health;
 
@@ -2905,7 +2906,7 @@ fn test_e2_melee_damage_and_damage_map() {
 #[test]
 fn test_e2_attack_cadence_2000ms() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let (monster, player) = e2_adjacent_combat_setup(&mut world, 15, 7);
 
     e2_run_attack_todo(&mut world, monster);
@@ -2918,7 +2919,7 @@ fn test_e2_attack_cadence_2000ms() {
         .earliest_attack_ms;
     assert_eq!(earliest, 5000 + 2000, "CloseAttack must DelayAttack(2000)");
 
-    world.server_ms = earliest - 1;
+    world.clock.server_ms = earliest - 1;
     e2_run_attack_todo(&mut world, monster);
     assert_eq!(
         world.creatures.get(player).unwrap().base().health,
@@ -2926,7 +2927,7 @@ fn test_e2_attack_cadence_2000ms() {
         "attack must not land before cadence elapses"
     );
 
-    world.server_ms = earliest;
+    world.clock.server_ms = earliest;
     e2_drain_until_idle(&mut world, monster);
     let hp_second = world
         .creatures
@@ -3027,9 +3028,9 @@ fn test_casting_physical_mitigate_reduces_damage() {
 #[test]
 fn test_rotate_direct_call_turns_monster_immediately() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
-    let (monster, player) = e1_melee_target_setup(&mut world, 15);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    world.clock.server_ms = 1000;
+    let (monster, _player) = e1_melee_target_setup(&mut world, 15);
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
     }
     // Monster starts facing North (insert_monster default); player is East at (101,100).
@@ -3056,8 +3057,7 @@ fn test_rotate_direct_call_turns_monster_immediately() {
         .base()
         .todo
         .queue
-        .iter()
-        .count();
+        .len();
 }
 
 /// C++ `Rotate(Target)` (`cract.cc:452`) turns at once even with a step queued; the step
@@ -3065,9 +3065,9 @@ fn test_rotate_direct_call_turns_monster_immediately() {
 #[test]
 fn test_rotate_direct_call_fires_when_walk_armed() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
     }
 
@@ -3088,9 +3088,9 @@ fn test_rotate_direct_call_fires_when_walk_armed() {
 #[test]
 fn test_idle_tail_rotate_direct_then_attack_enqueued() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
         m.melee_attack = 7;
     }
@@ -3119,24 +3119,25 @@ fn test_idle_tail_rotate_direct_then_attack_enqueued() {
 #[test]
 fn test_idle_rotate_broadcasts_turn_when_go_pending() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let conn = ConnId(99);
     let spectator_pos = Position::new(100, 99, 7);
     ensure_walkable_tile(&mut world.map, spectator_pos, TEST_SYNTHETIC_GROUND_WP);
     insert_spectator_player(&mut world, conn, test_player("TurnWatch", spectator_pos));
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
     }
     let wire_id = creature_wire_id(monster, world.creatures.get(monster).unwrap());
     world
-        .creature_fully_sent_by_conn
+        .sessions
+        .fully_sent
         .entry(conn)
         .or_default()
         .insert(wire_id);
 
     assert!(world.enqueue_creature_go(monster));
-    world.pending_outgoing.remove(&conn);
+    world.sessions.outgoing.remove(&conn);
 
     world.monster_idle_rotate_toward_attack_target(monster);
 
@@ -3145,7 +3146,8 @@ fn test_idle_rotate_broadcasts_turn_when_go_pending() {
         Direction::East
     );
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -3159,27 +3161,29 @@ fn test_idle_rotate_broadcasts_turn_when_go_pending() {
 #[test]
 fn test_idle_rotate_broadcasts_when_standing() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let conn = ConnId(100);
     let spectator_pos = Position::new(100, 99, 7);
     ensure_walkable_tile(&mut world.map, spectator_pos, TEST_SYNTHETIC_GROUND_WP);
     insert_spectator_player(&mut world, conn, test_player("TurnWatch2", spectator_pos));
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Attacking;
     }
     let wire_id = creature_wire_id(monster, world.creatures.get(monster).unwrap());
     world
-        .creature_fully_sent_by_conn
+        .sessions
+        .fully_sent
         .entry(conn)
         .or_default()
         .insert(wire_id);
-    world.pending_outgoing.remove(&conn);
+    world.sessions.outgoing.remove(&conn);
 
     world.monster_idle_rotate_toward_attack_target(monster);
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -3224,7 +3228,7 @@ fn test_e4_cobra_poison_at_range() {
     let mut cfg = e4_cobra_config();
     cfg.spells[0].delay = 1;
     let monster = insert_monster_with_config(&mut world, "Cobra", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.state = MonsterState::Idle;
@@ -3274,7 +3278,7 @@ fn test_e4_casting_runs_after_target_acquire() {
     let mut cfg = e4_cobra_config();
     cfg.spells[0].delay = 1;
     let monster = insert_monster_with_config(&mut world, "Cobra", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.state = MonsterState::Idle;
@@ -3337,7 +3341,7 @@ fn test_e4_spell_delay_gate() {
     let mut cfg = e4_cobra_config();
     cfg.spells[0].delay = 4;
     let monster = insert_monster_with_config(&mut world, "Cobra", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.state = MonsterState::Idle;
@@ -3348,8 +3352,8 @@ fn test_e4_spell_delay_gate() {
 
     let mut casts = 0u32;
     for _ in 0..40 {
-        world.server_ms = world.server_ms.saturating_add(200);
-        if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+        world.clock.server_ms = world.clock.server_ms.saturating_add(200);
+        if let Some(p) = world.creatures.player_mut(player) {
             p.base.active_conditions.clear();
         }
         world.monster_idle_stimulus(monster);
@@ -3364,7 +3368,7 @@ fn test_e4_spell_delay_gate() {
         }
     }
     assert!(
-        casts >= 4 && casts <= 16,
+        (4..=16).contains(&casts),
         "delay=4 gate should yield roughly 1-in-4 cast attempts over 40 idles, got {casts}"
     );
 }
@@ -3372,7 +3376,7 @@ fn test_e4_spell_delay_gate() {
 #[test]
 fn test_e2_attack_deferred_until_cadence() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 2000;
+    world.clock.server_ms = 2000;
     let (monster, player) = e2_adjacent_combat_setup(&mut world, 15, 7);
     let hp_before = world.creatures.get(player).unwrap().base().health;
 
@@ -3406,7 +3410,7 @@ fn test_e2_attack_deferred_until_cadence() {
 #[test]
 fn test_e2_melee_adjacent_does_not_freeze_after_first_strike() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let (monster, player) = e2_adjacent_combat_setup(&mut world, 15, 7);
     let hp_before = world.creatures.get(player).unwrap().base().health;
 
@@ -3448,7 +3452,7 @@ fn test_e2_melee_adjacent_does_not_freeze_after_first_strike() {
 #[test]
 fn test_chase_empty_queue_attacking_does_not_idle_repath_on_target_kite() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     let ppos_kited = Position::new(102, 100, 7);
@@ -3463,7 +3467,7 @@ fn test_chase_empty_queue_attacking_does_not_idle_repath_on_target_kite() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -3477,7 +3481,7 @@ fn test_chase_empty_queue_attacking_does_not_idle_repath_on_target_kite() {
         m.base.next_wakeup = None;
         m.base.has_follow_path = false;
         m.base.force_update_follow_path = false;
-        m.base.earliest_attack_ms = world.server_ms + 2000;
+        m.base.earliest_attack_ms = world.clock.server_ms + 2000;
     }
 
     world.monster_dispatch_creature_move(player, ppos, ppos_kited);
@@ -3508,7 +3512,7 @@ fn test_chase_combat_move_stimulus_rearms_attack_on_target_kite() {
     use crate::creature_todo::CreatureAction;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     let ppos_kited = Position::new(102, 100, 7);
@@ -3523,7 +3527,7 @@ fn test_chase_combat_move_stimulus_rearms_attack_on_target_kite() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -3536,7 +3540,7 @@ fn test_chase_combat_move_stimulus_rearms_attack_on_target_kite() {
         m.base.todo.queue.push_back(CreatureAction::Attack);
         m.base.todo.locked = false;
         m.base.next_wakeup = None;
-        m.base.earliest_attack_ms = world.server_ms;
+        m.base.earliest_attack_ms = world.clock.server_ms;
     }
 
     world.monster_dispatch_creature_move(player, ppos, ppos_kited);
@@ -3583,7 +3587,7 @@ fn test_772_dist_target_flee_does_not_preempt_goal_wait() {
     let monster =
         insert_monster_with_config(&mut world, "Hunter", mpos, 200, dist_idle_monster_config(4));
     world.map.register_creature_at(mpos, monster);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.opponent_ids.push(player);
@@ -3614,7 +3618,7 @@ fn test_772_dist_target_flee_does_not_preempt_goal_wait() {
 
     world.map.unregister_creature_at(ppos, player);
     world.map.register_creature_at(ppos_fled, player);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.base.position = ppos_fled;
     }
     world.monster_dispatch_creature_move(player, ppos, ppos_fled);
@@ -3653,7 +3657,7 @@ fn test_772_close_chase_pending_go_clears_on_target_flee() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     world.map.register_creature_at(mpos, monster);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -3666,7 +3670,7 @@ fn test_772_close_chase_pending_go_clears_on_target_flee() {
         m.base.todo.queue.push_back(CreatureAction::Go);
         m.base.todo.locked = false;
         m.base.has_follow_path = true;
-        m.base.earliest_attack_ms = world.server_ms + 2000;
+        m.base.earliest_attack_ms = world.clock.server_ms + 2000;
     }
 
     world.monster_dispatch_creature_move(player, ppos, ppos_fled);
@@ -3715,7 +3719,7 @@ fn test_chase_freeze_attack_path_noway_clears_target() {
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, MonsterAiConfig::default());
     let player = insert_player(&mut world, test_player("Hero", ppos));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -3743,7 +3747,7 @@ fn test_chase_freeze_attack_path_noway_clears_target() {
         "Noway must not leave undeliverable Attack"
     );
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
         m.base.chase_mode = ChaseMode::Close;
@@ -3820,7 +3824,7 @@ fn test_772_attacking_no_path_roams_not_park() {
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, MonsterAiConfig::default());
     world.map.register_creature_at(mpos, monster);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -3876,7 +3880,7 @@ fn test_chase_freeze_force_update_clears_stale_walk_batch() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 15;
         m.base.follow_target = Some(player);
@@ -3915,7 +3919,7 @@ fn test_e3_attack_enqueue_succeeds_when_close_go_already_queued() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 15;
         m.state = MonsterState::Attacking;
@@ -3958,7 +3962,7 @@ fn test_772_attacking_idle_tail_label_when_close_chase_skipped() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 50;
         m.state = MonsterState::Attacking;
@@ -4016,7 +4020,7 @@ fn test_chase_blocked_follower_rewakes_when_blocker_moves() {
     let blocker = insert_monster(&mut world, "Rat", apos, 200);
     let follower = insert_monster(&mut world, "Rat", bpos, 200);
     for id in [blocker, follower] {
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(id) {
+        if let Some(m) = world.creatures.monster_mut(id) {
             m.is_idle = false;
             m.is_hostile = true;
             m.melee_skill = 15;
@@ -4027,7 +4031,7 @@ fn test_chase_blocked_follower_rewakes_when_blocker_moves() {
             m.base.chase_mode = ChaseMode::Close;
         }
     }
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(follower) {
+    if let Some(m) = world.creatures.monster_mut(follower) {
         m.base.todo.queue.clear();
         m.base.walk_queue.clear();
         m.base.next_wakeup = None;
@@ -4037,7 +4041,7 @@ fn test_chase_blocked_follower_rewakes_when_blocker_moves() {
     world.map.register_creature_at(apos, blocker);
     world.map.unregister_creature_at(apos, blocker);
     world.map.register_creature_at(apos_moved, blocker);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(blocker) {
+    if let Some(m) = world.creatures.monster_mut(blocker) {
         m.base.position = apos_moved;
     }
     world.monster_dispatch_creature_move(blocker, apos, apos_moved);
@@ -4093,7 +4097,7 @@ fn test_772_attacking_los_blocked_does_not_freeze() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -4150,7 +4154,7 @@ fn test_772_close_chase_target_divergence_no_wait_loop() {
     world.map.register_creature_at(decoy, decoy_player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -4212,7 +4216,7 @@ fn test_772_close_chase_blocked_rearms_100ms_off_band() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.base.attack_target = Some(player);
     }
 
@@ -4226,7 +4230,7 @@ fn test_772_close_chase_blocked_rearms_100ms_off_band() {
     });
     assert_eq!(
         wait_deadline,
-        Some(world.server_ms + MONSTER_CLOSE_CHASE_RETRY_MS),
+        Some(world.clock.server_ms + MONSTER_CLOSE_CHASE_RETRY_MS),
         "off-band blocked chase must re-arm in 100 ms (cract.cc:1359), keeping the target"
     );
     let still_targeted = world.creatures.get(monster).is_some_and(|k| match k {
@@ -4253,7 +4257,7 @@ fn test_772_parked_monster_rescued_by_think() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 15;
         m.opponent_ids.push(player);
@@ -4296,7 +4300,7 @@ fn test_772_attacking_close_chase_at_cheb11() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Snake", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.melee_skill = 15;
@@ -4341,7 +4345,7 @@ fn test_772_attack_execute_skipped_reschedules_not_parks() {
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 15;
         m.state = MonsterState::Attacking;
@@ -4376,11 +4380,8 @@ fn insert_summon(
     master_id: CreatureId,
 ) -> CreatureId {
     let summon = insert_monster_with_config(world, name, pos, 200, MonsterAiConfig::default());
-    let master_is_player = matches!(
-        world.creatures.get(master_id),
-        Some(CreatureKind::Player(_))
-    );
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    let master_is_player = world.creatures.player(master_id).is_some();
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.base.bind_master(master_id, master_is_player);
     }
     world.note_summon_bound(master_id);
@@ -4389,7 +4390,7 @@ fn insert_summon(
 
 /// Wake a monster so it passes the sleeping+idle early return in `IdleStimulus`.
 fn wake_monster(world: &mut GameWorld, cid: CreatureId) {
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
+    if let Some(m) = world.creatures.monster_mut(cid) {
         m.state = MonsterState::Idle;
         m.is_idle = false;
     }
@@ -4478,7 +4479,7 @@ fn summon_rebinds_to_master_attack_target_when_not_following() {
         k.base_mut().follow_target = None;
     }
     let summon = insert_summon(&mut world, "Summon", Position::new(102, 100, 7), master);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.melee_skill = 10; // so idle walk SetAttackDest runs
     }
     wake_monster(&mut world, summon);
@@ -4578,7 +4579,7 @@ fn summon_of_monster_inherits_attack_dest_while_master_chases() {
     world
         .map
         .register_creature_at(Position::new(102, 100, 7), summon);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.melee_skill = 10;
     }
     wake_monster(&mut world, summon);
@@ -4613,22 +4614,23 @@ fn monster_talk_emits_packet_on_gate_hit() {
         c.talks = 1;
         let m = insert_monster_with_config(&mut w, "Cobra", mpos, 200, c);
         // Wake the monster so it reaches the talk path (sleeping+idle returns early).
-        if let Some(CreatureKind::Monster(mon)) = w.creatures.get_mut(m) {
+        if let Some(mon) = w.creatures.monster_mut(m) {
             mon.state = MonsterState::Idle;
             mon.is_idle = false;
         }
         let cn = tfs_rust_common::ConnId(3);
-        let v =
+        let _v =
             insert_spectator_player(&mut w, cn, test_player("Spec", Position::new(101, 100, 7)));
-        w.known_creatures_by_conn
+        w.sessions
+            .known_creatures
             .insert(cn, KnownCreatureTable::default());
-        w.pending_outgoing.clear();
+        w.sessions.outgoing.clear();
         w.monster_idle_stimulus(m);
-        if let Some(pkts) = w.pending_outgoing.get(&cn) {
-            if pkts.iter().any(|b| !b.is_empty() && b[0] == 0xAA) {
-                found_packet = true;
-                break;
-            }
+        if let Some(pkts) = w.sessions.outgoing.get(&cn)
+            && pkts.iter().any(|b| !b.is_empty() && b[0] == 0xAA)
+        {
+            found_packet = true;
+            break;
         }
     }
     assert!(
@@ -4644,22 +4646,23 @@ fn monster_no_talk_when_talk_texts_empty() {
     let mpos = Position::new(100, 100, 7);
     let monster = insert_monster(&mut world, "Rat", mpos, 200); // default: talks=0, no talk_texts
     // Wake the monster so it reaches the talk path.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.state = MonsterState::Idle;
         m.is_idle = false;
     }
     let conn = tfs_rust_common::ConnId(3);
-    let viewer = insert_spectator_player(
+    let _viewer = insert_spectator_player(
         &mut world,
         conn,
         test_player("Spec", Position::new(101, 100, 7)),
     );
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.monster_idle_stimulus(monster);
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     assert!(
         !pkts.is_some_and(|p| p.iter().any(|b| !b.is_empty() && b[0] == 0xAA)),
         "monster with no talk texts must not emit 0xAA"
@@ -4697,7 +4700,7 @@ fn test_phase9_772_loses_target_entering_house() {
 
     let target = insert_monster(&mut world, "Rat", tpos, 200);
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
         m.base.follow_target = Some(target);
@@ -4744,7 +4747,7 @@ fn test_phase9_772_loses_invisible_target_without_see_invisible() {
         );
     }
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
         // see_invisible defaults to false.
@@ -4800,7 +4803,7 @@ fn test_phase9_772_keeps_invisible_target_with_see_invisible() {
             ..MonsterAiConfig::default()
         },
     );
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
         m.base.follow_target = Some(target);
@@ -4846,7 +4849,7 @@ fn test_772_acquire_skips_invisible_player_without_see_invisible() {
     }
     let monster = insert_monster(&mut world, "Cyclops", mpos, 200);
     world.map.register_creature_at(mpos, monster);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
         m.base.follow_target = None;
@@ -4884,7 +4887,7 @@ fn test_772_spell_blocked_across_z_levels() {
     };
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     // Monster on z=7, player on z=8 — same x/y (in spell range, different floor).
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(103, 100, 8);
@@ -4913,7 +4916,7 @@ fn test_772_spell_blocked_across_z_levels() {
         area_effect: None,
     });
     let monster = insert_monster_with_config(&mut world, "Rat", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.state = MonsterState::Attacking;
@@ -4942,7 +4945,7 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
     use crate::creature::MonsterAiConfig;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(103, 100, 7); // directly east of dragon, cheb=3
     // Lay the full beam corridor so every cone tile is valid + sight-clear.
@@ -4960,7 +4963,8 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
     player.base.max_health = 1000;
     let player = insert_spectator_player(&mut world, conn, player);
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
 
     // Dragon fire wave: Angle, length=8, spread=3 (→ 772 Angle=30/Range=8), delay=1 (always
@@ -4983,7 +4987,7 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
         area_effect: Some(7), // firearea
     });
     let monster = insert_monster_with_config(&mut world, "Dragon", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.state = MonsterState::Attacking;
@@ -4992,7 +4996,7 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
         m.base.attack_target = Some(player);
     }
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let hp_before = world.creatures.get(player).unwrap().base().health;
     world.monster_idle_stimulus(monster);
     let hp_after = world.creatures.get(player).unwrap().base().health;
@@ -5005,7 +5009,8 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
 
     // The fire-wave visual (`firearea` = CONST_ME_FIREAREA 7) must be broadcast on a beam tile.
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("spectator must receive spell packets");
     assert!(
@@ -5055,7 +5060,8 @@ fn setup_player_world_with_conn() -> (GameWorld, CreatureId, tfs_rust_common::Co
     let conn = tfs_rust_common::ConnId(1);
     let player = insert_spectator_player(&mut world, conn, test_player("Hero", ppos));
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
     (world, player, conn)
 }
@@ -5095,7 +5101,7 @@ fn test_phase1_player_stop_auto_walk_clears_todo() {
     );
 
     // Advance one beat — the in-flight step lands, then `ToDoClear + SendSnapback`.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.advance_beat(200);
     let base = world.creatures.get(player).unwrap().base();
     assert!(
@@ -5108,7 +5114,8 @@ fn test_phase1_player_stop_auto_walk_clears_todo() {
     );
     // `SendSnapback` — `0xB5` (`encode_cancel_walk`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback");
     assert!(
@@ -5124,7 +5131,7 @@ fn test_audit2_stop_from_standstill_sends_immediate_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
 
     // No walk in progress — `LockToDo` is false.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_stop_auto_walk(player);
 
     let base = world.creatures.get(player).unwrap().base();
@@ -5134,7 +5141,8 @@ fn test_audit2_stop_from_standstill_sends_immediate_snapback() {
     );
     // Immediate `SendSnapback` — `0xB5` (`cract.cc:1005-1006`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue immediate snapback");
     assert!(
@@ -5148,7 +5156,7 @@ fn test_audit2_stop_from_standstill_sends_immediate_snapback() {
 #[test]
 fn stop_during_push_wait_drops_the_move() {
     let (mut world, player, conn) = setup_player_world_with_conn();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
     let from = Position::new(101, 100, 7);
     let dest = Position::new(101, 101, 7);
     ensure_walkable_tile(&mut world.map, dest, TEST_SYNTHETIC_GROUND_WP);
@@ -5180,7 +5188,7 @@ fn stop_during_push_wait_drops_the_move() {
         "stop during the wait only sets Stop"
     );
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     // Deadline is server_ms 1100. This beat lands on it.
     world.advance_beat(50);
     let base = world.creatures.get(player).unwrap().base();
@@ -5190,7 +5198,8 @@ fn stop_during_push_wait_drops_the_move() {
     );
     assert!(!base.todo.todo_stop, "Stop is cleared with the queue");
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("snapback after the wait");
     assert!(
@@ -5222,7 +5231,7 @@ fn test_audit2_cancel_attack_sends_snapback_when_walk_pending() {
     assert!(world.creatures.get(player).unwrap().base().todo.has_go());
 
     // `CCancelAttack` — `ToDoClear` + `SendSnapback` if pending Go.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_cancel_attack_and_follow(conn, player);
 
     let base = world.creatures.get(player).unwrap().base();
@@ -5232,7 +5241,8 @@ fn test_audit2_cancel_attack_sends_snapback_when_walk_pending() {
     );
     // `SendSnapback` — `0xB5` (`receiving.cc:1340`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback");
     assert!(
@@ -5274,7 +5284,7 @@ fn test_attack_override_clears_pending_walk_and_snapbacks() {
     );
 
     // Override with an attack mid-walk.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_set_attack_dest(conn, player, wire_id, false);
 
     let base = world.creatures.get(player).unwrap().base();
@@ -5295,7 +5305,8 @@ fn test_attack_override_clears_pending_walk_and_snapbacks() {
     );
     // The client is resynced — `SendSnapback` (`0xB5`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback");
     assert!(
@@ -5351,7 +5362,7 @@ fn test_player_swap_target_mid_attack_cooldown() {
 
     // Simulate mid-attack cooldown: set `earliest_attack_ms` far into the future.
     // This is the state after a strike lands and `DelayAttack(attackspeed)` fires.
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().earliest_attack_ms = 5000; // 4 seconds in the future
     }
@@ -5426,7 +5437,7 @@ fn test_player_walk_while_attacking_re_arms_attack() {
     );
 
     // Advance time + drain the Go. The step should land and the attack should re-arm.
-    world.server_ms += 1000;
+    world.clock.server_ms += 1000;
     // Clear walk cooldown so the Go executes immediately.
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().earliest_walk_server_ms = 0;
@@ -5491,7 +5502,7 @@ fn test_phase1_player_cancel_clears_target_and_sends_clear_target() {
             .is_some()
     );
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_cancel_attack_and_follow(conn, player);
 
     let base = world.creatures.get(player).unwrap().base();
@@ -5501,7 +5512,8 @@ fn test_phase1_player_cancel_clears_target_and_sends_clear_target() {
 
     // `SendClearTarget` — `0xA3` (`gameserver/src/protocolgame.cpp:1485-1490`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue clear-target");
     assert!(
@@ -5677,12 +5689,13 @@ fn test_phase1_player_stop_attack_sends_clear_target() {
     let wire_id = creature_wire_id(target, world.creatures.get(target).unwrap());
 
     world.player_set_attack_dest(conn, player, wire_id, false);
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     world.player_stop_attack(conn, player);
 
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue clear-target");
     assert!(
@@ -5708,7 +5721,7 @@ fn test_phase1_drunk_stagger_clears_todo_and_enqueues_talk() {
         k.base_mut().earliest_walk_server_ms = 0;
     }
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     // Execute the Go action — `on_walk` runs the drunk stagger inside `Go`.
     // `drunkenness = 10` → `stagger_chance = 1` → `rand() % 1 == 0` always true.
@@ -5717,7 +5730,7 @@ fn test_phase1_drunk_stagger_clears_todo_and_enqueues_talk() {
     world.run_monster_todo_execute(player);
 
     // The 0xAA speech packet for "Hicks!" should be in the outgoing buffer.
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     assert!(
         pkts.is_some_and(|p| p.iter().any(|b| !b.is_empty() && b[0] == 0xAA)),
         "drunk stagger must broadcast 'Hicks!' (0xAA) via ToDoTalk"
@@ -5734,7 +5747,7 @@ fn test_phase1_drunk_stagger_clears_todo_and_enqueues_talk() {
 #[test]
 fn test_phase1_talk_action_broadcasts() {
     let (mut world, player, conn) = setup_player_world_with_conn();
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     let _ = world.enqueue_creature_talk(player, "Hicks!");
     world.todo_start_from_action(player, 1);
@@ -5742,7 +5755,7 @@ fn test_phase1_talk_action_broadcasts() {
     world.run_monster_todo_execute(player);
 
     // The 0xAA speech packet should be in the outgoing buffer.
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     assert!(
         pkts.is_some_and(|p| p.iter().any(|b| !b.is_empty() && b[0] == 0xAA)),
         "Talk execute must broadcast 0xAA speech packet"
@@ -5754,7 +5767,7 @@ fn place_sleeping_monster(world: &mut GameWorld, pos: Position, name: &str) -> C
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mid = insert_monster(world, name, pos, 200);
     world.map.register_creature_at(pos, mid);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(mid) {
+    if let Some(m) = world.creatures.monster_mut(mid) {
         m.state = MonsterState::Sleeping;
         m.is_idle = true;
         m.base.clear_targets();
@@ -5784,7 +5797,7 @@ fn mark_ignored_by_monsters(world: &mut GameWorld, player: CreatureId) {
             flags,
         },
     );
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.group_id = 6;
     }
 }
@@ -5850,7 +5863,7 @@ fn idle_acquire_ignored_player_does_not_prevent_sleep() {
     world.map.register_creature_at(ppos, player);
     mark_ignored_by_monsters(&mut world, player);
 
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.state = MonsterState::Idle;
     }
@@ -5890,7 +5903,7 @@ fn sleep_wake_does_not_wake_for_wild_monster() {
     // (`!is_summon && opponent_ids.is_empty() && !is_hostile`) would have
     // skipped wake here only because of the opponent/hostile clauses; the
     // fix keys purely on `IsPlayerControlled()`.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(wild) {
+    if let Some(m) = world.creatures.monster_mut(wild) {
         m.is_hostile = false;
         m.opponent_ids.clear();
     }
@@ -5943,7 +5956,7 @@ fn sleep_wake_wakes_for_player_summon() {
     assert!(!m.is_idle, "wake must clear idle posture");
 
     // Reset sleeper and verify an NPC-owned summon does NOT wake it.
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(sleeper) {
+    if let Some(m) = world.creatures.monster_mut(sleeper) {
         m.state = MonsterState::Sleeping;
         m.is_idle = true;
         m.base.todo.queue.clear();
@@ -5981,7 +5994,7 @@ fn test_audit1_first_step_from_standstill_arms_at_one_ms() {
     let (mut world, player, conn) = setup_player_world_with_conn();
     // `beat_driven_test_world` starts at `server_ms = 0` with `earliest_walk_server_ms = 0`
     // — the canonical "fresh walk from standstill" state.
-    assert_eq!(world.server_ms, 0);
+    assert_eq!(world.clock.server_ms, 0);
     assert_eq!(
         world
             .creatures
@@ -6003,7 +6016,7 @@ fn test_audit1_first_step_from_standstill_arms_at_one_ms() {
     // C++ clamp: `NextWakeup = ServerMilliseconds + 1` (`cract.cc:1020`).
     assert_eq!(
         wakeup,
-        Some(world.server_ms + 1),
+        Some(world.clock.server_ms + 1),
         "first step from standstill must arm at server_ms + 1 (C++ ToDoStart clamp), \
              not a full step duration"
     );
@@ -6019,7 +6032,7 @@ fn test_audit1_cooldown_active_arms_at_earliest_walk_time() {
     // Simulate a recent step's `NotifyGo` (`cract.cc:1515-1525`): cooldown 400 ms out.
     const COOLDOWN_MS: u64 = 400;
     if let Some(k) = world.creatures.get_mut(player) {
-        k.base_mut().earliest_walk_server_ms = world.server_ms + COOLDOWN_MS;
+        k.base_mut().earliest_walk_server_ms = world.clock.server_ms + COOLDOWN_MS;
     }
 
     let now = std::time::Instant::now();
@@ -6028,7 +6041,7 @@ fn test_audit1_cooldown_active_arms_at_earliest_walk_time() {
     let wakeup = world.creatures.get(player).unwrap().base().next_wakeup;
     assert_eq!(
         wakeup,
-        Some(world.server_ms + COOLDOWN_MS),
+        Some(world.clock.server_ms + COOLDOWN_MS),
         "cooldown-active walk must arm at EarliestWalkTime, not server_ms + 1"
     );
 }
@@ -6046,7 +6059,7 @@ fn plant_stale_walk_action(world: &mut GameWorld, player: CreatureId) {
         stack_pos: 0,
         index: 0,
     });
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         p.walk_action = Some(action);
     }
 }
@@ -6159,7 +6172,7 @@ fn test_audit6_on_walk_gate_uses_earliest_walk_time() {
     // Advance to `earliest_walk_server_ms` — the second step must fire.
     world.advance_beat(300);
     assert_eq!(
-        world.server_ms, 301,
+        world.clock.server_ms, 301,
         "server_ms must reach earliest_walk_server_ms"
     );
     assert_eq!(
@@ -6252,8 +6265,8 @@ fn test_audit4_push_mid_auto_walk_aborts_remaining_path() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms);
-    world.pending_outgoing.clear();
+    let advance = earliest.saturating_sub(world.clock.server_ms);
+    world.sessions.outgoing.clear();
     world.advance_beat(advance);
 
     // The adjacency check must abort: player stays at the pushed position.
@@ -6275,7 +6288,8 @@ fn test_audit4_push_mid_auto_walk_aborts_remaining_path() {
     assert!(!base.todo.has_go(), "ToDo Go must be cleared after abort");
     // SendSnapback (0xB5) must be sent (Execute catch — cract.cc:881-886).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6293,10 +6307,11 @@ fn test_audit4_push_mid_auto_walk_aborts_remaining_path() {
 fn test_snapback_audit_s2_notinvited_sends_unconditional_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
     // No Go queued — `had_pending_go` is false. C++ `SendResult` still sends snapback.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::PlayerIsNotInvited);
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6311,13 +6326,14 @@ fn test_snapback_audit_s2_notinvited_sends_unconditional_snapback() {
 #[test]
 fn test_snapback_audit_s2_protectionzone_sends_no_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(
         player,
         crate::return_value::ReturnValue::ActionNotPermittedInProtectionZone,
     );
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue the message");
     assert!(
@@ -6331,10 +6347,11 @@ fn test_snapback_audit_s2_protectionzone_sends_no_snapback() {
 #[test]
 fn test_snapback_audit_s2_player_is_pz_locked_sends_unconditional_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::PlayerIsPzLocked);
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6355,10 +6372,11 @@ fn test_snapback_audit_s4_noway_with_pending_go_sends_snapback() {
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().todo.queue.push_back(CreatureAction::Go);
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::ThereIsNoWay);
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6375,9 +6393,9 @@ fn test_snapback_audit_s4_noway_with_pending_go_sends_snapback() {
 fn test_snapback_audit_s4_noway_without_pending_go_no_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
     // No Go queued — `had_pending_go` is false.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::ThereIsNoWay);
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     // Message is sent, but no snapback (no pending Go to clear).
     if let Some(pkts) = pkts {
         assert!(
@@ -6396,10 +6414,11 @@ fn test_snapback_audit_s2_nonexempt_with_pending_go_sends_snapback() {
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().todo.queue.push_back(CreatureAction::Go);
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::NotPossible);
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6454,7 +6473,7 @@ fn test_monster_wait_after_go_floors_at_earliest_walk_time() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let server_ms_after_go = world.server_ms;
+    let server_ms_after_go = world.clock.server_ms;
     assert_eq!(
         earliest,
         server_ms_after_go + 1900,
@@ -6484,7 +6503,7 @@ fn test_monster_wait_deadline_is_absolute_at_enqueue() {
     ensure_walkable_tile(&mut world.map, mpos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    assert_eq!(world.server_ms, 0);
+    assert_eq!(world.clock.server_ms, 0);
     assert!(world.enqueue_creature_wait(monster, 1000));
     assert!(matches!(
         world
@@ -6499,7 +6518,7 @@ fn test_monster_wait_deadline_is_absolute_at_enqueue() {
     ));
 
     // Simulate Go drain consuming logical time before Wait executes.
-    world.server_ms = 600;
+    world.clock.server_ms = 600;
     if let Some(k) = world.creatures.get_mut(monster) {
         k.base_mut().earliest_walk_server_ms = 0;
     }
@@ -6602,7 +6621,7 @@ fn test_monster_deep_zero_delay_execute_chain() {
     }
 
     world.todo_start_from_action(monster, 0);
-    let initial_server_ms = world.server_ms;
+    let initial_server_ms = world.clock.server_ms;
     world.advance_beat(200);
 
     let base = world.creatures.get(monster).unwrap().base();
@@ -6611,7 +6630,7 @@ fn test_monster_deep_zero_delay_execute_chain() {
         "deep zero-delay chain must fully drain in one beat"
     );
     assert_eq!(
-        world.server_ms,
+        world.clock.server_ms,
         initial_server_ms + 200,
         "deep chain must not advance extra beats"
     );
@@ -6681,7 +6700,7 @@ fn test_monster_wait_zero_chains_same_beat_to_next_action() {
 
     // Arm the Wait{0} — clamp 1 → fires next beat.
     world.todo_start_from_action(monster, 0);
-    let initial_server_ms = world.server_ms;
+    let initial_server_ms = world.clock.server_ms;
 
     // Advance one beat — Wait{0} fires, then Talk should chain same-beat.
     world.advance_beat(200);
@@ -6694,7 +6713,7 @@ fn test_monster_wait_zero_chains_same_beat_to_next_action() {
     );
     // Server time should have advanced by only one beat.
     assert_eq!(
-        world.server_ms,
+        world.clock.server_ms,
         initial_server_ms + 200,
         "same-beat chain must not advance extra beats"
     );
@@ -6728,7 +6747,7 @@ fn test_audit4_unpushed_auto_walk_completes_normally() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms);
+    let advance = earliest.saturating_sub(world.clock.server_ms);
     world.advance_beat(advance);
     assert_eq!(
         world.creatures.get(player).map(|k| k.position()),
@@ -6794,7 +6813,7 @@ fn test_arrow_override_does_not_break_subsequent_auto_walk() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     assert_eq!(
         world.creatures.get(player).map(|k| k.position()),
@@ -6828,7 +6847,7 @@ fn test_arrow_override_does_not_break_subsequent_auto_walk() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
         let pos = world.creatures.get(player).map(|k| k.position()).unwrap();
         assert_eq!(
@@ -6901,7 +6920,7 @@ fn test_arrow_interrupt_before_due_beat_does_not_skip_autowalk_tile() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     let pos = world.creatures.get(player).map(|k| k.position());
     assert_eq!(
@@ -6949,7 +6968,7 @@ fn test_due_beat_before_arrow_skips_one_autowalk_tile() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     assert_eq!(
         world.creatures.get(player).map(|k| k.position()),
@@ -6963,7 +6982,7 @@ fn test_due_beat_before_arrow_skips_one_autowalk_tile() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     assert_eq!(
         world.creatures.get(player).map(|k| k.position()),
@@ -7022,7 +7041,7 @@ fn test_rejected_step_does_not_strand_subsequent_auto_walk() {
         .unwrap()
         .base()
         .earliest_walk_server_ms;
-    let advance = earliest.saturating_sub(world.server_ms).max(1);
+    let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
     world.advance_beat(advance);
     // Player stays at (101,100,7) — the step was rejected.
     assert_eq!(
@@ -7062,7 +7081,7 @@ fn test_rejected_step_does_not_strand_subsequent_auto_walk() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
         let pos = world.creatures.get(player).map(|k| k.position()).unwrap();
         assert_eq!(
@@ -7120,7 +7139,7 @@ fn place_bag_on_tile_772(
 #[test]
 fn two_object_use_within_multiuse_gate_defers() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let player_pos = Position::new(100, 100, 7);
     let item_pos = Position::new(101, 100, 7);
     let item_pos2 = Position::new(102, 100, 7);
@@ -7151,7 +7170,7 @@ fn two_object_use_within_multiuse_gate_defers() {
     );
 
     // 2) Advance past the Wait floor and drain it, then run the Use.
-    world.server_ms = 1100;
+    world.clock.server_ms = 1100;
     // Clear the wakeup armed by the Wait so the next execute isn't blocked by
     // process_creature_todo's `next_wakeup` gate (we call execute directly here).
     if let Some(k) = world.creatures.get_mut(player) {
@@ -7192,7 +7211,7 @@ fn two_object_use_within_multiuse_gate_defers() {
 #[test]
 fn single_object_use_does_not_defer() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     let player_pos = Position::new(100, 100, 7);
     let item_pos = Position::new(101, 100, 7);
     ensure_walkable_tile(&mut world.map, player_pos, TEST_SYNTHETIC_GROUND_WP);
@@ -7217,7 +7236,7 @@ fn single_object_use_does_not_defer() {
     );
 
     // 2) Advance past the Wait floor.
-    world.server_ms = 1100;
+    world.clock.server_ms = 1100;
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().next_wakeup = None;
     }
@@ -7274,7 +7293,7 @@ impl EventDispatcher for AllowFarUseDispatcher {
 }
 
 fn outgoing_contains_text(world: &GameWorld, conn: ConnId, needle: &str) -> bool {
-    world.pending_outgoing.get(&conn).is_some_and(|pkts| {
+    world.sessions.outgoing.get(&conn).is_some_and(|pkts| {
         pkts.iter()
             .any(|p| p.windows(needle.len()).any(|w| w == needle.as_bytes()))
     })
@@ -7313,7 +7332,7 @@ fn setup_action_far_use_world(
     let rod_id = world
         .items
         .insert(crate::item::Item::new_single(FISHING_ROD));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    if let Some(p) = world.creatures.player_mut(player) {
         // CONST_SLOT_AMMO = 10 → array index 9
         p.equipment_slots[9] = Some(rod_id);
     }
@@ -7352,7 +7371,7 @@ fn action_far_use_blocked_by_unthrow_los() {
             bound: None,
         });
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let kind = world.execute_creature_todo_action(player);
     assert!(
         matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Wait)),
@@ -7392,7 +7411,7 @@ fn action_far_use_clear_los_does_not_reject() {
             bound: None,
         });
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let kind = world.execute_creature_todo_action(player);
     assert!(
         matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Wait)),
@@ -7554,7 +7573,8 @@ fn setup_south_stair_world(
     player.operating_system = operating_system;
     let player = insert_spectator_player(&mut world, conn, player);
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
     (world, player, conn)
 }
@@ -7581,7 +7601,7 @@ fn otclient_772_west_onto_south_stairs_uses_teleport_path() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
     }
     assert_eq!(
@@ -7591,7 +7611,8 @@ fn otclient_772_west_onto_south_stairs_uses_teleport_path() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -7640,7 +7661,7 @@ fn real_772_client_west_onto_south_stairs_uses_notify_go() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
     }
     assert_eq!(
@@ -7650,7 +7671,8 @@ fn real_772_client_west_onto_south_stairs_uses_notify_go() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -7732,7 +7754,7 @@ fn otclient_772_up_from_surface_skips_remove() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
     }
     assert_eq!(
@@ -7742,7 +7764,8 @@ fn otclient_772_up_from_surface_skips_remove() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -7783,7 +7806,7 @@ fn otclient_772_chain_turn_emitted_after_move_packets() {
             .unwrap()
             .base()
             .earliest_walk_server_ms;
-        let advance = earliest.saturating_sub(world.server_ms).max(1);
+        let advance = earliest.saturating_sub(world.clock.server_ms).max(1);
         world.advance_beat(advance);
     }
     assert_eq!(
@@ -7793,7 +7816,8 @@ fn otclient_772_chain_turn_emitted_after_move_packets() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -7969,7 +7993,7 @@ fn test_772_poisonfield_places_item_on_destination() {
     use crate::creature::MonsterFieldType;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     register_magic_field_type(&mut world, 2121);
 
     let mpos = Position::new(100, 100, 7);
@@ -8001,7 +8025,7 @@ fn test_772_poisonfield_places_item_on_destination() {
         area_effect: None,
     });
     let monster = insert_monster_with_config(&mut world, "Spider", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.state = MonsterState::Attacking;
@@ -8113,7 +8137,7 @@ fn test_772_aggressive_destination_skips_pz_tiles() {
     use crate::creature::MonsterFieldType;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     register_magic_field_type(&mut world, 2121);
 
     let mpos = Position::new(100, 100, 7);
@@ -8158,7 +8182,7 @@ fn test_772_aggressive_destination_skips_pz_tiles() {
         area_effect: None,
     });
     let monster = insert_monster_with_config(&mut world, "Spider", mpos, 200, cfg);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.is_hostile = true;
         m.state = MonsterState::Attacking;
@@ -8198,9 +8222,9 @@ fn idle_despawns_when_life_end_round_due() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.round_nr = 10;
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
-        m.life_end_round = Some(world.round_nr);
+    world.clock.round_nr = 10;
+    if let Some(m) = world.creatures.monster_mut(monster) {
+        m.life_end_round = Some(world.clock.round_nr);
     }
     world.monster_idle_stimulus(monster);
     world.process_creatures();
@@ -8217,9 +8241,9 @@ fn idle_keeps_monster_when_life_end_round_in_future() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.round_nr = 10;
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
-        m.life_end_round = Some(world.round_nr + 10);
+    world.clock.round_nr = 10;
+    if let Some(m) = world.creatures.monster_mut(monster) {
+        m.life_end_round = Some(world.clock.round_nr + 10);
     }
     world.monster_idle_stimulus(monster);
     assert!(
@@ -8235,8 +8259,8 @@ fn idle_keeps_monster_when_life_end_round_unset() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.round_nr = 10;
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    world.clock.round_nr = 10;
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.life_end_round = None;
     }
     world.monster_idle_stimulus(monster);
@@ -8253,9 +8277,9 @@ fn raid_tick_does_not_despawn_due_life_end_idle_does() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.round_nr = 10;
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
-        m.life_end_round = Some(world.round_nr);
+    world.clock.round_nr = 10;
+    if let Some(m) = world.creatures.monster_mut(monster) {
+        m.life_end_round = Some(world.clock.round_nr);
     }
     world.process_monster_raids();
     assert!(
@@ -8280,7 +8304,7 @@ fn idle_despawns_attacking_monster_outside_monsterhome() {
     ensure_walkable_tile(&mut world.map, far, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", home, 200);
     relocate_monster(&mut world, monster, far);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.home_radius = 3;
         m.state = MonsterState::Attacking;
         m.is_idle = false;
@@ -8303,7 +8327,7 @@ fn idle_keeps_monster_inside_monsterhome() {
     ensure_walkable_tile(&mut world.map, near, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", home, 200);
     relocate_monster(&mut world, monster, near);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.home_radius = 3;
     }
     world.monster_idle_stimulus(monster);
@@ -8323,7 +8347,7 @@ fn idle_keeps_monster_with_unset_home_radius_even_if_far() {
     ensure_walkable_tile(&mut world.map, far, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", home, 200);
     relocate_monster(&mut world, monster, far);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.home_radius = 0;
     }
     world.monster_idle_stimulus(monster);
@@ -8345,7 +8369,7 @@ fn idle_summon_skips_monsterhome_despawn() {
     world.map.register_creature_at(home, player);
     let summon = insert_summon(&mut world, "Summon", home, player);
     relocate_monster(&mut world, summon, far);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.home_radius = 3;
     }
     world.monster_idle_stimulus(summon);
@@ -8382,7 +8406,7 @@ fn summon_loses_target_beyond_10_tiles() {
         k.base_mut().follow_target = None;
     }
     let summon = insert_summon(&mut world, "Summon", summon_pos, master);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.lose_target_percent = 0;
     }
     wake_monster(&mut world, summon);
@@ -8412,7 +8436,7 @@ fn summon_does_not_roll_lose_target() {
         k.base_mut().follow_target = None;
     }
     let summon = insert_summon(&mut world, "Summon", summon_pos, master);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+    if let Some(m) = world.creatures.monster_mut(summon) {
         m.lose_target_percent = 100;
         m.melee_skill = 10;
     }
@@ -8435,7 +8459,7 @@ fn challenge_does_not_suppress_flee() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.run_away_health = 50;
         m.base.health = 10;
         m.is_hostile = true;
@@ -8466,7 +8490,7 @@ fn second_idle_in_same_millisecond_runs() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let monster = insert_monster(&mut world, "Rat", pos, 200);
-    world.server_ms = 5_000;
+    world.clock.server_ms = 5_000;
     world.monster_idle_stimulus(monster);
     world.monster_idle_stimulus(monster);
     assert_eq!(
@@ -8501,7 +8525,7 @@ fn dist_dance_hold_waits_without_go() {
     world.map.register_creature_at(ppos, player);
     let monster =
         insert_monster_with_config(&mut world, "Hunter", mpos, 200, dist_idle_monster_config(4));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 15;
         m.lose_target_percent = 0;
@@ -8586,7 +8610,7 @@ fn counted_player_summon_stays() {
 fn on_think_registration_does_not_skip_native_idle() {
     let mut world = beat_driven_test_world();
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.registered_events.insert("onThink".to_string());
     }
     world.monster_idle_stimulus(monster);
@@ -8611,7 +8635,7 @@ fn fistless_melee_chase_waits_once() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 0;
         m.lose_target_percent = 0;
@@ -8624,7 +8648,7 @@ fn fistless_melee_chase_waits_once() {
     let base = world.creatures.get(monster).unwrap().base();
     assert!(base.todo.has_go(), "fist-less melee chase must still step");
     assert_eq!(
-        idle_wait_count(&base.todo, world.server_ms),
+        idle_wait_count(&base.todo, world.clock.server_ms),
         1,
         "fist-less melee chase waits one second"
     );
@@ -8656,7 +8680,7 @@ fn fistless_dist_standoff_waits_twice() {
     world.map.register_creature_at(ppos, player);
     let monster =
         insert_monster_with_config(&mut world, "Hunter", mpos, 200, dist_idle_monster_config(4));
-    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.melee_skill = 0;
         m.lose_target_percent = 0;
@@ -8666,7 +8690,7 @@ fn fistless_dist_standoff_waits_twice() {
 
     let mut held = false;
     for _ in 0..40 {
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+        if let Some(m) = world.creatures.monster_mut(monster) {
             m.state = MonsterState::Idle;
             m.melee_skill = 0;
             m.base.walk_queue.clear();
@@ -8675,7 +8699,7 @@ fn fistless_dist_standoff_waits_twice() {
             m.base.next_wakeup = None;
         }
         world.monster_idle_stimulus(monster);
-        let server_ms = world.server_ms;
+        let server_ms = world.clock.server_ms;
         let todo = &world.creatures.get(monster).unwrap().base().todo;
         if !todo.has_go() {
             assert_eq!(
@@ -8696,7 +8720,7 @@ fn fistless_dist_standoff_waits_twice() {
 #[test]
 fn test_yield_after_step_waits_for_earliest_walk_time() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 2400;
+    world.clock.server_ms = 2400;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(k) = world.creatures.get_mut(monster) {
         let base = k.base_mut();
@@ -8719,7 +8743,7 @@ fn test_yield_after_step_waits_for_earliest_walk_time() {
 #[test]
 fn test_yield_without_pending_walk_rearms_next_millisecond() {
     let mut world = beat_driven_test_world();
-    world.server_ms = 2400;
+    world.clock.server_ms = 2400;
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(k) = world.creatures.get_mut(monster) {
         let base = k.base_mut();
@@ -8748,16 +8772,18 @@ fn queued_monster_talk_uses_talk_animal_low() {
     let m = insert_monster(&mut w, "Rat", mpos, 200);
     let cn = tfs_rust_common::ConnId(3);
     let _v = insert_spectator_player(&mut w, cn, test_player("Spec", Position::new(101, 100, 7)));
-    w.known_creatures_by_conn
+    w.sessions
+        .known_creatures
         .insert(cn, KnownCreatureTable::default());
-    w.pending_outgoing.clear();
+    w.sessions.outgoing.clear();
 
     let _ = w.enqueue_creature_talk(m, "Hicks!");
     w.todo_start_from_action(m, 1);
     w.run_monster_todo_execute(m);
 
     let pkts = w
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&cn)
         .expect("spectator gets the speech");
     let say = pkts

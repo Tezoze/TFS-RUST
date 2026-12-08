@@ -195,7 +195,7 @@ pub(crate) fn name_door_allowed(world: &GameWorld, cid: CreatureId, item_id: Ite
     let Some(house_id) = house_id_at(world, pos) else {
         return false;
     };
-    let Some(CreatureKind::Player(player)) = world.creatures.get(cid) else {
+    let Some(player) = world.creatures.player(cid) else {
         return false;
     };
     if world
@@ -359,7 +359,7 @@ pub fn on_creature_step(
         if !world.door_ids.open_level.contains(&item.item_type) {
             continue;
         }
-        if !matches!(world.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if !world.creatures.player(cid).is_some() {
             continue;
         }
         if player_has_access(world, cid) {
@@ -396,7 +396,7 @@ fn custom_i32(world: &GameWorld, item_id: ItemId, key: &str) -> Option<i32> {
 }
 
 fn player_has_access(world: &GameWorld, cid: CreatureId) -> bool {
-    let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+    let Some(p) = world.creatures.player(cid) else {
         return false;
     };
     world

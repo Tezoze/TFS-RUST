@@ -2,7 +2,8 @@
 # C++ leftover image (Alpine + cmake `tfs`) was replaced 2026-08-14.
 # No BuildKit `--mount=type=cache` — Compose on some hosts still uses the legacy builder.
 
-FROM rust:1.96-bookworm AS builder
+# Same version as `rust-toolchain.toml` (not copied in, so rustup does not fetch extra components).
+FROM rust:1.100.1-bookworm AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential pkg-config \
@@ -10,7 +11,7 @@ RUN apt-get update \
 
 WORKDIR /src
 
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 COPY rust-src ./rust-src
 COPY crates ./crates
 COPY tools ./tools
@@ -19,7 +20,7 @@ COPY .sqlx ./.sqlx
 ENV SQLX_OFFLINE=true \
     CARGO_TERM_COLOR=never
 
-RUN cargo build --release --bin tfs-rust
+RUN cargo build --release --locked --bin tfs-rust
 
 FROM debian:bookworm-slim AS runtime
 

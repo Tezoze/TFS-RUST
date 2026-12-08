@@ -35,7 +35,7 @@ fn process_creatures_does_not_call_on_think() {
 
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, 100);
-    let npc = crate::test_world::support::insert_npc(&mut world, "Tom", pos, 100);
+    let _npc = crate::test_world::support::insert_npc(&mut world, "Tom", pos, 100);
 
     const BEAT_MS: u64 = 200;
     // 9 beats = 1800 ms → creature counter fires once at 1750 ms threshold.
@@ -103,7 +103,7 @@ fn process_creatures_does_not_clear_targets() {
     let monster = crate::test_world::support::insert_monster(&mut world, "Rat", mpos, 200);
 
     // Manually set a target (simulating a chase that went out of view).
-    if let Some(crate::creature::CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
+    if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
@@ -128,12 +128,12 @@ fn decay_advances_on_server_ms_772() {
     let corpse_id = world.items.insert(crate::item::Item::new(3058, 1));
     world.decay.schedule(corpse_id, 1_000, None);
 
-    assert_eq!(world.server_ms, 0);
+    assert_eq!(world.clock.server_ms, 0);
     for _ in 0..5 {
         world.advance_beat(200);
     }
-    assert_eq!(world.server_ms, 1_000);
-    let expired = world.decay.tick(world.server_ms);
+    assert_eq!(world.clock.server_ms, 1_000);
+    let expired = world.decay.tick(world.clock.server_ms);
     assert_eq!(expired.len(), 1);
     assert_eq!(expired[0].0, corpse_id);
 }
@@ -146,7 +146,6 @@ use crate::inventory::InventorySlot;
 use crate::tile::{Tile, TileBody};
 use slotmap::Key;
 use tfs_rust_common::ConnId;
-use tfs_rust_common::enums::ConditionType;
 use tfs_rust_content::item_abilities::ItemAbilities;
 use tfs_rust_content::otb::ItemType;
 
@@ -185,7 +184,7 @@ fn equip_regen_ring(
         .items
         .insert(crate::item::Item::new_single(item_type_id));
     let slot = InventorySlot::Ring as u8;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         let idx = crate::inventory::slot_to_array_index(slot).expect("slot");
         p.equipment_slots[idx] = Some(iid);
     }
@@ -227,7 +226,7 @@ fn eating_does_not_arm_item_regen() {
         .unwrap();
 
     for round in 1..=60 {
-        world.round_nr = round;
+        world.clock.round_nr = round;
         world.process_creatures();
     }
 
@@ -258,13 +257,14 @@ fn life_ring_regens_every_3_rounds() {
     let _ = equip_regen_ring(&mut world, pid, 2205, 3000);
 
     for round in 1..=9 {
-        world.pending_outgoing.clear();
-        world.round_nr = round;
+        world.sessions.outgoing.clear();
+        world.clock.round_nr = round;
         world.process_creatures();
         if round.is_multiple_of(3) {
             assert!(
                 world
-                    .pending_outgoing
+                    .sessions
+                    .outgoing
                     .get(&conn)
                     .is_some_and(|p| !p.is_empty()),
                 "stats/health packets at round {round}"
@@ -297,7 +297,7 @@ fn ring_of_healing_regens_every_round() {
     let _ = equip_regen_ring(&mut world, pid, 2216, 1000);
 
     for round in 1..=4 {
-        world.round_nr = round;
+        world.clock.round_nr = round;
         world.process_creatures();
     }
 
@@ -324,7 +324,7 @@ fn item_regen_blocked_in_pz() {
     let pid = insert_player(&mut world, player);
     let _ = equip_regen_ring(&mut world, pid, 2216, 1000);
 
-    world.round_nr = 1;
+    world.clock.round_nr = 1;
     world.process_creatures();
 
     let p = world.creatures.get(pid).unwrap();
@@ -347,11 +347,11 @@ fn item_regen_skips_dead() {
     player.mana = 0;
     player.max_mana = 50;
     let pid = insert_player(&mut world, player);
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(pid) {
+    if let Some(p) = world.creatures.player_mut(pid) {
         p.item_regen_interval = 1;
     }
 
-    world.round_nr = 1;
+    world.clock.round_nr = 1;
     assert!(
         !world.process_item_regen(pid, 1),
         "dead player must not receive item regen"
@@ -379,10 +379,10 @@ fn item_regen_stops_on_unequip() {
     player.max_mana = 50;
     let pid = insert_player(&mut world, player);
     let iid = equip_regen_ring(&mut world, pid, 2216, 1000);
-    world.round_nr = 1;
+    world.clock.round_nr = 1;
     world.process_creatures();
     world.remove_equip_item_abilities(pid, iid, InventorySlot::Ring as u8);
-    world.round_nr = 2;
+    world.clock.round_nr = 2;
     world.process_creatures();
 
     let p = world.creatures.get(pid).unwrap();
@@ -409,7 +409,7 @@ fn earliest_logout_round_expiry_clears_pk_marks() {
     let pid = insert_player(&mut world, player);
 
     // round_nr = 10; 10 <= 10, so timer expires.
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     world.process_creatures();
 
     let p = world.creatures.get(pid).unwrap();
@@ -437,7 +437,7 @@ fn earliest_logout_round_not_expired_before_round() {
     player.earliest_logout_round = 10;
     let pid = insert_player(&mut world, player);
 
-    world.round_nr = 5;
+    world.clock.round_nr = 5;
     world.process_creatures();
 
     let p = world.creatures.get(pid).unwrap();
@@ -493,14 +493,14 @@ fn process_creatures_sends_icons_when_round_crosses_logout() {
     let player = insert_player(&mut world, test_player("Icons", pos));
     let conn = ConnId(1);
     world.register_conn_mapping(conn, player);
-    world.round_nr = 10;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(player) {
+    world.clock.round_nr = 10;
+    if let Some(p) = world.creatures.player_mut(player) {
         p.earliest_logout_round = 10;
         p.client_icons = 0x80;
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.process_creatures();
-    let outgoing = world.pending_outgoing.get(&conn);
+    let outgoing = world.sessions.outgoing.get(&conn);
     assert!(
         outgoing.is_some_and(|q| q.iter().any(|b| !b.is_empty() && b[0] == 0xA2)),
         "CheckState sweep must send 0xA2 when swords/logout round expires"

@@ -83,7 +83,7 @@ tools/packet-proxy/                                 # Optional packet capture he
 ## Contributing
 
 - Match 7.72 reference behavior unless explicitly documented; cite C++ file + function in ported Rust.
-- Run before a PR: `SQLX_OFFLINE=true cargo test --workspace`, `cargo clippy --workspace -- -D warnings`, `cargo fmt --all`.
+- Run before a PR: `SQLX_OFFLINE=true cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all`.
 - Use [GitHub Issues](https://github.com/Tezoze/TFS-RUST/issues) for bugs and features (not general support threads).
 
 ---

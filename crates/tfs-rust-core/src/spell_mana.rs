@@ -17,13 +17,13 @@ impl GameWorld {
         let infinite_mana = self.player_has_flag(cid, PLAYER_FLAG_HAS_INFINITE_MANA);
         let infinite_soul = self.player_has_flag(cid, PLAYER_FLAG_HAS_INFINITE_SOUL);
         if !infinite_mana {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.mana -= mana as i32;
             }
             self.send_player_stats(cid);
         }
         if !infinite_soul {
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.economy.soul -= soul as i32;
             }
             self.send_player_stats(cid);
@@ -57,7 +57,7 @@ impl GameWorld {
     /// Whether player `cid` can pay `mana` and `soul` (`CheckMana` throws
     /// `NOTENOUGHMANA` / `NOTENOUGHSOULPOINTS` otherwise).
     pub(crate) fn spell_can_pay(&self, cid: CreatureId, mana: u32, soul: u32) -> bool {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let mana_ok =

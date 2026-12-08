@@ -51,7 +51,7 @@ impl GameWorld {
         }
         let regen_ms = u64::from(self.mechanics.profile.stamina_regen_seconds).saturating_mul(1000);
         let drain_ms = u64::from(self.mechanics.profile.stamina_drain_seconds).saturating_mul(1000);
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         let mut changed: Vec<CreatureId> = Vec::new();
 
         for (cid, kind) in self.creatures.iter_mut() {
@@ -101,7 +101,7 @@ impl GameWorld {
         let max = self.mechanics.profile.stamina_max_minutes;
         let capped = if max == 0 { minutes } else { minutes.min(max) };
         {
-            let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) else {
+            let Some(p) = self.creatures.player_mut(cid) else {
                 return false;
             };
             p.stamina_minutes = capped;
@@ -147,7 +147,7 @@ mod tests {
         player.stamina_minutes = 10;
         player.earliest_logout_round = 0;
         let cid = insert_player(&mut world, player);
-        world.round_nr = 5;
+        world.clock.round_nr = 5;
         world.tick_stamina();
         let CreatureKind::Player(p) = world.creatures.get(cid).unwrap() else {
             panic!("player");
@@ -163,7 +163,7 @@ mod tests {
         player.stamina_minutes = 10;
         player.earliest_logout_round = 50;
         let cid = insert_player(&mut world, player);
-        world.round_nr = 5;
+        world.clock.round_nr = 5;
         world.tick_stamina();
         let CreatureKind::Player(p) = world.creatures.get(cid).unwrap() else {
             panic!("player");

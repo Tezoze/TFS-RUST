@@ -115,7 +115,7 @@ impl GameWorld {
         let Some(partner) = self.creature_by_wire_id(partner_wire) else {
             return Err(ReturnValue::PlayerWithThisNameIsNotOnline);
         };
-        if !matches!(self.creatures.get(partner), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(partner).is_some() {
             return Err(ReturnValue::ThisIsImpossible);
         }
         if obj.pos.x != 0xFFFF {
@@ -148,7 +148,7 @@ impl GameWorld {
         obj: ActionObjectRef,
         partner_wire: u32,
     ) -> Result<(), ReturnValue> {
-        if !matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(cid).is_some() {
             return Err(ReturnValue::NotPossible);
         }
         let thing = self
@@ -174,7 +174,7 @@ impl GameWorld {
         if cid == partner {
             return Err(ReturnValue::ThisIsImpossible);
         }
-        if !matches!(self.creatures.get(partner), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(partner).is_some() {
             return Err(ReturnValue::PlayerWithThisNameIsNotOnline);
         }
         if self.trades.sides.contains_key(&cid) {
@@ -495,7 +495,7 @@ impl GameWorld {
         incoming: ItemId,
         outgoing: ItemId,
     ) -> Result<(), ReturnValue> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(receiver) else {
+        let Some(p) = self.creatures.player(receiver) else {
             return Err(ReturnValue::NotPossible);
         };
         let cap = p.capacity as u32;
@@ -574,16 +574,13 @@ impl GameWorld {
 
     /// `NotifyGo` trade cancel (`cract.cc:1489-1511`).
     pub(crate) fn player_check_trade_walk(&mut self, cid: CreatureId) {
-        if !matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(cid).is_some() {
             return;
         }
         let Some(side) = self.trades.sides.get(&cid).copied() else {
             return;
         };
-        let partner_ok = matches!(
-            self.creatures.get(side.partner),
-            Some(CreatureKind::Player(_))
-        );
+        let partner_ok = self.creatures.player(side.partner).is_some();
         let accessible = self.trade_item_accessible(cid, side.item);
         let (pos, partner_pos) = match (
             self.creatures.get(cid).map(|k| k.position()),
@@ -968,8 +965,8 @@ mod tests {
         let (mut world, a, b, _, _) = two_traders();
         world.houses.ensure_houses([1]);
         world.houses.set_owner(1, 10);
-        let seller = a.data().as_ffi() as u64;
-        let buyer = b.data().as_ffi() as u64;
+        let seller = a.data().as_ffi();
+        let buyer = b.data().as_ffi();
         assert_eq!(world.lua_house_start_trade(1, seller, buyer), 0);
         world.player_accept_trade(a);
         world.player_accept_trade(b);

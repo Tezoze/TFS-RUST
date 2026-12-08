@@ -1,4 +1,17 @@
 //! Simulation core: map, entities, config, scheduler hooks.
+
+// Test code builds fixtures field by field and indexes small grids by loop counter; those
+// style lints stay on for production code (`cargo clippy --all-targets` in CI).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::field_reassign_with_default,
+        clippy::needless_range_loop,
+        clippy::explicit_counter_loop,
+        clippy::type_complexity,
+        clippy::drop_non_drop
+    )
+)]
 // C++ reference: `game.cpp`, `map.cpp`, `configmanager.cpp` (see per-module comments).
 
 mod actions;
@@ -93,6 +106,7 @@ mod lua_script_talkaction;
 mod magic_field;
 mod mail;
 mod mail_delivery;
+mod mail_state;
 pub mod map;
 mod map_live;
 mod map_point;
@@ -143,8 +157,10 @@ mod rune_combat_772;
 mod rune_field_772;
 mod rune_support_772;
 pub mod scheduler;
+pub mod script_env;
 mod sector_refresh;
 mod server_save;
+pub mod sessions;
 mod shop;
 #[cfg(test)]
 mod shop_lua_tests;
@@ -187,7 +203,10 @@ pub mod walk;
 pub mod walk_action;
 pub mod weapon;
 pub mod wildcard;
+mod world_clock;
 pub mod world_light;
+mod world_scratch;
+pub mod world_settings;
 
 // Phase PM — player module consolidation. The formerly flat `player_*.rs` /
 // `game_world_player.rs` files moved into `player/` (see `player/mod.rs`).

@@ -111,26 +111,6 @@ fn resolve_rune_center(
     world.get_player_position(cid.data().as_ffi())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-    use tfs_rust_lua::compile_native_spell_combats;
-
-    #[test]
-    fn registry_finds_energy_strike() {
-        let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        if !data
-            .join("scripts/spells/attack/energy_strike.lua")
-            .exists()
-        {
-            return;
-        }
-        let reg = NativeSpellCombatRegistry::from_compiled(compile_native_spell_combats(&data));
-        assert!(reg.is_native("ex,ori, vis"));
-    }
-}
-
 fn offset_by_direction(pos: Position, dir: u8) -> Position {
     let (dx, dy) = match dir {
         0 => (0i16, -1),
@@ -275,5 +255,25 @@ fn resolve_damage(
             );
             (-hit, -hit)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use tfs_rust_lua::compile_native_spell_combats;
+
+    #[test]
+    fn registry_finds_energy_strike() {
+        let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        if !data
+            .join("scripts/spells/attack/energy_strike.lua")
+            .exists()
+        {
+            return;
+        }
+        let reg = NativeSpellCombatRegistry::from_compiled(compile_native_spell_combats(&data));
+        assert!(reg.is_native("ex,ori, vis"));
     }
 }

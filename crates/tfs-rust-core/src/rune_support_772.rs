@@ -40,7 +40,7 @@ impl GameWorld {
         soul: i32,
         delay_ms: u64,
     ) -> Result<(), ReturnValue> {
-        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return Ok(());
         };
         let unlimited =
@@ -81,7 +81,7 @@ impl GameWorld {
         {
             return Err(ReturnValue::NotPossible);
         }
-        if self.pvp_config.world_type == WorldType::NoPvp
+        if self.settings.pvp.world_type == WorldType::NoPvp
             && self.is_peaceful_772(cid)
             && self.is_peaceful_772(target)
         {
@@ -116,14 +116,14 @@ impl GameWorld {
         if let Some(kind) = self.creatures.get_mut(target) {
             Self::recompute_speed_from_conditions(kind.base_mut());
         }
-        let target_is_player = matches!(self.creatures.get(target), Some(CreatureKind::Player(_)));
+        let target_is_player = self.creatures.player(target).is_some();
         if target_is_player {
             self.send_player_icons(target);
         }
         self.announce_creature_speed(target);
 
         // `BlockLogout(60, Target->Type == PLAYER)`, then the two effects.
-        if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if self.creatures.player(cid).is_some() {
             self.player_block_logout_infight(cid, target_is_player);
         }
         if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
@@ -146,7 +146,7 @@ impl GameWorld {
             Some(CreatureKind::Monster(m)) => m.base.name.clone(),
             _ => return Err(ReturnValue::YouMayNotAttackThisPlayer),
         };
-        let actor_is_player = matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)));
+        let actor_is_player = self.creatures.player(cid).is_some();
         let summoned = self
             .creatures
             .get(cid)
@@ -155,7 +155,7 @@ impl GameWorld {
         if actor_is_player && summoned >= 2 {
             return Err(ReturnValue::CannotControlMoreCreatures);
         }
-        if self.pvp_config.world_type == WorldType::NoPvp
+        if self.settings.pvp.world_type == WorldType::NoPvp
             && self.is_peaceful_772(cid)
             && self.is_peaceful_772(target)
         {
@@ -171,7 +171,7 @@ impl GameWorld {
         if !convinceable {
             return Err(ReturnValue::NotPossible);
         }
-        let delay = match self.pvp_config.world_type {
+        let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             _ => 2000,
         };
@@ -190,9 +190,9 @@ impl GameWorld {
     /// master and restarts its list with a 100 ms wait. Its target stays.
     fn convince_monster_772(&mut self, master: CreatureId, slave: CreatureId) {
         self.notify_monsterhome_of_death(slave);
-        let master_is_player = matches!(self.creatures.get(master), Some(CreatureKind::Player(_)));
+        let master_is_player = self.creatures.player(master).is_some();
         let previous = self.creatures.get(slave).and_then(|k| k.base().master);
-        if let Some(CreatureKind::Monster(m)) = self.creatures.get_mut(slave) {
+        if let Some(m) = self.creatures.monster_mut(slave) {
             m.base.bind_master(master, master_is_player);
             m.base.drop_loot = false;
             m.base.skill_loss = false;
@@ -263,7 +263,7 @@ impl GameWorld {
             Some(p) if !self.tile_in_protection_zone(p) => p,
             _ => return Err(ReturnValue::NotEnoughRoom),
         };
-        let delay = match self.pvp_config.world_type {
+        let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             _ => 2000,
         };
@@ -271,7 +271,7 @@ impl GameWorld {
         let _ = self.lua_script_item_remove(corpse.data().as_ffi(), -1);
         // `CreateMonster(33, x, y, z, 0, Actor->ID, true)`: its own `SearchFreeField(2)`.
         let place_at = self.search_free_field(field, 2).unwrap_or(field);
-        let master_is_player = matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)));
+        let master_is_player = self.creatures.player(cid).is_some();
         let _ = self.monster_create_summon_at(cid, master_is_player, "skeleton", true, place_at);
         Ok(())
     }
@@ -299,7 +299,7 @@ impl GameWorld {
             }
         }
         self.broadcast_magic_effect(dest, EFFECT_POFF);
-        if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if self.creatures.player(cid).is_some() {
             self.player_block_logout_infight(cid, true);
         }
         Ok(())

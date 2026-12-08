@@ -9,8 +9,6 @@ pub mod pvp;
 pub mod rng;
 pub mod spell_tile_order;
 
-use slotmap::SlotMap;
-
 use crate::condition::{ActiveCondition, add_condition_merge};
 use crate::creature::CreatureKind;
 use crate::ids::CreatureId;
@@ -87,7 +85,7 @@ pub struct CombatListCredit {
 /// Returns `true` if any change was applied.  
 // C++ reference: `Game::combatChangeHealth`, `Combat::Combat::doTargetCombat`.
 pub fn execute(
-    creatures: &mut SlotMap<CreatureId, CreatureKind>,
+    creatures: &mut crate::creature_store::CreatureStore,
     attacker: Option<CreatureId>,
     target: CreatureId,
     damage: &CombatDamage,
@@ -98,7 +96,7 @@ pub fn execute(
 
 /// Like [`execute`], but records combat-list credit with round/summon split when `credit` is set.
 pub fn execute_with_credit(
-    creatures: &mut SlotMap<CreatureId, CreatureKind>,
+    creatures: &mut crate::creature_store::CreatureStore,
     attacker: Option<CreatureId>,
     target: CreatureId,
     damage: &CombatDamage,
@@ -131,7 +129,7 @@ pub fn execute_with_credit(
 }
 
 fn apply_mana_change(
-    creatures: &mut SlotMap<CreatureId, CreatureKind>,
+    creatures: &mut crate::creature_store::CreatureStore,
     target: CreatureId,
     delta: i32,
 ) -> bool {
@@ -148,7 +146,7 @@ fn apply_mana_change(
 }
 
 fn apply_health_delta(
-    creatures: &mut SlotMap<CreatureId, CreatureKind>,
+    creatures: &mut crate::creature_store::CreatureStore,
     attacker: Option<CreatureId>,
     target: CreatureId,
     delta: i32,
@@ -200,7 +198,7 @@ fn apply_health_delta(
 }
 
 fn dispel_conditions(
-    creatures: &mut SlotMap<CreatureId, CreatureKind>,
+    creatures: &mut crate::creature_store::CreatureStore,
     target: CreatureId,
     dtype: tfs_rust_common::enums::ConditionType,
 ) -> bool {
@@ -215,7 +213,7 @@ fn dispel_conditions(
 
 /// Store poison/fire/energy DoT credit origin on the target (`crmain.cc:587-609`).
 pub fn set_dot_damage_origin(
-    creatures: &mut SlotMap<CreatureId, CreatureKind>,
+    creatures: &mut crate::creature_store::CreatureStore,
     target: CreatureId,
     origin: CreatureId,
     ctype: tfs_rust_common::enums::ConditionType,
@@ -238,7 +236,7 @@ pub fn set_dot_damage_origin(
 
 /// Add or merge a condition on the target creature.
 pub fn apply_condition(
-    creatures: &mut SlotMap<CreatureId, CreatureKind>,
+    creatures: &mut crate::creature_store::CreatureStore,
     target: CreatureId,
     cond: ActiveCondition,
 ) {
@@ -275,7 +273,7 @@ pub fn combat_type_hit_effect(combat_type: CombatType) -> Option<u8> {
 #[cfg(test)]
 mod summon_split_tests {
     use super::*;
-    use crate::creature::CreatureKind;
+
     use crate::test_world::support::{
         beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
     };
@@ -298,7 +296,7 @@ mod summon_split_tests {
         let victim_id = insert_player(&mut world, victim);
         let master_id = insert_player(&mut world, test_player("Master", master_pos));
         let summon_id = insert_player(&mut world, test_player("Summon", summon_pos));
-        if let Some(CreatureKind::Player(s)) = world.creatures.get_mut(summon_id) {
+        if let Some(s) = world.creatures.player_mut(summon_id) {
             s.base.master = Some(master_id);
         }
 

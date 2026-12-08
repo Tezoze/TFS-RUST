@@ -282,7 +282,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     fn player_is_pz_locked(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<bool> {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
-            CreatureKind::Player(p) => Some(p.earliest_protection_zone_round > self.round_nr),
+            CreatureKind::Player(p) => Some(p.earliest_protection_zone_round > self.clock.round_nr),
             _ => None,
         })
     }
@@ -1013,7 +1013,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let Some(cid) = self.resolve_creature_from_script(creature_id) else {
             return false;
         };
-        matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
+        self.creatures.player(cid).is_some()
     }
 
     fn is_creature_in_ghost_mode(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> bool {
@@ -1050,15 +1050,17 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             return uid;
         }
         // No ATTR_UNIQUE_ID — check reverse index for O(1) "already registered?".
-        if let Some(&existing) = self.script_env_item_to_uid.borrow().get(&iid) {
+        if let Some(&existing) = self.script_env.item_to_uid.borrow().get(&iid) {
             return existing;
         }
-        let local_uid = self.script_env_last_uid.get();
-        self.script_env_last_uid.set(local_uid + 1);
-        self.script_env_local_map
+        let local_uid = self.script_env.last_uid.get();
+        self.script_env.last_uid.set(local_uid + 1);
+        self.script_env
+            .local_map
             .borrow_mut()
             .insert(local_uid, iid);
-        self.script_env_item_to_uid
+        self.script_env
+            .item_to_uid
             .borrow_mut()
             .insert(iid, local_uid);
         local_uid
@@ -1075,7 +1077,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 .map(|(k, _)| k)?
         } else {
             // Script env local map path.
-            *self.script_env_local_map.borrow().get(&uid)?
+            *self.script_env.local_map.borrow().get(&uid)?
         };
         let item = self.items.get(iid)?;
         if item.attributes.as_deref().is_some_and(|a| a.has_depot_id()) {
@@ -1126,7 +1128,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     }
 
     fn get_world_type(&self) -> i32 {
-        match self.pvp_config.world_type {
+        match self.settings.pvp.world_type {
             tfs_rust_common::WorldType::NoPvp => 0,
             tfs_rust_common::WorldType::Pvp => 1,
             tfs_rust_common::WorldType::PvpEnforced => 2,
@@ -1454,7 +1456,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             return (0, 0, 0);
         };
         let center = tfs_rust_common::Position { x, y, z };
-        let pos = if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        let pos = if self.creatures.player(cid).is_some() {
             self.player_get_closest_free_position(cid, center, max_radius, must_be_reachable)
         } else {
             self.get_closest_free_position(cid, center, max_radius, must_be_reachable)
@@ -1534,7 +1536,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let Some(cid) = self.resolve_creature_u64(creature_id) else {
             return Vec::new();
         };
-        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+        let Some(m) = self.creatures.monster(cid) else {
             return Vec::new();
         };
         // Body objects outside the bag slot.
@@ -1675,7 +1677,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         addons: u8,
     ) -> Option<bool> {
         let cid = self.resolve_creature_u64(creature_id)?;
-        if !matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+        if !self.creatures.player(cid).is_some() {
             return None;
         }
         Some(self.player_can_wear(cid, look_type, addons))
@@ -1766,10 +1768,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         for &pos in &rec.tiles {
             if let Some(tile) = self.map.get_tile(pos) {
                 for &cid in tile.body().creatures() {
-                    if matches!(
-                        self.creatures.get(cid),
-                        Some(crate::creature::CreatureKind::Player(_))
-                    ) {
+                    if self.creatures.player(cid).is_some() {
                         player_ids.push(cid.data().as_ffi());
                     }
                 }
@@ -1823,7 +1822,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let Some(cid) = self.resolve_creature_from_script(creature_id) else {
             return false;
         };
-        let Some(crate::creature::CreatureKind::Player(p)) = self.creatures.get(cid) else {
+        let Some(p) = self.creatures.player(cid) else {
             return false;
         };
         let edit = crate::player_flags::has_player_flag(
@@ -2161,7 +2160,7 @@ mod e5_e6_e7_script_tests {
         assert_eq!(world.get_creature_master(wild.data().as_ffi()), None);
 
         let summon = insert_monster(&mut world, "bear", pos, 200);
-        if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(summon) {
+        if let Some(m) = world.creatures.monster_mut(summon) {
             m.base.master = Some(player_cid);
         }
         assert_eq!(world.get_creature_master(summon.data().as_ffi()), Some(pid));

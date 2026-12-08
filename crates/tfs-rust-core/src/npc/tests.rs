@@ -30,7 +30,6 @@ use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PL
 use crate::test_support::{
     ensure_walkable_tile, insert_player, minimal_creature_base, minimal_world, sim_hero_player,
 };
-use slotmap::Key;
 
 fn span() -> SourceSpan {
     SourceSpan {
@@ -265,7 +264,7 @@ fn greeting_farewell_trace() {
     let mut world = minimal_world();
     world.npcs_db = db;
     world.mechanics.profile.npc = NpcTuning::classic_772();
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
 
@@ -324,7 +323,7 @@ fn greeting_farewell_trace() {
         Some(CreatureKind::Npc(n)) if n.runtime.activity == NpcActivity::Leaving
     ));
     // Drain reply waits + ChangeState to Idle.
-    world.server_ms = world.server_ms.saturating_add(20_000);
+    world.clock.server_ms = world.clock.server_ms.saturating_add(20_000);
     crate::test_support::drain_todos_until_idle(&mut world);
     assert!(matches!(
         world.creatures.get(npc),
@@ -342,7 +341,7 @@ fn two_player_busy_queue_and_timeout() {
     let mut world = minimal_world();
     world.npcs_db = db;
     world.mechanics.profile.npc = NpcTuning::classic_772();
-    world.round_nr = 800;
+    world.clock.round_nr = 800;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
 
@@ -382,7 +381,7 @@ fn two_player_busy_queue_and_timeout() {
         Some(CreatureKind::Npc(n)) if n.runtime.focus == Some(p1)
     ));
 
-    world.round_nr = 837;
+    world.clock.round_nr = 837;
     let mut t3 = DialogueTrace::default();
     world.npc_idle_stimulus(npc, &mut t3);
     assert!(
@@ -439,7 +438,7 @@ fn remove_player_releases_focus_via_vanish() {
     let mut world = minimal_world();
     world.npcs_db = db;
     world.mechanics.profile.npc = NpcTuning::classic_772();
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
 
@@ -503,7 +502,7 @@ fn npc5_world() -> GameWorld {
 fn equip_backpack(world: &mut GameWorld, cid: CreatureId) {
     let bag = world.items.insert(Item::new_single(1987));
     world.container_registry.register(Container::new(bag, 20));
-    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+    if let Some(p) = world.creatures.player_mut(cid) {
         p.equipment_slots[2] = Some(bag);
     }
 }
@@ -638,7 +637,7 @@ fn bank_change_delete_then_create_ordering() {
     ];
     let mut world = npc5_world();
     register_named_npc(&mut world, pending_with_rules("Eva", rules));
-    world.round_nr = 400;
+    world.clock.round_nr = 400;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
     let npc = insert_npc_from_db(&mut world, "Eva", home);
@@ -697,7 +696,7 @@ fn quentin_heal_clears_poison_and_effect() {
     };
     let mut world = npc5_world();
     world.npcs_db = db;
-    world.round_nr = 200;
+    world.clock.round_nr = 200;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
     let npc = insert_npc_from_db(&mut world, "Quentin", home);
@@ -917,8 +916,8 @@ fn reply_todo_schedules_wait_talk_chain() {
     let mut world = minimal_world();
     world.npcs_db = db;
     world.mechanics.profile.npc = NpcTuning::classic_772();
-    world.round_nr = 100;
-    world.server_ms = 100_000;
+    world.clock.round_nr = 100;
+    world.clock.server_ms = 100_000;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
 
@@ -956,7 +955,7 @@ fn reply_todo_schedules_wait_talk_chain() {
     assert!(base.todo.has_talk());
 
     // Jump past initial 1000 ms wait and drain.
-    world.server_ms = 101_000;
+    world.clock.server_ms = 101_000;
     crate::test_support::drain_todos_until_idle(&mut world);
     // After first Wait+Talk, remaining trailing wait may still be present; speech text was queued.
 }
@@ -970,8 +969,8 @@ fn talking_keepalive_schedules_wait_2000() {
     let mut world = minimal_world();
     world.npcs_db = db;
     world.mechanics.profile.npc = NpcTuning::classic_772();
-    world.round_nr = 100;
-    world.server_ms = 50_000;
+    world.clock.round_nr = 100;
+    world.clock.server_ms = 50_000;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
 
@@ -984,12 +983,12 @@ fn talking_keepalive_schedules_wait_2000() {
     world.npc_talk_stimulus(npc, p1, "hi", &mut t);
     // Clear greeting batch so IdleStimulus can run (`LockToDo` blocks otherwise).
     let _ = world.creature_todo_clear(npc);
-    if let Some(CreatureKind::Npc(n)) = world.creatures.get_mut(npc) {
+    if let Some(n) = world.creatures.npc_mut(npc) {
         n.runtime.activity = NpcActivity::Talking;
         n.runtime.focus = Some(p1);
         n.runtime.last_talk_round = 100;
     }
-    world.round_nr = 110; // still within 30-round window
+    world.clock.round_nr = 110; // still within 30-round window
 
     let mut t2 = DialogueTrace::default();
     world.npc_idle_stimulus(npc, &mut t2);
@@ -998,7 +997,7 @@ fn talking_keepalive_schedules_wait_2000() {
         matches!(
             base.todo.queue.front(),
             Some(crate::creature_todo::CreatureAction::Wait { deadline_ms })
-                if *deadline_ms == world.server_ms.saturating_add(2000)
+                if *deadline_ms == world.clock.server_ms.saturating_add(2000)
                     || *deadline_ms == 52_000
         ),
         "keepalive Wait(2000) expected, queue={:?}",
@@ -1049,7 +1048,7 @@ fn sleep_wakes_on_player_move() {
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
     let npc = insert_npc_from_db(&mut world, "Quentin", home);
-    if let Some(CreatureKind::Npc(n)) = world.creatures.get_mut(npc) {
+    if let Some(n) = world.creatures.npc_mut(npc) {
         n.runtime.activity = NpcActivity::Sleeping;
     }
     let mut hero = sim_hero_player("Hero", Position::new(101, 100, 7));
@@ -1079,7 +1078,7 @@ fn idle_roam_enqueues_go_with_fixed_rng() {
     world.npcs_db = db;
     world.mechanics.profile.npc = NpcTuning::classic_772();
     world.seed_parity_rng(42);
-    world.server_ms = 10_000;
+    world.clock.server_ms = 10_000;
     let home = Position::new(100, 100, 7);
     // Large enough pad for radius + sleep search.
     for dx in -12..=12 {
@@ -1129,7 +1128,7 @@ fn idle_roam_wait_holds_pause_before_re_idle() {
     let mut world = minimal_world();
     world.npcs_db = db;
     world.mechanics.profile.npc = NpcTuning::classic_772();
-    world.server_ms = 10_000;
+    world.clock.server_ms = 10_000;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
     let npc = insert_npc_from_db(&mut world, "Quentin", home);
@@ -1150,7 +1149,7 @@ fn idle_roam_wait_holds_pause_before_re_idle() {
     assert!(
         wakeup >= 10_000 + delay,
         "roam pause Wait({delay}) expected; wakeup={wakeup} server_ms={}",
-        world.server_ms
+        world.clock.server_ms
     );
     assert!(
         base.todo.locked,
@@ -1175,8 +1174,8 @@ fn multi_reply_delay_accounting_tom_job() {
     let mut world = minimal_world();
     world.npcs_db = db;
     world.mechanics.profile.npc = NpcTuning::classic_772();
-    world.round_nr = 700;
-    world.server_ms = 700_000;
+    world.clock.round_nr = 700;
+    world.clock.server_ms = 700_000;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
     let npc = insert_npc_from_db(&mut world, "Tom", home);
@@ -1270,7 +1269,7 @@ fn custom_predicate_host_selects_rule() {
             span: sp,
         }],
     };
-    let mut money = 0i32;
+    let money = 0i32;
     let mut rng = |lo: i32, hi: i32| lo.max(hi);
     let inv = |_id: i32| 0i32;
     let quest = |_id: u32| -1i32;
@@ -1421,7 +1420,7 @@ fn custom_action_host_records_mutate() {
     let quest = |_id: u32| -1i32;
     let spell_k = |_id: i32| 0i32;
     let spell_l = |_id: i32| 0i32;
-    let mut rng = |lo: i32, hi: i32| lo;
+    let mut rng = |lo: i32, _hi: i32| lo;
     let mut ctx = EvalContext {
         topic: 0,
         price: 0,
@@ -1563,7 +1562,7 @@ fn teach_spell_resolves_session_string() {
     let quest = |_id: u32| -1i32;
     let spell_k = |_id: i32| 0i32;
     let spell_l = |_id: i32| 0i32;
-    let mut rng = |lo: i32, hi: i32| lo;
+    let mut rng = |lo: i32, _hi: i32| lo;
     let mut ctx = eval_ctx(&inv, &quest, &spell_k, &spell_l, &mut rng);
     ctx.session_string = "find person".into();
     assert_eq!(
@@ -1698,16 +1697,16 @@ fn add_item_type(world: &mut GameWorld, server_id: u16, stackable: bool) {
 
 fn count_item_instances(world: &GameWorld, cid: CreatureId, item_type: u16) -> usize {
     let mut count = 0;
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(cid) {
-        if let Some(bag) = p.equipment_slots[2] {
-            for child in ContainerIterator::new(&world.container_registry, bag) {
-                if world
-                    .items
-                    .get(child)
-                    .is_some_and(|i| i.item_type == item_type)
-                {
-                    count += 1;
-                }
+    if let Some(p) = world.creatures.player(cid)
+        && let Some(bag) = p.equipment_slots[2]
+    {
+        for child in ContainerIterator::new(&world.container_registry, bag) {
+            if world
+                .items
+                .get(child)
+                .is_some_and(|i| i.item_type == item_type)
+            {
+                count += 1;
             }
         }
     }
@@ -1716,14 +1715,14 @@ fn count_item_instances(world: &GameWorld, cid: CreatureId, item_type: u16) -> u
 
 fn collect_stacks(world: &GameWorld, cid: CreatureId, item_type: u16) -> Vec<u16> {
     let mut stacks = Vec::new();
-    if let Some(CreatureKind::Player(p)) = world.creatures.get(cid) {
-        if let Some(bag) = p.equipment_slots[2] {
-            for child in ContainerIterator::new(&world.container_registry, bag) {
-                if let Some(item) = world.items.get(child) {
-                    if item.item_type == item_type {
-                        stacks.push(item.count);
-                    }
-                }
+    if let Some(p) = world.creatures.player(cid)
+        && let Some(bag) = p.equipment_slots[2]
+    {
+        for child in ContainerIterator::new(&world.container_registry, bag) {
+            if let Some(item) = world.items.get(child)
+                && item.item_type == item_type
+            {
+                stacks.push(item.count);
             }
         }
     }
@@ -1733,8 +1732,8 @@ fn collect_stacks(world: &GameWorld, cid: CreatureId, item_type: u16) -> Vec<u16
 #[test]
 fn talk_interrupt_clears_pending_replies() {
     let mut world = npc5_world();
-    world.server_ms = 0;
-    world.round_nr = 1;
+    world.clock.server_ms = 0;
+    world.clock.round_nr = 1;
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
     let sp = span();
@@ -1804,7 +1803,7 @@ fn talk_interrupt_clears_pending_replies() {
     assert_eq!(first_wait, 1000, "first ADDRESS wait is initial delay");
 
     // Interrupt before the welcome reply fires.
-    world.server_ms = 1500;
+    world.clock.server_ms = 1500;
     let mut t2 = DialogueTrace::default();
     world.npc_talk_stimulus(npc, p1, "help", &mut t2);
 
@@ -1856,7 +1855,7 @@ fn deferred_idle_survives_todo_clear() {
     register_named_npc(&mut world, pending_with_rules("IdleNpc", vec![]));
     let npc = insert_npc_from_db(&mut world, "IdleNpc", home);
 
-    if let Some(CreatureKind::Npc(n)) = world.creatures.get_mut(npc) {
+    if let Some(n) = world.creatures.npc_mut(npc) {
         n.runtime.activity = NpcActivity::Leaving;
         n.runtime.focus = Some(CreatureId::from(slotmap::KeyData::from_ffi(1)));
     }
@@ -2638,7 +2637,6 @@ fn player_set_storage_erases_on_minus_one() {
 /// `Player::addStorageValue` quest line — client 7.9+, once per round.
 #[test]
 fn quest_storage_toasts_once_per_round_from_790() {
-    use super::actions::NpcActionHost;
     use crate::test_support::insert_spectator_player;
     use tfs_rust_common::{ConnId, ProtocolVersion};
 
@@ -2658,7 +2656,7 @@ fn quest_storage_toasts_once_per_round_from_790() {
         conn,
         sim_hero_player("Hero", Position::new(100, 100, 7)),
     );
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_set_storage(cid, 50, 1).expect("unrelated");
     world.player_set_storage(cid, 1001, 1).expect("start");
     world.player_set_storage(cid, 1001, 2).expect("same round");
@@ -2666,7 +2664,8 @@ fn quest_storage_toasts_once_per_round_from_790() {
     let toast = b"Your questlog has been updated.";
     let count = |world: &GameWorld| {
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .map(|pkts| {
                 pkts.iter()
@@ -2677,12 +2676,12 @@ fn quest_storage_toasts_once_per_round_from_790() {
     };
     assert_eq!(count(&world), 1);
 
-    world.round_nr += 1;
+    world.clock.round_nr += 1;
     world.player_set_storage(cid, 1001, 3).expect("next round");
     assert_eq!(count(&world), 2);
 
     world.codec = tfs_rust_net::Codec::from_version(ProtocolVersion::V772).expect("772");
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_set_storage(cid, 1001, 1).expect("772");
     assert_eq!(count(&world), 0);
 }
@@ -2737,7 +2736,7 @@ fn npc_self_walk_blocked_by_furniture() {
 
     let npc = insert_npc(&mut world, "Test", home, 100);
     // Give the NPC a roam radius so dest is in range.
-    if let Some(CreatureKind::Npc(n)) = world.creatures.get_mut(npc) {
+    if let Some(n) = world.creatures.npc_mut(npc) {
         n.runtime.radius = 5;
     }
 
@@ -2750,7 +2749,7 @@ fn npc_self_walk_blocked_by_furniture() {
     // NPC idle roam must NOT walk onto the furniture tile.
     world.mechanics.profile.npc = NpcTuning::classic_772();
     world.seed_parity_rng(42);
-    world.server_ms = 10_000;
+    world.clock.server_ms = 10_000;
     let _ = world.creature_todo_clear(npc);
     let mut trace = DialogueTrace::default();
     world.npc_idle_stimulus(npc, &mut trace);
@@ -2769,7 +2768,6 @@ fn npc_self_walk_blocked_by_furniture() {
 /// AVOID at `Execute=true`). The player queryAdd only checks BLOCKSOLID, not BLOCKPATH.
 #[test]
 fn player_walk_unchanged_on_furniture() {
-    use crate::tile::Tile;
     use crate::walk::tile_query_add_creature;
     let mut world = minimal_world();
     install_furniture_type(&mut world);

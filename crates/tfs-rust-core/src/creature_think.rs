@@ -39,18 +39,18 @@ impl GameWorld {
         // player-only; death safety is the only work that applies to monsters/NPCs. Split
         // the pass so ~20k sleeping spawn monsters are not re-touched for food/PK every
         // CreatureTimeCounter fire (same lag class as `process_skills`).
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
 
-        self.scratch_stats_dirty.clear();
-        self.scratch_pk_marks.clear();
-        self.scratch_dead.clear();
+        self.scratch.stats_dirty.clear();
+        self.scratch.pk_marks.clear();
+        self.scratch.dead.clear();
 
         for &cid in self.creatures.list_order() {
             let Some(k) = self.creatures.get(cid) else {
                 continue;
             };
             if k.base().health <= 0 {
-                self.scratch_dead.push(cid);
+                self.scratch.dead.push(cid);
             }
             let CreatureKind::Player(p) = k else {
                 continue;
@@ -61,22 +61,22 @@ impl GameWorld {
             //      && !IsDead && !IsProtectionZone(pos))
             //       HP += 1; Mana += 4; SendPlayerData();
             if p.item_regen_interval > 0 && p.base.health > 0 && !p.base.is_dead {
-                self.scratch_stats_dirty.push(cid);
+                self.scratch.stats_dirty.push(cid);
             }
             // C++ PK-mark clearing (`crmain.cc:1102-1105`).
             if p.earliest_logout_round != 0 && p.earliest_logout_round <= round_nr {
-                self.scratch_pk_marks.push(cid);
+                self.scratch.pk_marks.push(cid);
             }
         }
 
-        for cid in std::mem::take(&mut self.scratch_stats_dirty) {
+        for cid in std::mem::take(&mut self.scratch.stats_dirty) {
             let _ = self.process_item_regen(cid, round_nr);
         }
 
-        for cid in std::mem::take(&mut self.scratch_pk_marks) {
+        for cid in std::mem::take(&mut self.scratch.pk_marks) {
             // 772 `ClearPlayerkillingMarks` then zero `EarliestLogoutRound` (`crmain.cc:1102-1105`).
             self.clear_playerkilling_marks(cid);
-            if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
+            if let Some(p) = self.creatures.player_mut(cid) {
                 p.earliest_logout_round = 0;
             }
             // Drop TFS-domain Infight when the 772 logout round expires (`CheckState` clear).
@@ -91,7 +91,7 @@ impl GameWorld {
             };
             if removed_infight {
                 self.on_condition_ended(cid, tfs_rust_common::enums::ConditionType::Infight);
-            } else if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_))) {
+            } else if self.creatures.player(cid).is_some() {
                 self.send_player_icons(cid);
             }
             tracing::debug!(
@@ -102,21 +102,19 @@ impl GameWorld {
         }
 
         // C++ `TPlayer::CheckState` every ProcessCreatures (`crmain.cc:1097–1099`).
-        self.scratch_creature_ids.clear();
+        self.scratch.creature_ids.clear();
         for &cid in self.creatures.list_order() {
-            if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
-                && self.conn_for_creature(cid).is_some()
-            {
-                self.scratch_creature_ids.push(cid);
+            if self.creatures.player(cid).is_some() && self.conn_for_creature(cid).is_some() {
+                self.scratch.creature_ids.push(cid);
             }
         }
-        for cid in std::mem::take(&mut self.scratch_creature_ids) {
+        for cid in std::mem::take(&mut self.scratch.creature_ids) {
             self.send_player_icons(cid);
         }
 
         // C++ `ProcessCreatures` death safety (`crmain.cc:1108–1117`).
         // Same pass still finalizes: mark then destructor (`crmain.cc:1113-1125`).
-        for cid in std::mem::take(&mut self.scratch_dead) {
+        for cid in std::mem::take(&mut self.scratch.dead) {
             if self
                 .creatures
                 .get(cid)
