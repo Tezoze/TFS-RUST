@@ -39,17 +39,18 @@ impl GameWorld {
     /// (`idle_stimulus.rs`), not ProcessSkills. Do not invent monster `SKILL_FED` regen.
     pub(crate) fn process_skills(&mut self) {
         self.scratch_creature_ids.clear();
-        self.scratch_creature_ids.extend(
-            self.creatures
-                .iter()
-                .filter(|(_, k)| {
-                    if k.base().health <= 0 || k.base().is_dead {
-                        return false;
-                    }
-                    matches!(k, CreatureKind::Player(_)) || !k.base().active_conditions.is_empty()
-                })
-                .map(|(id, _)| id),
-        );
+        // `ProcessSkills` walks `CreatureList` (`crmain.cc:1130-1139`).
+        let creatures = &self.creatures;
+        self.scratch_creature_ids
+            .extend(creatures.list_order().iter().copied().filter(|&id| {
+                let Some(k) = creatures.get(id) else {
+                    return false;
+                };
+                if k.base().health <= 0 || k.base().is_dead {
+                    return false;
+                }
+                matches!(k, CreatureKind::Player(_)) || !k.base().active_conditions.is_empty()
+            }));
 
         for cid in std::mem::take(&mut self.scratch_creature_ids) {
             // Fed before DoT (`crskill.cc` ProcessSkills: SKILL_FED Event then timer skills).

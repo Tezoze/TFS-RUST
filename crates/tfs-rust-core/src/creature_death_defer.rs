@@ -117,14 +117,16 @@ impl GameWorld {
     /// harness also calls it after `player_damage*` so JSONL `creature_death` matches C++
     /// `Damage()` (which runs `Death()` inline). Do **not** call this from `Damage` itself.
     pub fn finalize_pending(&mut self) {
-        self.scratch_creature_ids.clear();
-        for (cid, k) in self.creatures.iter() {
-            if k.base().logging_out {
-                self.scratch_creature_ids.push(cid);
-            }
-        }
-        for cid in std::mem::take(&mut self.scratch_creature_ids) {
-            if self.player_logout_possible(cid) != LogoutPossible::Ok {
+        // 7.72 walks `CreatureList` and deletes in place; the deleted creature's slot then
+        // holds the former last entry, which is checked next (`crmain.cc:1113-1125`).
+        let mut index = 0;
+        while let Some(&cid) = self.creatures.list_order().get(index) {
+            let logging_out = self
+                .creatures
+                .get(cid)
+                .is_some_and(|k| k.base().logging_out);
+            if !logging_out || self.player_logout_possible(cid) != LogoutPossible::Ok {
+                index += 1;
                 continue;
             }
             let is_dead = self.creatures.get(cid).is_some_and(|k| k.base().is_dead);
@@ -137,6 +139,9 @@ impl GameWorld {
                     self.broadcast_magic_effect(pos, MAGIC_EFFECT_POFF);
                 }
                 self.remove_creature(cid);
+            }
+            if self.creatures.list_order().get(index) == Some(&cid) {
+                index += 1;
             }
         }
     }

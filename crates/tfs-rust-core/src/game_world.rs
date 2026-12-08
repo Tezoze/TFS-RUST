@@ -89,7 +89,7 @@ pub(crate) struct PendingCreatureStepEvent {
 pub type OutgoingPacket = Arc<[u8]>;
 
 pub struct GameWorld {
-    pub creatures: SlotMap<CreatureId, CreatureKind>,
+    pub creatures: crate::creature_store::CreatureStore,
     pub items: SlotMap<ItemId, Item>,
     pub map: Map,
     /// `persistMapItems` overlay path. `None` skips load and save.
@@ -455,7 +455,7 @@ impl GameWorld {
             crate::config::get_bool_or(config.as_ref(), "itemsDecayInsideDepots", false)
                 .unwrap_or(false);
         Self {
-            creatures: SlotMap::with_key(),
+            creatures: crate::creature_store::CreatureStore::new(),
             items,
             map,
             live_map_path: None,

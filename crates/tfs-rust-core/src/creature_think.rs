@@ -45,7 +45,10 @@ impl GameWorld {
         self.scratch_pk_marks.clear();
         self.scratch_dead.clear();
 
-        for (cid, k) in self.creatures.iter() {
+        for &cid in self.creatures.list_order() {
+            let Some(k) = self.creatures.get(cid) else {
+                continue;
+            };
             if k.base().health <= 0 {
                 self.scratch_dead.push(cid);
             }
@@ -100,8 +103,10 @@ impl GameWorld {
 
         // C++ `TPlayer::CheckState` every ProcessCreatures (`crmain.cc:1097–1099`).
         self.scratch_creature_ids.clear();
-        for (cid, k) in self.creatures.iter() {
-            if matches!(k, CreatureKind::Player(_)) && self.conn_for_creature(cid).is_some() {
+        for &cid in self.creatures.list_order() {
+            if matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)))
+                && self.conn_for_creature(cid).is_some()
+            {
                 self.scratch_creature_ids.push(cid);
             }
         }

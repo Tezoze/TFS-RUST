@@ -36,6 +36,7 @@ impl GameWorld {
     ///   Does **not** override `Close` forced by an active follow (`Following ⇒ CLOSE`).
     /// - `SetSecureMode`: validates `DISABLED`/`ENABLED`; writes `SecureMode`
     ///   (`crcombat.cc:348-354`).
+    /// - Any invalid byte drops the whole packet (`CSetTactics`, `receiving.cc:1105-1126`).
     pub(crate) fn player_set_fight_modes(
         &mut self,
         cid: CreatureId,
@@ -43,6 +44,26 @@ impl GameWorld {
         raw_chase_mode: u8,
         raw_secure_mode: u8,
     ) {
+        // 772 `CSetTactics` (`receiving.cc:1105-1126`) checks all three bytes first and
+        // drops the whole packet if any is out of range: nothing changes.
+        let chase = match raw_chase_mode {
+            0 => ChaseMode::None,
+            1 => ChaseMode::Close,
+            _ => return,
+        };
+        let secure = match raw_secure_mode {
+            0 => false,
+            1 => true,
+            _ => return,
+        };
+        if !(1..=3).contains(&raw_fight_mode) {
+            tracing::debug!(
+                ?cid,
+                raw_fight_mode,
+                "CSetTactics: invalid attack mode; ignored"
+            );
+            return;
+        }
         let server_ms = self.server_ms;
 
         // `SetAttackMode` — `crcombat.cc:325-337`.
@@ -57,46 +78,6 @@ impl GameWorld {
                 k.base_mut().delay_attack_ms(server_ms, 2000);
             }
         }
-
-        // `SetChaseMode` — `crcombat.cc:339-346` (only NONE/CLOSE accepted).
-        // L2 — 772 logs and returns without writing on invalid values; Rust previously
-        // clamped to NONE, which reset a valid chase mode on a malformed `0xA7` byte.
-        let chase = match raw_chase_mode {
-            0 => ChaseMode::None,
-            1 => ChaseMode::Close,
-            other => {
-                tracing::warn!(
-                    conn_id = ?cid,
-                    raw_chase_mode = other,
-                    "FightModes: 772 SetChaseMode only accepts NONE(0)/CLOSE(1); ignoring"
-                );
-                if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
-                    p.attack_mode = new_attack_mode;
-                }
-                return;
-            }
-        };
-
-        // `SetSecureMode` — `crcombat.cc:348-355` (only DISABLED/ENABLED accepted).
-        // L2 — same: log and return without writing on invalid values.
-        let secure = match raw_secure_mode {
-            0 => false,
-            1 => true,
-            other => {
-                tracing::warn!(
-                    conn_id = ?cid,
-                    raw_secure_mode = other,
-                    "FightModes: 772 SetSecureMode only accepts DISABLED(0)/ENABLED(1); ignoring"
-                );
-                if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
-                    p.attack_mode = new_attack_mode;
-                    if p.base.follow_target.is_none() {
-                        p.base.chase_mode = chase;
-                    }
-                }
-                return;
-            }
-        };
 
         if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
             p.attack_mode = new_attack_mode;
@@ -695,6 +676,19 @@ mod tests {
             assert_eq!(p.attack_mode, FightMode::Balanced);
             assert_eq!(p.base.earliest_attack_ms, 0);
         }
+    }
+
+    #[test]
+    fn set_fight_modes_invalid_attack_mode_changes_nothing() {
+        let mut world = make_pvp_world(WorldType::Pvp);
+        let a = insert_player(&mut world, "alice");
+        let before = |w: &GameWorld| match w.creatures.get(a) {
+            Some(CreatureKind::Player(p)) => (p.base.chase_mode, p.secure_mode, p.attack_mode),
+            _ => unreachable!(),
+        };
+        let old = before(&world);
+        world.player_set_fight_modes(a, 0, 1, u8::from(!old.1));
+        assert_eq!(before(&world), old);
     }
 
     #[test]
