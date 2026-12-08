@@ -1,0 +1,39 @@
+# Tick timing on melee: two knights attack one rat in the same beat (both orders) and one beat apart, a knight switches targets one beat after attacking, and attacks then cancels in the same beat (CAttack/CCancel ToDo, TCombat::Attack timing, kill credit; crcombat.cc, cract.cc).
+name tick_melee_race
+seed 91
+beats 300
+arena 9
+player k1 -2 -4
+vocation k1 knight
+level k1 40
+hp k1 3000 3000
+equip k1 right 3264
+player k2 2 -4
+vocation k2 knight
+level k2 40
+hp k2 3000 3000
+equip k2 right 3264
+monster r1 rat 0 -4
+monster r2 rat 0 -5
+player k3 -2 3
+vocation k3 knight
+level k3 40
+hp k3 3000 3000
+equip k3 right 3264
+monster r3 rat -1 3
+monster r4 rat -2 4
+player k4 3 3
+vocation k4 knight
+level k4 40
+hp k4 3000 3000
+monster r5 rat 4 3
+at 2 k1 attack r1
+at 2 k2 attack r1
+at 3 k2 attack r2
+at 4 k1 attack r2
+at 2 k3 attack r3
+at 3 k3 attack r4
+at 2 k4 attack r5
+at 2 k4 cancel
+at 60 k4 attack r5
+wire
