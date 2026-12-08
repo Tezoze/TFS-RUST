@@ -75,576 +75,729 @@ impl UserData for CreatureRef {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        methods.add_method("getId", |_, this, ()| Ok(this.0));
+        add_identity_and_storage_methods(methods);
+        add_money_stamina_outfit_methods(methods);
+        add_magic_and_vitals_methods(methods);
+        add_account_and_inventory_methods(methods);
+        add_status_and_appearance_methods(methods);
+        add_summon_movement_and_event_methods(methods);
+    }
+}
 
-        methods.add_method("getName", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_creature(this.0)
-                    .map(|c: CreatureData| c.name)
-                    .ok_or_else(|| mlua::Error::runtime("creature not found"))
-            })
-        });
+/// Identity, level, kill history and storage values.
+fn add_identity_and_storage_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
+    methods.add_method("getId", |_, this, ()| Ok(this.0));
 
-        methods.add_method("getGuid", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_creature(this.0)
-                    .map(|c: CreatureData| c.guid)
-                    .ok_or_else(|| mlua::Error::runtime("creature not found"))
-            })
-        });
+    methods.add_method("getName", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_creature(this.0)
+                .map(|c: CreatureData| c.name)
+                .ok_or_else(|| mlua::Error::runtime("creature not found"))
+        })
+    });
 
-        // `player:getHouse()` — TFS `luaPlayerGetHouse` / `Map::getHouseByPlayerId`.
-        methods.add_method("getHouse", |lua, this, ()| {
-            let house_id = crate::context::current_ctx(|ctx| {
-                ctx.get_creature(this.0)
-                    .and_then(|c: CreatureData| ctx.house_id_for_owner_guid(c.guid))
-            })
-            .flatten();
-            match house_id {
-                Some(id) => {
-                    let ud = lua.create_userdata(crate::userdata::HouseRef(id))?;
-                    Ok(Value::UserData(ud))
-                }
-                None => Ok(Value::Nil),
+    methods.add_method("getGuid", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_creature(this.0)
+                .map(|c: CreatureData| c.guid)
+                .ok_or_else(|| mlua::Error::runtime("creature not found"))
+        })
+    });
+
+    // `player:getHouse()` — TFS `luaPlayerGetHouse` / `Map::getHouseByPlayerId`.
+    methods.add_method("getHouse", |lua, this, ()| {
+        let house_id = crate::context::current_ctx(|ctx| {
+            ctx.get_creature(this.0)
+                .and_then(|c: CreatureData| ctx.house_id_for_owner_guid(c.guid))
+        })
+        .flatten();
+        match house_id {
+            Some(id) => {
+                let ud = lua.create_userdata(crate::userdata::HouseRef(id))?;
+                Ok(Value::UserData(ud))
             }
-        });
+            None => Ok(Value::Nil),
+        }
+    });
 
-        // `player:getLevel()` — `Player::getLevel` (`player.h`). LUA-2 read;
-        // channel `onSpeak` gating (advertising.lua level-1 cancel).
-        methods.add_method("getLevel", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_level(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
+    // `player:getLevel()` — `Player::getLevel` (`player.h`). LUA-2 read;
+    // channel `onSpeak` gating (advertising.lua level-1 cancel).
+    methods.add_method("getLevel", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_level(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
 
-        // `player:getEffectiveSkillLevel(skillType)` — `luaPlayerGetEffectiveSkillLevel`.
-        // `nil` when missing player or skill > `SKILL_FISHING`.
-        methods.add_method("getEffectiveSkillLevel", |_, this, skill: i32| {
-            with_ctx(|ctx| Ok(ctx.get_player_effective_skill(this.0, skill)))
-        });
+    // `player:getEffectiveSkillLevel(skillType)` — `luaPlayerGetEffectiveSkillLevel`.
+    // `nil` when missing player or skill > `SKILL_FISHING`.
+    methods.add_method("getEffectiveSkillLevel", |_, this, skill: i32| {
+        with_ctx(|ctx| Ok(ctx.get_player_effective_skill(this.0, skill)))
+    });
 
-        // `player:isPzLocked()` — `luaPlayerIsPzLocked`. 772: protection-zone lock round.
-        methods.add_method("isPzLocked", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.player_is_pz_locked(this.0)))
-        });
+    // `player:isPzLocked()` — `luaPlayerIsPzLocked`. 772: protection-zone lock round.
+    methods.add_method("isPzLocked", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.player_is_pz_locked(this.0)))
+    });
 
-        // `player:getMurderTimestamps()` — TVP / kills.lua unjust history.
-        methods.add_method("getMurderTimestamps", |lua, this, ()| {
-            with_ctx(|ctx| {
-                let stamps = ctx.get_player_murder_timestamps(this.0);
-                let table = lua.create_table_with_capacity(stamps.len(), 0)?;
-                for (i, ts) in stamps.into_iter().enumerate() {
-                    table.set(i + 1, ts)?;
-                }
-                Ok(table)
-            })
-        });
+    // `player:getMurderTimestamps()` — TVP / kills.lua unjust history.
+    methods.add_method("getMurderTimestamps", |lua, this, ()| {
+        with_ctx(|ctx| {
+            let stamps = ctx.get_player_murder_timestamps(this.0);
+            let table = lua.create_table_with_capacity(stamps.len(), 0)?;
+            for (i, ts) in stamps.into_iter().enumerate() {
+                table.set(i + 1, ts)?;
+            }
+            Ok(table)
+        })
+    });
 
-        // `player:getPlayerKillerEnd()` — red-skull end unix time.
-        methods.add_method("getPlayerKillerEnd", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_player_killer_end(this.0).unwrap_or(0)))
-        });
+    // `player:getPlayerKillerEnd()` — red-skull end unix time.
+    methods.add_method("getPlayerKillerEnd", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.get_player_killer_end(this.0).unwrap_or(0)))
+    });
 
-        // `player:getStorageValue(key)` — `Player::getStorageValue` (`player.cpp`).
-        // Missing key → `-1`. Doors Phase 4: quest door gate in `doors.lua`.
-        methods.add_method("getStorageValue", |_, this, key: Value| {
+    // `player:getStorageValue(key)` — `Player::getStorageValue` (`player.cpp`).
+    // Missing key → `-1`. Doors Phase 4: quest door gate in `doors.lua`.
+    methods.add_method("getStorageValue", |_, this, key: Value| {
+        let key = match key {
+            Value::Integer(i) => i as u32,
+            Value::Number(n) => n as u32,
+            Value::Nil => 0,
+            _ => {
+                return Err(mlua::Error::runtime(
+                    "getStorageValue: expected integer key",
+                ));
+            }
+        };
+        with_ctx(|ctx| Ok(ctx.get_player_storage_value(this.0, key)))
+    });
+
+    // `player:setStorageValue(key, value)` — `Player::addStorageValue`.
+    // Reserved range (`const.h` PSTRG_RESERVED_RANGE) rejected like TFS Lua.
+    // `value == -1` erases the key.
+    methods.add_method(
+        "setStorageValue",
+        |_, this, (key, value): (Value, Value)| {
             let key = match key {
                 Value::Integer(i) => i as u32,
                 Value::Number(n) => n as u32,
                 Value::Nil => 0,
                 _ => {
                     return Err(mlua::Error::runtime(
-                        "getStorageValue: expected integer key",
+                        "setStorageValue: expected integer key",
                     ));
                 }
             };
-            with_ctx(|ctx| Ok(ctx.get_player_storage_value(this.0, key)))
-        });
-
-        // `player:setStorageValue(key, value)` — `Player::addStorageValue`.
-        // Reserved range (`const.h` PSTRG_RESERVED_RANGE) rejected like TFS Lua.
-        // `value == -1` erases the key.
-        methods.add_method(
-            "setStorageValue",
-            |_, this, (key, value): (Value, Value)| {
-                let key = match key {
-                    Value::Integer(i) => i as u32,
-                    Value::Number(n) => n as u32,
-                    Value::Nil => 0,
-                    _ => {
-                        return Err(mlua::Error::runtime(
-                            "setStorageValue: expected integer key",
-                        ));
-                    }
-                };
-                let value = match value {
-                    Value::Integer(i) => i as i32,
-                    Value::Number(n) => n as i32,
-                    _ => {
-                        return Err(mlua::Error::runtime(
-                            "setStorageValue: expected integer value",
-                        ));
-                    }
-                };
-                // `const.h` `PSTRG_RESERVED_RANGE_START` / `_SIZE` — `IS_IN_KEYRANGE`.
-                const RESERVED_START: u32 = 10_000_000;
-                const RESERVED_SIZE: u32 = 10_000_000;
-                if key >= RESERVED_START && key - RESERVED_START <= RESERVED_SIZE {
-                    return Ok(false);
+            let value = match value {
+                Value::Integer(i) => i as i32,
+                Value::Number(n) => n as i32,
+                _ => {
+                    return Err(mlua::Error::runtime(
+                        "setStorageValue: expected integer value",
+                    ));
                 }
-                crate::lua_mutation::call_lua_set_storage_value(this.0, key, value)
-                    .map_err(mlua::Error::runtime)?;
-                Ok(true)
-            },
-        );
-
-        methods.add_method("getBankBalance", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_bank_balance(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-
-        // `player:getStamina()` / `setStamina(minutes)` — `800src/luascript.cpp`.
-        methods.add_method("getStamina", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_stamina(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-        methods.add_method("setStamina", |_, this, minutes: u32| {
-            let minutes = u16::try_from(minutes.min(u32::from(u16::MAX))).unwrap_or(u16::MAX);
-            crate::lua_mutation::call_lua_set_stamina(this.0, minutes)
-                .map_err(mlua::Error::runtime)?;
-            Ok(())
-        });
-
-        // `player:addOutfit` / `addOutfitAddon` / `removeOutfit` / `removeOutfitAddon` /
-        // `hasOutfit` — `800src/luascript.cpp`.
-        methods.add_method("addOutfit", |_, this, look_type: u16| {
-            crate::lua_mutation::call_lua_add_outfit(this.0, look_type, 0)
+            };
+            // `const.h` `PSTRG_RESERVED_RANGE_START` / `_SIZE` — `IS_IN_KEYRANGE`.
+            const RESERVED_START: u32 = 10_000_000;
+            const RESERVED_SIZE: u32 = 10_000_000;
+            if key >= RESERVED_START && key - RESERVED_START <= RESERVED_SIZE {
+                return Ok(false);
+            }
+            crate::lua_mutation::call_lua_set_storage_value(this.0, key, value)
                 .map_err(mlua::Error::runtime)?;
             Ok(true)
-        });
-        methods.add_method(
-            "addOutfitAddon",
-            |_, this, (look_type, addon): (u16, u8)| {
-                crate::lua_mutation::call_lua_add_outfit(this.0, look_type, addon)
-                    .map_err(mlua::Error::runtime)?;
-                Ok(true)
-            },
-        );
-        methods.add_method("removeOutfit", |_, this, look_type: u16| {
-            crate::lua_mutation::call_lua_remove_outfit(this.0, look_type)
-                .map_err(mlua::Error::runtime)
-        });
-        methods.add_method(
-            "removeOutfitAddon",
-            |_, this, (look_type, addon): (u16, u8)| {
-                crate::lua_mutation::call_lua_remove_outfit_addon(this.0, look_type, addon)
-                    .map_err(mlua::Error::runtime)
-            },
-        );
-        methods.add_method(
-            "hasOutfit",
-            |_, this, (look_type, addon): (u16, Option<u8>)| {
-                with_ctx(|ctx| {
-                    ctx.player_has_outfit(this.0, look_type, addon.unwrap_or(0))
-                        .ok_or_else(|| mlua::Error::runtime("player not found"))
-                })
-            },
-        );
+        },
+    );
+}
 
-        methods.add_method("getTotalMoney", |_, this, ()| {
-            with_ctx(|ctx| {
-                let bank = ctx.get_player_bank_balance(this.0).unwrap_or(0);
-                let g = ctx
-                    .get_player_item_type_count(this.0, 2148, -1)
-                    .unwrap_or(0) as u64;
-                let p = ctx
-                    .get_player_item_type_count(this.0, 2152, -1)
-                    .unwrap_or(0) as u64;
-                let c = ctx
-                    .get_player_item_type_count(this.0, 2160, -1)
-                    .unwrap_or(0) as u64;
-                Ok(g + p * 100 + c * 10_000 + bank)
-            })
-        });
+/// Bank and carried money, stamina and outfits.
+fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
+    methods.add_method("getBankBalance", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_bank_balance(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
 
-        methods.add_method("getMoney", |_, this, ()| {
-            with_ctx(|ctx| {
-                let g = ctx
-                    .get_player_item_type_count(this.0, 2148, -1)
-                    .unwrap_or(0) as u64;
-                let p = ctx
-                    .get_player_item_type_count(this.0, 2152, -1)
-                    .unwrap_or(0) as u64;
-                let c = ctx
-                    .get_player_item_type_count(this.0, 2160, -1)
-                    .unwrap_or(0) as u64;
-                Ok(g + p * 100 + c * 10_000)
-            })
-        });
+    // `player:getStamina()` / `setStamina(minutes)` — `800src/luascript.cpp`.
+    methods.add_method("getStamina", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_stamina(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+    methods.add_method("setStamina", |_, this, minutes: u32| {
+        let minutes = u16::try_from(minutes.min(u32::from(u16::MAX))).unwrap_or(u16::MAX);
+        crate::lua_mutation::call_lua_set_stamina(this.0, minutes).map_err(mlua::Error::runtime)?;
+        Ok(())
+    });
 
-        // `player:removeMoney(amount)` — TFS `luaPlayerRemoveMoney` / inventory coins.
-        methods.add_method("removeMoney", |_, this, amount: u64| {
-            crate::lua_mutation::call_lua_remove_money(this.0, amount).map_err(mlua::Error::runtime)
-        });
-
-        // `player:removeTotalMoney(amount)` — native `data/lib/core/player.lua`.
-        methods.add_method("removeTotalMoney", |_, this, amount: u64| {
-            crate::lua_mutation::call_lua_remove_total_money(this.0, amount)
-                .map_err(mlua::Error::runtime)
-        });
-
-        // `player:canCarryMoney(amount)` — native `data/lib/core/player.lua`.
-        methods.add_method("canCarryMoney", |_, this, amount: u64| {
-            crate::lua_mutation::call_lua_can_carry_money(this.0, amount)
-                .map_err(mlua::Error::runtime)
-        });
-
-        // `player:setBankBalance(balance)` — TFS `luaPlayerSetBankBalance`.
-        methods.add_method("setBankBalance", |_, this, balance: u64| {
-            crate::lua_mutation::call_lua_set_bank_balance(this.0, balance)
-                .map_err(mlua::Error::runtime)?;
-            Ok(())
-        });
-
-        methods.add_method_mut("depositMoney", |_, this, amount: u64| {
-            crate::lua_mutation::call_lua_bank_deposit(this.0, amount)
+    // `player:addOutfit` / `addOutfitAddon` / `removeOutfit` / `removeOutfitAddon` /
+    // `hasOutfit` — `800src/luascript.cpp`.
+    methods.add_method("addOutfit", |_, this, look_type: u16| {
+        crate::lua_mutation::call_lua_add_outfit(this.0, look_type, 0)
+            .map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+    methods.add_method(
+        "addOutfitAddon",
+        |_, this, (look_type, addon): (u16, u8)| {
+            crate::lua_mutation::call_lua_add_outfit(this.0, look_type, addon)
                 .map_err(mlua::Error::runtime)?;
             Ok(true)
-        });
-
-        methods.add_method_mut("withdrawMoney", |_, this, amount: u64| {
-            crate::lua_mutation::call_lua_bank_withdraw(this.0, amount)
-                .map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
-
-        // `player:getMagicLevel()` — `Player::getMagicLevel` (`player.h`).
-        // PC-3a Phase 1: value-callback spells call `self:getMagicLevel()` inside
-        // `computeDamage` / `computeHealing` (native userdata; `MechanicsProfile`).
-        methods.add_method("getMagicLevel", |_, this, ()| {
+        },
+    );
+    methods.add_method("removeOutfit", |_, this, look_type: u16| {
+        crate::lua_mutation::call_lua_remove_outfit(this.0, look_type).map_err(mlua::Error::runtime)
+    });
+    methods.add_method(
+        "removeOutfitAddon",
+        |_, this, (look_type, addon): (u16, u8)| {
+            crate::lua_mutation::call_lua_remove_outfit_addon(this.0, look_type, addon)
+                .map_err(mlua::Error::runtime)
+        },
+    );
+    methods.add_method(
+        "hasOutfit",
+        |_, this, (look_type, addon): (u16, Option<u8>)| {
             with_ctx(|ctx| {
-                ctx.get_player_magic_level(this.0)
+                ctx.player_has_outfit(this.0, look_type, addon.unwrap_or(0))
                     .ok_or_else(|| mlua::Error::runtime("player not found"))
             })
-        });
+        },
+    );
 
-        // `player:getSpellCoeff()` → `(levelMult, magicMult)` from `MechanicsProfile`
-        // / `data/formulas/<era>.lua` `formulas.spell`.
-        methods.add_method("getSpellCoeff", |_, _this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_spell_coeff()))
-        });
+    methods.add_method("getTotalMoney", |_, this, ()| {
+        with_ctx(|ctx| {
+            let bank = ctx.get_player_bank_balance(this.0).unwrap_or(0);
+            let g = ctx
+                .get_player_item_type_count(this.0, 2148, -1)
+                .unwrap_or(0) as u64;
+            let p = ctx
+                .get_player_item_type_count(this.0, 2152, -1)
+                .unwrap_or(0) as u64;
+            let c = ctx
+                .get_player_item_type_count(this.0, 2160, -1)
+                .unwrap_or(0) as u64;
+            Ok(g + p * 100 + c * 10_000 + bank)
+        })
+    });
 
-        // `player:computeDamage(damage, variation[, limitMinimum[, limitMaximum]])`
-        // — 772 `ComputeDamage` (`magic.cc:776`); coeffs from profile, not hardcoded 2/3.
-        methods.add_method("computeDamage", |_, this, args: mlua::Variadic<Value>| {
-            let (damage, variation, limit_min, limit_max) = parse_compute_damage_args(&args)?;
-            with_ctx(|ctx| {
-                let (lo, hi) =
-                    ctx.compute_magic_damage_range(this.0, damage, variation, limit_min, limit_max);
-                Ok((-lo, -hi))
-            })
-        });
+    methods.add_method("getMoney", |_, this, ()| {
+        with_ctx(|ctx| {
+            let g = ctx
+                .get_player_item_type_count(this.0, 2148, -1)
+                .unwrap_or(0) as u64;
+            let p = ctx
+                .get_player_item_type_count(this.0, 2152, -1)
+                .unwrap_or(0) as u64;
+            let c = ctx
+                .get_player_item_type_count(this.0, 2160, -1)
+                .unwrap_or(0) as u64;
+            Ok(g + p * 100 + c * 10_000)
+        })
+    });
 
-        // `player:computeHealing(...)` — same formula, positive magnitudes.
-        methods.add_method("computeHealing", |_, this, args: mlua::Variadic<Value>| {
-            let (damage, variation, limit_min, limit_max) = parse_compute_damage_args(&args)?;
-            with_ctx(|ctx| {
-                Ok(ctx.compute_magic_damage_range(this.0, damage, variation, limit_min, limit_max))
-            })
-        });
+    // `player:removeMoney(amount)` — TFS `luaPlayerRemoveMoney` / inventory coins.
+    methods.add_method("removeMoney", |_, this, amount: u64| {
+        crate::lua_mutation::call_lua_remove_money(this.0, amount).map_err(mlua::Error::runtime)
+    });
 
-        // `player:computeSpell(strength, variation, magicMin, baseMin, magicMax, baseMax[, limitMin[, limitMax]])`
-        // Scale mode uses strength/variation. Additive mode uses the four spell coeffs.
-        methods.add_method("computeSpell", |_, this, args: mlua::Variadic<Value>| {
+    // `player:removeTotalMoney(amount)` — native `data/lib/core/player.lua`.
+    methods.add_method("removeTotalMoney", |_, this, amount: u64| {
+        crate::lua_mutation::call_lua_remove_total_money(this.0, amount)
+            .map_err(mlua::Error::runtime)
+    });
+
+    // `player:canCarryMoney(amount)` — native `data/lib/core/player.lua`.
+    methods.add_method("canCarryMoney", |_, this, amount: u64| {
+        crate::lua_mutation::call_lua_can_carry_money(this.0, amount).map_err(mlua::Error::runtime)
+    });
+
+    // `player:setBankBalance(balance)` — TFS `luaPlayerSetBankBalance`.
+    methods.add_method("setBankBalance", |_, this, balance: u64| {
+        crate::lua_mutation::call_lua_set_bank_balance(this.0, balance)
+            .map_err(mlua::Error::runtime)?;
+        Ok(())
+    });
+
+    methods.add_method_mut("depositMoney", |_, this, amount: u64| {
+        crate::lua_mutation::call_lua_bank_deposit(this.0, amount).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    methods.add_method_mut("withdrawMoney", |_, this, amount: u64| {
+        crate::lua_mutation::call_lua_bank_withdraw(this.0, amount)
+            .map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+}
+
+/// Magic level, spell formulas, mana, health, fluids, learned spells and skill tries.
+fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
+    // `player:getMagicLevel()` — `Player::getMagicLevel` (`player.h`).
+    // PC-3a Phase 1: value-callback spells call `self:getMagicLevel()` inside
+    // `computeDamage` / `computeHealing` (native userdata; `MechanicsProfile`).
+    methods.add_method("getMagicLevel", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_magic_level(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+
+    // `player:getSpellCoeff()` → `(levelMult, magicMult)` from `MechanicsProfile`
+    // / `data/formulas/<era>.lua` `formulas.spell`.
+    methods.add_method("getSpellCoeff", |_, _this, ()| {
+        with_ctx(|ctx| Ok(ctx.get_spell_coeff()))
+    });
+
+    // `player:computeDamage(damage, variation[, limitMinimum[, limitMaximum]])`
+    // — 772 `ComputeDamage` (`magic.cc:776`); coeffs from profile, not hardcoded 2/3.
+    methods.add_method("computeDamage", |_, this, args: mlua::Variadic<Value>| {
+        let (damage, variation, limit_min, limit_max) = parse_compute_damage_args(&args)?;
+        with_ctx(|ctx| {
+            let (lo, hi) =
+                ctx.compute_magic_damage_range(this.0, damage, variation, limit_min, limit_max);
+            Ok((-lo, -hi))
+        })
+    });
+
+    // `player:computeHealing(...)` — same formula, positive magnitudes.
+    methods.add_method("computeHealing", |_, this, args: mlua::Variadic<Value>| {
+        let (damage, variation, limit_min, limit_max) = parse_compute_damage_args(&args)?;
+        with_ctx(|ctx| {
+            Ok(ctx.compute_magic_damage_range(this.0, damage, variation, limit_min, limit_max))
+        })
+    });
+
+    // `player:computeSpell(strength, variation, magicMin, baseMin, magicMax, baseMax[, limitMin[, limitMax]])`
+    // Scale mode uses strength/variation. Additive mode uses the four spell coeffs.
+    methods.add_method("computeSpell", |_, this, args: mlua::Variadic<Value>| {
+        let (damage, variation, limit_min, limit_max, additive) = parse_compute_spell_args(&args)?;
+        with_ctx(|ctx| {
+            let (lo, hi) =
+                ctx.compute_spell_range(this.0, damage, variation, limit_min, limit_max, additive);
+            Ok((-lo, -hi))
+        })
+    });
+    methods.add_method(
+        "computeHealSpell",
+        |_, this, args: mlua::Variadic<Value>| {
             let (damage, variation, limit_min, limit_max, additive) =
                 parse_compute_spell_args(&args)?;
             with_ctx(|ctx| {
-                let (lo, hi) = ctx
-                    .compute_spell_range(this.0, damage, variation, limit_min, limit_max, additive);
+                Ok(ctx
+                    .compute_spell_range(this.0, damage, variation, limit_min, limit_max, additive))
+            })
+        },
+    );
+
+    // `player:computeSkillDamage(damage, variation, skill[, limitMinimum[, limitMaximum]])`
+    // — magic formula then `× level / 25` (`magic.cc` berserk / pack skill formula).
+    methods.add_method(
+        "computeSkillDamage",
+        |_, this, args: mlua::Variadic<Value>| {
+            let (damage, variation, _skill, limit_min, limit_max) =
+                parse_compute_skill_damage_args(&args)?;
+            with_ctx(|ctx| {
+                let level = ctx.get_player_level(this.0).unwrap_or(0);
+                let (lo, hi) =
+                    ctx.compute_magic_damage_range(this.0, damage, variation, limit_min, limit_max);
+                let lo = (lo * level) / 25;
+                let hi = (hi * level) / 25;
                 Ok((-lo, -hi))
             })
-        });
-        methods.add_method(
-            "computeHealSpell",
-            |_, this, args: mlua::Variadic<Value>| {
-                let (damage, variation, limit_min, limit_max, additive) =
-                    parse_compute_spell_args(&args)?;
-                with_ctx(|ctx| {
-                    Ok(ctx.compute_spell_range(
-                        this.0, damage, variation, limit_min, limit_max, additive,
-                    ))
-                })
+        },
+    );
+
+    // Pack `Player:conjureItem` — native; `formulas.conjureFromHandsOnly`.
+    methods.add_method("conjureItem", |_, this, args: mlua::Variadic<Value>| {
+        let request = parse_conjure_item_args(this.0, &args)?;
+        call_lua_conjure_item(request).map_err(mlua::Error::runtime)
+    });
+
+    // `player:getMana()` — `Player::getMana` (`player.h`).
+    // PC-3a Phase 5: `conjureItem` dual-hand second-conjure mana check.
+    methods.add_method("getMana", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_mana(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+
+    // `player:addMana(manaChange)` — `luascript.cpp` `luaPlayerAddMana`.
+    // PC-3a Phase 5: `conjureItem` deducts mana for dual-hand second conjure.
+    methods.add_method("addMana", |_, this, mana_change: i32| {
+        call_lua_add_mana(this.0, mana_change).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `creature:addHealth(healthChange)` — TFS `luaCreatureAddHealth`.
+    // E4: HP clamp like `addMana`. 772 `Heal` in `DrinkPotion` (`magic.cc:2086`).
+    methods.add_method("addHealth", |_, this, health_change: i32| {
+        call_lua_add_health(this.0, health_change).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `DrinkPotion` mana (`magic.cc:4328-4330`). Roll stays on the glibc stream.
+    methods.add_method("drinkManaFluid", |_, this, ()| {
+        crate::lua_mutation::call_lua_drink_fluid(this.0, false).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+    // `CreateFood` (`magic.cc`): one or two foods, rolled on the glibc stream.
+    methods.add_method("conjureFood", |_, this, ()| {
+        crate::lua_mutation::call_lua_conjure_food(this.0).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+    // Life fluid is `Heal` (`magic.cc:4333`): hit points, paralyze clear, blue effect.
+    methods.add_method("drinkLifeFluid", |_, this, ()| {
+        crate::lua_mutation::call_lua_drink_fluid(this.0, true).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `creature:say(text[, type])` — E5. Viewport broadcast; does **not**
+    // parse spells. Default `TALKTYPE_SAY` (1). 772 `Talk`; TFS `luaCreatureSay`.
+    methods.add_method(
+        "say",
+        |_, this, (text, speak_type): (String, Option<u8>)| {
+            let speak_type = speak_type.unwrap_or(1);
+            call_lua_player_say(this.0, text, speak_type).map_err(mlua::Error::runtime)?;
+            Ok(true)
+        },
+    );
+
+    // `player:showTextDialog(itemId, text)` — E6. `0x96` window.
+    // TFS `luaPlayerShowTextDialog`; 772 `SendEditText`.
+    methods.add_method(
+        "showTextDialog",
+        |_, this, (item_id, text): (u16, String)| {
+            call_lua_show_text_dialog(this.0, item_id, text).map_err(mlua::Error::runtime)?;
+            Ok(true)
+        },
+    );
+
+    // `player:hasLearnedSpell(name)` — E6. TFS `luaPlayerHasLearnedSpell`;
+    // 772 `SpellKnown` (`crplayer.cc:1130`) via `player_spells`.
+    methods.add_method("hasLearnedSpell", |_, this, name: String| {
+        with_ctx(|ctx| Ok(ctx.player_has_learned_spell(this.0, &name)))
+    });
+
+    // `player:getInstantSpells()` — TFS `luaPlayerGetInstantSpells`.
+    // Learn/vocation arm only (no IGNORE_SPELL_CHECK). 772 GetSpellbook.
+    methods.add_method("getInstantSpells", |lua, this, ()| {
+        let spells = with_ctx(|ctx| Ok(ctx.list_player_instant_spells(this.0)))?;
+        let t = lua.create_table_with_capacity(spells.len(), 0)?;
+        for (i, spell) in spells.into_iter().enumerate() {
+            let row = lua.create_table_with_capacity(0, 6)?;
+            row.set("name", spell.name)?;
+            row.set("words", spell.words)?;
+            row.set("level", spell.level)?;
+            row.set("mlevel", spell.magic_level)?;
+            row.set("mana", spell.mana)?;
+            row.set("manapercent", spell.mana_percent)?;
+            t.set(i + 1, row)?;
+        }
+        Ok(t)
+    });
+
+    // `player:addManaSpent(amount)` — `luascript.cpp` `luaPlayerAddManaSpent`.
+    // PC-3a Phase 5: advances magic level for dual-hand second conjure.
+    methods.add_method("addManaSpent", |_, this, amount: u64| {
+        call_lua_add_mana_spent(this.0, amount).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `player:addSkillTries(skillType, tries)` — `luaPlayerAddSkillTries`.
+    // Returns `true` / `nil` like C++. Does not apply `rateSkill` (wrapper in player.lua).
+    methods.add_method("addSkillTries", |_, this, (skill, tries): (i32, u64)| {
+        match call_lua_add_skill_tries(this.0, skill, tries) {
+            Ok(Some(true)) => Ok(Value::Boolean(true)),
+            Ok(_) => Ok(Value::Nil),
+            Err(e) => Err(mlua::Error::runtime(e)),
+        }
+    });
+}
+
+/// Account, town, group, position, vocation, premium, slots, capacity, items, containers and food.
+fn add_account_and_inventory_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
+    // `player:getAccountType()` — `accounts.type` tier (`enums.h:80-85`).
+    // LUA-2 read; the backing field is plumbed from `accounts.type` at login.
+    methods.add_method("getAccountType", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_account_type(this.0)
+                .map(i32::from)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+
+    // `player:getTown()` — `luaPlayerGetTown`. Returns `Town` userdata
+    // wrapping `players.town_id`, or `nil` if not a player.
+    methods.add_method("getTown", |lua, this, ()| {
+        let town_id = with_ctx(|ctx| Ok(ctx.get_player_town_id(this.0)))?;
+        match town_id {
+            Some(id) if id >= 0 => {
+                let ud = lua.create_userdata(TownRef(id as u32))?;
+                Ok(Value::UserData(ud))
+            }
+            _ => Ok(Value::Nil),
+        }
+    });
+
+    // `player:setTown(town)` — `luaPlayerSetTown`. Town userdata only.
+    // `false` if arg is not Town; `nil` if self is not a live player;
+    // `true` after assigning `town_id`. No teleport (`Player::setTown`).
+    methods.add_method("setTown", |_, this, town: Value| {
+        let town_id = match town {
+            Value::UserData(ud) => match ud.borrow::<TownRef>() {
+                Ok(t) => t.0,
+                Err(_) => return Ok(Value::Boolean(false)),
             },
-        );
+            _ => return Ok(Value::Boolean(false)),
+        };
+        match crate::lua_mutation::call_lua_set_town(this.0, town_id) {
+            Ok(()) => Ok(Value::Boolean(true)),
+            Err(_) => Ok(Value::Nil),
+        }
+    });
 
-        // `player:computeSkillDamage(damage, variation, skill[, limitMinimum[, limitMaximum]])`
-        // — magic formula then `× level / 25` (`magic.cc` berserk / pack skill formula).
-        methods.add_method(
-            "computeSkillDamage",
-            |_, this, args: mlua::Variadic<Value>| {
-                let (damage, variation, _skill, limit_min, limit_max) =
-                    parse_compute_skill_damage_args(&args)?;
-                with_ctx(|ctx| {
-                    let level = ctx.get_player_level(this.0).unwrap_or(0);
-                    let (lo, hi) = ctx.compute_magic_damage_range(
-                        this.0, damage, variation, limit_min, limit_max,
-                    );
-                    let lo = (lo * level) / 25;
-                    let hi = (hi * level) / 25;
-                    Ok((-lo, -hi))
-                })
+    // `player:getGroup()` — `Player::getGroup` (`player.h`). CH-6 talkaction
+    // access gating; returns a `GroupRef` userdata wrapping the player's
+    // `group_id`. `GroupRef:getAccess()` reads the `access` flag from the
+    // group database via `ScriptContext::get_group_access`.
+    methods.add_method("getGroup", |lua, this, ()| {
+        let group_id_opt = with_ctx(|ctx| Ok(ctx.get_player_group_id(this.0)))?;
+        match group_id_opt {
+            Some(gid) => {
+                let ud = lua.create_userdata(GroupRef(gid))?;
+                Ok(Value::UserData(ud))
+            }
+            None => Ok(Value::Nil),
+        }
+    });
+
+    // `player:getPosition()` — `Creature::getPosition` (`creature.h`).
+    // CH-6 talkaction `sendMagicEffect` at player position; returns a
+    // `PositionRef` userdata wrapping `(x, y, z)`.
+    methods.add_method("getPosition", |lua, this, ()| {
+        let pos_opt = with_ctx(|ctx| Ok(ctx.get_player_position(this.0)))?;
+        match pos_opt {
+            Some(pos) => {
+                let ud = lua.create_userdata(PositionRef {
+                    x: pos.x,
+                    y: pos.y,
+                    z: pos.z,
+                })?;
+                Ok(Value::UserData(ud))
+            }
+            None => Ok(Value::Nil),
+        }
+    });
+
+    // `player:getVocation()` — returns a `Vocation` userdata whose `:getId()`
+    // resolves to `players.vocation` (`player.h` `Vocation`). LUA-2 §1.4
+    // option a: wraps the raw id; `getName`/`getPromotion` land later.
+    methods.add_method("getVocation", |lua, this, ()| {
+        let id_opt = with_ctx(|ctx| Ok(ctx.get_player_vocation_id(this.0)))?;
+        match id_opt {
+            Some(vid) => {
+                let ud = lua.create_userdata(VocationRef(vid))?;
+                Ok(Value::UserData(ud))
+            }
+            None => Ok(Value::Nil),
+        }
+    });
+
+    // `player:setVocation(vocation)` — TFS `luaPlayerSetVocation`.
+    methods.add_method("setVocation", |_, this, voc: Value| {
+        let vocation_id = match voc {
+            Value::UserData(ud) => match ud.borrow::<VocationRef>() {
+                Ok(v) => v.0,
+                Err(_) => return Ok(Value::Boolean(false)),
             },
-        );
+            Value::Integer(n) => n as i32,
+            Value::Number(n) => n as i32,
+            _ => return Ok(Value::Boolean(false)),
+        };
+        match call_lua_set_vocation(this.0, vocation_id) {
+            Ok(true) => Ok(Value::Boolean(true)),
+            Ok(false) => Ok(Value::Boolean(false)),
+            Err(_) => Ok(Value::Nil),
+        }
+    });
 
-        // Pack `Player:conjureItem` — native; `formulas.conjureFromHandsOnly`.
-        methods.add_method("conjureItem", |_, this, args: mlua::Variadic<Value>| {
-            let request = parse_conjure_item_args(this.0, &args)?;
-            call_lua_conjure_item(request).map_err(mlua::Error::runtime)
-        });
+    // `player:hasFlag(flag)` — `Player::hasFlag` (`player.h`) over the
+    // resolved `groups.xml` flag bits for `players.group_id`. LUA-2 read;
+    // channel scripts test `PlayerFlag_CanTalkRedChannel` etc.
+    methods.add_method("hasFlag", |_, this, flag: u64| {
+        with_ctx(|ctx| Ok(ctx.player_has_flag(this.0, flag)))
+    });
 
-        // `player:getMana()` — `Player::getMana` (`player.h`).
-        // PC-3a Phase 5: `conjureItem` dual-hand second-conjure mana check.
-        methods.add_method("getMana", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_mana(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
+    // `player:getPremiumEndsAt()` — unix seconds (`accounts.premium_ends_at`).
+    methods.add_method("getPremiumEndsAt", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_premium_ends_at(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
 
-        // `player:addMana(manaChange)` — `luascript.cpp` `luaPlayerAddMana`.
-        // PC-3a Phase 5: `conjureItem` deducts mana for dual-hand second conjure.
-        methods.add_method("addMana", |_, this, mana_change: i32| {
-            call_lua_add_mana(this.0, mana_change).map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
+    // `player:setPremiumEndsAt(timestamp)` — in-memory + DB persist.
+    methods.add_method_mut("setPremiumEndsAt", |_, this, ends_at: u32| {
+        crate::lua_mutation::call_lua_set_premium_ends_at(this.0, ends_at)
+            .map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
 
-        // `creature:addHealth(healthChange)` — TFS `luaCreatureAddHealth`.
-        // E4: HP clamp like `addMana`. 772 `Heal` in `DrinkPotion` (`magic.cc:2086`).
-        methods.add_method("addHealth", |_, this, health_change: i32| {
-            call_lua_add_health(this.0, health_change).map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
+    // `player:isPremium()` — C++ `Player::isPremium` (`player.cpp`).
+    // Native so scripts work even when `configManager` context is absent.
+    methods.add_method("isPremium", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.player_is_premium(this.0)))
+    });
 
-        // `DrinkPotion` mana (`magic.cc:4328-4330`). Roll stays on the glibc stream.
-        methods.add_method("drinkManaFluid", |_, this, ()| {
-            crate::lua_mutation::call_lua_drink_fluid(this.0, false)
-                .map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
-        // `CreateFood` (`magic.cc`): one or two foods, rolled on the glibc stream.
-        methods.add_method("conjureFood", |_, this, ()| {
-            crate::lua_mutation::call_lua_conjure_food(this.0).map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
-        // Life fluid is `Heal` (`magic.cc:4333`): hit points, paralyze clear, blue effect.
-        methods.add_method("drinkLifeFluid", |_, this, ()| {
-            crate::lua_mutation::call_lua_drink_fluid(this.0, true)
-                .map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
-
-        // `creature:say(text[, type])` — E5. Viewport broadcast; does **not**
-        // parse spells. Default `TALKTYPE_SAY` (1). 772 `Talk`; TFS `luaCreatureSay`.
-        methods.add_method(
-            "say",
-            |_, this, (text, speak_type): (String, Option<u8>)| {
-                let speak_type = speak_type.unwrap_or(1);
-                call_lua_player_say(this.0, text, speak_type).map_err(mlua::Error::runtime)?;
-                Ok(true)
-            },
-        );
-
-        // `player:showTextDialog(itemId, text)` — E6. `0x96` window.
-        // TFS `luaPlayerShowTextDialog`; 772 `SendEditText`.
-        methods.add_method(
-            "showTextDialog",
-            |_, this, (item_id, text): (u16, String)| {
-                call_lua_show_text_dialog(this.0, item_id, text).map_err(mlua::Error::runtime)?;
-                Ok(true)
-            },
-        );
-
-        // `player:hasLearnedSpell(name)` — E6. TFS `luaPlayerHasLearnedSpell`;
-        // 772 `SpellKnown` (`crplayer.cc:1130`) via `player_spells`.
-        methods.add_method("hasLearnedSpell", |_, this, name: String| {
-            with_ctx(|ctx| Ok(ctx.player_has_learned_spell(this.0, &name)))
-        });
-
-        // `player:getInstantSpells()` — TFS `luaPlayerGetInstantSpells`.
-        // Learn/vocation arm only (no IGNORE_SPELL_CHECK). 772 GetSpellbook.
-        methods.add_method("getInstantSpells", |lua, this, ()| {
-            let spells = with_ctx(|ctx| Ok(ctx.list_player_instant_spells(this.0)))?;
-            let t = lua.create_table_with_capacity(spells.len(), 0)?;
-            for (i, spell) in spells.into_iter().enumerate() {
-                let row = lua.create_table_with_capacity(0, 6)?;
-                row.set("name", spell.name)?;
-                row.set("words", spell.words)?;
-                row.set("level", spell.level)?;
-                row.set("mlevel", spell.magic_level)?;
-                row.set("mana", spell.mana)?;
-                row.set("manapercent", spell.mana_percent)?;
-                t.set(i + 1, row)?;
+    methods.add_method("getSlotItem", |lua, this, slot: u8| {
+        let id_opt = with_ctx(|ctx| Ok(ctx.get_player_slot_item_id(this.0, slot)))?;
+        match id_opt {
+            Some(iid) => {
+                let ud = lua.create_userdata(ItemRef(iid))?;
+                Ok(Value::UserData(ud))
             }
-            Ok(t)
-        });
+            None => Ok(Value::Nil),
+        }
+    });
 
-        // `player:addManaSpent(amount)` — `luascript.cpp` `luaPlayerAddManaSpent`.
-        // PC-3a Phase 5: advances magic level for dual-hand second conjure.
-        methods.add_method("addManaSpent", |_, this, amount: u64| {
-            call_lua_add_mana_spent(this.0, amount).map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
+    methods.add_method("getCapacity", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_capacity(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
 
-        // `player:addSkillTries(skillType, tries)` — `luaPlayerAddSkillTries`.
-        // Returns `true` / `nil` like C++. Does not apply `rateSkill` (wrapper in player.lua).
-        methods.add_method("addSkillTries", |_, this, (skill, tries): (i32, u64)| {
-            match call_lua_add_skill_tries(this.0, skill, tries) {
-                Ok(Some(true)) => Ok(Value::Boolean(true)),
-                Ok(_) => Ok(Value::Nil),
-                Err(e) => Err(mlua::Error::runtime(e)),
-            }
-        });
+    methods.add_method("getFreeCapacity", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_free_capacity(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
 
-        // `player:getAccountType()` — `accounts.type` tier (`enums.h:80-85`).
-        // LUA-2 read; the backing field is plumbed from `accounts.type` at login.
-        methods.add_method("getAccountType", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_account_type(this.0)
-                    .map(i32::from)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-
-        // `player:getTown()` — `luaPlayerGetTown`. Returns `Town` userdata
-        // wrapping `players.town_id`, or `nil` if not a player.
-        methods.add_method("getTown", |lua, this, ()| {
-            let town_id = with_ctx(|ctx| Ok(ctx.get_player_town_id(this.0)))?;
-            match town_id {
-                Some(id) if id >= 0 => {
-                    let ud = lua.create_userdata(TownRef(id as u32))?;
-                    Ok(Value::UserData(ud))
-                }
-                _ => Ok(Value::Nil),
-            }
-        });
-
-        // `player:setTown(town)` — `luaPlayerSetTown`. Town userdata only.
-        // `false` if arg is not Town; `nil` if self is not a live player;
-        // `true` after assigning `town_id`. No teleport (`Player::setTown`).
-        methods.add_method("setTown", |_, this, town: Value| {
-            let town_id = match town {
-                Value::UserData(ud) => match ud.borrow::<TownRef>() {
-                    Ok(t) => t.0,
-                    Err(_) => return Ok(Value::Boolean(false)),
-                },
-                _ => return Ok(Value::Boolean(false)),
-            };
-            match crate::lua_mutation::call_lua_set_town(this.0, town_id) {
-                Ok(()) => Ok(Value::Boolean(true)),
-                Err(_) => Ok(Value::Nil),
-            }
-        });
-
-        // `player:getGroup()` — `Player::getGroup` (`player.h`). CH-6 talkaction
-        // access gating; returns a `GroupRef` userdata wrapping the player's
-        // `group_id`. `GroupRef:getAccess()` reads the `access` flag from the
-        // group database via `ScriptContext::get_group_access`.
-        methods.add_method("getGroup", |lua, this, ()| {
-            let group_id_opt = with_ctx(|ctx| Ok(ctx.get_player_group_id(this.0)))?;
-            match group_id_opt {
-                Some(gid) => {
-                    let ud = lua.create_userdata(GroupRef(gid))?;
-                    Ok(Value::UserData(ud))
-                }
-                None => Ok(Value::Nil),
-            }
-        });
-
-        // `player:getPosition()` — `Creature::getPosition` (`creature.h`).
-        // CH-6 talkaction `sendMagicEffect` at player position; returns a
-        // `PositionRef` userdata wrapping `(x, y, z)`.
-        methods.add_method("getPosition", |lua, this, ()| {
-            let pos_opt = with_ctx(|ctx| Ok(ctx.get_player_position(this.0)))?;
-            match pos_opt {
-                Some(pos) => {
-                    let ud = lua.create_userdata(PositionRef {
-                        x: pos.x,
-                        y: pos.y,
-                        z: pos.z,
+    methods.add_method(
+        "addItem",
+        |lua,
+         this,
+         (item_type, count, can_drop, sub_type, slot): (
+            mlua::Value,
+            Option<u32>,
+            Option<bool>,
+            Option<i32>,
+            Option<u8>,
+        )| {
+            let (item_type, count, sub_type) = match item_type {
+                mlua::Value::Integer(n) => (n as u16, count.unwrap_or(1), sub_type.unwrap_or(-1)),
+                mlua::Value::Number(n) => (n as u16, count.unwrap_or(1), sub_type.unwrap_or(-1)),
+                mlua::Value::String(s) => {
+                    let name = s.to_str()?.to_string();
+                    let ty = with_ctx(|ctx| {
+                        ctx.get_item_type_id_by_name(&name)
+                            .ok_or_else(|| mlua::Error::runtime("unknown item name"))
                     })?;
-                    Ok(Value::UserData(ud))
+                    (ty, count.unwrap_or(1), sub_type.unwrap_or(-1))
                 }
-                None => Ok(Value::Nil),
-            }
-        });
-
-        // `player:getVocation()` — returns a `Vocation` userdata whose `:getId()`
-        // resolves to `players.vocation` (`player.h` `Vocation`). LUA-2 §1.4
-        // option a: wraps the raw id; `getName`/`getPromotion` land later.
-        methods.add_method("getVocation", |lua, this, ()| {
-            let id_opt = with_ctx(|ctx| Ok(ctx.get_player_vocation_id(this.0)))?;
-            match id_opt {
-                Some(vid) => {
-                    let ud = lua.create_userdata(VocationRef(vid))?;
-                    Ok(Value::UserData(ud))
-                }
-                None => Ok(Value::Nil),
-            }
-        });
-
-        // `player:setVocation(vocation)` — TFS `luaPlayerSetVocation`.
-        methods.add_method("setVocation", |_, this, voc: Value| {
-            let vocation_id = match voc {
-                Value::UserData(ud) => match ud.borrow::<VocationRef>() {
-                    Ok(v) => v.0,
-                    Err(_) => return Ok(Value::Boolean(false)),
-                },
-                Value::Integer(n) => n as i32,
-                Value::Number(n) => n as i32,
-                _ => return Ok(Value::Boolean(false)),
+                _ => return Err(mlua::Error::runtime("invalid item type")),
             };
-            match call_lua_set_vocation(this.0, vocation_id) {
-                Ok(true) => Ok(Value::Boolean(true)),
-                Ok(false) => Ok(Value::Boolean(false)),
-                Err(_) => Ok(Value::Nil),
+            let can_drop = can_drop.unwrap_or(true);
+            let slot = slot.unwrap_or(0);
+
+            if can_drop || sub_type != -1 || slot != 0 {
+                let id_opt =
+                    call_lua_add_item_full(this.0, item_type, count, sub_type, can_drop, slot)
+                        .map_err(mlua::Error::runtime)?;
+                match id_opt {
+                    Some(iid) => push_item_userdata(lua, iid),
+                    None => Ok(Value::Nil),
+                }
+            } else {
+                call_lua_add_item(this.0, item_type, count.min(u16::MAX as u32) as u16)
+                    .map_err(mlua::Error::runtime)?;
+                Ok(Value::Nil)
             }
-        });
+        },
+    );
 
-        // `player:hasFlag(flag)` — `Player::hasFlag` (`player.h`) over the
-        // resolved `groups.xml` flag bits for `players.group_id`. LUA-2 read;
-        // channel scripts test `PlayerFlag_CanTalkRedChannel` etc.
-        methods.add_method("hasFlag", |_, this, flag: u64| {
-            with_ctx(|ctx| Ok(ctx.player_has_flag(this.0, flag)))
-        });
+    // `player:addItemEx(item[, canDropOnMap[, slot/index[, flags]]])` — `luaPlayerAddItemEx`.
+    // Default `canDropOnMap = false` (`luascript.cpp:9311`). Returns `RETURNVALUE_*`.
+    methods.add_method(
+        "addItemEx",
+        |_,
+         this,
+         (item, can_drop, slot, flags): (Value, Option<bool>, Option<i32>, Option<u32>)| {
+            let Some(item_id) = crate::userdata::item::item_script_id_from_value(&item) else {
+                return Ok(Value::Boolean(false));
+            };
+            let parent = with_ctx(|ctx| Ok(ctx.get_item_parent(item_id)))?;
+            if parent.is_some() {
+                return Ok(Value::Boolean(false));
+            }
+            let rv = crate::lua_mutation::call_lua_add_item_ex(
+                item_id,
+                crate::lua_mutation::LuaMoveDestination::Player {
+                    creature_id: this.0,
+                },
+                can_drop.unwrap_or(false),
+                slot.unwrap_or(-1),
+                flags.unwrap_or(0),
+            )
+            .map_err(mlua::Error::runtime)?;
+            Ok(Value::Integer(i64::from(rv)))
+        },
+    );
 
-        // `player:getPremiumEndsAt()` — unix seconds (`accounts.premium_ends_at`).
-        methods.add_method("getPremiumEndsAt", |_, this, ()| {
+    methods.add_method(
+        "getItemCount",
+        |_, this, (item_type, sub_type): (u16, Option<i32>)| {
+            let sub_type = sub_type.unwrap_or(-1);
             with_ctx(|ctx| {
-                ctx.get_player_premium_ends_at(this.0)
+                ctx.get_player_item_type_count(this.0, item_type, sub_type)
                     .ok_or_else(|| mlua::Error::runtime("player not found"))
             })
-        });
+        },
+    );
 
-        // `player:setPremiumEndsAt(timestamp)` — in-memory + DB persist.
-        methods.add_method_mut("setPremiumEndsAt", |_, this, ends_at: u32| {
-            crate::lua_mutation::call_lua_set_premium_ends_at(this.0, ends_at)
-                .map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
+    methods.add_method(
+        "removeItem",
+        |_,
+         this,
+         (item_type, count, sub_type, ignore_equipped): (
+            u16,
+            u32,
+            Option<i32>,
+            Option<bool>,
+        )| {
+            // TFS `luaPlayerRemoveItem` — `pushBoolean(removeItemOfType(...))`.
+            let sub_type = sub_type.unwrap_or(-1);
+            let ignore_equipped = ignore_equipped.unwrap_or(false);
+            call_lua_remove_item(this.0, item_type, count, sub_type, ignore_equipped)
+                .map_err(mlua::Error::runtime)
+        },
+    );
 
-        // `player:isPremium()` — C++ `Player::isPremium` (`player.cpp`).
-        // Native so scripts work even when `configManager` context is absent.
-        methods.add_method("isPremium", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.player_is_premium(this.0)))
-        });
-
-        methods.add_method("getSlotItem", |lua, this, slot: u8| {
-            let id_opt = with_ctx(|ctx| Ok(ctx.get_player_slot_item_id(this.0, slot)))?;
+    methods.add_method(
+        "getItemById",
+        |lua, this, (item_type, deep_search, sub_type): (mlua::Value, bool, Option<i32>)| {
+            let sub_type = sub_type.unwrap_or(-1);
+            let item_id = match item_type {
+                mlua::Value::Integer(n) => n as u16,
+                mlua::Value::Number(n) => n as u16,
+                mlua::Value::String(s) => {
+                    let name = s.to_str()?.to_string();
+                    with_ctx(|ctx| {
+                        ctx.get_item_type_id_by_name(&name)
+                            .ok_or_else(|| mlua::Error::runtime("unknown item name"))
+                    })?
+                }
+                _ => return Err(mlua::Error::runtime("invalid item id")),
+            };
+            let id_opt = with_ctx(|ctx| {
+                Ok(ctx.find_player_item_by_type(this.0, item_id, deep_search, sub_type))
+            })?;
             match id_opt {
                 Some(iid) => {
                     let ud = lua.create_userdata(ItemRef(iid))?;
@@ -652,192 +805,15 @@ impl UserData for CreatureRef {
                 }
                 None => Ok(Value::Nil),
             }
-        });
+        },
+    );
 
-        methods.add_method("getCapacity", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_capacity(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-
-        methods.add_method("getFreeCapacity", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_free_capacity(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-
-        methods.add_method(
-            "addItem",
-            |lua,
-             this,
-             (item_type, count, can_drop, sub_type, slot): (
-                mlua::Value,
-                Option<u32>,
-                Option<bool>,
-                Option<i32>,
-                Option<u8>,
-            )| {
-                let (item_type, count, sub_type) = match item_type {
-                    mlua::Value::Integer(n) => {
-                        (n as u16, count.unwrap_or(1), sub_type.unwrap_or(-1))
-                    }
-                    mlua::Value::Number(n) => {
-                        (n as u16, count.unwrap_or(1), sub_type.unwrap_or(-1))
-                    }
-                    mlua::Value::String(s) => {
-                        let name = s.to_str()?.to_string();
-                        let ty = with_ctx(|ctx| {
-                            ctx.get_item_type_id_by_name(&name)
-                                .ok_or_else(|| mlua::Error::runtime("unknown item name"))
-                        })?;
-                        (ty, count.unwrap_or(1), sub_type.unwrap_or(-1))
-                    }
-                    _ => return Err(mlua::Error::runtime("invalid item type")),
-                };
-                let can_drop = can_drop.unwrap_or(true);
-                let slot = slot.unwrap_or(0);
-
-                if can_drop || sub_type != -1 || slot != 0 {
-                    let id_opt =
-                        call_lua_add_item_full(this.0, item_type, count, sub_type, can_drop, slot)
-                            .map_err(mlua::Error::runtime)?;
-                    match id_opt {
-                        Some(iid) => push_item_userdata(lua, iid),
-                        None => Ok(Value::Nil),
-                    }
-                } else {
-                    call_lua_add_item(this.0, item_type, count.min(u16::MAX as u32) as u16)
-                        .map_err(mlua::Error::runtime)?;
-                    Ok(Value::Nil)
-                }
-            },
-        );
-
-        // `player:addItemEx(item[, canDropOnMap[, slot/index[, flags]]])` — `luaPlayerAddItemEx`.
-        // Default `canDropOnMap = false` (`luascript.cpp:9311`). Returns `RETURNVALUE_*`.
-        methods.add_method(
-            "addItemEx",
-            |_,
-             this,
-             (item, can_drop, slot, flags): (Value, Option<bool>, Option<i32>, Option<u32>)| {
-                let Some(item_id) = crate::userdata::item::item_script_id_from_value(&item) else {
-                    return Ok(Value::Boolean(false));
-                };
-                let parent = with_ctx(|ctx| Ok(ctx.get_item_parent(item_id)))?;
-                if parent.is_some() {
-                    return Ok(Value::Boolean(false));
-                }
-                let rv = crate::lua_mutation::call_lua_add_item_ex(
-                    item_id,
-                    crate::lua_mutation::LuaMoveDestination::Player {
-                        creature_id: this.0,
-                    },
-                    can_drop.unwrap_or(false),
-                    slot.unwrap_or(-1),
-                    flags.unwrap_or(0),
-                )
+    methods.add_method(
+        "getDepotChest",
+        |lua, this, (depot_id, auto_create): (u32, Option<bool>)| {
+            let auto_create = auto_create.unwrap_or(false);
+            let id_opt = call_lua_get_depot_chest(this.0, depot_id, auto_create)
                 .map_err(mlua::Error::runtime)?;
-                Ok(Value::Integer(i64::from(rv)))
-            },
-        );
-
-        methods.add_method(
-            "getItemCount",
-            |_, this, (item_type, sub_type): (u16, Option<i32>)| {
-                let sub_type = sub_type.unwrap_or(-1);
-                with_ctx(|ctx| {
-                    ctx.get_player_item_type_count(this.0, item_type, sub_type)
-                        .ok_or_else(|| mlua::Error::runtime("player not found"))
-                })
-            },
-        );
-
-        methods.add_method(
-            "removeItem",
-            |_,
-             this,
-             (item_type, count, sub_type, ignore_equipped): (
-                u16,
-                u32,
-                Option<i32>,
-                Option<bool>,
-            )| {
-                // TFS `luaPlayerRemoveItem` — `pushBoolean(removeItemOfType(...))`.
-                let sub_type = sub_type.unwrap_or(-1);
-                let ignore_equipped = ignore_equipped.unwrap_or(false);
-                call_lua_remove_item(this.0, item_type, count, sub_type, ignore_equipped)
-                    .map_err(mlua::Error::runtime)
-            },
-        );
-
-        methods.add_method(
-            "getItemById",
-            |lua, this, (item_type, deep_search, sub_type): (mlua::Value, bool, Option<i32>)| {
-                let sub_type = sub_type.unwrap_or(-1);
-                let item_id = match item_type {
-                    mlua::Value::Integer(n) => n as u16,
-                    mlua::Value::Number(n) => n as u16,
-                    mlua::Value::String(s) => {
-                        let name = s.to_str()?.to_string();
-                        with_ctx(|ctx| {
-                            ctx.get_item_type_id_by_name(&name)
-                                .ok_or_else(|| mlua::Error::runtime("unknown item name"))
-                        })?
-                    }
-                    _ => return Err(mlua::Error::runtime("invalid item id")),
-                };
-                let id_opt = with_ctx(|ctx| {
-                    Ok(ctx.find_player_item_by_type(this.0, item_id, deep_search, sub_type))
-                })?;
-                match id_opt {
-                    Some(iid) => {
-                        let ud = lua.create_userdata(ItemRef(iid))?;
-                        Ok(Value::UserData(ud))
-                    }
-                    None => Ok(Value::Nil),
-                }
-            },
-        );
-
-        methods.add_method(
-            "getDepotChest",
-            |lua, this, (depot_id, auto_create): (u32, Option<bool>)| {
-                let auto_create = auto_create.unwrap_or(false);
-                let id_opt = call_lua_get_depot_chest(this.0, depot_id, auto_create)
-                    .map_err(mlua::Error::runtime)?;
-                match id_opt {
-                    Some(iid) => {
-                        let ud = lua.create_userdata(ContainerRef(iid))?;
-                        Ok(Value::UserData(ud))
-                    }
-                    None => Ok(Value::Boolean(false)),
-                }
-            },
-        );
-
-        // `player:getDepotLocker(depotId[, autoCreate])` — `Player::getDepotLocker`
-        // (`player.cpp:826`). Used by `data/lib/core/player.lua` `getDepotItems` and
-        // `data/scripts/movements/other/tiles.lua`. Always auto-creates (matches
-        // data-pack usage `getDepotLocker(depotId, true)`).
-        methods.add_method(
-            "getDepotLocker",
-            |lua, this, (depot_id, _auto_create): (u32, Option<bool>)| {
-                let id_opt =
-                    call_lua_get_depot_locker(this.0, depot_id).map_err(mlua::Error::runtime)?;
-                match id_opt {
-                    Some(iid) => {
-                        let ud = lua.create_userdata(ContainerRef(iid))?;
-                        Ok(Value::UserData(ud))
-                    }
-                    None => Ok(Value::Boolean(false)),
-                }
-            },
-        );
-
-        methods.add_method("getInbox", |lua, this, ()| {
-            let id_opt = call_lua_get_inbox(this.0).map_err(mlua::Error::runtime)?;
             match id_opt {
                 Some(iid) => {
                     let ud = lua.create_userdata(ContainerRef(iid))?;
@@ -845,655 +821,668 @@ impl UserData for CreatureRef {
                 }
                 None => Ok(Value::Boolean(false)),
             }
-        });
+        },
+    );
 
-        // `player:getDepotItems(depotId)` — `data/lib/core/player.lua`.
-        methods.add_method("getDepotItems", |_, this, depot_id: u32| {
-            let locker =
+    // `player:getDepotLocker(depotId[, autoCreate])` — `Player::getDepotLocker`
+    // (`player.cpp:826`). Used by `data/lib/core/player.lua` `getDepotItems` and
+    // `data/scripts/movements/other/tiles.lua`. Always auto-creates (matches
+    // data-pack usage `getDepotLocker(depotId, true)`).
+    methods.add_method(
+        "getDepotLocker",
+        |lua, this, (depot_id, _auto_create): (u32, Option<bool>)| {
+            let id_opt =
                 call_lua_get_depot_locker(this.0, depot_id).map_err(mlua::Error::runtime)?;
-            match locker {
-                Some(iid) => with_ctx(|ctx| {
-                    Ok(ctx
-                        .get_container_data(iid)
-                        .map(|d| d.item_holding_count)
-                        .unwrap_or(0))
-                }),
-                None => Ok(0),
-            }
-        });
-
-        methods.add_method("getContainerId", |_, this, container: mlua::AnyUserData| {
-            let container_id = container
-                .borrow::<ContainerRef>()
-                .map(|c| c.0)
-                .or_else(|_| container.borrow::<ItemRef>().map(|i| i.0))?;
-            with_ctx(|ctx| {
-                Ok(ctx
-                    .get_player_container_id(this.0, container_id)
-                    .map(i32::from)
-                    .unwrap_or(-1))
-            })
-        });
-
-        methods.add_method("getContainerById", |lua, this, client_cid: u8| {
-            let id_opt = with_ctx(|ctx| Ok(ctx.get_player_container_by_cid(this.0, client_cid)))?;
             match id_opt {
                 Some(iid) => {
                     let ud = lua.create_userdata(ContainerRef(iid))?;
                     Ok(Value::UserData(ud))
                 }
-                None => Ok(Value::Nil),
+                None => Ok(Value::Boolean(false)),
             }
-        });
+        },
+    );
 
-        methods.add_method("getContainerIndex", |_, this, client_cid: u8| {
-            with_ctx(|ctx| {
+    methods.add_method("getInbox", |lua, this, ()| {
+        let id_opt = call_lua_get_inbox(this.0).map_err(mlua::Error::runtime)?;
+        match id_opt {
+            Some(iid) => {
+                let ud = lua.create_userdata(ContainerRef(iid))?;
+                Ok(Value::UserData(ud))
+            }
+            None => Ok(Value::Boolean(false)),
+        }
+    });
+
+    // `player:getDepotItems(depotId)` — `data/lib/core/player.lua`.
+    methods.add_method("getDepotItems", |_, this, depot_id: u32| {
+        let locker = call_lua_get_depot_locker(this.0, depot_id).map_err(mlua::Error::runtime)?;
+        match locker {
+            Some(iid) => with_ctx(|ctx| {
                 Ok(ctx
-                    .get_player_container_index(this.0, client_cid)
-                    .map(i32::from)
-                    .unwrap_or(-1))
-            })
-        });
+                    .get_container_data(iid)
+                    .map(|d| d.item_holding_count)
+                    .unwrap_or(0))
+            }),
+            None => Ok(0),
+        }
+    });
 
-        // 772 `player:feed(amount)` — refill `SKILL_FED` `Cycle` (`moveuse.cc:1846`).
-        // C++ TFS uses `CONDITION_REGENERATION`; the 772 decompile uses a timer-skill.
-        // We model the decompile: `food_remaining += amount`, capped at `MAX_FOOD`.
-        methods.add_method("feed", |_, this, amount: u32| {
-            call_lua_feed(this.0, amount).map_err(mlua::Error::runtime)?;
-            Ok(())
-        });
+    methods.add_method("getContainerId", |_, this, container: mlua::AnyUserData| {
+        let container_id = container
+            .borrow::<ContainerRef>()
+            .map(|c| c.0)
+            .or_else(|_| container.borrow::<ItemRef>().map(|i| i.0))?;
+        with_ctx(|ctx| {
+            Ok(ctx
+                .get_player_container_id(this.0, container_id)
+                .map(i32::from)
+                .unwrap_or(-1))
+        })
+    });
 
-        // 772 `player:getFood()` — read `SKILL_FED` `Cycle` (`crskill.cc:220`).
-        methods.add_method("getFood", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_player_food(this.0).unwrap_or(0)))
-        });
-
-        // `player:sendCancelMessage(text)` — LUA-3. Sends a
-        // `MESSAGE_STATUS_SMALL` cancel text to the player's client. Accepts
-        // both a `string` (active scripts) and an integer `RETURNVALUE_*`
-        // code (CH-5 commented blocks); integer codes are mapped to their
-        // `getReturnMessage` description (`tools.cpp`).
-        // C++ reference: `protocolgame.cpp` `sendTextMessage`.
-        methods.add_method("sendCancelMessage", |_, this, value: mlua::Value| {
-            let text = resolve_cancel_message_text(value)?;
-            tracing::info!(creature = this.0, %text, "Lua player:sendCancelMessage()");
-            call_lua_send_cancel_message(this.0, text).map_err(mlua::Error::runtime)?;
-            Ok(())
-        });
-
-        // `player:getCondition(type, id, subId)` — LUA-4. Returns `true` if an
-        // active condition matching `(ctype, cond_id, sub_id)` exists, `nil`
-        // otherwise. Scripts use this for truthiness only
-        // (`if player:getCondition(...) then`).
-        // C++ reference: `luascript.cpp:2116` `Creature::getCondition`.
-        methods.add_method(
-            "getCondition",
-            |_, this, (ctype, cond_id, sub_id): (i32, i32, u32)| {
-                with_ctx(|ctx| {
-                    Ok(
-                        if ctx
-                            .get_creature_condition(this.0, ctype, cond_id, sub_id)
-                            .is_some()
-                        {
-                            mlua::Value::Boolean(true)
-                        } else {
-                            mlua::Value::Nil
-                        },
-                    )
-                })
-            },
-        );
-
-        // `player:addCondition(condition)` — LUA-4 / PC-3a Phase 3. Immediate-apply
-        // condition add with full `ConditionApplySpec` fields.
-        // C++ reference: `luascript.cpp:2117` `Creature::addCondition`.
-        methods.add_method("addCondition", |_, this, condition: mlua::AnyUserData| {
-            let builder = condition
-                .borrow::<crate::userdata::condition::ConditionBuilder>()
-                .map_err(mlua::Error::runtime)?;
-            call_lua_add_condition(this.0, builder.to_apply_spec())
-                .map_err(mlua::Error::runtime)?;
-            Ok(())
-        });
-
-        // `player:removeCondition(type[, id[, subId]])` — LUA-4. Immediate-apply
-        // condition removal. Optional id/subId default to -1 / 0 (match all of type
-        // when core ignores id for retain).
-        // C++ reference: `luascript.cpp:2118` `Creature::removeCondition`.
-        methods.add_method(
-            "removeCondition",
-            |_, this, (ctype, cond_id, sub_id): (i32, Option<i32>, Option<u32>)| {
-                call_lua_remove_condition(
-                    this.0,
-                    ctype,
-                    cond_id.unwrap_or(-1),
-                    sub_id.unwrap_or(0),
-                )
-                .map_err(mlua::Error::runtime)?;
-                Ok(())
-            },
-        );
-
-        // `creature:isPlayer()` — PC-3a Phase 3 (`poison_storm.lua`).
-        methods.add_method("isPlayer", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.is_creature_player(this.0)))
-        });
-
-        // TFS `Thing::isTile` — inventory cylinders are the player, not a tile.
-        methods.add_method("isTile", |_, _this, ()| Ok(false));
-
-        // `creature:isInGhostMode()` — `Creature::isInGhostMode` (`creature.h`):
-        // `false` for non-players; `Player::isInGhostMode` returns `ghostMode`
-        // (`player.h:363`). Used by `tiles.lua` step events (`luascript.cpp:7515`).
-        methods.add_method("isInGhostMode", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.is_creature_in_ghost_mode(this.0)))
-        });
-
-        // `player:getIp()` — TFS `luaPlayerGetIp` returns packed `uint32`.
-        methods.add_method("getIp", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_player_ip(this.0)))
-        });
-
-        // `player:setGhostMode(bool)` — TFS `luaPlayerSetGhostMode`.
-        methods.add_method("setGhostMode", |_, this, enabled: bool| {
-            call_lua_set_ghost_mode(this.0, enabled).map_err(mlua::Error::runtime)?;
-            Ok(())
-        });
-
-        // `player:popupFYI(text)` — 772 has no FYI opcode; `0x96` letter dialog (item 1950).
-        methods.add_method("popupFYI", |_, this, text: String| {
-            call_lua_show_text_dialog(this.0, 1950, text).map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
-
-        // `creature:remove()` — TFS `luaCreatureRemove` (kick / despawn; not `item:remove`).
-        methods.add_method("remove", |_, this, ()| {
-            call_lua_creature_remove(this.0).map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
-
-        // `creature:isItem()` — Thing discriminator (`data/lib/core/creature.lua`).
-        methods.add_method("isItem", |_, _this, ()| Ok(false));
-
-        // `creature:isCreature()` — always true for Creature userdata.
-        methods.add_method("isCreature", |_, _this, ()| Ok(true));
-
-        // `creature:isMonster()` — PC-3a Gap 5/6.
-        methods.add_method("isMonster", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.is_creature_monster(this.0)))
-        });
-
-        methods.add_method("isNpc", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.is_creature_npc(this.0)))
-        });
-
-        methods.add_method("getSpeed", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_creature_speed(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("creature not found"))
-            })
-        });
-
-        methods.add_method("getSkull", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_creature_skull(this.0)))
-        });
-
-        methods.add_method("canSeeCreature", |_, this, other: Value| {
-            let target = match other {
-                Value::UserData(ud) => ud.borrow::<CreatureRef>()?.0,
-                _ => {
-                    return Err(mlua::Error::runtime(
-                        "canSeeCreature: expected Creature userdata",
-                    ));
-                }
-            };
-            with_ctx(|ctx| Ok(ctx.can_see_creature(this.0, target)))
-        });
-
-        methods.add_method("getAccountId", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_account_id(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-
-        methods.add_method("getParty", |lua, this, ()| {
-            with_ctx(|ctx| match ctx.get_player_party_id(this.0) {
-                Some(id) => {
-                    let ud = lua.create_userdata(PartyRef(id))?;
-                    Ok(Value::UserData(ud))
-                }
-                None => Ok(Value::Nil),
-            })
-        });
-
-        // `creature:getDirection()` — facing direction 0..=7.
-        methods.add_method("getDirection", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_player_direction(this.0).unwrap_or(0)))
-        });
-
-        // `creature:setDirection(dir)` — TFS `luaCreatureSetDirection`.
-        methods.add_method("setDirection", |_, this, dir: u8| {
-            call_lua_set_direction(this.0, dir).map_err(mlua::Error::runtime)
-        });
-
-        // `creature:getMaxHealth()` — TFS `luaCreatureGetMaxHealth`.
-        methods.add_method("getMaxHealth", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_creature_max_health(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("creature not found"))
-            })
-        });
-
-        // `player:getLastLoginSaved()` — previous `players.lastlogin` unix seconds.
-        methods.add_method("getLastLoginSaved", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_last_login_saved(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-
-        // `player:getLastLogout()` — `players.lastlogout`.
-        methods.add_method("getLastLogout", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_last_logout(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-
-        // `player:getSex()` — `PLAYERSEX_FEMALE` / `PLAYERSEX_MALE`.
-        methods.add_method("getSex", |_, this, ()| {
-            with_ctx(|ctx| {
-                ctx.get_player_sex(this.0)
-                    .ok_or_else(|| mlua::Error::runtime("player not found"))
-            })
-        });
-
-        methods.add_method("setSex", |_, this, sex: u8| {
-            call_lua_set_sex(this.0, sex).map_err(mlua::Error::runtime)
-        });
-
-        // `player:getOutfit()` — table with lookType / colours (`luaPlayerGetOutfit`).
-        methods.add_method("getOutfit", |lua, this, ()| {
-            let outfit = with_ctx(|ctx| Ok(ctx.get_player_outfit(this.0)))?;
-            match outfit {
-                Some(o) => {
-                    let t = lua.create_table()?;
-                    t.set("lookType", o.look_type)?;
-                    t.set("lookHead", o.look_head)?;
-                    t.set("lookBody", o.look_body)?;
-                    t.set("lookLegs", o.look_legs)?;
-                    t.set("lookFeet", o.look_feet)?;
-                    t.set("lookAddons", o.look_addons)?;
-                    Ok(Value::Table(t))
-                }
-                None => Ok(Value::Nil),
+    methods.add_method("getContainerById", |lua, this, client_cid: u8| {
+        let id_opt = with_ctx(|ctx| Ok(ctx.get_player_container_by_cid(this.0, client_cid)))?;
+        match id_opt {
+            Some(iid) => {
+                let ud = lua.create_userdata(ContainerRef(iid))?;
+                Ok(Value::UserData(ud))
             }
-        });
+            None => Ok(Value::Nil),
+        }
+    });
 
-        // `player:setOutfit(outfit)` — TFS `luaPlayerSetOutfit`.
-        methods.add_method("setOutfit", |_, this, outfit: mlua::Table| {
-            let look_type: i32 = table_i32(&outfit, "lookType")?.unwrap_or(0);
-            let look_head: i32 = table_i32(&outfit, "lookHead")?.unwrap_or(0);
-            let look_body: i32 = table_i32(&outfit, "lookBody")?.unwrap_or(0);
-            let look_legs: i32 = table_i32(&outfit, "lookLegs")?.unwrap_or(0);
-            let look_feet: i32 = table_i32(&outfit, "lookFeet")?.unwrap_or(0);
-            let look_addons: i32 = table_i32(&outfit, "lookAddons")?.unwrap_or(0);
-            call_lua_set_outfit(
-                this.0,
-                look_type,
-                look_head,
-                look_body,
-                look_legs,
-                look_feet,
-                look_addons,
-            )
+    methods.add_method("getContainerIndex", |_, this, client_cid: u8| {
+        with_ctx(|ctx| {
+            Ok(ctx
+                .get_player_container_index(this.0, client_cid)
+                .map(i32::from)
+                .unwrap_or(-1))
+        })
+    });
+
+    // 772 `player:feed(amount)` — refill `SKILL_FED` `Cycle` (`moveuse.cc:1846`).
+    // C++ TFS uses `CONDITION_REGENERATION`; the 772 decompile uses a timer-skill.
+    // We model the decompile: `food_remaining += amount`, capped at `MAX_FOOD`.
+    methods.add_method("feed", |_, this, amount: u32| {
+        call_lua_feed(this.0, amount).map_err(mlua::Error::runtime)?;
+        Ok(())
+    });
+
+    // 772 `player:getFood()` — read `SKILL_FED` `Cycle` (`crskill.cc:220`).
+    methods.add_method("getFood", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.get_player_food(this.0).unwrap_or(0)))
+    });
+}
+
+/// Messages, conditions, type checks, ghost mode, speed, party, direction, sex and outfit.
+fn add_status_and_appearance_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
+    // `player:sendCancelMessage(text)` — LUA-3. Sends a
+    // `MESSAGE_STATUS_SMALL` cancel text to the player's client. Accepts
+    // both a `string` (active scripts) and an integer `RETURNVALUE_*`
+    // code (CH-5 commented blocks); integer codes are mapped to their
+    // `getReturnMessage` description (`tools.cpp`).
+    // C++ reference: `protocolgame.cpp` `sendTextMessage`.
+    methods.add_method("sendCancelMessage", |_, this, value: mlua::Value| {
+        let text = resolve_cancel_message_text(value)?;
+        tracing::info!(creature = this.0, %text, "Lua player:sendCancelMessage()");
+        call_lua_send_cancel_message(this.0, text).map_err(mlua::Error::runtime)?;
+        Ok(())
+    });
+
+    // `player:getCondition(type, id, subId)` — LUA-4. Returns `true` if an
+    // active condition matching `(ctype, cond_id, sub_id)` exists, `nil`
+    // otherwise. Scripts use this for truthiness only
+    // (`if player:getCondition(...) then`).
+    // C++ reference: `luascript.cpp:2116` `Creature::getCondition`.
+    methods.add_method(
+        "getCondition",
+        |_, this, (ctype, cond_id, sub_id): (i32, i32, u32)| {
+            with_ctx(|ctx| {
+                Ok(
+                    if ctx
+                        .get_creature_condition(this.0, ctype, cond_id, sub_id)
+                        .is_some()
+                    {
+                        mlua::Value::Boolean(true)
+                    } else {
+                        mlua::Value::Nil
+                    },
+                )
+            })
+        },
+    );
+
+    // `player:addCondition(condition)` — LUA-4 / PC-3a Phase 3. Immediate-apply
+    // condition add with full `ConditionApplySpec` fields.
+    // C++ reference: `luascript.cpp:2117` `Creature::addCondition`.
+    methods.add_method("addCondition", |_, this, condition: mlua::AnyUserData| {
+        let builder = condition
+            .borrow::<crate::userdata::condition::ConditionBuilder>()
             .map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
+        call_lua_add_condition(this.0, builder.to_apply_spec()).map_err(mlua::Error::runtime)?;
+        Ok(())
+    });
 
-        // `player:sendOutfitWindow()` — TFS `luaPlayerSendOutfitWindow` (`0xC8`).
-        methods.add_method("sendOutfitWindow", |_, this, ()| {
-            call_lua_send_outfit_window(this.0).map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
-
-        // `creature:getSummons()` — array of Creature userdata.
-        methods.add_method("getSummons", |lua, this, ()| {
-            let ids = with_ctx(|ctx| Ok(ctx.get_creature_summons(this.0)))?;
-            let t = lua.create_table_with_capacity(ids.len(), 0)?;
-            for (i, id) in ids.into_iter().enumerate() {
-                let ud = lua.create_userdata(CreatureRef(id))?;
-                t.set(i + 1, ud)?;
-            }
-            Ok(t)
-        });
-
-        // `creature:getMaster()` — `luaCreatureGetMaster`. Nil if wild / no
-        // live master. Unified `CreatureRef` (Player methods via index chain).
-        methods.add_method("getMaster", |lua, this, ()| {
-            let master = with_ctx(|ctx| Ok(ctx.get_creature_master(this.0)))?;
-            match master {
-                Some(id) => {
-                    let ud = lua.create_userdata(CreatureRef(id))?;
-                    Ok(Value::UserData(ud))
-                }
-                None => Ok(Value::Nil),
-            }
-        });
-
-        // `creature:addSummon(monster)` — PC-3a Gap 5.
-        methods.add_method("addSummon", |_, this, summon: Value| {
-            let summon_id = match summon {
-                Value::UserData(ud) => ud.borrow::<CreatureRef>()?.0,
-                _ => {
-                    return Err(mlua::Error::runtime(
-                        "addSummon: expected Creature userdata",
-                    ));
-                }
-            };
-            crate::lua_mutation::call_add_summon(this.0, summon_id)
+    // `player:removeCondition(type[, id[, subId]])` — LUA-4. Immediate-apply
+    // condition removal. Optional id/subId default to -1 / 0 (match all of type
+    // when core ignores id for retain).
+    // C++ reference: `luascript.cpp:2118` `Creature::removeCondition`.
+    methods.add_method(
+        "removeCondition",
+        |_, this, (ctype, cond_id, sub_id): (i32, Option<i32>, Option<u32>)| {
+            call_lua_remove_condition(this.0, ctype, cond_id.unwrap_or(-1), sub_id.unwrap_or(0))
                 .map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
+            Ok(())
+        },
+    );
 
-        // `creature:removeSummon(monster)` — `creature.lua`.
-        methods.add_method("removeSummon", |_, this, summon: Value| {
-            let summon_id = parse_creature_ref(summon)?;
-            call_remove_summon(this.0, summon_id).map_err(mlua::Error::runtime)?;
-            Ok(true)
-        });
+    // `creature:isPlayer()` — PC-3a Phase 3 (`poison_storm.lua`).
+    methods.add_method("isPlayer", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.is_creature_player(this.0)))
+    });
 
-        // `Creature.getClosestFreePosition` — native spiral + optional path reachability.
-        methods.add_method(
-            "getClosestFreePosition",
-            |lua, this, (position, max_radius, must_be_reachable): (Value, Value, Value)| {
-                let (x, y, z) = parse_position_value(position)?;
-                let max_radius = parse_max_radius(max_radius);
-                let must_be_reachable = value_as_bool(&must_be_reachable).unwrap_or(false);
-                let (ox, oy, oz) = with_ctx(|ctx| {
-                    Ok(ctx.get_creature_closest_free_position(
-                        this.0,
-                        x,
-                        y,
-                        z,
-                        max_radius,
-                        must_be_reachable,
-                    ))
-                })?;
-                let ud = lua.create_userdata(PositionRef {
-                    x: ox,
-                    y: oy,
-                    z: oz,
-                })?;
-                Ok(Value::UserData(ud))
-            },
-        );
+    // TFS `Thing::isTile` — inventory cylinders are the player, not a tile.
+    methods.add_method("isTile", |_, _this, ()| Ok(false));
 
-        // `creature:getPlayer()` — returns self when player, else nil.
-        methods.add_method("getPlayer", |lua, this, ()| {
-            let is_player = with_ctx(|ctx| Ok(ctx.is_creature_player(this.0)))?;
-            if is_player {
-                let ud = lua.create_userdata(CreatureRef(this.0))?;
-                Ok(Value::UserData(ud))
-            } else {
-                Ok(Value::Nil)
+    // `creature:isInGhostMode()` — `Creature::isInGhostMode` (`creature.h`):
+    // `false` for non-players; `Player::isInGhostMode` returns `ghostMode`
+    // (`player.h:363`). Used by `tiles.lua` step events (`luascript.cpp:7515`).
+    methods.add_method("isInGhostMode", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.is_creature_in_ghost_mode(this.0)))
+    });
+
+    // `player:getIp()` — TFS `luaPlayerGetIp` returns packed `uint32`.
+    methods.add_method("getIp", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.get_player_ip(this.0)))
+    });
+
+    // `player:setGhostMode(bool)` — TFS `luaPlayerSetGhostMode`.
+    methods.add_method("setGhostMode", |_, this, enabled: bool| {
+        call_lua_set_ghost_mode(this.0, enabled).map_err(mlua::Error::runtime)?;
+        Ok(())
+    });
+
+    // `player:popupFYI(text)` — 772 has no FYI opcode; `0x96` letter dialog (item 1950).
+    methods.add_method("popupFYI", |_, this, text: String| {
+        call_lua_show_text_dialog(this.0, 1950, text).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `creature:remove()` — TFS `luaCreatureRemove` (kick / despawn; not `item:remove`).
+    methods.add_method("remove", |_, this, ()| {
+        call_lua_creature_remove(this.0).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `creature:isItem()` — Thing discriminator (`data/lib/core/creature.lua`).
+    methods.add_method("isItem", |_, _this, ()| Ok(false));
+
+    // `creature:isCreature()` — always true for Creature userdata.
+    methods.add_method("isCreature", |_, _this, ()| Ok(true));
+
+    // `creature:isMonster()` — PC-3a Gap 5/6.
+    methods.add_method("isMonster", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.is_creature_monster(this.0)))
+    });
+
+    methods.add_method("isNpc", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.is_creature_npc(this.0)))
+    });
+
+    methods.add_method("getSpeed", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_creature_speed(this.0)
+                .ok_or_else(|| mlua::Error::runtime("creature not found"))
+        })
+    });
+
+    methods.add_method("getSkull", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.get_creature_skull(this.0)))
+    });
+
+    methods.add_method("canSeeCreature", |_, this, other: Value| {
+        let target = match other {
+            Value::UserData(ud) => ud.borrow::<CreatureRef>()?.0,
+            _ => {
+                return Err(mlua::Error::runtime(
+                    "canSeeCreature: expected Creature userdata",
+                ));
             }
-        });
+        };
+        with_ctx(|ctx| Ok(ctx.can_see_creature(this.0, target)))
+    });
 
-        // `creature:canAccessPz()` — `creature.lua`.
-        methods.add_method("canAccessPz", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.creature_can_access_pz(this.0)))
-        });
+    methods.add_method("getAccountId", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_account_id(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
 
-        // `creature:setMonsterOutfit(monster, time)` — `creature.lua`.
-        methods.add_method(
-            "setMonsterOutfit",
-            |_, this, (monster, time): (Value, i32)| {
-                let name = parse_monster_type_name(monster)?;
-                call_set_monster_outfit(this.0, &name, time).map_err(mlua::Error::runtime)
-            },
-        );
+    methods.add_method("getParty", |lua, this, ()| {
+        with_ctx(|ctx| match ctx.get_player_party_id(this.0) {
+            Some(id) => {
+                let ud = lua.create_userdata(PartyRef(id))?;
+                Ok(Value::UserData(ud))
+            }
+            None => Ok(Value::Nil),
+        })
+    });
 
-        // `creature:setItemOutfit(item, time)` — `creature.lua`.
-        methods.add_method("setItemOutfit", |_, this, (item, time): (Value, i32)| {
-            let item_type = parse_item_type_id(item)?;
-            call_set_item_outfit(this.0, item_type, time).map_err(mlua::Error::runtime)
-        });
+    // `creature:getDirection()` — facing direction 0..=7.
+    methods.add_method("getDirection", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.get_player_direction(this.0).unwrap_or(0)))
+    });
 
-        // `creature:addDamageCondition(target, type, list, damage, period, rounds)`.
-        methods.add_method(
-            "addDamageCondition",
-            |_,
-             this,
-             (target, ctype, list, damage, period, rounds): (
-                Value,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-            )| {
-                let target_id = parse_creature_ref(target)?;
-                call_add_damage_condition(
-                    this.0, target_id, ctype, list, damage, period, rounds,
-                )
+    // `creature:setDirection(dir)` — TFS `luaCreatureSetDirection`.
+    methods.add_method("setDirection", |_, this, dir: u8| {
+        call_lua_set_direction(this.0, dir).map_err(mlua::Error::runtime)
+    });
+
+    // `creature:getMaxHealth()` — TFS `luaCreatureGetMaxHealth`.
+    methods.add_method("getMaxHealth", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_creature_max_health(this.0)
+                .ok_or_else(|| mlua::Error::runtime("creature not found"))
+        })
+    });
+
+    // `player:getLastLoginSaved()` — previous `players.lastlogin` unix seconds.
+    methods.add_method("getLastLoginSaved", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_last_login_saved(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+
+    // `player:getLastLogout()` — `players.lastlogout`.
+    methods.add_method("getLastLogout", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_last_logout(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+
+    // `player:getSex()` — `PLAYERSEX_FEMALE` / `PLAYERSEX_MALE`.
+    methods.add_method("getSex", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_sex(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+
+    methods.add_method("setSex", |_, this, sex: u8| {
+        call_lua_set_sex(this.0, sex).map_err(mlua::Error::runtime)
+    });
+
+    // `player:getOutfit()` — table with lookType / colours (`luaPlayerGetOutfit`).
+    methods.add_method("getOutfit", |lua, this, ()| {
+        let outfit = with_ctx(|ctx| Ok(ctx.get_player_outfit(this.0)))?;
+        match outfit {
+            Some(o) => {
+                let t = lua.create_table()?;
+                t.set("lookType", o.look_type)?;
+                t.set("lookHead", o.look_head)?;
+                t.set("lookBody", o.look_body)?;
+                t.set("lookLegs", o.look_legs)?;
+                t.set("lookFeet", o.look_feet)?;
+                t.set("lookAddons", o.look_addons)?;
+                Ok(Value::Table(t))
+            }
+            None => Ok(Value::Nil),
+        }
+    });
+
+    // `player:setOutfit(outfit)` — TFS `luaPlayerSetOutfit`.
+    methods.add_method("setOutfit", |_, this, outfit: mlua::Table| {
+        let look_type: i32 = table_i32(&outfit, "lookType")?.unwrap_or(0);
+        let look_head: i32 = table_i32(&outfit, "lookHead")?.unwrap_or(0);
+        let look_body: i32 = table_i32(&outfit, "lookBody")?.unwrap_or(0);
+        let look_legs: i32 = table_i32(&outfit, "lookLegs")?.unwrap_or(0);
+        let look_feet: i32 = table_i32(&outfit, "lookFeet")?.unwrap_or(0);
+        let look_addons: i32 = table_i32(&outfit, "lookAddons")?.unwrap_or(0);
+        call_lua_set_outfit(
+            this.0,
+            look_type,
+            look_head,
+            look_body,
+            look_legs,
+            look_feet,
+            look_addons,
+        )
+        .map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `player:sendOutfitWindow()` — TFS `luaPlayerSendOutfitWindow` (`0xC8`).
+    methods.add_method("sendOutfitWindow", |_, this, ()| {
+        call_lua_send_outfit_window(this.0).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+}
+
+/// Summons, paths, movement, creature events, tile, house editing and fight state.
+fn add_summon_movement_and_event_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
+    // `creature:getSummons()` — array of Creature userdata.
+    methods.add_method("getSummons", |lua, this, ()| {
+        let ids = with_ctx(|ctx| Ok(ctx.get_creature_summons(this.0)))?;
+        let t = lua.create_table_with_capacity(ids.len(), 0)?;
+        for (i, id) in ids.into_iter().enumerate() {
+            let ud = lua.create_userdata(CreatureRef(id))?;
+            t.set(i + 1, ud)?;
+        }
+        Ok(t)
+    });
+
+    // `creature:getMaster()` — `luaCreatureGetMaster`. Nil if wild / no
+    // live master. Unified `CreatureRef` (Player methods via index chain).
+    methods.add_method("getMaster", |lua, this, ()| {
+        let master = with_ctx(|ctx| Ok(ctx.get_creature_master(this.0)))?;
+        match master {
+            Some(id) => {
+                let ud = lua.create_userdata(CreatureRef(id))?;
+                Ok(Value::UserData(ud))
+            }
+            None => Ok(Value::Nil),
+        }
+    });
+
+    // `creature:addSummon(monster)` — PC-3a Gap 5.
+    methods.add_method("addSummon", |_, this, summon: Value| {
+        let summon_id = match summon {
+            Value::UserData(ud) => ud.borrow::<CreatureRef>()?.0,
+            _ => {
+                return Err(mlua::Error::runtime(
+                    "addSummon: expected Creature userdata",
+                ));
+            }
+        };
+        crate::lua_mutation::call_add_summon(this.0, summon_id).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `creature:removeSummon(monster)` — `creature.lua`.
+    methods.add_method("removeSummon", |_, this, summon: Value| {
+        let summon_id = parse_creature_ref(summon)?;
+        call_remove_summon(this.0, summon_id).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `Creature.getClosestFreePosition` — native spiral + optional path reachability.
+    methods.add_method(
+        "getClosestFreePosition",
+        |lua, this, (position, max_radius, must_be_reachable): (Value, Value, Value)| {
+            let (x, y, z) = parse_position_value(position)?;
+            let max_radius = parse_max_radius(max_radius);
+            let must_be_reachable = value_as_bool(&must_be_reachable).unwrap_or(false);
+            let (ox, oy, oz) = with_ctx(|ctx| {
+                Ok(ctx.get_creature_closest_free_position(
+                    this.0,
+                    x,
+                    y,
+                    z,
+                    max_radius,
+                    must_be_reachable,
+                ))
+            })?;
+            let ud = lua.create_userdata(PositionRef {
+                x: ox,
+                y: oy,
+                z: oz,
+            })?;
+            Ok(Value::UserData(ud))
+        },
+    );
+
+    // `creature:getPlayer()` — returns self when player, else nil.
+    methods.add_method("getPlayer", |lua, this, ()| {
+        let is_player = with_ctx(|ctx| Ok(ctx.is_creature_player(this.0)))?;
+        if is_player {
+            let ud = lua.create_userdata(CreatureRef(this.0))?;
+            Ok(Value::UserData(ud))
+        } else {
+            Ok(Value::Nil)
+        }
+    });
+
+    // `creature:canAccessPz()` — `creature.lua`.
+    methods.add_method("canAccessPz", |_, this, ()| {
+        with_ctx(|ctx| Ok(ctx.creature_can_access_pz(this.0)))
+    });
+
+    // `creature:setMonsterOutfit(monster, time)` — `creature.lua`.
+    methods.add_method(
+        "setMonsterOutfit",
+        |_, this, (monster, time): (Value, i32)| {
+            let name = parse_monster_type_name(monster)?;
+            call_set_monster_outfit(this.0, &name, time).map_err(mlua::Error::runtime)
+        },
+    );
+
+    // `creature:setItemOutfit(item, time)` — `creature.lua`.
+    methods.add_method("setItemOutfit", |_, this, (item, time): (Value, i32)| {
+        let item_type = parse_item_type_id(item)?;
+        call_set_item_outfit(this.0, item_type, time).map_err(mlua::Error::runtime)
+    });
+
+    // `creature:addDamageCondition(target, type, list, damage, period, rounds)`.
+    methods.add_method(
+        "addDamageCondition",
+        |_,
+         this,
+         (target, ctype, list, damage, period, rounds): (Value, i32, i32, i32, i32, i32)| {
+            let target_id = parse_creature_ref(target)?;
+            call_add_damage_condition(this.0, target_id, ctype, list, damage, period, rounds)
                 .map_err(mlua::Error::runtime)
-            },
-        );
+        },
+    );
 
-        // `creature:getPathTo(pos[, minTargetDist[, maxTargetDist[, ...]]])`.
-        methods.add_method("getPathTo", |lua, this, args: mlua::Variadic<Value>| {
-            let pos = args
-                .first()
-                .ok_or_else(|| mlua::Error::runtime("getPathTo: position required"))?;
-            let (x, y, z) = parse_position_value(pos.clone())?;
-            let min_dist = args.get(1).and_then(value_as_i32).unwrap_or(0);
-            let max_dist = args.get(2).and_then(value_as_i32).unwrap_or(1);
-            let max_search = args.get(6).and_then(value_as_i32).unwrap_or(0);
-            let dirs = with_ctx(|ctx| {
+    // `creature:getPathTo(pos[, minTargetDist[, maxTargetDist[, ...]]])`.
+    methods.add_method("getPathTo", |lua, this, args: mlua::Variadic<Value>| {
+        let pos = args
+            .first()
+            .ok_or_else(|| mlua::Error::runtime("getPathTo: position required"))?;
+        let (x, y, z) = parse_position_value(pos.clone())?;
+        let min_dist = args.get(1).and_then(value_as_i32).unwrap_or(0);
+        let max_dist = args.get(2).and_then(value_as_i32).unwrap_or(1);
+        let max_search = args.get(6).and_then(value_as_i32).unwrap_or(0);
+        let dirs =
+            with_ctx(|ctx| {
                 Ok(ctx.get_creature_path_to_directions(
                     this.0, x, y, z, min_dist, max_dist, max_search,
                 ))
             })?;
-            match dirs {
-                Some(steps) => {
-                    let t = lua.create_table_with_capacity(steps.len(), 0)?;
-                    for (i, d) in steps.into_iter().enumerate() {
-                        t.set(i + 1, d)?;
-                    }
-                    Ok(Value::Table(t))
+        match dirs {
+            Some(steps) => {
+                let t = lua.create_table_with_capacity(steps.len(), 0)?;
+                for (i, d) in steps.into_iter().enumerate() {
+                    t.set(i + 1, d)?;
                 }
-                None => Ok(Value::Boolean(false)),
+                Ok(Value::Table(t))
             }
-        });
+            None => Ok(Value::Boolean(false)),
+        }
+    });
 
-        // `monster:getType()` → MonsterType(name).
-        methods.add_method("getType", |lua, this, ()| {
-            let name = with_ctx(|ctx| Ok(ctx.get_creature_monster_type_name(this.0)))?;
-            match name {
-                Some(n) => {
-                    let ud =
-                        lua.create_userdata(crate::userdata::monster_type::MonsterTypeRef {
-                            name: n,
-                        })?;
-                    Ok(Value::UserData(ud))
+    // `monster:getType()` → MonsterType(name).
+    methods.add_method("getType", |lua, this, ()| {
+        let name = with_ctx(|ctx| Ok(ctx.get_creature_monster_type_name(this.0)))?;
+        match name {
+            Some(n) => {
+                let ud =
+                    lua.create_userdata(crate::userdata::monster_type::MonsterTypeRef { name: n })?;
+                Ok(Value::UserData(ud))
+            }
+            None => Ok(Value::Nil),
+        }
+    });
+
+    // `creature:move(tile, flags)` — returns RETURNVALUE_NOERROR (0) or NOTPOSSIBLE.
+    methods.add_method("move", |_, this, (tile, flags): (Value, Option<u32>)| {
+        let (x, y, z) = match tile {
+            Value::UserData(ud) => {
+                if let Ok(t) = ud.borrow::<crate::userdata::tile::TileRef>() {
+                    (t.x, t.y, t.z)
+                } else if let Ok(p) = ud.borrow::<PositionRef>() {
+                    (p.x, p.y, p.z)
+                } else {
+                    return Err(mlua::Error::runtime("move: expected Tile"));
                 }
-                None => Ok(Value::Nil),
             }
-        });
+            _ => return Err(mlua::Error::runtime("move: expected Tile")),
+        };
+        let ok =
+            crate::lua_mutation::call_creature_move_to_tile(this.0, x, y, z, flags.unwrap_or(0))
+                .map_err(mlua::Error::runtime)?;
+        // Levitate compares to RETURNVALUE_NOERROR (0).
+        Ok(if ok { 0i32 } else { 1i32 })
+    });
 
-        // `creature:move(tile, flags)` — returns RETURNVALUE_NOERROR (0) or NOTPOSSIBLE.
-        methods.add_method("move", |_, this, (tile, flags): (Value, Option<u32>)| {
-            let (x, y, z) = match tile {
+    // `creature:teleportTo(pos[, pushMovement])`.
+    methods.add_method(
+        "teleportTo",
+        |_, this, (pos, push): (Value, Option<bool>)| {
+            let (x, y, z) = match pos {
                 Value::UserData(ud) => {
-                    if let Ok(t) = ud.borrow::<crate::userdata::tile::TileRef>() {
-                        (t.x, t.y, t.z)
-                    } else if let Ok(p) = ud.borrow::<PositionRef>() {
+                    if let Ok(p) = ud.borrow::<PositionRef>() {
                         (p.x, p.y, p.z)
                     } else {
-                        return Err(mlua::Error::runtime("move: expected Tile"));
-                    }
-                }
-                _ => return Err(mlua::Error::runtime("move: expected Tile")),
-            };
-            let ok = crate::lua_mutation::call_creature_move_to_tile(
-                this.0,
-                x,
-                y,
-                z,
-                flags.unwrap_or(0),
-            )
-            .map_err(mlua::Error::runtime)?;
-            // Levitate compares to RETURNVALUE_NOERROR (0).
-            Ok(if ok { 0i32 } else { 1i32 })
-        });
-
-        // `creature:teleportTo(pos[, pushMovement])`.
-        methods.add_method(
-            "teleportTo",
-            |_, this, (pos, push): (Value, Option<bool>)| {
-                let (x, y, z) = match pos {
-                    Value::UserData(ud) => {
-                        if let Ok(p) = ud.borrow::<PositionRef>() {
-                            (p.x, p.y, p.z)
-                        } else {
-                            return Err(mlua::Error::runtime("teleportTo: expected Position"));
-                        }
-                    }
-                    Value::Table(t) => {
-                        let x: i64 = t.get("x").or_else(|_| t.get(1))?;
-                        let y: i64 = t.get("y").or_else(|_| t.get(2))?;
-                        let z: i64 = t.get("z").or_else(|_| t.get(3))?;
-                        (x as u16, y as u16, z as u8)
-                    }
-                    _ => {
                         return Err(mlua::Error::runtime("teleportTo: expected Position"));
                     }
-                };
-                crate::lua_mutation::call_creature_teleport(this.0, x, y, z, push.unwrap_or(false))
-                    .map_err(mlua::Error::runtime)?;
-                Ok(true)
-            },
-        );
-
-        // `creature:sendTextMessage(type, text)`.
-        methods.add_method(
-            "sendTextMessage",
-            |_, this, (msg_class, text): (u8, String)| {
-                crate::lua_mutation::call_send_text_message(this.0, msg_class, text)
-                    .map_err(mlua::Error::runtime)?;
-                Ok(())
-            },
-        );
-
-        // `player:registerEvent(name)` — TFS `luaPlayerRegisterEvent` (`luascript.cpp`).
-        methods.add_method("registerEvent", |lua, this, name: String| {
-            if crate::creature_events::is_blocked_creature_event_name(&name) {
-                tracing::warn!(
-                    name = %name,
-                    "registerEvent ignored (DropLoot/RegenerateStamina are not registrable)"
-                );
-                return Ok(false);
-            }
-            let known = lua
-                .globals()
-                .get::<Option<mlua::Table>>("_creature_event_registry")
-                .ok()
-                .flatten()
-                .and_then(|t| t.get::<Option<bool>>(name.as_str()).ok().flatten())
-                .unwrap_or(false);
-            if !known {
-                tracing::warn!(name = %name, "registerEvent: unknown CreatureEvent");
-                return Ok(false);
-            }
-            call_player_register_creature_event(this.0, name, true).map_err(mlua::Error::runtime)
-        });
-
-        methods.add_method("unregisterEvent", |_, this, name: String| {
-            call_player_register_creature_event(this.0, name, false).map_err(mlua::Error::runtime)
-        });
-
-        // `creature:getTile()` — TFS `luaCreatureGetTile`.
-        methods.add_method("getTile", |lua, this, ()| {
-            let pos = crate::context::current_ctx(|ctx| ctx.get_player_position(this.0)).flatten();
-            match pos {
-                Some(p) => {
-                    let ud = lua.create_userdata(crate::userdata::tile::TileRef {
-                        x: p.x,
-                        y: p.y,
-                        z: p.z,
-                    })?;
-                    Ok(Value::UserData(ud))
                 }
-                None => Ok(Value::Nil),
-            }
-        });
+                Value::Table(t) => {
+                    let x: i64 = t.get("x").or_else(|_| t.get(1))?;
+                    let y: i64 = t.get("y").or_else(|_| t.get(2))?;
+                    let z: i64 = t.get("z").or_else(|_| t.get(3))?;
+                    (x as u16, y as u16, z as u8)
+                }
+                _ => {
+                    return Err(mlua::Error::runtime("teleportTo: expected Position"));
+                }
+            };
+            crate::lua_mutation::call_creature_teleport(this.0, x, y, z, push.unwrap_or(false))
+                .map_err(mlua::Error::runtime)?;
+            Ok(true)
+        },
+    );
 
-        // `player:setEditHouse(house, listId)` — TFS `luaPlayerSetEditHouse`.
-        methods.add_method("setEditHouse", |_, this, (house, list_id): (Value, u32)| {
+    // `creature:sendTextMessage(type, text)`.
+    methods.add_method(
+        "sendTextMessage",
+        |_, this, (msg_class, text): (u8, String)| {
+            crate::lua_mutation::call_send_text_message(this.0, msg_class, text)
+                .map_err(mlua::Error::runtime)?;
+            Ok(())
+        },
+    );
+
+    // `player:registerEvent(name)` — TFS `luaPlayerRegisterEvent` (`luascript.cpp`).
+    methods.add_method("registerEvent", |lua, this, name: String| {
+        if crate::creature_events::is_blocked_creature_event_name(&name) {
+            tracing::warn!(
+                name = %name,
+                "registerEvent ignored (DropLoot/RegenerateStamina are not registrable)"
+            );
+            return Ok(false);
+        }
+        let known = lua
+            .globals()
+            .get::<Option<mlua::Table>>("_creature_event_registry")
+            .ok()
+            .flatten()
+            .and_then(|t| t.get::<Option<bool>>(name.as_str()).ok().flatten())
+            .unwrap_or(false);
+        if !known {
+            tracing::warn!(name = %name, "registerEvent: unknown CreatureEvent");
+            return Ok(false);
+        }
+        call_player_register_creature_event(this.0, name, true).map_err(mlua::Error::runtime)
+    });
+
+    methods.add_method("unregisterEvent", |_, this, name: String| {
+        call_player_register_creature_event(this.0, name, false).map_err(mlua::Error::runtime)
+    });
+
+    // `creature:getTile()` — TFS `luaCreatureGetTile`.
+    methods.add_method("getTile", |lua, this, ()| {
+        let pos = crate::context::current_ctx(|ctx| ctx.get_player_position(this.0)).flatten();
+        match pos {
+            Some(p) => {
+                let ud = lua.create_userdata(crate::userdata::tile::TileRef {
+                    x: p.x,
+                    y: p.y,
+                    z: p.z,
+                })?;
+                Ok(Value::UserData(ud))
+            }
+            None => Ok(Value::Nil),
+        }
+    });
+
+    // `player:setEditHouse(house, listId)` — TFS `luaPlayerSetEditHouse`.
+    methods.add_method("setEditHouse", |_, this, (house, list_id): (Value, u32)| {
+        let house_id = match house {
+            Value::UserData(ud) => ud.borrow::<crate::userdata::HouseRef>()?.0,
+            _ => return Ok(false),
+        };
+        crate::lua_mutation::call_player_set_edit_house(this.0, house_id, list_id)
+            .map_err(mlua::Error::runtime)
+    });
+
+    // `player:sendHouseWindow(house, listId)` — TFS `luaPlayerSendHouseWindow`.
+    methods.add_method(
+        "sendHouseWindow",
+        |_, this, (house, list_id): (Value, u32)| {
             let house_id = match house {
                 Value::UserData(ud) => ud.borrow::<crate::userdata::HouseRef>()?.0,
                 _ => return Ok(false),
             };
-            crate::lua_mutation::call_player_set_edit_house(this.0, house_id, list_id)
+            crate::lua_mutation::call_player_send_house_window(this.0, house_id, list_id)
                 .map_err(mlua::Error::runtime)
-        });
+        },
+    );
 
-        // `player:sendHouseWindow(house, listId)` — TFS `luaPlayerSendHouseWindow`.
-        methods.add_method(
-            "sendHouseWindow",
-            |_, this, (house, list_id): (Value, u32)| {
-                let house_id = match house {
-                    Value::UserData(ud) => ud.borrow::<crate::userdata::HouseRef>()?.0,
-                    _ => return Ok(false),
-                };
-                crate::lua_mutation::call_player_send_house_window(this.0, house_id, list_id)
-                    .map_err(mlua::Error::runtime)
-            },
-        );
+    // `player:setInFight(bool)` — PC-3a Phase 3 (`poison_storm.lua`).
+    methods.add_method("setInFight", |_, this, in_fight: bool| {
+        call_lua_set_in_fight(this.0, in_fight).map_err(mlua::Error::runtime)?;
+        Ok(())
+    });
 
-        // `player:setInFight(bool)` — PC-3a Phase 3 (`poison_storm.lua`).
-        methods.add_method("setInFight", |_, this, in_fight: bool| {
-            call_lua_set_in_fight(this.0, in_fight).map_err(mlua::Error::runtime)?;
-            Ok(())
-        });
-
-        // `__index` fallback — bridges `function Player:method(...)` /
-        // `function Creature:method(...)` definitions from
-        // `data/lib/core/{player,creature}.lua` and `data/scripts/functions.lua`
-        // onto `CreatureRef` userdata. mlua only invokes `__index` after the
-        // registered-method lookup misses, so native Rust methods take priority.
-        //
-        // Gap 7b: the chain is `Player` → `Creature` (first hit wins). The
-        // previous hardcoded `"Player"` fallback silently missed all 15 methods
-        // in `data/lib/core/creature.lua` (`getPlayer`, `isPlayer`,
-        // `setMonsterOutfit`, `addSummon`, `addDamageCondition`, `canAccessPz`,
-        // …) plus `functions.lua` `Creature:addAttributeCondition` — a
-        // latent bug independent of the tools work.
-        //
-        // C++ reference: `luascript.cpp` `LuaScriptInterface::registerClass`
-        // chains `Player` → `Creature`; shared helper in `class_registry`.
-        //
-        // Pack scripts (`experienceshare.lua`) compare `party:getLeader()` to `player`
-        // with `==` / `~=`; without `__eq`, Lua compares userdata by pointer identity.
-        methods.add_meta_method(MetaMethod::Eq, |_, this, other: Value| {
-            let Value::UserData(ud) = other else {
-                return Ok(false);
-            };
-            match ud.borrow::<CreatureRef>() {
-                Ok(other_ref) => Ok(this.0 == other_ref.0),
-                Err(_) => Ok(false),
-            }
-        });
-        methods.add_meta_method(MetaMethod::Index, |lua, _this, key: mlua::LuaString| {
-            crate::class_registry::class_index_lookup(
-                lua,
-                crate::class_registry::CREATURE_INDEX_CHAIN,
-                key,
-            )
-        });
-    }
+    // `__index` fallback — bridges `function Player:method(...)` /
+    // `function Creature:method(...)` definitions from
+    // `data/lib/core/{player,creature}.lua` and `data/scripts/functions.lua`
+    // onto `CreatureRef` userdata. mlua only invokes `__index` after the
+    // registered-method lookup misses, so native Rust methods take priority.
+    //
+    // Gap 7b: the chain is `Player` → `Creature` (first hit wins). The
+    // previous hardcoded `"Player"` fallback silently missed all 15 methods
+    // in `data/lib/core/creature.lua` (`getPlayer`, `isPlayer`,
+    // `setMonsterOutfit`, `addSummon`, `addDamageCondition`, `canAccessPz`,
+    // …) plus `functions.lua` `Creature:addAttributeCondition` — a
+    // latent bug independent of the tools work.
+    //
+    // C++ reference: `luascript.cpp` `LuaScriptInterface::registerClass`
+    // chains `Player` → `Creature`; shared helper in `class_registry`.
+    //
+    // Pack scripts (`experienceshare.lua`) compare `party:getLeader()` to `player`
+    // with `==` / `~=`; without `__eq`, Lua compares userdata by pointer identity.
+    methods.add_meta_method(MetaMethod::Eq, |_, this, other: Value| {
+        let Value::UserData(ud) = other else {
+            return Ok(false);
+        };
+        match ud.borrow::<CreatureRef>() {
+            Ok(other_ref) => Ok(this.0 == other_ref.0),
+            Err(_) => Ok(false),
+        }
+    });
+    methods.add_meta_method(MetaMethod::Index, |lua, _this, key: mlua::LuaString| {
+        crate::class_registry::class_index_lookup(
+            lua,
+            crate::class_registry::CREATURE_INDEX_CHAIN,
+            key,
+        )
+    });
 }
 
 /// `magicMin, baseMin, magicMax, baseMax` for additive `computeSpell`.

@@ -124,85 +124,11 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         "protocol version"
     );
 
-    // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(url) => {
-            info!(
-                "database: using DATABASE_URL from environment (overrides config.lua mysql* keys)"
-            );
-            url
-        }
-        Err(_) => {
-            let db_cfg = DbConfig::from_config(config.as_ref())
-                .map_err(|e| anyhow::anyhow!("config database settings: {e}"))?;
-            info!(
-                host = %db_cfg.host,
-                port = db_cfg.port,
-                user = %db_cfg.user,
-                database = %db_cfg.database,
-                "database: using mysql* keys from config.lua (set DATABASE_URL to override)"
-            );
-            format!(
-                "mysql://{}:{}@{}:{}/{}",
-                db_cfg.user, db_cfg.pass, db_cfg.host, db_cfg.port, db_cfg.database
-            )
-        }
-    };
-    let pool_cfg = MysqlPoolConfig::from_config(config.as_ref())
-        .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
-    info!(
-        min = pool_cfg.min_connections,
-        max = pool_cfg.max_connections,
-        idle_secs = pool_cfg.idle_timeout_secs,
-        acquire_secs = pool_cfg.acquire_timeout_secs,
-        "database pool: mysqlConnection* from config.lua"
-    );
-    let db = tfs_rust_db::DbPool::connect(&database_url, &pool_cfg.to_db_pool_options())
-        .await
-        .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
-    crate::lua_database::bind_lua_db_pool(db.clone());
-    let migrations_dir =
-        tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
-    tfs_rust_db::run_migrations(&db, &migrations_dir)
-        .await
-        .map_err(|e| anyhow::anyhow!("database migrations: {e}"))?;
+    let db = connect_database(config.as_ref()).await?;
 
     let data_dir = std::env::var("TFS_DATA_DIR").unwrap_or_else(|_| "data".to_string());
     let data_path = PathBuf::from(&data_dir);
-    let map_name = config
-        .map_name()
-        .map_err(|e| anyhow::anyhow!("config mapName: {e}"))?;
-    let map_author = config
-        .map_author()
-        .map_err(|e| anyhow::anyhow!("config mapAuthor: {e}"))?;
-    let map_rel = match std::env::var("TFS_MAP_OTBM") {
-        Ok(p) if !p.is_empty() => {
-            info!(otbm = %p, "map: TFS_MAP_OTBM overrides config.lua mapName");
-            p
-        }
-        _ => config
-            .map_otbm_relative()
-            .map_err(|e| anyhow::anyhow!("config mapName: {e}"))?,
-    };
-    let map_file = data_path.join(&map_rel);
-    if !map_file.is_file() {
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        anyhow::bail!(
-            "map not found: {}\n\
-             Set config.lua mapName (e.g. mapName = \"forgotten\" → data/world/forgotten.otbm) \
-             or TFS_MAP_OTBM under TFS_DATA_DIR. Current TFS_DATA_DIR={:?}, cwd {}.",
-            map_file.display(),
-            data_dir,
-            cwd.display()
-        );
-    }
-    info!(
-        dir = %data_path.display(),
-        map_name = %map_name,
-        map_author = %map_author,
-        otbm = %map_rel,
-        "loading content (OTBM, items, …)"
-    );
+    let map_rel = resolve_map_relative_path(config.as_ref(), &data_path, &data_dir)?;
     let mut content =
         tfs_rust_content::pipeline::load_all(&data_path, Some(map_rel.as_str()), protocol_version)
             .await
@@ -212,26 +138,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let houses_xml = std::mem::take(&mut content.houses);
     let house_prices = content.house_prices.take();
     let raid_catalog = std::mem::take(&mut content.raids);
-    let rent_policy = if config
-        .use_house_area_prices()
-        .map_err(|e| anyhow::anyhow!("config useHouseAreaPrices: {e}"))?
-    {
-        let prices = house_prices.ok_or_else(|| {
-            anyhow::anyhow!(
-                "useHouseAreaPrices is true but house-prices.ron was not found next to the OTBM"
-            )
-        })?;
-        tfs_rust_content::house_prices::HouseRentPolicy::AreaPrices(prices)
-    } else {
-        let each = config
-            .house_price_each_sqm()
-            .map_err(|e| anyhow::anyhow!("config housePriceEachSQM: {e}"))?;
-        if each < 0 {
-            tfs_rust_content::house_prices::HouseRentPolicy::KeepXml
-        } else {
-            tfs_rust_content::house_prices::HouseRentPolicy::BlanketSqm(each as u32)
-        }
-    };
+    let rent_policy = house_rent_policy(config.as_ref(), house_prices)?;
     let mut items_db = content.items;
     let monsters_db = std::sync::Arc::new(content.monsters);
     let groups = std::sync::Arc::new(content.groups);
@@ -267,251 +174,13 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     // can reach it. Set once for the game thread's lifetime.
     tfs_rust_lua::set_timer_scheduler(scheduler.clone());
 
-    let (events, chat_channels, weapon_registry, spell_registry, npc_database): (
-        Box<dyn crate::event_dispatcher::EventDispatcher>,
-        Vec<tfs_rust_lua::ChatChannelDef>,
-        tfs_rust_content::weapons::WeaponRegistry,
-        tfs_rust_content::spells::SpellRegistry,
-        tfs_rust_content::npcs::NpcDatabase,
-    ) = match LuaRuntime::new() {
-        Ok(mut lua_runtime) => {
-            // VM hardening pillar 4 — override the default Lua memory limit
-            // from `config.lua` (`luaMemoryLimit`, in MB). The default
-            // (512 MiB) is already applied in `LuaRuntime::new`; this lets
-            // operators tune it per shard. tasks/tools-actions/vm-hardening.md pillar 4.
-            if let Ok(mb) = config.get_i64("luaMemoryLimit")
-                && mb > 0
-            {
-                let bytes = (mb as usize).saturating_mul(1024).saturating_mul(1024);
-                match lua_runtime.set_memory_limit(bytes) {
-                    Ok(prev) => tracing::info!(
-                        lua_memory_limit_mb = mb,
-                        previous_limit_bytes = prev,
-                        "Lua VM memory limit overridden from config.lua"
-                    ),
-                    Err(e) => {
-                        tracing::warn!("luaMemoryLimit override failed (keeping default): {e}")
-                    }
-                }
-            }
-
-            // VM hardening pillar 4 — per-invocation instruction budget.
-            // `0` disables the count hook and keeps LuaJIT. Abort does not roll
-            // back mutations already applied in the callback.
-            if let Ok(n) = config.get_i64("luaInstructionBudget") {
-                if n < 0 {
-                    tracing::warn!("luaInstructionBudget < 0 ignored (keeping default)");
-                } else {
-                    let budget = u32::try_from(n).unwrap_or(u32::MAX);
-                    let prev = lua_runtime.set_instruction_budget(budget);
-                    tracing::info!(
-                        lua_instruction_budget = budget,
-                        previous_budget = prev,
-                        "Lua VM instruction budget overridden from config.lua"
-                    );
-                }
-            }
-
-            // Load chat channels from Lua scripts (CH-4)
-            let chat_channels = match load_chat_channel_scripts(&mut lua_runtime, &data_path) {
-                Ok(channels) => {
-                    tracing::info!("Loaded {} chat channels from Lua scripts", channels.len());
-                    channels
-                }
-                Err(e) => {
-                    tracing::warn!("Chat channel loading failed: {}", e);
-                    Vec::new()
-                }
-            };
-
-            let mut move_events = tfs_rust_lua::MoveEventsRegistry::default();
-
-            // Load `data/scripts/talkactions/**` (`TalkAction(words):register()`).
-            let talkaction_defs = match load_all_talkaction_scripts(&mut lua_runtime, &data_path) {
-                Ok(defs) => {
-                    tracing::info!("Loaded {} talkaction definitions", defs.len());
-                    defs
-                }
-                Err(e) => {
-                    tracing::warn!("Talkaction loading failed: {}", e);
-                    Vec::new()
-                }
-            };
-            let talkactions = crate::talkactions::TalkActionRegistry::from_defs(talkaction_defs);
-
-            // Phase 1 doors/actions: inject tool ID tables (`defs/tools.lua`) plus
-            // `table.contains` from global.lua, load `data/lib/core/*.lua` +
-            // remaining `functions.lua` helpers, then load `data/scripts/actions/**`.
-            if let Err(e) = inject_door_tables_from_global(&lua_runtime, &data_path) {
-                tracing::warn!("Door table inject from global.lua failed: {}", e);
-            }
-            // Gap 5a: lib-stage failures are boot-blocking (aggregated list of
-            // every broken file). Content-stage loaders below stay warn-and-continue.
-            if let Err(e) = load_data_lib(&lua_runtime, &data_path) {
-                tracing::error!(
-                    "Lib-stage load failed: {e}. \
-                     Aborting startup — fix the data pack before continuing."
-                );
-                anyhow::bail!("lib-stage load failed: {e}");
-            }
-            // Gap 6: era tool knobs (`formulas.fishing` / destroyableStone) from
-            // `data/formulas/<clientVersion>.lua` — same file `load_mechanics` parses.
-            if let Err(e) = inject_era_formulas(&lua_runtime, &data_path, protocol_version.raw()) {
-                tracing::error!(
-                    "Era formulas inject failed: {e}. \
-                     Aborting startup — tools scripts read formulas.* at use-time."
-                );
-                anyhow::bail!("era formulas inject failed: {e}");
-            }
-            // Gap 5: hard-fail at boot if the data-pack load contract regressed —
-            // a missing global here would otherwise surface as a `nil` inside a
-            // rope/shovel click hours later. `table.contains` comes from
-            // `inject_door_tables_from_global` above; the rest from `load_data_lib`.
-            if let Err(e) = assert_required_data_globals(&lua_runtime) {
-                tracing::error!(
-                    "Required data globals missing after load_data_lib: {e}. \
-                     Aborting startup — fix the data-pack load order before continuing."
-                );
-                anyhow::bail!("required data globals missing: {e}");
-            }
-            if let Err(e) = lua_runtime.register_data_lib_native() {
-                tracing::error!("Native data/lib registration failed: {e}");
-                anyhow::bail!("native data/lib registration failed: {e}");
-            }
-            // Scripts-interface: allowlisted EventCallback + CreatureEvent revscripts.
-            // After lib load (`event_callbacks.lua` replaced the stubs) and before
-            // content loaders. `load_spell_scripts` also calls `load_data_lib`; that
-            // second call is a no-op so it cannot `EventCallback:clear()` this bus.
-            // Load-test scripts (hunt pressure) only when `loadTestScripts = true`.
-            let load_test = crate::config::get_bool_or(config.as_ref(), "loadTestScripts", false)
-                .unwrap_or(false);
-            if load_test {
-                tracing::warn!("loadTestScripts = true: load-test scripts are enabled");
-            }
-            lua_runtime.set_load_test_scripts(load_test);
-            if let Err(e) = load_scripts_interface(&lua_runtime, &data_path) {
-                tracing::error!(
-                    "Scripts-interface load failed: {e}. \
-                     Aborting startup — fix the allowlisted pack files before continuing."
-                );
-                anyhow::bail!("scripts-interface load failed: {e}");
-            }
-            let action_defs = match load_action_scripts(&mut lua_runtime, &data_path) {
-                Ok(defs) => {
-                    tracing::info!("Loaded {} action definitions", defs.len());
-                    defs
-                }
-                Err(e) => {
-                    tracing::warn!("Action script loading failed: {}", e);
-                    Vec::new()
-                }
-            };
-            let actions = crate::actions::ActionRegistry::from_defs(action_defs);
-
-            // Phase 6: load `data/scripts/movements/**` after door tables so
-            // closing_doors / level_doors see openLevelDoors / openQuestDoors.
-            match tfs_rust_lua::load_move_event_scripts(&mut lua_runtime, &data_path) {
-                Ok(defs) => {
-                    tracing::info!(count = defs.len(), "Loaded move event script definitions");
-                    tfs_rust_lua::merge_move_event_defs(&mut move_events, &lua_runtime, defs);
-                }
-                Err(e) => {
-                    tracing::warn!("Move event script loading failed: {}", e);
-                }
-            }
-
-            // PC-2b/PC-3: Load weapon + spell scripts from `data/scripts/weapons/*.lua`
-            // and `data/scripts/spells/**/*.lua`. These drain `_pending_weapons` /
-            // `_pending_spells` into `WeaponRegistry` / `SpellRegistry`. Without this,
-            // `world.weapons` stays empty and `player_wand_attack` silently no-ops on
-            // every wand (the `get_wand()` lookup returns `None` → re-arm without
-            // striking). Must run before the runtime is moved into `LuaEventDispatcher`.
-            let weapon_registry = match lua_runtime.load_weapon_scripts(&data_path) {
-                Ok(reg) => {
-                    tracing::info!(
-                        wands = reg.wands.len(),
-                        distance = reg.distance.len(),
-                        melee = reg.melee.len(),
-                        "Loaded weapon scripts"
-                    );
-                    reg
-                }
-                Err(e) => {
-                    tracing::warn!("Weapon script loading failed: {}", e);
-                    tfs_rust_content::weapons::WeaponRegistry::default()
-                }
-            };
-            let spell_registry = match lua_runtime.load_spell_scripts(&data_path) {
-                Ok(reg) => {
-                    tracing::info!(
-                        instant = reg.instant_by_words.len(),
-                        runes = reg.runes_by_id.len(),
-                        "Loaded spell scripts"
-                    );
-                    // C++ `luaSpellRegister` patches ItemType rune levels/charges/name
-                    // (`luascript.cpp:15889–15895`) so look text shows spell words + reqs.
-                    if let Some(db) = std::sync::Arc::get_mut(&mut items_db) {
-                        db.apply_rune_spell_defs(&reg);
-                    } else {
-                        tracing::warn!(
-                            "Could not patch ItemType for runes (items_db Arc shared); look text may omit rune requirements"
-                        );
-                    }
-                    reg
-                }
-                Err(e) => {
-                    tracing::warn!("Spell script loading failed: {}", e);
-                    tfs_rust_content::spells::SpellRegistry::default()
-                }
-            };
-
-            // NPC-3: Load declarative NpcType definitions before dispatcher wrap.
-            // Hard-fail: unknown spawn names would otherwise place broken NPCs.
-            let npc_database = match lua_runtime.load_npc_definitions(&data_path, items_db.as_ref())
-            {
-                Ok(db) => {
-                    tracing::info!(types = db.len(), "Loaded NPC definitions");
-                    db
-                }
-                Err(e) => {
-                    return Err(anyhow::anyhow!("NPC definition loading failed: {e}"));
-                }
-            };
-
-            tracing::info!(move_events = move_events.len(), "Lua move events loaded");
-            let mut dispatcher = Box::new(LuaEventDispatcher::new(lua_runtime, move_events));
-            // CH-6: Inject talkaction registry into the dispatcher.
-            // Must be done after `LuaEventDispatcher::new` since the
-            // registry holds `mlua::RegistryKey`s tied to the runtime.
-            dispatcher.set_talkactions(talkactions);
-            dispatcher.set_actions(actions);
-            dispatcher.set_chat_hooks(crate::chat_hooks::ChatChannelHookRegistry::from_defs(
-                &chat_channels,
-            ));
-            dispatcher.set_data_dir(data_path.clone());
-            tracing::info!(
-                actions = dispatcher.actions_count(),
-                "Action registry attached"
-            );
-            (
-                dispatcher,
-                chat_channels,
-                weapon_registry,
-                spell_registry,
-                npc_database,
-            )
-        }
-        Err(e) => {
-            tracing::warn!("Lua runtime init failed, using NullEventDispatcher: {}", e);
-            (
-                Box::new(NullEventDispatcher),
-                Vec::new(),
-                tfs_rust_content::weapons::WeaponRegistry::default(),
-                tfs_rust_content::spells::SpellRegistry::default(),
-                tfs_rust_content::npcs::NpcDatabase::new(),
-            )
-        }
-    };
+    let LuaBoot {
+        events,
+        chat_channels,
+        weapon_registry,
+        spell_registry,
+        npc_database,
+    } = boot_lua(&config, &data_path, protocol_version, &mut items_db)?;
     let mechanics = crate::formulas::load_mechanics(&data_path, protocol_version);
     debug!(profile = ?mechanics.profile, hooks = ?mechanics.hooks, "mechanics profile");
     // Phase 7: both eras run on the single unified beat loop (`run_game_loop`).
@@ -592,104 +261,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     tracing::info_span!("house_scan").in_scope(|| {
         world.house_scan_map();
     });
-    {
-        let house_store = tfs_rust_db::HouseStore::new(&db);
-        match house_store
-            .load_house_owners()
-            .instrument(tracing::info_span!("house_owners"))
-            .await
-        {
-            Ok(owners) => {
-                let mut owner_names: HashMap<u32, String> = HashMap::new();
-                for row in &owners {
-                    world.houses.apply_owner_row(row);
-                    if row.owner_u32() != 0
-                        && let Some(name) = row.owner_player_name.as_ref()
-                        && !name.is_empty()
-                    {
-                        owner_names.insert(row.owner_u32(), name.clone());
-                    }
-                }
-                world.houses.apply_owner_names(&owner_names);
-                info!(count = owners.len(), "loaded house owners");
-            }
-            Err(e) => tracing::warn!(error = %e, "house owners load failed"),
-        }
-        match house_store.load_house_lists().await {
-            Ok(lists) => {
-                let mut unique = std::collections::HashSet::new();
-                for row in &lists {
-                    for name in crate::house::AccessList::candidate_names(&row.list) {
-                        unique.insert(name);
-                    }
-                }
-                let names: Vec<String> = unique.into_iter().collect();
-                let resolved = match house_store.guid_by_names(&names).await {
-                    Ok(m) => m,
-                    Err(e) => {
-                        tracing::warn!(error = %e, "house list name bulk resolve failed");
-                        HashMap::new()
-                    }
-                };
-                for (name, guid) in &resolved {
-                    world.houses.name_to_guid.insert(name.clone(), *guid);
-                }
-                for row in &lists {
-                    world.houses.apply_list_row(
-                        row.house_id_u32(),
-                        row.listid_u32(),
-                        &row.list,
-                        |n| resolved.get(n).copied(),
-                    );
-                }
-                info!(count = lists.len(), "loaded house access lists");
-            }
-            Err(e) => tracing::warn!(error = %e, "house lists load failed"),
-        }
-        if world.config.persist_map_items().unwrap_or(false)
-            && let Ok(rel) = world.config.live_map_relative()
-        {
-            world.live_map_path = Some(data_path.join(rel));
-            world.load_live_map();
-        }
-        match house_store
-            .load_tile_store()
-            .instrument(tracing::info_span!("tile_store_load"))
-            .await
-        {
-            Ok(rows) => {
-                let n = rows.len();
-                let items_db = Arc::clone(&world.items_db);
-                let decoded = tokio::task::spawn_blocking(move || {
-                    crate::house::decode_all_tile_store_rows(&rows, items_db.as_ref())
-                })
-                .await;
-                match decoded {
-                    Ok(tiles) => {
-                        tracing::info_span!("tile_store_overlay").in_scope(|| {
-                            crate::house::apply_decoded_house_items(&mut world, tiles);
-                        });
-                        info!(count = n, "loaded house tile_store");
-                    }
-                    Err(e) => tracing::warn!(error = %e, "house tile_store decode join failed"),
-                }
-            }
-            Err(e) => tracing::warn!(error = %e, "house tile_store load failed"),
-        }
-        if let Err(e) = house_store
-            .upsert_house_info(&world.houses.house_info_upserts())
-            .await
-        {
-            tracing::warn!(error = %e, "house XML metadata upsert failed");
-        }
-        if let Err(e) = world
-            .process_houses_at_boot()
-            .instrument(tracing::info_span!("house_boot_save"))
-            .await
-        {
-            tracing::warn!(error = %e, "boot house process failed");
-        }
-    }
+    load_houses_from_db(&mut world, &db, &data_path).await;
 
     // Seed chat channels from Lua scripts (CH-4)
     for channel_def in chat_channels {
@@ -893,4 +465,495 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     game_accept_jh.abort();
 
     Ok(())
+}
+
+/// Connect the MySQL pool (`DATABASE_URL` or `config.lua` `mysql*` keys), lend it to Lua
+/// and run the migrations.
+async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db::DbPool> {
+    // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
+    let database_url = match std::env::var("DATABASE_URL") {
+        Ok(url) => {
+            info!(
+                "database: using DATABASE_URL from environment (overrides config.lua mysql* keys)"
+            );
+            url
+        }
+        Err(_) => {
+            let db_cfg = DbConfig::from_config(config)
+                .map_err(|e| anyhow::anyhow!("config database settings: {e}"))?;
+            info!(
+                host = %db_cfg.host,
+                port = db_cfg.port,
+                user = %db_cfg.user,
+                database = %db_cfg.database,
+                "database: using mysql* keys from config.lua (set DATABASE_URL to override)"
+            );
+            format!(
+                "mysql://{}:{}@{}:{}/{}",
+                db_cfg.user, db_cfg.pass, db_cfg.host, db_cfg.port, db_cfg.database
+            )
+        }
+    };
+    let pool_cfg = MysqlPoolConfig::from_config(config)
+        .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
+    info!(
+        min = pool_cfg.min_connections,
+        max = pool_cfg.max_connections,
+        idle_secs = pool_cfg.idle_timeout_secs,
+        acquire_secs = pool_cfg.acquire_timeout_secs,
+        "database pool: mysqlConnection* from config.lua"
+    );
+    let db = tfs_rust_db::DbPool::connect(&database_url, &pool_cfg.to_db_pool_options())
+        .await
+        .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
+    crate::lua_database::bind_lua_db_pool(db.clone());
+    let migrations_dir =
+        tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
+    tfs_rust_db::run_migrations(&db, &migrations_dir)
+        .await
+        .map_err(|e| anyhow::anyhow!("database migrations: {e}"))?;
+    Ok(db)
+}
+
+/// Resolve the OTBM path under the data dir (`TFS_MAP_OTBM` or `config.lua` `mapName`) and
+/// fail early when the file is missing.
+fn resolve_map_relative_path(
+    config: &ConfigManager,
+    data_path: &Path,
+    data_dir: &str,
+) -> anyhow::Result<String> {
+    let map_name = config
+        .map_name()
+        .map_err(|e| anyhow::anyhow!("config mapName: {e}"))?;
+    let map_author = config
+        .map_author()
+        .map_err(|e| anyhow::anyhow!("config mapAuthor: {e}"))?;
+    let map_rel = match std::env::var("TFS_MAP_OTBM") {
+        Ok(p) if !p.is_empty() => {
+            info!(otbm = %p, "map: TFS_MAP_OTBM overrides config.lua mapName");
+            p
+        }
+        _ => config
+            .map_otbm_relative()
+            .map_err(|e| anyhow::anyhow!("config mapName: {e}"))?,
+    };
+    let map_file = data_path.join(&map_rel);
+    if !map_file.is_file() {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        anyhow::bail!(
+            "map not found: {}\n\
+             Set config.lua mapName (e.g. mapName = \"forgotten\" → data/world/forgotten.otbm) \
+             or TFS_MAP_OTBM under TFS_DATA_DIR. Current TFS_DATA_DIR={:?}, cwd {}.",
+            map_file.display(),
+            data_dir,
+            cwd.display()
+        );
+    }
+    info!(
+        dir = %data_path.display(),
+        map_name = %map_name,
+        map_author = %map_author,
+        otbm = %map_rel,
+        "loading content (OTBM, items, …)"
+    );
+    Ok(map_rel)
+}
+
+/// House rent from `useHouseAreaPrices` (house-prices.ron) or `housePriceEachSQM`.
+fn house_rent_policy(
+    config: &ConfigManager,
+    house_prices: Option<tfs_rust_content::house_prices::HousePrices>,
+) -> anyhow::Result<tfs_rust_content::house_prices::HouseRentPolicy> {
+    let rent_policy = if config
+        .use_house_area_prices()
+        .map_err(|e| anyhow::anyhow!("config useHouseAreaPrices: {e}"))?
+    {
+        let prices = house_prices.ok_or_else(|| {
+            anyhow::anyhow!(
+                "useHouseAreaPrices is true but house-prices.ron was not found next to the OTBM"
+            )
+        })?;
+        tfs_rust_content::house_prices::HouseRentPolicy::AreaPrices(prices)
+    } else {
+        let each = config
+            .house_price_each_sqm()
+            .map_err(|e| anyhow::anyhow!("config housePriceEachSQM: {e}"))?;
+        if each < 0 {
+            tfs_rust_content::house_prices::HouseRentPolicy::KeepXml
+        } else {
+            tfs_rust_content::house_prices::HouseRentPolicy::BlanketSqm(each as u32)
+        }
+    };
+    Ok(rent_policy)
+}
+
+/// What the Lua data pack contributes at boot.
+struct LuaBoot {
+    events: Box<dyn crate::event_dispatcher::EventDispatcher>,
+    chat_channels: Vec<tfs_rust_lua::ChatChannelDef>,
+    weapon_registry: tfs_rust_content::weapons::WeaponRegistry,
+    spell_registry: tfs_rust_content::spells::SpellRegistry,
+    npc_database: tfs_rust_content::npcs::NpcDatabase,
+}
+
+/// Start the Lua VM and load the data pack (libs, talkactions, actions, movements, weapons,
+/// spells, NPCs). Falls back to the null dispatcher when the VM cannot start.
+fn boot_lua(
+    config: &Rc<ConfigManager>,
+    data_path: &Path,
+    protocol_version: tfs_rust_common::ProtocolVersion,
+    items_db: &mut Arc<tfs_rust_content::items::ItemDatabase>,
+) -> anyhow::Result<LuaBoot> {
+    let (events, chat_channels, weapon_registry, spell_registry, npc_database): (
+        Box<dyn crate::event_dispatcher::EventDispatcher>,
+        Vec<tfs_rust_lua::ChatChannelDef>,
+        tfs_rust_content::weapons::WeaponRegistry,
+        tfs_rust_content::spells::SpellRegistry,
+        tfs_rust_content::npcs::NpcDatabase,
+    ) = match LuaRuntime::new() {
+        Ok(mut lua_runtime) => {
+            // VM hardening pillar 4 — override the default Lua memory limit
+            // from `config.lua` (`luaMemoryLimit`, in MB). The default
+            // (512 MiB) is already applied in `LuaRuntime::new`; this lets
+            // operators tune it per shard. tasks/tools-actions/vm-hardening.md pillar 4.
+            if let Ok(mb) = config.get_i64("luaMemoryLimit")
+                && mb > 0
+            {
+                let bytes = (mb as usize).saturating_mul(1024).saturating_mul(1024);
+                match lua_runtime.set_memory_limit(bytes) {
+                    Ok(prev) => tracing::info!(
+                        lua_memory_limit_mb = mb,
+                        previous_limit_bytes = prev,
+                        "Lua VM memory limit overridden from config.lua"
+                    ),
+                    Err(e) => {
+                        tracing::warn!("luaMemoryLimit override failed (keeping default): {e}")
+                    }
+                }
+            }
+
+            // VM hardening pillar 4 — per-invocation instruction budget.
+            // `0` disables the count hook and keeps LuaJIT. Abort does not roll
+            // back mutations already applied in the callback.
+            if let Ok(n) = config.get_i64("luaInstructionBudget") {
+                if n < 0 {
+                    tracing::warn!("luaInstructionBudget < 0 ignored (keeping default)");
+                } else {
+                    let budget = u32::try_from(n).unwrap_or(u32::MAX);
+                    let prev = lua_runtime.set_instruction_budget(budget);
+                    tracing::info!(
+                        lua_instruction_budget = budget,
+                        previous_budget = prev,
+                        "Lua VM instruction budget overridden from config.lua"
+                    );
+                }
+            }
+
+            // Load chat channels from Lua scripts (CH-4)
+            let chat_channels = match load_chat_channel_scripts(&mut lua_runtime, data_path) {
+                Ok(channels) => {
+                    tracing::info!("Loaded {} chat channels from Lua scripts", channels.len());
+                    channels
+                }
+                Err(e) => {
+                    tracing::warn!("Chat channel loading failed: {}", e);
+                    Vec::new()
+                }
+            };
+
+            let mut move_events = tfs_rust_lua::MoveEventsRegistry::default();
+
+            // Load `data/scripts/talkactions/**` (`TalkAction(words):register()`).
+            let talkaction_defs = match load_all_talkaction_scripts(&mut lua_runtime, data_path) {
+                Ok(defs) => {
+                    tracing::info!("Loaded {} talkaction definitions", defs.len());
+                    defs
+                }
+                Err(e) => {
+                    tracing::warn!("Talkaction loading failed: {}", e);
+                    Vec::new()
+                }
+            };
+            let talkactions = crate::talkactions::TalkActionRegistry::from_defs(talkaction_defs);
+
+            // Phase 1 doors/actions: inject tool ID tables (`defs/tools.lua`) plus
+            // `table.contains` from global.lua, load `data/lib/core/*.lua` +
+            // remaining `functions.lua` helpers, then load `data/scripts/actions/**`.
+            if let Err(e) = inject_door_tables_from_global(&lua_runtime, data_path) {
+                tracing::warn!("Door table inject from global.lua failed: {}", e);
+            }
+            // Gap 5a: lib-stage failures are boot-blocking (aggregated list of
+            // every broken file). Content-stage loaders below stay warn-and-continue.
+            if let Err(e) = load_data_lib(&lua_runtime, data_path) {
+                tracing::error!(
+                    "Lib-stage load failed: {e}. \
+                     Aborting startup — fix the data pack before continuing."
+                );
+                anyhow::bail!("lib-stage load failed: {e}");
+            }
+            // Gap 6: era tool knobs (`formulas.fishing` / destroyableStone) from
+            // `data/formulas/<clientVersion>.lua` — same file `load_mechanics` parses.
+            if let Err(e) = inject_era_formulas(&lua_runtime, data_path, protocol_version.raw()) {
+                tracing::error!(
+                    "Era formulas inject failed: {e}. \
+                     Aborting startup — tools scripts read formulas.* at use-time."
+                );
+                anyhow::bail!("era formulas inject failed: {e}");
+            }
+            // Gap 5: hard-fail at boot if the data-pack load contract regressed —
+            // a missing global here would otherwise surface as a `nil` inside a
+            // rope/shovel click hours later. `table.contains` comes from
+            // `inject_door_tables_from_global` above; the rest from `load_data_lib`.
+            if let Err(e) = assert_required_data_globals(&lua_runtime) {
+                tracing::error!(
+                    "Required data globals missing after load_data_lib: {e}. \
+                     Aborting startup — fix the data-pack load order before continuing."
+                );
+                anyhow::bail!("required data globals missing: {e}");
+            }
+            if let Err(e) = lua_runtime.register_data_lib_native() {
+                tracing::error!("Native data/lib registration failed: {e}");
+                anyhow::bail!("native data/lib registration failed: {e}");
+            }
+            // Scripts-interface: allowlisted EventCallback + CreatureEvent revscripts.
+            // After lib load (`event_callbacks.lua` replaced the stubs) and before
+            // content loaders. `load_spell_scripts` also calls `load_data_lib`; that
+            // second call is a no-op so it cannot `EventCallback:clear()` this bus.
+            // Load-test scripts (hunt pressure) only when `loadTestScripts = true`.
+            let load_test = crate::config::get_bool_or(config.as_ref(), "loadTestScripts", false)
+                .unwrap_or(false);
+            if load_test {
+                tracing::warn!("loadTestScripts = true: load-test scripts are enabled");
+            }
+            lua_runtime.set_load_test_scripts(load_test);
+            if let Err(e) = load_scripts_interface(&lua_runtime, data_path) {
+                tracing::error!(
+                    "Scripts-interface load failed: {e}. \
+                     Aborting startup — fix the allowlisted pack files before continuing."
+                );
+                anyhow::bail!("scripts-interface load failed: {e}");
+            }
+            let action_defs = match load_action_scripts(&mut lua_runtime, data_path) {
+                Ok(defs) => {
+                    tracing::info!("Loaded {} action definitions", defs.len());
+                    defs
+                }
+                Err(e) => {
+                    tracing::warn!("Action script loading failed: {}", e);
+                    Vec::new()
+                }
+            };
+            let actions = crate::actions::ActionRegistry::from_defs(action_defs);
+
+            // Phase 6: load `data/scripts/movements/**` after door tables so
+            // closing_doors / level_doors see openLevelDoors / openQuestDoors.
+            match tfs_rust_lua::load_move_event_scripts(&mut lua_runtime, data_path) {
+                Ok(defs) => {
+                    tracing::info!(count = defs.len(), "Loaded move event script definitions");
+                    tfs_rust_lua::merge_move_event_defs(&mut move_events, &lua_runtime, defs);
+                }
+                Err(e) => {
+                    tracing::warn!("Move event script loading failed: {}", e);
+                }
+            }
+
+            // PC-2b/PC-3: Load weapon + spell scripts from `data/scripts/weapons/*.lua`
+            // and `data/scripts/spells/**/*.lua`. These drain `_pending_weapons` /
+            // `_pending_spells` into `WeaponRegistry` / `SpellRegistry`. Without this,
+            // `world.weapons` stays empty and `player_wand_attack` silently no-ops on
+            // every wand (the `get_wand()` lookup returns `None` → re-arm without
+            // striking). Must run before the runtime is moved into `LuaEventDispatcher`.
+            let weapon_registry = match lua_runtime.load_weapon_scripts(data_path) {
+                Ok(reg) => {
+                    tracing::info!(
+                        wands = reg.wands.len(),
+                        distance = reg.distance.len(),
+                        melee = reg.melee.len(),
+                        "Loaded weapon scripts"
+                    );
+                    reg
+                }
+                Err(e) => {
+                    tracing::warn!("Weapon script loading failed: {}", e);
+                    tfs_rust_content::weapons::WeaponRegistry::default()
+                }
+            };
+            let spell_registry = match lua_runtime.load_spell_scripts(data_path) {
+                Ok(reg) => {
+                    tracing::info!(
+                        instant = reg.instant_by_words.len(),
+                        runes = reg.runes_by_id.len(),
+                        "Loaded spell scripts"
+                    );
+                    // C++ `luaSpellRegister` patches ItemType rune levels/charges/name
+                    // (`luascript.cpp:15889–15895`) so look text shows spell words + reqs.
+                    if let Some(db) = std::sync::Arc::get_mut(items_db) {
+                        db.apply_rune_spell_defs(&reg);
+                    } else {
+                        tracing::warn!(
+                            "Could not patch ItemType for runes (items_db Arc shared); look text may omit rune requirements"
+                        );
+                    }
+                    reg
+                }
+                Err(e) => {
+                    tracing::warn!("Spell script loading failed: {}", e);
+                    tfs_rust_content::spells::SpellRegistry::default()
+                }
+            };
+
+            // NPC-3: Load declarative NpcType definitions before dispatcher wrap.
+            // Hard-fail: unknown spawn names would otherwise place broken NPCs.
+            let npc_database = match lua_runtime.load_npc_definitions(data_path, items_db.as_ref())
+            {
+                Ok(db) => {
+                    tracing::info!(types = db.len(), "Loaded NPC definitions");
+                    db
+                }
+                Err(e) => {
+                    return Err(anyhow::anyhow!("NPC definition loading failed: {e}"));
+                }
+            };
+
+            tracing::info!(move_events = move_events.len(), "Lua move events loaded");
+            let mut dispatcher = Box::new(LuaEventDispatcher::new(lua_runtime, move_events));
+            // CH-6: Inject talkaction registry into the dispatcher.
+            // Must be done after `LuaEventDispatcher::new` since the
+            // registry holds `mlua::RegistryKey`s tied to the runtime.
+            dispatcher.set_talkactions(talkactions);
+            dispatcher.set_actions(actions);
+            dispatcher.set_chat_hooks(crate::chat_hooks::ChatChannelHookRegistry::from_defs(
+                &chat_channels,
+            ));
+            dispatcher.set_data_dir(data_path.to_path_buf());
+            tracing::info!(
+                actions = dispatcher.actions_count(),
+                "Action registry attached"
+            );
+            (
+                dispatcher,
+                chat_channels,
+                weapon_registry,
+                spell_registry,
+                npc_database,
+            )
+        }
+        Err(e) => {
+            tracing::warn!("Lua runtime init failed, using NullEventDispatcher: {}", e);
+            (
+                Box::new(NullEventDispatcher),
+                Vec::new(),
+                tfs_rust_content::weapons::WeaponRegistry::default(),
+                tfs_rust_content::spells::SpellRegistry::default(),
+                tfs_rust_content::npcs::NpcDatabase::new(),
+            )
+        }
+    };
+    Ok(LuaBoot {
+        events,
+        chat_channels,
+        weapon_registry,
+        spell_registry,
+        npc_database,
+    })
+}
+
+/// Load house owners, access lists, the live map and `tile_store` items from the DB, then
+/// run the boot house pass (`IOMapSerialize::loadHouseInfo`).
+async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, data_path: &Path) {
+    let house_store = tfs_rust_db::HouseStore::new(db);
+    match house_store
+        .load_house_owners()
+        .instrument(tracing::info_span!("house_owners"))
+        .await
+    {
+        Ok(owners) => {
+            let mut owner_names: HashMap<u32, String> = HashMap::new();
+            for row in &owners {
+                world.houses.apply_owner_row(row);
+                if row.owner_u32() != 0
+                    && let Some(name) = row.owner_player_name.as_ref()
+                    && !name.is_empty()
+                {
+                    owner_names.insert(row.owner_u32(), name.clone());
+                }
+            }
+            world.houses.apply_owner_names(&owner_names);
+            info!(count = owners.len(), "loaded house owners");
+        }
+        Err(e) => tracing::warn!(error = %e, "house owners load failed"),
+    }
+    match house_store.load_house_lists().await {
+        Ok(lists) => {
+            let mut unique = std::collections::HashSet::new();
+            for row in &lists {
+                for name in crate::house::AccessList::candidate_names(&row.list) {
+                    unique.insert(name);
+                }
+            }
+            let names: Vec<String> = unique.into_iter().collect();
+            let resolved = match house_store.guid_by_names(&names).await {
+                Ok(m) => m,
+                Err(e) => {
+                    tracing::warn!(error = %e, "house list name bulk resolve failed");
+                    HashMap::new()
+                }
+            };
+            for (name, guid) in &resolved {
+                world.houses.name_to_guid.insert(name.clone(), *guid);
+            }
+            for row in &lists {
+                world
+                    .houses
+                    .apply_list_row(row.house_id_u32(), row.listid_u32(), &row.list, |n| {
+                        resolved.get(n).copied()
+                    });
+            }
+            info!(count = lists.len(), "loaded house access lists");
+        }
+        Err(e) => tracing::warn!(error = %e, "house lists load failed"),
+    }
+    if world.config.persist_map_items().unwrap_or(false)
+        && let Ok(rel) = world.config.live_map_relative()
+    {
+        world.live_map_path = Some(data_path.join(rel));
+        world.load_live_map();
+    }
+    match house_store
+        .load_tile_store()
+        .instrument(tracing::info_span!("tile_store_load"))
+        .await
+    {
+        Ok(rows) => {
+            let n = rows.len();
+            let items_db = Arc::clone(&world.items_db);
+            let decoded = tokio::task::spawn_blocking(move || {
+                crate::house::decode_all_tile_store_rows(&rows, items_db.as_ref())
+            })
+            .await;
+            match decoded {
+                Ok(tiles) => {
+                    tracing::info_span!("tile_store_overlay").in_scope(|| {
+                        crate::house::apply_decoded_house_items(world, tiles);
+                    });
+                    info!(count = n, "loaded house tile_store");
+                }
+                Err(e) => tracing::warn!(error = %e, "house tile_store decode join failed"),
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "house tile_store load failed"),
+    }
+    if let Err(e) = house_store
+        .upsert_house_info(&world.houses.house_info_upserts())
+        .await
+    {
+        tracing::warn!(error = %e, "house XML metadata upsert failed");
+    }
+    if let Err(e) = world
+        .process_houses_at_boot()
+        .instrument(tracing::info_span!("house_boot_save"))
+        .await
+    {
+        tracing::warn!(error = %e, "boot house process failed");
+    }
 }
