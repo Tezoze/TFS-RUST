@@ -31,6 +31,8 @@ fn place_on_tile(world: &mut GameWorld, pos: Position, type_id: u16) -> ItemId {
 #[test]
 fn start_decay_schedules_deadline_from_typed_duration() {
     let mut world = minimal_world();
+    // This test covers the optional server-millisecond decay clock (`decayClock = "serverMs"`).
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
     world.clock.server_ms = 10_000;
     let mut it = ItemType::default();
     it.decay_time = 200;
@@ -53,6 +55,8 @@ fn start_decay_schedules_deadline_from_typed_duration() {
 #[test]
 fn instance_decay_without_type_duration_transforms() {
     let mut world = minimal_world();
+    // This test covers the optional server-millisecond decay clock (`decayClock = "serverMs"`).
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
     world.clock.server_ms = 1_000;
 
     let mut on = ItemType::default();
@@ -114,6 +118,8 @@ fn can_decay_false_with_unique_id() {
 #[test]
 fn tile_item_decays_to_next_type_and_reschedules() {
     let mut world = minimal_world();
+    // This test covers the optional server-millisecond decay clock (`decayClock = "serverMs"`).
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
     world.clock.server_ms = 1_000;
 
     let mut stage1 = ItemType::default();
@@ -169,6 +175,8 @@ fn tile_item_decayto_zero_removes() {
 #[test]
 fn stopduration_pause_keeps_remaining_unscheduled() {
     let mut world = minimal_world();
+    // This test covers the optional server-millisecond decay clock (`decayClock = "serverMs"`).
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
     world.clock.server_ms = 5_000;
 
     let mut lit = ItemType::default();
@@ -211,6 +219,8 @@ fn stopduration_pause_keeps_remaining_unscheduled() {
 #[test]
 fn stopduration_resume_restarts_with_remaining() {
     let mut world = minimal_world();
+    // This test covers the optional server-millisecond decay clock (`decayClock = "serverMs"`).
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
     world.clock.server_ms = 1_000;
 
     let mut lit = ItemType::default();
@@ -353,6 +363,8 @@ fn tile_add_schedules_decaying_type() {
     use crate::cylinder::CylinderFlags;
 
     let mut world = minimal_world();
+    // This test covers the optional server-millisecond decay clock (`decayClock = "serverMs"`).
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
     world.clock.server_ms = 2_000;
 
     let mut it = ItemType::default();

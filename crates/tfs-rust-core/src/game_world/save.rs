@@ -425,6 +425,8 @@ mod tests {
     #[test]
     fn save_writes_decay_remaining_not_schedule_snapshot() {
         let mut world = minimal_world();
+        // This test covers the optional server-millisecond decay clock (`decayClock = "serverMs"`).
+        world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
         world.clock.server_ms = 10_000;
         let mut it = ItemType::default();
         it.id = 2169;

@@ -101,7 +101,9 @@ fn melee_damage_subtracts_defense_then_armor() {
 
 #[test]
 fn armor_full_vs_randomized_bounds() {
-    let m1098 = p1098();
+    let mut m1098 = p1098();
+    // The optional TFS "full" armor model (`armor = "full"`); 1098 defaults to the 772 roll.
+    m1098.profile.armor = crate::formulas::ArmorReduction::Full;
     let m772 = p772();
     let parity = GlibcRngState::seed(7);
     // 1098 full: armor returned verbatim.

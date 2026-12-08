@@ -33,7 +33,9 @@ fn shipped_1098_formulas_match_era_defaults() {
     let defaults = MechanicsProfile::for_version(ProtocolVersion::V1098);
     // Shipped 1098.lua gates later-era extras; path/spawn/target stay the 772 corpus.
     assert_eq!(p.beat_ms, 50);
-    assert_eq!(p.armor, ArmorReduction::Full);
+    assert_eq!(p.armor, ArmorReduction::Randomized);
+    assert_eq!(p.fight_modes, defaults.fight_modes);
+    assert!(p.underground_sees_surface);
     assert_eq!(p.path_cost, PathCostModel::TerrainWeighted);
     assert_eq!(p.path_search, PathSearchModel::Reverse);
     assert_eq!(p.weakest_target_metric, WeakestTargetMetric::CurrentHp);
@@ -43,7 +45,7 @@ fn shipped_1098_formulas_match_era_defaults() {
     assert_eq!(p.step_beat_ms, 50);
     assert_eq!(p.fishing, defaults.fishing);
     assert_eq!(p.destroyable_stone, defaults.destroyable_stone);
-    assert_eq!(p.fishing, FishingTuning::tfs_linear());
+    assert_eq!(p.fishing, FishingTuning::classic_772());
     assert_eq!(p.destroyable_stone, DestroyableStoneTuning::tvp_pick());
 }
 

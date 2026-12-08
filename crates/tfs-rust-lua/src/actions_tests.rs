@@ -224,12 +224,10 @@ fn gap6_era_formulas_supply_pick_and_fishing_numbers() {
     let formulas: mlua::Table = runtime.lua.globals().get("formulas").expect("formulas");
     let fishing: mlua::Table = formulas.get("fishing").expect("formulas.fishing");
     let model: String = fishing.get("model").expect("fishing.model");
-    assert_eq!(model, "linear");
-    let coeff: f64 = fishing.get("skillCoeff").expect("skillCoeff");
-    assert!(
-        (coeff - 0.597).abs() < 1e-9,
-        "TFS fishing skillCoeff, got {coeff}"
-    );
+    assert_eq!(model, "probe", "1098 keeps the 772 TestSkill Probe");
+    let diff: i32 = fishing.get("diff").expect("fishing.diff");
+    let prob: i32 = fishing.get("prob").expect("fishing.prob");
+    assert_eq!((diff, prob), (80, 50), "TestSkill (User,Fishing,80,50)");
     let other: mlua::Table = formulas.get("otherActions").expect("formulas.otherActions");
     assert!(
         other.get::<bool>("changeGold").expect("changeGold"),
