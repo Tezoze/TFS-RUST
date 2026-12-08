@@ -296,6 +296,8 @@ mod tests {
         if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(monster) {
             m.base.outfit.look_type = 130;
         }
+        // The viewer knows the monster, so `AnnounceChangedCreature` reaches it.
+        world.send_creature_appear_to_conn(conn, viewer, monster, monster_pos);
 
         arm_invisible(&mut world, monster);
         world.pending_outgoing.clear();

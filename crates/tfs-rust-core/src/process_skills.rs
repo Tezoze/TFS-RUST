@@ -46,13 +46,21 @@ impl GameWorld {
                 let Some(k) = creatures.get(id) else {
                     return false;
                 };
-                if k.base().health <= 0 || k.base().is_dead {
-                    return false;
-                }
+                // A dead creature stays in `CreatureList` until it is removed, and
+                // `ProcessSkills` still runs its timers (`crmain.cc:1130-1139`): a player
+                // who dies under a Strength spell gets the skills back a round later.
                 matches!(k, CreatureKind::Player(_)) || !k.base().active_conditions.is_empty()
             }));
 
         for cid in std::mem::take(&mut self.scratch_creature_ids) {
+            let dead = self
+                .creatures
+                .get(cid)
+                .is_none_or(|k| k.base().health <= 0 || k.base().is_dead);
+            if dead {
+                self.process_creature_skills(cid);
+                continue;
+            }
             // Fed before DoT (`crskill.cc` ProcessSkills: SKILL_FED Event then timer skills).
             let snap = self.combat_notify_snapshot(cid);
             let hp_before = self
