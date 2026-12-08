@@ -2550,7 +2550,7 @@ fn test_combat_execute_typed_damage_broadcasts_hit_effect() {
     let mpos = Position::new(101, 100, 7);
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let applied = world.combat_execute_with_stimulus(
         Some(player),
         monster,
@@ -2563,7 +2563,8 @@ fn test_combat_execute_typed_damage_broadcasts_hit_effect() {
     assert!(applied > 0, "fire damage must apply");
 
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("spectator must receive packets");
     assert!(
@@ -3129,13 +3130,14 @@ fn test_idle_rotate_broadcasts_turn_when_go_pending() {
     }
     let wire_id = creature_wire_id(monster, world.creatures.get(monster).unwrap());
     world
-        .creature_fully_sent_by_conn
+        .sessions
+        .fully_sent
         .entry(conn)
         .or_default()
         .insert(wire_id);
 
     assert!(world.enqueue_creature_go(monster));
-    world.pending_outgoing.remove(&conn);
+    world.sessions.outgoing.remove(&conn);
 
     world.monster_idle_rotate_toward_attack_target(monster);
 
@@ -3144,7 +3146,8 @@ fn test_idle_rotate_broadcasts_turn_when_go_pending() {
         Direction::East
     );
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -3169,16 +3172,18 @@ fn test_idle_rotate_broadcasts_when_standing() {
     }
     let wire_id = creature_wire_id(monster, world.creatures.get(monster).unwrap());
     world
-        .creature_fully_sent_by_conn
+        .sessions
+        .fully_sent
         .entry(conn)
         .or_default()
         .insert(wire_id);
-    world.pending_outgoing.remove(&conn);
+    world.sessions.outgoing.remove(&conn);
 
     world.monster_idle_rotate_toward_attack_target(monster);
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -4616,11 +4621,12 @@ fn monster_talk_emits_packet_on_gate_hit() {
         let cn = tfs_rust_common::ConnId(3);
         let _v =
             insert_spectator_player(&mut w, cn, test_player("Spec", Position::new(101, 100, 7)));
-        w.known_creatures_by_conn
+        w.sessions
+            .known_creatures
             .insert(cn, KnownCreatureTable::default());
-        w.pending_outgoing.clear();
+        w.sessions.outgoing.clear();
         w.monster_idle_stimulus(m);
-        if let Some(pkts) = w.pending_outgoing.get(&cn)
+        if let Some(pkts) = w.sessions.outgoing.get(&cn)
             && pkts.iter().any(|b| !b.is_empty() && b[0] == 0xAA)
         {
             found_packet = true;
@@ -4651,11 +4657,12 @@ fn monster_no_talk_when_talk_texts_empty() {
         test_player("Spec", Position::new(101, 100, 7)),
     );
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.monster_idle_stimulus(monster);
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     assert!(
         !pkts.is_some_and(|p| p.iter().any(|b| !b.is_empty() && b[0] == 0xAA)),
         "monster with no talk texts must not emit 0xAA"
@@ -4956,7 +4963,8 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
     player.base.max_health = 1000;
     let player = insert_spectator_player(&mut world, conn, player);
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
 
     // Dragon fire wave: Angle, length=8, spread=3 (→ 772 Angle=30/Range=8), delay=1 (always
@@ -4988,7 +4996,7 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
         m.base.attack_target = Some(player);
     }
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let hp_before = world.creatures.get(player).unwrap().base().health;
     world.monster_idle_stimulus(monster);
     let hp_after = world.creatures.get(player).unwrap().base().health;
@@ -5001,7 +5009,8 @@ fn test_772_dragon_fire_wave_angle_casts_toward_target() {
 
     // The fire-wave visual (`firearea` = CONST_ME_FIREAREA 7) must be broadcast on a beam tile.
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("spectator must receive spell packets");
     assert!(
@@ -5051,7 +5060,8 @@ fn setup_player_world_with_conn() -> (GameWorld, CreatureId, tfs_rust_common::Co
     let conn = tfs_rust_common::ConnId(1);
     let player = insert_spectator_player(&mut world, conn, test_player("Hero", ppos));
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
     (world, player, conn)
 }
@@ -5091,7 +5101,7 @@ fn test_phase1_player_stop_auto_walk_clears_todo() {
     );
 
     // Advance one beat — the in-flight step lands, then `ToDoClear + SendSnapback`.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.advance_beat(200);
     let base = world.creatures.get(player).unwrap().base();
     assert!(
@@ -5104,7 +5114,8 @@ fn test_phase1_player_stop_auto_walk_clears_todo() {
     );
     // `SendSnapback` — `0xB5` (`encode_cancel_walk`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback");
     assert!(
@@ -5120,7 +5131,7 @@ fn test_audit2_stop_from_standstill_sends_immediate_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
 
     // No walk in progress — `LockToDo` is false.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_stop_auto_walk(player);
 
     let base = world.creatures.get(player).unwrap().base();
@@ -5130,7 +5141,8 @@ fn test_audit2_stop_from_standstill_sends_immediate_snapback() {
     );
     // Immediate `SendSnapback` — `0xB5` (`cract.cc:1005-1006`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue immediate snapback");
     assert!(
@@ -5176,7 +5188,7 @@ fn stop_during_push_wait_drops_the_move() {
         "stop during the wait only sets Stop"
     );
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     // Deadline is server_ms 1100. This beat lands on it.
     world.advance_beat(50);
     let base = world.creatures.get(player).unwrap().base();
@@ -5186,7 +5198,8 @@ fn stop_during_push_wait_drops_the_move() {
     );
     assert!(!base.todo.todo_stop, "Stop is cleared with the queue");
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("snapback after the wait");
     assert!(
@@ -5218,7 +5231,7 @@ fn test_audit2_cancel_attack_sends_snapback_when_walk_pending() {
     assert!(world.creatures.get(player).unwrap().base().todo.has_go());
 
     // `CCancelAttack` — `ToDoClear` + `SendSnapback` if pending Go.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_cancel_attack_and_follow(conn, player);
 
     let base = world.creatures.get(player).unwrap().base();
@@ -5228,7 +5241,8 @@ fn test_audit2_cancel_attack_sends_snapback_when_walk_pending() {
     );
     // `SendSnapback` — `0xB5` (`receiving.cc:1340`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback");
     assert!(
@@ -5270,7 +5284,7 @@ fn test_attack_override_clears_pending_walk_and_snapbacks() {
     );
 
     // Override with an attack mid-walk.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_set_attack_dest(conn, player, wire_id, false);
 
     let base = world.creatures.get(player).unwrap().base();
@@ -5291,7 +5305,8 @@ fn test_attack_override_clears_pending_walk_and_snapbacks() {
     );
     // The client is resynced — `SendSnapback` (`0xB5`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback");
     assert!(
@@ -5487,7 +5502,7 @@ fn test_phase1_player_cancel_clears_target_and_sends_clear_target() {
             .is_some()
     );
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_cancel_attack_and_follow(conn, player);
 
     let base = world.creatures.get(player).unwrap().base();
@@ -5497,7 +5512,8 @@ fn test_phase1_player_cancel_clears_target_and_sends_clear_target() {
 
     // `SendClearTarget` — `0xA3` (`gameserver/src/protocolgame.cpp:1485-1490`).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue clear-target");
     assert!(
@@ -5673,12 +5689,13 @@ fn test_phase1_player_stop_attack_sends_clear_target() {
     let wire_id = creature_wire_id(target, world.creatures.get(target).unwrap());
 
     world.player_set_attack_dest(conn, player, wire_id, false);
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     world.player_stop_attack(conn, player);
 
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue clear-target");
     assert!(
@@ -5704,7 +5721,7 @@ fn test_phase1_drunk_stagger_clears_todo_and_enqueues_talk() {
         k.base_mut().earliest_walk_server_ms = 0;
     }
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     // Execute the Go action — `on_walk` runs the drunk stagger inside `Go`.
     // `drunkenness = 10` → `stagger_chance = 1` → `rand() % 1 == 0` always true.
@@ -5713,7 +5730,7 @@ fn test_phase1_drunk_stagger_clears_todo_and_enqueues_talk() {
     world.run_monster_todo_execute(player);
 
     // The 0xAA speech packet for "Hicks!" should be in the outgoing buffer.
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     assert!(
         pkts.is_some_and(|p| p.iter().any(|b| !b.is_empty() && b[0] == 0xAA)),
         "drunk stagger must broadcast 'Hicks!' (0xAA) via ToDoTalk"
@@ -5730,7 +5747,7 @@ fn test_phase1_drunk_stagger_clears_todo_and_enqueues_talk() {
 #[test]
 fn test_phase1_talk_action_broadcasts() {
     let (mut world, player, conn) = setup_player_world_with_conn();
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     let _ = world.enqueue_creature_talk(player, "Hicks!");
     world.todo_start_from_action(player, 1);
@@ -5738,7 +5755,7 @@ fn test_phase1_talk_action_broadcasts() {
     world.run_monster_todo_execute(player);
 
     // The 0xAA speech packet should be in the outgoing buffer.
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     assert!(
         pkts.is_some_and(|p| p.iter().any(|b| !b.is_empty() && b[0] == 0xAA)),
         "Talk execute must broadcast 0xAA speech packet"
@@ -6249,7 +6266,7 @@ fn test_audit4_push_mid_auto_walk_aborts_remaining_path() {
         .base()
         .earliest_walk_server_ms;
     let advance = earliest.saturating_sub(world.clock.server_ms);
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.advance_beat(advance);
 
     // The adjacency check must abort: player stays at the pushed position.
@@ -6271,7 +6288,8 @@ fn test_audit4_push_mid_auto_walk_aborts_remaining_path() {
     assert!(!base.todo.has_go(), "ToDo Go must be cleared after abort");
     // SendSnapback (0xB5) must be sent (Execute catch — cract.cc:881-886).
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6289,10 +6307,11 @@ fn test_audit4_push_mid_auto_walk_aborts_remaining_path() {
 fn test_snapback_audit_s2_notinvited_sends_unconditional_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
     // No Go queued — `had_pending_go` is false. C++ `SendResult` still sends snapback.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::PlayerIsNotInvited);
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6307,13 +6326,14 @@ fn test_snapback_audit_s2_notinvited_sends_unconditional_snapback() {
 #[test]
 fn test_snapback_audit_s2_protectionzone_sends_no_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(
         player,
         crate::return_value::ReturnValue::ActionNotPermittedInProtectionZone,
     );
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue the message");
     assert!(
@@ -6327,10 +6347,11 @@ fn test_snapback_audit_s2_protectionzone_sends_no_snapback() {
 #[test]
 fn test_snapback_audit_s2_player_is_pz_locked_sends_unconditional_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::PlayerIsPzLocked);
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6351,10 +6372,11 @@ fn test_snapback_audit_s4_noway_with_pending_go_sends_snapback() {
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().todo.queue.push_back(CreatureAction::Go);
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::ThereIsNoWay);
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -6371,9 +6393,9 @@ fn test_snapback_audit_s4_noway_with_pending_go_sends_snapback() {
 fn test_snapback_audit_s4_noway_without_pending_go_no_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
     // No Go queued — `had_pending_go` is false.
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::ThereIsNoWay);
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     // Message is sent, but no snapback (no pending Go to clear).
     if let Some(pkts) = pkts {
         assert!(
@@ -6392,10 +6414,11 @@ fn test_snapback_audit_s2_nonexempt_with_pending_go_sends_snapback() {
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().todo.queue.push_back(CreatureAction::Go);
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.apply_todo_result_catch(player, crate::return_value::ReturnValue::NotPossible);
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue snapback + message");
     assert!(
@@ -7270,7 +7293,7 @@ impl EventDispatcher for AllowFarUseDispatcher {
 }
 
 fn outgoing_contains_text(world: &GameWorld, conn: ConnId, needle: &str) -> bool {
-    world.pending_outgoing.get(&conn).is_some_and(|pkts| {
+    world.sessions.outgoing.get(&conn).is_some_and(|pkts| {
         pkts.iter()
             .any(|p| p.windows(needle.len()).any(|w| w == needle.as_bytes()))
     })
@@ -7348,7 +7371,7 @@ fn action_far_use_blocked_by_unthrow_los() {
             bound: None,
         });
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let kind = world.execute_creature_todo_action(player);
     assert!(
         matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Wait)),
@@ -7388,7 +7411,7 @@ fn action_far_use_clear_los_does_not_reject() {
             bound: None,
         });
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let kind = world.execute_creature_todo_action(player);
     assert!(
         matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Wait)),
@@ -7550,7 +7573,8 @@ fn setup_south_stair_world(
     player.operating_system = operating_system;
     let player = insert_spectator_player(&mut world, conn, player);
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
     (world, player, conn)
 }
@@ -7587,7 +7611,8 @@ fn otclient_772_west_onto_south_stairs_uses_teleport_path() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -7646,7 +7671,8 @@ fn real_772_client_west_onto_south_stairs_uses_notify_go() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -7738,7 +7764,8 @@ fn otclient_772_up_from_surface_skips_remove() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -7789,7 +7816,8 @@ fn otclient_772_chain_turn_emitted_after_move_packets() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -8744,16 +8772,18 @@ fn queued_monster_talk_uses_talk_animal_low() {
     let m = insert_monster(&mut w, "Rat", mpos, 200);
     let cn = tfs_rust_common::ConnId(3);
     let _v = insert_spectator_player(&mut w, cn, test_player("Spec", Position::new(101, 100, 7)));
-    w.known_creatures_by_conn
+    w.sessions
+        .known_creatures
         .insert(cn, KnownCreatureTable::default());
-    w.pending_outgoing.clear();
+    w.sessions.outgoing.clear();
 
     let _ = w.enqueue_creature_talk(m, "Hicks!");
     w.todo_start_from_action(m, 1);
     w.run_monster_todo_execute(m);
 
     let pkts = w
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&cn)
         .expect("spectator gets the speech");
     let say = pkts

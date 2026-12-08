@@ -32,7 +32,7 @@ impl GameWorld {
             self.events.lua_gc_step();
         }
         for kick in kick {
-            self.pending_idle_kick.push(kick);
+            self.sessions.idle_kicks.push(kick);
         }
     }
 
@@ -340,11 +340,12 @@ mod tests {
             p.last_command_round = 0;
         }
         world.clock.round_nr = 0;
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.run_other_subsystems(200);
         assert_eq!(world.clock.round_nr, 1);
         let has_keepalive_ping = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_some_and(|q| q.iter().any(|b| matches!(b.first(), Some(0x1D | 0x1E))));
         assert!(

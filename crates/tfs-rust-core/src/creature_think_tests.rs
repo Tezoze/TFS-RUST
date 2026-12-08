@@ -257,13 +257,14 @@ fn life_ring_regens_every_3_rounds() {
     let _ = equip_regen_ring(&mut world, pid, 2205, 3000);
 
     for round in 1..=9 {
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.clock.round_nr = round;
         world.process_creatures();
         if round.is_multiple_of(3) {
             assert!(
                 world
-                    .pending_outgoing
+                    .sessions
+                    .outgoing
                     .get(&conn)
                     .is_some_and(|p| !p.is_empty()),
                 "stats/health packets at round {round}"
@@ -497,9 +498,9 @@ fn process_creatures_sends_icons_when_round_crosses_logout() {
         p.earliest_logout_round = 10;
         p.client_icons = 0x80;
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.process_creatures();
-    let outgoing = world.pending_outgoing.get(&conn);
+    let outgoing = world.sessions.outgoing.get(&conn);
     assert!(
         outgoing.is_some_and(|q| q.iter().any(|b| !b.is_empty() && b[0] == 0xA2)),
         "CheckState sweep must send 0xA2 when swords/logout round expires"

@@ -219,7 +219,8 @@ fn logout_denied_while_earliest_logout_round_pending() {
     );
     // Icons packet must be queued for the client (`0xA2` + swords bit).
     let queued = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .map(|v| v.as_slice())
         .unwrap_or(&[]);
@@ -276,7 +277,8 @@ fn monster_damage_locks_player_victim_logout_and_icons() {
         );
     }
     let queued = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .map(|v| v.as_slice())
         .unwrap_or(&[]);
@@ -347,7 +349,8 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
         );
     }
     let queued = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .map(|v| v.as_slice())
         .unwrap_or(&[]);

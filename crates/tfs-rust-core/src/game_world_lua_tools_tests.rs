@@ -652,7 +652,8 @@ fn set_ghost_mode_removes_then_readds_for_normal_viewers() {
         .lua_script_set_ghost_mode(ghost_id.data().as_ffi(), true)
         .unwrap();
     let on = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&ConnId(2))
         .cloned()
         .unwrap_or_default();
@@ -666,12 +667,13 @@ fn set_ghost_mode_removes_then_readds_for_normal_viewers() {
         "ghost on must not 0x8E a client that is losing the body: {on:?}"
     );
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world
         .lua_script_set_ghost_mode(ghost_id.data().as_ffi(), false)
         .unwrap();
     let off = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&ConnId(2))
         .cloned()
         .unwrap_or_default();
@@ -721,7 +723,8 @@ fn set_ghost_mode_keeps_body_for_access_viewers() {
         .lua_script_set_ghost_mode(ghost_id.data().as_ffi(), true)
         .unwrap();
     let on = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&ConnId(3))
         .expect("access outfit");
     assert!(
@@ -737,12 +740,13 @@ fn set_ghost_mode_keeps_body_for_access_viewers() {
         "access viewer must not lose the tile creature: {on:?}"
     );
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world
         .lua_script_set_ghost_mode(ghost_id.data().as_ffi(), false)
         .unwrap();
     let off = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&ConnId(3))
         .expect("access restore");
     assert!(
@@ -775,7 +779,7 @@ fn set_ghost_mode_sends_empty_outfit_to_self() {
     world
         .lua_script_set_ghost_mode(cid.data().as_ffi(), true)
         .unwrap();
-    let pkts = world.pending_outgoing.get(&conn).expect("outfit packet");
+    let pkts = world.sessions.outgoing.get(&conn).expect("outfit packet");
     assert!(
         pkts.iter().any(|p| {
             p.first() == Some(&server::CREATURE_OUTFIT)

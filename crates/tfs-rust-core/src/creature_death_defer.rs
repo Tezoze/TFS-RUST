@@ -60,12 +60,12 @@ impl GameWorld {
             // `Connection->Die()` right after the message, before `TCreature::Death`
             // and the losses: from here the connection hears no `AnnounceChangedCreature`.
             if let Some(conn) = self.conn_for_creature(cid) {
-                self.dead_connections.insert(conn);
+                self.sessions.dead.insert(conn);
                 let is_otclient = matches!(
                     self.creatures.get(cid),
                     Some(CreatureKind::Player(p)) if p.is_otclient()
                 );
-                self.dead_conn_state.insert(
+                self.sessions.dead_state.insert(
                     conn,
                     crate::connections::DeadConnState {
                         last_command_round: self.clock.round_nr,

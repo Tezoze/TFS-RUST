@@ -477,7 +477,7 @@ mod tests {
     fn empty_comment_returns_corpus_text() {
         let (mut world, cid) = gm_world();
         world.player_classic_rule_violation(cid, "God", 0, 0, "", 0, false);
-        let pkts = world.pending_outgoing.get(&ConnId(1)).expect("packet");
+        let pkts = world.sessions.outgoing.get(&ConnId(1)).expect("packet");
         let needle = b"Please provide a comment for this report.";
         assert!(
             pkts.iter()

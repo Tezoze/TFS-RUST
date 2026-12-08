@@ -1705,14 +1705,15 @@ fn need_target_rune_on_empty_ground_poffs_as_miss() {
     else {
         panic!("expected Use, got {use_action:?}");
     };
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let result = world.execute_player_use(cid, obj1, obj2, open_index);
     // `UseMagicItem` catches `NOCREATURE` itself (`magic.cc:4329-4337`): the use
     // returns normally after the POFF and the result text.
     assert_eq!(result, Ok(()), "SD miss is answered inside the rune use");
 
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("caster must receive POFF packet");
     assert!(
@@ -1752,7 +1753,7 @@ fn floor_aoe_rune_on_empty_ground_reaches_cast() {
     else {
         panic!("expected Use, got {use_action:?}");
     };
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let result = world.execute_player_use(cid, obj1, obj2, open_index);
     assert_ne!(
         result,
@@ -1765,7 +1766,8 @@ fn floor_aoe_rune_on_empty_ground_reaches_cast() {
         "no Lua callback → cast fails after validation (proves cast was reached)"
     );
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("failed cast still emits POFF from player_cast_rune");
     assert!(

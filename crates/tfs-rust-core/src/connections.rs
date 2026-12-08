@@ -72,17 +72,18 @@ impl GameWorld {
         // GAME_CLOSING, so Closed keeps the socket. Disconnect only when the
         // process is no longer running (Shutdown) or the socket is already dead.
         if self.game_state == crate::game_state::GameState::Shutdown {
-            for conn_id in self.login_pending_conns.drain() {
+            for conn_id in self.sessions.login_pending.drain() {
                 kick.push((conn_id, false));
             }
         }
         if self.game_state == crate::game_state::GameState::Shutdown {
-            for conn_id in self.dead_conn_state.keys().copied() {
+            for conn_id in self.sessions.dead_state.keys().copied() {
                 kick.push((conn_id, false));
             }
         }
 
         let online: Vec<(ConnId, CreatureId)> = self
+            .sessions
             .conn_to_creature
             .iter()
             .map(|(&conn, &cid)| (conn, cid))
@@ -93,7 +94,7 @@ impl GameWorld {
         // idle warn/kick is GAME-only; ping/90-round kick is the dead arm below
         // (`connections.cc:21-38`).
         for (conn_id, cid) in online {
-            if self.dead_connections.contains(&conn_id) {
+            if self.sessions.dead.contains(&conn_id) {
                 continue;
             }
             let (last_command, last_action) = {
@@ -143,7 +144,8 @@ impl GameWorld {
         // Shutdown already queued every dead conn above; Closed still InGame().
         if self.game_state != crate::game_state::GameState::Shutdown {
             let dead: Vec<(ConnId, DeadConnState)> = self
-                .dead_conn_state
+                .sessions
+                .dead_state
                 .iter()
                 .map(|(&conn, &state)| (conn, state))
                 .collect();
@@ -204,10 +206,11 @@ impl GameWorld {
     }
 
     fn ambiente_recipient_conns(&self) -> Vec<ConnId> {
-        self.conn_to_creature
+        self.sessions
+            .conn_to_creature
             .keys()
             .copied()
-            .chain(self.dead_conn_state.keys().copied())
+            .chain(self.sessions.dead_state.keys().copied())
             .collect()
     }
 }

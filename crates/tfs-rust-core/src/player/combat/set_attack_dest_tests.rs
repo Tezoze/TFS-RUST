@@ -409,7 +409,7 @@ fn attack_not_allowed_sends_clear_target_even_without_prior_dest() {
     let wire = creature_wire_id(npc, world.creatures.get(npc).unwrap());
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     let result = world.player_set_attack_dest(conn, player, wire, false);
     assert_eq!(result, CombatResult::AttackNotAllowed);
@@ -424,7 +424,8 @@ fn attack_not_allowed_sends_clear_target_even_without_prior_dest() {
     );
 
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue clear-target + SendResult");
     assert!(
@@ -458,7 +459,7 @@ fn close_chase_move_rearms_when_target_steps_out() {
         base.todo.queue.push_back(CreatureAction::Attack);
         base.todo.queue.push_back(CreatureAction::Go);
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     world.player_dispatch_combat_move_stimulus(mon, mold, mpos);
 
@@ -473,7 +474,8 @@ fn close_chase_move_rearms_when_target_steps_out() {
     assert!(matches!(base.todo.queue[1], CreatureAction::Go));
     assert!(matches!(base.todo.queue[2], CreatureAction::Attack));
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("pending Go must snapback");
     assert!(
@@ -533,7 +535,7 @@ fn stand_mode_out_of_range_yields_without_text() {
         base.chase_mode = ChaseMode::None;
         base.todo.queue.push_back(CreatureAction::Go);
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     let _ = world.player_execute_attack(player);
 
@@ -545,7 +547,8 @@ fn stand_mode_out_of_range_yields_without_text() {
         Some(CreatureAction::Wait { deadline_ms: 1_000 })
     ));
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("pending Go must snapback");
     assert!(

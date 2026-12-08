@@ -1,7 +1,7 @@
 //! Protocol known-creature table + reverse conn index for `AnnounceChangedCreature`.
 //!
 //! Corpus: `FirstKnowingConnection` then `IsVisible` — `operate.cc` `AnnounceChangedCreature`.
-//! Forward map stays `known_creatures_by_conn`; reverse is `conns_by_known_wire`.
+//! Forward map is `sessions.known_creatures`; reverse is `sessions.conns_by_known_wire`.
 
 use std::collections::HashSet;
 
@@ -18,12 +18,12 @@ use crate::tile::{client_creature_stack_pos, client_creature_stack_pos_cip};
 impl GameWorld {
     /// Drop reverse index entries for `conn` (call before removing the forward table).
     pub(crate) fn unindex_known_conn(&mut self, conn: ConnId) {
-        if let Some(table) = self.known_creatures_by_conn.get(&conn) {
+        if let Some(table) = self.sessions.known_creatures.get(&conn) {
             for wire in table.iter() {
-                if let Some(conns) = self.conns_by_known_wire.get_mut(&wire) {
+                if let Some(conns) = self.sessions.conns_by_known_wire.get_mut(&wire) {
                     conns.remove(&conn);
                     if conns.is_empty() {
-                        self.conns_by_known_wire.remove(&wire);
+                        self.sessions.conns_by_known_wire.remove(&wire);
                     }
                 }
             }
@@ -32,7 +32,8 @@ impl GameWorld {
 
     pub(crate) fn index_known_conn(&mut self, conn: ConnId, known: &KnownCreatureTable) {
         for wire in known.iter() {
-            self.conns_by_known_wire
+            self.sessions
+                .conns_by_known_wire
                 .entry(wire)
                 .or_default()
                 .insert(conn);
@@ -43,7 +44,8 @@ impl GameWorld {
     /// [`Self::commit_known_creatures_after_send`].
     pub(crate) fn take_known_creatures_for_send(&mut self, conn: ConnId) -> KnownCreatureTable {
         self.unindex_known_conn(conn);
-        self.known_creatures_by_conn
+        self.sessions
+            .known_creatures
             .remove(&conn)
             .unwrap_or_default()
     }
@@ -51,26 +53,28 @@ impl GameWorld {
     /// Drop known + fully-sent + reverse index for a disconnect / takeover.
     pub(crate) fn forget_known_creatures_for_conn(&mut self, conn: ConnId) {
         self.unindex_known_conn(conn);
-        self.known_creatures_by_conn.remove(&conn);
-        self.creature_fully_sent_by_conn.remove(&conn);
-        self.creatures_on_client.remove(&conn);
+        self.sessions.known_creatures.remove(&conn);
+        self.sessions.fully_sent.remove(&conn);
+        self.sessions.on_client.remove(&conn);
     }
 
     pub(crate) fn creature_is_on_client(&self, conn: ConnId, wire_id: u32) -> bool {
-        self.creatures_on_client
+        self.sessions
+            .on_client
             .get(&conn)
             .is_some_and(|s| s.contains(&wire_id))
     }
 
     pub(crate) fn note_creature_on_client(&mut self, conn: ConnId, wire_id: u32) {
-        self.creatures_on_client
+        self.sessions
+            .on_client
             .entry(conn)
             .or_default()
             .insert(wire_id);
     }
 
     pub(crate) fn forget_creature_on_client(&mut self, conn: ConnId, wire_id: u32) {
-        if let Some(set) = self.creatures_on_client.get_mut(&conn) {
+        if let Some(set) = self.sessions.on_client.get_mut(&conn) {
             set.remove(&wire_id);
         }
     }
@@ -82,7 +86,7 @@ impl GameWorld {
         conn: ConnId,
         viewer: CreatureId,
     ) {
-        let Some(set) = self.creatures_on_client.get(&conn).cloned() else {
+        let Some(set) = self.sessions.on_client.get(&conn).cloned() else {
             return;
         };
         let drop: Vec<u32> = set
@@ -96,7 +100,7 @@ impl GameWorld {
 
     /// Full `0x64` replaces the client map. Keep only bodies that description drew.
     pub(crate) fn replace_client_bodies_with_viewport(&mut self, conn: ConnId, viewer: CreatureId) {
-        self.creatures_on_client.insert(conn, Default::default());
+        self.sessions.on_client.insert(conn, Default::default());
         self.note_client_bodies_where(conn, viewer, |_| true);
     }
 
@@ -222,16 +226,16 @@ impl GameWorld {
     ) -> Vec<ConnId> {
         let mut out: Vec<ConnId> = Vec::new();
         let mut seen: HashSet<ConnId> = HashSet::new();
-        if let Some(&own) = self.creature_to_conn.get(&cid) {
+        if let Some(&own) = self.sessions.creature_to_conn.get(&cid) {
             out.push(own);
             seen.insert(own);
         }
-        if let Some(conns) = self.conns_by_known_wire.get(&wire_id) {
+        if let Some(conns) = self.sessions.conns_by_known_wire.get(&wire_id) {
             for &conn in conns {
                 if !seen.insert(conn) {
                     continue;
                 }
-                let Some(&viewer) = self.conn_to_creature.get(&conn) else {
+                let Some(&viewer) = self.sessions.conn_to_creature.get(&conn) else {
                     continue;
                 };
                 if self.can_see_position(viewer, pos)
@@ -255,7 +259,7 @@ impl GameWorld {
         // so a player whose connection `Die()`d hears no more changes, his own included.
         let conns = self.knower_conns_who_can_see(cid, pos, wire_id);
         for conn in conns {
-            if self.dead_connections.contains(&conn) {
+            if self.sessions.dead.contains(&conn) {
                 continue;
             }
             self.enqueue_outgoing(conn, packet.clone());

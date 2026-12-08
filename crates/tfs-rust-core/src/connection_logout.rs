@@ -20,6 +20,7 @@ impl GameWorld {
         let shutdown = self.game_state == GameState::Shutdown;
         let round = self.clock.round_nr;
         let due: Vec<ConnId> = self
+            .sessions
             .logout_at_round
             .iter()
             .filter(|(_, at)| shutdown || **at <= round)
@@ -27,7 +28,7 @@ impl GameWorld {
             .collect();
         let mut out = Vec::with_capacity(due.len());
         for conn in due {
-            self.logout_at_round.remove(&conn);
+            self.sessions.logout_at_round.remove(&conn);
             // StopFight already ran when the logout was scheduled.
             out.push((conn, false));
         }
@@ -42,8 +43,8 @@ impl GameWorld {
         stop_fight: bool,
         display_effect: bool,
     ) {
-        if !self.logout_at_round.contains_key(&conn) {
-            if let Some(cid) = self.conn_to_creature.get(&conn).copied() {
+        if !self.sessions.logout_at_round.contains_key(&conn) {
+            if let Some(cid) = self.sessions.conn_to_creature.get(&conn).copied() {
                 if display_effect {
                     self.broadcast_player_logout_poff(cid);
                 }
@@ -52,18 +53,20 @@ impl GameWorld {
                 self.forget_known_creatures_for_conn(conn);
                 self.creature_begin_logout(cid, false, stop_fight);
             }
-            self.dead_connections.remove(&conn);
-            self.dead_conn_state.remove(&conn);
+            self.sessions.dead.remove(&conn);
+            self.sessions.dead_state.remove(&conn);
         }
-        self.logout_at_round
+        self.sessions
+            .logout_at_round
             .insert(conn, self.clock.round_nr.saturating_add(delay_rounds));
     }
 
     /// TCP close with no `StartLogout` (takeover old conn, death after the body is gone).
     pub(crate) fn schedule_tcp_close_after(&mut self, conn: ConnId, delay_rounds: u32) {
-        self.dead_connections.remove(&conn);
-        self.dead_conn_state.remove(&conn);
-        self.logout_at_round
+        self.sessions.dead.remove(&conn);
+        self.sessions.dead_state.remove(&conn);
+        self.sessions
+            .logout_at_round
             .insert(conn, self.clock.round_nr.saturating_add(delay_rounds));
     }
 }

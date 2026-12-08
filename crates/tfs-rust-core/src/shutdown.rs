@@ -17,7 +17,7 @@ pub fn logout_all_players(world: &mut GameWorld) {
     for cid in cids {
         world.broadcast_player_logout_poff(cid);
         world.creature_begin_logout(cid, true, true);
-        if let Some(conn) = world.creature_to_conn.get(&cid).copied() {
+        if let Some(conn) = world.sessions.creature_to_conn.get(&cid).copied() {
             world.unregister_conn_mapping(conn);
             world.forget_known_creatures_for_conn(conn);
         }

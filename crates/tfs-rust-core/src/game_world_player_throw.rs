@@ -2017,7 +2017,7 @@ mod push_hole_spectator_tests {
         let actor = insert_spectator_player(&mut world, conn, test_player("Actor", actor_pos));
         let mover =
             insert_monster_with_config(&mut world, "Mover", from, 200, MonsterAiConfig::default());
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
 
         let rv = world.player_push_creature(actor, mover, from, hole);
         assert_eq!(rv, Ok(()));
@@ -2033,7 +2033,7 @@ mod push_hole_spectator_tests {
             .get_tile(hole)
             .is_some_and(|t| t.body().creatures().contains(&mover));
         assert!(!on_hole, "creature must not stay registered on the hole");
-        let pkts = world.pending_outgoing.get(&conn);
+        let pkts = world.sessions.outgoing.get(&conn);
         assert!(
             pkts.is_some_and(|p| p.iter().any(|b| !b.is_empty())),
             "spectator must receive a creature-down update (remove/appear), not a same-z hole 0x6D only"

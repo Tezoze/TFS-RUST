@@ -2656,7 +2656,7 @@ fn quest_storage_toasts_once_per_round_from_790() {
         conn,
         sim_hero_player("Hero", Position::new(100, 100, 7)),
     );
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_set_storage(cid, 50, 1).expect("unrelated");
     world.player_set_storage(cid, 1001, 1).expect("start");
     world.player_set_storage(cid, 1001, 2).expect("same round");
@@ -2664,7 +2664,8 @@ fn quest_storage_toasts_once_per_round_from_790() {
     let toast = b"Your questlog has been updated.";
     let count = |world: &GameWorld| {
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .map(|pkts| {
                 pkts.iter()
@@ -2680,7 +2681,7 @@ fn quest_storage_toasts_once_per_round_from_790() {
     assert_eq!(count(&world), 2);
 
     world.codec = tfs_rust_net::Codec::from_version(ProtocolVersion::V772).expect("772");
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_set_storage(cid, 1001, 1).expect("772");
     assert_eq!(count(&world), 0);
 }

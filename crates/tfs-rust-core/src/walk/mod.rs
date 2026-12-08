@@ -582,7 +582,7 @@ fn internal_creature_turn_broadcast_only(world: &mut GameWorld, cid: CreatureId,
     let spectators: Vec<ConnId> = world.spectator_conns_via_grid(pos);
 
     for conn in spectators {
-        let Some(&viewer) = world.conn_to_creature.get(&conn) else {
+        let Some(&viewer) = world.sessions.conn_to_creature.get(&conn) else {
             continue;
         };
         if !world.viewer_has_creature_on_client(viewer, cid) {
@@ -803,7 +803,7 @@ impl GameWorld {
     /// O(1) reverse lookup via `creature_to_conn` (audit #4). Replaces the previous
     /// O(players) linear scan of `conn_to_creature`.
     pub(crate) fn conn_for_creature(&self, cid: CreatureId) -> Option<ConnId> {
-        self.creature_to_conn.get(&cid).copied()
+        self.sessions.creature_to_conn.get(&cid).copied()
     }
 
     /// 772 `TCreature::ToDoClear` — clear the entire ToDo queue + walk queue + cancel wakeup.
@@ -1416,7 +1416,7 @@ impl GameWorld {
             .iter()
             .copied()
             .filter_map(|conn| {
-                let viewer = *self.conn_to_creature.get(&conn)?;
+                let viewer = *self.sessions.conn_to_creature.get(&conn)?;
                 if viewer == mover {
                     return None;
                 }

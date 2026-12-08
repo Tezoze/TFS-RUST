@@ -557,7 +557,8 @@ impl GameWorld {
                 .get_channel_list(cid, Some(player_guid), guild_id, party_leader);
         let msg = outgoing_extra::send_channels_dialog_full(&channel_list);
 
-        self.pending_outgoing
+        self.sessions
+            .outgoing
             .entry(conn_id)
             .or_default()
             .push(msg.into_bytes().into());
@@ -610,7 +611,8 @@ impl GameWorld {
         // instead of the normal `0xAC` open ack.
         if channel_id == crate::chat::CHANNEL_RULE_REP && self.rule_channel_era() {
             let bytes = self.encode_open_rule_channel(channel_id);
-            self.pending_outgoing
+            self.sessions
+                .outgoing
                 .entry(conn_id)
                 .or_default()
                 .push(bytes.into());
@@ -625,7 +627,8 @@ impl GameWorld {
             invited: Vec::new(), // 772 ignores this
         };
         let msg = self.codec.encode_channel_open(&wire);
-        self.pending_outgoing
+        self.sessions
+            .outgoing
             .entry(conn_id)
             .or_default()
             .push(msg.into_bytes().into());
@@ -727,14 +730,16 @@ impl GameWorld {
                     }
                     _ => false,
                 };
-                if same_guild && let Some(conn) = self.creature_to_conn.get(&member).copied() {
+                if same_guild
+                    && let Some(conn) = self.sessions.creature_to_conn.get(&member).copied()
+                {
                     recipients.push(conn);
                 }
             }
         } else {
             recipients = channel_users
                 .iter()
-                .filter_map(|m| self.creature_to_conn.get(m).copied())
+                .filter_map(|m| self.sessions.creature_to_conn.get(m).copied())
                 .collect();
         }
 
@@ -745,7 +750,7 @@ impl GameWorld {
         let statement_id =
             self.log_player_speech(cid, i32::from(speak_class), i32::from(channel_id), text);
         for conn_id in recipients {
-            let wire_statement = match self.conn_to_creature.get(&conn_id).copied() {
+            let wire_statement = match self.sessions.conn_to_creature.get(&conn_id).copied() {
                 Some(listener) => self.log_listener(statement_id, listener),
                 None => 0,
             };
@@ -796,7 +801,8 @@ impl GameWorld {
             invited: Vec::new(),       // 772 ignores this
         };
         let msg = self.codec.encode_create_private_channel(&wire);
-        self.pending_outgoing
+        self.sessions
+            .outgoing
             .entry(conn_id)
             .or_default()
             .push(msg.into_bytes().into());
@@ -904,9 +910,10 @@ impl GameWorld {
             .exclude_from_private_channel(channel_id, target_guid)
         {
             self.chat.remove_user_from_channel(channel_id, target_id);
-            if let Some(conn_id) = self.creature_to_conn.get(&target_id) {
+            if let Some(conn_id) = self.sessions.creature_to_conn.get(&target_id) {
                 let msg = outgoing_extra::send_close_private(channel_id);
-                self.pending_outgoing
+                self.sessions
+                    .outgoing
                     .entry(*conn_id)
                     .or_default()
                     .push(msg.into_bytes().into());
@@ -1210,6 +1217,7 @@ impl GameWorld {
         // the `u16 level` field, `gameserver/src/protocolgame.cpp:1465`).
         let statement_id = self.log_player_speech(cid, i32::from(TALKTYPE_BROADCAST), 0, text);
         let target_conns: Vec<(ConnId, CreatureId)> = self
+            .sessions
             .conn_to_creature
             .iter()
             .map(|(&conn, &id)| (conn, id))
@@ -1489,7 +1497,7 @@ impl GameWorld {
         let recipients: Vec<ConnId> = channel
             .users
             .iter()
-            .filter_map(|m| self.creature_to_conn.get(m).copied())
+            .filter_map(|m| self.sessions.creature_to_conn.get(m).copied())
             .collect();
         let wire = ChannelMessageWire {
             author: String::new(),

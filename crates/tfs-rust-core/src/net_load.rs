@@ -107,9 +107,9 @@ impl GameWorld {
     }
 
     fn players_in_game(&self) -> usize {
-        let mut n = self.conn_to_creature.len();
-        for conn in self.dead_conn_state.keys() {
-            if !self.conn_to_creature.contains_key(conn) {
+        let mut n = self.sessions.conn_to_creature.len();
+        for conn in self.sessions.dead_state.keys() {
+            if !self.sessions.conn_to_creature.contains_key(conn) {
                 n += 1;
             }
         }
@@ -119,9 +119,10 @@ impl GameWorld {
     fn emergency_ping(&mut self) {
         let round = self.clock.round_nr;
         let online: Vec<(tfs_rust_common::ConnId, crate::ids::CreatureId)> = self
+            .sessions
             .conn_to_creature
             .iter()
-            .filter(|(conn, _)| !self.dead_conn_state.contains_key(conn))
+            .filter(|(conn, _)| !self.sessions.dead_state.contains_key(conn))
             .map(|(&conn, &cid)| (conn, cid))
             .collect();
         for (conn_id, cid) in online {
@@ -132,12 +133,16 @@ impl GameWorld {
             }
             self.enqueue_periodic_ping(conn_id, cid);
         }
-        let dead: Vec<(tfs_rust_common::ConnId, DeadConnState)> =
-            self.dead_conn_state.iter().map(|(&c, &s)| (c, s)).collect();
+        let dead: Vec<(tfs_rust_common::ConnId, DeadConnState)> = self
+            .sessions
+            .dead_state
+            .iter()
+            .map(|(&c, &s)| (c, s))
+            .collect();
         for (conn_id, mut state) in dead {
             if round.saturating_sub(state.last_command_round) < EMERGENCY_PING_IDLE {
                 state.last_command_round = round.saturating_sub(EMERGENCY_REWIND);
-                self.dead_conn_state.insert(conn_id, state);
+                self.sessions.dead_state.insert(conn_id, state);
             }
             self.enqueue_conn_ping(conn_id, state.is_otclient);
         }
@@ -219,8 +224,8 @@ mod tests {
         };
         assert_eq!(fresh_cmd, 100, "round-100 rewind");
         assert_eq!(stale_cmd, 100, "idle ≥80 keeps stamp");
-        assert!(world.pending_outgoing.contains_key(&ConnId(1)));
-        assert!(world.pending_outgoing.contains_key(&ConnId(2)));
+        assert!(world.sessions.outgoing.contains_key(&ConnId(1)));
+        assert!(world.sessions.outgoing.contains_key(&ConnId(2)));
     }
 
     #[test]
@@ -233,13 +238,14 @@ mod tests {
         world.register_conn_mapping(conn, pid);
         world.clock.round_nr = 50;
         world.mark_dead(pid);
-        assert!(world.conn_to_creature.contains_key(&conn));
-        assert!(world.dead_conn_state.contains_key(&conn));
+        assert!(world.sessions.conn_to_creature.contains_key(&conn));
+        assert!(world.sessions.dead_state.contains_key(&conn));
         assert_eq!(world.players_in_game(), 1);
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.emergency_ping();
         let n = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .map(|q| q.len())
             .unwrap_or(0);

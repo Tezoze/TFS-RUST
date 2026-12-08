@@ -461,7 +461,8 @@ fn update_look_direction_broadcasts_turn() {
     }
     let wire_id = creature_wire_id(monster, world.creatures.get(monster).unwrap());
     world
-        .creature_fully_sent_by_conn
+        .sessions
+        .fully_sent
         .entry(conn)
         .or_default()
         .insert(wire_id);
@@ -469,7 +470,8 @@ fn update_look_direction_broadcasts_turn() {
     world.monster_update_look_direction(monster);
 
     let pending = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();

@@ -55,7 +55,8 @@ impl GameWorld {
         }
         let Some(conn_id) = self.conn_for_creature(cid).or_else(|| {
             // Fallback if reverse index drifted (should not happen after `register_conn_mapping`).
-            self.conn_to_creature
+            self.sessions
+                .conn_to_creature
                 .iter()
                 .find_map(|(c, id)| (*id == cid).then_some(*c))
         }) else {

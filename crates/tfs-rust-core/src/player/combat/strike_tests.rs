@@ -233,7 +233,7 @@ fn strike_killing_blow_sends_damage_text() {
         m.base.max_health = 1;
     }
     world.clock.server_ms = 1000;
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     // Loop strikes until the target dies (fresh from_entropy rng per strike).
     let mut died = false;
     for i in 0..20 {
@@ -242,7 +242,7 @@ fn strike_killing_blow_sends_damage_text() {
             break;
         }
         world.clock.server_ms = i * 3000;
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.player_close_attack_strike(pid, target);
     }
     if world.creature_is_dead(target) {
@@ -253,7 +253,8 @@ fn strike_killing_blow_sends_damage_text() {
     // The animated damage text (0x84) must have been sent to the spectator (attacker)
     // on the killing blow — even though the target is now removed from `world.creatures`.
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must have outgoing packets for the attacker");
     assert!(
@@ -293,7 +294,7 @@ fn strike_killing_blow_damage_text_is_remaining_hp() {
         m.base.max_health = 15;
     }
     world.clock.server_ms = 1000;
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let mut killing_text_hp: Option<i32> = None;
     for i in 0..20 {
         if world.creature_is_dead(target) {
@@ -305,7 +306,7 @@ fn strike_killing_blow_damage_text_is_remaining_hp() {
             .map(|k| k.base().health)
             .unwrap_or(0);
         world.clock.server_ms = i * 3000;
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.player_close_attack_strike(pid, target);
         if world.creature_is_dead(target) {
             killing_text_hp = Some(remaining);
@@ -315,7 +316,8 @@ fn strike_killing_blow_damage_text_is_remaining_hp() {
     let remaining = killing_text_hp.expect("target should die within 20 strikes");
 
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must have outgoing packets for the attacker");
     let texts: Vec<String> = pkts

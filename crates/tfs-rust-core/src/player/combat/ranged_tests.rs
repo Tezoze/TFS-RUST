@@ -339,7 +339,7 @@ fn bow_without_line_of_sight_yields_without_text() {
         });
     }
     world.clock.server_ms = 1_000;
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     let _ = world.player_execute_attack(cid);
 
     let base = world.creatures.get(cid).unwrap().base();
@@ -352,7 +352,8 @@ fn bow_without_line_of_sight_yields_without_text() {
     let hp = world.creatures.get(target).map(|k| k.base().health);
     assert_eq!(hp, Some(100), "a hidden target must not be hit");
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("pending Go must snapback");
     assert!(
@@ -408,13 +409,14 @@ fn wand_fire_animated_text_uses_orange_not_blood_red() {
         },
     );
     world.clock.server_ms = 1000;
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_ranged_attack_strike(cid, target);
 
     const COLOR_ORANGE: u8 = 198; // crmain.cc:749 DAMAGE_FIRE
     const COLOR_RED: u8 = 180; // blood-family physical
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("spectator must receive packets");
     let anim = pkts

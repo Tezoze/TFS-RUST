@@ -44,7 +44,7 @@ use slotmap::Key;
 impl GameWorld {
     /// O(1) reverse lookup via `creature_to_conn` (audit #4).
     pub(crate) fn conn_id_for_creature(&self, cid: CreatureId) -> Option<ConnId> {
-        self.creature_to_conn.get(&cid).copied()
+        self.sessions.creature_to_conn.get(&cid).copied()
     }
 
     /// Wire count/fluid byte — fluids may be `0` (empty); stacks use at least `1`.

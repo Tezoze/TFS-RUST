@@ -158,6 +158,7 @@ mod rune_support_772;
 pub mod scheduler;
 mod sector_refresh;
 mod server_save;
+pub mod sessions;
 mod shop;
 #[cfg(test)]
 mod shop_lua_tests;

@@ -173,8 +173,8 @@ impl GameWorld {
     /// index so spatial fan-out can resolve a creature's connection in O(1).
     /// Call this instead of `conn_to_creature.insert` directly.
     pub fn register_conn_mapping(&mut self, conn: ConnId, cid: CreatureId) {
-        self.conn_to_creature.insert(conn, cid);
-        self.creature_to_conn.insert(cid, conn);
+        self.sessions.conn_to_creature.insert(conn, cid);
+        self.sessions.creature_to_conn.insert(cid, conn);
         if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
             self.map.grid.note_sector_player(pos.x, pos.y, cid);
         }
@@ -189,8 +189,8 @@ impl GameWorld {
     /// [`Self::register_conn_mapping`]. Call this instead of `conn_to_creature.remove`
     /// directly so the reverse index stays in sync.
     pub fn unregister_conn_mapping(&mut self, conn: ConnId) {
-        if let Some(cid) = self.conn_to_creature.remove(&conn) {
-            self.creature_to_conn.remove(&cid);
+        if let Some(cid) = self.sessions.conn_to_creature.remove(&conn) {
+            self.sessions.creature_to_conn.remove(&cid);
             self.map.grid.forget_sector_player(cid);
         }
     }
@@ -250,7 +250,7 @@ impl GameWorld {
         players.dedup();
 
         for cid in players.iter().copied() {
-            let Some(&viewer_conn) = self.creature_to_conn.get(&cid) else {
+            let Some(&viewer_conn) = self.sessions.creature_to_conn.get(&cid) else {
                 continue;
             };
             if self.can_see_position(cid, pos) {
@@ -283,7 +283,7 @@ impl GameWorld {
         let z_range = Self::spectator_z_range(pos.z, multifloor);
         let mut out: Vec<(ConnId, CreatureId, Position)> = Vec::with_capacity(creature_ids.len());
         for cid in creature_ids {
-            let Some(&viewer_conn) = self.creature_to_conn.get(&cid) else {
+            let Some(&viewer_conn) = self.sessions.creature_to_conn.get(&cid) else {
                 continue;
             };
             let Some(viewer_pos) = self.creatures.get(cid).map(|k| k.position()) else {
@@ -537,7 +537,7 @@ impl GameWorld {
         if packet.is_empty() {
             return;
         }
-        self.pending_outgoing.entry(conn).or_default().push(packet);
+        self.sessions.outgoing.entry(conn).or_default().push(packet);
     }
 
     pub fn enqueue_encoded(&mut self, conn: ConnId, msg: NetworkMessage) {
@@ -546,7 +546,7 @@ impl GameWorld {
 
     /// Drain all queued outgoing packets at end of tick; IO layer sends each blob in order per connection.
     pub fn flush_output_buffers(&mut self) -> rustc_hash::FxHashMap<ConnId, Vec<OutgoingPacket>> {
-        std::mem::take(&mut self.pending_outgoing)
+        std::mem::take(&mut self.sessions.outgoing)
     }
 
     /// Broadcast a magic effect to all spectators at a position.
@@ -649,7 +649,7 @@ impl GameWorld {
         conn_id: ConnId,
         known: &mut KnownCreatureTable,
     ) {
-        let Some(sent) = self.creature_fully_sent_by_conn.get(&conn_id) else {
+        let Some(sent) = self.sessions.fully_sent.get(&conn_id) else {
             return;
         };
         known.retain(|id| sent.contains(&id));
@@ -662,8 +662,9 @@ impl GameWorld {
         known: &KnownCreatureTable,
     ) {
         self.unindex_known_conn(conn_id);
-        self.known_creatures_by_conn.insert(conn_id, known.clone());
-        self.creature_fully_sent_by_conn
+        self.sessions.known_creatures.insert(conn_id, known.clone());
+        self.sessions
+            .fully_sent
             .insert(conn_id, known.iter().collect());
         self.index_known_conn(conn_id, known);
     }
@@ -910,6 +911,7 @@ impl GameWorld {
     /// Pick TVP vs Cip stackpos for a spectator connection.
     fn stack_pos_for_conn(&self, conn: ConnId, tvp: u8, cip: u8) -> u8 {
         let cip_order = self
+            .sessions
             .conn_to_creature
             .get(&conn)
             .copied()
@@ -934,6 +936,7 @@ mod spectator_fanout_grid_tests {
     /// comparison. Iterates every online connection and applies `can_see_position`.
     fn spectator_conns_full_scan(world: &GameWorld, pos: Position) -> HashSet<ConnId> {
         world
+            .sessions
             .conn_to_creature
             .iter()
             .filter(|&(_, &vid)| world.can_see_position(vid, pos))
@@ -1103,7 +1106,7 @@ mod spectator_fanout_grid_tests {
     #[test]
     fn conn_for_creature_uses_reverse_index() {
         let world = seeded_world();
-        for (&conn, &cid) in &world.conn_to_creature {
+        for (&conn, &cid) in &world.sessions.conn_to_creature {
             assert_eq!(
                 world.conn_for_creature(cid),
                 Some(conn),
@@ -1124,13 +1127,13 @@ mod spectator_fanout_grid_tests {
             test_player("Z", Position::new(100, 100, 7)),
         );
         assert_eq!(world.conn_for_creature(cid), Some(conn));
-        assert_eq!(world.conn_to_creature.get(&conn), Some(&cid));
-        assert_eq!(world.creature_to_conn.get(&cid), Some(&conn));
+        assert_eq!(world.sessions.conn_to_creature.get(&conn), Some(&cid));
+        assert_eq!(world.sessions.creature_to_conn.get(&cid), Some(&conn));
 
         world.unregister_conn_mapping(conn);
         assert!(world.conn_for_creature(cid).is_none());
-        assert!(!world.conn_to_creature.contains_key(&conn));
-        assert!(!world.creature_to_conn.contains_key(&cid));
+        assert!(!world.sessions.conn_to_creature.contains_key(&conn));
+        assert!(!world.sessions.creature_to_conn.contains_key(&cid));
     }
 }
 

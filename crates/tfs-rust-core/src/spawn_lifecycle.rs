@@ -1488,7 +1488,8 @@ impl GameWorld {
 
     /// Whether `conn` received a full `AddCreature` block for `wire_id`.
     pub(crate) fn is_creature_fully_sent_to_conn(&self, conn: ConnId, wire_id: u32) -> bool {
-        self.creature_fully_sent_by_conn
+        self.sessions
+            .fully_sent
             .get(&conn)
             .is_some_and(|s| s.contains(&wire_id))
     }
@@ -1578,7 +1579,7 @@ impl GameWorld {
             .spectator_conns_via_grid(pos)
             .into_iter()
             .filter_map(|conn| {
-                let viewer = *self.conn_to_creature.get(&conn)?;
+                let viewer = *self.sessions.conn_to_creature.get(&conn)?;
                 if viewer == cid {
                     return None;
                 }
@@ -1611,7 +1612,7 @@ impl GameWorld {
             .spectator_conns_via_grid(pos)
             .into_iter()
             .filter_map(|conn| {
-                let viewer = *self.conn_to_creature.get(&conn)?;
+                let viewer = *self.sessions.conn_to_creature.get(&conn)?;
                 // Includes the removed body (`viewer == target`). Skips clients that
                 // never drew an invisible or non-access ghost.
                 self.viewer_has_creature_on_client(viewer, cid)

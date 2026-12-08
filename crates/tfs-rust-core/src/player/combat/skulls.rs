@@ -394,7 +394,7 @@ impl GameWorld {
             }
         });
         if let Some(conn) = self.conn_for_creature(killer) {
-            self.pending_idle_kick.push((conn, true));
+            self.sessions.idle_kicks.push((conn, true));
             tracing::warn!(
                 ?killer,
                 account_id,
@@ -579,7 +579,7 @@ impl GameWorld {
         subject: CreatureId,
         observer: CreatureId,
     ) {
-        let Some(obs_conn) = self.creature_to_conn.get(&observer).copied() else {
+        let Some(obs_conn) = self.sessions.creature_to_conn.get(&observer).copied() else {
             return;
         };
         let wire_id = match self.creatures.get(subject) {
@@ -587,7 +587,8 @@ impl GameWorld {
             None => return,
         };
         let known = self
-            .known_creatures_by_conn
+            .sessions
+            .known_creatures
             .get(&obs_conn)
             .is_some_and(|table| table.contains(wire_id));
         if !known {
@@ -603,7 +604,7 @@ impl GameWorld {
         subject: CreatureId,
         observer: CreatureId,
     ) {
-        let Some(obs_conn) = self.creature_to_conn.get(&observer).copied() else {
+        let Some(obs_conn) = self.sessions.creature_to_conn.get(&observer).copied() else {
             return;
         };
         let wire_id = match self.creatures.get(subject) {
@@ -611,7 +612,8 @@ impl GameWorld {
             None => return,
         };
         let known = self
-            .known_creatures_by_conn
+            .sessions
+            .known_creatures
             .get(&obs_conn)
             .is_some_and(|table| table.contains(wire_id));
         if !known {
@@ -633,11 +635,12 @@ impl GameWorld {
         let conns = self.spectator_conns(pos);
         let mut packets: Vec<(tfs_rust_common::ConnId, Vec<u8>)> = Vec::new();
         for conn in conns {
-            let Some(observer) = self.conn_to_creature.get(&conn).copied() else {
+            let Some(observer) = self.sessions.conn_to_creature.get(&conn).copied() else {
                 continue;
             };
             let known = self
-                .known_creatures_by_conn
+                .sessions
+                .known_creatures
                 .get(&conn)
                 .is_some_and(|table| table.contains(wire_id));
             if !known {
