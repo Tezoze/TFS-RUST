@@ -1,0 +1,26 @@
+# Tick timing: p1 drops a rope onto the dagger's tile while p2 drags the dagger, with p2's packet in the same beat, one beat later and two beats later (the rope lands 100 ms after p1's packet). The dagger is grabbed when p2's packet arrives; moves run in heap order, so a drag that arrives before the drop lands still takes the dagger (cract.cc ToDoMove/Execute, operate.cc CheckTopMoveObject).
+name item_drag_tick_timing
+seed 42
+beats 260
+arena 7
+player p1 0 0
+player p2 2 0
+item 3267 1 1
+item 3003 0 1
+item 3460 1 -1
+item 3456 0 -1
+item 3270 1 2
+item 3457 0 2
+watch 1 1
+watch 2 1
+watch 1 -1
+watch 2 -1
+watch 1 2
+watch 2 2
+at 1 p1 move 3003 0 1 1 1 1 1
+at 1 p2 move 3267 1 1 2 1 1 1
+at 80 p1 move 3456 0 -1 1 -1 1 1
+at 81 p2 move 3460 1 -1 2 -1 1 1
+at 160 p1 move 3457 0 2 1 2 1 1
+at 162 p2 move 3270 1 2 2 2 1 1
+wire
