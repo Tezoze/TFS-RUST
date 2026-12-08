@@ -409,46 +409,30 @@ impl GameWorld {
             Vec::new()
         };
 
-        // 772 `CheckAffectedPlayers` — deny whole cast under secure + unmarked player on any tile.
+        // 772 `CheckAffectedPlayers` (`magic.cc:708`) looks at the target field only:
+        // `Combat` / `MassCombat` / the field spells pass their target (`magic.cc:823`,
+        // `:876`, `:1073`, `:1138`, `:1204`), a self-centred spell its own field, and
+        // `AngleCombat` (waves, beams) does not call it at all.
+        let directional = caster_pos != center && !RUNE_EFFECT_EXHAUST.with(|f| f.get());
         if request.aggressive
+            && !directional
             && let Some(caster) = caster_id
+            && !self.check_affected_players(caster, center)
         {
-            let mut checked = std::collections::HashSet::new();
-            for (_, tile_pos) in &targets {
-                if !checked.insert(*tile_pos) {
-                    continue;
-                }
-                if !self.check_affected_players(caster, *tile_pos) {
-                    if let Some(conn) = self.conn_for_creature(caster) {
-                        self.send_cancel_message(
-                            conn,
-                            ReturnValue::TurnSecureModeToAttackUnmarkedPlayers,
-                        );
-                    }
-                    return Err(
-                        "Turn secure mode off if you really want to attack unmarked players."
-                            .into(),
-                    );
-                }
+            if let Some(conn) = self.conn_for_creature(caster) {
+                self.send_cancel_message(conn, ReturnValue::TurnSecureModeToAttackUnmarkedPlayers);
             }
-            for (tile_pos, _) in &create_tiles {
-                if !checked.insert(*tile_pos) {
-                    continue;
-                }
-                if !self.check_affected_players(caster, *tile_pos) {
-                    if let Some(conn) = self.conn_for_creature(caster) {
-                        self.send_cancel_message(
-                            conn,
-                            ReturnValue::TurnSecureModeToAttackUnmarkedPlayers,
-                        );
-                    }
-                    return Err(
-                        "Turn secure mode off if you really want to attack unmarked players."
-                            .into(),
-                    );
-                }
-            }
+            return Err(
+                "Turn secure mode off if you really want to attack unmarked players.".into(),
+            );
         }
+
+        // 772 `CheckMana` inside `Combat` / `MassCombat` / `CreateField` still runs
+        // when the rune's mana argument is 0 (`magic.cc:882`, `:829`, `:1079`): after
+        // the target checks, before the missile. Delay is 2000 ms (1000 on enforced
+        // PvP), which outlasts the 1000 ms multiuse gate, so a retried use throws
+        // `EXHAUSTED`.
+        self.note_rune_effect_spell_exhaust(caster_id, request);
 
         // Distance shoot — once from caster → center (`postCombatEffects`).
         if request.distance_effect > 0
@@ -661,12 +645,6 @@ impl GameWorld {
             }
         }
 
-        // 772 `CheckMana` inside `Combat` / `MassCombat` / `CreateField` still runs
-        // when the rune's mana argument is 0 (`magic.cc:882`, `:829`, `:1079`).
-        // Delay is 2000 ms (1000 on enforced PvP), which outlasts the 1000 ms
-        // multiuse gate, so the retried use throws `EXHAUSTED`.
-        self.note_rune_effect_spell_exhaust(caster_id, request);
-
         Ok(())
     }
 
@@ -688,6 +666,8 @@ impl GameWorld {
         let Some(cid) = caster else {
             return;
         };
+        // `Mana->Change(0)` and `Soul->Change(0)` each send player data (`magic.cc:760-763`).
+        self.spell_spend_mana(cid, 0, 0);
         let delay = self.spell_exhaust_delay_ms(0);
         self.player_apply_spell_exhaust_ms(cid, delay);
     }

@@ -121,6 +121,21 @@ pub enum Action {
         item: u16,
         at: (i32, i32),
     },
+    /// `usewith <type> <slot> <totype> dx dy`: use an inventory object on a map object
+    /// (`CUseTwoObjects`); `totype` 99 is a creature.
+    UseWith {
+        item: u16,
+        slot: u8,
+        target: u16,
+        at: (i32, i32),
+    },
+    /// `useon <type> <slot> <label>`: use an inventory object on a creature from the
+    /// battle list (`CUseOnCreature`).
+    UseOn {
+        item: u16,
+        slot: u8,
+        target: String,
+    },
     /// `say <word>`: talk in the default channel.
     Say(String),
     /// `world item <type> dx dy [value]`: place an object; `value` is the amount of a
@@ -327,7 +342,8 @@ impl Scenario {
             if c.beat == 0 || c.beat > s.beats {
                 bail!("command beat {} is outside 1..={}", c.beat, s.beats);
             }
-            if let Action::Attack(t) | Action::Follow(t) = &c.action
+            if let Action::Attack(t) | Action::Follow(t) | Action::UseOn { target: t, .. } =
+                &c.action
                 && s.actor(t).is_none()
             {
                 bail!("unknown target `{t}`");
@@ -456,19 +472,7 @@ impl Scenario {
             }),
             ("equip", 4 | 5) => self.gear.push(Gear {
                 label: w[1].to_string(),
-                slot: match w[2] {
-                    "head" => 1,
-                    "neck" => 2,
-                    "bag" => 3,
-                    "torso" => 4,
-                    "right" => 5,
-                    "left" => 6,
-                    "legs" => 7,
-                    "feet" => 8,
-                    "finger" => 9,
-                    "ammo" => 10,
-                    other => bail!("unknown slot `{other}`"),
-                },
+                slot: slot_nr(w[2])?,
                 item: w[3].parse()?,
                 count: w.get(4).map_or(Ok(0), |c| c.parse())?,
             }),
@@ -522,6 +526,17 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
         },
+        ("usewith", 6) => Action::UseWith {
+            item: w[1].parse()?,
+            slot: slot_nr(w[2])?,
+            target: w[3].parse()?,
+            at: (w[4].parse()?, w[5].parse()?),
+        },
+        ("useon", 4) => Action::UseOn {
+            item: w[1].parse()?,
+            slot: slot_nr(w[2])?,
+            target: w[3].to_string(),
+        },
         ("say", n) if n >= 2 => Action::Say(w[1..].join(" ")),
         ("item", 4 | 5) => Action::PlaceItem {
             item: w[1].parse()?,
@@ -532,6 +547,23 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[1].parse()?, w[2].parse()?),
         },
         _ => bail!("unknown command `{}`", w.join(" ")),
+    })
+}
+
+/// Inventory slot number of a DSL slot name (the oracle's `ParitySlotNr`).
+fn slot_nr(name: &str) -> Result<u8> {
+    Ok(match name {
+        "head" => 1,
+        "neck" => 2,
+        "bag" => 3,
+        "torso" => 4,
+        "right" => 5,
+        "left" => 6,
+        "legs" => 7,
+        "feet" => 8,
+        "finger" => 9,
+        "ammo" => 10,
+        other => bail!("unknown slot `{other}`"),
     })
 }
 

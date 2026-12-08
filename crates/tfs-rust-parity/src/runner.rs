@@ -16,7 +16,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::{Context, Result, anyhow, bail};
 use slotmap::{Key, SlotMap};
 use tfs_rust_common::enums::{Direction, ZoneType};
-use tfs_rust_common::game_packet::{SayPayload, ThrowPayload, UseItemPayload};
+use tfs_rust_common::game_packet::{SayPayload, ThrowPayload, UseItemExPayload, UseItemPayload};
 use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position, ProtocolVersion};
 use tfs_rust_content::groups::GroupDatabase;
 use tfs_rust_content::items::ItemDatabase;
@@ -663,9 +663,11 @@ fn emit_tiles(
     raw: &RefCell<Vec<Raw>>,
 ) {
     for (at, last) in watches.iter_mut() {
+        // The oracle's `EmitTiles` skips BANK objects (grounds).
         let mut types: Vec<u16> = loose_items(world, offset(at.0, at.1))
             .into_iter()
             .map(|(_, t)| t)
+            .filter(|t| !world.items_db.is_terrain_bank(*t))
             .collect();
         types.sort_unstable();
         let list = types
@@ -872,6 +874,36 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
                 index: 0,
             })
         }
+        // Inventory objects go as the special coordinate (0xFFFF, slot, 0) with RNum 0,
+        // as the 7.72 client sends them (`GetObject`, info.cc:398).
+        Action::UseWith {
+            item,
+            slot,
+            target,
+            at,
+        } => {
+            let to_pos = offset(at.0, at.1);
+            GamePacket::UseItemEx(UseItemExPayload {
+                from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+                from_sprite_id: *item,
+                from_stack_pos: 0,
+                to_pos,
+                to_sprite_id: *target,
+                // A target that is gone (dug, fished) still goes out, as the oracle's
+                // does, with its RNum 1.
+                to_stack_pos: if *target == 99 {
+                    1
+                } else {
+                    stack_pos_of(world, to_pos, *target).unwrap_or(1)
+                },
+            })
+        }
+        Action::UseOn { item, slot, target } => GamePacket::UseWithCreature {
+            from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+            sprite_id: *item,
+            from_stack_pos: 0,
+            creature_id: target_wire(target)?,
+        },
         Action::Say(text) => GamePacket::Say(SayPayload {
             speak_class: 1,
             channel_id: 0,

@@ -1142,6 +1142,11 @@ impl GameWorld {
         let to = target.pos;
         let target_item =
             self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
+        // 7.72 tool `MultiUse` rules (`moveuse.cc:2234` `UseObjects`) run before Lua.
+        if self.tool_multiuse_772(cid, item_id, target_item) {
+            self.player_apply_multiuse_exhaust(cid);
+            return Ok(());
+        }
         let target_creature = if target_item.is_none() {
             self.resolve_creature_at_action_target(cid, target)
         } else {
@@ -1187,10 +1192,14 @@ impl GameWorld {
             None
         };
         if rune.need_target && target_creature.is_none() {
-            if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
-                self.broadcast_magic_effect(pos, 3u8); // CONST_ME_POFF
+            if let Some(variation) = crate::rune_772::rune_damage_variation(rune.rune_id) {
+                let _ = self.parity_random(-variation, variation);
             }
-            return Err(ReturnValue::CanOnlyUseThisRuneOnCreatures);
+            // `NOCREATURE` is thrown inside `UseMagicItem`'s own `try` (`magic.cc:4142`),
+            // which answers with POFF and the result and returns: the use itself
+            // succeeded, so the ToDo does not yield.
+            self.rune_use_failed(cid, ReturnValue::CanOnlyUseThisRuneOnCreatures);
+            return Ok(());
         }
         // C++ `Spell::playerRuneSpellCheck` range arm (`spells.cpp:719–722`):
         // `range != -1 && !canThrowObjectTo(..., range, range)` → DESTINATIONOUTOFREACH.
@@ -1297,10 +1306,50 @@ impl GameWorld {
         if spent {
             let _ = self.lua_script_item_remove(item_id.data().as_ffi(), 1);
         } else {
-            self.refresh_item_count_for_viewers(item_id);
+            self.rune_charges_changed(cid, item_id);
         }
         self.player_apply_rune_exhaust(cid, rune);
         Ok(())
+    }
+
+    /// 7.72 `UseMagicItem` catch (`magic.cc:4329-4337`): POFF on the caster unless the
+    /// result is `ERROR`, then the result text. `TCreature::Use` already set the multiuse
+    /// time (`cract.cc:765`).
+    fn rune_use_failed(&mut self, cid: CreatureId, result: ReturnValue) {
+        if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
+            self.broadcast_magic_effect(pos, 3u8); // CONST_ME_POFF
+        }
+        if let Some(conn) = self.conn_for_creature(cid) {
+            self.send_cancel_message(conn, result);
+        }
+        self.player_apply_multiuse_exhaust(cid);
+    }
+
+    /// 7.72 `DeleteRune` → `Change(Obj, CHARGES, n - 1)` (`magic.cc:4057`,
+    /// `operate.cc:1660-1683`): charges are not an announced attribute, so the 772 client
+    /// gets no object update; the owner gets `NotifyCreature` (`operate.cc:880`), which
+    /// announces the light of a light-giving body object and sends player data. Newer
+    /// clients show charges as a count, so they still get the slot.
+    fn rune_charges_changed(&mut self, cid: CreatureId, item_id: ItemId) {
+        if !matches!(self.codec, tfs_rust_net::Codec::V772(_)) {
+            self.refresh_item_count_for_viewers(item_id);
+        }
+        let parent = self.resolve_item_parent_cylinder(item_id);
+        let in_body = matches!(parent, Some(crate::cylinder::Cylinder::Inventory { .. }));
+        let owned = in_body || self.item_owner(item_id).is_some_and(|owner| owner == cid);
+        if !owned {
+            return;
+        }
+        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+        let gives_light = self
+            .items_db
+            .items
+            .get(&item_type)
+            .is_some_and(|t| t.light_level > 0);
+        if in_body && gives_light {
+            self.change_creature_light(cid);
+        }
+        self.send_player_stats(cid);
     }
 
     /// Resend the rune’s count byte after a charge is spent (`0x78` inventory,

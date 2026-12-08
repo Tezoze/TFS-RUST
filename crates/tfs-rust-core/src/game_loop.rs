@@ -1315,7 +1315,10 @@ fn handle_game_packet(
                 };
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_use(cid, obj, None, payload.index) {
+                    // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
+                    // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
                     world.send_cancel_message(conn_id, rv);
+                    world.creature_todo_yield(cid);
                 } else {
                     // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
                     world.todo_start(cid);
@@ -1347,7 +1350,10 @@ fn handle_game_packet(
                 };
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
+                    // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
+                    // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
                     world.send_cancel_message(conn_id, rv);
+                    world.creature_todo_yield(cid);
                 } else {
                     // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
                     world.todo_start(cid);
@@ -1403,7 +1409,10 @@ fn handle_game_packet(
                 };
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
+                    // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
+                    // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
                     world.send_cancel_message(conn_id, rv);
+                    world.creature_todo_yield(cid);
                 } else {
                     // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
                     world.todo_start(cid);
@@ -3025,8 +3034,9 @@ mod f8_s6_handler_routing_tests {
         assert!(matches!(base.todo.queue[1], CreatureAction::Turn { .. }));
     }
 
-    /// Builder failure (absent object) → `send_cancel_message`, no ToDo entry, no wakeup.
-    /// Mirrors C++ `GetObject` `throw RESULT` at enqueue (`receiving.cc` handler catch).
+    /// Builder failure (absent object) → `send_cancel_message`, no `Use` entry; the
+    /// `CUseObject` catch then `ToDoClear`s and `ToDoYield`s (`receiving.cc:420-424`),
+    /// which leaves one `Wait` and arms a wakeup.
     #[test]
     fn use_item_builder_failure_sends_cancel_and_enqueues_nothing() {
         let mut world = beat_driven_test_world();
@@ -3046,11 +3056,15 @@ mod f8_s6_handler_routing_tests {
         );
 
         let base = world.creatures.get(cid).unwrap().base();
-        assert!(base.todo.is_empty(), "failed builder must not enqueue");
         assert!(
-            base.next_wakeup.is_none(),
-            "failed builder must not arm a wakeup"
+            base.todo
+                .queue
+                .iter()
+                .all(|a| matches!(a, CreatureAction::Wait { .. })),
+            "failed builder must not enqueue a Use"
         );
+        assert_eq!(base.todo.queue.len(), 1, "ToDoYield adds one Wait");
+        assert!(base.next_wakeup.is_some(), "ToDoYield arms a wakeup");
     }
 
     /// `LookAt` stays reactive — no ToDo entry created (regression, F8 §1).
