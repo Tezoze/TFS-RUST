@@ -4,7 +4,6 @@
 // 772 appear/remove wire: `sending.cc` `SendMapObject` / `SendAddField` / `SendDeleteField`.
 // 772 placement: `spawn/placement.rs` (`info.cc` `SearchSpawnField`, `crnonpl.cc` `LoadMonsterhomes`).
 
-use rand::seq::SliceRandom;
 use slotmap::Key;
 use std::sync::Arc;
 use tfs_rust_common::ConnId;
@@ -176,7 +175,7 @@ impl GameWorld {
         if self.spawns.started {
             return;
         }
-        let requests = self.spawns.startup_requests();
+        let requests = self.spawns.startup_requests(&self.parity_rng);
         let slot_count = requests.len();
         let creatures_before = self.creatures.len();
         for req in requests {
@@ -278,7 +277,9 @@ impl GameWorld {
             let Some(slot) = self.spawns.slot(slot_index).cloned() else {
                 continue;
             };
-            if let Some(req) = crate::spawn::build_spawn_request(slot_index, &slot, false) {
+            if let Some(req) =
+                crate::spawn::build_spawn_request(slot_index, &slot, false, &self.parity_rng)
+            {
                 self.process_spawn_request(req);
             }
             let act_max = self
@@ -1361,12 +1362,12 @@ impl GameWorld {
             } else {
                 NORMAL_REL.to_vec()
             };
-            let mut rng = rand::rng();
+            // TFS-only shuffle (`SpawnPlacement::TfsShuffle`), on the glibc stream.
             if extended_pos {
-                rel[..4].shuffle(&mut rng);
-                rel[4..].shuffle(&mut rng);
+                self.parity_random_shuffle(&mut rel[..4]);
+                self.parity_random_shuffle(&mut rel[4..]);
             } else {
-                rel.shuffle(&mut rng);
+                self.parity_random_shuffle(&mut rel);
             }
 
             for (dx, dy) in rel {
@@ -1383,8 +1384,7 @@ impl GameWorld {
 
         if found_pos.is_none() && search_radius >= 2 {
             let mut offsets = spawn_radius_offsets(search_radius);
-            let mut rng = rand::rng();
-            offsets.shuffle(&mut rng);
+            self.parity_random_shuffle(&mut offsets);
             for (dx, dy) in offsets {
                 let try_pos = offset_position(center, dx, dy);
                 if self
