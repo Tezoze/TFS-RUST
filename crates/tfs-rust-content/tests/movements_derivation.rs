@@ -17,7 +17,10 @@ const XML_FIELD_IDS: &[u16] = &[
 ];
 
 /// Magic-field ids in item data that XML omitted (lossy copy). Native coverage kept.
-const EXTRA_NATIVE_FIELD_IDS: &[u16] = &[2137, 2138, 2140];
+/// 7.72 `Disguise` fires (`objects.srv`): 2139 (looks like ashes 2140), and the burning
+/// 2141-2143 and 2149-2151 with `moveuse.dat` collision `Damage` rules.
+const EXTRA_NATIVE_FIELD_IDS: &[u16] =
+    &[2137, 2138, 2139, 2140, 2141, 2142, 2143, 2149, 2150, 2151];
 
 /// Frozen Equip ids from the last `movements.xml`.
 /// Plain armor with no ability or transform is omitted: dwarven helmet 2502,
@@ -71,7 +74,7 @@ fn native_magic_fields_match_xml_plus_documented_extras() {
     let native_not_xml: BTreeSet<u16> = derived.difference(&xml).copied().collect();
     assert_eq!(
         native_not_xml, extra,
-        "native field extras must be exactly 1506–1508 searing/ashes; got {native_not_xml:?}"
+        "native field extras must be exactly the searing/ashes chain and its 7.72 disguises; got {native_not_xml:?}"
     );
 }
 

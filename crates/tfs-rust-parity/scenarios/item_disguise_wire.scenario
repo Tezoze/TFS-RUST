@@ -1,0 +1,14 @@
+# 7.72 sends a Disguise item as its DisguiseTarget (sending.cc:174 SendItem): quest box 2543 as 2469, lever 2566 as 2772, mountain 1099 as 1128, plum tree 3610 as 3617, and burning ashes 2143 as 2140; the player walks into searing fire 2141 (shown as 2137) and burns to death (moveuse Collision Damage 300 fire).
+name item_disguise_wire
+seed 181
+beats 300
+arena 7
+player p1 0 0
+item 2543 2 0
+item 2566 2 1
+hole -2 -2
+item 1099 -2 -2
+item 3610 -2 2
+item 2141 0 2
+at 20 p1 path s s
+wire
