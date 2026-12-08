@@ -2044,7 +2044,17 @@ impl GameWorld {
                         let use_notify_go = is_772 && !is_otclient;
                         let overall_old_stack = segments.first().map(|s| s.old_stack).unwrap_or(1);
                         if let Some(conn) = self.conn_for_creature(cid) {
-                            if use_notify_go {
+                            // A step onto stairs is two 7.72 `Move`s: the step, then the
+                            // collision's `MoveTopRel` (`moveuse.cc` MoveTopRel -> `::Move`),
+                            // each with its own `SendMoveCreature` + `NotifyGo`
+                            // (`operate.cc:1407-1456`, `cract.cc:1462-1522`).
+                            let per_move = segments.len() > 1
+                                && segments.iter().all(|s| are_in_range_1_1_1(s.from, s.to));
+                            if use_notify_go && per_move {
+                                for seg in &segments {
+                                    self.emit_notify_go(cid, conn, seg.from, seg.to, seg.old_stack);
+                                }
+                            } else if use_notify_go {
                                 self.emit_notify_go(cid, conn, old_pos, new_pos, overall_old_stack);
                             } else {
                                 for seg in &segments {
@@ -2473,7 +2483,31 @@ impl GameWorld {
         // returns, so the `0x6B` must be deferred to the caller to avoid sending it
         // before the client knows the creature moved to the new position.
         let mut pending_turn: Option<PendingChainTurn> = None;
-        if let Some(fp) = from_pos
+        // OTClient on 7.72 keeps the TVP move/turn contract (see `use_notify_go` in `on_walk`).
+        let is_772 = !self.codec.caps().move_creature_self_packet && !otclient;
+        if is_772 {
+            // 7.72 `::Move` calls `NotifyTurn` for each move (`operate.cc:1414-1420`): it only
+            // sets `Direction`, east/west before north/south (`cract.cc:1628-1644`), and no
+            // `0x6B` goes out. Replay it for the collision moves after the step.
+            for seg in segments.iter().skip(1) {
+                let (ox, oy) = (
+                    i32::from(seg.to.x) - i32::from(seg.from.x),
+                    i32::from(seg.to.y) - i32::from(seg.from.y),
+                );
+                let dir = match (ox.signum(), oy.signum()) {
+                    (1, _) => Some(Direction::East),
+                    (-1, _) => Some(Direction::West),
+                    (0, -1) => Some(Direction::North),
+                    (0, 1) => Some(Direction::South),
+                    _ => None,
+                };
+                if let Some(dir) = dir
+                    && let Some(k) = self.creatures.get_mut(cid)
+                {
+                    k.base_mut().direction = dir;
+                }
+            }
+        } else if let Some(fp) = from_pos
             && fp.z != final_pos.z
             && (fp.x != final_pos.x || fp.y != final_pos.y)
         {
