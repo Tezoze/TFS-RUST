@@ -1,0 +1,19 @@
+# Trading a coin stack to a player who stands on coins of the same type. TPlayer::AcceptTrade (crplayer.cc:984) moves with NoMerge = true, so the traded stack does not merge into the floor coins on the partner's tile (operate.cc Move skips Merge), and then goes whole into the partner's free hand.
+name trade_stack_on_coins
+seed 42
+beats 200
+arena 7
+player p1 0 0
+player p2 1 0
+item 3031 1 0 7
+item 3031 0 1 10
+item 3267 1 1
+watch 0 0
+watch 1 0
+watch 0 1
+watch 1 1
+at 1 p1 trade 3031 0 1 p2
+at 20 p2 trade 3267 1 1 p1
+at 40 p1 accepttrade
+at 60 p2 accepttrade
+wire

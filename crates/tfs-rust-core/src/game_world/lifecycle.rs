@@ -981,11 +981,20 @@ mod tests {
 
     #[test]
     fn login_place_sends_add_creature_to_spectators() {
-        let mut world = minimal_world();
+        // 772 `LoginPossible` needs a BANK ground (`info.cc:822`).
+        let mut world = crate::test_support::beat_driven_test_world();
         let spectator_pos = Position::new(100, 100, 7);
         let joiner_pos = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, spectator_pos, 100);
-        ensure_walkable_tile(&mut world.map, joiner_pos, 100);
+        ensure_walkable_tile(
+            &mut world.map,
+            spectator_pos,
+            crate::test_support::TEST_SYNTHETIC_GROUND_WP,
+        );
+        ensure_walkable_tile(
+            &mut world.map,
+            joiner_pos,
+            crate::test_support::TEST_SYNTHETIC_GROUND_WP,
+        );
 
         let spectator_conn = ConnId(1);
         let _spectator = insert_spectator_player(

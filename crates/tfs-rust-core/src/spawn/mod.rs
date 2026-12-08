@@ -4,10 +4,11 @@
 
 pub(crate) mod lifecycle;
 pub(crate) mod placement;
+mod set_on_map_772;
 
 use std::collections::HashMap;
 
-use rand::RngExt;
+use crate::sim_glibc_rand::GlibcRngState;
 use tfs_rust_common::Position;
 use tfs_rust_content::spawns::{MonsterWeight, SpawnEntry, SpawnZone};
 
@@ -247,12 +248,12 @@ impl SpawnManager {
     }
 
     /// C++ `Spawn::startup` — force-spawn every empty slot (`spawn.cpp` ~344).
-    pub fn startup_requests(&self) -> Vec<SpawnRequest> {
+    pub fn startup_requests(&self, rng: &GlibcRngState) -> Vec<SpawnRequest> {
         self.slots
             .iter()
             .enumerate()
             .filter(|(_, slot)| slot.current.is_none())
-            .filter_map(|(slot_index, slot)| build_spawn_request(slot_index, slot, true))
+            .filter_map(|(slot_index, slot)| build_spawn_request(slot_index, slot, true, rng))
             .collect()
     }
 
@@ -316,7 +317,12 @@ impl SpawnManager {
     }
 
     /// C++ `ProcessMonsterhomes` due scan. `now_round` is RoundNr.
-    pub fn due_spawns<F>(&mut self, now_round: u32, find_player: F) -> Vec<SpawnRequest>
+    pub fn due_spawns<F>(
+        &mut self,
+        now_round: u32,
+        find_player: F,
+        rng: &GlibcRngState,
+    ) -> Vec<SpawnRequest>
     where
         F: Fn(Position) -> bool,
     {
@@ -338,7 +344,7 @@ impl SpawnManager {
                 self.arm_home(home_index, now_round, delay);
                 continue;
             }
-            if let Some(req) = build_spawn_request(slot_index, slot, false) {
+            if let Some(req) = build_spawn_request(slot_index, slot, false, rng) {
                 out.push(req);
             }
         }
@@ -435,6 +441,7 @@ pub(crate) fn build_spawn_request(
     slot_index: usize,
     slot: &SpawnSlot,
     startup: bool,
+    rng: &GlibcRngState,
 ) -> Option<SpawnRequest> {
     match &slot.entry {
         SpawnEntryKind::Monster { name } => Some(SpawnRequest {
@@ -443,7 +450,7 @@ pub(crate) fn build_spawn_request(
             startup,
         }),
         SpawnEntryKind::Monsters { weights } => {
-            let name = pick_weighted_monster(weights)?;
+            let name = pick_weighted_monster(weights, rng)?;
             Some(SpawnRequest {
                 slot_index,
                 monster_name: Some(name),
@@ -458,18 +465,18 @@ pub(crate) fn build_spawn_request(
     }
 }
 
-/// C++ `spawnMonster(sb)` weighted roll (`spawn.cpp` ~276–311).
-pub fn pick_weighted_monster(weights: &[MonsterWeight]) -> Option<String> {
+/// C++ `spawnMonster(sb)` weighted roll (`spawn.cpp` ~276–311). TFS `<monsters>` blocks have
+/// no 772 counterpart; the rolls come from the world's glibc stream so runs stay replayable.
+pub fn pick_weighted_monster(weights: &[MonsterWeight], rng: &GlibcRngState) -> Option<String> {
     if weights.is_empty() {
         return None;
     }
     if weights.len() == 1 {
         return Some(weights[0].name.clone());
     }
-    let mut rng = rand::rng();
     for w in weights {
-        let roll: u16 = rng.random_range(1..=100);
-        if w.chance >= roll {
+        let roll = rng.random(1, 100);
+        if i32::from(w.chance) >= roll {
             return Some(w.name.clone());
         }
     }
@@ -530,7 +537,7 @@ mod tests {
     #[test]
     fn startup_requests_cover_empty_slots() {
         let mgr = SpawnManager::from_zones(vec![sample_zone()]);
-        let reqs = mgr.startup_requests();
+        let reqs = mgr.startup_requests(&GlibcRngState::default());
         assert_eq!(reqs.len(), 2);
         assert!(reqs.iter().all(|r| r.startup));
     }
@@ -540,13 +547,16 @@ mod tests {
         let mut mgr = SpawnManager::from_zones(vec![sample_zone()]);
         let t0: u32 = 0;
         mgr.on_creature_removed(0, t0, 60);
-        assert!(mgr.due_spawns(t0, |_| false).is_empty());
+        assert!(
+            mgr.due_spawns(t0, |_| false, &GlibcRngState::default())
+                .is_empty()
+        );
         let later = t0 + 61;
-        let reqs = mgr.due_spawns(later, |_| false);
+        let reqs = mgr.due_spawns(later, |_| false, &GlibcRngState::default());
         assert!(!reqs.is_empty());
 
         mgr.on_creature_removed(0, t0, 60);
-        mgr.due_spawns(t0 + 61, |_| true);
+        mgr.due_spawns(t0 + 61, |_| true, &GlibcRngState::default());
         let home = &mgr.homes[0];
         assert!(home.timer_at.is_some());
     }

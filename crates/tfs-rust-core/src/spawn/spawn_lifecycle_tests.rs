@@ -219,7 +219,7 @@ fn respawn_skips_when_slot_still_occupied() {
     world.startup_spawns();
     assert_eq!(world.creatures.len(), 1);
 
-    let req = world.spawns.startup_requests();
+    let req = world.spawns.startup_requests(&world.parity_rng);
     assert!(req.is_empty(), "slot should be occupied after startup");
 
     // Force a respawn request while the live monster still holds the slot.

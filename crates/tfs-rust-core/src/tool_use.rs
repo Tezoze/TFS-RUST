@@ -11,7 +11,6 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mlua::{Lua, Value};
-use rand::RngExt;
 use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::ScriptContext;
@@ -317,16 +316,19 @@ thread_local! {
     static FORCE_DICE_1_3: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
-fn dice_1_to_3() -> u32 {
+/// Pack `math.random(1, 3)`, drawn from the world's glibc stream (`utils.cc:78` `random`).
+fn dice_1_to_3(world: &GameWorld) -> u32 {
     #[cfg(test)]
     if let Some(v) = FORCE_DICE_1_3.with(|c| c.get()) {
         return v;
     }
-    rand::rng().random_range(1..=3)
+    world.parity_random(1, 3) as u32
 }
 
-fn dice_1_to_100() -> u32 {
-    rand::rng().random_range(1..=100)
+/// `random(1, 100)` on the world's glibc stream, like the moveuse.dat `Random` condition
+/// (`moveuse.cc:349`).
+fn dice_1_to_100(world: &GameWorld) -> u32 {
+    world.parity_random(1, 100) as u32
 }
 
 fn unix_secs() -> i64 {
@@ -392,7 +394,7 @@ fn destroy_item(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         return false;
     }
     world.broadcast_magic_effect(to_pos(req), CONST_ME_POFF);
-    if dice_1_to_3() == 1 {
+    if dice_1_to_3(world) == 1 {
         dump_container_to_tile(world, iid, to_pos(req));
         let _ = world.lua_script_item_transform(tid, destroy_id, -1);
     }
@@ -606,7 +608,7 @@ fn on_use_shovel(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         return true;
     }
     if world.tool_ids.sand_ids.contains(&ground_type) {
-        let roll = dice_1_to_100();
+        let roll = dice_1_to_100(world);
         if world.tool_ids.sand_hole_aid() == Some(req.target_actionid)
             && roll <= world.tool_ids.sand_hole_chance
             && let Some(open_id) = world.tool_ids.named("sandHoleOpen")
@@ -674,7 +676,7 @@ fn check_scarab_tile(world: &mut GameWorld, pos: Position) {
     if now <= timer {
         return;
     }
-    if dice_1_to_100() <= world.tool_ids.scarab_spawn_chance {
+    if dice_1_to_100(world) <= world.tool_ids.scarab_spawn_chance {
         let name = world.tool_ids.scarab_monster.clone();
         if !name.is_empty() {
             let _ = world.lua_script_create_monster(&name, pos.x, pos.y, pos.z, false, false);

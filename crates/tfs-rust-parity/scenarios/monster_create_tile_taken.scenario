@@ -1,0 +1,9 @@
+# Monsters created on a taken field. The TMonster constructor's SetOnMap (crnonpl.cc:2042, cract.cc:314) runs SearchLoginField distance 1 with Player = false: the east-first SearchFreeField spiral, no random draw. Each new rat lands on the next free field of the spiral.
+name monster_create_tile_taken
+seed 42
+beats 4
+arena 7
+player p1 0 0
+monster m1 rat 0 0
+monster m2 rat 0 0
+monster m3 rat 1 0
