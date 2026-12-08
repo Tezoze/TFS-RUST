@@ -466,6 +466,9 @@ impl GameWorld {
                 None => (false, None, None),
             };
 
+        // 772 `CreateField` / `MassCreateField` fire/poison/energy end with
+        // `BlockLogout(60, true)` after every field is laid (`magic.cc:1091-1095`,
+        // `magic.cc:1180-1184`).
         let mut applied_infight = false;
 
         // Apply damage / heal / conditions / dispel per target.
@@ -502,21 +505,11 @@ impl GameWorld {
                         .set_owner(owner);
                 }
                 let iid = self.items.insert(item);
+                if create_item_applies_infight(item_type) {
+                    applied_infight = true;
+                }
                 match self.internal_add_item_to_tile(tile_pos, iid, CylinderFlags::NONE) {
-                    Ok(_) => {
-                        if !applied_infight
-                            && create_item_applies_infight(item_type)
-                            && infight_player.is_some()
-                        {
-                            // 772 `CreateField` fire/poison/energy — `BlockLogout(60, true)`
-                            // (`magic.cc:1091-1095`). TFS `addInFightTicks()` alone does not
-                            // PZ-lock; field placement is the explicit PZ-lock case.
-                            if let Some(pid) = infight_player {
-                                self.player_block_logout_infight(pid, true);
-                                applied_infight = true;
-                            }
-                        }
-                    }
+                    Ok(_) => {}
                     Err(_) => {
                         // Quiet skip — C++ deletes the item on failed add.
                         self.items.remove(iid);
@@ -643,6 +636,10 @@ impl GameWorld {
             if request.effect > 0 {
                 self.broadcast_magic_effect(tile, request.effect as u8);
             }
+        }
+
+        if applied_infight && let Some(pid) = infight_player {
+            self.player_block_logout_infight(pid, true);
         }
 
         Ok(())

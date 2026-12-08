@@ -41,7 +41,6 @@ use crate::monster_ai::{
 };
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
 use crate::return_value::ReturnValue;
-use crate::tile::MapStackEntry;
 
 /// 7.72 `TALK_ANIMAL_LOW` (`enums.hh:667`): monster speech, written raw on the wire.
 pub(crate) const TALKTYPE_MONSTER_SAY: u8 = 0x10;
@@ -2000,38 +1999,9 @@ impl GameWorld {
         }
     }
 
-    /// 772 `FieldPossible` — `info.cc:728` (fire/poison/energy; no MAGICWALL/WILDGROWTH arm).
+    /// 772 `FieldPossible` — `info.cc:728` for fire/poison/energy fields.
     pub(crate) fn monster_field_possible(&self, pos: Position) -> bool {
-        let Some(tile) = self.map.get_tile(pos) else {
-            return false;
-        };
-        let body = tile.body();
-        let chain = body.map_object_chain();
-        let Some(MapStackEntry::Ground(server_id)) = chain.first() else {
-            return false;
-        };
-        if !self.items_db.is_terrain_bank(*server_id) {
-            return false;
-        }
-        for entry in &chain {
-            match entry {
-                MapStackEntry::Creature(_) => {}
-                MapStackEntry::Ground(sid) => {
-                    if self.items_db.is_unpassable(*sid) {
-                        return false;
-                    }
-                }
-                MapStackEntry::Item(item_id) => {
-                    let Some(item) = self.items.get(*item_id) else {
-                        return false;
-                    };
-                    if self.items_db.is_unpassable(item.item_type) {
-                        return false;
-                    }
-                }
-            }
-        }
-        true
+        self.field_possible_772(pos, false)
     }
 
     /// 772 `CreateField` — `magic.cc:984` (PvP/dangerous ids; NoPvP remap for peaceful casters).
@@ -2906,6 +2876,11 @@ impl GameWorld {
                 // `ToDoAttack` sits in the `Target != NULL` walking branch (`crnonpl.cc:2902-2906`):
                 // a lost `Target` with a stale `AttackDest` roams without one.
                 if m.base.follow_target.is_none() {
+                    return false;
+                }
+                // A summon whose `Target` is its master only follows; `ToDoAttack` needs
+                // `Master != Target` (`crnonpl.cc:2902-2909`).
+                if m.base.master.is_some() && m.base.follow_target == m.base.master {
                     return false;
                 }
                 let Some(attack_id) = m.base.attack_target else {
@@ -4142,30 +4117,30 @@ impl GameWorld {
                 return Err(ReturnValue::NotPossible);
             }
             if let Some(o2) = obj2 {
-                // Obj2: same gate unless DistUse / allowFarUse, which fall through to
-                // `ThrowPossible` in the ToDo arm (`operate.cc:2506-2527`).
-                if o2.pos.x != 0xFFFF {
-                    let item_type = self.items.get(item_id).map(|i| i.item_type);
-                    let action_id = self.items.get(item_id).map(|i| i.action_id()).unwrap_or(0);
-                    let far_obj2 = item_type.is_some_and(|t| {
-                        self.items_db.is_distuse(t)
-                            || self
-                                .spells
-                                .runes_by_id
-                                .get(&t)
-                                .is_some_and(|r| r.allow_far_use)
-                            || self.events.action_allows_far_use(t, action_id)
-                    });
-                    if !far_obj2
-                        && let Some(o2_id) =
-                            self.resolve_use_object(cid, o2.pos, o2.stack_pos, o2.sprite_id)
-                        && !self.object_accessible(cid, o2.pos, o2_id, 1)
-                    {
-                        return Err(ReturnValue::NotPossible);
-                    }
-                }
+                // `DISTUSE` (runes via `allowFarUse`, actions via `Action:allowFarUse`)
+                // skips both `CheckTopMultiuseObject` and the Obj2 reach gate, which falls
+                // through to `ThrowPossible` in the ToDo arm (`operate.cc:2500-2527`).
+                let item_type = self.items.get(item_id).map(|i| i.item_type);
+                let action_id = self.items.get(item_id).map(|i| i.action_id()).unwrap_or(0);
+                let far_obj2 = item_type.is_some_and(|t| {
+                    self.items_db.is_distuse(t)
+                        || self
+                            .spells
+                            .runes_by_id
+                            .get(&t)
+                            .is_some_and(|r| r.allow_far_use)
+                        || self.events.action_allows_far_use(t, action_id)
+                });
                 // 772 `CheckTopMultiuseObject` (`operate.cc:380`) — `NOTACCESSIBLE`.
-                if o2.pos.x != 0xFFFF && !self.multiuse_target_is_best(o2) {
+                if !far_obj2 && o2.pos.x != 0xFFFF && !self.multiuse_target_is_best(o2) {
+                    return Err(ReturnValue::NotPossible);
+                }
+                if !far_obj2
+                    && o2.pos.x != 0xFFFF
+                    && let Some(o2_id) =
+                        self.resolve_use_object(cid, o2.pos, o2.stack_pos, o2.sprite_id)
+                    && !self.object_accessible(cid, o2.pos, o2_id, 1)
+                {
                     return Err(ReturnValue::NotPossible);
                 }
                 let Some(conn_id) = self.conn_for_creature(cid) else {

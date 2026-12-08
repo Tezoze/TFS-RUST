@@ -1304,11 +1304,6 @@ impl GameWorld {
             }
             return Err(ReturnValue::NotPossible);
         }
-        // 772 `UseMagicItem` — `BlockLogout(60, false)` when Aggressive (`magic.cc:4304-4306`).
-        // PZ-entry lock only if combat damage hits a player (`combat_execute_with_stimulus`).
-        if rune.is_aggressive {
-            self.player_block_logout_infight(cid, false);
-        }
         // Consume one visible charge. 8.0 `multiCharge` is `item.count`.
         // TFS `transformItem` count-1, then the parent slot is resent.
         let spent = if let Some(item) = self.items.get_mut(item_id) {
@@ -1325,6 +1320,12 @@ impl GameWorld {
             let _ = self.lua_script_item_remove(item_id.data().as_ffi(), 1);
         } else {
             self.rune_charges_changed(cid, item_id);
+        }
+        // 772 `UseMagicItem` — `BlockLogout(60, false)` when Aggressive, after
+        // `DeleteRune` (`magic.cc:4340-4344`). PZ-entry lock only if combat damage hits
+        // a player (`combat_execute_with_stimulus`).
+        if rune.is_aggressive {
+            self.player_block_logout_infight(cid, false);
         }
         self.player_apply_rune_exhaust(cid, rune);
         Ok(())

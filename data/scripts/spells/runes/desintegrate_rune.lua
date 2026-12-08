@@ -42,8 +42,9 @@ end
 rune:runeMagicLevel(4)
 rune:runeId(3197)
 rune:charges(3)
-rune:allowFarUse(false)
-rune:range(1)
+-- 7.72 runes are all DistUse (objects.srv 3197); CleanupField itself throws OUTOFRANGE
+-- beyond one field (magic.cc:1347), natively in rune_support_772.rs.
+rune:allowFarUse(true)
 rune:checkFloor(true)
 rune:isBlocking(true)
 rune:cooldownSpellTime(false)

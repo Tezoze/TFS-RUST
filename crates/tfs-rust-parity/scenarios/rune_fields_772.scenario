@@ -1,0 +1,49 @@
+# Field, wall and bomb runes in 7.72: fire, poison and energy fields, the three walls,
+# magic wall and the three bombs (one on a monster), with rune slots beyond the hands.
+name rune_fields_772
+seed 227
+beats 300
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 2000 2000
+equip p1 head 3188 3
+equip p1 neck 3172 3
+equip p1 torso 3164 3
+equip p1 right 3190 3
+equip p1 left 3176 3
+equip p1 legs 3166 3
+equip p1 feet 3180 3
+player p2 -3 -3
+vocation p2 druid
+level p2 50
+skill p2 magic 40
+mana p2 900 900
+equip p2 right 3192 2
+equip p2 left 3173 2
+equip p2 ammo 3149 2
+monster m1 orc 4 4
+at 5 p1 usewith 3188 head 102 2 0
+at 30 p1 usewith 3172 neck 102 2 1
+at 55 p1 usewith 3164 torso 102 2 -1
+at 80 p1 usewith 3190 right 102 -2 0
+at 105 p1 usewith 3176 left 102 0 -3
+at 130 p1 usewith 3166 legs 102 0 3
+at 155 p1 usewith 3180 feet 102 -1 -1
+at 10 p2 usewith 3192 right 102 -5 -1
+at 35 p2 usewith 3173 left 102 -5 2
+at 60 p2 usewith 3149 ammo 99 4 4
+watch 2 0
+watch 2 1
+watch 2 -1
+watch -2 0
+watch 0 -3
+watch 0 3
+watch -1 -1
+watch -5 -1
+watch -5 2
+watch 4 4
+wire

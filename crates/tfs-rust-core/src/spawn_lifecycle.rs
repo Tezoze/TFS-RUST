@@ -971,6 +971,25 @@ impl GameWorld {
         let place_at = self
             .search_free_field(summon_field, 2)
             .unwrap_or(summon_field);
+        self.monster_create_summon_at(
+            effective_master,
+            master_is_player,
+            race_name,
+            force,
+            place_at,
+        )
+    }
+
+    /// `new TMonster(Race, x, y, z, 0, MasterID)` plus `CreateMonster`'s `EFFECT_ENERGY`
+    /// (`crnonpl.cc:3190-3206`) once the field is chosen.
+    pub(crate) fn monster_create_summon_at(
+        &mut self,
+        effective_master: CreatureId,
+        master_is_player: bool,
+        race_name: &str,
+        force: bool,
+        place_at: Position,
+    ) -> Option<CreatureId> {
         let mtype = self
             .monsters_db
             .get_by_name(race_name)
@@ -1611,6 +1630,12 @@ impl GameWorld {
             // Players included — skipping left ghosts on death/logout (spectators + OTClient self).
             self.broadcast_creature_disappear(cid, pos);
         }
+        self.notify_monsterhome_of_death(cid);
+    }
+
+    /// 772 `NotifyMonsterhomeOfDeath` (`crnonpl.cc:1491`): the monster leaves its spawn
+    /// slot, on death (`crnonpl.cc:2137`) or when convinced (`crnonpl.cc:3139`).
+    pub(crate) fn notify_monsterhome_of_death(&mut self, cid: CreatureId) {
         if let Some(slot_index) = self.spawn_slot_by_creature.remove(&cid) {
             // The respawn draw happens only when this death starts the home timer
             // (`crnonpl.cc:1510`); a death while the timer runs draws nothing.

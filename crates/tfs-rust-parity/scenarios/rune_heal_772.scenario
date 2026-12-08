@@ -1,0 +1,26 @@
+# Healing runes in 7.72: intense and ultimate healing on yourself, on another player,
+# on a monster through the battle list, and on an empty tile.
+name rune_heal_772
+seed 229
+beats 300
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 40
+skill p1 magic 30
+mana p1 900 900
+hp p1 120 600
+equip p1 right 3152 3
+equip p1 left 3160 3
+equip p1 head 3152 2
+player p2 2 0
+vocation p2 knight
+level p2 30
+hp p2 100 400
+monster m1 rat 0 3
+at 5 p1 usewith 3152 right 99 0 0
+at 50 p1 usewith 3160 left 99 2 0
+at 95 p1 useon 3152 head m1
+at 140 p1 usewith 3152 right 102 -2 -2
+at 185 p1 usewith 3160 left 99 0 0
+wire

@@ -427,6 +427,14 @@ impl GameWorld {
             if let Some(kind) = self.creatures.get_mut(cid) {
                 Self::recompute_speed_from_conditions(kind.base_mut());
             }
+            // `TSkillGoStrength::Event` at `Cycle == 0`: `MDAct = 0`, `CheckState`, then
+            // the speed (`crskill.cc:742-759`).
+            if matches!(
+                self.creatures.get(cid),
+                Some(crate::creature::CreatureKind::Player(_))
+            ) {
+                self.send_player_icons(cid);
+            }
             self.announce_creature_speed(cid);
         }
         if invis_ended {

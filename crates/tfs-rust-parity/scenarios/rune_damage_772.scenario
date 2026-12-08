@@ -1,0 +1,31 @@
+# Damage runes on monsters in 7.72: light magic missile, fireball, explosion, soulfire
+# and envenom, from the hands and the ammo slot.
+name rune_damage_772
+seed 223
+beats 260
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 2000 2000
+equip p1 right 3174 5
+equip p1 left 3189 3
+equip p1 ammo 3200 3
+player p2 -2 0
+vocation p2 druid
+level p2 50
+skill p2 magic 40
+mana p2 900 900
+equip p2 right 3195 2
+equip p2 left 3179 2
+monster m1 cyclops 2 3
+monster m2 cyclops 3 3
+at 5 p1 useon 3174 right m1
+at 30 p1 usewith 3189 left 99 2 3
+at 55 p1 usewith 3200 ammo 102 3 2
+at 80 p2 useon 3195 right m2
+at 105 p2 useon 3179 left m1
+at 130 p1 useon 3174 right m2
+wire

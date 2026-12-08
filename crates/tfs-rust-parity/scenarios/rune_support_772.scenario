@@ -1,0 +1,40 @@
+# Paralyze, convince creature, animate dead and desintegrate runes in 7.72: paralyze on
+# an unmarked player in secure mode and on a monster, a sorcerer trying paralyze,
+# convincing a rat, raising a skeleton from a corpse and clearing a tile.
+name rune_support_772
+seed 231
+beats 420
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 60
+skill p1 magic 50
+mana p1 3000 3000
+hp p1 3000 3000
+equip p1 right 3165 3
+equip p1 left 3177 2
+equip p1 head 3203 2
+equip p1 neck 3197 2
+player p2 2 0
+vocation p2 knight
+level p2 40
+hp p2 2000 2000
+player p3 -2 0
+vocation p3 sorcerer
+level p3 60
+skill p3 magic 50
+mana p3 3000 3000
+equip p3 right 3165 1
+monster m1 rat 0 3
+monster m2 cyclops 3 -3
+item 3988 1 1
+item 3264 -1 1
+at 5 p1 usewith 3165 right 99 2 0
+at 55 p1 useon 3165 right m2
+at 105 p1 useon 3177 left m1
+at 155 p1 usewith 3203 head 3988 1 1
+at 205 p1 usewith 3197 neck 3264 -1 1
+at 255 p3 usewith 3165 right 99 0 0
+watch 1 1
+watch -1 1
+wire

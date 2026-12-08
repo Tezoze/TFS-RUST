@@ -33,7 +33,17 @@ const CHAMELEON_DURATION: i32 = 200;
 
 /// Whether `rune_id` has a native 7.72 arm here rather than a data pack script.
 pub(crate) fn is_native_rune(rune_id: u16) -> bool {
-    matches!(rune_id, DESTROY_FIELD | ANTIDOTE | CHAMELEON)
+    matches!(
+        rune_id,
+        DESTROY_FIELD
+            | ANTIDOTE
+            | CHAMELEON
+            | crate::rune_support_772::PARALYZE
+            | crate::rune_support_772::CONVINCE
+            | crate::rune_support_772::ANIMATE_DEAD
+            | crate::rune_support_772::DESINTEGRATE
+    ) || crate::rune_combat_772::combat_rune(rune_id).is_some()
+        || crate::rune_field_772::field_rune(rune_id).is_some()
 }
 
 impl GameWorld {
@@ -57,13 +67,25 @@ impl GameWorld {
                 Ok(())
             }
             CHAMELEON => self.rune_object_illusion(cid, dest, dest_item, target),
-            _ => Err(ReturnValue::NotPossible),
+            crate::rune_support_772::PARALYZE => self.rune_paralyze(cid, target),
+            crate::rune_support_772::CONVINCE => self.rune_convince(cid, target),
+            crate::rune_support_772::ANIMATE_DEAD => self.rune_raise_dead(cid, dest),
+            crate::rune_support_772::DESINTEGRATE => self.rune_cleanup_field(cid, dest),
+            _ => {
+                if let Some(rune) = crate::rune_combat_772::combat_rune(rune_id) {
+                    return self.cast_combat_rune_772(cid, rune, dest, target);
+                }
+                match crate::rune_field_772::field_rune(rune_id) {
+                    Some(rune) => self.cast_field_rune_772(cid, rune, dest),
+                    None => Err(ReturnValue::NotPossible),
+                }
+            }
         }
     }
 
     /// `CheckMana(Actor, 0, 0, Delay)` (`magic.cc:731`): player data for the mana and
     /// the soul `Change(0)`, then the spell clock.
-    fn rune_check_mana(&mut self, cid: CreatureId, delay_ms: u64) {
+    pub(crate) fn rune_check_mana(&mut self, cid: CreatureId, delay_ms: u64) {
         self.spell_spend_mana(cid, 0, 0);
         self.player_apply_spell_exhaust_ms(cid, delay_ms);
     }

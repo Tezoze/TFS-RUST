@@ -47,6 +47,8 @@ pub enum ReturnValue {
     YouCannotUseObjectsThatFast,
     PlayerIsNotReachable,
     CanOnlyUseThisRuneOnCreatures,
+    /// 7.72 `TOOMANYSLAVES` (`sending.cc:344`).
+    CannotControlMoreCreatures,
     ActionNotPermittedInProtectionZone,
     YouMayNotAttackThisPlayer,
     YouMayNotAttackAPersonInProtectionZone,
@@ -163,6 +165,7 @@ impl ReturnValue {
             ReturnValue::YouAreExhausted => "You are exhausted.",
             ReturnValue::YouCannotUseObjectsThatFast => "You cannot use objects that fast.",
             // 772 `sending.cc:330` NOCREATURE.
+            ReturnValue::CannotControlMoreCreatures => "You cannot control more creatures.",
             ReturnValue::CanOnlyUseThisRuneOnCreatures => {
                 "You can only use this rune on creatures."
             }
