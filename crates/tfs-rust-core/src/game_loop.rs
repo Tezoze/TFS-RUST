@@ -80,9 +80,9 @@ fn defer_extra_same_conn_game(
 // C++ ref: `src/game.cpp` `Game::saveGameState`
 async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()> {
     // Older queued snapshots must land before these (audit H1).
-    crate::player_save_queue::drain_player_save_queue(world).await;
+    crate::persistence::player_save_queue::drain_player_save_queue(world).await;
     // So do the small ordered writes (deaths, VIP list, bans, online list).
-    crate::db_writer::flush().await;
+    crate::persistence::db_writer::flush().await;
     // Every body still in the world, connected or not: `LogoutAllPlayers` has already
     // unmapped connections, and bodies that could not log out (fight) stay here.
     let cids: Vec<CreatureId> = world.player_by_guid.values().copied().collect();
@@ -164,8 +164,8 @@ async fn flush_kill_statistics(world: &mut GameWorld) -> anyhow::Result<()> {
 
 async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool> {
     match world.take_save_tick() {
-        crate::server_save::ServerSaveTick::None => Ok(false),
-        crate::server_save::ServerSaveTick::FlushStay => {
+        crate::persistence::server_save::ServerSaveTick::None => Ok(false),
+        crate::persistence::server_save::ServerSaveTick::FlushStay => {
             world.save_live_map();
             if let Err(e) = world.process_and_persist_houses().await {
                 tracing::warn!(error = %e, "house process/save on daily save failed");
@@ -176,7 +176,7 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             // then harmless for mail (mail uses `mail.outbox`, not pending_depot_dumps).
             Ok(false)
         }
-        crate::server_save::ServerSaveTick::FlushReboot => {
+        crate::persistence::server_save::ServerSaveTick::FlushReboot => {
             crate::shutdown::run(world, true);
             world.save_live_map();
             if let Err(e) = world.process_and_persist_houses().await {
@@ -186,8 +186,8 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             world.game_state = crate::game_state::GameState::Normal;
             Ok(false)
         }
-        crate::server_save::ServerSaveTick::FlushShutdown => {
-            crate::lua_scope::fire_on_shutdown(world);
+        crate::persistence::server_save::ServerSaveTick::FlushShutdown => {
+            crate::lua::scope::fire_on_shutdown(world);
             crate::shutdown::run(world, false);
             world.save_live_map();
             if let Err(e) = world.process_and_persist_houses().await {
@@ -557,7 +557,7 @@ fn restart_login_loads(
     cmd_tx: &GameCmdTx,
     pending_login_conns: &mut LoginIngest,
     login_started: &mut HashMap<ConnId, Instant>,
-    reloads: Vec<crate::player_save_queue::LoginReload>,
+    reloads: Vec<crate::persistence::player_save_queue::LoginReload>,
 ) {
     for r in reloads {
         begin_player_login_load(
@@ -695,7 +695,7 @@ fn handle_player_loaded(
     // Relog gate (audit H1): a load that raced a save of this character is stale.
     // TakeOver keeps the live body, so the loaded row is not used there.
     if !world.player_by_guid.contains_key(&guid) {
-        use crate::player_save_queue::{LoginReload, LoginSaveGate};
+        use crate::persistence::player_save_queue::{LoginReload, LoginSaveGate};
         let reload = LoginReload {
             conn_id,
             name: name.clone(),
@@ -744,7 +744,7 @@ fn handle_player_loaded(
     if world.mail_login_should_defer(guid) {
         world.mail.deferred_login.insert(
             guid,
-            crate::mail_delivery::DeferredLogin {
+            crate::mail::delivery::DeferredLogin {
                 conn_id,
                 name,
                 operating_system,
@@ -1081,7 +1081,7 @@ fn dispatch_command(
             // Dispatch the `addEvent` callback with Lua mutation scope + read context,
             // then clean up the stale abort handle in the scheduler.
             let t0 = Instant::now();
-            crate::lua_scope::fire_on_timer_event(world, event_id);
+            crate::lua::scope::fire_on_timer_event(world, event_id);
             if let Some(scheduler) = &world.scheduler {
                 scheduler.forget(event_id);
             }
@@ -1565,7 +1565,7 @@ pub async fn run_game_loop(
                 let cmd = batch.pop_front();
                 let dispatch_start = Instant::now();
                 world.player_saves.begin_step();
-                let step = crate::panic_save::guard(|| {
+                let step = crate::persistence::panic_save::guard(|| {
                     dispatch_command(
                         &mut world,
                         cmd,
@@ -1583,11 +1583,11 @@ pub async fn run_game_loop(
                 }
                 let step = match step {
                     Ok(flow) => flow,
-                    Err(p) => crate::panic_save::save_after_panic(&mut world, p).await,
+                    Err(p) => crate::persistence::panic_save::save_after_panic(&mut world, p).await,
                 };
                 match step {
                     ControlFlow::Break(LoopExit::Shutdown) => {
-                        crate::lua_scope::fire_on_shutdown(&mut world);
+                        crate::lua::scope::fire_on_shutdown(&mut world);
                         crate::shutdown::run_interrupt(&mut world);
                         world.save_live_map();
                         if let Err(e) = world.process_and_persist_houses().await {
@@ -1630,7 +1630,7 @@ pub async fn run_game_loop(
                                 more
                             };
                             world.player_saves.begin_step();
-                            let step = crate::panic_save::guard(|| {
+                            let step = crate::persistence::panic_save::guard(|| {
                                 dispatch_command(
                                     &mut world,
                                     Some(more),
@@ -1649,12 +1649,12 @@ pub async fn run_game_loop(
                             let step = match step {
                                 Ok(flow) => flow,
                                 Err(p) => {
-                                    crate::panic_save::save_after_panic(&mut world, p).await
+                                    crate::persistence::panic_save::save_after_panic(&mut world, p).await
                                 }
                             };
                             match step {
                                 ControlFlow::Break(LoopExit::Shutdown) => {
-                                    crate::lua_scope::fire_on_shutdown(&mut world);
+                                    crate::lua::scope::fire_on_shutdown(&mut world);
                                     crate::shutdown::run_interrupt(&mut world);
                                     world.save_live_map();
                                     if let Err(e) = world.process_and_persist_houses().await {
@@ -1684,7 +1684,7 @@ pub async fn run_game_loop(
                         world.obs_record_commands(processed);
                         world.obs_maybe_emit();
                         world.player_saves.begin_step();
-                        let step = crate::panic_save::guard(|| {
+                        let step = crate::persistence::panic_save::guard(|| {
                             advance_due_beats_after_receive_data(
                                 ready_beats,
                                 &mut world,
@@ -1700,7 +1700,7 @@ pub async fn run_game_loop(
                             world.end_save_step();
                         }
                         if let Err(p) = step {
-                            crate::panic_save::save_after_panic(&mut world, p).await;
+                            crate::persistence::panic_save::save_after_panic(&mut world, p).await;
                         }
                     }
                 }
@@ -1711,7 +1711,7 @@ pub async fn run_game_loop(
                     beats = 1;
                 }
                 world.player_saves.begin_step();
-                let step = crate::panic_save::guard(|| {
+                let step = crate::persistence::panic_save::guard(|| {
                     obs_advance_beats(
                         &mut world,
                         &mut next_beat_deadline,
@@ -1727,7 +1727,7 @@ pub async fn run_game_loop(
                     world.end_save_step();
                 }
                 if let Err(p) = step {
-                    crate::panic_save::save_after_panic(&mut world, p).await;
+                    crate::persistence::panic_save::save_after_panic(&mut world, p).await;
                 }
                 if handle_pending_save_tick(&mut world).await? {
                     break;

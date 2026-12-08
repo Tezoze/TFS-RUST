@@ -5,18 +5,18 @@ use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, ConditionType, Direction};
 
 use crate::combat::{CombatDamage, CombatParams};
+use crate::creature::todo::{
+    ActionObjectRef, CreatureAction, MONSTER_CLOSE_CHASE_RETRY_MS, MONSTER_IDLE_WAIT_MS,
+};
 use crate::creature::{
     ChaseMode, CreatureKind, MonsterAiConfig, MonsterSpell, MonsterState, SpellImpact, SpellShape,
-};
-use crate::creature_todo::{
-    ActionObjectRef, CreatureAction, MONSTER_CLOSE_CHASE_RETRY_MS, MONSTER_IDLE_WAIT_MS,
 };
 use crate::event_dispatcher::EventDispatcher;
 use crate::game_world::GameWorld;
 use crate::idle_stimulus::MonsterIdleWalkBranch;
 use crate::ids::CreatureId;
 use crate::login_out::creature_wire_id;
-use crate::monster_ai::{MonsterCombatCloseChaseEnqueue, MonsterEnqueueAttackResult};
+use crate::monster::ai::{MonsterCombatCloseChaseEnqueue, MonsterEnqueueAttackResult};
 use crate::test_world::support::{
     TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, dist_idle_monster_config,
     ensure_walkable_tile, insert_monster, insert_monster_with_config, insert_player,
@@ -1036,7 +1036,7 @@ fn test_772_idle_attack_front_deferred_after_idle_stimulus() {
 /// fist monsters in `Attacking` skip idle chase — see `test_e3_attacking_skips_idle_melee_chase`.
 #[test]
 fn test_772_melee_chase_cheb2_must_false_max_three() {
-    use crate::monster_ai::{MonsterIdleChaseRepathOutcome, monster_idle_chase_step_budget};
+    use crate::monster::ai::{MonsterIdleChaseRepathOutcome, monster_idle_chase_step_budget};
     use crate::pathfinding::CHASE_PATH_MAX_STEPS;
 
     let mut world = beat_driven_test_world();
@@ -1084,7 +1084,7 @@ fn test_772_melee_chase_cheb2_must_false_max_three() {
 /// A2 regression — farther melee chase still allows up to 3 steps.
 #[test]
 fn test_772_melee_chase_cheb4_three_steps() {
-    use crate::monster_ai::{MonsterIdleChaseRepathOutcome, monster_idle_chase_step_budget};
+    use crate::monster::ai::{MonsterIdleChaseRepathOutcome, monster_idle_chase_step_budget};
 
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
@@ -1127,7 +1127,7 @@ fn test_772_melee_chase_cheb4_three_steps() {
 /// A3 — dist chase step budget is `cheb - target_distance`, not global `CHASE_PATH_MAX_STEPS`.
 #[test]
 fn test_772_dist_chase_step_budget_from_target_distance() {
-    use crate::monster_ai::{MonsterIdleChaseRepathOutcome, monster_idle_chase_step_budget};
+    use crate::monster::ai::{MonsterIdleChaseRepathOutcome, monster_idle_chase_step_budget};
 
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
@@ -1592,7 +1592,7 @@ fn test_772_master_follow_manhattan_1_roams() {
 /// A5 — master follow beyond wait band queues up to 3 steps.
 #[test]
 fn test_772_master_follow_manhattan_5_chases() {
-    use crate::monster_ai::MonsterIdleChaseRepathOutcome;
+    use crate::monster::ai::MonsterIdleChaseRepathOutcome;
 
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
@@ -1658,7 +1658,7 @@ fn test_772_wait_schedules_1000ms_wakeup() {
 /// Regression: multi-step chase must drain the full `walk_queue`, not freeze after one Go.
 #[test]
 fn test_772_multi_step_chase_continues_after_first_go() {
-    use crate::monster_ai::{MonsterIdleChaseRepathOutcome, monster_idle_chase_step_budget};
+    use crate::monster::ai::{MonsterIdleChaseRepathOutcome, monster_idle_chase_step_budget};
 
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
@@ -2056,7 +2056,7 @@ fn test_772_change_target_only_on_process_creatures() {
 fn test_772_melee_stick_fight_no_wait_after_attack() {
     use tfs_rust_common::enums::ZoneType;
 
-    use crate::creature_todo::{CreatureAction, MONSTER_IDLE_WAIT_MS};
+    use crate::creature::todo::{CreatureAction, MONSTER_IDLE_WAIT_MS};
     use crate::tile::{Tile, TileBody, flags as tilestate};
 
     let mut world = beat_driven_test_world();
@@ -3509,7 +3509,7 @@ fn test_chase_empty_queue_attacking_does_not_idle_repath_on_target_kite() {
 /// `TDAttack` armed close-chase — `CreatureMoveStimulus` re-queues Wait+Attack (`crmain.cc:946-961`).
 #[test]
 fn test_chase_combat_move_stimulus_rearms_attack_on_target_kite() {
-    use crate::creature_todo::CreatureAction;
+    use crate::creature::todo::CreatureAction;
 
     let mut world = beat_driven_test_world();
     world.clock.server_ms = 5000;
@@ -3567,7 +3567,7 @@ fn test_chase_combat_move_stimulus_rearms_attack_on_target_kite() {
 /// Dist Wait/Go batches drain first; repath happens on the next IdleStimulus.
 #[test]
 fn test_772_dist_target_flee_does_not_preempt_goal_wait() {
-    use crate::creature_todo::CreatureAction;
+    use crate::creature::todo::CreatureAction;
     use crate::test_world::support::dist_idle_monster_config;
 
     let mut world = beat_driven_test_world();
@@ -3639,7 +3639,7 @@ fn test_772_dist_target_flee_does_not_preempt_goal_wait() {
 /// Close chase: pending `ToDoGo` must not block restep when target leaves cheb 1.
 #[test]
 fn test_772_close_chase_pending_go_clears_on_target_flee() {
-    use crate::creature_todo::CreatureAction;
+    use crate::creature::todo::CreatureAction;
 
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
@@ -7118,7 +7118,7 @@ fn test_rejected_step_does_not_strand_subsequent_auto_walk() {
 fn place_bag_on_tile_772(
     world: &mut GameWorld,
     pos: Position,
-) -> crate::creature_todo::ActionObjectRef {
+) -> crate::creature::todo::ActionObjectRef {
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let item_id = world.items.insert(crate::item::Item::new_single(1987));
     world
@@ -7126,7 +7126,7 @@ fn place_bag_on_tile_772(
         .get_tile_mut(pos)
         .expect("tile just inserted")
         .add_item(item_id);
-    crate::creature_todo::ActionObjectRef {
+    crate::creature::todo::ActionObjectRef {
         pos,
         stack_pos: 0,
         sprite_id: 1987,
@@ -8379,7 +8379,7 @@ fn idle_summon_skips_monsterhome_despawn() {
     );
 }
 
-fn idle_wait_count(todo: &crate::creature_todo::CreatureTodo, server_ms: u64) -> usize {
+fn idle_wait_count(todo: &crate::creature::todo::CreatureTodo, server_ms: u64) -> usize {
     let deadline = server_ms.saturating_add(MONSTER_IDLE_WAIT_MS);
     todo.queue
         .iter()

@@ -234,7 +234,7 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
 /// `data/lib` stage, the scripts interface, action, weapon and spell scripts, and the natively compiled spells (native
 /// code runs first, Lua after, as live).
 fn install_lua(world: &mut GameWorld, data_dir: &Path, npcs: bool) -> Result<()> {
-    tfs_rust_core::lua_scope::register_lua_mutation_hooks();
+    tfs_rust_core::lua::scope::register_lua_mutation_hooks();
     let mut lua = tfs_rust_lua::LuaRuntime::new().map_err(|e| anyhow!("lua: {e}"))?;
     tfs_rust_lua::inject_door_tables_from_global(&lua, data_dir)
         .map_err(|e| anyhow!("door tables: {e}"))?;
@@ -279,7 +279,7 @@ end"#,
     }
     // Spells the server runs natively, as `run_server` compiles them.
     parity_trace::install_native_spell_combats(world, data_dir);
-    let mut dispatcher = tfs_rust_core::lua_event_dispatcher::LuaEventDispatcher::new(
+    let mut dispatcher = tfs_rust_core::lua::event_dispatcher::LuaEventDispatcher::new(
         lua,
         tfs_rust_lua::MoveEventsRegistry::default(),
     );

@@ -461,8 +461,8 @@ pub trait EventDispatcher {
         _player: CreatureId,
         _speak_type: u8,
         _message: &str,
-    ) -> crate::chat_hooks::ChannelSpeakResult {
-        crate::chat_hooks::ChannelSpeakResult::Keep
+    ) -> crate::chat::hooks::ChannelSpeakResult {
+        crate::chat::hooks::ChannelSpeakResult::Keep
     }
 
     /// Downcast to `Any` for runtime type checking (e.g., to access Lua runtime).

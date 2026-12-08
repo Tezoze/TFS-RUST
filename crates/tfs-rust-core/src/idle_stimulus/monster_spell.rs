@@ -11,7 +11,7 @@ use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
-use crate::item_attributes::ItemAttributes;
+use crate::item::attributes::ItemAttributes;
 use crate::login_out::creature_wire_id;
 use slotmap::Key;
 use tfs_rust_common::Position;
@@ -436,7 +436,7 @@ impl GameWorld {
                     .map(|t| t.outfit.clone());
                 let look_type_ex = item.unwrap_or(0);
                 let outfit = match race {
-                    Some(o) if o.look_type != 0 => Some(crate::monster_illusion::IllusionOutfit {
+                    Some(o) if o.look_type != 0 => Some(crate::monster::illusion::IllusionOutfit {
                         look_type: o.look_type,
                         look_head: o.look_head.clamp(0, 255) as u8,
                         look_body: o.look_body.clamp(0, 255) as u8,
@@ -444,7 +444,7 @@ impl GameWorld {
                         look_feet: o.look_feet.clamp(0, 255) as u8,
                         look_type_ex: 0,
                     }),
-                    _ if look_type_ex != 0 => Some(crate::monster_illusion::IllusionOutfit {
+                    _ if look_type_ex != 0 => Some(crate::monster::illusion::IllusionOutfit {
                         look_type: 0,
                         look_head: 0,
                         look_body: 0,

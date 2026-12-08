@@ -1,4 +1,11 @@
 //! Creatures: `CreatureBase`, players, monsters, NPCs.
+pub(crate) mod core_lib;
+pub(crate) mod death_defer;
+pub(crate) mod scan;
+pub mod store;
+pub(crate) mod think;
+pub(crate) mod todo;
+
 // C++ reference: `creature.cpp`, `player.cpp`, `monster.cpp`, `npc.cpp`.
 
 mod base;

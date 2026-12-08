@@ -525,7 +525,7 @@ fn xml_u16(attrs: &std::collections::HashMap<String, String>, key: &str) -> Opti
 mod tests {
     use super::*;
     use crate::inventory::InventorySlot;
-    use crate::item_attributes::DecayState;
+    use crate::item::attributes::DecayState;
     use crate::test_support::{insert_player, minimal_world, test_player};
     use tfs_rust_common::Position;
     use tfs_rust_content::otb::ItemType;

@@ -89,7 +89,7 @@ fn world_with_doors(closed: u16, open: u16) -> crate::game_world::GameWorld {
 #[test]
 fn open_door_tile_store_transforms_closed_map_door() {
     use crate::cylinder::CylinderFlags;
-    use crate::item_attributes::ItemAttributes;
+    use crate::item::attributes::ItemAttributes;
     use crate::tile::{HouseTile, Tile, TileBody};
     use tfs_rust_common::enums::ZoneType;
 
@@ -247,7 +247,7 @@ fn old_passthrough_save_does_not_become_closed_door() {
 
 #[test]
 fn stationary_door_without_map_match_is_discarded() {
-    use crate::item_attributes::ItemAttributes;
+    use crate::item::attributes::ItemAttributes;
     use crate::tile::{HouseTile, Tile, TileBody};
     use tfs_rust_common::enums::ZoneType;
 

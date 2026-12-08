@@ -13,6 +13,13 @@
 //! `crate::player_flags::…` / `crate::player_inventory_util::…` / etc. call sites
 //! resolving unchanged until they are repointed opportunistically.
 
+pub(crate) mod item_release;
+pub(crate) mod list;
+pub(crate) mod money_lib;
+pub(crate) mod move_policy;
+pub(crate) mod outfit_check;
+pub(crate) mod relog_carry;
+
 pub(crate) mod active_vocation;
 pub(crate) mod combat;
 pub(crate) mod depot;

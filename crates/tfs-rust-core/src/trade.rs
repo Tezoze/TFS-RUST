@@ -13,14 +13,14 @@ use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
 use crate::container::ContainerType;
 use crate::creature::CreatureKind;
-use crate::creature_todo::{ActionObjectRef, CreatureAction};
+use crate::creature::todo::{ActionObjectRef, CreatureAction};
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::InventorySlot;
 use crate::item::Item;
-use crate::item_constants::ITEM_DOCUMENT_RO;
-use crate::item_look::{classic_item_look, item_look_description, look_distance_tfs};
+use crate::item::constants::ITEM_DOCUMENT_RO;
+use crate::item::look::{classic_item_look, item_look_description, look_distance_tfs};
 use crate::return_value::ReturnValue;
 use crate::thing::Thing;
 use crate::walk::are_in_range_1_1_0;

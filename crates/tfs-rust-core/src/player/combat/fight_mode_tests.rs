@@ -466,7 +466,7 @@ fn attack_blocked_by_right_false_for_empty_groups() {
 /// (`crmain.cc` `IsNoLogoutField`; OTBM sets `TILESTATE_NOLOGOUT` only).
 #[test]
 fn logout_denied_on_nologout_flag_with_normal_zone() {
-    use crate::game_world_lifecycle::LogoutPossible;
+    use crate::game_world::lifecycle::LogoutPossible;
     use crate::tile::{Tile, TileBody, flags as tilestate};
     use tfs_rust_common::enums::ZoneType;
 

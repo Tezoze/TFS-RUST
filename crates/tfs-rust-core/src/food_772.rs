@@ -74,7 +74,7 @@ impl GameWorld {
         };
         let food_time = nutrition * 12;
         let current = p.food_remaining;
-        if current + food_time > crate::game_world_inventory::MAX_FOOD {
+        if current + food_time > crate::game_world::inventory::MAX_FOOD {
             return Err(ReturnValue::YouAreFull);
         }
         if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {

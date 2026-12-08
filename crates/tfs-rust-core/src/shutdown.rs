@@ -4,7 +4,7 @@
 
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
-use crate::game_world_lifecycle::LogoutPossible;
+use crate::game_world::lifecycle::LogoutPossible;
 
 /// 772 `LogoutAllPlayers` — delete every player now (`crplayer.cc:1874-1892`).
 /// Not deferred to `ProcessCreatures`.

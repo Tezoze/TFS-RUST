@@ -60,7 +60,7 @@ pub struct HouseManager {
     /// Rent/auction/owner mutation since last `save_houses` (skip boot `tile_store` rewrite).
     pub persist_needed: bool,
     /// Houses and players that exchanged items since their last save.
-    pub save_links: crate::house_save_links::HouseSaveLinks,
+    pub save_links: crate::persistence::house_save_links::HouseSaveLinks,
 }
 
 impl HouseManager {

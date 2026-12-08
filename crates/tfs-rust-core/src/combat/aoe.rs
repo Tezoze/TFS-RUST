@@ -22,10 +22,10 @@ use crate::combat::{CombatDamage, CombatParams, apply_condition};
 use crate::creature::{CreatureKind, roll_target_defense};
 use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
-use crate::game_world_chat::{active_condition_from_apply_spec, condition_type_from_lua};
+use crate::game_world::chat::{active_condition_from_apply_spec, condition_type_from_lua};
 use crate::ids::CreatureId;
 use crate::item::Item;
-use crate::item_attributes::ItemAttributes;
+use crate::item::attributes::ItemAttributes;
 use crate::login_out::creature_wire_id;
 use crate::return_value::ReturnValue;
 

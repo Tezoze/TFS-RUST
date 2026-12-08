@@ -338,7 +338,7 @@ pub fn handle_creature_death(
                 });
             }
             let names = player_script_event_names(&world.creatures, *killer_id);
-            crate::lua_lend::with_script_world(world, |events| {
+            crate::lua::lend::with_script_world(world, |events| {
                 events.on_kill(*killer_id, victim, &names)
             });
         }
@@ -355,7 +355,7 @@ pub fn handle_creature_death(
         .and_then(|k| k.base().last_hit_by);
     #[cfg(debug_assertions)]
     let item_count_before_on_death = world.items.len();
-    crate::lua_lend::with_script_world(world, |events| {
+    crate::lua::lend::with_script_world(world, |events| {
         events.on_death(victim, killer, &death_names)
     });
     #[cfg(debug_assertions)]

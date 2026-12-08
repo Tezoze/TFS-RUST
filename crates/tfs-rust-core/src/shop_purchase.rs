@@ -12,7 +12,7 @@ use crate::cylinder::{Cylinder, CylinderFlags, INDEX_WHEREEVER};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
-use crate::player_money_lib::player_remove_total_money;
+use crate::player::money_lib::player_remove_total_money;
 
 /// Shopping bag used when the client sets `inBackpacks` and the shop did not name one.
 pub const DEFAULT_SHOPPING_BAG: u16 = 1988;

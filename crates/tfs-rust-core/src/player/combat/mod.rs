@@ -36,12 +36,12 @@ use tfs_rust_common::WorldType;
 use tfs_rust_common::enums::ZoneType;
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
+use crate::creature::todo::{CreatureAction, MONSTER_IDLE_WAIT_MS, trace_creature_todo};
 use crate::creature::{ChaseMode, CreatureKind};
-use crate::creature_todo::{CreatureAction, MONSTER_IDLE_WAIT_MS, trace_creature_todo};
 use crate::game_world::GameWorld;
 use crate::idle_stimulus::TodoExecuteKind;
 use crate::ids::CreatureId;
-use crate::monster_ai::chebyshev;
+use crate::monster::ai::chebyshev;
 use crate::player_flags::PLAYER_FLAG_IGNORE_PROTECTION_ZONE;
 use crate::return_value::ReturnValue;
 

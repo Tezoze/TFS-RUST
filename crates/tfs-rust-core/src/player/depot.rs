@@ -9,7 +9,7 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
-use crate::item_constants::{ITEM_DEPOT, ITEM_INBOX, ITEM_LOCKER1, ITEM_MARKET};
+use crate::item::constants::{ITEM_DEPOT, ITEM_INBOX, ITEM_LOCKER1, ITEM_MARKET};
 use crate::tile::flags as tilestate;
 
 const INBOX_CAPACITY: u32 = 30;
@@ -466,7 +466,7 @@ mod tests {
     use tfs_rust_common::Position;
 
     use crate::container::ContainerType;
-    use crate::item_constants::ITEM_DEPOT;
+    use crate::item::constants::ITEM_DEPOT;
     use crate::test_world::support::{insert_player, minimal_world, test_player};
     use crate::tile::{Tile, TileBody, flags as tilestate};
     use tfs_rust_common::enums::ZoneType;

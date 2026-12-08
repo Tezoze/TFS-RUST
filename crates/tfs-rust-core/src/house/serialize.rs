@@ -14,8 +14,8 @@ use crate::container::ContainerType;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::item::Item;
-use crate::item_attributes::AttrType;
-use crate::item_blob::{parse_item_blob_from_stream, write_item_blob};
+use crate::item::attributes::AttrType;
+use crate::item::blob::{parse_item_blob_from_stream, write_item_blob};
 use crate::tile::Tile;
 
 /// Decoded house-tile item (tests + loader).

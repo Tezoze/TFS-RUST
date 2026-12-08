@@ -147,7 +147,7 @@ fn apply_otbm_item_node_attrs(
         .map(|t| t.group == tfs_rust_content::otb::ItemType::GROUP_CONTAINER)
         .unwrap_or(false);
     // Remere OTBM attrs 23–28 (key/door) — not DB `AttrTypes_t` NAME/WEIGHT.
-    match crate::item_blob::parse_otbm_item_blob(blob, is_container) {
+    match crate::item::blob::parse_otbm_item_blob(blob, is_container) {
         Ok(parsed) => {
             // `ATTR_TELE_DEST` lives on TFS `Teleport::destPos`, not `itemAttrTypes`
             // (`teleport.cpp` / `enums.h`). `set_tele_dest` therefore does not set bits —

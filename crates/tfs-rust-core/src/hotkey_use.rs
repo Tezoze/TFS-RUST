@@ -11,7 +11,7 @@
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::lua_scope::is_hotkey_use_position;
+use crate::lua::scope::is_hotkey_use_position;
 use tfs_rust_common::{ConnId, Position, ProtocolVersion};
 use tfs_rust_net::codec::client_color_to_fluid_800;
 use tfs_rust_net::item_encode::client_fluid_to_server;

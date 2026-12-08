@@ -47,7 +47,7 @@ impl GameWorld {
                 continue;
             };
             if item.item_type == item_type
-                && item.decaying() == crate::item_attributes::DecayState::True
+                && item.decaying() == crate::item::attributes::DecayState::True
             {
                 return Ok(true);
             }

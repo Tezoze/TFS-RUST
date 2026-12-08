@@ -5,7 +5,7 @@
 use tfs_rust_common::game_packet::{ThrowPayload, UseItemExPayload, UseItemPayload};
 use tfs_rust_common::{ConnId, Position};
 
-use crate::creature_todo::ActionObjectRef;
+use crate::creature::todo::ActionObjectRef;
 use crate::game_world::GameWorld;
 use crate::return_value::ReturnValue;
 
@@ -43,7 +43,7 @@ pub(super) fn throw(world: &mut GameWorld, conn_id: ConnId, payload: ThrowPayloa
 
 /// 772 `CUseObject` (`receiving.cc:384`).
 pub(super) fn use_item(world: &mut GameWorld, conn_id: ConnId, payload: UseItemPayload) {
-    if crate::lua_scope::is_hotkey_use_position(payload.pos) && !world.hotkey_use_enabled() {
+    if crate::lua::scope::is_hotkey_use_position(payload.pos) && !world.hotkey_use_enabled() {
         return;
     }
     // `CUseObject` drops a multi-use type before queueing (`receiving.cc:402-405`).
@@ -81,7 +81,7 @@ pub(super) fn use_item(world: &mut GameWorld, conn_id: ConnId, payload: UseItemP
 
 /// 772 `CUseTwoObjects` (`receiving.cc:430`).
 pub(super) fn use_item_ex(world: &mut GameWorld, conn_id: ConnId, payload: UseItemExPayload) {
-    if crate::lua_scope::is_hotkey_use_position(payload.from_pos) && !world.hotkey_use_enabled() {
+    if crate::lua::scope::is_hotkey_use_position(payload.from_pos) && !world.hotkey_use_enabled() {
         return;
     }
     if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {

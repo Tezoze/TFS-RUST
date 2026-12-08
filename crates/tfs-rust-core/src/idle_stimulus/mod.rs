@@ -14,11 +14,11 @@ mod todo_execute;
 use slotmap::Key;
 use tfs_rust_common::enums::ZoneType;
 
+use crate::creature::todo::{MONSTER_IDLE_WAIT_MS, trace_creature_todo};
 use crate::creature::{CreatureKind, MonsterState};
-use crate::creature_todo::{MONSTER_IDLE_WAIT_MS, trace_creature_todo};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::monster_ai::{chebyshev, monsterhome_in_range};
+use crate::monster::ai::{chebyshev, monsterhome_in_range};
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
 
 /// 7.72 `TALK_ANIMAL_LOW` (`enums.hh:667`): monster speech, written raw on the wire.

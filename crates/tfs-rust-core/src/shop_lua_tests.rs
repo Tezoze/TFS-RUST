@@ -13,7 +13,7 @@ use tfs_rust_lua::{LuaRuntime, MoveEventsRegistry};
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::lua_event_dispatcher::LuaEventDispatcher;
+use crate::lua::event_dispatcher::LuaEventDispatcher;
 use crate::player::inventory::money::ITEM_GOLD_COIN;
 use crate::shop::tests::shop_fixture;
 use slotmap::Key;
@@ -36,7 +36,7 @@ end
 "#;
 
 fn lua_shop_world() -> Option<(GameWorld, CreatureId)> {
-    crate::lua_scope::register_lua_mutation_hooks();
+    crate::lua::scope::register_lua_mutation_hooks();
     let runtime = match LuaRuntime::new() {
         Ok(r) => r,
         Err(e) => {
@@ -59,7 +59,7 @@ fn lua_shop_world() -> Option<(GameWorld, CreatureId)> {
          shopTestOnBuy, shopTestOnSell)",
         player.data().as_ffi()
     );
-    crate::lua_lend::with_script_world(&mut world, |_| {
+    crate::lua::lend::with_script_world(&mut world, |_| {
         lua.runtime()
             .exec_chunk("shop_open", &open)
             .expect("openShopWindow");

@@ -300,7 +300,7 @@ fn packet_counts_as_action_matches_772_reset_timer() {
 /// Dead-connection `StopFight=false` keeps the body on the map until combat lock ends.
 #[test]
 fn dead_connection_map_presence_until_logout_possible() {
-    use crate::game_world_lifecycle::LogoutPossible;
+    use crate::game_world::lifecycle::LogoutPossible;
     use crate::test_support::insert_monster;
 
     let mut world = beat_driven_test_world();

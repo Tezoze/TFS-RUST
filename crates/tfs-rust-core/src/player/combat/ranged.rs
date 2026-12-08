@@ -29,8 +29,8 @@ use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::InventorySlot;
-use crate::lua_scope::fire_on_use_weapon;
-use crate::monster_ai::chebyshev;
+use crate::lua::scope::fire_on_use_weapon;
+use crate::monster::ai::chebyshev;
 use crate::player_combat::CombatResult;
 
 /// Fallback specials for distance ammo **without** `onUseWeapon`.

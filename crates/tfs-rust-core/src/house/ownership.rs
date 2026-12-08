@@ -7,13 +7,13 @@
 use slotmap::Key;
 use tfs_rust_common::Position;
 
-use crate::container_ui::ContainerContentChange;
+use crate::container::ui::ContainerContentChange;
 use crate::creature::CreatureKind;
 use crate::formulas::DepotLockerStructure;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
-use crate::item_constants::ITEM_LETTER_STAMPED;
+use crate::item::constants::ITEM_LETTER_STAMPED;
 use crate::player_flags::{PLAYER_FLAG_CAN_EDIT_HOUSES, has_player_flag};
 use crate::tile::Tile;
 

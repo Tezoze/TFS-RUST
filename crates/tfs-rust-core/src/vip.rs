@@ -289,7 +289,7 @@ impl GameWorld {
             return;
         };
         let db = self.db.clone();
-        crate::db_writer::submit(async move {
+        crate::persistence::db_writer::submit(async move {
             if let Err(e) = PlayerStore::new(&db)
                 .add_vip_entry(account_id, player_id, "", 0, false)
                 .await
@@ -307,7 +307,7 @@ impl GameWorld {
             return;
         };
         let db = self.db.clone();
-        crate::db_writer::submit(async move {
+        crate::persistence::db_writer::submit(async move {
             if let Err(e) = PlayerStore::new(&db)
                 .remove_vip_entry(account_id, player_id)
                 .await
@@ -332,7 +332,7 @@ impl GameWorld {
             return;
         };
         let db = self.db.clone();
-        crate::db_writer::submit(async move {
+        crate::persistence::db_writer::submit(async move {
             if let Err(e) = PlayerStore::new(&db)
                 .edit_vip_entry(account_id, player_id, &description, icon, notify)
                 .await

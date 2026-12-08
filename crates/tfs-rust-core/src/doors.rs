@@ -18,7 +18,7 @@ use crate::creature::CreatureKind;
 use crate::event_dispatcher::TileMoveEventItem;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::item_attributes::CustomAttrValue;
+use crate::item::attributes::CustomAttrValue;
 
 const MESSAGE_INFO_DESCR: u8 = 0x16;
 const MESSAGE_STATUS_SMALL: u8 = 0x17;
@@ -519,12 +519,12 @@ mod tests {
         world.door_ids.open.insert(1214);
         let mut key = Item::new_single(2091);
         key.attributes
-            .get_or_insert_with(|| Box::new(crate::item_attributes::ItemAttributes::new()))
+            .get_or_insert_with(|| Box::new(crate::item::attributes::ItemAttributes::new()))
             .set_custom_attribute(remere_attr::KEYNUMBER, CustomAttrValue::Integer(42));
         let key_id = world.items.insert(key);
         let mut door = Item::new_single(1212);
         door.attributes
-            .get_or_insert_with(|| Box::new(crate::item_attributes::ItemAttributes::new()))
+            .get_or_insert_with(|| Box::new(crate::item::attributes::ItemAttributes::new()))
             .set_custom_attribute(remere_attr::KEYHOLENUMBER, CustomAttrValue::Integer(42));
         let door_id = world.items.insert(door);
         let cid = insert_player(&mut world, test_player("Key", Position::new(50, 50, 7)));
