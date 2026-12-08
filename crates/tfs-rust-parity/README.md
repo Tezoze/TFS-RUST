@@ -85,7 +85,8 @@ level, no progress), then `equip <p> head|neck|bag|torso|right|left|legs|feet|fi
 player record and its `player_items` and `player_spells` rows. A skill far above what the
 vocation can reach overflows `GetExpForLevel` in 7.72; give a vocation first.
 
-A `wire` line turns on the wire stream for that scenario.
+A `wire` line turns on the wire stream for that scenario. A `minfo` line adds `mi`
+lines for monsters to the state stream.
 
 ## Trace schema
 
@@ -98,7 +99,10 @@ full table is in `src/trace.rs`.
 - `st` (state stream): position relative to the centre, look direction, hit points,
   client speed and attack target, and mana (`mp`) for players. A line is written only when
   a creature's state changes. `tile` lines (items on watched tiles) are part of the same
-  stream.
+  stream, and so are `mi` lines (with `minfo`): a monster's body objects as
+  `[slot,type,count]`, the objects in its body containers, its level experience (`lx`),
+  its fist skill and experience (`fist`) and its learning points (`lp`), written when they
+  change.
 - `wire` (only with the `wire` directive): the bytes each player's client got in a beat, as
   hex, with every 4-byte creature id written as its label. The oracle records what
   `SendAll` sends; Rust records what the connection's output buffer flushes. A mismatch

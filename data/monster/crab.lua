@@ -5,6 +5,7 @@ return {
   description = "a crab",
   race = "blood",
   experience = 30,
+  carry_strength = 500,
   speed = 60,
   mana_cost = 305,
   health = 55,

@@ -1,0 +1,31 @@
+# A minotaur guard kicks a rat to death in a corridor: the guard gets the rat's experience (DistributeExperiencePoints, crcombat.cc:908).
+name monster_exp_trample_772
+seed 92
+beats 400
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 60
+hp p1 1035 1035
+mana p1 295 295
+item 388 1 -1
+item 388 1 1
+item 388 2 -1
+item 388 2 1
+item 388 3 -1
+item 388 3 1
+item 388 4 -1
+item 388 4 1
+item 388 5 -1
+item 388 5 1
+item 388 6 -1
+item 388 6 1
+item 388 7 -1
+item 388 7 1
+item 388 8 -1
+item 388 8 0
+item 388 8 1
+monster r rat 3 0
+monster m minotaur_guard 6 0
+wire
+minfo

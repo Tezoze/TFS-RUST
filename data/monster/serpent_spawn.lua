@@ -5,6 +5,7 @@ return {
   description = "a serpent spawn",
   race = "blood",
   experience = 2000,
+  carry_strength = 1200,
   speed = 77,
   mana_cost = 0,
   health = 3000,

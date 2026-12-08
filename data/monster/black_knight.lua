@@ -5,6 +5,7 @@ return {
   description = "a black knight",
   race = "blood",
   experience = 1600,
+  carry_strength = 900,
   speed = 155,
   mana_cost = 0,
   health = 1800,

@@ -371,6 +371,7 @@ pub fn bag_item_type(server_id: u16) -> ItemType {
     let mut it = ItemType {
         id: server_id,
         group: ItemType::GROUP_CONTAINER,
+        flags: 1 << 5, // ItemType::FLAG_PICKUPABLE (7.72 TAKE)
         allow_pickupable: true,
         server_id,
         client_id: server_id,
@@ -385,6 +386,7 @@ pub fn bag_item_type(server_id: u16) -> ItemType {
 pub fn pickup_item_type(server_id: u16) -> ItemType {
     ItemType {
         id: server_id,
+        flags: 1 << 5, // ItemType::FLAG_PICKUPABLE (7.72 TAKE)
         allow_pickupable: true,
         moveable_override: Some(true),
         server_id,

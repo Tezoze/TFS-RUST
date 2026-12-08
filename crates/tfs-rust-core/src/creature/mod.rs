@@ -4,9 +4,9 @@
 mod base;
 mod kind;
 mod light;
-mod monster;
+pub(crate) mod monster;
 mod monster_combat;
-mod monster_inventory;
+pub(crate) mod monster_inventory;
 mod move_possible;
 mod npc;
 mod player;

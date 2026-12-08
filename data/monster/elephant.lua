@@ -5,6 +5,7 @@ return {
   description = "an elephant",
   race = "blood",
   experience = 160,
+  carry_strength = 600,
   speed = 55,
   mana_cost = 500,
   health = 320,

@@ -5,6 +5,7 @@ return {
   description = "a dworc fleshhunter",
   race = "blood",
   experience = 35,
+  carry_strength = 400,
   speed = 34,
   mana_cost = 300,
   health = 85,

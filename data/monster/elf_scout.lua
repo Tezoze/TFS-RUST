@@ -5,6 +5,7 @@ return {
   description = "an elf scout",
   race = "blood",
   experience = 75,
+  carry_strength = 600,
   speed = 70,
   mana_cost = 360,
   health = 160,

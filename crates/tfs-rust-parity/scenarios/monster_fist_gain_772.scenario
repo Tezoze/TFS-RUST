@@ -1,0 +1,13 @@
+# A rat (fist 15, NextLevel 100) bites a player until its fist skill rises:
+# TSkillProbe::Increase(1) on every attack while it has learning points, which a hit
+# that does damage sets to 30 (crcombat.cc:220-233, :321, crskill.cc:383-501).
+name monster_fist_gain_772
+seed 502
+beats 4400
+arena 4
+player p1 0 0
+vocation p1 knight
+level p1 8
+hp p1 3000 3000
+monster r rat 1 0
+minfo

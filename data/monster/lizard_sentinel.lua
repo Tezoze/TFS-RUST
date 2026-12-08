@@ -5,6 +5,7 @@ return {
   description = "a lizard sentinel",
   race = "blood",
   experience = 105,
+  carry_strength = 400,
   speed = 50,
   mana_cost = 560,
   health = 265,

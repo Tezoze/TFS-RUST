@@ -5,6 +5,7 @@ return {
   description = "a valkyrie",
   race = "blood",
   experience = 85,
+  carry_strength = 500,
   speed = 48,
   mana_cost = 450,
   health = 190,

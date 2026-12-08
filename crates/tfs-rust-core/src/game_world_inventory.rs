@@ -2081,6 +2081,7 @@ mod look_tests {
                 name_description: "a dog".into(),
                 race: "blood".into(),
                 experience: 0,
+                carry_strength: None,
                 speed: 22,
                 health_now: 20,
                 health_max: 20,

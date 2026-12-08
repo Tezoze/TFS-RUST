@@ -5,6 +5,7 @@ return {
   description = "a vampire",
   race = "undead",
   experience = 290,
+  carry_strength = 1000,
   speed = 70,
   mana_cost = 0,
   health = 450,

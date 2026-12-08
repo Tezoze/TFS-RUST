@@ -5,6 +5,7 @@ return {
   description = "a bonebeast",
   race = "undead",
   experience = 580,
+  carry_strength = 1000,
   speed = 69,
   mana_cost = 0,
   health = 515,

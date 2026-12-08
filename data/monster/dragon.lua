@@ -5,6 +5,7 @@ return {
   description = "a dragon",
   race = "blood",
   experience = 700,
+  carry_strength = 800,
   speed = 45,
   mana_cost = 0,
   health = 1000,

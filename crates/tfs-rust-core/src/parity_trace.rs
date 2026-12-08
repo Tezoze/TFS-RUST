@@ -41,6 +41,10 @@ mod imp {
         SINK.with(|s| *s.borrow_mut() = None);
     }
 
+    pub fn active() -> bool {
+        SINK.with(|s| s.borrow().is_some())
+    }
+
     pub fn emit(event: ParityEvent) {
         SINK.with(|s| {
             if let Some(sink) = s.borrow_mut().as_mut() {
@@ -60,6 +64,21 @@ pub fn install(sink: Box<dyn FnMut(ParityEvent)>) {
 #[cfg(feature = "parity-trace")]
 pub fn clear() {
     imp::clear();
+}
+
+/// Whether a parity lab run is tracing this thread. The oracle's stand-in for
+/// `ProcessConnections` keeps only the ping and logout arms (lab connections have no
+/// client sending commands), so the idle and command-timeout logouts stay off here too.
+#[inline]
+pub(crate) fn lab_active() -> bool {
+    #[cfg(feature = "parity-trace")]
+    {
+        imp::active()
+    }
+    #[cfg(not(feature = "parity-trace"))]
+    {
+        false
+    }
 }
 
 #[inline]

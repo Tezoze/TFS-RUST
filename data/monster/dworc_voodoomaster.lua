@@ -5,6 +5,7 @@ return {
   description = "a dworc voodoomaster",
   race = "blood",
   experience = 50,
+  carry_strength = 400,
   speed = 35,
   mana_cost = 300,
   health = 80,

@@ -5,6 +5,7 @@ return {
   description = "a stone golem",
   race = "undead",
   experience = 160,
+  carry_strength = 500,
   speed = 50,
   mana_cost = 590,
   health = 270,

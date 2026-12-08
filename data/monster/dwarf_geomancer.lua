@@ -5,6 +5,7 @@ return {
   description = "a dwarf geomancer",
   race = "blood",
   experience = 245,
+  carry_strength = 800,
   speed = 60,
   mana_cost = 0,
   health = 380,

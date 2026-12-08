@@ -197,6 +197,9 @@ pub struct Scenario {
     pub manas: Vec<(String, i32, i32)>,
     /// `wire`: trace each player's plaintext output per beat (`"k":"wire"`).
     pub wire: bool,
+    /// `minfo`: trace each monster's body objects, bag, level and fist experience and
+    /// learning points when they change (`"k":"mi"`).
+    pub minfo: bool,
     /// `learn <player> <words...>`: spells the player knows, by their words.
     pub learns: Vec<(String, String)>,
     /// `skill <player> <name> <value>`: skill levels the player logs in with.
@@ -281,6 +284,7 @@ impl Scenario {
             manas: Vec::new(),
             learns: Vec::new(),
             wire: false,
+            minfo: false,
             skills: Vec::new(),
             gear: Vec::new(),
         };
@@ -447,6 +451,7 @@ impl Scenario {
                 },
             )),
             ("wire", 1) => self.wire = true,
+            ("minfo", 1) => self.minfo = true,
             ("level", 3 | 4) => self.levels.push((
                 w[1].to_string(),
                 w[2].parse()?,

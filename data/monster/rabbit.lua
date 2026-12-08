@@ -5,6 +5,7 @@ return {
   description = "a rabbit",
   race = "blood",
   experience = 0,
+  carry_strength = 100,
   speed = 50,
   mana_cost = 220,
   health = 15,

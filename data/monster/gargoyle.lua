@@ -5,6 +5,7 @@ return {
   description = "a gargoyle",
   race = "undead",
   experience = 150,
+  carry_strength = 600,
   speed = 60,
   mana_cost = 0,
   health = 250,

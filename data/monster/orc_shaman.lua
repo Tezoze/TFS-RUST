@@ -5,6 +5,7 @@ return {
   description = "an orc shaman",
   race = "blood",
   experience = 110,
+  carry_strength = 400,
   speed = 30,
   mana_cost = 0,
   health = 115,

@@ -5,6 +5,7 @@ return {
   description = "a pig",
   race = "blood",
   experience = 0,
+  carry_strength = 150,
   speed = 17,
   mana_cost = 255,
   health = 25,

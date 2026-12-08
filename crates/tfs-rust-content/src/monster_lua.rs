@@ -57,7 +57,10 @@ pub fn emit_monster_lua(
     emit_kv_str(&mut out, 1, "description", &mtype.name_description);
     emit_kv_str(&mut out, 1, "race", &mtype.race);
     emit_kv_u32(&mut out, 1, "experience", mtype.experience);
-    emit_kv_u32(&mut out, 1, "speed", mtype.speed);
+    if let Some(cs) = mtype.carry_strength {
+        emit_kv_u32(&mut out, 1, "carry_strength", cs);
+    }
+    emit_kv_i32(&mut out, 1, "speed", mtype.speed);
     emit_kv_u32(&mut out, 1, "mana_cost", mtype.mana_cost);
     emit_kv_u32(&mut out, 1, "health", mtype.health_now);
     emit_kv_u32(&mut out, 1, "max_health", mtype.health_max);
@@ -142,6 +145,7 @@ fn parse_monster_lua_with(
             name_description: def.description.unwrap_or_default(),
             race: def.race.unwrap_or_default(),
             experience: def.experience.unwrap_or(0),
+            carry_strength: def.carry_strength,
             speed: def.speed.unwrap_or(0),
             health_now: def.health.unwrap_or(0),
             health_max: def.max_health.unwrap_or(0),
@@ -238,7 +242,9 @@ struct MonsterDef {
     #[serde(default)]
     experience: Option<u32>,
     #[serde(default)]
-    speed: Option<u32>,
+    carry_strength: Option<u32>,
+    #[serde(default)]
+    speed: Option<i32>,
     #[serde(default)]
     mana_cost: Option<u32>,
     #[serde(default)]

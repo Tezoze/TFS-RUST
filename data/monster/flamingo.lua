@@ -5,6 +5,7 @@ return {
   description = "a flamingo",
   race = "blood",
   experience = 0,
+  carry_strength = 100,
   speed = 44,
   mana_cost = 250,
   health = 25,

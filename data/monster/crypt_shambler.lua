@@ -5,6 +5,7 @@ return {
   description = "a crypt shambler",
   race = "undead",
   experience = 195,
+  carry_strength = 500,
   speed = 30,
   mana_cost = 580,
   health = 330,

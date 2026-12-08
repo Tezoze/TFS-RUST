@@ -1,0 +1,4 @@
+scenario monster_fist_gain_772
+heap: match (319 lines)
+rng: match (667 lines)
+state: match (243 lines)

@@ -5,6 +5,7 @@ return {
   description = "a dwarf guard",
   race = "blood",
   experience = 165,
+  carry_strength = 800,
   speed = 63,
   mana_cost = 650,
   health = 245,

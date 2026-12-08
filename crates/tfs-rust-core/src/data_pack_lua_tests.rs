@@ -30,7 +30,8 @@ use crate::test_support::{
 };
 use crate::test_world::support::{ensure_walkable_tile, minimal_world};
 
-const BAG: u16 = 1987;
+// `DEFAULT_CONTAINER`: the spawn bag (`crnonpl.cc:2051`).
+const BAG: u16 = 2853;
 const GOLD: u16 = 2148;
 const RAT_CORPSE: u16 = 2813;
 const SPLASH: u16 = 2016;
@@ -84,6 +85,7 @@ fn rat_with_loot() -> MonsterType {
         name_description: "a rat".into(),
         race: "blood".into(),
         experience: 5,
+        carry_strength: None,
         speed: 27,
         health_now: 20,
         health_max: 20,
@@ -129,11 +131,7 @@ fn empty_rat() -> MonsterType {
 }
 
 fn inventory_item_ids(inv: &MonsterInventory) -> BTreeSet<ItemId> {
-    inv.bag
-        .into_iter()
-        .chain(inv.equipment.iter().copied().flatten())
-        .chain(inv.body.iter().copied())
-        .collect()
+    inv.equipment.iter().copied().flatten().collect()
 }
 
 fn corpse_container_ids(
@@ -228,9 +226,7 @@ fn summons_drop_nothing(version: ProtocolVersion) {
     }
     world.roll_monster_spawn_loot(cid, &rat_with_loot().loot);
     let inventory = monster_inventory(&world, cid);
-    assert!(inventory.bag.is_none());
     assert!(inventory.equipment.iter().all(|s| s.is_none()));
-    assert!(inventory.body.is_empty());
     world.drop_monster_corpse(pos, RAT_CORPSE, BloodType::Blood, &inventory);
     let (_corpse, corpse_ids) = corpse_container_ids(&mut world, pos, RAT_CORPSE);
     assert!(
@@ -326,7 +322,7 @@ end, 0}
     }
     world.refresh_container_chain(bag);
     if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(cid) {
-        m.inventory.bag = Some(bag);
+        m.inventory.equipment[2] = Some(bag);
     }
 
     world.finish_monster_spawn(cid, &empty_rat().loot, false, false);

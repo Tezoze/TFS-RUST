@@ -61,6 +61,12 @@ pub struct MonsterAiConfig {
     /// TVP-772 `<attack name="melee" skill= attack=>` — feeds `probe_value` / `max_melee_damage_monster`.
     pub melee_skill: i32,
     pub melee_attack: i32,
+    /// Race fist `NextLevel` (= `Delta`) and `FactorPercent` (`TSkillBase::SetSkills`,
+    /// crskill.cc:1162-1184); `<attack name="melee" skill_next_level= skill_factor=>`.
+    pub melee_next_level: i32,
+    pub melee_factor_percent: i32,
+    /// Race `CarryStrength` in oz (`.mon` `Skills`); `None` = no weight limit.
+    pub carry_strength: Option<u32>,
     /// Melee poison tail cycles — `crcombat.cc:660`, `<attack poisoncycles=`.
     pub poison_cycles: i32,
     /// `<defenses armor= defense=>` — `crcombat.cc:285`, `GetDefendDamage`.
@@ -110,6 +116,9 @@ impl Default for MonsterAiConfig {
             talks: 0,
             melee_skill: 0,
             melee_attack: 0,
+            melee_next_level: 0,
+            melee_factor_percent: 0,
+            carry_strength: None,
             poison_cycles: 0,
             armor: 0,
             defense: 0,
@@ -146,6 +155,9 @@ impl From<MonsterTypeFlags> for MonsterAiConfig {
             talks: 0,
             melee_skill: 0,
             melee_attack: 0,
+            melee_next_level: 0,
+            melee_factor_percent: 0,
+            carry_strength: None,
             poison_cycles: 0,
             armor: 0,
             defense: 0,
@@ -170,6 +182,9 @@ impl MonsterAiConfig {
         let combat = combat_from_monster_type(mtype);
         cfg.melee_skill = combat.melee_skill;
         cfg.melee_attack = combat.melee_attack;
+        cfg.melee_next_level = combat.melee_next_level;
+        cfg.melee_factor_percent = combat.melee_factor_percent;
+        cfg.carry_strength = mtype.carry_strength;
         cfg.poison_cycles = combat.poison_cycles;
         cfg.armor = combat.armor;
         cfg.defense = combat.defense;
@@ -241,8 +256,16 @@ pub struct Monster {
     /// The name 7.72 puts on the wire: `TMonster::Name` (article + race name) after its
     /// first space (`sending.cc:229-238`). `None` sends `base.name`.
     pub wire_name: Option<String>,
-    /// 772 fist `TSkillProbe::Exp` — `Increase(1)` before `Get` (`crskill.cc:532`).
-    pub melee_skill_tries: u64,
+    /// 772 fist skill progress (`TSkillProbe`, crskill.cc:383-501): `Exp` counts up from
+    /// 0 and the skill rises each time it reaches `NextLevel`.
+    pub fist_exp: i64,
+    pub fist_next_level: i64,
+    /// Race fist `Min` (= `Actual`), `Delta` and `FactorPercent` for `GetExpForLevel`.
+    pub fist_min: i32,
+    pub fist_delta: i64,
+    pub fist_factor_percent: i32,
+    /// Race `CarryStrength` in oz; `None` = no weight limit.
+    pub carry_strength: Option<u32>,
     pub melee_attack: i32,
     pub poison_cycles: i32,
     /// Effective armor after `CheckCombatValues` (race + equipped). Prefer
@@ -350,7 +373,12 @@ impl Monster {
             melee_skill: config.melee_skill,
             fist_mdact: 0,
             wire_name: None,
-            melee_skill_tries: 0,
+            fist_exp: 0,
+            fist_next_level: i64::from(config.melee_next_level),
+            fist_min: config.melee_skill,
+            fist_delta: i64::from(config.melee_next_level),
+            fist_factor_percent: config.melee_factor_percent,
+            carry_strength: config.carry_strength,
             melee_attack: config.melee_attack,
             poison_cycles: config.poison_cycles,
             armor: config.armor,

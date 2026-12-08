@@ -5,6 +5,7 @@ return {
   description = "a chicken",
   race = "blood",
   experience = 0,
+  carry_strength = 200,
   speed = 24,
   mana_cost = 220,
   health = 15,

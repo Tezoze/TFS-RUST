@@ -5,6 +5,7 @@ return {
   description = "a bug",
   race = "venom",
   experience = 18,
+  carry_strength = 100,
   speed = 40,
   mana_cost = 250,
   health = 29,

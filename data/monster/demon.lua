@@ -5,6 +5,7 @@ return {
   description = "a demon",
   race = "fire",
   experience = 6000,
+  carry_strength = 800,
   speed = 80,
   mana_cost = 0,
   health = 8200,

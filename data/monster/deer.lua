@@ -5,6 +5,7 @@ return {
   description = "a deer",
   race = "blood",
   experience = 0,
+  carry_strength = 250,
   speed = 58,
   mana_cost = 260,
   health = 25,

@@ -1,0 +1,21 @@
+# Spawn loot of loot-heavy races (black knight, necropharus, lizard sentinel, hunter,
+# beholder, dragon): many rolls per race, each checked against the bag's capacity and the
+# race CarryStrength (CheckContainerPlace, CheckWeight, operate.cc:621, :840).
+name monster_loot_heavy_772
+seed 401
+beats 4
+arena 7
+minfo
+player p1 0 0
+monster m1 black_knight 5 5
+monster m2 black_knight -5 5
+monster m3 black_knight 5 -5
+monster m4 black_knight -5 -5
+monster m5 necropharus 6 0
+monster m6 necropharus -6 0
+monster m7 lizard_sentinel 0 6
+monster m8 lizard_sentinel 0 -6
+monster m9 hunter 3 3
+monster m10 hunter -3 -3
+monster m11 beholder 3 -3
+monster m12 dragon -3 3

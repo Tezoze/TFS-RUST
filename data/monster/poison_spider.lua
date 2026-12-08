@@ -5,6 +5,7 @@ return {
   description = "a poison spider",
   race = "venom",
   experience = 22,
+  carry_strength = 100,
   speed = 40,
   mana_cost = 270,
   health = 26,

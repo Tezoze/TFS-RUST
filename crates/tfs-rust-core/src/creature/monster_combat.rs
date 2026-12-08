@@ -134,6 +134,9 @@ pub struct MonsterSpell {
 pub struct MonsterCombatSnapshot {
     pub melee_skill: i32,
     pub melee_attack: i32,
+    /// `skillnextlevel` / `skillfactor`: race fist `NextLevel` and `FactorPercent`.
+    pub melee_next_level: i32,
+    pub melee_factor_percent: i32,
     pub poison_cycles: i32,
     pub armor: i32,
     pub defense: i32,
@@ -229,6 +232,8 @@ pub fn combat_from_monster_type(mtype: &MonsterType) -> MonsterCombatSnapshot {
         if name.eq_ignore_ascii_case("melee") {
             snap.melee_skill = parse_attr_i32(node, "skill", 0);
             snap.melee_attack = parse_attr_i32(node, "attack", 0);
+            snap.melee_next_level = parse_attr_i32(node, "skillnextlevel", 0);
+            snap.melee_factor_percent = parse_attr_i32(node, "skillfactor", 0);
             snap.poison_cycles = parse_attr_i32(node, "poisoncycles", 0);
         } else if let Some(spell) = MonsterSpell::try_from_node(node) {
             snap.spells.push(spell);

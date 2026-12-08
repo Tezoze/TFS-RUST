@@ -5,6 +5,7 @@ return {
   description = "a gazer",
   race = "blood",
   experience = 90,
+  carry_strength = 300,
   speed = 30,
   mana_cost = 0,
   health = 120,

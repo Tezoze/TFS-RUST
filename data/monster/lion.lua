@@ -5,6 +5,7 @@ return {
   description = "a lion",
   race = "blood",
   experience = 30,
+  carry_strength = 200,
   speed = 55,
   mana_cost = 320,
   health = 80,

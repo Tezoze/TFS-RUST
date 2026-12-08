@@ -5,6 +5,7 @@ return {
   description = "a scarab",
   race = "venom",
   experience = 120,
+  carry_strength = 800,
   speed = 40,
   mana_cost = 395,
   health = 320,

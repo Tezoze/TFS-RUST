@@ -5,6 +5,7 @@ return {
   description = "a marid",
   race = "blood",
   experience = 300,
+  carry_strength = 600,
   speed = 77,
   mana_cost = 0,
   health = 550,

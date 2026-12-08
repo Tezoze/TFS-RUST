@@ -5,6 +5,7 @@ return {
   description = "a tiger",
   race = "blood",
   experience = 40,
+  carry_strength = 600,
   speed = 60,
   mana_cost = 420,
   health = 75,

@@ -5,6 +5,7 @@ return {
   description = "a banshee",
   race = "undead",
   experience = 900,
+  carry_strength = 600,
   speed = 70,
   mana_cost = 0,
   health = 1000,

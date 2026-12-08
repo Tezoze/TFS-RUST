@@ -5,6 +5,7 @@ return {
   description = "a goblin",
   race = "blood",
   experience = 25,
+  carry_strength = 400,
   speed = 20,
   mana_cost = 290,
   health = 50,

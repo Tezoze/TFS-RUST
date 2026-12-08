@@ -5,6 +5,7 @@ return {
   description = "a winter wolf",
   race = "blood",
   experience = 20,
+  carry_strength = 100,
   speed = 45,
   mana_cost = 260,
   health = 30,

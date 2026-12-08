@@ -5,6 +5,7 @@ return {
   description = "a minotaur mage",
   race = "blood",
   experience = 150,
+  carry_strength = 800,
   speed = 45,
   mana_cost = 0,
   health = 155,
@@ -36,6 +37,9 @@ return {
       name = "melee",
       skill = 18,
       attack = 15,
+      skill_factor = 1500,
+      skill_next_level = 100,
+      skill_add_count = 1,
     },
     {
       name = "energyfield",

@@ -5,6 +5,7 @@ return {
   description = "a slime",
   race = "venom",
   experience = 160,
+  carry_strength = 100,
   speed = 20,
   mana_cost = 0,
   health = 150,

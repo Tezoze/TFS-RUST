@@ -5,6 +5,7 @@ return {
   description = "a larva",
   race = "venom",
   experience = 44,
+  carry_strength = 100,
   speed = 22,
   mana_cost = 355,
   health = 70,

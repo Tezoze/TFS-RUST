@@ -5,6 +5,7 @@ return {
   description = "a ghost",
   race = "undead",
   experience = 120,
+  carry_strength = 500,
   speed = 40,
   mana_cost = 0,
   health = 150,

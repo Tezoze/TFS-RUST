@@ -5,6 +5,7 @@ return {
   description = "a badger",
   race = "blood",
   experience = 5,
+  carry_strength = 100,
   speed = 30,
   mana_cost = 200,
   health = 23,

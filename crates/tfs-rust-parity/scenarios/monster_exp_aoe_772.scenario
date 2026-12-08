@@ -1,0 +1,18 @@
+# A dragon's fire spells hit rats next to its target: each rat it kills gives it
+# experience (DistributeExperiencePoints, crcombat.cc:908), shown as a white number.
+name monster_exp_aoe_772
+seed 501
+beats 600
+arena 8
+player p1 0 0
+vocation p1 knight
+level p1 60
+hp p1 3000 3000
+mana p1 295 295
+monster r1 rat 1 0
+monster r2 rat 0 1
+monster r3 rat -1 0
+monster r4 rat 0 -1
+monster d dragon 5 0
+wire
+minfo

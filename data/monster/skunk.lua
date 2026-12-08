@@ -5,6 +5,7 @@ return {
   description = "a skunk",
   race = "blood",
   experience = 3,
+  carry_strength = 100,
   speed = 28,
   mana_cost = 200,
   health = 20,

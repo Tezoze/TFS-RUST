@@ -5,6 +5,7 @@ return {
   description = "a sibang",
   race = "blood",
   experience = 100,
+  carry_strength = 800,
   speed = 67,
   mana_cost = 0,
   health = 225,

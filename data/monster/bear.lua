@@ -5,6 +5,7 @@ return {
   description = "a bear",
   race = "blood",
   experience = 23,
+  carry_strength = 300,
   speed = 38,
   mana_cost = 300,
   health = 80,

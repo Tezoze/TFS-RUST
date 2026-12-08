@@ -5,6 +5,7 @@ return {
   description = "a crocodile",
   race = "blood",
   experience = 40,
+  carry_strength = 1000,
   speed = 38,
   mana_cost = 350,
   health = 105,

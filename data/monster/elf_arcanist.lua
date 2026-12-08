@@ -5,6 +5,7 @@ return {
   description = "an elf arcanist",
   race = "blood",
   experience = 175,
+  carry_strength = 800,
   speed = 70,
   mana_cost = 0,
   health = 220,

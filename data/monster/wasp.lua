@@ -5,6 +5,7 @@ return {
   description = "a wasp",
   race = "venom",
   experience = 24,
+  carry_strength = 100,
   speed = 120,
   mana_cost = 280,
   health = 35,

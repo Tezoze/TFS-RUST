@@ -5,6 +5,7 @@ return {
   description = "a cobra",
   race = "blood",
   experience = 30,
+  carry_strength = 100,
   speed = 20,
   mana_cost = 275,
   health = 65,

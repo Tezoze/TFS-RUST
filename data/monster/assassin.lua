@@ -5,6 +5,7 @@ return {
   description = "an assassin",
   race = "blood",
   experience = 105,
+  carry_strength = 500,
   speed = 72,
   mana_cost = 450,
   health = 175,

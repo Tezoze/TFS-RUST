@@ -364,6 +364,8 @@ enum Raw {
     Tile(i64, (i32, i32), String),
     /// Wire: beat, player label, tokenized hex.
     Wire(i64, String, String),
+    /// `minfo`: beat, monster label, body.
+    MonsterInfo(i64, String, String),
 }
 
 struct Actor {
@@ -374,6 +376,7 @@ struct Actor {
     /// shows up in what others receive, e.g. a killer's stats).
     wire: u32,
     last_state: String,
+    last_info: String,
 }
 
 /// `skill` lines: a saved character at that level with `progress` tries past it, as the
@@ -799,7 +802,13 @@ fn emit_wire(
     }
 }
 
-fn emit_states(world: &GameWorld, actors: &mut [Actor], beat: i64, raw: &RefCell<Vec<Raw>>) {
+fn emit_states(
+    world: &GameWorld,
+    actors: &mut [Actor],
+    beat: i64,
+    raw: &RefCell<Vec<Raw>>,
+    minfo: bool,
+) {
     for i in 0..actors.len() {
         let body = state_body(world, actors, actors[i].cid);
         if body != actors[i].last_state {
@@ -807,7 +816,63 @@ fn emit_states(world: &GameWorld, actors: &mut [Actor], beat: i64, raw: &RefCell
             raw.borrow_mut()
                 .push(Raw::State(beat, actors[i].label.clone(), body));
         }
+        if !minfo {
+            continue;
+        }
+        if let Some(info) = actors[i].cid.and_then(|c| monster_info(world, c))
+            && info != actors[i].last_info
+        {
+            actors[i].last_info.clone_from(&info);
+            raw.borrow_mut()
+                .push(Raw::MonsterInfo(beat, actors[i].label.clone(), info));
+        }
     }
+}
+
+/// `minfo` body, as the oracle's `MonsterInfoLine`: body objects by slot as
+/// `[slot,type,count]`, the objects of body containers in container order, the level
+/// skill's experience, the fist skill `[level,experience]` and the learning points.
+fn monster_info(world: &GameWorld, cid: CreatureId) -> Option<String> {
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(cid) else {
+        return None;
+    };
+    let entry = |iid: ItemId| -> Option<(u16, u32)> {
+        let item = world.items.get(iid)?;
+        let stackable = world
+            .items_db
+            .items
+            .get(&item.item_type)
+            .is_some_and(|t| t.stackable());
+        let count = if stackable { u32::from(item.count) } else { 1 };
+        Some((item.item_type, count))
+    };
+    let mut eq = Vec::new();
+    let mut bag = Vec::new();
+    for slot in 1u8..=10 {
+        let Some(iid) = m.inventory.equipment[usize::from(slot - 1)] else {
+            continue;
+        };
+        let Some((t, n)) = entry(iid) else {
+            continue;
+        };
+        eq.push(format!("[{slot},{t},{n}]"));
+        if let Some(cont) = world.container_registry.get(iid) {
+            for &child in &cont.items {
+                if let Some((t, n)) = entry(child) {
+                    bag.push(format!("[{t},{n}]"));
+                }
+            }
+        }
+    }
+    Some(format!(
+        "\"eq\":[{}],\"bag\":[{}],\"lx\":{},\"fist\":[{},{}],\"lp\":{}",
+        eq.join(","),
+        bag.join(","),
+        m.skill_level_exp,
+        m.melee_skill,
+        m.fist_exp,
+        m.base.learning_points,
+    ))
 }
 
 fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<GamePacket> {
@@ -1038,6 +1103,9 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
             Raw::Wire(b, label, hex) => {
                 format!("{{\"b\":{b},\"k\":\"wire\",\"c\":\"{label}\",\"hex\":\"{hex}\"}}")
             }
+            Raw::MonsterInfo(b, label, body) => {
+                format!("{{\"b\":{b},\"k\":\"mi\",\"c\":\"{label}\",{body}}}")
+            }
         };
         out.push_str(&line);
         out.push('\n');
@@ -1146,11 +1214,12 @@ fn drive(
             conn,
             wire: wire_id(world, cid),
             last_state: String::new(),
+            last_info: String::new(),
         });
     }
     emit_wire(world, scenario, &actors, 0, raw);
     emit_tiles(world, &mut watches, 0, raw);
-    emit_states(world, &mut actors, 0, raw);
+    emit_states(world, &mut actors, 0, raw, scenario.minfo);
 
     for b in 1..=scenario.beats {
         beat.set(i64::from(b));
@@ -1197,7 +1266,7 @@ fn drive(
         world.advance_beat(scenario.delay_for(b, beat_ms));
         emit_wire(world, scenario, &actors, i64::from(b), raw);
         emit_tiles(world, &mut watches, i64::from(b), raw);
-        emit_states(world, &mut actors, i64::from(b), raw);
+        emit_states(world, &mut actors, i64::from(b), raw, scenario.minfo);
     }
     Ok(actors)
 }

@@ -117,6 +117,9 @@ impl GameWorld {
                 self.enqueue_periodic_ping(conn_id, cid);
             }
 
+            if crate::parity_trace::lab_active() {
+                continue;
+            }
             if !idle_exempt && last_action == idle_warn_rounds {
                 let msg = format!(
                     "You have been idle for {} minutes. You will be disconnected in one minute if you are still idle then.",

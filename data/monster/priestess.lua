@@ -5,6 +5,7 @@ return {
   description = "a priestess",
   race = "blood",
   experience = 420,
+  carry_strength = 500,
   speed = 45,
   mana_cost = 0,
   health = 390,

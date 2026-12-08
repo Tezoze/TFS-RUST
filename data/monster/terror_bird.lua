@@ -5,6 +5,7 @@ return {
   description = "a terror bird",
   race = "blood",
   experience = 150,
+  carry_strength = 600,
   speed = 66,
   mana_cost = 490,
   health = 300,

@@ -1,0 +1,14 @@
+# A spit nettle (GoStrength -1) flees at full health but may never move: MovePossible
+# refuses every field (crnonpl.cc:2162-2166), so SearchFlightField finds none
+# (info.cc:1030) and it only casts. Its speed on the wire is 2*-1+80 = 78.
+name monster_immobile_772
+seed 502
+beats 600
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 60
+hp p1 3000 3000
+mana p1 295 295
+monster n spit_nettle 1 0
+minfo

@@ -5,6 +5,7 @@ return {
   description = "a rotworm",
   race = "blood",
   experience = 40,
+  carry_strength = 300,
   speed = 18,
   mana_cost = 305,
   health = 65,

@@ -5,6 +5,7 @@ return {
   description = "a dwarf soldier",
   race = "blood",
   experience = 70,
+  carry_strength = 800,
   speed = 48,
   mana_cost = 360,
   health = 135,

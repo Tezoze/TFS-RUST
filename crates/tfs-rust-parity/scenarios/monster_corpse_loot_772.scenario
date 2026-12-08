@@ -1,0 +1,23 @@
+# A knight kills a valkyrie and opens its corpse: ~TCreature moves the body objects into
+# the corpse in slot order, each in front (crmain.cc:267-282), so the hand items come
+# before the armor and the bag.
+name monster_corpse_loot_772
+seed 301
+beats 1100
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 60
+hp p1 3000 3000
+skill p1 sword 90
+equip p1 left 3264
+item 388 2 -1
+item 388 2 0
+item 388 2 1
+item 388 1 -1
+item 388 1 1
+monster m valkyrie 1 0
+minfo
+wire
+at 2 p1 attack m
+at 1000 p1 use 4247 1 0

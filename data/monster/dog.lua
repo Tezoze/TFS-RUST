@@ -5,6 +5,7 @@ return {
   description = "a dog",
   race = "blood",
   experience = 0,
+  carry_strength = 250,
   speed = 22,
   mana_cost = 220,
   health = 20,

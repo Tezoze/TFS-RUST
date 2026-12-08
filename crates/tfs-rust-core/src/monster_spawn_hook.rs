@@ -93,6 +93,7 @@ mod tests {
             name_description: "a rat".into(),
             race: "blood".into(),
             experience: 5,
+            carry_strength: None,
             speed: 27,
             health_now: 20,
             health_max: 20,

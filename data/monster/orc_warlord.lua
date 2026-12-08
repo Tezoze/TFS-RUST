@@ -5,6 +5,7 @@ return {
   description = "an orc warlord",
   race = "blood",
   experience = 670,
+  carry_strength = 800,
   speed = 77,
   mana_cost = 0,
   health = 950,

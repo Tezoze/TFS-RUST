@@ -77,7 +77,7 @@ fn monster_spawn_fields(t: &MonsterType) -> MonsterSpawnFields {
         wire_name: crate::login_out::monster_wire_name(&t.name, &t.name_description),
         now_hp,
         max_hp,
-        speed: t.speed as i32,
+        speed: t.speed,
         outfit: t.outfit.clone(),
         ai_config: MonsterAiConfig::from_monster_type(t),
         experience: t.experience,
@@ -1724,6 +1724,7 @@ mod tests {
             name_description: "a rat".into(),
             race: "blood".into(),
             experience: 5,
+            carry_strength: None,
             speed: 200,
             health_now: 20,
             health_max: 20,
@@ -1822,7 +1823,7 @@ mod tests {
         monsters.insert("rat".into(), gold_loot_rat());
         world.monsters_db = Arc::new(MonsterDatabase { monsters });
         let mut items = HashMap::new();
-        items.insert(1987u16, crate::test_support::bag_item_type(1987));
+        items.insert(2853u16, crate::test_support::bag_item_type(2853));
         items.insert(2148u16, stackable_gold_type());
         world.items_db = Arc::new(ItemDatabase {
             items,
@@ -1840,9 +1841,7 @@ mod tests {
             panic!("expected monster");
         };
         assert!(m.base.master.is_none(), "/m must not attach a master");
-        let has_loot = m.inventory.bag.is_some()
-            || m.inventory.equipment.iter().any(|s| s.is_some())
-            || !m.inventory.body.is_empty();
+        let has_loot = m.inventory.equipment.iter().any(|s| s.is_some());
         assert!(
             has_loot,
             "Game.createMonster must roll spawn loot like map spawn"
@@ -2337,6 +2336,7 @@ mod tests {
             name_description: "a poison spider".into(),
             race: "venom".into(),
             experience: 0,
+            carry_strength: None,
             speed: 40,
             health_now: 26,
             health_max: 26,

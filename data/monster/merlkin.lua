@@ -5,6 +5,7 @@ return {
   description = "a merlkin",
   race = "blood",
   experience = 135,
+  carry_strength = 800,
   speed = 57,
   mana_cost = 0,
   health = 230,
