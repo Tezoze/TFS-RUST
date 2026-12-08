@@ -1,0 +1,4 @@
+scenario monster_create_tile_taken
+heap: match (11 lines)
+rng: match (21 lines)
+state: match (8 lines)

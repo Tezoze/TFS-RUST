@@ -1,0 +1,5 @@
+scenario trade_stack_on_coins
+heap: match (4 lines)
+rng: match (0 lines)
+state: match (8 lines)
+wire: match (8 lines)

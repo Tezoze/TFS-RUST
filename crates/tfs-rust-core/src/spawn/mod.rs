@@ -4,6 +4,7 @@
 
 pub(crate) mod lifecycle;
 pub(crate) mod placement;
+mod set_on_map_772;
 
 use std::collections::HashMap;
 

@@ -268,13 +268,18 @@ impl GameWorld {
 
     /// `SearchFreeField` MovePossible arm (`info.cc:775–778`) + house gate with `HouseID == 0`.
     fn free_field_tile_ok(&self, pos: Position) -> bool {
+        // `HouseID == 0` → reject all house tiles (`info.cc:782–783`).
+        if matches!(self.map.get_tile(pos), Some(crate::tile::Tile::House(_))) {
+            return false;
+        }
+        self.free_field_move_possible(pos)
+    }
+
+    /// `SearchFreeField` MovePossible arm alone (`info.cc:775–778`), no house gate.
+    pub(crate) fn free_field_move_possible(&self, pos: Position) -> bool {
         let Some(tile) = self.map.get_tile(pos) else {
             return false;
         };
-        // `HouseID == 0` → reject all house tiles (`info.cc:782–783`).
-        if matches!(tile, crate::tile::Tile::House(_)) {
-            return false;
-        }
         let body = tile.body();
         let chain = body.map_object_chain();
         let Some(crate::tile::MapStackEntry::Ground(server_id)) = chain.first() else {
@@ -500,32 +505,6 @@ impl GameWorld {
         }
         self.map.register_creature_role_at(pos, cid, is_player);
         true
-    }
-
-    /// C++ `TCreature::SetOnMap` — `SearchLoginField(dist=1)` (`cract.cc:311`, `info.cc:861`).
-    pub fn place_creature_login(
-        &mut self,
-        cid: CreatureId,
-        requested: Position,
-    ) -> Option<Position> {
-        const LOGIN_DISTANCE: i32 = 1;
-        let home_house_id = match self.map.get_tile(requested) {
-            Some(Tile::House(h)) => h.house_id,
-            _ => 0,
-        };
-        let pos = search_login_field(requested, LOGIN_DISTANCE, |try_pos| {
-            self.probe_spawn_tile(cid, try_pos, false, home_house_id)
-                .login_possible
-        })?;
-        let old = self.creatures.get(cid)?.position();
-        if old != pos {
-            self.map.unregister_creature_at(old, cid);
-            if let Some(kind) = self.creatures.get_mut(cid) {
-                kind.set_position(pos);
-            }
-            self.map.register_creature_at(pos, cid);
-        }
-        Some(pos)
     }
 }
 

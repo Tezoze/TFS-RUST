@@ -1,0 +1,9 @@
+# Two players log in on the same tile. TCreature::SetOnMap (cract.cc:314) runs SearchLoginField distance 1 (info.cc:861): first SearchFreeField's east-first spiral over walkable fields, then LoginPossible; no random draw. The second player lands on the first free field of that spiral.
+name login_tile_taken
+seed 42
+beats 20
+arena 7
+player p1 0 0
+player p2 0 0
+player p3 0 0
+wire
