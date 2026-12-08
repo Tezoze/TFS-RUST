@@ -1,0 +1,33 @@
+# A creature under an Outfit illusion seen by a player who walks into view: the new map column carries the illusion outfit, not the base one (sending.cc SendCreature with the current Outfit; magic.cc:359-367 TOutfitImpact). p2 steps in and out of range of bazir while bazir changes its looks.
+name monster_illusion_view
+seed 131
+beats 600
+arena 13
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 60000 60000
+mana p1 495 495
+skill p1 sword 70
+skill p1 shielding 70
+skill p1 distance 40
+equip p1 right 3264
+monster m bazir 3 0
+player p2 12 0
+hp p2 60000 60000
+level p2 100
+at 60 p2 go w
+at 100 p2 go e
+at 140 p2 go w
+at 180 p2 go e
+at 220 p2 go w
+at 260 p2 go e
+at 300 p2 go w
+at 340 p2 go e
+at 380 p2 go w
+at 420 p2 go e
+at 460 p2 go w
+at 500 p2 go e
+at 540 p2 go w
+at 580 p2 go e
+wire
