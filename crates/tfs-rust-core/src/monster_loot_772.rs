@@ -143,6 +143,7 @@ impl GameWorld {
         value: i32,
     ) -> Result<Option<ItemId>, CreateError> {
         if self.monster_check_weight(cid, type_id, value).is_err() {
+            self.monster_loot_falls_to_map(cid, type_id, value);
             return Ok(None);
         }
         let mut containers = self.item_has_movement_event(type_id);
@@ -177,7 +178,46 @@ impl GameWorld {
             }
             containers = !containers;
         }
+        self.monster_loot_falls_to_map(cid, type_id, value);
         Ok(None)
+    }
+
+    /// Loot that fits nowhere is created on the monster's tile (`Create(GetMapContainer(..))`,
+    /// operate.cc:2702, :2744) and `TMonster::TMonster` deletes it at once
+    /// (crnonpl.cc:2089-2093). A cumulative object merges into a matching top object first
+    /// when the sum is at most 100 (`Create`, operate.cc "merge with top object"), so the
+    /// deleted object is the whole merged pile: the coins already lying there vanish too.
+    /// A new object that does not merge is created and deleted unseen.
+    fn monster_loot_falls_to_map(&mut self, cid: CreatureId, type_id: u16, value: i32) {
+        let stackable = self
+            .items_db
+            .items
+            .get(&type_id)
+            .is_some_and(|t| t.stackable());
+        if !stackable {
+            return;
+        }
+        let Some(pos) = self.creatures.get(cid).map(|k| k.position()) else {
+            return;
+        };
+        let Some(top) = self.get_top_object_for_move(pos, None) else {
+            return;
+        };
+        let Some((top_type, top_count)) = self.items.get(top).map(|i| (i.item_type, i.count))
+        else {
+            return;
+        };
+        if top_type != type_id {
+            return;
+        }
+        let count = i32::from(top_count) + value.max(1);
+        if count > 100 {
+            return;
+        }
+        let ffi = slotmap::Key::data(&top).as_ffi();
+        // `Change(Top, AMOUNT, Count)`, then `Delete(Item, -1)`.
+        let _ = self.lua_script_item_transform(ffi, type_id, count);
+        let _ = self.lua_script_item_remove(ffi, -1);
     }
 
     fn monster_body_object(&self, cid: CreatureId, slot: u8) -> Option<ItemId> {
