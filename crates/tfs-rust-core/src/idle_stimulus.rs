@@ -3983,7 +3983,16 @@ impl GameWorld {
                     Some(thing) => self.rebind_bound_move_object(cid, thing, obj),
                     None => Some(obj),
                 };
-                if let Some(obj) = rebound {
+                if let (Some(crate::thing::Thing::Creature(pushed)), Some(now)) = (bound, rebound)
+                    && pushed != cid
+                    && now.pos == dest
+                {
+                    // The pushed creature already stands on the destination: `CheckMapDestination`
+                    // finds the tile taken by itself (`MovePossible` false) and throws `NOROOM`
+                    // (`operate.cc:513-519`); there is no same-tile shortcut in `Move`.
+                    self.apply_todo_result_catch(cid, ReturnValue::NotEnoughRoom);
+                    TodoExecuteKind::Wait
+                } else if let Some(obj) = rebound {
                     // F8 S5 — walk-to-reach via `Go`-prepend. For map-tile sources, if the
                     // player isn't within 1 tile of the source, prepend `Go` + re-enqueue
                     // `Move` + `ToDoStart`. C++ `Move` executor re-validates the object at

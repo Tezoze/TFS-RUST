@@ -1,0 +1,30 @@
+# "Double push": a player drags another and then walks before the push lands (same beat, one beat and ten beats later), drags twice in a row (the second packet replaces the first), and walks then drags while the step is still cooling down (ToDoAdd on a locked list clears it; ToDoMove Delay 1000 + rest of the step, cract.cc).
+name push_double
+seed 42
+beats 200
+arena 9
+player a1 -6 -4
+player b1 -5 -4
+player a2 -2 -4
+player b2 -1 -4
+player a3 2 -4
+player b3 3 -4
+player a4 6 -4
+player b4 7 -4
+player a5 -4 4
+player b5 -3 4
+player a6 2 4
+player b6 3 4
+at 2 a1 move 99 -5 -4 -5 -3
+at 2 a1 go n
+at 2 a2 move 99 -1 -4 -1 -3
+at 3 a2 go n
+at 2 a3 move 99 3 -4 3 -3
+at 12 a3 go n
+at 2 a4 move 99 7 -4 7 -3
+at 4 a4 move 99 7 -4 7 -5
+at 2 a5 go s
+at 3 a5 move 99 -3 4 -3 5
+at 2 a6 path s s
+at 4 a6 move 99 3 4 3 5
+wire

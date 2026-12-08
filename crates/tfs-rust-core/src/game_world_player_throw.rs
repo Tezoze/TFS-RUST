@@ -72,20 +72,22 @@ impl GameWorld {
                     return Err(ReturnValue::NotPossible);
                 }
                 if moving_creature == cid {
-                    // 772 `Obj == this->CrObject` → `this->Go(DestX, DestY, DestZ)`.
-                    self.setup_player_walk_to_target(cid, to_pos, now)?;
-                    if self
-                        .creatures
-                        .get(cid)
-                        .is_some_and(|k| !k.base().walk_queue.is_empty())
-                    {
-                        if let Some(k) = self.creatures.get_mut(cid) {
-                            k.base_mut().todo.queue.push_front(CreatureAction::Go);
-                        }
-                        if self.todo_start_go_delay(cid, true) {
-                            self.schedule_immediate_todo_wakeup(cid);
-                        }
+                    // 772 `Obj == this->CrObject` → `this->Go(DestX, DestY, DestZ)`
+                    // (`cract.cc:482-485`): one step, taken at once inside `Move`. `Go` throws
+                    // `NOTACCESSIBLE` when the destination is not next to the player
+                    // (`cract.cc:383-389`); `on_walk` runs that check on the stored destination.
+                    let Some(here) = self.creatures.get(cid).map(|k| k.position()) else {
+                        return Err(ReturnValue::NotPossible);
+                    };
+                    let dir = self_drag_direction(here, to_pos).ok_or(ReturnValue::NotPossible)?;
+                    if let Some(k) = self.creatures.get_mut(cid) {
+                        let base = k.base_mut();
+                        base.walk_queue.clear();
+                        base.walk_destinations.clear();
+                        base.walk_queue.push_back(dir);
+                        base.walk_destinations.push_back(to_pos);
                     }
+                    self.on_walk(cid, false, now, None);
                     Ok(())
                 } else {
                     self.player_push_creature(cid, moving_creature, from_pos, to_pos)
@@ -2410,4 +2412,26 @@ mod push_hole_spectator_tests {
             "spectator must receive a creature-down update (remove/appear), not a same-z hole 0x6D only"
         );
     }
+}
+
+/// The step direction `Go` takes toward `to` (any direction when `to` is not adjacent:
+/// the adjacency check rejects that step). `None` for the player's own tile.
+fn self_drag_direction(
+    from: tfs_rust_common::Position,
+    to: tfs_rust_common::Position,
+) -> Option<tfs_rust_common::enums::Direction> {
+    use tfs_rust_common::enums::Direction;
+    let dx = (i32::from(to.x) - i32::from(from.x)).signum();
+    let dy = (i32::from(to.y) - i32::from(from.y)).signum();
+    Some(match (dx, dy) {
+        (0, -1) => Direction::North,
+        (1, 0) => Direction::East,
+        (0, 1) => Direction::South,
+        (-1, 0) => Direction::West,
+        (-1, 1) => Direction::SouthWest,
+        (1, 1) => Direction::SouthEast,
+        (-1, -1) => Direction::NorthWest,
+        (1, -1) => Direction::NorthEast,
+        _ => return None,
+    })
 }

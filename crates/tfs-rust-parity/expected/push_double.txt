@@ -1,0 +1,5 @@
+scenario push_double
+heap: match (26 lines)
+rng: match (0 lines)
+state: match (20 lines)
+wire: match (59 lines)
