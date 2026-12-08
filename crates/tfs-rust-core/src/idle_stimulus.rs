@@ -1673,6 +1673,7 @@ impl GameWorld {
                 SpellImpact::Drunk { .. } => "drunk".into(),
                 SpellImpact::Outfit { .. } => "outfit".into(),
                 SpellImpact::Invisible { .. } => "invisible".into(),
+                SpellImpact::Strength { .. } => "strength".into(),
             };
             let shape = match spell.shape {
                 SpellShape::Victim => "victim",
@@ -1922,81 +1923,49 @@ impl GameWorld {
                     }
                 }
             }
+            // `TOutfitImpact::handleCreature` (`magic.cc:359-367`): no `Damage`, no checks.
             SpellImpact::Outfit {
                 monster,
                 item,
                 duration,
             } => {
-                let look_type = monster
+                let race = monster
                     .as_ref()
-                    .and_then(|name| {
-                        self.monsters_db
-                            .get_by_name(name)
-                            .map(|t| t.outfit.look_type)
-                    })
-                    .unwrap_or(0);
+                    .and_then(|name| self.monsters_db.get_by_name(name))
+                    .map(|t| t.outfit.clone());
                 let look_type_ex = item.unwrap_or(0);
-                if look_type != 0 || look_type_ex != 0 {
-                    let cond = ActiveCondition {
-                        id: 0,
-                        sub_id: 0,
-                        ctype: ConditionType::Outfit,
-                        data: ConditionData::Outfit {
-                            look_type,
-                            look_type_ex,
-                        },
-                        timer_rounds_left: duration_ms_to_rounds(*duration),
-                        skill_count: 0,
-                        skill_max_count: 0,
-                        field_dot: false,
-                    };
-                    let params = CombatParams {
-                        primary_type: CombatType::Physical,
-                        dispel: None,
-                        apply_condition: Some(cond),
-                        armor: None,
-                        skip_pvp_half: false,
-                    };
-                    let _ = self.combat_execute_with_stimulus(
-                        Some(caster_id),
-                        target_id,
-                        &CombatDamage {
-                            primary: (CombatType::Physical, 0),
-                            secondary: (CombatType::Physical, 0),
-                        },
-                        &params,
-                    );
-                    self.on_condition_started(target_id, ConditionType::Outfit);
-                }
+                let outfit = match race {
+                    Some(o) if o.look_type != 0 => Some(crate::monster_illusion::IllusionOutfit {
+                        look_type: o.look_type,
+                        look_head: o.look_head.clamp(0, 255) as u8,
+                        look_body: o.look_body.clamp(0, 255) as u8,
+                        look_legs: o.look_legs.clamp(0, 255) as u8,
+                        look_feet: o.look_feet.clamp(0, 255) as u8,
+                        look_type_ex: 0,
+                    }),
+                    _ if look_type_ex != 0 => Some(crate::monster_illusion::IllusionOutfit {
+                        look_type: 0,
+                        look_head: 0,
+                        look_body: 0,
+                        look_legs: 0,
+                        look_feet: 0,
+                        look_type_ex,
+                    }),
+                    // `Outfit ((0, 0), n)` is `TOutfit::Invisible()`.
+                    _ => None,
+                };
+                self.outfit_impact_handle_creature(target_id, outfit, *duration / 1000);
             }
+            // 7.72 invisibility is `Outfit ((0, 0), n)` (`TOutfit::Invisible`).
             SpellImpact::Invisible { duration } => {
-                let cond = ActiveCondition {
-                    id: 0,
-                    sub_id: 0,
-                    ctype: ConditionType::Invisible,
-                    data: ConditionData::Generic { ticks: *duration },
-                    timer_rounds_left: duration_ms_to_rounds(*duration),
-                    skill_count: 0,
-                    skill_max_count: 0,
-                    field_dot: false,
-                };
-                let params = CombatParams {
-                    primary_type: CombatType::Physical,
-                    dispel: None,
-                    apply_condition: Some(cond),
-                    armor: None,
-                    skip_pvp_half: false,
-                };
-                let _ = self.combat_execute_with_stimulus(
-                    Some(caster_id),
-                    target_id,
-                    &CombatDamage {
-                        primary: (CombatType::Physical, 0),
-                        secondary: (CombatType::Physical, 0),
-                    },
-                    &params,
+                self.outfit_impact_handle_creature(target_id, None, *duration / 1000);
+            }
+            SpellImpact::Strength {
+                skills, duration, ..
+            } => {
+                self.strength_impact_handle_creature(
+                    caster_id, target_id, *skills, power, *duration,
                 );
-                self.on_condition_started(target_id, ConditionType::Invisible);
             }
             SpellImpact::Field { .. } => {
                 // Field is `handleField`-only (`magic.cc:167`); creature hits are no-ops.
