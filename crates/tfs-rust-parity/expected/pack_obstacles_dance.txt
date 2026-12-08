@@ -1,0 +1,5 @@
+scenario pack_obstacles_dance
+heap: match (182 lines)
+rng: match (376 lines)
+state: match (76 lines)
+wire: match (47 lines)

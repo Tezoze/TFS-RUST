@@ -1,0 +1,20 @@
+# A wall of holes with a gap at its far end: the rotworm must walk around it to reach p1.
+name wall_detour
+seed 144
+beats 400
+arena 7
+hole 0 -7
+hole 0 -6
+hole 0 -5
+hole 0 -4
+hole 0 -3
+hole 0 -2
+hole 0 -1
+hole 0 0
+hole 0 1
+hole 0 2
+hole 0 3
+hole 0 4
+player p1 -2 0
+monster m rotworm 3 0
+wire

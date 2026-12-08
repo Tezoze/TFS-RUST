@@ -1,0 +1,5 @@
+scenario summon_orc_shaman
+heap: match (307 lines)
+rng: match (605 lines)
+state: match (52 lines)
+wire: match (106 lines)

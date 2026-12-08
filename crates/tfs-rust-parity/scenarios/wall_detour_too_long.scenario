@@ -1,0 +1,22 @@
+# A long wall leaves only a detour longer than the 7.72 path search allows.
+name wall_detour_too_long
+seed 145
+beats 400
+arena 7
+hole 0 -7
+hole 0 -6
+hole 0 -5
+hole 0 -4
+hole 0 -3
+hole 0 -2
+hole 0 -1
+hole 0 0
+hole 0 1
+hole 0 2
+hole 0 3
+hole 0 4
+hole 0 5
+hole 0 6
+player p1 -1 -6
+monster m rotworm 1 -6
+wire

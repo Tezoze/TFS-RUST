@@ -1,0 +1,17 @@
+# A chasing knight kills the summoner; on their next IdleStimulus the summons lose their master, die and sleep (crnonpl.cc:2375-2411), and bodies go in CreatureList order (crmain.cc:1113-1125).
+name summoner_dies_necromancer
+seed 151
+beats 700
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 9000 9000
+mana p1 495 495
+skill p1 sword 100
+skill p1 shielding 90
+equip p1 right 3281
+monster m necromancer 1 0
+at 119 p1 tactics 1 1 1
+at 120 p1 attack m
+wire

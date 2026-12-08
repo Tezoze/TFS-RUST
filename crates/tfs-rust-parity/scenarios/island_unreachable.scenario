@@ -1,0 +1,16 @@
+# p1 stands on an island ringed by holes; an orc warrior cannot find any path to it.
+name island_unreachable
+seed 143
+beats 400
+arena 7
+hole -1 -1
+hole 0 -1
+hole 1 -1
+hole -1 0
+hole 1 0
+hole -1 1
+hole 0 1
+hole 1 1
+player p1 0 0
+monster m orc_warrior 4 0
+wire

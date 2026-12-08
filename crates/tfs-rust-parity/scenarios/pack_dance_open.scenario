@@ -1,0 +1,16 @@
+# Three cyclops reach p1 in open ground and dance around it while p1 fights one.
+name pack_dance_open
+seed 149
+beats 600
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 80
+hp p1 8000 8000
+skill p1 sword 60
+equip p1 right 3264
+monster m1 cyclops 4 0
+monster m2 cyclops -4 0
+monster m3 cyclops 0 4
+at 60 p1 attack m1
+wire

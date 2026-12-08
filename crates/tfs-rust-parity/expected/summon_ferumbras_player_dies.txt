@@ -1,0 +1,5 @@
+scenario summon_ferumbras_player_dies
+heap: match (48 lines)
+rng: match (368 lines)
+state: match (16 lines)
+wire: match (15 lines)

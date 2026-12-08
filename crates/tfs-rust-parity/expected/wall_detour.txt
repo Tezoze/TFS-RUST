@@ -1,0 +1,5 @@
+scenario wall_detour
+heap: match (43 lines)
+rng: match (37 lines)
+state: match (24 lines)
+wire: match (23 lines)

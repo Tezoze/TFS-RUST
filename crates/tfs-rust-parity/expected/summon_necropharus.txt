@@ -1,0 +1,5 @@
+scenario summon_necropharus
+heap: match (209 lines)
+rng: match (546 lines)
+state: match (43 lines)
+wire: match (75 lines)
