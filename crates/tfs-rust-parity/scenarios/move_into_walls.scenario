@@ -1,0 +1,18 @@
+# Single steps into a mountain, into a tile with no ground and into another player all fail with MOVENOTPOSSIBLE; the failed steps do not touch EarliestWalkTime.
+name move_into_walls
+seed 42
+beats 120
+arena 3
+player p1 0 0
+player p2 0 1
+item 1112 1 0
+at 1 p1 go e
+at 3 p1 go s
+at 5 p1 go w
+at 6 p1 go w
+at 8 p1 go w
+at 30 p1 go w
+at 31 p1 go w
+at 32 p1 go w
+at 60 p1 go w
+wire

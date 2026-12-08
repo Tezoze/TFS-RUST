@@ -71,7 +71,9 @@ anywhere else, so those tiles are not walkable. `hole dx dy` removes one tile's 
 and `at <beat> world item|clear ...` adds or removes one mid-run, before that beat's
 packets. `watch dx dy` adds a `tile` line whenever the loose objects on that tile change.
 Use a non-bank object (for example 1112, a mountain) as a blocker: the oracle leaves bank
-objects out of `tile` lines. Player actions are in `src/scenario.rs`; phase 1 added
+objects out of `tile` lines. `pathraw <byte>...` sends an auto-walk packet with raw
+direction bytes (any 0-255, zero or more); Rust runs it through the live 772 parser.
+Player actions are in `src/scenario.rs`; phase 1 added
 `move`, `use` and `say` (`say` takes several words, so spells can be cast). `home <label> <regen_s> <max>` declares a monster home, and
 `monster <label> <race> dx dy <home>` puts a monster in it.
 
@@ -123,9 +125,6 @@ appears as `?<id>`, which is itself a divergence.
   Scenarios stay under 30 rounds, so the Rust arm never fires either.
 - Two-object use while exhausted needs inventory setup, which the scenario format does
   not have yet.
-- A `turn` packet runs at once in Rust; 7.72 queues it (`CRotate`: `ToDoRotate` then
-  `ToDoStart`), so it adds a heap entry and can change the order of equal heap keys.
-  Spell scenarios avoid turns until that is fixed.
 - The oracle has no sockets, so it runs only the ping arm of `TConnection::Process`
   (`ParityProcessConnections`); the idle and lost-connection logouts stay off on both
   sides as long as scenarios stay short.

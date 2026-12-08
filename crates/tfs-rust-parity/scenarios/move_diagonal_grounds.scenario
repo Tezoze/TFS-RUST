@@ -1,0 +1,18 @@
+# Diagonal steps over different grounds: the diagonal delay is three times the target ground's waypoints, rounded up to beats (cract.cc TCreature::NotifyGo).
+name move_diagonal_grounds
+seed 42
+beats 400
+arena 7
+player p1 0 0
+level p1 30
+hole 1 1
+item 408 1 1
+hole 2 2
+item 104 2 2
+hole 3 1
+item 355 3 1
+hole 4 0
+item 4821 4 0
+at 1 p1 path se se ne ne
+at 200 p1 path sw sw nw nw
+wire

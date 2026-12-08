@@ -1,0 +1,13 @@
+# Raw auto-walk packets: bad direction bytes are skipped, an empty path only clears the walk with a snapback, and a 150-step path is accepted (receiving.cc CGoPath, no step cap).
+name move_path_raw_bytes
+seed 42
+beats 600
+arena 7
+player p1 0 0
+at 1 p1 pathraw 1 0 9 1 255 7
+at 60 p1 pathraw 5 5 5
+at 65 p1 pathraw
+at 100 p1 pathraw 0
+at 120 p1 pathraw 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5 1 5
+at 500 p1 stop
+wire

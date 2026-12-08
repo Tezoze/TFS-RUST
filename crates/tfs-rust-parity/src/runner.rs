@@ -891,6 +891,7 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
         Action::Path(steps) => GamePacket::AutoWalk {
             path: steps.iter().rev().map(|d| dir_to_direction(*d)).collect(),
         },
+        Action::PathRaw(_) => unreachable!("pathraw is parsed in the beat loop"),
         Action::Stop => GamePacket::StopAutoWalk,
         Action::Cancel => GamePacket::CancelAttackAndFollow,
         Action::Logout => GamePacket::Logout,
@@ -1244,7 +1245,23 @@ fn drive(
             let conn = actor
                 .conn
                 .ok_or_else(|| anyhow!("{} is not a player", cmd.label))?;
-            let packet = packet_for(&cmd.action, world, &actors)?;
+            let packet = match &cmd.action {
+                // Raw bytes go through the live 772 parser; a packet it refuses is dropped,
+                // as the connection reader drops it.
+                Action::PathRaw(bytes) => {
+                    let mut payload = vec![0x64, bytes.len() as u8];
+                    payload.extend_from_slice(bytes);
+                    let mut msg = tfs_rust_net::NetworkMessage::from_bytes(&payload);
+                    match tfs_rust_net::game_parse::parse_game_packet(
+                        &mut msg,
+                        tfs_rust_common::ProtocolVersion::V772,
+                    ) {
+                        Ok((_, packet)) => packet,
+                        Err(_) => continue,
+                    }
+                }
+                _ => packet_for(&cmd.action, world, &actors)?,
+            };
             batch.push(GameCommand::Game {
                 conn_id: conn,
                 packet,

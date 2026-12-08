@@ -44,7 +44,7 @@ use tfs_rust_net::outgoing_extra::send_text_message_simple;
 use crate::combat::uniform_random;
 use crate::creature::{CreatureKind, NpcActivity};
 use crate::creature_todo::{CreatureAction, trace_creature_todo};
-use crate::game_world::{DeferredTurnBroadcast, GameWorld};
+use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::login_out::{
     MapDescribeCtx, creature_omitted_from_other_clients, creature_wire_id, map_tile_content_into,
@@ -792,47 +792,6 @@ impl GameWorld {
         self.creature_to_conn.get(&cid).copied()
     }
 
-    /// Send a deferred `0x6B` from [`Self::player_turn_request`], if any (`walk-smoothness-audit` Bug 7).
-    pub fn flush_deferred_turn_broadcast(&mut self, cid: CreatureId) {
-        let Some(data) = self.deferred_turn_broadcast.remove(&cid) else {
-            return;
-        };
-        let DeferredTurnBroadcast {
-            guid,
-            pos,
-            stack_772,
-            stack_otc,
-            own_client_only,
-            dir,
-        } = data;
-        let stack_772 = CreatureStackIndex {
-            shared: stack_772,
-            own_client_only: own_client_only.clone(),
-        };
-        let stack_otc = CreatureStackIndex {
-            shared: stack_otc,
-            own_client_only,
-        };
-        // Grid-based fan-out (audit #4) — `spectator_conns_via_grid` already applies
-        // `can_see_position`, so every conn here can see `pos`.
-        let spectators: Vec<ConnId> = self.spectator_conns_via_grid(pos);
-        for conn in spectators {
-            let Some(&viewer) = self.conn_to_creature.get(&conn) else {
-                continue;
-            };
-            if !self.viewer_has_creature_on_client(viewer, cid) {
-                continue;
-            }
-            let stack_u8 =
-                stack_u8_for_turn(stack_for_viewer(self, &stack_772, &stack_otc, viewer));
-            let packet = self
-                .codec
-                .encode_creature_turn(guid, stack_u8, pos, dir as u8, false)
-                .into_bytes();
-            self.enqueue_outgoing(conn, packet);
-        }
-    }
-
     /// 772 `TCreature::ToDoClear` — clear the entire ToDo queue + walk queue + cancel wakeup.
     ///
     /// Returns `true` when there was a pending `Go` (walk in progress), in which case the caller
@@ -912,9 +871,6 @@ impl GameWorld {
         direction: Direction,
         now: Instant,
     ) {
-        // `tasks/walk-direction-change-audit.md`: flush pending `0x6B` before move — do not drop it while
-        // the client already applied the turn locally (cancel caused facing desync).
-        self.flush_deferred_turn_broadcast(cid);
         // TFS `Game::playerMove` clears pending walk-action (`game.cpp` ~1893).
         self.clear_player_walk_action(cid);
         let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
@@ -961,7 +917,6 @@ impl GameWorld {
         path: Vec<Direction>,
         now: Instant,
     ) {
-        self.flush_deferred_turn_broadcast(cid);
         let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
             return;
         };
@@ -977,6 +932,10 @@ impl GameWorld {
 
         // 772 unified ToDo path — `CGoPath` (`receiving.cc:120-199`).
         self.player_todo_clear_with_snapback(conn_id, cid);
+        // No valid step: `ToDoStart` on an empty list does nothing (`cract.cc:1061-1062`).
+        if path.is_empty() {
+            return;
+        }
         let cur_pos = self.creatures.get(cid).map(|k| k.position());
         if let (Some(CreatureKind::Player(pl)), Some(pos)) = (self.creatures.get_mut(cid), cur_pos)
         {
@@ -1015,52 +974,21 @@ impl GameWorld {
         }
     }
 
-    /// TFS `Game::playerTurn` + `internalCreatureTurn` (`game.cpp` ~3354–3366, ~3703–3720).
-    /// OTClient sends `0x6F–0x72` for in-place turns; ignoring them left server facing out of sync with
-    /// the client during sharp direction changes (Move + Turn ordering).
+    /// 7.72 `CRotate` (`receiving.cc:213-231`): `ToDoRotate(Direction)` then `ToDoStart`.
     ///
-    /// `tasks/walk-smoothness-audit.md` Bug 7: `Map::moveCreature`-style facing from the next step can
-    /// overwrite `direction` immediately after a turn. We defer `0x6B` when standing so the game loop
-    /// can drop it if `Move`/`AutoWalk` is next on the wire; we skip deferring when a walk is already
-    /// queued (the next step sets facing).
+    /// The turn is queued, not run at once. `ToDoAdd` clears a locked list first, so a turn
+    /// during a walk drops the rest of the walk with a snapback (`cract.cc:1042-1051`). The
+    /// queued `TDRotate` runs on the next wakeup (`CalculateDelay` default 0, clamped to 1 by
+    /// `ToDoStart`, `cract.cc:1061-1077`) and calls `TCreature::Rotate(int)`, which announces
+    /// the direction even when it does not change (`cract.cc:447-450`). A step command that
+    /// arrives before that wakeup clears the queued turn (`CGoDirection` `ToDoClear`).
     pub fn player_turn_request(&mut self, cid: CreatureId, dir: Direction, now: Instant) {
-        let (already, guid, pos) = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => (p.base.direction == dir, p.guid, p.base.position),
+        match self.creatures.get_mut(cid) {
+            Some(CreatureKind::Player(p)) => p.last_activity = now,
             _ => return,
-        };
-        if already {
-            self.flush_deferred_turn_broadcast(cid);
-            return;
         }
-
-        self.flush_deferred_turn_broadcast(cid);
-
-        if let Some(CreatureKind::Player(p)) = self.creatures.get_mut(cid) {
-            p.base.direction = dir;
-            p.last_activity = now;
-        }
-
-        if self.creatures.get(cid).is_some_and(|k| match k {
-            CreatureKind::Player(p) => !p.base.walk_queue.is_empty(),
-            _ => false,
-        }) {
-            return;
-        }
-
-        let snap = capture_creature_stack_snapshot(self, pos);
-        let (stack_772, stack_otc) = stack_indexes_for_snapshot(self, &snap, cid);
-
-        self.deferred_turn_broadcast.insert(
-            cid,
-            DeferredTurnBroadcast {
-                guid,
-                pos,
-                stack_772: stack_772.shared,
-                stack_otc: stack_otc.shared,
-                own_client_only: stack_772.own_client_only,
-                dir,
-            },
-        );
+        self.creature_todo_add(cid, crate::creature_todo::CreatureAction::Rotate { dir });
+        self.todo_start(cid);
     }
 
     /// TFS `Player::stopWalk` (`player.cpp` ~3398); 772 `CGoStop` → `ToDoStop`
@@ -1079,11 +1007,13 @@ impl GameWorld {
         // walk, not the fresh one — `player_auto_walk_path` already cleared the previous
         // walk via `player_todo_clear_with_snapback`. If the new walk was armed within
         // a short window, ignore the stop entirely.
-        let last_armed = self
-            .creatures
-            .get(cid)
-            .map(|k| k.base().last_auto_walk_armed_ms)
-            .unwrap_or(u64::MAX);
+        //
+        // The official client never sends that stray stop, and 7.72 `CGoStop` has no such
+        // window (`receiving.cc:201-211`), so the skip applies to OTClient connections only.
+        let last_armed = match self.creatures.get(cid) {
+            Some(CreatureKind::Player(p)) if p.is_otclient() => p.base.last_auto_walk_armed_ms,
+            _ => u64::MAX,
+        };
         if last_armed != u64::MAX {
             let since_armed = self.server_ms.saturating_sub(last_armed);
             if since_armed <= 400 {

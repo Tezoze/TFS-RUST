@@ -32,6 +32,7 @@
 //! ```
 //!
 //! Commands after `at <beat> <player>`: `go <dir8>`, `turn <dir4>`, `path <dir8>...`,
+//! `pathraw <byte>...` (raw `CGoPath` direction bytes, parsed by the 772 parser),
 //! `stop`, `cancel`, `logout`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
 //! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `use <type> <dx> <dy>`, `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
@@ -100,6 +101,9 @@ pub enum Action {
     Go(Dir),
     Turn(Dir),
     Path(Vec<Dir>),
+    /// `pathraw <byte>...`: a `CGoPath` packet with these raw direction bytes (any 0-255,
+    /// zero or more), sent through the 772 packet parser.
+    PathRaw(Vec<u8>),
     Stop,
     Cancel,
     /// Client logout request (`CQuitGame`).
@@ -507,6 +511,12 @@ fn parse_action(w: &[&str]) -> Result<Action> {
                 .iter()
                 .map(|d| Dir::parse(d))
                 .collect::<Result<_>>()?,
+        ),
+        ("pathraw", _) => Action::PathRaw(
+            w[1..]
+                .iter()
+                .map(|b| b.parse::<u8>())
+                .collect::<Result<_, _>>()?,
         ),
         ("stop", 1) => Action::Stop,
         ("cancel", 1) => Action::Cancel,

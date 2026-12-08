@@ -299,7 +299,9 @@ fn parse_extended_opcode(msg: &mut NetworkMessage) -> Result<GamePacket> {
 fn parse_auto_walk(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result<GamePacket> {
     let n = msg.read_u8()? as usize;
     let len_invalid = match version.raw() {
-        772 => n == 0 || msg.unread_bytes() != n || n > 128,
+        // 7.72 `CGoPath` (`receiving.cc:120-170`) reads `Steps` bytes with no cap; zero steps
+        // is a valid packet that only clears the walk.
+        772 => msg.unread_bytes() < n,
         // `800src/protocolgame.cpp` `parseAutoWalk` ~734: empty or truncated, no 128 cap.
         800 | 1098 => n == 0 || msg.unread_bytes() != n,
         other => unreachable!("unsupported protocol version {other}"),
@@ -320,7 +322,12 @@ fn parse_auto_walk(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result
     // C++ reads with `getPreviousByte()` — last queued step is executed first (`protocolgame.cpp` ~857–889).
     let mut path = Vec::with_capacity(n);
     for raw in raw_dirs.into_iter().rev() {
-        path.push(raw_dir_to_direction(raw)?);
+        match raw_dir_to_direction(raw) {
+            Ok(dir) => path.push(dir),
+            // 7.72 `CGoPath` skips a byte that is not a direction (`default: continue`).
+            Err(_) if version.raw() == 772 => {}
+            Err(e) => return Err(e),
+        }
     }
     tracing::debug!(?path, "autowalk: execution-order path (rev of wire)");
     Ok(GamePacket::AutoWalk { path })

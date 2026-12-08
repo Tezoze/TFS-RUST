@@ -1,0 +1,27 @@
+# Objects and grounds that block a step: table, counter, barrel, fir tree, bush, closed door, statue, fence, magic-wall-free stone; grounds swamp, lava, stone wall and shallow water (Unpass). Each step fails with MOVENOTPOSSIBLE and no snapback.
+name move_obstacles_blocking
+seed 42
+beats 260
+arena 7
+player p1 0 0
+item 2322 1 0
+item 2317 -1 0
+item 2519 0 1
+item 3614 0 -1
+item 3681 1 1
+item 1628 -1 -1
+item 2025 1 -1
+item 2171 -1 1
+hole 3 0
+item 659 3 0
+at 1 p1 go e
+at 3 p1 go w
+at 5 p1 go s
+at 7 p1 go n
+at 9 p1 go se
+at 11 p1 go nw
+at 13 p1 go ne
+at 15 p1 go sw
+at 40 p1 path ne e se
+at 100 p1 path e e e
+wire

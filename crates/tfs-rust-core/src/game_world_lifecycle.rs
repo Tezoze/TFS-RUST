@@ -163,7 +163,6 @@ impl GameWorld {
             self.release_player_item_trees(id);
         }
 
-        self.deferred_turn_broadcast.remove(&id);
         self.questlog_toasted_round.remove(&id);
         self.sleep_until_damage.remove(&id);
         self.stop_event_walk(id);

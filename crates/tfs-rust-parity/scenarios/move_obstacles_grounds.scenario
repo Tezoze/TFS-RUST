@@ -1,0 +1,19 @@
+# Unwalkable grounds next to each other (Bank+Unpass, waypoints 0): swamp, lava, stone wall, shallow water 618. Auto-walk into them stops with MOVENOTPOSSIBLE.
+name move_obstacles_grounds
+seed 42
+beats 200
+arena 7
+player p1 0 0
+hole 2 0
+item 659 2 0
+hole 0 2
+item 647 0 2
+hole -2 0
+item 373 -2 0
+hole 0 -2
+item 618 0 -2
+at 1 p1 path e e
+at 40 p1 path s s
+at 80 p1 path w w
+at 120 p1 path n n
+wire

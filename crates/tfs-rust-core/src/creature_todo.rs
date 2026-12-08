@@ -162,10 +162,14 @@ pub enum CreatureAction {
         count: u8,
     },
     /// `TDTurn` — `cract.cc:1326-1351` `ToDoTurn` (rotate a rotatable *item*,
-    /// `CTurnObject` `receiving.cc:549`). **Not** `CRotate` (player facing) — that's
-    /// `GamePacket::Turn` and stays immediate (`receiving.cc:213`). No `Rotate` variant
-    /// on this enum (§3 note); this `Turn` variant is the item-rotate action only.
+    /// `CTurnObject` `receiving.cc:549`). **Not** `CRotate` (player facing) — that is
+    /// [`Self::Rotate`].
     Turn { obj: ActionObjectRef },
+    /// `TDRotate` — `cract.cc:1168-1180` `ToDoRotate` (`CRotate` `receiving.cc:213`).
+    /// Execute calls `TCreature::Rotate(int)` (`cract.cc:447-450`).
+    Rotate {
+        dir: tfs_rust_common::enums::Direction,
+    },
     /// `TDTrade` — `cract.cc:1202-1256` `ToDoTrade` / execute `Trade` (`cract.cc:653`).
     Trade {
         obj: ActionObjectRef,

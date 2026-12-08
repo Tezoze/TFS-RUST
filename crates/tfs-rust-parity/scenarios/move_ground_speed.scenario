@@ -1,0 +1,22 @@
+# Walking over grounds with different waypoints: wooden floor 100, dirt 110, grass 150, sand 160, muddy floor 200, shallow water 170.
+name move_ground_speed
+seed 42
+beats 300
+arena 7
+player p1 -3 0
+hole -2 0
+item 408 -2 0
+hole -1 0
+item 103 -1 0
+hole 1 0
+item 104 1 0
+hole 2 0
+item 355 2 0
+hole 3 0
+item 865 3 0
+hole 3 1
+item 4821 3 1
+hole 2 1
+item 424 2 1
+at 1 p1 path e e e e e e s w nw
+wire

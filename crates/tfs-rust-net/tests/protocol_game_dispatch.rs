@@ -84,11 +84,14 @@ fn parse_auto_walk_valid() {
 
 #[test]
 fn parse_auto_walk_invalid_length() {
-    // payload: opcode 0x64, length 2, but has 3 direction bytes (extra trailing byte)
+    // payload: opcode 0x64, length 2, but has 3 direction bytes (extra trailing byte).
+    // 7.72 `CGoPath` reads `Steps` bytes and ignores the rest; 1098 rejects it.
     let payload = [0x64, 2, 1, 3, 5];
-    for version in [ProtocolVersion::V772, ProtocolVersion::V1098] {
-        assert!(game_command_from_payload(ConnId(1), &payload, version).is_err());
-    }
+    assert!(game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V1098).is_err());
+    assert_eq!(
+        auto_walk_path(&payload, ProtocolVersion::V772),
+        vec![Direction::North, Direction::East]
+    );
 
     // payload: opcode 0x64, length 4, but only has 3 direction bytes (missing byte)
     let payload = [0x64, 4, 1, 3, 5];
@@ -97,26 +100,37 @@ fn parse_auto_walk_invalid_length() {
     }
 }
 
-#[test]
-fn parse_auto_walk_max_dirs_772() {
-    let mut payload = vec![0x64, 129];
-    payload.extend(std::iter::repeat_n(1, 129));
-
-    // 772 restricts to <= 128 directions.
-    assert!(game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V772).is_err());
-
-    // 1098 allows > 128 directions if payload matches.
-    let cmd =
-        game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V1098).expect("parse");
-    match cmd {
-        GameCommand::Game { packet, .. } => match packet {
-            GamePacket::AutoWalk { path } => {
-                assert_eq!(path.len(), 129);
-            }
-            p => panic!("expected AutoWalk, got {:?}", p),
-        },
-        _ => panic!("expected Game command"),
+fn auto_walk_path(payload: &[u8], version: ProtocolVersion) -> Vec<Direction> {
+    match game_command_from_payload(ConnId(1), payload, version).expect("parse") {
+        GameCommand::Game {
+            packet: GamePacket::AutoWalk { path },
+            ..
+        } => path,
+        other => panic!("expected AutoWalk, got {other:?}"),
     }
+}
+
+#[test]
+fn parse_auto_walk_long_paths() {
+    // 7.72 `CGoPath` has no step cap (`receiving.cc:137`); 1098 has none either.
+    let mut payload = vec![0x64, 200];
+    payload.extend(std::iter::repeat_n(1, 200));
+    for version in [ProtocolVersion::V772, ProtocolVersion::V1098] {
+        assert_eq!(auto_walk_path(&payload, version).len(), 200);
+    }
+}
+
+#[test]
+fn parse_auto_walk_772_skips_bad_directions_and_allows_zero_steps() {
+    // `CGoPath` skips a byte that is not 1-8 (`receiving.cc:156-158`).
+    let payload = [0x64, 4, 1, 0, 9, 7];
+    assert_eq!(
+        auto_walk_path(&payload, ProtocolVersion::V772),
+        vec![Direction::South, Direction::East]
+    );
+    assert!(game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V1098).is_err());
+    // Zero steps only clears the walk.
+    assert!(auto_walk_path(&[0x64, 0], ProtocolVersion::V772).is_empty());
 }
 
 /// Classic 8.0 accepts the 772 opcode set and rejects market.

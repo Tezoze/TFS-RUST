@@ -1,0 +1,12 @@
+# An auto-walk across a fire field and a poison field: damage on entry does not stop the walk.
+name move_path_through_fields
+seed 7
+beats 400
+arena 7
+player p1 0 0
+hp p1 300 300
+item 2123 1 0
+item 2121 2 0
+item 2123 3 0
+at 1 p1 path e e e e e
+wire
