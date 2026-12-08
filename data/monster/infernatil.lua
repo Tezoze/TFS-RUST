@@ -150,7 +150,7 @@ return {
   },
   summons = {
     max = 4,
-    { name = "Demon", delay = 14, max = 4 },
+    { name = "Demon", delay = 14, max = 4, effect = "fire" },
   },
   loot = {
     { id = 3026, chance = 12500, count_max = 15 }, -- white pearl

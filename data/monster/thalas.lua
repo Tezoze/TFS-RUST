@@ -128,7 +128,7 @@ return {
   },
   summons = {
     max = 8,
-    { name = "Slime", delay = 12, max = 8 },
+    { name = "slime2", delay = 12, max = 8, radius = 2 },
   },
   loot = {
     { id = 3053, chance = 5000 }, -- time ring

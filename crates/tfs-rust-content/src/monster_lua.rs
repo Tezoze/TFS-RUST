@@ -790,12 +790,16 @@ fn parse_summons_table(t: &Table, file: &str) -> Result<(u32, Vec<SummonBlock>)>
         if chance > 100 {
             chance = 100;
         }
+        let radius = table_i32(&row, "radius").unwrap_or(0).clamp(0, 7);
+        let effect: Option<String> = row.get("effect").ok();
         summons.push(SummonBlock {
             name,
             delay,
             max,
             force,
             chance,
+            radius,
+            effect,
         });
     }
     Ok((max_summons, summons))
@@ -1176,6 +1180,14 @@ fn emit_summons(out: &mut String, max_summons: u32, summons: &[SummonBlock]) {
         if s.force {
             out.push_str(", force = true");
         }
+        if s.radius != 0 {
+            out.push_str(", radius = ");
+            out.push_str(&s.radius.to_string());
+        }
+        if let Some(effect) = &s.effect {
+            out.push_str(", effect = ");
+            out.push_str(&lua_string(effect));
+        }
         out.push_str(" },\n");
     }
     out.push_str("  },\n");
@@ -1503,7 +1515,7 @@ mod tests {
                 assert_spell_shape(a, b);
             }
         }
-        assert_eq!(n, 159, "stock 772 pack size");
+        assert_eq!(n, 160, "stock 772 pack size");
     }
 
     #[test]
@@ -1514,7 +1526,7 @@ mod tests {
         }
         let items = repo_items();
         let db = load_monster_dir(&dir, &items).expect("load lua monsters");
-        assert_eq!(db.monsters.len(), 159, "one type per lua file");
+        assert_eq!(db.monsters.len(), 160, "one type per lua file");
         let dragon = db.get_by_name("Dragon").expect("dragon");
         assert_eq!(dragon.name, "dragon");
         assert_eq!(dragon.speed, 45);

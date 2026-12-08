@@ -165,6 +165,12 @@ pub struct SummonBlock {
     pub force: bool,
     /// XML `chance` (default 100); unused by 772 CASTING (delay modulus only).
     pub chance: i32,
+    /// 7.72 `.mon` `Origin (radius, effect) -> Summon`: circle radius around the caster.
+    /// Every `.mon` summon is radius 0 except Pharaoh Thalas (2).
+    pub radius: i32,
+    /// 7.72 `.mon` summon effect name; `None` = `EFFECT_MAGIC_BLUE` (13), the effect of every
+    /// `.mon` summon except Infernatil's (16).
+    pub effect: Option<String>,
 }
 
 #[derive(Debug, Clone)]

@@ -58,6 +58,6 @@ return {
   },
   summons = {
     max = 3,
-    { name = "Slime", delay = 11, max = 3 },
+    { name = "slime2", delay = 11, max = 3 },
   },
 }
