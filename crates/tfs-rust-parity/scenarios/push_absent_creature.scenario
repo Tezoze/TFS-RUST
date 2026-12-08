@@ -1,0 +1,12 @@
+# The player pushes a rat that has already walked away: CMoveObject answers "Sorry, not possible." and yields (receiving.cc:280-285).
+name push_absent_creature
+seed 164
+beats 300
+arena 6
+floor 1
+player p1 0 0
+monster m rat 1 0
+hole 2 0
+item 385 2 0
+at 60 p1 move 99 1 0 2 0
+wire

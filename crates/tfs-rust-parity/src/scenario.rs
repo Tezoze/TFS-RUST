@@ -91,6 +91,8 @@ pub struct Actor {
     pub kind: ActorKind,
     pub dx: i32,
     pub dy: i32,
+    /// `on <label> <dz>`: starts on the arena floor plus `dz`.
+    pub dz: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,6 +153,12 @@ pub struct Scenario {
     pub beats: u32,
     pub radius: i32,
     pub holes: Vec<(i32, i32)>,
+    /// `floor <dz>`: another grass arena of the same radius on the arena floor plus `dz`.
+    pub floors: Vec<i32>,
+    /// `hole dx dy dz`: no ground on that tile of a `floor`.
+    pub holes_z: Vec<(i32, i32, i32)>,
+    /// `itemz <type> dx dy dz [value]`: like `item`, on another floor.
+    pub items_z: Vec<(u16, i32, i32, i32, u16)>,
     pub actors: Vec<Actor>,
     pub commands: Vec<Command>,
     pub lags: Vec<(u32, u64)>,
@@ -241,6 +249,9 @@ impl Scenario {
             beats: 0,
             radius: 7,
             holes: Vec::new(),
+            floors: Vec::new(),
+            holes_z: Vec::new(),
+            items_z: Vec::new(),
             actors: Vec::new(),
             commands: Vec::new(),
             lags: Vec::new(),
@@ -346,11 +357,28 @@ impl Scenario {
             ("beats", 2) => self.beats = w[1].parse()?,
             ("arena", 2) => self.radius = int(1)?,
             ("hole", 3) => self.holes.push((int(1)?, int(2)?)),
+            ("hole", 4) => self.holes_z.push((int(1)?, int(2)?, int(3)?)),
+            ("floor", 2) => self.floors.push(int(1)?),
+            ("itemz", 5 | 6) => self.items_z.push((
+                w[1].parse()?,
+                int(2)?,
+                int(3)?,
+                int(4)?,
+                w.get(5).map_or(Ok(0), |v| v.parse())?,
+            )),
+            ("on", 3) => {
+                let dz = int(2)?;
+                let Some(a) = self.actors.iter_mut().find(|a| a.label == w[1]) else {
+                    bail!("`on` names unknown actor `{}`", w[1]);
+                };
+                a.dz = dz;
+            }
             ("player", 4) => self.actors.push(Actor {
                 label: w[1].to_string(),
                 kind: ActorKind::Player,
                 dx: int(2)?,
                 dy: int(3)?,
+                dz: 0,
             }),
             ("monster", 5 | 6) => self.actors.push(Actor {
                 label: w[1].to_string(),
@@ -360,6 +388,7 @@ impl Scenario {
                 },
                 dx: int(3)?,
                 dy: int(4)?,
+                dz: 0,
             }),
             ("npc", 5) => self.actors.push(Actor {
                 label: w[1].to_string(),
@@ -368,6 +397,7 @@ impl Scenario {
                 },
                 dx: int(3)?,
                 dy: int(4)?,
+                dz: 0,
             }),
             ("home", 4) => self.homes.push(Home {
                 label: w[1].to_string(),

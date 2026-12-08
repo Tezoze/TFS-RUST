@@ -114,6 +114,12 @@ fn offset(dx: i32, dy: i32) -> Position {
     )
 }
 
+/// [`offset`] on the arena floor plus `dz`.
+fn offset_z(dx: i32, dy: i32, dz: i32) -> Position {
+    let p = offset(dx, dy);
+    Position::new(p.x, p.y, (i32::from(p.z) + dz) as u8)
+}
+
 fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
     let mut map = Map {
         width: MAP_SIZE,
@@ -165,6 +171,24 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
                 Tile::Normal(body)
             };
             map.insert_tile(offset(dx, dy), tile);
+        }
+    }
+    // `floor <dz>`: same-radius grass on other floors (holes are on the arena floor only).
+    for &dz in &scenario.floors {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if scenario.holes_z.contains(&(dx, dy, dz)) {
+                    continue;
+                }
+                let body = TileBody {
+                    ground: Some(ARENA_GROUND_TYPE),
+                    ground_item: None,
+                    stacks: None,
+                    flags: 0,
+                    zone: ZoneType::Normal,
+                };
+                map.insert_tile(offset_z(dx, dy, dz), Tile::Normal(body));
+            }
         }
     }
 
@@ -655,10 +679,28 @@ fn emit_tiles(
 }
 
 /// `at N world ...`: map edits, run before that beat's packets.
+/// A `hole` tile has no tile at all; the oracle still `Create`s objects there, so lay an
+/// empty one first (stairs and holes are ground-like objects on real maps).
+fn ensure_tile(world: &mut GameWorld, p: Position) {
+    if world.map.get_tile(p).is_none() {
+        world.map.insert_tile(
+            p,
+            Tile::Normal(TileBody {
+                ground: None,
+                ground_item: None,
+                stacks: None,
+                flags: 0,
+                zone: ZoneType::Normal,
+            }),
+        );
+    }
+}
+
 fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
     match action {
         Action::PlaceItem { item, at, value } => {
             let p = offset(at.0, at.1);
+            ensure_tile(world, p);
             // The oracle lays objects with `Create(Con, Type, Value)`: Value 0 by default,
             // so an empty fluid container.
             world
@@ -808,7 +850,12 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             GamePacket::Throw(ThrowPayload {
                 from_pos,
                 sprite_id: *item,
-                from_stack_pos: stack_pos_of(world, from_pos, *item)?,
+                // Type 99 is a creature; the oracle always sends stack position 1.
+                from_stack_pos: if *item == 99 {
+                    1
+                } else {
+                    stack_pos_of(world, from_pos, *item)?
+                },
                 to_pos: offset(to.0, to.1),
                 count: *count,
             })
@@ -857,7 +904,7 @@ fn install_homes(
             if *h != home.label {
                 continue;
             }
-            let pos = offset(a.dx, a.dy);
+            let pos = offset_z(a.dx, a.dy, a.dz);
             let center = *center.get_or_insert(pos);
             entries.push(SpawnEntry::Monster {
                 name: race.clone(),
@@ -982,6 +1029,14 @@ fn drive(
             },
         )?;
     }
+    for &(item, dx, dy, dz, value) in &scenario.items_z {
+        let p = offset_z(dx, dy, dz);
+        ensure_tile(world, p);
+        world
+            .lua_script_game_create_item(item, value, Some((p.x, p.y, p.z)))
+            .map_err(|e| anyhow!("place {item}: {e}"))?
+            .with_context(|| format!("place {item} at {dx},{dy},{dz} failed"))?;
+    }
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();
     install_house(world, scenario);
@@ -990,7 +1045,7 @@ fn drive(
     let mut actors: Vec<Actor> = Vec::new();
     let mut next_guid = 1u32;
     for a in &scenario.actors {
-        let pos = offset(a.dx, a.dy);
+        let pos = offset_z(a.dx, a.dy, a.dz);
         let (cid, conn) = match &a.kind {
             ActorKind::Player => {
                 let guid = next_guid;
