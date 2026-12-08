@@ -1,0 +1,17 @@
+# Two players work one tile: p1 drops an object onto a tile while p2 drags the object that was on top there, with p2's client still showing the old top (stack position 1).
+name item_drag_two_players
+seed 42
+beats 200
+arena 7
+player p1 0 0
+player p2 2 0
+item 3267 1 1
+item 3003 0 1
+watch 1 1
+watch 2 1
+watch 0 1
+at 1 p1 move 3003 0 1 1 1
+at 3 p2 move 3267 1 1 2 1 1 1
+at 60 p2 move 3003 1 1 2 1 1 1
+at 62 p1 move 3267 1 1 0 1 1 1
+wire

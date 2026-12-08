@@ -1,0 +1,5 @@
+scenario item_drag_quick_stack
+heap: match (26 lines)
+rng: match (0 lines)
+state: match (20 lines)
+wire: match (11 lines)

@@ -1,0 +1,16 @@
+# Dragging an object that is not next to the player: ToDoMove first walks there (cract.cc ToDoGo before the Wait(100) and Move), and a new command on the way clears it. An object on another floor is refused (UPSTAIRS/DOWNSTAIRS).
+name item_move_walk_to
+seed 42
+beats 300
+arena 7
+player p1 0 0
+item 3267 3 0
+item 3003 0 4
+watch 3 0
+watch 4 1
+watch 0 4
+watch -1 4
+at 1 p1 move 3267 3 0 4 1 1 1
+at 100 p1 move 3003 0 4 -1 4 1 1
+at 110 p1 go w
+wire

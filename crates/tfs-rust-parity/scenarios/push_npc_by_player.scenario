@@ -1,0 +1,14 @@
+# A player pushes an NPC: to a free tile, two tiles away (out of range), onto a mountain, and again while the NPC walks its own route (CheckMoveObject: NPCs are pushable, TNPC::MovePossible).
+name push_npc_by_player
+seed 42
+beats 400
+arena 7
+player p1 0 0
+npc al aldee 1 0
+item 1112 2 1
+at 2 p1 move 99 1 0 1 1
+at 60 p1 move 99 1 1 1 3
+at 120 p1 move 99 1 1 2 1
+at 180 p1 move 99 1 1 0 1
+at 240 p1 move 99 0 1 -1 1
+wire

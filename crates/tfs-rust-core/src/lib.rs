@@ -108,6 +108,7 @@ mod monster_spawn_hook;
 mod monster_strength;
 mod monster_targets;
 mod monster_visibility;
+mod move_bound_772;
 mod movement_event;
 mod native_spell_combat;
 mod net_load;

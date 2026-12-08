@@ -71,7 +71,9 @@ anywhere else, so those tiles are not walkable. `hole dx dy` removes one tile's 
 and `at <beat> world item|clear ...` adds or removes one mid-run, before that beat's
 packets. `watch dx dy` adds a `tile` line whenever the loose objects on that tile change.
 Use a non-bank object (for example 1112, a mountain) as a blocker: the oracle leaves bank
-objects out of `tile` lines. `pathraw <byte>...` sends an auto-walk packet with raw
+objects out of `tile` lines. `move <type> dx dy tx ty [count [stack]]` drags a map
+object; `stack` sends a client stack position (a stale view) instead of the object's real one.
+`pathraw <byte>...` sends an auto-walk packet with raw
 direction bytes (any 0-255, zero or more); Rust runs it through the live 772 parser.
 Player actions are in `src/scenario.rs`; phase 1 added
 `move`, `use` and `say` (`say` takes several words, so spells can be cast). `home <label> <regen_s> <max>` declares a monster home, and

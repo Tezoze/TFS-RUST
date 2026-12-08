@@ -916,16 +916,17 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             from,
             to,
             count,
+            stack,
         } => {
             let from_pos = offset(from.0, from.1);
             GamePacket::Throw(ThrowPayload {
                 from_pos,
                 sprite_id: *item,
                 // Type 99 is a creature; the oracle always sends stack position 1.
-                from_stack_pos: if *item == 99 {
-                    1
-                } else {
-                    stack_pos_of(world, from_pos, *item)?
+                from_stack_pos: match stack {
+                    Some(s) => *s,
+                    None if *item == 99 => 1,
+                    None => stack_pos_of(world, from_pos, *item)?,
                 },
                 to_pos: offset(to.0, to.1),
                 count: *count,

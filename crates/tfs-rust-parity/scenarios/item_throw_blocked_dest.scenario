@@ -1,0 +1,26 @@
+# Throw destinations: onto a mountain (Unpass object), onto lava (Unpass ground), onto a tile with no ground, onto a table (Unpass but not Unlay, so objects can lie on it), onto a chair (walkable), onto a counter and onto a player.
+name item_throw_blocked_dest
+seed 42
+beats 300
+arena 7
+player p1 0 0
+player p2 -2 0
+item 3267 1 0
+item 1112 3 0
+hole 2 1
+item 647 2 1
+hole 1 2
+item 2322 3 2
+item 2358 -1 2
+item 2317 -2 -2
+watch -1 2
+watch -2 0
+watch 1 0
+at 1 p1 move 3267 1 0 3 0 1 1
+at 20 p1 move 3267 1 0 2 1 1 1
+at 40 p1 move 3267 1 0 1 2 1 1
+at 60 p1 move 3267 1 0 3 2 1 1
+at 80 p1 move 3267 1 0 -1 2 1 1
+at 100 p1 move 3267 -1 2 -2 -2 1 1
+at 120 p1 move 3267 -1 2 -2 0 1 1
+wire

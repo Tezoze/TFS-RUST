@@ -230,8 +230,9 @@ impl GameWorld {
         self.broadcast_spectator_move(moving_creature, from_pos, final_pos, &old_snap);
 
         // 772 `NotifyGo` after `MoveObject` (destination = live tile after chain/Lua).
+        // `NotifyGo` only moves the pushed creature's `EarliestWalkTime`; its pending
+        // wakeup stays, and `Execute` defers a `TDGo` there (`cract.cc` `CalculateDelay`).
         self.apply_notify_go_after_relocate(moving_creature, from_pos, final_pos, kick_dir, false);
-        self.reschedule_wakeup_for_earliest_walk(moving_creature);
 
         // 772 `TCreature::Move` `this->Combat.DelayAttack(2000)`.
         if let Some(k) = self.creatures.get_mut(actor) {
@@ -496,6 +497,7 @@ impl GameWorld {
                 obj: new_obj,
                 dest: to_pos,
                 count,
+                bound: None,
             });
             if has_steps {
                 k.base_mut().todo.queue.push_front(CreatureAction::Go);

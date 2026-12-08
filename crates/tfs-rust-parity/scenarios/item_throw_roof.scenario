@@ -1,0 +1,16 @@
+# Throwing under a roof: with a floor above, the throw cannot go over the wall through the open sky (info.cc ThrowPossible stops at a Bank on the floor above), so the stone wall ground blocks it.
+name item_throw_roof
+seed 42
+beats 120
+arena 7
+floor -1
+player p1 0 0
+item 3267 1 0
+hole 2 0
+item 373 2 0
+item 3003 0 1
+watch 6 0
+watch 0 5
+at 1 p1 move 3267 1 0 6 0 1 1
+at 30 p1 move 3003 0 1 0 5 1 1
+wire

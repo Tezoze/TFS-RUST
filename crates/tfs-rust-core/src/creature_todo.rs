@@ -160,6 +160,10 @@ pub enum CreatureAction {
         obj: ActionObjectRef,
         dest: Position,
         count: u8,
+        /// The object `ToDoMove` found when the packet came in (`cract.cc:1184`
+        /// `GetObject`). `TDMove` keeps its `ObjectID` and moves that object wherever it
+        /// is by then (`cract.cc:823-826`); `None` re-resolves `obj` at execute.
+        bound: Option<Thing>,
     },
     /// `TDTurn` — `cract.cc:1326-1351` `ToDoTurn` (rotate a rotatable *item*,
     /// `CTurnObject` `receiving.cc:549`). **Not** `CRotate` (player facing) — that is
@@ -687,10 +691,12 @@ impl GameWorld {
         };
         self.enqueue_creature_wait(cid, delay);
         if let Some(k) = self.creatures.get_mut(cid) {
-            k.base_mut()
-                .todo
-                .queue
-                .push_back(CreatureAction::Move { obj, dest, count });
+            k.base_mut().todo.queue.push_back(CreatureAction::Move {
+                obj,
+                dest,
+                count,
+                bound: thing,
+            });
         }
         trace_creature_todo(self, cid, "enqueue_player_move");
         Ok(())
@@ -1359,6 +1365,7 @@ mod tests {
             obj,
             dest: Position::new(101, 100, 7),
             count: 1,
+            bound: None,
         });
         assert!(todo.has_use());
         assert!(todo.has_move());
@@ -1582,6 +1589,7 @@ mod tests {
                 obj: ref o,
                 dest: d,
                 count,
+                ..
             } => {
                 assert_eq!(*o, obj);
                 assert_eq!(d, dest);

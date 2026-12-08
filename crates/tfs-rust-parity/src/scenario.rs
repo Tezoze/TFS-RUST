@@ -121,6 +121,9 @@ pub enum Action {
         from: (i32, i32),
         to: (i32, i32),
         count: u8,
+        /// The client's stack position, when the scenario gives one (a stale view);
+        /// otherwise the object's stack position when the packet is sent.
+        stack: Option<u8>,
     },
     Use {
         item: u16,
@@ -533,13 +536,18 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             chase: w[2].parse()?,
             secure: w[3].parse()?,
         },
-        ("move", 6 | 7) => {
+        ("move", 6..=8) => {
             let n = |i: usize| -> Result<i32> { Ok(w[i].parse::<i32>()?) };
             Action::Move {
                 item: w[1].parse()?,
                 from: (n(2)?, n(3)?),
                 to: (n(4)?, n(5)?),
-                count: if w.len() == 7 { w[6].parse()? } else { 1 },
+                count: if w.len() >= 7 { w[6].parse()? } else { 1 },
+                stack: if w.len() == 8 {
+                    Some(w[7].parse()?)
+                } else {
+                    None
+                },
             }
         }
         ("use", 4) => Action::Use {
