@@ -190,6 +190,7 @@ pub mod thing;
 pub mod tile;
 mod tile_specials;
 mod tile_stacks;
+mod todo_engine;
 pub mod todo_queue;
 mod tool_multiuse;
 mod tool_use;
