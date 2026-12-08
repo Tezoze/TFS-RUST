@@ -20,6 +20,7 @@
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
 //! premium p1                 # premium account (PREMIUM_ACCOUNT right)
+//! world nonpvp                # world type: normal (default), nonpvp or enforced
 //! vocation p1 knight          # knight paladin sorcerer druid (skill factors)
 //! level p1 20 [40]            # experience level, optional experience past it
 //! hp p1 100 185                # current and max hit points
@@ -35,7 +36,8 @@
 //! Commands after `at <beat> <player>`: `go <dir8>`, `turn <dir4>`, `path <dir8>...`,
 //! `pathraw <byte>...` (raw `CGoPath` direction bytes, parsed by the 772 parser),
 //! `stop`, `cancel`, `logout`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
-//! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `use <type> <dx> <dy>`, `say <word>`.
+//! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `movez <type> <dx> <dy> <tx> <ty> <tz>`
+//! (drag to another floor), `use <type> <dx> <dy>`, `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
 
 use anyhow::{Context, Result, bail};
@@ -120,10 +122,25 @@ pub enum Action {
         item: u16,
         from: (i32, i32),
         to: (i32, i32),
+        /// Destination floor offset (`movez`); 0 for `move`.
+        to_dz: i32,
         count: u8,
         /// The client's stack position, when the scenario gives one (a stale view);
         /// otherwise the object's stack position when the packet is sent.
         stack: Option<u8>,
+    },
+    /// `moveinto <type> dx dy <window>`: drag a map object into slot 0 of open
+    /// container window `window` (dest 0xFFFF, 0x40 + window, 0).
+    MoveInto {
+        item: u16,
+        from: (i32, i32),
+        window: u8,
+    },
+    /// `take <type> dx dy <slot>`: drag a map object into an inventory slot.
+    Take {
+        item: u16,
+        from: (i32, i32),
+        slot: u8,
     },
     Use {
         item: u16,
@@ -173,6 +190,8 @@ pub struct Command {
 pub struct Scenario {
     pub name: String,
     pub seed: u32,
+    /// `world normal|nonpvp|enforced`: the 7.72 world type (`config.cc` `WorldType`).
+    pub world: Option<tfs_rust_common::WorldType>,
     pub beats: u32,
     pub radius: i32,
     pub holes: Vec<(i32, i32)>,
@@ -289,6 +308,7 @@ impl Scenario {
             pz: Vec::new(),
             homes: Vec::new(),
             premium: Vec::new(),
+            world: None,
             vocations: Vec::new(),
             levels: Vec::new(),
             hps: Vec::new(),
@@ -385,6 +405,14 @@ impl Scenario {
         match (w[0], w.len()) {
             ("name", 2) => self.name = w[1].to_string(),
             ("seed", 2) => self.seed = w[1].parse()?,
+            ("world", 2) => {
+                self.world = Some(match w[1] {
+                    "normal" => tfs_rust_common::WorldType::Pvp,
+                    "nonpvp" => tfs_rust_common::WorldType::NoPvp,
+                    "enforced" => tfs_rust_common::WorldType::PvpEnforced,
+                    other => bail!("bad world type {other}"),
+                })
+            }
             ("beats", 2) => self.beats = w[1].parse()?,
             ("arena", 2) => self.radius = int(1)?,
             ("hole", 3) => self.holes.push((int(1)?, int(2)?)),
@@ -542,6 +570,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
                 item: w[1].parse()?,
                 from: (n(2)?, n(3)?),
                 to: (n(4)?, n(5)?),
+                to_dz: 0,
                 count: if w.len() >= 7 { w[6].parse()? } else { 1 },
                 stack: if w.len() == 8 {
                     Some(w[7].parse()?)
@@ -550,6 +579,27 @@ fn parse_action(w: &[&str]) -> Result<Action> {
                 },
             }
         }
+        ("movez", 7) => {
+            let n = |i: usize| -> Result<i32> { Ok(w[i].parse::<i32>()?) };
+            Action::Move {
+                item: w[1].parse()?,
+                from: (n(2)?, n(3)?),
+                to: (n(4)?, n(5)?),
+                to_dz: n(6)?,
+                count: 1,
+                stack: None,
+            }
+        }
+        ("take", 5) => Action::Take {
+            item: w[1].parse()?,
+            from: (w[2].parse()?, w[3].parse()?),
+            slot: slot_nr(w[4])?,
+        },
+        ("moveinto", 5) => Action::MoveInto {
+            item: w[1].parse()?,
+            from: (w[2].parse()?, w[3].parse()?),
+            window: w[4].parse()?,
+        },
         ("use", 4) => Action::Use {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),

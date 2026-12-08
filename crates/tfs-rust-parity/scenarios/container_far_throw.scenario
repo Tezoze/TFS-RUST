@@ -1,0 +1,16 @@
+# Far container throw: p1 opens a backpack; p2 stands 7 tiles away and throws it 7 tiles the other way (p2 walks to it first, the destination is only checked at packet time), so it lands 15 tiles from p1. The original leaked binary only searched 12x10 around the landing spot in CloseContainer and left p1's window open; the decompile searches 22x18 (operate.cc CloseContainer) and closes it, so p1's later drop into window 0 fails (cract.cc TCreature::Move DestCon == NONE). Tezoze chose to keep this fixed.
+name container_far_throw
+seed 42
+beats 320
+arena 14
+player p1 2 0
+player p2 -6 0
+item 2854 1 0
+item 3003 3 0
+watch 1 0
+watch -13 0
+watch 3 0
+at 1 p1 use 2854 1 0
+at 10 p2 move 2854 1 0 -13 0
+at 260 p1 moveinto 3003 3 0 0
+wire

@@ -72,7 +72,11 @@ and `at <beat> world item|clear ...` adds or removes one mid-run, before that be
 packets. `watch dx dy` adds a `tile` line whenever the loose objects on that tile change.
 Use a non-bank object (for example 1112, a mountain) as a blocker: the oracle leaves bank
 objects out of `tile` lines. `move <type> dx dy tx ty [count [stack]]` drags a map
-object; `stack` sends a client stack position (a stale view) instead of the object's real one.
+object; `stack` sends a client stack position (a stale view) instead of the object's real one. `movez <type> dx dy tx ty tz` drags to
+another floor (`tz` relative), e.g. pushing a player up from three parcels.
+`moveinto <type> dx dy <window>` drops a map object into slot 0 of an open container
+window (opened with `use`), and `take <type> dx dy <slot>` drags one into an inventory slot.
+`world normal|nonpvp|enforced` sets the world type (default normal).
 `pathraw <byte>...` sends an auto-walk packet with raw
 direction bytes (any 0-255, zero or more); Rust runs it through the live 772 parser.
 Player actions are in `src/scenario.rs`; phase 1 added

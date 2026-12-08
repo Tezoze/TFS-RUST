@@ -442,7 +442,9 @@ impl GameWorld {
             }
         };
         let msg = self.codec.encode_creature_outfit(wire_id, &outfit);
-        self.broadcast_to_spectators(pos, msg.into_bytes());
+        // `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)` (`operate.cc:61-90`): knowers in
+        // game state only.
+        self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
     }
 
     /// Reverse equip abilities without `transformDeEquipTo` (used when decay owns the type change).

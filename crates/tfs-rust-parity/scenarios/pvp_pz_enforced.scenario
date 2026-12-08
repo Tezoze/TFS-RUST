@@ -1,0 +1,28 @@
+# World type enforced. Protection zone: a fighting player may not enter a PZ, a no-vocation player
+# with secure mode on is refused, and nobody may attack into a PZ.
+name pvp_pz_enforced
+seed 47
+world enforced
+beats 400
+arena 7
+pz -7 -7 -3 7
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 435 435
+mana p1 95 95
+skill p1 sword 40
+equip p1 right 3264
+player p2 1 0
+vocation p2 knight
+level p2 20
+hp p2 435 435
+mana p2 95 95
+player p3 -4 0
+at 2 p1 tactics 1 0 0
+at 3 p1 attack p2
+at 40 p1 path w w w
+at 100 p2 path w w w w
+at 130 p3 attack p2
+at 200 p1 attack p3
+wire

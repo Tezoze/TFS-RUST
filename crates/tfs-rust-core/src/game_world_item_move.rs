@@ -1041,6 +1041,11 @@ impl GameWorld {
             );
         }
         self.notify_trades(dest_id);
+        // 772 `Move`: `if(ObjType.getFlag(CONTAINER)) CloseContainer(Obj, false)` before
+        // `MovementEvent` (`operate.cc:1451-1453`).
+        if acting_player.is_some() && self.container_registry.get(dest_id).is_some() {
+            self.close_moved_container_772(dest_id);
+        }
         self.fire_movement_event(dest_id);
         Ok(dest_id)
     }

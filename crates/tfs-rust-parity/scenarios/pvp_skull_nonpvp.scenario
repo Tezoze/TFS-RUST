@@ -1,0 +1,22 @@
+# World type nonpvp. PvP marks: p1 (secure mode off) hits unmarked p2 until the fight ends;
+# yellow skull to the victim, aggressor mark, fight block.
+name pvp_skull_nonpvp
+seed 41
+world nonpvp
+beats 400
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 435 435
+mana p1 95 95
+skill p1 sword 40
+equip p1 right 3264
+player p2 1 0
+vocation p2 knight
+level p2 20
+hp p2 435 435
+mana p2 95 95
+at 2 p1 tactics 1 0 0
+at 3 p1 attack p2
+wire

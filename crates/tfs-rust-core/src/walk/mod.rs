@@ -500,12 +500,26 @@ fn set_direction_from_step(old_pos: Position, new_pos: Position, creature: &mut 
 }
 
 /// 772 `NotifyTurn` facing update for KickCreature (`cract.cc:1566–1581`) — state only.
+///
+/// `NotifyTurn` compares x and y only, on any floor and at any distance, so a creature
+/// pushed up or down a floor still turns toward the push.
 pub(crate) fn set_direction_from_step_for_kick(
     old_pos: Position,
     new_pos: Position,
     creature: &mut CreatureKind,
 ) {
-    set_direction_from_step(old_pos, new_pos, creature);
+    let dir = if new_pos.x > old_pos.x {
+        Direction::East
+    } else if new_pos.x < old_pos.x {
+        Direction::West
+    } else if new_pos.y < old_pos.y {
+        Direction::North
+    } else if new_pos.y > old_pos.y {
+        Direction::South
+    } else {
+        return;
+    };
+    creature.base_mut().direction = dir;
 }
 
 /// TFS `Game::internalCreatureTurn` (`game.cpp` ~3703–3721).

@@ -371,14 +371,26 @@ impl GameWorld {
         };
         // 772 `Talk` SAY: TFindCreatures r=7 then `|dx|≤7 && |dy|≤5 && same Z`
         // (`operate.cc:2357-2374`). Coarse box is 7×7; post-filter drops dy>5.
-        let viewers: Vec<(ConnId, CreatureId)> = self
-            .spectator_players_in_box(pos, 7, 7, false)
-            .into_iter()
-            .filter(|(_conn, _viewer, viewer_pos)| {
-                crate::chat_talk::talk_in_say_range(pos, *viewer_pos)
-            })
-            .map(|(conn, viewer, _)| (conn, viewer))
-            .collect();
+        // A monster's `#y` line is `TALK_ANIMAL_LOUD`, heard like a yell: r=30, `|dx|,|dy|≤30`,
+        // other floors only above ground (`operate.cc:2361-2392`).
+        let loud = speak_type == crate::idle_stimulus::TALKTYPE_MONSTER_YELL;
+        let viewers: Vec<(ConnId, CreatureId)> = if loud {
+            self.spectator_players_in_box(pos, 30, 30, true)
+                .into_iter()
+                .filter(|(_conn, _viewer, viewer_pos)| {
+                    crate::chat_talk::talk_in_yell_range(pos, *viewer_pos)
+                })
+                .map(|(conn, viewer, _)| (conn, viewer))
+                .collect()
+        } else {
+            self.spectator_players_in_box(pos, 7, 7, false)
+                .into_iter()
+                .filter(|(_conn, _viewer, viewer_pos)| {
+                    crate::chat_talk::talk_in_say_range(pos, *viewer_pos)
+                })
+                .map(|(conn, viewer, _)| (conn, viewer))
+                .collect()
+        };
         // One `LogCommunication` for the event (`operate.cc:2405`), then a listener
         // per viewer who has the log-communication right.
         let sid = self.log_player_speech(speaker, i32::from(speak_type), 0, text);

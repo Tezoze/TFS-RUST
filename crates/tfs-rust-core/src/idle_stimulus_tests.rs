@@ -6305,10 +6305,11 @@ fn test_snapback_audit_s2_notinvited_sends_unconditional_snapback() {
     );
 }
 
-/// Snapback audit S2: `ActionNotPermittedInProtectionZone` (C++ `ENTERPROTECTIONZONE`)
-/// is in the 3-result snapback set — same unconditional snapback as `NOTINVITED`.
+/// Snapback audit S2: `ActionNotPermittedInProtectionZone` is 772 `PROTECTIONZONE`, which
+/// is not in the `SendResult` snapback set (`sending.cc:335`, `:354`): no snapback without a
+/// cleared Go.
 #[test]
-fn test_snapback_audit_s2_enterprotectionzone_sends_unconditional_snapback() {
+fn test_snapback_audit_s2_protectionzone_sends_no_snapback() {
     let (mut world, player, conn) = setup_player_world_with_conn();
     world.pending_outgoing.clear();
     world.apply_todo_result_catch(
@@ -6318,10 +6319,10 @@ fn test_snapback_audit_s2_enterprotectionzone_sends_unconditional_snapback() {
     let pkts = world
         .pending_outgoing
         .get(&conn)
-        .expect("must enqueue snapback + message");
+        .expect("must enqueue the message");
     assert!(
-        pkts.iter().any(|b| !b.is_empty() && b[0] == 0xB5),
-        "ENTERPROTECTIONZONE must send 0xB5 snapback unconditionally (SendResult sending.cc:353-355)"
+        !pkts.iter().any(|b| !b.is_empty() && b[0] == 0xB5),
+        "PROTECTIONZONE must not send a 0xB5 snapback (sending.cc:354)"
     );
 }
 

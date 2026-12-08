@@ -915,6 +915,7 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             item,
             from,
             to,
+            to_dz,
             count,
             stack,
         } => {
@@ -928,8 +929,28 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
                     None if *item == 99 => 1,
                     None => stack_pos_of(world, from_pos, *item)?,
                 },
-                to_pos: offset(to.0, to.1),
+                to_pos: offset_z(to.0, to.1, *to_dz),
                 count: *count,
+            })
+        }
+        Action::Take { item, from, slot } => {
+            let from_pos = offset(from.0, from.1);
+            GamePacket::Throw(ThrowPayload {
+                from_pos,
+                sprite_id: *item,
+                from_stack_pos: stack_pos_of(world, from_pos, *item)?,
+                to_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+                count: 1,
+            })
+        }
+        Action::MoveInto { item, from, window } => {
+            let from_pos = offset(from.0, from.1);
+            GamePacket::Throw(ThrowPayload {
+                from_pos,
+                sprite_id: *item,
+                from_stack_pos: stack_pos_of(world, from_pos, *item)?,
+                to_pos: Position::new(0xFFFF, 0x40 + u16::from(*window), 0),
+                count: 1,
             })
         }
         Action::Use { item, at } => {
@@ -1149,6 +1170,9 @@ fn drive(
     install_house(world, scenario);
     let home_slots = install_homes(world, scenario)?;
     world.seed_parity_rng(scenario.seed);
+    if let Some(world_type) = scenario.world {
+        world.pvp_config.world_type = world_type;
+    }
     let mut actors: Vec<Actor> = Vec::new();
     let mut next_guid = 1u32;
     for a in &scenario.actors {

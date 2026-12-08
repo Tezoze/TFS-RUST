@@ -1,0 +1,19 @@
+# Container windows: p1 opens a backpack and drops a rope into window 0; p2 drags the backpack one tile, still next to p1, so CloseContainer(Obj, false) refreshes the window instead of closing it (operate.cc CloseContainer, ObjectAccessible), and p1's second drop (a dagger) lands in it too (cract.cc TCreature::Move, info.cc GetBodyContainer).
+name container_moveinto
+seed 42
+beats 200
+arena 7
+player p1 0 0
+player p2 2 1
+item 2854 1 0
+item 3003 -1 0
+item 3267 -1 1
+watch 1 0
+watch 1 1
+watch -1 0
+watch -1 1
+at 1 p1 use 2854 1 0
+at 20 p1 moveinto 3003 -1 0 0
+at 60 p2 move 2854 1 0 1 1
+at 100 p1 moveinto 3267 -1 1 0
+wire

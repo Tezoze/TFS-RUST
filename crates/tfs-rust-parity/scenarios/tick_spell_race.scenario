@@ -1,0 +1,31 @@
+# Tick timing on instant spells: a heal and haste in the same beat (one spell clock), an exori vis at a target the beat it steps away, two sorcerers striking one orc in the same beat, and a spell the beat after a rune (TPlayer spell exhaust, CTalk ToDo, magic.cc).
+name tick_spell_race
+seed 23
+beats 300
+arena 7
+player s1 0 0
+vocation s1 sorcerer
+level s1 30
+skill s1 magic 25
+mana s1 800 800
+premium s1
+learn s1 exori vis
+learn s1 exura
+learn s1 utani hur
+equip s1 right 3155 3
+player s2 -2 0
+vocation s2 sorcerer
+level s2 30
+skill s2 magic 25
+mana s2 800 800
+learn s2 exori vis
+monster m1 orc 0 2
+at 3 s1 say exura
+at 3 s1 say utani hur
+at 50 s1 say exori vis
+at 50 s2 say exori vis
+at 100 s1 usewith 3155 right 99 0 2
+at 101 s1 say exori vis
+at 150 s2 say exura
+at 151 s2 say exori vis
+wire
