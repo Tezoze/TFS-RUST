@@ -196,6 +196,11 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
     // minutes (`main.cc` `CreatePlayerList`), which the oracle skips; Rust checks it
     // at login. Keep the record out of the lab.
     world.players_record = u32::MAX;
+    // Both sides label creature ids in the wire by matching every 4-byte window. The oracle's
+    // first id depends on its boot map, so a Rust id of exactly 0x40000000 could match plain
+    // data bytes (speed 320 after an empty light is `00 00 00 40`) that the oracle leaves
+    // unlabelled. Start Rust ids where no packet field lands.
+    world.next_monster_wire_id = 0x4000_1000;
     // The oracle's game clock is pinned to noon: brightness 0xFF, colour 0xD7 (`GetAmbiente`).
     parity_trace::pin_world_light(&mut world, 0xFF, 0xD7);
     Ok(world)
