@@ -102,6 +102,7 @@ mod lua_lend;
 #[cfg(test)]
 mod lua_lend_tests;
 pub mod lua_scope;
+mod lua_script_host;
 mod lua_script_talkaction;
 mod magic_field;
 mod mail;

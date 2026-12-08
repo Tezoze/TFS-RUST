@@ -1,4 +1,4 @@
-//! Talkaction Phase 5–6 mutation appliers (game state, master pos, sex, party XP).
+//! Talkaction Phase 5–6 script writes (game state, master pos, sex, party XP).
 //!
 //! Pack: TFS `luascript.cpp` `luaGameSetGameState` / `luaNpcSetMasterPos` /
 //! `luaPlayerSetSex` / `luaPartySetSharedExperience`.

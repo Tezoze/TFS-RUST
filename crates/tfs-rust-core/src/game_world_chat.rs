@@ -1306,7 +1306,7 @@ impl GameWorld {
         }
         from_round.max((max_ticks / 1000) as u32)
     }
-    // ---- LUA-3 / LUA-4: Lua mutation applier helpers ----
+    // ---- LUA-3 / LUA-4: helpers behind the Lua ScriptHost writes ----
 
     /// Spell / talk cancel — `SendResult` (`sending.cc:285-357`) /
     /// `Player::sendCancelMessage` (`protocolgame.cpp`). Uses

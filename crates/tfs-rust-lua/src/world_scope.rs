@@ -6,7 +6,7 @@
 //! is pushed on a thread-local stack that callbacks read from. When the scope ends mlua destroys
 //! the handle, so a late use is a Lua error, never a dangling read.
 //!
-//! Reads ([`current_ctx`]) and writes ([`apply_lua_world_mutation`]) have separate stacks, as the
+//! Reads ([`current_ctx`]) and writes ([`with_script_host`]) have separate stacks, as the
 //! old raw-pointer slots did: a scope may lend the world for reads only, for writes only, or both.
 //!
 //! Nested scripts (a mutation whose native code fires another script) reborrow: the mutation runs
@@ -16,22 +16,15 @@
 //! C++ reference: `LuaScriptInterface::getScriptEnv` / `ScriptEnvironment` — TFS keeps one env
 //! per nesting level on a fixed stack (`luascript.cpp` `scriptEnv[16]`), same single game thread.
 
-use std::any::Any;
 use std::cell::RefCell;
 
 use mlua::{AnyUserData, Lua};
 
 use crate::context::LuaContext;
-use crate::lua_mutation::LuaMutation;
+use crate::script_host::ScriptHost;
 
 type ReadFn = fn(&AnyUserData, &mut dyn FnMut(&dyn LuaContext)) -> mlua::Result<()>;
-type WriteFn = fn(&AnyUserData, LuaMutation) -> mlua::Result<Result<(), String>>;
-
-/// Applies one [`LuaMutation`] to the lent world (registered once by `tfs-rust-core`).
-///
-/// The world arrives as `&mut dyn Any` because this crate cannot name `GameWorld`; the applier
-/// downcasts it.
-pub type LuaMutationApplier = fn(&mut dyn Any, LuaMutation) -> Result<(), String>;
+type WriteFn = fn(&AnyUserData, &mut dyn FnMut(&mut dyn ScriptHost)) -> mlua::Result<()>;
 
 enum Lent<'a, T> {
     Shared(&'a T),
@@ -53,21 +46,20 @@ fn read_shared<C: LuaContext + 'static>(
     handle.borrow_scoped::<C, _>(|ctx| f(ctx))
 }
 
-fn write_world<W: Any>(
+fn write_world<W: ScriptHost + 'static>(
     handle: &AnyUserData,
-    mutation: LuaMutation,
-) -> mlua::Result<Result<(), String>> {
-    let Some(applier) = crate::lua_mutation::mutation_applier() else {
-        return Ok(Err("Lua mutation applier not registered".into()));
-    };
-    handle.borrow_mut_scoped::<W, _>(|world| applier(world, mutation))
+    f: &mut dyn FnMut(&mut dyn ScriptHost),
+) -> mlua::Result<()> {
+    handle.borrow_mut_scoped::<W, _>(|world| f(world))
 }
 
 /// Pops the pushed handles even if `f` unwinds, so a panicking script call cannot leave a
 /// destroyed handle on the stack.
 struct PopGuard {
     read: bool,
-    write: Option<crate::lua_mutation::SavedMutationResults>,
+    write: bool,
+    #[cfg(test)]
+    saved_results: Option<crate::lua_mutation::SavedMutationResults>,
 }
 
 impl Drop for PopGuard {
@@ -75,8 +67,11 @@ impl Drop for PopGuard {
         if self.read {
             READ_STACK.with(|s| s.borrow_mut().pop());
         }
-        if let Some(saved) = self.write.take() {
+        if self.write {
             WRITE_STACK.with(|s| s.borrow_mut().pop());
+        }
+        #[cfg(test)]
+        if let Some(saved) = self.saved_results.take() {
             crate::lua_mutation::restore_mutation_results(saved);
         }
     }
@@ -98,7 +93,9 @@ fn lend<T: 'static, R>(
             };
             let guard = PopGuard {
                 read: read.is_some(),
-                write: write
+                write: write.is_some(),
+                #[cfg(test)]
+                saved_results: write
                     .is_some()
                     .then(crate::lua_mutation::enter_mutation_results),
             };
@@ -136,13 +133,13 @@ where
     lend(Lent::Shared(ctx), Some(read_shared::<C>), None, f)
 }
 
-/// Run `f` with `world` writable by Lua mutations (see [`apply_lua_world_mutation`]).
+/// Run `f` with `world` writable by Lua scripts (see [`with_script_host`]).
 ///
 /// Nesting is supported: inventory equip/deequip hooks may enter a new scope while an outer
 /// `onCastSpell` / talkaction scope is still active; the outer scope is restored on exit.
 pub fn with_lua_mutation_scope<W, F, R>(world: &mut W, f: F) -> R
 where
-    W: Any,
+    W: ScriptHost + 'static,
     F: FnOnce() -> R,
 {
     lend(Lent::Mut(world), None, Some(write_world::<W>), f)
@@ -154,7 +151,7 @@ where
 /// a mutation of it is in progress.
 pub fn with_lua_world<W, F, R>(world: &mut W, read: bool, write: bool, f: F) -> R
 where
-    W: LuaContext + Any,
+    W: LuaContext + ScriptHost + 'static,
     F: FnOnce() -> R,
 {
     if !read && !write {
@@ -202,13 +199,22 @@ pub fn with_ctx<R>(f: impl FnOnce(&dyn LuaContext) -> mlua::Result<R>) -> mlua::
     current_ctx(f).unwrap_or_else(|| Err(mlua::Error::runtime("LuaContext not set")))
 }
 
-/// Apply `mutation` to the world lent by the innermost mutation scope.
-pub(crate) fn apply_lua_world_mutation(mutation: LuaMutation) -> Result<(), String> {
+/// Run `f` on the world lent by the innermost mutation scope.
+pub(crate) fn with_script_host<R>(
+    f: impl FnOnce(&mut dyn ScriptHost) -> Result<R, String>,
+) -> Result<R, String> {
     let Some((handle, write)) = WRITE_STACK.with(|s| s.borrow().last().cloned()) else {
         return Err("Lua mutation scope not active".into());
     };
-    match write(&handle, mutation) {
-        Ok(result) => result,
+    let mut f = Some(f);
+    let mut out = None;
+    let mut call = |host: &mut dyn ScriptHost| {
+        if let Some(f) = f.take() {
+            out = Some(f(host));
+        }
+    };
+    match write(&handle, &mut call) {
+        Ok(()) => out.unwrap_or_else(|| Err("Lua mutation scope did not run the write".into())),
         Err(e) => {
             tracing::error!(error = %e, "Lua mutation scope is not writable");
             debug_assert!(false, "Lua mutation scope is not writable: {e}");
@@ -241,11 +247,11 @@ mod tests {
     fn nested_mutation_scope_restores_outer_world() {
         // Inventory hooks nest a mutation scope inside `onCastSpell`; the outer one must be
         // active again afterwards.
-        let mut outer = 1u32;
+        let mut outer = ();
         assert!(!lua_mutation_scope_active());
         with_lua_mutation_scope(&mut outer, || {
             assert_eq!(WRITE_STACK.with(|s| s.borrow().len()), 1);
-            let mut inner = 2u32;
+            let mut inner = ();
             with_lua_mutation_scope(&mut inner, || {
                 assert_eq!(WRITE_STACK.with(|s| s.borrow().len()), 2);
             });
