@@ -12,7 +12,6 @@ bcrypt = { workspace = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true }
-thiserror = { workspace = true }
 tfs-rust-common = { workspace = true }
 
 [lints]

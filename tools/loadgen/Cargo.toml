@@ -25,7 +25,6 @@ ron = { workspace = true }
 rsa = { workspace = true }
 clap = { version = "4", features = ["derive"] }
 hdrhistogram = "7"
-rand = "0.10"
 serde = { version = "1", features = ["derive"] }
 num-bigint-dig = { workspace = true }
 
