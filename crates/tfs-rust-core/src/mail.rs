@@ -51,7 +51,7 @@ fn is_new_parcel(item_type: u16) -> bool {
 impl GameWorld {
     /// Collision `SendMail(Obj2)` after an item lands on a mailbox tile.
     pub(crate) fn apply_mailbox_send(&mut self, pos: Position, item_id: ItemId) {
-        if self.mail_skip_mailbox_specials.remove(&item_id) {
+        if self.mail.skip_mailbox_specials.remove(&item_id) {
             return;
         }
         let flags = self.map.get_tile(pos).map(|t| t.body().flags).unwrap_or(0);
@@ -101,7 +101,7 @@ impl GameWorld {
         guid: Option<u32>,
     ) {
         let item_id = ItemId::from(slotmap::KeyData::from_ffi(item_ffi));
-        let held_pos = self.mail_lookup_holds.remove(&item_ffi);
+        let held_pos = self.mail.lookup_holds.remove(&item_ffi);
         let Some(guid) = guid else {
             if let Some(pos) = held_pos {
                 self.restore_mail_to_mailbox(item_id, pos);
@@ -251,12 +251,12 @@ impl GameWorld {
         if self.items.get(item_id).is_none() {
             return;
         }
-        self.mail_skip_mailbox_specials.insert(item_id);
+        self.mail.skip_mailbox_specials.insert(item_id);
         if self
             .internal_add_item_to_tile(pos, item_id, CylinderFlags::NO_LIMIT)
             .is_err()
         {
-            self.mail_skip_mailbox_specials.remove(&item_id);
+            self.mail.skip_mailbox_specials.remove(&item_id);
         }
     }
 
@@ -358,7 +358,7 @@ impl GameWorld {
             return;
         }
         let item_ffi = item_id.data().as_ffi();
-        self.mail_lookup_holds.insert(item_ffi, pos);
+        self.mail.lookup_holds.insert(item_ffi, pos);
         let db = self.db.clone();
         handle.spawn(async move {
             let found = PlayerStore::new(&db)

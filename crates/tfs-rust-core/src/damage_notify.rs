@@ -65,7 +65,7 @@ impl GameWorld {
         let packet = std::sync::Arc::<[u8]>::from(packet);
         let conns = self.spectator_conns(pos);
         for conn in conns {
-            if self.dead_connections.contains(&conn) {
+            if self.sessions.dead.contains(&conn) {
                 continue;
             }
             self.enqueue_outgoing(conn, std::sync::Arc::clone(&packet));

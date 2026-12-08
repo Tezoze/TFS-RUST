@@ -220,14 +220,14 @@ fn spell_exhaust_delay_uses_cooldown_or_world_default() {
     use tfs_rust_common::enums::WorldType;
 
     let mut world = beat_driven_test_world();
-    world.pvp_config.world_type = WorldType::Pvp;
+    world.settings.pvp.world_type = WorldType::Pvp;
     assert_eq!(world.spell_exhaust_delay_ms(1500), 1500);
     assert_eq!(
         world.spell_exhaust_delay_ms(0),
         2000,
         "open PvP CheckMana Delay default"
     );
-    world.pvp_config.world_type = WorldType::PvpEnforced;
+    world.settings.pvp.world_type = WorldType::PvpEnforced;
     assert_eq!(world.spell_exhaust_delay_ms(0), 1000);
 }
 
@@ -241,8 +241,8 @@ fn player_say_spell_applies_earliest_spell_time() {
     use tfs_rust_content::spells::InstantSpellDef;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 5_000;
-    world.pvp_config.world_type = WorldType::Pvp;
+    world.clock.server_ms = 5_000;
+    world.settings.pvp.world_type = WorldType::Pvp;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("ExhaustHero", pos);
@@ -311,8 +311,8 @@ fn player_say_spell_group_cooldown_blocks_same_group() {
     use tfs_rust_content::spells::InstantSpellDef;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1_000;
-    world.pvp_config.world_type = WorldType::PvpEnforced; // CheckMana fallback 1000
+    world.clock.server_ms = 1_000;
+    world.settings.pvp.world_type = WorldType::PvpEnforced; // CheckMana fallback 1000
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("GroupCdHero", pos);
@@ -352,7 +352,7 @@ fn player_say_spell_group_cooldown_blocks_same_group() {
     }
 
     assert!(world.player_say_spell(cid, 1, "exori groupa"));
-    world.server_ms = 1_100; // past EarliestSpellTime (+1) but inside group window
+    world.clock.server_ms = 1_100; // past EarliestSpellTime (+1) but inside group window
     assert!(world.player_say_spell(cid, 1, "exori groupb"));
     let mana = match world.creatures.get(cid).unwrap() {
         CreatureKind::Player(p) => p.mana,
@@ -372,8 +372,8 @@ fn aggressive_spell_does_not_pz_lock_without_player_target() {
 
     // 772 `CastSpell` → `BlockLogout(60, false)` (`magic.cc:3636-3638`).
     let mut world = beat_driven_test_world();
-    world.round_nr = 100;
-    world.pvp_config.world_type = WorldType::Pvp;
+    world.clock.round_nr = 100;
+    world.settings.pvp.world_type = WorldType::Pvp;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("NoPzLock", pos);
@@ -404,7 +404,7 @@ fn aggressive_spell_does_not_pz_lock_without_player_target() {
         panic!("player");
     };
     assert!(
-        p.earliest_logout_round > world.round_nr,
+        p.earliest_logout_round > world.clock.round_nr,
         "aggressive cast still blocks logout / swords"
     );
     assert_eq!(
@@ -423,7 +423,7 @@ fn rune_exhaust_cst_false_only_multiuse() {
     use tfs_rust_content::spells::RuneSpellDef;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 3_000;
+    world.clock.server_ms = 3_000;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_player(&mut world, test_player("RuneCst", pos));
@@ -451,8 +451,8 @@ fn rune_exhaust_cst_true_bumps_spell_clock() {
     use tfs_rust_content::spells::RuneSpellDef;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 3_000;
-    world.pvp_config.world_type = WorldType::Pvp;
+    world.clock.server_ms = 3_000;
+    world.settings.pvp.world_type = WorldType::Pvp;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_player(&mut world, test_player("RuneCstOn", pos));
@@ -654,7 +654,7 @@ fn open_private_channel_sends_tell_window_without_owned_channel() {
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_spectator_player(&mut world, ConnId(1), test_player("Sender", pos));
     world.player_open_private_channel(ConnId(1), cid, "Alice");
-    let pkts = world.pending_outgoing.get(&ConnId(1)).expect("outgoing");
+    let pkts = world.sessions.outgoing.get(&ConnId(1)).expect("outgoing");
     assert!(
         pkts.iter()
             .any(|p| p.first() == Some(&server::OPEN_PRIVATE_CHANNEL)),
@@ -681,7 +681,8 @@ fn player_speak_to_delivers_private_message_case_insensitive() {
 
     world.player_say(ConnId(1), alice, TALKTYPE_PRIVATE, 0, "bob", "hello");
     let bob_pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&ConnId(2))
         .expect("bob outgoing");
     assert!(
@@ -700,7 +701,7 @@ fn trade_channel_two_minute_gate() {
     use tfs_rust_common::Position;
 
     let mut world = beat_driven_test_world();
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_spectator_player(&mut world, ConnId(1), test_player("Trader", pos));
@@ -710,9 +711,9 @@ fn trade_channel_two_minute_gate() {
     world.chat.add_user_to_channel(CHANNEL_TRADE, cid);
 
     world.player_talk_to_channel(cid, TALKTYPE_CHANNEL_Y, CHANNEL_TRADE, "selling");
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.player_talk_to_channel(cid, TALKTYPE_CHANNEL_Y, CHANNEL_TRADE, "selling again");
-    let pkts = world.pending_outgoing.get(&ConnId(1)).expect("outgoing");
+    let pkts = world.sessions.outgoing.get(&ConnId(1)).expect("outgoing");
     let hay = pkts
         .iter()
         .flat_map(|p| p.iter().copied())
@@ -738,7 +739,7 @@ fn private_channel_create_without_premium_cancels() {
     let cid = insert_spectator_player(&mut world, ConnId(1), test_player("Free", pos));
     world.player_create_private_channel(ConnId(1), cid);
     assert!(world.chat.private_channels.is_empty());
-    let pkts = world.pending_outgoing.get(&ConnId(1)).expect("outgoing");
+    let pkts = world.sessions.outgoing.get(&ConnId(1)).expect("outgoing");
     let hay = pkts
         .iter()
         .flat_map(|p| p.iter().copied())
@@ -773,14 +774,16 @@ fn say_range_excludes_viewer_outside_7x5() {
     world.player_say(ConnId(1), speaker, TALKTYPE_SAY, 0, "", "hello");
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&ConnId(2))
             .is_some_and(|p| !p.is_empty()),
         "viewer at dx=7 dy=5 must hear SAY"
     );
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&ConnId(3))
             .is_none_or(|p| p.is_empty()),
         "viewer at dx=8 must not hear SAY"
@@ -807,7 +810,8 @@ fn ctalk_runs_player_say_on_move_creatures_not_enqueue() {
     world.player_request_say(speaker, TALKTYPE_SAY, 0, "", "hello");
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&ConnId(2))
             .is_none_or(|p| p.is_empty()),
         "CTalk must not SendTalk at enqueue"
@@ -816,7 +820,8 @@ fn ctalk_runs_player_say_on_move_creatures_not_enqueue() {
     world.move_creatures(50);
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&ConnId(2))
             .is_some_and(|p| !p.is_empty()),
         "Execute TDTalk must SendTalk on MoveCreatures drain"

@@ -181,7 +181,7 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             // The world keeps running: snapshot now, write on the I/O pool (audit H5).
             world.queue_online_player_saves("server save");
             // House dumps skip online guids (`player_by_guid`); online flush first is
-            // then harmless for mail (mail uses `mail_outbox`, not pending_depot_dumps).
+            // then harmless for mail (mail uses `mail.outbox`, not pending_depot_dumps).
             Ok(false)
         }
         crate::server_save::ServerSaveTick::FlushReboot => {
@@ -277,7 +277,8 @@ fn flush_pending_outgoing_inner(
                 "no output sink — re-queuing pending batch"
             );
             world
-                .pending_outgoing
+                .sessions
+                .outgoing
                 .entry(conn)
                 .or_default()
                 .extend(blobs);
@@ -294,7 +295,8 @@ fn flush_pending_outgoing_inner(
                     "outbound closed — re-queuing and shedding connection"
                 );
                 world
-                    .pending_outgoing
+                    .sessions
+                    .outgoing
                     .entry(conn)
                     .or_default()
                     .extend(batch);
@@ -311,7 +313,8 @@ fn flush_pending_outgoing_inner(
                 );
                 world.obs.record_output_full();
                 world
-                    .pending_outgoing
+                    .sessions
+                    .outgoing
                     .entry(conn)
                     .or_default()
                     .extend(batch);
@@ -326,7 +329,8 @@ fn flush_pending_outgoing_inner(
                 );
                 world.obs.record_output_slow_shed();
                 world
-                    .pending_outgoing
+                    .sessions
+                    .outgoing
                     .entry(conn)
                     .or_default()
                     .extend(returned);
@@ -344,7 +348,7 @@ fn flush_conn_outgoing(
     output_sinks: &mut OutputSinkMap,
     out_registry: &Option<OutRegistry>,
 ) {
-    let Some(blobs) = world.pending_outgoing.remove(&conn_id) else {
+    let Some(blobs) = world.sessions.outgoing.remove(&conn_id) else {
         return;
     };
     if blobs.is_empty() {
@@ -368,7 +372,8 @@ fn flush_conn_outgoing(
             "disconnect flush failed — re-queuing"
         );
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .entry(conn_id)
             .or_default()
             .extend(batch);
@@ -377,7 +382,7 @@ fn flush_conn_outgoing(
 
 /// Drop game-thread + registry `OutboundTx` so the writer task exits and TCP shuts down
 /// (TFS `ProtocolGame::disconnect` / 772 `logout` → connection close).
-/// Also drop `pending_outgoing` — a re-queued batch here can never drain and would be
+/// Also drop `sessions.outgoing` — a re-queued batch here can never drain and would be
 /// re-taken by `flush_output_buffers` every beat (`20260920T090253Z`).
 fn close_output_connection(
     world: &mut GameWorld,
@@ -386,7 +391,7 @@ fn close_output_connection(
     out_registry: &Option<OutRegistry>,
 ) {
     output_sinks.remove(&conn_id);
-    world.pending_outgoing.remove(&conn_id);
+    world.sessions.outgoing.remove(&conn_id);
     if let Some(reg) = out_registry
         && let Ok(mut g) = reg.lock()
     {
@@ -400,7 +405,7 @@ fn drain_dead_conns_on_shutdown(
     output_sinks: &mut OutputSinkMap,
     out_registry: &Option<OutRegistry>,
 ) {
-    let dead: Vec<ConnId> = world.dead_conn_state.keys().copied().collect();
+    let dead: Vec<ConnId> = world.sessions.dead_state.keys().copied().collect();
     for conn_id in dead {
         handle_player_disconnect(
             world,
@@ -544,7 +549,7 @@ fn begin_player_login_load(
             peer_ip,
         });
         if queued {
-            world.login_pending_conns.insert(conn_id);
+            world.sessions.login_pending.insert(conn_id);
             debug!(
                 conn_id = conn_id.0,
                 %name,
@@ -598,7 +603,7 @@ fn spawn_player_login_load(
     peer_ip: u32,
 ) {
     let _ = pending_login_conns.insert(conn_id);
-    world.login_pending_conns.insert(conn_id);
+    world.sessions.login_pending.insert(conn_id);
     login_started.insert(conn_id, Instant::now());
     world.obs.note_concurrent_logins(pending_login_conns.len());
 
@@ -665,7 +670,7 @@ fn pump_login_wait_queue(
             break;
         };
         if !conn_still_current(world, output_sinks, out_registry, next.conn_id) {
-            world.login_pending_conns.remove(&next.conn_id);
+            world.sessions.login_pending.remove(&next.conn_id);
             continue;
         }
         spawn_player_login_load(
@@ -688,7 +693,7 @@ fn conn_still_current(
     out_registry: &Option<OutRegistry>,
     conn_id: ConnId,
 ) -> bool {
-    if world.conn_to_creature.contains_key(&conn_id) {
+    if world.sessions.conn_to_creature.contains_key(&conn_id) {
         return false;
     }
     if output_sinks.contains_key(&conn_id) {
@@ -725,7 +730,7 @@ fn handle_player_loaded(
         );
     }
     pending_login_conns.remove(&conn_id);
-    world.login_pending_conns.remove(&conn_id);
+    world.sessions.login_pending.remove(&conn_id);
     if !conn_still_current(world, output_sinks, out_registry, conn_id) {
         warn!(
             conn_id = conn_id.0,
@@ -820,7 +825,7 @@ fn handle_player_loaded(
         world.player_saves.forget_load(conn_id);
     }
     if world.mail_login_should_defer(guid) {
-        world.mail_deferred_login.insert(
+        world.mail.deferred_login.insert(
             guid,
             crate::mail_delivery::DeferredLogin {
                 conn_id,
@@ -911,7 +916,7 @@ fn finish_loaded_player(
             // `StartLogout` on the body (`connections.cc:244-252`).
             if let Some(old) = old_conn {
                 pending_login_conns.remove(&old);
-                world.login_pending_conns.remove(&old);
+                world.sessions.login_pending.remove(&old);
                 // `OldConnection->Logout(0, true)` after CharacterID is cleared
                 // (`connections.cc:244-248`) — TCP on the next Process, no StartLogout.
                 world.schedule_tcp_close_after(old, 0);
@@ -954,7 +959,7 @@ fn handle_player_load_failed(
         );
     }
     pending_login_conns.remove(&conn_id);
-    world.login_pending_conns.remove(&conn_id);
+    world.sessions.login_pending.remove(&conn_id);
     world.player_saves.forget_load(conn_id);
     warn!(
         conn_id = conn_id.0,
@@ -1003,15 +1008,15 @@ fn handle_player_disconnect(
 /// World side of a disconnect: forget the connection and start the body's logout
 /// (772 `TConnection::Logout` -> `StartLogout`, `connections.cc:275-296`).
 fn disconnect_game_side(world: &mut GameWorld, conn_id: ConnId, stop_fight: bool) {
-    world.login_pending_conns.remove(&conn_id);
-    world.logout_at_round.remove(&conn_id);
-    let cid = world.conn_to_creature.get(&conn_id).copied();
-    // Linger window: `Die()` already ran (`dead_connections`) but `~TCreature` has not.
+    world.sessions.login_pending.remove(&conn_id);
+    world.sessions.logout_at_round.remove(&conn_id);
+    let cid = world.sessions.conn_to_creature.get(&conn_id).copied();
+    // Linger window: `Die()` already ran (`sessions.dead`) but `~TCreature` has not.
     // Closing TCP must not `remove_creature` — corpse / AoL / temple save wait for
     // `ProcessCreatures` (`crmain.cc:299-300, 1113-1124`).
     let dead_body = cid.is_some_and(|id| world.creatures.get(id).is_some_and(|k| k.base().is_dead));
-    world.dead_connections.remove(&conn_id);
-    world.dead_conn_state.remove(&conn_id);
+    world.sessions.dead.remove(&conn_id);
+    world.sessions.dead_state.remove(&conn_id);
     if dead_body {
         world.unregister_conn_mapping(conn_id);
         world.forget_known_creatures_for_conn(conn_id);
@@ -1081,15 +1086,15 @@ fn handle_game_packet(
 ) {
     let now = Instant::now();
     // 772 `CommandAllowed` for CONNECTION_DEAD / CONNECTION_LOGOUT (`receiving.cc:17-21`).
-    if world.dead_connections.contains(&conn_id) {
+    if world.sessions.dead.contains(&conn_id) {
         match &packet {
             GamePacket::Logout
             | GamePacket::Ping
             | GamePacket::PingBack
             | GamePacket::BugReport(_)
             | GamePacket::DebugAssert { .. } => {
-                if let Some(state) = world.dead_conn_state.get_mut(&conn_id) {
-                    state.last_command_round = world.round_nr;
+                if let Some(state) = world.sessions.dead_state.get_mut(&conn_id) {
+                    state.last_command_round = world.clock.round_nr;
                 }
             }
             _ => {
@@ -1102,7 +1107,7 @@ fn handle_game_packet(
             }
         }
     }
-    if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+    if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
         // Phase 4: 1098 no longer resets rounds differently — both eras use the 772
         // `ProcessConnections` round tracking.
         world.player_reset_connection_rounds(
@@ -1123,12 +1128,12 @@ fn handle_game_packet(
     match packet {
         GamePacket::EnterGame => {}
         GamePacket::Ping => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_receive_ping(conn_id, cid, now);
             }
         }
         GamePacket::PingBack => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_receive_ping_back(conn_id, cid);
             }
         }
@@ -1138,23 +1143,23 @@ fn handle_game_packet(
                 .extended_opcode(conn_id, opcode, buffer);
         }
         GamePacket::Move(dir) => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_move_request(conn_id, cid, dir, now);
             }
         }
         GamePacket::AutoWalk { path } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_auto_walk_path(conn_id, cid, path, now);
             }
         }
         GamePacket::Turn(dir) => {
             // 7.72 `CRotate` (`receiving.cc:213-231`): queued like any other ToDo entry.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_turn_request(cid, dir, now);
             }
         }
         GamePacket::StopAutoWalk => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // Official 772 client sends only `CGoDirection` to interrupt auto-walk.
                 // OTClient sends `0x69` (Stop) then `0x65–0x68` (Move). One-packet-per-conn
                 // plus a due beat would `ToDoStop` then complete the next `TDGo` before
@@ -1197,19 +1202,19 @@ fn handle_game_packet(
             }
         }
         GamePacket::Attack { creature_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CAttack(Follow=false)` — `receiving.cc:1133-1155`.
                 world.player_set_attack_dest(conn_id, cid, creature_id, false);
             }
         }
         GamePacket::Follow { creature_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CAttack(Follow=true)` — `receiving.cc:1133-1155`.
                 world.player_set_attack_dest(conn_id, cid, creature_id, true);
             }
         }
         GamePacket::CancelAttackAndFollow => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CCancelAttack` — `SetAttackDest(0)` + `ToDoStop` (`receiving.cc`,
                 // `cract.cc:1002-1008`). 1098 defers to Phase 2.
                 world.player_cancel_attack_and_follow(conn_id, cid);
@@ -1221,7 +1226,7 @@ fn handle_game_packet(
             raw_secure_mode,
             ..
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `0xA7` `FIGHT_MODES` — `SetAttackMode` + `SetChaseMode` + `SetSecureMode`
                 // (`crcombat.cc:325-355`). PC-4 wires all three setters; the attack-mode change
                 // applies `DelayAttack(2000)` (`crcombat.cc:334`).
@@ -1229,7 +1234,7 @@ fn handle_game_packet(
             }
         }
         GamePacket::Throw(payload) => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // F8 S6 — 772 `CMoveObject` (`receiving.cc:233`): `ToDoMove(…)` + `ToDoStart`
                 // (the *handler* adds no `ToDoWait`; the `ToDoMove` builder itself always
                 // prepends `Wait{100}` — `cract.cc:1155,1165`, D1). Route through the
@@ -1268,7 +1273,7 @@ fn handle_game_packet(
             if world.use_object_type_refused(payload.sprite_id) {
                 return;
             }
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // F8 S6 — 772 `CUseObject` (`receiving.cc:384`): `ToDoWait(100)` + `ToDoUse(1,…)`
                 // + `ToDoStart`. Route through the unified ToDo engine; the `Wait{100}` entry
                 // drives the 100ms floor and the execute arm applies the multiuse gate (S3,
@@ -1302,7 +1307,7 @@ fn handle_game_packet(
             {
                 return;
             }
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // F8 S6 — 772 `CUseTwoObjects` (`receiving.cc:430`): `ToDoWait(100)` +
                 // `ToDoUse(2,…)` + `ToDoStart`. Same ToDo routing as `UseItem`; the execute
                 // arm gates two-object use on `EarliestMultiuseTime` (S3). `open_index` = 0
@@ -1343,7 +1348,7 @@ fn handle_game_packet(
             from_stack_pos,
             creature_id: target_wire,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 let Some(target_cid) = world.creature_by_wire_id(target_wire) else {
                     world.send_cancel_message(conn_id, ReturnValue::NotPossible);
                     return;
@@ -1404,7 +1409,7 @@ fn handle_game_packet(
             sprite_id,
             stack_pos,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 let obj = ActionObjectRef {
                     pos,
                     stack_pos,
@@ -1422,17 +1427,17 @@ fn handle_game_packet(
             }
         }
         GamePacket::CloseContainer { cid: client_cid } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_container(conn_id, creature_id, client_cid);
             }
         }
         GamePacket::UpArrowContainer { cid: client_cid } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_up_container(conn_id, creature_id, client_cid);
             }
         }
         GamePacket::UpdateContainer { cid: client_cid } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_update_container(conn_id, creature_id, client_cid);
             }
         }
@@ -1440,28 +1445,28 @@ fn handle_game_packet(
             cid: client_cid,
             index,
         } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_seek_in_container(conn_id, creature_id, client_cid, index);
             }
         }
         GamePacket::EquipObject { sprite_id } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_quick_equip(conn_id, creature_id, sprite_id);
             }
         }
         GamePacket::LookAt { pos, stack_pos } => {
-            if let Some(creature_id) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_look_at(conn_id, creature_id, pos, stack_pos);
             }
         }
         GamePacket::Logout => {
             // `CQuitGame` → `Logout(0, true)` (`receiving.cc:81-91`). Close in this call
             // on every version so the client does not drop after the poof.
-            if world.dead_connections.contains(&conn_id)
-                || world.logout_at_round.contains_key(&conn_id)
+            if world.sessions.dead.contains(&conn_id)
+                || world.sessions.logout_at_round.contains_key(&conn_id)
             {
                 world.schedule_connection_logout(conn_id, 0, true, false);
-            } else if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            } else if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 if world.player_logout_allowed(conn_id, cid, false) {
                     *immediate_logout = Some(ImmediateLogout { stop_fight: true });
                 }
@@ -1472,7 +1477,7 @@ fn handle_game_packet(
         GamePacket::Say(payload) => {
             // 772 `CTalk` — `receiving.cc:901-903`: enqueue `TDTalk` + `ToDoStart`.
             // `player_say` (spells / RecordTalk / SendTalk) runs in `Execute`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_request_say(
                     cid,
                     payload.speak_class,
@@ -1484,53 +1489,53 @@ fn handle_game_packet(
         }
         GamePacket::RequestChannels => {
             // CH-4: `Game::playerRequestChannels` — `game.cpp:3490-3502`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_request_channels(conn_id, cid);
             }
         }
         GamePacket::RequestOutfit => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_request_outfit(conn_id, cid);
             }
         }
         GamePacket::SetOutfit(payload) => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_change_outfit(conn_id, cid, payload);
             }
         }
         GamePacket::OpenChannel { channel_id } => {
             // CH-4: `Game::playerOpenChannel` — `game.cpp:3490-3502`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_open_channel(conn_id, cid, channel_id);
             }
         }
         GamePacket::CloseChannel { channel_id } => {
             // CH-4: `Game::playerCloseChannel` — `game.cpp:3490-3502`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_channel(cid, channel_id);
             }
         }
         GamePacket::OpenPrivateChannel { receiver } => {
             // CH-4: `Game::playerOpenPrivateChannel` — `game.cpp:3490-3502`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_open_private_channel(conn_id, cid, &receiver);
             }
         }
         GamePacket::CreatePrivateChannel => {
             // CH-4: `Game::playerCreatePrivateChannel` — `game.cpp:2023`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_create_private_channel(conn_id, cid);
             }
         }
         GamePacket::ChannelInvite { name } => {
             // CH-4: `Game::playerChannelInvite` — `chat.cpp:29-52`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_channel_invite(cid, &name);
             }
         }
         GamePacket::ChannelExclude { name } => {
             // CH-4: `Game::playerChannelExclude` — `chat.cpp:29-52`.
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_channel_exclude(cid, &name);
             }
         }
@@ -1538,7 +1543,7 @@ fn handle_game_packet(
             window_text_id,
             new_text,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied()
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied()
                 && let Err(rv) = world.player_write_item(cid, window_text_id, new_text)
             {
                 world.send_cancel_message(conn_id, rv);
@@ -1549,12 +1554,12 @@ fn handle_game_packet(
             house_id: window_text_id,
             text,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 let _ = world.player_update_house_window(cid, door_id, window_text_id, text);
             }
         }
         GamePacket::BugReport(payload) => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 let pos = payload.position.unwrap_or_else(|| {
                     world
                         .creatures
@@ -1577,7 +1582,7 @@ fn handle_game_packet(
             stack_pos,
             player_id,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_request_trade(conn_id, cid, pos, sprite_id, stack_pos, player_id);
             }
         }
@@ -1585,22 +1590,22 @@ fn handle_game_packet(
             counter_offer,
             index,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_look_in_trade(conn_id, cid, counter_offer, index);
             }
         }
         GamePacket::AcceptTrade => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_accept_trade(cid);
             }
         }
         GamePacket::CloseTrade => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_trade(cid);
             }
         }
         GamePacket::LookInShop { item_id, count } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_look_in_shop(conn_id, cid, item_id, count);
             }
         }
@@ -1611,7 +1616,7 @@ fn handle_game_packet(
             ignore_cap,
             in_backpacks,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_purchase_item(cid, item_id, count, amount, ignore_cap, in_backpacks);
             }
         }
@@ -1621,22 +1626,22 @@ fn handle_game_packet(
             amount,
             ignore_equipped,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_sell_item(cid, item_id, count, amount, ignore_equipped);
             }
         }
         GamePacket::CloseShop => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_shop(cid, true);
             }
         }
         GamePacket::VipAdd { name } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_add_vip(cid, name);
             }
         }
         GamePacket::VipRemove { guid } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_remove_vip(cid, guid);
             }
         }
@@ -1646,32 +1651,32 @@ fn handle_game_packet(
             icon,
             notify,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_edit_vip(cid, guid, description, icon, notify);
             }
         }
         GamePacket::PartyInvite { target_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_invite(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyJoin { target_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_join(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyRevokeInvite { target_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_revoke_invite(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyPassLeadership { target_id } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_pass_leadership(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyLeave => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_leave(cid, false);
             }
         }
@@ -1683,7 +1688,7 @@ fn handle_game_packet(
             statement_id,
             ip_banishment,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_classic_rule_violation(
                     cid,
                     &name,
@@ -1696,17 +1701,17 @@ fn handle_game_packet(
             }
         }
         GamePacket::ProcessRuleViolation { name } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_process_rule_request(cid, &name);
             }
         }
         GamePacket::RemoveRuleViolation { name } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_remove_rule_request(cid, &name);
             }
         }
         GamePacket::CancelRuleViolation => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_cancel_rule_request(cid);
             }
         }
@@ -1716,18 +1721,18 @@ fn handle_game_packet(
             description,
             comment,
         } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.log_client_error_file(cid, &assert_line, &date, &description, &comment);
             }
         }
         GamePacket::UpdateTile { pos } => {
             // `CRefreshField` → `SendFieldData` (`receiving.cc:1349`, `sending.cc:580`).
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_refresh_field(conn_id, cid, pos);
             }
         }
         GamePacket::PartyShareExperience { active } => {
-            if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_share_experience(cid, active);
             }
         }
@@ -2037,12 +2042,12 @@ fn try_recv_next_command(
     game_rx.try_recv().ok()
 }
 
-/// Pull lone `0xA3` (`SendClearTarget`) out of `pending_outgoing` so a raced-beat
+/// Pull lone `0xA3` (`SendClearTarget`) out of `sessions.outgoing` so a raced-beat
 /// `SendAll` after `ReceiveData` does not drop the client's red square in the same
 /// millisecond as an NPC-attack click (lessons 344/346). Walk snapback `0xB5` stays.
 fn hold_lone_clear_target_packets(world: &mut GameWorld) -> HashMap<ConnId, Vec<OutgoingPacket>> {
     let mut held = HashMap::new();
-    for (conn, pkts) in world.pending_outgoing.iter_mut() {
+    for (conn, pkts) in world.sessions.outgoing.iter_mut() {
         let mut rest = Vec::new();
         let mut clear = Vec::new();
         for p in pkts.drain(..) {
@@ -2065,7 +2070,12 @@ fn restore_held_clear_target_packets(
     held: HashMap<ConnId, Vec<OutgoingPacket>>,
 ) {
     for (conn, pkts) in held {
-        world.pending_outgoing.entry(conn).or_default().extend(pkts);
+        world
+            .sessions
+            .outgoing
+            .entry(conn)
+            .or_default()
+            .extend(pkts);
     }
 }
 
@@ -2190,7 +2200,7 @@ fn obs_advance_beats(
     if *next_beat_deadline < now {
         *next_beat_deadline = now + Duration::from_millis(beat_ms);
     }
-    while let Some((conn_id, stop_fight)) = world.pending_idle_kick.pop() {
+    while let Some((conn_id, stop_fight)) = world.sessions.idle_kicks.pop() {
         handle_player_disconnect(
             world,
             pending_login_conns,

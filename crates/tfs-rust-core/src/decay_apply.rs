@@ -58,7 +58,7 @@ impl GameWorld {
             return false;
         }
         // TVP `itemsDecayInsideDepots` default false — cached at startup (DEC-4).
-        if !self.items_decay_inside_depots && self.is_inside_depot_locker(item_id) {
+        if !self.settings.items_decay_inside_depots && self.is_inside_depot_locker(item_id) {
             return false;
         }
         true

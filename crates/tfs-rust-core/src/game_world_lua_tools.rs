@@ -238,7 +238,7 @@ impl GameWorld {
             .spectator_conns_via_grid(pos)
             .into_iter()
             .filter_map(|conn| {
-                let viewer = *self.conn_to_creature.get(&conn)?;
+                let viewer = *self.sessions.conn_to_creature.get(&conn)?;
                 (viewer != cid).then_some((conn, viewer))
             })
             .collect();
@@ -273,7 +273,7 @@ impl GameWorld {
                 .encode_creature_outfit(wire_id, &outfit)
                 .into_bytes()
         };
-        if !invisible && let Some(own) = self.creature_to_conn.get(&cid).copied() {
+        if !invisible && let Some(own) = self.sessions.creature_to_conn.get(&cid).copied() {
             self.enqueue_outgoing(own, outfit_bytes.clone());
         }
 
@@ -322,7 +322,7 @@ impl GameWorld {
             return Ok(());
         };
         if self.creatures.player(cid).is_some()
-            && let Some(conn) = self.creature_to_conn.get(&cid).copied()
+            && let Some(conn) = self.sessions.creature_to_conn.get(&cid).copied()
         {
             self.player_logout(conn, cid, true, true);
             return Ok(());

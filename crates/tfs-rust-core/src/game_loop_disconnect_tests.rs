@@ -32,7 +32,7 @@ fn combat_locked_attacker() -> (
     world.map.register_creature_at(mpos, mon);
     let conn = ConnId(1);
     world.register_conn_mapping(conn, pid);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     if let Some(p) = world.creatures.player_mut(pid) {
         p.base.attack_target = Some(mon);
         p.earliest_logout_round = 160;
@@ -109,7 +109,7 @@ async fn logout_packet_enqueues_stop_fight_true() {
         &mut immediate_logout,
     );
     assert!(
-        !world.logout_at_round.contains_key(&conn),
+        !world.sessions.logout_at_round.contains_key(&conn),
         "quit must not wait a round"
     );
     let logout = immediate_logout.expect("same-call logout");
@@ -128,7 +128,7 @@ async fn logout_packet_enqueues_stop_fight_true() {
         world.creatures.contains_key(pid),
         "the body waits for ProcessCreatures (`crmain.cc:1113-1125`)"
     );
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.process_creatures();
     assert!(
         !world.creatures.contains_key(pid),
@@ -163,7 +163,7 @@ async fn logout_packet_on_800_closes_in_the_same_call() {
         &mut immediate_logout,
     );
     assert!(
-        !world.logout_at_round.contains_key(&conn),
+        !world.sessions.logout_at_round.contains_key(&conn),
         "8.0 must not wait a round"
     );
     assert!(immediate_logout.is_some());
@@ -219,10 +219,10 @@ async fn death_ok_during_linger_leaves_body_for_destructor() {
         "death-screen OK / TCP drop must not remove_creature"
     );
     assert!(
-        !world.conn_to_creature.contains_key(&conn),
+        !world.sessions.conn_to_creature.contains_key(&conn),
         "TCP mapping is gone"
     );
-    assert!(!world.dead_connections.contains(&conn));
+    assert!(!world.sessions.dead.contains(&conn));
 
     world.process_creatures();
     assert!(
@@ -238,14 +238,15 @@ async fn death_ok_during_linger_leaves_body_for_destructor() {
     );
 }
 
-/// Closed writer + no sink must not leave an immortal `pending_outgoing` batch
+/// Closed writer + no sink must not leave an immortal `sessions.outgoing` batch
 /// (`20260920T090253Z` ~71 orphans re-taken every beat).
 #[test]
 fn disconnect_without_sink_drops_pending_outgoing() {
     let mut world = beat_driven_test_world();
     let conn = ConnId(9);
     world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .insert(conn, vec![vec![0x0A].into(), vec![0x64; 8].into()]);
     let mut pending_login = LoginIngest::new();
     let mut sinks = HashMap::new();
@@ -258,8 +259,8 @@ fn disconnect_without_sink_drops_pending_outgoing() {
         &None,
     );
     assert!(
-        !world.pending_outgoing.contains_key(&conn),
-        "closed conn must not keep an undeliverable pending_outgoing batch"
+        !world.sessions.outgoing.contains_key(&conn),
+        "closed conn must not keep an undeliverable outgoing batch"
     );
 }
 
@@ -276,7 +277,8 @@ fn outbound_closed_shed_drops_pending_outgoing() {
     let mut sinks = HashMap::new();
     sinks.insert(conn, tx);
     world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .insert(conn, vec![vec![0x0A; 4].into()]);
     let mut shed = Vec::new();
     flush_pending_outgoing(&mut world, &mut sinks, &None, &mut shed);
@@ -288,7 +290,106 @@ fn outbound_closed_shed_drops_pending_outgoing() {
     let mut pending_login = LoginIngest::new();
     drain_output_shed(&mut world, &mut pending_login, &mut sinks, &None, &mut shed);
     assert!(
-        !world.pending_outgoing.contains_key(&conn),
-        "shed disconnect must drop pending_outgoing, not re-queue forever"
+        !world.sessions.outgoing.contains_key(&conn),
+        "shed disconnect must drop outgoing, not re-queue forever"
+    );
+}
+
+/// Churn: one player logs in and out 200 times next to a watcher. Every per-connection map in
+/// `Sessions` must forget the closed connection, and the world must not keep the bodies, their
+/// items or their containers (refactor audit R2 / N2).
+#[tokio::test(flavor = "current_thread")]
+async fn login_logout_churn_leaves_no_per_connection_state() {
+    let mut world = beat_driven_test_world();
+    let watcher_pos = Position::new(100, 100, 7);
+    let churn_pos = Position::new(101, 100, 7);
+    ensure_walkable_tile(&mut world.map, watcher_pos, TEST_SYNTHETIC_GROUND_WP);
+    ensure_walkable_tile(&mut world.map, churn_pos, TEST_SYNTHETIC_GROUND_WP);
+    let watcher = insert_player(&mut world, test_player("Watcher", watcher_pos));
+    world.map.register_creature_at(watcher_pos, watcher);
+    let watcher_conn = ConnId(1);
+    crate::login_out::enqueue_initial_login_packets(&mut world, watcher_conn, watcher);
+    world.register_conn_mapping(watcher_conn, watcher);
+
+    let creatures_before = world.creatures.len();
+    let items_before = world.items.len();
+    let containers_before = world.container_registry.registered_container_ids().count();
+    let mut pending_login = LoginIngest::new();
+    let mut sinks = HashMap::new();
+
+    for i in 0..200u32 {
+        let conn = ConnId(1000 + i);
+        let pid = insert_player(&mut world, test_player("Churn", churn_pos));
+        world.map.register_creature_at(churn_pos, pid);
+        world.register_conn_mapping(conn, pid);
+        crate::login_out::enqueue_initial_login_packets(&mut world, conn, pid);
+        crate::login::finalize_player_login(&mut world, pid);
+
+        handle_player_disconnect(
+            &mut world,
+            &mut pending_login,
+            conn,
+            true,
+            &mut sinks,
+            &None,
+        );
+        world.process_creatures();
+        world.sessions.outgoing.remove(&watcher_conn);
+
+        let s = &world.sessions;
+        assert!(
+            !s.conn_to_creature.contains_key(&conn),
+            "cycle {i}: conn_to_creature"
+        );
+        assert!(
+            !s.creature_to_conn.contains_key(&pid),
+            "cycle {i}: creature_to_conn"
+        );
+        assert!(!s.login_pending.contains(&conn), "cycle {i}: login_pending");
+        assert!(!s.dead.contains(&conn), "cycle {i}: dead");
+        assert!(!s.dead_state.contains_key(&conn), "cycle {i}: dead_state");
+        assert!(
+            !s.logout_at_round.contains_key(&conn),
+            "cycle {i}: logout_at_round"
+        );
+        assert!(
+            !s.idle_kicks.iter().any(|(c, _)| *c == conn),
+            "cycle {i}: idle_kicks"
+        );
+        assert!(!s.outgoing.contains_key(&conn), "cycle {i}: outgoing");
+        assert!(
+            !s.known_creatures.contains_key(&conn),
+            "cycle {i}: known_creatures"
+        );
+        assert!(!s.fully_sent.contains_key(&conn), "cycle {i}: fully_sent");
+        assert!(!s.on_client.contains_key(&conn), "cycle {i}: on_client");
+        assert!(
+            !s.conns_by_known_wire
+                .values()
+                .any(|set| set.contains(&conn)),
+            "cycle {i}: conns_by_known_wire"
+        );
+        assert!(
+            !world.creatures.contains_key(pid),
+            "cycle {i}: body removed"
+        );
+    }
+
+    assert_eq!(world.creatures.len(), creatures_before, "bodies leaked");
+    assert_eq!(world.items.len(), items_before, "items leaked");
+    assert_eq!(
+        world.container_registry.registered_container_ids().count(),
+        containers_before,
+        "container registry leaked"
+    );
+    assert_eq!(
+        world.sessions.conn_to_creature.len(),
+        1,
+        "only the watcher stays"
+    );
+    assert_eq!(
+        world.sessions.known_creatures.len(),
+        1,
+        "only the watcher's table stays"
     );
 }

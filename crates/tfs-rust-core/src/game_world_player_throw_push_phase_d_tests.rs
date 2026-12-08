@@ -207,7 +207,7 @@ fn p4_c4_summon_adjacent_to_adjacent_succeeds() {
 fn p4_c2_push_player_into_pz_while_locked_rejected() {
     let mut world = beat_driven_world();
     register_ground_bank(&mut world);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     // Moving player at (100,100,7) — NOT in PZ; push to (101,100,7) — IS in PZ.
     let from = Position::new(100, 100, 7);
     let to = Position::new(101, 100, 7);

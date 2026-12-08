@@ -650,7 +650,8 @@ fn fed_regen_enqueues_stats_packet() {
     world.process_skills();
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_some_and(|p| !p.is_empty()),
         "fed HP/mana grant must enqueue stats (and health bar)"
@@ -684,7 +685,8 @@ fn fed_regen_enqueues_stats_at_cap() {
     world.process_skills();
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_some_and(|p| !p.is_empty()),
         "due grant at cap still SendPlayerData"

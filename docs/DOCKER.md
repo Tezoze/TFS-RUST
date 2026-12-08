@@ -81,7 +81,7 @@ Client: 7.72-compatible, login port **7171**.
 
 ## Image layout
 
-Multi-stage `Dockerfile`: `rust:1.96-bookworm` builder (`SQLX_OFFLINE=true`, committed `.sqlx/`, vendored LuaJIT via `mlua`) → `debian:bookworm-slim` runtime as user `tfs`. Copies `config.lua.dist` → `/srv/config.lua`, `key.pem`, `data/`, and `crates/tfs-rust-db/migrations`.
+Multi-stage `Dockerfile`: `rust:1.100.1-bookworm` builder (same version as `rust-toolchain.toml`, `cargo build --locked`) (`SQLX_OFFLINE=true`, committed `.sqlx/`, vendored LuaJIT via `mlua`) → `debian:bookworm-slim` runtime as user `tfs`. Copies `config.lua.dist` → `/srv/config.lua`, `key.pem`, `data/`, and `crates/tfs-rust-db/migrations`.
 
 `docker/entrypoint.sh` waits for `TFS_DB_WAIT_HOST` (Compose: `db`) then execs `tfs-rust`.
 

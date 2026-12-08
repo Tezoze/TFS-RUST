@@ -220,7 +220,7 @@ mod tests {
         if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[crate::inventory::slot_to_array_index(slot).unwrap()] = Some(iid);
         }
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         let draws_before = world.parity_rng.draw_count();
         let mut params = CombatParams::default();
         params.armor = Some(20);
@@ -241,7 +241,8 @@ mod tests {
             "armor RNG must not run when absorb zeroes the hit"
         );
         let pkts = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .expect("spectator must receive the poff");
         assert!(
@@ -285,7 +286,7 @@ mod tests {
         if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[crate::inventory::slot_to_array_index(slot).unwrap()] = Some(iid);
         }
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         let applied = world.combat_execute_with_stimulus(
             None,
             cid,
@@ -296,7 +297,7 @@ mod tests {
             &CombatParams::default(),
         );
         assert_eq!(applied, 80, "20% absorb: 100 → 80");
-        let poff = world.pending_outgoing.get(&conn).is_some_and(|pkts| {
+        let poff = world.sessions.outgoing.get(&conn).is_some_and(|pkts| {
             pkts.iter()
                 .any(|p| p.len() >= 7 && p[0] == 0x83 && p[p.len() - 1] == 3)
         });

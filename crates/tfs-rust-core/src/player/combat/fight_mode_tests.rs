@@ -7,7 +7,7 @@ use tfs_rust_common::WorldType;
 /// Helper: build a minimal `GameWorld` with the given `WorldType` for PVP-gate tests.
 fn make_pvp_world(world_type: WorldType) -> GameWorld {
     let mut world = crate::test_support::minimal_world();
-    world.pvp_config = PvpConfig {
+    world.settings.pvp = PvpConfig {
         world_type,
         ..PvpConfig::defaults()
     };
@@ -72,7 +72,7 @@ fn secure_mode_does_not_block_monster_target() {
 #[test]
 fn block_logout_extends_earliest_logout_round() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     world.register_conn_mapping(tfs_rust_common::ConnId(1), a);
     world.player_block_logout(a, 60, false);
@@ -85,7 +85,7 @@ fn block_logout_extends_earliest_logout_round() {
 #[test]
 fn block_logout_with_pz_block_extends_protection_zone_round() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     world.player_block_logout(a, 60, true);
     if let Some(p) = world.creatures.player(a) {
@@ -100,7 +100,7 @@ fn block_logout_skipped_for_not_gain_in_fight() {
     use tfs_rust_content::groups::{Group, GroupDatabase};
 
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let mut flag_map = HashMap::new();
     flag_map.insert("notgaininfight".to_string(), true);
     world.groups = std::sync::Arc::new(GroupDatabase {
@@ -130,7 +130,7 @@ fn block_logout_skipped_for_not_gain_in_fight() {
 #[test]
 fn block_logout_pz_block_cleared_in_no_pvp_world() {
     let mut world = make_pvp_world(WorldType::NoPvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     world.register_conn_mapping(tfs_rust_common::ConnId(1), a);
     // block_pz=true but WorldType == NoPvp → PZ block cleared.
@@ -146,7 +146,7 @@ fn block_logout_skips_logout_round_when_disconnected() {
     // `Connection == NULL` failsafe (`crmain.cc:444-448`) — do not extend
     // EarliestLogoutRound for a dead-connection body (unless PZ-block branch).
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     // No conn mapping → Connection == NULL.
     if let Some(p) = world.creatures.player_mut(a) {
@@ -164,7 +164,7 @@ fn block_logout_skips_logout_round_when_disconnected() {
 #[test]
 fn block_logout_takes_max_of_existing_and_new() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, a);
@@ -181,8 +181,8 @@ fn block_logout_takes_max_of_existing_and_new() {
 #[test]
 fn block_logout_infight_uses_pz_locked_from_config() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
-    world.pvp_config.pz_locked_ms = 30_000; // 30s → 30 rounds
+    world.clock.round_nr = 100;
+    world.settings.pvp.pz_locked_ms = 30_000; // 30s → 30 rounds
     let a = insert_player(&mut world, "alice");
     world.register_conn_mapping(tfs_rust_common::ConnId(1), a);
     world.player_block_logout_infight(a, false);
@@ -201,7 +201,7 @@ fn block_logout_infight_uses_pz_locked_from_config() {
 #[test]
 fn logout_denied_while_earliest_logout_round_pending() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, a);
@@ -219,7 +219,8 @@ fn logout_denied_while_earliest_logout_round_pending() {
     );
     // Icons packet must be queued for the client (`0xA2` + swords bit).
     let queued = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .map(|v| v.as_slice())
         .unwrap_or(&[]);
@@ -229,7 +230,7 @@ fn logout_denied_while_earliest_logout_round_pending() {
             .any(|pkt| pkt.len() >= 2 && pkt[0] == 0xA2 && (pkt[1] & 0x80) != 0),
         "expected 0xA2 icons update with ICON_SWORDS (0x80), got {queued:?}"
     );
-    world.round_nr = 160;
+    world.clock.round_nr = 160;
     if let Some(p) = world.creatures.player_mut(a) {
         p.earliest_logout_round = 0;
         p.base
@@ -242,7 +243,7 @@ fn logout_denied_while_earliest_logout_round_pending() {
 #[test]
 fn monster_damage_locks_player_victim_logout_and_icons() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let player = insert_player(&mut world, "alice");
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
@@ -276,7 +277,8 @@ fn monster_damage_locks_player_victim_logout_and_icons() {
         );
     }
     let queued = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .map(|v| v.as_slice())
         .unwrap_or(&[]);
@@ -293,7 +295,7 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
     // 772 idle walk: fist>0 → ATTACKING → SetAttackDest → AttackStimulus
     // (`crnonpl.cc:2778-2784`, `crcombat.cc:433`) — not on Target assign / selectTarget.
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let player_pos = tfs_rust_common::Position::new(100, 100, 7);
     let monster_pos = tfs_rust_common::Position::new(102, 100, 7);
     crate::test_support::ensure_walkable_tile(
@@ -347,7 +349,8 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
         );
     }
     let queued = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .map(|v| v.as_slice())
         .unwrap_or(&[]);
@@ -376,7 +379,7 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
 #[test]
 fn set_fight_modes_writes_attack_mode_with_delay_on_change() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let a = insert_player(&mut world, "alice");
     // Default attack_mode is Balanced (wire byte 2). Change to Offensive (1).
     world.player_set_fight_modes(a, 1, 0, 0);
@@ -390,7 +393,7 @@ fn set_fight_modes_writes_attack_mode_with_delay_on_change() {
 #[test]
 fn set_fight_modes_no_delay_when_attack_mode_unchanged() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.server_ms = 5000;
+    world.clock.server_ms = 5000;
     let a = insert_player(&mut world, "alice");
     // Default is Balanced (2). Setting Balanced again → no DelayAttack.
     world.player_set_fight_modes(a, 2, 0, 0);

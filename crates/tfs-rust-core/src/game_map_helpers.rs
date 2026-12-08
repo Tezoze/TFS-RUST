@@ -137,12 +137,12 @@ impl GameWorld {
 
     /// `Game.getStorageValue` — ephemeral quest globals (`game.lua` `globalStorageTable`).
     pub fn get_global_storage(&self, key: u32) -> Option<i32> {
-        self.global_storage.get(&key).copied()
+        self.script_env.global_storage.get(&key).copied()
     }
 
     /// `Game.setStorageValue` — ephemeral quest globals.
     pub fn set_global_storage(&mut self, key: u32, value: i32) {
-        self.global_storage.insert(key, value);
+        self.script_env.global_storage.insert(key, value);
     }
 
     /// `Tile.relocateTo` — `data/lib/core/tile.lua`.

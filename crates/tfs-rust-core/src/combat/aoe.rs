@@ -90,7 +90,7 @@ impl GameWorld {
             return (0, None);
         }
         let profile = self.mechanics.profile;
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let mut defense_snap = self.melee_defense_snapshot_for(target_id);
         if block_shield {
             let defense_gate_passed = self
@@ -444,7 +444,7 @@ impl GameWorld {
         }
 
         // CREATEITEM invariants — `combatTileEffects` (`combat.cpp:557-631`).
-        let world_type = self.pvp_config.world_type;
+        let world_type = self.settings.pvp.world_type;
         let (caster_is_player_or_summon, owner_wire, infight_player) =
             match caster_id.and_then(|cid| self.creatures.get(cid).map(|k| (cid, k))) {
                 Some((cid, kind)) => {
@@ -781,8 +781,8 @@ mod tests {
         use tfs_rust_lua::CombatExecuteRequest;
 
         let mut world = minimal_world();
-        world.server_ms = 5_000;
-        world.pvp_config.world_type = WorldType::Pvp;
+        world.clock.server_ms = 5_000;
+        world.settings.pvp.world_type = WorldType::Pvp;
         let pos = Position::new(100, 100, 7);
         let caster = world
             .creatures

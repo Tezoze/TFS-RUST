@@ -381,7 +381,8 @@ mod tests {
 
     fn packets(world: &GameWorld, conn: ConnId) -> &[crate::game_world::OutgoingPacket] {
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .map(Vec::as_slice)
             .unwrap_or(&[])
@@ -413,7 +414,7 @@ mod tests {
     fn add_duplicate_is_rejected() {
         let (mut world, alice, _) = vip_fixture();
         world.player_add_vip(alice, "Bob".into());
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.player_add_vip(alice, "bob".into());
         assert_eq!(vip_list(&world, alice).len(), 1);
         let last = packets(&world, ConnId(1)).last().expect("fail text");
@@ -462,7 +463,7 @@ mod tests {
     fn login_notify_reaches_watcher() {
         let (mut world, alice, bob) = vip_fixture();
         world.player_add_vip(alice, "Bob".into());
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.broadcast_vip_status(bob, true);
         let out = packets(&world, ConnId(1));
         assert!(out.iter().any(|p| p.first() == Some(&server::VIP_STATUS)));
@@ -473,7 +474,7 @@ mod tests {
     fn logout_notify_reaches_watcher() {
         let (mut world, alice, bob) = vip_fixture();
         world.player_add_vip(alice, "Bob".into());
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.broadcast_vip_status(bob, false);
         let out = packets(&world, ConnId(1));
         assert!(out.iter().any(|p| p.first() == Some(&server::VIP_STATUS)));

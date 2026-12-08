@@ -210,7 +210,7 @@ fn startup_spawns_places_monster_without_appear_packet() {
     let mut world = world_with_spawn();
     world.startup_spawns();
     assert_eq!(world.creatures.len(), 1);
-    assert!(world.pending_outgoing.is_empty());
+    assert!(world.sessions.outgoing.is_empty());
 }
 
 #[test]
@@ -249,19 +249,20 @@ fn respawn_queues_appear_packet() {
         test_player("Spec", Position::new(101, 100, 7)),
     );
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
 
     world.remove_creature(monster_cid);
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
-    world.round_nr = 0;
+    world.clock.round_nr = 0;
     // 5s XML delay → 5 Other fires (`ms_to_rounds`). 30 × 200 ms = 6 Other ticks.
     for _ in 0..30 {
         world.advance_beat(200);
     }
 
-    let packets = world.pending_outgoing.get(&conn);
+    let packets = world.sessions.outgoing.get(&conn);
     assert!(packets.is_some_and(|p| p.iter().any(|b| !b.is_empty() && b[0] == 0x6A)));
 }
 
@@ -283,13 +284,14 @@ fn respawn_appear_772_creature_marker_follows_position() {
         test_player("Spec", Position::new(101, 100, 7)),
     );
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
 
     world.remove_creature(monster_cid);
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
-    world.round_nr = 0;
+    world.clock.round_nr = 0;
     for _ in 0..30 {
         world.advance_beat(200);
     }
@@ -300,7 +302,7 @@ fn respawn_appear_772_creature_marker_follows_position() {
         .count();
     assert_eq!(monsters, 1, "772 classic respawn should place one monster");
 
-    let packets = world.pending_outgoing.get(&conn);
+    let packets = world.sessions.outgoing.get(&conn);
     let appear = packets
         .and_then(|packets| packets.iter().find(|b| !b.is_empty() && b[0] == 0x6A))
         .expect("0x6A appear packet");
@@ -317,13 +319,16 @@ fn lag_skip_still_decrements_monsterhome_timer() {
     world.startup_spawns();
     let (monster_cid, _) = world.creatures.iter().next().unwrap();
     world.remove_creature(monster_cid);
-    world.server_ms = 50;
-    world.round_nr = 0;
+    world.clock.server_ms = 50;
+    world.clock.round_nr = 0;
     for _ in 0..8 {
         world.advance_beat(2000);
     }
-    assert_eq!(world.server_ms, 50, "lag skip must freeze movement clock");
-    assert!(world.lag);
+    assert_eq!(
+        world.clock.server_ms, 50,
+        "lag skip must freeze movement clock"
+    );
+    assert!(world.clock.lag);
     let monsters = world
         .creatures
         .iter()
@@ -411,12 +416,13 @@ fn disappear_on_death_broadcasts_remove() {
         test_player("Spec", Position::new(101, 100, 7)),
     );
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
 
     world.remove_creature(monster_cid);
 
-    let packets = world.pending_outgoing.get(&conn);
+    let packets = world.sessions.outgoing.get(&conn);
     assert!(packets.is_some_and(|p| p.iter().any(|b| !b.is_empty() && b[0] == 0x6C)));
     let _ = viewer;
 }
@@ -431,7 +437,8 @@ fn player_death_broadcasts_remove_including_self() {
     let conn = ConnId(1);
     let victim = insert_spectator_player(&mut world, conn, test_player("Victim", pos));
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(conn, KnownCreatureTable::default());
 
     // Spec watches the death.
@@ -442,7 +449,8 @@ fn player_death_broadcasts_remove_including_self() {
         test_player("Spec", Position::new(101, 100, 7)),
     );
     world
-        .known_creatures_by_conn
+        .sessions
+        .known_creatures
         .insert(spec_conn, KnownCreatureTable::default());
 
     // Lethal HP → full death path (message + CONNECTION_DEAD + remove).
@@ -451,20 +459,24 @@ fn player_death_broadcasts_remove_including_self() {
     }
     world.apply_creature_death(victim);
 
-    let logout_round = world.round_nr.saturating_add(30);
+    let logout_round = world.clock.round_nr.saturating_add(30);
     assert!(
-        !world.dead_connections.contains(&conn),
+        !world.sessions.dead.contains(&conn),
         "destructor Logout(30) is CONNECTION_LOGOUT, not DEAD"
     );
-    assert_eq!(world.logout_at_round.get(&conn), Some(&logout_round));
+    assert_eq!(
+        world.sessions.logout_at_round.get(&conn),
+        Some(&logout_round)
+    );
     assert!(
-        !world.conn_to_creature.contains_key(&conn),
+        !world.sessions.conn_to_creature.contains_key(&conn),
         "dead session must drop ConnId↔CreatureId mapping"
     );
     assert!(world.creatures.get(victim).is_none());
 
     let self_pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -484,7 +496,8 @@ fn player_death_broadcasts_remove_including_self() {
     );
 
     let spec_pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&spec_conn)
         .cloned()
         .unwrap_or_default();
@@ -550,7 +563,7 @@ fn death_save_uses_temple_and_full_vitals() {
 fn dead_connection_allows_logout() {
     let mut world = beat_driven_test_world();
     let conn = ConnId(7);
-    world.dead_connections.insert(conn);
+    world.sessions.dead.insert(conn);
     assert!(world.player_logout_allowed(conn, CreatureId::default(), false));
 }
 
@@ -1162,7 +1175,7 @@ fn lua_monster_teleport_z_plus_one_notifies_spectator() {
     let monster = insert_monster(&mut world, "Rat", old, 200);
     let conn = ConnId(4);
     let _viewer = insert_spectator_player(&mut world, conn, test_player("Spec", spec_pos));
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     let ok = world
         .lua_script_creature_teleport(monster.data().as_ffi(), dest.x, dest.y, dest.z, true)
@@ -1172,7 +1185,7 @@ fn lua_monster_teleport_z_plus_one_notifies_spectator() {
         world.creatures.get(monster).map(|k| k.position()),
         Some(dest)
     );
-    let pkts = world.pending_outgoing.get(&conn);
+    let pkts = world.sessions.outgoing.get(&conn);
     assert!(
         pkts.is_some_and(|p| p.iter().any(|b| !b.is_empty())),
         "spectator must receive a remove/appear for teleportTo z+1"
@@ -1198,7 +1211,7 @@ fn failed_placement_rearms_with_random_half_to_full() {
     world.spawns = SpawnManager::from_zones(vec![zone]);
     world.mechanics.profile.respawn_model = crate::formulas::RespawnModel::Monsterhome772;
     world.seed_parity_rng(42);
-    world.round_nr = 10;
+    world.clock.round_nr = 10;
     world.process_spawn_request(crate::spawn::SpawnRequest {
         slot_index: 0,
         monster_name: Some("Rat".into()),

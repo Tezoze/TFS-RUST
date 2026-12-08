@@ -375,16 +375,16 @@ async fn player_login_does_not_block_beats_while_load_pending() {
         });
     });
 
-    let before_ms = world.server_ms;
+    let before_ms = world.clock.server_ms;
     let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
     for _ in 0..5 {
         world.advance_beat(beat_ms);
         tokio::task::yield_now().await;
     }
     assert!(
-        world.server_ms > before_ms,
+        world.clock.server_ms > before_ms,
         "simulation time must advance while login load is pending (before={before_ms}, after={})",
-        world.server_ms
+        world.clock.server_ms
     );
 
     // Drain any load-result commands without blocking the test forever.
@@ -467,7 +467,7 @@ async fn login_load_cap_queues_overflow_without_blocking() {
         "overflow must wait, not reject"
     );
     assert!(pending_logins.contains(&ConnId(9000)));
-    assert!(world.login_pending_conns.contains(&ConnId(9000)));
+    assert!(world.sessions.login_pending.contains(&ConnId(9000)));
 
     let mut saw_reject = false;
     while let Ok(cmd) = ctrl_rx.try_recv() {
@@ -487,7 +487,7 @@ async fn login_load_cap_queues_overflow_without_blocking() {
     );
 
     pending_logins.remove(&ConnId(0));
-    world.login_pending_conns.remove(&ConnId(0));
+    world.sessions.login_pending.remove(&ConnId(0));
     pump_login_wait_queue(
         &mut world,
         &tx,
@@ -535,7 +535,7 @@ async fn command_budget_allows_beats_under_game_lane_flood() {
     // Consume the immediate first tick so subsequent ready ticks are real.
     beat_timer.tick().await;
 
-    let before = world.server_ms;
+    let before = world.clock.server_ms;
     // Simulate several command turns with budget + beat yield.
     for _ in 0..8 {
         let mut processed = 0usize;
@@ -564,7 +564,7 @@ async fn command_budget_allows_beats_under_game_lane_flood() {
         }
     }
     assert!(
-        world.server_ms > before,
+        world.clock.server_ms > before,
         "beats must advance under sustained game-lane flood"
     );
 }
@@ -669,7 +669,8 @@ fn outbound_slow_client_flush_sheds_connection() {
     let mut sinks = HashMap::new();
     sinks.insert(conn, tx);
     world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .insert(conn, vec![vec![0u8; 200].into()]);
     let mut shed = Vec::new();
     flush_pending_outgoing(&mut world, &mut sinks, &None, &mut shed);
@@ -697,7 +698,7 @@ async fn login_load_pending_allows_decay_and_todo() {
     use super::begin_player_login_load;
 
     let mut world = beat_driven_test_world();
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
 
     // Decay item due after clock advance.
     let mut it = ItemType::default();
@@ -726,7 +727,7 @@ async fn login_load_pending_allows_decay_and_todo() {
     ensure_walkable_tile(&mut world.map, mpos, 100);
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 50, MonsterAiConfig::default());
-    world.schedule_creature_wakeup(monster, world.server_ms);
+    world.schedule_creature_wakeup(monster, world.clock.server_ms);
 
     let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
     let mut pending_logins = LoginIngest::new();
@@ -805,7 +806,10 @@ async fn command_only_wakeup_does_not_send_all() {
 
     let mut world = beat_driven_test_world();
     let conn = ConnId(1);
-    world.pending_outgoing.insert(conn, vec![vec![0xA3].into()]);
+    world
+        .sessions
+        .outgoing
+        .insert(conn, vec![vec![0xA3].into()]);
     let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
     let (mut beat_timer, mut deadline) = new_beat_timer(beat_ms);
     let mut logins = LoginIngest::new();
@@ -824,11 +828,12 @@ async fn command_only_wakeup_does_not_send_all() {
     );
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_some_and(|pkts| pkts.iter().any(|b| b.as_ref() == [0xA3])),
         "0xA3 must stay queued until AdvanceGame SendAll, got {:?}",
-        world.pending_outgoing.get(&conn)
+        world.sessions.outgoing.get(&conn)
     );
 
     tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
@@ -844,7 +849,8 @@ async fn command_only_wakeup_does_not_send_all() {
     );
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_none_or(|pkts| pkts.is_empty()),
         "SendAll on beat must drain queued 0xA3"
@@ -877,7 +883,10 @@ async fn due_beat_then_command_keeps_clear_target_queued() {
     let ready = drain_ready_beats(&mut beat_timer);
     assert!(ready >= 1, "deadline must have produced a due beat");
     // Simulate ReceiveData after draining ticks (command arm order).
-    world.pending_outgoing.insert(conn, vec![vec![0xA3].into()]);
+    world
+        .sessions
+        .outgoing
+        .insert(conn, vec![vec![0xA3].into()]);
     advance_due_beats_after_receive_data(
         ready,
         &mut world,
@@ -890,11 +899,12 @@ async fn due_beat_then_command_keeps_clear_target_queued() {
     );
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_some_and(|pkts| pkts.iter().any(|b| b.as_ref() == [0xA3])),
         "0xA3 from this click must wait until the next beat, got {:?}",
-        world.pending_outgoing.get(&conn)
+        world.sessions.outgoing.get(&conn)
     );
 
     tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
@@ -910,7 +920,8 @@ async fn due_beat_then_command_keeps_clear_target_queued() {
     );
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_none_or(|pkts| pkts.is_empty()),
         "next beat SendAll must drain queued 0xA3"
@@ -939,7 +950,8 @@ async fn due_beat_after_receive_data_flushes_snapback() {
     let ready = drain_ready_beats(&mut beat_timer);
     assert!(ready >= 1, "deadline must have produced a due beat");
     world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .insert(conn, vec![vec![0xB5, 0].into()]);
     advance_due_beats_after_receive_data(
         ready,
@@ -953,11 +965,12 @@ async fn due_beat_after_receive_data_flushes_snapback() {
     );
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_none_or(|pkts| pkts.is_empty()),
         "0xB5 snapback must flush with the raced-beat SendAll, got {:?}",
-        world.pending_outgoing.get(&conn)
+        world.sessions.outgoing.get(&conn)
     );
 }
 
@@ -972,7 +985,10 @@ async fn login_burst_waits_for_beat_send_all() {
 
     let mut world = beat_driven_test_world();
     let conn = ConnId(1);
-    world.pending_outgoing.insert(conn, vec![vec![0x0A].into()]);
+    world
+        .sessions
+        .outgoing
+        .insert(conn, vec![vec![0x0A].into()]);
     let beat_ms = u64::from(world.mechanics.profile.beat_ms.max(1));
     let (mut beat_timer, mut deadline) = new_beat_timer(beat_ms);
     let mut logins = LoginIngest::new();
@@ -991,11 +1007,12 @@ async fn login_burst_waits_for_beat_send_all() {
     );
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_some_and(|pkts| pkts.iter().any(|b| b.as_ref() == [0x0A])),
         "login 0x0A must stay queued until AdvanceGame SendAll, got {:?}",
-        world.pending_outgoing.get(&conn)
+        world.sessions.outgoing.get(&conn)
     );
 
     tokio::time::sleep(Duration::from_millis(beat_ms + 5)).await;
@@ -1011,7 +1028,8 @@ async fn login_burst_waits_for_beat_send_all() {
     );
     assert!(
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .is_none_or(|pkts| pkts.is_empty()),
         "SendAll on beat must drain queued login 0x0A"

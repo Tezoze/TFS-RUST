@@ -108,12 +108,12 @@ impl GameWorld {
         // creature, keeping the id for the next `NewKnownCreature` (`crmain.cc:308-315`).
         if let Some(kind) = self.creatures.get(cid) {
             let any_wire = creature_wire_id(cid, kind);
-            if let Some(conns) = self.conns_by_known_wire.remove(&any_wire) {
+            if let Some(conns) = self.sessions.conns_by_known_wire.remove(&any_wire) {
                 for conn in conns {
-                    if let Some(table) = self.known_creatures_by_conn.get_mut(&conn) {
+                    if let Some(table) = self.sessions.known_creatures.get_mut(&conn) {
                         table.mark_free(any_wire);
                     }
-                    if let Some(sent) = self.creature_fully_sent_by_conn.get_mut(&conn) {
+                    if let Some(sent) = self.sessions.fully_sent.get_mut(&conn) {
                         sent.remove(&any_wire);
                     }
                 }

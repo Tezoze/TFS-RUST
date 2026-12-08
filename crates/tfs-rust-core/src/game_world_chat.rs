@@ -405,7 +405,7 @@ impl GameWorld {
         // gates; only `HasNoExhaustion` / `NO_EXHAUSTION` skips). Was wrongly nested under
         // `IgnoreSpellCheck`, and `spell.cooldown == 0` made `delay_spell_ms` a no-op.
         // TFS `:group` / `:groupCooldown` is an additive map gate (not a second 772 clock).
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         if !no_exhaustion {
             let spell_ready = self
                 .creatures
@@ -527,7 +527,7 @@ impl GameWorld {
         if spell_cooldown > 0 {
             return u64::from(spell_cooldown);
         }
-        match self.pvp_config.world_type {
+        match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
             WorldType::Pvp | WorldType::NoPvp => 2000,
         }
@@ -557,7 +557,8 @@ impl GameWorld {
                 .get_channel_list(cid, Some(player_guid), guild_id, party_leader);
         let msg = outgoing_extra::send_channels_dialog_full(&channel_list);
 
-        self.pending_outgoing
+        self.sessions
+            .outgoing
             .entry(conn_id)
             .or_default()
             .push(msg.into_bytes().into());
@@ -610,7 +611,8 @@ impl GameWorld {
         // instead of the normal `0xAC` open ack.
         if channel_id == crate::chat::CHANNEL_RULE_REP && self.rule_channel_era() {
             let bytes = self.encode_open_rule_channel(channel_id);
-            self.pending_outgoing
+            self.sessions
+                .outgoing
                 .entry(conn_id)
                 .or_default()
                 .push(bytes.into());
@@ -625,7 +627,8 @@ impl GameWorld {
             invited: Vec::new(), // 772 ignores this
         };
         let msg = self.codec.encode_channel_open(&wire);
-        self.pending_outgoing
+        self.sessions
+            .outgoing
             .entry(conn_id)
             .or_default()
             .push(msg.into_bytes().into());
@@ -690,7 +693,7 @@ impl GameWorld {
 
         // Pack Trade id 6 — corpus `EarliestTradeChannelRound + 120` (`operate.cc:2263-2270`).
         if channel_id == CHANNEL_TRADE {
-            let round_nr = self.round_nr;
+            let round_nr = self.clock.round_nr;
             let blocked = match self.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => trade_channel_blocked(&p.talk_guard, round_nr),
                 _ => false,
@@ -727,14 +730,16 @@ impl GameWorld {
                     }
                     _ => false,
                 };
-                if same_guild && let Some(conn) = self.creature_to_conn.get(&member).copied() {
+                if same_guild
+                    && let Some(conn) = self.sessions.creature_to_conn.get(&member).copied()
+                {
                     recipients.push(conn);
                 }
             }
         } else {
             recipients = channel_users
                 .iter()
-                .filter_map(|m| self.creature_to_conn.get(m).copied())
+                .filter_map(|m| self.sessions.creature_to_conn.get(m).copied())
                 .collect();
         }
 
@@ -745,7 +750,7 @@ impl GameWorld {
         let statement_id =
             self.log_player_speech(cid, i32::from(speak_class), i32::from(channel_id), text);
         for conn_id in recipients {
-            let wire_statement = match self.conn_to_creature.get(&conn_id).copied() {
+            let wire_statement = match self.sessions.conn_to_creature.get(&conn_id).copied() {
                 Some(listener) => self.log_listener(statement_id, listener),
                 None => 0,
             };
@@ -796,7 +801,8 @@ impl GameWorld {
             invited: Vec::new(),       // 772 ignores this
         };
         let msg = self.codec.encode_create_private_channel(&wire);
-        self.pending_outgoing
+        self.sessions
+            .outgoing
             .entry(conn_id)
             .or_default()
             .push(msg.into_bytes().into());
@@ -904,9 +910,10 @@ impl GameWorld {
             .exclude_from_private_channel(channel_id, target_guid)
         {
             self.chat.remove_user_from_channel(channel_id, target_id);
-            if let Some(conn_id) = self.creature_to_conn.get(&target_id) {
+            if let Some(conn_id) = self.sessions.creature_to_conn.get(&target_id) {
                 let msg = outgoing_extra::send_close_private(channel_id);
-                self.pending_outgoing
+                self.sessions
+                    .outgoing
                     .entry(*conn_id)
                     .or_default()
                     .push(msg.into_bytes().into());
@@ -1005,9 +1012,9 @@ impl GameWorld {
             _ => return,
         };
 
-        let min_level = self.chat_config.yell_minimum_level as i32;
+        let min_level = self.settings.chat.yell_minimum_level as i32;
         if level < min_level {
-            if self.chat_config.yell_allow_premium && is_premium {
+            if self.settings.chat.yell_allow_premium && is_premium {
                 // C++ premium bypass — `game.cpp:3433-3436`.
                 if self.player_record_talk_and_maybe_mute(cid) {
                     return;
@@ -1018,7 +1025,7 @@ impl GameWorld {
             }
             if let Some(conn) = self.conn_for_creature(cid) {
                 use tfs_rust_net::outgoing_extra::send_text_message_simple;
-                let msg = if self.chat_config.yell_allow_premium {
+                let msg = if self.settings.chat.yell_allow_premium {
                     format!(
                         "You may not yell unless you have reached level {min_level} or have a premium account."
                     )
@@ -1104,7 +1111,7 @@ impl GameWorld {
             return;
         }
         if !self.player_has_flag(cid, PLAYER_FLAG_CANNOT_BE_MUTED) {
-            let round_nr = self.round_nr;
+            let round_nr = self.clock.round_nr;
             let muting = match self.creatures.get_mut(cid) {
                 Some(CreatureKind::Player(p)) => {
                     record_message(&mut p.talk_guard, target_guid, round_nr)
@@ -1210,6 +1217,7 @@ impl GameWorld {
         // the `u16 level` field, `gameserver/src/protocolgame.cpp:1465`).
         let statement_id = self.log_player_speech(cid, i32::from(TALKTYPE_BROADCAST), 0, text);
         let target_conns: Vec<(ConnId, CreatureId)> = self
+            .sessions
             .conn_to_creature
             .iter()
             .map(|(&conn, &id)| (conn, id))
@@ -1254,8 +1262,8 @@ impl GameWorld {
         if self.player_has_flag(cid, PLAYER_FLAG_CANNOT_BE_MUTED) {
             return false;
         }
-        let server_ms = self.server_ms;
-        let round_nr = self.round_nr;
+        let server_ms = self.clock.server_ms;
+        let round_nr = self.clock.round_nr;
         let muting = match self.creatures.get_mut(cid) {
             Some(CreatureKind::Player(p)) => record_talk(&mut p.talk_guard, server_ms, round_nr),
             _ => 0,
@@ -1286,7 +1294,7 @@ impl GameWorld {
             return 0;
         };
 
-        let from_round = check_for_muting(&p.talk_guard, self.round_nr);
+        let from_round = check_for_muting(&p.talk_guard, self.clock.round_nr);
         let mut max_ticks = 0i32;
         for cond in &p.base.active_conditions {
             if cond.ctype == ConditionType::Muted
@@ -1489,7 +1497,7 @@ impl GameWorld {
         let recipients: Vec<ConnId> = channel
             .users
             .iter()
-            .filter_map(|m| self.creature_to_conn.get(m).copied())
+            .filter_map(|m| self.sessions.creature_to_conn.get(m).copied())
             .collect();
         let wire = ChannelMessageWire {
             author: String::new(),

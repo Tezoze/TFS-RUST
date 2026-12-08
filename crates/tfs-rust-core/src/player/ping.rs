@@ -57,6 +57,7 @@ impl GameWorld {
     #[allow(dead_code)]
     pub(crate) fn tick_player_pings(&mut self, now: Instant) {
         let online: Vec<(ConnId, CreatureId)> = self
+            .sessions
             .conn_to_creature
             .iter()
             .map(|(&conn, &cid)| (conn, cid))

@@ -70,7 +70,7 @@ impl GameWorld {
             .spectator_conns_via_grid(pos)
             .into_iter()
             .filter_map(|conn| {
-                let viewer = *self.conn_to_creature.get(&conn)?;
+                let viewer = *self.sessions.conn_to_creature.get(&conn)?;
                 if viewer == cid || self.player_is_access_player(viewer) {
                     return None;
                 }
@@ -91,7 +91,7 @@ impl GameWorld {
             .spectator_conns_via_grid(pos)
             .into_iter()
             .filter_map(|conn| {
-                let viewer = *self.conn_to_creature.get(&conn)?;
+                let viewer = *self.sessions.conn_to_creature.get(&conn)?;
                 if viewer == cid || self.player_is_access_player(viewer) {
                     return None;
                 }
@@ -145,7 +145,8 @@ mod tests {
 
     fn opcodes(world: &crate::game_world::GameWorld, conn: ConnId) -> Vec<u8> {
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .map(|pkts| pkts.iter().filter_map(|p| p.first().copied()).collect())
             .unwrap_or_default()
@@ -237,7 +238,7 @@ mod tests {
         }
 
         arm_invisible(&mut world, monster);
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.on_condition_started(monster, ConditionType::Invisible);
         let hide = opcodes(&world, conn);
         assert!(
@@ -249,14 +250,14 @@ mod tests {
             "8.0 hide does not send an outfit packet, got {hide:?}"
         );
 
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.on_condition_started(monster, ConditionType::Invisible);
         assert!(
             opcodes(&world, conn).is_empty(),
             "recasting invisibility must not remove the next stack object"
         );
 
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.combat_execute_with_stimulus(
             None,
             monster,
@@ -299,7 +300,7 @@ mod tests {
         world.send_creature_appear_to_conn(conn, viewer, monster, monster_pos);
 
         arm_invisible(&mut world, monster);
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.on_condition_started(monster, ConditionType::Invisible);
         let hide = opcodes(&world, conn);
         assert!(
@@ -320,7 +321,7 @@ mod tests {
             "map refresh sends the invisible outfit, not a missing creature"
         );
 
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         let wire_before = crate::login_out::creature_wire_id(
             monster,
             world.creatures.get(monster).expect("monster"),
@@ -342,7 +343,7 @@ mod tests {
         known.insert(wire_id);
         world.commit_known_creatures_after_send(conn, &known);
 
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.combat_execute_with_stimulus(
             None,
             monster,

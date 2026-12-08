@@ -7,6 +7,9 @@ edition = "2024"
 name = "tfs-rust"
 path = "rust-src/main.rs"
 
+[lints]
+workspace = true
+
 [workspace]
 members = [
     "crates/tfs-rust-common",
@@ -45,11 +48,9 @@ byteorder = "1.5"
 bytes = "1.12"
 rsa = "0.9"
 num-bigint-dig = "0.9"
-rand_core = "0.10"
 base64 = "0.23"
 flate2 = "1.1"
 sqlx = { version = "0.9", features = ["macros", "mysql", "runtime-tokio", "tls-rustls", "chrono", "migrate"] }
-async-trait = "0.1"
 quick-xml = { version = "0.41", features = ["serialize"] }
 slotmap = "1.1"
 bitflags = "2.13"

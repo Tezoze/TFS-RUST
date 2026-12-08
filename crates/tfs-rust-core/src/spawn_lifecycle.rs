@@ -448,7 +448,8 @@ impl GameWorld {
                 .map(|s| s.spawntime_ms)
                 .unwrap_or(0);
             let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
-            self.spawns.stall_respawn(slot_index, self.round_nr, delay);
+            self.spawns
+                .stall_respawn(slot_index, self.clock.round_nr, delay);
             return None;
         }
 
@@ -1100,7 +1101,7 @@ impl GameWorld {
                 let _ = self.lua_script_player_add_mana(master_u64, -(cost as i32));
                 let _ = self.lua_script_player_add_mana_spent(master_u64, u64::from(cost));
             }
-            let now = self.server_ms;
+            let now = self.clock.server_ms;
             if let Some(k) = self.creatures.get_mut(master) {
                 k.base_mut().delay_spell_ms(now, 1000);
             }
@@ -1298,8 +1299,8 @@ impl GameWorld {
         let Some(conn) = self.conn_for_creature(cid) else {
             return Ok(());
         };
-        self.next_window_text_id = self.next_window_text_id.wrapping_add(1);
-        let window_text_id = self.next_window_text_id;
+        self.script_env.next_window_text_id = self.script_env.next_window_text_id.wrapping_add(1);
+        let window_text_id = self.script_env.next_window_text_id;
         let client_id = self.items_db.wire_id_for_server(item_type);
         let stackable = self.items_db.stackable_for_server(item_type);
         let splash = self.items_db.is_splash_or_fluid_for_server(item_type);
@@ -1487,7 +1488,8 @@ impl GameWorld {
 
     /// Whether `conn` received a full `AddCreature` block for `wire_id`.
     pub(crate) fn is_creature_fully_sent_to_conn(&self, conn: ConnId, wire_id: u32) -> bool {
-        self.creature_fully_sent_by_conn
+        self.sessions
+            .fully_sent
             .get(&conn)
             .is_some_and(|s| s.contains(&wire_id))
     }
@@ -1577,7 +1579,7 @@ impl GameWorld {
             .spectator_conns_via_grid(pos)
             .into_iter()
             .filter_map(|conn| {
-                let viewer = *self.conn_to_creature.get(&conn)?;
+                let viewer = *self.sessions.conn_to_creature.get(&conn)?;
                 if viewer == cid {
                     return None;
                 }
@@ -1610,7 +1612,7 @@ impl GameWorld {
             .spectator_conns_via_grid(pos)
             .into_iter()
             .filter_map(|conn| {
-                let viewer = *self.conn_to_creature.get(&conn)?;
+                let viewer = *self.sessions.conn_to_creature.get(&conn)?;
                 // Includes the removed body (`viewer == target`). Skips clients that
                 // never drew an invisible or non-access ghost.
                 self.viewer_has_creature_on_client(viewer, cid)
@@ -1652,7 +1654,7 @@ impl GameWorld {
             };
             self.spawns.on_creature_removed(
                 slot_index,
-                self.round_nr,
+                self.clock.round_nr,
                 crate::spawn::ms_to_rounds(delay_ms),
             );
         }

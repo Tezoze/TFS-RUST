@@ -36,7 +36,7 @@ fn pushed_mid_walk_steps_toward_absolute_destination_not_queued_dir() {
         m.base.walk_destinations.push_back(dest);
         m.base.has_follow_path = true;
         m.base.earliest_walk_server_ms = 0;
-        m.base.next_wakeup = Some(world.server_ms + 1);
+        m.base.next_wakeup = Some(world.clock.server_ms + 1);
     }
 
     // Simulate a kick: relocate the monster South to (101,101).
@@ -73,7 +73,7 @@ fn pushed_to_exact_destination_skips_step() {
         m.base.walk_destinations.push_back(dest);
         m.base.has_follow_path = true;
         m.base.earliest_walk_server_ms = 0;
-        m.base.next_wakeup = Some(world.server_ms + 1);
+        m.base.next_wakeup = Some(world.clock.server_ms + 1);
     }
 
     // Kick the creature to exactly its destination.
@@ -116,7 +116,8 @@ fn monster_walk_step_broadcasts_spectator_move() {
     let monster = support::insert_monster(&mut world, "Rat", monster_start, 200);
     let wire_id = creature_wire_id(monster, world.creatures.get(monster).unwrap());
     world
-        .creature_fully_sent_by_conn
+        .sessions
+        .fully_sent
         .entry(conn)
         .or_default()
         .insert(wire_id);
@@ -130,7 +131,7 @@ fn monster_walk_step_broadcasts_spectator_move() {
         if world.creatures.get(monster).map(|k| k.position()) == Some(monster_end) {
             break;
         }
-        world.server_ms = world.server_ms.saturating_add(200);
+        world.clock.server_ms = world.clock.server_ms.saturating_add(200);
         world.drain_todo_queue();
     }
 
@@ -141,7 +142,8 @@ fn monster_walk_step_broadcasts_spectator_move() {
     );
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -190,7 +192,8 @@ fn same_stack_spectators_share_one_move_packet() {
 
     let packet = |conn: ConnId| {
         world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .and_then(|pkts| pkts.iter().find(|p| p.first() == Some(&0x6D)))
             .cloned()
@@ -209,14 +212,14 @@ fn same_stack_spectators_share_one_move_packet() {
     );
     assert_ne!(pkt_a.as_ref(), pkt_ghost.as_ref());
 
-    let conn_cap = world.scratch_conn_ids.capacity();
+    let conn_cap = world.scratch.conn_ids.capacity();
     assert!(
         conn_cap > 0,
         "move broadcast must retain the connection buffer"
     );
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.broadcast_spectator_move(monster, origin, dest, &snap);
-    assert_eq!(world.scratch_conn_ids.capacity(), conn_cap);
+    assert_eq!(world.scratch.conn_ids.capacity(), conn_cap);
 }
 
 /// Both-visible spectator move must always use 0x6D (never 0x6C+0x6A), matching
@@ -251,12 +254,13 @@ fn spectator_move_both_visible_always_uses_0x6d() {
         if world.creatures.get(monster).map(|k| k.position()) == Some(monster_end) {
             break;
         }
-        world.server_ms = world.server_ms.saturating_add(200);
+        world.clock.server_ms = world.clock.server_ms.saturating_add(200);
         world.drain_todo_queue();
     }
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .cloned()
         .unwrap_or_default();
@@ -296,7 +300,8 @@ fn spectator_move_without_client_body_is_appear() {
     world.move_creature_on_map(monster, monster_start, monster_end);
     world.broadcast_spectator_move(monster, monster_start, monster_end, &snap);
     let opcodes: Vec<u8> = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .map(|pkts| pkts.iter().filter_map(|p| p.first().copied()).collect())
         .unwrap_or_default();
@@ -341,14 +346,15 @@ fn spectator_stepin_relocate_skips_0x6d_from_land_tile() {
     );
     let wire_id = creature_wire_id(walker, world.creatures.get(walker).unwrap());
     world
-        .creature_fully_sent_by_conn
+        .sessions
+        .fully_sent
         .entry(spec_conn)
         .or_default()
         .insert(wire_id);
     world.note_creature_on_client(spec_conn, wire_id);
 
     let old_snap = super::capture_creature_stack_snapshot(&world, walk_from);
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     world.move_creature_on_map(walker, walk_from, bridge);
     let prev = world.flushing_step_creature.replace(walker);
@@ -362,7 +368,8 @@ fn spectator_stepin_relocate_skips_0x6d_from_land_tile() {
     world.broadcast_spectator_move(walker, walk_from, live, &old_snap);
 
     let packets = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&spec_conn)
         .cloned()
         .unwrap_or_default();
@@ -425,26 +432,29 @@ fn spectator_reenter_viewport_772_sends_0x63_not_second_0x61() {
 
     assert!(world.send_creature_appear_to_conn(conn, viewer, monster, monster_pos));
     let first = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .and_then(|ps| ps.iter().find(|p| p.first() == Some(&0x6A)).cloned())
         .expect("first 0x6A");
     assert_eq!(first[6], 0x61, "first sighting is FREE / 0x61");
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     world.send_creature_remove_to_conn(conn, monster, monster_pos, 1);
     assert!(
         world
-            .known_creatures_by_conn
+            .sessions
+            .known_creatures
             .get(&conn)
             .is_some_and(|s| s.contains(wire_id)),
         "0x6C must not FREE the known-creature slot"
     );
 
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
     assert!(world.send_creature_appear_to_conn(conn, viewer, monster, monster_pos));
     let reenter = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .and_then(|ps| ps.iter().find(|p| p.first() == Some(&0x6A)).cloned())
         .expect("re-enter 0x6A");
@@ -496,7 +506,7 @@ fn monster_wire_ids_never_reuse_after_slot_recycle() {
 #[test]
 fn beat_driven_walk_schedules_todo_queue_not_tokio() {
     let mut world = support::beat_driven_world();
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     let pos = Position::new(100, 100, 7);
     support::ensure_walkable_tile(&mut world.map, pos, 2148);
     let cid = support::insert_monster(&mut world, "Rat", pos, 200);
@@ -546,7 +556,7 @@ fn hard_block_reruns_idle_next_beat() {
     use crate::creature_todo::CreatureAction;
 
     let mut world = support::beat_driven_world();
-    world.server_ms = 100;
+    world.clock.server_ms = 100;
 
     let pos = Position::new(100, 100, 7);
     // Destination tile (100, 99, 7) is intentionally NOT created → `internal_move_creature_step`
@@ -594,7 +604,7 @@ fn hard_block_reruns_idle_next_beat() {
     // IdleStimulus re-armed for the next beat.
     assert_eq!(
         base.next_wakeup,
-        Some(world.server_ms + 1),
+        Some(world.clock.server_ms + 1),
         "hard-blocked monster must re-run IdleStimulus at server_ms + 1 (ToDoStart clamps Delay<1 to 1)"
     );
     // The blocked North step was consumed (popped before the failed move).
@@ -612,7 +622,7 @@ fn hard_block_player_stops_cleanly() {
     use crate::creature_todo::CreatureAction;
 
     let mut world = support::beat_driven_world();
-    world.server_ms = 100;
+    world.clock.server_ms = 100;
 
     let pos = Position::new(100, 100, 7);
     // Destination tile (100, 99, 7) is intentionally missing → Err(NotPossible).
@@ -667,7 +677,7 @@ fn hard_block_player_stops_cleanly() {
     // Yield armed for the next beat (IdleStimulus re-arm seam).
     assert_eq!(
         base.next_wakeup,
-        Some(world.server_ms + 1),
+        Some(world.clock.server_ms + 1),
         "player Err arm must re-arm IdleStimulus at server_ms + 1"
     );
 }

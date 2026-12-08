@@ -44,7 +44,7 @@ fn chase_leash_skipped_when_attacking_bounded_when_roaming() {
 
     let mut world = beat_driven_world();
     // Global despawn radius is large (50); the per-home radius is small (3).
-    world.monster_world_config.despawn_radius = 50;
+    world.settings.monster_world.despawn_radius = 50;
 
     let spawn = Position::new(100, 100, 7);
     let far = Position::new(110, 100, 7); // chebyshev 10: > home_radius 3, < despawn 50
@@ -82,7 +82,7 @@ fn unset_home_has_no_roam_leash_set_home_stays_boxed() {
     };
 
     let mut world = beat_driven_world();
-    world.monster_world_config.despawn_radius = 50;
+    world.settings.monster_world.despawn_radius = 50;
 
     let spawn = Position::new(100, 100, 7);
     let past_despawn = Position::new(160, 100, 7); // cheb 60 > despawn 50

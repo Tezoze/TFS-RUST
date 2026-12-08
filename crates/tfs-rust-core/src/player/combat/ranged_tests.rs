@@ -196,7 +196,7 @@ fn wand_strike_drains_mana_and_deals_damage() {
             ..Default::default()
         },
     );
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
     // Mana was drained by 2.
@@ -256,7 +256,7 @@ fn wand_shoot_range_follows_item() {
                 ..Default::default()
             },
         );
-        world.server_ms = 1000;
+        world.clock.server_ms = 1000;
         world.player_ranged_attack_strike(cid, target);
         let hp = world
             .creatures
@@ -338,8 +338,8 @@ fn bow_without_line_of_sight_yields_without_text() {
             client_to_server,
         });
     }
-    world.server_ms = 1_000;
-    world.pending_outgoing.clear();
+    world.clock.server_ms = 1_000;
+    world.sessions.outgoing.clear();
     let _ = world.player_execute_attack(cid);
 
     let base = world.creatures.get(cid).unwrap().base();
@@ -352,7 +352,8 @@ fn bow_without_line_of_sight_yields_without_text() {
     let hp = world.creatures.get(target).map(|k| k.base().health);
     assert_eq!(hp, Some(100), "a hidden target must not be hit");
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("pending Go must snapback");
     assert!(
@@ -407,14 +408,15 @@ fn wand_fire_animated_text_uses_orange_not_blood_red() {
             ..Default::default()
         },
     );
-    world.server_ms = 1000;
-    world.pending_outgoing.clear();
+    world.clock.server_ms = 1000;
+    world.sessions.outgoing.clear();
     world.player_ranged_attack_strike(cid, target);
 
     const COLOR_ORANGE: u8 = 198; // crmain.cc:749 DAMAGE_FIRE
     const COLOR_RED: u8 = 180; // blood-family physical
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("spectator must receive packets");
     let anim = pkts
@@ -463,7 +465,7 @@ fn wand_strike_insufficient_mana_sends_outofammo() {
             ..Default::default()
         },
     );
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
     // Mana unchanged.
@@ -534,7 +536,7 @@ fn bow_strike_consumes_ammo_and_deals_damage() {
             client_to_server,
         });
     }
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
     // Ammo stack decremented from 10 to 9.
@@ -570,7 +572,7 @@ fn bow_strike_no_ammo_sends_outofammo() {
         2456,
         make_bow(2456, 1, 6),
     );
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
     // Target HP unchanged.
@@ -625,7 +627,7 @@ fn bow_strike_mismatched_ammo_type_sends_outofammo() {
             client_to_server,
         });
     }
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
     // Target HP unchanged — mismatched ammo should not fire.
@@ -681,7 +683,7 @@ fn throwing_strike_consumes_charge_and_deals_damage() {
             client_to_server,
         });
     }
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
     // Spear stack decremented from 5 to 4.
@@ -809,7 +811,7 @@ fn wand_strike_energy_immune_monster_takes_no_damage() {
             ..Default::default()
         },
     );
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
     // Mana was still drained (C++ `CheckMana` runs before `Damage`).
@@ -954,7 +956,7 @@ fn distance_attack_no_attacker_shield_skips_defense_subtraction() {
             client_to_server,
         });
     }
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     // Retry until a hit lands (high skill → almost always).
     let mut damaged = false;
     for i in 0..20 {
@@ -978,7 +980,7 @@ fn distance_attack_no_attacker_shield_skips_defense_subtraction() {
                 p.equipment_slots[idx] = Some(iid);
             }
         }
-        world.server_ms = 1000 + i * 3000;
+        world.clock.server_ms = 1000 + i * 3000;
         world.player_ranged_attack_strike(cid, target);
     }
     assert!(
@@ -1066,7 +1068,7 @@ fn scripted_ammo_skips_native_primary_damage() {
     );
     world.weapons = std::sync::Arc::new(registry);
 
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     // NullEventDispatcher: onUseWeapon is a no-op; native damage must still be skipped.
     for i in 0..30 {
         if world
@@ -1082,7 +1084,7 @@ fn scripted_ammo_skips_native_primary_damage() {
         if let Some(k) = world.creatures.get_mut(target) {
             k.base_mut().health = 100;
         }
-        world.server_ms = 1000 + i * 3000;
+        world.clock.server_ms = 1000 + i * 3000;
         world.player_ranged_attack_strike(cid, target);
     }
     let hp = world
@@ -1149,7 +1151,7 @@ fn throwing_break_chance_zero_moves_to_drop_tile() {
     );
     world.weapons = std::sync::Arc::new(reg);
 
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
     let spear_count = world.items.get(spear_iid).map(|i| i.count).unwrap_or(0);
@@ -1230,7 +1232,7 @@ fn distance_hit_trains_skill_twice_when_learning() {
         });
     }
 
-    world.server_ms = 1000;
+    world.clock.server_ms = 1000;
     // Retry until a hit lands (high skill → almost always).
     for _ in 0..20 {
         if let Some(p) = world.creatures.player_mut(cid) {
@@ -1337,7 +1339,7 @@ fn weapon_slot_change_delays_attack() {
     let cid = world
         .creatures
         .insert(CreatureKind::Player(sim_hero_player("Hero", pos)));
-    world.server_ms = 5_000;
+    world.clock.server_ms = 5_000;
     // Equip a sword so the snapshot differs from the default fist cache.
     equip_item(
         &mut world,
@@ -1350,7 +1352,7 @@ fn weapon_slot_change_delays_attack() {
     let earliest = world.creatures.get(cid).unwrap().base().earliest_attack_ms;
     assert_eq!(earliest, 7_000);
     // Idempotent second call with unchanged snapshot — no further delay.
-    world.server_ms = 8_000;
+    world.clock.server_ms = 8_000;
     world.player_maybe_delay_attack_on_weapon_slot_change(cid, InventorySlot::Left as u8);
     let earliest2 = world.creatures.get(cid).unwrap().base().earliest_attack_ms;
     assert_eq!(
@@ -1395,7 +1397,7 @@ fn identical_weapon_swap_does_not_delay_attack() {
             ..Default::default()
         },
     );
-    world.server_ms = 5_000;
+    world.clock.server_ms = 5_000;
     world.player_maybe_delay_attack_on_weapon_slot_change(cid, InventorySlot::Left as u8);
     let earliest = world.creatures.get(cid).unwrap().base().earliest_attack_ms;
     assert_eq!(

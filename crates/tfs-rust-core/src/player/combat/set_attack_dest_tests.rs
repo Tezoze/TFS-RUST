@@ -25,7 +25,7 @@ fn set_attack_dest_retarget_preserves_attack_exhaust() {
     world.map.register_creature_at(m1, a);
     world.map.register_creature_at(m2, b);
 
-    world.server_ms = 5_000;
+    world.clock.server_ms = 5_000;
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().earliest_attack_ms = 7_000; // mid-exhaust after a prior strike
     }
@@ -64,7 +64,7 @@ fn delayed_stop_attack_schedules_latest_attack_round() {
     let mon = insert_monster(&mut world, "Rat", mpos, 100);
     world.map.register_creature_at(ppos, player);
     world.map.register_creature_at(mpos, mon);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     if let Some(k) = world.creatures.get_mut(player) {
         k.base_mut().attack_target = Some(mon);
     }
@@ -94,7 +94,7 @@ fn attack_expires_delayed_stop_when_round_passes() {
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
 
-    world.round_nr = 50;
+    world.clock.round_nr = 50;
     if let Some(k) = world.creatures.get_mut(player) {
         let b = k.base_mut();
         b.attack_target = Some(mon);
@@ -115,7 +115,7 @@ fn delayed_stop_not_expired_at_exact_deadline_round() {
     ensure_walkable_tile(&mut world.map, ppos, TEST_SYNTHETIC_GROUND_WP);
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
-    world.round_nr = 40;
+    world.clock.round_nr = 40;
     if let Some(k) = world.creatures.get_mut(player) {
         let b = k.base_mut();
         b.attack_target = Some(player); // any Some
@@ -174,7 +174,7 @@ fn delayed_stop_skipped_while_following() {
     ensure_walkable_tile(&mut world.map, ppos, TEST_SYNTHETIC_GROUND_WP);
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     if let Some(k) = world.creatures.get_mut(player) {
         let b = k.base_mut();
         b.attack_target = Some(player);
@@ -235,7 +235,7 @@ fn close_chase_attack_waits_out_exhaust() {
     let mon = insert_monster(&mut world, "Rat", mpos, 100);
     world.map.register_creature_at(ppos, player);
     world.map.register_creature_at(mpos, mon);
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
     if let Some(k) = world.creatures.get_mut(player) {
         let base = k.base_mut();
         base.attack_target = Some(mon);
@@ -243,7 +243,7 @@ fn close_chase_attack_waits_out_exhaust() {
         base.earliest_attack_ms = 10_000;
         base.earliest_walk_server_ms = 0;
         base.todo.queue.push_back(CreatureAction::Attack);
-        base.next_wakeup = Some(world.server_ms);
+        base.next_wakeup = Some(world.clock.server_ms);
     }
     let hp_before = world.creatures.get(mon).unwrap().base().health;
 
@@ -290,7 +290,7 @@ fn vocation_without_allow_pvp_cannot_attack_player() {
 fn nopvp_peaceful_blocks_player_vs_player() {
     // NON_PVP + both peaceful → ATTACKNOTALLOWED (`crcombat.cc:409-414`).
     let mut world = crate::test_support::beat_driven_test_world();
-    world.pvp_config.world_type = tfs_rust_common::WorldType::NoPvp;
+    world.settings.pvp.world_type = tfs_rust_common::WorldType::NoPvp;
     let apos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
     ensure_walkable_tile(&mut world.map, apos, TEST_SYNTHETIC_GROUND_WP);
@@ -409,7 +409,7 @@ fn attack_not_allowed_sends_clear_target_even_without_prior_dest() {
     let wire = creature_wire_id(npc, world.creatures.get(npc).unwrap());
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     let result = world.player_set_attack_dest(conn, player, wire, false);
     assert_eq!(result, CombatResult::AttackNotAllowed);
@@ -424,7 +424,8 @@ fn attack_not_allowed_sends_clear_target_even_without_prior_dest() {
     );
 
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("must enqueue clear-target + SendResult");
     assert!(
@@ -449,7 +450,7 @@ fn close_chase_move_rearms_when_target_steps_out() {
     world.map.register_creature_at(ppos, player);
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
     if let Some(k) = world.creatures.get_mut(player) {
         let base = k.base_mut();
         base.attack_target = Some(mon);
@@ -458,7 +459,7 @@ fn close_chase_move_rearms_when_target_steps_out() {
         base.todo.queue.push_back(CreatureAction::Attack);
         base.todo.queue.push_back(CreatureAction::Go);
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     world.player_dispatch_combat_move_stimulus(mon, mold, mpos);
 
@@ -473,7 +474,8 @@ fn close_chase_move_rearms_when_target_steps_out() {
     assert!(matches!(base.todo.queue[1], CreatureAction::Go));
     assert!(matches!(base.todo.queue[2], CreatureAction::Attack));
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("pending Go must snapback");
     assert!(
@@ -494,7 +496,7 @@ fn close_chase_move_skips_rearm_when_strike_is_soon() {
     let player = insert_player(&mut world, test_player("Hero", ppos));
     let mon = insert_monster(&mut world, "Rat", mpos, 100);
     world.map.register_creature_at(ppos, player);
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
     if let Some(k) = world.creatures.get_mut(player) {
         let base = k.base_mut();
         base.attack_target = Some(mon);
@@ -526,14 +528,14 @@ fn stand_mode_out_of_range_yields_without_text() {
     world.map.register_creature_at(ppos, player);
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
-    world.server_ms = 1_000;
+    world.clock.server_ms = 1_000;
     if let Some(k) = world.creatures.get_mut(player) {
         let base = k.base_mut();
         base.attack_target = Some(mon);
         base.chase_mode = ChaseMode::None;
         base.todo.queue.push_back(CreatureAction::Go);
     }
-    world.pending_outgoing.clear();
+    world.sessions.outgoing.clear();
 
     let _ = world.player_execute_attack(player);
 
@@ -545,7 +547,8 @@ fn stand_mode_out_of_range_yields_without_text() {
         Some(CreatureAction::Wait { deadline_ms: 1_000 })
     ));
     let pkts = world
-        .pending_outgoing
+        .sessions
+        .outgoing
         .get(&conn)
         .expect("pending Go must snapback");
     assert!(

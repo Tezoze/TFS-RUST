@@ -37,7 +37,7 @@ fn death_call(
     world_type: WorldType,
 ) -> (Vec<CreatureId>, Vec<XpShareGrant>) {
     let victim_active_promotion = world.player_active_promotion(victim);
-    let round_nr = world.round_nr;
+    let round_nr = world.clock.round_nr;
     handle_creature_death(
         world,
         victim,

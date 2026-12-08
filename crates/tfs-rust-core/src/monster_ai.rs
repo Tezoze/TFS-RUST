@@ -373,7 +373,7 @@ impl GameWorld {
         // 772 `TCombat::Attack` never turns the attacker (`crcombat.cc:530-607`); the only
         // attack-side turn is `Rotate(Target)` in `IdleStimulus` (`crnonpl.cc:2902`).
 
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let profile = self.mechanics.profile;
 
         let (target_id, monster_pos, melee_skill, melee_attack, poison_cycles) = {
@@ -1565,7 +1565,7 @@ impl GameWorld {
                     ctx.world.monster_can_occupy_chase_tile(ctx.cid, pos)
                 }
             };
-            let mut scratch = world.tshortway_scratch.borrow_mut();
+            let mut scratch = world.scratch.tshortway.borrow_mut();
             get_path_matching_with_fill(
                 &world.map,
                 start,
@@ -1599,7 +1599,7 @@ impl GameWorld {
                 Some(&mut *scratch),
             )
         };
-        let expanded = self.tshortway_scratch.borrow().last_expanded;
+        let expanded = self.scratch.tshortway.borrow().last_expanded;
         let path_us = path_t0.elapsed().as_micros() as u64;
         self.obs
             .record_path_search(path_us, expanded, path.is_some());
@@ -1951,7 +1951,7 @@ impl GameWorld {
             Some(CreatureKind::Monster(m)) => (
                 m.spawn_position,
                 m.base.position,
-                self.monster_world_config,
+                self.settings.monster_world,
                 m.home_radius,
                 m.radius,
                 m.can_push_creatures,

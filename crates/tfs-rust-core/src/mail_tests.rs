@@ -262,7 +262,7 @@ fn offline_guid_queues_mail_outbox() {
         !world.houses.pending_depot_dumps.contains_key(&99),
         "mail must not use house pending_depot_dumps"
     );
-    let pending = &world.mail_outbox.get(&99).expect("mail outbox").pending;
+    let pending = &world.mail.outbox.get(&99).expect("mail outbox").pending;
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].item_ids, vec![letter_id]);
     assert_eq!(pending[0].town_id, 1);
@@ -392,7 +392,7 @@ fn login_before_ack_sees_mail() {
         letter_sid, 101,
         "spliced mail must keep lowest sid so login puts it at locker slot 0"
     );
-    assert!(!world.mail_outbox.contains_key(&99));
+    assert!(!world.mail.outbox.contains_key(&99));
 }
 
 #[test]
@@ -432,7 +432,7 @@ fn login_splice_prepends_ahead_of_existing_locker_items() {
 fn login_after_ack_does_not_duplicate() {
     let (mut world, pos) = setup_mailbox_world();
     queue_offline_letter(&mut world, pos);
-    let records = world.mail_outbox.get(&99).expect("outbox").pending[0]
+    let records = world.mail.outbox.get(&99).expect("outbox").pending[0]
         .records
         .clone();
     let appended: Vec<(i32, i32, u16)> =
@@ -448,7 +448,7 @@ fn login_after_ack_does_not_duplicate() {
         n,
         "fresh load already has appended sids — no splice"
     );
-    assert!(!world.mail_outbox.contains_key(&99));
+    assert!(!world.mail.outbox.contains_key(&99));
 }
 
 #[test]
@@ -488,7 +488,7 @@ fn two_offline_letters_accumulate_in_outbox() {
     let (mut world, pos) = setup_mailbox_world();
     queue_offline_letter(&mut world, pos);
     queue_offline_letter(&mut world, pos);
-    let pending = &world.mail_outbox.get(&99).expect("outbox").pending;
+    let pending = &world.mail.outbox.get(&99).expect("outbox").pending;
     assert_eq!(
         pending.len(),
         2,
@@ -508,7 +508,7 @@ fn failed_append_keeps_outbox() {
     let (mut world, pos) = setup_mailbox_world();
     let letter_id = queue_offline_letter(&mut world, pos);
     world.apply_mail_delivery_finished(99, false, Vec::new());
-    let pending = &world.mail_outbox.get(&99).expect("kept after fail").pending;
+    let pending = &world.mail.outbox.get(&99).expect("kept after fail").pending;
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].item_ids, vec![letter_id]);
 }
@@ -517,7 +517,7 @@ fn failed_append_keeps_outbox() {
 fn stale_load_after_ack_splices_missing_rows() {
     let (mut world, pos) = setup_mailbox_world();
     queue_offline_letter(&mut world, pos);
-    let records = world.mail_outbox.get(&99).expect("outbox").pending[0]
+    let records = world.mail.outbox.get(&99).expect("outbox").pending[0]
         .records
         .clone();
     let appended: Vec<(i32, i32, u16)> =
@@ -533,7 +533,7 @@ fn stale_load_after_ack_splices_missing_rows() {
             .any(|r| r.itemtype == ITEM_LETTER_STAMPED),
         "ack then stale PlayerLoaded must still splice"
     );
-    assert!(!world.mail_outbox.contains_key(&99));
+    assert!(!world.mail.outbox.contains_key(&99));
 }
 
 #[test]
@@ -581,14 +581,14 @@ fn failed_name_lookup_restores_letter_to_mailbox() {
         .expect("drop");
     world.detach_item_from_tile(pos, letter_id).expect("hold");
     let ffi = letter_id.data().as_ffi();
-    world.mail_lookup_holds.insert(ffi, pos);
+    world.mail.lookup_holds.insert(ffi, pos);
     world.apply_mail_lookup_finished(ffi, 1, None);
     assert_eq!(
         world.items.get(letter_id).map(|i| i.item_type),
         Some(ITEM_LETTER)
     );
     assert!(world.item_still_on_mailbox(letter_id));
-    assert!(world.mail_lookup_holds.is_empty());
+    assert!(world.mail.lookup_holds.is_empty());
 }
 
 #[test]
@@ -610,7 +610,7 @@ fn lookup_success_delivers_held_letter_to_locker() {
         .expect("drop");
     world.detach_item_from_tile(pos, letter_id).expect("hold");
     let ffi = letter_id.data().as_ffi();
-    world.mail_lookup_holds.insert(ffi, pos);
+    world.mail.lookup_holds.insert(ffi, pos);
     world.apply_mail_lookup_finished(ffi, 1, Some(42));
     let locker = world.player_get_depot_locker(cid, 1).expect("locker");
     assert!(

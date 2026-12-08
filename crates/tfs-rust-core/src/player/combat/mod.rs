@@ -244,7 +244,7 @@ impl GameWorld {
                 trace_creature_todo(self, cid, "combat_stop_attack");
             }
         } else if let Some(k) = self.creatures.get_mut(cid) {
-            k.base_mut().latest_attack_round = self.round_nr.saturating_add(delay_rounds);
+            k.base_mut().latest_attack_round = self.clock.round_nr.saturating_add(delay_rounds);
         }
     }
 
@@ -286,7 +286,7 @@ impl GameWorld {
             }
             None => return false,
         };
-        if following || latest == 0 || latest >= self.round_nr {
+        if following || latest == 0 || latest >= self.clock.round_nr {
             return false;
         }
         self.combat_stop_attack(cid, 0);
@@ -760,7 +760,7 @@ impl GameWorld {
             }
             PlayerChaseOutcome::NoPath => {
                 let _ = self.enqueue_creature_attack(cid);
-                let server_ms = self.server_ms;
+                let server_ms = self.clock.server_ms;
                 if let Some(k) = self.creatures.get_mut(cid) {
                     k.base_mut().delay_attack_ms(server_ms, 200);
                 }
@@ -773,7 +773,7 @@ impl GameWorld {
                 // `Attack()` throws `TARGETOUTOFRANGE` after `DelayAttack(200)`.
                 // `sending.cc` has no text. Execute catch: clear, `ToDoYield`, snapback
                 // if a Go was pending. Attack dest stays (`cract.cc:870-887`).
-                let server_ms = self.server_ms;
+                let server_ms = self.clock.server_ms;
                 if let Some(k) = self.creatures.get_mut(cid) {
                     k.base_mut().delay_attack_ms(server_ms, 200);
                 }
@@ -955,7 +955,7 @@ impl GameWorld {
         attacker: CreatureId,
         target: CreatureId,
     ) -> bool {
-        if self.pvp_config.world_type != WorldType::NoPvp {
+        if self.settings.pvp.world_type != WorldType::NoPvp {
             return false;
         }
         if !self.creature_is_peaceful(attacker) || !self.creature_is_peaceful(target) {
@@ -1002,7 +1002,7 @@ impl GameWorld {
     ) {
         // One `TFindCreatures` pass over both ends (`operate.cc:937-985`).
         self.fill_move_spectators(old_pos, new_pos);
-        let mut watchers = std::mem::take(&mut self.scratch_spectators);
+        let mut watchers = std::mem::take(&mut self.scratch.spectators);
         watchers.retain(|&id| {
             id != moved
                 && self.creatures.get(id).is_some_and(|k| {
@@ -1012,7 +1012,7 @@ impl GameWorld {
         for player_id in watchers.iter().copied() {
             self.player_combat_creature_move_stimulus(player_id, moved);
         }
-        Self::restore_larger_scratch(&mut self.scratch_spectators, watchers);
+        Self::restore_larger_scratch(&mut self.scratch.spectators, watchers);
     }
 
     /// Close-chase rearm when the attack dest steps out of melee (`crmain.cc:920-965`).
@@ -1021,7 +1021,7 @@ impl GameWorld {
     /// 200 ms ahead. Then `ToDoClear` + snapback if a Go was pending, `ToDoWait(200)`,
     /// `ToDoAttack`, `ToDoStart`. Attack dest is left set.
     fn player_combat_creature_move_stimulus(&mut self, player_id: CreatureId, moved: CreatureId) {
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         let Some(target_pos) = self.creatures.get(moved).map(|k| k.position()) else {
             return;
         };
@@ -1067,7 +1067,11 @@ impl GameWorld {
             let until = self
                 .creatures
                 .get(player_id)
-                .map(|k| k.base().earliest_attack_ms.saturating_sub(self.server_ms))
+                .map(|k| {
+                    k.base()
+                        .earliest_attack_ms
+                        .saturating_sub(self.clock.server_ms)
+                })
                 .unwrap_or(0);
             if !self.enqueue_creature_wait(player_id, until) {
                 return;

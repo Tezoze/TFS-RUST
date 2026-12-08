@@ -35,7 +35,7 @@ impl GameWorld {
         // A fresh `TCombat` has `Fist = false` (`crcombat.cc:25`) and `GetWeapon` always sets a
         // weapon or `Fist = true`, so the weapon check sees a change and calls
         // `DelayAttack(2000)` (`crcombat.cc:146`): no monster swings in its first 2 seconds.
-        let server_ms = self.server_ms;
+        let server_ms = self.clock.server_ms;
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().delay_attack_ms(server_ms, 2000);
         }

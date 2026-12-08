@@ -207,7 +207,7 @@ impl GameWorld {
             // Non-players: Force/`Death` set `logout_allowed` / `is_dead`; otherwise wait.
             return LogoutPossible::Combat;
         };
-        let round_nr = self.round_nr;
+        let round_nr = self.clock.round_nr;
         let earliest = p.earliest_logout_round;
         let pos = p.base.position;
         if earliest > round_nr && !self.net_load.lag_detected(round_nr) {
@@ -241,7 +241,7 @@ impl GameWorld {
     ) -> bool {
         // Body already removed after death, or CONNECTION_DEAD — OK must still close TCP.
         // 772 `CommandAllowed` + `CQuitGame` after `TConnection::Die` (`receiving.cc:17-21`).
-        if self.dead_connections.contains(&conn_id) || self.creatures.get(cid).is_none() {
+        if self.sessions.dead.contains(&conn_id) || self.creatures.get(cid).is_none() {
             return true;
         }
 
@@ -304,7 +304,7 @@ impl GameWorld {
     /// `StopAttack(0)` or `StopAttack(60)` from `stop_fight`. Does **not** remove the
     /// creature — `ProcessCreatures` finalizes when `LogoutPossible` succeeds.
     pub(crate) fn creature_begin_logout(&mut self, cid: CreatureId, force: bool, stop_fight: bool) {
-        let force_or_lag = force || self.net_load.lag_detected(self.round_nr);
+        let force_or_lag = force || self.net_load.lag_detected(self.clock.round_nr);
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().logging_out = true;
             if force_or_lag {
@@ -373,7 +373,7 @@ impl GameWorld {
         operating_system: u16,
         otclient_v8: u16,
     ) -> Option<ConnId> {
-        let old_conn = self.creature_to_conn.get(&cid).copied();
+        let old_conn = self.sessions.creature_to_conn.get(&cid).copied();
         if let Some(old) = old_conn {
             // `ClearConnection` — do not `StartLogout` (CharacterID already conceptually 0).
             self.unregister_conn_mapping(old);
@@ -959,11 +959,12 @@ mod tests {
         let leaver =
             insert_spectator_player(&mut world, ConnId(2), test_player("Leaver", leaver_pos));
 
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         world.broadcast_player_logout_poff(leaver);
 
         let pkts = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&spectator_conn)
             .expect("spectator must receive logout packets");
         assert!(
@@ -994,14 +995,15 @@ mod tests {
         );
         let joiner = insert_player(&mut world, test_player("Joiner", joiner_pos));
 
-        world.pending_outgoing.clear();
+        world.sessions.outgoing.clear();
         let placed = world
             .place_player_on_login(joiner, joiner_pos, 1)
             .expect("login place");
         assert_eq!(placed, joiner_pos);
 
         let pkts = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&spectator_conn)
             .expect("spectator must receive login appear");
         assert!(

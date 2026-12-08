@@ -282,7 +282,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     fn player_is_pz_locked(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<bool> {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
-            CreatureKind::Player(p) => Some(p.earliest_protection_zone_round > self.round_nr),
+            CreatureKind::Player(p) => Some(p.earliest_protection_zone_round > self.clock.round_nr),
             _ => None,
         })
     }
@@ -1050,15 +1050,17 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             return uid;
         }
         // No ATTR_UNIQUE_ID — check reverse index for O(1) "already registered?".
-        if let Some(&existing) = self.script_env_item_to_uid.borrow().get(&iid) {
+        if let Some(&existing) = self.script_env.item_to_uid.borrow().get(&iid) {
             return existing;
         }
-        let local_uid = self.script_env_last_uid.get();
-        self.script_env_last_uid.set(local_uid + 1);
-        self.script_env_local_map
+        let local_uid = self.script_env.last_uid.get();
+        self.script_env.last_uid.set(local_uid + 1);
+        self.script_env
+            .local_map
             .borrow_mut()
             .insert(local_uid, iid);
-        self.script_env_item_to_uid
+        self.script_env
+            .item_to_uid
             .borrow_mut()
             .insert(iid, local_uid);
         local_uid
@@ -1075,7 +1077,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 .map(|(k, _)| k)?
         } else {
             // Script env local map path.
-            *self.script_env_local_map.borrow().get(&uid)?
+            *self.script_env.local_map.borrow().get(&uid)?
         };
         let item = self.items.get(iid)?;
         if item.attributes.as_deref().is_some_and(|a| a.has_depot_id()) {
@@ -1126,7 +1128,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     }
 
     fn get_world_type(&self) -> i32 {
-        match self.pvp_config.world_type {
+        match self.settings.pvp.world_type {
             tfs_rust_common::WorldType::NoPvp => 0,
             tfs_rust_common::WorldType::Pvp => 1,
             tfs_rust_common::WorldType::PvpEnforced => 2,

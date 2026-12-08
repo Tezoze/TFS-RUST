@@ -509,7 +509,7 @@ pub const TEST_SYNTHETIC_GROUND_WP: u16 = 150;
 #[cfg(test)]
 pub fn beat_driven_test_world() -> GameWorld {
     let mut world = beat_driven_world_with_synthetic_ground(Some(TEST_SYNTHETIC_GROUND_WP));
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     world.seed_parity_rng(42);
     world
 }
@@ -559,7 +559,7 @@ pub(crate) fn init_beat_driven_world(
             .expect("772 codec"),
         mechanics,
     );
-    world.server_ms = 0;
+    world.clock.server_ms = 0;
     world
 }
 

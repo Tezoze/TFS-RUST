@@ -60,15 +60,15 @@ impl GameWorld {
             // `Connection->Die()` right after the message, before `TCreature::Death`
             // and the losses: from here the connection hears no `AnnounceChangedCreature`.
             if let Some(conn) = self.conn_for_creature(cid) {
-                self.dead_connections.insert(conn);
+                self.sessions.dead.insert(conn);
                 let is_otclient = matches!(
                     self.creatures.get(cid),
                     Some(CreatureKind::Player(p)) if p.is_otclient()
                 );
-                self.dead_conn_state.insert(
+                self.sessions.dead_state.insert(
                     conn,
                     crate::connections::DeadConnState {
-                        last_command_round: self.round_nr,
+                        last_command_round: self.clock.round_nr,
                         is_otclient,
                     },
                 );
@@ -193,7 +193,10 @@ impl GameWorld {
             let killer_id = m
                 .base
                 .damage_map
-                .most_dangerous(self.round_nr, self.mechanics.profile.exp_attribution_rounds)
+                .most_dangerous(
+                    self.clock.round_nr,
+                    self.mechanics.profile.exp_attribution_rounds,
+                )
                 .map(|id| id.data().as_ffi())
                 .unwrap_or(0);
             tracing::trace!(
@@ -269,8 +272,8 @@ impl GameWorld {
             self.mechanics.profile.step_speed,
             schedule_generic_corpse,
             self.mechanics.profile.corpse_decay_offset_ms,
-            self.pvp_config.world_type,
-            self.round_nr,
+            self.settings.pvp.world_type,
+            self.clock.round_nr,
             victim_active_promotion,
             grant_experience,
             fire_ondeath,

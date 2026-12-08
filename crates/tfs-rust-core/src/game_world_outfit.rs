@@ -449,7 +449,8 @@ mod tests {
         assert_eq!(p.base.outfit.look_head, 10);
 
         let pkts = world
-            .pending_outgoing
+            .sessions
+            .outgoing
             .get(&conn)
             .cloned()
             .unwrap_or_default();
@@ -473,7 +474,7 @@ mod tests {
         }
 
         world.player_request_outfit(conn, cid);
-        let pkts = world.pending_outgoing.remove(&conn).unwrap_or_default();
+        let pkts = world.sessions.outgoing.remove(&conn).unwrap_or_default();
         let body = pkts
             .into_iter()
             .find(|b| b.first() == Some(&0xC8))

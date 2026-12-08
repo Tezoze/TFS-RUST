@@ -50,7 +50,7 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => (
                 p.level,
                 p.blessings,
-                p.earliest_protection_zone_round > self.round_nr,
+                p.earliest_protection_zone_round > self.clock.round_nr,
                 p.vocation_id,
             ),
             _ => return Err("service: player not found".into()),

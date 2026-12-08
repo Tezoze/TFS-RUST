@@ -1,0 +1,5 @@
+# Pinned toolchain for local builds, CI and the Docker image. Bump all three together:
+# this file, `.github/workflows/ci.yml` (`toolchain:`) and the `Dockerfile` base image.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

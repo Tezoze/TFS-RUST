@@ -5,7 +5,7 @@ use tfs_rust_common::WorldType;
 
 fn make_pvp_world(world_type: WorldType) -> GameWorld {
     let mut world = crate::test_support::minimal_world();
-    world.pvp_config = PvpConfig {
+    world.settings.pvp = PvpConfig {
         world_type,
         ..PvpConfig::defaults()
     };
@@ -100,7 +100,7 @@ fn party_mates_justified_and_green() {
 #[test]
 fn clear_marks_copies_former_and_clears_display() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     let b = insert_player(&mut world, "bob");
     world.player_record_attack(a, b);
@@ -116,9 +116,9 @@ fn clear_marks_copies_former_and_clears_display() {
     // Display gone (CheckFormer=false).
     assert_eq!(world.player_get_killing_mark(a, b), SkullType::None);
     // Still justified within +5 rounds via former.
-    world.round_nr = 104;
+    world.clock.round_nr = 104;
     assert!(world.player_is_attack_justified(b, a));
-    world.round_nr = 106;
+    world.clock.round_nr = 106;
     assert!(!world.player_is_attack_justified(b, a));
 }
 
@@ -180,18 +180,18 @@ fn unjust_murder_sets_red_after_three_day_kills() {
         p.push_murder_timestamp(now);
         let v = p.check_playerkilling(
             now,
-            world.pvp_config.unjust_day_secs,
-            world.pvp_config.unjust_week_secs,
-            world.pvp_config.unjust_month_secs,
-            world.pvp_config.kills_day_red,
-            world.pvp_config.kills_week_red,
-            world.pvp_config.kills_month_red,
-            world.pvp_config.kills_day_ban,
-            world.pvp_config.kills_week_ban,
-            world.pvp_config.kills_month_ban,
+            world.settings.pvp.unjust_day_secs,
+            world.settings.pvp.unjust_week_secs,
+            world.settings.pvp.unjust_month_secs,
+            world.settings.pvp.kills_day_red,
+            world.settings.pvp.kills_week_red,
+            world.settings.pvp.kills_month_red,
+            world.settings.pvp.kills_day_ban,
+            world.settings.pvp.kills_week_ban,
+            world.settings.pvp.kills_month_ban,
         );
         assert_eq!(v, PlayerkillingVerdict::RedSkull);
-        p.playerkiller_end = now + i64::from(world.pvp_config.red_skull_duration_secs);
+        p.playerkiller_end = now + i64::from(world.settings.pvp.red_skull_duration_secs);
     }
     assert_eq!(world.player_get_killing_mark(a, b), SkullType::Red);
 }
@@ -207,15 +207,15 @@ fn six_day_murders_is_banishment_verdict() {
         }
         let v = p.check_playerkilling(
             now,
-            world.pvp_config.unjust_day_secs,
-            world.pvp_config.unjust_week_secs,
-            world.pvp_config.unjust_month_secs,
-            world.pvp_config.kills_day_red,
-            world.pvp_config.kills_week_red,
-            world.pvp_config.kills_month_red,
-            world.pvp_config.kills_day_ban,
-            world.pvp_config.kills_week_ban,
-            world.pvp_config.kills_month_ban,
+            world.settings.pvp.unjust_day_secs,
+            world.settings.pvp.unjust_week_secs,
+            world.settings.pvp.unjust_month_secs,
+            world.settings.pvp.kills_day_red,
+            world.settings.pvp.kills_week_red,
+            world.settings.pvp.kills_month_red,
+            world.settings.pvp.kills_day_ban,
+            world.settings.pvp.kills_week_ban,
+            world.settings.pvp.kills_month_ban,
         );
         assert_eq!(v, PlayerkillingVerdict::Banishment);
     }
@@ -238,17 +238,17 @@ fn justified_murder_is_noop() {
 #[test]
 fn former_party_justifies_within_five_rounds() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let a = insert_player(&mut world, "alice");
     let b = insert_player(&mut world, "bob");
     world.player_join_party(a, 9);
     world.player_join_party(b, 9);
     world.player_leave_party(a);
-    world.round_nr = 104;
+    world.clock.round_nr = 104;
     assert!(world.player_is_attack_justified(b, a));
     // Green uses CheckFormer=false → no green after leave.
     assert_eq!(world.player_get_killing_mark(a, b), SkullType::None);
-    world.round_nr = 106;
+    world.clock.round_nr = 106;
     assert!(!world.player_is_attack_justified(b, a));
 }
 
@@ -292,7 +292,7 @@ fn encode_decode_murder_timestamps_roundtrip() {
 #[test]
 fn white_skull_block_logout_uses_config_rounds() {
     let mut world = make_pvp_world(WorldType::Pvp);
-    world.round_nr = 50;
+    world.clock.round_nr = 50;
     let a = insert_player(&mut world, "alice");
     world.player_block_logout_white_skull(a);
     let Some(p) = world.creatures.player(a) else {
@@ -300,6 +300,6 @@ fn white_skull_block_logout_uses_config_rounds() {
     };
     assert_eq!(
         p.earliest_logout_round,
-        50 + world.pvp_config.white_skull_rounds()
+        50 + world.settings.pvp.white_skull_rounds()
     );
 }

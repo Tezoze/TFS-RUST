@@ -975,19 +975,19 @@ impl GameWorld {
         } else {
             None
         };
-        self.next_window_text_id = self.next_window_text_id.wrapping_add(1);
-        let window_text_id = self.next_window_text_id;
+        self.script_env.next_window_text_id = self.script_env.next_window_text_id.wrapping_add(1);
+        let window_text_id = self.script_env.next_window_text_id;
         if can_write {
-            self.write_windows.insert(
+            self.script_env.write_windows.insert(
                 cid,
-                crate::game_world::WriteWindow {
+                crate::script_env::WriteWindow {
                     window_id: window_text_id,
                     item_id,
                     max_len,
                 },
             );
         } else {
-            self.write_windows.remove(&cid);
+            self.script_env.write_windows.remove(&cid);
         }
         let client_id = item_type;
         let stackable = self.items_db.stackable_for_server(item_type);
@@ -1020,7 +1020,7 @@ impl GameWorld {
         window_text_id: u32,
         new_text: String,
     ) -> Result<(), ReturnValue> {
-        let Some(win) = self.write_windows.get(&cid).copied() else {
+        let Some(win) = self.script_env.write_windows.get(&cid).copied() else {
             return Ok(());
         };
         if win.window_id != window_text_id {
@@ -1033,31 +1033,31 @@ impl GameWorld {
             return Err(ReturnValue::NotEnoughRoom);
         }
         let Some(item) = self.items.get(win.item_id) else {
-            self.write_windows.remove(&cid);
+            self.script_env.write_windows.remove(&cid);
             return Err(ReturnValue::NotPossible);
         };
         if let Some(Cylinder::Inventory { player_id, .. }) = item.parent
             && player_id != cid
         {
-            self.write_windows.remove(&cid);
+            self.script_env.write_windows.remove(&cid);
             return Err(ReturnValue::NotPossible);
         }
         let Some(item_pos) = self.script_item_position(win.item_id) else {
-            self.write_windows.remove(&cid);
+            self.script_env.write_windows.remove(&cid);
             return Err(ReturnValue::NotPossible);
         };
         let Some(player_pos) = self.creatures.get(cid).map(|k| k.position()) else {
-            self.write_windows.remove(&cid);
+            self.script_env.write_windows.remove(&cid);
             return Err(ReturnValue::NotPossible);
         };
         if !are_in_range_1_1_0(player_pos, item_pos) && item_pos.x != 0xFFFF {
-            self.write_windows.remove(&cid);
+            self.script_env.write_windows.remove(&cid);
             return Err(ReturnValue::NotPossible);
         }
         let writer_name = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.base.name.clone(),
             _ => {
-                self.write_windows.remove(&cid);
+                self.script_env.write_windows.remove(&cid);
                 return Err(ReturnValue::NotPossible);
             }
         };
@@ -1090,7 +1090,7 @@ impl GameWorld {
         if write_once != 0 {
             self.change_item_type(win.item_id, write_once);
         }
-        self.write_windows.remove(&cid);
+        self.script_env.write_windows.remove(&cid);
         Ok(())
     }
 
@@ -1247,7 +1247,7 @@ impl GameWorld {
             return Err(ReturnValue::NotRequiredLevelToUseRune);
         }
         if !no_exhaustion {
-            let server_ms = self.server_ms;
+            let server_ms = self.clock.server_ms;
             let spell_ready = self
                 .creatures
                 .get(cid)
@@ -1886,9 +1886,9 @@ mod tests {
             .internal_add_item_to_tile(pos, paper, crate::cylinder::CylinderFlags::NONE)
             .expect("paper");
         let cid = insert_player(&mut world, test_player("Hero", pos));
-        world.write_windows.insert(
+        world.script_env.write_windows.insert(
             cid,
-            crate::game_world::WriteWindow {
+            crate::script_env::WriteWindow {
                 window_id: 1,
                 item_id: paper,
                 max_len: 512,

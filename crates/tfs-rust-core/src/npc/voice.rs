@@ -30,7 +30,7 @@ impl GameWorld {
         if voices.is_empty() {
             return;
         }
-        let now = self.server_ms;
+        let now = self.clock.server_ms;
         if let Some(n) = self.creatures.npc_mut(npc_id)
             && n.runtime.next_voice_at.len() < voices.len()
         {

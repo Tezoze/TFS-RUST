@@ -202,7 +202,7 @@ fn blocked_walk_noroom_is_not_possible() {
 #[test]
 fn pz_locked_walk_keeps_player_is_pz_locked() {
     let mut world = beat_driven_test_world();
-    world.round_nr = 100;
+    world.clock.round_nr = 100;
     let origin = Position::new(100, 100, 7);
     let dest = Position::new(101, 100, 7);
     ensure_walkable_tile(&mut world.map, origin, TEST_SYNTHETIC_GROUND_WP);

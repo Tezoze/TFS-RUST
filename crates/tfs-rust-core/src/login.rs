@@ -597,7 +597,7 @@ pub fn apply_loaded_player(
     // `crcombat.cc:25`). The weapon check always sees a change and calls `DelayAttack(2000)`
     // (`crcombat.cc:146`), so a fresh login cannot swing for 2 seconds. TakeOver keeps the
     // existing body and its combat state, so it is not delayed.
-    let server_ms = world.server_ms;
+    let server_ms = world.clock.server_ms;
     if let Some(k) = world.creatures.get_mut(cid) {
         k.base_mut().delay_attack_ms(server_ms, 2000);
     }

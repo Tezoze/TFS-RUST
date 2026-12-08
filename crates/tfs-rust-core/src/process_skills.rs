@@ -38,10 +38,11 @@ impl GameWorld {
     /// so an empty list ≡ empty TimerList. Raid `LifeEndRound` is drained by IdleStimulus
     /// (`idle_stimulus.rs`), not ProcessSkills. Do not invent monster `SKILL_FED` regen.
     pub(crate) fn process_skills(&mut self) {
-        self.scratch_creature_ids.clear();
+        self.scratch.creature_ids.clear();
         // `ProcessSkills` walks `CreatureList` (`crmain.cc:1130-1139`).
         let creatures = &self.creatures;
-        self.scratch_creature_ids
+        self.scratch
+            .creature_ids
             .extend(creatures.list_order().iter().copied().filter(|&id| {
                 let Some(k) = creatures.get(id) else {
                     return false;
@@ -52,7 +53,7 @@ impl GameWorld {
                 matches!(k, CreatureKind::Player(_)) || !k.base().active_conditions.is_empty()
             }));
 
-        for cid in std::mem::take(&mut self.scratch_creature_ids) {
+        for cid in std::mem::take(&mut self.scratch.creature_ids) {
             let dead = self
                 .creatures
                 .get(cid)
@@ -549,7 +550,7 @@ impl GameWorld {
             // — `player.cpp:1315-1318`.
             if p.message_buffer_ticks >= 1500 {
                 p.message_buffer_ticks = 0;
-                let max_buffer = self.chat_config.max_message_buffer as i32;
+                let max_buffer = self.settings.chat.max_message_buffer as i32;
 
                 // C++ `if (MessageBufferCount > 0 && g_config.getNumber(ConfigManager::MAX_MESSAGEBUFFER) != 0 && !hasFlag(PlayerFlag_CannotBeMuted))`
                 // — `player.cpp:1352`.

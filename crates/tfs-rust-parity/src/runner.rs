@@ -1169,7 +1169,7 @@ fn drive(
     let home_slots = install_homes(world, scenario)?;
     world.seed_parity_rng(scenario.seed);
     if let Some(world_type) = scenario.world {
-        world.pvp_config.world_type = world_type;
+        world.settings.pvp.world_type = world_type;
     }
     let mut actors: Vec<Actor> = Vec::new();
     let mut next_guid = 1u32;

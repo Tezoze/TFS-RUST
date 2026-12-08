@@ -105,6 +105,7 @@ mod lua_script_talkaction;
 mod magic_field;
 mod mail;
 mod mail_delivery;
+mod mail_state;
 pub mod map;
 mod map_live;
 mod map_point;
@@ -155,8 +156,10 @@ mod rune_combat_772;
 mod rune_field_772;
 mod rune_support_772;
 pub mod scheduler;
+pub mod script_env;
 mod sector_refresh;
 mod server_save;
+pub mod sessions;
 mod shop;
 #[cfg(test)]
 mod shop_lua_tests;
@@ -199,7 +202,10 @@ pub mod walk;
 pub mod walk_action;
 pub mod weapon;
 pub mod wildcard;
+mod world_clock;
 pub mod world_light;
+mod world_scratch;
+pub mod world_settings;
 
 // Phase PM — player module consolidation. The formerly flat `player_*.rs` /
 // `game_world_player.rs` files moved into `player/` (see `player/mod.rs`).

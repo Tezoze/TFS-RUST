@@ -41,7 +41,7 @@ impl GameWorld {
         counts_as_action: bool,
     ) {
         // Phase 4: 1098 defer deleted — both eras use 772 round tracking.
-        let round = self.round_nr;
+        let round = self.clock.round_nr;
         if let Some(p) = self.creatures.player_mut(cid) {
             p.last_command_round = round;
             if counts_as_action {
@@ -60,9 +60,9 @@ impl GameWorld {
     /// `StopFight=false` (`connections.cc:35-38`).
     pub(crate) fn process_connections(&mut self) -> Vec<(ConnId, bool)> {
         // Phase 4: 1098 defer deleted — both eras use 772 ProcessConnections.
-        let round = self.round_nr;
-        let idle_warn_rounds = self.connection_config.idle_warn_rounds();
-        let idle_kick_rounds = self.connection_config.idle_kick_rounds();
+        let round = self.clock.round_nr;
+        let idle_warn_rounds = self.settings.connection.idle_warn_rounds();
+        let idle_kick_rounds = self.settings.connection.idle_kick_rounds();
         let mut kick: Vec<(ConnId, bool)> = Vec::new();
 
         // Due `CONNECTION_LOGOUT` sockets (`connections.cc:44-49`), including Shutdown.
@@ -72,17 +72,18 @@ impl GameWorld {
         // GAME_CLOSING, so Closed keeps the socket. Disconnect only when the
         // process is no longer running (Shutdown) or the socket is already dead.
         if self.game_state == crate::game_state::GameState::Shutdown {
-            for conn_id in self.login_pending_conns.drain() {
+            for conn_id in self.sessions.login_pending.drain() {
                 kick.push((conn_id, false));
             }
         }
         if self.game_state == crate::game_state::GameState::Shutdown {
-            for conn_id in self.dead_conn_state.keys().copied() {
+            for conn_id in self.sessions.dead_state.keys().copied() {
                 kick.push((conn_id, false));
             }
         }
 
         let online: Vec<(ConnId, CreatureId)> = self
+            .sessions
             .conn_to_creature
             .iter()
             .map(|(&conn, &cid)| (conn, cid))
@@ -93,7 +94,7 @@ impl GameWorld {
         // idle warn/kick is GAME-only; ping/90-round kick is the dead arm below
         // (`connections.cc:21-38`).
         for (conn_id, cid) in online {
-            if self.dead_connections.contains(&conn_id) {
+            if self.sessions.dead.contains(&conn_id) {
                 continue;
             }
             let (last_command, last_action) = {
@@ -122,7 +123,7 @@ impl GameWorld {
             if !idle_exempt && last_action == idle_warn_rounds {
                 let msg = format!(
                     "You have been idle for {} minutes. You will be disconnected in one minute if you are still idle then.",
-                    self.connection_config.kick_idle_after_minutes
+                    self.settings.connection.kick_idle_after_minutes
                 );
                 self.enqueue_outgoing(
                     conn_id,
@@ -143,7 +144,8 @@ impl GameWorld {
         // Shutdown already queued every dead conn above; Closed still InGame().
         if self.game_state != crate::game_state::GameState::Shutdown {
             let dead: Vec<(ConnId, DeadConnState)> = self
-                .dead_conn_state
+                .sessions
+                .dead_state
                 .iter()
                 .map(|(&conn, &state)| (conn, state))
                 .collect();
@@ -204,10 +206,11 @@ impl GameWorld {
     }
 
     fn ambiente_recipient_conns(&self) -> Vec<ConnId> {
-        self.conn_to_creature
+        self.sessions
+            .conn_to_creature
             .keys()
             .copied()
-            .chain(self.dead_conn_state.keys().copied())
+            .chain(self.sessions.dead_state.keys().copied())
             .collect()
     }
 }

@@ -163,6 +163,7 @@ impl GameWorld {
             return 0;
         };
         let players: Vec<Position> = self
+            .sessions
             .conn_to_creature
             .values()
             .filter_map(|&cid| {
