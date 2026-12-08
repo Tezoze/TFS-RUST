@@ -2024,7 +2024,7 @@ pub(crate) fn register_event_script_bootstrap_with(
 
     // `sendChannelMessage(channelId, type, message)` — LUA-4 §1.7.
     // Server-originated channel broadcast (anonymous speaker). Routes to
-    // `LuaMutation::SendChannelMessage` via the mutation scope.
+    // `ScriptHost::send_channel_message` via the mutation scope.
     // C++ reference: `chat.cpp` `sendChannelMessage` / `protocolgame.cpp`
     // `sendChannelMessage` (`0xAA` anonymous branch).
     let send_channel =

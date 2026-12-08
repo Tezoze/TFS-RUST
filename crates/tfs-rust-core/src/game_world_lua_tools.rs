@@ -1,4 +1,4 @@
-//! Lua Gap 3 mutation appliers — tools-script verbs (`addSkillTries`, tile/game create, target combat).
+//! Lua Gap 3 script writes — tools-script verbs (`addSkillTries`, tile/game create, target combat).
 //!
 //! Domain: TFS `luascript.cpp` (`luaPlayerAddSkillTries`, `luaTileAddItem`,
 //! `luaGameCreateItem`, `luaDoTargetCombat`).

@@ -97,7 +97,7 @@ impl GameWorld {
         }
         let time = unix_u32();
         let db = self.db.clone();
-        let _ = crate::io_runtime::spawn_io(async move {
+        crate::db_writer::submit(async move {
             if let Err(e) = DeathStore::new(&db)
                 .upsert_kill_statistics(&rows, time)
                 .await

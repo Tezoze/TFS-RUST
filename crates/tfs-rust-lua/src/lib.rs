@@ -32,6 +32,7 @@ pub mod npc_type;
 mod player_move_item;
 mod player_report_bug;
 pub mod runtime;
+pub mod script_host;
 mod scripts_interface;
 mod spell_combat_compile;
 mod stdlib_allowlist;
@@ -66,9 +67,9 @@ pub use lua_database::{
     LuaDbBridge, LuaDbOutcome, LuaDbRequest, register_lua_database, register_lua_db_bridge,
 };
 pub use lua_mutation::{
-    CombatExecuteRequest, ConditionApplySpec, ConjureRequest, LuaMoveDestination, LuaMutation,
-    QuestChestSpec, QuestRewardSpec, ToolUseKind, ToolUseRequest, call_combat_execute,
-    call_create_npc, call_do_challenge_creature, call_do_target_combat_health, call_game_reload,
+    CombatExecuteRequest, ConditionApplySpec, ConjureRequest, LuaMoveDestination, QuestChestSpec,
+    QuestRewardSpec, ToolUseKind, ToolUseRequest, call_combat_execute, call_create_npc,
+    call_do_challenge_creature, call_do_target_combat_health, call_game_reload,
     call_lua_add_condition, call_lua_add_health, call_lua_add_item, call_lua_add_item_ex,
     call_lua_add_item_full, call_lua_add_mana, call_lua_add_mana_spent, call_lua_add_skill_tries,
     call_lua_bank_deposit, call_lua_bank_withdraw, call_lua_conjure_item,
@@ -79,8 +80,7 @@ pub use lua_mutation::{
     call_lua_send_cancel_message, call_lua_send_channel_message, call_lua_send_magic_effect,
     call_lua_set_action_id, call_lua_set_in_fight, call_lua_set_store_item, call_lua_set_unique_id,
     call_lua_tile_add_item, call_npc_set_master_pos, call_party_set_shared_experience,
-    call_set_game_state, call_start_raid, register_lua_mutation_applier, set_mutation_bool_result,
-    set_mutation_i32_result, set_mutation_item_result,
+    call_set_game_state, call_start_raid,
 };
 pub use move_events::{
     MoveEventDef, MoveEventEntry, MoveEventKind, MoveEventsRegistry, load_move_event_scripts,
@@ -93,6 +93,7 @@ pub use runtime::{
     CallbackRef, DEFAULT_LUA_MEMORY_LIMIT_BYTES, LuaError, LuaRuntime, PendingAction,
     PendingChatChannel, PendingMoveEvent, PendingTalkAction, RegisterLuaFunctions,
 };
+pub use script_host::ScriptHost;
 pub use scripts_interface::load_scripts_interface;
 pub use spell_combat_compile::{
     AdditiveSpell, CompiledNativeSpellCombat, CompiledSpellDamage, compile_native_spell_combats,
@@ -109,6 +110,6 @@ pub use userdata::{
     register_monster_metatable, register_npc_metatable, register_vocation_metatable,
 };
 pub use world_scope::{
-    LuaMutationApplier, current_ctx, lua_context_active, lua_mutation_scope_active,
-    with_lua_mutation_scope, with_lua_world,
+    current_ctx, lua_context_active, lua_mutation_scope_active, with_lua_mutation_scope,
+    with_lua_world,
 };

@@ -46,6 +46,7 @@ pub mod cylinder;
 mod damage_notify;
 #[cfg(test)]
 mod data_pack_lua_tests;
+mod db_writer;
 mod death;
 mod death_record;
 mod decay;
@@ -102,6 +103,7 @@ mod lua_lend;
 #[cfg(test)]
 mod lua_lend_tests;
 pub mod lua_scope;
+mod lua_script_host;
 mod lua_script_talkaction;
 mod magic_field;
 mod mail;
