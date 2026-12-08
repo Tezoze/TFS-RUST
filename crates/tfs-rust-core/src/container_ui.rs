@@ -890,6 +890,16 @@ impl GameWorld {
         // Native house door gate before Lua (`actions.cpp` `internalUseItem` → `Door::canUse`).
         self.house_door_can_use_or_deny(cid, item_id)?;
 
+        // 772 `UseFood` is a native moveuse arm (`moveuse.cc:1815-1848`): it runs before
+        // any action script and throws `FEDUP` into the use's `RESULT` catch.
+        if let Some(nutrition) = self
+            .items
+            .get(item_id)
+            .and_then(|i| crate::food_772::nutrition_772(i.item_type))
+        {
+            return self.use_food_772(cid, item_id, nutrition);
+        }
+
         // Action `onUse` before native teleport / container (`actions.cpp` `internalUseItem`).
         let from = if is_map_tile {
             pos

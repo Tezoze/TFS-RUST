@@ -33,6 +33,8 @@ pub enum ReturnValue {
     DepotIsFull,
     CreatureDoesNotExist,
     CannotUseThisObject,
+    /// 772 `FEDUP` (`sending.cc:323`).
+    YouAreFull,
     PlayerWithThisNameIsNotOnline,
     NotRequiredLevelToUseRune,
     YouAreAlreadyTrading,
@@ -145,6 +147,7 @@ impl ReturnValue {
             ReturnValue::CreatureDoesNotExist => "Creature does not exist.",
             ReturnValue::DepotIsFull => "You cannot put more items in this depot.",
             ReturnValue::CannotUseThisObject => "You cannot use this object.",
+            ReturnValue::YouAreFull => "You are full.",
             ReturnValue::PlayerWithThisNameIsNotOnline => "A player with this name is not online.",
             // 772 `LOWMAGICLEVEL` (`sending.cc:324` `CheckRuneLevel`).
             ReturnValue::NotRequiredLevelToUseRune => "Your magic level is too low.",

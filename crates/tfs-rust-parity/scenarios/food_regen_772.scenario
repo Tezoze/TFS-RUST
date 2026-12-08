@@ -1,0 +1,23 @@
+# Eating and regeneration in 7.72: a hurt knight eats fish and ham from the ground until full ("You are full."), and the Fed timer regenerates hit points and mana each round while the stomach empties (operate.cc UseObject food, crskill.cc TSkillFed::Event).
+name food_regen_772
+seed 42
+beats 900
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 50 245
+mana p1 10 95
+item 3578 1 0 20
+item 3582 0 1 5
+watch 1 0
+watch 0 1
+at 5 p1 use 3578 1 0
+at 30 p1 use 3578 1 0
+at 55 p1 use 3582 0 1
+at 80 p1 use 3582 0 1
+at 105 p1 use 3582 0 1
+at 130 p1 use 3582 0 1
+at 155 p1 use 3582 0 1
+at 180 p1 use 3578 1 0
+wire
