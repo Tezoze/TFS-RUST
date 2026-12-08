@@ -1,0 +1,12 @@
+# One player follows another who walks an auto-walk and turns back; the follower re-paths each step (CFollow / ToDoAttack chase, crcombat.cc TCombat::CanToDoAttack).
+name move_follow_player
+seed 42
+beats 300
+arena 7
+player p1 0 0
+player p2 3 0
+at 1 p1 follow p2
+at 2 p2 path e e e s s w w
+at 150 p2 path n n n n
+at 250 p1 cancel
+wire

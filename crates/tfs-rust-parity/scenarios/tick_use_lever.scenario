@@ -1,0 +1,23 @@
+# Tick timing on use: two players pull the same lever (7.72 type 2569, shown as 2772) in the same beat (both creation orders) and one beat apart; a plain 2772 lever has no use rule outside its scripted spots ("You cannot use this object.", moveuse.dat, operate.cc Use NOTUSABLE).
+name tick_use_lever
+seed 42
+beats 160
+arena 9
+player p1 -1 -4
+player p2 1 -4
+item 2569 0 -4
+player q2 1 2
+player q1 -1 2
+item 2569 0 2
+player r1 -3 6
+item 2772 -2 6
+at 2 p1 use 2772 0 -4
+at 2 p2 use 2772 0 -4
+at 2 q2 use 2772 0 2
+at 2 q1 use 2772 0 2
+at 2 r1 use 2772 -2 6
+at 40 p1 use 2772 0 -4
+at 41 p2 use 2773 0 -4
+at 80 q1 use 2772 0 2
+at 79 q2 use 2773 0 2
+wire

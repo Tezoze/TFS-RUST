@@ -1,0 +1,11 @@
+# A second player steps into the auto-walk path; the walker stops with MOVENOTPOSSIBLE, then walks around with a new path.
+name move_path_blocked_creature
+seed 42
+beats 200
+arena 7
+player p1 0 0
+player p2 3 1
+at 1 p1 path e e e e e
+at 2 p2 go n
+at 60 p1 path ne e se
+wire

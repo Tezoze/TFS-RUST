@@ -1,0 +1,5 @@
+scenario move_haste_free_account
+heap: match (14 lines)
+rng: match (0 lines)
+state: match (6 lines)
+wire: match (7 lines)

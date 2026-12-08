@@ -1,0 +1,26 @@
+# A premium sorcerer casts haste in the middle of an auto-walk (the talk clears the walk), walks hasted, recasts strong haste, and walks until each runs out (magic.cc MagicGoStrength 30% / 70%; cract.cc NotifyGo uses the new speed).
+name move_haste_walk
+seed 42
+beats 1300
+arena 7
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 25
+mana p1 400 400
+learn p1 utani hur
+learn p1 utani gran hur
+at 1 p1 path e e e e e e
+at 20 p1 say utani hur
+at 40 p1 path w w w w w w
+at 140 p1 path e e e e e e
+at 240 p1 path w w w w w w ne ne se se
+at 400 p1 say utani gran hur
+at 420 p1 path e e e e e e
+at 520 p1 path w w w w w w
+at 620 p1 path e e e e e e
+at 760 p1 path w w w w w w
+at 900 p1 path e e e e e e
+at 1040 p1 path w w w w w w
+at 1180 p1 path e e e e e e
+wire

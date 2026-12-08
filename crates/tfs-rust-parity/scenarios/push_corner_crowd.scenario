@@ -1,0 +1,23 @@
+# A crowded corner: three players next to a free corner tile drag each other into it in the same beat (creation order decides), one beat apart, and while the one who holds it steps out (ToDoMove creature Wait 1000, execution order by heap, CheckMapDestination MovePossible at execute; cract.cc, operate.cc).
+name push_corner_crowd
+seed 42
+beats 200
+arena 9
+item 1112 -1 -1
+item 1112 0 -1
+item 1112 1 -1
+item 1112 -1 0
+item 1112 -1 1
+item 1112 -1 2
+player g 1 0
+player y 0 1
+player b 1 1
+at 2 g move 99 0 1 0 0
+at 2 y move 99 1 0 0 0
+at 2 b move 99 0 1 0 0
+at 60 b move 99 0 0 1 0
+at 61 y move 99 0 0 0 1
+at 120 g path s
+at 120 b move 99 1 1 1 0
+at 121 y move 99 0 0 1 0
+wire

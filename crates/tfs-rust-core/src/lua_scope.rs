@@ -1001,6 +1001,10 @@ pub fn fire_on_cast_spell(
     has_param: bool,
     param: &str,
 ) -> bool {
+    // 7.72 haste spells run natively (`magic.cc` `MagicGoStrength`).
+    if let Some(ok) = world.cast_go_strength_spell_772(spell_words, cid) {
+        return ok;
+    }
     if let Some(ok) = crate::native_spell_combat::try_native_instant_cast(
         world,
         spell_words,

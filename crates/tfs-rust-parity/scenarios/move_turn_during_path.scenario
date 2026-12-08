@@ -1,0 +1,14 @@
+# Turning queues a rotation (receiving.cc CRotate: ToDoRotate + ToDoStart); during an auto-walk the ToDoAdd clears the walk and snaps back. Turns from rest and same-direction turns.
+name move_turn_during_path
+seed 42
+beats 160
+arena 7
+player p1 0 0
+at 1 p1 turn n
+at 2 p1 turn n
+at 4 p1 path e e e e e
+at 20 p1 turn s
+at 21 p1 go w
+at 22 p1 turn n
+at 60 p1 turn e
+wire

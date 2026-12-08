@@ -1,0 +1,13 @@
+# Single diagonal steps from rest and back to back: a diagonal step costs three times the ground's waypoints (cract.cc TCreature::NotifyGo), then a straight step after it waits for EarliestWalkTime.
+name move_diagonal_steps
+seed 42
+beats 200
+arena 7
+player p1 0 0
+at 1 p1 go ne
+at 3 p1 go se
+at 60 p1 go sw
+at 61 p1 go e
+at 120 p1 go nw
+at 165 p1 go n
+wire

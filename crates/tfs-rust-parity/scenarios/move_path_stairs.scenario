@@ -1,0 +1,13 @@
+# An auto-walk whose second step is a stair down: the floor change leaves the remaining steps unreachable (cract.cc TCreature::Go throws NOTACCESSIBLE, snapback because Go entries are left).
+name move_path_stairs
+seed 42
+beats 200
+arena 5
+floor 1
+player p1 0 0
+hole 2 0
+item 467 2 0
+itemz 1952 2 0 1
+at 1 p1 path e e e e
+at 80 p1 path e e
+wire

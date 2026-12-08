@@ -19,6 +19,7 @@
 //! pz -1 -1 1 1                 # protection zone on that rectangle
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
+//! premium p1                 # premium account (PREMIUM_ACCOUNT right)
 //! vocation p1 knight          # knight paladin sorcerer druid (skill factors)
 //! level p1 20 [40]            # experience level, optional experience past it
 //! hp p1 100 185                # current and max hit points
@@ -32,6 +33,7 @@
 //! ```
 //!
 //! Commands after `at <beat> <player>`: `go <dir8>`, `turn <dir4>`, `path <dir8>...`,
+//! `pathraw <byte>...` (raw `CGoPath` direction bytes, parsed by the 772 parser),
 //! `stop`, `cancel`, `logout`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
 //! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `use <type> <dx> <dy>`, `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
@@ -100,6 +102,9 @@ pub enum Action {
     Go(Dir),
     Turn(Dir),
     Path(Vec<Dir>),
+    /// `pathraw <byte>...`: a `CGoPath` packet with these raw direction bytes (any 0-255,
+    /// zero or more), sent through the 772 packet parser.
+    PathRaw(Vec<u8>),
     Stop,
     Cancel,
     /// Client logout request (`CQuitGame`).
@@ -116,6 +121,9 @@ pub enum Action {
         from: (i32, i32),
         to: (i32, i32),
         count: u8,
+        /// The client's stack position, when the scenario gives one (a stale view);
+        /// otherwise the object's stack position when the packet is sent.
+        stack: Option<u8>,
     },
     Use {
         item: u16,
@@ -187,6 +195,8 @@ pub struct Scenario {
     pub pz: Vec<(i32, i32, i32, i32)>,
     /// `home <label> <regen_seconds> <max>`: a monster home centred on its first monster.
     pub homes: Vec<Home>,
+    /// `premium <player>`: the account is premium (7.72 `PREMIUM_ACCOUNT` right).
+    pub premium: Vec<String>,
     /// `vocation <player> <name>`: Rust vocation id (1 sorcerer, 2 druid, 3 paladin, 4 knight).
     pub vocations: Vec<(String, i32)>,
     /// `level <player> <n> [progress]`.
@@ -278,6 +288,7 @@ impl Scenario {
             house: None,
             pz: Vec::new(),
             homes: Vec::new(),
+            premium: Vec::new(),
             vocations: Vec::new(),
             levels: Vec::new(),
             hps: Vec::new(),
@@ -440,6 +451,7 @@ impl Scenario {
                     guests: w[6..].iter().map(|g| g.to_string()).collect(),
                 });
             }
+            ("premium", 2) => self.premium.push(w[1].to_string()),
             ("vocation", 3) => self.vocations.push((
                 w[1].to_string(),
                 match w[2] {
@@ -508,6 +520,12 @@ fn parse_action(w: &[&str]) -> Result<Action> {
                 .map(|d| Dir::parse(d))
                 .collect::<Result<_>>()?,
         ),
+        ("pathraw", _) => Action::PathRaw(
+            w[1..]
+                .iter()
+                .map(|b| b.parse::<u8>())
+                .collect::<Result<_, _>>()?,
+        ),
         ("stop", 1) => Action::Stop,
         ("cancel", 1) => Action::Cancel,
         ("logout", 1) => Action::Logout,
@@ -518,13 +536,18 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             chase: w[2].parse()?,
             secure: w[3].parse()?,
         },
-        ("move", 6 | 7) => {
+        ("move", 6..=8) => {
             let n = |i: usize| -> Result<i32> { Ok(w[i].parse::<i32>()?) };
             Action::Move {
                 item: w[1].parse()?,
                 from: (n(2)?, n(3)?),
                 to: (n(4)?, n(5)?),
-                count: if w.len() == 7 { w[6].parse()? } else { 1 },
+                count: if w.len() >= 7 { w[6].parse()? } else { 1 },
+                stack: if w.len() == 8 {
+                    Some(w[7].parse()?)
+                } else {
+                    None
+                },
             }
         }
         ("use", 4) => Action::Use {

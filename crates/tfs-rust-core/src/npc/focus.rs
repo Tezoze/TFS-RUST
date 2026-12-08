@@ -1194,33 +1194,41 @@ impl GameWorld {
         new_pos: tfs_rust_common::Position,
         deleted: bool,
     ) {
-        let range = self
-            .mechanics
-            .profile
-            .npc
-            .focus_range_x
-            .max(self.mechanics.profile.npc.focus_range_y) as u16
-            + 1;
+        // `NotifyAllCreatures` (`operate.cc:922-986`): `TFindCreatures` with
+        // StimulusRadius 10 on every floor. A move searches one box centred between the
+        // two tiles, widened by half the step, unless the ends are more than 20 apart:
+        // then the old end gets its own search first. Each search notifies on its own,
+        // so an NPC inside both boxes hears the move twice, as in 7.72.
+        const STIMULUS_RADIUS: u16 = 10;
+        let mut boxes: Vec<(u16, u16, u16, u16)> = Vec::with_capacity(2);
+        if old_pos == new_pos {
+            boxes.push((new_pos.x, new_pos.y, STIMULUS_RADIUS, STIMULUS_RADIUS));
+        } else {
+            let dx = old_pos.x.abs_diff(new_pos.x);
+            let dy = old_pos.y.abs_diff(new_pos.y);
+            if dx > STIMULUS_RADIUS * 2 || dy > STIMULUS_RADIUS * 2 {
+                boxes.push((old_pos.x, old_pos.y, STIMULUS_RADIUS, STIMULUS_RADIUS));
+                boxes.push((new_pos.x, new_pos.y, STIMULUS_RADIUS, STIMULUS_RADIUS));
+            } else {
+                let mid = |a: u16, b: u16| ((u32::from(a) + u32::from(b)) / 2) as u16;
+                boxes.push((
+                    mid(old_pos.x, new_pos.x),
+                    mid(old_pos.y, new_pos.y),
+                    STIMULUS_RADIUS + dx.div_ceil(2),
+                    STIMULUS_RADIUS + dy.div_ceil(2),
+                ));
+            }
+        }
         let mut ids = Vec::new();
-        for pos in [old_pos, new_pos] {
+        for (cx, cy, rx, ry) in boxes {
             let mut raw = Vec::new();
             self.map
                 .grid
-                .collect_spectators_sector_order(pos.x, pos.y, pos.z, range, range, &mut raw);
-            for cid in raw {
-                if !matches!(self.creatures.get(cid), Some(CreatureKind::Npc(_))) {
-                    continue;
-                }
-                let Some(npc_z) = self.creatures.get(cid).map(|k| k.position().z) else {
-                    continue;
-                };
-                if npc_z != pos.z {
-                    continue;
-                }
-                if !ids.contains(&cid) {
-                    ids.push(cid);
-                }
-            }
+                .collect_spectators_sector_order(cx, cy, new_pos.z, rx, ry, &mut raw);
+            ids.extend(
+                raw.into_iter()
+                    .filter(|cid| matches!(self.creatures.get(*cid), Some(CreatureKind::Npc(_)))),
+            );
         }
         // Also notify the moved creature if it is an NPC (self-move).
         if matches!(self.creatures.get(moved), Some(CreatureKind::Npc(_))) && !ids.contains(&moved)

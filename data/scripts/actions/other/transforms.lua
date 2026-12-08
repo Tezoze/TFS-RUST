@@ -8,7 +8,8 @@ local transformItems = {
 	[2537] = 2538, [2538] = 2537, -- oven
 	[2539] = 2540, [2540] = 2539, -- oven
 	[2541] = 2542, [2542] = 2541, -- oven
-	[2772] = 2773, [2773] = 2772, -- lever
+	-- No 2772/2773 lever: 7.72 has no generic Use rule for it (objects.srv UseEvent, every
+	-- moveuse.dat rule is IsPosition), so a plain lever says "You cannot use this object.".
 	[2569] = 2570, [2570] = 2569, -- lever (7.72 moveuse.dat)
 	[2907] = 2908, [2908] = 2907, -- wall lamp
 	[2909] = 2910, [2910] = 2909, -- wall lamp

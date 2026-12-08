@@ -1,0 +1,9 @@
+# An object dropped on the auto-walk path: Go throws MOVENOTPOSSIBLE, the rest of the path is cleared, "Sorry, not possible." with no snapback (cract.cc TCreature::Execute catch).
+name move_path_blocked
+seed 42
+beats 160
+arena 7
+player p1 0 0
+at 1 p1 path e e e e e
+at 10 world item 1112 3 0
+wire

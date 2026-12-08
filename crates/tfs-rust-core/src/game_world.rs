@@ -22,7 +22,6 @@ use tfs_rust_content::vocations::VocationRegistry;
 use tfs_rust_common::ConnId;
 use tfs_rust_common::GamePacket;
 use tfs_rust_common::Position;
-use tfs_rust_common::enums::Direction;
 use tfs_rust_db::DbPool;
 use tfs_rust_net::Codec;
 use tfs_rust_net::creature_known::KnownCreatureTable;
@@ -43,18 +42,6 @@ use crate::protocol_hooks::{NullProtocolHooks, SharedProtocolHooks};
 use crate::spawn::SpawnManager;
 use crate::stability::StabilityManager;
 use crate::wildcard::WildcardTree;
-
-/// Pending `0x6B` from `player_turn_request` — flushed or dropped after the next command is known
-/// (`tasks/walk-smoothness-audit.md` Bug 7: coalesce Turn + Move / skip stale facing before walk).
-#[derive(Clone)]
-pub struct DeferredTurnBroadcast {
-    pub guid: u32,
-    pub pos: Position,
-    pub stack_772: i32,
-    pub stack_otc: i32,
-    pub own_client_only: Vec<CreatureId>,
-    pub dir: Direction,
-}
 
 /// TFS `Player::writeItem` + `windowTextId` — `playerWriteItem` (`game.cpp`).
 #[derive(Debug, Clone, Copy)]
@@ -166,8 +153,6 @@ pub struct GameWorld {
     pub dead_connections: HashSet<ConnId>,
     /// Keepalive / kick stamps for [`Self::dead_connections`] (`connections.cc:21-38`).
     pub(crate) dead_conn_state: HashMap<ConnId, crate::connections::DeadConnState>,
-    /// Game-thread only — see [`DeferredTurnBroadcast`].
-    pub deferred_turn_broadcast: HashMap<CreatureId, DeferredTurnBroadcast>,
     /// StepOut/StepIn deferred until after move packets — see [`PendingCreatureStepEvent`].
     pub(crate) pending_creature_step_events: Vec<PendingCreatureStepEvent>,
     /// Mover whose deferred StepIn/Out is running — skip nested spectator `0x6D`
@@ -516,7 +501,6 @@ impl GameWorld {
             creature_to_conn: Default::default(),
             dead_connections: HashSet::new(),
             dead_conn_state: HashMap::new(),
-            deferred_turn_broadcast: HashMap::new(),
             pending_creature_step_events: Vec::new(),
             flushing_step_creature: None,
             known_creatures_by_conn: Default::default(),

@@ -1,0 +1,5 @@
+scenario tick_rune_race
+heap: match (49 lines)
+rng: match (58 lines)
+state: match (23 lines)
+wire: match (100 lines)

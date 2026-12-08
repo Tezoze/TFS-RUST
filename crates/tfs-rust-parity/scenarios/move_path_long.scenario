@@ -1,0 +1,8 @@
+# A 40-step auto-walk loop: CGoPath queues every step, no length cap on the server side.
+name move_path_long
+seed 42
+beats 700
+arena 7
+player p1 0 0
+at 1 p1 path e e e e e s s s s s w w w w w w w w w w n n n n n n n n n n e e e e e e e e e e
+wire

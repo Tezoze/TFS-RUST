@@ -1,0 +1,36 @@
+# Throwing objects next to the player: the sight line runs from the object, not the player (operate.cc CheckMapDestination -> info.cc ThrowPossible from the object's tile); Unthrow grounds and doors block it, a tree does not. A movable non-takeable chair only goes 2 tiles from the player. An object under another player can be dragged (operate.cc CheckTopMoveObject).
+name item_throw_range_los
+seed 42
+beats 300
+arena 7
+player p1 0 0
+player p2 1 1
+item 3267 1 0
+item 3003 0 1
+item 3460 -1 0
+item 3270 0 -1
+item 2358 1 -1
+item 3456 -1 1
+item 3457 1 1
+hole 2 0
+item 373 2 0
+item 3614 0 3
+item 1628 -3 0
+watch 6 0
+watch 0 6
+watch -5 0
+watch 3 -1
+watch 3 -3
+watch 2 -2
+watch 6 6
+watch 2 2
+watch 1 1
+at 1 p1 move 3267 1 0 6 0 1 1
+at 20 p1 move 3270 0 -1 3 -1 1 1
+at 40 p1 move 3003 0 1 0 6 1 1
+at 60 p1 move 3460 -1 0 -5 0 1 1
+at 80 p1 move 2358 1 -1 3 -3 1 1
+at 100 p1 move 2358 1 -1 2 -2 1 1
+at 120 p1 move 3456 -1 1 6 6 1 1
+at 140 p1 move 3457 1 1 2 2 1 1
+wire

@@ -1,0 +1,13 @@
+# A stop packet 100 ms after an auto-walk starts: ToDoStop sets Stop on the locked list, the next Go is cleared with a snapback (receiving.cc CGoStop, cract.cc TCreature::ToDoStop and Execute).
+name move_stop_right_after_path
+seed 42
+beats 120
+arena 7
+player p1 0 0
+at 1 p1 path e e e e e
+at 3 p1 stop
+at 40 p1 path w w w
+at 41 p1 stop
+at 80 p1 go s
+at 81 p1 stop
+wire

@@ -1,0 +1,12 @@
+# A level 100 player walks faster: step delay = waypoints*1000/speed rounded up to whole beats (cract.cc TCreature::NotifyGo).
+name move_speed_level
+seed 42
+beats 200
+arena 7
+player p1 0 0
+level p1 100
+player p2 0 2
+level p2 37
+at 1 p1 path e e e e e ne ne
+at 1 p2 path w w w w w sw sw
+wire

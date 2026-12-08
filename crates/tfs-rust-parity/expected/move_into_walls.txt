@@ -1,0 +1,5 @@
+scenario move_into_walls
+heap: match (24 lines)
+rng: match (0 lines)
+state: match (5 lines)
+wire: match (16 lines)

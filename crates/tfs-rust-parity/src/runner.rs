@@ -891,6 +891,7 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
         Action::Path(steps) => GamePacket::AutoWalk {
             path: steps.iter().rev().map(|d| dir_to_direction(*d)).collect(),
         },
+        Action::PathRaw(_) => unreachable!("pathraw is parsed in the beat loop"),
         Action::Stop => GamePacket::StopAutoWalk,
         Action::Cancel => GamePacket::CancelAttackAndFollow,
         Action::Logout => GamePacket::Logout,
@@ -915,16 +916,17 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             from,
             to,
             count,
+            stack,
         } => {
             let from_pos = offset(from.0, from.1);
             GamePacket::Throw(ThrowPayload {
                 from_pos,
                 sprite_id: *item,
                 // Type 99 is a creature; the oracle always sends stack position 1.
-                from_stack_pos: if *item == 99 {
-                    1
-                } else {
-                    stack_pos_of(world, from_pos, *item)?
+                from_stack_pos: match stack {
+                    Some(s) => *s,
+                    None if *item == 99 => 1,
+                    None => stack_pos_of(world, from_pos, *item)?,
                 },
                 to_pos: offset(to.0, to.1),
                 count: *count,
@@ -935,7 +937,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             GamePacket::UseItem(UseItemPayload {
                 pos,
                 sprite_id: *item,
-                stack_pos: stack_pos_of(world, pos, *item)?,
+                // The oracle always sends RNum 1 (`GetObject` finds the object by type), so
+                // an object that is no longer there still goes out as a packet.
+                stack_pos: stack_pos_of(world, pos, *item).unwrap_or(1),
                 index: 0,
             })
         }
@@ -1157,7 +1161,12 @@ fn drive(
                 apply_skills(&mut record, scenario, &a.label, &world.vocations);
                 let loaded = LoadedPlayerData {
                     player: record,
-                    premium_ends_at: 0,
+                    // `premium`: an end date no run reaches.
+                    premium_ends_at: if scenario.premium.contains(&a.label) {
+                        u32::MAX
+                    } else {
+                        0
+                    },
                     account_type: 1,
                     spells: learned_spells(world, scenario, &a.label)?,
                     storage: Vec::new(),
@@ -1244,7 +1253,23 @@ fn drive(
             let conn = actor
                 .conn
                 .ok_or_else(|| anyhow!("{} is not a player", cmd.label))?;
-            let packet = packet_for(&cmd.action, world, &actors)?;
+            let packet = match &cmd.action {
+                // Raw bytes go through the live 772 parser; a packet it refuses is dropped,
+                // as the connection reader drops it.
+                Action::PathRaw(bytes) => {
+                    let mut payload = vec![0x64, bytes.len() as u8];
+                    payload.extend_from_slice(bytes);
+                    let mut msg = tfs_rust_net::NetworkMessage::from_bytes(&payload);
+                    match tfs_rust_net::game_parse::parse_game_packet(
+                        &mut msg,
+                        tfs_rust_common::ProtocolVersion::V772,
+                    ) {
+                        Ok((_, packet)) => packet,
+                        Err(_) => continue,
+                    }
+                }
+                _ => packet_for(&cmd.action, world, &actors)?,
+            };
             batch.push(GameCommand::Game {
                 conn_id: conn,
                 packet,

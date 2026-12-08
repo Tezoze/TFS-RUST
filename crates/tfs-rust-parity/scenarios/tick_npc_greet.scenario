@@ -1,0 +1,18 @@
+# Tick timing on NPC talk: two players greet the same NPC in the same beat (both creation orders) and one beat apart, then say bye and greet in the same beat (TNPC::TalkStimulus queue, crnonpl.cc).
+name tick_npc_greet
+seed 55
+beats 400
+arena 7
+player p1 0 0
+player p2 0 2
+npc al aldee 2 1
+at 5 p2 say hi
+at 5 p1 say hi
+at 40 p2 say bye
+at 41 p1 say hi
+at 80 p1 say bye
+at 80 p2 say hi
+at 120 p2 say bye
+at 160 p1 say hi
+at 161 p2 say hi
+wire

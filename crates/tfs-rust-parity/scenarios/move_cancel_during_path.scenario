@@ -1,0 +1,11 @@
+# The cancel (escape) packet during an auto-walk, and a second auto-walk replacing the first mid-step.
+name move_cancel_during_path
+seed 42
+beats 160
+arena 7
+player p1 0 0
+at 1 p1 path e e e e e
+at 20 p1 cancel
+at 60 p1 path s s s s
+at 70 p1 path n n
+wire

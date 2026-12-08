@@ -1,0 +1,8 @@
+# Auto-walk with every diagonal and straight direction mixed (receiving.cc CGoPath direction bytes 1-8).
+name move_path_diagonals
+seed 42
+beats 260
+arena 7
+player p1 0 0
+at 1 p1 path ne e se s sw w nw n
+wire

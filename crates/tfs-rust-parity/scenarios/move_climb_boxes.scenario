@@ -1,0 +1,23 @@
+# Climbing: from three boxes (elevation 24) a step against a wall goes up one floor; from the floor above a step over the hole drops back onto the boxes (cract.cc TCreature::Go height >= 24 rule).
+name move_climb_boxes
+seed 42
+beats 260
+arena 5
+floor -1
+player p1 0 0
+item 2469 1 0
+item 2469 1 0
+item 2469 1 0
+hole 1 0 -1
+item 1112 2 0
+item 2469 0 2
+item 2469 0 2
+hole 0 2 -1
+item 1112 0 3
+at 1 p1 go e
+at 30 p1 go e
+at 60 p1 go w
+at 90 p1 go w
+at 120 p1 path s s
+at 160 p1 go s
+wire

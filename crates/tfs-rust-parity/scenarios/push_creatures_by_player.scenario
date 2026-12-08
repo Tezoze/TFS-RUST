@@ -1,0 +1,20 @@
+# A player pushes a rat, an unpushable monster (a bear), another player onto boxes, and pushes while walking (ToDoMove creature delay 1000 + rest of the step, cract.cc).
+name push_creatures_by_player
+seed 42
+beats 400
+arena 7
+player p1 0 0
+level p1 100
+hp p1 2000 2000
+player p2 0 1
+monster m rat 1 0
+monster d bear -1 0
+item 2469 1 1
+item 2469 1 1
+item 2469 1 1
+at 2 p1 move 99 1 0 2 0
+at 40 p1 move 99 -1 0 -2 0
+at 80 p1 move 99 0 1 1 1
+at 120 p1 path n n
+at 121 p1 move 99 0 1 0 2
+wire

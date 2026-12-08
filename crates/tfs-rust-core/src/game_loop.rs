@@ -1148,44 +1148,9 @@ fn handle_game_packet(
             }
         }
         GamePacket::Turn(dir) => {
+            // 7.72 `CRotate` (`receiving.cc:213-231`): queued like any other ToDo entry.
             if let Some(cid) = world.conn_to_creature.get(&conn_id).copied() {
                 world.player_turn_request(cid, dir, now);
-                match crate::receive_order::next_walk_followup(conn_id, pending, game_rx) {
-                    Ok(next) => match next {
-                        GameCommand::Game {
-                            conn_id: next_conn,
-                            packet: next_pkt,
-                        } if next_conn == conn_id => match next_pkt {
-                            GamePacket::Move(d) => {
-                                cmd_tx.release_game_slot(next_conn);
-                                world.flush_deferred_turn_broadcast(cid);
-                                world.player_move_request(conn_id, cid, d, now);
-                            }
-                            GamePacket::AutoWalk { path } => {
-                                cmd_tx.release_game_slot(next_conn);
-                                world.flush_deferred_turn_broadcast(cid);
-                                world.player_auto_walk_path(conn_id, cid, path, now);
-                            }
-                            other => {
-                                world.flush_deferred_turn_broadcast(cid);
-                                pending_push(
-                                    pending,
-                                    GameCommand::Game {
-                                        conn_id: next_conn,
-                                        packet: other,
-                                    },
-                                );
-                            }
-                        },
-                        other => {
-                            world.flush_deferred_turn_broadcast(cid);
-                            pending_push(pending, other);
-                        }
-                    },
-                    Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => {
-                        world.flush_deferred_turn_broadcast(cid);
-                    }
-                }
             }
         }
         GamePacket::StopAutoWalk => {
@@ -1279,6 +1244,9 @@ fn handle_game_packet(
                     sprite_id: payload.sprite_id,
                     creature_id: None,
                 };
+                if !world.packet_positions_visible(cid, &[payload.from_pos, payload.to_pos]) {
+                    return;
+                }
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_move(cid, obj, payload.to_pos, payload.count)
                 {
@@ -1313,6 +1281,9 @@ fn handle_game_packet(
                     sprite_id: payload.sprite_id,
                     creature_id: None,
                 };
+                if !world.packet_positions_visible(cid, &[payload.pos]) {
+                    return;
+                }
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_use(cid, obj, None, payload.index) {
                     // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
@@ -1348,6 +1319,9 @@ fn handle_game_packet(
                     sprite_id: payload.to_sprite_id,
                     creature_id: None,
                 };
+                if !world.packet_positions_visible(cid, &[payload.from_pos, payload.to_pos]) {
+                    return;
+                }
                 world.player_todo_clear_with_snapback(conn_id, cid);
                 if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
                     // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,

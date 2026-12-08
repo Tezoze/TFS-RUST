@@ -1,0 +1,16 @@
+# Objects a player can walk onto: a chair and a parcel (Avoid, Height), an open door, a skeleton and a stone pile. TPlayer::MovePossible only checks Bank and Unpass when executing a step (crmain.cc TCreature::MovePossible, crplayer.cc TPlayer::MovePossible).
+name move_obstacles_walkable
+seed 42
+beats 220
+arena 7
+player p1 -3 0
+item 2358 -2 0
+item 3503 -1 0
+item 1630 0 0
+item 4315 1 0
+item 2471 2 0
+item 3503 2 1
+item 3503 2 1
+at 1 p1 path e e e e e s
+at 120 p1 path w w w
+wire

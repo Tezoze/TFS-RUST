@@ -1,0 +1,5 @@
+scenario move_haste_knight_premium
+heap: match (50 lines)
+rng: match (0 lines)
+state: match (27 lines)
+wire: match (52 lines)

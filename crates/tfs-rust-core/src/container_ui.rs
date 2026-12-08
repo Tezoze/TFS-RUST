@@ -936,6 +936,12 @@ impl GameWorld {
             }
             return Ok(());
         }
+        // 772 `Use` (`operate.cc:2520-2570`): an object no arm takes, a `USEEVENT` object no
+        // moveuse rule takes (`UseObject`, `moveuse.cc:2229-2230`) included, throws
+        // `NOTUSABLE` -> "You cannot use this object." through the ToDo catch.
+        if !self.items_db.is_depot(item_type) && !self.items_db.is_openable_container(item_type) {
+            return Err(ReturnValue::CannotUseThisObject);
+        }
         self.try_open_container_for_item(conn_id, cid, item_id, preferred_cid);
         Ok(())
     }

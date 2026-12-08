@@ -1,0 +1,5 @@
+scenario move_cancel_during_path
+heap: match (16 lines)
+rng: match (0 lines)
+state: match (6 lines)
+wire: match (8 lines)

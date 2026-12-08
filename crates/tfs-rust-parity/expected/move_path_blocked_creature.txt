@@ -1,0 +1,5 @@
+scenario move_path_blocked_creature
+heap: match (16 lines)
+rng: match (0 lines)
+state: match (8 lines)
+wire: match (17 lines)

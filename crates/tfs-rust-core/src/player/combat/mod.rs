@@ -306,6 +306,8 @@ impl GameWorld {
         self.player_stop_attack(conn_id, cid);
         // `ToDoClear` + `SendSnapback` if pending Go (`receiving.cc:1339-1341`).
         self.player_todo_clear_with_snapback(conn_id, cid);
+        // `ToDoYield` (`receiving.cc:1346`): a wait that runs out the current step.
+        self.creature_todo_yield(cid);
     }
 
     /// 772 `TCombat::CanToDoAttack` — `crcombat.cc:442-511`.

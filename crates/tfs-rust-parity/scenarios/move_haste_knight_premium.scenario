@@ -1,0 +1,19 @@
+# A premium knight hastes then keeps walking a diagonal-heavy path; a second player walks beside at normal speed.
+name move_haste_knight_premium
+seed 42
+beats 400
+arena 7
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+mana p1 300 300
+learn p1 utani hur
+player p2 0 2
+premium p2
+vocation p2 knight
+level p2 60
+at 1 p1 say utani hur
+at 3 p1 path ne se ne se sw nw sw nw e e w w
+at 3 p2 path ne se ne se sw nw sw nw e e w w
+wire

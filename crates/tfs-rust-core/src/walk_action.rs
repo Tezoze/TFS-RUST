@@ -56,7 +56,6 @@ impl GameWorld {
         if blocked {
             return Err(ReturnValue::ThereIsNoWay);
         }
-        self.flush_deferred_turn_broadcast(cid);
         // Set up walk queue — mirrors `player/combat/mod.rs` chase pattern
         // (`walk_queue` uses `push_back` in rev order + `pop_back` (LIFO) so `pop_back`
         // yields the first step). `get_creature_path_to` returns forward execution order

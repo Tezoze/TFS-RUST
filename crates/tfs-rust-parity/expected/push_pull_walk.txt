@@ -1,0 +1,5 @@
+scenario push_pull_walk
+heap: match (58 lines)
+rng: match (0 lines)
+state: match (34 lines)
+wire: match (116 lines)

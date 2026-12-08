@@ -1,0 +1,13 @@
+# A single-step packet during an auto-walk clears the walk with a snapback and walks the new step once EarliestWalkTime has passed (receiving.cc CGoDirection).
+name move_go_during_path
+seed 42
+beats 160
+arena 7
+player p1 0 0
+at 1 p1 path e e e e e
+at 20 p1 go s
+at 22 p1 path n n
+at 25 p1 path n n
+at 70 p1 stop
+at 71 p1 stop
+wire
