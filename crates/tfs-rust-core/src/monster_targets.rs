@@ -98,7 +98,9 @@ impl GameWorld {
             m.opponent_ids.retain(|&id| id != creature_id);
             m.friend_ids.retain(|&id| id != creature_id);
         }
-        self.monster_update_idle_status(monster_id);
+        // 7.72 has no opponent-list idle: a monster only falls asleep in `IdleStimulus`
+        // when no player is inside its 12-tile search box (`crnonpl.cc:2499-2556`), so a
+        // creature leaving its view does not put it to sleep.
     }
 
     pub(crate) fn monster_prune_creature_lists(&mut self, cid: CreatureId) {

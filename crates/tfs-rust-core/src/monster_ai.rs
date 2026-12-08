@@ -767,7 +767,9 @@ impl GameWorld {
     pub(crate) fn monster_on_chase_noway(&mut self, cid: CreatureId) {
         if let Some(k) = self.creatures.get_mut(cid) {
             let base = k.base_mut();
-            base.clear_targets();
+            // The `IdleStimulus` catch sets only `Target = 0`; NOWAY comes from `ToDoGo`,
+            // which never calls `StopAttack`, so `AttackDest` stays (`crnonpl.cc:2909-2911`).
+            base.follow_target = None;
             base.has_follow_path = false;
             base.walk_queue.clear();
             base.walk_destinations.clear();
@@ -1071,6 +1073,13 @@ impl GameWorld {
             return false;
         };
         if m.is_idle || m.is_fleeing() {
+            return false;
+        }
+        // A killed or sleeping monster (summon despawn: `Kill(); State = SLEEPING`,
+        // `crnonpl.cc:2403-2409`) only wakes through the sleep branch of
+        // `TMonster::CreatureMoveStimulus` (`crnonpl.cc:2994-3009`), and a dead one never
+        // (`crmain.cc:921`).
+        if m.base.is_dead || m.state == MonsterState::Sleeping {
             return false;
         }
         let base = &m.base;

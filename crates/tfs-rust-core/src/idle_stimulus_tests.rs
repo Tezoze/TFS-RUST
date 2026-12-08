@@ -3844,9 +3844,11 @@ fn test_772_attacking_no_path_roams_not_park() {
              was {:?}",
         base.follow_target
     );
-    assert!(
-        base.attack_target.is_none(),
-        "attack_target must also be cleared on NOWAY"
+    // The catch sets only `Target = 0`; `Combat.AttackDest` stays (`crnonpl.cc:2909-2911`).
+    assert_eq!(
+        base.attack_target,
+        Some(player),
+        "attack_target (AttackDest) is kept on NOWAY"
     );
     // The monster must arm a wakeup (roam Go or Wait) — not be left parked with no todo.
     assert!(

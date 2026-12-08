@@ -1390,10 +1390,18 @@ impl GameWorld {
             .grid
             .collect_spectators_sector_order(pos.x, pos.y, pos.z, 12, 12, &mut sector_buf);
         for target_id in sector_buf.drain(..) {
-            let Some(tz) = self.creatures.get(target_id).map(|k| k.position().z) else {
+            let Some(tp) = self.creatures.get(target_id).map(|k| k.position()) else {
                 continue;
             };
-            if !z_ok.contains(&tz) {
+            if !z_ok.contains(&tp.z) {
+                continue;
+            }
+            // `TFindCreatures::getNext` skips creatures outside the exact search box
+            // (`crmain.cc:134-136`); sectors only bound the walk. This box decides
+            // `ShouldSleep` before the 10-tile targeting check.
+            if (i32::from(tp.x) - i32::from(pos.x)).abs() > 12
+                || (i32::from(tp.y) - i32::from(pos.y)).abs() > 12
+            {
                 continue;
             }
             if self.spectator_mark_new(target_id, spectator_gen) {
@@ -1903,6 +1911,22 @@ impl GameWorld {
                             skill_max_count: rounds,
                             field_dot: false,
                         };
+                        // 772 `SetTimer` runs `DelTimer` first (`crskill.cc:1206-1213`): a
+                        // running drunk timer drops its icon before the new one sets it.
+                        let running = self.creatures.get(target_id).is_some_and(|k| {
+                            k.base()
+                                .active_conditions
+                                .iter()
+                                .any(|c| c.ctype == ConditionType::Drunk && c.skill_effect_active())
+                        });
+                        if running
+                            && matches!(
+                                self.creatures.get(target_id),
+                                Some(CreatureKind::Player(_))
+                            )
+                        {
+                            self.send_player_icons_timer_cleared(target_id, ConditionType::Drunk);
+                        }
                         let params = CombatParams {
                             primary_type: CombatType::Physical,
                             dispel: None,
@@ -2485,6 +2509,12 @@ impl GameWorld {
             _ => true,
         };
         if too_far {
+            // With `AttackDest` unchanged, `SetAttackDest` returns at once (`crcombat.cc:358-360`)
+            // and the throw comes from `CanToDoAttack` in the idle tail, after the walk arm's
+            // `Rotate(Target)` (`crnonpl.cc:2901-2906`, `crcombat.cc:486-490`).
+            if prev_attack == Some(target_id) {
+                self.monster_face_toward(cid, target_id, true);
+            }
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().attack_target = None;
             }
