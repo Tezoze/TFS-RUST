@@ -1050,15 +1050,17 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             return uid;
         }
         // No ATTR_UNIQUE_ID — check reverse index for O(1) "already registered?".
-        if let Some(&existing) = self.script_env_item_to_uid.borrow().get(&iid) {
+        if let Some(&existing) = self.script_env.item_to_uid.borrow().get(&iid) {
             return existing;
         }
-        let local_uid = self.script_env_last_uid.get();
-        self.script_env_last_uid.set(local_uid + 1);
-        self.script_env_local_map
+        let local_uid = self.script_env.last_uid.get();
+        self.script_env.last_uid.set(local_uid + 1);
+        self.script_env
+            .local_map
             .borrow_mut()
             .insert(local_uid, iid);
-        self.script_env_item_to_uid
+        self.script_env
+            .item_to_uid
             .borrow_mut()
             .insert(iid, local_uid);
         local_uid
@@ -1075,7 +1077,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 .map(|(k, _)| k)?
         } else {
             // Script env local map path.
-            *self.script_env_local_map.borrow().get(&uid)?
+            *self.script_env.local_map.borrow().get(&uid)?
         };
         let item = self.items.get(iid)?;
         if item.attributes.as_deref().is_some_and(|a| a.has_depot_id()) {

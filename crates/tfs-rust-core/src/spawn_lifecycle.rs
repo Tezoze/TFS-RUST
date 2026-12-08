@@ -1299,8 +1299,8 @@ impl GameWorld {
         let Some(conn) = self.conn_for_creature(cid) else {
             return Ok(());
         };
-        self.next_window_text_id = self.next_window_text_id.wrapping_add(1);
-        let window_text_id = self.next_window_text_id;
+        self.script_env.next_window_text_id = self.script_env.next_window_text_id.wrapping_add(1);
+        let window_text_id = self.script_env.next_window_text_id;
         let client_id = self.items_db.wire_id_for_server(item_type);
         let stackable = self.items_db.stackable_for_server(item_type);
         let splash = self.items_db.is_splash_or_fluid_for_server(item_type);

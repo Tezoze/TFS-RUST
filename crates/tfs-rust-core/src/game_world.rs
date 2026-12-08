@@ -7,7 +7,6 @@
 
 pub use crate::game_world_spectators::{creature_can_see, monster_can_see, protocol_can_see};
 
-use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -40,14 +39,6 @@ use crate::protocol_hooks::{NullProtocolHooks, SharedProtocolHooks};
 use crate::spawn::SpawnManager;
 use crate::stability::StabilityManager;
 use crate::wildcard::WildcardTree;
-
-/// TFS `Player::writeItem` + `windowTextId` — `playerWriteItem` (`game.cpp`).
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct WriteWindow {
-    pub window_id: u32,
-    pub item_id: ItemId,
-    pub max_len: u16,
-}
 
 pub(crate) use crate::event_dispatcher::TileMoveEventItem;
 
@@ -164,10 +155,6 @@ pub struct GameWorld {
     pub weapons: Arc<tfs_rust_content::weapons::WeaponRegistry>,
     /// C++ `ProtocolGame::sendCreatureSay` static `statementId` (`src/protocolgame.cpp` ~2432).
     pub next_statement_id: u32,
-    /// TFS `Player::windowTextId` — incremented per `showTextDialog` / `sendTextWindow`.
-    pub next_window_text_id: u32,
-    /// Open writable text window — `Player::writeItem` (`player.h`).
-    pub(crate) write_windows: HashMap<CreatureId, WriteWindow>,
     /// C++ `Monster::monsterAutoID` — auto-incrementing wire id for monsters/npcs
     /// (`monster.h:43-46`, `monster.cpp:18`). Starts at `0x40000000`, never reused.
     /// Prevents wire-id collisions when SlotMap slots are recycled.
@@ -215,17 +202,6 @@ pub struct GameWorld {
     pub(crate) player_saves: crate::player_save_queue::PlayerSaveQueue,
     /// Exhaust and mute timers kept from logout to the next login (`player_relog_carry`).
     pub(crate) relog_carry: crate::player_relog_carry::RelogCarry,
-    /// Ephemeral quest globals; reset on restart (772 pack parity).
-    pub global_storage: HashMap<u32, i32>,
-    /// TFS `ScriptEnvironment::localMap` — per-script-execution UID → ItemId mapping
-    /// for items without `ATTR_UNIQUE_ID` (`luascript.cpp:110-134`). Generated UIDs
-    /// start at 65536 (`> u16::MAX`) to distinguish from `ATTR_UNIQUE_ID` lookups.
-    /// Not cleared between executions (UIDs are unique; depot items are static map items).
-    /// Interior-mutable because `ScriptContext` trait methods receive `&self`.
-    pub(crate) script_env_local_map: RefCell<HashMap<u32, ItemId>>,
-    /// Reverse index for `script_env_local_map` — O(1) "is this item already registered?".
-    pub(crate) script_env_item_to_uid: RefCell<HashMap<ItemId, u32>>,
-    pub(crate) script_env_last_uid: Cell<u32>,
     /// Reusable game-thread buffers (`world_scratch.rs`). Never hold game state between calls.
     pub(crate) scratch: crate::world_scratch::WorldScratch,
     /// Beat clock, `RoundNr` and lag flag (`world_clock.rs`).
@@ -236,6 +212,8 @@ pub struct GameWorld {
     pub(crate) mail: crate::mail_state::MailState,
     /// Per-connection state: login, wire caches, outgoing queues, logout and death (`sessions.rs`).
     pub sessions: crate::sessions::Sessions,
+    /// Lua script environment: generated UIDs, global storage, text windows (`script_env.rs`).
+    pub script_env: crate::script_env::ScriptEnv,
 }
 
 impl GameWorld {
@@ -436,8 +414,6 @@ impl GameWorld {
             spells: Arc::new(tfs_rust_content::spells::SpellRegistry::default()),
             weapons: Arc::new(tfs_rust_content::weapons::WeaponRegistry::default()),
             next_statement_id: 0,
-            next_window_text_id: 0,
-            write_windows: HashMap::new(),
             next_monster_wire_id: 0x4000_0000,
             todo_queue: crate::todo_queue::ToDoQueue::default(),
             creatures_pending_release: Vec::new(),
@@ -456,6 +432,7 @@ impl GameWorld {
             net_load: crate::net_load::NetLoad::default(),
             scheduler: None,
             obs: crate::obs::GameObs::new(),
+            script_env: crate::script_env::ScriptEnv::default(),
             sessions: crate::sessions::Sessions::default(),
             mail: crate::mail_state::MailState::default(),
             settings: crate::world_settings::WorldSettings {
@@ -469,10 +446,6 @@ impl GameWorld {
             scratch: crate::world_scratch::WorldScratch::default(),
             player_saves: Default::default(),
             relog_carry: Default::default(),
-            global_storage: HashMap::new(),
-            script_env_local_map: RefCell::new(HashMap::new()),
-            script_env_item_to_uid: RefCell::new(HashMap::new()),
-            script_env_last_uid: Cell::new(65536),
         }
     }
 

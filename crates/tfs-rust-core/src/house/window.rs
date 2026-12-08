@@ -43,8 +43,8 @@ impl GameWorld {
             .houses
             .get_access_list_text(house_id, list_id)
             .unwrap_or_default();
-        self.next_window_text_id = self.next_window_text_id.wrapping_add(1);
-        let window_text_id = self.next_window_text_id;
+        self.script_env.next_window_text_id = self.script_env.next_window_text_id.wrapping_add(1);
+        let window_text_id = self.script_env.next_window_text_id;
         self.houses.edit_sessions.insert(
             guid,
             HouseEditSession {
@@ -162,8 +162,8 @@ impl GameWorld {
         if !self.houses.can_edit_list(house_id, list_id, guid, edit) {
             return false;
         }
-        self.next_window_text_id = self.next_window_text_id.wrapping_add(1);
-        let window_text_id = self.next_window_text_id;
+        self.script_env.next_window_text_id = self.script_env.next_window_text_id.wrapping_add(1);
+        let window_text_id = self.script_env.next_window_text_id;
         self.houses.edit_sessions.insert(
             guid,
             HouseEditSession {

@@ -156,6 +156,7 @@ mod rune_combat_772;
 mod rune_field_772;
 mod rune_support_772;
 pub mod scheduler;
+pub mod script_env;
 mod sector_refresh;
 mod server_save;
 pub mod sessions;
