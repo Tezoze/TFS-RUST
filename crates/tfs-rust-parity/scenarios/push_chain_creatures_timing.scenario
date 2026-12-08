@@ -1,0 +1,26 @@
+# Chain pushes with NPCs and monsters: a player pushes an NPC into a rat's tile while another pushes the rat out (same beat and one beat apart), and pushes a rat into a tile the NPC is pushed out of (CheckMoveObject pushable creatures, TNPC/TMonster MovePossible, cract.cc).
+name push_chain_creatures_timing
+seed 42
+beats 240
+arena 9
+player p1 -1 -4
+level p1 100
+hp p1 3000 3000
+npc al aldee 0 -4
+monster r1 rat 1 -4
+player p2 2 -3
+level p2 100
+hp p2 3000 3000
+player p3 -1 3
+level p3 100
+hp p3 3000 3000
+monster r2 rat 0 3
+npc ha obi 1 3
+player p4 2 4
+level p4 100
+hp p4 3000 3000
+at 2 p1 move 99 0 -4 1 -4
+at 2 p2 move 99 1 -4 1 -5
+at 2 p4 move 99 1 3 1 2
+at 3 p3 move 99 0 3 1 3
+wire

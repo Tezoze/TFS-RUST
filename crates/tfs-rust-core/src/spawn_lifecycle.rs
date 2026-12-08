@@ -1432,6 +1432,10 @@ impl GameWorld {
         // `Game::placeCreature` spectator `sendAddCreature` then player-only teleport.
         self.broadcast_creature_appear(cid, pos);
         self.broadcast_magic_effect(pos, Self::MAGIC_EFFECT_TELEPORT);
+        // `SetOnMap` places the player with `Create`, which ends with
+        // `NotifyAllCreatures(OBJECT_CREATED)` (`operate.cc:1219`): a sleeping NPC in
+        // range wakes (`TNPC::CreatureMoveStimulus`, `crnonpl.cc:1863-1867`).
+        self.npc_dispatch_creature_move(cid, pos, pos, false);
         Some(pos)
     }
 

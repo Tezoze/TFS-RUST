@@ -1,0 +1,5 @@
+scenario push_chain_creatures_timing
+heap: match (108 lines)
+rng: match (109 lines)
+state: match (40 lines)
+wire: match (93 lines)
