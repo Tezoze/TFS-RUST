@@ -1158,7 +1158,12 @@ fn drive(
                 apply_skills(&mut record, scenario, &a.label, &world.vocations);
                 let loaded = LoadedPlayerData {
                     player: record,
-                    premium_ends_at: 0,
+                    // `premium`: an end date no run reaches.
+                    premium_ends_at: if scenario.premium.contains(&a.label) {
+                        u32::MAX
+                    } else {
+                        0
+                    },
                     account_type: 1,
                     spells: learned_spells(world, scenario, &a.label)?,
                     storage: Vec::new(),

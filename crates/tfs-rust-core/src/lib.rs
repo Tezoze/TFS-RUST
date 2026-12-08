@@ -152,6 +152,7 @@ pub mod spawn;
 mod spawn_lifecycle;
 mod spawn_placement;
 pub mod spell;
+mod spell_go_strength_772;
 mod spell_learn;
 mod spell_mana;
 pub mod stability;

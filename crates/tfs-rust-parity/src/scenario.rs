@@ -19,6 +19,7 @@
 //! pz -1 -1 1 1                 # protection zone on that rectangle
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
+//! premium p1                 # premium account (PREMIUM_ACCOUNT right)
 //! vocation p1 knight          # knight paladin sorcerer druid (skill factors)
 //! level p1 20 [40]            # experience level, optional experience past it
 //! hp p1 100 185                # current and max hit points
@@ -191,6 +192,8 @@ pub struct Scenario {
     pub pz: Vec<(i32, i32, i32, i32)>,
     /// `home <label> <regen_seconds> <max>`: a monster home centred on its first monster.
     pub homes: Vec<Home>,
+    /// `premium <player>`: the account is premium (7.72 `PREMIUM_ACCOUNT` right).
+    pub premium: Vec<String>,
     /// `vocation <player> <name>`: Rust vocation id (1 sorcerer, 2 druid, 3 paladin, 4 knight).
     pub vocations: Vec<(String, i32)>,
     /// `level <player> <n> [progress]`.
@@ -282,6 +285,7 @@ impl Scenario {
             house: None,
             pz: Vec::new(),
             homes: Vec::new(),
+            premium: Vec::new(),
             vocations: Vec::new(),
             levels: Vec::new(),
             hps: Vec::new(),
@@ -444,6 +448,7 @@ impl Scenario {
                     guests: w[6..].iter().map(|g| g.to_string()).collect(),
                 });
             }
+            ("premium", 2) => self.premium.push(w[1].to_string()),
             ("vocation", 3) => self.vocations.push((
                 w[1].to_string(),
                 match w[2] {

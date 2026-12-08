@@ -1,0 +1,14 @@
+# A free account cannot cast haste ("You need a premium account.", magic.cc:638); the talk still clears the auto-walk with a snapback.
+name move_haste_free_account
+seed 42
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 25
+mana p1 400 400
+learn p1 utani hur
+at 1 p1 path e e e e e e
+at 20 p1 say utani hur
+at 40 p1 path w w w
+wire
