@@ -4,7 +4,7 @@
 //! `ExecuteAction` (`:946-1493`). Coordinates are absolute map positions; relative
 //! offsets (`*Rel`) are signed.
 
-/// `MoveUseEventType` (`moveuse.hh`): which `moveuse.dat` section a rule belongs to.
+/// `ItemRuleEventType` (`moveuse.hh`): which `moveuse.dat` section a rule belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MoveUseKind {
     Use,
@@ -44,7 +44,7 @@ pub enum MoveUseRef {
 }
 
 impl MoveUseRef {
-    /// From the Lua constant (`MoveUse.OBJ1` = 1 ...).
+    /// From the Lua constant (`ItemRules.OBJ1` = 1 ...).
     #[must_use]
     pub fn from_number(n: i64) -> Option<Self> {
         Some(match n {

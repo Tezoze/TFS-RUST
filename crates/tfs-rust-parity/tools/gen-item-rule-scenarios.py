@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Write one parity scenario per generated moveuse Use rule.
+"""Write one parity scenario per generated item rule (moveuse.dat Use rule).
 
-usage: gen-moveuse-scenarios.py <runtime dir> <data dir> <out dir>
+usage: gen-item-rule-scenarios.py <runtime dir> <lines file> <out dir>
+
+<lines file> lists the moveuse.dat lines the generator wrote, one per line:
+  cargo run -p tfs-rust-lua --bin gen-item-rules -- --root <runtime dir> --list-lines > lines.txt
 
 Each scenario puts the arena on the rule's IsPosition (or the default centre), lays the
 used object, every object the conditions and map actions name, the inventory object and
 quest values the conditions need, then has p1 use the object once. Rules for the same
 object and position share their floors, so earlier rules see the same map.
 """
-import re, sys, os, glob
+import re, sys, os
 dat = open(os.path.join(sys.argv[1], 'dat/moveuse.dat'), encoding='latin1').read().split('\n')
-lines = set()
-for f in glob.glob(os.path.join(sys.argv[2], 'scripts/moveuse/*.lua')):
-    for m in re.finditer(r'^-- moveuse\.dat:(\d+)', open(f).read(), re.M):
-        lines.add(int(m.group(1)))
+lines = {int(l) for l in open(sys.argv[2]) if l.strip().isdigit()}
 out = sys.argv[3]
 bank = set()
 disguise = {}

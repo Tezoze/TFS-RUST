@@ -364,7 +364,7 @@ pub trait EventDispatcher {
     }
 
     /// Whether `moveuse.dat` rules of `kind` start with `IsType (Obj1,type_id)`
-    /// (`data/scripts/moveuse/`).
+    /// (`data/scripts/item_rules/`).
     fn has_moveuse(&self, _kind: tfs_rust_lua::moveuse::MoveUseKind, _type_id: u16) -> bool {
         false
     }

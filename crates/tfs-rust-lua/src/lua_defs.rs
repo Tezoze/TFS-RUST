@@ -326,7 +326,7 @@ fn populate_native_members(lua: &Lua) -> Result<(), mlua::Error> {
     let _ = lua.create_userdata(TileRef { x: 0, y: 0, z: 0 })?;
     let _ = lua.create_userdata(HouseRef(0))?;
     let _ = lua.create_userdata(TownRef(0))?;
-    let _ = lua.create_userdata(crate::moveuse::MoveUseEvent::new(
+    let _ = lua.create_userdata(crate::moveuse::ItemRuleEvent::new(
         crate::moveuse::MoveUseKind::Use,
         crate::moveuse::MoveUseObjects::default(),
     ))?;

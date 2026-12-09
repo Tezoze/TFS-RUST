@@ -1,4 +1,4 @@
--- The 7.72 water pipe (2974) is a moveuse.dat rule (data/scripts/moveuse/, "Fun").
+-- The 7.72 water pipe (2974) is an item rule (data/scripts/item_rules/, "Fun").
 -- This script only adds the TFS pipe 2980, which has no 7.72 UseEvent, when
 -- formulas.otherActions.extraInstruments is on. Same puff as 2974: Random(90) on the
 -- item, else on the player.

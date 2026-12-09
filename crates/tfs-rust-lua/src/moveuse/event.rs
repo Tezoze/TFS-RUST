@@ -1,5 +1,5 @@
 //! The `e` object a generated rule receives: one method per `moveuse.dat` condition and
-//! action. Object arguments are the `MoveUse.OBJ1` / `OBJ2` / `USER` / `TEMP` numbers.
+//! action. Object arguments are the `ItemRules.OBJ1` / `OBJ2` / `USER` / `TEMP` numbers.
 //!
 //! A condition answers a boolean. An action returns nothing: like `ExecuteAction`, which
 //! catches every `RESULT` and logs it (`moveuse.cc:1489-1491`), a failed action is logged
@@ -16,12 +16,12 @@ use crate::world_scope::with_script_host;
 
 /// The objects of one running event.
 #[derive(Debug)]
-pub struct MoveUseEvent {
+pub struct ItemRuleEvent {
     pub(crate) kind: MoveUseKind,
     pub(crate) objects: MoveUseObjects,
 }
 
-impl MoveUseEvent {
+impl ItemRuleEvent {
     #[must_use]
     pub fn new(kind: MoveUseKind, objects: MoveUseObjects) -> Self {
         Self { kind, objects }
@@ -58,9 +58,9 @@ fn op(s: &str) -> mlua::Result<MoveUseCompare> {
         .ok_or_else(|| mlua::Error::runtime(format!("moveuse: unknown operator {s:?}")))
 }
 
-impl UserData for MoveUseEvent {
+impl UserData for ItemRuleEvent {
     fn register(registry: &mut mlua::UserDataRegistry<Self>) {
-        crate::class_registry::register_with_recording(registry, "MoveUseEvent");
+        crate::class_registry::register_with_recording(registry, "ItemRuleEvent");
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {

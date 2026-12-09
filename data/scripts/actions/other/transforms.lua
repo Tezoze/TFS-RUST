@@ -8,7 +8,7 @@ local transformItems = {
 	[2537] = 2538, [2538] = 2537, -- oven
 	[2539] = 2540, [2540] = 2539, -- oven
 	[2541] = 2542, [2542] = 2541, -- oven
-	-- Levers (2566/2567, 2569/2570, 2772/2773) are moveuse.dat rules (data/scripts/moveuse/).
+	-- Levers (2566/2567, 2569/2570, 2772/2773) are item rules (data/scripts/item_rules/).
 	[2907] = 2908, [2908] = 2907, -- wall lamp
 	[2909] = 2910, [2910] = 2909, -- wall lamp
 	[2928] = 2929, [2929] = 2928, -- torch bearer

@@ -1,4 +1,4 @@
--- The 7.72 instruments are moveuse.dat rules (data/scripts/moveuse/, "Instruments" and
+-- The 7.72 instruments are item rules (data/scripts/item_rules/, "Instruments" and
 -- "Fun"). This script only adds the bongo and war drum, which have no 7.72 UseEvent,
 -- when formulas.otherActions.extraInstruments is on.
 

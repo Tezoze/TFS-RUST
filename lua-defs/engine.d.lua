@@ -292,6 +292,81 @@ function Item:setStoreItem(...) end
 function Item:setUniqueId(...) end
 function Item:transform(...) end
 
+---@class ItemRuleEvent
+ItemRuleEvent = {}
+
+function ItemRuleEvent:change(...) end
+function ItemRuleEvent:changeAttribute(...) end
+function ItemRuleEvent:changeOnMap(...) end
+function ItemRuleEvent:changeRel(...) end
+function ItemRuleEvent:countObjects(...) end
+function ItemRuleEvent:countObjectsOnMap(...) end
+function ItemRuleEvent:create(...) end
+function ItemRuleEvent:createOnMap(...) end
+function ItemRuleEvent:damage(...) end
+function ItemRuleEvent:delete(...) end
+function ItemRuleEvent:deleteAllOnMap(...) end
+function ItemRuleEvent:deleteInInventory(...) end
+function ItemRuleEvent:deleteOnMap(...) end
+function ItemRuleEvent:deleteTopOnMap(...) end
+function ItemRuleEvent:description(...) end
+function ItemRuleEvent:effect(...) end
+function ItemRuleEvent:effectOnMap(...) end
+function ItemRuleEvent:hasFlag(...) end
+function ItemRuleEvent:hasInstanceAttribute(...) end
+function ItemRuleEvent:hasLevel(...) end
+function ItemRuleEvent:hasProfession(...) end
+function ItemRuleEvent:hasQuestValue(...) end
+function ItemRuleEvent:hasRight(...) end
+function ItemRuleEvent:isCreature(...) end
+function ItemRuleEvent:isCreatureThere(...) end
+function ItemRuleEvent:isDressed(...) end
+function ItemRuleEvent:isHouse(...) end
+function ItemRuleEvent:isHouseOwner(...) end
+function ItemRuleEvent:isObjectInInventory(...) end
+function ItemRuleEvent:isObjectThere(...) end
+function ItemRuleEvent:isPeaceful(...) end
+function ItemRuleEvent:isPlayer(...) end
+function ItemRuleEvent:isPlayerThere(...) end
+function ItemRuleEvent:isPosition(...) end
+function ItemRuleEvent:isProtectionZone(...) end
+function ItemRuleEvent:isType(...) end
+function ItemRuleEvent:loadDepot(...) end
+function ItemRuleEvent:logout(...) end
+function ItemRuleEvent:mayLogout(...) end
+function ItemRuleEvent:monster(...) end
+function ItemRuleEvent:monsterOnMap(...) end
+function ItemRuleEvent:move(...) end
+function ItemRuleEvent:moveAll(...) end
+function ItemRuleEvent:moveAllOnMap(...) end
+function ItemRuleEvent:moveAllRel(...) end
+function ItemRuleEvent:moveRel(...) end
+function ItemRuleEvent:moveTop(...) end
+function ItemRuleEvent:moveTopOnMap(...) end
+function ItemRuleEvent:moveTopRel(...) end
+function ItemRuleEvent:object(...) end
+function ItemRuleEvent:random(...) end
+function ItemRuleEvent:retrieve(...) end
+function ItemRuleEvent:saveDepot(...) end
+function ItemRuleEvent:sendMail(...) end
+function ItemRuleEvent:setAttribute(...) end
+function ItemRuleEvent:setQuestValue(...) end
+function ItemRuleEvent:setStart(...) end
+function ItemRuleEvent:testSkill(...) end
+function ItemRuleEvent:text(...) end
+function ItemRuleEvent:textOnMap(...) end
+function ItemRuleEvent:writeName(...) end
+function ItemRuleEvent:writeText(...) end
+
+---@class ItemRules
+ItemRules = {}
+
+function ItemRules.collision(...) end
+function ItemRules.movement(...) end
+function ItemRules.multiUse(...) end
+function ItemRules.separation(...) end
+function ItemRules.use(...) end
+
 ---@class ItemType
 ItemType = {}
 
@@ -334,81 +409,6 @@ function MoveEvent:slot(...) end
 function MoveEvent:tileItem(...) end
 function MoveEvent:type(...) end
 function MoveEvent:uid(...) end
-
----@class MoveUse
-MoveUse = {}
-
-function MoveUse.collision(...) end
-function MoveUse.movement(...) end
-function MoveUse.multiUse(...) end
-function MoveUse.separation(...) end
-function MoveUse.use(...) end
-
----@class MoveUseEvent
-MoveUseEvent = {}
-
-function MoveUseEvent:change(...) end
-function MoveUseEvent:changeAttribute(...) end
-function MoveUseEvent:changeOnMap(...) end
-function MoveUseEvent:changeRel(...) end
-function MoveUseEvent:countObjects(...) end
-function MoveUseEvent:countObjectsOnMap(...) end
-function MoveUseEvent:create(...) end
-function MoveUseEvent:createOnMap(...) end
-function MoveUseEvent:damage(...) end
-function MoveUseEvent:delete(...) end
-function MoveUseEvent:deleteAllOnMap(...) end
-function MoveUseEvent:deleteInInventory(...) end
-function MoveUseEvent:deleteOnMap(...) end
-function MoveUseEvent:deleteTopOnMap(...) end
-function MoveUseEvent:description(...) end
-function MoveUseEvent:effect(...) end
-function MoveUseEvent:effectOnMap(...) end
-function MoveUseEvent:hasFlag(...) end
-function MoveUseEvent:hasInstanceAttribute(...) end
-function MoveUseEvent:hasLevel(...) end
-function MoveUseEvent:hasProfession(...) end
-function MoveUseEvent:hasQuestValue(...) end
-function MoveUseEvent:hasRight(...) end
-function MoveUseEvent:isCreature(...) end
-function MoveUseEvent:isCreatureThere(...) end
-function MoveUseEvent:isDressed(...) end
-function MoveUseEvent:isHouse(...) end
-function MoveUseEvent:isHouseOwner(...) end
-function MoveUseEvent:isObjectInInventory(...) end
-function MoveUseEvent:isObjectThere(...) end
-function MoveUseEvent:isPeaceful(...) end
-function MoveUseEvent:isPlayer(...) end
-function MoveUseEvent:isPlayerThere(...) end
-function MoveUseEvent:isPosition(...) end
-function MoveUseEvent:isProtectionZone(...) end
-function MoveUseEvent:isType(...) end
-function MoveUseEvent:loadDepot(...) end
-function MoveUseEvent:logout(...) end
-function MoveUseEvent:mayLogout(...) end
-function MoveUseEvent:monster(...) end
-function MoveUseEvent:monsterOnMap(...) end
-function MoveUseEvent:move(...) end
-function MoveUseEvent:moveAll(...) end
-function MoveUseEvent:moveAllOnMap(...) end
-function MoveUseEvent:moveAllRel(...) end
-function MoveUseEvent:moveRel(...) end
-function MoveUseEvent:moveTop(...) end
-function MoveUseEvent:moveTopOnMap(...) end
-function MoveUseEvent:moveTopRel(...) end
-function MoveUseEvent:object(...) end
-function MoveUseEvent:random(...) end
-function MoveUseEvent:retrieve(...) end
-function MoveUseEvent:saveDepot(...) end
-function MoveUseEvent:sendMail(...) end
-function MoveUseEvent:setAttribute(...) end
-function MoveUseEvent:setQuestValue(...) end
-function MoveUseEvent:setStart(...) end
-function MoveUseEvent:testSkill(...) end
-function MoveUseEvent:text(...) end
-function MoveUseEvent:textOnMap(...) end
-function MoveUseEvent:writeName(...) end
-function MoveUseEvent:writeText(...) end
 
 ---@class Npc
 Npc = {}

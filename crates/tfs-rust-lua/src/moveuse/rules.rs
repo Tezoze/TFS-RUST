@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use mlua::{Function, Lua, Value};
 
-use super::event::MoveUseEvent;
+use super::event::ItemRuleEvent;
 use super::types::{MoveUseKind, MoveUseObjects};
 use crate::runtime::{LuaError, LuaRuntime};
 
@@ -54,8 +54,8 @@ impl MoveUseRules {
     }
 }
 
-/// `MoveUse` global: `MoveUse.use(type, conditions, actions)` and the other sections, and
-/// the object constants `MoveUse.OBJ1` ... that `GetEventObject` numbers.
+/// `ItemRules` global: `ItemRules.use(type, conditions, actions)` and the other sections, and
+/// the object constants `ItemRules.OBJ1` ... that `GetEventObject` numbers.
 pub fn register_moveuse_globals(lua: &Lua) -> mlua::Result<()> {
     lua.set_app_data(MoveUseRules::default());
     let table = lua.create_table()?;
@@ -75,13 +75,13 @@ pub fn register_moveuse_globals(lua: &Lua) -> mlua::Result<()> {
                         Value::Function(f) => Some(f),
                         _ => {
                             return Err(mlua::Error::runtime(
-                                "MoveUse rule: conditions must be a function or nil",
+                                "ItemRules rule: conditions must be a function or nil",
                             ));
                         }
                     };
                     let mut rules = lua
                         .app_data_mut::<MoveUseRules>()
-                        .ok_or_else(|| mlua::Error::runtime("MoveUse rules not registered"))?;
+                        .ok_or_else(|| mlua::Error::runtime("ItemRules not registered"))?;
                     rules
                         .by_type
                         .entry((kind, type_id))
@@ -100,7 +100,7 @@ pub fn register_moveuse_globals(lua: &Lua) -> mlua::Result<()> {
     table.set("OBJ2", 2)?;
     table.set("USER", 3)?;
     table.set("TEMP", 4)?;
-    lua.globals().set("MoveUse", table)?;
+    lua.globals().set("ItemRules", table)?;
     Ok(())
 }
 
@@ -151,10 +151,10 @@ pub fn dispatch_moveuse(
     let _guard = RecursionGuard;
 
     let event = lua
-        .create_userdata(MoveUseEvent::new(kind, objects))
+        .create_userdata(ItemRuleEvent::new(kind, objects))
         .map_err(LuaError::Init)?;
     for rule in rules {
-        if let Ok(mut e) = event.borrow_mut::<MoveUseEvent>() {
+        if let Ok(mut e) = event.borrow_mut::<ItemRuleEvent>() {
             e.objects.temp = super::types::MoveUseObject::None;
         }
         let holds = match &rule.conditions {
@@ -177,10 +177,10 @@ pub fn dispatch_moveuse(
     Ok(Some(false))
 }
 
-/// Load `data/scripts/moveuse/**/*.lua` in path order, replacing earlier rules.
+/// Load `data/scripts/item_rules/**/*.lua` in path order, replacing earlier rules.
 pub fn load_moveuse_scripts(runtime: &LuaRuntime, data_dir: &Path) -> usize {
     clear_moveuse_rules(&runtime.lua);
-    let dir = data_dir.join("scripts/moveuse");
+    let dir = data_dir.join("scripts/item_rules");
     if !dir.exists() {
         return 0;
     }
@@ -192,10 +192,10 @@ pub fn load_moveuse_scripts(runtime: &LuaRuntime, data_dir: &Path) -> usize {
         match std::fs::read_to_string(path) {
             Ok(src) => {
                 if let Err(e) = runtime.exec_chunk(&name, &src) {
-                    tracing::warn!("Failed to load moveuse script {name}: {e}");
+                    tracing::warn!("Failed to load item rule script {name}: {e}");
                 }
             }
-            Err(e) => tracing::warn!("Failed to read moveuse script {name}: {e}"),
+            Err(e) => tracing::warn!("Failed to read item rule script {name}: {e}"),
         }
     }
     let count = runtime

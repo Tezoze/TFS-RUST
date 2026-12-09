@@ -1112,12 +1112,12 @@ fn gap7b_native_method_wins_over_lua_override() {
 }
 
 /// The 7.72 fun items, instruments, construction kits, birdcage, water pipe and
-/// teleport ladders are generated moveuse.dat Use rules (`data/scripts/moveuse/`).
+/// teleport ladders are generated moveuse.dat Use rules (`data/scripts/item_rules/`).
 #[test]
 fn generated_moveuse_rules_cover_former_hand_ports() {
     use crate::moveuse::{MoveUseKind, has_moveuse_rules, load_moveuse_scripts};
     let data_root = workspace_data_root();
-    if !data_root.join("scripts/moveuse").exists() {
+    if !data_root.join("scripts/item_rules").exists() {
         eprintln!("moveuse dir not found — skipping");
         return;
     }

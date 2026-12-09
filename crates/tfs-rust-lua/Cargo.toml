@@ -20,8 +20,8 @@ name = "emit-lua-defs"
 path = "src/bin/emit_lua_defs.rs"
 
 [[bin]]
-name = "gen-moveuse"
-path = "src/bin/gen_moveuse.rs"
+name = "gen-item-rules"
+path = "src/bin/gen_item_rules.rs"
 
 [lints]
 workspace = true

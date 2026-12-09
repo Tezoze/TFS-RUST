@@ -1,5 +1,5 @@
 //! Native ports of the `moveuse.dat` conditions and actions (`moveuse.cc`), and the hooks
-//! that hand 7.72 move/use events to the generated rules in `data/scripts/moveuse/`.
+//! that hand 7.72 move/use events to the generated rules in `data/scripts/item_rules/`.
 //!
 //! The rules themselves are Lua (`tfs-rust-lua` `moveuse`); each `e:method(...)` they call
 //! lands in [`GameWorld::moveuse_condition`] or [`GameWorld::moveuse_action`], one match arm
