@@ -404,64 +404,27 @@ impl GameWorld {
                                     }
                                     // Far-use within range → proceed (no walk to Obj2).
                                 } else {
-                                    // Non-DistUse + Obj2 > 1 tile → walk to Obj2 + re-enqueue
-                                    // (`cract.cc:738-758`). Map Obj1 is picked up first
-                                    // (`ToDoMove` to `INVENTORY_ANY`) so the follow-up `Use`
-                                    // carries the same object.
-                                    let obj1 = if obj1.pos.x != 0xFFFF {
-                                        match self.pickup_map_object_for_use(cid, obj1) {
-                                            Ok(held) => held,
-                                            Err(rv) => {
-                                                self.apply_todo_result_catch(cid, rv);
-                                                trace_creature_todo(
-                                                    self,
-                                                    cid,
-                                                    "execute_use_pickup_failed",
-                                                );
-                                                return Some(TodoExecuteKind::Wait);
-                                            }
-                                        }
-                                    } else {
-                                        obj1
+                                    // Non-DistUse + Obj2 not next to the player: pick Obj1
+                                    // up (unless carried), walk next to Obj2 and use again
+                                    // (`TCreature::Use`, `cract.cc:728-758`).
+                                    let Some(held) = item_id else {
+                                        self.apply_todo_result_catch(cid, ReturnValue::NotPossible);
+                                        return Some(TodoExecuteKind::Wait);
                                     };
-                                    let now = Instant::now();
-                                    match self.setup_player_walk_to_target(cid, o2.pos, now) {
-                                        Ok(()) => {
-                                            let has_steps = self
-                                                .creatures
-                                                .get(cid)
-                                                .is_some_and(|k| !k.base().walk_queue.is_empty());
-                                            if has_steps {
-                                                if let Some(k) = self.creatures.get_mut(cid) {
-                                                    k.base_mut().todo.queue.push_front(
-                                                        CreatureAction::Use {
-                                                            obj1,
-                                                            obj2,
-                                                            open_index,
-                                                            bound,
-                                                        },
-                                                    );
-                                                    k.base_mut()
-                                                        .todo
-                                                        .queue
-                                                        .push_front(CreatureAction::Go);
-                                                }
-                                                if self.todo_start_go_delay(cid, true) {
-                                                    self.schedule_immediate_todo_wakeup(cid);
-                                                }
-                                                trace_creature_todo(
-                                                    self,
-                                                    cid,
-                                                    "execute_use_walk_to_obj2",
-                                                );
-                                                return Some(TodoExecuteKind::Deferred);
-                                            }
-                                        }
-                                        Err(rv) => {
-                                            self.apply_todo_result_catch(cid, rv);
-                                            return Some(TodoExecuteKind::Wait);
-                                        }
+                                    let retry = CreatureAction::Use {
+                                        obj1,
+                                        obj2,
+                                        open_index,
+                                        bound: Some(held),
+                                    };
+                                    if let Err(rv) = self
+                                        .todo_carry_walk_and_retry(cid, held, obj1, o2.pos, retry)
+                                    {
+                                        self.apply_todo_result_catch(cid, rv);
+                                        return Some(TodoExecuteKind::Wait);
                                     }
+                                    trace_creature_todo(self, cid, "execute_use_walk_to_obj2");
+                                    return Some(TodoExecuteKind::Deferred);
                                 }
                             }
                         }
@@ -761,23 +724,6 @@ impl GameWorld {
     /// through the ToDo engine. Removed — `player_move_thing` re-resolves via
     /// `internal_get_thing_move` and handles both items and creatures (the sprite
     /// match is already done inside `internal_get_thing_move`).
-    /// `Use` pickup — `cract.cc:746` `ToDoMove(Obj1, 0xFFFF, 0, 0, 1)`.
-    ///
-    /// Moves the map object into the first inventory cylinder that accepts it and
-    /// returns a wire ref the follow-up `Use` can resolve.
-    fn pickup_map_object_for_use(
-        &mut self,
-        cid: CreatureId,
-        obj1: ActionObjectRef,
-    ) -> Result<ActionObjectRef, ReturnValue> {
-        let item_id = self
-            .resolve_use_object(cid, obj1.pos, obj1.stack_pos, obj1.sprite_id)
-            .ok_or(ReturnValue::NotPossible)?;
-        self.execute_player_move(cid, obj1, Position::new(0xFFFF, 0, 0), 1)?;
-        self.wire_action_ref_for_item(cid, item_id, obj1.sprite_id)
-            .ok_or(ReturnValue::NotEnoughRoom)
-    }
-
     /// Inventory or open-container wire position for an item just picked up.
     pub(crate) fn wire_action_ref_for_item(
         &self,

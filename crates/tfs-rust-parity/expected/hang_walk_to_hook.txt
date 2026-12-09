@@ -1,0 +1,5 @@
+scenario hang_walk_to_hook
+heap: match (14 lines)
+rng: match (0 lines)
+state: match (10 lines)
+wire: match (11 lines)

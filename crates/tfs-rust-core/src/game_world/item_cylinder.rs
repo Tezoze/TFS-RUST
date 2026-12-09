@@ -437,7 +437,10 @@ impl GameWorld {
             .map(|it| it.stackable())
             .unwrap_or(false);
 
-        // Pass 1: first fitting equipment slot (1..=10, which naturally prefers non-hand/ammo).
+        // Pass 1 (`cract.cc:501-522`): every body slot that accepts the object is taken in
+        // turn; the first one that is not a hand or the ammo slot ends the search. So a hand
+        // or ammo object lands in the LAST free one of right hand, left hand and ammo.
+        let mut found = None;
         for slot in crate::inventory::PLAYER_INVENTORY_SLOT_FIRST
             ..=crate::inventory::PLAYER_INVENTORY_SLOT_LAST
         {
@@ -451,41 +454,47 @@ impl GameWorld {
             {
                 continue;
             }
+            found = Some(slot);
+            if ![
+                crate::inventory::InventorySlot::Right as u8,
+                crate::inventory::InventorySlot::Left as u8,
+                crate::inventory::InventorySlot::Ammo as u8,
+            ]
+            .contains(&slot)
+            {
+                break;
+            }
+        }
+        if let Some(slot) = found {
             return Ok(Cylinder::Inventory {
                 player_id: cid,
                 slot,
             });
         }
 
-        // Pass 2: nested containers (equipment first, then children).
-        let mut containers: Vec<ItemId> = Vec::new();
+        // Pass 2 (`cract.cc:524-540`): the containers worn in the body slots themselves (not
+        // the containers inside them); the last one that accepts the object wins.
+        let mut found = None;
         for slot in crate::inventory::PLAYER_INVENTORY_SLOT_FIRST
             ..=crate::inventory::PLAYER_INVENTORY_SLOT_LAST
         {
-            let Some(iid) = self.get_player_inventory_item(cid, slot) else {
+            let Some(container_id) = self.get_player_inventory_item(cid, slot) else {
                 continue;
             };
-            if iid == item_id {
+            if container_id == item_id
+                || !self.items_db.is_container(
+                    self.items
+                        .get(container_id)
+                        .map(|i| i.item_type)
+                        .unwrap_or(0),
+                )
+            {
                 continue;
             }
-            if self
-                .items_db
-                .is_container(self.items.get(iid).map(|i| i.item_type).unwrap_or(0))
-            {
-                containers.push(iid);
-            }
-        }
-
-        let mut i = 0;
-        while i < containers.len() {
-            let container_id = containers[i];
-            i += 1;
 
             // 772 `CheckContainerDestination` for auto-stack: prefer an existing partial stack.
-            if stackable {
-                let Some(cont) = self.container_registry.get(container_id) else {
-                    continue;
-                };
+            let mut accepted = None;
+            if stackable && let Some(cont) = self.container_registry.get(container_id) {
                 let cont_items: Vec<ItemId> = cont.items.clone();
                 for (idx, &child) in cont_items.iter().enumerate() {
                     if child == item_id {
@@ -502,41 +511,32 @@ impl GameWorld {
                             Some(cid),
                         ) == ReturnValue::NoError
                     {
-                        return Ok(Cylinder::Container {
-                            item_id: container_id,
-                            index: idx as i32,
-                        });
+                        accepted = Some(idx as i32);
+                        break;
                     }
                 }
             }
-
-            if self.container_query_add(
-                container_id,
-                crate::cylinder::INDEX_WHEREEVER,
-                item_id,
-                count,
-                flags,
-                Some(cid),
-            ) == ReturnValue::NoError
+            if accepted.is_none()
+                && self.container_query_add(
+                    container_id,
+                    crate::cylinder::INDEX_WHEREEVER,
+                    item_id,
+                    count,
+                    flags,
+                    Some(cid),
+                ) == ReturnValue::NoError
             {
-                return Ok(Cylinder::Container {
+                accepted = Some(crate::cylinder::INDEX_WHEREEVER);
+            }
+            if let Some(index) = accepted {
+                found = Some(Cylinder::Container {
                     item_id: container_id,
-                    index: crate::cylinder::INDEX_WHEREEVER,
+                    index,
                 });
             }
-
-            let Some(cont) = self.container_registry.get(container_id) else {
-                continue;
-            };
-            for &child in &cont.items {
-                if child == item_id {
-                    continue;
-                }
-                let child_type = self.items.get(child).map(|i| i.item_type).unwrap_or(0);
-                if self.items_db.is_container(child_type) {
-                    containers.push(child);
-                }
-            }
+        }
+        if let Some(cylinder) = found {
+            return Ok(cylinder);
         }
 
         Err(ReturnValue::NotEnoughRoom)

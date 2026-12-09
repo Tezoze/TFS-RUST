@@ -988,6 +988,27 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
                 },
             })
         }
+        Action::UseWithMap {
+            item,
+            from,
+            target,
+            at,
+        } => {
+            let from_pos = offset(from.0, from.1);
+            let to_pos = offset(at.0, at.1);
+            GamePacket::UseItemEx(UseItemExPayload {
+                from_pos,
+                from_sprite_id: *item,
+                from_stack_pos: stack_pos_of(world, from_pos, *item).unwrap_or(1),
+                to_pos,
+                to_sprite_id: *target,
+                to_stack_pos: if *target == 99 {
+                    1
+                } else {
+                    stack_pos_of(world, to_pos, *target).unwrap_or(1)
+                },
+            })
+        }
         Action::UseOn { item, slot, target } => GamePacket::UseWithCreature {
             from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
             sprite_id: *item,

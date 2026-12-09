@@ -139,19 +139,27 @@ impl GameWorld {
         if !it.takeable() && !self.object_in_range(actor, *to_pos, 2) {
             return Err(ReturnValue::DestinationOutOfReach);
         }
-        // 772 `ThrowPossible` / `canThrowObjectTo` (`info.cc:1154`).
-        if !self.map.throw_possible(from_pos, *to_pos, 1) {
-            return Err(ReturnValue::CannotThrow);
-        }
-        // 772 `CheckMapDestination` HANG hook destination range (`operate.cc:538-573`).
+        // 772 `CheckMapDestination` (`operate.cc:537-578`): a `HANG` object going onto a
+        // hook is checked against the hook side instead of `ThrowPossible`: another floor
+        // is `UPSTAIRS`/`DOWNSTAIRS`, the wrong side or too far is `OUTOFRANGE`.
         let Some(tile) = self.map.get_tile(*to_pos) else {
             return Err(ReturnValue::NotPossible);
         };
-        let body = tile.body();
-        if (body.flags & (tilestate::HOOKEAST | tilestate::HOOKSOUTH)) != 0
-            && it.is_hangable()
-            && !self.is_hang_hook_accessible(*to_pos, actor_pos, body.flags)
-        {
+        let hook_flags = tile.body().flags & (tilestate::HOOKEAST | tilestate::HOOKSOUTH);
+        if hook_flags != 0 && it.is_hangable() {
+            if actor_pos.z > to_pos.z {
+                return Err(ReturnValue::FirstGoUpStairs);
+            }
+            if actor_pos.z < to_pos.z {
+                return Err(ReturnValue::FirstGoDownStairs);
+            }
+            if !self.is_hang_hook_accessible(*to_pos, actor_pos, hook_flags) {
+                return Err(ReturnValue::DestinationOutOfReach);
+            }
+            return Ok(());
+        }
+        // 772 `ThrowPossible` / `canThrowObjectTo` (`info.cc:1154`).
+        if !self.map.throw_possible(from_pos, *to_pos, 1) {
             return Err(ReturnValue::CannotThrow);
         }
         Ok(())
@@ -917,13 +925,20 @@ impl GameWorld {
                     let slot = *slot;
                     let to_pos = *to_pos;
 
-                    self.unequip_item_from_inventory_slot(
+                    // 7.72 `Move` (`operate.cc:1404-1458`): the emptied slot is announced,
+                    // the object lands on the map, and only then does `NotifyCreature` send
+                    // the player data with the new weight.
+                    self.internal_remove_item_from_inventory_slot(cid, slot, item_id)?;
+                    self.send_player_inventory_slot(cid, slot, None);
+                    let added = self.internal_add_item_to_tile(to_pos, item_id, flags);
+                    self.player_post_remove_notification(
                         cid,
-                        slot,
                         item_id,
+                        slot,
+                        CylinderLink::Owner,
                         NotificationParent::Tile(to_pos),
-                    )?;
-                    self.internal_add_item_to_tile(to_pos, item_id, flags)?;
+                    );
+                    added?;
                     Ok(item_id)
                 }
                 (

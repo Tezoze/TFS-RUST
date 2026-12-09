@@ -1,0 +1,21 @@
+# 7.72 TCreature::Move of a HANG object onto a hook out of reach (cract.cc:627-643):
+# p1 drags a picture onto a south-hook wall four tiles away: the picture goes into the
+# backpack 100 ms later, p1 walks next to the wall and hangs it. p2 stands next to its
+# wall but on the wrong (north) side: it is in range, so there is no walk, and the move
+# itself is refused.
+name hang_walk_to_hook
+seed 9
+beats 120
+arena 7
+player p1 0 0
+item 1271 0 -4
+item 2639 1 0
+player p2 4 -5
+item 1271 4 -4
+item 2639 5 -5
+at 3 p1 move 2639 1 0 0 -4
+at 3 p2 move 2639 5 -5 4 -4
+watch 0 -4
+watch 1 0
+watch 4 -4
+wire

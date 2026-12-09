@@ -1,0 +1,36 @@
+# 7.72 TCreature::Use with a far second object (cract.cc:728-758): a pick lying next to
+# p1 is picked up 100 ms later as its own move (ToDoMove to INVENTORY_ANY), then p1
+# walks next to the dirt and uses the pick again. p2 already holds the pick, so it only
+# walks. p3 aims at a dirt patch it cannot reach: NOWAY, nothing is picked up.
+name use_pickup_walk
+seed 7
+beats 120
+arena 7
+player p1 0 0
+item 3456 1 0
+hole 5 0
+item 372 5 0
+player p2 0 3
+equip p2 right 3456
+hole 5 3
+item 372 5 3
+player p3 0 -3
+item 3456 1 -3
+item 1272 -4 -4
+item 1272 -5 -4
+item 1272 -6 -4
+item 1272 -4 -3
+item 1272 -6 -3
+item 1272 -4 -2
+item 1272 -5 -2
+item 1272 -6 -2
+hole -5 -3
+item 372 -5 -3
+at 3 p1 usewith 3456 1 0 355 5 0
+at 3 p2 usewith 3456 right 355 5 3
+at 3 p3 usewith 3456 1 -3 355 -5 -3
+watch 1 0
+watch 5 0
+watch 5 3
+watch 1 -3
+wire

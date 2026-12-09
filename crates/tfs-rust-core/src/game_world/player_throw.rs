@@ -416,117 +416,38 @@ impl GameWorld {
         Ok(())
     }
 
-    /// 772 `Move` HANG+hook destination walk-to-reach (`operate.cc:538-573`).
-    /// Picks the hangable item into an inventory slot, walks to the hook tile, then
-    /// re-enqueues a `Move` that will land the item on the hook once the player is in range.
+    /// 772 `Move` of a `HANG` object onto a hook tile the player is not next to
+    /// (`cract.cc:627-643`): pick the object up unless carried, walk next to the hook and
+    /// move it again (`carry_and_walk_772`). The retry moves one object (`Count` 1).
     fn hang_hook_walk_to_reach(
         &mut self,
         cid: CreatureId,
-        from_cylinder: Cylinder,
         from_pos: Position,
         to_pos: Position,
         item_id: ItemId,
-        count: u8,
         sprite_id: u16,
-        now: Instant,
     ) -> Result<(), ReturnValue> {
-        // Source must be a map tile — inventory/container to an out-of-range hook is a hard fail.
-        if from_pos.x == 0xFFFF {
-            return Err(ReturnValue::CannotThrow);
-        }
-
-        let (is_stackable, item_count) = {
-            let Some(item) = self.items.get(item_id) else {
-                return Err(ReturnValue::CannotThrow);
-            };
-            let Some(it) = self.items_db.items.get(&item.item_type) else {
-                return Err(ReturnValue::CannotThrow);
-            };
-            (it.stackable(), item.count)
-        };
-        let move_count = if is_stackable {
-            count as u32
+        let stack_pos = if from_pos.x == 0xFFFF {
+            0
         } else {
-            item_count as u32
+            self.map
+                .get_tile(from_pos)
+                .and_then(|t| t.get_item_stack_pos(item_id))
+                .unwrap_or(0)
         };
-
-        // Find a single inventory slot that can accept this item right now.
-        let mut temp_slot = None;
-        for slot in 1..=11 {
-            if self.player_query_add(cid, slot, item_id, move_count, CylinderFlags::NONE)
-                == ReturnValue::NoError
-            {
-                temp_slot = Some(slot);
-                break;
-            }
-        }
-        let Some(temp_slot) = temp_slot else {
-            return Err(ReturnValue::CannotThrow);
-        };
-
-        // Pick the item up into the temporary inventory slot.
-        let temp_cylinder = Cylinder::Inventory {
-            player_id: cid,
-            slot: temp_slot,
-        };
-        let moved_id = self
-            .internal_move_item(
-                Some(cid),
-                from_cylinder,
-                temp_cylinder,
-                item_id,
-                if is_stackable {
-                    count as u16
-                } else {
-                    item_count
-                },
-                CylinderFlags::NONE,
-                None,
-            )
-            .map_err(|_| ReturnValue::CannotThrow)?;
-
-        // Walk to the hook tile so the next `Move` passes `is_hang_hook_accessible`.
-        let walk_result = self.setup_player_walk_to_target(cid, to_pos, now);
-        if walk_result.is_err() {
-            // No path to the hook — put the item back on the ground.
-            let _ = self.internal_move_item(
-                Some(cid),
-                temp_cylinder,
-                from_cylinder,
-                moved_id,
-                u16::MAX,
-                CylinderFlags::NO_MERGE,
-                None,
-            );
-            return walk_result.map_err(|_| ReturnValue::ThereIsNoWay);
-        }
-
-        let new_obj = ActionObjectRef {
-            pos: Position::new(0xFFFF, temp_slot as u16, 0),
-            stack_pos: 0,
+        let obj = ActionObjectRef {
+            pos: from_pos,
+            stack_pos,
             sprite_id,
             creature_id: None,
         };
-
-        let has_steps = self
-            .creatures
-            .get(cid)
-            .is_some_and(|k| !k.base().walk_queue.is_empty());
-        if let Some(k) = self.creatures.get_mut(cid) {
-            k.base_mut().todo.queue.push_front(CreatureAction::Move {
-                obj: new_obj,
-                dest: to_pos,
-                count,
-                bound: None,
-            });
-            if has_steps {
-                k.base_mut().todo.queue.push_front(CreatureAction::Go);
-            }
-        }
-        if has_steps && self.todo_start_go_delay(cid, true) {
-            self.schedule_immediate_todo_wakeup(cid);
-        }
-        Ok(())
+        let retry = CreatureAction::Move {
+            obj,
+            dest: to_pos,
+            count: 1,
+            bound: Some(Thing::Item(item_id)),
+        };
+        self.todo_carry_walk_and_retry(cid, item_id, obj, to_pos, retry)
     }
 
     /// Handle the item branch of playerMoveThing.
@@ -542,7 +463,7 @@ impl GameWorld {
         to_pos: Position,
         count: u8,
         item_id: ItemId,
-        now: Instant,
+        _now: Instant,
     ) -> Result<(), ReturnValue> {
         // Verify client sprite ID matches
         if let Some(item) = self.items.get(item_id) {
@@ -625,18 +546,9 @@ impl GameWorld {
                     .items
                     .get(&self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
                 && it.is_hangable()
-                && !self.is_hang_hook_accessible(map_to_pos, player_pos, body.flags)
+                && !self.object_in_range(cid, map_to_pos, 1)
             {
-                return self.hang_hook_walk_to_reach(
-                    cid,
-                    from_cylinder,
-                    from_pos,
-                    to_pos,
-                    item_id,
-                    count,
-                    sprite_id,
-                    now,
-                );
+                return self.hang_hook_walk_to_reach(cid, from_pos, to_pos, item_id, sprite_id);
             }
         }
 

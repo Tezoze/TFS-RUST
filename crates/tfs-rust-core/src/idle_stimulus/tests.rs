@@ -7493,13 +7493,12 @@ fn two_object_use_picks_up_map_item_then_walks() {
         matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Deferred)),
         "pickup + walk defers the follow-up use"
     );
+    // 7.72 `TCreature::Use` (`cract.cc:728-758`): the pick-up is a queued `ToDoMove`
+    // (Wait(100) + TDMove to INVENTORY_ANY), then the walk, then Wait(100) + the use.
     let parent = world.items.get(item_id).and_then(|i| i.parent);
     assert!(
-        matches!(
-            parent,
-            Some(crate::cylinder::Cylinder::Inventory { slot: 5, .. })
-        ),
-        "map item lands in the right hand, got {parent:?}"
+        matches!(parent, Some(crate::cylinder::Cylinder::Tile { .. })),
+        "the pick-up waits 100 ms, got {parent:?}"
     );
     let queue: Vec<_> = world
         .creatures
@@ -7512,18 +7511,25 @@ fn two_object_use_picks_up_map_item_then_walks() {
         .cloned()
         .collect();
     assert!(
-        matches!(queue.first(), Some(CreatureAction::Go)),
-        "walk is queued before the follow-up use"
-    );
-    assert!(
         matches!(
-            queue.get(1),
-            Some(CreatureAction::Use {
-                obj1: held,
-                ..
-            }) if held.pos.x == 0xFFFF && held.pos.y == 5
+            queue.as_slice(),
+            [
+                CreatureAction::Wait { .. },
+                CreatureAction::Move {
+                    dest,
+                    count: 1,
+                    bound: Some(crate::thing::Thing::Item(moved)),
+                    ..
+                },
+                CreatureAction::Go,
+                CreatureAction::Wait { .. },
+                CreatureAction::Use {
+                    bound: Some(used),
+                    ..
+                },
+            ] if dest.x == 0xFFFF && dest.y == 0 && *moved == item_id && *used == item_id
         ),
-        "follow-up use addresses the inventory slot, got {queue:?}"
+        "pick-up, walk, retry, got {queue:?}"
     );
 }
 

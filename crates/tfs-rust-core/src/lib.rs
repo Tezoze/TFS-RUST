@@ -18,6 +18,7 @@ mod actions;
 mod aid_move_events;
 mod bed;
 mod blessing;
+mod carry_and_walk_772;
 pub mod chat;
 mod clear_field;
 pub mod combat;
