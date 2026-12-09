@@ -326,17 +326,10 @@ fn native_do_relocate(world: &mut GameWorld, from: Position, to: Position) -> bo
         let _ = world.internal_add_item_to_tile(to, *iid, CylinderFlags::NONE);
     }
 
+    // 7.72 `MoveTop` / `MoveAll` move each creature with `Move(0, Creature, MapCon, ..)`
+    // (`moveuse.cc`): the same packets as any server move.
     for cid in creatures {
-        if let Some(conn) = world.conn_for_creature(cid) {
-            let _ = crate::walk::internal_teleport_player(world, conn, cid, to, true);
-        } else {
-            let old = world
-                .creatures
-                .get(cid)
-                .map(|k| k.position())
-                .unwrap_or(from);
-            world.move_creature_on_map(cid, old, to);
-        }
+        world.move_creature_772(cid, to);
     }
 
     strip_reloc_obstacles(world, from);

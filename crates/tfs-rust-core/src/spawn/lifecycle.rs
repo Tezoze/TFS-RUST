@@ -1194,11 +1194,7 @@ impl GameWorld {
         push_movement: bool,
     ) -> Result<bool, String> {
         use crate::return_value::ReturnValue;
-        use crate::walk::{
-            are_in_range_1_1_0, creature_turn_with_broadcast, internal_teleport_player,
-            set_direction_from_step_for_kick,
-        };
-        use tfs_rust_common::enums::Direction;
+        use crate::walk::internal_teleport_player;
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "teleportTo: creature not found".to_string())?;
@@ -1211,24 +1207,24 @@ impl GameWorld {
         if old == dest {
             return Ok(true);
         }
+        // A push move (`doRelocate`, quest tiles) is a server move: 7.72 `Move(0, Creature,
+        // MapCon, ..)` (`operate.cc` `Move`, used by `moveuse.cc` `MoveTop`), with its turn,
+        // move and walk packets.
+        if push_movement {
+            if self.map.get_tile(dest).is_none() {
+                return Ok(false);
+            }
+            self.move_creature_772(cid, dest);
+            return Ok(true);
+        }
 
         if let Some(conn) = self.conn_for_creature(cid) {
-            let ret = internal_teleport_player(self, conn, cid, dest, push_movement);
+            let ret = internal_teleport_player(self, conn, cid, dest, false);
             if ret != ReturnValue::NoError {
                 return Ok(false);
             }
         } else {
-            // Non-player: same forceTeleport = !pushMove rule as Map::moveCreature.
-            let has_ground = self
-                .map
-                .get_tile(dest)
-                .map(|t| t.body().ground.is_some())
-                .unwrap_or(false);
-            let teleport = !push_movement || !has_ground || !are_in_range_1_1_0(old, dest);
             let old_snap = crate::walk::capture_creature_stack_snapshot(self, old);
-            if !teleport && let Some(k) = self.creatures.get_mut(cid) {
-                set_direction_from_step_for_kick(old, dest, k);
-            }
             self.move_creature_on_map(cid, old, dest);
             // Always notify spectators (walk and teleport). Skipping when `teleport` is
             // true dropped z-change packets (`areInRange<1,1,0>` requires `dz==0`), so a
@@ -1238,21 +1234,6 @@ impl GameWorld {
             self.flush_pending_creature_step_events();
         }
 
-        // C++ `luaCreatureTeleportTo` post-move facing when pushMovement (`luascript.cpp` ~8220–8231).
-        if push_movement {
-            let dir = if old.x == dest.x {
-                if old.y < dest.y {
-                    Direction::South
-                } else {
-                    Direction::North
-                }
-            } else if old.x > dest.x {
-                Direction::West
-            } else {
-                Direction::East
-            };
-            creature_turn_with_broadcast(self, cid, dir);
-        }
         Ok(true)
     }
 

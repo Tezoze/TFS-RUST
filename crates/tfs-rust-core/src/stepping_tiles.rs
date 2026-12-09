@@ -1,6 +1,9 @@
-//! Switch floors (`data/defs/tiles.lua`): a player stepping on lights the floor, leaving
-//! turns it dark again. Next to a locker the player hears the depot count, as on a 7.72
-//! depot switch (`moveuse.dat` depot rules: `Change` + `LoadDepot`).
+//! Switch floors (`data/defs/tiles.lua`). A player stepping on lights one only next to a
+//! locker, and hears the depot count, as the 7.72 depot rules do (`moveuse.dat`: `Change` and
+//! `LoadDepot`). Other switches light only where a script lights them, as in 7.72, where
+//! the floors themselves do nothing (`objects.srv`: only `CollisionEvent` /
+//! `SeparationEvent`). Stepping off turns any lit switch dark again: every 7.72 rule that
+//! lights a switch has a `Separation` rule that changes it back.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -92,8 +95,8 @@ fn value_as_u16(v: &Value) -> Option<u16> {
     }
 }
 
-/// 7.72 `SeparationEvent` (`moveuse.cc:2289`) for a creature about to leave `from`: every
-/// `tiles.lua` floor there goes dark before the move is sent. Ghosts leave no trace.
+/// 7.72 `SeparationEvent` (`moveuse.cc:2289`) for a creature about to leave `from`: a lit
+/// switch there goes dark before the move is sent. Ghosts leave no trace.
 pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Position) {
     if player_is_ghost(world, cid) {
         return;
@@ -105,9 +108,9 @@ pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Po
     }
 }
 
-/// Switch floors under a player that has just stepped on: every `tiles.lua` floor lights.
-/// Next to a locker the player also hears the depot count (7.72 `LoadDepotBox`,
-/// `moveuse.cc:620-656`), without facing the locker. Ghosts leave no trace.
+/// Depot switches under a player that has just stepped on: the floor lights and the player
+/// hears the depot count (7.72 `LoadDepotBox`, `moveuse.cc:620-656`), without facing the
+/// locker. Ghosts leave no trace.
 pub fn on_creature_step(
     world: &mut GameWorld,
     cid: CreatureId,
@@ -120,11 +123,11 @@ pub fn on_creature_step(
         let Some(&dest) = world.stepping_tiles.step_in.get(&item.item_type) else {
             continue;
         };
-        let locker = locker_next_to(world, item.item_id);
+        let Some(locker) = locker_next_to(world, item.item_id) else {
+            continue;
+        };
         transform_floor(world, item.item_id, dest);
-        if let Some(locker) = locker {
-            announce_depot(world, cid, locker);
-        }
+        announce_depot(world, cid, locker);
     }
 }
 
@@ -308,12 +311,12 @@ mod tests {
     }
 
     #[test]
-    fn switch_without_a_locker_still_lights() {
+    fn switch_without_a_locker_stays_dark() {
         let (mut world, iid, pos) = depot_world(false);
         let cid = insert_player(&mut world, test_player("Quest", pos));
         let here = floor(&world, pos);
         on_creature_step(&mut world, cid, &here);
-        assert_eq!(world.items.get(iid).unwrap().item_type, 417);
+        assert_eq!(world.items.get(iid).unwrap().item_type, 416);
     }
 
     #[test]

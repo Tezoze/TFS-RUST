@@ -198,8 +198,12 @@ impl GameWorld {
                         );
                     }
                 }
+                // 7.72 `MoveTop` / `MoveAll` move each creature with `Move(0, Creature,
+                // MapCon, ..)` (`moveuse.cc`), so the client sees the same packets.
                 ScriptThing::Creature(id) => {
-                    let _ = self.lua_script_creature_teleport(id, to.x, to.y, to.z, false);
+                    if let Some(cid) = self.resolve_creature_u64(id) {
+                        self.move_creature_772(cid, to);
+                    }
                 }
             }
         }

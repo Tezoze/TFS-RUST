@@ -3,7 +3,5 @@ heap: match (2 lines)
 rng: match (0 lines)
 state: diverges at line 7 (beat 2); decompile 11 lines, rust 7 lines
   decompile: {"b":2,"items":[2121],"k":"tile","x":-3,"y":0}
-  rust:      {"b":2,"c":"p1","d":"n","hp":2000,"k":"st","mp":0,"spd":220,"tgt":null,"x":-87,"y":-34,"z":6}
-wire: diverges at line 2 (beat 2); decompile 3 lines, rust 3 lines
-  decompile: p1 hex[249] (314 chars): ...bff660000ff66006300<p1>0300ff66000bff660000ff660000ff6600fffffffffffffffffffffff...
-  rust:      p1 hex[249] (314 chars): ...bff660000ff66006300<p1>0000ff66000bff660000ff660000ff6600fffffffffffffffffffffff...
+  rust:      {"b":2,"c":"p1","d":"w","hp":2000,"k":"st","mp":0,"spd":220,"tgt":null,"x":-87,"y":-34,"z":6}
+wire: match (3 lines)

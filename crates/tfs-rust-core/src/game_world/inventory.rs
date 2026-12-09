@@ -1092,6 +1092,9 @@ impl GameWorld {
             return true;
         }
         let mut removed_any = false;
+        // Only items taken out of a container still need the player data: a slot removal
+        // already sent it with its slot packet (7.72 `Delete`, `operate.cc:1685`, sends it once).
+        let mut from_container = false;
         if stackable {
             for entry in entries {
                 if amount == 0 {
@@ -1103,6 +1106,7 @@ impl GameWorld {
                     .map(|i| u32::from(i.count.max(1)))
                     .unwrap_or(0);
                 if item_count > amount {
+                    from_container |= matches!(entry.cylinder, ItemCylinder::Container { .. });
                     let taken = self.remove_inventory_item_count(cid, entry, amount);
                     if taken > 0 {
                         amount = 0;
@@ -1110,6 +1114,7 @@ impl GameWorld {
                     }
                     break;
                 }
+                from_container |= matches!(entry.cylinder, ItemCylinder::Container { .. });
                 let taken = self.remove_inventory_item_count(cid, entry, item_count);
                 if taken > 0 {
                     amount = amount.saturating_sub(taken);
@@ -1127,6 +1132,7 @@ impl GameWorld {
                     .map(|i| u32::from(i.count.max(1)))
                     .unwrap_or(0);
                 let take = item_count.min(amount);
+                from_container |= matches!(entry.cylinder, ItemCylinder::Container { .. });
                 let taken = self.remove_inventory_item_count(cid, entry, take);
                 if taken > 0 {
                     amount = amount.saturating_sub(taken);
@@ -1137,7 +1143,9 @@ impl GameWorld {
         if removed_any {
             self.recompute_player_inventory_weight(cid);
             self.update_player_items_light(cid, false);
-            self.send_player_stats(cid);
+            if from_container {
+                self.send_player_stats(cid);
+            }
         }
         amount == 0
     }
