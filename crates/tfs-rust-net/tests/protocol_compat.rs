@@ -2013,7 +2013,7 @@ mod v800 {
     }
 
     #[test]
-    fn creature_say_inserts_level_and_remaps_channel_r2() {
+    fn creature_say_inserts_level_and_keeps_772_mode() {
         let w = CreatureSayWire {
             speaker_name: "A".into(),
             level: 8,
@@ -2028,7 +2028,7 @@ mod v800 {
                 0xAA, 1, 0, 0, 0, // statement
                 1, 0, b'A', // name
                 8, 0,  // level
-                13, // CHANNEL_R2 on the 8.0 wire
+                14, // 7.72 mode number, unchanged on the 8.0 wire
                 0, 0, 0, 0, 7, // position
                 2, 0, b'h', b'i',
             ]
@@ -2128,7 +2128,7 @@ mod v800 {
     }
 
     #[test]
-    fn channel_r2_is_anonymous_r1() {
+    fn anonymous_channel_call_keeps_mode_14_with_empty_name() {
         let w = ToChannelWire {
             speaker_name: Some("Tutor".into()),
             level: 20,
@@ -2141,8 +2141,9 @@ mod v800 {
             b,
             vec![
                 0xAA, 7, 0, 0, 0, // statement
-                0, 0, 0, 0,  // anonymous name + level
-                10, // rewritten to CHANNEL_R1
+                0, 0, // empty name
+                0, 0,  // level
+                14, // TALK_ANONYMOUS_CHANNELCALL
                 3, 0, // channel
                 1, 0, b'd',
             ]

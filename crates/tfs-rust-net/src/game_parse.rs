@@ -433,15 +433,9 @@ enum SayField {
 ///   `TALKTYPE_CHANNEL_Y=7`, `TALKTYPE_CHANNEL_R1=14` → channel id.
 fn say_field(speak_class: u8, version: ProtocolVersion) -> SayField {
     match version.raw() {
-        772 => match speak_class {
+        772 | 800 => match speak_class {
             4 | 11 | 7 => SayField::Receiver, // PRIVATE, PRIVATE_RED, RVR_ANSWER
             5 | 10 | 14 => SayField::Channel, // CHANNEL_Y, CHANNEL_R1, CHANNEL_R2
-            _ => SayField::None,
-        },
-        // `800src/const.h:116` `TALKTYPE_CHANNEL_R2 = 13`. Same receiver classes as 772.
-        800 => match speak_class {
-            4 | 11 | 7 => SayField::Receiver,
-            5 | 10 | 13 => SayField::Channel,
             _ => SayField::None,
         },
         1098 => match speak_class {
@@ -475,14 +469,9 @@ fn parse_say(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result<GameP
             "parseSay: text exceeds 255-byte limit".into(),
         ));
     }
-    // 772 speak classes are what `game_world_chat` switches on. Classic 8.0 sends
-    // `TALKTYPE_CHANNEL_R2` as 13 (`800src/const.h:116`); store the corpus value 14.
-    // 1098 still needs a full wire→core translation (CH-8).
-    let speak_class = if version.raw() == 800 && wire_class == 13 {
-        14
-    } else {
-        wire_class
-    };
+    // 772 speak classes are what `game_world_chat` switches on. The 8.00 client uses
+    // the same numbers. 1098 still needs a full wire→core translation (CH-8).
+    let speak_class = wire_class;
     Ok(GamePacket::Say(SayPayload {
         speak_class,
         channel_id,

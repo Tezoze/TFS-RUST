@@ -181,9 +181,9 @@ fn parse_set_outfit_800_reads_addons_not_mount() {
 }
 
 #[test]
-fn parse_say_800_channel_r2_maps_to_corpus() {
-    // speak class 13 (8.0 CHANNEL_R2), channel 1, text "hi" → corpus class 14.
-    let payload = [0x96, 13, 1, 0, 2, 0, b'h', b'i'];
+fn parse_say_800_anonymous_channel_is_mode_14() {
+    // The 8.00 client keeps the 7.72 mode numbers: 14 is TALK_ANONYMOUS_CHANNELCALL.
+    let payload = [0x96, 14, 1, 0, 2, 0, b'h', b'i'];
     let cmd = game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V800).expect("parse");
     match cmd {
         GameCommand::Game { packet, .. } => match packet {
