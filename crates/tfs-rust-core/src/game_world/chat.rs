@@ -1763,7 +1763,7 @@ pub(crate) fn active_condition_from_apply_spec(
         ConditionType::Outfit => (
             ConditionData::Outfit {
                 look_type: spec.look_type,
-                look_type_ex: 0,
+                look_type_ex: u16::try_from(spec.look_type_ex).unwrap_or(0),
             },
             rounds_from_ticks,
             0,
