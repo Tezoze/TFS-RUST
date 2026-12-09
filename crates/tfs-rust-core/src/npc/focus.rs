@@ -637,9 +637,10 @@ impl GameWorld {
                 trace,
             );
             if let Some(n) = self.creatures.npc_mut(npc_id) {
-                if let Some(s) = n.runtime.player_sessions.get_mut(&player) {
-                    s.active = false;
-                }
+                // A finished conversation forgets its topic and price, like TFS
+                // `releaseFocus`; dropping the entry also keeps the map from growing
+                // with every player who ever spoke to this NPC.
+                n.runtime.player_sessions.remove(&player);
                 if n.runtime.focus == Some(player) {
                     n.runtime.focus = None;
                 }
@@ -971,8 +972,8 @@ impl GameWorld {
             if plan.go_idle {
                 npc.runtime.activity = NpcActivity::Idle;
                 npc.runtime.focus = None;
-                if per_player && let Some(s) = npc.runtime.player_sessions.get_mut(&player) {
-                    s.active = false;
+                if per_player {
+                    npc.runtime.player_sessions.remove(&player);
                 }
                 trace.push(DialogueEvent::State { value: "idle" });
                 trace.push(DialogueEvent::Focus {

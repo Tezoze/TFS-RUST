@@ -3168,3 +3168,66 @@ fn set_focus_starts_talking_and_rejects_non_players() {
     assert_eq!(n.runtime.focus, None);
     assert_eq!(n.runtime.activity, crate::creature::NpcActivity::Idle);
 }
+
+/// A per-player NPC forgets a player's session when that conversation times out, so the
+/// session map doesn't keep an entry for everyone who ever spoke to it.
+#[test]
+fn per_player_session_is_dropped_when_the_conversation_ends() {
+    let sp = span();
+    let rules = vec![DialogueRule {
+        predicates: vec![DialoguePredicate::Situation {
+            kind: DialogueSituation::Address,
+            span: sp.clone(),
+        }],
+        actions: vec![
+            DialogueAction::Say {
+                text: "Hello.".into(),
+                span: sp.clone(),
+            },
+            DialogueAction::SetSession {
+                var: SessionVar::Topic,
+                expr: DialogueExpr::Lit(7),
+                span: sp.clone(),
+            },
+        ],
+        span: sp,
+    }];
+    let mut pending = pending_with_rules("Pat", rules);
+    if let Some(d) = pending.dialogue.as_mut() {
+        d.policy = DialoguePolicy::PerPlayer;
+    }
+    let mut world = npc5_world();
+    register_named_npc(&mut world, pending);
+    world.clock.round_nr = 400;
+    let home = Position::new(100, 100, 7);
+    place_tiles(&mut world, home);
+    let npc = insert_npc_from_db(&mut world, "Pat", home);
+    let p1 = insert_player(
+        &mut world,
+        sim_hero_player("Hero", Position::new(101, 100, 7)),
+    );
+
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, p1, "hi", &mut t);
+    let session = world
+        .creatures
+        .npc(npc)
+        .unwrap()
+        .runtime
+        .player_sessions
+        .get(&p1);
+    assert_eq!(session.map(|s| s.topic), Some(7));
+
+    world.clock.round_nr += world.mechanics.profile.npc.conversation_timeout_rounds + 1;
+    let mut t = DialogueTrace::default();
+    world.npc_idle_stimulus(npc, &mut t);
+    assert!(
+        world
+            .creatures
+            .npc(npc)
+            .unwrap()
+            .runtime
+            .player_sessions
+            .is_empty()
+    );
+}
