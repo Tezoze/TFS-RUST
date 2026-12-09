@@ -80,7 +80,11 @@ fn register_talk_types(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("TALKTYPE_CHANNEL_R1", 10i32)?; // const.h:71 — Red (#c text)
     globals.set("TALKTYPE_CHANNEL_O", 12i32)?; // const.h:73 — orange
     globals.set("TALKTYPE_CHANNEL_R2", 14i32)?; // const.h:74 — red anonymous (#d text)
-    globals.set("TALKTYPE_MONSTER_SAY", 0x11i32)?; // const.h:76
+    // 7.72 `TALK_ANIMAL_LOW` / `TALK_ANIMAL_LOUD` (`enums.hh:667-668`): 16 is monster
+    // say, 17 monster yell; the 8.00 client reads them the same way. TVP's const.h
+    // had them swapped (MONSTER_SAY = 0x11, which 7.72 shows as a yell).
+    globals.set("TALKTYPE_MONSTER_SAY", 0x10i32)?;
+    globals.set("TALKTYPE_MONSTER_YELL", 0x11i32)?;
     Ok(())
 }
 
@@ -426,7 +430,8 @@ mod tests {
         assert_eq!(get("TALKTYPE_CHANNEL_R1"), 10);
         assert_eq!(get("TALKTYPE_CHANNEL_O"), 12);
         assert_eq!(get("TALKTYPE_CHANNEL_R2"), 14);
-        assert_eq!(get("TALKTYPE_MONSTER_SAY"), 0x11);
+        assert_eq!(get("TALKTYPE_MONSTER_SAY"), 0x10);
+        assert_eq!(get("TALKTYPE_MONSTER_YELL"), 0x11);
 
         // FLUID_* (const.h:94-106 — 772 sequential)
         assert_eq!(get("FLUID_NONE"), 0);
