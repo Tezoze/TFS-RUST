@@ -1880,38 +1880,44 @@ mod v772_floor_change {
         );
     }
 
-    /// Non-adjacent move (dz > 1): `SendFullScreen` only (`0x64`), no leading `0x6D`.
-    /// `cract.cc` NotifyGo else → `SendFullScreen`; `sending.cc` `SendFullScreen`.
+    /// Non-adjacent move (dz > 1): `AnnounceMovingCreature` first sends the mover its own
+    /// `SendMoveCreature`, judged from the old position (`operate.cc:31-59`,
+    /// `sending.cc:659-697`). Floor 9 is not visible from floor 7, so that is `0x6C`
+    /// (delete at the old field), never `0x6D`; then `SendFullScreen` (`0x64`).
     #[test]
     fn non_adjacent_full_screen_only() {
         let dest = Position::new(100, 100, 9);
         let b = notify_go_bytes(&codec_772(), Position::new(100, 100, 7), dest);
-        assert_eq!(
-            b[0], 0x64,
-            "non-adjacent NotifyGo must start with 0x64 (got {:#04X})",
-            b[0]
-        );
-        assert_ne!(b[0], 0x6D);
-        assert_eq!(u16::from_le_bytes([b[1], b[2]]), dest.x);
-        assert_eq!(u16::from_le_bytes([b[3], b[4]]), dest.y);
-        assert_eq!(b[5], dest.z);
+        assert_eq!(b[0], 0x6C, "leads with the delete (got {:#04X})", b[0]);
+        assert_eq!(b[7], 0x64, "then the full screen (got {:#04X})", b[7]);
+        assert_eq!(u16::from_le_bytes([b[8], b[9]]), dest.x);
+        assert_eq!(u16::from_le_bytes([b[10], b[11]]), dest.y);
+        assert_eq!(b[12], dest.z);
+    }
+
+    /// Same floor, three tiles: both fields visible, so `0x6D` then `0x64` (7.72 oracle,
+    /// parity scenario `gm_alani_coords`).
+    #[test]
+    fn non_adjacent_same_floor_moves_then_full_screen() {
+        let dest = Position::new(103, 100, 7);
+        let b = notify_go_bytes(&codec_772(), Position::new(100, 100, 7), dest);
+        assert_eq!(b[0], 0x6D);
+        assert_eq!(b[12], 0x64);
     }
 
     /// Live crash repro (2026-08-16): (33211,31813,7)→(33211,31815,8) is |dy|=2 so
     /// non-adjacent. Leading `0x6D` then `0x64` crashed Map.cpp 378 `rz=-1` / bug0000013.
+    /// Floor 8 is not visible from floor 7, so 7.72 sends `0x6C` (delete) instead.
     #[test]
     fn non_adjacent_live_repro_full_screen_only() {
         let dest = Position::new(33211, 31815, 8);
         let b = notify_go_bytes(&codec_772(), Position::new(33211, 31813, 7), dest);
-        assert_eq!(
-            b[0], 0x64,
-            "live repro must start with 0x64 (got {:#04X})",
-            b[0]
-        );
         assert_ne!(b[0], 0x6D, "must not lead with 0x6D");
-        assert_eq!(u16::from_le_bytes([b[1], b[2]]), dest.x);
-        assert_eq!(u16::from_le_bytes([b[3], b[4]]), dest.y);
-        assert_eq!(b[5], dest.z);
+        assert_eq!(b[0], 0x6C, "leads with the delete (got {:#04X})", b[0]);
+        assert_eq!(b[7], 0x64, "then the full screen (got {:#04X})", b[7]);
+        assert_eq!(u16::from_le_bytes([b[8], b[9]]), dest.x);
+        assert_eq!(u16::from_le_bytes([b[10], b[11]]), dest.y);
+        assert_eq!(b[12], dest.z);
     }
 }
 
