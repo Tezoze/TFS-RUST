@@ -2825,8 +2825,8 @@ mod tests {
         assert_eq!(get("TALKTYPE_CHANNEL_Y"), 5);
         assert_eq!(get("TALKTYPE_CHANNEL_O"), 12);
         assert_eq!(get("TALKTYPE_CHANNEL_R1"), 10);
-        assert_eq!(get("PlayerFlag_CanTalkRedChannel"), 1 << 22);
-        assert_eq!(get("PlayerFlag_TalkOrangeHelpChannel"), 1 << 23);
+        assert_eq!(get("PlayerFlag_CanTalkRedChannel"), 1 << 23);
+        assert_eq!(get("PlayerFlag_TalkOrangeHelpChannel"), 1 << 24);
         assert_eq!(get("VOCATION_NONE"), 0);
         // §4.3 fix: CONDITIONID_DEFAULT must be -1, not the old wrong 0.
         assert_eq!(get("CONDITIONID_DEFAULT"), -1);
