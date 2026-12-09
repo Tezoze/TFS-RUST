@@ -1,0 +1,18 @@
+# moveuse.dat:1233: Collision, IsType (Obj1,1949), IsPosition (Obj1,[33157,32771,15]) -> MoveTop(Obj1,[33255,32839,09]), Effect(Obj1,11), EffectOnMap([33255,32839,09],11)
+name teleport_1233
+seed 1233
+beats 25
+arena 10
+origin 33157 32771 15
+pad 33255 32839 9 1
+floor -6
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+teledest 0 0 33255 32839 9
+watch 0 0
+at 2 p1 go w
+wire

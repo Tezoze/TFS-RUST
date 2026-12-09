@@ -1,0 +1,18 @@
+# moveuse.dat:1407: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32831,32294,07]), IsPlayer (Obj2), HasProfession (Obj2,4) -> MoveTop(Obj1,[32851,32339,06]) "Isle of Mist Entrance (1)"
+name mu_col_1407
+seed 1407
+beats 25
+arena 10
+origin 32831 32294 7
+pad 32851 32339 6 1
+floor -1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+vocation p1 druid
+watch 0 0
+at 2 p1 go w
+wire

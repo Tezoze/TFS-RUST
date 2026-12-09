@@ -1,0 +1,17 @@
+# moveuse.dat:1743: Separation, IsType (Obj1,430), IsPosition (Obj1,[32354,32230,07]), IsPlayer (Obj2) -> Change(Obj1,431,0), SaveDepot([32354,32231,07],3497,Obj2,0)
+name depot_sep_1743
+seed 1743
+beats 25
+arena 10
+origin 32354 32230 7
+hole 0 0
+item 430 0 0
+item 3497 0 1
+player p1 0 0
+premium p1
+hp p1 2000 2000
+depotid 0 1 1
+watch 0 0
+watch 0 1
+at 2 p1 go e
+wire

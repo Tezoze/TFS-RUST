@@ -222,6 +222,28 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         }
     }
 
+    for &(x, y, z, pr) in &scenario.pads {
+        for dy in -pr..=pr {
+            for dx in -pr..=pr {
+                let p = Position {
+                    x: (i32::from(x) + dx) as u16,
+                    y: (i32::from(y) + dy) as u16,
+                    z,
+                };
+                map.insert_tile(
+                    p,
+                    Tile::Normal(TileBody {
+                        ground: Some(ARENA_GROUND_TYPE),
+                        ground_item: None,
+                        stacks: None,
+                        flags: 0,
+                        zone: ZoneType::Normal,
+                    }),
+                );
+            }
+        }
+    }
+
     let mechanics = tfs_rust_core::load_mechanics(&content.mechanics_dir, ProtocolVersion::V772);
     let mut world = GameWorld::new(
         map,
@@ -244,6 +266,9 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         .iter()
         .any(|a| matches!(a.kind, ActorKind::Npc { .. }));
     install_lua(&mut world, &content.mechanics_dir, npcs)?;
+    // Level and quest door ids, as `run_server` loads them (closing on step-off).
+    world.door_ids = tfs_rust_core::load_door_ids(&content.mechanics_dir);
+    world.stepping_tiles = tfs_rust_core::load_stepping_tiles(&content.mechanics_dir);
     // 7.72 checks the player record when it writes the player list every five real
     // minutes (`main.cc` `CreatePlayerList`), which the oracle skips; Rust checks it
     // at login. Keep the record out of the lab.
@@ -1213,6 +1238,34 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
     Ok(resolve_extras(&out))
 }
 
+/// The map editor's teleport destination on the teleport lying on `at`.
+fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<()> {
+    let tile = world.map.get_tile(at).context("teledest: no field")?;
+    let body = tile.body();
+    let tele = body
+        .ground_item
+        .into_iter()
+        .chain(body.top_items().iter().copied())
+        .chain(body.down_items().iter().copied())
+        .find(|&iid| {
+            world.items.get(iid).is_some_and(|i| {
+                world
+                    .items_db
+                    .items
+                    .get(&i.item_type)
+                    .is_some_and(|t| t.is_teleport())
+            })
+        })
+        .context("teledest: no teleport on the field")?;
+    if let Some(item) = world.items.get_mut(tele) {
+        item.set_tele_dest(dest);
+    }
+    if let Some(tile) = world.map.get_tile_mut(at) {
+        tile.body_mut().flags |= tfs_rust_core::tile::flags::TELEPORT;
+    }
+    Ok(())
+}
+
 fn drive(
     world: &mut GameWorld,
     scenario: &Scenario,
@@ -1239,6 +1292,29 @@ fn drive(
             .lua_script_game_create_item(item, value, Some((p.x, p.y, p.z)))
             .map_err(|e| anyhow!("place {item}: {e}"))?
             .with_context(|| format!("place {item} at {dx},{dy},{dz} failed"))?;
+    }
+    for &(dx, dy, x, y, z) in &scenario.tele_dests {
+        set_tele_dest(world, offset(dx, dy), Position::new(x, y, z))?;
+    }
+    for &(dx, dy, nr) in &scenario.depot_ids {
+        let at = offset(dx, dy);
+        let tile = world.map.get_tile(at).context("depotid: no field")?;
+        let body = tile.body();
+        let locker = body
+            .top_items()
+            .iter()
+            .chain(body.down_items().iter())
+            .copied()
+            .find(|&iid| {
+                world
+                    .items
+                    .get(iid)
+                    .is_some_and(|i| world.items_db.is_depot(i.item_type))
+            })
+            .context("depotid: no locker on the field")?;
+        if let Some(item) = world.items.get_mut(locker) {
+            item.set_depot_id(nr);
+        }
     }
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();

@@ -1,0 +1,16 @@
+# moveuse.dat:1369: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32642,31925,12]), IsPlayer (Obj2) -> MoveTop(Obj1,[32649,31925,11]), SetStart(Obj2,[32649,31925,11]), EffectOnMap([32649,31925,11],13) "Home Kazordoon (1)"
+name mu_col_1369
+seed 1369
+beats 25
+arena 10
+origin 32642 31925 12
+floor -1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

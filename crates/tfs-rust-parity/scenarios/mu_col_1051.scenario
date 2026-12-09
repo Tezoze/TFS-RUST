@@ -1,0 +1,17 @@
+# moveuse.dat:1051: Collision, IsType (Obj1,431), IsPosition (Obj1,[32673,32085,08]), IsPlayer (Obj2), HasProfession (Obj2,2), IsObjectThere ([32673,32083,08],3349) -> Change(Obj1,430,0)
+name mu_col_1051
+seed 1051
+beats 25
+arena 10
+origin 32673 32085 8
+hole 0 0
+item 431 0 0
+item 3349 0 -2
+player p1 1 0
+premium p1
+hp p1 2000 2000
+vocation p1 paladin
+watch 0 0
+watch 0 -2
+at 2 p1 go w
+wire

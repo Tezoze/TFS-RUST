@@ -185,6 +185,7 @@ pub use cylinder::{
     Cylinder, CylinderFlags, CylinderLink, CylinderType, INDEX_ADD_WHEREVER, INDEX_MOVE_UP,
     INDEX_WHEREEVER, VirtualCylinder,
 };
+pub use doors::load_from_data_dir as load_door_ids;
 pub use event_dispatcher::{EventCylinder, EventDispatcher, NullEventDispatcher, TalkActionResult};
 pub use formulas::{
     ArmorReduction, ConditionTicks, DamageFormula, DestroyableStoneTuning, DistanceKeep,
@@ -218,6 +219,7 @@ pub use spell::{
     SpellDefinition, SpellFailReason, can_cast_instant, matrix_tile_offsets,
     register_cast_cooldowns,
 };
+pub use stepping_tiles::load_from_data_dir as load_stepping_tiles;
 pub use thing::{LookTarget, Thing};
 pub use tile::Tile;
 pub use weapon::{

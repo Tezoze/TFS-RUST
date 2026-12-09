@@ -1,0 +1,19 @@
+# moveuse.dat:1173: Collision, IsType (Obj1,2114), IsPosition (Obj1,[33161,32831,10]), IsObjectThere ([33161,32831,10],3042) -> MoveTopOnMap([33162,32831,10],1959,[33158,32832,10]), EffectOnMap([33162,32831,10],11), EffectOnMap([33158,32832,10],11), EffectOnMap([33161,32831,10],16), DeleteOnMap([33161,32831,10],3042)
+name mu_col_1173
+seed 1173
+beats 25
+arena 10
+origin 33161 32831 10
+hole 0 0
+item 102 0 0
+item 2114 0 0
+item 3042 0 0
+item 1959 1 0
+player p1 -1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -3 1
+watch 1 0
+at 2 p1 go e
+wire

@@ -1,0 +1,21 @@
+# moveuse.dat:1033: Collision, IsType (Obj1,419), IsPosition (Obj1,[33198,32876,11]), IsObjectThere ([33198,32876,11],3222), IsObjectThere ([33198,32876,11],3223), IsObjectThere ([33198,32876,11],3224), IsObjectThere ([33198,32876,11],3225), IsObjectThere ([33198,32876,11],3226), IsObjectThere ([33198,32876,11],3227), 
+name mu_col_1033
+seed 1033
+beats 25
+arena 10
+origin 33198 32876 11
+hole 0 0
+item 419 0 0
+item 3222 0 0
+item 3223 0 0
+item 3224 0 0
+item 3225 0 0
+item 3226 0 0
+item 3227 0 0
+item 3228 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

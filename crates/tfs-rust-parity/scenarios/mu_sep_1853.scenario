@@ -1,0 +1,18 @@
+# moveuse.dat:1853: Separation, IsType (Obj1,395), IsPosition (Obj1,[32770,32282,10]) -> MoveTopOnMap([32771,32297,10],351,[32771,32296,10]), CreateOnMap([32771,32297,10],389,0), ChangeOnMap([32770,32282,10],395,371,0)
+name mu_sep_1853
+seed 1853
+beats 25
+arena 16
+origin 32770 32282 10
+hole 0 0
+item 395 0 0
+hole 1 15
+item 351 1 15
+player p1 0 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 1 14
+watch 1 15
+at 2 p1 go e
+wire

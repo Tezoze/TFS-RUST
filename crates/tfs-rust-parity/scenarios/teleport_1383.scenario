@@ -1,0 +1,17 @@
+# moveuse.dat:1383: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32566,32120,08]) -> MoveTop(Obj1,[32569,32110,07]), Effect(Obj1,11), EffectOnMap([32569,32110,07],11) "Triangle Tower"
+name teleport_1383
+seed 1383
+beats 25
+arena 10
+origin 32566 32120 8
+floor -1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+teledest 0 0 32569 32110 7
+watch 0 0
+at 2 p1 go w
+wire

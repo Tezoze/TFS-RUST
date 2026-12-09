@@ -130,7 +130,7 @@ pub struct GameWorld {
     pub codec: Codec,
     /// Era-tuned mechanics knobs + Tier-2 Lua formula hooks (GAME THREAD ONLY — Track B §12.11/§12.13).
     pub mechanics: crate::formulas::Mechanics,
-    /// Switch-floor `from → to` maps from `data/defs/tiles.lua`.
+    /// Depot switch floor `from → to` maps from `data/defs/tiles.lua`.
     pub stepping_tiles: crate::stepping_tiles::SteppingTileMaps,
     /// Native AID move handlers (3000–3123) compiled at boot from movement scripts.
     pub aid_move_handlers: crate::aid_move_events::NativeAidMoveRegistry,

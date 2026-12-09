@@ -5,7 +5,7 @@
 //! C++ reference: TFS `doors.lua` onUse; 772 `UseKeyDoor` / `UseChangeObject` /
 //! `ClearField` (`moveuse.cc`); `SeparationEvent` on open quest/level doors.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use mlua::{Lua, Value};
@@ -39,6 +39,10 @@ pub struct DoorIdTables {
     pub closed_quest: HashSet<u16>,
     pub open_level: HashSet<u16>,
     pub closed_level: HashSet<u16>,
+    /// 7.72 `ChangeTarget` where it is not `id ± 1`.
+    pub change_target: HashMap<u16, u16>,
+    /// 7.72 `KeydoorTarget` where it is not the usual `+2` / `-1` / `-2`.
+    pub key_target: HashMap<u16, u16>,
 }
 
 impl DoorIdTables {
@@ -100,6 +104,8 @@ fn load_from_file(path: &Path) -> Result<DoorIdTables, String> {
         closed_quest: parse_id_set(&root, "closedQuest")?,
         open_level: parse_id_set(&root, "openLevel")?,
         closed_level: parse_id_set(&root, "closedLevel")?,
+        change_target: parse_id_map(&root, "changeTarget")?,
+        key_target: parse_id_map(&root, "keyTarget")?,
     })
 }
 
@@ -113,6 +119,21 @@ fn parse_id_set(root: &mlua::Table, key: &str) -> Result<HashSet<u16>, String> {
         let (_, v) = pair.map_err(|e| e.to_string())?;
         if let Some(id) = value_as_u16(&v) {
             out.insert(id);
+        }
+    }
+    Ok(out)
+}
+
+fn parse_id_map(root: &mlua::Table, key: &str) -> Result<HashMap<u16, u16>, String> {
+    let value: Value = root.get(key).map_err(|e| e.to_string())?;
+    let Value::Table(table) = value else {
+        return Ok(HashMap::new());
+    };
+    let mut out = HashMap::new();
+    for pair in table.pairs::<Value, Value>() {
+        let (k, v) = pair.map_err(|e| e.to_string())?;
+        if let (Some(from), Some(to)) = (value_as_u16(&k), value_as_u16(&v)) {
+            out.insert(from, to);
         }
     }
     Ok(out)
@@ -166,7 +187,8 @@ fn use_door(
             return true;
         }
         world.clear_field(item_id, None);
-        transform(world, item_id, item_type.saturating_sub(1));
+        let to_type = change_target(world, item_type, item_type.saturating_sub(1));
+        transform(world, item_id, to_type);
         return true;
     }
     if world.door_ids.is_closed_toggle(item_type) {
@@ -174,10 +196,21 @@ fn use_door(
             send_text(world, cid, MESSAGE_STATUS_SMALL, "Sorry, not possible.");
             return true;
         }
-        transform(world, item_id, item_type.saturating_add(1));
+        let to_type = change_target(world, item_type, item_type.saturating_add(1));
+        transform(world, item_id, to_type);
         return true;
     }
     false
+}
+
+/// 7.72 `ChangeTarget` of a door used by hand (`objects.srv`); `usual` is `id ± 1`.
+fn change_target(world: &GameWorld, item_type: u16, usual: u16) -> u16 {
+    world
+        .door_ids
+        .change_target
+        .get(&item_type)
+        .copied()
+        .unwrap_or(usual)
 }
 
 fn is_house_door(world: &GameWorld, item_type: u16) -> bool {
@@ -335,26 +368,38 @@ fn use_key(
     } else if world.door_ids.closed.contains(&door_type) {
         transform_to = door_type.saturating_sub(1);
     }
+    if let Some(&to) = world.door_ids.key_target.get(&door_type) {
+        transform_to = to;
+    }
     transform(world, door_id, transform_to);
     true
 }
 
-/// Close open quest/level doors on StepOut; bounce under-level players on StepIn.
+/// 772 `SeparationEvent` (`moveuse.cc:2327`): a creature leaving a field with an open level
+/// or quest door clears the field and closes the door while the creature still stands on it.
+/// Returns `true` when `item_id` was such a door; the caller then runs no further
+/// separation rules on that field.
+pub(crate) fn close_on_separation(world: &mut GameWorld, cid: CreatureId, item_id: ItemId) -> bool {
+    let Some(item_type) = world.items.get(item_id).map(|i| i.item_type) else {
+        return false;
+    };
+    if !world.door_ids.open_level.contains(&item_type)
+        && !world.door_ids.open_quest.contains(&item_type)
+    {
+        return false;
+    }
+    world.clear_field(item_id, Some(cid));
+    transform(world, item_id, item_type.saturating_sub(1));
+    true
+}
+
+/// Bounce under-level players on StepIn (open level doors close in `close_on_separation`).
 pub fn on_creature_step(
     world: &mut GameWorld,
     cid: CreatureId,
     from: Position,
-    step_out_items: &[TileMoveEventItem],
     step_in_items: &[TileMoveEventItem],
 ) {
-    for item in step_out_items {
-        if world.door_ids.open_level.contains(&item.item_type)
-            || world.door_ids.open_quest.contains(&item.item_type)
-        {
-            world.clear_field(item.item_id, Some(cid));
-            transform(world, item.item_id, item.item_type.saturating_sub(1));
-        }
-    }
     for item in step_in_items {
         if !world.door_ids.open_level.contains(&item.item_type) {
             continue;

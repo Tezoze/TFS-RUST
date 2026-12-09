@@ -1,0 +1,17 @@
+# moveuse.dat:935: Collision, IsType (Obj1,371), IsPosition (Obj1,[32266,31909,13]), IsPlayer (Obj2), IsObjectThere ([32266,31916,12],394) -> ChangeOnMap([32266,31916,12],394,372,0)
+name mu_col_935
+seed 935
+beats 25
+arena 10
+origin 32266 31909 13
+floor -1
+hole 0 0
+item 371 0 0
+hole 0 7 -1
+itemz 394 0 7 -1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

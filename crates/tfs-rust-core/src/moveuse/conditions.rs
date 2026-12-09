@@ -119,14 +119,87 @@ impl GameWorld {
                 }
             }
             C::Random { percent } => self.parity_random(1, 100) <= *percent,
-            C::HasFlag { .. }
-            | C::HasInstanceAttribute { .. }
-            | C::HasProfession { .. }
-            | C::TestSkill { .. }
-            | C::IsDressed { .. } => {
+            C::HasFlag { obj, flag } => match self.mu_object(objects, *obj) {
+                Some(t) => self.mu_has_flag(t, flag)?,
+                None => false,
+            },
+            C::HasInstanceAttribute {
+                obj,
+                attribute,
+                op,
+                value,
+            } => match self.mu_object(objects, *obj) {
+                Some(t) => {
+                    let a = self.mu_instance_attribute(t, attribute)?;
+                    op.compare(i64::from(a), i64::from(*value))
+                }
+                None => false,
+            },
+            C::HasProfession { obj, profession } => self
+                .mu_player(self.mu_object(objects, *obj))
+                .is_some_and(|c| self.mu_effective_profession(c) == *profession),
+            C::TestSkill { .. } | C::IsDressed { .. } => {
                 return Err(format!("moveuse condition not ported yet: {condition:?}"));
             }
         })
+    }
+
+    /// `getObjectType().getFlag(FLAG)` for the flags the rules name. `Clip` is the
+    /// `objects.srv` border layer, the items' always-on-top order 1; a creature has none.
+    fn mu_has_flag(&self, thing: MoveUseThing, flag: &str) -> Result<bool, String> {
+        let MoveUseThing::Item(i) = thing else {
+            return Ok(false);
+        };
+        let ty = self
+            .items
+            .get(i)
+            .and_then(|it| self.items_db.items.get(&it.item_type));
+        match flag.to_ascii_lowercase().as_str() {
+            "clip" => Ok(ty.is_some_and(|t| t.always_on_top() && t.always_on_top_order == 1)),
+            other => Err(format!("HasFlag: flag {other} not ported")),
+        }
+    }
+
+    /// `Obj.getAttribute(INSTANCEATTRIBUTE)` for the attributes the rules name. The item's
+    /// fluid subtype holds the 7.72 liquid number (`FLUID_BLOOD = 5`).
+    fn mu_instance_attribute(&self, thing: MoveUseThing, attribute: &str) -> Result<i32, String> {
+        let MoveUseThing::Item(i) = thing else {
+            return Ok(0);
+        };
+        let Some(item) = self.items.get(i) else {
+            return Ok(0);
+        };
+        match attribute.to_ascii_lowercase().as_str() {
+            "containerliquidtype" | "poolliquidtype" => Ok(i32::from(item.fluid_type())),
+            other => Err(format!(
+                "HasInstanceAttribute: attribute {other} not ported"
+            )),
+        }
+    }
+
+    /// `TPlayer::GetEffectiveProfession` (`crplayer.cc:1115`) as a 7.72 `PROFESSION_*`
+    /// number: 1 knight, 2 paladin, 3 sorcerer, 4 druid, promotion removed.
+    fn mu_effective_profession(&self, cid: CreatureId) -> i32 {
+        let Some(stored) = self.player_stored_vocation_id(cid) else {
+            return 0;
+        };
+        let id = crate::player::active_vocation::effective_vocation_id(&self.vocations, stored);
+        let name = self
+            .vocations
+            .get(id)
+            .map(|v| v.name.to_ascii_lowercase())
+            .unwrap_or_default();
+        if name.contains("knight") {
+            1
+        } else if name.contains("paladin") {
+            2
+        } else if name.contains("sorcerer") {
+            3
+        } else if name.contains("druid") {
+            4
+        } else {
+            0
+        }
     }
 
     fn mu_creature_level(&self, cid: CreatureId) -> u32 {

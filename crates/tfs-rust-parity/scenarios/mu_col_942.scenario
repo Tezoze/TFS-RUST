@@ -1,0 +1,18 @@
+# moveuse.dat:942: Collision, IsType (Obj1,371), IsPosition (Obj1,[32259,31887,10]) -> MoveTopOnMap([32259,31891,10],355,[32259,31892,10]), CreateOnMap([32259,31891,10],2129,0)
+name mu_col_942
+seed 942
+beats 25
+arena 10
+origin 32259 31887 10
+hole 0 0
+item 371 0 0
+hole 0 4
+item 355 0 4
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 0 4
+watch 0 5
+at 2 p1 go w
+wire

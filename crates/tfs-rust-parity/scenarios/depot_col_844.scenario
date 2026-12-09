@@ -1,0 +1,17 @@
+# moveuse.dat:844: Collision, IsType (Obj1,452), IsPosition (Obj1,[32359,32222,08]), IsPlayer (Obj2) -> Change(Obj1,453,0), LoadDepot([32359,32221,08],3499,Obj2,0)
+name depot_col_844
+seed 844
+beats 25
+arena 10
+origin 32359 32222 8
+hole 0 0
+item 452 0 0
+item 3499 0 -1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+depotid 0 -1 1
+watch 0 0
+watch 0 -1
+at 2 p1 go w
+wire

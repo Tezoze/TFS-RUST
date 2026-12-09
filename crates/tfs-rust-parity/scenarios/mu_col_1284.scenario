@@ -1,0 +1,19 @@
+# moveuse.dat:1284: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32839,32533,09]), IsPlayer (Obj2), HasQuestValue (Obj2,293,< ,17) -> MoveTop(Obj1,[32839,32532,09]), Effect(Obj1,21), EffectOnMap([32839,32532,09],21) "teleport banuta down (2)"
+name mu_col_1284
+seed 1284
+beats 25
+arena 10
+origin 32839 32533 9
+pad 32748 32537 10 1
+floor 1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+quest p1 293 16
+watch 0 0
+watch 0 -1
+at 2 p1 go w
+wire

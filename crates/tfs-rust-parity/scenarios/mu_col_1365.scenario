@@ -1,0 +1,16 @@
+# moveuse.dat:1365: Collision, IsType (Obj1,1949), IsPosition (Obj1,[33195,32849,06]), IsPlayer (Obj2) -> MoveTop(Obj1,[33194,32853,08]), SetStart(Obj2,[33194,32853,08]), EffectOnMap([33194,32853,08],13) "Home Ankrahmun (1)"
+name mu_col_1365
+seed 1365
+beats 25
+arena 10
+origin 33195 32849 6
+floor 2
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

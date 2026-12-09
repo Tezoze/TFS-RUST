@@ -1,0 +1,16 @@
+# moveuse.dat:1044: Collision, IsType (Obj1,431), IsPosition (Obj1,[32810,31595,05]), IsPlayer (Obj2) -> Change(Obj1,430,0), DeleteOnMap([32796,31594,05],1270)
+name mu_col_1044
+seed 1044
+beats 25
+arena 15
+origin 32810 31595 5
+hole 0 0
+item 431 0 0
+item 1270 -14 -1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -14 -1
+at 2 p1 go w
+wire

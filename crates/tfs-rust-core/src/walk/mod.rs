@@ -2338,6 +2338,17 @@ impl GameWorld {
             );
         }
 
+        // 772 `Move`: `SeparationEvent(Obj, OldCon)` before the creature leaves
+        // (`operate.cc:1397`), so its rules see it still on the old field.
+        self.mu_separation_event(crate::moveuse::MoveUseThing::Creature(cid), from);
+        if !self
+            .creatures
+            .get(cid)
+            .is_some_and(|k| k.position() == from && !k.base().is_dead)
+        {
+            return;
+        }
+
         // Snapshot tile items before unregister (StepOut) and after register (StepIn).
         let step_out_items = self.tile_move_event_items(from);
         let is_player = self.creatures.player(cid).is_some();

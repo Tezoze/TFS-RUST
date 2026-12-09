@@ -1,0 +1,16 @@
+# moveuse.dat:1400: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32479,31904,02]), IsPlayer (Obj2) -> MoveTopOnMap([32479,31904,02],1949,[32479,31904,03]), EffectOnMap([32479,31904,03],11)
+name mu_col_1400
+seed 1400
+beats 25
+arena 10
+origin 32479 31904 2
+floor 1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

@@ -1,0 +1,17 @@
+# moveuse.dat:1349: Collision, IsType (Obj1,1959), IsPosition (Obj1,[32171,31853,15]), IsCreature (Obj2) -> MoveTop(Obj1,[32171,31854,15]), EffectOnMap([32171,31854,15],1), Damage(Obj1,Obj2,2,155)
+name mu_col_1349
+seed 1349
+beats 25
+arena 10
+origin 32171 31853 15
+pad 32272 31849 15 1
+hole 0 0
+item 102 0 0
+item 1959 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 0 1
+at 2 p1 go w
+wire
