@@ -209,6 +209,14 @@ pub fn send_add_marker(pos: Position, mark_type: u8, desc: &str) -> NetworkMessa
     m
 }
 
+/// 8.00 death dialog: `0x28` with no payload opens the client's "You are dead"
+/// window (8.00 client decompile; new in 8.00, absent from 7.72).
+pub fn send_death_dialog_800() -> NetworkMessage {
+    let mut m = NetworkMessage::new();
+    m.write_u8(0x28);
+    m
+}
+
 pub fn send_relogin_window(unfair_fight_reduction: u8) -> NetworkMessage {
     let mut m = NetworkMessage::new();
     m.write_u8(0x28);
@@ -349,23 +357,30 @@ pub fn send_container_open(
     m
 }
 
-pub fn send_quest_log() -> NetworkMessage {
+/// `ProtocolGame::sendQuestLog` (`800src/protocolgame.cpp` ~1580): `0xF0`, `u16`
+/// count, then per started quest `u16 id`, name, `u8 completed`.
+pub fn send_quest_log(quests: &[(u16, &str, bool)]) -> NetworkMessage {
     let mut m = NetworkMessage::new();
     m.write_u8(0xF0);
+    let n = quests.len().min(u16::MAX as usize);
+    m.write_u16(n as u16);
+    for &(id, name, completed) in quests.iter().take(n) {
+        m.write_u16(id);
+        m.write_string(name);
+        m.write_u8(u8::from(completed));
+    }
     m
 }
 
-/// C++ `ProtocolGame::sendQuestLine` (`src/protocolgame.cpp` ~2333) — started missions only.
-pub fn send_quest_line(
-    quest_id: u16,
-    missions_count: u8,
-    started_missions: &[(String, String)],
-) -> NetworkMessage {
+/// `ProtocolGame::sendQuestLine` (`800src/protocolgame.cpp` ~1597): `0xF1`, `u16`
+/// quest id, `u8` count, then per started mission its name and description.
+pub fn send_quest_line(quest_id: u16, missions: &[(&str, &str)]) -> NetworkMessage {
     let mut m = NetworkMessage::new();
     m.write_u8(0xF1);
     m.write_u16(quest_id);
-    m.write_u8(missions_count);
-    for (name, desc) in started_missions {
+    let n = missions.len().min(u8::MAX as usize);
+    m.write_u8(n as u8);
+    for &(name, desc) in missions.iter().take(n) {
         m.write_string(name);
         m.write_string(desc);
     }

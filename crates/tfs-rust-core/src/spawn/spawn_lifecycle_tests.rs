@@ -1226,3 +1226,42 @@ fn failed_placement_rearms_with_random_half_to_full() {
         "stall delay {delay} outside half-to-full [30, 60]"
     );
 }
+
+/// 8.0 only: the dying player also gets the 8.00 death dialog (`0x28`, no payload)
+/// right after "You are dead."; 7.72 never sends it.
+#[test]
+fn player_death_sends_800_death_dialog_only_on_800() {
+    for (version, expect) in [
+        (tfs_rust_common::ProtocolVersion::V772, false),
+        (tfs_rust_common::ProtocolVersion::V800, true),
+    ] {
+        let mut world = beat_driven_test_world();
+        world.codec = tfs_rust_net::Codec::from_version(version).expect("codec");
+        let pos = Position::new(100, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+        let conn = ConnId(1);
+        let victim = insert_spectator_player(&mut world, conn, test_player("Victim", pos));
+        world
+            .sessions
+            .known_creatures
+            .insert(conn, KnownCreatureTable::default());
+        if let Some(p) = world.creatures.player_mut(victim) {
+            p.base.health = 0;
+        }
+        world.apply_creature_death(victim);
+        let pkts = world
+            .sessions
+            .outgoing
+            .get(&conn)
+            .cloned()
+            .unwrap_or_default();
+        let dead_msg = pkts
+            .iter()
+            .position(|b| b.len() > 2 && b[0] == 0xB4 && b[1] == 0x13);
+        let dialog = pkts.iter().position(|b| b[..] == [0x28u8]);
+        assert_eq!(dialog.is_some(), expect, "{version}: {pkts:?}");
+        if expect {
+            assert!(dead_msg < dialog, "dialog follows the death message");
+        }
+    }
+}

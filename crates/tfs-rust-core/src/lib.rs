@@ -87,6 +87,7 @@ pub mod persistence;
 mod player;
 mod process_skills;
 pub mod protocol_hooks;
+mod quest_log;
 mod raid_waves;
 pub mod receive_order;
 mod receiving;

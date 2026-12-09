@@ -137,7 +137,6 @@ fn client_opcode_support_matrix() {
         client::PURCHASE,
         client::TOGGLE_MOUNT,
         client::WRAP_ITEM,
-        client::QUEST_LOG,
         client::MARKET_LEAVE,
         client::MODAL_WINDOW_ANSWER,
         client::RULE_VIOLATION_REPORT, // 0xF2 — 772 uses the 0x9B trio instead
@@ -153,6 +152,22 @@ fn client_opcode_support_matrix() {
         assert!(
             client::is_supported(op, ProtocolVersion::V1098),
             "1098 accepts {op:#x}"
+        );
+    }
+
+    // The quest log is new in the 8.00 client: rejected on 772, accepted on 800 and 1098.
+    for op in [client::QUEST_LOG, client::QUEST_LINE] {
+        assert!(
+            !client::is_supported(op, ProtocolVersion::V772),
+            "772 {op:#x}"
+        );
+        assert!(
+            client::is_supported(op, ProtocolVersion::V800),
+            "800 {op:#x}"
+        );
+        assert!(
+            client::is_supported(op, ProtocolVersion::V1098),
+            "1098 {op:#x}"
         );
     }
 

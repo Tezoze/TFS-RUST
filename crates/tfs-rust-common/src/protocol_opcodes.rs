@@ -253,9 +253,10 @@ pub mod client {
     /// rejected by the caller (`game_parse`).
     pub fn is_supported(op: u8, version: super::ProtocolVersion) -> bool {
         match version.raw() {
-            // Classic 8.0 uses the 772 opcode set. Market, quest, and mount
-            // (`800src` OT extras) stay unsupported.
-            772 | 800 => is_supported_v772(op),
+            772 => is_supported_v772(op),
+            // Classic 8.0 is the 772 set plus the quest log (`0xF0` / `0xF1`), which
+            // the 8.00 client added. Market and mount (`800src` OT extras) stay out.
+            800 => is_supported_v772(op) || op == QUEST_LOG || op == QUEST_LINE,
             1098 => is_supported_v1098(op),
             _ => false,
         }
