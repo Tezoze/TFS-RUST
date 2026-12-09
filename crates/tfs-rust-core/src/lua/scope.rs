@@ -272,21 +272,6 @@ pub fn fire_on_use_action(
         .get(item)
         .map(|i| (i.item_type, i.action_id(), i.unique_id()))
         .unwrap_or((0, 0, 0));
-    // 7.72 `Use` hands a `USEEVENT` object to its `moveuse.dat` rules (`operate.cc:2570-2575`,
-    // `UseObject` / `UseObjects`, `moveuse.cc:2213-2260`). A script bound to the object's
-    // action or unique id (a custom quest script) still goes first.
-    let bound_script =
-        (action_id != 0 || unique_id != 0) && world.events.has_use_action(0, action_id, unique_id);
-    if !bound_script {
-        let target = match (target_creature, target_item) {
-            (Some(c), _) => Some(crate::moveuse::MoveUseThing::Creature(c)),
-            (None, Some(t)) if t != item => Some(crate::moveuse::MoveUseThing::Item(t)),
-            _ => None,
-        };
-        if let Some(handled) = crate::moveuse::try_use_event(world, player, item, target) {
-            return handled;
-        }
-    }
     if !world.events.has_use_action(item_type, action_id, unique_id) {
         return false;
     }
@@ -321,11 +306,8 @@ pub(crate) fn fire_creature_step_events(
     step_out_items: &[TileMoveEventItem],
     step_in_items: &[TileMoveEventItem],
 ) {
+    crate::stepping_tiles::on_creature_step(world, cid, step_in_items);
     crate::doors::on_creature_step(world, cid, from, step_in_items);
-    // 772 `Move` ends with `CollisionEvent(Obj, Con)` (`operate.cc:1455`).
-    if world.creatures.get(cid).is_some_and(|k| k.position() == to) {
-        world.mu_collision_event(crate::moveuse::MoveUseThing::Creature(cid), to);
-    }
     crate::aid_move_events::on_creature_step(world, cid, from, to, step_out_items, step_in_items);
 
     let step_out_lua: Vec<TileMoveEventItem> = step_out_items
@@ -417,9 +399,9 @@ pub(crate) fn fire_item_move_events(
     if is_add {
         crate::aid_move_events::on_item_move_add(world, item, pos, &tile_items);
     }
-    // Item-id registrations (`onAddItem:id(...)`) need Lua too, not only action ids without
-    // a native handler. The 7.72 collision rules themselves are item rules
-    // ([`GameWorld::item_collision_772`]).
+    // Item-id registrations (`trap.lua` `onAddItem:id(3482, 3944)`) need Lua too, not only
+    // action ids without a native handler: 7.72 `moveuse.cc` `CollisionEvent` runs for every
+    // object that lands on the tile (`moveuse.dat:1528` springs an armed trap).
     let item_id_event = world
         .events
         .has_item_id_move_event(is_add, false, item_type, action_id, unique_id)

@@ -248,7 +248,6 @@ impl LuaRuntime {
         crate::npc_shop::register_npc_shop_globals(&lua, Rc::clone(&shop_callbacks))
             .map_err(LuaError::Registration)?;
         register_variant_constructor(&lua).map_err(LuaError::Registration)?;
-        crate::moveuse::register_moveuse_globals(&lua).map_err(LuaError::Registration)?;
         register_monster_type_constructor(&lua).map_err(LuaError::Registration)?;
         // TFS Lua global constants (ACCOUNT_TYPE_*, TALKTYPE_*, PlayerFlag_*,
         // VOCATION_NONE, CONDITION_*, RETURNVALUE_*, …). Mirrors

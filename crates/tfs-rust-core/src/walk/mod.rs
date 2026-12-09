@@ -2339,8 +2339,10 @@ impl GameWorld {
         }
 
         // 772 `Move`: `SeparationEvent(Obj, OldCon)` before the creature leaves
-        // (`operate.cc:1397`), so its rules see it still on the old field.
-        self.mu_separation_event(crate::moveuse::MoveUseThing::Creature(cid), from);
+        // (`operate.cc:1397`): an open level or quest door it stands in closes, and a switch
+        // floor goes dark.
+        crate::doors::close_doors_on_separation(self, cid, from);
+        crate::stepping_tiles::on_creature_leave(self, cid, from);
         if !self
             .creatures
             .get(cid)

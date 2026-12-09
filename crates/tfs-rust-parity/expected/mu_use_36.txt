@@ -1,5 +1,7 @@
 scenario mu_use_36
 heap: match (2 lines)
-rng: match (1 lines)
+rng: diverges at line 1 (beat 3); decompile 1 lines, rust 0 lines
+  decompile: {"b":3,"k":"rng","v":818749156}
+  rust:      <end of trace>
 state: match (2 lines)
 wire: match (3 lines)

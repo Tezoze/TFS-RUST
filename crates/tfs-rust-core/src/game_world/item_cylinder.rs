@@ -832,16 +832,6 @@ impl GameWorld {
         pos: Position,
         item_id: ItemId,
     ) -> Result<(), ReturnValue> {
-        // 772 `Move` / `Delete`: `SeparationEvent(Obj, OldCon)` while the object still lies
-        // on its old field (`operate.cc:1397`, `:1732`). The rules may move or delete it.
-        self.mu_separation_event(crate::moveuse::MoveUseThing::Item(item_id), pos);
-        if !self
-            .map
-            .get_tile(pos)
-            .is_some_and(|tile| tile.has_item(item_id))
-        {
-            return Err(ReturnValue::NotPossible);
-        }
         self.map.snapshot_refresh_if_needed(pos, &self.items);
         self.note_live_tile(pos);
         let item_type = self

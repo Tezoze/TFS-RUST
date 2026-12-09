@@ -1,5 +1,13 @@
 scenario moveuse_lever_damage
-heap: match (8 lines)
-rng: match (4 lines)
-state: match (25 lines)
-wire: match (12 lines)
+heap: diverges at line 5 (beat 60); decompile 8 lines, rust 14 lines
+  decompile: {"b":60,"c":"p1","k":"ins","t":3050}
+  rust:      {"b":31,"c":"p1","k":"ins","t":1551}
+rng: diverges at line 1 (beat 3); decompile 4 lines, rust 0 lines
+  decompile: {"b":3,"k":"rng","v":1989311423}
+  rust:      <end of trace>
+state: diverges at line 5 (beat 3); decompile 25 lines, rust 17 lines
+  decompile: {"b":3,"items":[2321,3242],"k":"tile","x":-1,"y":0}
+  rust:      {"b":3,"items":[2321,3595],"k":"tile","x":-1,"y":0}
+wire: diverges at line 2 (beat 3); decompile 12 lines, rust 11 lines
+  decompile: p1 hex[30] (214 chars): ...f97f0e01d50a6a5d81f97f0eaa0ca280a0c800900190<p1>00<p1>0000000000648c<p1>32835f81...
+  rust:      p1 hex[30] (92 chars): ...f97f0e01d50a6a5d81f97f0e0b0e01836281fd7f0e0f835d81f97f0e0f835d81fa7f0e0f835d81fb...

@@ -50,6 +50,10 @@ impl NativeAidMoveRegistry {
         self.entries.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub fn is_native(&self, kind: MoveEventKind, aid: u16) -> bool {
         aid != 0 && self.entries.contains_key(&(kind, aid))
     }
@@ -402,34 +406,13 @@ mod tests {
         iid
     }
 
-    /// The compiler is tested on a bridge script in a temp data root: the
-    /// data pack's Rookgaard bridge is now a generated item rule.
-    fn bridge_data_root(tag: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!("aid-bridge-{tag}-{}", std::process::id()));
-        let dir = root.join("scripts/movements");
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        std::fs::write(
-            dir.join("premium_bridge.lua"),
-            r#"local moveevent = MoveEvent()
-
-function moveevent.onStepIn(creature, item, position, fromPosition)
-	if creature:isPlayer() and not creature:getPlayer():isPremium() then
-		doRelocate(item:getPosition(),{x = item:getPosition().x + 3, y = item:getPosition().y, z = 07})
-		Game.sendMagicEffect(item:getPosition(), 13)
-	end
-end
-
-moveevent:aid(3052)
-moveevent:register()
-"#,
-        )
-        .expect("write bridge script");
-        root
-    }
-
     #[test]
     fn native_registry_premium_bridge_entry() {
-        let data = bridge_data_root("registry");
+        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        if !data.join("scripts/movements").exists() {
+            eprintln!("data pack not present — skipping");
+            return;
+        }
         let compiled = tfs_rust_lua::compile_aid_move_handlers(&data);
         let reg = NativeAidMoveRegistry::from_compiled(compiled, &std::collections::HashMap::new());
         assert!(
@@ -440,7 +423,11 @@ moveevent:register()
 
     #[test]
     fn native_step_in_relocates_non_premium_player() {
-        let data = bridge_data_root("relocate");
+        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        if !data.join("scripts/movements").exists() {
+            eprintln!("data pack not present — skipping");
+            return;
+        }
         let compiled = tfs_rust_lua::compile_aid_move_handlers(&data);
         let mut world = minimal_world();
         world.aid_move_handlers = NativeAidMoveRegistry::from_compiled(compiled, &world.map.towns);

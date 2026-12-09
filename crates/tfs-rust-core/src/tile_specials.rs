@@ -47,8 +47,8 @@ impl GameWorld {
         }
         // 7.72 has no teleport object: a teleporter is a collision rule `MoveTop(Obj1, D),
         // Effect(Obj1, 11), EffectOnMap(D, 11)` (`moveuse.dat`), so the creature moves like
-        // any moveuse `Move` (`mu_move_creature`), then the effects show on both fields.
-        self.mu_move_creature(cid, dest);
+        // any moveuse `Move` (`move_creature_772`), then the effects show on both fields.
+        self.move_creature_772(cid, dest);
         if effect != 0 {
             self.broadcast_magic_effect(pos, effect);
             self.broadcast_magic_effect(dest, effect);

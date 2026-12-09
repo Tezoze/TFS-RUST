@@ -747,14 +747,20 @@ moveevent:register()
     }
 
     #[test]
-    fn compile_data_pack_has_no_tile_ports_left() {
-        // The 7.72 tile scripts (bridges, home teleporters, quest switches) are generated
-        // item rules now (`data/scripts/item_rules/`), so nothing compiles from the pack.
+    fn compile_data_pack_rookgaard_bridges() {
         let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let entries = compile_aid_move_handlers(&data_dir);
         assert!(
-            entries.iter().all(|e| e.aid != 3051 && e.aid != 3052),
-            "bridges are item rules: {entries:?}"
+            entries
+                .iter()
+                .any(|e| e.aid == 3051 && e.kind == MoveEventKind::StepIn),
+            "level_2_bridge step in"
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.aid == 3052 && e.kind == MoveEventKind::StepIn),
+            "premium_bridge step in"
         );
     }
 }

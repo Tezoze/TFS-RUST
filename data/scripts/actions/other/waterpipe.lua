@@ -1,20 +1,19 @@
--- The 7.72 water pipe (2974) is an item rule (data/scripts/item_rules/, "Fun").
--- This script only adds the TFS pipe 2980, which has no 7.72 UseEvent, when
--- formulas.otherActions.extraInstruments is on. Same puff as 2974: Random(90) on the
--- item, else on the player.
+-- 772 Fun TypeID 2974 (`moveuse.dat:34-35`): Random(90) puff on item, else player.
+-- Effect 3. OTB 2093 only. 2099 is a TFS extra (`formulas.otherActions.extraInstruments`).
 
-if formulas and formulas.otherActions and formulas.otherActions.extraInstruments then
-	local action = Action()
+local action = Action()
 
-	function action.onUse(player, item, fromPosition, target, toPosition)
-		if math.random(1, 100) <= 90 then
-			item:getPosition():sendMagicEffect(CONST_ME_POFF)
-		else
-			player:getPosition():sendMagicEffect(CONST_ME_POFF)
-		end
-		return true
+function action.onUse(player, item, fromPosition, target, toPosition)
+	if math.random(1, 100) <= 90 then
+		item:getPosition():sendMagicEffect(CONST_ME_POFF)
+	else
+		player:getPosition():sendMagicEffect(CONST_ME_POFF)
 	end
-
-	action:id(2980)
-	action:register()
+	return true
 end
+
+action:id(2974)
+if formulas and formulas.otherActions and formulas.otherActions.extraInstruments then
+	action:id(2980)
+end
+action:register()

@@ -1,5 +1,9 @@
 scenario moveuse_text_lever
-heap: match (4 lines)
+heap: diverges at line 3 (beat 10); decompile 4 lines, rust 8 lines
+  decompile: {"b":10,"c":"p1","k":"ins","t":550}
+  rust:      {"b":3,"c":"p1","k":"ins","t":151}
 rng: match (0 lines)
 state: match (2 lines)
-wire: match (4 lines)
+wire: diverges at line 2 (beat 3); decompile 4 lines, rust 4 lines
+  decompile: p1 hex[0] (48 chars): ...aa000000000000105f802e7f0b0900487567206d65205e5e...
+  rust:      p1 hex[0] (62 chars): ...b4171b00596f752063616e6e6f74207573652074686973206f626a65...

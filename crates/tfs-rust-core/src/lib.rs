@@ -32,6 +32,7 @@ mod connections;
 pub mod container;
 mod create_at_creature;
 pub mod creature;
+mod creature_move_772;
 pub mod cylinder;
 mod damage_notify;
 #[cfg(test)]
@@ -73,7 +74,6 @@ pub mod matrix_area;
 mod monster;
 mod move_bound_772;
 mod movement_event;
-mod moveuse;
 mod native_spell_combat;
 mod net_load;
 mod npc;
@@ -165,6 +165,7 @@ pub(crate) use player::ping as player_ping;
 #[allow(unused_imports)]
 pub(crate) use player::stats as game_world_player;
 
+pub use aid_move_events::NativeAidMoveRegistry;
 pub use combat::{
     CombatDamage, CombatDenyReason, CombatListCredit, CombatParams, PlayerPvpSnapshot,
     apply_condition, can_player_attack_player, execute, execute_with_credit, is_in_pvp_zone,

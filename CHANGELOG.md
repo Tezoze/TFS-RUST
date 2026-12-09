@@ -8,7 +8,7 @@ Playable 8.0 shard, not tagged yet. Login port 7171, game port 7172, `clientVers
 
 - 2026-12-07 — New `crates/tfs-rust-parity`: each scenario runs on the 7.72 decompile and on this server, and the two traces (ToDo heap, random draws, world state and every packet byte) must match. Decompile traces are committed, so CI replays all scenarios on every pull request. The server's random numbers now come from an exact glibc `rand()`, so a seeded world rolls what 7.72 rolls.
 - 2026-12-08 — The lab grew to 242 scenarios across walking, chasing, combat, spells, runes, monsters, NPCs, PvP, items, food and world types.
-- 2026-12-09 — 675 scenarios, all matching, including one per generated item rule. Disputes between fusion32's decompile and the original 7.72 binary are settled by the binary.
+- 2026-12-09 — One scenario per 7.72 `moveuse.dat` Use, step-on and step-off rule. The hand-written scripts are measured against them; the reports in `expected/` list where they still differ. Disputes between fusion32's decompile and the original 7.72 binary are settled by the binary.
 
 ### 7.72 gameplay matched to the decompile
 
@@ -28,7 +28,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 ### Item rules
 
-- 2026-12-09 — The 7.72 Use rules are generated as plain Lua in `data/scripts/item_rules/` (402 rules) by `cargo run -p tfs-rust-lua --bin gen-item-rules`, replacing 88 hand-written ports. They run through a native port of the 7.72 rule engine. Regenerating overwrites that folder, so keep custom scripts elsewhere.
+- 2026-12-09 — The 7.72 tile and lever rules were briefly generated as Lua from `moveuse.dat`. That was rolled back the same day: the hand-written scripts in `data/scripts/actions` and `data/scripts/movements` are back. The lab keeps one scenario per `moveuse.dat` rule as a check on those scripts, and it now loads the movement scripts and the map editor's action and unique ids.
 
 ### Saves and stability
 
