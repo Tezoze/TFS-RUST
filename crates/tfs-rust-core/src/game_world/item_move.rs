@@ -264,12 +264,14 @@ impl GameWorld {
         // Validate source has the item
         self.validate_item_in_cylinder(&from_cylinder, item_id)?;
 
-        // 772 `CheckTopMoveObject` (T4) — only players are subject to the top-object rule.
-        // `ignore` lets the 772 catch-and-swap (T8) re-check the source after the swapped
-        // dest item has been placed on top of the source tile.
+        // 772 `CheckTopMoveObject` (`operate.cc:296-341`) — only players are subject to the
+        // top-object rule; the walk stops at the first low object, so an item under a
+        // magic field is not the top move object (`top_move_772`). `ignore` lets the 772
+        // catch-and-swap (T8) re-check the source after the swapped dest item has been
+        // placed on top of the source tile.
         if let Cylinder::Tile { pos } = from_cylinder
             && acting_player.is_some_and(|a| self.creatures.player(a).is_some())
-            && self.get_top_object_for_move(pos, ignore) != Some(item_id)
+            && self.top_move_object_772(pos, ignore) != Some(crate::thing::Thing::Item(item_id))
         {
             return Err(ReturnValue::NotPossible);
         }
