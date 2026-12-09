@@ -117,6 +117,7 @@ pub mod talkactions;
 pub(crate) mod test_support;
 #[cfg(test)]
 mod test_world;
+mod text_effect_772;
 pub mod thing;
 pub mod tile;
 mod tile_specials;

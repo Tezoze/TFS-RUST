@@ -863,6 +863,22 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         Ok(Some(ok))
     }
 
+    fn world_random(&mut self, min: i32, max: i32) -> Option<i32> {
+        Some(self.parity_random(min, max))
+    }
+
+    fn game_text_effect(
+        &mut self,
+        x: u16,
+        y: u16,
+        z: u8,
+        text: &str,
+        radius: i32,
+    ) -> Result<(), String> {
+        self.text_effect_772(text, tfs_rust_common::Position { x, y, z }, radius);
+        Ok(())
+    }
+
     fn game_map_remove_item(
         &mut self,
         x: u16,

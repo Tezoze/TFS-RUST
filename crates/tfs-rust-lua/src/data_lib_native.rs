@@ -36,6 +36,7 @@ fn parse_position(pos: Value) -> Result<(u16, u16, u8), mlua::Error> {
 /// Override Lua `data/lib/core` helpers with native bindings. Call after
 /// [`crate::actions::load_data_lib`] so these replace the pack Lua bodies.
 pub fn register_data_lib_native(lua: &Lua) -> Result<(), mlua::Error> {
+    crate::world_random::register_world_random(lua)?;
     let game = class_registry::register_class(lua, "Game", None)?;
 
     game.set(
@@ -64,6 +65,15 @@ pub fn register_data_lib_native(lua: &Lua) -> Result<(), mlua::Error> {
             let (x, y, z) = parse_position(pos)?;
             current_ctx(|ctx| ctx.game_is_decaying_item_in_position(x, y, z, item_type))
                 .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))?
+                .map_err(mlua::Error::runtime)
+        })?,
+    )?;
+
+    game.set(
+        "sendTextEffect",
+        lua.create_function(|_, (pos, text, radius): (Value, String, Option<i32>)| {
+            let (x, y, z) = parse_position(pos)?;
+            crate::lua_mutation::call_game_text_effect(x, y, z, &text, radius.unwrap_or(0))
                 .map_err(mlua::Error::runtime)
         })?,
     )?;

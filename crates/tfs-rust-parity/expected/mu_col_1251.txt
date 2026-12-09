@@ -1,9 +1,5 @@
 scenario mu_col_1251
 heap: match (2 lines)
 rng: match (0 lines)
-state: diverges at line 4 (beat 2); decompile 4 lines, rust 4 lines
-  decompile: {"b":2,"c":"p1","d":"n","hp":2000,"k":"st","mp":0,"spd":220,"tgt":null,"x":0,"y":-1,"z":0}
-  rust:      {"b":2,"c":"p1","d":"w","hp":2000,"k":"st","mp":0,"spd":220,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 2 (beat 2); decompile 3 lines, rust 3 lines
-  decompile: p1 hex[254] (600 chars): ...660000ff660000ff66000eff6d3b81397f0d023b81387f0d6523ff660000ff660000ff660000ff66...
-  rust:      p1 hex[254] (254 chars): ...660000ff660000ff66000eff...
+state: match (4 lines)
+wire: match (3 lines)

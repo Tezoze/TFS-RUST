@@ -42,6 +42,7 @@ pub mod talkactions;
 pub mod timer_events;
 pub mod tool_use;
 pub mod userdata;
+mod world_random;
 pub mod world_scope;
 
 // Re-export commonly used types

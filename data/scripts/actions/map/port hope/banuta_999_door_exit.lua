@@ -7,7 +7,7 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.sendMagicEffect({x = 32864, y = 32556, z = 11}, 14)
 		Game.removeItemInPosition({x = 32864, y = 32556, z = 11}, 1563)
 	elseif item:getId() == 2772 and not Game.isItemInPosition({x = 32864, y = 32556, z = 11}, 1563) then
-		player:sendCancelMessage("The lever won't budge.")
+		Game.sendTextEffect(item:getPosition(), "The lever won't budge", 1)
 	elseif item:getId() == 2773 and not Game.isItemInPosition({x = 32864, y = 32556, z = 11}, 1563) then
 		item:transform(2772, 1)
 		item:decay()
@@ -15,7 +15,7 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.sendMagicEffect({x = 32864, y = 32556, z = 11}, 14)
 		Game.createItem(1563, 1, {x = 32864, y = 32556, z = 11})
 	elseif item:getId() == 2773 then
-		player:sendCancelMessage("The lever won't budge.")
+		Game.sendTextEffect(item:getPosition(), "The lever won't budge", 1)
 	end
 	return true
 end

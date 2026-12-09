@@ -2,6 +2,4 @@ scenario mu_use_185
 heap: match (2 lines)
 rng: match (0 lines)
 state: match (3 lines)
-wire: diverges at line 2 (beat 3); decompile 3 lines, rust 3 lines
-  decompile: p1 hex[0] (72 chars): ...aa000000000000105e802b7f0b1500546865206c6576657220776f6e...
-  rust:      p1 hex[0] (52 chars): ...b4171600546865206c6576657220776f6e27742062756467652e...
+wire: match (3 lines)

@@ -24,11 +24,9 @@ impl GameWorld {
         None
     }
 
-    /// `Game.isItemInPosition` — `game.lua`.
+    /// `Game.isItemInPosition` — `game.lua`. A field with no tile holds nothing, as 7.72
+    /// `IsObjectThere` finds nothing there (`moveuse.cc`), so the script's other branch runs.
     pub fn game_is_item_in_position(&self, pos: Position, item_type: u16) -> Result<bool, String> {
-        if self.map.get_tile(pos).is_none() {
-            return Err("Game.isItemInPosition - Tile not found".to_string());
-        }
         Ok(self.tile_item_by_type(pos, item_type).is_some())
     }
 
@@ -38,10 +36,9 @@ impl GameWorld {
         pos: Position,
         item_type: u16,
     ) -> Result<bool, String> {
-        if self.map.get_tile(pos).is_none() {
-            return Err("Game.isDecayingItemInPosition - Tile not found".to_string());
-        }
-        let tile = self.map.get_tile(pos).expect("checked");
+        let Some(tile) = self.map.get_tile(pos) else {
+            return Ok(false);
+        };
         for iid in tile.body().script_stack_item_ids() {
             let Some(item) = self.items.get(iid) else {
                 continue;

@@ -9,7 +9,7 @@ function moveevent.onStepIn(creature, item, position, fromPosition)
 		doRelocate(item:getPosition(),{x = 32853, y = 32543, z = 10})
 		item:getPosition():sendMagicEffect(21)
 		Game.sendMagicEffect({x = 32853, y = 32543, z = 10}, 21)
-		creature:say("Spectral guardians ward you off.", TALKTYPE_MONSTER_SAY)
+		Game.sendTextEffect(creature:getPosition(), "Spectral guardians ward you off", 0)
 	end
 end
 
@@ -22,7 +22,8 @@ function moveevent.onAddItem(item, tileitem, position)
 	doRelocate(item:getPosition(),{x = 32853, y = 32543, z = 10})
 	item:getPosition():sendMagicEffect(21)
 	Game.sendMagicEffect({x = 32853, y = 32543, z = 10}, 21)
-	creature:say("Spectral guardians ward you off.", TALKTYPE_MONSTER_SAY)
+	-- moveuse.dat:1287 Text(Obj2, ..., 0): the moved object is now at the destination.
+	Game.sendTextEffect({x = 32853, y = 32543, z = 10}, "Spectral guardians ward you off", 0)
 end
 
 moveevent:aid(3085)

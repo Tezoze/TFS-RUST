@@ -605,6 +605,28 @@ pub trait ScriptHost {
     /// Native `Player:conjureItem`.
     fn conjure_item(&mut self, request: ConjureRequest) -> Result<Option<bool>, String>;
 
+    /// One `random(min, max)` draw on the world's random stream, so Lua `math.random`
+    /// rolls share the single glibc `rand()` stream 7.72 uses for every roll
+    /// (`moveuse.cc:349` `Random`). `None` means the host has no such stream.
+    fn world_random(&mut self, min: i32, max: i32) -> Option<i32> {
+        let _ = (min, max);
+        None
+    }
+
+    /// `Game.sendTextEffect(position, text[, radius])`: an anonymous line spoken at a
+    /// position, as 7.72 `Text` / `TextEffect` in `moveuse.dat` (`moveuse.cc:922-944`).
+    fn game_text_effect(
+        &mut self,
+        x: u16,
+        y: u16,
+        z: u8,
+        text: &str,
+        radius: i32,
+    ) -> Result<(), String> {
+        let _ = (x, y, z, text, radius);
+        Err("game_text_effect: not supported by this host".into())
+    }
+
     /// `Game.removeItemInPosition` — `data/lib/core/game.lua`.
     fn game_map_remove_item(
         &mut self,

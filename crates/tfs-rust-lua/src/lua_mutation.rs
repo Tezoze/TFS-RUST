@@ -837,6 +837,18 @@ pub fn call_lua_conjure_item(request: ConjureRequest) -> Result<bool, String> {
     Ok(result.unwrap_or(false))
 }
 
+/// Lua `math.random` on the world's random stream; `None` when no world is lent.
+pub fn call_world_random(min: i32, max: i32) -> Option<i32> {
+    with_script_host(|host| Ok(host.world_random(min, max)))
+        .ok()
+        .flatten()
+}
+
+/// `Game.sendTextEffect(position, text[, radius])`.
+pub fn call_game_text_effect(x: u16, y: u16, z: u8, text: &str, radius: i32) -> Result<(), String> {
+    with_script_host(|host| host.game_text_effect(x, y, z, text, radius))
+}
+
 /// `Game.removeItemInPosition` — `data/lib/core/game.lua`.
 pub fn call_game_map_remove_item(x: u16, y: u16, z: u8, item_type: u16) -> Result<bool, String> {
     let result = with_script_host(|host| host.game_map_remove_item(x, y, z, item_type))?;
