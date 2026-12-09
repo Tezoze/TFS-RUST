@@ -23,6 +23,10 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.transformItemInPosition({x = 32629, y = 31699, z = 10}, 622, 1771)
 		Game.removeItemInPosition({x = 32627, y = 31699, z = 10}, 4788)
 		Game.removeItemInPosition({x = 32629, y = 31699, z = 10}, 4786)
+	elseif item:getId() == 2773 then
+		-- moveuse.dat:158 "Bridge Wasphole SYNC (2)".
+		item:transform(2772, 1)
+		item:decay()
 	end
 	return true
 end

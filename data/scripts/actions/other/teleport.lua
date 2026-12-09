@@ -9,14 +9,17 @@ local upFloorIds = {
 local action = Action()
 
 function action.onUse(player, item, fromPosition, target, toPosition)
+	-- 7.72 `MoveRel(User, Obj1, [0,1,-1])` up a ladder or rope spot, `[0,0,1]` down a
+	-- grate (moveuse.dat:444, 450, 451): a plain `Move` of the user (`moveuse.cc:1333-1341`),
+	-- sent as a creature move with no PZ-lock cancel.
+	local dest = Position(fromPosition.x, fromPosition.y, fromPosition.z)
 	if table.contains(upFloorIds, item.itemid) then
-		fromPosition:moveUpstairs()
+		dest.y = dest.y + 1
+		dest.z = dest.z - 1
 	else
-		fromPosition.z = fromPosition.z + 1
+		dest.z = dest.z + 1
 	end
-
-	-- 772 `MoveRel` (`moveuse.dat` Teleporters / `moveuse.cc:1333-1341`) has no PZ-lock cancel.
-	player:teleportTo(fromPosition, false)
+	player:teleportTo(dest, true)
 	return true
 end
 

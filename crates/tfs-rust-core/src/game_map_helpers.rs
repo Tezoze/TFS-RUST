@@ -52,31 +52,27 @@ impl GameWorld {
         Ok(false)
     }
 
-    /// `Game.removeItemInPosition` — `game.lua`.
+    /// `Game.removeItemInPosition` — `game.lua`. Like 7.72 `DeleteOnMap` (`moveuse.cc`),
+    /// a field with no tile has nothing to delete, and the script goes on.
     pub fn game_remove_item_in_position(
         &mut self,
         pos: Position,
         item_type: u16,
     ) -> Result<bool, String> {
-        if self.map.get_tile(pos).is_none() {
-            return Err("Game.removeItemInPosition - Tile not found".to_string());
-        }
         let Some(iid) = self.tile_item_by_type(pos, item_type) else {
             return Ok(false);
         };
         self.lua_script_item_remove(iid.data().as_ffi(), -1)
     }
 
-    /// `Game.transformItemInPosition` — `game.lua`.
+    /// `Game.transformItemInPosition` — `game.lua`. Like 7.72 `ChangeOnMap` (`moveuse.cc`),
+    /// a field with no tile has nothing to change, and the script goes on.
     pub fn game_transform_item_in_position(
         &mut self,
         pos: Position,
         from_type: u16,
         to_type: u16,
     ) -> Result<bool, String> {
-        if self.map.get_tile(pos).is_none() {
-            return Err("Game.transformItemInPosition - Tile not found".to_string());
-        }
         let Some(iid) = self.tile_item_by_type(pos, from_type) else {
             return Ok(false);
         };

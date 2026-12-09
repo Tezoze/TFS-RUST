@@ -1,11 +1,5 @@
 scenario mu_use_433
-heap: diverges at line 3 (beat 3); decompile 2 lines, rust 4 lines
-  decompile: <end of trace>
-  rust:      {"b":3,"c":"p1","k":"ins","t":151}
+heap: match (2 lines)
 rng: match (0 lines)
-state: diverges at line 3 (beat 3); decompile 3 lines, rust 2 lines
-  decompile: {"b":3,"c":"p1","d":"w","hp":2000,"k":"st","mp":0,"spd":220,"tgt":null,"x":0,"y":1,"z":-1}
-  rust:      <end of trace>
-wire: diverges at line 2 (beat 3); decompile 3 lines, rust 3 lines
-  decompile: p1 hex[0] (478 chars): ...6d117d107d0701107d117d06be68660000ff660000ff660000ff6600...
-  rust:      p1 hex[0] (62 chars): ...b4171b00596f752063616e6e6f74207573652074686973206f626a65...
+state: match (3 lines)
+wire: match (3 lines)

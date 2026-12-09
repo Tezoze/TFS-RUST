@@ -213,8 +213,8 @@ fn load_movements_registers_aid_and_prefers_bridge_over_trap() {
     collect_lua_files(&dir, &mut files);
     assert_eq!(
         files.len(),
-        132,
-        "expected 132 movement scripts; got {}",
+        133,
+        "expected 133 movement scripts; got {}",
         files.len()
     );
 
