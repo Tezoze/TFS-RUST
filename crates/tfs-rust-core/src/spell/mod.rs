@@ -5,6 +5,7 @@
 
 pub(crate) mod challenge_772;
 pub(crate) mod go_strength_772;
+pub(crate) mod heal_friend_772;
 pub(crate) mod learn;
 pub(crate) mod mana;
 

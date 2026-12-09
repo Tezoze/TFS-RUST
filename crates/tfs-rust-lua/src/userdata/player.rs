@@ -76,6 +76,7 @@ impl UserData for CreatureRef {
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         add_identity_and_storage_methods(methods);
+        super::player_admin::add_progress_and_admin_methods(methods);
         add_money_stamina_outfit_methods(methods);
         add_magic_and_vitals_methods(methods);
         add_account_and_inventory_methods(methods);
@@ -86,7 +87,9 @@ impl UserData for CreatureRef {
 
 /// Identity, level, kill history and storage values.
 fn add_identity_and_storage_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
-    methods.add_method("getId", |_, this, ()| Ok(this.0));
+    methods.add_method("getId", |_, this, ()| {
+        Ok(crate::lua_creature_id::to_lua(this.0))
+    });
 
     methods.add_method("getName", |_, this, ()| {
         with_ctx(|ctx| {
@@ -1755,7 +1758,7 @@ pub(crate) fn return_value_message(code: i32) -> String {
         54 => "This action is not permitted in a non pvp zone.".to_string(),
         55 => "You can not logout here.".to_string(),
         56 => "A magic item is necessary to cast this spell.".to_string(), // 7.72 `MAGICITEM`
-        57 => "Player name is ambiguous.".to_string(),
+        57 => "Playername is ambiguous.".to_string(),
         58 => "You may use only one shield.".to_string(),
         59 => "No party members in range.".to_string(),
         60 => "You are not the owner.".to_string(),

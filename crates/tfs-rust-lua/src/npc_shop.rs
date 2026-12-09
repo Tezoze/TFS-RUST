@@ -150,8 +150,8 @@ fn resolve_player_creature(raw: Value) -> Result<u64, mlua::Error> {
                 Err(mlua::Error::runtime("expected Player creature id"))
             }
         }
-        Value::Integer(n) => Ok(n as u64),
-        Value::Number(n) => Ok(n as u64),
+        Value::Integer(n) => Ok(crate::lua_creature_id::from_lua(n as u64)),
+        Value::Number(n) => Ok(crate::lua_creature_id::from_lua(n as u64)),
         _ => Err(mlua::Error::runtime("expected player cid")),
     }
 }

@@ -1,0 +1,26 @@
+# Heal Friend (exura sio, magic.cc HealFriend): heals a player in a 7x5 range by name,
+# refuses one out of range and an unknown name before taking mana, matches a "~" prefix,
+# and runs out of mana. Every refusal still draws the ComputeDamage roll.
+name spell_heal_friend
+seed 23
+beats 140
+arena 9
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 20
+skill p1 magic 15
+mana p1 230 400
+learn p1 exura sio "x
+player p2 3 2
+hp p2 40 175
+player p3 8 0
+hp p3 50 175
+at 2 p1 say exura sio "Parity p2
+at 30 p1 say exura sio "Parity p3
+at 50 p1 say exura sio "Nobody
+at 70 p1 say exura sio "parity p~
+at 90 p1 say exura sio "Parity p2~
+at 110 p1 say exura sio "Parity p2
+at 130 p1 say exura sio "Parity p2
+wire

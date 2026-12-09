@@ -535,6 +535,54 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         Ok(())
     }
 
+    fn player_change_experience(
+        &mut self,
+        creature_id: u64,
+        amount: u64,
+        remove: bool,
+        send_text: bool,
+    ) -> Result<bool, String> {
+        self.script_player_change_experience(creature_id, amount, remove, send_text)
+    }
+
+    fn player_add_skill_levels(
+        &mut self,
+        creature_id: u64,
+        skill: i32,
+        levels: i32,
+    ) -> Result<bool, String> {
+        self.script_player_add_skill_levels(creature_id, skill, levels)
+    }
+
+    fn player_set_account_type(
+        &mut self,
+        creature_id: u64,
+        account_type: u8,
+    ) -> Result<bool, String> {
+        self.script_player_set_account_type(creature_id, account_type)
+    }
+
+    fn player_send_private_message(
+        &mut self,
+        creature_id: u64,
+        speaker: Option<u64>,
+        text: String,
+        talk_type: u8,
+    ) -> Result<bool, String> {
+        self.script_player_send_private_message(creature_id, speaker, text, talk_type)
+    }
+
+    fn position_send_distance_effect(
+        &mut self,
+        from: (u16, u16, u8),
+        to: (u16, u16, u8),
+        effect: u8,
+    ) -> Result<(), String> {
+        let at = |(x, y, z): (u16, u16, u8)| tfs_rust_common::Position { x, y, z };
+        self.broadcast_distance_shoot(at(from), at(to), effect);
+        Ok(())
+    }
+
     fn player_add_skill_tries(
         &mut self,
         creature_id: u64,

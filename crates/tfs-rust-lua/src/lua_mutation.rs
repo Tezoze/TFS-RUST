@@ -920,3 +920,46 @@ pub fn call_lua_close_shop_window(
 mod test_host;
 #[cfg(test)]
 pub use test_host::*;
+
+/// `player:addExperience` / `player:removeExperience`.
+pub fn call_lua_change_experience(
+    creature_id: u64,
+    amount: u64,
+    remove: bool,
+    send_text: bool,
+) -> Result<bool, String> {
+    with_script_host(|host| host.player_change_experience(creature_id, amount, remove, send_text))
+}
+
+/// `player:addSkillLevel(skill, levels)` / `player:addMagicLevel(levels)`.
+pub fn call_lua_add_skill_levels(
+    creature_id: u64,
+    skill: i32,
+    levels: i32,
+) -> Result<bool, String> {
+    with_script_host(|host| host.player_add_skill_levels(creature_id, skill, levels))
+}
+
+/// `player:setAccountType(type)`.
+pub fn call_lua_set_account_type(creature_id: u64, account_type: u8) -> Result<bool, String> {
+    with_script_host(|host| host.player_set_account_type(creature_id, account_type))
+}
+
+/// `player:sendPrivateMessage(speaker, text[, type])`.
+pub fn call_lua_send_private_message(
+    creature_id: u64,
+    speaker: Option<u64>,
+    text: String,
+    talk_type: u8,
+) -> Result<bool, String> {
+    with_script_host(|host| host.player_send_private_message(creature_id, speaker, text, talk_type))
+}
+
+/// `Position:sendDistanceEffect(toPos, effect)`.
+pub fn call_lua_send_distance_effect(
+    from: (u16, u16, u8),
+    to: (u16, u16, u8),
+    effect: u8,
+) -> Result<(), String> {
+    with_script_host(|host| host.position_send_distance_effect(from, to, effect))
+}

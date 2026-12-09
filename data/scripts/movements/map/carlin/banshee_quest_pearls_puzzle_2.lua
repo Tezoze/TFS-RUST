@@ -10,7 +10,7 @@ function moveevent.onStepIn(creature, item, position, fromPosition)
 		Game.sendMagicEffect({x = 32180, y = 31871, z = 15}, 3)
 	else
 		doRelocate({x = 32176, y = 31869, z = 15},{x = 32176, y = 31870, z = 15})
-		doTargetCombatHealth(0, creature, COMBAT_POISONDAMAGE, -100, -100)
+		doTargetCombatHealth(0, creature, COMBAT_EARTHDAMAGE, -100, -100)
 	end
 end
 

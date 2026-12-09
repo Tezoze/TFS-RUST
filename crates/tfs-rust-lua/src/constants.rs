@@ -74,6 +74,8 @@ fn register_account_types(globals: &mlua::Table) -> Result<(), mlua::Error> {
 fn register_talk_types(globals: &mlua::Table) -> Result<(), mlua::Error> {
     // const.h:62-76 — 772 `SpeakClasses`. TFS 1.4.2 `TALKTYPE_MONSTER_SAY` is 36.
     globals.set("TALKTYPE_SAY", 1i32)?; // const.h:62
+    globals.set("TALKTYPE_PRIVATE", 4i32)?; // const.h:65 — private message
+    globals.set("TALKTYPE_BROADCAST", 9i32)?; // const.h:70 — GM broadcast
     globals.set("TALKTYPE_CHANNEL_Y", 5i32)?; // const.h:66 — Yellow
     globals.set("TALKTYPE_CHANNEL_R1", 10i32)?; // const.h:71 — Red (#c text)
     globals.set("TALKTYPE_CHANNEL_O", 12i32)?; // const.h:73 — orange

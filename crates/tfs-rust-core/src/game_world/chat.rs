@@ -436,6 +436,14 @@ impl GameWorld {
             return true;
         }
 
+        // 772 `HealFriend` finds the target and checks its range before `CheckMana`, after the
+        // `ComputeDamage` roll (`magic.cc:2193-2238`, `:3576-3579`).
+        if let Some(Err(rv)) = self.heal_friend_target_772(&spell.words, cid, &param) {
+            let _ = self.heal_friend_roll_772();
+            self.send_spell_fail(cid, rv);
+            return true;
+        }
+
         // Mana / soul — 772 `CheckMana` (`magic.cc:731-774`) runs inside the spell's
         // handler, after the exhaustion and PZ checks and after the handler's
         // `ComputeDamage` roll (`magic.cc:3411-3600`): a refused cast still draws it.

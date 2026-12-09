@@ -125,6 +125,17 @@ pub async fn update_premium_ends_at(pool: &DbPool, account_id: i32, ends_at: u32
     Ok(())
 }
 
+/// C++ `IOLoginData::setAccountType` — `iologindata.cpp` (`luaPlayerSetAccountType`).
+pub async fn update_account_type(pool: &DbPool, account_id: i32, account_type: u8) -> Result<()> {
+    sqlx::query("UPDATE `accounts` SET `type` = ? WHERE `id` = ?")
+        .bind(account_type)
+        .bind(account_id)
+        .execute(pool.inner())
+        .await
+        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    Ok(())
+}
+
 /// Build the login-server result tuple `(account_id, characters, premium_ends_at)` for an
 /// already-authenticated account id. Shared between the name- and number-keyed entry points.
 async fn loginserver_result(pool: &DbPool, account_id: i32) -> Result<(u32, Vec<String>, i64)> {

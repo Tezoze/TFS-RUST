@@ -213,7 +213,7 @@ impl ReturnValue {
             }
             ReturnValue::CannotConjureItemHere => "You cannot conjure items here.",
             ReturnValue::YouNeedToSplitYourSpears => "You need to split your spears first.",
-            ReturnValue::NameIsTooAmbiguous => "Player name is ambiguous.",
+            ReturnValue::NameIsTooAmbiguous => "Playername is ambiguous.",
             ReturnValue::CanOnlyUseOneShield => "You may use only one shield.",
             ReturnValue::NoPartyMembersInRange => "No party members in range.",
             ReturnValue::YouAreNotTheOwner => "You are not the owner.",

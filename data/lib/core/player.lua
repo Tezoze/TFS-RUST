@@ -131,49 +131,9 @@ function Player.addLevel(self, amount, round)
 	end
 end
 
-function Player.addMagicLevel(self, value)
-	local currentMagLevel = self:getBaseMagicLevel()
-	local sum = 0
-
-	if value > 0 then
-		while value > 0 do
-			sum = sum + self:getVocation():getRequiredManaSpent(currentMagLevel + value)
-			value = value - 1
-		end
-
-		return self:addManaSpent(sum - self:getManaSpent())
-	else
-		value = math.min(currentMagLevel, math.abs(value))
-		while value > 0 do
-			sum = sum + self:getVocation():getRequiredManaSpent(currentMagLevel - value + 1)
-			value = value - 1
-		end
-
-		return self:removeManaSpent(sum + self:getManaSpent())
-	end
-end
-
-function Player.addSkillLevel(self, skillId, value)
-	local currentSkillLevel = self:getSkillLevel(skillId)
-	local sum = 0
-
-	if value > 0 then
-		while value > 0 do
-			sum = sum + self:getVocation():getRequiredSkillTries(skillId, currentSkillLevel + value)
-			value = value - 1
-		end
-
-		return self:addSkillTries(skillId, sum - self:getSkillTries(skillId))
-	else
-		value = math.min(currentSkillLevel, math.abs(value))
-		while value > 0 do
-			sum = sum + self:getVocation():getRequiredSkillTries(skillId, currentSkillLevel - value + 1)
-			value = value - 1
-		end
-
-		return self:removeSkillTries(skillId, sum + self:getSkillTries(skillId), true)
-	end
-end
+-- Player:addMagicLevel(value) and Player:addSkillLevel(skillId, value) are
+-- native (userdata/player_admin.rs): they move the skill along the server's
+-- own skill curve instead of summing TFS vocation tries here.
 
 function Player.addSkill(self, skillId, value, round)
 	if skillId == SKILL_LEVEL then

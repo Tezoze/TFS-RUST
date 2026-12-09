@@ -306,8 +306,7 @@ impl LuaRuntime {
         // The `TimerScheduler` thread-local is set later from `run_server.rs`;
         // the closures read it at call time, not registration time.
         let timer_events: TimerEvents = Rc::new(RefCell::new(HashMap::new()));
-        let next_timer_id = Rc::new(RefCell::new(1u64));
-        register_add_event_stop_event(&lua, timer_events.clone(), next_timer_id)
+        register_add_event_stop_event(&lua, timer_events.clone())
             .map_err(LuaError::Registration)?;
 
         // Load data/lib/*.lua files (fatal if any fail)
@@ -434,7 +433,7 @@ impl LuaRuntime {
         prev
     }
 
-    fn sync_instruction_budget(&self) {
+    pub(crate) fn sync_instruction_budget(&self) {
         crate::instruction_budget::set_thread_instruction_budget(self.instruction_budget.get());
     }
 
@@ -1185,7 +1184,7 @@ impl LuaRuntime {
         target_pos: Option<(u16, u16, u8)>,
     ) -> Result<bool, LuaError> {
         let spec = if let Some(n) = target_number {
-            CastVariantSpec::Number(n)
+            CastVariantSpec::Number(crate::lua_creature_id::to_lua(n))
         } else if let Some((x, y, z)) = target_pos {
             CastVariantSpec::FixedPosition { x, y, z }
         } else {
@@ -1258,7 +1257,7 @@ impl LuaRuntime {
             .create_userdata(CreatureRef(creature))
             .map_err(LuaError::Init)?;
         let spec = if let Some(n) = target_number {
-            CastVariantSpec::Number(n)
+            CastVariantSpec::Number(crate::lua_creature_id::to_lua(n))
         } else if let Some((x, y, z)) = target_pos {
             CastVariantSpec::FixedPosition { x, y, z }
         } else {
@@ -1420,7 +1419,7 @@ fn register_variant_constructor(lua: &Lua) -> Result<(), mlua::Error> {
                 if let Ok(cref) = ud.borrow::<CreatureRef>() {
                     let table = lua.create_table()?;
                     table.set("type", VARIANT_NUMBER)?;
-                    table.set("number", cref.0)?;
+                    table.set("number", crate::lua_creature_id::to_lua(cref.0))?;
                     return attach_variant_methods(lua, table)
                         .map_err(|e| mlua::Error::runtime(e.to_string()));
                 }
@@ -1941,7 +1940,7 @@ pub(crate) fn register_event_script_bootstrap_with(
             }
         }
         Value::Integer(n) if n > 0 => {
-            let id = n as u64;
+            let id = crate::lua_creature_id::from_lua(n as u64);
             let is_player = crate::context::current_ctx(|ctx| ctx.get_player_level(id).is_some())
                 .unwrap_or(false);
             if is_player {
@@ -1952,7 +1951,7 @@ pub(crate) fn register_event_script_bootstrap_with(
             }
         }
         Value::Number(n) if n > 0.0 => {
-            let id = n as u64;
+            let id = crate::lua_creature_id::from_lua(n as u64);
             let is_player = crate::context::current_ctx(|ctx| ctx.get_player_level(id).is_some())
                 .unwrap_or(false);
             if is_player {
@@ -1997,7 +1996,7 @@ pub(crate) fn register_event_script_bootstrap_with(
             }
         }
         mlua::Value::Integer(n) if n > 0 => {
-            let id = n as u64;
+            let id = crate::lua_creature_id::from_lua(n as u64);
             let exists =
                 crate::context::current_ctx(|ctx| ctx.get_creature(id).is_some()).unwrap_or(true);
             if !exists {
@@ -2007,7 +2006,7 @@ pub(crate) fn register_event_script_bootstrap_with(
             Ok(mlua::Value::UserData(ud))
         }
         mlua::Value::Number(n) if n > 0.0 => {
-            let id = n as u64;
+            let id = crate::lua_creature_id::from_lua(n as u64);
             let exists =
                 crate::context::current_ctx(|ctx| ctx.get_creature(id).is_some()).unwrap_or(true);
             if !exists {
@@ -2481,8 +2480,9 @@ fn register_do_target_combat(lua: &Lua) -> Result<(), mlua::Error> {
                 Value::Nil | Value::Integer(0) => None,
                 Value::Number(0.0) => None,
                 Value::UserData(ud) => Some(ud.borrow::<CreatureRef>()?.0),
-                Value::Integer(i) if i > 0 => Some(i as u64),
-                Value::Number(n) if n > 0.0 => Some(n as u64),
+                v @ (Value::Integer(_) | Value::Number(_)) => {
+                    crate::lua_creature_id::from_lua_value(&v)
+                }
                 _ => {
                     return Err(mlua::Error::runtime(
                         "doTargetCombat: attacker must be Creature userdata or 0",

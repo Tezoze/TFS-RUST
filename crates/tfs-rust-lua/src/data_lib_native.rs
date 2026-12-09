@@ -48,6 +48,16 @@ pub fn register_data_lib_native(lua: &Lua) -> Result<(), mlua::Error> {
         })?,
     )?;
 
+    // `Game.getExperienceForLevel(level)` — `luaGameGetExperienceForLevel`; the
+    // same curve the level-up loop uses, so `Player.addLevel` lands exactly.
+    game.set(
+        "getExperienceForLevel",
+        lua.create_function(|_, level: i32| {
+            current_ctx(|ctx| ctx.get_experience_for_level(level))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        })?,
+    )?;
+
     game.set(
         "isDecayingItemInPosition",
         lua.create_function(|_, (pos, item_type): (Value, u16)| {

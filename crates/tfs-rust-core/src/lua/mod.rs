@@ -7,7 +7,12 @@ pub mod event_dispatcher;
 pub(crate) mod lend;
 #[cfg(test)]
 pub(crate) mod lend_tests;
+#[cfg(test)]
+mod nesting_tests;
 pub(crate) mod player_context;
 pub mod scope;
 pub(crate) mod script_host;
+mod script_player_admin;
+#[cfg(test)]
+mod script_player_admin_tests;
 pub(crate) mod script_talkaction;

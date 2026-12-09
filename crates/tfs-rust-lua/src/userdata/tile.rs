@@ -174,8 +174,9 @@ impl UserData for TileRef {
                         None
                     }
                 }
-                Some(Value::Integer(i)) => Some(i as u64),
-                Some(Value::Number(n)) => Some(n as u64),
+                Some(v @ (Value::Integer(_) | Value::Number(_))) => {
+                    crate::lua_creature_id::from_lua_value(&v)
+                }
                 _ => None,
             };
             let thing = crate::context::current_ctx(|ctx| {
@@ -277,8 +278,12 @@ impl UserData for TileRef {
                             return Ok(1i32); // NOTPOSSIBLE
                         }
                     }
-                    Value::Integer(i) => i as u64,
-                    Value::Number(n) => n as u64,
+                    Value::Integer(_) | Value::Number(_) => {
+                        match crate::lua_creature_id::from_lua_value(&thing) {
+                            Some(id) => id,
+                            None => return Ok(1i32),
+                        }
+                    }
                     _ => return Ok(1i32),
                 };
                 crate::context::current_ctx(|ctx| {

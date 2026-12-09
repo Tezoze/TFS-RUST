@@ -628,6 +628,9 @@ impl GameWorld {
             self.items.remove(item_id);
             self.start_decay(target_id);
             crate::lua::scope::fire_item_move_events(self, target_id, pos, true);
+            if !flags.contains(CylinderFlags::DEFER_COLLISION) {
+                self.item_collision_772(target_id);
+            }
             return Ok(target_id);
         }
 
@@ -718,6 +721,10 @@ impl GameWorld {
         crate::lua::scope::fire_item_move_events(self, item_id, pos, true);
         self.apply_tile_item_specials(pos, item_id);
         self.fire_movement_event(item_id);
+        // 772 `Create`: `CollisionEvent(Obj, Con)` after `MovementEvent` (`operate.cc:1218`).
+        if !flags.contains(CylinderFlags::DEFER_COLLISION) {
+            self.item_collision_772(item_id);
+        }
         Ok(item_id)
     }
 

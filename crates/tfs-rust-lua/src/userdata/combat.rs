@@ -738,6 +738,7 @@ fn resolve_variant_center(variant: &Value, caster_id: u64) -> Result<(u16, u16, 
                 // wire u32. Reading as `u32` fails for packed keys → false "missing".
                 let number: u64 = t
                     .get("number")
+                    .map(crate::lua_creature_id::from_lua)
                     .map_err(|_| mlua::Error::runtime("variant: missing number field"))?;
                 let pos = crate::context::current_ctx(|ctx| Ok(ctx.get_player_position(number)))
                     .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))

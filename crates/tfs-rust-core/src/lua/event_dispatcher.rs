@@ -408,6 +408,24 @@ impl EventDispatcher for LuaEventDispatcher {
             .has_event(kind, item_type, action_id, unique_id)
     }
 
+    fn has_item_id_move_event(
+        &self,
+        is_add: bool,
+        tile_item: bool,
+        item_type: u16,
+        action_id: u16,
+        unique_id: u16,
+    ) -> bool {
+        let kind = match (is_add, tile_item) {
+            (true, false) => MoveEventKind::AddItem,
+            (true, true) => MoveEventKind::AddItemItemTile,
+            (false, false) => MoveEventKind::RemoveItem,
+            (false, true) => MoveEventKind::RemoveItemItemTile,
+        };
+        self.move_events
+            .resolves_to_item_id(kind, item_type, action_id, unique_id)
+    }
+
     fn move_event_registration_count(&self) -> usize {
         self.move_events.len()
     }

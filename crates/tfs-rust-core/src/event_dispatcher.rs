@@ -236,6 +236,20 @@ pub trait EventDispatcher {
         false
     }
 
+    /// Whether an AddItem / RemoveItem event for this item resolves to an item-id registration
+    /// (not a unique-id or action-id one). `tile_item` selects the tile-item variant
+    /// (`AddItemItemTile` / `RemoveItemItemTile`). Membership only, no Lua.
+    fn has_item_id_move_event(
+        &self,
+        _is_add: bool,
+        _tile_item: bool,
+        _item_type: u16,
+        _action_id: u16,
+        _unique_id: u16,
+    ) -> bool {
+        false
+    }
+
     /// Total MoveEvent registrations in the Lua registry (boot metrics).
     fn move_event_registration_count(&self) -> usize {
         0
