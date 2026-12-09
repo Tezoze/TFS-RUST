@@ -12,6 +12,7 @@ pub mod monster_type;
 pub mod npc;
 pub mod party;
 pub mod player;
+mod player_admin;
 pub mod position;
 pub mod spell;
 pub mod tile;

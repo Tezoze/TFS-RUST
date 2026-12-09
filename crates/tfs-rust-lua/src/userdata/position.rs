@@ -44,6 +44,21 @@ impl UserData for PositionRef {
             call_lua_send_magic_effect(this.x, this.y, this.z, effect).map_err(mlua::Error::runtime)
         });
 
+        // `luaPositionSendDistanceEffect(positionEx, distanceEffect)`.
+        methods.add_method(
+            "sendDistanceEffect",
+            |_, this, (to, effect): (Value, u8)| {
+                let to = parse_position_arg(&to)?;
+                crate::lua_mutation::call_lua_send_distance_effect(
+                    (this.x, this.y, this.z),
+                    to,
+                    effect,
+                )
+                .map_err(mlua::Error::runtime)?;
+                Ok(true)
+            },
+        );
+
         methods.add_method("getX", |_, this, ()| Ok(this.x));
         methods.add_method("getY", |_, this, ()| Ok(this.y));
         methods.add_method("getZ", |_, this, ()| Ok(this.z));

@@ -592,6 +592,27 @@ pub trait ScriptContext {
         None
     }
 
+    /// `player:getExperience()` — `Player::getExperience` (`player.h`).
+    fn get_player_experience(&self, creature_id: ScriptCreatureId) -> Option<u64> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `Game.getExperienceForLevel(level)` — total experience to be `level`
+    /// (772 `TSkillLevel::GetExpForLevel`, `crskill.cc:352`).
+    fn get_experience_for_level(&self, level: i32) -> Option<u64> {
+        let _ = level;
+        None
+    }
+
+    /// `player:getSkillLevel(skill)` — the stored skill level without
+    /// equipment or condition bonuses (`Player::getBaseSkill`). `skill` is TFS
+    /// `skills_t` (0–6).
+    fn get_player_base_skill(&self, creature_id: ScriptCreatureId, skill: i32) -> Option<i32> {
+        let _ = (creature_id, skill);
+        None
+    }
+
     /// `player:getMagicLevel()` — `Player::getMagicLevel` (`player.h`).
     /// PC-3a Phase 1: value-callback spells (`computeDamage` / `computeHealing`)
     /// call `self:getMagicLevel()` inside `functions.lua`. Defaults to `None`.

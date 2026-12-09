@@ -278,6 +278,24 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         })
     }
 
+    fn get_player_experience(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<u64> {
+        self.script_player_experience(creature_id)
+    }
+
+    fn get_experience_for_level(&self, level: i32) -> Option<u64> {
+        u32::try_from(level)
+            .ok()
+            .map(crate::creature::vocation::total_experience_for_level)
+    }
+
+    fn get_player_base_skill(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        skill: i32,
+    ) -> Option<i32> {
+        self.script_player_base_skill(creature_id, skill)
+    }
+
     /// `player:isPzLocked()` — TFS `pzLocked`; 772 `earliest_protection_zone_round`.
     fn player_is_pz_locked(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<bool> {
         let cid = self.resolve_creature_from_script(creature_id)?;
