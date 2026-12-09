@@ -215,15 +215,18 @@ impl GameWorld {
                     Some(MoveUseThing::Creature(c)) => c,
                     _ => return Err("DeleteInInventory: not a creature".into()),
                 };
-                // `DeleteAtCreature(ID, Type, 1, Value)`.
-                let sub = if *value == 0 { -1 } else { *value };
-                self.lua_script_remove_item(
-                    slotmap::Key::data(&c).as_ffi(),
-                    *type_id,
-                    1,
-                    sub,
-                    false,
-                )?;
+                // `DeleteAtCreature(ID, Type, 1, Value)` (`operate.cc:2750`): the first
+                // `GetInventoryObject` match loses one piece (`Delete(Obj, -1)`, or one off a
+                // cumulative pile).
+                let found = self
+                    .mu_inventory_object(c, *type_id, *value)
+                    .ok_or_else(|| format!("DeleteInInventory: no {type_id} at the creature"))?;
+                let cumulative = self
+                    .items_db
+                    .items
+                    .get(type_id)
+                    .is_some_and(|t| t.stackable());
+                self.mu_delete(found, if cumulative { 1 } else { -1 });
             }
             A::Description { obj, creature } => {
                 let c = self
