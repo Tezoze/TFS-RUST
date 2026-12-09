@@ -247,24 +247,19 @@ impl GameWorld {
         let Some(gm) = gm else {
             return;
         };
-        let (name, level, pos) = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => {
-                (p.base.name.clone(), p.level.max(0) as u16, p.base.position)
-            }
+        let (name, level) = match self.creatures.get(cid) {
+            Some(CreatureKind::Player(p)) => (p.base.name.clone(), p.level.max(0) as u16),
             _ => return,
         };
         let Some(conn) = self.conn_for_creature(gm) else {
             return;
         };
-        let wire = tfs_rust_net::codec::wire::CreatureSayWire {
-            speaker_name: name,
-            level,
-            speak_type: 8, // TALKTYPE_RVR_CONTINUE
-            pos,
-            text: text.to_string(),
-        };
-        let msg = self.codec.encode_creature_say(0, &wire);
-        self.enqueue_outgoing(conn, msg.into_bytes());
+        // Mode 8 has no position: 772 `SendTalk` (`sending.cc:1328-1363`) only
+        // writes one for say, whisper, yell and the animal modes (`sending.cc:1402`).
+        self.enqueue_outgoing(
+            conn,
+            encode_rvr_talk_800(&name, level, TALK_PLAYER_ANSWER, text),
+        );
         self.rule_status(cid, "Message sent to Counsellor.");
     }
 
@@ -333,7 +328,11 @@ impl GameWorld {
             let Some(p) = self.creatures.player(*cid) else {
                 continue;
             };
-            pending.push((p.base.name.clone(), report.text.clone()));
+            pending.push((
+                p.base.name.clone(),
+                p.level.max(0) as u16,
+                report.text.clone(),
+            ));
         }
         encode_rule_violations_channel(channel_id, &pending)
     }
@@ -348,21 +347,15 @@ impl GameWorld {
             .get_channel(crate::chat::CHANNEL_RULE_REP)
             .map(|ch| ch.users.iter().copied().collect())
             .unwrap_or_default();
-        let wire = tfs_rust_net::ToChannelWire {
-            speaker_name: Some(name),
-            level,
-            speak_type: 6, // TALKTYPE_RVR_CHANNEL
-            channel_id: crate::chat::CHANNEL_RULE_REP,
-            text: text.to_string(),
-        };
-        let msg = self.codec.encode_to_channel(0, &wire).into_bytes();
+        // Mode 6 carries a `u32` request age, not a channel id
+        // (772 `SendTalk` `sending.cc:1358`, `CreateGamemasterRequest` `sending.cc:1746`).
+        let msg = encode_rvr_talk_800(&name, level, TALK_GAMEMASTER_REQUEST, text);
         for member in users {
             if let Some(conn) = self.conn_for_creature(member) {
                 self.enqueue_outgoing(conn, msg.clone());
             }
         }
     }
-
     fn fanout_rule_channel_packet(&mut self, packet: Vec<u8>) {
         let users: Vec<CreatureId> = self
             .chat
@@ -405,22 +398,50 @@ impl GameWorld {
     }
 }
 
+/// 772 `TALK_GAMEMASTER_REQUEST` and `TALK_PLAYER_ANSWER` (`enums.hh:657-659`).
+const TALK_GAMEMASTER_REQUEST: u8 = 6;
+const TALK_PLAYER_ANSWER: u8 = 8;
+
+/// One rule-violation `0xAA` talk on the 8.0 wire: the 772 `SendTalk` layout
+/// (`sending.cc:1328-1363`) plus the speaker level 8.0 adds after every name.
+/// Mode 6 carries a `u32` (the request age, 0 here); mode 8 carries nothing.
+fn write_rvr_talk_800(
+    msg: &mut tfs_rust_net::NetworkMessage,
+    name: &str,
+    level: u16,
+    mode: u8,
+    text: &str,
+) {
+    msg.write_u8(0xAA);
+    msg.write_u32(0);
+    msg.write_string(name);
+    msg.write_u16(level);
+    msg.write_u8(mode);
+    if mode == TALK_GAMEMASTER_REQUEST {
+        msg.write_u32(0);
+    }
+    msg.write_string(text);
+}
+
+fn encode_rvr_talk_800(name: &str, level: u16, mode: u8, text: &str) -> Vec<u8> {
+    let mut msg = tfs_rust_net::NetworkMessage::new();
+    write_rvr_talk_800(&mut msg, name, level, mode, text);
+    msg.into_bytes()
+}
+
 /// `ProtocolGame::sendRuleViolationsChannel` — `800src/protocolgame.cpp` ~1225.
-/// Each pending report is an embedded `0xAA` with no level field.
+/// Each pending report follows as its own mode-6 `0xAA` (772 `sending.cc:1746`).
+/// `800src` leaves the speaker level out, but the 8.0 client reads it in every
+/// `0xAA`, so it is written here.
 pub(crate) fn encode_rule_violations_channel(
     channel_id: u16,
-    pending: &[(String, String)],
+    pending: &[(String, u16, String)],
 ) -> Vec<u8> {
     let mut msg = tfs_rust_net::NetworkMessage::new();
     msg.write_u8(0xAE);
     msg.write_u16(channel_id);
-    for (name, text) in pending {
-        msg.write_u8(0xAA);
-        msg.write_u32(0);
-        msg.write_string(name);
-        msg.write_u8(6);
-        msg.write_u32(0);
-        msg.write_string(text);
+    for (name, level, text) in pending {
+        write_rvr_talk_800(&mut msg, name, *level, TALK_GAMEMASTER_REQUEST, text);
     }
     msg.into_bytes()
 }
@@ -487,15 +508,26 @@ mod tests {
     }
 
     #[test]
-    fn rule_channel_open_lists_pending_without_a_level() {
-        let bytes = encode_rule_violations_channel(2, &[("Ann".into(), "help".into())]);
+    fn rule_channel_open_lists_pending_with_a_level() {
+        let bytes = encode_rule_violations_channel(2, &[("Ann".into(), 12, "help".into())]);
         assert_eq!(
             bytes,
             vec![
                 0xAE, 2, 0, // channel
                 0xAA, 0, 0, 0, 0, // statement
-                3, 0, b'A', b'n', b'n', 6, 0, 0, 0, 0, 4, 0, b'h', b'e', b'l', b'p',
+                3, 0, b'A', b'n', b'n', // name
+                12, 0, // level
+                6, 0, 0, 0, 0, // mode, request age
+                4, 0, b'h', b'e', b'l', b'p',
             ]
+        );
+        let cont = encode_rvr_talk_800("Ann", 12, TALK_PLAYER_ANSWER, "hi");
+        assert_eq!(
+            cont,
+            vec![
+                0xAA, 0, 0, 0, 0, 3, 0, b'A', b'n', b'n', 12, 0, 8, 2, 0, b'h', b'i'
+            ],
+            "mode 8 has no position"
         );
         let removed = encode_remove_rule_report("Ann");
         assert_eq!(removed, vec![0xAF, 3, 0, b'A', b'n', b'n']);

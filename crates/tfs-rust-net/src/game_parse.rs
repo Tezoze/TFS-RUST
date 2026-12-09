@@ -224,7 +224,7 @@ pub fn parse_game_opcode(
             icon: msg.read_u32()?,
             notify: msg.read_u8()? != 0,
         }),
-        C::BUG_REPORT => parse_bug_report(msg),
+        C::BUG_REPORT => parse_bug_report(msg, version),
         C::THANK_YOU => {
             if version.raw() >= 1098 {
                 Ok(GamePacket::ThankYou)
@@ -491,8 +491,20 @@ fn parse_say(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result<GameP
     }))
 }
 
-fn parse_bug_report(msg: &mut NetworkMessage) -> Result<GamePacket> {
+/// `0xE6` bug report. The classic clients (7.72, 8.0) send only the text:
+/// 772 `CBugReport` (`receiving.cc:1492`) reads one string and logs it with the
+/// reporter's own position. 10.98 adds a category byte and, for map bugs, a position.
+fn parse_bug_report(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result<GamePacket> {
     const BUG_CATEGORY_MAP: u8 = 0;
+    /// TFS `BUG_CATEGORY_OTHER`, handed to `onReportBug` for classic reports.
+    const BUG_CATEGORY_OTHER: u8 = 3;
+    if version.raw() < 1098 {
+        return Ok(GamePacket::BugReport(BugReportPayload {
+            category: BUG_CATEGORY_OTHER,
+            message: msg.read_string()?,
+            position: None,
+        }));
+    }
     let category = msg.read_u8()?;
     let message = msg.read_string()?;
     let position = if category == BUG_CATEGORY_MAP {

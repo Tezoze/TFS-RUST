@@ -197,3 +197,34 @@ fn parse_say_800_channel_r2_maps_to_corpus() {
         _ => panic!("expected Game command"),
     }
 }
+
+/// Classic `0xE6` is the text alone (772 `CBugReport`, `receiving.cc:1492`); 10.98 adds a
+/// category byte first.
+#[test]
+fn parse_bug_report_classic_is_text_only() {
+    let payload = [0xE6u8, 3, 0, b'b', b'u', b'g'];
+    for version in [ProtocolVersion::V772, ProtocolVersion::V800] {
+        let cmd = game_command_from_payload(ConnId(1), &payload, version).expect("parse");
+        match cmd {
+            GameCommand::Game {
+                packet: GamePacket::BugReport(p),
+                ..
+            } => {
+                assert_eq!(p.message, "bug");
+                assert_eq!(p.position, None);
+            }
+            other => panic!("expected BugReport, got {other:?}"),
+        }
+    }
+    let modern = [0xE6u8, 3, 3, 0, b'b', b'u', b'g'];
+    match game_command_from_payload(ConnId(1), &modern, ProtocolVersion::V1098).expect("parse") {
+        GameCommand::Game {
+            packet: GamePacket::BugReport(p),
+            ..
+        } => {
+            assert_eq!(p.category, 3);
+            assert_eq!(p.message, "bug");
+        }
+        other => panic!("expected BugReport, got {other:?}"),
+    }
+}
