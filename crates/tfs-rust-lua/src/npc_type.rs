@@ -65,6 +65,18 @@ pub fn register_npc_type(lua: &Lua) -> Result<(), mlua::Error> {
     Ok(())
 }
 
+/// An optional table field: `nil` is `None`; a value of the wrong type or out of range
+/// is an error instead of being silently ignored.
+fn field<T: mlua::FromLua>(table: &mlua::Table, key: &str) -> mlua::Result<Option<T>> {
+    match table.get::<Value>(key)? {
+        Value::Nil => Ok(None),
+        _ => table
+            .get::<T>(key)
+            .map(Some)
+            .map_err(|e| mlua::Error::runtime(format!("NpcType: bad value for {key}: {e}"))),
+    }
+}
+
 fn current_file(lua: &Lua) -> String {
     let Ok(debug): Result<mlua::Table, _> = lua.globals().get("debug") else {
         return "<lua>".into();
@@ -95,28 +107,28 @@ impl UserData for NpcTypeBuilder {
         methods.add_method_mut("appearance", |_, this, table: mlua::Table| {
             let mut def = this.pending.borrow_mut();
             let a = &mut def.def.appearance;
-            if let Ok(v) = table.get::<u16>("lookType") {
+            if let Some(v) = field::<u16>(&table, "lookType")? {
                 a.look_type = v;
             }
-            if let Ok(v) = table.get::<u8>("lookHead") {
+            if let Some(v) = field::<u8>(&table, "lookHead")? {
                 a.look_head = v;
             }
-            if let Ok(v) = table.get::<u8>("lookBody") {
+            if let Some(v) = field::<u8>(&table, "lookBody")? {
                 a.look_body = v;
             }
-            if let Ok(v) = table.get::<u8>("lookLegs") {
+            if let Some(v) = field::<u8>(&table, "lookLegs")? {
                 a.look_legs = v;
             }
-            if let Ok(v) = table.get::<u8>("lookFeet") {
+            if let Some(v) = field::<u8>(&table, "lookFeet")? {
                 a.look_feet = v;
             }
-            if let Ok(v) = table.get::<u8>("lookAddons") {
+            if let Some(v) = field::<u8>(&table, "lookAddons")? {
                 a.look_addons = v;
             }
-            if let Ok(v) = table.get::<u16>("lookTypeEx") {
+            if let Some(v) = field::<u16>(&table, "lookTypeEx")? {
                 a.look_type_ex = v;
             }
-            if let Ok(v) = table.get::<u16>("lookMount") {
+            if let Some(v) = field::<u16>(&table, "lookMount")? {
                 a.look_mount = v;
             }
             Ok(true)
@@ -125,16 +137,19 @@ impl UserData for NpcTypeBuilder {
         methods.add_method_mut("movement", |_, this, table: mlua::Table| {
             let mut def = this.pending.borrow_mut();
             let m = &mut def.def.movement;
-            if let Ok(v) = table.get::<u16>("radius") {
+            if let Some(v) = field::<u16>(&table, "radius")? {
                 m.radius = v;
             }
-            if let Ok(v) = table.get::<u16>("speed") {
+            if let Some(v) = field::<u16>(&table, "speed")? {
                 m.speed = v;
             }
             Ok(true)
         });
 
         methods.add_method_mut("health", |_, this, max: u32| {
+            if max == 0 {
+                return Err(mlua::Error::runtime("NpcType:health: must be at least 1"));
+            }
             this.pending.borrow_mut().def.health_max = max;
             Ok(true)
         });
@@ -161,8 +176,13 @@ impl UserData for NpcTypeBuilder {
 
         methods.add_method_mut("voice", |_, this, table: mlua::Table| {
             let text: String = table.get("text")?;
-            let interval_ms: u32 = table.get("interval").unwrap_or(0);
-            let chance: u32 = table.get("chance").unwrap_or(0);
+            let interval_ms: u32 = field(&table, "interval")?.unwrap_or(0);
+            let chance: u32 = field(&table, "chance")?.unwrap_or(0);
+            if text.is_empty() || interval_ms == 0 || !(1..=100).contains(&chance) {
+                return Err(mlua::Error::runtime(format!(
+                    "NpcType:voice: needs text, interval >= 1 and chance 1-100 (got {text:?}, {interval_ms}, {chance})"
+                )));
+            }
             this.pending.borrow_mut().def.voices.push(NpcVoice {
                 text,
                 interval_ms,
@@ -389,6 +409,24 @@ mod tests {
         assert_eq!(d.movement.radius, 4);
         assert_eq!(d.movement.speed, 10);
         assert_eq!(d.health_max, 150);
+    }
+
+    #[test]
+    fn setters_reject_bad_values() {
+        let lua = setup();
+        for bad in [
+            r#"NpcType("A"):appearance({ lookHead = 300 })"#,
+            r#"NpcType("A"):appearance({ lookType = "x" })"#,
+            r#"NpcType("A"):movement({ speed = -1 })"#,
+            r#"NpcType("A"):health(0)"#,
+            r#"NpcType("A"):voice({ text = "Hi", interval = 0, chance = 10 })"#,
+            r#"NpcType("A"):voice({ text = "Hi", interval = 5000, chance = 150 })"#,
+        ] {
+            assert!(lua.load(bad).exec().is_err(), "{bad} should fail");
+        }
+        lua.load(r#"NpcType("A"):voice({ text = "Hi", interval = 5000, chance = 10 })"#)
+            .exec()
+            .expect("valid voice");
     }
 
     #[test]

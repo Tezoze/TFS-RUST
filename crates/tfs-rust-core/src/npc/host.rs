@@ -242,16 +242,19 @@ impl NpcActionHost for GameWorld {
                 (i32::from(home.x), i32::from(home.y), i32::from(home.z))
             }
         };
+        // 772 `StartPosition` sets `startx/y/z`, where the player wakes after death
+        // (`crnonpl.cc:1265-1274`). Rust respawns at the temple of `town_id`, so pick the
+        // town whose temple is that spot. Writing the login position, as before, was lost
+        // on the next save.
+        let town = town_for_start_position(&self.map.towns, x, y, z)
+            .ok_or_else(|| format!("set_start_position: no town for [{x},{y},{z}]"))?;
         let Some(p) = self.creatures.player_mut(player) else {
             return Err("set_start_position: player not found".into());
         };
-        let persist = p
-            .persist
-            .as_mut()
-            .ok_or_else(|| "set_start_position: player has no persist baseline".to_string())?;
-        persist.player_row.posx = x;
-        persist.player_row.posy = y;
-        persist.player_row.posz = z;
+        p.town_id = town as i32;
+        if let Some(ref mut persist) = p.persist {
+            persist.player_row.town_id = town as i32;
+        }
         Ok((x, y, z))
     }
 
@@ -273,13 +276,38 @@ impl NpcActionHost for GameWorld {
         self.apply_npc_service(npc, player, offer)
     }
 
+    fn collect_npc_lines(&mut self, npc: CreatureId, on: bool) {
+        if let Some(n) = self.creatures.npc_mut(npc) {
+            n.runtime.rule_lines = on.then(Vec::new);
+        }
+    }
+
+    fn take_npc_lines(&mut self, npc: CreatureId) -> Vec<String> {
+        self.creatures
+            .npc_mut(npc)
+            .and_then(|n| n.runtime.rule_lines.as_mut())
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
     fn invoke_custom_action(
         &mut self,
         npc: CreatureId,
         player: CreatureId,
         callback_id: tfs_rust_content::npcs::NpcCallbackId,
     ) -> Result<(), String> {
-        if crate::lua::scope::fire_npc_custom_action(self, npc, player, callback_id) {
+        let mut vars = tfs_rust_content::npcs::NpcCustomVars::default();
+        self.invoke_custom_action_with_vars(npc, player, callback_id, &mut vars)
+    }
+
+    fn invoke_custom_action_with_vars(
+        &mut self,
+        npc: CreatureId,
+        player: CreatureId,
+        callback_id: tfs_rust_content::npcs::NpcCallbackId,
+        vars: &mut tfs_rust_content::npcs::NpcCustomVars,
+    ) -> Result<(), String> {
+        if crate::lua::scope::fire_npc_custom_action(self, npc, player, callback_id, vars) {
             Ok(())
         } else {
             Err("custom action failed or returned false".into())
@@ -530,6 +558,25 @@ impl GameWorld {
     }
 }
 
+/// The town whose temple is `[x,y,z]`, or else the nearest temple on that floor, then on
+/// any floor. The 7.72 start positions are the town temples.
+fn town_for_start_position(
+    towns: &std::collections::HashMap<u32, tfs_rust_content::otbm::TownData>,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> Option<u32> {
+    towns
+        .iter()
+        .min_by_key(|(id, t)| {
+            let p = t.temple_position;
+            let other_floor = i32::from(p.z) != z;
+            let dist = (i32::from(p.x) - x).abs().max((i32::from(p.y) - y).abs());
+            (other_floor, dist, **id)
+        })
+        .map(|(id, _)| *id)
+}
+
 impl GameWorld {
     /// Set a TFS vocation id and refresh what depends on it.
     pub(crate) fn set_vocation_id(
@@ -561,13 +608,40 @@ impl GameWorld {
         Ok(())
     }
 
-    /// NPC-7: Lua `npc:say` — enqueue Talk ToDo.
+    /// NPC-7: Lua `npc:say`.
     pub fn npc_lua_say_u64(&mut self, npc_u64: u64, text: &str) -> Result<(), String> {
         let npc = self
             .resolve_creature_u64(npc_u64)
             .ok_or_else(|| "npc not found".to_string())?;
-        self.enqueue_creature_talk(npc, text.to_string());
+        self.npc_say_line(npc, text);
         Ok(())
+    }
+
+    /// Say a line from Lua or a native service with the normal reply timing.
+    ///
+    /// Inside a dialogue rule the line joins the rule's replies in action order and gets
+    /// the 772 reply delay (`crnonpl.cc:1110-1115`). Anywhere else it goes after whatever
+    /// the NPC is already saying, one second later, as a reply would.
+    pub(crate) fn npc_say_line(&mut self, npc: CreatureId, text: &str) {
+        let now = self.clock.server_ms;
+        let initial = u64::from(self.mechanics.profile.npc.reply_initial_delay_ms);
+        let Some(n) = self.creatures.npc_mut(npc) else {
+            return;
+        };
+        if let Some(lines) = n.runtime.rule_lines.as_mut() {
+            lines.push(text.to_string());
+            return;
+        }
+        let todo = &mut n.base.todo;
+        todo.queue
+            .push_back(crate::creature::todo::CreatureAction::Wait {
+                deadline_ms: now.saturating_add(initial),
+            });
+        todo.queue
+            .push_back(crate::creature::todo::CreatureAction::talk_text(text));
+        if !todo.locked {
+            self.todo_start(npc);
+        }
     }
 
     /// NPC-7: Lua `npc:setFocus`.
@@ -586,12 +660,29 @@ impl GameWorld {
                     .ok_or_else(|| "player not found".to_string())?,
             ),
         };
-        if let Some(n) = self.creatures.npc_mut(npc) {
-            n.runtime.focus = player;
-            Ok(())
-        } else {
-            Err("not an npc".into())
+        if let Some(p) = player
+            && self.creatures.player(p).is_none()
+        {
+            return Err("setFocus: not a player".into());
         }
+        let round = self.clock.round_nr;
+        let Some(n) = self.creatures.npc_mut(npc) else {
+            return Err("not an npc".into());
+        };
+        // Same state a greeting leaves (`TNPC::TalkStimulus`, `crnonpl.cc:1702-1710`):
+        // talking to that player from this round, turned towards them. `nil` ends the
+        // conversation quietly.
+        n.runtime.focus = player;
+        match player {
+            Some(p) => {
+                n.runtime.activity = crate::creature::NpcActivity::Talking;
+                n.runtime.last_talk_round = round;
+                let mut sink = super::events::DialogueTrace::default();
+                self.npc_turn_to(npc, p, &mut sink);
+            }
+            None => n.runtime.activity = crate::creature::NpcActivity::Idle,
+        }
+        Ok(())
     }
 
     /// NPC-7: deposit inventory gold into bank balance.

@@ -63,6 +63,9 @@ pub struct NpcRuntimeState {
     pub player_sessions: HashMap<CreatureId, NpcPlayerSession>,
     /// Next `server_ms` when each `npc:voice` line may be considered.
     pub next_voice_at: Vec<u64>,
+    /// Lines from `npc:say` and service replies while a dialogue rule runs; they join the
+    /// rule's replies in action order. `None` outside a rule.
+    pub rule_lines: Option<Vec<String>>,
 }
 
 impl NpcRuntimeState {
@@ -89,6 +92,7 @@ impl NpcRuntimeState {
             queue: VecDeque::new(),
             player_sessions: HashMap::new(),
             next_voice_at: Vec::new(),
+            rule_lines: None,
         }
     }
 

@@ -1,0 +1,9 @@
+scenario npc_reply_latin1
+heap: diverges at line 12 (beat 95); decompile 17 lines, rust 17 lines
+  decompile: {"b":95,"c":"pri","k":"ins","t":12650}
+  rust:      {"b":95,"c":"pri","k":"ins","t":12850}
+rng: match (0 lines)
+state: match (3 lines)
+wire: diverges at line 6 (beat 95); decompile 6 lines, rust 6 lines
+  decompile: p1 hex[47] (244 chars): ...9736f6e657201127d107d076100477265617420726964646c652c2069736eb4742069743f2049662...
+  rust:      p1 hex[47] (246 chars): ...9736f6e657201127d107d076200477265617420726964646c652c2069736ec2b4742069743f20496...

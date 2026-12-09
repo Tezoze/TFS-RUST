@@ -25,13 +25,17 @@ npc:onCustomPredicate("has_money", function(npcRef, player)
 	return player:getMoney() >= 1
 end)
 
-npc:onCustomAction("withdraw_amount", function(npcRef, player)
-	local bal = player:getBankBalance()
-	if bal < 1 then
+-- `vars.number` is the amount the player said (%1).
+npc:onCustomAction("withdraw_amount", function(npcRef, player, vars)
+	local amount = vars.number
+	if amount < 1 then
+		npcRef:say("Please tell me a number of gold coins.")
+		return
+	end
+	if player:getBankBalance() < amount then
 		npcRef:say("There is not enough gold on your account.")
 		return
 	end
-	local amount = math.min(bal, 100)
 	player:withdrawMoney(amount)
 	npcRef:say("Here you are, " .. amount .. " gold.")
 end)

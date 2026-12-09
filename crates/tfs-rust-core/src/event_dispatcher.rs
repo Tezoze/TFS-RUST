@@ -416,12 +416,14 @@ pub trait EventDispatcher {
     ) -> bool {
         false
     }
-    /// Custom dialogue action — `true` if the callback ran without error.
+    /// Custom dialogue action — `true` if the callback ran without error. The callback may
+    /// change the conversation registers in `vars`.
     fn on_npc_custom_action(
         &self,
         _npc: CreatureId,
         _player: CreatureId,
         _callback: NpcCallbackId,
+        _vars: &mut tfs_rust_content::npcs::NpcCustomVars,
     ) -> bool {
         false
     }

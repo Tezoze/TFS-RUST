@@ -345,6 +345,64 @@ impl LuaRuntime {
         }
     }
 
+    /// Run a custom dialogue action with the conversation registers as a third argument,
+    /// a table `{ topic, price, amount, type, data, number, number2, text }`. Whatever
+    /// the callback writes to the five registers is copied back into `vars`.
+    pub fn call_npc_custom_action(
+        &self,
+        id: tfs_rust_content::npcs::NpcCallbackId,
+        npc: crate::context::CreatureId,
+        player: crate::context::CreatureId,
+        vars: &mut tfs_rust_content::npcs::NpcCustomVars,
+    ) -> Result<bool, LuaError> {
+        let Some(key) = self.npc_callbacks.get(&id) else {
+            return Ok(false);
+        };
+        let function: mlua::Function = self.lua.registry_value(key).map_err(LuaError::Init)?;
+        let npc_ud = self
+            .lua
+            .create_userdata(crate::userdata::NpcRef(npc))
+            .map_err(LuaError::Init)?;
+        let player_ud = self
+            .lua
+            .create_userdata(CreatureRef(player))
+            .map_err(LuaError::Init)?;
+        let table = self.lua.create_table().map_err(LuaError::Init)?;
+        let fields: [(&str, i32); 7] = [
+            ("topic", vars.topic),
+            ("price", vars.price),
+            ("amount", vars.amount),
+            ("type", vars.item_type),
+            ("data", vars.data),
+            ("number", vars.numbers[0]),
+            ("number2", vars.numbers[1]),
+        ];
+        for (name, value) in fields {
+            table.set(name, value).map_err(LuaError::Init)?;
+        }
+        table
+            .set("text", vars.text.as_str())
+            .map_err(LuaError::Init)?;
+        let result = self.call_lua(&function, (npc_ud, player_ud, table.clone()));
+        let read = |name: &str, old: i32| -> i32 {
+            match table.get::<mlua::Value>(name) {
+                Ok(mlua::Value::Integer(v)) => i32::try_from(v).unwrap_or(old),
+                Ok(mlua::Value::Number(v)) if v.is_finite() => v as i32,
+                _ => old,
+            }
+        };
+        vars.topic = read("topic", vars.topic);
+        vars.price = read("price", vars.price);
+        vars.amount = read("amount", vars.amount);
+        vars.item_type = read("type", vars.item_type);
+        vars.data = read("data", vars.data);
+        match result {
+            Ok(mlua::Value::Boolean(b)) => Ok(b),
+            Ok(_) => Ok(true),
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn call_npc_callback_say(
         &self,
         id: tfs_rust_content::npcs::NpcCallbackId,
@@ -933,6 +991,47 @@ npc:register()
         let def = db.get_by_name("NeedsCat").expect("NeedsCat");
         let dialogue = def.dialogue.as_ref().expect("dialogue");
         assert_eq!(dialogue.rules.len(), 2);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn custom_action_reads_and_writes_conversation_registers() {
+        let root = std::env::temp_dir().join(format!("npc-vars-{}", std::process::id()));
+        let scripts = root.join("scripts");
+        std::fs::create_dir_all(&scripts).unwrap();
+        std::fs::write(
+            scripts.join("vars.lua"),
+            r#"
+local npc = NpcType("Vars")
+npc:onCustomAction("w", function(npcRef, player, vars)
+  vars.topic = vars.number + 1
+  vars.price = vars.price * 2
+end)
+npc:dialogue(NpcDialogue({ policy = "queued_single_focus", rules = {
+  { when = { { words = { "hi" } } }, actions = { { custom = "w" } } },
+} }))
+npc:register()
+"#,
+        )
+        .unwrap();
+        let items = ItemDatabase {
+            items: Default::default(),
+            client_to_server: Default::default(),
+        };
+        let mut runtime = LuaRuntime::new().expect("runtime");
+        let db = runtime
+            .load_npc_definitions_dir(&scripts, None, &items)
+            .expect("load");
+        let def = db.get_by_name("Vars").expect("Vars");
+        let id = def.custom_actions[0].id;
+        let mut vars = tfs_rust_content::npcs::NpcCustomVars {
+            price: 50,
+            numbers: [500, -1],
+            ..Default::default()
+        };
+        assert!(runtime.call_npc_custom_action(id, 1, 2, &mut vars).unwrap());
+        assert_eq!(vars.topic, 501);
+        assert_eq!(vars.price, 100);
         let _ = std::fs::remove_dir_all(root);
     }
 

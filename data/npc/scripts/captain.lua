@@ -103,6 +103,7 @@ npc:dialogue(NpcDialogue({
 				{ situation = "default" },
 				{ words = { "yes$" } },
 				{ expr = { session = "topic" }, op = "=", rhs = 1 },
+				{ expr = { countMoney = true }, op = ">=", rhs = { session = "price" } },
 			},
 			actions = {
 				{ deleteMoney = true },
@@ -116,6 +117,7 @@ npc:dialogue(NpcDialogue({
 				{ situation = "default" },
 				{ words = { "yes$" } },
 				{ expr = { session = "topic" }, op = "=", rhs = 2 },
+				{ expr = { countMoney = true }, op = ">=", rhs = { session = "price" } },
 			},
 			actions = {
 				{ deleteMoney = true },
@@ -129,6 +131,7 @@ npc:dialogue(NpcDialogue({
 				{ situation = "default" },
 				{ words = { "yes$" } },
 				{ expr = { session = "topic" }, op = "=", rhs = 3 },
+				{ expr = { countMoney = true }, op = ">=", rhs = { session = "price" } },
 			},
 			actions = {
 				{ deleteMoney = true },
@@ -142,12 +145,25 @@ npc:dialogue(NpcDialogue({
 				{ situation = "default" },
 				{ words = { "yes$" } },
 				{ expr = { session = "topic" }, op = "=", rhs = 4 },
+				{ expr = { countMoney = true }, op = ">=", rhs = { session = "price" } },
 			},
 			actions = {
 				{ deleteMoney = true },
 				{ custom = "travel_saund" },
 				{ say = "Set the sails!" },
 				{ idle = true },
+			},
+		},
+		-- Fewer conditions than the paid rules above, so it only wins without the money.
+		{
+			when = {
+				{ situation = "default" },
+				{ words = { "yes$" } },
+				{ expr = { session = "topic" }, op = ">", rhs = 0 },
+			},
+			actions = {
+				{ say = "You don't have enough gold." },
+				{ set = { var = "topic", value = 0 } },
 			},
 		},
 		{
