@@ -18,7 +18,11 @@ moveevent:register()
 local moveevent = MoveEvent()
 
 function moveevent.onStepOut(creature, item, position, fromPosition)
-	if creature:isPlayer() then 
+	-- moveuse.dat:1886/1887: the walls close only while a player still stands on the
+	-- other plate (IsPlayerThere).
+	local other = Tile({x = 33191, y = 31629, z = 13})
+	local otherCreature = other and other:getTopCreature()
+	if creature:isPlayer() and otherCreature and otherCreature:getPlayer() then
 		if not Game.isItemInPosition({x = 33210, y = 31630, z = 13},1295) then
 			doRelocate({x = 33210, y = 31630, z = 13},{x = 33210, y = 31631, z = 13})
 			doRelocate({x = 33211, y = 31630, z = 13},{x = 33211, y = 31631, z = 13})

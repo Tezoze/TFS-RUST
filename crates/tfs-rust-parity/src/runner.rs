@@ -1491,6 +1491,7 @@ fn drive(
                         pos.z,
                         false,
                         true,
+                        0,
                     )
                     .map_err(|e| anyhow!("spawn of {} ({race}): {e}", a.label))?
                     .with_context(|| format!("spawn of {} ({race}) failed", a.label))?;
@@ -1542,6 +1543,11 @@ fn drive(
             .filter(|c| c.beat == b && c.label == WORLD)
         {
             run_world_edit(world, &cmd.action)?;
+            // 7.72 rules go by position, so an object laid mid-run on a field the real
+            // map scripts gets that field's ids too.
+            if let (Some(map_ids), Action::PlaceItem { at, .. }) = (map_ids, &cmd.action) {
+                copy_map_ids(world, map_ids, Some(offset(at.0, at.1)));
+            }
         }
         let mut batch = Vec::new();
         for cmd in scenario

@@ -2250,7 +2250,14 @@ fn register_game_api(lua: &Lua) -> Result<(), mlua::Error> {
     game.set(
         "createMonster",
         lua.create_function(
-            |lua, (name, pos, extended, force): (String, Value, Option<bool>, Option<bool>)| {
+            |lua,
+             (name, pos, extended, force, effect): (
+                String,
+                Value,
+                Option<bool>,
+                Option<bool>,
+                Option<u8>,
+            )| {
                 let (x, y, z) = match pos {
                     Value::UserData(ud) => {
                         if let Ok(p) = ud.borrow::<PositionRef>() {
@@ -2280,6 +2287,7 @@ fn register_game_api(lua: &Lua) -> Result<(), mlua::Error> {
                     z,
                     extended.unwrap_or(false),
                     force.unwrap_or(false),
+                    effect.unwrap_or(0),
                 ) {
                     Ok(Some(id)) => {
                         let ud = lua.create_userdata(CreatureRef(id))?;

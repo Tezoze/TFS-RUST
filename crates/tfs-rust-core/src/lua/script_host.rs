@@ -246,8 +246,9 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         z: u8,
         extended: bool,
         force: bool,
+        effect: u8,
     ) -> Result<Option<u64>, String> {
-        self.lua_script_create_monster(&name, x, y, z, extended, force)
+        self.lua_script_create_monster(&name, x, y, z, extended, force, effect)
     }
 
     fn summon_creature(&mut self, master_id: u64, name: String) -> Result<Option<u64>, String> {

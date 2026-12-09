@@ -401,8 +401,9 @@ pub fn call_create_monster(
     z: u8,
     extended: bool,
     force: bool,
+    effect: u8,
 ) -> Result<Option<u64>, String> {
-    with_script_host(|host| host.create_monster(name, x, y, z, extended, force))
+    with_script_host(|host| host.create_monster(name, x, y, z, extended, force, effect))
 }
 
 /// `Game.startRaid(name)` — TFS `luaGameStartRaid`. Returns `RETURNVALUE_*` integer.

@@ -940,6 +940,7 @@ impl crate::script_host::ScriptHost for () {
         z: u8,
         extended: bool,
         force: bool,
+        _effect: u8,
     ) -> Result<Option<u64>, String> {
         apply_test_mutation(LuaMutation::CreateMonster {
             name,

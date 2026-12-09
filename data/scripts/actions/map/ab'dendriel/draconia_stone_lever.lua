@@ -5,6 +5,10 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		item:transform(2773, 1)
 		item:decay()
 		Game.removeItemInPosition({x = 32790, y = 31594, z = 07}, 1772)
+	elseif item:getId() == 2772 then
+		-- moveuse.dat:197: the lever still moves when the stone is gone.
+		item:transform(2773, 1)
+		item:decay()
 	elseif item:getId() == 2773 and Game.isItemInPosition({x = 32790, y = 31594, z = 07}, 1772) then
 		item:transform(2772, 1)
 		item:decay()

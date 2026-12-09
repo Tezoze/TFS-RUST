@@ -209,9 +209,11 @@ pub trait ScriptHost {
         target_id: u64,
     ) -> Result<Option<bool>, String>;
 
-    /// `Game.createMonster(name, pos[, extended[, force]])` — PC-3a Gap 5.
+    /// `Game.createMonster(name, pos[, extended[, force[, magicEffect]]])` — PC-3a Gap 5.
     /// C++ `luascript.cpp` `luaGameCreateMonster`. Result creature id via
-    /// [`set_mutation_item_result`] (None → Lua nil).
+    /// [`set_mutation_item_result`] (None → Lua nil). `effect` (0 = none) is shown on the
+    /// monster's field before it appears, as 7.72 `CreateMonster(..., ShowEffect)`.
+    #[allow(clippy::too_many_arguments)]
     fn create_monster(
         &mut self,
         name: String,
@@ -220,6 +222,7 @@ pub trait ScriptHost {
         z: u8,
         extended: bool,
         force: bool,
+        effect: u8,
     ) -> Result<Option<u64>, String>;
 
     /// `Game.summonCreature(master, name)` — `SearchSummonField` placement.

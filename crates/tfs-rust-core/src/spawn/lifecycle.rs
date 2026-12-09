@@ -637,6 +637,8 @@ impl GameWorld {
 
     /// `Game.createMonster` — PC-3a Gap 5. Like [`Self::spawn_monster`] without a spawn slot.
     /// C++ `luascript.cpp` `luaGameCreateMonster` → `Monster::createMonster` + `placeCreature`.
+    /// `effect` (0 = none) is 7.72 `CreateMonster(..., ShowEffect)`.
+    #[allow(clippy::too_many_arguments)]
     pub fn lua_script_create_monster(
         &mut self,
         name: &str,
@@ -645,6 +647,7 @@ impl GameWorld {
         z: u8,
         extended: bool,
         force: bool,
+        effect: u8,
     ) -> Result<Option<u64>, String> {
         let center = Position { x, y, z };
         let Some(mtype) = self.monsters_db.get_by_name(name).map(monster_spawn_fields) else {
@@ -736,6 +739,11 @@ impl GameWorld {
             .unwrap_or(center);
         self.monster_on_creature_appear_self(cid);
         self.broadcast_creature_appear(cid, placed);
+        // `if (ShowEffect) GraphicalEffect(x, y, z, EFFECT_ENERGY)` on the free field, after
+        // the `TMonster` ctor put the monster there (`crnonpl.cc` CreateMonster).
+        if effect != 0 {
+            self.broadcast_magic_effect(placed, effect);
+        }
         self.finish_monster_spawn(cid, &mtype.loot, false, true);
         Ok(Some(cid.data().as_ffi()))
     }

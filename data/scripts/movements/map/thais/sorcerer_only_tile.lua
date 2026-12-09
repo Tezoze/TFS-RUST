@@ -5,7 +5,12 @@ function moveevent.onStepIn(creature, item, position, fromPosition)
 		item:transform(453, 1)
 		item:decay()
 	else
-		creature:teleportTo({x = 32308, y = 32267, z = 7})
+		-- moveuse.dat:1417/1419: MoveTop to the guild door, effect 13 on both fields.
+		local here = item:getPosition()
+		local dest = {x = 32308, y = 32267, z = 7}
+		doRelocate(here, dest)
+		Game.sendMagicEffect(here, 13)
+		Game.sendMagicEffect(dest, 13)
 	end
 end
 

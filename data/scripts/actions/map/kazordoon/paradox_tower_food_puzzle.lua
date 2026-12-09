@@ -13,6 +13,11 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		item:decay()
 	elseif item:getId() == 2772 then
 		Game.sendMagicEffect({x = 32479, y = 31905, z = 04}, 3)
+	elseif item:getId() == 2773 then
+		-- moveuse.dat:348: pulling back removes the ladder again.
+		item:transform(2772, 1)
+		item:decay()
+		Game.removeItemInPosition({x = 32476, y = 31904, z = 04}, 1948)
 	end
 	return true
 end

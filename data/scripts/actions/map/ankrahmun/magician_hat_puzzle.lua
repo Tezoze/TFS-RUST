@@ -13,10 +13,10 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.removeItemsInPosition({x = item:getPosition().x - 1, y = item:getPosition().y, z = 14})
 		Game.createItem(3595, 1, {x = 33117, y = item:getPosition().y, z = 14})
 		player:setStorageValue(258, 1)
+		-- moveuse.dat:169/171/173: the same two fields, then the one by this lever.
+		Game.sendMagicEffect({x = 33119, y = 32762, z = 14}, 15)
 		Game.sendMagicEffect({x = 33122, y = 32765, z = 14}, 15)
-		Game.sendMagicEffect({x = 33117, y = 32761, z = 14}, 15)
-		Game.sendMagicEffect({x = 33117, y = 32762, z = 14}, 15)
-		Game.sendMagicEffect({x = 33117, y = 32763, z = 14}, 15)
+		Game.sendMagicEffect({x = 33117, y = item:getPosition().y, z = 14}, 15)
 	elseif item:getId() == 2773 then 
 		item:transform(2772, 1)
 		item:decay()

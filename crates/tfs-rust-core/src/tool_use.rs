@@ -679,7 +679,7 @@ fn check_scarab_tile(world: &mut GameWorld, pos: Position) {
     if dice_1_to_100(world) <= world.tool_ids.scarab_spawn_chance {
         let name = world.tool_ids.scarab_monster.clone();
         if !name.is_empty() {
-            let _ = world.lua_script_create_monster(&name, pos.x, pos.y, pos.z, false, false);
+            let _ = world.lua_script_create_monster(&name, pos.x, pos.y, pos.z, false, false, 0);
         }
     } else if let Some(coin) = world.tool_ids.named("scarabCoin") {
         let _ = world.lua_script_game_create_item(coin, 1, Some((pos.x, pos.y, pos.z)));
