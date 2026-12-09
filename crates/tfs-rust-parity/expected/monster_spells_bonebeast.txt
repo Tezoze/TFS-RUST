@@ -1,5 +1,5 @@
 scenario monster_spells_bonebeast
 heap: match (48 lines)
-rng: match (173 lines)
+rng: match (174 lines)
 state: match (38 lines)
 wire: match (30 lines)

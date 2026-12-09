@@ -1,5 +1,5 @@
 scenario floor_corner_ramps_chase
-heap: match (75 lines)
-rng: match (100 lines)
-state: match (33 lines)
-wire: match (29 lines)
+heap: match (79 lines)
+rng: match (102 lines)
+state: match (35 lines)
+wire: match (31 lines)

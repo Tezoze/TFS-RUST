@@ -1,5 +1,5 @@
 scenario death_skill_loss
 heap: match (62 lines)
-rng: match (400 lines)
+rng: match (404 lines)
 state: match (22 lines)
 wire: match (37 lines)

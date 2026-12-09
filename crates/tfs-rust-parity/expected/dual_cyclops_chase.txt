@@ -1,5 +1,5 @@
 scenario dual_cyclops_chase
 heap: match (68 lines)
-rng: match (70 lines)
+rng: match (72 lines)
 state: match (33 lines)
 wire: match (22 lines)

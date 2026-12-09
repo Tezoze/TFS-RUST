@@ -1,0 +1,5 @@
+scenario raid_radius_roam
+heap: match (111 lines)
+rng: match (297 lines)
+state: match (40 lines)
+wire: match (3 lines)

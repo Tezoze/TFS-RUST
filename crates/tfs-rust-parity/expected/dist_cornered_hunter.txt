@@ -1,5 +1,5 @@
 scenario dist_cornered_hunter
 heap: match (122 lines)
-rng: match (183 lines)
+rng: match (184 lines)
 state: match (49 lines)
 wire: match (42 lines)

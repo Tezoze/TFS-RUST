@@ -1,0 +1,16 @@
+# A paladin shoots a stack of arrows from a bow at a rat (TCombat::RangeAttack bow branch): ammo from the ammo slot, misses drop arrows, the stack count and capacity update.
+name bow_arrows
+seed 42
+beats 300
+arena 7
+player p1 0 0
+vocation p1 paladin
+level p1 20
+hp p1 185 185
+mana p1 300 300
+skill p1 distance 40
+equip p1 right 3350
+equip p1 ammo 3447 10
+monster m rat 4 0
+at 2 p1 attack m
+wire

@@ -1,5 +1,5 @@
 scenario summon_bazir
 heap: match (24 lines)
-rng: match (256 lines)
+rng: match (257 lines)
 state: match (14 lines)
 wire: match (14 lines)

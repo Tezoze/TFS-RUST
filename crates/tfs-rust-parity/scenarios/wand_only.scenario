@@ -1,0 +1,14 @@
+# A sorcerer attacks with a wand of vortex alone (TCombat::RangeAttack wand branch).
+name wand_only
+seed 42
+beats 200
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 20
+hp p1 185 185
+mana p1 300 300
+equip p1 right 3074
+monster m rat 3 0
+at 2 p1 attack m
+wire

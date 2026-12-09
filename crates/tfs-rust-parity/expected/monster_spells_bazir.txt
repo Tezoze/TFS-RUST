@@ -1,5 +1,5 @@
 scenario monster_spells_bazir
 heap: match (24 lines)
-rng: match (248 lines)
+rng: match (249 lines)
 state: match (18 lines)
 wire: match (15 lines)

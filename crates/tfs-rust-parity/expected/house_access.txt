@@ -1,5 +1,5 @@
 scenario house_access
-heap: match (51 lines)
-rng: match (46 lines)
-state: match (23 lines)
-wire: match (55 lines)
+heap: match (55 lines)
+rng: match (47 lines)
+state: match (28 lines)
+wire: match (61 lines)

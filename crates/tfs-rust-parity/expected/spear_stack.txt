@@ -1,0 +1,5 @@
+scenario spear_stack
+heap: match (62 lines)
+rng: match (124 lines)
+state: match (20 lines)
+wire: match (17 lines)
