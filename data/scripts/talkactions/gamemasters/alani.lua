@@ -51,60 +51,47 @@ local marks = {
 	{"Eremo", {x = 33323, y = 31883, z = 7}},
 }
 
-local condition = Condition(CONDITION_HASTE)
-condition:setParameter(CONDITION_PARAM_TICKS, -1)
+-- 7.72 gamemaster spells (magic.cc CharacterRightSpell), run natively:
+--   alani <up|down|fast|fastest|slow|normal|x,y,z|[x,y,z]|mark>  Teleport (al ani para)
+--   alani sio "<name>"                                          TeleportToCreature (al ani sio para)
+--   alani hur <up|down>                                         MagicClimbing (al ani hur para)
+-- 7.72 checks one character right per form; here the group's access flag stands in for them.
+local function unquote(s)
+	return (s:gsub('^"', ""):gsub('"$', ""))
+end
 
 local talkaction = TalkAction("alani")
 
 function talkaction.onSay(player, words, param, type)
-	if param == "normal" or param == "slow" then
-		player:removeCondition(CONDITION_HASTE)
-		player:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
-	elseif param == "fast" then
-		condition:setParameter(CONDITION_PARAM_SPEED, 100)
-		player:addCondition(condition)
-		player:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
-	elseif param == "fastest" then
-		condition:setParameter(CONDITION_PARAM_SPEED, 200)
-		player:addCondition(condition)
-		player:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
-	else
-		local floorchangeIndex = string.find(param, "hur")
-		if floorchangeIndex ~= nil then
-			local fromPosition = player:getPosition()
-
-			if string.find(param, "up") and fromPosition.z ~= 8 or string.find(param, "down") and fromPosition.z ~= 7 then
-				local toPosition = player:getPosition()
-				toPosition:getNextPosition(player:getDirection())
-
-				local tile = Tile(string.find(param, "up") and Position(fromPosition.x, fromPosition.y, fromPosition.z - 1) or toPosition)
-				if not tile or not tile:getGround() and not tile:hasFlag(string.find(param, "up") and TILESTATE_IMMOVABLEBLOCKSOLID or TILESTATE_BLOCKSOLID) then
-					tile = Tile(toPosition.x, toPosition.y, toPosition.z + (string.find(param, "up") and -1 or 1))
-
-					if tile and tile:getGround() and not tile:hasFlag(bit.bor(TILESTATE_IMMOVABLEBLOCKSOLID, TILESTATE_FLOORCHANGE)) then
-						player:getPosition():sendMagicEffect(CONST_ME_TELEPORT)
-						return player:move(tile, bit.bor(FLAG_IGNOREBLOCKITEM, FLAG_IGNOREBLOCKCREATURE))
-					end
-				end
-				player:getPosition():sendMagicEffect(CONST_ME_POFF)
-				return false
-			end
-		end
-
-		for _, i in ipairs(marks) do
-			if i[1]:lower() == param then
-				player:teleportTo(i[2])
-				player:setDirection(DIRECTION_SOUTH)
-				player:getPosition():sendMagicEffect(CONST_ME_TELEPORT)
-				return false
-			end
-		end
-
-		player:sendCancelMessage("There is no mark of this name.")
+	if not player:getGroup():getAccess() then
+		return true
 	end
+
+	param = param:match("^%s*(.-)%s*$")
+	if param == "" then
+		return true
+	end
+
+	local first, rest = param:match("^(%S+)%s+(.+)$")
+	if first and first:lower() == "sio" then
+		player:gmTeleportToPlayer(rest)
+		return false
+	elseif first and first:lower() == "hur" then
+		player:gmLevitate(unquote(rest))
+		return false
+	end
+
+	local name = unquote(param):lower()
+	local mark
+	for _, entry in ipairs(marks) do
+		if entry[1]:lower() == name then
+			mark = entry[2]
+			break
+		end
+	end
+	player:gmTeleport(param, mark)
 	return false
 end
 
-talkaction:access(true)
 talkaction:separator(" ")
 talkaction:register()

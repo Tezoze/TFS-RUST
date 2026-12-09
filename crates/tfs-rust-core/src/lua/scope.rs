@@ -272,6 +272,21 @@ pub fn fire_on_use_action(
         .get(item)
         .map(|i| (i.item_type, i.action_id(), i.unique_id()))
         .unwrap_or((0, 0, 0));
+    // 7.72 `Use` hands a `USEEVENT` object to its `moveuse.dat` rules (`operate.cc:2570-2575`,
+    // `UseObject` / `UseObjects`, `moveuse.cc:2213-2260`). A script bound to the object's
+    // action or unique id (a custom quest script) still goes first.
+    let bound_script =
+        (action_id != 0 || unique_id != 0) && world.events.has_use_action(0, action_id, unique_id);
+    if !bound_script {
+        let target = match (target_creature, target_item) {
+            (Some(c), _) => Some(crate::moveuse::MoveUseThing::Creature(c)),
+            (None, Some(t)) if t != item => Some(crate::moveuse::MoveUseThing::Item(t)),
+            _ => None,
+        };
+        if let Some(handled) = crate::moveuse::try_use_event(world, player, item, target) {
+            return handled;
+        }
+    }
     if !world.events.has_use_action(item_type, action_id, unique_id) {
         return false;
     }

@@ -6,8 +6,8 @@ use mlua::{UserDataMethods, Value};
 
 use crate::context::CreatureRef;
 use crate::lua_mutation::{
-    call_lua_add_skill_levels, call_lua_change_experience, call_lua_send_private_message,
-    call_lua_set_account_type,
+    call_lua_add_skill_levels, call_lua_change_experience, call_lua_gm_spell,
+    call_lua_send_private_message, call_lua_set_account_type,
 };
 
 /// 772 `SpeakClasses` private message (`const.h:65`): TFS's default
@@ -60,6 +60,32 @@ pub(super) fn add_progress_and_admin_methods<M: UserDataMethods<CreatureRef>>(me
     });
     methods.add_method("addMagicLevel", |_, this, levels: i32| {
         call_lua_add_skill_levels(this.0, SKILL_MAGLEVEL, levels).map_err(mlua::Error::runtime)
+    });
+
+    // 7.72 gamemaster spells (`magic.cc` `CharacterRightSpell`), run natively so the
+    // talkaction scripts only choose words and gating:
+    // `player:gmTeleport(param[, markPosition])` = `al ani para` (`Teleport`),
+    // `player:gmTeleportToPlayer(name)` = `al ani sio para` (`TeleportToCreature`),
+    // `player:gmLevitate("up"|"down")` = `al ani hur para` (`MagicClimbing`).
+    methods.add_method(
+        "gmTeleport",
+        |_, this, (param, mark): (String, Option<Value>)| {
+            let mark = match mark {
+                Some(Value::UserData(ud)) => {
+                    let p = ud.borrow::<crate::userdata::position::PositionRef>()?;
+                    Some((p.x, p.y, p.z))
+                }
+                Some(Value::Table(t)) => Some((t.get("x")?, t.get("y")?, t.get("z")?)),
+                _ => None,
+            };
+            call_lua_gm_spell(this.0, 0, &param, mark).map_err(mlua::Error::runtime)
+        },
+    );
+    methods.add_method("gmTeleportToPlayer", |_, this, name: String| {
+        call_lua_gm_spell(this.0, 1, &name, None).map_err(mlua::Error::runtime)
+    });
+    methods.add_method("gmLevitate", |_, this, direction: String| {
+        call_lua_gm_spell(this.0, 2, &direction, None).map_err(mlua::Error::runtime)
     });
 
     // `luaPlayerSetAccountType(accountType)`.

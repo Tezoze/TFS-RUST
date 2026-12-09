@@ -1,0 +1,19 @@
+# 7.72 magic.cc MagicClimbing (GM, LEVITATE right): alani hur up/down
+name gm_alani_hur
+seed 7
+beats 40
+arena 7
+player p1 0 0
+hp p1 500 500
+right p1 ACCESS
+group p1 99
+right p1 LEVITATE
+floor -1
+floor 1
+hole 0 1
+at 2 p1 say alani hur up
+at 6 p1 say alani hur down
+at 10 p1 turn s
+at 14 p1 say alani hur down
+at 20 p1 say alani hur up
+wire

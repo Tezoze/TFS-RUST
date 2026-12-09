@@ -204,6 +204,10 @@ impl GameWorld {
                                 TimerStep::Idle => cond.set_skill_timer(timer),
                             }
                         }
+                        // A go-strength `MDAct` set with no timer (GM `alani fast`,
+                        // `magic.cc:1505` `SetMDAct`) is not in the timer list: nothing runs.
+                        ConditionType::Haste | ConditionType::Paralyze
+                            if cond.timer_rounds_left.is_none() => {}
                         ctype if uses_skill_timer_process(ctype) => {
                             let mut timer = cond.skill_timer();
                             match timer.process() {

@@ -50,6 +50,10 @@ pub const PLAYER_FLAG_CAN_EDIT_HOUSES: u64 = 1 << 17;
 pub const PLAYER_FLAG_CAN_PUSH_ALL_CREATURES: u64 = 1 << 21;
 /// C++ `PlayerFlag_CanTalkRedPrivate` — `src/const.h`
 pub const PLAYER_FLAG_CAN_TALK_RED_PRIVATE: u64 = 1 << 22;
+/// C++ `PlayerFlag_CanTalkRedChannel` — `src/const.h` bit 23.
+pub const PLAYER_FLAG_CAN_TALK_RED_CHANNEL: u64 = 1 << 23;
+/// C++ `PlayerFlag_TalkOrangeHelpChannel` — `src/const.h` bit 24.
+pub const PLAYER_FLAG_TALK_ORANGE_HELP_CHANNEL: u64 = 1 << 24;
 /// C++ `PlayerFlag_CannotBeMuted` — `src/const.h`
 pub const PLAYER_FLAG_CANNOT_BE_MUTED: u64 = 1 << 36;
 /// C++ `PlayerFlag_SetMaxSpeed` — `src/const.h`. When set, `Player::updateBaseSpeed`
@@ -91,6 +95,8 @@ fn flag_name_to_bit(name: &str) -> Option<u64> {
         "canedithouses" => Some(PLAYER_FLAG_CAN_EDIT_HOUSES),
         "canpushallcreatures" => Some(PLAYER_FLAG_CAN_PUSH_ALL_CREATURES),
         "cantalkredprivate" => Some(PLAYER_FLAG_CAN_TALK_RED_PRIVATE),
+        "cantalkredchannel" => Some(PLAYER_FLAG_CAN_TALK_RED_CHANNEL),
+        "talkorangehelpchannel" => Some(PLAYER_FLAG_TALK_ORANGE_HELP_CHANNEL),
         "cannotbemuted" => Some(PLAYER_FLAG_CANNOT_BE_MUTED),
         "setmaxspeed" => Some(PLAYER_FLAG_SET_MAX_SPEED),
         "ignoreprotectionzone" => Some(PLAYER_FLAG_IGNORE_PROTECTION_ZONE),

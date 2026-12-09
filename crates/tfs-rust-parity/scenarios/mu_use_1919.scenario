@@ -1,0 +1,67 @@
+# moveuse.dat:1919: Use, IsType (Obj1,2772), IsPosition (Obj1,[32471,32087,15]) -> Change(Obj1,2773,0), ChangeOnMap([32448,32104,15],2772,2773,0), MoveTopOnMap([32456,32100,15],1771,[32452,32100,15]), MoveTopOnMap([32456,32101,15],1771,[32452,32101,15]), MoveTopOnMap([32456,32102,15],1771,[32452,32102,15]), MoveTopOnMa
+name mu_use_1919
+seed 1919
+beats 25
+arena 24
+origin 32471 32087 15
+item 2772 0 0
+hole -15 13
+item 1771 -15 13
+hole -15 14
+item 1771 -15 14
+hole -15 15
+item 1771 -15 15
+hole -15 16
+item 1771 -15 16
+hole -16 13
+item 1771 -16 13
+hole -16 14
+item 1771 -16 14
+hole -16 15
+item 1771 -16 15
+hole -16 16
+item 1771 -16 16
+hole -17 13
+item 1771 -17 13
+hole -17 14
+item 1771 -17 14
+hole -17 15
+item 1771 -17 15
+hole -17 16
+item 1771 -17 16
+hole -18 13
+item 1771 -18 13
+hole -18 14
+item 1771 -18 14
+hole -18 15
+item 1771 -18 15
+hole -18 16
+item 1771 -18 16
+item 2772 -23 17
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -23 17
+watch -19 13
+watch -19 14
+watch -19 15
+watch -19 16
+watch -18 13
+watch -18 14
+watch -18 15
+watch -18 16
+watch -17 13
+watch -17 14
+watch -17 15
+watch -17 16
+watch -16 13
+watch -16 14
+watch -16 15
+watch -16 16
+watch -15 13
+watch -15 14
+watch -15 15
+watch -15 16
+at 2 p1 use 2772 0 0
+wire

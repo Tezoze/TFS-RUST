@@ -116,9 +116,11 @@ fn register_player_flags(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("PlayerFlag_CannotAttackPlayer", 1i32 << 1)?;
     globals.set("PlayerFlag_CannotAttackMonster", 1i32 << 2)?;
     globals.set("PlayerFlag_CannotBeAttacked", 1i32 << 3)?;
-    globals.set("PlayerFlag_CanTalkRedPrivate", 1i32 << 21)?; // const.h:264
-    globals.set("PlayerFlag_CanTalkRedChannel", 1i32 << 22)?; // const.h:265
-    globals.set("PlayerFlag_TalkOrangeHelpChannel", 1i32 << 23)?; // const.h:266
+    // Same bits as the server's group flags (`tfs-rust-core` `player/flags.rs`).
+    globals.set("PlayerFlag_CanBroadcast", 1i32 << 16)?;
+    globals.set("PlayerFlag_CanTalkRedPrivate", 1i32 << 22)?;
+    globals.set("PlayerFlag_CanTalkRedChannel", 1i32 << 23)?;
+    globals.set("PlayerFlag_TalkOrangeHelpChannel", 1i32 << 24)?;
     // const.h:506 — PC-3a Phase 5: `conjureItem` dual-hand mana gate.
     globals.set("PlayerFlag_HasInfiniteMana", 1i64 << 10)?;
     // const.h:516 — used by quest / capacity scripts.
@@ -446,9 +448,9 @@ mod tests {
         assert_eq!(get("PlayerFlag_CannotAttackPlayer"), 1 << 1);
         assert_eq!(get("PlayerFlag_CannotAttackMonster"), 1 << 2);
         assert_eq!(get("PlayerFlag_CannotBeAttacked"), 1 << 3);
-        assert_eq!(get("PlayerFlag_CanTalkRedPrivate"), 1 << 21);
-        assert_eq!(get("PlayerFlag_CanTalkRedChannel"), 1 << 22);
-        assert_eq!(get("PlayerFlag_TalkOrangeHelpChannel"), 1 << 23);
+        assert_eq!(get("PlayerFlag_CanTalkRedPrivate"), 1 << 22);
+        assert_eq!(get("PlayerFlag_CanTalkRedChannel"), 1 << 23);
+        assert_eq!(get("PlayerFlag_TalkOrangeHelpChannel"), 1 << 24);
         assert_eq!(
             globals
                 .get::<i64>("PlayerFlag_HasInfiniteMana")

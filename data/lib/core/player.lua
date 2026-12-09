@@ -152,3 +152,19 @@ function Player.getWeaponType(self)
 	return WEAPON_NONE
 end
 
+
+-- Account number of a character by name, online or not; 0 when there is none.
+function getAccountNumberByPlayerName(name)
+	local player = Player(name)
+	if player then
+		return player:getAccountId()
+	end
+
+	local resultId = db.storeQuery("SELECT `account_id` FROM `players` WHERE `name` = " .. db.escapeString(name))
+	if resultId ~= false then
+		local accountId = result.getNumber(resultId, "account_id")
+		result.free(resultId)
+		return accountId
+	end
+	return 0
+end

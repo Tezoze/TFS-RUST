@@ -298,6 +298,11 @@ impl GameWorld {
             return true;
         }
 
+        // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74): native first.
+        if self.house_spell_772(cid, text) {
+            return true;
+        }
+
         // Look up the spell by matching player-typed text against registered
         // spell words. C++ `Spells::getInstantSpell` — `spells.cpp:223-251`.
         // This handles comma-separated registered words (e.g. `"ex,evo, vis, lux"`)
@@ -1763,7 +1768,7 @@ pub(crate) fn active_condition_from_apply_spec(
         ConditionType::Outfit => (
             ConditionData::Outfit {
                 look_type: spec.look_type,
-                look_type_ex: 0,
+                look_type_ex: u16::try_from(spec.look_type_ex).unwrap_or(0),
             },
             rounds_from_ticks,
             0,

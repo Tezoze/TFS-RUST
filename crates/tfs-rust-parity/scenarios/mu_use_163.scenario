@@ -1,0 +1,15 @@
+# moveuse.dat:163: Use, IsType (Obj1,2617), IsPosition (Obj1,[33209,32701,13]), IsObjectThere ([33211,32698,13],1306) -> DeleteOnMap([33211,32698,13],1306)
+name mu_use_163
+seed 163
+beats 25
+arena 10
+origin 33209 32701 13
+item 2617 0 0
+item 1306 2 -3
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 2 -3
+at 2 p1 use 2617 0 0
+wire

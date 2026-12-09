@@ -1,0 +1,22 @@
+# moveuse.dat:364: Use, IsType (Obj1,2772), IsPosition (Obj1,[32092,32148,09]), IsObjectThere ([32090,32148,09],2772), IsObjectThere ([32092,32148,09],2772), IsObjectThere ([32094,32148,09],2772), IsObjectThere ([32088,32148,09],2772) -> Change(Obj1,2773,0), DeleteOnMap([32092,32149,10],1282) "Rookgaard Monster Traini
+name mu_use_364
+seed 364
+beats 25
+arena 10
+origin 32092 32148 9
+floor 1
+item 2772 0 0
+item 2772 -2 0
+item 2772 0 0
+item 2772 2 0
+item 2772 -4 0
+itemz 1282 0 1 1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -4 0
+watch -2 0
+watch 2 0
+at 2 p1 use 2772 0 0
+wire

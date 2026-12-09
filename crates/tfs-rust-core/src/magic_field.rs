@@ -79,7 +79,7 @@ impl GameWorld {
     ///
     /// The caster counts only while the field is under 5 seconds old:
     /// `TOTALEXPIRETIME - CronInfo(Obj) < 5` (`moveuse.cc:1119-1124`).
-    fn field_owner_attacker(&self, field_item_id: Option<ItemId>) -> Option<CreatureId> {
+    pub(crate) fn field_owner_attacker(&self, field_item_id: Option<ItemId>) -> Option<CreatureId> {
         let iid = field_item_id?;
         let item = self.items.get(iid)?;
         let owner_wire = item.attributes.as_ref()?.get_owner();

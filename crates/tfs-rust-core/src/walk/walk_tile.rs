@@ -80,7 +80,7 @@ fn tile_has_bank(world: &GameWorld, body: &crate::tile::TileBody) -> bool {
 
 /// 772 `CoordinateFlag(UNPASS)` — solid item, `BLOCKSOLID` tile flag, or a creature
 /// (`objects.srv` TypeID 99 `{Container,Unpass}`).
-fn tile_has_unpass(world: &GameWorld, body: &crate::tile::TileBody) -> bool {
+pub(crate) fn tile_has_unpass(world: &GameWorld, body: &crate::tile::TileBody) -> bool {
     if (body.flags & tilestate::BLOCKSOLID) != 0 {
         return true;
     }

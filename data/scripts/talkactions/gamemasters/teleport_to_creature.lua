@@ -1,4 +1,4 @@
-local talkaction = TalkAction("/goto", "alana sio")
+local talkaction = TalkAction("/goto")
 
 function talkaction.onSay(player, words, param)
 	if not player:getGroup():getAccess() then

@@ -1,0 +1,13 @@
+# moveuse.dat:269: Use, IsType (Obj1,2773), IsPosition (Obj1,[32310,31976,13]) -> Change(Obj1,2772,0)
+name mu_use_269
+seed 269
+beats 25
+arena 10
+origin 32310 31976 13
+item 2773 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 2773 0 0
+wire

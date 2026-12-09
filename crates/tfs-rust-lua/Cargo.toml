@@ -19,5 +19,9 @@ path = "src/bin/import_npcs.rs"
 name = "emit-lua-defs"
 path = "src/bin/emit_lua_defs.rs"
 
+[[bin]]
+name = "gen-item-rules"
+path = "src/bin/gen_item_rules.rs"
+
 [lints]
 workspace = true

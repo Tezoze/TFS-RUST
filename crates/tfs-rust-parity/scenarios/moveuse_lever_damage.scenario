@@ -1,0 +1,35 @@
+# Generated moveuse rules moveuse.dat:168/169 (Ankrahmun tomb lever, origin on the real
+# lever): Random(70) picks the trap branch, which swaps the stone 2321 for 3242 and
+# deals 200 fire damage from no attacker (Damage(Null,User,4,200)); otherwise it lays
+# 3595, sets quest value 258 and shows three effects. The lever is used again after it
+# is reset, so both branches run under the fixed seed. Ankrahmun is a premium area
+# (crplayer.cc TPlayer::TPlayer sends free accounts home), so p1 is premium.
+name moveuse_lever_damage
+seed 11
+beats 120
+arena 6
+origin 33118 32761 14
+player p1 1 0
+hp p1 400 400
+premium p1
+item 2772 0 0
+item 2321 -1 0
+watch 0 0
+watch -1 0
+at 2 p1 use 2772 0 0
+at 20 world clear 0 0
+at 20 world clear -1 0
+at 21 world item 2772 0 0
+at 21 world item 2321 -1 0
+at 30 p1 use 2772 0 0
+at 50 world clear 0 0
+at 50 world clear -1 0
+at 51 world item 2772 0 0
+at 51 world item 2321 -1 0
+at 60 p1 use 2772 0 0
+at 80 world clear 0 0
+at 80 world clear -1 0
+at 81 world item 2772 0 0
+at 81 world item 2321 -1 0
+at 90 p1 use 2772 0 0
+wire

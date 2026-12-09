@@ -1,0 +1,63 @@
+# moveuse.dat:1913: Use, IsType (Obj1,2773), IsPosition (Obj1,[32448,32104,15]) -> Change(Obj1,2772,0), ChangeOnMap([32471,32087,15],2773,2772,0), ChangeOnMap([32453,32100,15],618,1771,0), ChangeOnMap([32453,32101,15],618,1771,0), ChangeOnMap([32453,32102,15],618,1771,0), ChangeOnMap([32453,32103,15],618,1771,0), Chang
+name mu_use_1913
+seed 1913
+beats 25
+arena 24
+origin 32448 32104 15
+item 2773 0 0
+hole 5 -4
+item 618 5 -4
+hole 5 -3
+item 618 5 -3
+hole 5 -2
+item 618 5 -2
+hole 5 -1
+item 618 5 -1
+hole 6 -4
+item 618 6 -4
+hole 6 -3
+item 618 6 -3
+hole 6 -2
+item 618 6 -2
+hole 6 -1
+item 618 6 -1
+hole 7 -4
+item 618 7 -4
+hole 7 -3
+item 618 7 -3
+hole 7 -2
+item 618 7 -2
+hole 7 -1
+item 618 7 -1
+hole 8 -4
+item 618 8 -4
+hole 8 -3
+item 618 8 -3
+hole 8 -2
+item 618 8 -2
+hole 8 -1
+item 618 8 -1
+item 2773 23 -17
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 5 -4
+watch 5 -3
+watch 5 -2
+watch 5 -1
+watch 6 -4
+watch 6 -3
+watch 6 -2
+watch 6 -1
+watch 7 -4
+watch 7 -3
+watch 7 -2
+watch 7 -1
+watch 8 -4
+watch 8 -3
+watch 8 -2
+watch 8 -1
+watch 23 -17
+at 2 p1 use 2773 0 0
+wire

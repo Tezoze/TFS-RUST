@@ -126,6 +126,9 @@ function Creature:getTotalMoney(...) end
 function Creature:getTown(...) end
 function Creature:getType(...) end
 function Creature:getVocation(...) end
+function Creature:gmLevitate(...) end
+function Creature:gmTeleport(...) end
+function Creature:gmTeleportToPlayer(...) end
 function Creature:hasFlag(...) end
 function Creature:hasLearnedSpell(...) end
 function Creature:hasOutfit(...) end
@@ -288,6 +291,81 @@ function Item:setDecay(...) end
 function Item:setStoreItem(...) end
 function Item:setUniqueId(...) end
 function Item:transform(...) end
+
+---@class ItemRuleEvent
+ItemRuleEvent = {}
+
+function ItemRuleEvent:change(...) end
+function ItemRuleEvent:changeAttribute(...) end
+function ItemRuleEvent:changeOnMap(...) end
+function ItemRuleEvent:changeRel(...) end
+function ItemRuleEvent:countObjects(...) end
+function ItemRuleEvent:countObjectsOnMap(...) end
+function ItemRuleEvent:create(...) end
+function ItemRuleEvent:createOnMap(...) end
+function ItemRuleEvent:damage(...) end
+function ItemRuleEvent:delete(...) end
+function ItemRuleEvent:deleteAllOnMap(...) end
+function ItemRuleEvent:deleteInInventory(...) end
+function ItemRuleEvent:deleteOnMap(...) end
+function ItemRuleEvent:deleteTopOnMap(...) end
+function ItemRuleEvent:description(...) end
+function ItemRuleEvent:effect(...) end
+function ItemRuleEvent:effectOnMap(...) end
+function ItemRuleEvent:hasFlag(...) end
+function ItemRuleEvent:hasInstanceAttribute(...) end
+function ItemRuleEvent:hasLevel(...) end
+function ItemRuleEvent:hasProfession(...) end
+function ItemRuleEvent:hasQuestValue(...) end
+function ItemRuleEvent:hasRight(...) end
+function ItemRuleEvent:isCreature(...) end
+function ItemRuleEvent:isCreatureThere(...) end
+function ItemRuleEvent:isDressed(...) end
+function ItemRuleEvent:isHouse(...) end
+function ItemRuleEvent:isHouseOwner(...) end
+function ItemRuleEvent:isObjectInInventory(...) end
+function ItemRuleEvent:isObjectThere(...) end
+function ItemRuleEvent:isPeaceful(...) end
+function ItemRuleEvent:isPlayer(...) end
+function ItemRuleEvent:isPlayerThere(...) end
+function ItemRuleEvent:isPosition(...) end
+function ItemRuleEvent:isProtectionZone(...) end
+function ItemRuleEvent:isType(...) end
+function ItemRuleEvent:loadDepot(...) end
+function ItemRuleEvent:logout(...) end
+function ItemRuleEvent:mayLogout(...) end
+function ItemRuleEvent:monster(...) end
+function ItemRuleEvent:monsterOnMap(...) end
+function ItemRuleEvent:move(...) end
+function ItemRuleEvent:moveAll(...) end
+function ItemRuleEvent:moveAllOnMap(...) end
+function ItemRuleEvent:moveAllRel(...) end
+function ItemRuleEvent:moveRel(...) end
+function ItemRuleEvent:moveTop(...) end
+function ItemRuleEvent:moveTopOnMap(...) end
+function ItemRuleEvent:moveTopRel(...) end
+function ItemRuleEvent:object(...) end
+function ItemRuleEvent:random(...) end
+function ItemRuleEvent:retrieve(...) end
+function ItemRuleEvent:saveDepot(...) end
+function ItemRuleEvent:sendMail(...) end
+function ItemRuleEvent:setAttribute(...) end
+function ItemRuleEvent:setQuestValue(...) end
+function ItemRuleEvent:setStart(...) end
+function ItemRuleEvent:testSkill(...) end
+function ItemRuleEvent:text(...) end
+function ItemRuleEvent:textOnMap(...) end
+function ItemRuleEvent:writeName(...) end
+function ItemRuleEvent:writeText(...) end
+
+---@class ItemRules
+ItemRules = {}
+
+function ItemRules.collision(...) end
+function ItemRules.movement(...) end
+function ItemRules.multiUse(...) end
+function ItemRules.separation(...) end
+function ItemRules.use(...) end
 
 ---@class ItemType
 ItemType = {}

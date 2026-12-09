@@ -73,6 +73,7 @@ pub mod matrix_area;
 mod monster;
 mod move_bound_772;
 mod movement_event;
+mod moveuse;
 mod native_spell_combat;
 mod net_load;
 mod npc;

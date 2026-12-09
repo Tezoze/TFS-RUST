@@ -1,0 +1,46 @@
+# moveuse.dat:1917: Use, IsType (Obj1,2772), IsPosition (Obj1,[32432,32219,06]) -> Change(Obj1,2773,0), MoveTopOnMap([32433,32224,07],1771,[32429,32224,07]), MoveTopOnMap([32433,32225,07],1771,[32429,32225,07]), MoveTopOnMap([32433,32226,07],1771,[32429,32226,07]), MoveTopOnMap([32433,32227,07],1771,[32429,32226,07]), 
+name mu_use_1917
+seed 1917
+beats 25
+arena 10
+origin 32432 32219 6
+floor 1
+item 2772 0 0
+hole 1 5 1
+itemz 1771 1 5 1
+hole 1 6 1
+itemz 1771 1 6 1
+hole 1 7 1
+itemz 1771 1 7 1
+hole 1 8 1
+itemz 1771 1 8 1
+hole 0 5 1
+itemz 1771 0 5 1
+hole 0 6 1
+itemz 1771 0 6 1
+hole 0 7 1
+itemz 1771 0 7 1
+hole 0 8 1
+itemz 1771 0 8 1
+hole -1 5 1
+itemz 1771 -1 5 1
+hole -1 6 1
+itemz 1771 -1 6 1
+hole -1 7 1
+itemz 1771 -1 7 1
+hole -1 8 1
+itemz 1771 -1 8 1
+hole -2 5 1
+itemz 1771 -2 5 1
+hole -2 6 1
+itemz 1771 -2 6 1
+hole -2 7 1
+itemz 1771 -2 7 1
+hole -2 8 1
+itemz 1771 -2 8 1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 2772 0 0
+wire

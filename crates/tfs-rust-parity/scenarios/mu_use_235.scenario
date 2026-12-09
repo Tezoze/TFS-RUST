@@ -1,0 +1,14 @@
+# moveuse.dat:235: Use, IsType (Obj1,2772), IsPosition (Obj1,[32528,31724,10]) -> Change(Obj1,2773,0), ChangeOnMap([32483,31633,09],355,385,0) "Maze of the Lost Souls Entrance (2)"
+name mu_use_235
+seed 235
+beats 25
+arena 40
+origin 32528 31724 10
+floor -1
+item 2772 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 2772 0 0
+wire

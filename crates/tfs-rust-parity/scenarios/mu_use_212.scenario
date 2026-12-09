@@ -1,0 +1,37 @@
+# moveuse.dat:212: Use, IsType (Obj1,2772), IsPosition (Obj1,[32673,32086,08]), IsObjectThere ([32673,32085,08],430), IsObjectThere ([32669,32089,08],430), IsObjectThere ([32673,32093,08],430), IsObjectThere ([32677,32089,08],430), IsObjectThere ([32673,32083,08],3349), IsObjectThere ([32667,32089,08],3585), IsObjectT
+name mu_use_212
+seed 212
+beats 25
+arena 18
+origin 32673 32086 8
+item 2772 0 0
+hole 0 -1
+item 430 0 -1
+hole -4 3
+item 430 -4 3
+hole 0 7
+item 430 0 7
+hole 4 3
+item 430 4 3
+item 3349 0 -3
+item 3585 -6 3
+item 3264 0 8
+item 3059 6 3
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -6 3
+watch -4 3
+watch -2 -17
+watch -2 -16
+watch -1 -17
+watch -1 -16
+watch 0 -3
+watch 0 -1
+watch 0 7
+watch 0 8
+watch 4 3
+watch 6 3
+at 2 p1 use 2772 0 0
+wire

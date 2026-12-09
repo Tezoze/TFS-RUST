@@ -81,6 +81,8 @@ pub struct ConditionBuilder {
     pub owner_guid: i32,
     /// `condition:setOutfit` — lookType from the outfit table (illusion/chameleon).
     pub look_type: i32,
+    /// `condition:setOutfit` — item look (`lookTypeEx`).
+    pub look_type_ex: i32,
 }
 
 impl ConditionBuilder {
@@ -107,6 +109,7 @@ impl ConditionBuilder {
             count: self.count,
             max_count: self.max_count,
             look_type: self.look_type,
+            look_type_ex: self.look_type_ex,
             health_gain: self.health_gain,
             health_ticks: self.health_ticks,
             mana_gain: self.mana_gain,
@@ -199,14 +202,27 @@ impl UserData for ConditionBuilder {
         // `condition:setOutfit(outfitTable)` — `Condition::setOutfit`
         // (`condition.cpp`). Used by chameleon_rune.lua and creature_illusion.lua.
         // Stores `lookType` (or `lookTypeEx` as fallback) for `ConditionData::Outfit`.
-        methods.add_method_mut("setOutfit", |_, this, outfit: mlua::Table| {
-            let look_type = outfit
-                .get::<i32>("lookType")
-                .or_else(|_| outfit.get::<i32>("lookTypeEx"))
-                .unwrap_or(0);
-            this.look_type = look_type;
-            Ok(true)
-        });
+        // TFS `luaConditionSetOutfit`: an outfit table, or `(lookTypeEx, lookType, ...)`.
+        methods.add_method_mut(
+            "setOutfit",
+            |_, this, (outfit, look_type): (mlua::Value, Option<i32>)| {
+                match outfit {
+                    mlua::Value::Table(t) => {
+                        this.look_type = t.get::<Option<i32>>("lookType")?.unwrap_or(0);
+                        this.look_type_ex = t.get::<Option<i32>>("lookTypeEx")?.unwrap_or(0);
+                    }
+                    other => {
+                        this.look_type_ex = match other {
+                            mlua::Value::Integer(n) => n as i32,
+                            mlua::Value::Number(n) => n as i32,
+                            _ => 0,
+                        };
+                        this.look_type = look_type.unwrap_or(0);
+                    }
+                }
+                Ok(true)
+            },
+        );
     }
 }
 

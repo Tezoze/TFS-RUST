@@ -1,0 +1,15 @@
+# 7.72 magic.cc Teleport: alani x,y,z absolute or relative coordinates (TELEPORT_TO_COORDINATE)
+name gm_alani_coords
+seed 7
+beats 40
+arena 7
+player p1 0 0
+hp p1 500 500
+right p1 ACCESS
+group p1 99
+right p1 TELEPORT_TO_COORDINATE
+at 2 p1 say alani 3,0,0
+at 6 p1 say alani [-2,1,0]
+at 10 p1 say alani 32016,32014,7
+at 14 p1 say alani 99999,1,1
+wire

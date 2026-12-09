@@ -1,0 +1,17 @@
+# moveuse.dat:433: Use, IsType (Obj1,386), HasRight (User,SPECIAL_MOVEUSE) -> MoveRel(User,Obj1,[0,1,-1])
+name mu_use_433
+seed 433
+beats 25
+arena 10
+floor -1
+hole 0 0
+item 386 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+right p1 ACCESS
+right p1 SPECIAL_MOVEUSE
+group p1 99
+watch 0 0
+at 2 p1 use 386 0 0
+wire

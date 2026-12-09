@@ -1,0 +1,17 @@
+# moveuse.dat:276: Use, IsType (Obj1,2773), IsPosition (Obj1,[32220,31845,15]), IsObjectThere ([32220,31843,15],2772), HasQuestValue (User,7,<>,1) -> Change(Obj1,2772,0), Effect(Obj1,13), EffectOnMap([32217,31844,14],12), EffectOnMap([32218,31844,14],12), EffectOnMap([32219,31843,14],12), EffectOnMap([32219,31845,14],
+name mu_use_276
+seed 276
+beats 25
+arena 10
+origin 32220 31845 15
+floor -1
+item 2773 0 0
+item 2772 0 -2
+player p1 1 0
+premium p1
+hp p1 2000 2000
+quest p1 7 2
+watch 0 0
+watch 0 -2
+at 2 p1 use 2773 0 0
+wire

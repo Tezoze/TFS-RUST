@@ -1,0 +1,20 @@
+# 7.72 magic.cc EditGuests / EditSubowners (aleta sio, aleta som): the owner gets the list
+# window; a guest, and a player outside the house, get "Sorry, not possible."
+name house_spell_lists
+seed 41
+beats 40
+arena 7
+house 1 -2 4 2 p1 p2
+player p1 2 0
+player p2 3 1
+player p3 -2 0
+premium p1
+premium p2
+at 2 p1 say aleta sio
+at 6 p1 say aleta som
+at 10 p2 say aleta sio
+at 14 p2 say aleta som
+at 18 p3 say aleta sio
+at 22 p3 say aleta som
+at 26 p1 say aleta grav
+wire

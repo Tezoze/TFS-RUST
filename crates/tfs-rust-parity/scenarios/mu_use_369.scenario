@@ -1,0 +1,22 @@
+# moveuse.dat:369: Use, IsType (Obj1,2773), IsPosition (Obj1,[32098,32204,08]) -> Change(Obj1,2772,0), ChangeOnMap([32104,32204,08],2773,2772,0), MoveTopOnMap([32100,32205,08],1771,[32102,32205,08]), MoveTopOnMap([32101,32205,08],1771,[32102,32205,08]), ChangeOnMap([32100,32205,08],1771,622,0), ChangeOnMap([32101,3220
+name mu_use_369
+seed 369
+beats 25
+arena 10
+origin 32098 32204 8
+item 2773 0 0
+hole 2 1
+item 1771 2 1
+hole 3 1
+item 1771 3 1
+item 2773 6 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 2 1
+watch 3 1
+watch 4 1
+watch 6 0
+at 2 p1 use 2773 0 0
+wire

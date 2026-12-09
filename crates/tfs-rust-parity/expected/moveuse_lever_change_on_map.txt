@@ -1,0 +1,5 @@
+scenario moveuse_lever_change_on_map
+heap: match (6 lines)
+rng: match (0 lines)
+state: match (9 lines)
+wire: match (5 lines)

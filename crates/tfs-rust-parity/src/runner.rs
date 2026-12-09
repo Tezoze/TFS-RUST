@@ -43,7 +43,17 @@ use crate::scenario::{Action, ActorKind, Dir, Scenario, SkillName, WORLD};
 const ARENA_GROUND_TYPE: u16 = 102;
 // A multiple of 16 like the oracle's [32016,32016], so both arenas cut 16×16 blocks at the same
 // relative tiles (block order decides spectator order, `crmain.cc:101`).
-const ARENA_CENTER: (u16, u16, u8) = (32016, 32016, 7);
+const DEFAULT_ARENA_CENTER: (u16, u16, u8) = (32016, 32016, 7);
+
+thread_local! {
+    /// This run's arena centre: [`DEFAULT_ARENA_CENTER`] or the scenario's `origin`.
+    static ARENA_CENTER: std::cell::Cell<(u16, u16, u8)> =
+        const { std::cell::Cell::new(DEFAULT_ARENA_CENTER) };
+}
+
+fn arena_center() -> (u16, u16, u8) {
+    ARENA_CENTER.with(std::cell::Cell::get)
+}
 const MAP_SIZE: u16 = 65000;
 
 fn runtime() -> &'static tokio::runtime::Runtime {
@@ -51,11 +61,15 @@ fn runtime() -> &'static tokio::runtime::Runtime {
     RT.get_or_init(|| tokio::runtime::Runtime::new().expect("tokio runtime"))
 }
 
+/// Lab-only group id: access, no flags.
+const PARITY_ACCESS_GROUP: u16 = 99;
+
 /// Content loaded once per process (items and the monster pack are the slow part).
 pub struct Content {
     items: Arc<ItemDatabase>,
     monsters: Arc<MonsterDatabase>,
     vocations: Arc<VocationRegistry>,
+    groups: Arc<GroupDatabase>,
     mechanics_dir: std::path::PathBuf,
 }
 
@@ -71,10 +85,28 @@ impl Content {
         let voc = data_dir.join("defs/vocations.lua");
         let vocations =
             Arc::new(VocationRegistry::load(&voc).map_err(|e| anyhow!("{}: {e}", voc.display()))?);
+        let grp = data_dir.join("defs/groups.lua");
+        let mut groups =
+            GroupDatabase::load(&grp).map_err(|e| anyhow!("{}: {e}", grp.display()))?;
+        // `group p1 99`: staff access and no other flag, to pair with a single 7.72
+        // `right` such as SPECIAL_MOVEUSE (the gamemaster group carries many flags).
+        groups.groups.insert(
+            PARITY_ACCESS_GROUP,
+            tfs_rust_content::groups::Group {
+                id: PARITY_ACCESS_GROUP,
+                name: "parity access".into(),
+                access: true,
+                max_depot_items: 0,
+                max_vip_entries: 0,
+                flags: HashMap::new(),
+            },
+        );
+        let groups = Arc::new(groups);
         Ok(Self {
             items,
             monsters,
             vocations,
+            groups,
             mechanics_dir: data_dir.to_path_buf(),
         })
     }
@@ -103,15 +135,13 @@ fn temp_config() -> Result<ConfigManager> {
 }
 
 fn center() -> Position {
-    Position::new(ARENA_CENTER.0, ARENA_CENTER.1, ARENA_CENTER.2)
+    let (x, y, z) = arena_center();
+    Position::new(x, y, z)
 }
 
 fn offset(dx: i32, dy: i32) -> Position {
-    Position::new(
-        (i32::from(ARENA_CENTER.0) + dx) as u16,
-        (i32::from(ARENA_CENTER.1) + dy) as u16,
-        ARENA_CENTER.2,
-    )
+    let (x, y, z) = arena_center();
+    Position::new((i32::from(x) + dx) as u16, (i32::from(y) + dy) as u16, z)
 }
 
 /// [`offset`] on the arena floor plus `dz`.
@@ -203,9 +233,7 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         content.items.clone(),
         content.monsters.clone(),
         Arc::new(NpcDatabase::new()),
-        Arc::new(GroupDatabase {
-            groups: HashMap::new(),
-        }),
+        Arc::clone(&content.groups),
         Arc::clone(&content.vocations),
         tfs_rust_net::Codec::from_version(ProtocolVersion::V772)
             .map_err(|e| anyhow!("772 codec: {e}"))?,
@@ -281,10 +309,16 @@ end"#,
     }
     // Spells the server runs natively, as `run_server` compiles them.
     parity_trace::install_native_spell_combats(world, data_dir);
+    // Talkactions (`/i`, `alani`, ...), as `run_server` loads them.
+    let talkaction_defs = tfs_rust_lua::load_all_talkaction_scripts(&mut lua, data_dir)
+        .map_err(|e| anyhow!("talkaction scripts: {e}"))?;
     let mut dispatcher = tfs_rust_core::lua::event_dispatcher::LuaEventDispatcher::new(
         lua,
         tfs_rust_lua::MoveEventsRegistry::default(),
     );
+    dispatcher.set_talkactions(tfs_rust_core::talkactions::TalkActionRegistry::from_defs(
+        talkaction_defs,
+    ));
     parity_trace::install_actions(world, &mut dispatcher, action_defs, data_dir);
     world.events = std::rc::Rc::new(dispatcher);
     Ok(())
@@ -547,12 +581,21 @@ fn install_house(world: &mut GameWorld, scenario: &Scenario) {
             .houses
             .set_owner_name(LAB_HOUSE_ID, format!("Parity {owner}"));
     }
-    if let Some(access) = world.houses.houses.get_mut(&LAB_HOUSE_ID) {
-        for g in &house.guests {
-            access.guests.insert(guid_of(g));
-        }
-    }
+    // The oracle's lab house writes its guest list as one "Parity pN" line each;
+    // `parse_list` hands the resolver lowercase names.
+    let guest_text: String = house
+        .guests
+        .iter()
+        .map(|g| format!("Parity {g}\n"))
+        .collect();
+    world.houses.apply_list_row(
+        LAB_HOUSE_ID,
+        tfs_rust_core::house::GUEST_LIST,
+        &guest_text,
+        |name| name.strip_prefix("parity ").map(guid_of),
+    );
     if let Some(rec) = world.houses.records.get_mut(&LAB_HOUSE_ID) {
+        rec.name = "Parity House".to_string();
         rec.entry_pos = offset(house.rect.0 - 1, house.rect.1);
     }
 }
@@ -1105,6 +1148,7 @@ fn install_homes(
 
 /// Run `scenario` and return the JSONL trace.
 pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
+    ARENA_CENTER.with(|c| c.set(scenario.origin.unwrap_or(DEFAULT_ARENA_CENTER)));
     let _rt = runtime().enter();
     EXTRAS.with(|e| *e.borrow_mut() = (HashMap::new(), BTreeSet::new()));
     let mut world = build_world(content, scenario)?;
@@ -1213,6 +1257,9 @@ fn drive(
                 let guid = next_guid;
                 next_guid += 1;
                 let mut record = first_login_record(guid, &format!("Parity {}", a.label), pos);
+                if let Some((_, group)) = scenario.groups.iter().find(|(l, _)| *l == a.label) {
+                    record.group_id = *group;
+                }
                 apply_skills(&mut record, scenario, &a.label, &world.vocations);
                 record.murder_timestamps = murder_csv(scenario, &a.label);
                 let loaded = LoadedPlayerData {
@@ -1223,9 +1270,18 @@ fn drive(
                     } else {
                         0
                     },
-                    account_type: 1,
+                    account_type: scenario
+                        .accounts
+                        .iter()
+                        .find(|(l, _)| *l == a.label)
+                        .map_or(1, |(_, t)| *t),
                     spells: learned_spells(world, scenario, &a.label)?,
-                    storage: Vec::new(),
+                    storage: scenario
+                        .quests
+                        .iter()
+                        .filter(|(label, _, _)| *label == a.label)
+                        .map(|&(_, nr, value)| (nr, value))
+                        .collect(),
                     vip_list: Vec::new(),
                     guild: None,
                     items: PlayerItemPayload {

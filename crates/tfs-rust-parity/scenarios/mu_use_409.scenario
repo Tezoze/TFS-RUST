@@ -1,0 +1,16 @@
+# moveuse.dat:409: Use, IsType (Obj1,3263), IsPosition (Obj1,[33048,32630,01]), IsObjectInInventory (User,3231,0), HasQuestValue (User,283,= ,1) -> EffectOnMap([33048,32630,01],14), DeleteInInventory(User,3231,0), CreateOnMap([33048,32631,01],3243,0), SetQuestValue(User,283,2)
+name mu_use_409
+seed 409
+beats 25
+arena 10
+origin 33048 32630 1
+item 3263 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+quest p1 283 1
+equip p1 right 3231
+watch 0 0
+watch 0 1
+at 2 p1 use 3263 0 0
+wire

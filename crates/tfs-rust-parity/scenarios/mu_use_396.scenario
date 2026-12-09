@@ -1,0 +1,17 @@
+# moveuse.dat:396: Use, IsType (Obj1,2773), IsPosition (Obj1,[32398,32237,07]), IsObjectThere ([32400,32241,06],408) -> Change(Obj1,2772,0), ChangeOnMap([32400,32241,06],408,432,0), MoveTopOnMap([32400,32241,06],432,[32400,32241,07]) "Thais Chicken Ladder (6)"
+name mu_use_396
+seed 396
+beats 25
+arena 10
+origin 32398 32237 7
+floor -1
+item 2773 0 0
+hole 2 4 -1
+itemz 408 2 4 -1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 2 4
+at 2 p1 use 2773 0 0
+wire

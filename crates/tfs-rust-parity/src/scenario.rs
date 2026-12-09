@@ -8,6 +8,7 @@
 //! seed 42                      # glibc srand() seed, applied before setup
 //! beats 60                     # beats to run after setup
 //! arena 7                      # walkable grass (type 102) square of this radius
+//! origin 32177 31869 15        # arena centre on real map coordinates (default 32016 32016 7)
 //! hole 2 0                     # no ground on this tile (blocks walking)
 //! player p1 0 0                # logs in through the real login path
 //! monster m1 rat 3 0           # spawns a monster by race name (`_` for a space)
@@ -20,6 +21,12 @@
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
 //! premium p1                 # premium account (PREMIUM_ACCOUNT right)
+//! quest p1 259 4              # a saved quest value (storage key = quest number)
+//! group p1 4                  # TFS Rust group id (oracle ignores; Rust only)
+//! account p1 5                # TFS Rust account type (oracle ignores; Rust only)
+//! right p1 SPECIAL_MOVEUSE    # a 7.72 right (Rust ignores; pair it with `group`);
+//!                              # ACCESS = the rights Rust gives an access group
+//! group p1 99                  # lab group: access, no flags
 //! murder p1 3600              # a saved murder this many seconds before login (max 20)
 //! radius m1 2                 # the monster's own roam Radius, as a raid wave sets it
 //! world nonpvp                # world type: normal (default), nonpvp or enforced
@@ -214,6 +221,9 @@ pub struct Scenario {
     pub world: Option<tfs_rust_common::WorldType>,
     pub beats: u32,
     pub radius: i32,
+    /// `origin <x> <y> <z>`: the arena centre on real map coordinates, so the position-bound
+    /// `moveuse.dat` rules (oracle) and their Lua ports (Rust) apply there.
+    pub origin: Option<(u16, u16, u8)>,
     pub holes: Vec<(i32, i32)>,
     /// `floor <dz>`: another grass arena of the same radius on the arena floor plus `dz`.
     pub floors: Vec<i32>,
@@ -236,6 +246,13 @@ pub struct Scenario {
     pub homes: Vec<Home>,
     /// `premium <player>`: the account is premium (7.72 `PREMIUM_ACCOUNT` right).
     pub premium: Vec<String>,
+    /// `quest <player> <nr> <value>`: saved quest values (7.72 `QuestValues`, storage keys).
+    pub quests: Vec<(String, u32, i32)>,
+    /// `group <player> <id>`: the TFS Rust group (`data/defs/groups.lua`). The oracle
+    /// ignores it; give the 7.72 rights with `right`.
+    pub groups: Vec<(String, i32)>,
+    /// `account <player> <type>`: the TFS Rust account type (1 normal .. 5 god). Rust only.
+    pub accounts: Vec<(String, u8)>,
     /// `murder <player> <seconds_ago>`: saved murder timestamps (`MurderTimestamps`).
     pub murders: Vec<(String, i64)>,
     /// `radius <monster> <r>`: the monster's own `TCreature::Radius`, measured from the
@@ -320,6 +337,7 @@ impl Scenario {
             seed: 42,
             beats: 0,
             radius: 7,
+            origin: None,
             holes: Vec::new(),
             floors: Vec::new(),
             holes_z: Vec::new(),
@@ -333,6 +351,9 @@ impl Scenario {
             pz: Vec::new(),
             homes: Vec::new(),
             premium: Vec::new(),
+            quests: Vec::new(),
+            groups: Vec::new(),
+            accounts: Vec::new(),
             murders: Vec::new(),
             radii: Vec::new(),
             world: None,
@@ -442,6 +463,7 @@ impl Scenario {
             }
             ("beats", 2) => self.beats = w[1].parse()?,
             ("arena", 2) => self.radius = int(1)?,
+            ("origin", 4) => self.origin = Some((w[1].parse()?, w[2].parse()?, w[3].parse()?)),
             ("hole", 3) => self.holes.push((int(1)?, int(2)?)),
             ("hole", 4) => self.holes_z.push((int(1)?, int(2)?, int(3)?)),
             ("floor", 2) => self.floors.push(int(1)?),
@@ -507,6 +529,13 @@ impl Scenario {
                 });
             }
             ("premium", 2) => self.premium.push(w[1].to_string()),
+            ("group", 3) => self.groups.push((w[1].to_string(), w[2].parse()?)),
+            ("account", 3) => self.accounts.push((w[1].to_string(), w[2].parse()?)),
+            // A 7.72 right (`enums.hh` RIGHT) for the oracle; Rust takes `group`.
+            ("right", 3) => {}
+            ("quest", 4) => self
+                .quests
+                .push((w[1].to_string(), w[2].parse()?, w[3].parse()?)),
             ("murder", 3) => self.murders.push((w[1].to_string(), w[2].parse()?)),
             ("radius", 3) => self.radii.push((w[1].to_string(), int(2)?)),
             ("vocation", 3) => self.vocations.push((

@@ -1,0 +1,17 @@
+# moveuse.dat:390: Use, IsType (Obj1,2772), IsPosition (Obj1,[32227,32278,08]) -> Change(Obj1,2773,0), MoveTopOnMap([32225,32276,08],351,[32225,32276,09]), ChangeOnMap([32225,32276,08],351,369,0) "Thais Lighthouse (1)"
+name mu_use_390
+seed 390
+beats 25
+arena 10
+origin 32227 32278 8
+floor 1
+item 2772 0 0
+hole -2 -2
+item 351 -2 -2
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -2 -2
+at 2 p1 use 2772 0 0
+wire

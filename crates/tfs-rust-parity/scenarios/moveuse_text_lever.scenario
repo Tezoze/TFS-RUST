@@ -1,0 +1,17 @@
+# Generated moveuse rules with Text (moveuse.cc TextEffect, TALK_ANIMAL_LOW): a panda
+# teddy (5080, moveuse.dat:33) says "Hug me ^^", and the lever at [32862,32557,11]
+# without the stone 1563 ("!IsObjectThere", moveuse.dat:183) says "The lever won't budge"
+# and stays put.
+name moveuse_text_lever
+seed 3
+beats 30
+arena 6
+origin 32862 32557 11
+player p1 1 0
+premium p1
+item 2772 0 0
+item 5080 1 1
+watch 0 0
+at 2 p1 use 5080 1 1
+at 10 p1 use 2772 0 0
+wire

@@ -1,0 +1,17 @@
+# moveuse.dat:289: Use, IsType (Obj1,2772), IsPosition (Obj1,[32637,31881,07]) -> MoveTopOnMap([32636,31881,07],431,[32636,31881,02]), Change(Obj1,2773,0), EffectOnMap([32636,31881,02],3), EffectOnMap([32636,31881,07],3) "Kazordoon Elevator (2)"
+name mu_use_289
+seed 289
+beats 25
+arena 10
+origin 32637 31881 7
+floor -5
+item 2772 0 0
+hole -1 0
+item 431 -1 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -1 0
+at 2 p1 use 2772 0 0
+wire

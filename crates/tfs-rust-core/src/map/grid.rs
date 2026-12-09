@@ -111,6 +111,15 @@ impl Chunk {
 pub struct SparseGrid {
     chunks: FxHashMap<ChunkKey, Box<Chunk>>,
     sectors: SectorIndex,
+    /// 7.72 `SectorXMin..SectorZMax`: the box of 32×32 sectors that hold tiles.
+    sector_box: Option<SectorBox>,
+}
+
+/// Inclusive 32×32 sector bounds `(x, y, z)` min and max.
+#[derive(Debug, Clone, Copy)]
+struct SectorBox {
+    min: (i32, i32, i32),
+    max: (i32, i32, i32),
 }
 
 impl SparseGrid {
@@ -157,6 +166,33 @@ impl SparseGrid {
             .entry(key)
             .or_insert_with(|| Box::new(Chunk::new()));
         chunk.insert_at(tile_index(x, y), tile);
+        let sector = (i32::from(x) / 32, i32::from(y) / 32, i32::from(z));
+        let b = self.sector_box.get_or_insert(SectorBox {
+            min: sector,
+            max: sector,
+        });
+        b.min = (
+            b.min.0.min(sector.0),
+            b.min.1.min(sector.1),
+            b.min.2.min(sector.2),
+        );
+        b.max = (
+            b.max.0.max(sector.0),
+            b.max.1.max(sector.1),
+            b.max.2.max(sector.2),
+        );
+    }
+
+    /// 7.72 `IsOnMap` (`map.cc:2428-2436`): the coordinate's sector lies in the box of
+    /// loaded sectors.
+    pub fn is_on_map(&self, x: i32, y: i32, z: i32) -> bool {
+        let Some(b) = self.sector_box else {
+            return false;
+        };
+        let (sx, sy) = (x / 32, y / 32);
+        (b.min.0..=b.max.0).contains(&sx)
+            && (b.min.1..=b.max.1).contains(&sy)
+            && (b.min.2..=b.max.2).contains(&z)
     }
 
     /// Drop spare `Vec<Tile>` capacity after OTBM load.

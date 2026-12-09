@@ -1,0 +1,21 @@
+# 7.72 magic.cc KickGuest (alana sio "name"): the owner kicks a guest to the house exit; a
+# guest cannot kick the owner; a player outside a house cannot be kicked; anyone may kick
+# themselves; unknown names are not online.
+name house_spell_kick
+seed 43
+beats 50
+arena 7
+house 1 -2 4 2 p1 p2 p4
+player p1 2 0
+player p2 3 1
+player p3 -2 0
+player p4 3 -1
+premium p1
+at 2 p2 say alana sio "Parity p1"
+at 6 p1 say alana sio "Parity p3"
+at 10 p1 say alana sio "nobody"
+at 14 p1 say alana sio "Parity p2"
+at 22 p4 say alana sio "Parity p4"
+at 30 p1 say alana sio
+at 34 p3 say alana sio "Parity p1"
+wire

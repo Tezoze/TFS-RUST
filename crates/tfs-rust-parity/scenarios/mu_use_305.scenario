@@ -1,0 +1,15 @@
+# moveuse.dat:305: Use, IsType (Obj1,2772), IsPosition (Obj1,[32778,32232,08]) -> Change(Obj1,2773,0), DeleteOnMap([32780,32231,08],389) "Plains of Havoc (1)"
+name mu_use_305
+seed 305
+beats 25
+arena 10
+origin 32778 32232 8
+item 2772 0 0
+item 389 2 -1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 2 -1
+at 2 p1 use 2772 0 0
+wire

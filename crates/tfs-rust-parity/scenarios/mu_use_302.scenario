@@ -1,0 +1,21 @@
+# moveuse.dat:302: Use, IsType (Obj1,2772), IsPosition (Obj1,[32180,31633,08]) -> Delete(Obj1), DeleteOnMap([32186,31626,08],2129), DeleteOnMap([32187,31626,08],2129), DeleteOnMap([32188,31626,08],2129), DeleteOnMap([32189,31626,08],2129), EffectOnMap([32180,31633,08],3), EffectOnMap([32186,31626,08],3), EffectOnMap([
+name mu_use_302
+seed 302
+beats 25
+arena 10
+origin 32180 31633 8
+item 2772 0 0
+item 2129 6 -7
+item 2129 7 -7
+item 2129 8 -7
+item 2129 9 -7
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 6 -7
+watch 7 -7
+watch 8 -7
+watch 9 -7
+at 2 p1 use 2772 0 0
+wire

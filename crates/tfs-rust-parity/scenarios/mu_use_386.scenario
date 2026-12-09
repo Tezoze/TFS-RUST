@@ -1,0 +1,14 @@
+# moveuse.dat:386: Use, IsType (Obj1,2772), IsPosition (Obj1,[32398,32237,07]) -> Change(Obj1,2773,0) "Thais Chicken Ladder (2)"
+name mu_use_386
+seed 386
+beats 25
+arena 10
+origin 32398 32237 7
+floor -1
+item 2772 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 2772 0 0
+wire

@@ -668,6 +668,20 @@ pub trait ScriptHost {
         Err("player_change_experience: not supported by this host".into())
     }
 
+    /// `player:gmTeleport` / `gmTeleportToPlayer` / `gmLevitate`: the 7.72 gamemaster
+    /// spells `al ani para`, `al ani sio para` and `al ani hur para` (`magic.cc`).
+    /// `spell` 0, 1, 2; `mark` is the map mark `param` names, when the script has one.
+    fn player_gm_spell(
+        &mut self,
+        creature_id: u64,
+        spell: u8,
+        param: &str,
+        mark: Option<(u16, u16, u8)>,
+    ) -> Result<bool, String> {
+        let _ = (creature_id, spell, param, mark);
+        Err("player_gm_spell: not supported by this host".into())
+    }
+
     /// `player:addSkillLevel(skill, levels)` / `addMagicLevel(levels)` — raise
     /// or lower a skill by whole levels on the server's own skill curve.
     fn player_add_skill_levels(
@@ -714,5 +728,27 @@ pub trait ScriptHost {
     ) -> Result<(), String> {
         let _ = (from, to, effect);
         Err("position_send_distance_effect: not supported by this host".into())
+    }
+
+    /// One `moveuse.dat` condition (`moveuse.cc` `CheckCondition`). May set `objects.temp`.
+    fn moveuse_condition(
+        &mut self,
+        kind: crate::moveuse::MoveUseKind,
+        objects: &mut crate::moveuse::MoveUseObjects,
+        condition: &crate::moveuse::MoveUseCondition,
+    ) -> Result<bool, String> {
+        let _ = (kind, objects, condition);
+        Err("moveuse_condition: not supported by this host".into())
+    }
+
+    /// One `moveuse.dat` action (`moveuse.cc` `ExecuteAction`). May set `objects.temp`.
+    fn moveuse_action(
+        &mut self,
+        kind: crate::moveuse::MoveUseKind,
+        objects: &mut crate::moveuse::MoveUseObjects,
+        action: &crate::moveuse::MoveUseAction,
+    ) -> Result<(), String> {
+        let _ = (kind, objects, action);
+        Err("moveuse_action: not supported by this host".into())
     }
 }

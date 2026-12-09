@@ -105,6 +105,8 @@ pub struct ConditionApplySpec {
     pub count: i32,
     pub max_count: i32,
     pub look_type: i32,
+    /// Item shown instead of a creature outfit (`lookTypeEx`, a 7.72 object type).
+    pub look_type_ex: i32,
     pub health_gain: i32,
     pub health_ticks: i32,
     pub mana_gain: i32,
@@ -929,6 +931,16 @@ pub fn call_lua_change_experience(
     send_text: bool,
 ) -> Result<bool, String> {
     with_script_host(|host| host.player_change_experience(creature_id, amount, remove, send_text))
+}
+
+/// `player:gmTeleport` / `gmTeleportToPlayer` / `gmLevitate`.
+pub fn call_lua_gm_spell(
+    creature_id: u64,
+    spell: u8,
+    param: &str,
+    mark: Option<(u16, u16, u8)>,
+) -> Result<bool, String> {
+    with_script_host(|host| host.player_gm_spell(creature_id, spell, param, mark))
 }
 
 /// `player:addSkillLevel(skill, levels)` / `player:addMagicLevel(levels)`.

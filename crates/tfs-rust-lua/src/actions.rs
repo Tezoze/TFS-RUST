@@ -346,6 +346,10 @@ pub fn load_action_scripts(
     runtime: &mut LuaRuntime,
     data_dir: &Path,
 ) -> Result<Vec<ActionDef>, LuaError> {
+    // `moveuse.dat` rules (`data/scripts/item_rules/`) load with the actions: the core asks
+    // them before any type-id action script (`fire_on_use_action`).
+    crate::moveuse::load_moveuse_scripts(runtime, data_dir);
+
     let dir = data_dir.join("scripts/actions");
     if !dir.exists() {
         tracing::warn!("Actions directory not found: {}", dir.display());
