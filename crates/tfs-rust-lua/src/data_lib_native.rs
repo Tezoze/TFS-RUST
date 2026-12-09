@@ -70,6 +70,32 @@ pub fn register_data_lib_native(lua: &Lua) -> Result<(), mlua::Error> {
     )?;
 
     game.set(
+        "damage",
+        lua.create_function(
+            |_, (attacker, victim, damage_type, damage): (Value, Value, i32, i32)| {
+                let creature = |v: &Value| match v {
+                    Value::UserData(ud) => {
+                        ud.borrow::<crate::context::CreatureRef>().ok().map(|c| c.0)
+                    }
+                    _ => None,
+                };
+                let Some(victim) = creature(&victim) else {
+                    return Err(mlua::Error::runtime(
+                        "Game.damage: victim must be a creature",
+                    ));
+                };
+                crate::lua_mutation::call_moveuse_damage(
+                    creature(&attacker),
+                    victim,
+                    damage_type,
+                    damage,
+                )
+                .map_err(mlua::Error::runtime)
+            },
+        )?,
+    )?;
+
+    game.set(
         "sendTextEffect",
         lua.create_function(|_, (pos, text, radius): (Value, String, Option<i32>)| {
             let (x, y, z) = parse_position(pos)?;

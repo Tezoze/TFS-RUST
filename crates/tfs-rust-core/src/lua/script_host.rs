@@ -868,6 +868,20 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         Some(self.parity_random(min, max))
     }
 
+    fn moveuse_damage(
+        &mut self,
+        attacker: Option<u64>,
+        victim: u64,
+        damage_type: i32,
+        damage: i32,
+    ) -> Result<bool, String> {
+        let attacker = attacker.and_then(|id| self.resolve_creature_u64(id));
+        let Some(victim) = self.resolve_creature_u64(victim) else {
+            return Ok(false);
+        };
+        Ok(self.moveuse_damage_772(attacker, victim, damage_type, damage))
+    }
+
     fn game_text_effect(
         &mut self,
         x: u16,

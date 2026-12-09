@@ -558,8 +558,8 @@ impl GameWorld {
                 false,
                 trace,
             );
-            // `if (State == TALKING) TurnToInterlocutor()` (`crnonpl.cc:1708-1710`): a greeting
-            // answered with speech then `Idle` leaves the NPC LEAVING, so it does not turn.
+            // `if(this->State == TALKING) TurnToInterlocutor()` (`crnonpl.cc:1708`): an
+            // address that ends in `Idle` leaves the NPC LEAVING, so it does not turn.
             let still_talking = matches!(
                 self.creatures.get(npc_id),
                 Some(CreatureKind::Npc(n)) if n.runtime.activity == NpcActivity::Talking
@@ -1037,8 +1037,9 @@ impl GameWorld {
                 },
             );
             // Trace Wait/Start already emitted in `apply_dialogue_plan`.
-            // `ToDoStart` wakes at `CalculateDelay()` of the front entry, which holds a
-            // `ToDoWait` to `EarliestWalkTime` after a roam step (`cract.cc:953-968`, `:1062`).
+            // `ToDoStart` arms the wakeup at `CalculateDelay()` of the first entry
+            // (`cract.cc:1062-1077`): a `TDWait` waits for `max(Wait.Time,
+            // EarliestWalkTime)`, so an NPC that just stepped answers after the step.
             self.todo_start(npc_id);
         } else if !plan.replies.is_empty() || plan.deferred_idle {
             self.todo_start(npc_id);

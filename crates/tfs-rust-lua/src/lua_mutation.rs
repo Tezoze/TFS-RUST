@@ -845,6 +845,16 @@ pub fn call_world_random(min: i32, max: i32) -> Option<i32> {
         .flatten()
 }
 
+/// `Game.damage(attacker, victim, damageType, damage)`.
+pub fn call_moveuse_damage(
+    attacker: Option<u64>,
+    victim: u64,
+    damage_type: i32,
+    damage: i32,
+) -> Result<bool, String> {
+    with_script_host(|host| host.moveuse_damage(attacker, victim, damage_type, damage))
+}
+
 /// `Game.sendTextEffect(position, text[, radius])`.
 pub fn call_game_text_effect(x: u16, y: u16, z: u8, text: &str, radius: i32) -> Result<(), String> {
     with_script_host(|host| host.game_text_effect(x, y, z, text, radius))

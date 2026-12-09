@@ -60,10 +60,9 @@ impl NpcActionHost for GameWorld {
         };
         let max = p.base.max_health.max(1);
         p.base.health = value.clamp(0, max);
-        // `TSkillHitpoints::Set` (`crskill.cc:679-697`): player data, then
-        // `AnnounceChangedCreature(CREATURE_HEALTH_CHANGED)` to every spectator.
-        self.send_player_stats(player);
-        self.announce_creature_health(player);
+        // `TSkillHitpoints::Set` (`crskill.cc:679-697`): player data to the player, then
+        // `AnnounceChangedCreature(CREATURE_HEALTH_CHANGED)` to everyone who sees them.
+        self.damage_announce_hitpoints(player);
         Ok(())
     }
 
@@ -77,6 +76,9 @@ impl NpcActionHost for GameWorld {
         )
     }
 
+    /// 772 `Burning(Cycle, MaxCount)` (`crnonpl.cc:1227-1240`): only when `Cycle` is 0 or the
+    /// player's burning timer is below it, `SetTimer(SKILL_BURNING, Cycle, MaxCount, MaxCount)`
+    /// and `FireDamageOrigin = 0`. Each Event deals 10 fire damage (`crskill.cc:1054`).
     fn set_burning(&mut self, player: CreatureId, cycles: i32, param: i32) -> Result<(), String> {
         super::skill_timer_772::npc_set_skill_timer_772(
             self,
