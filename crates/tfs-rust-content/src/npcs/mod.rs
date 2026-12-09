@@ -124,6 +124,10 @@ pub struct NpcDefinition {
     pub on_move: Option<NpcCallbackId>,
     pub on_say: Option<NpcCallbackId>,
     pub on_think: Option<NpcCallbackId>,
+    /// TFS-style callbacks about OTHER creatures near the NPC.
+    pub on_creature_appear: Option<NpcCallbackId>,
+    pub on_creature_disappear: Option<NpcCallbackId>,
+    pub on_creature_move: Option<NpcCallbackId>,
 }
 
 /// Frozen NPC registry: name → id → `Arc<NpcDefinition>`.
@@ -201,4 +205,8 @@ pub struct PendingNpcDefinition {
     pub on_move: Option<NpcCallbackId>,
     pub on_say: Option<NpcCallbackId>,
     pub on_think: Option<NpcCallbackId>,
+    /// TFS-style callbacks about OTHER creatures near the NPC.
+    pub on_creature_appear: Option<NpcCallbackId>,
+    pub on_creature_disappear: Option<NpcCallbackId>,
+    pub on_creature_move: Option<NpcCallbackId>,
 }

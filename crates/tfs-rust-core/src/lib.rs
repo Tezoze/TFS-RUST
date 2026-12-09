@@ -78,6 +78,8 @@ mod moveuse_damage_772;
 mod native_spell_combat;
 mod net_load;
 mod npc;
+#[cfg(test)]
+mod npc_creature_events_lua_tests;
 pub mod obs;
 pub mod output_queue;
 mod packet_visibility_772;

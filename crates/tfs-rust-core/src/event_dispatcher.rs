@@ -390,6 +390,16 @@ pub trait EventDispatcher {
     /// NPC-7: lifecycle / custom dialogue callbacks (opaque [`NpcCallbackId`]).
     fn on_npc_appear(&self, _npc: CreatureId, _callback: NpcCallbackId) {}
     fn on_npc_disappear(&self, _npc: CreatureId, _callback: NpcCallbackId) {}
+    /// TFS `onCreatureAppear` / `onCreatureDisappear` (no positions) or `onCreatureMove`
+    /// (with positions) for another creature near the NPC.
+    fn on_npc_creature_event(
+        &self,
+        _npc: CreatureId,
+        _callback: NpcCallbackId,
+        _creature: CreatureId,
+        _positions: Option<(Position, Position)>,
+    ) {
+    }
     fn on_npc_move(
         &self,
         _npc: CreatureId,

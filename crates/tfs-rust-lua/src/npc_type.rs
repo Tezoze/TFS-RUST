@@ -274,6 +274,27 @@ impl UserData for NpcTypeBuilder {
             this.lifecycle_fns.borrow_mut().insert("move".into(), key);
             Ok(true)
         });
+        methods.add_method_mut("onCreatureAppear", |lua, this, func: mlua::Function| {
+            let key = lua.create_registry_value(func)?;
+            this.lifecycle_fns
+                .borrow_mut()
+                .insert("creatureAppear".into(), key);
+            Ok(true)
+        });
+        methods.add_method_mut("onCreatureDisappear", |lua, this, func: mlua::Function| {
+            let key = lua.create_registry_value(func)?;
+            this.lifecycle_fns
+                .borrow_mut()
+                .insert("creatureDisappear".into(), key);
+            Ok(true)
+        });
+        methods.add_method_mut("onCreatureMove", |lua, this, func: mlua::Function| {
+            let key = lua.create_registry_value(func)?;
+            this.lifecycle_fns
+                .borrow_mut()
+                .insert("creatureMove".into(), key);
+            Ok(true)
+        });
         methods.add_method_mut("onSay", |lua, this, func: mlua::Function| {
             let key = lua.create_registry_value(func)?;
             this.lifecycle_fns.borrow_mut().insert("say".into(), key);

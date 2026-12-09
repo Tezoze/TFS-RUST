@@ -23,6 +23,7 @@ impl GameWorld {
         self.process_monster_raids();
         self.tick_ambient_light();
         self.npc_tick_conversation_timeouts();
+        self.npc_tick_think();
         if self.clock.round_nr.is_multiple_of(10) {
             self.net_load_check();
         }

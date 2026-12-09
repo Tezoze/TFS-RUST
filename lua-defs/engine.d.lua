@@ -357,6 +357,9 @@ function NpcType:dialogue(...) end
 function NpcType:health(...) end
 function NpcType:movement(...) end
 function NpcType:onAppear(...) end
+function NpcType:onCreatureAppear(...) end
+function NpcType:onCreatureDisappear(...) end
+function NpcType:onCreatureMove(...) end
 function NpcType:onCustomAction(...) end
 function NpcType:onCustomPredicate(...) end
 function NpcType:onDisappear(...) end
