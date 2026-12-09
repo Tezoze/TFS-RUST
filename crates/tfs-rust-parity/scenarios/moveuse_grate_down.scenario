@@ -1,0 +1,15 @@
+# Generated moveuse rule moveuse.dat:444: using a sewer grate (435) moves the user one
+# floor down onto the grate's coordinates (MoveRel(User,Obj1,[0,0,1]), moveuse.cc
+# MoveRel -> Move). A sign (1631, moveuse.dat:20) answers with its description.
+name moveuse_grate_down
+seed 7
+beats 40
+arena 6
+floor 1
+player p1 0 0
+item 435 1 0
+item 1631 -1 0
+watch 1 0
+at 2 p1 use 1631 -1 0
+at 10 p1 use 435 1 0
+wire

@@ -1,0 +1,18 @@
+# Generated moveuse rule (moveuse.dat:242/:258, Ghostlands): using lever 2772 at
+# [32314,31975,13] with object 1998 west of it flips the lever to 2773 and changes
+# 1998 to 1996; using it again flips both back, and a third use
+# flips both again.
+name moveuse_lever_change_on_map
+seed 5
+beats 70
+arena 6
+origin 32314 31975 13
+player p1 1 0
+item 2772 0 0
+item 1998 -1 0
+watch 0 0
+watch -1 0
+at 2 p1 use 2772 0 0
+at 20 p1 use 2773 0 0
+at 40 p1 use 2772 0 0
+wire
