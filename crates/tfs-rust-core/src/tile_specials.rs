@@ -11,7 +11,6 @@ use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::tile::flags as tilestate;
-use crate::walk::internal_teleport_player;
 
 impl GameWorld {
     /// After an item is on a tile — trash consume or teleport dest (`Tile::addThing` specials).
@@ -46,13 +45,10 @@ impl GameWorld {
         if dest == pos {
             return;
         }
-        // TFS `Teleport::addThing`: `map.moveCreature` then `addMagicEffect` on orig+dest.
-        // 0x83/0x64 before the walk self-packet crashes official 772 (`Map.cpp` assert).
-        if let Some(conn) = self.conn_for_creature(cid) {
-            let _ = internal_teleport_player(self, conn, cid, dest, false);
-        } else {
-            self.move_creature_on_map(cid, pos, dest);
-        }
+        // 7.72 has no teleport object: a teleporter is a collision rule `MoveTop(Obj1, D),
+        // Effect(Obj1, 11), EffectOnMap(D, 11)` (`moveuse.dat`), so the creature moves like
+        // any moveuse `Move` (`mu_move_creature`), then the effects show on both fields.
+        self.mu_move_creature(cid, dest);
         if effect != 0 {
             self.broadcast_magic_effect(pos, effect);
             self.broadcast_magic_effect(dest, effect);
@@ -111,18 +107,22 @@ impl GameWorld {
         if dest == pos {
             return;
         }
+        // `MoveTop` first, then the effects (`moveuse.dat` teleporter rules).
+        if self.detach_item_from_tile(pos, item_id).is_ok() {
+            let _ = self.internal_add_item_to_tile(dest, item_id, CylinderFlags::NO_LIMIT);
+        }
         if effect != 0 {
             self.broadcast_magic_effect(pos, effect);
             self.broadcast_magic_effect(dest, effect);
         }
-        if self.detach_item_from_tile(pos, item_id).is_ok() {
-            let _ = self.internal_add_item_to_tile(dest, item_id, CylinderFlags::NO_LIMIT);
-        }
     }
 
+    /// The teleport's destination and effect. A destination with no field (unset, or the
+    /// map editor's `0,0,0`) does nothing, as TFS `Teleport::addThing` returns early.
     fn tile_teleport_dest_and_effect(&self, pos: Position) -> Option<(Position, u8)> {
         let tele_id = self.tile_special_item(pos, |t| t.is_teleport())?;
         let dest = self.items.get(tele_id).and_then(|i| i.tele_dest())?;
+        self.map.get_tile(dest)?;
         let effect = self
             .items
             .get(tele_id)
@@ -430,7 +430,10 @@ mod tests {
             .cloned()
             .unwrap_or_default();
         let first_6d = packets.iter().position(|p| !p.is_empty() && p[0] == 0x6D);
-        let first_64 = packets.iter().position(|p| !p.is_empty() && p[0] == 0x64);
+        // 7.72 sends the far self-move as `0x6C` remove with the `0x64` screen in one buffer.
+        let first_64 = packets.iter().position(|p| {
+            p.first() == Some(&0x64) || (p.first() == Some(&0x6C) && p.get(7) == Some(&0x64))
+        });
         assert!(
             first_6d.is_some(),
             "772 adjacent step onto pad must NotifyGo with 0x6D"

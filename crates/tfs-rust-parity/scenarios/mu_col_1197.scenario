@@ -1,0 +1,25 @@
+# moveuse.dat:1197: Collision, IsType (Obj1,1949), IsPosition (Obj1,[33263,32668,13]), HasQuestValue (Obj2,271,> ,0), HasQuestValue (Obj2,272,> ,0), HasQuestValue (Obj2,273,> ,0), HasQuestValue (Obj2,274,> ,0), HasQuestValue (Obj2,275,> ,0), HasQuestValue (Obj2,276,> ,0), HasQuestValue (Obj2,277,> ,0) -> MoveTop(Obj1,[
+name mu_col_1197
+seed 1197
+beats 25
+arena 10
+origin 33263 32668 13
+pad 33164 32694 14 1
+pad 33259 32707 13 1
+floor 1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+quest p1 271 1
+quest p1 272 1
+quest p1 273 1
+quest p1 274 1
+quest p1 275 1
+quest p1 276 1
+quest p1 277 1
+watch 0 0
+at 2 p1 go w
+wire

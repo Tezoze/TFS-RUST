@@ -229,6 +229,9 @@ pub struct Scenario {
     pub floors: Vec<i32>,
     /// `hole dx dy dz`: no ground on that tile of a `floor`.
     pub holes_z: Vec<(i32, i32, i32)>,
+    /// `pad X Y Z R`: a grass square of radius `R` at the absolute field `X,Y,Z`, for a
+    /// destination outside the arena.
+    pub pads: Vec<(u16, u16, u8, i32)>,
     /// `itemz <type> dx dy dz [value]`: like `item`, on another floor.
     pub items_z: Vec<(u16, i32, i32, i32, u16)>,
     pub actors: Vec<Actor>,
@@ -253,6 +256,12 @@ pub struct Scenario {
     pub groups: Vec<(String, i32)>,
     /// `account <player> <type>`: the TFS Rust account type (1 normal .. 5 god). Rust only.
     pub accounts: Vec<(String, u8)>,
+    /// `teledest DX DY X Y Z`: the teleport on arena field DX,DY gets map destination
+    /// X,Y,Z (an OTBM teleport attribute). Rust only; 7.72 has the rule instead.
+    pub tele_dests: Vec<(i32, i32, u16, u16, u8)>,
+    /// `depotid DX DY N`: the locker on arena field DX,DY gets map depot id N (an OTBM
+    /// attribute). Rust only; 7.72 names the depot number in its rule.
+    pub depot_ids: Vec<(i32, i32, u16)>,
     /// `murder <player> <seconds_ago>`: saved murder timestamps (`MurderTimestamps`).
     pub murders: Vec<(String, i64)>,
     /// `radius <monster> <r>`: the monster's own `TCreature::Radius`, measured from the
@@ -341,6 +350,7 @@ impl Scenario {
             holes: Vec::new(),
             floors: Vec::new(),
             holes_z: Vec::new(),
+            pads: Vec::new(),
             items_z: Vec::new(),
             actors: Vec::new(),
             commands: Vec::new(),
@@ -354,6 +364,8 @@ impl Scenario {
             quests: Vec::new(),
             groups: Vec::new(),
             accounts: Vec::new(),
+            tele_dests: Vec::new(),
+            depot_ids: Vec::new(),
             murders: Vec::new(),
             radii: Vec::new(),
             world: None,
@@ -467,6 +479,17 @@ impl Scenario {
             ("hole", 3) => self.holes.push((int(1)?, int(2)?)),
             ("hole", 4) => self.holes_z.push((int(1)?, int(2)?, int(3)?)),
             ("floor", 2) => self.floors.push(int(1)?),
+            ("teledest", 6) => self.tele_dests.push((
+                int(1)?,
+                int(2)?,
+                w[3].parse()?,
+                w[4].parse()?,
+                w[5].parse()?,
+            )),
+            ("depotid", 4) => self.depot_ids.push((int(1)?, int(2)?, w[3].parse()?)),
+            ("pad", 5) => self
+                .pads
+                .push((w[1].parse()?, w[2].parse()?, w[3].parse()?, int(4)?)),
             ("itemz", 5 | 6) => self.items_z.push((
                 w[1].parse()?,
                 int(2)?,

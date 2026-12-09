@@ -1,0 +1,29 @@
+# moveuse.dat:1338: Collision, IsType (Obj1,1959), IsPosition (Obj1,[32311,31978,13]), IsPlayer (Obj2), HasQuestValue (Obj2,10,= ,0), IsObjectThere ([32309,31975,13],1996), IsObjectThere ([32309,31976,13],1996), IsObjectThere ([32311,31975,13],1996), IsObjectThere ([32311,31976,13],1996), IsObjectThere ([32313,31975,13
+name mu_col_1338
+seed 1338
+beats 25
+arena 10
+origin 32311 31978 13
+pad 32261 31856 15 1
+floor 2
+hole 0 0
+item 102 0 0
+item 1959 0 0
+item 1996 -2 -3
+item 1996 -2 -2
+item 1996 0 -3
+item 1996 0 -2
+item 1998 2 -3
+item 1998 2 -2
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -2 -3
+watch -2 -2
+watch 0 -3
+watch 0 -2
+watch 2 -3
+watch 2 -2
+at 2 p1 go w
+wire

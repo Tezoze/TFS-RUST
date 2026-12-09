@@ -1,0 +1,16 @@
+# moveuse.dat:928: Collision, IsType (Obj1,371), IsPosition (Obj1,[32592,31787,04]), IsPlayer (Obj2), IsObjectThere ([32592,31787,04],3695), HasQuestValue (Obj2,45,< ,1) -> DeleteOnMap([32592,31787,04],3695), EffectOnMap([32592,31787,04],15), MoveTopOnMap([32592,31787,04],371,[32593,31787,04]), CreateOnMap([32592,3178
+name mu_col_928
+seed 928
+beats 25
+arena 10
+origin 32592 31787 4
+hole 0 0
+item 371 0 0
+item 3695 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 1 0
+at 2 p1 go w
+wire

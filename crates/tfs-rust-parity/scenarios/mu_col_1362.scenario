@@ -1,0 +1,17 @@
+# moveuse.dat:1362: Collision, IsType (Obj1,1949), IsPosition (Obj1,[33216,32455,02]) -> MoveTop(Obj1,[33212,32455,02]), EffectOnMap([33212,32455,02],14) "Home Darashia (2)"
+name mu_col_1362
+seed 1362
+beats 25
+arena 10
+origin 33216 32455 2
+floor -1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -4 0
+at 2 p1 go w
+wire

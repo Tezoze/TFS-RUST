@@ -1,0 +1,16 @@
+# moveuse.dat:1363: Collision, IsType (Obj1,1949), IsPosition (Obj1,[33210,31804,08]), IsPlayer (Obj2) -> MoveTop(Obj1,[33217,31814,08]), SetStart(Obj2,[33217,31814,08]), EffectOnMap([33217,31814,08],13) "Home Edron (1)"
+name mu_col_1363
+seed 1363
+beats 25
+arena 11
+origin 33210 31804 8
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 7 10
+at 2 p1 go w
+wire

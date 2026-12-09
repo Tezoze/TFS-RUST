@@ -1,0 +1,16 @@
+# moveuse.dat:1144: Collision, IsType (Obj1,431), IsPosition (Obj1,[32476,31900,05]), IsObjectThere ([32476,31900,05],2471), !IsObjectThere ([32478,31904,05],1948) -> CreateOnMap([32478,31904,05],1948,0), ChangeOnMap([32476,31900,05],431,430,0) "Create Ladder IF"
+name mu_col_1144
+seed 1144
+beats 25
+arena 10
+origin 32476 31900 5
+hole 0 0
+item 431 0 0
+item 2471 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 2 4
+at 2 p1 go w
+wire

@@ -1,0 +1,21 @@
+# moveuse.dat:1333: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32177,31869,15]), IsPlayer (Obj2), IsObjectThere ([32180,31871,15],3027), IsObjectThere ([32173,31871,15],3026) -> MoveTopOnMap([32177,31869,15],1949,[32177,31863,15]), EffectOnMap([32176,31870,15],11), DeleteOnMap([32173,31871,15],3026), DeleteOnMap(
+name mu_col_1333
+seed 1333
+beats 25
+arena 10
+origin 32177 31869 15
+hole 0 0
+item 102 0 0
+item 1949 0 0
+item 3027 3 2
+item 3026 -4 2
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -4 2
+watch -1 1
+watch 0 -6
+watch 3 2
+at 2 p1 go w
+wire

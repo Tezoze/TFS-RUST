@@ -1,0 +1,16 @@
+# moveuse.dat:1907: Collision, IsType (Obj1,431), IsPosition (Obj1,[32263,32129,08]), IsPlayer (Obj2) -> Change(Obj1,430,0), ChangeOnMap([32269,32134,08],1631,1633,0) "OUTDATED"
+name mu_col_1907
+seed 1907
+beats 25
+arena 10
+origin 32263 32129 8
+hole 0 0
+item 431 0 0
+item 1631 6 5
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 6 5
+at 2 p1 go w
+wire

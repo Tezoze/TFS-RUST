@@ -1,0 +1,21 @@
+# moveuse.dat:930: Collision, IsType (Obj1,371), IsPosition (Obj1,[32497,31888,07]), IsPlayer (Obj2), CountObjectsOnMap ([32502,31890,07],= ,2) -> Damage(Obj1,Obj2,2,200), CreateOnMap([32497,31889,07],2121,0), CreateOnMap([32499,31890,07],2121,0), CreateOnMap([32497,31890,07],2121,0), CreateOnMap([32498,31890,07],2121
+name mu_col_930
+seed 930
+beats 25
+arena 10
+origin 32497 31888 7
+hole 0 0
+item 371 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -3 0
+watch -1 2
+watch 0 1
+watch 0 2
+watch 1 2
+watch 2 2
+watch 5 2
+at 2 p1 go w
+wire

@@ -1,0 +1,18 @@
+# moveuse.dat:1357: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32805,31587,01]) -> MoveTop(Obj1,[32803,31587,01]), EffectOnMap([32803,31587,01],11) "Black Pyramid Exit (2)"
+name mu_col_1357
+seed 1357
+beats 25
+arena 10
+origin 32805 31587 1
+pad 32701 31639 6 1
+floor 5
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -2 0
+at 2 p1 go w
+wire

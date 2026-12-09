@@ -1,0 +1,19 @@
+# moveuse.dat:1220: Collision, IsType (Obj1,1949), IsPosition (Obj1,[33191,32959,15]), IsPlayer (Obj2), IsObjectInInventory (Obj2,3240,0), HasQuestValue (Obj2,261,= ,0) -> MoveTop(Obj1,[33174,32937,15]), Effect(Obj1,11), EffectOnMap([33174,32937,15],11), DeleteInInventory(Obj2,3240,0)
+name mu_col_1220
+seed 1220
+beats 25
+arena 23
+origin 33191 32959 15
+pad 33255 32836 8 1
+floor -7
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+equip p1 right 3240
+watch 0 0
+watch -17 -22
+at 2 p1 go w
+wire

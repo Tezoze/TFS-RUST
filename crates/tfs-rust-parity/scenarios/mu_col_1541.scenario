@@ -1,0 +1,16 @@
+# moveuse.dat:1541: Collision, IsType (Obj1,431), IsPosition (Obj1,[32927,32080,06]), IsCreature (Obj2) -> Change(Obj1,430,0), ChangeOnMap([32915,32079,05],2114,2113,0)
+name mu_col_1541
+seed 1541
+beats 25
+arena 13
+origin 32927 32080 6
+floor -1
+hole 0 0
+item 431 0 0
+itemz 2114 -12 -1 -1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

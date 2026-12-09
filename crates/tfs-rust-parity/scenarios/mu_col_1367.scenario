@@ -1,0 +1,16 @@
+# moveuse.dat:1367: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32951,32035,07]), IsPlayer (Obj2) -> MoveTop(Obj1,[32957,32076,07]), SetStart(Obj2,[32957,32076,07]), EffectOnMap([32957,32076,07],13) "Home Venore (1)"
+name mu_col_1367
+seed 1367
+beats 25
+arena 40
+origin 32951 32035 7
+pad 32957 32076 7 1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

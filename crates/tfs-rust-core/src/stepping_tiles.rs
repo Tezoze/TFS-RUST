@@ -1,30 +1,21 @@
-//! Switch-floor step in/out + depot pad announce.
+//! Depot switch floors: step on next to a locker lights the floor and announces the depot.
 //!
-//! Pack surface: former `data/scripts/movements/other/tiles.lua` MoveEvent.
-//! ID pairs load from that file at startup (`SteppingTiles.stepIn` / `stepOut`).
-//! Aid MoveEvents (demon helmet, annihilator) still run — this never skips Lua.
-//! Mapped floors still press/unpress when the item has a quest aid; TFS item-id
-//! MoveEvents did not fire in that case (`getEvent` prefers aid).
 //!
-//! C++ reference: TFS `MoveEvents::onCreatureMove` / `executeStep`; depot count
-//! is pack policy (`getDepotLocker` + `getItemHoldingCount`), not decompile.
+//! 7.72 has one `Collision` and one `Separation` rule per depot switch in `moveuse.dat`
+//! (`Change` + `LoadDepot` / `SaveDepot`, locker one field away). Rust does the same for
+//! every switch floor of `data/defs/tiles.lua` with a locker next to it, so depots added in
+//! the map editor work without a rule. Switch floors elsewhere (quest switches) are item
+//! rules. Called from `moveuse/tile_events.rs` where 7.72 runs those rules.
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use crate::creature::CreatureKind;
-use crate::event_dispatcher::TileMoveEventItem;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::tile::flags as tilestate;
 use mlua::{Lua, Value};
 use slotmap::Key;
 use tfs_rust_common::Position;
-
-/// Lua `MESSAGE_STATUS_DEFAULT` (`const.h`).
-const MESSAGE_STATUS_DEFAULT: u8 = 0x15;
-/// Lua `MESSAGE_INFO_DESCR` (`const.h`).
-const MESSAGE_INFO_DESCR: u8 = 0x16;
 
 /// Boot-time `from → to` maps for pressed / unpressed floor sprites.
 #[derive(Clone, Debug, Default)]
@@ -101,50 +92,78 @@ fn value_as_u16(v: &Value) -> Option<u16> {
     }
 }
 
-/// Native StepIn/StepOut for switch floors. Does not cancel Lua MoveEvents.
-pub fn on_creature_step(
+/// 7.72 depot switch, `Collision` side (`moveuse.dat` depot rules: `Change(Obj1, ..)`,
+/// `LoadDepot(..)`; `moveuse.cc` `LoadDepotBox`). A player stepping onto a switch floor next
+/// to a locker lights it and hears the depot count. Returns `true` when `item_id` was such a
+/// switch. Native instead of one rule per depot tile (owner's choice): the switch works
+/// wherever a locker stands next to it, so new depots need no rule.
+pub(crate) fn depot_switch_collision(
     world: &mut GameWorld,
     cid: CreatureId,
-    from: Position,
-    to: Position,
-    step_out_items: &[TileMoveEventItem],
-    step_in_items: &[TileMoveEventItem],
-) {
-    let _ = from;
-    for item in step_out_items {
-        apply_step_out(world, cid, item);
-    }
-    for item in step_in_items {
-        apply_step_in(world, cid, to, item);
-    }
+    item_id: ItemId,
+) -> bool {
+    let Some((dest, locker)) = depot_switch(world, cid, item_id, true) else {
+        return false;
+    };
+    transform_floor(world, item_id, dest);
+    world.mu_load_depot(cid, locker, 0);
+    true
 }
 
-fn apply_step_in(world: &mut GameWorld, cid: CreatureId, pos: Position, item: &TileMoveEventItem) {
-    let Some(&dest) = world.stepping_tiles.step_in.get(&item.item_type) else {
-        return;
+/// 7.72 depot switch, `Separation` side (`Change(Obj1, ..)`, `SaveDepot(..)`): the switch
+/// goes dark as the player leaves. Rust saves depots with the player, so nothing is saved
+/// here.
+pub(crate) fn depot_switch_separation(
+    world: &mut GameWorld,
+    cid: CreatureId,
+    item_id: ItemId,
+) -> bool {
+    let Some((dest, _)) = depot_switch(world, cid, item_id, false) else {
+        return false;
     };
-    if !world.creatures.player(cid).is_some() {
-        return;
-    }
-    if player_is_ghost(world, cid) {
-        return;
-    }
-    if tile_has_protection_zone(world, pos) && facing_depot_item(world, cid).is_some() {
-        announce_depot(world, cid);
-        transform_floor(world, item.item_id, dest);
-        return;
-    }
-    transform_floor(world, item.item_id, dest);
+    transform_floor(world, item_id, dest);
+    true
 }
 
-fn apply_step_out(world: &mut GameWorld, cid: CreatureId, item: &TileMoveEventItem) {
-    let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type) else {
-        return;
+/// Whether `item_id` is a switch floor of `tiles.lua` with a locker on a neighbouring field
+/// (every 7.72 depot rule names a locker one field north, south, east or west).
+pub(crate) fn is_depot_switch_type(world: &GameWorld, item_type: u16) -> bool {
+    world.stepping_tiles.step_in.contains_key(&item_type)
+        || world.stepping_tiles.step_out.contains_key(&item_type)
+}
+
+fn depot_switch(
+    world: &GameWorld,
+    cid: CreatureId,
+    item_id: ItemId,
+    stepping_in: bool,
+) -> Option<(u16, ItemId)> {
+    let item = world.items.get(item_id)?;
+    let map = if stepping_in {
+        &world.stepping_tiles.step_in
+    } else {
+        &world.stepping_tiles.step_out
     };
-    if world.creatures.player(cid).is_some() && player_is_ghost(world, cid) {
-        return;
+    let dest = *map.get(&item.item_type)?;
+    // `IsPlayer (Obj2)`. Ghost mode is a Rust-only staff state: ghosts leave no trace.
+    if world.creatures.player(cid).is_none() || player_is_ghost(world, cid) {
+        return None;
     }
-    transform_floor(world, item.item_id, dest);
+    let Some(crate::cylinder::Cylinder::Tile { pos }) = item.parent else {
+        return None;
+    };
+    let locker =
+        [(0, -1), (0, 1), (1, 0), (-1, 0)]
+            .into_iter()
+            .find_map(|(dx, dy): (i16, i16)| {
+                let at = Position::new(
+                    pos.x.checked_add_signed(dx)?,
+                    pos.y.checked_add_signed(dy)?,
+                    pos.z,
+                );
+                depot_item_at(world, at)
+            })?;
+    Some((dest, locker))
 }
 
 fn player_is_ghost(world: &GameWorld, cid: CreatureId) -> bool {
@@ -154,76 +173,19 @@ fn player_is_ghost(world: &GameWorld, cid: CreatureId) -> bool {
     )
 }
 
-fn tile_has_protection_zone(world: &GameWorld, pos: Position) -> bool {
-    world
-        .map
-        .get_tile(pos)
-        .is_some_and(|t| t.body().flags & tilestate::PROTECTIONZONE != 0)
-}
-
-fn facing_depot_item(world: &GameWorld, cid: CreatureId) -> Option<ItemId> {
-    let (look, dir) = world
-        .creatures
-        .get(cid)
-        .map(|k| (k.position(), k.base().direction))?;
-    let look = look.offset(dir);
-    let tile = world.map.get_tile(look)?;
+fn depot_item_at(world: &GameWorld, pos: Position) -> Option<ItemId> {
+    let tile = world.map.get_tile(pos)?;
     let body = tile.body();
-    let ids = body
-        .ground_item
+    body.ground_item
         .into_iter()
         .chain(body.top_items().iter().copied())
-        .chain(body.down_items().iter().copied());
-    for iid in ids {
-        let Some(item) = world.items.get(iid) else {
-            continue;
-        };
-        if world.items_db.is_depot(item.item_type) {
-            return Some(iid);
-        }
-    }
-    None
-}
-
-fn announce_depot(world: &mut GameWorld, cid: CreatureId) {
-    let Some(depot_item) = facing_depot_item(world, cid) else {
-        return;
-    };
-    let uid = u32::from(
-        world
-            .items
-            .get(depot_item)
-            .map(|i| i.unique_id())
-            .unwrap_or(0),
-    );
-    let depot_id = world.depot_id_from_locker_item(depot_item, uid as i32);
-    if depot_id == 0 {
-        return;
-    }
-    let Some(locker) = world.player_get_depot_locker(cid, depot_id) else {
-        return;
-    };
-    let holding = world
-        .script_container_data(locker)
-        .map(|d| d.item_holding_count)
-        .unwrap_or(0);
-    let shown = holding.max(1);
-    let noun = if shown == 1 { "item." } else { "items." };
-    let text = format!("Your depot contains {shown} {noun}");
-    let _ = world.lua_script_player_send_text_message(
-        cid.data().as_ffi(),
-        MESSAGE_STATUS_DEFAULT,
-        text,
-    );
-    let max_items = world.player_get_max_depot_items(cid);
-    // Pack Lua had `max >= count` (almost always true). Full means count reached the cap.
-    if holding >= max_items {
-        let _ = world.lua_script_player_send_text_message(
-            cid.data().as_ffi(),
-            MESSAGE_INFO_DESCR,
-            "Your depot is full. Remove surplus items before storing new ones.".into(),
-        );
-    }
+        .chain(body.down_items().iter().copied())
+        .find(|&iid| {
+            world
+                .items
+                .get(iid)
+                .is_some_and(|i| world.items_db.is_depot(i.item_type))
+        })
 }
 
 fn transform_floor(world: &mut GameWorld, item_id: ItemId, new_type: u16) {
@@ -273,14 +235,38 @@ mod tests {
         iid
     }
 
-    fn snap(world: &GameWorld, iid: ItemId) -> TileMoveEventItem {
-        let item = world.items.get(iid).expect("item");
-        TileMoveEventItem {
-            item_id: iid,
-            item_type: item.item_type,
-            action_id: item.action_id(),
-            unique_id: item.unique_id(),
+    /// A switch floor at (50,50,7), and a locker north of it when `with_locker`.
+    fn depot_world(with_locker: bool) -> (GameWorld, ItemId, Position) {
+        let mut world = minimal_world();
+        register_types(&mut world, &[416, 417, 2589]);
+        if let Some(db) = Arc::get_mut(&mut world.items_db)
+            && let Some(t) = db.items.get_mut(&2589)
+        {
+            t.type_tag = ITEM_TYPE_DEPOT;
         }
+        world.stepping_tiles.step_in.insert(416, 417);
+        world.stepping_tiles.step_out.insert(417, 416);
+        let pos = Position::new(50, 50, 7);
+        let north = Position::new(50, 49, 7);
+        let iid = place_ground(&mut world, pos, 416, 0);
+        if with_locker {
+            let mut locker = Item::new_single(2589);
+            locker.set_unique_id(1);
+            locker.set_depot_id(1);
+            locker.parent = Some(Cylinder::Tile { pos: north });
+            let depot_iid = world.items.insert(locker);
+            world.map.insert_tile(
+                north,
+                Tile::Normal(TileBody {
+                    ground: Some(100),
+                    ground_item: None,
+                    stacks: TileBody::stacks_from(vec![depot_iid], Vec::new(), Vec::new()),
+                    flags: 0,
+                    zone: ZoneType::Normal,
+                }),
+            );
+        }
+        (world, iid, pos)
     }
 
     #[test]
@@ -293,81 +279,31 @@ mod tests {
     }
 
     #[test]
-    fn stepping_tile_step_in_transforms_without_aid() {
-        let mut world = minimal_world();
-        register_types(&mut world, &[416, 417]);
-        world.stepping_tiles.step_in.insert(416, 417);
-        let pos = Position::new(50, 50, 7);
-        let iid = place_ground(&mut world, pos, 416, 0);
-        let cid = insert_player(&mut world, test_player("Pad", pos));
-        let ev = snap(&world, iid);
-        on_creature_step(&mut world, cid, pos, pos, &[], &[ev]);
+    fn depot_switch_lights_and_goes_dark_next_to_a_locker() {
+        let (mut world, iid, pos) = depot_world(true);
+        let cid = insert_player(&mut world, test_player("Depot", pos));
+        assert!(depot_switch_collision(&mut world, cid, iid));
         assert_eq!(world.items.get(iid).unwrap().item_type, 417);
-    }
-
-    #[test]
-    fn stepping_tile_aid_still_transforms() {
-        let mut world = minimal_world();
-        register_types(&mut world, &[426, 425]);
-        world.stepping_tiles.step_in.insert(426, 425);
-        let pos = Position::new(50, 50, 7);
-        let iid = place_ground(&mut world, pos, 426, 3022);
-        let cid = insert_player(&mut world, test_player("Quest", pos));
-        let ev = snap(&world, iid);
-        on_creature_step(&mut world, cid, pos, pos, &[], &[ev]);
-        assert_eq!(world.items.get(iid).unwrap().item_type, 425);
-    }
-
-    #[test]
-    fn stepping_tile_ghost_does_not_transform() {
-        let mut world = minimal_world();
-        register_types(&mut world, &[416, 417]);
-        world.stepping_tiles.step_in.insert(416, 417);
-        let pos = Position::new(50, 50, 7);
-        let iid = place_ground(&mut world, pos, 416, 0);
-        let cid = insert_player(&mut world, test_player("Ghost", pos));
-        if let Some(p) = world.creatures.player_mut(cid) {
-            p.ghost_mode = true;
-        }
-        let ev = snap(&world, iid);
-        on_creature_step(&mut world, cid, pos, pos, &[], &[ev]);
+        assert!(depot_switch_separation(&mut world, cid, iid));
         assert_eq!(world.items.get(iid).unwrap().item_type, 416);
     }
 
     #[test]
-    fn stepping_tile_depot_pad_transforms_in_pz() {
-        let mut world = minimal_world();
-        register_types(&mut world, &[416, 417, 2589]);
-        if let Some(db) = Arc::get_mut(&mut world.items_db)
-            && let Some(t) = db.items.get_mut(&2589)
-        {
-            t.type_tag = ITEM_TYPE_DEPOT;
+    fn depot_switch_ignores_floors_without_a_locker() {
+        let (mut world, iid, pos) = depot_world(false);
+        let cid = insert_player(&mut world, test_player("Quest", pos));
+        assert!(!depot_switch_collision(&mut world, cid, iid));
+        assert_eq!(world.items.get(iid).unwrap().item_type, 416);
+    }
+
+    #[test]
+    fn depot_switch_ignores_ghosts() {
+        let (mut world, iid, pos) = depot_world(true);
+        let cid = insert_player(&mut world, test_player("Ghost", pos));
+        if let Some(p) = world.creatures.player_mut(cid) {
+            p.ghost_mode = true;
         }
-        world.stepping_tiles.step_in.insert(416, 417);
-        let pos = Position::new(50, 50, 7);
-        let north = Position::new(50, 49, 7);
-        let iid = place_ground(&mut world, pos, 416, 0);
-        if let Some(tile) = world.map.get_tile_mut(pos) {
-            tile.body_mut().flags |= tilestate::PROTECTIONZONE;
-        }
-        let mut locker = Item::new_single(2589);
-        locker.set_unique_id(1);
-        locker.set_depot_id(1);
-        locker.parent = Some(Cylinder::Tile { pos: north });
-        let depot_iid = world.items.insert(locker);
-        world.map.insert_tile(
-            north,
-            Tile::Normal(TileBody {
-                ground: Some(100),
-                ground_item: None,
-                stacks: TileBody::stacks_from(vec![depot_iid], Vec::new(), Vec::new()),
-                flags: 0,
-                zone: ZoneType::Normal,
-            }),
-        );
-        let cid = insert_player(&mut world, test_player("Depot", pos));
-        let ev = snap(&world, iid);
-        on_creature_step(&mut world, cid, pos, pos, &[], &[ev]);
-        assert_eq!(world.items.get(iid).unwrap().item_type, 417);
+        assert!(!depot_switch_collision(&mut world, cid, iid));
+        assert_eq!(world.items.get(iid).unwrap().item_type, 416);
     }
 }

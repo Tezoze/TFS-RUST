@@ -1,0 +1,16 @@
+# moveuse.dat:1299: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32676,32100,08]) -> MoveTop(Obj1,[32660,32113,08]) "Desert Dungeon Exit"
+name mu_col_1299
+seed 1299
+beats 25
+arena 17
+origin 32676 32100 8
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -16 13
+at 2 p1 go w
+wire

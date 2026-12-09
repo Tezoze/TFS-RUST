@@ -1,0 +1,16 @@
+# moveuse.dat:1852: Separation, IsType (Obj1,395), IsPosition (Obj1,[32770,32282,10]), IsObjectThere ([32771,32297,10],389), IsPlayer (Obj2) -> NOP
+name mu_sep_1852
+seed 1852
+beats 25
+arena 16
+origin 32770 32282 10
+hole 0 0
+item 395 0 0
+item 389 1 15
+player p1 0 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 1 15
+at 2 p1 go e
+wire

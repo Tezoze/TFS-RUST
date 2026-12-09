@@ -1,0 +1,17 @@
+# moveuse.dat:1393: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32107,31566,09]) -> MoveTop(Obj1,[32189,31625,04]) "Senja Castle Exit"
+name mu_col_1393
+seed 1393
+beats 25
+arena 10
+origin 32107 31566 9
+pad 32189 31625 4 1
+floor -5
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

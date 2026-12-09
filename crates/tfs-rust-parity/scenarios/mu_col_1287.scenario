@@ -1,0 +1,18 @@
+# moveuse.dat:1287: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32854,32544,10]) -> MoveTop(Obj1,[32853,32543,10]), Effect(Obj1,21), EffectOnMap([32853,32543,10],21), Text(Obj2,"Spectral guardians ward you off",0) "teleport banuta down no TP"
+name mu_col_1287
+seed 1287
+beats 25
+arena 10
+origin 32854 32544 10
+pad 32884 32632 11 1
+floor 1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -1 -1
+at 2 p1 go w
+wire

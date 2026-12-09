@@ -1,0 +1,16 @@
+# moveuse.dat:1278: Collision, IsType (Obj1,1949), IsPosition (Obj1,[33236,31659,13]), IsPlayer (Obj2) -> MoveTop(Obj1,[33212,31671,13]), Effect(Obj1,11), EffectOnMap([33212,31671,13],11), SetQuestValue(Obj2,203,1) "Annihilator Exit"
+name mu_col_1278
+seed 1278
+beats 25
+arena 25
+origin 33236 31659 13
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -24 12
+at 2 p1 go w
+wire

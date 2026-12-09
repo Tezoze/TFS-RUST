@@ -1,0 +1,34 @@
+# moveuse.dat:1344: Collision, IsType (Obj1,1959), IsPosition (Obj1,[32215,31849,15]), IsPlayer (Obj2), HasQuestValue (Obj2,7,= ,0), IsObjectThere ([32214,31850,15],2113) -> MoveTop(Obj1,[32271,31857,15]), SetQuestValue(Obj2,7,1), EffectOnMap([32271,31857,15],14), EffectOnMap([32217,31846,14],12), EffectOnMap([32215,31
+name mu_col_1344
+seed 1344
+beats 25
+arena 40
+origin 32215 31849 15
+pad 32271 31857 15 1
+floor -1
+hole 0 0
+item 102 0 0
+item 1959 0 0
+item 2113 -1 1
+item 2113 0 1
+item 2113 1 1
+item 2772 5 -7
+item 2772 5 -6
+item 2772 5 -5
+item 2772 5 -4
+item 2772 5 -3
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -1 1
+watch 0 -1
+watch 0 1
+watch 1 1
+watch 5 -7
+watch 5 -6
+watch 5 -5
+watch 5 -4
+watch 5 -3
+at 2 p1 go w
+wire

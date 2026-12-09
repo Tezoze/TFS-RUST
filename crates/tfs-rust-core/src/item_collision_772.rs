@@ -1,46 +1,18 @@
-//! Corpus `Collision` rules for an object that lands on a tile holding a trap
-//! (`moveuse.cc` `CollisionEvent`, called at the end of `operate.cc` `Move`, `Create` and
-//! `Merge`).
-//!
-//! `moveuse.dat`:
-//! - `:1528` `Collision, IsType (Obj1,3482) -> Change(Obj1,3481,0), Effect(Obj1,3)`
-//! - `:1530` `Collision, IsType (Obj1,3944) -> Change(Obj1,3945,0), Effect(Obj1,3)`
-//!
-//! `Obj1` is the trap already on the tile and `Obj2` the object that arrived, so any object
-//! springs an armed bear trap or jungle maw. A creature entering the tile is a step, not this
-//! path (`data/scripts/movements/other/trap.lua` `onStepIn`).
+//! `CollisionEvent(Obj, Con)` for an item that lands on a map field: called at the end of
+//! `operate.cc` `Move`, `Create` and `Merge` (`:1467`, `:1218`, `:1552`). The rules live in
+//! the generated item rules (`moveuse.cc:2354-2470`, [`GameWorld::mu_collision_event`]).
 
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
-
-/// Armed trap → sprung trap.
-const SPRING: &[(u16, u16)] = &[
-    (3482, 3481), // bear trap
-    (3944, 3945), // jungle maw
-];
-const CONST_ME_POFF: u8 = 3;
+use crate::moveuse::MoveUseThing;
 
 impl GameWorld {
-    /// Run the trap `Collision` rules for every object that shares a map tile with `arrived`.
+    /// Run the `Collision` rules between `arrived` and every other object on its field.
     pub(crate) fn item_collision_772(&mut self, arrived: ItemId) {
         let Some(Cylinder::Tile { pos }) = self.items.get(arrived).and_then(|i| i.parent) else {
             return;
         };
-        let traps: Vec<(ItemId, u16)> = self
-            .tile_move_event_items(pos)
-            .into_iter()
-            .filter(|t| t.item_id != arrived)
-            .filter_map(|t| {
-                SPRING
-                    .iter()
-                    .find(|(armed, _)| *armed == t.item_type)
-                    .map(|&(_, sprung)| (t.item_id, sprung))
-            })
-            .collect();
-        for (trap, sprung) in traps {
-            self.change_item_type(trap, sprung);
-            self.broadcast_magic_effect(pos, CONST_ME_POFF);
-        }
+        self.mu_collision_event(MoveUseThing::Item(arrived), pos);
     }
 }

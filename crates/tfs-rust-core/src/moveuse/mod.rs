@@ -8,6 +8,8 @@
 mod actions;
 mod conditions;
 mod objects;
+mod player_actions;
+mod tile_events;
 
 use tfs_rust_lua::moveuse::{MoveUseKind, MoveUseObject, MoveUseObjects};
 

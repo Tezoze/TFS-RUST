@@ -1,0 +1,5 @@
+scenario mu_col_1340
+heap: match (8 lines)
+rng: match (35 lines)
+state: match (6 lines)
+wire: match (3 lines)

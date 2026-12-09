@@ -15,7 +15,7 @@
 //! Each rule becomes one `ItemRules.<event>(type, conditions, actions)` call. A rule that
 //! can never run in 7.72 (its type lacks the event flag, or an earlier `Use` arm takes the
 //! type, `operate.cc:2537-2570`) is left out. Blocks the server runs natively are listed in
-//! [`NATIVE_BLOCKS`] and their file only says where they run. The output carries no
+//! [`NATIVE_BLOCKS`]; a block left with no rule (native or never runs) gets no file. The output carries no
 //! `moveuse.dat` comments; `--list-lines` prints which `moveuse.dat` lines were written.
 //!
 //! The output is plain Lua and can be edited; running the generator again overwrites
@@ -30,14 +30,36 @@ use std::process::ExitCode;
 /// still handled by the older hand-written scripts and natives, and are left out.
 /// `LoadDataBase` files a rule under its own event whatever block it sits in
 /// (`moveuse.cc:2977-3060`), so this filters rules, not blocks.
-const GENERATED_EVENTS: &[&str] = &["use"];
+const GENERATED_EVENTS: &[&str] = &["use", "collision", "separation"];
 
 /// Blocks whose rules the server runs natively, with where.
-const NATIVE_BLOCKS: &[(&str, &str, &str)] = &[(
-    "Use",
-    "Beds",
-    "beds are native (`bed.rs`: UseBed sleep/wake, logout, house owner checks)",
-)];
+const NATIVE_BLOCKS: &[(&str, &str, &str)] = &[
+    (
+        "Use",
+        "Beds",
+        "beds are native (`bed.rs`: UseBed sleep/wake, logout, house owner checks)",
+    ),
+    (
+        "Collision",
+        "Mailboxes",
+        "mailboxes are native (`mail/mod.rs`: SendMail when an item lands on one)",
+    ),
+];
+
+/// `Collision` rules of types the server handles natively by item kind (`items.ron`), with
+/// where. Their rules are left out.
+const NATIVE_KINDS: &[(&str, &str)] = &[
+    (
+        "floor_change:",
+        "floor changes are native (walk `floor_rules.rs`)",
+    ),
+    ("field:", "field damage is native (`magic_field.rs`)"),
+    (
+        "type: Trashholder",
+        "trash holders are native (`tile_specials.rs`)",
+    ),
+    ("type: Mailbox", "mailboxes are native (`mail/mod.rs`)"),
+];
 
 /// Flags of the `Use` arms that run before `USEEVENT` (`operate.cc:2537-2570`).
 const USE_ARMS_BEFORE_EVENT: &[&str] = &[
@@ -73,12 +95,14 @@ fn run(args: Vec<String>) -> Result<String, String> {
     let mut root = PathBuf::from("reference/cipsoft-772/runtime");
     let mut out = PathBuf::from("data/scripts/item_rules");
     let mut list_lines = false;
+    let mut items = PathBuf::from("data/items/772/items.ron");
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--root" => root = it.next().ok_or("--root needs a path")?.into(),
             "--out" => out = it.next().ok_or("--out needs a path")?.into(),
             "--list-lines" => list_lines = true,
+            "--items" => items = it.next().ok_or("--items needs a path")?.into(),
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -86,7 +110,10 @@ fn run(args: Vec<String>) -> Result<String, String> {
     let flags = parse_object_flags(&read_latin1(&root.join("dat/objects.srv"))?);
     let races = parse_races(&root.join("mon"))?;
     let blocks = parse_moveuse(&dat)?;
-    let files = generate(&blocks, &flags, &races)?;
+    let ron = std::fs::read_to_string(&items).map_err(|e| format!("{}: {e}", items.display()))?;
+    let native = parse_native_types(&ron);
+    let teleports = parse_teleport_types(&ron);
+    let files = generate(&blocks, &flags, &races, &native, &teleports)?;
     if list_lines {
         let lines: Vec<String> = files
             .iter()
@@ -99,14 +126,16 @@ fn run(args: Vec<String>) -> Result<String, String> {
         std::fs::remove_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     }
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // A block with no rule left (run natively, or never runs) gets no file.
     let mut rules = 0;
-    for f in &files {
+    let mut written = 0;
+    for f in files.iter().filter(|f| f.rules > 0) {
         rules += f.rules;
+        written += 1;
         std::fs::write(out.join(&f.name), &f.text).map_err(|e| format!("{}: {e}", f.name))?;
     }
     Ok(format!(
-        "wrote {} files, {rules} rules, to {}",
-        files.len(),
+        "wrote {written} files, {rules} rules, to {}",
         out.display()
     ))
 }
@@ -139,6 +168,38 @@ fn parse_object_flags(srv: &str) -> HashMap<u16, HashSet<String>> {
         }
     }
     out
+}
+
+/// Types whose kind in `items.ron` the server handles natively ([`NATIVE_KINDS`]).
+fn parse_native_types(ron: &str) -> HashMap<u16, &'static str> {
+    let mut out = HashMap::new();
+    for chunk in ron.split("Item(id: ").skip(1) {
+        let Some(id) = chunk
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .and_then(|n| n.parse::<u16>().ok())
+        else {
+            continue;
+        };
+        if let Some((_, why)) = NATIVE_KINDS.iter().find(|(k, _)| chunk.contains(k)) {
+            out.insert(id, *why);
+        }
+    }
+    out
+}
+
+/// Types `items.ron` marks `type: Teleport`: the map can give them a destination.
+fn parse_teleport_types(ron: &str) -> HashSet<u16> {
+    ron.split("Item(id: ")
+        .skip(1)
+        .filter(|chunk| chunk.contains("type: Teleport,"))
+        .filter_map(|chunk| {
+            chunk
+                .split(|c: char| !c.is_ascii_digit())
+                .next()
+                .and_then(|n| n.parse::<u16>().ok())
+        })
+        .collect()
 }
 
 /// `RaceNumber = n` and `Name = "..."` from every `.mon` file.
@@ -567,6 +628,15 @@ fn dead_reason(event: &str, type_id: u16, flags: &HashMap<u16, HashSet<String>>)
             "type {type_id} has no {needed} flag in objects.srv"
         ));
     }
+    // `CollisionEvent` moves objects onto a teleport field instead of running its rules
+    // (`moveuse.cc:2373-2398`, `:2431-2458`).
+    if needed == "collisionevent"
+        && let Some(t) = ["teleportabsolute", "teleportrelative"]
+            .iter()
+            .find(|t| f.contains(**t))
+    {
+        return Some(format!("type {type_id} has the {t} flag (moveuse.cc:2373)"));
+    }
     if needed == "useevent"
         && let Some(arm) = USE_ARMS_BEFORE_EVENT.iter().find(|a| f.contains(**a))
     {
@@ -577,11 +647,81 @@ fn dead_reason(event: &str, type_id: u16, flags: &HashMap<u16, HashSet<String>>)
     None
 }
 
+/// Why a rule the server runs natively is left out, if it is.
+fn native_rule(
+    rule: &Rule,
+    type_id: u16,
+    flags: &HashMap<u16, HashSet<String>>,
+    teleports: &HashSet<u16>,
+    field_rules: &HashMap<(u16, Vec<i64>), usize>,
+) -> Option<&'static str> {
+    let named = |c: &Call, n: &str| c.name.eq_ignore_ascii_case(n);
+    if rule
+        .actions
+        .iter()
+        .any(|a| named(a, "LoadDepot") || named(a, "SaveDepot"))
+    {
+        return Some(
+            "depot switch floors are native (`stepping_tiles.rs`: any switch next to a locker)",
+        );
+    }
+    let empty = HashSet::new();
+    let f = flags.get(&type_id).unwrap_or(&empty);
+    // `SeparationEvent` closes a level/quest door for a leaving creature and stops before the
+    // door's own rules (`moveuse.cc:2327-2341`); these rules all need a creature.
+    if rule.event.eq_ignore_ascii_case("separation")
+        && (f.contains("questdoor") || f.contains("leveldoor"))
+        && rule.conditions.iter().any(|c| named(c, "IsCreature"))
+    {
+        return Some("level/quest doors close natively before their rules (`doors.rs`)");
+    }
+    // A plain teleporter: `MoveTop(Obj1,D), Effect(Obj1,11), EffectOnMap(D,11)` with no
+    // condition but the field, and no other collision rule on that field (where there is
+    // one, it is the fallback behind a check). The map's teleport destination does the same
+    // natively (`tile_specials.rs`: move, then effect 11 on both fields).
+    if rule.event.eq_ignore_ascii_case("collision")
+        && teleports.contains(&type_id)
+        && rule.conditions.len() == 2
+        && named(&rule.conditions[1], "IsPosition")
+        && let [_, Arg::Coord(field)] = rule.conditions[1].args.as_slice()
+        && field_rules.get(&(type_id, field.clone())) == Some(&1)
+        && let [mv, here, there] = rule.actions.as_slice()
+        && named(mv, "MoveTop")
+        && named(here, "Effect")
+        && named(there, "EffectOnMap")
+        && let [Arg::Ident(o1), Arg::Coord(dest)] = mv.args.as_slice()
+        && o1.eq_ignore_ascii_case("Obj1")
+        && let [Arg::Ident(o2), Arg::Num(11)] = here.args.as_slice()
+        && o2.eq_ignore_ascii_case("Obj1")
+        && let [Arg::Coord(at), Arg::Num(11)] = there.args.as_slice()
+        && at == dest
+    {
+        return Some("plain teleporters use the map's teleport destination (`tile_specials.rs`)");
+    }
+    None
+}
+
 fn generate(
     blocks: &[Block],
     flags: &HashMap<u16, HashSet<String>>,
     races: &HashMap<i64, String>,
+    native_types: &HashMap<u16, &'static str>,
+    teleports: &HashSet<u16>,
 ) -> Result<Vec<OutFile>, String> {
+    // Collision rules per (type, IsPosition field).
+    let mut field_rules: HashMap<(u16, Vec<i64>), usize> = HashMap::new();
+    for rule in blocks.iter().flat_map(|b| &b.rules) {
+        if rule.event.eq_ignore_ascii_case("collision")
+            && let Some(type_id) = first_type(rule)
+            && let Some(pos) = rule
+                .conditions
+                .iter()
+                .find(|c| c.name.eq_ignore_ascii_case("IsPosition"))
+            && let [_, Arg::Coord(field)] = pos.args.as_slice()
+        {
+            *field_rules.entry((type_id, field.clone())).or_default() += 1;
+        }
+    }
     let mut files = Vec::new();
     for (n, block) in blocks.iter().enumerate() {
         let generated = |r: &Rule| {
@@ -626,6 +766,7 @@ fn generate(
         );
         let mut count = 0;
         let mut lines = Vec::new();
+        let mut native_why = None;
         for rule in block.rules.iter().filter(|r| generated(r)) {
             let event_fn = lua_event_fn(&rule.event).ok_or_else(|| {
                 format!("moveuse.dat:{}: unknown event {}", rule.line, rule.event)
@@ -634,6 +775,13 @@ fn generate(
                 continue;
             };
             if dead_reason(&rule.event, type_id, flags).is_some() {
+                continue;
+            }
+            if rule.event.eq_ignore_ascii_case("collision") && native_types.contains_key(&type_id) {
+                continue;
+            }
+            if let Some(why) = native_rule(rule, type_id, flags, teleports, &field_rules) {
+                native_why.get_or_insert(why);
                 continue;
             }
             let conds: Vec<String> = rule.conditions[1..]
@@ -669,6 +817,12 @@ fn generate(
             text.push_str("end)\n");
             count += 1;
             lines.push(rule.line);
+        }
+        if count == 0
+            && let Some(why) = native_why
+        {
+            text.truncate(text.find("local OBJ1").unwrap_or(text.len()));
+            let _ = writeln!(text, "-- Not generated: {why}.");
         }
         files.push(OutFile {
             name,
@@ -712,7 +866,8 @@ mod tests {
             HashSet::from(["useevent".to_string(), "container".to_string()]),
         );
         let races = HashMap::from([(35, "demon".to_string())]);
-        let files = generate(&blocks, &flags, &races).expect("gen");
+        let files =
+            generate(&blocks, &flags, &races, &HashMap::new(), &HashSet::new()).expect("gen");
         assert_eq!(files.len(), 1);
         let t = &files[0].text;
         assert!(t.contains("ItemRules.use(2772, function(e)\n\treturn e:isPosition(OBJ1, 100, 200, 7)\n\t\tand e:hasLevel(USER, \">=\", 2)\nend, function(e)\n\te:change(OBJ1, 2773, 0)\n\te:monsterOnMap(1, 2, 3, \"demon\")\nend)"), "{t}");

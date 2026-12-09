@@ -42,6 +42,9 @@ fn damage_combat_type(damage_type: i32) -> Option<CombatType> {
 /// `TALK_INFO_MESSAGE` on the 7.72 wire.
 const MESSAGE_INFO_DESCR: u8 = 0x16;
 
+/// `EFFECT_ENERGY` (`enums.hh`).
+const EFFECT_ENERGY: u8 = 11;
+
 /// `TALK_ANIMAL_LOW` (`enums.hh:667`).
 const TALK_ANIMAL_LOW: u8 = 16;
 
@@ -237,9 +240,49 @@ impl GameWorld {
                     .ok_or("Description: no object")?;
                 self.mu_description(c, t);
             }
+            A::SetStart { obj, pos: p } => {
+                let c = self
+                    .mu_player(self.mu_object(objects, *obj))
+                    .ok_or("SetStart: not a player")?;
+                self.mu_set_start(c, pos(*p))?;
+            }
+            A::LoadDepot {
+                pos: p,
+                type_id,
+                creature,
+                depot,
+            } => {
+                let c = self
+                    .mu_player(self.mu_object(objects, *creature))
+                    .ok_or("LoadDepot: not a player")?;
+                let MoveUseThing::Item(locker) = self
+                    .mu_first_spec_object(pos(*p), *type_id)
+                    .ok_or_else(|| format!("LoadDepot: no object {type_id} on {p:?}"))?
+                else {
+                    return Err("LoadDepot: the depot is a creature".into());
+                };
+                self.mu_load_depot(c, locker, *depot);
+            }
+            A::SaveDepot {
+                pos: p,
+                type_id,
+                creature,
+                ..
+            } => {
+                self.mu_player(self.mu_object(objects, *creature))
+                    .ok_or("SaveDepot: not a player")?;
+                self.mu_first_spec_object(pos(*p), *type_id)
+                    .ok_or_else(|| format!("SaveDepot: no object {type_id} on {p:?}"))?;
+                // The depot lives with the player and is saved with the player (logout,
+                // server save), so there is nothing to write back or clear here.
+            }
+            A::SendMail { obj } => {
+                if let Some(MoveUseThing::Item(i)) = self.mu_object(objects, *obj) {
+                    self.send_mail(i);
+                }
+            }
             A::SetAttribute { .. }
             | A::ChangeAttribute { .. }
-            | A::SetStart { .. }
             | A::WriteName { .. }
             | A::WriteText { .. }
             | A::Logout { .. }
@@ -247,10 +290,7 @@ impl GameWorld {
             | A::MoveAll { .. }
             | A::MoveAllRel { .. }
             | A::Retrieve { .. }
-            | A::DeleteAllOnMap { .. }
-            | A::LoadDepot { .. }
-            | A::SaveDepot { .. }
-            | A::SendMail { .. } => {
+            | A::DeleteAllOnMap { .. } => {
                 return Err(format!("moveuse action not ported yet: {action:?}"));
             }
         }
@@ -268,11 +308,19 @@ impl GameWorld {
     }
 
     /// `CreateMonster(Race, x, y, z, 0, 0, true)`.
+    /// `CreateMonster(Race, x, y, z, 0, 0, true)` (`crnonpl.cc:3202`): placed on a free field
+    /// near the spot, then `EFFECT_ENERGY` where it stands.
     fn mu_monster(&mut self, at: Position, monster: &str) {
-        if let Ok(None) | Err(_) =
-            self.lua_script_create_monster(monster, at.x, at.y, at.z, true, false)
-        {
-            tracing::debug!(monster, ?at, "moveuse: monster not placed");
+        let placed = match self.lua_script_create_monster(monster, at.x, at.y, at.z, true, false) {
+            Ok(Some(raw)) => self
+                .creatures
+                .get(CreatureId::from(slotmap::KeyData::from_ffi(raw)))
+                .map(|k| k.position()),
+            _ => None,
+        };
+        match placed {
+            Some(pos) => self.broadcast_magic_effect(pos, EFFECT_ENERGY),
+            None => tracing::debug!(monster, ?at, "moveuse: monster not placed"),
         }
     }
 

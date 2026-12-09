@@ -1,0 +1,14 @@
+# moveuse.dat:929: Collision, IsType (Obj1,371), IsPosition (Obj1,[32549,32142,07]), IsPlayer (Obj2), HasQuestValue (Obj2,48,< ,1) -> SetQuestValue(Obj2,48,1), EffectOnMap([32549,32142,07],15)
+name mu_col_929
+seed 929
+beats 25
+arena 10
+origin 32549 32142 7
+hole 0 0
+item 371 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

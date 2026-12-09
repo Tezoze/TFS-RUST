@@ -1,0 +1,17 @@
+# moveuse.dat:1876: Separation, IsType (Obj1,430), IsPosition (Obj1,[32225,32268,09]), IsPlayer (Obj2) -> Change(Obj1,431,0), ChangeOnMap([32225,32282,09],438,429,0)
+name mu_sep_1876
+seed 1876
+beats 25
+arena 15
+origin 32225 32268 9
+hole 0 0
+item 430 0 0
+hole 0 14
+item 438 0 14
+player p1 0 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 0 14
+at 2 p1 go e
+wire

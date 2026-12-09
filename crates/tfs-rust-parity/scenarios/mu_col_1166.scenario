@@ -1,0 +1,15 @@
+# moveuse.dat:1166: Collision, IsType (Obj1,2114), IsPosition (Obj1,[33293,32741,13]) -> EffectOnMap([33293,32741,13],3)
+name mu_col_1166
+seed 1166
+beats 25
+arena 10
+origin 33293 32741 13
+hole 0 0
+item 102 0 0
+item 2114 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

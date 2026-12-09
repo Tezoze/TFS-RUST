@@ -1,0 +1,16 @@
+# moveuse.dat:1062: Collision, IsType (Obj1,431), IsPosition (Obj1,[32216,31838,15]), IsPlayer (Obj2), HasQuestValue (Obj2,3,= ,0) -> MonsterOnMap([32216,31841,15],10), MonsterOnMap([32216,31834,15],10), SetQuestValue(Obj2,3,1)
+name mu_col_1062
+seed 1062
+beats 25
+arena 10
+origin 32216 31838 15
+hole 0 0
+item 431 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 0 -4
+watch 0 3
+at 2 p1 go w
+wire

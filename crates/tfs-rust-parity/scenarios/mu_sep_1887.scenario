@@ -1,0 +1,26 @@
+# moveuse.dat:1887: Separation, IsType (Obj1,431), IsPosition (Obj1,[33190,31629,13]), IsPlayer (Obj2), IsPlayerThere ([33191,31629,13]) -> MoveTopOnMap([33210,31630,13],410,[33210,31631,13]), MoveTopOnMap([33211,31630,13],410,[33211,31631,13]), MoveTopOnMap([33212,31630,13],410,[33212,31631,13]), CreateOnMap([33210,31
+name mu_sep_1887
+seed 1887
+beats 25
+arena 23
+origin 33190 31629 13
+hole 0 0
+item 431 0 0
+hole 20 1
+item 410 20 1
+hole 21 1
+item 410 21 1
+hole 22 1
+item 410 22 1
+player p1 0 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 20 1
+watch 20 2
+watch 21 1
+watch 21 2
+watch 22 1
+watch 22 2
+at 2 p1 go e
+wire

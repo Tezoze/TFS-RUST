@@ -321,8 +321,11 @@ pub(crate) fn fire_creature_step_events(
     step_out_items: &[TileMoveEventItem],
     step_in_items: &[TileMoveEventItem],
 ) {
-    crate::stepping_tiles::on_creature_step(world, cid, from, to, step_out_items, step_in_items);
-    crate::doors::on_creature_step(world, cid, from, step_out_items, step_in_items);
+    crate::doors::on_creature_step(world, cid, from, step_in_items);
+    // 772 `Move` ends with `CollisionEvent(Obj, Con)` (`operate.cc:1455`).
+    if world.creatures.get(cid).is_some_and(|k| k.position() == to) {
+        world.mu_collision_event(crate::moveuse::MoveUseThing::Creature(cid), to);
+    }
     crate::aid_move_events::on_creature_step(world, cid, from, to, step_out_items, step_in_items);
 
     let step_out_lua: Vec<TileMoveEventItem> = step_out_items
@@ -414,9 +417,9 @@ pub(crate) fn fire_item_move_events(
     if is_add {
         crate::aid_move_events::on_item_move_add(world, item, pos, &tile_items);
     }
-    // Item-id registrations (`trap.lua` `onAddItem:id(3482, 3944)`) need Lua too, not only
-    // action ids without a native handler: 7.72 `moveuse.cc` `CollisionEvent` runs for every
-    // object that lands on the tile (`moveuse.dat:1528` springs an armed trap).
+    // Item-id registrations (`onAddItem:id(...)`) need Lua too, not only action ids without
+    // a native handler. The 7.72 collision rules themselves are item rules
+    // ([`GameWorld::item_collision_772`]).
     let item_id_event = world
         .events
         .has_item_id_move_event(is_add, false, item_type, action_id, unique_id)

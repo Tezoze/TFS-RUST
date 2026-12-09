@@ -1,0 +1,17 @@
+# moveuse.dat:1282: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32749,32538,10]) -> MoveTop(Obj1,[32840,32533,09]), Effect(Obj1,15), EffectOnMap([32840,32533,09],15) "teleport banuta back"
+name mu_col_1282
+seed 1282
+beats 25
+arena 10
+origin 32749 32538 10
+pad 32840 32533 9 1
+floor -1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 go w
+wire

@@ -1,0 +1,17 @@
+# moveuse.dat:1380: Collision, IsType (Obj1,1949), IsPosition (Obj1,[32360,31784,08]) -> MoveTop(Obj1,[32360,31780,08]), EffectOnMap([32360,31780,08],14) "Home Carlin (2)"
+name mu_col_1380
+seed 1380
+beats 25
+arena 10
+origin 32360 31784 8
+floor -1
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 0 -4
+at 2 p1 go w
+wire
