@@ -1,4 +1,9 @@
 //! 772 word / number search for dialogue conditions (`strings.cc`).
+//!
+//! APPROVED DEVIATION (Tezoze, 2026-12-09): a word starts after any character that is not a
+//! letter or digit, as in the fusion32 decompile. The original 7.72 binary only starts a
+//! word after a space, and a number must end at a space or the end of the text, so
+//! "hi,trade" or "buy 5." would not match there. The friendlier rule is kept on purpose.
 
 /// Case-insensitive word-boundary search; trailing `$` requires a boundary after the term.
 ///
