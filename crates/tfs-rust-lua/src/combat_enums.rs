@@ -267,6 +267,20 @@ fn register_text_effects(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("CONST_ME_GREEN_RINGS", 9i32)?; // const.h:19
     globals.set("CONST_ME_HITAREA", 10i32)?; // const.h:20
     globals.set("CONST_ME_TELEPORT", 11i32)?; // const.h:21
+    // 7.72 `DamageType` bits (`enums.hh`) for `Game.damage` (moveuse `Damage`).
+    for (name, bits) in [
+        ("DAMAGE_PHYSICAL", 0x0001i32),
+        ("DAMAGE_POISON", 0x0002),
+        ("DAMAGE_FIRE", 0x0004),
+        ("DAMAGE_ENERGY", 0x0008),
+        ("DAMAGE_POISON_PERIODIC", 0x0020),
+        ("DAMAGE_FIRE_PERIODIC", 0x0040),
+        ("DAMAGE_ENERGY_PERIODIC", 0x0080),
+        ("DAMAGE_LIFEDRAIN", 0x0100),
+        ("DAMAGE_MANADRAIN", 0x0200),
+    ] {
+        globals.set(name, bits)?;
+    }
     globals.set("CONST_ME_ENERGYHIT", 12i32)?; // const.h:22
     globals.set("CONST_ME_MAGIC_BLUE", 13i32)?; // const.h:23
     globals.set("CONST_ME_MAGIC_RED", 14i32)?; // const.h:24
