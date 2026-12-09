@@ -921,4 +921,22 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         let n = self.refresh_map();
         Ok(Some(n as i32))
     }
+
+    fn moveuse_condition(
+        &mut self,
+        kind: tfs_rust_lua::moveuse::MoveUseKind,
+        objects: &mut tfs_rust_lua::moveuse::MoveUseObjects,
+        condition: &tfs_rust_lua::moveuse::MoveUseCondition,
+    ) -> Result<bool, String> {
+        GameWorld::moveuse_condition(self, kind, objects, condition)
+    }
+
+    fn moveuse_action(
+        &mut self,
+        kind: tfs_rust_lua::moveuse::MoveUseKind,
+        objects: &mut tfs_rust_lua::moveuse::MoveUseObjects,
+        action: &tfs_rust_lua::moveuse::MoveUseAction,
+    ) -> Result<(), String> {
+        GameWorld::moveuse_action(self, kind, objects, action)
+    }
 }

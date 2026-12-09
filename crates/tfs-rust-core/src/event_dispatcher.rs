@@ -363,6 +363,23 @@ pub trait EventDispatcher {
         false
     }
 
+    /// Whether `moveuse.dat` rules of `kind` start with `IsType (Obj1,type_id)`
+    /// (`data/scripts/moveuse/`).
+    fn has_moveuse(&self, _kind: tfs_rust_lua::moveuse::MoveUseKind, _type_id: u16) -> bool {
+        false
+    }
+
+    /// `HandleEvent` (`moveuse.cc:1494`) over those rules: `None` when there are none,
+    /// else whether one ran. Call inside a script world lend.
+    fn dispatch_moveuse(
+        &self,
+        _kind: tfs_rust_lua::moveuse::MoveUseKind,
+        _type_id: u16,
+        _objects: tfs_rust_lua::moveuse::MoveUseObjects,
+    ) -> Option<bool> {
+        None
+    }
+
     /// TFS `Action::getAllowFarUse` — `actions.h`. ToDo Use Obj2 arm
     /// (`Actions::canExecuteAction` → `canUseFar`).
     fn action_allows_far_use(&self, _item_type: u16, _action_id: u16) -> bool {

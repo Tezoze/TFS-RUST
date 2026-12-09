@@ -332,6 +332,81 @@ function MoveEvent:tileItem(...) end
 function MoveEvent:type(...) end
 function MoveEvent:uid(...) end
 
+---@class MoveUse
+MoveUse = {}
+
+function MoveUse.collision(...) end
+function MoveUse.movement(...) end
+function MoveUse.multiUse(...) end
+function MoveUse.separation(...) end
+function MoveUse.use(...) end
+
+---@class MoveUseEvent
+MoveUseEvent = {}
+
+function MoveUseEvent:change(...) end
+function MoveUseEvent:changeAttribute(...) end
+function MoveUseEvent:changeOnMap(...) end
+function MoveUseEvent:changeRel(...) end
+function MoveUseEvent:countObjects(...) end
+function MoveUseEvent:countObjectsOnMap(...) end
+function MoveUseEvent:create(...) end
+function MoveUseEvent:createOnMap(...) end
+function MoveUseEvent:damage(...) end
+function MoveUseEvent:delete(...) end
+function MoveUseEvent:deleteAllOnMap(...) end
+function MoveUseEvent:deleteInInventory(...) end
+function MoveUseEvent:deleteOnMap(...) end
+function MoveUseEvent:deleteTopOnMap(...) end
+function MoveUseEvent:description(...) end
+function MoveUseEvent:effect(...) end
+function MoveUseEvent:effectOnMap(...) end
+function MoveUseEvent:hasFlag(...) end
+function MoveUseEvent:hasInstanceAttribute(...) end
+function MoveUseEvent:hasLevel(...) end
+function MoveUseEvent:hasProfession(...) end
+function MoveUseEvent:hasQuestValue(...) end
+function MoveUseEvent:hasRight(...) end
+function MoveUseEvent:isCreature(...) end
+function MoveUseEvent:isCreatureThere(...) end
+function MoveUseEvent:isDressed(...) end
+function MoveUseEvent:isHouse(...) end
+function MoveUseEvent:isHouseOwner(...) end
+function MoveUseEvent:isObjectInInventory(...) end
+function MoveUseEvent:isObjectThere(...) end
+function MoveUseEvent:isPeaceful(...) end
+function MoveUseEvent:isPlayer(...) end
+function MoveUseEvent:isPlayerThere(...) end
+function MoveUseEvent:isPosition(...) end
+function MoveUseEvent:isProtectionZone(...) end
+function MoveUseEvent:isType(...) end
+function MoveUseEvent:loadDepot(...) end
+function MoveUseEvent:logout(...) end
+function MoveUseEvent:mayLogout(...) end
+function MoveUseEvent:monster(...) end
+function MoveUseEvent:monsterOnMap(...) end
+function MoveUseEvent:move(...) end
+function MoveUseEvent:moveAll(...) end
+function MoveUseEvent:moveAllOnMap(...) end
+function MoveUseEvent:moveAllRel(...) end
+function MoveUseEvent:moveRel(...) end
+function MoveUseEvent:moveTop(...) end
+function MoveUseEvent:moveTopOnMap(...) end
+function MoveUseEvent:moveTopRel(...) end
+function MoveUseEvent:object(...) end
+function MoveUseEvent:random(...) end
+function MoveUseEvent:retrieve(...) end
+function MoveUseEvent:saveDepot(...) end
+function MoveUseEvent:sendMail(...) end
+function MoveUseEvent:setAttribute(...) end
+function MoveUseEvent:setQuestValue(...) end
+function MoveUseEvent:setStart(...) end
+function MoveUseEvent:testSkill(...) end
+function MoveUseEvent:text(...) end
+function MoveUseEvent:textOnMap(...) end
+function MoveUseEvent:writeName(...) end
+function MoveUseEvent:writeText(...) end
+
 ---@class Npc
 Npc = {}
 

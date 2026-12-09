@@ -715,4 +715,26 @@ pub trait ScriptHost {
         let _ = (from, to, effect);
         Err("position_send_distance_effect: not supported by this host".into())
     }
+
+    /// One `moveuse.dat` condition (`moveuse.cc` `CheckCondition`). May set `objects.temp`.
+    fn moveuse_condition(
+        &mut self,
+        kind: crate::moveuse::MoveUseKind,
+        objects: &mut crate::moveuse::MoveUseObjects,
+        condition: &crate::moveuse::MoveUseCondition,
+    ) -> Result<bool, String> {
+        let _ = (kind, objects, condition);
+        Err("moveuse_condition: not supported by this host".into())
+    }
+
+    /// One `moveuse.dat` action (`moveuse.cc` `ExecuteAction`). May set `objects.temp`.
+    fn moveuse_action(
+        &mut self,
+        kind: crate::moveuse::MoveUseKind,
+        objects: &mut crate::moveuse::MoveUseObjects,
+        action: &crate::moveuse::MoveUseAction,
+    ) -> Result<(), String> {
+        let _ = (kind, objects, action);
+        Err("moveuse_action: not supported by this host".into())
+    }
 }
