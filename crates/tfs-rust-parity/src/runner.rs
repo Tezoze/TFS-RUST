@@ -61,11 +61,15 @@ fn runtime() -> &'static tokio::runtime::Runtime {
     RT.get_or_init(|| tokio::runtime::Runtime::new().expect("tokio runtime"))
 }
 
+/// Lab-only group id: access, no flags.
+const PARITY_ACCESS_GROUP: u16 = 99;
+
 /// Content loaded once per process (items and the monster pack are the slow part).
 pub struct Content {
     items: Arc<ItemDatabase>,
     monsters: Arc<MonsterDatabase>,
     vocations: Arc<VocationRegistry>,
+    groups: Arc<GroupDatabase>,
     mechanics_dir: std::path::PathBuf,
 }
 
@@ -81,10 +85,28 @@ impl Content {
         let voc = data_dir.join("defs/vocations.lua");
         let vocations =
             Arc::new(VocationRegistry::load(&voc).map_err(|e| anyhow!("{}: {e}", voc.display()))?);
+        let grp = data_dir.join("defs/groups.lua");
+        let mut groups =
+            GroupDatabase::load(&grp).map_err(|e| anyhow!("{}: {e}", grp.display()))?;
+        // `group p1 99`: staff access and no other flag, to pair with a single 7.72
+        // `right` such as SPECIAL_MOVEUSE (the gamemaster group carries many flags).
+        groups.groups.insert(
+            PARITY_ACCESS_GROUP,
+            tfs_rust_content::groups::Group {
+                id: PARITY_ACCESS_GROUP,
+                name: "parity access".into(),
+                access: true,
+                max_depot_items: 0,
+                max_vip_entries: 0,
+                flags: HashMap::new(),
+            },
+        );
+        let groups = Arc::new(groups);
         Ok(Self {
             items,
             monsters,
             vocations,
+            groups,
             mechanics_dir: data_dir.to_path_buf(),
         })
     }
@@ -211,9 +233,7 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         content.items.clone(),
         content.monsters.clone(),
         Arc::new(NpcDatabase::new()),
-        Arc::new(GroupDatabase {
-            groups: HashMap::new(),
-        }),
+        Arc::clone(&content.groups),
         Arc::clone(&content.vocations),
         tfs_rust_net::Codec::from_version(ProtocolVersion::V772)
             .map_err(|e| anyhow!("772 codec: {e}"))?,
@@ -289,10 +309,16 @@ end"#,
     }
     // Spells the server runs natively, as `run_server` compiles them.
     parity_trace::install_native_spell_combats(world, data_dir);
+    // Talkactions (`/i`, `alani`, ...), as `run_server` loads them.
+    let talkaction_defs = tfs_rust_lua::load_all_talkaction_scripts(&mut lua, data_dir)
+        .map_err(|e| anyhow!("talkaction scripts: {e}"))?;
     let mut dispatcher = tfs_rust_core::lua::event_dispatcher::LuaEventDispatcher::new(
         lua,
         tfs_rust_lua::MoveEventsRegistry::default(),
     );
+    dispatcher.set_talkactions(tfs_rust_core::talkactions::TalkActionRegistry::from_defs(
+        talkaction_defs,
+    ));
     parity_trace::install_actions(world, &mut dispatcher, action_defs, data_dir);
     world.events = std::rc::Rc::new(dispatcher);
     Ok(())
@@ -1222,6 +1248,9 @@ fn drive(
                 let guid = next_guid;
                 next_guid += 1;
                 let mut record = first_login_record(guid, &format!("Parity {}", a.label), pos);
+                if let Some((_, group)) = scenario.groups.iter().find(|(l, _)| *l == a.label) {
+                    record.group_id = *group;
+                }
                 apply_skills(&mut record, scenario, &a.label, &world.vocations);
                 record.murder_timestamps = murder_csv(scenario, &a.label);
                 let loaded = LoadedPlayerData {
@@ -1232,7 +1261,11 @@ fn drive(
                     } else {
                         0
                     },
-                    account_type: 1,
+                    account_type: scenario
+                        .accounts
+                        .iter()
+                        .find(|(l, _)| *l == a.label)
+                        .map_or(1, |(_, t)| *t),
                     spells: learned_spells(world, scenario, &a.label)?,
                     storage: scenario
                         .quests

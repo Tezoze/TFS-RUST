@@ -96,6 +96,10 @@ for n in sorted(lines):
             if tt in bank: s.append(f'hole {dx} {dy} {dz}')
             s.append(f'itemz {tt} {dx} {dy} {dz}')
     s += ['player p1 1 0', 'premium p1', 'hp p1 2000 2000']
+    if re.search(r'(?<!!)HasRight \(User,SPECIAL_MOVEUSE\)', cond):
+        # Staff: Rust group 99 (access, no flags); the oracle gets the rights Rust
+        # derives from access plus SPECIAL_MOVEUSE.
+        s += ['right p1 ACCESS', 'right p1 SPECIAL_MOVEUSE', 'group p1 99']
     for neg, q, op, v in re.findall(r'(!?)HasQuestValue \(User,(\d+),\s*([<>=!N LG]+?)\s*,(-?\d+)\)', cond):
         if neg: continue
         v = int(v); op = op.strip()

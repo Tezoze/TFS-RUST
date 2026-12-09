@@ -22,6 +22,11 @@
 //! at 9 world clear 0 1         # remove the tile's top object
 //! premium p1                 # premium account (PREMIUM_ACCOUNT right)
 //! quest p1 259 4              # a saved quest value (storage key = quest number)
+//! group p1 4                  # TFS Rust group id (oracle ignores; Rust only)
+//! account p1 5                # TFS Rust account type (oracle ignores; Rust only)
+//! right p1 SPECIAL_MOVEUSE    # a 7.72 right (Rust ignores; pair it with `group`);
+//!                              # ACCESS = the rights Rust gives an access group
+//! group p1 99                  # lab group: access, no flags
 //! murder p1 3600              # a saved murder this many seconds before login (max 20)
 //! radius m1 2                 # the monster's own roam Radius, as a raid wave sets it
 //! world nonpvp                # world type: normal (default), nonpvp or enforced
@@ -243,6 +248,11 @@ pub struct Scenario {
     pub premium: Vec<String>,
     /// `quest <player> <nr> <value>`: saved quest values (7.72 `QuestValues`, storage keys).
     pub quests: Vec<(String, u32, i32)>,
+    /// `group <player> <id>`: the TFS Rust group (`data/defs/groups.lua`). The oracle
+    /// ignores it; give the 7.72 rights with `right`.
+    pub groups: Vec<(String, i32)>,
+    /// `account <player> <type>`: the TFS Rust account type (1 normal .. 5 god). Rust only.
+    pub accounts: Vec<(String, u8)>,
     /// `murder <player> <seconds_ago>`: saved murder timestamps (`MurderTimestamps`).
     pub murders: Vec<(String, i64)>,
     /// `radius <monster> <r>`: the monster's own `TCreature::Radius`, measured from the
@@ -342,6 +352,8 @@ impl Scenario {
             homes: Vec::new(),
             premium: Vec::new(),
             quests: Vec::new(),
+            groups: Vec::new(),
+            accounts: Vec::new(),
             murders: Vec::new(),
             radii: Vec::new(),
             world: None,
@@ -517,6 +529,10 @@ impl Scenario {
                 });
             }
             ("premium", 2) => self.premium.push(w[1].to_string()),
+            ("group", 3) => self.groups.push((w[1].to_string(), w[2].parse()?)),
+            ("account", 3) => self.accounts.push((w[1].to_string(), w[2].parse()?)),
+            // A 7.72 right (`enums.hh` RIGHT) for the oracle; Rust takes `group`.
+            ("right", 3) => {}
             ("quest", 4) => self
                 .quests
                 .push((w[1].to_string(), w[2].parse()?, w[3].parse()?)),

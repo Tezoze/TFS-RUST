@@ -1,5 +1,5 @@
 scenario mu_use_440
-heap: match (4 lines)
+heap: match (2 lines)
 rng: match (0 lines)
-state: match (2 lines)
+state: match (3 lines)
 wire: match (3 lines)
