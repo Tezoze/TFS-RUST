@@ -79,7 +79,9 @@ impl UserData for MonsterRef {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        methods.add_method("getId", |_, this, ()| Ok(this.creature));
+        methods.add_method("getId", |_, this, ()| {
+            Ok(crate::lua_creature_id::to_lua(this.creature))
+        });
 
         methods.add_method("getName", |_, this, ()| {
             with_ctx(|ctx| {

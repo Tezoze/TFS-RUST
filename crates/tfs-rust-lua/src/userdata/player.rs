@@ -86,7 +86,9 @@ impl UserData for CreatureRef {
 
 /// Identity, level, kill history and storage values.
 fn add_identity_and_storage_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
-    methods.add_method("getId", |_, this, ()| Ok(this.0));
+    methods.add_method("getId", |_, this, ()| {
+        Ok(crate::lua_creature_id::to_lua(this.0))
+    });
 
     methods.add_method("getName", |_, this, ()| {
         with_ctx(|ctx| {

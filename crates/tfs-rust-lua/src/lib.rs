@@ -19,6 +19,7 @@ mod data_lib_native;
 mod event_callback;
 mod global_events;
 mod instruction_budget;
+pub mod lua_creature_id;
 pub mod lua_database;
 pub mod lua_defs;
 pub mod lua_game;

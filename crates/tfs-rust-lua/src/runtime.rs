@@ -1184,7 +1184,7 @@ impl LuaRuntime {
         target_pos: Option<(u16, u16, u8)>,
     ) -> Result<bool, LuaError> {
         let spec = if let Some(n) = target_number {
-            CastVariantSpec::Number(n)
+            CastVariantSpec::Number(crate::lua_creature_id::to_lua(n))
         } else if let Some((x, y, z)) = target_pos {
             CastVariantSpec::FixedPosition { x, y, z }
         } else {
@@ -1257,7 +1257,7 @@ impl LuaRuntime {
             .create_userdata(CreatureRef(creature))
             .map_err(LuaError::Init)?;
         let spec = if let Some(n) = target_number {
-            CastVariantSpec::Number(n)
+            CastVariantSpec::Number(crate::lua_creature_id::to_lua(n))
         } else if let Some((x, y, z)) = target_pos {
             CastVariantSpec::FixedPosition { x, y, z }
         } else {
@@ -1419,7 +1419,7 @@ fn register_variant_constructor(lua: &Lua) -> Result<(), mlua::Error> {
                 if let Ok(cref) = ud.borrow::<CreatureRef>() {
                     let table = lua.create_table()?;
                     table.set("type", VARIANT_NUMBER)?;
-                    table.set("number", cref.0)?;
+                    table.set("number", crate::lua_creature_id::to_lua(cref.0))?;
                     return attach_variant_methods(lua, table)
                         .map_err(|e| mlua::Error::runtime(e.to_string()));
                 }
@@ -1940,7 +1940,7 @@ pub(crate) fn register_event_script_bootstrap_with(
             }
         }
         Value::Integer(n) if n > 0 => {
-            let id = n as u64;
+            let id = crate::lua_creature_id::from_lua(n as u64);
             let is_player = crate::context::current_ctx(|ctx| ctx.get_player_level(id).is_some())
                 .unwrap_or(false);
             if is_player {
@@ -1951,7 +1951,7 @@ pub(crate) fn register_event_script_bootstrap_with(
             }
         }
         Value::Number(n) if n > 0.0 => {
-            let id = n as u64;
+            let id = crate::lua_creature_id::from_lua(n as u64);
             let is_player = crate::context::current_ctx(|ctx| ctx.get_player_level(id).is_some())
                 .unwrap_or(false);
             if is_player {
@@ -1996,7 +1996,7 @@ pub(crate) fn register_event_script_bootstrap_with(
             }
         }
         mlua::Value::Integer(n) if n > 0 => {
-            let id = n as u64;
+            let id = crate::lua_creature_id::from_lua(n as u64);
             let exists =
                 crate::context::current_ctx(|ctx| ctx.get_creature(id).is_some()).unwrap_or(true);
             if !exists {
@@ -2006,7 +2006,7 @@ pub(crate) fn register_event_script_bootstrap_with(
             Ok(mlua::Value::UserData(ud))
         }
         mlua::Value::Number(n) if n > 0.0 => {
-            let id = n as u64;
+            let id = crate::lua_creature_id::from_lua(n as u64);
             let exists =
                 crate::context::current_ctx(|ctx| ctx.get_creature(id).is_some()).unwrap_or(true);
             if !exists {
