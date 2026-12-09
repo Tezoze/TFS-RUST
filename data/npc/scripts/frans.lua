@@ -2,7 +2,7 @@
 -- Source: frans.npc
 
 local npc = NpcType("Frans")
-npc:appearance({ lookType = 0, lookHead = 0, lookBody = 0, lookLegs = 0, lookFeet = 0 })
+npc:appearance({ lookType = 0, lookHead = 0, lookBody = 0, lookLegs = 0, lookFeet = 0, lookTypeEx = 3114 })
 npc:movement({ radius = 1, speed = 10 })
 npc:health(100)
 npc:sex(1)

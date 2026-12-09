@@ -3,7 +3,7 @@
 
 local npc = NpcType("Demonguard")
 npc:appearance({ lookType = 131, lookHead = 113, lookBody = 113, lookLegs = 94, lookFeet = 113 })
-npc:movement({ radius = 0, speed = 1 })
+npc:movement({ radius = 0, speed = 0 })
 npc:health(100)
 npc:sex(1)
 npc:race(1)
@@ -14,7 +14,6 @@ npc:dialogue(NpcDialogue({
 		{
 			line = 13,
 			when = {
-				{ situation = "default" },
 			},
 			actions = {
 				{ say = "Die, intruder!" },

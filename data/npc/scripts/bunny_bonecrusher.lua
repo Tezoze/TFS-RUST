@@ -774,7 +774,6 @@ npc:dialogue(NpcDialogue({
 		{
 			line = 93,
 			when = {
-				{ situation = "default" },
 			},
 			actions = {
 				{ say = "Your words don't make any sense to me." },

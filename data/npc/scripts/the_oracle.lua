@@ -2,7 +2,7 @@
 -- Source: oracle.npc
 
 local npc = NpcType("The Oracle")
-npc:appearance({ lookType = 0, lookHead = 0, lookBody = 0, lookLegs = 0, lookFeet = 0 })
+npc:appearance({ lookType = 0, lookHead = 0, lookBody = 0, lookLegs = 0, lookFeet = 0, lookTypeEx = 2031 })
 npc:movement({ radius = 0, speed = 1 })
 npc:health(100)
 npc:sex(0)
@@ -216,7 +216,6 @@ npc:dialogue(NpcDialogue({
 		{
 			line = 32,
 			when = {
-				{ situation = "default" },
 			},
 			actions = {
 				{ repeatPrevious = true },

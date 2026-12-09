@@ -2,8 +2,8 @@
 -- Source: cobra.npc
 
 local npc = NpcType("Cobra")
-npc:appearance({ lookType = 0, lookHead = 0, lookBody = 0, lookLegs = 0, lookFeet = 0 })
-npc:movement({ radius = 0, speed = 1 })
+npc:appearance({ lookType = 0, lookHead = 0, lookBody = 0, lookLegs = 0, lookFeet = 0, lookTypeEx = 2051 })
+npc:movement({ radius = 0, speed = 0 })
 npc:health(100)
 npc:sex(1)
 npc:race(1)
