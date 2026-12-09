@@ -2480,8 +2480,9 @@ fn register_do_target_combat(lua: &Lua) -> Result<(), mlua::Error> {
                 Value::Nil | Value::Integer(0) => None,
                 Value::Number(0.0) => None,
                 Value::UserData(ud) => Some(ud.borrow::<CreatureRef>()?.0),
-                Value::Integer(i) if i > 0 => Some(i as u64),
-                Value::Number(n) if n > 0.0 => Some(n as u64),
+                v @ (Value::Integer(_) | Value::Number(_)) => {
+                    crate::lua_creature_id::from_lua_value(&v)
+                }
                 _ => {
                     return Err(mlua::Error::runtime(
                         "doTargetCombat: attacker must be Creature userdata or 0",

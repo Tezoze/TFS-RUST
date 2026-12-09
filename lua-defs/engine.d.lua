@@ -42,13 +42,16 @@ Creature = {}
 
 function Creature:addCondition(...) end
 function Creature:addDamageCondition(...) end
+function Creature:addExperience(...) end
 function Creature:addHealth(...) end
 function Creature:addItem(...) end
 function Creature:addItemEx(...) end
+function Creature:addMagicLevel(...) end
 function Creature:addMana(...) end
 function Creature:addManaSpent(...) end
 function Creature:addOutfit(...) end
 function Creature:addOutfitAddon(...) end
+function Creature:addSkillLevel(...) end
 function Creature:addSkillTries(...) end
 function Creature:addSummon(...) end
 function Creature:canAccessPz(...) end
@@ -68,6 +71,7 @@ function Creature:feed(...) end
 function Creature:getAccountId(...) end
 function Creature:getAccountType(...) end
 function Creature:getBankBalance(...) end
+function Creature:getBaseMagicLevel(...) end
 function Creature:getCapacity(...) end
 function Creature:getClosestFreePosition(...) end
 function Creature:getCondition(...) end
@@ -79,6 +83,7 @@ function Creature:getDepotItems(...) end
 function Creature:getDepotLocker(...) end
 function Creature:getDirection(...) end
 function Creature:getEffectiveSkillLevel(...) end
+function Creature:getExperience(...) end
 function Creature:getFood(...) end
 function Creature:getFreeCapacity(...) end
 function Creature:getGroup(...) end
@@ -108,6 +113,7 @@ function Creature:getPlayerKillerEnd(...) end
 function Creature:getPosition(...) end
 function Creature:getPremiumEndsAt(...) end
 function Creature:getSex(...) end
+function Creature:getSkillLevel(...) end
 function Creature:getSkull(...) end
 function Creature:getSlotItem(...) end
 function Creature:getSpeed(...) end
@@ -137,6 +143,7 @@ function Creature:popupFYI(...) end
 function Creature:registerEvent(...) end
 function Creature:remove(...) end
 function Creature:removeCondition(...) end
+function Creature:removeExperience(...) end
 function Creature:removeItem(...) end
 function Creature:removeMoney(...) end
 function Creature:removeOutfit(...) end
@@ -147,7 +154,9 @@ function Creature:say(...) end
 function Creature:sendCancelMessage(...) end
 function Creature:sendHouseWindow(...) end
 function Creature:sendOutfitWindow(...) end
+function Creature:sendPrivateMessage(...) end
 function Creature:sendTextMessage(...) end
+function Creature:setAccountType(...) end
 function Creature:setBankBalance(...) end
 function Creature:setDirection(...) end
 function Creature:setEditHouse(...) end
@@ -380,6 +389,7 @@ function Position:getY(...) end
 function Position:getZ(...) end
 function Position:isInRange(...) end
 function Position:moveUpstairs(...) end
+function Position:sendDistanceEffect(...) end
 function Position:sendMagicEffect(...) end
 
 ---@class Spell

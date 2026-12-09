@@ -57,7 +57,7 @@ fn lua_shop_world() -> Option<(GameWorld, CreatureId)> {
     let open = format!(
         "openShopWindow({}, {{ {{ id = {BACKPACK}, buy = 5, sell = 2, name = \"backpack\" }} }}, \
          shopTestOnBuy, shopTestOnSell)",
-        player.data().as_ffi()
+        tfs_rust_lua::lua_creature_id::to_lua(player.data().as_ffi())
     );
     crate::lua::lend::with_script_world(&mut world, |_| {
         lua.runtime()
