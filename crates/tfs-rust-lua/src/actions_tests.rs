@@ -565,7 +565,7 @@ fn e1_other_action_constants_unblock_fluids_and_change_gold_load() {
         "fluids.lua",
         "change_gold.lua",
         "music.lua",
-        "birdcage.lua",
+        "waterpipe.lua",
         "used_lamp.lua",
         "create_bread.lua",
     ] {
@@ -641,58 +641,10 @@ fn step7_script_numerics_match_corpus() {
     );
     assert!(!food.contains(">= 1200"), "exact cap 1200 must be allowed");
 
-    let birdcage = std::fs::read_to_string(other.join("birdcage.lua")).expect("birdcage.lua");
-    assert!(
-        birdcage.contains("<= 1") && birdcage.contains("<= 10"),
-        "Fun 2976 nested Random(1) and Random(10)"
-    );
-    assert!(
-        !birdcage.contains("math.random(100) == 1"),
-        "TFS 1% empty must not remain"
-    );
-
-    let waterpipe = std::fs::read_to_string(other.join("waterpipe.lua")).expect("waterpipe.lua");
-    assert!(
-        waterpipe.contains("<= 90"),
-        "Fun 2974 Random(90) puff on item"
-    );
-    assert!(
-        !waterpipe.contains("math.random(3)"),
-        "TFS 33/67 must not remain"
-    );
-
-    let music = std::fs::read_to_string(other.join("music.lua")).expect("music.lua");
-    assert!(
-        music.contains("chance = 10"),
-        "didgeridoo Fun 2965 Random(10)"
-    );
-    assert!(
-        !music.contains("chance = 20"),
-        "TFS didgeridoo 20% must not remain"
-    );
-    assert!(
-        music.contains("chance = 95"),
-        "cornucopia Fun 3103 Random(95)"
-    );
-    assert!(
-        music.contains("failItemCount = 9") && music.contains("transformOnFail = 3592"),
-        "cornucopia fail: 9 grapes + Change→3592"
-    );
-    assert!(
-        !music.contains("itemCount = 10, chance = 80"),
-        "TFS 80% cornucopia keep must not remain"
-    );
-
     let decayto = std::fs::read_to_string(other.join("decayto.lua")).expect("decayto.lua");
     assert!(
         !decayto.contains("[1873]") && !decayto.contains("[1875]"),
         "cuckoo use is time (watch.lua), not onUse toggle"
-    );
-
-    let teleport = std::fs::read_to_string(other.join("teleport.lua")).expect("teleport.lua");
-    assert!(
-        !teleport.contains("isPzLocked"),
-        "MoveRel has no PZ-lock cancel"
     );
 
     let load_ids = |version: u16, file: &str| -> Vec<u16> {
@@ -708,28 +660,23 @@ fn step7_script_numerics_match_corpus() {
             .collect()
     };
 
+    // The 7.72 fun items and instruments are generated moveuse.dat rules; the action
+    // scripts only add TFS items when extraInstruments is on.
     let pipe_772 = load_ids(772, "waterpipe.lua");
-    assert!(pipe_772.contains(&2974), "772 waterpipe 2974: {pipe_772:?}");
     assert!(
-        !pipe_772.contains(&2980),
-        "772 must not register TFS pipe 2980: {pipe_772:?}"
+        pipe_772.is_empty(),
+        "772 waterpipe.lua registers nothing: {pipe_772:?}"
     );
     let pipe_1098 = load_ids(1098, "waterpipe.lua");
     assert!(
-        pipe_1098.contains(&2974) && pipe_1098.contains(&2980),
-        "1098 extraInstruments registers 2980: {pipe_1098:?}"
+        pipe_1098.contains(&2980) && !pipe_1098.contains(&2974),
+        "1098 extraInstruments registers only the TFS pipe 2980: {pipe_1098:?}"
     );
 
     let music_772 = load_ids(772, "music.lua");
-    assert!(music_772.contains(&2965), "didgeridoo 2965: {music_772:?}");
-    assert!(music_772.contains(&3103), "cornucopia 3103: {music_772:?}");
     assert!(
-        music_772.contains(&3257),
-        "immovable horn 3257 (not grapes): {music_772:?}"
-    );
-    assert!(
-        !music_772.contains(&2951) && !music_772.contains(&2966),
-        "772 must not register bongo/war drum: {music_772:?}"
+        music_772.is_empty(),
+        "772 music.lua registers nothing: {music_772:?}"
     );
     let music_1098 = load_ids(1098, "music.lua");
     assert!(
@@ -1164,24 +1111,32 @@ fn gap7b_native_method_wins_over_lua_override() {
     assert_eq!(got, 5, "native Vocation:getId must win over Lua override");
 }
 
-/// E7: construction kits drop floor/house messages; house → transform + poff.
+/// The 7.72 fun items, instruments, construction kits, birdcage, water pipe and
+/// teleport ladders are generated moveuse.dat Use rules (`data/scripts/moveuse/`).
 #[test]
-fn e7_construction_kits_house_poff_else_blockhit_no_text() {
-    let src = std::fs::read_to_string(
-        workspace_data_root().join("scripts/actions/other/construction_kits.lua"),
-    )
-    .expect("construction_kits.lua");
-    assert!(src.contains("tile:getHouse()"), "E7 getHouse");
-    assert!(src.contains("CONST_ME_POFF"), "house effect 3");
-    assert!(src.contains("CONST_ME_BLOCKHIT"), "else effect 4");
-    assert!(
-        !src.contains("You may construct"),
-        "772 has no house message"
-    );
-    assert!(
-        !src.contains("Put the construction kit"),
-        "772 has no floor message"
-    );
+fn generated_moveuse_rules_cover_former_hand_ports() {
+    use crate::moveuse::{MoveUseKind, has_moveuse_rules, load_moveuse_scripts};
+    let data_root = workspace_data_root();
+    if !data_root.join("scripts/moveuse").exists() {
+        eprintln!("moveuse dir not found — skipping");
+        return;
+    }
+    let runtime = LuaRuntime::new().expect("runtime");
+    load_moveuse_scripts(&runtime, &data_root);
+    // 2974 water pipe, 2976 birdcage, 2965 didgeridoo, 3103 cornucopia, 3257 horn,
+    // 1948 ladder, 435 grate, 2772 lever.
+    for t in [2974u16, 2976, 2965, 3103, 3257, 1948, 435, 2772] {
+        assert!(
+            has_moveuse_rules(&runtime, MoveUseKind::Use, t),
+            "moveuse Use rule for {t}"
+        );
+    }
+    for t in [2980u16, 2951, 2966] {
+        assert!(
+            !has_moveuse_rules(&runtime, MoveUseKind::Use, t),
+            "{t} has no 7.72 UseEvent"
+        );
+    }
 }
 
 /// E9: native `getFormattedWorldTime`; watch ids include cuckoo, drop sundial.
