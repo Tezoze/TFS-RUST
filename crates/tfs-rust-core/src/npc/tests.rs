@@ -3105,3 +3105,66 @@ fn custom_action_say_joins_replies_in_order() {
     assert_eq!(delays, [1000, 4100, 7200]);
     assert!(!host.collecting);
 }
+
+/// A blessing kept as a quest value (101-105) counts as owned, so the service refuses a
+/// second purchase instead of charging again.
+#[test]
+fn bless_service_refuses_a_blessing_already_owned() {
+    use tfs_rust_content::npcs::{Blessing, ServiceKind, ServiceOffer, ServicePurse};
+    let mut world = minimal_world();
+    let pos = Position::new(100, 100, 7);
+    let mut hero = sim_hero_player("Hero", pos);
+    hero.vocation_id = 4;
+    let p = insert_player(&mut world, hero);
+    let offer = ServiceOffer {
+        kind: ServiceKind::Bless {
+            index: Blessing::Spark.index(),
+        },
+        price: 0,
+        premium: false,
+        level: 0,
+        pz_clear: false,
+        purse: ServicePurse::Inventory,
+        text: String::new(),
+        span: span(),
+    };
+    world
+        .apply_npc_service(p, p, &offer)
+        .expect("first purchase");
+    assert_eq!(world.player_get_storage(p, 102), 1);
+    let again = world.apply_npc_service(p, p, &offer);
+    assert_eq!(again.unwrap_err(), "You already have this.");
+}
+
+/// `npc:setFocus(player)` leaves the NPC in the state a greeting does: talking to that
+/// player and turned towards them. A monster or another NPC is refused.
+#[test]
+fn set_focus_starts_talking_and_rejects_non_players() {
+    use crate::test_support::insert_npc;
+    use slotmap::Key;
+    let mut world = minimal_world();
+    let home = Position::new(100, 100, 7);
+    let npc = insert_npc(&mut world, "Test", home, 100);
+    let other = insert_npc(&mut world, "Other", Position::new(102, 100, 7), 100);
+    let p = insert_player(
+        &mut world,
+        sim_hero_player("Hero", Position::new(101, 100, 7)),
+    );
+    let id = |c: CreatureId| c.data().as_ffi();
+    assert!(
+        world
+            .npc_lua_set_focus_u64(id(npc), Some(id(other)))
+            .is_err()
+    );
+    world
+        .npc_lua_set_focus_u64(id(npc), Some(id(p)))
+        .expect("focus a player");
+    let n = world.creatures.npc(npc).expect("npc");
+    assert_eq!(n.runtime.focus, Some(p));
+    assert_eq!(n.runtime.activity, crate::creature::NpcActivity::Talking);
+    assert_eq!(n.base.direction, Direction::East);
+    world.npc_lua_set_focus_u64(id(npc), None).expect("clear");
+    let n = world.creatures.npc(npc).expect("npc");
+    assert_eq!(n.runtime.focus, None);
+    assert_eq!(n.runtime.activity, crate::creature::NpcActivity::Idle);
+}

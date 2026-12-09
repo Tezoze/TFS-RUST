@@ -1075,7 +1075,12 @@ impl GameWorld {
         });
     }
 
-    fn npc_turn_to(&mut self, npc_id: CreatureId, target: CreatureId, trace: &mut DialogueTrace) {
+    pub(super) fn npc_turn_to(
+        &mut self,
+        npc_id: CreatureId,
+        target: CreatureId,
+        trace: &mut DialogueTrace,
+    ) {
         let (pos, current) = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => (n.base.position, n.base.direction),
             _ => return,

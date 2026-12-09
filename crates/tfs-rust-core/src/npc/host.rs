@@ -662,12 +662,29 @@ impl GameWorld {
                     .ok_or_else(|| "player not found".to_string())?,
             ),
         };
-        if let Some(n) = self.creatures.npc_mut(npc) {
-            n.runtime.focus = player;
-            Ok(())
-        } else {
-            Err("not an npc".into())
+        if let Some(p) = player
+            && self.creatures.player(p).is_none()
+        {
+            return Err("setFocus: not a player".into());
         }
+        let round = self.clock.round_nr;
+        let Some(n) = self.creatures.npc_mut(npc) else {
+            return Err("not an npc".into());
+        };
+        // Same state a greeting leaves (`TNPC::TalkStimulus`, `crnonpl.cc:1702-1710`):
+        // talking to that player from this round, turned towards them. `nil` ends the
+        // conversation quietly.
+        n.runtime.focus = player;
+        match player {
+            Some(p) => {
+                n.runtime.activity = crate::creature::NpcActivity::Talking;
+                n.runtime.last_talk_round = round;
+                let mut sink = super::events::DialogueTrace::default();
+                self.npc_turn_to(npc, p, &mut sink);
+            }
+            None => n.runtime.activity = crate::creature::NpcActivity::Idle,
+        }
+        Ok(())
     }
 
     /// NPC-7: deposit inventory gold into bank balance.

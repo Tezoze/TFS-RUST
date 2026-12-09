@@ -61,6 +61,9 @@ impl GameWorld {
         if resolved.pz_clear && pz_locked {
             return self.service_refuse(npc, "You cannot do this while fighting.");
         }
+        if matches!(resolved.kind, ServiceKind::Promote) && vocation == 0 {
+            return self.service_refuse(npc, "You need a vocation first.");
+        }
         if self.service_already(player, vocation, blessings, &resolved.kind) {
             return self.service_refuse(npc, "You already have this.");
         }
@@ -125,8 +128,15 @@ impl GameWorld {
     ) -> bool {
         match kind {
             ServiceKind::Bless { index } => {
-                let bit = index.saturating_sub(1);
-                (0..=5).contains(&bit) && (blessings & 1i8.wrapping_shl(bit as u32)) != 0
+                let Some(blessing) = tfs_rust_content::npcs::Blessing::from_index(*index) else {
+                    return false;
+                };
+                // Five of the six blessings are kept as quest values 101-105 (that is
+                // where `add_blessing` writes them), not in the mask.
+                match blessing.quest_id() {
+                    Some(quest) => self.player_get_storage(player, quest) >= 1,
+                    None => (blessings & blessing.mask()) != 0,
+                }
             }
             ServiceKind::Promote => self.player_get_storage(player, STORAGE_PROMOTION) == 1,
             ServiceKind::Spell { spell } => match self.creatures.get(player) {
