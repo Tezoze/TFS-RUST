@@ -5,8 +5,8 @@
 //!
 //! ## Design
 //!
-//! The Lua-facing timer id (`lastTimerEventId` in C++) is generated here and is the
-//! same id delivered back via `GameCommand::LuaCallback { event_id }`. The
+//! The Lua-facing timer id (`lastTimerEventId` in C++) is the id the [`TimerScheduler`]
+//! returns, the same id delivered back via `GameCommand::LuaCallback { event_id }`. The
 //! [`TimerScheduler`] trait (implemented by `tfs-rust-core::Scheduler`) spawns the
 //! Tokio timer and supports cancellation.
 //!
@@ -92,19 +92,17 @@ pub type TimerEvents = Rc<RefCell<std::collections::HashMap<u64, TimerEventDesc>
 /// C++ reference: `luascript.cpp:1126-1130` (`lua_register`), `luaAddEvent` (~3789),
 /// `luaStopEvent` (~3907).
 ///
-/// `timer_events` and `next_timer_id` are shared (`Rc`) so the closures can mutate
-/// them. The same `Rc`s are held by `LuaRuntime` for `execute_timer_event`.
+/// `timer_events` is shared (`Rc`) so the closures can mutate it. `LuaRuntime` holds the
+/// same `Rc` for `execute_timer_event`.
 pub fn register_add_event_stop_event(
     lua: &Lua,
     timer_events: TimerEvents,
-    next_timer_id: Rc<RefCell<u64>>,
 ) -> Result<(), mlua::Error> {
     let globals = lua.globals();
 
     // addEvent(callback, delay, ...)
     // C++ reference: `LuaScriptInterface::luaAddEvent` (`luascript.cpp:3789`).
     let te_clone = timer_events.clone();
-    let id_clone = next_timer_id.clone();
     let add_event = lua.create_function(move |lua, params: MultiValue| {
         let mut params = params.into_vec();
         if params.len() < 2 {
@@ -144,20 +142,14 @@ pub fn register_add_event_stop_event(
             param_keys.push(key);
         }
 
-        // Allocate the Lua-facing timer id (C++ `lastTimerEventId`).
-        let timer_id = {
-            let mut slot = id_clone.borrow_mut();
-            let id = *slot;
-            *slot = id
-                .checked_add(1)
-                .ok_or_else(|| mlua::Error::runtime("addEvent: timer id overflow"))?;
-            id
-        };
-
         // Schedule the timer via the game-thread Scheduler.
         // C++: `g_scheduler.addEvent(createSchedulerTask(delay, bind(executeTimerEvent, id)))`.
-        let _scheduler_event_id =
-            with_scheduler(|s| s.schedule_after(Duration::from_millis(delay_ms)));
+        // The scheduler's id is the Lua-facing id (C++ `lastTimerEventId`) and the id its
+        // `LuaCallback` carries, so the two can never drift apart.
+        let timer_id = with_scheduler(|s| s.schedule_after(Duration::from_millis(delay_ms)));
+        if timer_id == 0 {
+            return Err(mlua::Error::runtime("addEvent: no timer scheduler"));
+        }
 
         // Insert into the timer-events map (C++ `timerEvents.emplace(id, eventDesc)`).
         te_clone.borrow_mut().insert(
@@ -292,8 +284,7 @@ mod tests {
     fn add_event_registers_and_executes() {
         let lua = Lua::new();
         let timer_events: TimerEvents = Rc::new(RefCell::new(HashMap::new()));
-        let next_timer_id = Rc::new(RefCell::new(1u64));
-        register_add_event_stop_event(&lua, timer_events.clone(), next_timer_id)
+        register_add_event_stop_event(&lua, timer_events.clone())
             .expect("register addEvent/stopEvent");
 
         let scheduler = Rc::new(TestScheduler::new());
@@ -334,8 +325,7 @@ mod tests {
     fn add_event_with_parameters() {
         let lua = Lua::new();
         let timer_events: TimerEvents = Rc::new(RefCell::new(HashMap::new()));
-        let next_timer_id = Rc::new(RefCell::new(1u64));
-        register_add_event_stop_event(&lua, timer_events.clone(), next_timer_id).expect("register");
+        register_add_event_stop_event(&lua, timer_events.clone()).expect("register");
 
         let scheduler = Rc::new(TestScheduler::new());
         set_test_scheduler(scheduler.clone());
@@ -366,8 +356,7 @@ mod tests {
     fn stop_event_cancels_and_returns_true() {
         let lua = Lua::new();
         let timer_events: TimerEvents = Rc::new(RefCell::new(HashMap::new()));
-        let next_timer_id = Rc::new(RefCell::new(1u64));
-        register_add_event_stop_event(&lua, timer_events.clone(), next_timer_id).expect("register");
+        register_add_event_stop_event(&lua, timer_events.clone()).expect("register");
 
         let scheduler = Rc::new(TestScheduler::new());
         set_test_scheduler(scheduler.clone());
@@ -415,8 +404,7 @@ mod tests {
     fn add_event_clamps_delay_to_100ms() {
         let lua = Lua::new();
         let timer_events: TimerEvents = Rc::new(RefCell::new(HashMap::new()));
-        let next_timer_id = Rc::new(RefCell::new(1u64));
-        register_add_event_stop_event(&lua, timer_events.clone(), next_timer_id).expect("register");
+        register_add_event_stop_event(&lua, timer_events.clone()).expect("register");
 
         // We can't directly observe the delay passed to the scheduler in this test
         // without extending TestScheduler, but we can verify the event is created.

@@ -306,8 +306,7 @@ impl LuaRuntime {
         // The `TimerScheduler` thread-local is set later from `run_server.rs`;
         // the closures read it at call time, not registration time.
         let timer_events: TimerEvents = Rc::new(RefCell::new(HashMap::new()));
-        let next_timer_id = Rc::new(RefCell::new(1u64));
-        register_add_event_stop_event(&lua, timer_events.clone(), next_timer_id)
+        register_add_event_stop_event(&lua, timer_events.clone())
             .map_err(LuaError::Registration)?;
 
         // Load data/lib/*.lua files (fatal if any fail)
