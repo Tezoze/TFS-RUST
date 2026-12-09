@@ -4,8 +4,10 @@
 //! C++ reference: `800src/protocolgame.cpp`.
 //! - `AddOutfit` ~2386: addons byte, no mount.
 //! - `AddPlayerStats` ~2351: trailing `u16` stamina minutes.
-//! - `sendCreatureSay` / `sendToChannel` / `sendPrivateMessage` / `sendChannelMessage`
-//!   ~1684, ~1714, ~1745, ~1317: `u16` level after a speaker name.
+//! - `0xAA` talk: the 7.72 `SendTalk` layouts (`sending.cc:1328-1435`) with a `u16`
+//!   speaker level after the name. Mode numbers and the data after each mode are the
+//!   7.72 ones (8.00 client talk reader `FUN_00411710`); `800src`'s talk types
+//!   (`CHANNEL_R2 = 13`, monster say/yell swapped) are not used.
 //! - `sendTextWindow` ~2144: date string when client version >= 790.
 //! - `tools.cpp` `getLiquidColor` ~189 and `const.h` `reverseFluidMap`: the 8.0
 //!   palette. Blood is red (5) and mana/wine are purple (2). The 7.72 table
@@ -32,22 +34,15 @@ use super::wire::{
 };
 use super::{Codec772, ProtocolCodec};
 
-/// Corpus `TALKTYPE_CHANNEL_R2` (`game_world/chat.rs`). Classic 8.0 wire is 13
-/// (`800src/const.h:116`).
-const CORPUS_CHANNEL_R2: u8 = 14;
-const WIRE_CHANNEL_R2: u8 = 13;
+/// 7.72 `TALK_ANONYMOUS_CHANNELCALL` (`enums.hh:665`). The 8.00 client keeps every
+/// 7.72 talk mode number (its talk reader `FUN_00411710`, `0x411710`), so the corpus
+/// mode goes on the wire unchanged; 13 would be `TALK_ANONYMOUS_BROADCAST`, which
+/// that reader rejects.
+const TALK_ANONYMOUS_CHANNELCALL: u8 = 14;
 
 /// Zero-sized 8.0 codec. Identical packets forward to [`Codec772`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Codec800;
-
-fn speak_type_on_wire(speak_type: u8) -> u8 {
-    if speak_type == CORPUS_CHANNEL_R2 {
-        WIRE_CHANNEL_R2
-    } else {
-        speak_type
-    }
-}
 
 /// 8.0 `getLiquidColor` (`800src/tools.cpp` ~189). Server fluid ids stay the
 /// sequential `FluidTypes_t` (`800src/const.h` ~138). The byte is `FluidColor_t`.
@@ -335,52 +330,50 @@ impl Codec800 {
         m.write_u32(statement_id);
         m.write_string(&w.speaker_name);
         m.write_u16(w.level);
-        m.write_u8(speak_type_on_wire(w.speak_type));
+        m.write_u8(w.speak_type);
         m.write_position(&w.pos);
         m.write_string(&w.text);
         m
     }
 
+    /// Channel `SendTalk` (`sending.cc:1365-1400`) plus the level. An anonymous
+    /// channel call sends an empty name (`SendString("")`) and level 0.
     pub fn encode_to_channel(&self, statement_id: u32, w: &ToChannelWire) -> NetworkMessage {
         let mut m = NetworkMessage::new();
         m.write_u8(0xAA);
         m.write_u32(statement_id);
-        // `800src/protocolgame.cpp` `sendToChannel`: CHANNEL_R2 is anonymous
-        // (`u32 0` = empty name + level 0) and the type is rewritten to R1 (10).
-        if w.speak_type == CORPUS_CHANNEL_R2 {
-            m.write_u32(0);
-            m.write_u8(10);
-        } else {
-            match &w.speaker_name {
-                Some(name) => {
-                    m.write_string(name);
-                    m.write_u16(w.level);
-                }
-                None => m.write_u32(0),
+        match &w.speaker_name {
+            Some(name) if w.speak_type != TALK_ANONYMOUS_CHANNELCALL => {
+                m.write_string(name);
+                m.write_u16(w.level);
             }
-            m.write_u8(speak_type_on_wire(w.speak_type));
+            _ => {
+                m.write_string("");
+                m.write_u16(0);
+            }
         }
+        m.write_u8(w.speak_type);
         m.write_u16(w.channel_id);
         m.write_string(&w.text);
         m
     }
 
+    /// Private `SendTalk` (`sending.cc:1328-1363`) plus the level. A null sender
+    /// returns before `BeginSendData`, so `speaker_name = None` queues nothing.
     pub fn encode_private_message(
         &self,
         statement_id: u32,
         w: &PrivateMessageWire,
     ) -> NetworkMessage {
+        let Some(name) = &w.speaker_name else {
+            return NetworkMessage::new();
+        };
         let mut m = NetworkMessage::new();
         m.write_u8(0xAA);
         m.write_u32(statement_id);
-        match &w.speaker_name {
-            Some(name) => {
-                m.write_string(name);
-                m.write_u16(w.level);
-            }
-            None => m.write_u32(0),
-        }
-        m.write_u8(speak_type_on_wire(w.speak_type));
+        m.write_string(name);
+        m.write_u16(w.level);
+        m.write_u8(w.speak_type);
         m.write_string(&w.text);
         m
     }
@@ -391,7 +384,7 @@ impl Codec800 {
         m.write_u32(0);
         m.write_string(&w.author);
         m.write_u16(0);
-        m.write_u8(speak_type_on_wire(w.speak_type));
+        m.write_u8(w.speak_type);
         m.write_u16(w.channel_id);
         m.write_string(&w.text);
         m

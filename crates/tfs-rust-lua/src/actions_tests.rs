@@ -558,7 +558,7 @@ fn e1_other_action_constants_unblock_fluids_and_change_gold_load() {
     assert_eq!(get("CONST_ME_SOUND_YELLOW"), 22);
     assert_eq!(get("ITEM_GOLD_COIN"), 3031);
     assert_eq!(get("CONDITION_PARAM_DRUNKENNESS"), 55);
-    assert_eq!(get("TALKTYPE_MONSTER_SAY"), 0x11);
+    assert_eq!(get("TALKTYPE_MONSTER_SAY"), 0x10);
 
     let mut errors = Vec::new();
     for name in [

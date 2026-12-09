@@ -438,6 +438,16 @@ pub(crate) fn handle_game_packet(
                 world.player_refresh_field(conn_id, cid, pos);
             }
         }
+        GamePacket::QuestLog => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_show_quest_log(cid);
+            }
+        }
+        GamePacket::QuestLine { quest_id } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_show_quest_line(cid, quest_id);
+            }
+        }
         GamePacket::PartyShareExperience { active } => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_party_share_experience(cid, active);
