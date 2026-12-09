@@ -7,10 +7,12 @@
 
 /// Case-insensitive word-boundary search; trailing `$` requires a boundary after the term.
 ///
-/// Returns the byte index of the match start, or `None`.
+/// `text` is the spoken line as Latin-1 bytes, one byte per character as the 772 client
+/// sends it (see [`latin1_bytes`]). Returns the byte index of the match start, or `None`.
 ///
 /// C++ `SearchForWord` — `strings.cc:318-366`.
-pub fn search_for_word(pattern: &str, text: &str) -> Option<usize> {
+pub fn search_for_word(pattern: &str, text: impl AsRef<[u8]>) -> Option<usize> {
+    let text = text.as_ref();
     if pattern.is_empty() {
         return None;
     }
@@ -22,7 +24,7 @@ pub fn search_for_word(pattern: &str, text: &str) -> Option<usize> {
     if needle.is_empty() {
         return None;
     }
-    let text_bytes = text.as_bytes();
+    let text_bytes = text;
     let needle_bytes = needle.as_bytes();
     let mut word_start = true;
     let mut i = 0;
@@ -50,11 +52,11 @@ pub fn search_for_word(pattern: &str, text: &str) -> Option<usize> {
 /// Find the `count`-th (1-based) numeric word in `text`; returns start index of digits.
 ///
 /// C++ `SearchForNumber` — `strings.cc:368-407`.
-pub fn search_for_number(count: u8, text: &str) -> Option<usize> {
+pub fn search_for_number(count: u8, text: impl AsRef<[u8]>) -> Option<usize> {
     if count < 1 {
         return None;
     }
-    let text_bytes = text.as_bytes();
+    let text_bytes = text.as_ref();
     let mut remaining = count;
     let mut word_start = true;
     let mut i = 0;
@@ -81,6 +83,19 @@ pub fn search_for_number(count: u8, text: &str) -> Option<usize> {
         i += 1;
     }
     None
+}
+
+/// The spoken line as the 772 server sees it: one Latin-1 byte per character.
+///
+/// Chat arrives as Latin-1 and is held as a UTF-8 `String`, where a character from 0x80
+/// to 0xFF takes two bytes. C++ `TBehaviourDatabase::react` (`crnonpl.cc:995-1075`) moves
+/// `TextPtr` through the raw Latin-1 text, so matching works on these bytes too; byte
+/// offsets into the UTF-8 string could land inside a character. A character above 0xFF
+/// cannot come from the client and becomes `?`, as the wire encoder does.
+pub fn latin1_bytes(text: &str) -> Vec<u8> {
+    text.chars()
+        .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
+        .collect()
 }
 
 fn matches_ci_prefix(hay: &[u8], start: usize, needle: &[u8]) -> bool {

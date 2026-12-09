@@ -3,6 +3,8 @@
 //! Pack surface: TFS `NpcType:addVoice` / `VoiceModule` interval and chance.
 //! Spoken only while the NPC is idle and not in a conversation.
 
+use rand::RngExt;
+
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -44,9 +46,13 @@ impl GameWorld {
         };
         let mut spoken: Option<String> = None;
         let mut advance = Vec::new();
+        // Voices are a TFS feature (7.72 NPCs have none), so their rolls come from their
+        // own generator and never shift the 7.72 random stream that combat and monster AI
+        // draw from.
+        let mut rng = rand::rng();
         for (i, voice) in voices.iter().enumerate() {
             let next = nexts[i];
-            let roll = self.parity_rand_mod(100);
+            let roll = rng.random_range(0..100u32);
             let wait = u64::from(voice.interval_ms.max(1));
             if voice_due(false, now, next, roll, voice.chance) {
                 spoken = Some(voice.text.clone());

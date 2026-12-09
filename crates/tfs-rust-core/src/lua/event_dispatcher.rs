@@ -779,11 +779,13 @@ impl EventDispatcher for LuaEventDispatcher {
         npc: CreatureId,
         player: CreatureId,
         callback: tfs_rust_content::npcs::NpcCallbackId,
+        vars: &mut tfs_rust_content::npcs::NpcCustomVars,
     ) -> bool {
-        match self.runtime.call_npc_callback_with_player(
+        match self.runtime.call_npc_custom_action(
             callback,
             npc.data().as_ffi(),
             player.data().as_ffi(),
+            vars,
         ) {
             Ok(v) => v,
             Err(e) => {

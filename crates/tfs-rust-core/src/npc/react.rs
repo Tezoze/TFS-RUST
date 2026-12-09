@@ -76,6 +76,8 @@ pub fn apply_dialogue_plan(
     };
     let mut talk_delay = tuning.reply_initial_delay_ms;
     let mut rule_index = matched.rule_index;
+    // `npc:say` in a custom action and service replies join this rule's replies in order.
+    host.collect_npc_lines(meta.npc_id, true);
 
     loop {
         let Some(rule) = program.rules.get(rule_index) else {
@@ -111,22 +113,7 @@ pub fn apply_dialogue_plan(
                         );
                         continue 'action;
                     }
-                    let byte_len = response.len();
-                    plan.replies.push(PlannedReply {
-                        text: response.clone(),
-                        delay_ms: talk_delay,
-                        byte_len,
-                    });
-                    trace.push(DialogueEvent::Say {
-                        text: response,
-                        delay_ms: talk_delay,
-                        byte_len,
-                    });
-                    talk_delay = talk_delay.saturating_add(
-                        tuning.reply_base_delay_ms
-                            + (byte_len as u32 / 2).saturating_mul(tuning.reply_byte_factor_ms),
-                    );
-                    plan.start_todo = true;
+                    push_reply(response, &mut plan, &mut talk_delay, tuning, trace);
                 }
                 DialogueAction::SetSession { var, expr, .. } => {
                     let value = super::expr::eval_expr(expr, ctx);
@@ -224,7 +211,14 @@ pub fn apply_dialogue_plan(
                                 op: MutateOp::DeleteMoney { amount: amount_v },
                             });
                         }
-                        Err(e) => log_action_failure(&fail_ctx, &e),
+                        Err(e) => {
+                            log_action_failure(&fail_ctx, &e);
+                            // `TNPC::GetMoney` deletes through `GetFrom` -> `DeleteAtCreature`,
+                            // which throws `ERROR` when the coins are missing; like `Delete`,
+                            // the rest of the rule is skipped (`crnonpl.cc:1913-1935`,
+                            // `operate.cc:2739-2745`).
+                            break 'action;
+                        }
                     }
                 }
                 DialogueAction::SetHp { expr, .. } => {
@@ -452,7 +446,35 @@ pub fn apply_dialogue_plan(
                     }
                 }
                 DialogueAction::Custom { callback_id, .. } => {
-                    match host.invoke_custom_action(meta.npc_id, player, *callback_id) {
+                    let mut vars = tfs_rust_content::npcs::NpcCustomVars {
+                        topic: ctx.topic,
+                        price: ctx.price,
+                        amount: ctx.amount,
+                        item_type: ctx.item_type,
+                        data: ctx.data,
+                        numbers: ctx.captures,
+                        text: ctx.session_string.clone(),
+                    };
+                    let result = host.invoke_custom_action_with_vars(
+                        meta.npc_id,
+                        player,
+                        *callback_id,
+                        &mut vars,
+                    );
+                    // Registers the callback changed act like `Set` actions, so the rest
+                    // of the rule and the next message see them.
+                    for (var, old, new) in [
+                        (SessionVar::Topic, ctx.topic, vars.topic),
+                        (SessionVar::Price, ctx.price, vars.price),
+                        (SessionVar::Amount, ctx.amount, vars.amount),
+                        (SessionVar::Type, ctx.item_type, vars.item_type),
+                        (SessionVar::Data, ctx.data, vars.data),
+                    ] {
+                        if old != new {
+                            apply_session_set(var, new, &mut plan, ctx, trace);
+                        }
+                    }
+                    match result {
                         Ok(()) => {
                             trace.push(DialogueEvent::Mutate {
                                 player,
@@ -463,11 +485,19 @@ pub fn apply_dialogue_plan(
                     }
                 }
             }
+            for line in host.take_npc_lines(meta.npc_id) {
+                push_reply(line, &mut plan, &mut talk_delay, tuning, trace);
+            }
         }
         if !repeat {
             break;
         }
     }
+
+    for line in host.take_npc_lines(meta.npc_id) {
+        push_reply(line, &mut plan, &mut talk_delay, tuning, trace);
+    }
+    host.collect_npc_lines(meta.npc_id, false);
 
     if plan.start_todo {
         plan.final_talk_delay_ms = talk_delay;
@@ -483,6 +513,33 @@ pub fn apply_dialogue_plan(
 
     let _ = MatchCaptures::default();
     plan
+}
+
+/// Queue one reply: `ToDoWait(TalkDelay)` + `ToDoTalk`, then grow `TalkDelay` by
+/// `3100 + len/2 * 100` ms (`crnonpl.cc:1108-1115`).
+fn push_reply(
+    response: String,
+    plan: &mut DialoguePlan,
+    talk_delay: &mut u32,
+    tuning: NpcTuning,
+    trace: &mut DialogueTrace,
+) {
+    let byte_len = response.len();
+    plan.replies.push(PlannedReply {
+        text: response.clone(),
+        delay_ms: *talk_delay,
+        byte_len,
+    });
+    trace.push(DialogueEvent::Say {
+        text: response,
+        delay_ms: *talk_delay,
+        byte_len,
+    });
+    *talk_delay = talk_delay.saturating_add(
+        tuning.reply_base_delay_ms
+            + (byte_len as u32 / 2).saturating_mul(tuning.reply_byte_factor_ms),
+    );
+    plan.start_todo = true;
 }
 
 fn refresh_money(ctx: &mut EvalContext<'_>) {

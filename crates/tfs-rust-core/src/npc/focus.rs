@@ -36,14 +36,6 @@ impl GameWorld {
             return;
         };
 
-        // NPC-7: optional custom onSay lifecycle (in addition to native dialogue).
-        if let Some(n) = self.creatures.npc(npc_id) {
-            let def_id = n.definition;
-            if let Some(cb) = self.npcs_db.get(def_id).and_then(|d| d.on_say) {
-                crate::lua::scope::fire_npc_say(self, npc_id, cb, speaker, text);
-            }
-        }
-
         let policy = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => n.runtime.policy,
             _ => return,
@@ -56,6 +48,14 @@ impl GameWorld {
             DialoguePolicy::PerPlayer => {
                 self.npc_talk_per_player(npc_id, speaker, text, trace);
             }
+        }
+
+        // NPC-7: optional Lua onSay, after the native dialogue has reacted (Lua runs
+        // after native code and never replaces its result).
+        if let Some(n) = self.creatures.npc(npc_id)
+            && let Some(cb) = self.npcs_db.get(n.definition).and_then(|d| d.on_say)
+        {
+            crate::lua::scope::fire_npc_say(self, npc_id, cb, speaker, text);
         }
     }
 
@@ -637,9 +637,10 @@ impl GameWorld {
                 trace,
             );
             if let Some(n) = self.creatures.npc_mut(npc_id) {
-                if let Some(s) = n.runtime.player_sessions.get_mut(&player) {
-                    s.active = false;
-                }
+                // A finished conversation forgets its topic and price, like TFS
+                // `releaseFocus`; dropping the entry also keeps the map from growing
+                // with every player who ever spoke to this NPC.
+                n.runtime.player_sessions.remove(&player);
                 if n.runtime.focus == Some(player) {
                     n.runtime.focus = None;
                 }
@@ -971,8 +972,8 @@ impl GameWorld {
             if plan.go_idle {
                 npc.runtime.activity = NpcActivity::Idle;
                 npc.runtime.focus = None;
-                if per_player && let Some(s) = npc.runtime.player_sessions.get_mut(&player) {
-                    s.active = false;
+                if per_player {
+                    npc.runtime.player_sessions.remove(&player);
                 }
                 trace.push(DialogueEvent::State { value: "idle" });
                 trace.push(DialogueEvent::Focus {
@@ -1075,7 +1076,12 @@ impl GameWorld {
         });
     }
 
-    fn npc_turn_to(&mut self, npc_id: CreatureId, target: CreatureId, trace: &mut DialogueTrace) {
+    pub(super) fn npc_turn_to(
+        &mut self,
+        npc_id: CreatureId,
+        target: CreatureId,
+        trace: &mut DialogueTrace,
+    ) {
         let (pos, current) = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => (n.base.position, n.base.direction),
             _ => return,

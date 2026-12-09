@@ -1,0 +1,13 @@
+# The prisoner's riddle reply has a Latin-1 acute accent (prisoner.npc: "isn\xb4t"). 7.72
+# sends the reply bytes as stored, one byte per character (crnonpl.cc FormatNpcResponse,
+# then SendTalk).
+name npc_reply_latin1
+seed 74
+beats 300
+arena 7
+player p1 0 0
+level p1 20
+npc pri prisoner 2 0
+at 5 p1 say hi
+at 75 p1 say riddle
+wire

@@ -119,6 +119,21 @@ pub enum DialogueExpr {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NpcCallbackId(pub u32);
 
+/// The conversation registers a custom action sees and may change: the same values the
+/// native rules read as `topic`, `price`, `amount`, `type`, `data`, `%1`/`%2` and the
+/// session string. Changes to the five registers carry over to the rest of the rule.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NpcCustomVars {
+    pub topic: i32,
+    pub price: i32,
+    pub amount: i32,
+    pub item_type: i32,
+    pub data: i32,
+    /// `%1` and `%2`: the numbers captured from the player's message.
+    pub numbers: [i32; 2],
+    pub text: String,
+}
+
 /// One ordered predicate in a rule's `when` list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DialoguePredicate {

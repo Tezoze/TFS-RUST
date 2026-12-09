@@ -2817,3 +2817,430 @@ fn push_blocked_by_furniture_avoid() {
         "source tile must not have AVOID"
     );
 }
+
+/// An accented character right after a `$` word must not crash the matcher. 7.72 walks
+/// the Latin-1 text one byte per character (`crnonpl.cc:1015-1022`), so after `"hi$"`
+/// (3 bytes) the pointer is past "hi\xe9" and " lynda" still matches.
+#[test]
+fn latin1_character_after_dollar_word_does_not_panic() {
+    let sp = span();
+    let program = DialogueProgram {
+        policy: DialoguePolicy::QueuedSingleFocus,
+        rules: vec![DialogueRule {
+            predicates: vec![
+                DialoguePredicate::Words {
+                    patterns: vec!["hi$".into()],
+                    span: sp.clone(),
+                },
+                DialoguePredicate::Words {
+                    patterns: vec!["lynda".into()],
+                    span: sp.clone(),
+                },
+            ],
+            actions: vec![],
+            span: sp.clone(),
+        }],
+    };
+    let inv = |_id: i32| 0i32;
+    let quest = |_id: u32| 0i32;
+    let sk = |_id: i32| 0i32;
+    let sl = |_id: i32| 0i32;
+    let mut rng = |a: i32, _b: i32| a;
+    let mut ctx = eval_ctx(&inv, &quest, &sk, &sl, &mut rng);
+    for text in [
+        "hi\u{e9}",
+        "hi\u{e9} lynda",
+        "hi\u{e9}\u{e9}lynda",
+        "hi\u{20ac} 5",
+    ] {
+        let _ = match_dialogue_rule(&program, text, DialogueSituationKind::Default, &mut ctx);
+    }
+    let m = match_dialogue_rule(
+        &program,
+        "hi\u{e9} lynda",
+        DialogueSituationKind::Default,
+        &mut ctx,
+    );
+    assert_eq!(m.map(|m| m.rule_index), Some(0));
+}
+
+/// 772 `StartPosition(x,y,z)` (oracle.npc) sets where the player wakes after death. Rust
+/// keeps that as the town whose temple is there (`crnonpl.cc:1265-1274`).
+#[test]
+fn start_position_sets_town_with_that_temple() {
+    use super::actions::NpcActionHost;
+    use tfs_rust_content::otbm::TownData;
+    let mut world = minimal_world();
+    for (id, name, pos) in [
+        (1u32, "Rookgaard", Position::new(32097, 32219, 7)),
+        (2, "Thais", Position::new(32369, 32241, 7)),
+        (3, "Carlin", Position::new(32360, 31782, 7)),
+    ] {
+        world.map.towns.insert(
+            id,
+            TownData {
+                id,
+                name: name.into(),
+                temple_position: pos,
+            },
+        );
+    }
+    let pos = Position::new(100, 100, 7);
+    let p = insert_player(&mut world, sim_hero_player("Hero", pos));
+    let npc = p;
+    NpcActionHost::set_start_position(&mut world, p, npc, Some((32360, 31782, 7))).unwrap();
+    assert_eq!(world.creatures.player(p).unwrap().town_id, 3);
+    // Off by a few tiles still picks the nearest temple on that floor.
+    NpcActionHost::set_start_position(&mut world, p, npc, Some((32371, 32240, 7))).unwrap();
+    assert_eq!(world.creatures.player(p).unwrap().town_id, 2);
+}
+
+/// 772 `DeleteMoney` throws out of `react` when the coins are missing
+/// (`TNPC::GetMoney` -> `DeleteAtCreature`, `operate.cc:2739-2745`), so nothing after it
+/// in the rule runs: no quest value, no spell, no teleport.
+#[test]
+fn failed_delete_money_skips_the_rest_of_the_rule() {
+    use super::react::{ReactMeta, apply_dialogue_plan};
+    let mut world = minimal_world();
+    let pos = Position::new(100, 100, 7);
+    let p = insert_player(&mut world, sim_hero_player("Hero", pos));
+    let sp = span();
+    let program = DialogueProgram {
+        policy: DialoguePolicy::QueuedSingleFocus,
+        rules: vec![DialogueRule {
+            predicates: vec![],
+            actions: vec![
+                DialogueAction::DeleteMoney {
+                    amount: DialogueExpr::Lit(100),
+                    span: sp.clone(),
+                },
+                DialogueAction::SetQuestValue {
+                    storage_id: 5,
+                    value: DialogueExpr::Lit(1),
+                    span: sp.clone(),
+                },
+            ],
+            span: sp,
+        }],
+    };
+    let inv = |_id: i32| 0i32;
+    let quest = |_id: u32| 0i32;
+    let sk = |_id: i32| 0i32;
+    let sl = |_id: i32| 0i32;
+    let mut rng = |a: i32, _b: i32| a;
+    let mut ctx = eval_ctx(&inv, &quest, &sk, &sl, &mut rng);
+    let mut trace = DialogueTrace::default();
+    let meta = ReactMeta {
+        npc_id: p,
+        npc_name: "X",
+    };
+    let matched = super::match_rule::RuleMatch {
+        rule_index: 0,
+        captures: Default::default(),
+    };
+    apply_dialogue_plan(
+        &program,
+        matched,
+        DialogueSituationKind::Default,
+        p,
+        "",
+        &mut ctx,
+        NpcTuning::classic_772(),
+        &mut world,
+        &meta,
+        &mut trace,
+    );
+    assert!(!trace.events.iter().any(|e| matches!(
+        e,
+        DialogueEvent::Mutate {
+            op: MutateOp::SetQuestValue { .. },
+            ..
+        }
+    )));
+}
+
+/// `npc:say` inside a custom action becomes a reply in action order, with the 772 reply
+/// delay (`crnonpl.cc:1108-1115`), not a bare Talk ahead of the rule's replies.
+#[test]
+fn custom_action_say_joins_replies_in_order() {
+    use super::actions::NpcActionHost;
+    use super::react::{ReactMeta, apply_dialogue_plan};
+    use tfs_rust_content::npcs::NpcCallbackId;
+
+    struct StubHost {
+        called: bool,
+        collecting: bool,
+        lines: Vec<String>,
+    }
+    impl NpcActionHost for StubHost {
+        fn create_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn delete_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn create_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn delete_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_hp(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn effect_me(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+            Ok(())
+        }
+        fn effect_opp(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_quest_value(&mut self, _: CreatureId, _: u32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_profession(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn teach_spell(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn summon(&mut self, _: CreatureId, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn teleport(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_start_position(
+            &mut self,
+            _: CreatureId,
+            _: CreatureId,
+            _: Option<(i32, i32, i32)>,
+        ) -> Result<(i32, i32, i32), String> {
+            Ok((0, 0, 0))
+        }
+        fn invoke_custom_action(
+            &mut self,
+            _: CreatureId,
+            _: CreatureId,
+            _: NpcCallbackId,
+        ) -> Result<(), String> {
+            self.called = true;
+            if self.collecting {
+                self.lines.push("B".into());
+            }
+            Ok(())
+        }
+        fn invoke_custom_action_with_vars(
+            &mut self,
+            npc: CreatureId,
+            player: CreatureId,
+            id: NpcCallbackId,
+            vars: &mut tfs_rust_content::npcs::NpcCustomVars,
+        ) -> Result<(), String> {
+            // Like a script doing `vars.topic = vars.number`.
+            vars.topic = vars.numbers[0];
+            self.invoke_custom_action(npc, player, id)
+        }
+        fn collect_npc_lines(&mut self, _: CreatureId, on: bool) {
+            self.collecting = on;
+        }
+        fn take_npc_lines(&mut self, _: CreatureId) -> Vec<String> {
+            std::mem::take(&mut self.lines)
+        }
+    }
+
+    let sp = span();
+    let program = DialogueProgram {
+        policy: DialoguePolicy::QueuedSingleFocus,
+        rules: vec![DialogueRule {
+            predicates: vec![],
+            actions: vec![
+                DialogueAction::Say {
+                    text: "A".into(),
+                    span: sp.clone(),
+                },
+                DialogueAction::Custom {
+                    callback_id: NpcCallbackId(1),
+                    name: "x".into(),
+                    span: sp.clone(),
+                },
+                DialogueAction::Say {
+                    text: "C".into(),
+                    span: sp.clone(),
+                },
+            ],
+            span: sp,
+        }],
+    };
+    let inv = |_id: i32| 0i32;
+    let quest = |_id: u32| 0i32;
+    let sk = |_id: i32| 0i32;
+    let sl = |_id: i32| 0i32;
+    let mut rng = |a: i32, _b: i32| a;
+    let mut ctx = eval_ctx(&inv, &quest, &sk, &sl, &mut rng);
+    let mut host = StubHost {
+        called: false,
+        collecting: false,
+        lines: Vec::new(),
+    };
+    let mut trace = DialogueTrace::default();
+    let dummy = CreatureId::from(slotmap::KeyData::from_ffi(1));
+    let meta = ReactMeta {
+        npc_id: dummy,
+        npc_name: "X",
+    };
+    let matched = super::match_rule::RuleMatch {
+        rule_index: 0,
+        captures: super::match_rule::MatchCaptures { values: [42, -1] },
+    };
+    let plan = apply_dialogue_plan(
+        &program,
+        matched,
+        DialogueSituationKind::Default,
+        dummy,
+        "",
+        &mut ctx,
+        NpcTuning::classic_772(),
+        &mut host,
+        &meta,
+        &mut trace,
+    );
+    let texts: Vec<&str> = plan.replies.iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(texts, ["A", "B", "C"]);
+    let delays: Vec<u32> = plan.replies.iter().map(|r| r.delay_ms).collect();
+    assert_eq!(delays, [1000, 4100, 7200]);
+    assert!(!host.collecting);
+    // The callback saw %1 and its topic change carried back into the conversation.
+    assert_eq!(plan.topic, Some(42));
+}
+
+/// A blessing kept as a quest value (101-105) counts as owned, so the service refuses a
+/// second purchase instead of charging again.
+#[test]
+fn bless_service_refuses_a_blessing_already_owned() {
+    use tfs_rust_content::npcs::{Blessing, ServiceKind, ServiceOffer, ServicePurse};
+    let mut world = minimal_world();
+    let pos = Position::new(100, 100, 7);
+    let mut hero = sim_hero_player("Hero", pos);
+    hero.vocation_id = 4;
+    let p = insert_player(&mut world, hero);
+    let offer = ServiceOffer {
+        kind: ServiceKind::Bless {
+            index: Blessing::Spark.index(),
+        },
+        price: 0,
+        premium: false,
+        level: 0,
+        pz_clear: false,
+        purse: ServicePurse::Inventory,
+        text: String::new(),
+        span: span(),
+    };
+    world
+        .apply_npc_service(p, p, &offer)
+        .expect("first purchase");
+    assert_eq!(world.player_get_storage(p, 102), 1);
+    let again = world.apply_npc_service(p, p, &offer);
+    assert_eq!(again.unwrap_err(), "You already have this.");
+}
+
+/// `npc:setFocus(player)` leaves the NPC in the state a greeting does: talking to that
+/// player and turned towards them. A monster or another NPC is refused.
+#[test]
+fn set_focus_starts_talking_and_rejects_non_players() {
+    use crate::test_support::insert_npc;
+    use slotmap::Key;
+    let mut world = minimal_world();
+    let home = Position::new(100, 100, 7);
+    let npc = insert_npc(&mut world, "Test", home, 100);
+    let other = insert_npc(&mut world, "Other", Position::new(102, 100, 7), 100);
+    let p = insert_player(
+        &mut world,
+        sim_hero_player("Hero", Position::new(101, 100, 7)),
+    );
+    let id = |c: CreatureId| c.data().as_ffi();
+    assert!(
+        world
+            .npc_lua_set_focus_u64(id(npc), Some(id(other)))
+            .is_err()
+    );
+    world
+        .npc_lua_set_focus_u64(id(npc), Some(id(p)))
+        .expect("focus a player");
+    let n = world.creatures.npc(npc).expect("npc");
+    assert_eq!(n.runtime.focus, Some(p));
+    assert_eq!(n.runtime.activity, crate::creature::NpcActivity::Talking);
+    assert_eq!(n.base.direction, Direction::East);
+    world.npc_lua_set_focus_u64(id(npc), None).expect("clear");
+    let n = world.creatures.npc(npc).expect("npc");
+    assert_eq!(n.runtime.focus, None);
+    assert_eq!(n.runtime.activity, crate::creature::NpcActivity::Idle);
+}
+
+/// A per-player NPC forgets a player's session when that conversation times out, so the
+/// session map doesn't keep an entry for everyone who ever spoke to it.
+#[test]
+fn per_player_session_is_dropped_when_the_conversation_ends() {
+    let sp = span();
+    let rules = vec![DialogueRule {
+        predicates: vec![DialoguePredicate::Situation {
+            kind: DialogueSituation::Address,
+            span: sp.clone(),
+        }],
+        actions: vec![
+            DialogueAction::Say {
+                text: "Hello.".into(),
+                span: sp.clone(),
+            },
+            DialogueAction::SetSession {
+                var: SessionVar::Topic,
+                expr: DialogueExpr::Lit(7),
+                span: sp.clone(),
+            },
+        ],
+        span: sp,
+    }];
+    let mut pending = pending_with_rules("Pat", rules);
+    if let Some(d) = pending.dialogue.as_mut() {
+        d.policy = DialoguePolicy::PerPlayer;
+    }
+    let mut world = npc5_world();
+    register_named_npc(&mut world, pending);
+    world.clock.round_nr = 400;
+    let home = Position::new(100, 100, 7);
+    place_tiles(&mut world, home);
+    let npc = insert_npc_from_db(&mut world, "Pat", home);
+    let p1 = insert_player(
+        &mut world,
+        sim_hero_player("Hero", Position::new(101, 100, 7)),
+    );
+
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, p1, "hi", &mut t);
+    let session = world
+        .creatures
+        .npc(npc)
+        .unwrap()
+        .runtime
+        .player_sessions
+        .get(&p1);
+    assert_eq!(session.map(|s| s.topic), Some(7));
+
+    world.clock.round_nr += world.mechanics.profile.npc.conversation_timeout_rounds + 1;
+    let mut t = DialogueTrace::default();
+    world.npc_idle_stimulus(npc, &mut t);
+    assert!(
+        world
+            .creatures
+            .npc(npc)
+            .unwrap()
+            .runtime
+            .player_sessions
+            .is_empty()
+    );
+}
