@@ -994,6 +994,16 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             from_stack_pos: 0,
             creature_id: target_wire(target)?,
         },
+        Action::Trade { item, at, partner } => {
+            let pos = offset(at.0, at.1);
+            GamePacket::RequestTrade {
+                pos,
+                sprite_id: *item,
+                stack_pos: stack_pos_of(world, pos, *item).unwrap_or(1),
+                player_id: target_wire(partner)?,
+            }
+        }
+        Action::AcceptTrade => GamePacket::AcceptTrade,
         Action::Say(text) => GamePacket::Say(SayPayload {
             speak_class: 1,
             channel_id: 0,

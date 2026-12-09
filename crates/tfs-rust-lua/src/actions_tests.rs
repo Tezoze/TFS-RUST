@@ -753,7 +753,7 @@ fn e3_destroy_item_uses_one_in_three_transform() {
     )
     .expect("tool_use.rs");
     assert!(
-        src.contains("random_range(1..=3)"),
+        src.contains("parity_random(1, 3)"),
         "772 UseWeapon random(1,3): native dice_1_to_3"
     );
     assert!(

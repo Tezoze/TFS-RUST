@@ -531,7 +531,6 @@ impl GameWorld {
     }
 
     /// Forward Fisher-Yates shuffle on the per-world glibc stream.
-    #[allow(dead_code)]
     pub(crate) fn parity_random_shuffle<T>(&self, buf: &mut [T]) {
         self.parity_rng.random_shuffle(buf);
     }

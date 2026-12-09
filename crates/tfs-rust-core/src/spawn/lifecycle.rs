@@ -4,7 +4,6 @@
 // 772 appear/remove wire: `sending.cc` `SendMapObject` / `SendAddField` / `SendDeleteField`.
 // 772 placement: `spawn/placement.rs` (`info.cc` `SearchSpawnField`, `crnonpl.cc` `LoadMonsterhomes`).
 
-use rand::seq::SliceRandom;
 use slotmap::Key;
 use std::sync::Arc;
 use tfs_rust_common::ConnId;
@@ -176,7 +175,7 @@ impl GameWorld {
         if self.spawns.started {
             return;
         }
-        let requests = self.spawns.startup_requests();
+        let requests = self.spawns.startup_requests(&self.parity_rng);
         let slot_count = requests.len();
         let creatures_before = self.creatures.len();
         for req in requests {
@@ -278,7 +277,9 @@ impl GameWorld {
             let Some(slot) = self.spawns.slot(slot_index).cloned() else {
                 continue;
             };
-            if let Some(req) = crate::spawn::build_spawn_request(slot_index, &slot, false) {
+            if let Some(req) =
+                crate::spawn::build_spawn_request(slot_index, &slot, false, &self.parity_rng)
+            {
                 self.process_spawn_request(req);
             }
             let act_max = self
@@ -718,7 +719,12 @@ impl GameWorld {
             m.wire_name = Some(mtype.wire_name.clone());
             m.blood = mtype.blood;
         }
-        if !self.find_and_place_creature_tfs(cid, center, extended, force, 0) {
+        // 772 `CreateMonster` (`crnonpl.cc:3190`): `SearchFreeField(2)` (failure keeps the
+        // field), then the `TMonster` ctor's `SetOnMap`. TFS `extended` / `force` have no
+        // 772 counterpart and no random shuffle.
+        let _ = (extended, force);
+        let at = self.search_free_field(center, 2).unwrap_or(center);
+        if !self.place_created_creature_772(cid, at) {
             self.unindex_creature_wire(cid);
             self.creatures.remove(cid);
             return Ok(None);
@@ -817,7 +823,9 @@ impl GameWorld {
             runtime: NpcRuntimeState::at_home(center, def.movement.radius, policy),
         }));
         crate::login_out::assign_creature_wire_id(self, cid);
-        if !self.find_and_place_creature_tfs(cid, center, false, force, 0) {
+        // `TNPC` ctor `SetOnMap` (`cract.cc:314`); TFS `force` has no 772 counterpart.
+        let _ = force;
+        if !self.place_created_creature_772(cid, center) {
             self.unindex_creature_wire(cid);
             self.creatures.remove(cid);
             return Ok(None);
@@ -1062,7 +1070,9 @@ impl GameWorld {
             m.wire_name = Some(mtype.wire_name.clone());
             m.blood = mtype.blood;
         }
-        if !self.find_and_place_creature_tfs(cid, place_at, false, force, 0) {
+        // The `TMonster` ctor's `SetOnMap` (`crnonpl.cc:2042`).
+        let _ = force;
+        if !self.place_created_creature_772(cid, place_at) {
             self.unindex_creature_wire(cid);
             self.creatures.remove(cid);
             return None;
@@ -1352,12 +1362,12 @@ impl GameWorld {
             } else {
                 NORMAL_REL.to_vec()
             };
-            let mut rng = rand::rng();
+            // TFS-only shuffle (`SpawnPlacement::TfsShuffle`), on the glibc stream.
             if extended_pos {
-                rel[..4].shuffle(&mut rng);
-                rel[4..].shuffle(&mut rng);
+                self.parity_random_shuffle(&mut rel[..4]);
+                self.parity_random_shuffle(&mut rel[4..]);
             } else {
-                rel.shuffle(&mut rng);
+                self.parity_random_shuffle(&mut rel);
             }
 
             for (dx, dy) in rel {
@@ -1374,8 +1384,7 @@ impl GameWorld {
 
         if found_pos.is_none() && search_radius >= 2 {
             let mut offsets = spawn_radius_offsets(search_radius);
-            let mut rng = rand::rng();
-            offsets.shuffle(&mut rng);
+            self.parity_random_shuffle(&mut offsets);
             for (dx, dy) in offsets {
                 let try_pos = offset_position(center, dx, dy);
                 if self
@@ -1439,50 +1448,48 @@ impl GameWorld {
 
     /// Place a player on login — 772 `TCreature::SetOnMap` (`cract.cc:314-358`).
     ///
-    /// Saved pos: TFS-shaped `placeCreature` neighbor search (`find_and_place_creature_tfs`).
-    /// If that fails, hometown temple is a **Create** onto the temple tile (`CheckMapPlace(0)`),
-    /// not a second `queryAdd` (TFS `protocolgame.cpp:258-263` disconnects when the temple is
-    /// full; TVP `map.cpp:258-271` `internalAddThing` stacks). `None` only when the temple
-    /// map container is missing or has no BANK.
+    /// `SearchLoginField` around the saved position, then around the house exit when it is a
+    /// house field, else the hometown temple (`spawn/login_772.rs`). The chosen field gets a
+    /// `Create` with no further checks, so a full temple still stacks. `None` only when there
+    /// is no temple or its map container is missing.
     pub(crate) fn place_player_on_login(
         &mut self,
         cid: CreatureId,
         login_pos: Position,
         town_id: i32,
     ) -> Option<Position> {
-        if self.find_and_place_creature_tfs(cid, login_pos, false, false, 0) {
-            return self.notify_player_login_placed(cid);
+        // A logging-in creature is not on the map yet in 772; drop any early registration so
+        // the search does not see the player as its own blocker.
+        if let Some(old) = self.creatures.get(cid).map(|k| k.position())
+            && self
+                .map
+                .get_tile(old)
+                .is_some_and(|t| t.body().creatures().contains(&cid))
+        {
+            self.map.unregister_creature_at(old, cid);
         }
-
-        let temple_pos = self
+        let temple = self
             .map
             .towns
             .get(&(town_id as u32))
             .map(|t| t.temple_position);
-
-        if let Some(temple) = temple_pos {
-            tracing::warn!(
-                ?login_pos,
-                temple = ?temple,
-                town_id,
-                "login position unplaceable — falling back to town temple"
-            );
-            if self.commit_set_on_map_create(cid, temple) {
-                return self.notify_player_login_placed(cid);
-            }
-            tracing::error!(
-                ?temple,
-                town_id,
-                "town temple map container missing — player will be disconnected"
-            );
-        } else {
+        let Some(pos) = self.set_on_map_field_772(login_pos, temple, true) else {
             tracing::error!(
                 town_id,
                 ?login_pos,
                 "login position unplaceable and town_id has no temple — player will be disconnected"
             );
+            return None;
+        };
+        // `Create(Con, TYPEID_CREATURE_CONTAINER, ID)` (`cract.cc:344-353`).
+        if self.commit_set_on_map_create(cid, pos) {
+            return self.notify_player_login_placed(cid);
         }
-
+        tracing::error!(
+            ?pos,
+            town_id,
+            "login map container missing — player will be disconnected"
+        );
         None
     }
 
