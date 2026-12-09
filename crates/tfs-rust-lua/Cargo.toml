@@ -19,5 +19,9 @@ path = "src/bin/import_npcs.rs"
 name = "emit-lua-defs"
 path = "src/bin/emit_lua_defs.rs"
 
+[[bin]]
+name = "gen-moveuse"
+path = "src/bin/gen_moveuse.rs"
+
 [lints]
 workspace = true
