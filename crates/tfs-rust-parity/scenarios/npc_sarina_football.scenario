@@ -1,0 +1,17 @@
+# Sarina's football has no TAKE flag, so CreateAtCreature's CheckWeight sends it to the floor
+# (operate.cc:2690-2748, 840-880).
+name npc_sarina_football
+seed 77
+beats 300
+arena 7
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+equip p1 left 3043 1
+npc sa sarina 2 0
+wire
+at 5 p1 say hello
+at 75 p1 say football
+at 145 p1 say yes
+at 215 p1 say bye

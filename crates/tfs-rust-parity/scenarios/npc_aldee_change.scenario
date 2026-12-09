@@ -1,0 +1,17 @@
+# Paying with crystal coins and getting change sends the player data once per change
+# (operate.cc Delete/Create NotifyCreature), not twice.
+name npc_aldee_change
+seed 77
+beats 300
+arena 7
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+equip p1 left 3043 1
+npc al aldee 2 0
+wire
+at 5 p1 say hello
+at 75 p1 say shovel
+at 145 p1 say yes
+at 215 p1 say bye

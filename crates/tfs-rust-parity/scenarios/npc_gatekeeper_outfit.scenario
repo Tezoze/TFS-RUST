@@ -1,0 +1,13 @@
+# The Gatekeeper's outfit is an object (Outfit = (0,2031)): the creature packet carries lookTypeEx.
+name npc_gatekeeper_outfit
+seed 77
+beats 150
+arena 7
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+npc gk gatekeeper 2 0
+wire
+at 5 p1 say hello
+at 75 p1 say bye

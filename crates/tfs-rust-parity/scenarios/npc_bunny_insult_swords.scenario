@@ -1,0 +1,14 @@
+# Bunny burns an insulting player; the swords icon clears only in the ProcessCreatures pass,
+# where CheckState runs (crmain.cc:1097-1099), not when the skill pass ends the logout block.
+name npc_bunny_insult_swords
+seed 77
+beats 1700
+arena 7
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+npc bb bunny 2 0
+wire
+at 5 p1 say hail general
+at 75 p1 say stupid
