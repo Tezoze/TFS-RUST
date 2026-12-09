@@ -292,6 +292,20 @@ impl NpcActionHost for GameWorld {
         self.apply_npc_service(npc, player, offer)
     }
 
+    fn collect_npc_lines(&mut self, npc: CreatureId, on: bool) {
+        if let Some(n) = self.creatures.npc_mut(npc) {
+            n.runtime.rule_lines = on.then(Vec::new);
+        }
+    }
+
+    fn take_npc_lines(&mut self, npc: CreatureId) -> Vec<String> {
+        self.creatures
+            .npc_mut(npc)
+            .and_then(|n| n.runtime.rule_lines.as_mut())
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
     fn invoke_custom_action(
         &mut self,
         npc: CreatureId,
@@ -596,13 +610,40 @@ fn set_dot_condition(
 }
 
 impl GameWorld {
-    /// NPC-7: Lua `npc:say` — enqueue Talk ToDo.
+    /// NPC-7: Lua `npc:say`.
     pub fn npc_lua_say_u64(&mut self, npc_u64: u64, text: &str) -> Result<(), String> {
         let npc = self
             .resolve_creature_u64(npc_u64)
             .ok_or_else(|| "npc not found".to_string())?;
-        self.enqueue_creature_talk(npc, text.to_string());
+        self.npc_say_line(npc, text);
         Ok(())
+    }
+
+    /// Say a line from Lua or a native service with the normal reply timing.
+    ///
+    /// Inside a dialogue rule the line joins the rule's replies in action order and gets
+    /// the 772 reply delay (`crnonpl.cc:1110-1115`). Anywhere else it goes after whatever
+    /// the NPC is already saying, one second later, as a reply would.
+    pub(crate) fn npc_say_line(&mut self, npc: CreatureId, text: &str) {
+        let now = self.clock.server_ms;
+        let initial = u64::from(self.mechanics.profile.npc.reply_initial_delay_ms);
+        let Some(n) = self.creatures.npc_mut(npc) else {
+            return;
+        };
+        if let Some(lines) = n.runtime.rule_lines.as_mut() {
+            lines.push(text.to_string());
+            return;
+        }
+        let todo = &mut n.base.todo;
+        todo.queue
+            .push_back(crate::creature::todo::CreatureAction::Wait {
+                deadline_ms: now.saturating_add(initial),
+            });
+        todo.queue
+            .push_back(crate::creature::todo::CreatureAction::talk_text(text));
+        if !todo.locked {
+            self.todo_start(npc);
+        }
     }
 
     /// NPC-7: Lua `npc:setFocus`.

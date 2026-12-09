@@ -36,14 +36,6 @@ impl GameWorld {
             return;
         };
 
-        // NPC-7: optional custom onSay lifecycle (in addition to native dialogue).
-        if let Some(n) = self.creatures.npc(npc_id) {
-            let def_id = n.definition;
-            if let Some(cb) = self.npcs_db.get(def_id).and_then(|d| d.on_say) {
-                crate::lua::scope::fire_npc_say(self, npc_id, cb, speaker, text);
-            }
-        }
-
         let policy = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => n.runtime.policy,
             _ => return,
@@ -56,6 +48,14 @@ impl GameWorld {
             DialoguePolicy::PerPlayer => {
                 self.npc_talk_per_player(npc_id, speaker, text, trace);
             }
+        }
+
+        // NPC-7: optional Lua onSay, after the native dialogue has reacted (Lua runs
+        // after native code and never replaces its result).
+        if let Some(n) = self.creatures.npc(npc_id)
+            && let Some(cb) = self.npcs_db.get(n.definition).and_then(|d| d.on_say)
+        {
+            crate::lua::scope::fire_npc_say(self, npc_id, cb, speaker, text);
         }
     }
 

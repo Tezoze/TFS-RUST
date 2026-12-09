@@ -76,6 +76,8 @@ pub fn apply_dialogue_plan(
     };
     let mut talk_delay = tuning.reply_initial_delay_ms;
     let mut rule_index = matched.rule_index;
+    // `npc:say` in a custom action and service replies join this rule's replies in order.
+    host.collect_npc_lines(meta.npc_id, true);
 
     loop {
         let Some(rule) = program.rules.get(rule_index) else {
@@ -111,22 +113,7 @@ pub fn apply_dialogue_plan(
                         );
                         continue 'action;
                     }
-                    let byte_len = response.len();
-                    plan.replies.push(PlannedReply {
-                        text: response.clone(),
-                        delay_ms: talk_delay,
-                        byte_len,
-                    });
-                    trace.push(DialogueEvent::Say {
-                        text: response,
-                        delay_ms: talk_delay,
-                        byte_len,
-                    });
-                    talk_delay = talk_delay.saturating_add(
-                        tuning.reply_base_delay_ms
-                            + (byte_len as u32 / 2).saturating_mul(tuning.reply_byte_factor_ms),
-                    );
-                    plan.start_todo = true;
+                    push_reply(response, &mut plan, &mut talk_delay, tuning, trace);
                 }
                 DialogueAction::SetSession { var, expr, .. } => {
                     let value = super::expr::eval_expr(expr, ctx);
@@ -470,11 +457,19 @@ pub fn apply_dialogue_plan(
                     }
                 }
             }
+            for line in host.take_npc_lines(meta.npc_id) {
+                push_reply(line, &mut plan, &mut talk_delay, tuning, trace);
+            }
         }
         if !repeat {
             break;
         }
     }
+
+    for line in host.take_npc_lines(meta.npc_id) {
+        push_reply(line, &mut plan, &mut talk_delay, tuning, trace);
+    }
+    host.collect_npc_lines(meta.npc_id, false);
 
     if plan.start_todo {
         plan.final_talk_delay_ms = talk_delay;
@@ -490,6 +485,33 @@ pub fn apply_dialogue_plan(
 
     let _ = MatchCaptures::default();
     plan
+}
+
+/// Queue one reply: `ToDoWait(TalkDelay)` + `ToDoTalk`, then grow `TalkDelay` by
+/// `3100 + len/2 * 100` ms (`crnonpl.cc:1108-1115`).
+fn push_reply(
+    response: String,
+    plan: &mut DialoguePlan,
+    talk_delay: &mut u32,
+    tuning: NpcTuning,
+    trace: &mut DialogueTrace,
+) {
+    let byte_len = response.len();
+    plan.replies.push(PlannedReply {
+        text: response.clone(),
+        delay_ms: *talk_delay,
+        byte_len,
+    });
+    trace.push(DialogueEvent::Say {
+        text: response,
+        delay_ms: *talk_delay,
+        byte_len,
+    });
+    *talk_delay = talk_delay.saturating_add(
+        tuning.reply_base_delay_ms
+            + (byte_len as u32 / 2).saturating_mul(tuning.reply_byte_factor_ms),
+    );
+    plan.start_todo = true;
 }
 
 fn refresh_money(ctx: &mut EvalContext<'_>) {

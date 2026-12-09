@@ -83,6 +83,18 @@ pub trait NpcActionHost {
         Err("service is not available".into())
     }
 
+    /// Start (`true`) or stop collecting this NPC's `npc:say` and service lines while a
+    /// rule's actions run, so they become replies in order.
+    fn collect_npc_lines(&mut self, npc: CreatureId, on: bool) {
+        let _ = (npc, on);
+    }
+
+    /// Lines collected since the last call (see [`Self::collect_npc_lines`]).
+    fn take_npc_lines(&mut self, npc: CreatureId) -> Vec<String> {
+        let _ = npc;
+        Vec::new()
+    }
+
     /// NPC-7: invoke a custom Lua action callback.
     fn invoke_custom_action(
         &mut self,

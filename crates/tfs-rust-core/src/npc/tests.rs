@@ -2958,3 +2958,150 @@ fn failed_delete_money_skips_the_rest_of_the_rule() {
         }
     )));
 }
+
+/// `npc:say` inside a custom action becomes a reply in action order, with the 772 reply
+/// delay (`crnonpl.cc:1108-1115`), not a bare Talk ahead of the rule's replies.
+#[test]
+fn custom_action_say_joins_replies_in_order() {
+    use super::actions::NpcActionHost;
+    use super::react::{ReactMeta, apply_dialogue_plan};
+    use tfs_rust_content::npcs::NpcCallbackId;
+
+    struct StubHost {
+        called: bool,
+        collecting: bool,
+        lines: Vec<String>,
+    }
+    impl NpcActionHost for StubHost {
+        fn create_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn delete_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn create_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn delete_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_hp(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn effect_me(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+            Ok(())
+        }
+        fn effect_opp(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_quest_value(&mut self, _: CreatureId, _: u32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_profession(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn teach_spell(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn summon(&mut self, _: CreatureId, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn teleport(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_start_position(
+            &mut self,
+            _: CreatureId,
+            _: CreatureId,
+            _: Option<(i32, i32, i32)>,
+        ) -> Result<(i32, i32, i32), String> {
+            Ok((0, 0, 0))
+        }
+        fn invoke_custom_action(
+            &mut self,
+            _: CreatureId,
+            _: CreatureId,
+            _: NpcCallbackId,
+        ) -> Result<(), String> {
+            self.called = true;
+            if self.collecting {
+                self.lines.push("B".into());
+            }
+            Ok(())
+        }
+        fn collect_npc_lines(&mut self, _: CreatureId, on: bool) {
+            self.collecting = on;
+        }
+        fn take_npc_lines(&mut self, _: CreatureId) -> Vec<String> {
+            std::mem::take(&mut self.lines)
+        }
+    }
+
+    let sp = span();
+    let program = DialogueProgram {
+        policy: DialoguePolicy::QueuedSingleFocus,
+        rules: vec![DialogueRule {
+            predicates: vec![],
+            actions: vec![
+                DialogueAction::Say {
+                    text: "A".into(),
+                    span: sp.clone(),
+                },
+                DialogueAction::Custom {
+                    callback_id: NpcCallbackId(1),
+                    name: "x".into(),
+                    span: sp.clone(),
+                },
+                DialogueAction::Say {
+                    text: "C".into(),
+                    span: sp.clone(),
+                },
+            ],
+            span: sp,
+        }],
+    };
+    let inv = |_id: i32| 0i32;
+    let quest = |_id: u32| 0i32;
+    let sk = |_id: i32| 0i32;
+    let sl = |_id: i32| 0i32;
+    let mut rng = |a: i32, _b: i32| a;
+    let mut ctx = eval_ctx(&inv, &quest, &sk, &sl, &mut rng);
+    let mut host = StubHost {
+        called: false,
+        collecting: false,
+        lines: Vec::new(),
+    };
+    let mut trace = DialogueTrace::default();
+    let dummy = CreatureId::from(slotmap::KeyData::from_ffi(1));
+    let meta = ReactMeta {
+        npc_id: dummy,
+        npc_name: "X",
+    };
+    let matched = super::match_rule::RuleMatch {
+        rule_index: 0,
+        captures: Default::default(),
+    };
+    let plan = apply_dialogue_plan(
+        &program,
+        matched,
+        DialogueSituationKind::Default,
+        dummy,
+        "",
+        &mut ctx,
+        NpcTuning::classic_772(),
+        &mut host,
+        &meta,
+        &mut trace,
+    );
+    let texts: Vec<&str> = plan.replies.iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(texts, ["A", "B", "C"]);
+    let delays: Vec<u32> = plan.replies.iter().map(|r| r.delay_ms).collect();
+    assert_eq!(delays, [1000, 4100, 7200]);
+    assert!(!host.collecting);
+}

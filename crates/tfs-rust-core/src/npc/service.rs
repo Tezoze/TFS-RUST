@@ -32,7 +32,7 @@ impl GameWorld {
         } else {
             format!("I sail to {}.", names.join(", "))
         };
-        self.enqueue_creature_talk(npc, text);
+        self.npc_say_line(npc, &text);
         Ok(())
     }
 
@@ -70,7 +70,7 @@ impl GameWorld {
         self.service_charge(player, resolved.price, resolved.purse)?;
         self.service_grant(npc, player, &resolved)?;
         if !resolved.text.is_empty() {
-            self.enqueue_creature_talk(npc, resolved.text);
+            self.npc_say_line(npc, &resolved.text);
         }
         Ok(())
     }
@@ -215,7 +215,7 @@ impl GameWorld {
     }
 
     fn service_refuse(&mut self, npc: CreatureId, text: &str) -> Result<(), String> {
-        self.enqueue_creature_talk(npc, text);
+        self.npc_say_line(npc, &text);
         Err(text.to_string())
     }
 }
