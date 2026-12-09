@@ -48,7 +48,7 @@ function stepInTrap.onStepIn(creature, item, position, fromPosition)
 	end
 
 	if applyDamage then
-		doTargetCombat(0, creature, trap.type or COMBAT_PHYSICALDAMAGE, trap.damage[1], trap.damage[2], CONST_ME_NONE, ORIGIN_NONE, not trap.type and true or false, false, false)
+		doTargetCombat(0, creature, trap.type or COMBAT_PHYSICALDAMAGE, trap.damage[1], trap.damage[2], CONST_ME_NONE)
 	end
 	return true
 end
