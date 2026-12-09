@@ -8477,8 +8477,10 @@ fn challenge_does_not_suppress_flee() {
             .is_some_and(|k| matches!(k, CreatureKind::Monster(m) if m.is_fleeing())),
         "low health must flee before the challenge"
     );
-    assert!(
-        world.monster_challenge_creature(monster, player),
+    world.monster_set_target_772(monster, player);
+    assert_eq!(
+        world.creatures.get(monster).unwrap().base().follow_target,
+        Some(player),
         "challenge must set the target"
     );
     assert!(
@@ -8487,6 +8489,28 @@ fn challenge_does_not_suppress_flee() {
             .get(monster)
             .is_some_and(|k| matches!(k, CreatureKind::Monster(m) if m.is_fleeing())),
         "challenge must not freeze flee"
+    );
+}
+
+#[test]
+fn challenge_leaves_a_summon_alone() {
+    // 7.72 `TMonster::SetTarget`: `if(Master != 0) return;`.
+    let mut world = beat_driven_test_world();
+    let master_pos = Position::new(100, 100, 7);
+    let summon_pos = Position::new(101, 100, 7);
+    let ppos = Position::new(102, 100, 7);
+    for pos in [master_pos, summon_pos, ppos] {
+        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+    }
+    let player = insert_player(&mut world, test_player("Hero", ppos));
+    world.map.register_creature_at(ppos, player);
+    let master = insert_monster(&mut world, "Rat", master_pos, 200);
+    let summon = insert_summon(&mut world, "Summon", summon_pos, master);
+    world.monster_set_target_772(summon, player);
+    assert_eq!(
+        world.creatures.get(summon).unwrap().base().follow_target,
+        None,
+        "a summon keeps its master's orders"
     );
 }
 
