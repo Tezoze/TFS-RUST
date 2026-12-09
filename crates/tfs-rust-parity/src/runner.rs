@@ -43,7 +43,17 @@ use crate::scenario::{Action, ActorKind, Dir, Scenario, SkillName, WORLD};
 const ARENA_GROUND_TYPE: u16 = 102;
 // A multiple of 16 like the oracle's [32016,32016], so both arenas cut 16×16 blocks at the same
 // relative tiles (block order decides spectator order, `crmain.cc:101`).
-const ARENA_CENTER: (u16, u16, u8) = (32016, 32016, 7);
+const DEFAULT_ARENA_CENTER: (u16, u16, u8) = (32016, 32016, 7);
+
+thread_local! {
+    /// This run's arena centre: [`DEFAULT_ARENA_CENTER`] or the scenario's `origin`.
+    static ARENA_CENTER: std::cell::Cell<(u16, u16, u8)> =
+        const { std::cell::Cell::new(DEFAULT_ARENA_CENTER) };
+}
+
+fn arena_center() -> (u16, u16, u8) {
+    ARENA_CENTER.with(std::cell::Cell::get)
+}
 const MAP_SIZE: u16 = 65000;
 
 fn runtime() -> &'static tokio::runtime::Runtime {
@@ -103,15 +113,13 @@ fn temp_config() -> Result<ConfigManager> {
 }
 
 fn center() -> Position {
-    Position::new(ARENA_CENTER.0, ARENA_CENTER.1, ARENA_CENTER.2)
+    let (x, y, z) = arena_center();
+    Position::new(x, y, z)
 }
 
 fn offset(dx: i32, dy: i32) -> Position {
-    Position::new(
-        (i32::from(ARENA_CENTER.0) + dx) as u16,
-        (i32::from(ARENA_CENTER.1) + dy) as u16,
-        ARENA_CENTER.2,
-    )
+    let (x, y, z) = arena_center();
+    Position::new((i32::from(x) + dx) as u16, (i32::from(y) + dy) as u16, z)
 }
 
 /// [`offset`] on the arena floor plus `dz`.
@@ -1105,6 +1113,7 @@ fn install_homes(
 
 /// Run `scenario` and return the JSONL trace.
 pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
+    ARENA_CENTER.with(|c| c.set(scenario.origin.unwrap_or(DEFAULT_ARENA_CENTER)));
     let _rt = runtime().enter();
     EXTRAS.with(|e| *e.borrow_mut() = (HashMap::new(), BTreeSet::new()));
     let mut world = build_world(content, scenario)?;

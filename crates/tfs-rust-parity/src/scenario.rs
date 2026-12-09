@@ -8,6 +8,7 @@
 //! seed 42                      # glibc srand() seed, applied before setup
 //! beats 60                     # beats to run after setup
 //! arena 7                      # walkable grass (type 102) square of this radius
+//! origin 32177 31869 15        # arena centre on real map coordinates (default 32016 32016 7)
 //! hole 2 0                     # no ground on this tile (blocks walking)
 //! player p1 0 0                # logs in through the real login path
 //! monster m1 rat 3 0           # spawns a monster by race name (`_` for a space)
@@ -214,6 +215,9 @@ pub struct Scenario {
     pub world: Option<tfs_rust_common::WorldType>,
     pub beats: u32,
     pub radius: i32,
+    /// `origin <x> <y> <z>`: the arena centre on real map coordinates, so the position-bound
+    /// `moveuse.dat` rules (oracle) and their Lua ports (Rust) apply there.
+    pub origin: Option<(u16, u16, u8)>,
     pub holes: Vec<(i32, i32)>,
     /// `floor <dz>`: another grass arena of the same radius on the arena floor plus `dz`.
     pub floors: Vec<i32>,
@@ -320,6 +324,7 @@ impl Scenario {
             seed: 42,
             beats: 0,
             radius: 7,
+            origin: None,
             holes: Vec::new(),
             floors: Vec::new(),
             holes_z: Vec::new(),
@@ -442,6 +447,7 @@ impl Scenario {
             }
             ("beats", 2) => self.beats = w[1].parse()?,
             ("arena", 2) => self.radius = int(1)?,
+            ("origin", 4) => self.origin = Some((w[1].parse()?, w[2].parse()?, w[3].parse()?)),
             ("hole", 3) => self.holes.push((int(1)?, int(2)?)),
             ("hole", 4) => self.holes_z.push((int(1)?, int(2)?, int(3)?)),
             ("floor", 2) => self.floors.push(int(1)?),
