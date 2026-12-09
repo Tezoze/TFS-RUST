@@ -173,6 +173,7 @@ impl LuaRuntime {
             return Ok(None);
         }
 
+        self.sync_instruction_budget();
         let mut args = build_args(&self.lua)?;
         let mut last_ret = MultiValue::new();
 
@@ -184,7 +185,10 @@ impl LuaRuntime {
                     .expect("callback index in range");
                 self.lua.registry_value(cb.registry_key())?
             };
-            last_ret = func.call(args.clone())?;
+            // Same per-call instruction budget and nesting limit as every other script entry.
+            last_ret = crate::instruction_budget::with_lua_instruction_budget(&self.lua, || {
+                func.call(args.clone())
+            })?;
 
             let is_last = idx + 1 == events;
             if is_last || chain_should_stop(callback_type, first_return_value(&last_ret)) {
@@ -257,6 +261,39 @@ mod tests {
 
     fn workspace_data_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
+    }
+
+    #[test]
+    fn runaway_event_callback_is_stopped_by_the_instruction_budget() {
+        let data_root = workspace_data_root();
+        if !data_root.join("scripts/lib/event_callbacks.lua").exists() {
+            eprintln!("data pack not present — skipping");
+            return;
+        }
+        let runtime = LuaRuntime::new().expect("runtime");
+        load_data_lib(&runtime, &data_root).expect("data lib");
+        let previous = runtime.set_instruction_budget(100_000);
+        runtime
+            .exec_chunk(
+                "inject_runaway_onmoveitem",
+                &format!(
+                    "EventCallbackData[{t}][#EventCallbackData[{t}] + 1] = \
+                     {{function() while true do end end, 0}}",
+                    t = EVENT_CALLBACK_ONMOVEITEM
+                ),
+            )
+            .expect("inject onMoveItem");
+        runtime.sync_event_callbacks_from_lua().expect("sync");
+        let tile = crate::player_move_item::MoveItemCylinder::Tile { x: 0, y: 0, z: 0 };
+        let err = runtime
+            .call_player_on_move_item(1, 1, 1, 0, 0, 0, 0, 0, 0, tile, tile)
+            .expect_err("a looping EventCallback must be aborted, not hang the game thread");
+        assert!(
+            err.to_string()
+                .contains(crate::instruction_budget::INSTRUCTION_BUDGET_EXCEEDED),
+            "{err}"
+        );
+        runtime.set_instruction_budget(previous);
     }
 
     #[test]

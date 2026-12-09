@@ -434,7 +434,7 @@ impl LuaRuntime {
         prev
     }
 
-    fn sync_instruction_budget(&self) {
+    pub(crate) fn sync_instruction_budget(&self) {
         crate::instruction_budget::set_thread_instruction_budget(self.instruction_budget.get());
     }
 

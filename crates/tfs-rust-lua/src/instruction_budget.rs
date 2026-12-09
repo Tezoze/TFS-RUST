@@ -63,11 +63,16 @@ fn disable_luajit_for_hooks(lua: &Lua) -> mlua::Result<()> {
 /// Run `f` with the thread-local instruction budget armed on `lua`.
 ///
 /// Re-entrant: nested calls share the outer budget and must not `remove_hook`
-/// on the way out (combat `setCallback` bodies run inside `onCastSpell`).
+/// on the way out (combat `setCallback` bodies run inside `onCastSpell`). Each call is also one
+/// nesting level of [`crate::script_depth`], so this is the one gate every Rust→Lua call passes.
 pub(crate) fn with_lua_instruction_budget<T>(
     lua: &Lua,
     f: impl FnOnce() -> mlua::Result<T>,
 ) -> mlua::Result<T> {
+    crate::script_depth::with_script_depth(|| with_budget_armed(lua, f))
+}
+
+fn with_budget_armed<T>(lua: &Lua, f: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
     let budget = INSTRUCTION_BUDGET.with(Cell::get);
     if budget == 0 {
         return f();
