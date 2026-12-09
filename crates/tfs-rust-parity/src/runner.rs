@@ -1266,15 +1266,19 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
     Ok(resolve_extras(&out))
 }
 
-/// Give every arena item that also lies on the same field of the real map that item's
-/// action and unique ids.
+/// Give every arena item (on `only`, else anywhere) that also lies on the same field of
+/// the real map that item's action and unique ids and teleport destination.
 fn copy_map_ids(
     world: &mut GameWorld,
     map_ids: &HashMap<Position, Vec<tfs_rust_core::map::MapItemIds>>,
+    only: Option<Position>,
 ) {
-    let fields: Vec<Position> = map_ids
-        .keys()
-        .copied()
+    let fields: Vec<Position> = match only {
+        Some(p) => map_ids.contains_key(&p).then_some(p).into_iter().collect(),
+        None => map_ids.keys().copied().collect(),
+    };
+    let fields: Vec<Position> = fields
+        .into_iter()
         .filter(|p| world.map.get_tile(*p).is_some())
         .collect();
     for pos in fields {
@@ -1378,6 +1382,11 @@ fn drive(
                 value: *value,
             },
         )?;
+        // The map's ids go on each item as it is laid, so a script bound to one sees the
+        // objects laid on it after (as the map loads them already in place).
+        if let Some(map_ids) = map_ids {
+            copy_map_ids(world, map_ids, Some(offset(*dx, *dy)));
+        }
     }
     for &(item, dx, dy, dz, value) in &scenario.items_z {
         let p = offset_z(dx, dy, dz);
@@ -1388,7 +1397,7 @@ fn drive(
             .with_context(|| format!("place {item} at {dx},{dy},{dz} failed"))?;
     }
     if let Some(map_ids) = map_ids {
-        copy_map_ids(world, map_ids);
+        copy_map_ids(world, map_ids, None);
     }
     for &(dx, dy, x, y, z) in &scenario.tele_dests {
         set_tele_dest(world, offset(dx, dy), Position::new(x, y, z))?;
