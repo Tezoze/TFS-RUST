@@ -4,6 +4,55 @@
 
 Playable 8.0 shard, not tagged yet. Login port 7171, game port 7172, `clientVersion = 800`. Mechanics stay the 772 corpus.
 
+### 7.72 parity lab
+
+- 2026-12-07 — New `crates/tfs-rust-parity`: each scenario runs on the 7.72 decompile and on this server, and the two traces (ToDo heap, random draws, world state and every packet byte) must match. Decompile traces are committed, so CI replays all scenarios on every pull request. The server's random numbers now come from an exact glibc `rand()`, so a seeded world rolls what 7.72 rolls.
+- 2026-12-08 — The lab grew to 242 scenarios across walking, chasing, combat, spells, runes, monsters, NPCs, PvP, items, food and world types.
+- 2026-12-09 — 675 scenarios, all matching, including one per generated item rule. Disputes between fusion32's decompile and the original 7.72 binary are settled by the binary.
+
+### 7.72 gameplay matched to the decompile
+
+Each change cites the decompile and has a lab scenario that went from different to matching.
+
+- 2026-12-07 — Relogging keeps spell and multiuse exhaust, mutes and the trade-channel wait. Deleting a corpse or bag frees its contents and closes its windows.
+- 2026-12-07 — Monster chases: targets kept until the idle checks drop them, out-of-reach targets kept until the next swing, actions sent mid-step wait out the step, loot rolled in `.mon` order, and spectators updated in 7.72 order.
+- 2026-12-07 — Spells, conditions and runes: one damage roll per cast, 7.72 area and beam tile order, exhaust times, conjuring in place, and poison field rings. Monster homes draw their respawn delay as 7.72 does.
+- 2026-12-07 — Death, level changes and logout send their packets in 7.72 order. A logged-out body stays until the next creature pass.
+- 2026-12-07 — PvP skulls and protection-zone locks follow 7.72, and players start in secure mode. NPCs sleep until someone comes near, are paid their `Price` when buying from players, and hand out goods through `CreateAtCreature`.
+- 2026-12-08 — Monster spells run in `.mon` order inside the idle stimulus, with Strength, Outfit and Invisible spells, paralyze and all summoning races. Monsters push and trample like 7.72. Distance monsters keep range and dance; weak monsters flee.
+- 2026-12-08 — Player movement: queued turns, auto-walk packet limits, cancel and stop timing, ground speeds, stairs, climbing boxes, haste, item moves, throws and pushes. Players under parcels can't be pushed.
+- 2026-12-08 — Non-PvP and PvP-enforced worlds. A moved container closes the windows of viewers who can no longer reach it.
+- 2026-12-08 — Food is native: being full stops the use. Regeneration sends hit points and mana as separate updates. Trades stop at the first failed move and never merge stacks. Login and new creatures are placed by the 7.72 free-field search, with no stray random draws.
+- 2026-12-09 — Where the original binary differs from fusion32's decompile: the unjust-kill day is 86400 s, monsters roam from their spawn point, the push wait uses the pushed creature, NPC clocks are 12-hour, drunk steps map E, W, S, N, ranged attacks try the wand first, and summons credit their master first.
+- 2026-12-09 — Native Challenge, Heal Friend, trap collisions, house spells (`aleta sio`, `aleta som`, `aleta grav`, `alana sio`) and gamemaster teleports (`alani`, `alani sio`, `alani hur`).
+
+### Item rules
+
+- 2026-12-09 — The 7.72 Use rules are generated as plain Lua in `data/scripts/item_rules/` (402 rules) by `cargo run -p tfs-rust-lua --bin gen-item-rules`, replacing 88 hand-written ports. They run through a native port of the 7.72 rule engine. Regenerating overwrites that folder, so keep custom scripts elsewhere.
+
+### Saves and stability
+
+- 2026-12-07 — All player saves go through one ordered queue, so an older snapshot can never overwrite a newer one. A completed trade saves both players in one transaction. Shutdown, reboot and Ctrl+C save everyone again, and a crash saves everyone before exiting without committing a half-finished step.
+- 2026-12-07 — Players are saved on logout and at server save, as in 7.72. The periodic online save is kept behind a config flag, off by default. House items and their owners are saved together, closing a crash dupe.
+- 2026-12-07 — Lua database queries no longer block the game thread. Login limits per IP, a handshake timeout and a wrong-password lockout were added, and each connection may queue at most two game packets.
+- 2026-12-07 — The load-test scripts only load with `loadTestScripts = true`.
+- 2026-12-08 — Database writes the game thread doesn't wait for (online list, deaths, VIPs, kill statistics, bans) now commit in the order they were made.
+
+### Lua
+
+- 2026-12-07 — The Lua bridge has no `unsafe` code, and the workspace forbids it. `/reload` from a script waits until the script returns. NPC shop callbacks can trade again.
+- 2026-12-09 — Scripts stop at 16 nested calls instead of overflowing the stack. Event callbacks run under the instruction budget. Item-id move events fire. Creature ids stay exact in Lua. Missing gamemaster methods were added.
+
+### 10.98
+
+- 2026-12-08 — 10.98 uses the 7.72 values wherever the TFS number has no CipSoft source (details under 10.98 mechanics below).
+
+### Code and tooling
+
+- 2026-12-08 — Builds are reproducible: `Cargo.lock` is committed, Rust is pinned to 1.100.1, and CI and Docker build with `--locked`. CI lints test code too and caches builds.
+- 2026-12-08 — Internal restructuring with no gameplay change: `GameWorld` state split into sub-structs, the packet router, idle stimulus and boot code split into focused modules, Lua writes go through a `ScriptHost` trait, and core modules are grouped into domain folders.
+- 2026-12-09 — Repository cleanup: leftover C++ build files and scratch files removed; new README, build, Docker and architecture guides, contributing guide, and issue and pull request templates.
+
 ### Classic 8.0
 
 Protocol 800 uses the same 772 mechanics corpus, with its own wire codec and `data/formulas/800.lua`.
