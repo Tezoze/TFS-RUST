@@ -46,6 +46,9 @@ impl CylinderFlags {
     /// Skip the `Merge` step in `internalAddItem` / `internalMoveItem`.
     /// C++ `operate.cc:1275` `Move(CreatureID, Obj, Con, Count, NoMerge, Ignore)`.
     pub const NO_MERGE: Self = Self { bits: 1 << 8 };
+    /// Tile add inside a `Move` / `Merge`: the caller runs the trap `CollisionEvent` itself at
+    /// the end of the move, after the remainder update (`operate.cc` `Move`, `Merge`).
+    pub const DEFER_COLLISION: Self = Self { bits: 1 << 9 };
 
     pub fn contains(self, other: Self) -> bool {
         (self.bits & other.bits) != 0

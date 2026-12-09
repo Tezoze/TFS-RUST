@@ -1,0 +1,15 @@
+# Throwing an object onto an armed bear trap springs it (moveuse.dat:1528, Collision
+# without a creature: Change to 3481 + poff). The trap is armed by use first
+# (moveuse.dat:42); a second throw onto the sprung trap changes nothing.
+name item_onto_trap
+seed 71
+beats 80
+arena 7
+player p1 0 0
+item 3481 1 0
+item 3031 -1 0 30
+watch 1 0
+at 2 p1 use 3481 1 0
+at 10 p1 move 3031 -1 0 1 0 5
+at 40 p1 move 3031 -1 0 1 0 5
+wire

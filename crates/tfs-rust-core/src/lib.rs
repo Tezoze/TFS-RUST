@@ -58,6 +58,7 @@ pub mod ids;
 pub mod inventory;
 mod io_runtime;
 pub mod item;
+mod item_collision_772;
 mod known_creatures;
 pub mod login;
 mod login_burst_772;

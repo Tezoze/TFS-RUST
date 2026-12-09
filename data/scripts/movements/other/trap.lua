@@ -24,8 +24,9 @@ local traps = {
 	},
 }
 
+-- Objects landing on an armed trap (moveuse.dat:1528/1530) spring it natively:
+-- tfs-rust-core item_collision_772.rs.
 local stepInTrap = MoveEvent()
-local onAddItem = MoveEvent()
 
 function stepInTrap.onStepIn(creature, item, position, fromPosition)
 	local trap = traps[item.itemid]
@@ -52,22 +53,5 @@ function stepInTrap.onStepIn(creature, item, position, fromPosition)
 	return true
 end
 
-function onAddItem.onAddItem(moveitem, tileitem, pos)
-	local trap = traps[tileitem.itemid]
-	if not trap then
-		return true
-	end
-
-	if trap.transformTo then
-		tileitem:transform(trap.transformTo)
-		tileitem:decay()
-	end
-	pos:sendMagicEffect(CONST_ME_POFF)
-end
-
 stepInTrap:id(2145, 2146, 2148, 3482, 3944)
 stepInTrap:register()
-
-onAddItem:id(3482, 3944)
-onAddItem:tileItem(true)
-onAddItem:register()

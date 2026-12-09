@@ -312,6 +312,8 @@ impl GameWorld {
         } else {
             flags
         };
+        // The trap collision runs once, at the end of this move.
+        let flags = flags.union(CylinderFlags::DEFER_COLLISION);
 
         to_merge_item = self.check_resolved_destination(
             acting_player,
@@ -407,7 +409,13 @@ impl GameWorld {
                             .ok_or(ReturnValue::NotPossible)?
                             .clone_for_split(m);
                         let new_id = self.items.insert(new_item);
-                        let merging = to_merge_item.is_some();
+                        // A merge only happens when the tile's top object takes this stack
+                        // (`internal_add_item_to_tile`'s own test), not whenever the tile has a
+                        // top object: a throw onto a trap or a bag is a `Move`.
+                        let merging = to_merge_item.is_some()
+                            && !flags.contains(CylinderFlags::IGNORE_AUTO_STACK)
+                            && !flags.contains(CylinderFlags::NO_MERGE)
+                            && self.tile_merge_target(new_id, to_pos, m).is_some();
                         if !merging {
                             self.internal_add_item_to_tile(to_pos, new_id, flags)?;
                         }
@@ -1062,6 +1070,9 @@ impl GameWorld {
             self.close_moved_container_772(dest_id);
         }
         self.fire_movement_event(dest_id);
+        // 772 `Move` / `Merge`: `CollisionEvent` after `MovementEvent` and the remainder
+        // update (`operate.cc:1455`, `:1541`).
+        self.item_collision_772(dest_id);
         Ok(dest_id)
     }
 }
