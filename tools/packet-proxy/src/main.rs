@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use clap::Parser;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use tokio::net::TcpListener;
 use tracing::{error, info, warn};
 
@@ -64,7 +64,7 @@ async fn main() -> anyhow::Result<()> {
                 .unwrap_or_else(|_| ".".to_string())
         )
     })?;
-    let rsa: Arc<RsaPrivateKey> = Arc::new(
+    let rsa: Arc<PrivateKey> = Arc::new(
         tfs_rust_net::rsa::private_key_from_pkcs1_pem(&pem).map_err(|e| anyhow::anyhow!("{e}"))?,
     );
 
@@ -142,7 +142,7 @@ async fn run_game_listener(
     listen: String,
     upstream: String,
     log: PacketLogger,
-    rsa: Arc<RsaPrivateKey>,
+    rsa: Arc<PrivateKey>,
 ) {
     let listener = match TcpListener::bind(&listen).await {
         Ok(l) => l,

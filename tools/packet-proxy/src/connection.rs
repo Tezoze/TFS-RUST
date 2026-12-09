@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use anyhow::Context;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -65,7 +65,7 @@ where
 pub async fn proxy_game_port(
     client: TcpStream,
     upstream: TcpStream,
-    rsa: Arc<RsaPrivateKey>,
+    rsa: Arc<PrivateKey>,
     log: PacketLogger,
 ) {
     let keys: Arc<Mutex<Option<RoundKeys>>> = Arc::new(Mutex::new(None));
@@ -88,7 +88,7 @@ async fn game_c2s(
     mut read: tokio::net::tcp::OwnedReadHalf,
     mut write: tokio::net::tcp::OwnedWriteHalf,
     keys: Arc<Mutex<Option<RoundKeys>>>,
-    rsa: Arc<RsaPrivateKey>,
+    rsa: Arc<PrivateKey>,
     log: PacketLogger,
 ) -> anyhow::Result<()> {
     let mut idx = 0usize;

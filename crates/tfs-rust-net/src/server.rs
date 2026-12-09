@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufWriter};
 use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, error, info, trace};
@@ -30,7 +30,7 @@ pub struct Server {
 #[derive(Clone)]
 pub struct GameWireConfig {
     pub cmd_tx: GameCmdTx,
-    pub rsa_private_key: RsaPrivateKey,
+    pub rsa_private_key: PrivateKey,
     pub db: tfs_rust_db::DbPool,
     pub password_hash: tfs_rust_db::PasswordHashConfig,
     pub out_registry: OutRegistry,
@@ -50,7 +50,7 @@ pub struct GameWireConfig {
 /// Login port: character list only (`src/protocollogin.cpp`).
 #[derive(Clone)]
 pub struct LoginWireConfig {
-    pub rsa_private_key: RsaPrivateKey,
+    pub rsa_private_key: PrivateKey,
     pub db: tfs_rust_db::DbPool,
     pub password_hash: tfs_rust_db::PasswordHashConfig,
     pub motd_num: u32,

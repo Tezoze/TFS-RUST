@@ -6,7 +6,7 @@
 //         char + password) and `gameserver/src/protocollogin.cpp` `onRecvFirstMessage`
 //         (`u32` accountNumber + password). 772 has no Adler checksum and no session key.
 
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use tfs_rust_common::ProtocolCaps;
 use tfs_rust_common::error::{Result, TfsRustError};
 
@@ -90,7 +90,7 @@ struct FrameCandidate {
 /// the pre-A4 behavior; 772 adds checksum-free candidates.
 pub fn parse_first_client_packet(
     body: &[u8],
-    private_key: &RsaPrivateKey,
+    private_key: &PrivateKey,
     caps: &ProtocolCaps,
 ) -> Result<FirstClientPacket> {
     // 1098 prefixes a 4-byte Adler checksum; 772 omits it (`docs/PROTOCOL_VERSIONING.md` §2.1).
@@ -156,7 +156,7 @@ pub fn parse_first_client_packet(
 /// Game-only first packet (fails if login layout matched).
 pub fn parse_first_game_packet(
     body: &[u8],
-    private_key: &RsaPrivateKey,
+    private_key: &PrivateKey,
     caps: &ProtocolCaps,
 ) -> Result<GameFirstParsed> {
     match parse_first_client_packet(body, private_key, caps)? {
