@@ -15,7 +15,7 @@
 //! Each rule becomes one `ItemRules.<event>(type, conditions, actions)` call. A rule that
 //! can never run in 7.72 (its type lacks the event flag, or an earlier `Use` arm takes the
 //! type, `operate.cc:2537-2570`) is left out. Blocks the server runs natively are listed in
-//! [`NATIVE_BLOCKS`] and their file only says where they run. The output carries no
+//! [`NATIVE_BLOCKS`]; a block left with no rule (native or never runs) gets no file. The output carries no
 //! `moveuse.dat` comments; `--list-lines` prints which `moveuse.dat` lines were written.
 //!
 //! The output is plain Lua and can be edited; running the generator again overwrites
@@ -126,14 +126,16 @@ fn run(args: Vec<String>) -> Result<String, String> {
         std::fs::remove_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     }
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // A block with no rule left (run natively, or never runs) gets no file.
     let mut rules = 0;
-    for f in &files {
+    let mut written = 0;
+    for f in files.iter().filter(|f| f.rules > 0) {
         rules += f.rules;
+        written += 1;
         std::fs::write(out.join(&f.name), &f.text).map_err(|e| format!("{}: {e}", f.name))?;
     }
     Ok(format!(
-        "wrote {} files, {rules} rules, to {}",
-        files.len(),
+        "wrote {written} files, {rules} rules, to {}",
         out.display()
     ))
 }
