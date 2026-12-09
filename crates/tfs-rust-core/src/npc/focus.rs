@@ -558,10 +558,11 @@ impl GameWorld {
                 false,
                 trace,
             );
+            // `if(this->State == TALKING) TurnToInterlocutor()` (`crnonpl.cc:1708`): an
+            // address that ends in `Idle` leaves the NPC LEAVING, so it does not turn.
             let still_talking = matches!(
                 self.creatures.get(npc_id),
                 Some(CreatureKind::Npc(n)) if n.runtime.activity == NpcActivity::Talking
-                    || n.runtime.activity == NpcActivity::Leaving
             );
             if still_talking {
                 self.npc_turn_to(npc_id, speaker, trace);
@@ -1008,12 +1009,6 @@ impl GameWorld {
     ) {
         use super::events::TodoOp;
 
-        let first_delay = plan
-            .replies
-            .first()
-            .map(|r| u64::from(r.delay_ms))
-            .unwrap_or(0);
-
         for reply in &plan.replies {
             let deadline_ms = self
                 .clock
@@ -1042,9 +1037,12 @@ impl GameWorld {
                 },
             );
             // Trace Wait/Start already emitted in `apply_dialogue_plan`.
-            self.todo_start_from_action(npc_id, first_delay.max(1));
+            // `ToDoStart` arms the wakeup at `CalculateDelay()` of the first entry
+            // (`cract.cc:1062-1077`): a `TDWait` waits for `max(Wait.Time,
+            // EarliestWalkTime)`, so an NPC that just stepped answers after the step.
+            self.todo_start(npc_id);
         } else if !plan.replies.is_empty() || plan.deferred_idle {
-            self.todo_start_from_action(npc_id, first_delay.max(1));
+            self.todo_start(npc_id);
         }
     }
 

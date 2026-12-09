@@ -1,0 +1,5 @@
+scenario npc_king_guard_rude
+heap: match (19 lines)
+rng: match (40 lines)
+state: match (2 lines)
+wire: match (5 lines)

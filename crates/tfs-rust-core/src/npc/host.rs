@@ -62,7 +62,9 @@ impl NpcActionHost for GameWorld {
         };
         let max = p.base.max_health.max(1);
         p.base.health = value.clamp(0, max);
-        self.send_player_stats(player);
+        // `TSkillHitpoints::Set` (`crskill.cc:679-697`): player data to the player, then
+        // `AnnounceChangedCreature(CREATURE_HEALTH_CHANGED)` to everyone who sees them.
+        self.damage_announce_hitpoints(player);
         Ok(())
     }
 
@@ -70,8 +72,37 @@ impl NpcActionHost for GameWorld {
         set_dot_condition(self, player, ConditionType::Poison, cycles, param)
     }
 
+    /// 772 `Burning(Cycle, MaxCount)` (`crnonpl.cc:1227-1240`): only when `Cycle` is 0 or the
+    /// player's burning timer is below it, `SetTimer(SKILL_BURNING, Cycle, MaxCount, MaxCount)`
+    /// and `FireDamageOrigin = 0`. Each Event deals 10 fire damage (`crskill.cc:1054`).
     fn set_burning(&mut self, player: CreatureId, cycles: i32, param: i32) -> Result<(), String> {
-        set_dot_condition(self, player, ConditionType::Fire, cycles, param)
+        if self.creatures.player(player).is_none() {
+            return Err("set_burning: player not found".into());
+        }
+        if cycles != 0 && self.player_condition_cycles(player, ConditionType::Fire) >= cycles {
+            return Ok(());
+        }
+        if cycles <= 0 {
+            return set_dot_condition(self, player, ConditionType::Fire, cycles, param);
+        }
+        let max_count = param.max(0);
+        let cond = ActiveCondition::new(
+            0,
+            0,
+            ConditionType::Fire,
+            ConditionData::Damage {
+                total_rank: 10,
+                factor_percent: 50,
+            },
+            Some(cycles),
+        )
+        .with_skill_timer(max_count, max_count);
+        if let Some(kind) = self.creatures.get_mut(player) {
+            kind.base_mut().fire_damage_origin = None;
+        }
+        apply_condition(&mut self.creatures, player, cond);
+        self.on_condition_started(player, ConditionType::Fire);
+        Ok(())
     }
 
     fn effect_me(&mut self, npc: CreatureId, effect_id: u16) -> Result<(), String> {
