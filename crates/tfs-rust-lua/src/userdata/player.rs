@@ -1755,7 +1755,7 @@ pub(crate) fn return_value_message(code: i32) -> String {
         54 => "This action is not permitted in a non pvp zone.".to_string(),
         55 => "You can not logout here.".to_string(),
         56 => "A magic item is necessary to cast this spell.".to_string(), // 7.72 `MAGICITEM`
-        57 => "Player name is ambiguous.".to_string(),
+        57 => "Playername is ambiguous.".to_string(),
         58 => "You may use only one shield.".to_string(),
         59 => "No party members in range.".to_string(),
         60 => "You are not the owner.".to_string(),
