@@ -126,6 +126,9 @@ function Creature:getTotalMoney(...) end
 function Creature:getTown(...) end
 function Creature:getType(...) end
 function Creature:getVocation(...) end
+function Creature:gmLevitate(...) end
+function Creature:gmTeleport(...) end
+function Creature:gmTeleportToPlayer(...) end
 function Creature:hasFlag(...) end
 function Creature:hasLearnedSpell(...) end
 function Creature:hasOutfit(...) end

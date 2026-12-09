@@ -668,6 +668,20 @@ pub trait ScriptHost {
         Err("player_change_experience: not supported by this host".into())
     }
 
+    /// `player:gmTeleport` / `gmTeleportToPlayer` / `gmLevitate`: the 7.72 gamemaster
+    /// spells `al ani para`, `al ani sio para` and `al ani hur para` (`magic.cc`).
+    /// `spell` 0, 1, 2; `mark` is the map mark `param` names, when the script has one.
+    fn player_gm_spell(
+        &mut self,
+        creature_id: u64,
+        spell: u8,
+        param: &str,
+        mark: Option<(u16, u16, u8)>,
+    ) -> Result<bool, String> {
+        let _ = (creature_id, spell, param, mark);
+        Err("player_gm_spell: not supported by this host".into())
+    }
+
     /// `player:addSkillLevel(skill, levels)` / `addMagicLevel(levels)` — raise
     /// or lower a skill by whole levels on the server's own skill curve.
     fn player_add_skill_levels(

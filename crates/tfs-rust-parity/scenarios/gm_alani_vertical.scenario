@@ -1,0 +1,16 @@
+# 7.72 magic.cc Teleport: alani up/down (TELEPORT_VERTICAL), SearchFreeField on the other floor
+name gm_alani_vertical
+seed 7
+beats 40
+arena 7
+floor -1
+floor 1
+player p1 0 0
+hp p1 500 500
+right p1 ACCESS
+group p1 99
+right p1 TELEPORT_VERTICAL
+at 2 p1 say alani down
+at 8 p1 say alani up
+at 14 p1 say alani up
+wire

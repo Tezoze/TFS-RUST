@@ -200,7 +200,7 @@ impl GameWorld {
     /// `Move(0, Creature, MapCon, -1, true, NONE)` (`operate.cc` Move): with no moving
     /// creature `CheckMapDestination` checks nothing, then `NotifyTurn`, `MoveObject`, the
     /// collision events and `NotifyGo`, the same tail as a push (`player_throw.rs`).
-    fn mu_move_creature(&mut self, cid: CreatureId, dest: Position) {
+    pub(crate) fn mu_move_creature(&mut self, cid: CreatureId, dest: Position) {
         let Some(from) = self.creatures.get(cid).map(|k| k.position()) else {
             return;
         };

@@ -545,6 +545,23 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.script_player_change_experience(creature_id, amount, remove, send_text)
     }
 
+    fn player_gm_spell(
+        &mut self,
+        creature_id: u64,
+        spell: u8,
+        param: &str,
+        mark: Option<(u16, u16, u8)>,
+    ) -> Result<bool, String> {
+        let Some(spell) = crate::spell::gm_teleport_772::GmSpell::from_code(spell) else {
+            return Err(format!("player_gm_spell: unknown spell {spell}"));
+        };
+        let Some(cid) = self.resolve_creature_u64(creature_id) else {
+            return Ok(false);
+        };
+        let mark = mark.map(|(x, y, z)| tfs_rust_common::position::Position { x, y, z });
+        Ok(self.gm_spell_772(cid, spell, param, mark))
+    }
+
     fn player_add_skill_levels(
         &mut self,
         creature_id: u64,

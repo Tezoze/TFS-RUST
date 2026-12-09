@@ -1,0 +1,17 @@
+# 7.72 magic.cc Teleport: alani <mark> teleports to a map.dat mark (TELEPORT_TO_MARK), unknown marks fail
+name gm_alani_mark
+seed 7
+beats 40
+arena 7
+origin 32369 32215 7
+player p1 3 0
+hp p1 500 500
+right p1 ACCESS
+group p1 99
+right p1 TELEPORT_TO_MARK
+at 2 p1 say alani nowhere
+at 6 p1 say alani thais
+at 12 p1 say alani 2,0,0
+right p1 TELEPORT_TO_COORDINATE
+at 18 p1 say alani "THAIS"
+wire

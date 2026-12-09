@@ -1,0 +1,15 @@
+# 7.72 magic.cc TeleportToCreature (al ani sio para, TELEPORT_TO_CHARACTER): next to the player, to yourself, unknown names
+name gm_alani_sio
+seed 7
+beats 30
+arena 7
+player p1 0 0
+hp p1 500 500
+right p1 ACCESS
+right p1 TELEPORT_TO_CHARACTER
+group p1 99
+player p2 4 0
+at 8 p1 say alani sio "Parity p2"
+at 14 p1 say alani sio "Parity p1"
+at 18 p1 say alani sio "nobody"
+wire
