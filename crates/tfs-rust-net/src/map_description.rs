@@ -1420,6 +1420,23 @@ pub fn send_notify_go<F: FnMut(u32) -> bool>(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// 7.72 `TConnection::IsVisible` (`connections.cc:357-378`) for a player at `viewer`
+/// with the default 18×14 terminal (offsets 8 and 6).
+fn terminal_visible_772(viewer: Position, at: Position) -> bool {
+    let (px, py, pz) = (viewer.x as i32, viewer.y as i32, viewer.z as i32);
+    let (x, y, z) = (at.x as i32, at.y as i32, at.z as i32);
+    if pz <= 7 {
+        if z > 7 {
+            return false;
+        }
+    } else if (pz - z).abs() > 2 {
+        return false;
+    }
+    let min_x = px - 8 + (pz - z);
+    let min_y = py - 6 + (pz - z);
+    x >= min_x && x <= min_x + 17 && y >= min_y && y <= min_y + 13
+}
+
 pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     codec: &Codec,
     orig: Position,
@@ -1434,9 +1451,11 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     let (ox, oy, oz) = (orig.x as i32, orig.y as i32, orig.z as i32);
     let (dx, dy, dz) = (dest.x as i32, dest.y as i32, dest.z as i32);
 
-    // Non-adjacent → SendFullScreen only (`cract.cc` NotifyGo else; `sending.cc` SendFullScreen).
+    // Non-adjacent: `AnnounceMovingCreature` first sends the mover its own
+    // `SendMoveCreature` (`operate.cc:31-59`, `sending.cc:659-697`), judged from the old
+    // position, then `NotifyGo` sends `SendFullScreen` (`cract.cc` NotifyGo else).
     if (dx - ox).abs() > 1 || (dy - oy).abs() > 1 || (dz - oz).abs() > 1 {
-        return send_map_description_packet_fill(
+        let full = send_map_description_packet_fill(
             codec,
             dest,
             dest,
@@ -1445,6 +1464,23 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
             can_see_creature,
             with_description,
         );
+        let was_visible = (0..10).contains(&old_stack_pos);
+        let is_visible = terminal_visible_772(orig, dest);
+        if !was_visible {
+            // `SendAddField` of the mover itself when only the destination is visible
+            // needs a creature entry; that case (10+ objects under the mover) keeps the
+            // plain full screen.
+            return full;
+        }
+        let mut msg = NetworkMessage::new();
+        msg.write_u8(if is_visible { 0x6D } else { 0x6C });
+        msg.write_position(&orig);
+        msg.write_u8(old_stack_pos as u8);
+        if is_visible {
+            msg.write_position(&dest);
+        }
+        msg.write_bytes(full.as_bytes());
+        return msg;
     }
 
     let mut msg = NetworkMessage::new();
