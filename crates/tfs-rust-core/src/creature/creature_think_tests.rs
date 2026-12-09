@@ -179,6 +179,7 @@ fn equip_regen_ring(
     abl.mana_ticks = health_ticks;
     let mut it = ItemType::default();
     it.abilities = abl;
+    it.slot_position = 1 << 8; // ring
     register_item_type(world, item_type_id, it);
     let iid = world
         .items

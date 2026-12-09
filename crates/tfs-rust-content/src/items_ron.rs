@@ -221,6 +221,8 @@ enum RonFlag {
     BlockSolid,
     Hangable,
     HasHeight,
+    /// 7.72 `Light` (`objects.srv`): set even when the brightness is 0.
+    Light,
     Horizontal,
     Moveable,
     Pickupable,
@@ -469,6 +471,10 @@ impl RonItem {
         }
         for flag in &self.flags {
             let name = match flag {
+                RonFlag::Light => {
+                    item.light_flag = true;
+                    continue;
+                }
                 RonFlag::AlwaysOnTop => "AlwaysOnTop",
                 RonFlag::Animation => "Animation",
                 RonFlag::BlockPathFind => "BlockPathFind",

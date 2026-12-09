@@ -1,0 +1,11 @@
+# Putting on a sword ring: Move announces the ring in the slot and NotifyCreature sends the player data (operate.cc Move), then MovementEvent runs the moveuse.dat rule "IsDressed -> Change(Obj1,3094,0)"; Change announces the new ring and NotifyCreature -> TCreature::NotifyChangeInventory (cract.cc) sees the SkillBoost, sends the skills and then the player data again. Taking it off sends the skills first (the ring left the body) and the map change after.
+name ring_equip_sword
+seed 42
+beats 60
+arena 5
+player p1 0 0
+player p2 2 0
+item 3091 1 0
+at 2 p1 take 3091 1 0 finger
+at 20 p1 drop 3094 finger 1 1
+wire

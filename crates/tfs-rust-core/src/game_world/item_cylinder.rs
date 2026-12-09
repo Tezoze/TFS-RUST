@@ -720,9 +720,10 @@ impl GameWorld {
         }
         crate::lua::scope::fire_item_move_events(self, item_id, pos, true);
         self.apply_tile_item_specials(pos, item_id);
-        self.fire_movement_event(item_id);
-        // 772 `Create`: `CollisionEvent(Obj, Con)` after `MovementEvent` (`operate.cc:1218`).
+        // 772 `Create`: `MovementEvent` then `CollisionEvent(Obj, Con)` (`operate.cc:1217-1218`).
+        // A `Move` runs both at its very end, after `NotifyCreature` (`operate.cc:1448-1455`).
         if !flags.contains(CylinderFlags::DEFER_COLLISION) {
+            self.fire_movement_event(item_id);
             self.item_collision_772(item_id);
         }
         Ok(item_id)

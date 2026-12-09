@@ -1037,6 +1037,20 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
                 count: 1,
             })
         }
+        Action::Drop { item, slot, to } => GamePacket::Throw(ThrowPayload {
+            from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+            sprite_id: *item,
+            from_stack_pos: 0,
+            to_pos: offset(to.0, to.1),
+            count: 1,
+        }),
+        Action::Shift { item, from, to } => GamePacket::Throw(ThrowPayload {
+            from_pos: Position::new(0xFFFF, u16::from(*from), 0),
+            sprite_id: *item,
+            from_stack_pos: 0,
+            to_pos: Position::new(0xFFFF, u16::from(*to), 0),
+            count: 1,
+        }),
         Action::MoveInto { item, from, window } => {
             let from_pos = offset(from.0, from.1);
             GamePacket::Throw(ThrowPayload {

@@ -8,6 +8,7 @@ pub(crate) mod equip_abilities;
 pub(crate) mod load;
 pub(crate) mod money;
 pub(crate) mod notifications;
+pub(crate) mod notify_creature_772;
 pub(crate) mod query_add;
 pub(crate) mod util;
 

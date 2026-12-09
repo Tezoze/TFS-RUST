@@ -1034,18 +1034,27 @@ impl GameWorld {
                         self.broadcast_player_inventory_slot(cid, *to_slot, Some(item_id));
                         return Ok(item_id);
                     }
-                    self.unequip_item_from_inventory_slot(
+                    // 7.72 `Move` (`operate.cc:1404-1449`): both slots are announced, then
+                    // `NotifyCreature` runs for the old and for the new body container.
+                    self.internal_remove_item_from_inventory_slot(cid, *from_slot, item_id)?;
+                    self.internal_add_item_to_inventory_slot(cid, *to_slot, item_id)?;
+                    self.send_player_inventory_slot(cid, *from_slot, None);
+                    self.send_player_inventory_slot(cid, *to_slot, Some(item_id));
+                    self.player_post_remove_notification(
                         cid,
+                        item_id,
                         *from_slot,
-                        item_id,
+                        CylinderLink::Owner,
                         NotificationParent::Player,
-                    )?;
-                    self.equip_item_to_inventory_slot(
+                    );
+                    self.player_post_add_notification(
                         cid,
-                        *to_slot,
                         item_id,
+                        *to_slot,
+                        CylinderLink::Owner,
                         NotificationParent::Player,
-                    )?;
+                    );
+                    self.start_decay(item_id);
                     Ok(item_id)
                 }
             }

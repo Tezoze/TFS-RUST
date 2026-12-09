@@ -1,0 +1,17 @@
+# Time ring, stealth ring and boots of haste: their SkillBoost (GoStrength, Illusion) makes TCreature::NotifyChangeInventory (cract.cc) announce the speed or the outfit, then send the skills and the player data. A ring held in a hand is not IsDressed (moveuse.cc MOVEUSE_CONDITION_ISDRESSED compares BodyPosition), so it stays unchanged there.
+name ring_equip_speed_illusion
+seed 42
+beats 120
+arena 5
+player p1 0 0
+player p2 2 0
+item 3053 1 0
+item 3049 -1 0
+item 3079 0 1
+at 2 p1 take 3053 1 0 finger
+at 20 p1 drop 3090 finger 1 1
+at 40 p1 take 3049 -1 0 finger
+at 60 p1 shift 3086 finger left
+at 80 p1 take 3079 0 1 feet
+at 100 p1 drop 3079 feet 0 1
+wire

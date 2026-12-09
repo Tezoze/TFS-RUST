@@ -25,6 +25,9 @@ pub struct ItemType {
     pub light_level: u8,
     /// `ITEM_ATTR_LIGHT2` — `lightBlock2::lightColor`.
     pub light_color: u8,
+    /// 7.72 `LIGHT` flag (`objects.srv`). An unlit torch has it with brightness 0, so it
+    /// is not the same as `light_level > 0`; see [`ItemType::has_light_flag`].
+    pub light_flag: bool,
     /// `ITEM_ATTR_WAREID` (`src/items.cpp` `loadFromOtb` ~373–381).
     pub ware_id: u16,
     pub weight: u32,
@@ -175,6 +178,7 @@ impl Default for ItemType {
             abilities: ItemAbilities::default(),
             light_level: 0,
             light_color: 0,
+            light_flag: false,
             ware_id: 0,
             weight: 0,
             rotate_to: 0,
@@ -500,6 +504,12 @@ fn apply_attr(item: &mut ItemType, attr_type: u8, attr_data: &[u8], path: &Path)
 
 /// OTB flags / group — `src/items.cpp` `Items::loadFromOtb` ~438–457, `src/itemloader.h` `itemflags_t`.
 impl ItemType {
+    /// 7.72 `ObjType.getFlag(LIGHT)` (`operate.cc` `NotifyCreature`). Catalogs without the
+    /// `Light` flag fall back to a positive brightness.
+    pub fn has_light_flag(&self) -> bool {
+        self.light_flag || self.light_level > 0
+    }
+
     // ── Flag constants (`itemflags_t`) ──
     const FLAG_BLOCK_SOLID: u32 = 1 << 0;
     const FLAG_BLOCK_PROJECTILE: u32 = 1 << 1;
