@@ -21,6 +21,7 @@
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
 //! premium p1                 # premium account (PREMIUM_ACCOUNT right)
+//! quest p1 259 4              # a saved quest value (storage key = quest number)
 //! murder p1 3600              # a saved murder this many seconds before login (max 20)
 //! radius m1 2                 # the monster's own roam Radius, as a raid wave sets it
 //! world nonpvp                # world type: normal (default), nonpvp or enforced
@@ -240,6 +241,8 @@ pub struct Scenario {
     pub homes: Vec<Home>,
     /// `premium <player>`: the account is premium (7.72 `PREMIUM_ACCOUNT` right).
     pub premium: Vec<String>,
+    /// `quest <player> <nr> <value>`: saved quest values (7.72 `QuestValues`, storage keys).
+    pub quests: Vec<(String, u32, i32)>,
     /// `murder <player> <seconds_ago>`: saved murder timestamps (`MurderTimestamps`).
     pub murders: Vec<(String, i64)>,
     /// `radius <monster> <r>`: the monster's own `TCreature::Radius`, measured from the
@@ -338,6 +341,7 @@ impl Scenario {
             pz: Vec::new(),
             homes: Vec::new(),
             premium: Vec::new(),
+            quests: Vec::new(),
             murders: Vec::new(),
             radii: Vec::new(),
             world: None,
@@ -513,6 +517,9 @@ impl Scenario {
                 });
             }
             ("premium", 2) => self.premium.push(w[1].to_string()),
+            ("quest", 4) => self
+                .quests
+                .push((w[1].to_string(), w[2].parse()?, w[3].parse()?)),
             ("murder", 3) => self.murders.push((w[1].to_string(), w[2].parse()?)),
             ("radius", 3) => self.radii.push((w[1].to_string(), int(2)?)),
             ("vocation", 3) => self.vocations.push((

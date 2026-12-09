@@ -1234,7 +1234,12 @@ fn drive(
                     },
                     account_type: 1,
                     spells: learned_spells(world, scenario, &a.label)?,
-                    storage: Vec::new(),
+                    storage: scenario
+                        .quests
+                        .iter()
+                        .filter(|(label, _, _)| *label == a.label)
+                        .map(|&(_, nr, value)| (nr, value))
+                        .collect(),
                     vip_list: Vec::new(),
                     guild: None,
                     items: PlayerItemPayload {
