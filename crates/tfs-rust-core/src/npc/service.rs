@@ -138,7 +138,9 @@ impl GameWorld {
                     None => (blessings & blessing.mask()) != 0,
                 }
             }
-            ServiceKind::Promote => self.player_get_storage(player, STORAGE_PROMOTION) == 1,
+            // Read like a 7.72 quest value (unset = 0, `crplayer.cc` zeroed `QuestValues`);
+            // only 1 counts as promoted, so this matches the old -1 reader.
+            ServiceKind::Promote => self.player_quest_value_772(player, STORAGE_PROMOTION) == 1,
             ServiceKind::Spell { spell } => match self.creatures.get(player) {
                 Some(CreatureKind::Player(p)) => p
                     .persist

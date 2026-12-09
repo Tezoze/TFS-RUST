@@ -1,9 +1,5 @@
 scenario npc_king_promotion
-heap: diverges at line 30 (beat 390); decompile 39 lines, rust 39 lines
-  decompile: {"b":390,"c":"king","k":"ins","t":23800}
-  rust:      {"b":390,"c":"king","k":"ins","t":24000}
+heap: match (39 lines)
 rng: match (0 lines)
 state: match (3 lines)
-wire: diverges at line 7 (beat 145); decompile 12 lines, rust 12 lines
-  decompile: p1 hex[54] (100 chars): ...3101107d107d0703007965737906a0960096006b03f081010014000000000000000064...
-  rust:      p1 hex[54] (142 chars): ...3101107d107d070300796573a0960096006a03f0810100140000000000000000647906a096009600...
+wire: match (12 lines)

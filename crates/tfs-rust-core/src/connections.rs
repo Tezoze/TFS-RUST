@@ -205,13 +205,16 @@ impl GameWorld {
         true
     }
 
+    /// Every connection once: 7.72 sends `SendAmbiente` once per connection, and a dead
+    /// player's connection can sit in both maps until its creature is gone.
     fn ambiente_recipient_conns(&self) -> Vec<ConnId> {
-        self.sessions
-            .conn_to_creature
-            .keys()
-            .copied()
-            .chain(self.sessions.dead_state.keys().copied())
-            .collect()
+        let mut conns: Vec<ConnId> = self.sessions.conn_to_creature.keys().copied().collect();
+        for conn in self.sessions.dead_state.keys() {
+            if !self.sessions.conn_to_creature.contains_key(conn) {
+                conns.push(*conn);
+            }
+        }
+        conns
     }
 }
 

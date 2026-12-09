@@ -96,6 +96,7 @@ fn insert_npc_from_db(world: &mut GameWorld, name: &str, pos: Position) -> Creat
         look_legs: i32::from(def.appearance.look_legs),
         look_feet: i32::from(def.appearance.look_feet),
         look_addons: 0,
+        look_type_ex: i32::from(def.appearance.look_type_ex),
     };
     base.speed = i32::from(def.movement.speed);
     base.base_speed = i32::from(def.movement.speed);

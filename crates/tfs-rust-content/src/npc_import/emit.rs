@@ -92,9 +92,15 @@ pub fn emit_npc_lua(pending: &PendingNpcDefinition) -> String {
         lua_string(&pending.name)
     ));
     let a = &pending.appearance;
+    // `Outfit = (0,TypeID)` shows an object (`sending.cc` AddOutfit): keep the TypeID.
+    let look_type_ex = if a.look_type_ex != 0 {
+        format!(", lookTypeEx = {}", a.look_type_ex)
+    } else {
+        String::new()
+    };
     out.push_str(&format!(
-        "npc:appearance({{ lookType = {}, lookHead = {}, lookBody = {}, lookLegs = {}, lookFeet = {} }})\n",
-        a.look_type, a.look_head, a.look_body, a.look_legs, a.look_feet
+        "npc:appearance({{ lookType = {}, lookHead = {}, lookBody = {}, lookLegs = {}, lookFeet = {}{} }})\n",
+        a.look_type, a.look_head, a.look_body, a.look_legs, a.look_feet, look_type_ex
     ));
     let m = &pending.movement;
     out.push_str(&format!(

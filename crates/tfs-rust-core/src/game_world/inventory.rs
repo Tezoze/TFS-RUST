@@ -1164,21 +1164,13 @@ impl GameWorld {
                 self.remove_from_inventory_slot(cid, slot, entry.item_id, count)
             }
             ItemCylinder::Container { parent_container } => {
+                // `container_remove_thing` already tells the carrier about the new weight
+                // (`notify_container_owner_carry_weight`): 7.72 `Change`/`Delete` send the
+                // player data once (`operate.cc:1651-1700`).
                 if self
                     .container_remove_thing(parent_container, entry.item_id, count)
                     .is_ok()
                 {
-                    if let Some(slot) = self.equipment_slot_holding_container(cid, parent_container)
-                        && let Some(root_id) = self.get_player_inventory_item(cid, slot)
-                    {
-                        self.notify_player_container_tree_changed(
-                            cid,
-                            root_id,
-                            entry.item_id,
-                            false,
-                            NotificationParent::None,
-                        );
-                    }
                     count
                 } else {
                     0

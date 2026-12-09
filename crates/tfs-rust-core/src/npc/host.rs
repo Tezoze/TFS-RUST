@@ -5,8 +5,6 @@ use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, WorldType};
 
 use super::actions::NpcActionHost;
-use crate::combat::apply_condition;
-use crate::condition::{ActiveCondition, ConditionData};
 use crate::creature::CreatureKind;
 use crate::creature::vocation::VocationProfile;
 use crate::game_world::GameWorld;
@@ -69,40 +67,26 @@ impl NpcActionHost for GameWorld {
     }
 
     fn set_poison(&mut self, player: CreatureId, cycles: i32, param: i32) -> Result<(), String> {
-        set_dot_condition(self, player, ConditionType::Poison, cycles, param)
+        super::skill_timer_772::npc_set_skill_timer_772(
+            self,
+            player,
+            ConditionType::Poison,
+            cycles,
+            param,
+        )
     }
 
     /// 772 `Burning(Cycle, MaxCount)` (`crnonpl.cc:1227-1240`): only when `Cycle` is 0 or the
     /// player's burning timer is below it, `SetTimer(SKILL_BURNING, Cycle, MaxCount, MaxCount)`
     /// and `FireDamageOrigin = 0`. Each Event deals 10 fire damage (`crskill.cc:1054`).
     fn set_burning(&mut self, player: CreatureId, cycles: i32, param: i32) -> Result<(), String> {
-        if self.creatures.player(player).is_none() {
-            return Err("set_burning: player not found".into());
-        }
-        if cycles != 0 && self.player_condition_cycles(player, ConditionType::Fire) >= cycles {
-            return Ok(());
-        }
-        if cycles <= 0 {
-            return set_dot_condition(self, player, ConditionType::Fire, cycles, param);
-        }
-        let max_count = param.max(0);
-        let cond = ActiveCondition::new(
-            0,
-            0,
+        super::skill_timer_772::npc_set_skill_timer_772(
+            self,
+            player,
             ConditionType::Fire,
-            ConditionData::Damage {
-                total_rank: 10,
-                factor_percent: 50,
-            },
-            Some(cycles),
+            cycles,
+            param,
         )
-        .with_skill_timer(max_count, max_count);
-        if let Some(kind) = self.creatures.get_mut(player) {
-            kind.base_mut().fire_damage_origin = None;
-        }
-        apply_condition(&mut self.creatures, player, cond);
-        self.on_condition_started(player, ConditionType::Fire);
-        Ok(())
     }
 
     fn effect_me(&mut self, npc: CreatureId, effect_id: u16) -> Result<(), String> {
@@ -129,29 +113,21 @@ impl NpcActionHost for GameWorld {
         self.player_set_storage(player, id, value)
     }
 
-    fn set_profession(&mut self, player: CreatureId, vocation: i32) -> Result<(), String> {
-        let profile = self
-            .vocations
-            .get(vocation)
-            .map(VocationProfile::from_def)
-            .unwrap_or_else(|| VocationProfile {
-                id: vocation,
-                ..VocationProfile::default()
-            });
-        let Some(p) = self.creatures.player_mut(player) else {
-            return Err("set_profession: player not found".into());
+    fn set_profession(&mut self, player: CreatureId, profession: i32) -> Result<(), String> {
+        // 772 `TPlayer::SetProfession` (`crplayer.cc:1012-1101`): the argument is a 7.72
+        // profession number; a refused change (already chosen, already promoted) is a no-op.
+        let current = match self.creatures.get(player) {
+            Some(CreatureKind::Player(p)) => p.vocation_id,
+            _ => return Err("set_profession: player not found".into()),
         };
-        p.vocation_id = vocation;
-        p.vocation_profile = profile;
-        if let Some(ref mut persist) = p.persist {
-            persist.player_row.vocation = vocation;
-        }
-        self.send_player_stats(player);
-        // L1 — 772 `ClearProfession` / profession change calls `CheckCombatValues()`
-        // (`crplayer.cc` promotion NPC arm) → `DelayAttack(2000)` if weapon identity
-        // changes (e.g. vocation-only weapon becomes unequippable).
-        self.player_check_combat_values(player);
-        Ok(())
+        let Some(vocation) = super::profession_772::vocation_for_profession_772(
+            &self.vocations,
+            current,
+            profession,
+        ) else {
+            return Ok(());
+        };
+        self.set_vocation_id(player, vocation)
     }
 
     fn teach_spell(&mut self, player: CreatureId, spell: i32) -> Result<(), String> {
@@ -205,25 +181,33 @@ impl NpcActionHost for GameWorld {
             .vocations
             .promoted_id(current)
             .unwrap_or(current.saturating_add(4));
-        self.set_profession(player, next)?;
+        self.set_vocation_id(player, next)?;
+        self.send_player_stats(player);
         self.player_set_storage(player, STORAGE_PROMOTION, 1)
     }
 
     fn summon(&mut self, npc: CreatureId, monster: &str) -> Result<(), String> {
+        // `Summon(Race)` = `CreateMonster(Race, Npc->posx, Npc->posy, Npc->posz, 0, 0, true)`
+        // (`crnonpl.cc:1175`, `:3190-3207`): a wild monster with no home and no master,
+        // `SearchFreeField(2)` from the NPC, `EFFECT_ENERGY` where it lands.
+        const EFFECT_ENERGY: u8 = 11;
         let pos = self
             .creatures
             .get(npc)
             .map(|k| k.position())
             .ok_or_else(|| "summon: npc not found".to_string())?;
-        // `CreateMonster` binds Master (`crnonpl.cc:2012`). A free-field search
-        // places the body; the NPC is the master.
-        if self
-            .monster_create_summon(npc, monster, true, pos)
-            .is_none()
-        {
-            return Err(format!("summon: unknown monster {monster:?}"));
+        match self.lua_script_create_monster(
+            monster,
+            pos.x,
+            pos.y,
+            pos.z,
+            false,
+            false,
+            EFFECT_ENERGY,
+        )? {
+            Some(_) => Ok(()),
+            None => Err(format!("summon: unknown monster {monster:?}")),
         }
-        Ok(())
     }
 
     fn teleport(&mut self, player: CreatureId, x: i32, y: i32, z: i32) -> Result<(), String> {
@@ -367,9 +351,7 @@ impl GameWorld {
             -1
         };
         // Each object goes through `CreateAtCreature` (`crnonpl.cc:1883-1893`): the first
-        // empty body slot that takes it, then a body container, then the floor. Keys
-        // and runes keep the script path, which stamps the key number / charges.
-        let is_key = it.is_some_and(|t| t.is_key() || t.is_rune());
+        // empty body slot that takes it, then a body container, then the floor.
         if stackable {
             let mut remaining = amount;
             while remaining > 0 {
@@ -378,17 +360,28 @@ impl GameWorld {
                     .ok_or_else(|| format!("failed to add item {item_id} x{chunk}"))?;
                 remaining -= chunk;
             }
-        } else if !is_key {
-            let value = u16::try_from(effective_data.max(0)).unwrap_or(0);
-            for _ in 0..amount {
-                self.create_at_creature(player, item_id, value)
-                    .ok_or_else(|| format!("failed to add item {item_id}"))?;
-            }
         } else {
-            let ffi = player.data().as_ffi();
+            let value = u16::try_from(effective_data.max(0)).unwrap_or(0);
+            let is_key = it.is_some_and(|t| t.is_key());
+            let is_rune = it.is_some_and(|t| t.is_rune());
             for _ in 0..amount {
-                self.lua_script_player_add_item_full(ffi, item_id, 1, effective_data, true, 0)?
-                    .ok_or_else(|| format!("failed to add item {item_id}"))?;
+                let created = if is_key || is_rune {
+                    self.create_at_creature(player, item_id, 1)
+                } else {
+                    self.create_at_creature(player, item_id, value)
+                }
+                .ok_or_else(|| format!("failed to add item {item_id}"))?;
+                // `Create` stamps `KEYNUMBER` / `CHARGES` with `Value` = `Npc->Data`
+                // (`operate.cc:1182-1188`); neither shows on the 7.72 wire. A rune's count
+                // mirrors its charges, as later protocols send them as the subtype.
+                if let Some(obj) = self.items.get_mut(created) {
+                    if is_key {
+                        obj.set_action_id(value);
+                    } else if is_rune {
+                        obj.set_charges(value);
+                        obj.count = value;
+                    }
+                }
             }
         }
         Ok(())
@@ -584,43 +577,37 @@ fn town_for_start_position(
         .map(|(id, _)| *id)
 }
 
-fn set_dot_condition(
-    world: &mut GameWorld,
-    player: CreatureId,
-    ctype: ConditionType,
-    cycles: i32,
-    param: i32,
-) -> Result<(), String> {
-    if cycles <= 0 {
-        let removed = if let Some(kind) = world.creatures.get_mut(player) {
-            let base = kind.base_mut();
-            let before = base.active_conditions.len();
-            base.active_conditions.retain(|c| c.ctype != ctype);
-            before != base.active_conditions.len()
-        } else {
-            false
-        };
-        if removed {
-            world.on_condition_ended(player, ctype);
-        }
-        return Ok(());
-    }
-    let cond = ActiveCondition::new(
-        0,
-        0,
-        ctype,
-        ConditionData::Damage {
-            total_rank: param.abs().max(1),
-            factor_percent: 50,
-        },
-        Some(cycles),
-    );
-    apply_condition(&mut world.creatures, player, cond);
-    world.on_condition_started(player, ctype);
-    Ok(())
-}
-
 impl GameWorld {
+    /// Set a TFS vocation id and refresh what depends on it.
+    pub(crate) fn set_vocation_id(
+        &mut self,
+        player: CreatureId,
+        vocation: i32,
+    ) -> Result<(), String> {
+        let profile = self
+            .vocations
+            .get(vocation)
+            .map(VocationProfile::from_def)
+            .unwrap_or_else(|| VocationProfile {
+                id: vocation,
+                ..VocationProfile::default()
+            });
+        let Some(p) = self.creatures.player_mut(player) else {
+            return Err("set_profession: player not found".into());
+        };
+        p.vocation_id = vocation;
+        p.vocation_profile = profile;
+        if let Some(ref mut persist) = p.persist {
+            persist.player_row.vocation = vocation;
+        }
+        // 772 `TPlayer::SetProfession` sends no player data (`crplayer.cc:1012-1101`).
+        // L1 — 772 `ClearProfession` / profession change calls `CheckCombatValues()`
+        // (`crplayer.cc` promotion NPC arm) → `DelayAttack(2000)` if weapon identity
+        // changes (e.g. vocation-only weapon becomes unequippable).
+        self.player_check_combat_values(player);
+        Ok(())
+    }
+
     /// NPC-7: Lua `npc:say`.
     pub fn npc_lua_say_u64(&mut self, npc_u64: u64, text: &str) -> Result<(), String> {
         let npc = self

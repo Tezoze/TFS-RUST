@@ -45,6 +45,7 @@ fn monster_outfit_to_base(o: &MonsterOutfit) -> Outfit {
         look_legs: o.look_legs,
         look_feet: o.look_feet,
         look_addons: o.look_addons,
+        look_type_ex: o.look_type_ex,
     }
 }
 
@@ -94,6 +95,7 @@ pub(crate) fn npc_appearance_to_outfit(a: &NpcAppearance) -> Outfit {
         look_legs: i32::from(a.look_legs),
         look_feet: i32::from(a.look_feet),
         look_addons: i32::from(a.look_addons),
+        look_type_ex: i32::from(a.look_type_ex),
     }
 }
 
@@ -513,7 +515,7 @@ impl GameWorld {
         };
 
         let max_hp = def.health_max.max(1) as i32;
-        let speed = i32::from(def.movement.speed.max(1));
+        let speed = i32::from(def.movement.speed);
         let policy = def
             .dialogue
             .as_ref()
@@ -767,7 +769,7 @@ impl GameWorld {
             return Ok(None);
         };
         let max_hp = def.health_max.max(1) as i32;
-        let speed = i32::from(def.movement.speed.max(1));
+        let speed = i32::from(def.movement.speed);
         let policy = def
             .dialogue
             .as_ref()

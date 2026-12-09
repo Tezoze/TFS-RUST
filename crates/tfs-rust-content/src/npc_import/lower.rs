@@ -48,8 +48,10 @@ pub fn lower_npc(
     // Legacy `.npc` files used `GoStrength` as the walk-speed field (772: GoStrength
     // == CreatureBase::speed). XML `speed` (if any) is applied later by `apply_xml_meta`
     // and overrides this; otherwise GoStrength is the speed source of truth.
+    // `GoStrength = 0` is valid: `GetSpeed` = 2*0+80 (`crmain.cc:445`); Cobra, the
+    // Demonguard and the Demon Skeleton stand still with it.
     if let Some(g) = file.go_strength {
-        movement.speed = g.max(1);
+        movement.speed = g;
     }
 
     let mut rules = Vec::with_capacity(file.rules.len());

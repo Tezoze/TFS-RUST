@@ -1,0 +1,14 @@
+# Penny's letter: an NPC's Amount starts at 1 (crnonpl.cc:1577), so Create(3505) gives one object.
+name npc_penny_letter
+seed 77
+beats 250
+arena 7
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+npc pe penny 2 0
+wire
+at 5 p1 say hi
+at 75 p1 say letter
+at 145 p1 say bye

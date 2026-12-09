@@ -1,13 +1,5 @@
 scenario npc_summon_guards
-heap: diverges at line 5 (beat 5); decompile 64 lines, rust 15 lines
-  decompile: {"b":5,"c":"~1","k":"ins","t":251}
-  rust:      {"b":5,"c":"mar","k":"ins","t":1250}
-rng: diverges at line 91 (beat 6); decompile 163 lines, rust 177 lines
-  decompile: {"b":6,"k":"rng","v":1400422477}
-  rust:      {"b":5,"k":"rng","v":1400422477}
-state: diverges at line 3 (beat 6); decompile 4 lines, rust 4 lines
-  decompile: {"b":6,"c":"p1","d":"s","hp":0,"k":"st","mp":0,"spd":256,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":144,"c":"mar","d":"e","hp":100,"k":"st","spd":90,"tgt":null,"x":4,"y":0,"z":0}
-wire: diverges at line 2 (beat 5); decompile 7 lines, rust 6 lines
-  decompile: p1 hex[58] (778 chars): ...107d107d07050068656c6c6f6a147d107d07610000000000<~1>0f006d696e6f7461757220617263...
-  rust:      p1 hex[58] (58 chars): ...107d107d07050068656c6c6f...
+heap: match (64 lines)
+rng: match (163 lines)
+state: match (4 lines)
+wire: match (7 lines)

@@ -143,6 +143,7 @@ impl GameWorld {
             look_legs: i32::from(payload.look_legs),
             look_feet: i32::from(payload.look_feet),
             look_addons: i32::from(addons),
+            look_type_ex: 0,
         };
 
         let Some(p) = self.creatures.player_mut(cid) else {
@@ -191,7 +192,7 @@ impl GameWorld {
             look_feet: outfit.look_feet.clamp(0, 255) as u8,
             look_addons: outfit.look_addons.clamp(0, 255) as u8,
             look_mount: 0,
-            look_type_ex: 0,
+            look_type_ex: outfit.look_type_ex.clamp(0, i32::from(u16::MAX)) as u16,
         };
         let msg = self.codec.encode_creature_outfit(wire_id, &wire);
         self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
@@ -357,6 +358,7 @@ impl GameWorld {
             look_legs,
             look_feet,
             look_addons,
+            look_type_ex: 0,
         };
         let Some(_) = self.creatures.player(cid) else {
             return Err("setOutfit: not a player".into());

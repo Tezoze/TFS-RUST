@@ -100,6 +100,7 @@ pub fn player_from_loaded(
         look_legs: p.looklegs,
         look_feet: p.lookfeet,
         look_addons: p.lookaddons,
+        look_type_ex: 0,
     };
     let base = CreatureBase {
         name: p.name.clone(),

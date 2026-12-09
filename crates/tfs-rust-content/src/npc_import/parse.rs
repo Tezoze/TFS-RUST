@@ -323,9 +323,10 @@ impl<'a> Parser<'a> {
 
     fn parse_rule(&mut self) -> ImportResult<RawRule> {
         let span = self.span();
-        // Allow leading `->` (empty conditions → DEFAULT).
+        // A leading `->` is a rule with no conditions: it matches in every situation and
+        // counts 0 toward `MaxConditions` (`crnonpl.cc:1031-1078`).
         let conditions = if matches!(self.peek().kind, TokenKind::Arrow) {
-            vec![RawCond::Situation("default".into(), span.clone())]
+            Vec::new()
         } else {
             self.parse_condition_list()?
         };
@@ -377,10 +378,6 @@ impl<'a> Parser<'a> {
                 continue;
             }
             break;
-        }
-        if out.is_empty() {
-            // 772 allows condition-less rules (DEFAULT situation).
-            out.push(RawCond::Situation("default".into(), self.span()));
         }
         Ok(out)
     }

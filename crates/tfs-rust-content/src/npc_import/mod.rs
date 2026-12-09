@@ -15,6 +15,7 @@ mod include;
 mod lex;
 mod lower;
 mod parse;
+mod races;
 mod xml_meta;
 
 pub use emit::{
@@ -24,6 +25,7 @@ pub use emit::{
 pub use error::{ImportError, ImportResult};
 pub use lower::lower_npc;
 pub use parse::{parse_ndb_rules, parse_npc_file, parse_npc_source};
+pub use races::{load_race_names, resolve_summon_races};
 pub use xml_meta::{XmlNpcMeta, apply_xml_meta, load_xml_npc_dir};
 
 use std::path::{Path, PathBuf};
@@ -63,6 +65,13 @@ pub fn import_legacy_root(
             errors.len(),
             errors.join("\n")
         )));
+    }
+    // `Summon(n)` takes a race number (`crnonpl.cc:1175`); the data pack names monsters.
+    if let Some(mon_dir) = root.parent().map(|p| p.join("mon"))
+        && mon_dir.is_dir()
+    {
+        let races = load_race_names(&mon_dir)?;
+        resolve_summon_races(&mut out, &races)?;
     }
     out.sort_by_key(|a| a.name.to_ascii_lowercase());
     Ok(out)

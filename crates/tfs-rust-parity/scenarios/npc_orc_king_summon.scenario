@@ -1,0 +1,13 @@
+# The orc king greets a new player (QuestValue(218) unset reads 0) and summons by race number:
+# Summon(n) = CreateMonster(race, NPC position, EFFECT_ENERGY) (crnonpl.cc:1175, 3190).
+name npc_orc_king_summon
+seed 77
+beats 200
+arena 7
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+npc ok orcking 2 0
+wire
+at 5 p1 say hello

@@ -51,7 +51,7 @@ fn outfit_to_wire(o: &Outfit) -> OutfitWire {
         look_feet: o.look_feet.clamp(0, 255) as u8,
         look_addons: o.look_addons.clamp(0, 255) as u8,
         look_mount: 0,
-        look_type_ex: 0,
+        look_type_ex: o.look_type_ex.clamp(0, i32::from(u16::MAX)) as u16,
     }
 }
 

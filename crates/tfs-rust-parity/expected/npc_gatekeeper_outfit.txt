@@ -1,0 +1,5 @@
+scenario npc_gatekeeper_outfit
+heap: match (13 lines)
+rng: match (0 lines)
+state: match (3 lines)
+wire: match (6 lines)
