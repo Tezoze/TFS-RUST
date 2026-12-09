@@ -173,21 +173,14 @@ impl GameWorld {
             item.set_charges(charges.min(u16::MAX as u32) as u16);
         }
 
-        // Transform inactive → active (time/skill rings). Abilities live on the **active**
-        // type in this data pack — apply from the post-transform id (outcome parity).
-        let transform_to = self
-            .items_db
-            .items
-            .get(&item_type)
-            .and_then(|it| xml_u16(&it.xml_attributes, "transformequipto"))
-            .filter(|&id| id > 0);
-
-        let ability_type = if let Some(new_type) = transform_to {
-            self.transform_equipped_item(cid, item_id, slot, new_type);
-            new_type
-        } else {
-            item_type
-        };
+        // 7.72 `NotifyChangeInventory` (`cract.cc`) counts a `SKILLBOOST` only when the
+        // object's `BODYPOSITION` is the slot it is in: a ring in a hand boosts nothing.
+        if !self.item_boosts_in_slot(item_type, slot) {
+            return;
+        }
+        // Ring changes on equip are the 7.72 `moveuse.dat` Movement rules, run after
+        // `NotifyCreature` (`movement_event.rs`); the abilities follow the current type.
+        let ability_type = item_type;
 
         let abilities = self
             .items_db
@@ -237,30 +230,31 @@ impl GameWorld {
         }
 
         self.apply_item_abilities_delta(cid, slot, &abilities, -1);
-
-        let transform_to = self
-            .items_db
-            .items
-            .get(&item_type)
-            .and_then(|it| xml_u16(&it.xml_attributes, "transformdeequipto"))
-            .filter(|&id| id > 0);
-        if let Some(new_type) = transform_to {
-            self.transform_equipped_item(cid, item_id, slot, new_type);
-        }
     }
 
-    /// Change equipped item type + refresh `0x78` via shared decay type-change helper.
-    ///
-    /// Domain: `Game::transformItem` + equip/deequip (`game.cpp` / `movement.cpp`).
-    /// Outcomes: `stopduration` pause on deequip; resume on re-equip (`ChangeObject`).
-    fn transform_equipped_item(
+    /// 7.72 `NotifyChangeInventory` after a body object changed type in place
+    /// (`cract.cc`): the old type's boosts go, the new type's come, and the skills are
+    /// sent once.
+    pub(crate) fn swap_equip_item_abilities(
         &mut self,
-        _cid: CreatureId,
-        item_id: ItemId,
-        _slot: u8,
+        cid: CreatureId,
+        slot: u8,
+        old_type: u16,
         new_type: u16,
     ) {
-        self.change_item_type(item_id, new_type);
+        let abilities_of = |world: &Self, ty: u16| {
+            world
+                .items_db
+                .items
+                .get(&ty)
+                .map(|it| it.abilities.clone())
+                .unwrap_or_default()
+        };
+        let old = abilities_of(self, old_type);
+        let new = abilities_of(self, new_type);
+        let a = self.apply_item_abilities_delta_quiet(cid, slot, &old, -1);
+        let b = self.apply_item_abilities_delta_quiet(cid, slot, &new, 1);
+        self.send_ability_updates(cid, a.merge(b));
     }
 
     /// Apply (`sign = 1`) or reverse (`sign = -1`) one item's ability modifiers.
@@ -271,6 +265,31 @@ impl GameWorld {
         abilities: &ItemAbilities,
         sign: i32,
     ) {
+        let updates = self.apply_item_abilities_delta_quiet(cid, slot, abilities, sign);
+        self.send_ability_updates(cid, updates);
+    }
+
+    /// Skills, then player data, then icons, for what an ability change touched.
+    fn send_ability_updates(&mut self, cid: CreatureId, updates: AbilityUpdates) {
+        if updates.skills {
+            self.send_player_skills(cid);
+        }
+        if updates.stats {
+            self.send_player_stats(cid);
+        }
+        if updates.icons {
+            self.send_player_icons(cid);
+        }
+    }
+
+    /// [`Self::apply_item_abilities_delta`] without the client updates.
+    fn apply_item_abilities_delta_quiet(
+        &mut self,
+        cid: CreatureId,
+        slot: u8,
+        abilities: &ItemAbilities,
+        sign: i32,
+    ) -> AbilityUpdates {
         let mut need_icons = false;
 
         if abilities.invisible {
@@ -346,7 +365,14 @@ impl GameWorld {
             }
         }
 
-        let mut need_skills = false;
+        // 7.72 `NotifyChangeInventory` (`cract.cc`) sends the skills whenever a
+        // `SKILLBOOST` delta changed: speed, illusion, regeneration, mana shield and the
+        // drunk guard are skills there too, not only the combat skills.
+        let mut need_skills = abilities.speed != 0
+            || abilities.invisible
+            || abilities.mana_shield
+            || abilities.regeneration
+            || abilities.condition_suppressions != 0;
         let mut need_stats = false;
 
         if let Some(p) = self.creatures.player_mut(cid) {
@@ -383,15 +409,6 @@ impl GameWorld {
             }
         }
 
-        if need_skills {
-            self.send_player_skills(cid);
-        }
-        if need_stats {
-            self.send_player_stats(cid);
-        }
-        if need_icons {
-            self.send_player_icons(cid);
-        }
         // Slot still holds the item during de-equip — increment DAct rather than rescan.
         if abilities.regeneration {
             let dact = abilities.health_ticks / 1000;
@@ -402,6 +419,11 @@ impl GameWorld {
                     p.item_regen_interval = p.item_regen_interval.saturating_sub(dact);
                 }
             }
+        }
+        AbilityUpdates {
+            skills: need_skills,
+            stats: need_stats,
+            icons: need_icons,
         }
     }
 
@@ -517,8 +539,22 @@ impl GameWorld {
     }
 }
 
-fn xml_u16(attrs: &std::collections::HashMap<String, String>, key: &str) -> Option<u16> {
-    attrs.get(key).and_then(|s| s.parse().ok())
+/// Which client updates an ability change needs.
+#[derive(Debug, Clone, Copy, Default)]
+struct AbilityUpdates {
+    skills: bool,
+    stats: bool,
+    icons: bool,
+}
+
+impl AbilityUpdates {
+    fn merge(self, other: Self) -> Self {
+        Self {
+            skills: self.skills || other.skills,
+            stats: self.stats || other.stats,
+            icons: self.icons || other.icons,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -551,6 +587,8 @@ mod tests {
     ) -> ItemId {
         let mut it = ItemType::default();
         it.abilities = abilities;
+        // Boosts count only in the object's own body position (`cract.cc`).
+        it.slot_position = 1 << (slot - 1);
         register_type(world, item_type_id, it);
         let iid = world
             .items
@@ -622,12 +660,14 @@ mod tests {
         let slot = InventorySlot::Ring as u8;
 
         let mut inactive = ItemType::default();
+        inactive.slot_position = 1 << (slot - 1);
         inactive
             .xml_attributes
             .insert("transformequipto".into(), "2206".into());
         register_type(&mut world, 2169, inactive);
 
         let mut active = ItemType::default();
+        active.slot_position = 1 << (slot - 1);
         active.abilities.speed = 30;
         active.decay_time = 600;
         active.decay_to = 0;
@@ -644,7 +684,16 @@ mod tests {
         if let Some(p) = world.creatures.player_mut(cid) {
             p.equipment_slots[slot_to_idx(slot)] = Some(iid);
         }
+        if let Some(item) = world.items.get_mut(iid) {
+            item.parent = Some(crate::cylinder::Cylinder::Inventory {
+                player_id: cid,
+                slot,
+            });
+        }
+        // 7.72 `Move`: `NotifyCreature`, then the `moveuse.dat` Movement rule changes the
+        // dressed ring and `Change` swaps the boosts (`operate.cc`, `cract.cc`).
         world.apply_equip_item_abilities(cid, iid, slot);
+        world.fire_movement_event(iid);
 
         assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2206));
         assert_eq!(
@@ -663,6 +712,10 @@ mod tests {
         );
 
         world.remove_equip_item_abilities(cid, iid, slot);
+        if let Some(item) = world.items.get_mut(iid) {
+            item.parent = None;
+        }
+        world.fire_movement_event(iid);
         assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2169));
         assert_eq!(
             match world.creatures.get(cid) {

@@ -1,0 +1,10 @@
+# Life ring: the moveuse.dat rule runs ChangeAttribute(Obj1,SavedExpireTime,-2) before Change(Obj1,3089,0) (moveuse.cc MovementEvent -> HandleEvent); Change(Obj, Attribute) only announces AMOUNT/liquid changes but still calls NotifyCreature (operate.cc), so the player data goes out once more before the new ring.
+name ring_equip_life
+seed 42
+beats 60
+arena 5
+player p1 0 0
+item 3052 1 0
+at 2 p1 take 3052 1 0 finger
+at 20 p1 drop 3089 finger 1 1
+wire

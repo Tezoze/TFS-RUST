@@ -278,8 +278,6 @@ impl GameWorld {
         send_stats: bool,
     ) {
         if link == CylinderLink::Owner {
-            fire_on_player_equip(self, cid, item_id, slot);
-            fire_on_player_inventory_update(self, cid, item_id, slot, true);
             self.on_update_inventory_item(cid, slot, None, item_id);
             // 772 `CheckCombatValues` — weapon identity change → `DelayAttack(2000)`
             // (`crcombat.cc:128-147`). Hands + ammo only (Close/Missile/Throw/Wand/Shield/Ammo).
@@ -289,13 +287,25 @@ impl GameWorld {
         if link == CylinderLink::Owner || link == CylinderLink::TopParent {
             let require_list_update = self.notification_require_list_update(cid, old_parent, true);
             self.recompute_player_inventory_weight(cid);
-            self.update_player_items_light(cid, false);
+            // 7.72 `NotifyCreature(ConOwnerID, Obj, Con is a body container)` (`operate.cc`):
+            // the light for a `LIGHT` object in a body slot, then `NotifyChangeInventory`
+            // (`cract.cc`): skills, then the player data.
+            if link == CylinderLink::Owner {
+                let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+                self.notify_body_light_772(cid, item_type);
+                self.apply_equip_item_abilities(cid, item_id, slot);
+            }
             if send_stats {
                 self.send_player_stats(cid);
             }
             if require_list_update {
                 self.try_update_sale_shop_list(cid, item_id);
             }
+        }
+        if link == CylinderLink::Owner {
+            // Lua runs after the native result (project rule 3).
+            fire_on_player_equip(self, cid, item_id, slot);
+            fire_on_player_inventory_update(self, cid, item_id, slot, true);
         }
         // Open windows on a container that lands in the inventory are refreshed or closed
         // by 772 `CloseContainer(Obj, false)` at the end of `Move` (`container_close_772`),
@@ -312,9 +322,6 @@ impl GameWorld {
         new_parent: NotificationParent,
     ) {
         if link == CylinderLink::Owner {
-            fire_on_player_deequip(self, cid, item_id, slot);
-            fire_on_player_inventory_update(self, cid, item_id, slot, false);
-            self.clear_inventory_ability_on_deequip(cid, slot);
             self.on_remove_inventory_item(cid, item_id);
             self.player_maybe_delay_attack_on_weapon_slot_change(cid, slot);
         }
@@ -322,11 +329,23 @@ impl GameWorld {
         if link == CylinderLink::Owner || link == CylinderLink::TopParent {
             let require_list_update = self.notification_require_list_update(cid, new_parent, false);
             self.recompute_player_inventory_weight(cid);
-            self.update_player_items_light(cid, false);
+            // 7.72 `NotifyCreature(ObjOwnerID, Obj, OldCon is a body container)`
+            // (`operate.cc`): light for a `LIGHT` object, skills, player data.
+            if link == CylinderLink::Owner {
+                let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+                self.notify_body_light_772(cid, item_type);
+                self.remove_equip_item_abilities(cid, item_id, slot);
+                self.clear_inventory_ability_on_deequip(cid, slot);
+            }
             self.send_player_stats(cid);
             if require_list_update {
                 self.try_update_sale_shop_list(cid, item_id);
             }
+        }
+        if link == CylinderLink::Owner {
+            // Lua runs after the native result (project rule 3).
+            fire_on_player_deequip(self, cid, item_id, slot);
+            fire_on_player_inventory_update(self, cid, item_id, slot, false);
         }
 
         if self

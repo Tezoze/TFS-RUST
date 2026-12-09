@@ -76,6 +76,8 @@ object; `stack` sends a client stack position (a stale view) instead of the obje
 another floor (`tz` relative), e.g. pushing a player up from three parcels.
 `moveinto <type> dx dy <window>` drops a map object into slot 0 of an open container
 window (opened with `use`), and `take <type> dx dy <slot>` drags one into an inventory slot.
+`drop <type> <slot> dx dy` drags an inventory object onto the map, and
+`shift <type> <slot> <slot>` drags it into another slot.
 `world normal|nonpvp|enforced` sets the world type (default normal).
 `pathraw <byte>...` sends an auto-walk packet with raw
 direction bytes (any 0-255, zero or more); Rust runs it through the live 772 parser.

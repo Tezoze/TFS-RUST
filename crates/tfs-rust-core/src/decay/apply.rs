@@ -311,7 +311,7 @@ impl GameWorld {
             crate::map::apply_item_tile_flags(tile.body_mut(), &new_it, &self.items_db);
         }
 
-        self.notify_item_appearance_changed(item_id);
+        self.notify_item_appearance_changed(item_id, old_type);
     }
 
     /// TFS `Game::internalDecayItem` — transform to `decay_to` or remove.
@@ -540,14 +540,15 @@ impl GameWorld {
             .unwrap_or(-1)
     }
 
-    fn notify_item_appearance_changed(&mut self, item_id: ItemId) {
+    fn notify_item_appearance_changed(&mut self, item_id: ItemId, old_type: u16) {
         // Detached items (mailbox stamp) have `parent == None` on purpose.
         let Some(parent) = self.items.get(item_id).and_then(|i| i.parent) else {
             return;
         };
         match parent {
             Cylinder::Inventory { player_id, slot } => {
-                self.broadcast_player_inventory_slot(player_id, slot, Some(item_id));
+                // 7.72 `Change` in a body slot: slot, light, skills, player data.
+                self.notify_body_object_changed_772(player_id, slot, item_id, old_type);
             }
             Cylinder::Container {
                 item_id: container_id,

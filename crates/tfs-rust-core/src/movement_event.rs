@@ -18,17 +18,11 @@ const ITEM_TRAP_ARMED: u16 = 3482;
 const ITEM_TRAP: u16 = 3481;
 const CONST_ME_POFF: u8 = 3;
 
-/// Inactive → active (dressed) and reverse for 772 ring pairs (OTB).
-const RING_DRESS: &[(u16, u16)] = &[
-    (3049, 3086), // stealth
-    (3050, 3087), // power
-    (3051, 3088), // energy
-    (3052, 3089), // life
-    (3053, 3090), // time
-    (3091, 3094), // sword
-    (3092, 3095), // axe
-    (3093, 3096), // club
-];
+/// The life ring: `Movement, IsType (Obj1,3052), IsDressed (Obj1) ->
+/// ChangeAttribute(Obj1,SavedExpireTime,-2), Change(Obj1,3089,0)` (`moveuse.dat`).
+const ITEM_LIFE_RING: u16 = 3052;
+/// `ChangeAttribute(Obj1,SavedExpireTime,-2)`, in milliseconds.
+const LIFE_RING_SAVED_EXPIRE_CHANGE_MS: i32 = -2000;
 
 impl GameWorld {
     /// After a successful Move/Create onto a container or tile cylinder.
@@ -50,16 +44,50 @@ impl GameWorld {
             }
             return;
         }
+        // The ring rules: `Movement, IsType (Obj1,<off>), IsDressed (Obj1) ->
+        // Change(Obj1,<on>,0)` and `IsType (Obj1,<on>), !IsDressed (Obj1) ->
+        // Change(Obj1,<off>,0)` (`moveuse.dat`). The item data carries each pair as
+        // `transformequipto` / `transformdeequipto`.
         let dressed = self.item_is_dressed(item_id);
-        for &(inactive, active) in RING_DRESS {
-            if ty == inactive && dressed {
-                self.change_item_type(item_id, active);
-                return;
-            }
-            if ty == active && !dressed {
-                self.change_item_type(item_id, inactive);
-                return;
-            }
+        let rule = |key: &str| {
+            self.items_db
+                .items
+                .get(&ty)
+                .and_then(|it| it.xml_attributes.get(key))
+                .and_then(|v| v.parse::<u16>().ok())
+                .filter(|&id| id > 0)
+        };
+        let target = if dressed {
+            rule("transformequipto")
+        } else {
+            rule("transformdeequipto")
+        };
+        let Some(target) = target else {
+            return;
+        };
+        if ty == ITEM_LIFE_RING && dressed {
+            self.change_saved_expire_time_772(item_id, LIFE_RING_SAVED_EXPIRE_CHANGE_MS);
+        }
+        self.change_item_type(item_id, target);
+    }
+
+    /// moveuse `ChangeAttribute(Obj, SavedExpireTime, Amount)` (`moveuse.cc`
+    /// `MOVEUSE_ACTION_CHANGEATTRIBUTE`): a value that would drop to 0 or below stays 0 when
+    /// it was 0 (a fresh ring) and becomes 1 otherwise. `Change(Obj, Attribute, Value)`
+    /// (`operate.cc`) announces nothing for this attribute but still runs
+    /// `NotifyCreature`, which sends the owner's player data.
+    fn change_saved_expire_time_772(&mut self, item_id: ItemId, amount_ms: i32) {
+        let Some(item) = self.items.get_mut(item_id) else {
+            return;
+        };
+        let old = item.attributes.as_ref().map_or(0, |a| a.get_duration_raw());
+        let mut new = old.saturating_add(amount_ms);
+        if new <= 0 {
+            new = if old == 0 { 0 } else { 1000 };
+        }
+        item.set_duration(new);
+        if let Some(cid) = self.item_holding_player(item_id) {
+            self.send_player_stats(cid);
         }
     }
 
@@ -81,11 +109,23 @@ impl GameWorld {
         }
     }
 
+    /// moveuse `IsDressed` (`moveuse.cc` `MOVEUSE_CONDITION_ISDRESSED`): the object sits
+    /// in its own `BodyPosition` slot. A ring in a hand is not dressed.
     fn item_is_dressed(&self, item_id: ItemId) -> bool {
-        matches!(
-            self.items.get(item_id).and_then(|i| i.parent),
-            Some(Cylinder::Inventory { .. })
-        )
+        let Some(item) = self.items.get(item_id) else {
+            return false;
+        };
+        let Some(Cylinder::Inventory { slot, .. }) = item.parent else {
+            return false;
+        };
+        // Every object fits a hand, so the hands are never a body position here.
+        if slot == 5 || slot == 6 || !(1..=10).contains(&slot) {
+            return false;
+        }
+        self.items_db
+            .items
+            .get(&item.item_type)
+            .is_some_and(|it| it.slot_position & (1 << (slot - 1)) != 0)
     }
 }
 

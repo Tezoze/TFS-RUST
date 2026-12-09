@@ -609,6 +609,7 @@ fn equipped_decay_strips_abilities_via_parent() {
     let slot = InventorySlot::Ring as u8;
 
     let mut ring = ItemType::default();
+    ring.slot_position = 1 << 8;
     ring.decay_time = 10;
     ring.decay_to = 0;
     let mut abl = ItemAbilities::default();

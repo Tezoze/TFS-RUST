@@ -480,25 +480,23 @@ pub fn fire_on_player_equip_check(
     })
 }
 
-/// TFS `MoveEvents::onPlayerEquip` — `postAddNotification`.
+/// TFS `MoveEvents::onPlayerEquip` (Lua only) — `postAddNotification`.
 pub fn fire_on_player_equip(world: &mut GameWorld, player: CreatureId, item: ItemId, slot: u8) {
     let item_type = world.items.get(item).map(|i| i.item_type).unwrap_or(0);
     let player_level = player_level_u32(world, player);
+    // The native abilities (`apply_equip_item_abilities`) ran before this, inside
+    // 7.72 `NotifyCreature` (`player_post_add_notification_with`).
     crate::lua::lend::with_script_world(world, |events| {
         events.on_player_equip(player, item, item_type, slot, player_level);
     });
-    // Native `MoveEvent::EquipItem` abilities — `movement.cpp` (speed/skills/stats).
-    // XML `function="onEquipItem"` is a C++ builtin, not the Lua stub we register.
-    world.apply_equip_item_abilities(player, item, slot);
 }
 
-/// TFS `MoveEvents::onPlayerDeEquip` — `postRemoveNotification`.
+/// TFS `MoveEvents::onPlayerDeEquip` (Lua only) — `postRemoveNotification`.
 pub fn fire_on_player_deequip(world: &mut GameWorld, player: CreatureId, item: ItemId, slot: u8) {
     let item_type = world.items.get(item).map(|i| i.item_type).unwrap_or(0);
     let player_level = player_level_u32(world, player);
-    // Native deequip abilities first — needs `inventoryAbilities` still true
-    // (`DeEquipItem` clears the flag itself; `clear_inventory_ability_on_deequip` is redundant).
-    world.remove_equip_item_abilities(player, item, slot);
+    // The native abilities (`remove_equip_item_abilities`) were removed before this,
+    // inside 7.72 `NotifyCreature` (`player_post_remove_notification`).
     crate::lua::lend::with_script_world(world, |events| {
         events.on_player_deequip(player, item, item_type, slot, player_level);
     });

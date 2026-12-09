@@ -1,0 +1,15 @@
+# Light items in a body slot: NotifyCreature (operate.cc) announces CREATURE_LIGHT_CHANGED for every object with the Light flag that enters or leaves a body slot, even when the brightness does not change (an unlit torch has Light with Brightness 0, objects.srv 2920). A slot-to-slot move calls NotifyCreature twice, so the light goes out twice.
+name torch_equip_light
+seed 42
+beats 100
+arena 5
+player p1 0 0
+player p2 2 0
+item 2921 1 0
+item 2920 -1 0
+at 2 p1 take 2921 1 0 left
+at 20 p1 take 2920 -1 0 right
+at 40 p1 shift 2920 right ammo
+at 60 p1 drop 2920 ammo 0 1
+at 80 p1 drop 2921 left 1 1
+wire
