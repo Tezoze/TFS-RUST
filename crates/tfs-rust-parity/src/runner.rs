@@ -1288,7 +1288,8 @@ fn copy_map_ids(
             .chain(body.top_items().iter().copied())
             .chain(body.down_items().iter().copied())
             .collect();
-        for &(type_id, aid, uid) in &map_ids[&pos] {
+        for ids in &map_ids[&pos] {
+            let (type_id, aid, uid) = (ids.item_type, ids.action_id, ids.unique_id);
             // The same type, else one of the same name: a lever or switch may lie in its
             // other state on the map.
             let name = |t: u16| world.items_db.items.get(&t).map(|it| it.name.clone());
@@ -1318,6 +1319,12 @@ fn copy_map_ids(
                 }
                 if uid != 0 {
                     item.set_unique_id(uid);
+                }
+                if let Some(dest) = ids.tele_dest {
+                    item.set_tele_dest(dest);
+                    if let Some(tile) = world.map.get_tile_mut(pos) {
+                        tile.body_mut().flags |= tfs_rust_core::tile::flags::TELEPORT;
+                    }
                 }
             }
         }

@@ -26,7 +26,7 @@ function action.onUse(player, item, fromPosition, target, toPosition, isHotkey)
 		item:transform(kit)
 		fromPosition:sendMagicEffect(CONST_ME_POFF)
 	else
-		player:getPosition():sendMagicEffect(CONST_ME_BLOCKHIT)
+		item:getPosition():sendMagicEffect(CONST_ME_BLOCKHIT)
 	end
 	return true
 end

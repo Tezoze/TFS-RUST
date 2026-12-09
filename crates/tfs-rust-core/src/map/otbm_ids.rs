@@ -7,10 +7,17 @@ use tfs_rust_common::Position;
 use tfs_rust_common::error::Result;
 use tfs_rust_content::otbm::{OtbmFile, TileThing};
 
-/// One map item with an action or unique id: `(item type, action id, unique id)`.
-pub type MapItemIds = (u16, u16, u16);
+/// One map item with an action id, unique id or teleport destination.
+#[derive(Debug, Clone, Copy)]
+pub struct MapItemIds {
+    pub item_type: u16,
+    pub action_id: u16,
+    pub unique_id: u16,
+    pub tele_dest: Option<Position>,
+}
 
-/// Every item with an action or unique id, by field, in tile order.
+/// Every item with an action id, unique id or teleport destination, by field, in tile
+/// order.
 pub fn map_item_ids(otbm: &OtbmFile) -> Result<HashMap<Position, Vec<MapItemIds>>> {
     let mut out: HashMap<Position, Vec<MapItemIds>> = HashMap::new();
     otbm.visit_tiles(|pos, _, _, things| {
@@ -24,11 +31,14 @@ pub fn map_item_ids(otbm: &OtbmFile) -> Result<HashMap<Position, Vec<MapItemIds>
             let Ok(parsed) = crate::item::blob::parse_otbm_item_blob(blob, false) else {
                 continue;
             };
-            let (aid, uid) = (parsed.attrs.get_action_id(), parsed.attrs.get_unique_id());
-            if aid != 0 || uid != 0 {
-                out.entry(pos)
-                    .or_default()
-                    .push((u16::from_le_bytes(*id), aid, uid));
+            let ids = MapItemIds {
+                item_type: u16::from_le_bytes(*id),
+                action_id: parsed.attrs.get_action_id(),
+                unique_id: parsed.attrs.get_unique_id(),
+                tele_dest: parsed.attrs.tele_dest(),
+            };
+            if ids.action_id != 0 || ids.unique_id != 0 || ids.tele_dest.is_some() {
+                out.entry(pos).or_default().push(ids);
             }
         }
         Ok(())

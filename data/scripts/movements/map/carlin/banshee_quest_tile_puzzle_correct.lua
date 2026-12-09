@@ -1,7 +1,7 @@
 local moveevent = MoveEvent()
 
 function moveevent.onStepIn(creature, item, position, fromPosition)
-	if creature:isPlayer() and creature:getPlayer():getStorageValue(8) ~= 0 then 
+	if creature:isPlayer() and math.max(creature:getPlayer():getStorageValue(8), 0) ~= 0 then
 		Game.sendMagicEffect(item:getPosition(), 15)
 	else
 		Game.sendMagicEffect(item:getPosition(), 14)
