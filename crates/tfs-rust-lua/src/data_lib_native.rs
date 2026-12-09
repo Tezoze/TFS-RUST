@@ -69,6 +69,47 @@ pub fn register_data_lib_native(lua: &Lua) -> Result<(), mlua::Error> {
         })?,
     )?;
 
+    // 7.72 `DamageType` bits (`enums.hh`) for `Game.damage`.
+    for (name, bits) in [
+        ("DAMAGE_PHYSICAL", 0x0001),
+        ("DAMAGE_POISON", 0x0002),
+        ("DAMAGE_FIRE", 0x0004),
+        ("DAMAGE_ENERGY", 0x0008),
+        ("DAMAGE_POISON_PERIODIC", 0x0020),
+        ("DAMAGE_FIRE_PERIODIC", 0x0040),
+        ("DAMAGE_ENERGY_PERIODIC", 0x0080),
+        ("DAMAGE_LIFEDRAIN", 0x0100),
+        ("DAMAGE_MANADRAIN", 0x0200),
+    ] {
+        lua.globals().set(name, bits)?;
+    }
+
+    game.set(
+        "damage",
+        lua.create_function(
+            |_, (attacker, victim, damage_type, damage): (Value, Value, i32, i32)| {
+                let creature = |v: &Value| match v {
+                    Value::UserData(ud) => {
+                        ud.borrow::<crate::context::CreatureRef>().ok().map(|c| c.0)
+                    }
+                    _ => None,
+                };
+                let Some(victim) = creature(&victim) else {
+                    return Err(mlua::Error::runtime(
+                        "Game.damage: victim must be a creature",
+                    ));
+                };
+                crate::lua_mutation::call_moveuse_damage(
+                    creature(&attacker),
+                    victim,
+                    damage_type,
+                    damage,
+                )
+                .map_err(mlua::Error::runtime)
+            },
+        )?,
+    )?;
+
     game.set(
         "sendTextEffect",
         lua.create_function(|_, (pos, text, radius): (Value, String, Option<i32>)| {

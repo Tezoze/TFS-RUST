@@ -616,6 +616,19 @@ pub trait ScriptHost {
         None
     }
 
+    /// `Game.damage(attacker, victim, damageType, damage)`: 7.72 moveuse `Damage`
+    /// (`moveuse.cc` DAMAGE → `TCreature::Damage`) with a 7.72 `DAMAGE_*` type.
+    fn moveuse_damage(
+        &mut self,
+        attacker: Option<u64>,
+        victim: u64,
+        damage_type: i32,
+        damage: i32,
+    ) -> Result<bool, String> {
+        let _ = (attacker, victim, damage_type, damage);
+        Err("moveuse_damage: not supported by this host".into())
+    }
+
     /// `Game.sendTextEffect(position, text[, radius])`: an anonymous line spoken at a
     /// position, as 7.72 `Text` / `TextEffect` in `moveuse.dat` (`moveuse.cc:922-944`).
     fn game_text_effect(
