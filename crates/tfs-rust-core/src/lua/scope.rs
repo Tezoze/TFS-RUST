@@ -537,6 +537,19 @@ pub fn fire_npc_disappear(
     });
 }
 
+/// Fire `onCreatureAppear` / `onCreatureDisappear` (no positions) or `onCreatureMove`.
+pub fn fire_npc_creature_event(
+    world: &mut GameWorld,
+    npc: CreatureId,
+    callback: tfs_rust_content::npcs::NpcCallbackId,
+    creature: CreatureId,
+    positions: Option<(tfs_rust_common::Position, tfs_rust_common::Position)>,
+) {
+    crate::lua::lend::with_script_world(world, |events| {
+        events.on_npc_creature_event(npc, callback, creature, positions);
+    });
+}
+
 /// NPC-7: fire `onMove`.
 pub fn fire_npc_move(
     world: &mut GameWorld,

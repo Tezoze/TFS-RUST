@@ -310,7 +310,7 @@ impl NpcActionHost for GameWorld {
         if crate::lua::scope::fire_npc_custom_action(self, npc, player, callback_id, vars) {
             Ok(())
         } else {
-            Err("custom action failed or returned false".into())
+            Err("custom action raised a Lua error".into())
         }
     }
 }

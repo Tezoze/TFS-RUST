@@ -61,16 +61,7 @@ impl GameWorld {
 
     /// 772 `TNPC::IdleStimulus` — timeout VANISH, ADDRESSQUEUE, sleep, roam (`crnonpl.cc:1718-1808`).
     pub fn npc_idle_stimulus(&mut self, npc_id: CreatureId, trace: &mut DialogueTrace) {
-        let Some(npc) = self.creatures.npc(npc_id) else {
-            return;
-        };
-        let def_id = npc.definition;
-        let on_think = self.npcs_db.get(def_id).and_then(|d| d.on_think);
-        if let Some(cb) = on_think {
-            let interval = self.mechanics.profile.npc.talking_keepalive_ms;
-            crate::lua::scope::fire_npc_think(self, npc_id, cb, interval);
-        }
-
+        // `onThink` runs once a second from `npc_tick_think`, asleep or awake.
         let Some(npc) = self.creatures.npc(npc_id) else {
             return;
         };
@@ -1222,9 +1213,11 @@ impl GameWorld {
         }
 
         let mut sink = DialogueTrace::default();
-        for npc_id in ids {
+        for &npc_id in &ids {
             self.npc_creature_move_stimulus(npc_id, moved, deleted, &mut sink);
         }
+        // TFS creature callbacks run after the native stimulus (Lua after native).
+        self.npc_fire_creature_events(&ids, moved, old_pos, new_pos, deleted);
     }
 
     /// Safety-net timeout tick for talking NPCs with an empty unlocked ToDo queue.

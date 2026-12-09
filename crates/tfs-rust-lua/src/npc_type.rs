@@ -35,6 +35,9 @@ pub struct NpcTypeBuilder {
     pub predicate_fns: Rc<RefCell<HashMap<String, RegistryKey>>>,
     /// Lifecycle callbacks: think/appear/disappear/move/say.
     pub lifecycle_fns: Rc<RefCell<HashMap<String, RegistryKey>>>,
+    /// Set by the first `:register()`; a second call is an error instead of an NPC
+    /// registered again without its callbacks.
+    pub registered: Rc<std::cell::Cell<bool>>,
 }
 
 /// Register `NpcType` constructor and metatable methods.
@@ -59,6 +62,7 @@ pub fn register_npc_type(lua: &Lua) -> Result<(), mlua::Error> {
             action_fns: Rc::new(RefCell::new(HashMap::new())),
             predicate_fns: Rc::new(RefCell::new(HashMap::new())),
             lifecycle_fns: Rc::new(RefCell::new(HashMap::new())),
+            registered: Rc::new(std::cell::Cell::new(false)),
         })
     })?;
     lua.globals().set("NpcType", ctor)?;
@@ -270,6 +274,27 @@ impl UserData for NpcTypeBuilder {
             this.lifecycle_fns.borrow_mut().insert("move".into(), key);
             Ok(true)
         });
+        methods.add_method_mut("onCreatureAppear", |lua, this, func: mlua::Function| {
+            let key = lua.create_registry_value(func)?;
+            this.lifecycle_fns
+                .borrow_mut()
+                .insert("creatureAppear".into(), key);
+            Ok(true)
+        });
+        methods.add_method_mut("onCreatureDisappear", |lua, this, func: mlua::Function| {
+            let key = lua.create_registry_value(func)?;
+            this.lifecycle_fns
+                .borrow_mut()
+                .insert("creatureDisappear".into(), key);
+            Ok(true)
+        });
+        methods.add_method_mut("onCreatureMove", |lua, this, func: mlua::Function| {
+            let key = lua.create_registry_value(func)?;
+            this.lifecycle_fns
+                .borrow_mut()
+                .insert("creatureMove".into(), key);
+            Ok(true)
+        });
         methods.add_method_mut("onSay", |lua, this, func: mlua::Function| {
             let key = lua.create_registry_value(func)?;
             this.lifecycle_fns.borrow_mut().insert("say".into(), key);
@@ -277,6 +302,12 @@ impl UserData for NpcTypeBuilder {
         });
 
         methods.add_method("register", |lua, this, ()| {
+            if this.registered.replace(true) {
+                return Err(mlua::Error::runtime(format!(
+                    "NpcType:register: {:?} is already registered",
+                    this.pending.borrow().def.name
+                )));
+            }
             let globals = lua.globals();
             let pending: mlua::Table = globals.get("_pending_npcs").map_err(|_| {
                 mlua::Error::runtime(
@@ -427,6 +458,17 @@ mod tests {
         lua.load(r#"NpcType("A"):voice({ text = "Hi", interval = 5000, chance = 10 })"#)
             .exec()
             .expect("valid voice");
+    }
+
+    #[test]
+    fn register_twice_is_an_error() {
+        let lua = setup();
+        let err = lua
+            .load(r#"local npc = NpcType("Twice"); npc:register(); npc:register()"#)
+            .exec()
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("already registered"), "{err}");
     }
 
     #[test]

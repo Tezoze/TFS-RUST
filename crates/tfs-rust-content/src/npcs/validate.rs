@@ -126,6 +126,9 @@ pub fn validate_pending_definitions(
             on_disappear: p.on_disappear,
             on_move: p.on_move,
             on_say: p.on_say,
+            on_creature_appear: p.on_creature_appear,
+            on_creature_disappear: p.on_creature_disappear,
+            on_creature_move: p.on_creature_move,
             on_think: p.on_think,
         });
     }

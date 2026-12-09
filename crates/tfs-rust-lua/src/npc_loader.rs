@@ -19,6 +19,9 @@ use tfs_rust_content::npcs::{
 };
 
 use crate::context::CreatureRef;
+
+/// A map position as `(x, y, z)`.
+pub type XyzPos = (u16, u16, u8);
 use crate::npc_type::PendingNpc;
 use crate::runtime::{LuaError, LuaRuntime};
 
@@ -216,6 +219,9 @@ impl LuaRuntime {
                         "disappear" => def.on_disappear = Some(id),
                         "move" => def.on_move = Some(id),
                         "say" => def.on_say = Some(id),
+                        "creatureAppear" => def.on_creature_appear = Some(id),
+                        "creatureDisappear" => def.on_creature_disappear = Some(id),
+                        "creatureMove" => def.on_creature_move = Some(id),
                         other => {
                             return Err(format!(
                                 "NPC {:?}: unknown lifecycle callback {other:?}",
@@ -450,6 +456,48 @@ impl LuaRuntime {
             Ok(_) => Ok(true),
             Err(e) => Err(e),
         }
+    }
+
+    /// TFS `onCreatureAppear(npc, creature)` / `onCreatureDisappear(npc, creature)`, or
+    /// with `positions`, `onCreatureMove(npc, creature, fromPos, toPos)`.
+    pub fn call_npc_callback_creature(
+        &self,
+        id: tfs_rust_content::npcs::NpcCallbackId,
+        npc: crate::context::CreatureId,
+        creature: crate::context::CreatureId,
+        positions: Option<(XyzPos, XyzPos)>,
+    ) -> Result<(), LuaError> {
+        let Some(key) = self.npc_callbacks.get(&id) else {
+            return Ok(());
+        };
+        let function: mlua::Function = self.lua.registry_value(key).map_err(LuaError::Init)?;
+        let npc_ud = self
+            .lua
+            .create_userdata(crate::userdata::NpcRef(npc))
+            .map_err(LuaError::Init)?;
+        let creature_ud = self
+            .lua
+            .create_userdata(CreatureRef(creature))
+            .map_err(LuaError::Init)?;
+        match positions {
+            None => {
+                let _: mlua::Value = self.call_lua(&function, (npc_ud, creature_ud))?;
+            }
+            Some((from, to)) => {
+                let pos = |p: XyzPos| {
+                    self.lua.create_userdata(crate::userdata::PositionRef {
+                        x: p.0,
+                        y: p.1,
+                        z: p.2,
+                    })
+                };
+                let from_ud = pos(from).map_err(LuaError::Init)?;
+                let to_ud = pos(to).map_err(LuaError::Init)?;
+                let _: mlua::Value =
+                    self.call_lua(&function, (npc_ud, creature_ud, from_ud, to_ud))?;
+            }
+        }
+        Ok(())
     }
 
     pub fn call_npc_callback_move(

@@ -707,6 +707,24 @@ impl EventDispatcher for LuaEventDispatcher {
         }
     }
 
+    fn on_npc_creature_event(
+        &self,
+        npc: CreatureId,
+        callback: tfs_rust_content::npcs::NpcCallbackId,
+        creature: CreatureId,
+        positions: Option<(tfs_rust_common::Position, tfs_rust_common::Position)>,
+    ) {
+        let positions = positions.map(|(a, b)| ((a.x, a.y, a.z), (b.x, b.y, b.z)));
+        if let Err(e) = self.runtime.call_npc_callback_creature(
+            callback,
+            npc.data().as_ffi(),
+            creature.data().as_ffi(),
+            positions,
+        ) {
+            tracing::error!(?npc, ?creature, "Lua NPC creature callback failed: {e}");
+        }
+    }
+
     fn on_npc_move(
         &self,
         npc: CreatureId,
@@ -787,7 +805,8 @@ impl EventDispatcher for LuaEventDispatcher {
             player.data().as_ffi(),
             vars,
         ) {
-            Ok(v) => v,
+            // A `false` return is the script's own choice, not a failure.
+            Ok(_) => true,
             Err(e) => {
                 tracing::error!(?npc, ?player, "Lua custom action failed: {e}");
                 false

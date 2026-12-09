@@ -360,6 +360,7 @@ fn populate_native_members(lua: &Lua) -> Result<(), mlua::Error> {
         action_fns: Rc::new(RefCell::new(HashMap::new())),
         predicate_fns: Rc::new(RefCell::new(HashMap::new())),
         lifecycle_fns: Rc::new(RefCell::new(HashMap::new())),
+        registered: Rc::new(std::cell::Cell::new(false)),
     })?;
     Ok(())
 }

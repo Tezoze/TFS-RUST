@@ -7,6 +7,7 @@
 //! reply `ToDoWait`/`ToDoTalk` timing and roam/sleep (`crnonpl.cc:1087-1808`).
 
 mod actions;
+mod creature_events;
 mod events;
 mod expr;
 mod focus;
