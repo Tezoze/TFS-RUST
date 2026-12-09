@@ -1,22 +1,19 @@
 root = true
 
-# General configuration
 [*]
 charset = utf-8
 end_of_line = lf
-indent_style = tab
 insert_final_newline = true
 trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
 
-[*.{cpp,h,lua,xml}]
+[*.{lua,xml}]
 indent_style = tab
 indent_size = 4
 
-[**.{.cpp,.h}]
-# Options not ubiquitous, but useful
-indent_brace_style = K&R
-spaces_around_brackets = none
-
-[.travis.yml]
-indent_style = space
+[*.{yml,yaml,json}]
 indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false

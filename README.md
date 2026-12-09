@@ -1,93 +1,96 @@
 # TFS Rust
 
-[![Build Status](https://github.com/Tezoze/TFS-RUST/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Tezoze/TFS-RUST/actions/workflows/ci.yml)
+[![CI](https://github.com/Tezoze/TFS-RUST/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Tezoze/TFS-RUST/actions/workflows/ci.yml)
+[![Docker](https://github.com/Tezoze/TFS-RUST/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Tezoze/TFS-RUST/actions/workflows/docker.yml)
+[![License: GPL v2](https://img.shields.io/badge/license-GPL--2.0-blue.svg)](LICENSE)
+![Rust 1.100.1](https://img.shields.io/badge/rust-1.100.1-orange.svg)
 
-Rust rewrite of the **7.72** reference server. **1.0.0** is a playable 7.72 shard: 772 wire, native mechanics, and the TFS `data/` script surface. An 8.0 shard on that same corpus is playable and not tagged yet. Tokio handles I/O, the game simulation stays single-threaded, and entities live in `slotmap`.
+A Tibia game server written in Rust, descended from The Forgotten Server. Its goal is to
+behave exactly like the classic **7.72** server: game mechanics are ported from the
+CipSoft server decompile, 7.72 packets are byte-exact, and the TFS `data/` Lua pack
+loads on top of the native core.
 
-Later client wire stays behind version gates. See [CHANGELOG.md](CHANGELOG.md) for what 1.0.0 ships and what is still unreleased.
+Other client versions share the same mechanics and differ only in their network protocol.
 
-Use a **7.72-compatible client** (or a custom OTClient aligned with this server’s protocol expectations).
+| Client | Status |
+|--------|--------|
+| **7.72** | Playable. Released as 1.0.0. |
+| **8.0** | Playable on the same mechanics. Not tagged yet. |
+| **10.98** | Protocol work in progress, behind version gates. |
 
----
+## Highlights
 
-## Architecture
+- **Decompile parity.** Walking, pathing, monster AI, combat, spells, runes, items,
+  NPCs, houses, death and logout follow the 7.72 decompile. Ported code cites the C++
+  file and function it comes from.
+- **Differential parity lab.** 675 scenarios run on both the decompile and this server
+  and must produce the same trace. They run in CI on every pull request
+  ([crates/tfs-rust-parity](crates/tfs-rust-parity/README.md)).
+- **Single-threaded simulation.** Tokio handles sockets and the database. All world
+  state lives on one game thread in `slotmap` storage, fed through channels, so the
+  simulation is deterministic and needs no locks.
+- **Lua scripting.** A LuaJIT bridge exposes the TFS script API. Scripts run after the
+  native code and never replace its results. The workspace forbids `unsafe` code.
+- **MariaDB via SQLx.** Queries are checked at compile time against a committed
+  offline cache, so building needs no database.
 
-| Layer | Crate | Role |
-|-------|--------|------|
-| Simulation | `tfs-rust-core` | `GameWorld`, map, creatures, items, combat hooks, Lua events — **game thread only** |
-| Networking | `tfs-rust-net` | TCP, RSA/XTEA, packet parse/encode, version-aware **codec** seam |
-| Database | `tfs-rust-db` | MariaDB via SQLx (prepared statements, migrations) |
-| Content | `tfs-rust-content` | OTB, OTBM, `items.xml`, monsters, vocations |
-| Scripting | `tfs-rust-lua` | LuaJIT (`mlua`) bridge to TFS-style APIs |
-| Shared | `tfs-rust-common` | IDs, positions, opcodes, `ProtocolVersion` / `ProtocolCaps` |
-
-I/O threads parse packets and run DB queries; the game thread owns all world state and communicates over `mpsc` channels (`GameCommand` in, encoded packets out). Wire format and mechanics are separated by `ProtocolVersion`/`ProtocolCodec` and `MechanicsProfile`; see `.cursor/rules/TFS-protocol-versioning.mdc` for the full split.
-
----
-
-## Quick start
-
-1. **Build and run** — follow [docs/COMPILING.md](docs/COMPILING.md) (requirements, `cargo build`, `config.lua`, MariaDB).
-2. Copy `config.lua.dist` → `config.lua` and set `clientVersion = 772` (and MySQL credentials).
-3. Ensure `data/`, `key.pem`, and your OTBM map path (`TFS_DATA_DIR` / `TFS_MAP_OTBM`) are in place.
-
-```bash
-cargo build --release --bin tfs-rust
-cp config.lua.dist config.lua
-cargo run --release --bin tfs-rust
-```
-
-Login **7171**, game **7172** by default.
-
-**Docker** — pull the image published from `main` (`ghcr.io/tezoze/tfs-rust`), or build locally:
+## Quick start with Docker
 
 ```bash
-cp .env.example .env   # optional
-docker compose pull && docker compose up
-# or, compile in Docker: docker compose up --build
+git clone https://github.com/Tezoze/TFS-RUST.git
+cd TFS-RUST
+docker compose up -d
 ```
 
-Client: login port **7171**, account **`1`**, password **`1`**. Characters: **God**, **Master Sorcerer**, **Elder Druid**, **Royal Paladin**, **Elite Knight**.
+This starts MariaDB and the server from the published image
+(`ghcr.io/tezoze/tfs-rust`). Use `docker compose up --build` to compile it yourself.
 
-See [docs/DOCKER.md](docs/DOCKER.md).
+Connect a 7.72 client to `127.0.0.1`, login port **7171**, with account **1** and
+password **1**. The characters God, Master Sorcerer, Elder Druid, Royal Paladin and
+Elite Knight are ready to play. See [docs/DOCKER.md](docs/DOCKER.md) for settings and
+LAN play.
 
----
+## Building from source
 
-## Documentation
+You need Rust (the pinned toolchain installs itself through rustup), a C compiler for
+the vendored LuaJIT, and MariaDB or MySQL to run the server.
 
-| Doc | Contents |
-|-----|----------|
-| [docs/COMPILING.md](docs/COMPILING.md) | Build, test, first-time DB and server setup |
-| [docs/DOCKER.md](docs/DOCKER.md) | Compose, GHCR image, ports, seeded account |
-| [reference/README.md](reference/README.md) | Local 772 C++ reference tree layout |
-
-Local C++ reference trees for 7.72 live under **`reference/`** (gitignored). See [reference/README.md](reference/README.md) for `tvp-772/gameserver/src/` (wire authority) and `classic-772/tibia-game-master/src/` (mechanics authority). The repo-root `src/` is the optional TFS 1.4.2 (1098) reference tree, not built by Cargo.
-
----
-
-## Workspace layout
-
-```
-crates/tfs-rust-{common,content,db,net,lua,core}/   # Rust server
-rust-src/main.rs                                    # `tfs-rust` binary entry
-data/                                               # 7.72 Lua scripts, XML, map assets
-lua-defs/                                           # Generated LuaLS stubs (`emit-lua-defs`; not executed)
-data1098/                                           # 10.98 data (future target)
-src/                                                # Optional TFS 1.4.2 C++ (1098 reference, not built by Cargo)
-reference/                                          # Local 7.72 C++ reference trees (gitignored; see reference/README.md)
-tools/packet-proxy/                                 # Optional packet capture helper
+```bash
+SQLX_OFFLINE=true cargo build --release --bin tfs-rust
+cp config.lua.dist config.lua      # set your database credentials
+./target/release/tfs-rust
 ```
 
----
+The server listens on 7171 (login) and 7172 (game). Full instructions for Linux, macOS
+and Windows are in [docs/COMPILING.md](docs/COMPILING.md).
+
+## Project layout
+
+| Path | Contents |
+|------|----------|
+| `rust-src/main.rs` | The `tfs-rust` binary |
+| `crates/tfs-rust-core` | Game world, creatures, AI, movement, combat, game loop |
+| `crates/tfs-rust-net` | Login and game servers, RSA/XTEA, per-version packet codecs |
+| `crates/tfs-rust-content` | OTB, OTBM, item catalogs, monsters, NPCs, vocations |
+| `crates/tfs-rust-lua` | LuaJIT bridge implementing the TFS script API |
+| `crates/tfs-rust-db` | MariaDB access and migrations |
+| `crates/tfs-rust-common` | Shared ids, positions, opcodes and protocol versions |
+| `crates/tfs-rust-parity` | Differential parity lab against the 7.72 decompile |
+| `tools/loadgen` | Headless bot load generator |
+| `tools/packet-proxy` | Packet capture proxy for protocol work |
+| `data/` | Data pack: Lua scripts, monsters, NPCs, items, world map |
+| `lua-defs/` | LuaLS type stubs for script authors |
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
 
 ## Contributing
 
-- Match 7.72 reference behavior unless explicitly documented; cite C++ file + function in ported Rust.
-- Run before a PR: `SQLX_OFFLINE=true cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all`.
-- Use [GitHub Issues](https://github.com/Tezoze/TFS-RUST/issues) for bugs and features (not general support threads).
-
----
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+first: behaviour changes have to match the 7.72 decompile and come with a parity
+scenario. Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Same lineage as The Forgotten Server — see repository history and `LICENSE` if present. Third-party assets under `data/` follow their original Tibia/OT community terms.
+GPL-2.0, like The Forgotten Server it descends from. See [LICENSE](LICENSE) and
+[AUTHORS](AUTHORS). Tibia is a trademark of CipSoft GmbH; this project is not affiliated
+with or endorsed by CipSoft.

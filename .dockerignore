@@ -1,42 +1,39 @@
-# Keep the build context to the Rust workspace + runtime datapack.
+# Keep the build context to the Rust workspace and the runtime data pack.
 .git
 .github
-.cursor
-.claude
+/target
+/reference
+/remeres-map-editor-redux
+/data1098
+/docs
+/tasks
+/tests
+/lua-defs
+/bench
+/log
+/results
+
+# Local editor and agent state
 .agent
+.claude
+.cursor
 .kiro
 .codebase-memory
 .code-review-graph
 .vscode
 .idea
 
-# Cargo / C++ leftovers (root `/src` is TFS 1.4.2 C++, not rust-src)
-/target
-/src
-/cmake
-/CMakeLists.txt
-/vc17
-/reference
-
-# Local map-editor checkout (not part of the server image)
-/remeres-map-editor-redux
-
-# Optional 1098 datapack and docs (not required to run 772)
-/data1098
-/docs
-/tasks
-/tests
-/lua-defs
-
+# Runtime noise in the data pack
 data/logs/*
 data/npc/archive
 data/npc/backup
 
-*.md
-!README.md
+# Local secrets and config
+.env
+.env.example
+config.lua
 
+*.md
 Dockerfile
 docker-compose.yml
 .dockerignore
-.env
-.env.example
