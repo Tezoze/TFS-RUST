@@ -205,6 +205,20 @@ impl MoveEventsRegistry {
         self.get(kind, item_type).map(|e| &e.callback)
     }
 
+    /// Whether [`Self::get_event`] would pick the item-id event: one is registered for
+    /// `item_type` and neither the unique id nor the action id has an event of this kind.
+    pub fn resolves_to_item_id(
+        &self,
+        kind: MoveEventKind,
+        item_type: u16,
+        action_id: u16,
+        unique_id: u16,
+    ) -> bool {
+        !(unique_id != 0 && self.has_uid(kind, unique_id))
+            && !(action_id != 0 && self.has_aid(kind, action_id))
+            && self.has_item_id(kind, item_type)
+    }
+
     pub fn len(&self) -> usize {
         self.by_item.len() + self.by_aid.len() + self.by_uid.len()
     }

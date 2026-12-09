@@ -395,13 +395,31 @@ pub(crate) fn fire_item_move_events(
     if is_add {
         crate::aid_move_events::on_item_move_add(world, item, pos, &tile_items);
     }
-    if !crate::aid_move_events::item_move_needs_lua(
-        &world.aid_move_handlers,
-        item,
-        action_id,
-        is_add,
-        &tile_items,
-    ) {
+    // Item-id registrations (`trap.lua` `onAddItem:id(3482, 3944)`) need Lua too, not only
+    // action ids without a native handler: 7.72 `moveuse.cc` `CollisionEvent` runs for every
+    // object that lands on the tile (`moveuse.dat:1528` springs an armed trap).
+    let item_id_event = world
+        .events
+        .has_item_id_move_event(is_add, false, item_type, action_id, unique_id)
+        || tile_items.iter().any(|s| {
+            s.item_id != item
+                && world.events.has_item_id_move_event(
+                    is_add,
+                    true,
+                    s.item_type,
+                    s.action_id,
+                    s.unique_id,
+                )
+        });
+    if !item_id_event
+        && !crate::aid_move_events::item_move_needs_lua(
+            &world.aid_move_handlers,
+            item,
+            action_id,
+            is_add,
+            &tile_items,
+        )
+    {
         return;
     }
     crate::lua::lend::with_script_world(world, |events| {
