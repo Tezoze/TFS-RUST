@@ -2,8 +2,8 @@
 //! locker, and hears the depot count, as the 7.72 depot rules do (`moveuse.dat`: `Change` and
 //! `LoadDepot`). Other switches light only where a script lights them, as in 7.72, where
 //! the floors themselves do nothing (`objects.srv`: only `CollisionEvent` /
-//! `SeparationEvent`). Stepping off turns any lit switch dark again: every 7.72 rule that
-//! lights a switch has a `Separation` rule that changes it back.
+//! `SeparationEvent`). Stepping off turns a depot switch dark again; other switches go dark
+//! only where a script does it, since some are lit on the map for good.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -96,13 +96,15 @@ fn value_as_u16(v: &Value) -> Option<u16> {
 }
 
 /// 7.72 `SeparationEvent` (`moveuse.cc:2289`) for a creature about to leave `from`: a lit
-/// switch there goes dark before the move is sent. Ghosts leave no trace.
+/// depot switch there goes dark before the move is sent. Ghosts leave no trace.
 pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Position) {
     if player_is_ghost(world, cid) {
         return;
     }
     for item in world.tile_move_event_items(from) {
-        if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type) {
+        if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type)
+            && locker_next_to(world, item.item_id).is_some()
+        {
             transform_floor(world, item.item_id, dest);
         }
     }
