@@ -614,8 +614,13 @@ impl GameWorld {
         self.spawns.on_creature_spawned(slot_index, cid);
         self.spawn_slot_by_creature.insert(cid, slot_index);
 
-        // C++ `TNPC` ctor ends with `ToDoYield` so IdleStimulus (roam/sleep) can run
-        // (`crnonpl.cc:1665`).
+        // `SetOnMap` places the NPC with `Create`, which ends with
+        // `NotifyAllCreatures(OBJECT_CREATED)` (`operate.cc:1219`): a sleeping NPC in
+        // range wakes (`crnonpl.cc:1863-1867`). Then the ctor's `ToDoYield` lets
+        // IdleStimulus (roam/sleep) run (`crnonpl.cc:1661-1666`).
+        if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
+            self.npc_dispatch_creature_move(cid, pos, pos, false);
+        }
         self.creature_todo_yield(cid);
 
         if !startup {
@@ -847,6 +852,9 @@ impl GameWorld {
             .map(|k| k.position())
             .unwrap_or(center);
         self.broadcast_creature_appear(cid, placed);
+        // `Create` notifies nearby NPCs before the ctor's `ToDoYield` (`operate.cc:1219`,
+        // `crnonpl.cc:1661-1666`).
+        self.npc_dispatch_creature_move(cid, placed, placed, false);
         self.creature_todo_yield(cid);
         if let Some(cb) = def.on_appear {
             crate::lua::scope::fire_npc_appear(self, cid, cb);

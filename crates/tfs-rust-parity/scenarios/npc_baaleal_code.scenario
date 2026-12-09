@@ -1,0 +1,12 @@
+# Baa'leal greeted with the Efreet code word: no burn, quest 285 goes to 1.
+name npc_baaleal_code
+seed 62
+beats 200
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 20
+npc baa baaleal 2 0
+at 5 p1 say djanni'hah
+at 60 p1 say bye
+wire
