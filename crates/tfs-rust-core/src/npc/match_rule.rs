@@ -7,7 +7,7 @@ use tfs_rust_content::npcs::{
 
 use super::events::DialogueSituationKind;
 use super::expr::{EvalContext, PlayerVocationKind, eval_compare};
-use super::words::{search_for_number, search_for_word};
+use super::words::{latin1_bytes, search_for_number, search_for_word};
 
 /// Host for custom Lua predicates during matching (NPC-7).
 pub trait CustomPredicateHost {
@@ -71,6 +71,10 @@ pub fn match_dialogue_rule_with_custom(
 ) -> Option<RuleMatch> {
     let mut best: Option<RuleMatch> = None;
     let mut max_conditions: i32 = -1;
+    // Match on Latin-1 bytes, as 7.72 does: byte offsets into the UTF-8 text could fall
+    // inside an accented character and panic on the next slice.
+    let text = latin1_bytes(text);
+    let text = text.as_slice();
 
     for (rule_index, rule) in program.rules.iter().enumerate() {
         let mut match_ok = true;
@@ -116,8 +120,7 @@ pub fn match_dialogue_rule_with_custom(
                     let rest = &text[text_ptr..];
                     if let Some(start) = search_for_number(*slot, rest) {
                         let abs = text_ptr + start;
-                        let digits = read_digits(&text[abs..]);
-                        let mut value = digits.parse::<i32>().unwrap_or(0);
+                        let mut value = parse_digits(&text[abs..]);
                         if value > ctx.tuning.numeric_capture_cap {
                             value = ctx.tuning.numeric_capture_cap;
                         }
@@ -209,11 +212,11 @@ fn property_matches(
     }
 }
 
-fn read_digits(s: &str) -> &str {
-    let end = s
-        .as_bytes()
-        .iter()
-        .position(|c| !c.is_ascii_digit())
-        .unwrap_or(s.len());
-    &s[..end]
+/// C++ `atoi` on the digits at the start of `s` (saturating instead of overflowing).
+fn parse_digits(s: &[u8]) -> i32 {
+    s.iter()
+        .take_while(|c| c.is_ascii_digit())
+        .fold(0i32, |acc, c| {
+            acc.saturating_mul(10).saturating_add(i32::from(c - b'0'))
+        })
 }

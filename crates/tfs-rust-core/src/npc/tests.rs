@@ -2817,3 +2817,49 @@ fn push_blocked_by_furniture_avoid() {
         "source tile must not have AVOID"
     );
 }
+
+/// An accented character right after a `$` word must not crash the matcher. 7.72 walks
+/// the Latin-1 text one byte per character (`crnonpl.cc:1015-1022`), so after `"hi$"`
+/// (3 bytes) the pointer is past "hi\xe9" and " lynda" still matches.
+#[test]
+fn latin1_character_after_dollar_word_does_not_panic() {
+    let sp = span();
+    let program = DialogueProgram {
+        policy: DialoguePolicy::QueuedSingleFocus,
+        rules: vec![DialogueRule {
+            predicates: vec![
+                DialoguePredicate::Words {
+                    patterns: vec!["hi$".into()],
+                    span: sp.clone(),
+                },
+                DialoguePredicate::Words {
+                    patterns: vec!["lynda".into()],
+                    span: sp.clone(),
+                },
+            ],
+            actions: vec![],
+            span: sp.clone(),
+        }],
+    };
+    let inv = |_id: i32| 0i32;
+    let quest = |_id: u32| 0i32;
+    let sk = |_id: i32| 0i32;
+    let sl = |_id: i32| 0i32;
+    let mut rng = |a: i32, _b: i32| a;
+    let mut ctx = eval_ctx(&inv, &quest, &sk, &sl, &mut rng);
+    for text in [
+        "hi\u{e9}",
+        "hi\u{e9} lynda",
+        "hi\u{e9}\u{e9}lynda",
+        "hi\u{20ac} 5",
+    ] {
+        let _ = match_dialogue_rule(&program, text, DialogueSituationKind::Default, &mut ctx);
+    }
+    let m = match_dialogue_rule(
+        &program,
+        "hi\u{e9} lynda",
+        DialogueSituationKind::Default,
+        &mut ctx,
+    );
+    assert_eq!(m.map(|m| m.rule_index), Some(0));
+}
