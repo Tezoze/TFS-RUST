@@ -21,6 +21,10 @@ local function getMonthString(m)
 end
 
 function talkaction.onSay(player, words, param)
+	if not player:getGroup():getAccess() then
+		return true
+	end
+
 	local resultId = db.storeQuery("SELECT `id`, `name` FROM `players` WHERE `name` = " .. db.escapeString(param))
 	if resultId ~= false then
 		local targetGUID = result.getNumber(resultId, "id")
