@@ -298,6 +298,11 @@ impl GameWorld {
             return true;
         }
 
+        // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74): native first.
+        if self.house_spell_772(cid, text) {
+            return true;
+        }
+
         // Look up the spell by matching player-typed text against registered
         // spell words. C++ `Spells::getInstantSpell` — `spells.cpp:223-251`.
         // This handles comma-separated registered words (e.g. `"ex,evo, vis, lux"`)

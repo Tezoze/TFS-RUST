@@ -14,6 +14,7 @@ mod policy;
 mod registry;
 mod rent;
 mod serialize;
+mod spells_772;
 mod tick;
 mod window;
 

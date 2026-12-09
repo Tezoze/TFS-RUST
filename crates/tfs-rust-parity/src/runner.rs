@@ -581,12 +581,21 @@ fn install_house(world: &mut GameWorld, scenario: &Scenario) {
             .houses
             .set_owner_name(LAB_HOUSE_ID, format!("Parity {owner}"));
     }
-    if let Some(access) = world.houses.houses.get_mut(&LAB_HOUSE_ID) {
-        for g in &house.guests {
-            access.guests.insert(guid_of(g));
-        }
-    }
+    // The oracle's lab house writes its guest list as one "Parity pN" line each;
+    // `parse_list` hands the resolver lowercase names.
+    let guest_text: String = house
+        .guests
+        .iter()
+        .map(|g| format!("Parity {g}\n"))
+        .collect();
+    world.houses.apply_list_row(
+        LAB_HOUSE_ID,
+        tfs_rust_core::house::GUEST_LIST,
+        &guest_text,
+        |name| name.strip_prefix("parity ").map(guid_of),
+    );
     if let Some(rec) = world.houses.records.get_mut(&LAB_HOUSE_ID) {
+        rec.name = "Parity House".to_string();
         rec.entry_pos = offset(house.rect.0 - 1, house.rect.1);
     }
 }
