@@ -225,7 +225,7 @@ impl GameWorld {
     }
 
     fn service_refuse(&mut self, npc: CreatureId, text: &str) -> Result<(), String> {
-        self.npc_say_line(npc, &text);
+        self.npc_say_line(npc, text);
         Err(text.to_string())
     }
 }
