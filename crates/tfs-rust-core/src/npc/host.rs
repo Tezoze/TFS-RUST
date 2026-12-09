@@ -258,16 +258,19 @@ impl NpcActionHost for GameWorld {
                 (i32::from(home.x), i32::from(home.y), i32::from(home.z))
             }
         };
+        // 772 `StartPosition` sets `startx/y/z`, where the player wakes after death
+        // (`crnonpl.cc:1265-1274`). Rust respawns at the temple of `town_id`, so pick the
+        // town whose temple is that spot. Writing the login position, as before, was lost
+        // on the next save.
+        let town = town_for_start_position(&self.map.towns, x, y, z)
+            .ok_or_else(|| format!("set_start_position: no town for [{x},{y},{z}]"))?;
         let Some(p) = self.creatures.player_mut(player) else {
             return Err("set_start_position: player not found".into());
         };
-        let persist = p
-            .persist
-            .as_mut()
-            .ok_or_else(|| "set_start_position: player has no persist baseline".to_string())?;
-        persist.player_row.posx = x;
-        persist.player_row.posy = y;
-        persist.player_row.posz = z;
+        p.town_id = town as i32;
+        if let Some(ref mut persist) = p.persist {
+            persist.player_row.town_id = town as i32;
+        }
         Ok((x, y, z))
     }
 
@@ -535,6 +538,25 @@ impl GameWorld {
             _ => (false, false),
         }
     }
+}
+
+/// The town whose temple is `[x,y,z]`, or else the nearest temple on that floor, then on
+/// any floor. The 7.72 start positions are the town temples.
+fn town_for_start_position(
+    towns: &std::collections::HashMap<u32, tfs_rust_content::otbm::TownData>,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> Option<u32> {
+    towns
+        .iter()
+        .min_by_key(|(id, t)| {
+            let p = t.temple_position;
+            let other_floor = i32::from(p.z) != z;
+            let dist = (i32::from(p.x) - x).abs().max((i32::from(p.y) - y).abs());
+            (other_floor, dist, **id)
+        })
+        .map(|(id, _)| *id)
 }
 
 fn set_dot_condition(

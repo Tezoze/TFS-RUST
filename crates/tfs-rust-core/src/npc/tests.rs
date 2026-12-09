@@ -2863,3 +2863,34 @@ fn latin1_character_after_dollar_word_does_not_panic() {
     );
     assert_eq!(m.map(|m| m.rule_index), Some(0));
 }
+
+/// 772 `StartPosition(x,y,z)` (oracle.npc) sets where the player wakes after death. Rust
+/// keeps that as the town whose temple is there (`crnonpl.cc:1265-1274`).
+#[test]
+fn start_position_sets_town_with_that_temple() {
+    use super::actions::NpcActionHost;
+    use tfs_rust_content::otbm::TownData;
+    let mut world = minimal_world();
+    for (id, name, pos) in [
+        (1u32, "Rookgaard", Position::new(32097, 32219, 7)),
+        (2, "Thais", Position::new(32369, 32241, 7)),
+        (3, "Carlin", Position::new(32360, 31782, 7)),
+    ] {
+        world.map.towns.insert(
+            id,
+            TownData {
+                id,
+                name: name.into(),
+                temple_position: pos,
+            },
+        );
+    }
+    let pos = Position::new(100, 100, 7);
+    let p = insert_player(&mut world, sim_hero_player("Hero", pos));
+    let npc = p;
+    NpcActionHost::set_start_position(&mut world, p, npc, Some((32360, 31782, 7))).unwrap();
+    assert_eq!(world.creatures.player(p).unwrap().town_id, 3);
+    // Off by a few tiles still picks the nearest temple on that floor.
+    NpcActionHost::set_start_position(&mut world, p, npc, Some((32371, 32240, 7))).unwrap();
+    assert_eq!(world.creatures.player(p).unwrap().town_id, 2);
+}
