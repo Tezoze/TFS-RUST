@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow};
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use tfs_rust_common::{Position, ProtocolCaps, ProtocolVersion};
 use tfs_rust_net::game_frame::read_sized_payload;
 use tfs_rust_net::protocol_game::{decrypt_xtea_game_body, encrypt_xtea_game_frame};
@@ -64,7 +64,7 @@ pub struct BotOutcome {
     pub reconnects: u64,
 }
 
-pub fn load_rsa_pem(explicit: Option<&Path>) -> Result<RsaPrivateKey> {
+pub fn load_rsa_pem(explicit: Option<&Path>) -> Result<PrivateKey> {
     let path = resolve_pem_path(explicit)?;
     let pem = std::fs::read_to_string(&path)
         .with_context(|| format!("read RSA PEM {}", path.display()))?;
@@ -92,7 +92,7 @@ fn resolve_pem_path(explicit: Option<&Path>) -> Result<PathBuf> {
 
 pub async fn run_bot(
     cfg: BotConfig,
-    key: Arc<RsaPrivateKey>,
+    key: Arc<PrivateKey>,
     gate: Arc<LoginGate>,
     caps: ProtocolCaps,
 ) -> Result<BotOutcome> {

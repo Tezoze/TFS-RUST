@@ -206,7 +206,7 @@ mod tests {
     };
     use tfs_rust_net::rsa::{private_key_from_pkcs1_pem, public_parts};
 
-    fn workspace_key() -> ::rsa::RsaPrivateKey {
+    fn workspace_key() -> ::rsa::PrivateKey {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../key.pem");
         let pem = std::fs::read_to_string(&path).expect("read key.pem");
         private_key_from_pkcs1_pem(&pem).expect("pem")
