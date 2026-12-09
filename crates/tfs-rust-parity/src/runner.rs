@@ -71,6 +71,8 @@ pub struct Content {
     vocations: Arc<VocationRegistry>,
     groups: Arc<GroupDatabase>,
     mechanics_dir: std::path::PathBuf,
+    /// The real map's action and unique ids by field, read on first use.
+    map_ids: std::sync::OnceLock<HashMap<Position, Vec<tfs_rust_core::map::MapItemIds>>>,
 }
 
 impl Content {
@@ -108,6 +110,22 @@ impl Content {
             vocations,
             groups,
             mechanics_dir: data_dir.to_path_buf(),
+            map_ids: std::sync::OnceLock::new(),
+        })
+    }
+
+    /// Action and unique ids of `data/world/forgotten.otbm`, so items laid at real map
+    /// coordinates (`origin`) carry the ids the map editor gave them and the scripts bound
+    /// to them run. Rust only: 7.72 has no action ids.
+    fn map_ids(&self) -> &HashMap<Position, Vec<tfs_rust_core::map::MapItemIds>> {
+        self.map_ids.get_or_init(|| {
+            let path = self.mechanics_dir.join("world/forgotten.otbm");
+            tfs_rust_content::otbm::OtbmLoader::open(&path)
+                .and_then(|otbm| tfs_rust_core::map::map_item_ids(&otbm))
+                .unwrap_or_else(|e| {
+                    eprintln!("{}: map ids not loaded: {e}", path.display());
+                    HashMap::new()
+                })
         })
     }
 }
@@ -337,10 +355,18 @@ end"#,
     // Talkactions (`/i`, `alani`, ...), as `run_server` loads them.
     let talkaction_defs = tfs_rust_lua::load_all_talkaction_scripts(&mut lua, data_dir)
         .map_err(|e| anyhow!("talkaction scripts: {e}"))?;
-    let mut dispatcher = tfs_rust_core::lua::event_dispatcher::LuaEventDispatcher::new(
-        lua,
-        tfs_rust_lua::MoveEventsRegistry::default(),
+    // Movement scripts (`data/scripts/movements/**`) and the action-id handlers compiled
+    // from them, as `run_server` loads them.
+    let mut move_events = tfs_rust_lua::MoveEventsRegistry::default();
+    let move_defs = tfs_rust_lua::load_move_event_scripts(&mut lua, data_dir)
+        .map_err(|e| anyhow!("movement scripts: {e}"))?;
+    tfs_rust_lua::merge_move_event_defs(&mut move_events, &lua, move_defs);
+    world.aid_move_handlers = tfs_rust_core::NativeAidMoveRegistry::from_compiled(
+        tfs_rust_lua::compile_aid_move_handlers(data_dir),
+        &world.map.towns,
     );
+    let mut dispatcher =
+        tfs_rust_core::lua::event_dispatcher::LuaEventDispatcher::new(lua, move_events);
     dispatcher.set_talkactions(tfs_rust_core::talkactions::TalkActionRegistry::from_defs(
         talkaction_defs,
     ));
@@ -1189,9 +1215,11 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
             raw.borrow_mut().push(Raw::Event(beat.get(), ev));
         }));
     }
+    let map_ids = scenario.origin.map(|_| content.map_ids());
     let result = drive(
         &mut world,
         scenario,
+        map_ids,
         &content.mechanics_dir,
         &raw,
         &beat,
@@ -1238,6 +1266,75 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
     Ok(resolve_extras(&out))
 }
 
+/// Give every arena item (on `only`, else anywhere) that also lies on the same field of
+/// the real map that item's action and unique ids and teleport destination.
+fn copy_map_ids(
+    world: &mut GameWorld,
+    map_ids: &HashMap<Position, Vec<tfs_rust_core::map::MapItemIds>>,
+    only: Option<Position>,
+) {
+    let fields: Vec<Position> = match only {
+        Some(p) => map_ids.contains_key(&p).then_some(p).into_iter().collect(),
+        None => map_ids.keys().copied().collect(),
+    };
+    let fields: Vec<Position> = fields
+        .into_iter()
+        .filter(|p| world.map.get_tile(*p).is_some())
+        .collect();
+    for pos in fields {
+        let Some(tile) = world.map.get_tile(pos) else {
+            continue;
+        };
+        let body = tile.body();
+        let here: Vec<ItemId> = body
+            .ground_item
+            .into_iter()
+            .chain(body.top_items().iter().copied())
+            .chain(body.down_items().iter().copied())
+            .collect();
+        for ids in &map_ids[&pos] {
+            let (type_id, aid, uid) = (ids.item_type, ids.action_id, ids.unique_id);
+            // The same type, else one of the same name: a lever or switch may lie in its
+            // other state on the map.
+            let name = |t: u16| world.items_db.items.get(&t).map(|it| it.name.clone());
+            let free = |iid: &ItemId| {
+                world
+                    .items
+                    .get(*iid)
+                    .is_some_and(|i| i.action_id() == 0 && i.unique_id() == 0)
+            };
+            let found = here
+                .iter()
+                .copied()
+                .filter(free)
+                .find(|&iid| world.items.get(iid).is_some_and(|i| i.item_type == type_id))
+                .or_else(|| {
+                    let want = name(type_id).filter(|n| !n.is_empty())?;
+                    here.iter().copied().filter(free).find(|&iid| {
+                        world
+                            .items
+                            .get(iid)
+                            .is_some_and(|i| name(i.item_type).as_ref() == Some(&want))
+                    })
+                });
+            if let Some(item) = found.and_then(|iid| world.items.get_mut(iid)) {
+                if aid != 0 {
+                    item.set_action_id(aid);
+                }
+                if uid != 0 {
+                    item.set_unique_id(uid);
+                }
+                if let Some(dest) = ids.tele_dest {
+                    item.set_tele_dest(dest);
+                    if let Some(tile) = world.map.get_tile_mut(pos) {
+                        tile.body_mut().flags |= tfs_rust_core::tile::flags::TELEPORT;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The map editor's teleport destination on the teleport lying on `at`.
 fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<()> {
     let tile = world.map.get_tile(at).context("teledest: no field")?;
@@ -1269,6 +1366,7 @@ fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<
 fn drive(
     world: &mut GameWorld,
     scenario: &Scenario,
+    map_ids: Option<&HashMap<Position, Vec<tfs_rust_core::map::MapItemIds>>>,
     data_dir: &Path,
     raw: &RefCell<Vec<Raw>>,
     beat: &Cell<i64>,
@@ -1284,6 +1382,11 @@ fn drive(
                 value: *value,
             },
         )?;
+        // The map's ids go on each item as it is laid, so a script bound to one sees the
+        // objects laid on it after (as the map loads them already in place).
+        if let Some(map_ids) = map_ids {
+            copy_map_ids(world, map_ids, Some(offset(*dx, *dy)));
+        }
     }
     for &(item, dx, dy, dz, value) in &scenario.items_z {
         let p = offset_z(dx, dy, dz);
@@ -1292,6 +1395,9 @@ fn drive(
             .lua_script_game_create_item(item, value, Some((p.x, p.y, p.z)))
             .map_err(|e| anyhow!("place {item}: {e}"))?
             .with_context(|| format!("place {item} at {dx},{dy},{dz} failed"))?;
+    }
+    if let Some(map_ids) = map_ids {
+        copy_map_ids(world, map_ids, None);
     }
     for &(dx, dy, x, y, z) in &scenario.tele_dests {
         set_tele_dest(world, offset(dx, dy), Position::new(x, y, z))?;
@@ -1385,6 +1491,7 @@ fn drive(
                         pos.z,
                         false,
                         true,
+                        0,
                     )
                     .map_err(|e| anyhow!("spawn of {} ({race}): {e}", a.label))?
                     .with_context(|| format!("spawn of {} ({race}) failed", a.label))?;
@@ -1436,6 +1543,11 @@ fn drive(
             .filter(|c| c.beat == b && c.label == WORLD)
         {
             run_world_edit(world, &cmd.action)?;
+            // 7.72 rules go by position, so an object laid mid-run on a field the real
+            // map scripts gets that field's ids too.
+            if let (Some(map_ids), Action::PlaceItem { at, .. }) = (map_ids, &cmd.action) {
+                copy_map_ids(world, map_ids, Some(offset(at.0, at.1)));
+            }
         }
         let mut batch = Vec::new();
         for cmd in scenario

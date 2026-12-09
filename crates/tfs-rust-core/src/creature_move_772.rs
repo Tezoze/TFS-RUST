@@ -1,0 +1,38 @@
+//! A creature moved by the server, not by its own step: 7.72 `Move(0, Creature, MapCon,
+//! -1, true, NONE)` (`operate.cc` `Move`), used by map teleports and gamemaster/house spells.
+
+use tfs_rust_common::Position;
+
+use crate::game_world::GameWorld;
+use crate::ids::CreatureId;
+
+impl GameWorld {
+    /// `Move(0, Creature, MapCon, -1, true, NONE)` (`operate.cc` Move): with no moving
+    /// creature `CheckMapDestination` checks nothing, then `NotifyTurn`, `MoveObject`, the
+    /// collision events and `NotifyGo`, the same tail as a push (`player_throw.rs`).
+    pub(crate) fn move_creature_772(&mut self, cid: CreatureId, dest: Position) {
+        let Some(from) = self.creatures.get(cid).map(|k| k.position()) else {
+            return;
+        };
+        if from == dest || self.map.get_tile(dest).is_none() {
+            return;
+        }
+        let old_snap = crate::walk::capture_creature_stack_snapshot(self, from);
+        let old_stack = self.creature_self_stack_at(cid, from);
+        let dir = crate::walk::direction_from_positions(from, dest);
+        if let Some(k) = self.creatures.get_mut(cid) {
+            crate::walk::set_direction_from_step_for_kick(from, dest, k);
+        }
+        self.move_creature_on_map(cid, from, dest);
+        let _ = self.apply_query_destination_chain(cid, dest);
+        self.flush_pending_creature_step_events();
+        let to = self
+            .creatures
+            .get(cid)
+            .map(|k| k.position())
+            .unwrap_or(dest);
+        self.emit_player_relocate_self_packets(cid, from, to, old_stack);
+        self.broadcast_spectator_move(cid, from, to, &old_snap);
+        self.apply_notify_go_after_relocate(cid, from, to, dir, false);
+    }
+}

@@ -148,6 +148,9 @@ fn parse_move_event_block(block: &str) -> Option<CompiledAidMoveEntry> {
     let (kind, callback_field) = parse_kind(block)?;
     let body = extract_callback_body(block, callback_field)?;
 
+    if !uses_only_compiled_calls(&body) {
+        return None;
+    }
     let gate = parse_gate(&body, kind);
     let reloc = parse_reloc_spec(&body, &gate)?;
     let effect = parse_magic_effect(&body);
@@ -161,6 +164,44 @@ fn parse_move_event_block(block: &str) -> Option<CompiledAidMoveEntry> {
         effect,
         set_town,
     })
+}
+
+/// Whether every call in the callback is one this compiler turns into native code. Any
+/// other call (an item check, a removal, a second effect) stays a Lua script, so the
+/// native handler never silently drops part of it.
+fn uses_only_compiled_calls(body: &str) -> bool {
+    const ALLOWED: &[&str] = &[
+        "onStepIn",
+        "onAddItem",
+        "isPlayer",
+        "getPlayer",
+        "getLevel",
+        "isPremium",
+        "getVocation",
+        "getId",
+        "getPosition",
+        "doRelocate",
+        "sendMagicEffect",
+        "setTown",
+        "Town",
+    ];
+    let bytes = body.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if b != b'(' {
+            continue;
+        }
+        let start = body[..i]
+            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .map_or(0, |j| j + 1);
+        let name = &body[start..i];
+        if !name.is_empty() && !ALLOWED.contains(&name) {
+            return false;
+        }
+        if name == "sendMagicEffect" && !body[..start].ends_with("Game.") {
+            return false;
+        }
+    }
+    body.matches("sendMagicEffect(").count() <= 1
 }
 
 fn has_skip_complexity(block: &str) -> bool {
@@ -747,14 +788,20 @@ moveevent:register()
     }
 
     #[test]
-    fn compile_data_pack_has_no_tile_ports_left() {
-        // The 7.72 tile scripts (bridges, home teleporters, quest switches) are generated
-        // item rules now (`data/scripts/item_rules/`), so nothing compiles from the pack.
+    fn compile_data_pack_rookgaard_bridges() {
         let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let entries = compile_aid_move_handlers(&data_dir);
         assert!(
-            entries.iter().all(|e| e.aid != 3051 && e.aid != 3052),
-            "bridges are item rules: {entries:?}"
+            entries
+                .iter()
+                .any(|e| e.aid == 3051 && e.kind == MoveEventKind::StepIn),
+            "level_2_bridge step in"
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.aid == 3052 && e.kind == MoveEventKind::StepIn),
+            "premium_bridge step in"
         );
     }
 }

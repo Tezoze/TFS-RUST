@@ -2339,8 +2339,10 @@ impl GameWorld {
         }
 
         // 772 `Move`: `SeparationEvent(Obj, OldCon)` before the creature leaves
-        // (`operate.cc:1397`), so its rules see it still on the old field.
-        self.mu_separation_event(crate::moveuse::MoveUseThing::Creature(cid), from);
+        // (`operate.cc:1397`): an open level or quest door it stands in closes, and a switch
+        // floor goes dark.
+        crate::doors::close_doors_on_separation(self, cid, from);
+        crate::stepping_tiles::on_creature_leave(self, cid, from);
         if !self
             .creatures
             .get(cid)
@@ -2349,8 +2351,18 @@ impl GameWorld {
             return;
         }
 
-        // Snapshot tile items before unregister (StepOut) and after register (StepIn).
+        // Step-off scripts are 7.72 `Separation` rules: they run before the creature
+        // leaves (`operate.cc:1397`), so their changes reach clients before the move.
         let step_out_items = self.tile_move_event_items(from);
+        crate::lua::scope::fire_creature_step_events(self, cid, from, to, &step_out_items, &[]);
+        if !self
+            .creatures
+            .get(cid)
+            .is_some_and(|k| k.position() == from && !k.base().is_dead)
+        {
+            return;
+        }
+        let step_out_items = Vec::new();
         let is_player = self.creatures.player(cid).is_some();
         self.map.move_creature_between(from, to, cid, is_player);
         if let Some(k) = self.creatures.get_mut(cid) {

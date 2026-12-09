@@ -217,7 +217,7 @@ impl GameWorld {
             let dest = self
                 .gm_search_free_field(dest, house_id)
                 .ok_or(GmFail::Result(ReturnValue::NotEnoughRoom))?;
-            self.mu_move_creature(cid, dest);
+            self.move_creature_772(cid, dest);
             self.broadcast_magic_effect(dest, EFFECT_ENERGY);
         } else if md != current_md {
             self.gm_set_go_strength_md(cid, md);
@@ -282,7 +282,7 @@ impl GameWorld {
             .gm_search_free_field(target_pos, house_id)
             .filter(|&p| !self.gm_is_protection_zone(p))
             .ok_or(GmFail::Result(ReturnValue::NotEnoughRoom))?;
-        self.mu_move_creature(cid, dest);
+        self.move_creature_772(cid, dest);
         self.broadcast_magic_effect(dest, EFFECT_ENERGY);
         tracing::info!(target: "banish", "teleport to player: {:?} -> {:?}", cid, target);
         Ok(())
@@ -397,7 +397,7 @@ impl GameWorld {
             kind.base_mut().delay_spell_ms(now, 1000);
         }
         let dest = at(fx, fy, dz).ok_or(GmFail::Result(ReturnValue::NotPossible))?;
-        self.mu_move_creature(cid, dest);
+        self.move_creature_772(cid, dest);
         self.broadcast_magic_effect(orig, EFFECT_ENERGY);
         Ok(())
     }

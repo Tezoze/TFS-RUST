@@ -341,7 +341,7 @@ impl GameWorld {
             if self.tile_in_protection_zone(pos) {
                 continue;
             }
-            match self.lua_script_create_monster(name, pos.x, pos.y, pos.z, true, true) {
+            match self.lua_script_create_monster(name, pos.x, pos.y, pos.z, true, true, 0) {
                 Ok(Some(id_bits)) => {
                     set_monster_raid_spawn(self, id_bits, life_end, wave.radius);
                 }

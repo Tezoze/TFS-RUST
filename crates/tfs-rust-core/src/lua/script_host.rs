@@ -246,8 +246,9 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         z: u8,
         extended: bool,
         force: bool,
+        effect: u8,
     ) -> Result<Option<u64>, String> {
-        self.lua_script_create_monster(&name, x, y, z, extended, force)
+        self.lua_script_create_monster(&name, x, y, z, extended, force, effect)
     }
 
     fn summon_creature(&mut self, master_id: u64, name: String) -> Result<Option<u64>, String> {
@@ -863,6 +864,22 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         Ok(Some(ok))
     }
 
+    fn world_random(&mut self, min: i32, max: i32) -> Option<i32> {
+        Some(self.parity_random(min, max))
+    }
+
+    fn game_text_effect(
+        &mut self,
+        x: u16,
+        y: u16,
+        z: u8,
+        text: &str,
+        radius: i32,
+    ) -> Result<(), String> {
+        self.text_effect_772(text, tfs_rust_common::Position { x, y, z }, radius);
+        Ok(())
+    }
+
     fn game_map_remove_item(
         &mut self,
         x: u16,
@@ -937,23 +954,5 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
     fn refresh_map(&mut self) -> Result<Option<i32>, String> {
         let n = self.refresh_map();
         Ok(Some(n as i32))
-    }
-
-    fn moveuse_condition(
-        &mut self,
-        kind: tfs_rust_lua::moveuse::MoveUseKind,
-        objects: &mut tfs_rust_lua::moveuse::MoveUseObjects,
-        condition: &tfs_rust_lua::moveuse::MoveUseCondition,
-    ) -> Result<bool, String> {
-        GameWorld::moveuse_condition(self, kind, objects, condition)
-    }
-
-    fn moveuse_action(
-        &mut self,
-        kind: tfs_rust_lua::moveuse::MoveUseKind,
-        objects: &mut tfs_rust_lua::moveuse::MoveUseObjects,
-        action: &tfs_rust_lua::moveuse::MoveUseAction,
-    ) -> Result<(), String> {
-        GameWorld::moveuse_action(self, kind, objects, action)
     }
 }

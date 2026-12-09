@@ -3,8 +3,11 @@
 
 mod grid;
 mod los;
+mod otbm_ids;
 mod otbm_load;
 mod sector_index;
+
+pub use otbm_ids::{MapItemIds, map_item_ids};
 
 use std::collections::HashMap;
 

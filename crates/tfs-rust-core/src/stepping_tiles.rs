@@ -1,21 +1,24 @@
-//! Depot switch floors: step on next to a locker lights the floor and announces the depot.
-//!
-//!
-//! 7.72 has one `Collision` and one `Separation` rule per depot switch in `moveuse.dat`
-//! (`Change` + `LoadDepot` / `SaveDepot`, locker one field away). Rust does the same for
-//! every switch floor of `data/defs/tiles.lua` with a locker next to it, so depots added in
-//! the map editor work without a rule. Switch floors elsewhere (quest switches) are item
-//! rules. Called from `moveuse/tile_events.rs` where 7.72 runs those rules.
+//! Switch floors (`data/defs/tiles.lua`). A player stepping on lights one only next to a
+//! locker, and hears the depot count, as the 7.72 depot rules do (`moveuse.dat`: `Change` and
+//! `LoadDepot`). Other switches light only where a script lights them, as in 7.72, where
+//! the floors themselves do nothing (`objects.srv`: only `CollisionEvent` /
+//! `SeparationEvent`). Stepping off turns a depot switch dark again; other switches go dark
+//! only where a script does it, since some are lit on the map for good.
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use crate::creature::CreatureKind;
+use crate::event_dispatcher::TileMoveEventItem;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use mlua::{Lua, Value};
 use slotmap::Key;
 use tfs_rust_common::Position;
+
+/// `MESSAGE_STATUS_DEFAULT` / `MESSAGE_INFO_DESCR` text classes.
+const MESSAGE_STATUS_DEFAULT: u8 = 0x15;
+const MESSAGE_INFO_DESCR: u8 = 0x16;
 
 /// Boot-time `from → to` maps for pressed / unpressed floor sprites.
 #[derive(Clone, Debug, Default)]
@@ -92,78 +95,94 @@ fn value_as_u16(v: &Value) -> Option<u16> {
     }
 }
 
-/// 7.72 depot switch, `Collision` side (`moveuse.dat` depot rules: `Change(Obj1, ..)`,
-/// `LoadDepot(..)`; `moveuse.cc` `LoadDepotBox`). A player stepping onto a switch floor next
-/// to a locker lights it and hears the depot count. Returns `true` when `item_id` was such a
-/// switch. Native instead of one rule per depot tile (owner's choice): the switch works
-/// wherever a locker stands next to it, so new depots need no rule.
-pub(crate) fn depot_switch_collision(
-    world: &mut GameWorld,
-    cid: CreatureId,
-    item_id: ItemId,
-) -> bool {
-    let Some((dest, locker)) = depot_switch(world, cid, item_id, true) else {
-        return false;
-    };
-    transform_floor(world, item_id, dest);
-    world.mu_load_depot(cid, locker, 0);
-    true
-}
-
-/// 7.72 depot switch, `Separation` side (`Change(Obj1, ..)`, `SaveDepot(..)`): the switch
-/// goes dark as the player leaves. Rust saves depots with the player, so nothing is saved
-/// here.
-pub(crate) fn depot_switch_separation(
-    world: &mut GameWorld,
-    cid: CreatureId,
-    item_id: ItemId,
-) -> bool {
-    let Some((dest, _)) = depot_switch(world, cid, item_id, false) else {
-        return false;
-    };
-    transform_floor(world, item_id, dest);
-    true
-}
-
-/// Whether `item_id` is a switch floor of `tiles.lua` with a locker on a neighbouring field
-/// (every 7.72 depot rule names a locker one field north, south, east or west).
-pub(crate) fn is_depot_switch_type(world: &GameWorld, item_type: u16) -> bool {
-    world.stepping_tiles.step_in.contains_key(&item_type)
-        || world.stepping_tiles.step_out.contains_key(&item_type)
-}
-
-fn depot_switch(
-    world: &GameWorld,
-    cid: CreatureId,
-    item_id: ItemId,
-    stepping_in: bool,
-) -> Option<(u16, ItemId)> {
-    let item = world.items.get(item_id)?;
-    let map = if stepping_in {
-        &world.stepping_tiles.step_in
-    } else {
-        &world.stepping_tiles.step_out
-    };
-    let dest = *map.get(&item.item_type)?;
-    // `IsPlayer (Obj2)`. Ghost mode is a Rust-only staff state: ghosts leave no trace.
-    if world.creatures.player(cid).is_none() || player_is_ghost(world, cid) {
-        return None;
+/// 7.72 `SeparationEvent` (`moveuse.cc:2289`) for a creature about to leave `from`: a lit
+/// depot switch there goes dark before the move is sent. Ghosts leave no trace.
+pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Position) {
+    if player_is_ghost(world, cid) {
+        return;
     }
-    let Some(crate::cylinder::Cylinder::Tile { pos }) = item.parent else {
+    for item in world.tile_move_event_items(from) {
+        if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type)
+            && locker_next_to(world, item.item_id).is_some()
+        {
+            transform_floor(world, item.item_id, dest);
+        }
+    }
+}
+
+/// Depot switches under a player that has just stepped on: the floor lights and the player
+/// hears the depot count (7.72 `LoadDepotBox`, `moveuse.cc:620-656`), without facing the
+/// locker. Ghosts leave no trace.
+pub fn on_creature_step(
+    world: &mut GameWorld,
+    cid: CreatureId,
+    step_in_items: &[TileMoveEventItem],
+) {
+    if world.creatures.player(cid).is_none() || player_is_ghost(world, cid) {
+        return;
+    }
+    for item in step_in_items {
+        let Some(&dest) = world.stepping_tiles.step_in.get(&item.item_type) else {
+            continue;
+        };
+        let Some(locker) = locker_next_to(world, item.item_id) else {
+            continue;
+        };
+        transform_floor(world, item.item_id, dest);
+        announce_depot(world, cid, locker);
+    }
+}
+
+/// A locker one field north, south, east or west of the floor `item_id` (every 7.72 depot
+/// rule names a locker one field away).
+fn locker_next_to(world: &GameWorld, item_id: ItemId) -> Option<ItemId> {
+    let Some(crate::cylinder::Cylinder::Tile { pos }) = world.items.get(item_id)?.parent else {
         return None;
     };
-    let locker =
-        [(0, -1), (0, 1), (1, 0), (-1, 0)]
-            .into_iter()
-            .find_map(|(dx, dy): (i16, i16)| {
-                let at = Position::new(
-                    pos.x.checked_add_signed(dx)?,
-                    pos.y.checked_add_signed(dy)?,
-                    pos.z,
-                );
-                depot_item_at(world, at)
-            })?;
-    Some((dest, locker))
+    [(0, -1), (0, 1), (1, 0), (-1, 0)]
+        .into_iter()
+        .find_map(|(dx, dy): (i16, i16)| {
+            let at = Position::new(
+                pos.x.checked_add_signed(dx)?,
+                pos.y.checked_add_signed(dy)?,
+                pos.z,
+            );
+            depot_item_at(world, at)
+        })
+}
+
+/// `LoadDepotBox` (`moveuse.cc:620-656`) for `locker`: the depot count and, when it is
+/// full, the full notice. Rust's depot is the player's own locker for the locker's town, so
+/// nothing is loaded onto the map.
+fn announce_depot(world: &mut GameWorld, cid: CreatureId, locker: ItemId) {
+    let uid = world.items.get(locker).map_or(0, |i| i.unique_id());
+    let depot_id = world.depot_id_from_locker_item(locker, i32::from(uid));
+    if depot_id == 0 {
+        tracing::warn!(?locker, "depot switch: the locker has no depot id");
+        return;
+    }
+    let Some(depot) = world.player_get_depot_locker(cid, depot_id) else {
+        return;
+    };
+    // `CountObjects(Con) - 1` (`moveuse.cc:640`, `info.cc:525`): every object inside the
+    // locker, nested ones too, so the depot chest counts (an empty depot holds 1 item).
+    let objects = world
+        .container_registry
+        .get(depot)
+        .map_or(0, |c| c.total_item_count);
+    let plural = if objects != 1 { "s" } else { "" };
+    let _ = world.lua_script_player_send_text_message(
+        cid.data().as_ffi(),
+        MESSAGE_STATUS_DEFAULT,
+        format!("Your depot contains {objects} item{plural}."),
+    );
+    if objects >= world.player_get_max_depot_items(cid) {
+        let _ = world.lua_script_player_send_text_message(
+            cid.data().as_ffi(),
+            MESSAGE_INFO_DESCR,
+            "Your depot is full. Remove surplus items before storing new ones.".into(),
+        );
+    }
 }
 
 fn player_is_ghost(world: &GameWorld, cid: CreatureId) -> bool {
@@ -278,32 +297,39 @@ mod tests {
         assert_eq!(maps.step_out.get(&430), Some(&431));
     }
 
+    fn floor(world: &GameWorld, pos: Position) -> Vec<TileMoveEventItem> {
+        world.tile_move_event_items(pos)
+    }
+
     #[test]
-    fn depot_switch_lights_and_goes_dark_next_to_a_locker() {
+    fn switch_lights_and_goes_dark_next_to_a_locker() {
         let (mut world, iid, pos) = depot_world(true);
         let cid = insert_player(&mut world, test_player("Depot", pos));
-        assert!(depot_switch_collision(&mut world, cid, iid));
+        let here = floor(&world, pos);
+        on_creature_step(&mut world, cid, &here);
         assert_eq!(world.items.get(iid).unwrap().item_type, 417);
-        assert!(depot_switch_separation(&mut world, cid, iid));
+        on_creature_leave(&mut world, cid, pos);
         assert_eq!(world.items.get(iid).unwrap().item_type, 416);
     }
 
     #[test]
-    fn depot_switch_ignores_floors_without_a_locker() {
+    fn switch_without_a_locker_stays_dark() {
         let (mut world, iid, pos) = depot_world(false);
         let cid = insert_player(&mut world, test_player("Quest", pos));
-        assert!(!depot_switch_collision(&mut world, cid, iid));
+        let here = floor(&world, pos);
+        on_creature_step(&mut world, cid, &here);
         assert_eq!(world.items.get(iid).unwrap().item_type, 416);
     }
 
     #[test]
-    fn depot_switch_ignores_ghosts() {
+    fn switch_ignores_ghosts() {
         let (mut world, iid, pos) = depot_world(true);
         let cid = insert_player(&mut world, test_player("Ghost", pos));
         if let Some(p) = world.creatures.player_mut(cid) {
             p.ghost_mode = true;
         }
-        assert!(!depot_switch_collision(&mut world, cid, iid));
+        let here = floor(&world, pos);
+        on_creature_step(&mut world, cid, &here);
         assert_eq!(world.items.get(iid).unwrap().item_type, 416);
     }
 }

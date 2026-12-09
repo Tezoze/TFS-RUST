@@ -294,7 +294,7 @@ impl GameWorld {
             .get(&house_id)
             .map(|r| r.entry_pos)
             .unwrap_or_default();
-        self.mu_move_creature(guest, exit);
+        self.move_creature_772(guest, exit);
         if let Some(pos) = self.creatures.get(guest).map(|k| k.position()) {
             self.broadcast_magic_effect(pos, EFFECT_ENERGY);
         }

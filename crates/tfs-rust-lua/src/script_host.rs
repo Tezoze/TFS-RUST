@@ -209,9 +209,11 @@ pub trait ScriptHost {
         target_id: u64,
     ) -> Result<Option<bool>, String>;
 
-    /// `Game.createMonster(name, pos[, extended[, force]])` — PC-3a Gap 5.
+    /// `Game.createMonster(name, pos[, extended[, force[, magicEffect]]])` — PC-3a Gap 5.
     /// C++ `luascript.cpp` `luaGameCreateMonster`. Result creature id via
-    /// [`set_mutation_item_result`] (None → Lua nil).
+    /// [`set_mutation_item_result`] (None → Lua nil). `effect` (0 = none) is shown on the
+    /// monster's field before it appears, as 7.72 `CreateMonster(..., ShowEffect)`.
+    #[allow(clippy::too_many_arguments)]
     fn create_monster(
         &mut self,
         name: String,
@@ -220,6 +222,7 @@ pub trait ScriptHost {
         z: u8,
         extended: bool,
         force: bool,
+        effect: u8,
     ) -> Result<Option<u64>, String>;
 
     /// `Game.summonCreature(master, name)` — `SearchSummonField` placement.
@@ -605,6 +608,28 @@ pub trait ScriptHost {
     /// Native `Player:conjureItem`.
     fn conjure_item(&mut self, request: ConjureRequest) -> Result<Option<bool>, String>;
 
+    /// One `random(min, max)` draw on the world's random stream, so Lua `math.random`
+    /// rolls share the single glibc `rand()` stream 7.72 uses for every roll
+    /// (`moveuse.cc:349` `Random`). `None` means the host has no such stream.
+    fn world_random(&mut self, min: i32, max: i32) -> Option<i32> {
+        let _ = (min, max);
+        None
+    }
+
+    /// `Game.sendTextEffect(position, text[, radius])`: an anonymous line spoken at a
+    /// position, as 7.72 `Text` / `TextEffect` in `moveuse.dat` (`moveuse.cc:922-944`).
+    fn game_text_effect(
+        &mut self,
+        x: u16,
+        y: u16,
+        z: u8,
+        text: &str,
+        radius: i32,
+    ) -> Result<(), String> {
+        let _ = (x, y, z, text, radius);
+        Err("game_text_effect: not supported by this host".into())
+    }
+
     /// `Game.removeItemInPosition` — `data/lib/core/game.lua`.
     fn game_map_remove_item(
         &mut self,
@@ -728,27 +753,5 @@ pub trait ScriptHost {
     ) -> Result<(), String> {
         let _ = (from, to, effect);
         Err("position_send_distance_effect: not supported by this host".into())
-    }
-
-    /// One `moveuse.dat` condition (`moveuse.cc` `CheckCondition`). May set `objects.temp`.
-    fn moveuse_condition(
-        &mut self,
-        kind: crate::moveuse::MoveUseKind,
-        objects: &mut crate::moveuse::MoveUseObjects,
-        condition: &crate::moveuse::MoveUseCondition,
-    ) -> Result<bool, String> {
-        let _ = (kind, objects, condition);
-        Err("moveuse_condition: not supported by this host".into())
-    }
-
-    /// One `moveuse.dat` action (`moveuse.cc` `ExecuteAction`). May set `objects.temp`.
-    fn moveuse_action(
-        &mut self,
-        kind: crate::moveuse::MoveUseKind,
-        objects: &mut crate::moveuse::MoveUseObjects,
-        action: &crate::moveuse::MoveUseAction,
-    ) -> Result<(), String> {
-        let _ = (kind, objects, action);
-        Err("moveuse_action: not supported by this host".into())
     }
 }

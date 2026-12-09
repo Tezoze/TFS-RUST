@@ -138,7 +138,7 @@ fn lua_create_monster_rolls_spawn_loot_like_map_spawn() {
 
     let home = Position::new(100, 100, 7);
     let id = world
-        .lua_script_create_monster("Rat", home.x, home.y, home.z, false, true)
+        .lua_script_create_monster("Rat", home.x, home.y, home.z, false, true, 0)
         .expect("createMonster")
         .expect("placed");
     let cid = world.resolve_creature_u64(id).expect("created creature");

@@ -655,25 +655,6 @@ impl EventDispatcher for LuaEventDispatcher {
         self.actions.has_event(item_type, action_id, unique_id)
     }
 
-    fn has_moveuse(&self, kind: tfs_rust_lua::moveuse::MoveUseKind, type_id: u16) -> bool {
-        tfs_rust_lua::moveuse::has_moveuse_rules(&self.runtime, kind, type_id)
-    }
-
-    fn dispatch_moveuse(
-        &self,
-        kind: tfs_rust_lua::moveuse::MoveUseKind,
-        type_id: u16,
-        objects: tfs_rust_lua::moveuse::MoveUseObjects,
-    ) -> Option<bool> {
-        match tfs_rust_lua::moveuse::dispatch_moveuse(&self.runtime, kind, type_id, objects) {
-            Ok(r) => r,
-            Err(e) => {
-                tracing::error!(?kind, type_id, "moveuse event failed: {e}");
-                Some(false)
-            }
-        }
-    }
-
     fn action_allows_far_use(&self, item_type: u16, action_id: u16) -> bool {
         self.actions
             .get(item_type, action_id, 0)

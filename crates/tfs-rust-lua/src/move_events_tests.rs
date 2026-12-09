@@ -199,10 +199,9 @@ fn register_keeps_first_aid_and_item_event() {
     assert_eq!(fired_marker(&runtime), "first_id");
 }
 
-/// Load the pack: the hand-written 7.72 tile scripts are generated item rules now
-/// (`data/scripts/item_rules/`), so only the custom blocking tile is left.
+/// Load the pack: 133 files, non-zero `by_aid`, rookgaard bridge aids, live aid-over-id lookup.
 #[test]
-fn load_movements_keeps_only_custom_scripts() {
+fn load_movements_registers_aid_and_prefers_bridge_over_trap() {
     let data_root = workspace_data_root();
     let dir = data_root.join("scripts/movements");
     if !dir.exists() {
@@ -214,8 +213,9 @@ fn load_movements_keeps_only_custom_scripts() {
     collect_lua_files(&dir, &mut files);
     assert_eq!(
         files.len(),
-        1,
-        "expected only blocking_tile.lua; got {files:?}"
+        134,
+        "expected 134 movement scripts; got {}",
+        files.len()
     );
 
     let mut runtime = LuaRuntime::new().expect("runtime");
@@ -223,12 +223,62 @@ fn load_movements_keeps_only_custom_scripts() {
     let defs = load_move_event_scripts(&mut runtime, &data_root).expect("load");
     let mut registry = MoveEventsRegistry::default();
     merge_move_event_defs(&mut registry, &runtime, defs);
-    for id in [2145, 2146, 3482, 3944, 452, 431] {
-        assert!(
-            registry.get(MoveEventKind::StepIn, id).is_none(),
-            "item {id} is an item rule, not a movement script"
-        );
-    }
+
+    assert!(
+        registry.aid_len() > 0,
+        "aid map must be populated after load"
+    );
+    assert!(
+        registry.get_by_aid(MoveEventKind::StepIn, 3052).is_some(),
+        "rookgaard premium_bridge.lua aid 3052"
+    );
+    assert!(
+        registry.get_by_aid(MoveEventKind::StepIn, 3051).is_some(),
+        "rookgaard level_2_bridge.lua aid 3051"
+    );
+    assert!(
+        registry
+            .get_by_aid(MoveEventKind::AddItemItemTile, 3052)
+            .is_some(),
+        "premium_bridge.lua :tileItem(true) remaps to ITEMTILE"
+    );
+    assert!(
+        registry.get_by_aid(MoveEventKind::AddItem, 3052).is_none(),
+        "aid 3052 AddItem must not stay in the non-ITEMTILE bucket"
+    );
+
+    let trap = registry
+        .get(MoveEventKind::StepIn, 2145)
+        .expect("trap.lua :id(2145)");
+    let aid = registry
+        .get_by_aid(MoveEventKind::StepIn, 3052)
+        .expect("aid 3052");
+    let resolved = registry
+        .get_event(MoveEventKind::StepIn, 2145, 3052, 0)
+        .expect("get_event aid");
+    assert!(
+        std::ptr::eq(resolved, &aid.callback),
+        "aid 3052 must win over trap itemid 2145"
+    );
+    let id_only = registry
+        .get_event(MoveEventKind::StepIn, 2145, 0, 0)
+        .expect("get_event itemid");
+    assert!(
+        std::ptr::eq(id_only, &trap.callback),
+        "aid 0 must hit :id() trap"
+    );
+    assert!(
+        registry.get(MoveEventKind::StepIn, 2146).is_some(),
+        "trap.lua :id(2146) blades"
+    );
+    assert!(
+        registry.get(MoveEventKind::StepIn, 416).is_none(),
+        "tiles.lua must not register MoveEvents; engine owns switch floors"
+    );
+    assert!(
+        registry.get(MoveEventKind::StepIn, 1506).is_none(),
+        "fields.lua must not register StepIn 1506"
+    );
 }
 
 fn dummy_add_item_callback(runtime: &mut LuaRuntime, name: &str) -> CallbackRef {
@@ -292,27 +342,17 @@ impl tfs_rust_common::ScriptContext for AddItemCtx {
 /// `:tileItem(true)` remaps AddItem → ITEMTILE; StepIn on the same file stays StepIn.
 #[test]
 fn tile_item_true_remaps_additem_to_itemtile() {
-    let dir = std::env::temp_dir().join(format!("move-bridge-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    let bridge = dir.join("bridge.lua");
-    std::fs::write(
-        &bridge,
-        r#"local moveevent = MoveEvent()
-function moveevent.onStepIn(creature, item, position, fromPosition) end
-moveevent:aid(3052)
-moveevent:register()
-local moveevent = MoveEvent()
-function moveevent.onAddItem(item, tileitem, position) end
-moveevent:aid(3052)
-moveevent:tileItem(true)
-moveevent:register()"#,
-    )
-    .expect("write");
+    let data_root = workspace_data_root();
+    let bridge = data_root.join("scripts/movements/map/rookgaard/premium_bridge.lua");
+    if !bridge.exists() {
+        eprintln!("premium_bridge.lua not found — skipping");
+        return;
+    }
 
     let mut runtime = LuaRuntime::new().expect("runtime");
     runtime
         .load_move_event_script(bridge.to_str().expect("utf8"))
-        .expect("bridge script should load");
+        .expect("premium_bridge.lua should load");
     let pending = runtime.drain_pending_move_events();
     assert_eq!(pending.len(), 2);
     assert!(

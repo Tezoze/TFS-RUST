@@ -248,7 +248,6 @@ impl LuaRuntime {
         crate::npc_shop::register_npc_shop_globals(&lua, Rc::clone(&shop_callbacks))
             .map_err(LuaError::Registration)?;
         register_variant_constructor(&lua).map_err(LuaError::Registration)?;
-        crate::moveuse::register_moveuse_globals(&lua).map_err(LuaError::Registration)?;
         register_monster_type_constructor(&lua).map_err(LuaError::Registration)?;
         // TFS Lua global constants (ACCOUNT_TYPE_*, TALKTYPE_*, PlayerFlag_*,
         // VOCATION_NONE, CONDITION_*, RETURNVALUE_*, …). Mirrors
@@ -2251,7 +2250,14 @@ fn register_game_api(lua: &Lua) -> Result<(), mlua::Error> {
     game.set(
         "createMonster",
         lua.create_function(
-            |lua, (name, pos, extended, force): (String, Value, Option<bool>, Option<bool>)| {
+            |lua,
+             (name, pos, extended, force, effect): (
+                String,
+                Value,
+                Option<bool>,
+                Option<bool>,
+                Option<u8>,
+            )| {
                 let (x, y, z) = match pos {
                     Value::UserData(ud) => {
                         if let Ok(p) = ud.borrow::<PositionRef>() {
@@ -2281,6 +2287,7 @@ fn register_game_api(lua: &Lua) -> Result<(), mlua::Error> {
                     z,
                     extended.unwrap_or(false),
                     force.unwrap_or(false),
+                    effect.unwrap_or(0),
                 ) {
                     Ok(Some(id)) => {
                         let ud = lua.create_userdata(CreatureRef(id))?;

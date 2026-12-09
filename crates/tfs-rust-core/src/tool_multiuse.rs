@@ -289,6 +289,7 @@ impl GameWorld {
                         pos.z,
                         false,
                         false,
+                        0,
                     )
                     && let Some(placed) = self
                         .resolve_creature_u64(id)

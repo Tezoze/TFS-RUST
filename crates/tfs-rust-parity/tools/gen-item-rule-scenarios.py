@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Write one parity scenario per generated item rule (moveuse.dat Use rule).
+"""Write one parity scenario per moveuse.dat rule (Use, Collision, Separation).
 
 usage: gen-item-rule-scenarios.py <runtime dir> <lines file> <out dir> [<native lines file>]
 
-<lines file> lists the moveuse.dat lines the generator wrote, one per line:
-  cargo run -p tfs-rust-lua --bin gen-item-rules -- --root <runtime dir> --list-lines > lines.txt
+<lines file> lists the moveuse.dat line numbers to cover, one per line.
 
 Each scenario puts the arena on the rule's IsPosition (or the default centre), lays the
 rule's object, every object the conditions and map actions name, the inventory object and

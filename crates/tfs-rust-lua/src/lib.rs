@@ -26,7 +26,6 @@ pub mod lua_game;
 pub mod lua_mutation;
 mod monster_spawn;
 pub mod move_events;
-pub mod moveuse;
 pub mod npc_dialogue;
 pub mod npc_loader;
 mod npc_shop;
@@ -43,6 +42,7 @@ pub mod talkactions;
 pub mod timer_events;
 pub mod tool_use;
 pub mod userdata;
+mod world_random;
 pub mod world_scope;
 
 // Re-export commonly used types

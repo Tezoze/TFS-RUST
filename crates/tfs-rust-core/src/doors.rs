@@ -393,6 +393,16 @@ pub(crate) fn close_on_separation(world: &mut GameWorld, cid: CreatureId, item_i
     true
 }
 
+/// 7.72 `SeparationEvent` (`moveuse.cc:2327`) for a creature about to leave `from`: the
+/// first open level or quest door on the field closes behind it.
+pub(crate) fn close_doors_on_separation(world: &mut GameWorld, cid: CreatureId, from: Position) {
+    for item in world.tile_move_event_items(from) {
+        if close_on_separation(world, cid, item.item_id) {
+            break;
+        }
+    }
+}
+
 /// Bounce under-level players on StepIn (open level doors close in `close_on_separation`).
 pub fn on_creature_step(
     world: &mut GameWorld,
