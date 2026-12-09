@@ -2894,3 +2894,67 @@ fn start_position_sets_town_with_that_temple() {
     NpcActionHost::set_start_position(&mut world, p, npc, Some((32371, 32240, 7))).unwrap();
     assert_eq!(world.creatures.player(p).unwrap().town_id, 2);
 }
+
+/// 772 `DeleteMoney` throws out of `react` when the coins are missing
+/// (`TNPC::GetMoney` -> `DeleteAtCreature`, `operate.cc:2739-2745`), so nothing after it
+/// in the rule runs: no quest value, no spell, no teleport.
+#[test]
+fn failed_delete_money_skips_the_rest_of_the_rule() {
+    use super::react::{ReactMeta, apply_dialogue_plan};
+    let mut world = minimal_world();
+    let pos = Position::new(100, 100, 7);
+    let p = insert_player(&mut world, sim_hero_player("Hero", pos));
+    let sp = span();
+    let program = DialogueProgram {
+        policy: DialoguePolicy::QueuedSingleFocus,
+        rules: vec![DialogueRule {
+            predicates: vec![],
+            actions: vec![
+                DialogueAction::DeleteMoney {
+                    amount: DialogueExpr::Lit(100),
+                    span: sp.clone(),
+                },
+                DialogueAction::SetQuestValue {
+                    storage_id: 5,
+                    value: DialogueExpr::Lit(1),
+                    span: sp.clone(),
+                },
+            ],
+            span: sp,
+        }],
+    };
+    let inv = |_id: i32| 0i32;
+    let quest = |_id: u32| 0i32;
+    let sk = |_id: i32| 0i32;
+    let sl = |_id: i32| 0i32;
+    let mut rng = |a: i32, _b: i32| a;
+    let mut ctx = eval_ctx(&inv, &quest, &sk, &sl, &mut rng);
+    let mut trace = DialogueTrace::default();
+    let meta = ReactMeta {
+        npc_id: p,
+        npc_name: "X",
+    };
+    let matched = super::match_rule::RuleMatch {
+        rule_index: 0,
+        captures: Default::default(),
+    };
+    apply_dialogue_plan(
+        &program,
+        matched,
+        DialogueSituationKind::Default,
+        p,
+        "",
+        &mut ctx,
+        NpcTuning::classic_772(),
+        &mut world,
+        &meta,
+        &mut trace,
+    );
+    assert!(!trace.events.iter().any(|e| matches!(
+        e,
+        DialogueEvent::Mutate {
+            op: MutateOp::SetQuestValue { .. },
+            ..
+        }
+    )));
+}

@@ -224,7 +224,14 @@ pub fn apply_dialogue_plan(
                                 op: MutateOp::DeleteMoney { amount: amount_v },
                             });
                         }
-                        Err(e) => log_action_failure(&fail_ctx, &e),
+                        Err(e) => {
+                            log_action_failure(&fail_ctx, &e);
+                            // `TNPC::GetMoney` deletes through `GetFrom` -> `DeleteAtCreature`,
+                            // which throws `ERROR` when the coins are missing; like `Delete`,
+                            // the rest of the rule is skipped (`crnonpl.cc:1913-1935`,
+                            // `operate.cc:2739-2745`).
+                            break 'action;
+                        }
                     }
                 }
                 DialogueAction::SetHp { expr, .. } => {
