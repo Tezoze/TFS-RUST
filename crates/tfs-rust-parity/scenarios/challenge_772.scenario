@@ -1,0 +1,25 @@
+# 7.72 Challenge (exeta res, magic.cc Challenge + ChallengeMonster = TMonster::SetTarget):
+# CheckMana, then every Circle tile up to radius 2 that ThrowPossible reaches gets the blue
+# effect, and the first creature there, if a monster, turns to the knight and makes it its
+# target (ToDoYield). No 8-second target lock: the monsters pick their targets again as
+# usual afterwards. The orc at distance 3 is not challenged.
+name challenge_772
+seed 77
+beats 320
+arena 7
+player p2 -5 0
+hp p2 2000 2000
+monster m1 orc -4 0
+monster m2 orc -5 1
+monster m3 orc -5 -2
+player p1 6 0
+premium p1
+vocation p1 knight
+level p1 30
+hp p1 400 400
+mana p1 200 200
+learn p1 exeta res
+at 3 p1 path w w w w w w w w
+at 120 p1 say exeta res
+at 200 p1 say exeta res
+wire

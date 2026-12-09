@@ -1,0 +1,15 @@
+# A sorcerer with a wand of vortex in one hand and a spear in the other fires the wand (original binary TCombat::RangeAttack tests Wand before Missile and Throw; fusion32 threw the spear).
+name wand_and_spear
+seed 42
+beats 200
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 20
+hp p1 185 185
+mana p1 300 300
+equip p1 right 3074
+equip p1 left 3277 1
+monster m rat 3 0
+at 2 p1 attack m
+wire

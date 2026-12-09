@@ -132,6 +132,12 @@ impl GameWorld {
         from_pos: Position,
         to_pos: Position,
     ) -> Result<(), ReturnValue> {
+        // 772 `TCreature::Move` `if(Obj.isCreature()) Combat.DelayAttack(2000)` runs before
+        // any push check, so a refused push still delays the pusher's next swing (and keeps
+        // its chosen fight mode for `GetDefendDamage`) (`cract.cc:489-491`).
+        if let Some(k) = self.creatures.get_mut(actor) {
+            k.base_mut().delay_attack_ms(self.clock.server_ms, 2000);
+        }
         // Extract target position + race flag + type in a scoped borrow so `self` is free
         // for the `object_in_range` / `creature_is_peaceful` / `check_push_destination` calls below.
         let (target_pos, unpushable, moving_is_monster) = {
@@ -252,10 +258,6 @@ impl GameWorld {
         // wakeup stays, and `Execute` defers a `TDGo` there (`cract.cc` `CalculateDelay`).
         self.apply_notify_go_after_relocate(moving_creature, from_pos, final_pos, kick_dir, false);
 
-        // 772 `TCreature::Move` `this->Combat.DelayAttack(2000)`.
-        if let Some(k) = self.creatures.get_mut(actor) {
-            k.base_mut().delay_attack_ms(self.clock.server_ms, 2000);
-        }
         Ok(())
     }
 
@@ -414,117 +416,38 @@ impl GameWorld {
         Ok(())
     }
 
-    /// 772 `Move` HANG+hook destination walk-to-reach (`operate.cc:538-573`).
-    /// Picks the hangable item into an inventory slot, walks to the hook tile, then
-    /// re-enqueues a `Move` that will land the item on the hook once the player is in range.
+    /// 772 `Move` of a `HANG` object onto a hook tile the player is not next to
+    /// (`cract.cc:627-643`): pick the object up unless carried, walk next to the hook and
+    /// move it again (`carry_and_walk_772`). The retry moves one object (`Count` 1).
     fn hang_hook_walk_to_reach(
         &mut self,
         cid: CreatureId,
-        from_cylinder: Cylinder,
         from_pos: Position,
         to_pos: Position,
         item_id: ItemId,
-        count: u8,
         sprite_id: u16,
-        now: Instant,
     ) -> Result<(), ReturnValue> {
-        // Source must be a map tile — inventory/container to an out-of-range hook is a hard fail.
-        if from_pos.x == 0xFFFF {
-            return Err(ReturnValue::CannotThrow);
-        }
-
-        let (is_stackable, item_count) = {
-            let Some(item) = self.items.get(item_id) else {
-                return Err(ReturnValue::CannotThrow);
-            };
-            let Some(it) = self.items_db.items.get(&item.item_type) else {
-                return Err(ReturnValue::CannotThrow);
-            };
-            (it.stackable(), item.count)
-        };
-        let move_count = if is_stackable {
-            count as u32
+        let stack_pos = if from_pos.x == 0xFFFF {
+            0
         } else {
-            item_count as u32
+            self.map
+                .get_tile(from_pos)
+                .and_then(|t| t.get_item_stack_pos(item_id))
+                .unwrap_or(0)
         };
-
-        // Find a single inventory slot that can accept this item right now.
-        let mut temp_slot = None;
-        for slot in 1..=11 {
-            if self.player_query_add(cid, slot, item_id, move_count, CylinderFlags::NONE)
-                == ReturnValue::NoError
-            {
-                temp_slot = Some(slot);
-                break;
-            }
-        }
-        let Some(temp_slot) = temp_slot else {
-            return Err(ReturnValue::CannotThrow);
-        };
-
-        // Pick the item up into the temporary inventory slot.
-        let temp_cylinder = Cylinder::Inventory {
-            player_id: cid,
-            slot: temp_slot,
-        };
-        let moved_id = self
-            .internal_move_item(
-                Some(cid),
-                from_cylinder,
-                temp_cylinder,
-                item_id,
-                if is_stackable {
-                    count as u16
-                } else {
-                    item_count
-                },
-                CylinderFlags::NONE,
-                None,
-            )
-            .map_err(|_| ReturnValue::CannotThrow)?;
-
-        // Walk to the hook tile so the next `Move` passes `is_hang_hook_accessible`.
-        let walk_result = self.setup_player_walk_to_target(cid, to_pos, now);
-        if walk_result.is_err() {
-            // No path to the hook — put the item back on the ground.
-            let _ = self.internal_move_item(
-                Some(cid),
-                temp_cylinder,
-                from_cylinder,
-                moved_id,
-                u16::MAX,
-                CylinderFlags::NO_MERGE,
-                None,
-            );
-            return walk_result.map_err(|_| ReturnValue::ThereIsNoWay);
-        }
-
-        let new_obj = ActionObjectRef {
-            pos: Position::new(0xFFFF, temp_slot as u16, 0),
-            stack_pos: 0,
+        let obj = ActionObjectRef {
+            pos: from_pos,
+            stack_pos,
             sprite_id,
             creature_id: None,
         };
-
-        let has_steps = self
-            .creatures
-            .get(cid)
-            .is_some_and(|k| !k.base().walk_queue.is_empty());
-        if let Some(k) = self.creatures.get_mut(cid) {
-            k.base_mut().todo.queue.push_front(CreatureAction::Move {
-                obj: new_obj,
-                dest: to_pos,
-                count,
-                bound: None,
-            });
-            if has_steps {
-                k.base_mut().todo.queue.push_front(CreatureAction::Go);
-            }
-        }
-        if has_steps && self.todo_start_go_delay(cid, true) {
-            self.schedule_immediate_todo_wakeup(cid);
-        }
-        Ok(())
+        let retry = CreatureAction::Move {
+            obj,
+            dest: to_pos,
+            count: 1,
+            bound: Some(Thing::Item(item_id)),
+        };
+        self.todo_carry_walk_and_retry(cid, item_id, obj, to_pos, retry)
     }
 
     /// Handle the item branch of playerMoveThing.
@@ -540,7 +463,7 @@ impl GameWorld {
         to_pos: Position,
         count: u8,
         item_id: ItemId,
-        now: Instant,
+        _now: Instant,
     ) -> Result<(), ReturnValue> {
         // Verify client sprite ID matches
         if let Some(item) = self.items.get(item_id) {
@@ -623,18 +546,9 @@ impl GameWorld {
                     .items
                     .get(&self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
                 && it.is_hangable()
-                && !self.is_hang_hook_accessible(map_to_pos, player_pos, body.flags)
+                && !self.object_in_range(cid, map_to_pos, 1)
             {
-                return self.hang_hook_walk_to_reach(
-                    cid,
-                    from_cylinder,
-                    from_pos,
-                    to_pos,
-                    item_id,
-                    count,
-                    sprite_id,
-                    now,
-                );
+                return self.hang_hook_walk_to_reach(cid, from_pos, to_pos, item_id, sprite_id);
             }
         }
 
@@ -1007,22 +921,29 @@ mod push_phase_b_tests {
         assert!(matches!(todo.queue[1], CreatureAction::Move { .. }));
     }
 
-    /// P1: creature-container push adds the remaining walk cooldown to the 1000ms delay.
-    /// 772 `cract.cc:1157-1159`: `if EarliestWalkTime > ServerMilliseconds:
-    /// Delay += (int)(EarliestWalkTime - ServerMilliseconds)`.
+    /// P1: creature-container push adds the PUSHED creature's remaining walk cooldown to the
+    /// 1000ms delay. Original binary `ToDoMove` reads `GetCreature(Obj)->EarliestWalkTime`
+    /// (fusion32 `cract.cc:1157-1159` reads the pusher's): the pusher's own cooldown is ignored.
     #[test]
     fn creature_push_delay_includes_walk_cooldown() {
         let mut world = beat_driven_world();
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
-        let (actor, _mover, obj) = setup_push_arena_pb(&mut world, 5000, from, to);
-        // 3000ms walk cooldown remaining → delay = 1000 + 3000 = 4000.
+        let (actor, mover, obj) = setup_push_arena_pb(&mut world, 5000, from, to);
+        // Pushed creature: 3000ms walk cooldown remaining → delay = 1000 + 3000 = 4000.
+        world
+            .creatures
+            .get_mut(mover)
+            .unwrap()
+            .base_mut()
+            .earliest_walk_server_ms = 8000;
+        // The pusher's own cooldown does not count.
         world
             .creatures
             .get_mut(actor)
             .unwrap()
             .base_mut()
-            .earliest_walk_server_ms = 8000;
+            .earliest_walk_server_ms = 20_000;
 
         world
             .enqueue_player_move(actor, obj, to, 1)
@@ -1919,7 +1840,10 @@ mod push_followup_d1_d2_d3_tests {
 
         let actor_pos = Position::new(100, 99, 7);
         let from = Position::new(100, 100, 7);
-        let to = Position::new(100, 100, 8); // down a floor (dz = 1)
+        // Down a floor (dz = 1) through open air at (101,100,7): the original binary's
+        // `ThrowPossible` only tests lines on floors up to the origin's, so the column
+        // above the destination must be open.
+        let to = Position::new(101, 100, 8);
         for &p in &[actor_pos, from, to] {
             ensure_walkable_tile(&mut world.map, p, 1);
         }

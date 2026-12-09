@@ -645,7 +645,11 @@ impl GameWorld {
         // already validates the sprite for items, so `validate_move_object_ref`
         // (which rejects creatures) is not called here.
         let thing = self.internal_get_thing_move(cid, obj.pos, obj.stack_pos, obj.sprite_id);
-        let is_creature_container = matches!(thing, Some(Thing::Creature(_)));
+        let pushed = match thing {
+            Some(Thing::Creature(id)) => Some(id),
+            _ => None,
+        };
+        let is_creature_container = pushed.is_some();
         // 772 `GetObject` throws NOTACCESSIBLE if the object doesn't exist.
         if thing.is_none() {
             return Err(ReturnValue::NotPossible);
@@ -682,9 +686,12 @@ impl GameWorld {
             if to_tile.body().ground.is_none() {
                 return Err(ReturnValue::NotPossible);
             }
-            // 772 `cract.cc:1156-1159`: `Delay = 1000` + remaining walk cooldown.
+            // 772 `cract.cc:1156-1159`: `Delay = 1000` + the remaining walk cooldown of
+            // the pushed creature. The original binary reads the cooldown from the
+            // creature `GetCreature(Obj)` returned, not from the pusher (the fusion32
+            // decompile reads `this->EarliestWalkTime`).
             let mut d: u64 = 1000;
-            if let Some(k) = self.creatures.get(cid) {
+            if let Some(k) = pushed.and_then(|id| self.creatures.get(id)) {
                 let base = k.base();
                 if base.earliest_walk_server_ms > self.clock.server_ms {
                     d += base.earliest_walk_server_ms - self.clock.server_ms;

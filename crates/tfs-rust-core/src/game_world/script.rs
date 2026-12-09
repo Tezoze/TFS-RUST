@@ -1144,7 +1144,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     }
 
     fn get_world_time(&self) -> i32 {
-        crate::world::light::world_time_from_local_clock() as i32
+        self.world_time_minutes() as i32
     }
 
     fn get_world_light(&self) -> (u8, u8) {

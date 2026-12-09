@@ -382,6 +382,7 @@ fn set_monster_raid_spawn(
     };
     if let Some(m) = world.creatures.monster_mut(cid) {
         m.radius = radius;
+        m.start_position = m.base.position;
         if let Some(end) = life_end_round {
             m.life_end_round = Some(end);
         }

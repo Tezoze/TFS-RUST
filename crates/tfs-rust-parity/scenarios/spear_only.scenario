@@ -1,0 +1,14 @@
+# A paladin throws a single spear at a rat (TCombat::RangeAttack throw branch).
+name spear_only
+seed 42
+beats 200
+arena 7
+player p1 0 0
+vocation p1 paladin
+level p1 20
+hp p1 185 185
+mana p1 300 300
+equip p1 left 3277 1
+monster m rat 3 0
+at 2 p1 attack m
+wire

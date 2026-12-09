@@ -1,0 +1,10 @@
+# NPC %T prints a 12-hour clock: (Hour + 11) % 12 + 1, so noon is "12:00 pm" (original binary FormatNpcResponse; fusion32 printed "0:00 pm").
+name npc_time
+seed 51
+beats 120
+arena 7
+player p1 0 0
+npc al aldee 2 0
+at 5 p1 say hi
+at 30 p1 say time
+wire

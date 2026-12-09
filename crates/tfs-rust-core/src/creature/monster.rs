@@ -212,10 +212,14 @@ pub struct Monster {
     /// `MovePossible` leash (`crnonpl.cc:2148-2157`, `MonsterhomeInRange`). `<= 0` is `Home == 0`
     /// — never leashed. Set from the spawn zone `radius` at spawn time.
     pub home_radius: i32,
-    /// CipSoft `TCreature::Radius` — per-creature max Chebyshev step from the current tile
+    /// CipSoft `TCreature::Radius` — per-creature max Chebyshev distance from `start_position`
     /// (`crmain.cc:174`, default `INT_MAX`; raid `Wave->Radius` at `crmain.cc:2061`).
     /// Distinct from `home_radius`. `i32::MAX` never rejects. Attacking and Panic skip it.
     pub radius: i32,
+    /// CipSoft `TCreature::startx/starty/startz` — the tile the monster was created on
+    /// (`TMonster::TMonster`, `crnonpl.cc:2002`). The original binary measures `Radius` from
+    /// here in `TMonster::MovePossible` (fusion32 measures from `posx/posy`).
+    pub start_position: Position,
     pub ai_phase: MonsterAiPhase,
     pub think_interval_ms: u32,
     /// Script event names. Native idle still runs when `onThink` is registered.
@@ -341,11 +345,13 @@ impl Monster {
 
     pub fn with_config(mut base: CreatureBase, spawn: Position, config: MonsterAiConfig) -> Self {
         base.damage_map.clear();
+        let start_position = base.position;
         Self {
             base,
             spawn_position: spawn,
             home_radius: 0,
             radius: i32::MAX,
+            start_position,
             ai_phase: MonsterAiPhase::Idle,
             think_interval_ms: 1000,
             registered_events: HashSet::new(),

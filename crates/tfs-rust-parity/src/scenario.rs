@@ -20,6 +20,8 @@
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
 //! premium p1                 # premium account (PREMIUM_ACCOUNT right)
+//! murder p1 3600              # a saved murder this many seconds before login (max 20)
+//! radius m1 2                 # the monster's own roam Radius, as a raid wave sets it
 //! world nonpvp                # world type: normal (default), nonpvp or enforced
 //! vocation p1 knight          # knight paladin sorcerer druid (skill factors)
 //! level p1 20 [40]            # experience level, optional experience past it
@@ -37,7 +39,8 @@
 //! `pathraw <byte>...` (raw `CGoPath` direction bytes, parsed by the 772 parser),
 //! `stop`, `cancel`, `logout`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
 //! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `movez <type> <dx> <dy> <tx> <ty> <tz>`
-//! (drag to another floor), `use <type> <dx> <dy>`, `say <word>`.
+//! (drag to another floor), `use <type> <dx> <dy>`, `usewith <type> <slot> <totype> <tx> <ty>`,
+//! `usewith <type> <dx> <dy> <totype> <tx> <ty>` (map source), `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
 
 use anyhow::{Context, Result, bail};
@@ -163,6 +166,14 @@ pub enum Action {
         target: u16,
         at: (i32, i32),
     },
+    /// `usewith <type> dx dy <totype> tx ty`: use a map object on a map object
+    /// (`CUseTwoObjects` with a map source).
+    UseWithMap {
+        item: u16,
+        from: (i32, i32),
+        target: u16,
+        at: (i32, i32),
+    },
     /// `useon <type> <slot> <label>`: use an inventory object on a creature from the
     /// battle list (`CUseOnCreature`).
     UseOn {
@@ -225,6 +236,11 @@ pub struct Scenario {
     pub homes: Vec<Home>,
     /// `premium <player>`: the account is premium (7.72 `PREMIUM_ACCOUNT` right).
     pub premium: Vec<String>,
+    /// `murder <player> <seconds_ago>`: saved murder timestamps (`MurderTimestamps`).
+    pub murders: Vec<(String, i64)>,
+    /// `radius <monster> <r>`: the monster's own `TCreature::Radius`, measured from the
+    /// tile it was created on.
+    pub radii: Vec<(String, i32)>,
     /// `vocation <player> <name>`: Rust vocation id (1 sorcerer, 2 druid, 3 paladin, 4 knight).
     pub vocations: Vec<(String, i32)>,
     /// `level <player> <n> [progress]`.
@@ -317,6 +333,8 @@ impl Scenario {
             pz: Vec::new(),
             homes: Vec::new(),
             premium: Vec::new(),
+            murders: Vec::new(),
+            radii: Vec::new(),
             world: None,
             vocations: Vec::new(),
             levels: Vec::new(),
@@ -489,6 +507,8 @@ impl Scenario {
                 });
             }
             ("premium", 2) => self.premium.push(w[1].to_string()),
+            ("murder", 3) => self.murders.push((w[1].to_string(), w[2].parse()?)),
+            ("radius", 3) => self.radii.push((w[1].to_string(), int(2)?)),
             ("vocation", 3) => self.vocations.push((
                 w[1].to_string(),
                 match w[2] {
@@ -618,6 +638,12 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             slot: slot_nr(w[2])?,
             target: w[3].parse()?,
             at: (w[4].parse()?, w[5].parse()?),
+        },
+        ("usewith", 7) => Action::UseWithMap {
+            item: w[1].parse()?,
+            from: (w[2].parse()?, w[3].parse()?),
+            target: w[4].parse()?,
+            at: (w[5].parse()?, w[6].parse()?),
         },
         ("useon", 4) => Action::UseOn {
             item: w[1].parse()?,

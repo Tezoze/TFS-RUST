@@ -1,0 +1,13 @@
+# A throw down a floor only tests lines on floors up to the thrower's own (original binary ThrowPossible loops MinZ to min(OrigZ, DestZ); fusion32 loops to DestZ). A mountain blocks the line on floor 7, so throwing a rope through the open hole to the floor below is refused even though the line on floor 8 is clear.
+name throw_below_floor
+seed 42
+beats 80
+arena 6
+floor 1
+player p1 0 0
+item 3003 1 0
+item 1112 2 0
+hole 3 0
+watch 1 0
+at 1 p1 movez 3003 1 0 3 0 1
+wire

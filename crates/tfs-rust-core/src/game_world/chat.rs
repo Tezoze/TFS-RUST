@@ -476,14 +476,6 @@ impl GameWorld {
                 .or_insert(end);
         }
 
-        // Aggressive spoken spells — 772 `CastSpell` end `BlockLogout(60, false)`
-        // (`magic.cc:3636-3638`). Logout / swords yes; PZ-entry lock only when damage
-        // hits a *player* (`combat_execute_with_stimulus` → `Target->Type == PLAYER`).
-        // Using `true` here wrongly PZ-locked after UE / energy strike on monsters.
-        if spell.is_aggressive {
-            self.player_block_logout_infight(cid, false);
-        }
-
         // PC-3a: Dispatch the `onCastSpell` Lua callback.
         // C++ reference: 772 spell execution is hardcoded per `SpellNr` switch
         // (`magic.cc:3411+`); 1098 uses `InstantSpell::castSpell` → Lua callback.
@@ -499,6 +491,13 @@ impl GameWorld {
             has_param,
             &param,
         );
+        // Aggressive spoken spells — 772 `CastSpell` end `BlockLogout(60, false)`
+        // (`magic.cc:3636-3638`), after the spell's own effects, so its `CheckState`
+        // icons follow them. Logout / swords yes; PZ-entry lock only when damage hits a
+        // *player* (`combat_execute_with_stimulus` → `Target->Type == PLAYER`).
+        if spell.is_aggressive {
+            self.player_block_logout_infight(cid, false);
+        }
         tracing::debug!(
             ?cid,
             spell_words = %spell.words,

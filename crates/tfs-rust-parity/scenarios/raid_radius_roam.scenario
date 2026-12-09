@@ -1,0 +1,9 @@
+# A monster with its own Radius (as a raid wave sets it) roams within that distance of the tile it was created on (original binary TMonster::MovePossible measures from startx/starty; fusion32 from posx/posy, which never stops it).
+name raid_radius_roam
+seed 42
+beats 600
+arena 7
+player p1 -6 -6
+monster m1 deer 2 2
+radius m1 1
+wire

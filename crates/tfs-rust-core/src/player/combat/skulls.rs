@@ -635,6 +635,11 @@ impl GameWorld {
         let conns = self.spectator_conns(pos);
         let mut packets: Vec<(tfs_rust_common::ConnId, Vec<u8>)> = Vec::new();
         for conn in conns {
+            // `AnnounceChangedCreature` skips connections not in game state
+            // (`operate.cc:72`): a victim who just died hears no skull change.
+            if self.sessions.dead.contains(&conn) {
+                continue;
+            }
             let Some(observer) = self.sessions.conn_to_creature.get(&conn).copied() else {
                 continue;
             };

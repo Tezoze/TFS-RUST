@@ -108,11 +108,10 @@ impl CombatList {
         !self.entries.iter().any(|e| e.id.is_some())
     }
 
-    /// 772 `AddDamageToCombatList` (`crcombat.cc:862-878`).
+    /// 772 `AddDamageToCombatList` (`crcombat.cc:862-878`). A zero amount still claims or
+    /// refreshes an entry (the binary has no zero guard): a summon's 1-point hit splits into
+    /// two 0 halves.
     pub fn add(&mut self, attacker: CreatureId, damage: u64, round_nr: u32) {
-        if damage == 0 {
-            return;
-        }
         self.combat_damage = self.combat_damage.saturating_add(damage);
         if let Some(e) = self.entries.iter_mut().find(|e| e.id == Some(attacker)) {
             e.damage = e.damage.saturating_add(damage);

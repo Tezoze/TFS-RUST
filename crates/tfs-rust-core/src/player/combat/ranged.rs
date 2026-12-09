@@ -23,7 +23,6 @@ use tfs_rust_common::enums::CombatType;
 
 use crate::combat::math::{probe_hit, weapon_damage};
 use crate::combat::{CombatDamage, CombatParams};
-use crate::config::ConfigManager;
 use crate::creature::{CreatureKind, roll_target_defense};
 use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
@@ -126,18 +125,21 @@ impl GameWorld {
     /// 772 `GetWeapon` skips `RESTRICTLEVEL` / `RESTRICTPROFESSION` items (`crcombat.cc:62-76`).
     /// Era content applies those flags to **wands/rods** (Lua `weapon:level` / `:vocation`), not
     /// ordinary melee weapons — do not gate swords/clubs here.
+    ///
+    /// The original binary's `TCombat::RangeAttack` tests `Wand` before `Missile` and `Throw`
+    /// (fusion32 `crcombat.cc:634` tests missile/throw first): a wand in one hand and a spear
+    /// in the other fires the wand. A wand that fails its level/vocation gate is not the
+    /// `Wand` at all (`GetWeapon` skips it), so the throwing weapon is used.
     fn classify_player_ranged_arm(&self, cid: CreatureId) -> RangedArm {
         let w = self.player_get_combat_weapons(cid);
+        if let Some(wand_iid) = w.wand
+            && let Some(item) = self.items.get(wand_iid)
+            && self.player_meets_wand_requirements(cid, item.item_type)
+        {
+            return RangedArm::Wand;
+        }
         if w.missile.is_some() || w.throw_.is_some() {
             return RangedArm::Distance;
-        }
-        if let Some(wand_iid) = w.wand {
-            let Some(item) = self.items.get(wand_iid) else {
-                return RangedArm::None;
-            };
-            if self.player_meets_wand_requirements(cid, item.item_type) {
-                return RangedArm::Wand;
-            }
         }
         RangedArm::None
     }
@@ -190,7 +192,9 @@ impl GameWorld {
         let server_ms = self.clock.server_ms;
 
         // Read the wand item id + WandDef snapshot before any mutation.
-        let (wand_iid, wand_item_type) = match self.player_get_weapon(cid, true) {
+        // `TCombat::Wand`, not the first hand's weapon: with a wand and a spear the wand
+        // fires (`RangeAttack` tests `Wand` first).
+        let (wand_iid, wand_item_type) = match self.player_get_combat_weapons(cid).wand {
             Some(iid) => {
                 let Some(item) = self.items.get(iid) else {
                     return RangedAttackResult::Rearm;
@@ -270,23 +274,14 @@ impl GameWorld {
             }
             return RangedAttackResult::Rearm;
         }
-        let profile = self.mechanics.profile;
-        let magic_tries =
-            ConfigManager::scale_tries(mana_cost as u64, self.config.rate_magic().unwrap_or(1.0));
-        let mut levels_gained = 0u32;
-        let mut new_maglevel = 0i32;
-        {
-            let hooks = &self.mechanics.hooks;
-            if let Some(p) = self.creatures.player_mut(cid) {
-                if !infinite_mana {
-                    p.mana -= mana_cost;
-                }
-                levels_gained = p.magic_increase(magic_tries, &profile, hooks);
-                new_maglevel = p.skills.maglevel;
-            }
+        // `CheckMana(Master, ManaConsumption, 0, 0)`: mana `Change` and soul `Change(0)` each
+        // send player data, then the magic-level tries and the spell clock (`magic.cc:731`).
+        if infinite_mana {
+            self.spell_spend_mana(cid, 0, 0);
+        } else {
+            self.spell_spend_mana(cid, mana_cost.max(0) as u32, 0);
         }
-        // TFS `addManaSpent` → `sendStats()` + advance text.
-        self.notify_magic_tries_gained(cid, levels_gained, new_maglevel);
+        self.player_apply_spell_exhaust_ms(cid, 0);
 
         // Damage roll — `AttackStrength + random(-AttackVariation, AttackVariation)`
         // (`crcombat.cc:731`). Map `[min, max]` → `Strength = (min+max)/2`, `Variation = (max-min)/2`.
@@ -908,15 +903,29 @@ impl GameWorld {
         } else {
             return;
         };
-        if remove_entire {
-            let _ = self.internal_remove_item_from_inventory_slot(cid, slot, iid);
-            self.items.remove(iid);
-            self.broadcast_player_inventory_slot(cid, slot, None);
-        } else {
-            self.broadcast_player_inventory_slot(cid, slot, Some(iid));
-        }
+        // 772 `Move(Ammo -> DropCon)` (`crcombat.cc:847`), then the player data with the
+        // lighter load (`NotifyCreature` after the move), not the stale weight first.
+        // Moving the whole object clears the slot first. Moving one of a stack creates the
+        // split-off object on the map first, then changes the stack's amount, unless it
+        // merges into the top object there: `Merge` changes the source first (`operate.cc`
+        // `Move` / `Merge`).
         let dropped = self.items.insert(crate::item::Item::new_single(item_type));
-        let _ = self.internal_add_item_to_tile(drop_pos, dropped, CylinderFlags::NO_LIMIT);
+        let merges = self.tile_merge_target(dropped, drop_pos, 1).is_some();
+        if remove_entire || merges {
+            if remove_entire {
+                let _ = self.internal_remove_item_from_inventory_slot(cid, slot, iid);
+                self.items.remove(iid);
+                self.send_player_inventory_slot(cid, slot, None);
+            } else {
+                self.send_player_inventory_slot(cid, slot, Some(iid));
+            }
+            let _ = self.internal_add_item_to_tile(drop_pos, dropped, CylinderFlags::NO_LIMIT);
+        } else {
+            let _ = self.internal_add_item_to_tile(drop_pos, dropped, CylinderFlags::NO_LIMIT);
+            self.send_player_inventory_slot(cid, slot, Some(iid));
+        }
+        self.recompute_player_inventory_weight(cid);
+        self.send_player_stats(cid);
     }
 
     /// Decrement an inventory item's `count` by 1, removing it when `count` reaches 0, and push
@@ -938,6 +947,10 @@ impl GameWorld {
         if remove {
             let _ = self.internal_remove_item_from_inventory_slot(cid, slot, iid);
             self.items.remove(iid);
+        }
+        // The player data carries the lighter load (`Delete`/`Change` then `NotifyCreature`).
+        self.recompute_player_inventory_weight(cid);
+        if remove {
             self.broadcast_player_inventory_slot(cid, slot, None);
         } else {
             self.broadcast_player_inventory_slot(cid, slot, Some(iid));

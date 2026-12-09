@@ -1,5 +1,5 @@
 scenario monster_spells_warlock
 heap: match (74 lines)
-rng: match (245 lines)
+rng: match (246 lines)
 state: match (32 lines)
 wire: match (25 lines)

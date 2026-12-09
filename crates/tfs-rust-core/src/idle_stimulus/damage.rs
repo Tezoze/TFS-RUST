@@ -260,11 +260,14 @@ impl GameWorld {
             .unwrap_or(0);
         let hp_damage = stimulus_damage.min(hp_now);
         let applied = {
+            // 772 `Responsible`: the attacker, or its master when it has one. A master that
+            // no longer exists leaves `Responsible = NULL` (original binary
+            // `TCreature::Damage`; fusion32 falls back to the attacker).
             let responsible = attacker.and_then(|aid| {
-                self.creatures
-                    .get(aid)
-                    .and_then(|k| k.base().master)
-                    .or(attacker)
+                match self.creatures.get(aid).and_then(|k| k.base().master) {
+                    Some(master) => self.creatures.contains_key(master).then_some(master),
+                    None => Some(aid),
+                }
             });
             let credit = attacker.map(|_| crate::combat::CombatListCredit {
                 round_nr: self.clock.round_nr,

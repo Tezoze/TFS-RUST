@@ -1,0 +1,15 @@
+# A paladin throws from a stack of five spears at a troll until it dies (TCombat::RangeAttack throw branch): the stack shrinks, spears break or land, capacity updates.
+name spear_stack
+seed 44
+beats 400
+arena 7
+player p1 0 0
+vocation p1 paladin
+level p1 20
+hp p1 185 185
+mana p1 300 300
+skill p1 distance 40
+equip p1 left 3277 5
+monster m troll 3 0
+at 2 p1 attack m
+wire

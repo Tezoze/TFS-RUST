@@ -44,6 +44,15 @@ pub fn ambient_from_world_time(wt: i16) -> (u8, u8) {
     }
 }
 
+impl crate::game_world::GameWorld {
+    /// The game clock in game minutes (772 `GetTime`, `time.cc:43`): the pinned time when
+    /// one is set, else the real-clock mapping.
+    pub(crate) fn world_time_minutes(&self) -> i16 {
+        self.world_time_override
+            .unwrap_or_else(world_time_from_local_clock)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -493,7 +493,7 @@ fn test_defend_fight_mode_non_attacker_is_defensive() {
 
     let base = test_creature_base();
     let m = Monster::with_config(base, Position::new(100, 100, 7), MonsterAiConfig::default());
-    let snap = melee_defense_snapshot(&CreatureKind::Monster(m));
+    let snap = melee_defense_snapshot(&CreatureKind::Monster(m), 0);
     assert_eq!(snap.defend_mode, FightMode::Defensive);
 }
 
@@ -511,7 +511,7 @@ fn test_defend_fight_mode_player_following_is_defensive() {
     player.base.attack_target = Some(dummy);
     player.base.follow_target = Some(dummy);
     assert_eq!(
-        defend_fight_mode_for_target(&CreatureKind::Player(player)),
+        defend_fight_mode_for_target(&CreatureKind::Player(player), 0),
         FightMode::Defensive,
         "Following must force DEFENSIVE defend mode"
     );
@@ -530,7 +530,7 @@ fn test_defend_fight_mode_monster_chase_follow_stays_balanced() {
     base.follow_target = Some(dummy); // pathfinding chase, not Following
     let m = Monster::with_config(base, Position::new(100, 100, 7), MonsterAiConfig::default());
     assert_eq!(
-        defend_fight_mode_for_target(&CreatureKind::Monster(m)),
+        defend_fight_mode_for_target(&CreatureKind::Monster(m), 0),
         FightMode::Balanced
     );
 }

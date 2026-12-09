@@ -210,7 +210,7 @@ fn pvp_config_defaults_and_reads_lock_times() {
     assert_eq!(pvp.white_skull_time_secs, 15 * 60);
     assert_eq!(pvp.pz_locked_rounds(), 60);
     assert_eq!(pvp.white_skull_rounds(), 900);
-    assert_eq!(pvp.unjust_day_secs, 86_000);
+    assert_eq!(pvp.unjust_day_secs, 86_400);
     assert_eq!(pvp.kills_day_red, 3);
     assert_eq!(pvp.kills_day_ban, 6);
     assert_eq!(pvp.red_skull_duration_secs, 30 * 24 * 60 * 60);

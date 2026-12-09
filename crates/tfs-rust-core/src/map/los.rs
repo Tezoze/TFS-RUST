@@ -114,7 +114,11 @@ impl Map {
             start_t = 0;
         }
 
-        while min_z <= dest_z {
+        // The original binary walks `MinZ` only up to `min(OrigZ, DestZ)`: a throw never scans
+        // a line on a floor below the thrower (bin/game `ThrowPossible`; fusion32 `info.cc`
+        // loops to `DestZ`).
+        let max_z = orig_z.min(dest_z);
+        while min_z <= max_z {
             let mut last_x = orig_x;
             let mut last_y = orig_y;
             if (dest_x != orig_x || dest_y != orig_y) && max_t > 0 {

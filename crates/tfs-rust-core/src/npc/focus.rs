@@ -800,7 +800,7 @@ impl GameWorld {
         };
         let mut rng = |lo: i32, hi: i32| -> i32 { shared.borrow().parity_random(lo, hi) };
 
-        let game_minutes = crate::world::light::world_time_from_local_clock();
+        let game_minutes = shared.borrow().world_time_minutes();
         let (game_hour, game_minute) = ((game_minutes / 60) as u8, (game_minutes % 60) as u8);
 
         let mut ctx = EvalContext {

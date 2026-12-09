@@ -205,6 +205,8 @@ pub struct GameWorld {
     /// Manual `setWorldLight(level, color)` override when `defaultWorldLight` is false.
     /// TFS `Game::setWorldLightInfo` (`gameserver/src/luascript.cpp:3132-3145`).
     pub(crate) world_light_override: Option<(u8, u8)>,
+    /// Pinned game clock in game minutes (parity lab: noon); `None` follows the real clock.
+    pub(crate) world_time_override: Option<i16>,
     /// Corpus recv-bandwidth lag (`communication.cc:141-229`) — not beat-stall.
     pub(crate) net_load: crate::net_load::NetLoad,
     /// `addEvent` / `stopEvent` scheduler — `None` in tests / when Lua is unavailable.
@@ -443,6 +445,7 @@ impl GameWorld {
             raids: crate::raid_waves::RaidScheduler::default(),
             last_ambiente_brightness: -1,
             world_light_override: None,
+            world_time_override: None,
             net_load: crate::net_load::NetLoad::default(),
             scheduler: None,
             obs: crate::obs::GameObs::new(),

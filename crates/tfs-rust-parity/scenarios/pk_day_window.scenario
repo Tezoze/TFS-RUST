@@ -1,0 +1,22 @@
+# The red-skull day window is 24*60*60 = 86400 seconds (original binary TPlayer::CheckPlayerkilling, 0x15180; fusion32 used 86000). p1 has two unjustified murders 86200 seconds old and kills unmarked p2: that is the third murder of the day, so p1 gets a red skull.
+name pk_day_window
+seed 43
+beats 400
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 435 435
+mana p1 95 95
+skill p1 sword 60
+equip p1 right 3264
+murder p1 86200
+murder p1 86200
+player p2 1 0
+vocation p2 knight
+level p2 20
+hp p2 40 435
+mana p2 95 95
+at 2 p1 tactics 1 0 0
+at 3 p1 attack p2
+wire

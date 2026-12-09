@@ -331,7 +331,8 @@ fn playerkiller_end_from_skulltime(skulltime: i64) -> i64 {
 /// 772 `TPlayer::Regenerate` numbers — `crplayer.cc:1404-1414`.
 ///
 /// `Regen = min(FoodTime / 3, OfflineTime / 15)`. HP `+= Regen/4`, mana `+= Regen`,
-/// food `-= Regen * 3`. Soul `+= OfflineTime / 900` when offline longer than 900s.
+/// food `-= Regen * 3`. Soul `+= OfflineTime / 900` when offline at least 900s (original
+/// binary `cmp $0x383; jg`, i.e. `>= 900`; fusion32 tests `> 900`).
 /// Caps are the caller's max HP, max mana, and max soul.
 pub(crate) fn named_bed_offline_regen(
     food_remaining: u32,
@@ -353,7 +354,7 @@ pub(crate) fn named_bed_offline_regen(
         mana = (mana + regen as i32).min(max_mana);
         food = food.saturating_sub(regen.saturating_mul(3));
     }
-    if offline_secs > 900 {
+    if offline_secs >= 900 {
         soul = (soul + (offline_secs / 900) as i32).min(soul_max.max(0));
     }
     (food, health, mana, soul)
@@ -778,5 +779,15 @@ mod tests {
         assert!(q.remove(&ConnId(7)));
         assert!(q.pop_wait().is_none());
         assert!(!q.contains(&ConnId(7)));
+    }
+
+    /// Soul `+= OfflineTime / 900` from exactly 900 seconds offline (original binary
+    /// `TPlayer::Regenerate`: `cmp $0x383; jg`).
+    #[test]
+    fn named_bed_soul_counts_exactly_900_seconds() {
+        let (_, _, _, soul) = named_bed_offline_regen(0, 900, 100, 100, 50, 50, 10, 100);
+        assert_eq!(soul, 11);
+        let (_, _, _, soul) = named_bed_offline_regen(0, 899, 100, 100, 50, 50, 10, 100);
+        assert_eq!(soul, 10);
     }
 }

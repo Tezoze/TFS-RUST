@@ -701,9 +701,11 @@ impl GameWorld {
             }
             PlayerChaseOutcome::Adjacent | PlayerChaseOutcome::RangedStrike if following => {
                 // `Attack()` returns when Following — chase already handled; re-arm without strike.
+                // `TPlayer::IdleStimulus`: `ToDoAttack` (a ranged weapon queues `ToDoWait(100)`
+                // first, `cract.cc:1419-1421`) then `ToDoStart`, whose `CalculateDelay` reads the
+                // front entry (`cract.cc:1062-1075`).
                 let _ = self.enqueue_creature_attack(cid);
-                let delay = self.todo_attack_delay_ms(cid).max(1);
-                self.todo_start_from_action(cid, delay);
+                self.todo_start(cid);
                 trace_creature_todo(self, cid, "player_attack_following");
                 TodoExecuteKind::AttackDeferred
             }
@@ -724,9 +726,11 @@ impl GameWorld {
                     trace_creature_todo(self, cid, "player_attack_strike_target_gone");
                     return TodoExecuteKind::AttackDeferred;
                 }
+                // `TPlayer::IdleStimulus`: `ToDoAttack` (a ranged weapon queues `ToDoWait(100)`
+                // first, `cract.cc:1419-1421`) then `ToDoStart`, whose `CalculateDelay` reads the
+                // front entry (`cract.cc:1062-1075`).
                 let _ = self.enqueue_creature_attack(cid);
-                let delay = self.todo_attack_delay_ms(cid).max(1);
-                self.todo_start_from_action(cid, delay);
+                self.todo_start(cid);
                 trace_creature_todo(self, cid, "player_attack_strike");
                 TodoExecuteKind::AttackDeferred
             }
@@ -751,9 +755,11 @@ impl GameWorld {
                     trace_creature_todo(self, cid, "player_attack_ranged_target_gone");
                     return TodoExecuteKind::AttackDeferred;
                 }
+                // `TPlayer::IdleStimulus`: `ToDoAttack` (a ranged weapon queues `ToDoWait(100)`
+                // first, `cract.cc:1419-1421`) then `ToDoStart`, whose `CalculateDelay` reads the
+                // front entry (`cract.cc:1062-1075`).
                 let _ = self.enqueue_creature_attack(cid);
-                let delay = self.todo_attack_delay_ms(cid).max(1);
-                self.todo_start_from_action(cid, delay);
+                self.todo_start(cid);
                 trace_creature_todo(self, cid, "player_attack_ranged_strike");
                 TodoExecuteKind::AttackDeferred
             }
