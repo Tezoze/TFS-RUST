@@ -312,7 +312,18 @@ impl NpcActionHost for GameWorld {
         player: CreatureId,
         callback_id: tfs_rust_content::npcs::NpcCallbackId,
     ) -> Result<(), String> {
-        if crate::lua::scope::fire_npc_custom_action(self, npc, player, callback_id) {
+        let mut vars = tfs_rust_content::npcs::NpcCustomVars::default();
+        self.invoke_custom_action_with_vars(npc, player, callback_id, &mut vars)
+    }
+
+    fn invoke_custom_action_with_vars(
+        &mut self,
+        npc: CreatureId,
+        player: CreatureId,
+        callback_id: tfs_rust_content::npcs::NpcCallbackId,
+        vars: &mut tfs_rust_content::npcs::NpcCustomVars,
+    ) -> Result<(), String> {
+        if crate::lua::scope::fire_npc_custom_action(self, npc, player, callback_id, vars) {
             Ok(())
         } else {
             Err("custom action failed or returned false".into())

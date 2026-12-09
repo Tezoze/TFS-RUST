@@ -139,4 +139,19 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
             callback_id,
         )
     }
+    fn invoke_custom_action_with_vars(
+        &mut self,
+        npc: CreatureId,
+        player: CreatureId,
+        callback_id: NpcCallbackId,
+        vars: &mut tfs_rust_content::npcs::NpcCustomVars,
+    ) -> Result<(), String> {
+        NpcActionHost::invoke_custom_action_with_vars(
+            &mut **self.world.borrow_mut(),
+            npc,
+            player,
+            callback_id,
+            vars,
+        )
+    }
 }

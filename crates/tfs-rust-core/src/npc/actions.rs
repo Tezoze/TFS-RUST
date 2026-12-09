@@ -102,6 +102,19 @@ pub trait NpcActionHost {
         player: CreatureId,
         callback_id: tfs_rust_content::npcs::NpcCallbackId,
     ) -> Result<(), String>;
+
+    /// Like [`Self::invoke_custom_action`], with the conversation registers the callback
+    /// may read and change.
+    fn invoke_custom_action_with_vars(
+        &mut self,
+        npc: CreatureId,
+        player: CreatureId,
+        callback_id: tfs_rust_content::npcs::NpcCallbackId,
+        vars: &mut tfs_rust_content::npcs::NpcCustomVars,
+    ) -> Result<(), String> {
+        let _ = vars;
+        self.invoke_custom_action(npc, player, callback_id)
+    }
 }
 
 /// Logging context for a failed action.

@@ -446,7 +446,35 @@ pub fn apply_dialogue_plan(
                     }
                 }
                 DialogueAction::Custom { callback_id, .. } => {
-                    match host.invoke_custom_action(meta.npc_id, player, *callback_id) {
+                    let mut vars = tfs_rust_content::npcs::NpcCustomVars {
+                        topic: ctx.topic,
+                        price: ctx.price,
+                        amount: ctx.amount,
+                        item_type: ctx.item_type,
+                        data: ctx.data,
+                        numbers: ctx.captures,
+                        text: ctx.session_string.clone(),
+                    };
+                    let result = host.invoke_custom_action_with_vars(
+                        meta.npc_id,
+                        player,
+                        *callback_id,
+                        &mut vars,
+                    );
+                    // Registers the callback changed act like `Set` actions, so the rest
+                    // of the rule and the next message see them.
+                    for (var, old, new) in [
+                        (SessionVar::Topic, ctx.topic, vars.topic),
+                        (SessionVar::Price, ctx.price, vars.price),
+                        (SessionVar::Amount, ctx.amount, vars.amount),
+                        (SessionVar::Type, ctx.item_type, vars.item_type),
+                        (SessionVar::Data, ctx.data, vars.data),
+                    ] {
+                        if old != new {
+                            apply_session_set(var, new, &mut plan, ctx, trace);
+                        }
+                    }
+                    match result {
                         Ok(()) => {
                             trace.push(DialogueEvent::Mutate {
                                 player,

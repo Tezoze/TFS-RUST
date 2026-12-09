@@ -593,9 +593,10 @@ pub fn fire_npc_custom_action(
     npc: CreatureId,
     player: CreatureId,
     callback: tfs_rust_content::npcs::NpcCallbackId,
+    vars: &mut tfs_rust_content::npcs::NpcCustomVars,
 ) -> bool {
     crate::lua::lend::with_script_world(world, |events| {
-        events.on_npc_custom_action(npc, player, callback)
+        events.on_npc_custom_action(npc, player, callback, vars)
     })
 }
 

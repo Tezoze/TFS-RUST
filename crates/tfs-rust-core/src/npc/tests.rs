@@ -3035,6 +3035,17 @@ fn custom_action_say_joins_replies_in_order() {
             }
             Ok(())
         }
+        fn invoke_custom_action_with_vars(
+            &mut self,
+            npc: CreatureId,
+            player: CreatureId,
+            id: NpcCallbackId,
+            vars: &mut tfs_rust_content::npcs::NpcCustomVars,
+        ) -> Result<(), String> {
+            // Like a script doing `vars.topic = vars.number`.
+            vars.topic = vars.numbers[0];
+            self.invoke_custom_action(npc, player, id)
+        }
         fn collect_npc_lines(&mut self, _: CreatureId, on: bool) {
             self.collecting = on;
         }
@@ -3085,7 +3096,7 @@ fn custom_action_say_joins_replies_in_order() {
     };
     let matched = super::match_rule::RuleMatch {
         rule_index: 0,
-        captures: Default::default(),
+        captures: super::match_rule::MatchCaptures { values: [42, -1] },
     };
     let plan = apply_dialogue_plan(
         &program,
@@ -3104,6 +3115,8 @@ fn custom_action_say_joins_replies_in_order() {
     let delays: Vec<u32> = plan.replies.iter().map(|r| r.delay_ms).collect();
     assert_eq!(delays, [1000, 4100, 7200]);
     assert!(!host.collecting);
+    // The callback saw %1 and its topic change carried back into the conversation.
+    assert_eq!(plan.topic, Some(42));
 }
 
 /// A blessing kept as a quest value (101-105) counts as owned, so the service refuses a
