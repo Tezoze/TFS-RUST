@@ -75,7 +75,9 @@ impl NpcRuntimeState {
             policy,
             topic: 0,
             price: 0,
-            amount: 0,
+            // `TNPC::TNPC` sets `Amount = 1` (`crnonpl.cc:1577`), so a bare `Create(Type)`
+            // gives one object until a rule sets `Amount`.
+            amount: 1,
             item_type: 0,
             data: 0,
             session_string: String::new(),

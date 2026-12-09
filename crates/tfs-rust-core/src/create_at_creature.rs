@@ -32,6 +32,17 @@ impl GameWorld {
         let iid = self.items.insert(item);
         let amount = u32::from(count);
 
+        // `CheckWeight(CreatureID, Type, Value, 0)` first (`operate.cc:2700-2704`, `:840-880`):
+        // an object without `TAKE` or one over the carry limit goes straight to the floor.
+        let takeable = self
+            .items_db
+            .items
+            .get(&item_type)
+            .is_some_and(|it| it.pickupable());
+        if !takeable || !self.player_has_capacity(cid, iid, amount, CylinderFlags::NONE) {
+            return self.create_at_creature_on_floor(pos, iid);
+        }
+
         let slots = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.equipment_slots,
             _ => [None; 11],
@@ -49,6 +60,15 @@ impl GameWorld {
                 Placed::NotYet => containers_first = !containers_first,
             }
         }
+        self.create_at_creature_on_floor(pos, iid)
+    }
+
+    /// `Create(GetMapContainer(Creature->CrObject), …)`: the creature's own field.
+    fn create_at_creature_on_floor(
+        &mut self,
+        pos: tfs_rust_common::Position,
+        iid: ItemId,
+    ) -> Option<ItemId> {
         match self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT) {
             Ok(placed) => Some(placed),
             Err(_) => {

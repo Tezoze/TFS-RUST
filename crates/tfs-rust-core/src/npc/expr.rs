@@ -135,22 +135,23 @@ fn apply_op(op: ExprOp, l: i32, r: i32) -> i32 {
 /// (including lowercase `%n/%a/%p/%t` and unknown letters) consumes both characters
 /// and emits nothing.
 pub fn format_npc_response(template: &str, ctx: &EvalContext<'_>) -> String {
+    // Walk characters, not UTF-8 bytes: the scripts hold Latin-1 text (`é`, `´`) that the
+    // 7.72 server keeps one byte per character and the codec writes back as Latin-1.
     let mut out = String::with_capacity(template.len() + 16);
-    let bytes = template.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 1 < bytes.len() {
-            if let Some(s) = format_escape(bytes[i + 1], ctx) {
+    let mut chars = template.chars();
+    while let Some(c) = chars.next() {
+        if c == '%' {
+            let Some(esc) = chars.next() else {
+                out.push(c);
+                break;
+            };
+            if let Some(s) = u8::try_from(esc).ok().and_then(|b| format_escape(b, ctx)) {
                 out.push_str(&s);
-                i += 2;
-                continue;
             }
-            // Unknown escape: consume `%` and the following byte without emitting.
-            i += 2;
+            // Unknown escape: consume `%` and the following character without emitting.
             continue;
         }
-        out.push(bytes[i] as char);
-        i += 1;
+        out.push(c);
     }
     out
 }

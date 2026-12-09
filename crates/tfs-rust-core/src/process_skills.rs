@@ -277,17 +277,26 @@ impl GameWorld {
                             }
                         }
                         ConditionType::Outfit | ConditionType::Infight => {
+                            // The swords bit is `RoundNr < EarliestLogoutRound`, refreshed only
+                            // by `CheckState` (`crplayer.cc:1246`), which `ProcessSkills` never
+                            // calls without a skill event; `ProcessCreatures` sends it
+                            // (`crmain.cc:1097-1099`). So the Infight mirror ends silently here.
+                            let silent = cond.ctype == ConditionType::Infight;
                             if let Some(left) = cond.timer_rounds_left {
                                 if left <= 1 {
                                     remove = true;
-                                    ended_ctypes.push(cond.ctype);
+                                    if !silent {
+                                        ended_ctypes.push(cond.ctype);
+                                    }
                                 } else {
                                     cond.timer_rounds_left = Some(left - 1);
                                 }
                             } else if let ConditionData::Generic { ticks } = &mut cond.data {
                                 if *ticks <= 0 {
                                     remove = true;
-                                    ended_ctypes.push(cond.ctype);
+                                    if !silent {
+                                        ended_ctypes.push(cond.ctype);
+                                    }
                                 } else {
                                     *ticks = (*ticks).saturating_sub(1000);
                                 }

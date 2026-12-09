@@ -100,7 +100,7 @@ pub fn apply_dialogue_plan(
                 }
                 DialogueAction::Say { text: template, .. } => {
                     let response = format_npc_response(template, ctx);
-                    if response.len() > 255 {
+                    if response.chars().count() > 255 {
                         // C++ `FormatNpcResponse` drops the reply and logs an error when
                         // the 256-byte `char` buffer would overflow (`crnonpl.cc:1116-1119`).
                         tracing::warn!(
@@ -111,7 +111,8 @@ pub fn apply_dialogue_plan(
                         );
                         continue 'action;
                     }
-                    let byte_len = response.len();
+                    // `strlen` of the Latin-1 text the client gets: one byte per character.
+                    let byte_len = response.chars().count();
                     plan.replies.push(PlannedReply {
                         text: response.clone(),
                         delay_ms: talk_delay,

@@ -34,6 +34,9 @@ pub struct Outfit {
     pub look_legs: i32,
     pub look_feet: i32,
     pub look_addons: i32,
+    /// 772 `TOutfit::ObjectType`: the object shown when `look_type` is 0
+    /// (`Outfit = (0,TypeID)` in `.npc` / `.mon`, `sending.cc` AddOutfit).
+    pub look_type_ex: i32,
 }
 
 impl Default for Outfit {
@@ -45,6 +48,7 @@ impl Default for Outfit {
             look_legs: 0,
             look_feet: 0,
             look_addons: 0,
+            look_type_ex: 0,
         }
     }
 }

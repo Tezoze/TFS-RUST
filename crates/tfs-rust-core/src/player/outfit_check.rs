@@ -48,6 +48,7 @@ mod tests {
             look_legs: 3,
             look_feet: 4,
             look_addons: 0,
+            look_type_ex: 0,
         }
     }
 

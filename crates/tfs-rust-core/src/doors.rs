@@ -272,12 +272,12 @@ fn use_quest_door(
     item_type: u16,
     to: Position,
 ) -> bool {
-    let mut quest_value = custom_i32(world, item_id, remere_attr::DOORQUESTVALUE).unwrap_or(0);
-    if quest_value == 0 {
-        quest_value = -1;
-    }
+    // 772 `UseQuestDoor` (`moveuse.cc:2108-2113`): refuse when
+    // `GetQuestValue(DoorQuestNumber) != DoorQuestValue`. Quest values the player never
+    // set read 0 (zeroed array), so read them through the 772 reader, not Lua's -1.
+    let quest_value = custom_i32(world, item_id, remere_attr::DOORQUESTVALUE).unwrap_or(0);
     let quest_number = custom_i32(world, item_id, remere_attr::DOORQUESTNUMBER).unwrap_or(0);
-    let stored = world.player_get_storage(cid, quest_number as u32);
+    let stored = world.player_quest_value_772(cid, quest_number as u32);
     if stored == quest_value || player_has_access(world, cid) {
         transform(world, item_id, item_type.saturating_add(1));
         teleport(world, cid, to, true);
