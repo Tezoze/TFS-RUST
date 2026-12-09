@@ -199,8 +199,14 @@ impl GameWorld {
 
         // `crnonpl.cc:2142-2146`: `posz != z` → false. C5 already gates this (only called
         // when `dz == 0` for monsters), but guard defensively.
-        let (cur_pos, speed, state, radius) = match self.creatures.get(cid) {
-            Some(CreatureKind::Monster(m)) => (m.base.position, m.base.speed, m.state, m.radius),
+        let (cur_pos, start, speed, state, radius) = match self.creatures.get(cid) {
+            Some(CreatureKind::Monster(m)) => (
+                m.base.position,
+                m.start_position,
+                m.base.speed,
+                m.state,
+                m.radius,
+            ),
             _ => return Ok(false),
         };
         if cur_pos.z != dest.z {
@@ -208,12 +214,13 @@ impl GameWorld {
         }
 
         // `crnonpl.cc:2154-2159`: per-creature `Radius` (unless ATTACKING/PANIC).
-        // `Distance = max(abs(x - posx), abs(y - posy))`; `Distance > Radius` → false.
+        // `Distance = max(abs(x - startx), abs(y - starty))`; `Distance > Radius` → false
+        // (original binary; fusion32 measures from `posx/posy`).
         // V2: `Radius` is per-creature (default `i32::MAX`), not a race flag.
         if state != MonsterState::Attacking && state != MonsterState::Panic {
             let distance = std::cmp::max(
-                (dest.x as i32 - cur_pos.x as i32).unsigned_abs() as i32,
-                (dest.y as i32 - cur_pos.y as i32).unsigned_abs() as i32,
+                (dest.x as i32 - start.x as i32).unsigned_abs() as i32,
+                (dest.y as i32 - start.y as i32).unsigned_abs() as i32,
             );
             if distance > radius {
                 return Ok(false);

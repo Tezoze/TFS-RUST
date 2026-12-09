@@ -1186,28 +1186,34 @@ impl GameWorld {
         }
         let choice = self.dance_choice();
         let dir = crate::sim_glibc_rand::DANCE_DIR_ORDER[choice as usize];
-        // Hold (`rand()%5` case 4) stays on the tile. A sidestep queues only when it
-        // remains on band and `MovePossible` accepts it (`crnonpl.cc:2826-2832`).
+        // Hold (`rand()%5` case 4) stays on the tile and never calls `MovePossible`. A
+        // sidestep runs `MovePossible(Execute=true)` first (it may kick boxes or creatures)
+        // and only then checks the band: `<= 1` in melee, `== 4` at range (original binary
+        // `TMonster::IdleStimulus`; fusion32 checks the band first, `crnonpl.cc:2826-2832`).
         let stepped = if attack_matches {
             match dir {
                 Some(step) => {
                     let dest = pos.offset(step);
-                    if chebyshev(dest, target_pos) != band {
-                        None
-                    } else {
-                        match self.monster_move_possible_execute(cid, dest) {
-                            Ok(true) => Some(dest),
-                            Ok(false) => None,
-                            Err(()) => {
-                                // `IdleStimulus` catch (`crnonpl.cc:2909-2917`): Target = 0,
-                                // ToDoClear, ToDoWait(1000), ToDoStart, return.
-                                self.monster_exhausted_wait(cid, true);
-                                return false;
-                            }
+                    match self.monster_move_possible_execute(cid, dest) {
+                        Ok(true) => {
+                            let dest_distance = chebyshev(dest, target_pos);
+                            let in_band = if band == 1 {
+                                dest_distance <= 1
+                            } else {
+                                dest_distance == band
+                            };
+                            in_band.then_some(dest)
+                        }
+                        Ok(false) => None,
+                        Err(()) => {
+                            // `IdleStimulus` catch (`crnonpl.cc:2909-2917`): Target = 0,
+                            // ToDoClear, ToDoWait(1000), ToDoStart, return.
+                            self.monster_exhausted_wait(cid, true);
+                            return false;
                         }
                     }
                 }
-                None => Some(pos),
+                None => None,
             }
         } else {
             None
@@ -1934,7 +1940,7 @@ impl GameWorld {
     ) -> bool {
         let (
             spawn,
-            cur,
+            start,
             cfg,
             home_radius,
             creature_radius,
@@ -1950,7 +1956,7 @@ impl GameWorld {
         ) = match self.creatures.get(cid) {
             Some(CreatureKind::Monster(m)) => (
                 m.spawn_position,
-                m.base.position,
+                m.start_position,
                 self.settings.monster_world,
                 m.home_radius,
                 m.radius,
@@ -1974,8 +1980,9 @@ impl GameWorld {
             {
                 return false;
             }
-            // `TCreature::Radius` — Chebyshev from the current tile (`crnonpl.cc:2154-2158`).
-            if chebyshev(pos, cur) > creature_radius {
+            // `TCreature::Radius` — Chebyshev from `startx/starty`, the creation tile (original
+            // binary `TMonster::MovePossible` reads `this+0x264/0x268`; fusion32 uses `posx`).
+            if chebyshev(pos, start) > creature_radius {
                 return false;
             }
         }

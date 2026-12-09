@@ -78,6 +78,8 @@ impl Default for CombatParams {
 pub struct CombatListCredit {
     pub round_nr: u32,
     /// Master (or self) responsible for the attack — when ≠ attacker, each gets `dmg/2`.
+    /// `None`: the attacker's master no longer exists (`Responsible == NULL`), so only the
+    /// attacker's half is recorded.
     pub responsible: Option<CreatureId>,
 }
 
@@ -174,14 +176,16 @@ fn apply_health_delta(
             if let Some(aid) = attacker {
                 base.last_hit_by = Some(aid);
                 if let Some(c) = credit {
-                    // 772 summon split (`crmain.cc:698-703`): half to attacker, half to responsible.
-                    let responsible = c.responsible.unwrap_or(aid);
-                    if responsible != aid {
-                        let half = lost / 2;
-                        base.damage_map.add(aid, half, c.round_nr);
-                        base.damage_map.add(responsible, half, c.round_nr);
-                    } else {
-                        base.damage_map.add(aid, lost, c.round_nr);
+                    // 772 summon split (`crmain.cc:698-703`). The original binary adds the
+                    // responsible master's half first, then the attacker's (fusion32 adds the
+                    // attacker first), and skips the master's half when the master is gone.
+                    match c.responsible {
+                        Some(r) if r == aid => base.damage_map.add(aid, lost, c.round_nr),
+                        Some(r) => {
+                            base.damage_map.add(r, lost / 2, c.round_nr);
+                            base.damage_map.add(aid, lost / 2, c.round_nr);
+                        }
+                        None => base.damage_map.add(aid, lost / 2, c.round_nr),
                     }
                 } else {
                     // Callers without round context still record damage (timestamp 0).

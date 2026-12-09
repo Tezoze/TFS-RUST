@@ -183,3 +183,9 @@ pub fn complete_login(
 pub fn pin_world_light(world: &mut crate::game_world::GameWorld, level: u8, color: u8) {
     world.world_light_override = Some((level, color));
 }
+
+/// Runner-only: pin the game clock (`GetTime`) to `minutes` past midnight, as the oracle
+/// pins it to noon.
+pub fn pin_world_time(world: &mut crate::game_world::GameWorld, minutes: i16) {
+    world.world_time_override = Some(minutes);
+}

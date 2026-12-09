@@ -93,7 +93,11 @@ impl GameWorld {
             let into_bag = goes_into_bag(it);
             for _ in 0..repeat {
                 let created = if into_bag {
-                    self.monster_create_in_container(monster_id, bag, type_id, value)
+                    // The original binary creates bag-bound loot with value 0, so a
+                    // stackable bag item (throwing stars, spears) ignores the rolled amount
+                    // (bin/game `TMonster::TMonster` `Create(Bag, Type, 0)`; fusion32 passes
+                    // `Amount`).
+                    self.monster_create_in_container(monster_id, bag, type_id, 0)
                         .map(Some)
                 } else {
                     self.monster_create_at_creature(monster_id, type_id, value)

@@ -502,6 +502,27 @@ impl GameWorld {
         let Some(m) = self.creatures.monster(cid) else {
             return true;
         };
+        let lost = self.monster_idle_target_out_of_reach(m, target_id);
+        // C++ `|| (Master==0 && random(0,99) < LoseTarget)`. The original binary draws the roll
+        // whenever `Master == 0`, even when a check above already dropped the target and even
+        // at LoseTarget=0 (bin/game `TMonster::IdleStimulus`; fusion32 short-circuits it).
+        if m.base.master.is_none() {
+            let _trace = crate::sim_glibc_rand::sim_rng_trace_site("idle_lose_target");
+            let roll = self.parity_random(0, 99);
+            if roll < i32::from(m.lose_target_percent) {
+                return true;
+            }
+        }
+        lost
+    }
+
+    /// The range, field and invisibility checks of the `IdleStimulus` lose-target test
+    /// (`crnonpl.cc:2440-2450`), without the random roll.
+    fn monster_idle_target_out_of_reach(
+        &self,
+        m: &crate::creature::Monster,
+        target_id: CreatureId,
+    ) -> bool {
         let Some(target) = self.creatures.get(target_id) else {
             return true;
         };
@@ -528,19 +549,7 @@ impl GameWorld {
         }
         // C++ `crnonpl.cc:2429` `(Target->IsInvisible() && !RaceData[this->Race].SeeInvisible)`
         // (AI#25). Monsters without `SeeInvisible` lose invisible targets.
-        if target.base().is_invisible() && !m.see_invisible {
-            return true;
-        }
-        // C++ `|| (Master==0 && random(0,99) < LoseTarget)` — draw always when no master
-        // (`crnonpl.cc:2381`), even at LoseTarget=0.
-        if m.base.master.is_none() {
-            let _trace = crate::sim_glibc_rand::sim_rng_trace_site("idle_lose_target");
-            let roll = self.parity_random(0, 99);
-            if roll < i32::from(m.lose_target_percent) {
-                return true;
-            }
-        }
-        false
+        target.base().is_invisible() && !m.see_invisible
     }
 
     /// C++ `TFindCreatures` + `Strategy[]` target pick — `crnonpl.cc:2420-2516`.

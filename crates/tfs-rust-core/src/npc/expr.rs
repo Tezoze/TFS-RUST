@@ -166,10 +166,10 @@ fn format_escape(esc: u8, ctx: &EvalContext<'_>) -> Option<String> {
 }
 
 fn format_game_time(hour: u8, minute: u8) -> String {
-    // 772 `FormatNpcResponse` `%T` arm verbatim (`crnonpl.cc:930-937`, `time.cc:43-49`).
-    if hour < 12 {
-        format!("{hour}:{minute:02} am")
-    } else {
-        format!("{}:{minute:02} pm", hour - 12)
-    }
+    // 772 `FormatNpcResponse` `%T` arm (`crnonpl.cc:930-937`). The original binary prints a
+    // 12-hour clock, `(Hour + 11) % 12 + 1` (0 and 12 print as 12); fusion32 prints `Hour`
+    // and `Hour - 12`.
+    let shown = (u32::from(hour) + 11) % 12 + 1;
+    let half = if hour < 12 { "am" } else { "pm" };
+    format!("{shown}:{minute:02} {half}")
 }

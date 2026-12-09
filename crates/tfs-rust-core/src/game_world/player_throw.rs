@@ -132,6 +132,12 @@ impl GameWorld {
         from_pos: Position,
         to_pos: Position,
     ) -> Result<(), ReturnValue> {
+        // 772 `TCreature::Move` `if(Obj.isCreature()) Combat.DelayAttack(2000)` runs before
+        // any push check, so a refused push still delays the pusher's next swing (and keeps
+        // its chosen fight mode for `GetDefendDamage`) (`cract.cc:489-491`).
+        if let Some(k) = self.creatures.get_mut(actor) {
+            k.base_mut().delay_attack_ms(self.clock.server_ms, 2000);
+        }
         // Extract target position + race flag + type in a scoped borrow so `self` is free
         // for the `object_in_range` / `creature_is_peaceful` / `check_push_destination` calls below.
         let (target_pos, unpushable, moving_is_monster) = {
@@ -252,10 +258,6 @@ impl GameWorld {
         // wakeup stays, and `Execute` defers a `TDGo` there (`cract.cc` `CalculateDelay`).
         self.apply_notify_go_after_relocate(moving_creature, from_pos, final_pos, kick_dir, false);
 
-        // 772 `TCreature::Move` `this->Combat.DelayAttack(2000)`.
-        if let Some(k) = self.creatures.get_mut(actor) {
-            k.base_mut().delay_attack_ms(self.clock.server_ms, 2000);
-        }
         Ok(())
     }
 
@@ -1007,22 +1009,29 @@ mod push_phase_b_tests {
         assert!(matches!(todo.queue[1], CreatureAction::Move { .. }));
     }
 
-    /// P1: creature-container push adds the remaining walk cooldown to the 1000ms delay.
-    /// 772 `cract.cc:1157-1159`: `if EarliestWalkTime > ServerMilliseconds:
-    /// Delay += (int)(EarliestWalkTime - ServerMilliseconds)`.
+    /// P1: creature-container push adds the PUSHED creature's remaining walk cooldown to the
+    /// 1000ms delay. Original binary `ToDoMove` reads `GetCreature(Obj)->EarliestWalkTime`
+    /// (fusion32 `cract.cc:1157-1159` reads the pusher's): the pusher's own cooldown is ignored.
     #[test]
     fn creature_push_delay_includes_walk_cooldown() {
         let mut world = beat_driven_world();
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
-        let (actor, _mover, obj) = setup_push_arena_pb(&mut world, 5000, from, to);
-        // 3000ms walk cooldown remaining → delay = 1000 + 3000 = 4000.
+        let (actor, mover, obj) = setup_push_arena_pb(&mut world, 5000, from, to);
+        // Pushed creature: 3000ms walk cooldown remaining → delay = 1000 + 3000 = 4000.
+        world
+            .creatures
+            .get_mut(mover)
+            .unwrap()
+            .base_mut()
+            .earliest_walk_server_ms = 8000;
+        // The pusher's own cooldown does not count.
         world
             .creatures
             .get_mut(actor)
             .unwrap()
             .base_mut()
-            .earliest_walk_server_ms = 8000;
+            .earliest_walk_server_ms = 20_000;
 
         world
             .enqueue_player_move(actor, obj, to, 1)
@@ -1919,7 +1928,10 @@ mod push_followup_d1_d2_d3_tests {
 
         let actor_pos = Position::new(100, 99, 7);
         let from = Position::new(100, 100, 7);
-        let to = Position::new(100, 100, 8); // down a floor (dz = 1)
+        // Down a floor (dz = 1) through open air at (101,100,7): the original binary's
+        // `ThrowPossible` only tests lines on floors up to the origin's, so the column
+        // above the destination must be open.
+        let to = Position::new(101, 100, 8);
         for &p in &[actor_pos, from, to] {
             ensure_walkable_tile(&mut world.map, p, 1);
         }

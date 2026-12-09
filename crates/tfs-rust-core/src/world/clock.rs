@@ -8,7 +8,9 @@ pub struct WorldClock {
     pub(crate) server_ms: u64,
     /// 772 `RoundNr` — incremented each `Other` subsystem tick (`main.cc:350`).
     pub(crate) round_nr: u32,
-    /// `NextMinute` — first minute jobs at round 30 (`main.cc` Other, `time.cc` GetRoundForNextMinute).
+    /// `NextMinute` — first minute jobs at round 60: the original binary's static starts at
+    /// 60 (`AdvanceGame::NextMinute` in `.data` = 0x3c; fusion32 `main.cc` uses 30), then
+    /// `GetRoundForNextMinute`.
     pub(crate) next_minute_round: u32,
     /// True when last beat advance skipped `MoveCreatures` due to lag (`main.cc:449`).
     pub(crate) lag: bool,
@@ -19,7 +21,7 @@ impl Default for WorldClock {
         Self {
             server_ms: 0,
             round_nr: 0,
-            next_minute_round: 30,
+            next_minute_round: 60,
             lag: false,
         }
     }

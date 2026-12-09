@@ -397,14 +397,17 @@ pub struct MeleeDefenseSnapshot {
 
 /// Effective defend fight mode — `crcombat.cc:245-247`.
 ///
-/// `Following || AttackDest == 0` → `ATTACK_MODE_DEFENSIVE`.
+/// `(Following || AttackDest == 0) && EarliestAttackTime <= ServerMilliseconds` →
+/// `ATTACK_MODE_DEFENSIVE`. The time condition is in the original binary's
+/// `TCombat::GetDefendDamage` (fusion32 drops it): the chosen mode still holds while the
+/// last swing's cooldown runs, e.g. right after the target dies.
 /// Player `Following` is `follow_target.is_some()` (set by `SetAttackDest(…, Follow=true)`).
 /// Monster chase via `follow_target` is **not** `Combat.Following` — monsters stay Balanced
 /// when they have an attack target (`idle_stimulus` / summon inheritance comments).
-pub fn defend_fight_mode_for_target(kind: &CreatureKind) -> FightMode {
+pub fn defend_fight_mode_for_target(kind: &CreatureKind, server_ms: u64) -> FightMode {
     let base = kind.base();
     let following = matches!(kind, CreatureKind::Player(_)) && base.follow_target.is_some();
-    if following || base.attack_target.is_none() {
+    if (following || base.attack_target.is_none()) && base.earliest_attack_ms <= server_ms {
         return FightMode::Defensive;
     }
     // Player fight-mode from `0xA7` packet; monsters default to BALANCED (`crcombat.cc:13`).
@@ -431,8 +434,8 @@ pub fn creature_immune_paralyze(kind: &CreatureKind) -> bool {
 }
 
 /// Read-only melee defense snapshot — call before mutating `creatures`.
-pub fn melee_defense_snapshot(kind: &CreatureKind) -> MeleeDefenseSnapshot {
-    let defend_mode = defend_fight_mode_for_target(kind);
+pub fn melee_defense_snapshot(kind: &CreatureKind, server_ms: u64) -> MeleeDefenseSnapshot {
+    let defend_mode = defend_fight_mode_for_target(kind, server_ms);
     match kind {
         CreatureKind::Monster(m) => MeleeDefenseSnapshot {
             // C++ `GetDefendValue` with no shield/weapon → `WEAPON_NONE` → `SKILL_FIST`
@@ -474,6 +477,7 @@ impl crate::game_world::GameWorld {
         &self,
         target_id: crate::ids::CreatureId,
     ) -> MeleeDefenseSnapshot {
+        let now = self.server_ms();
         let Some(kind) = self.creatures.get(target_id) else {
             return MeleeDefenseSnapshot {
                 defense_skill: 0,
@@ -492,7 +496,7 @@ impl crate::game_world::GameWorld {
                     defense_skill: p.skill_level(skill_nr),
                     defense_value: def_value,
                     armor,
-                    defend_mode: defend_fight_mode_for_target(kind),
+                    defend_mode: defend_fight_mode_for_target(kind, now),
                     has_shield,
                 }
             }
@@ -504,11 +508,11 @@ impl crate::game_world::GameWorld {
                     defense_skill: def_skill,
                     defense_value: def_value,
                     armor,
-                    defend_mode: defend_fight_mode_for_target(kind),
+                    defend_mode: defend_fight_mode_for_target(kind, now),
                     has_shield,
                 }
             }
-            _ => melee_defense_snapshot(kind),
+            _ => melee_defense_snapshot(kind, now),
         }
     }
 }

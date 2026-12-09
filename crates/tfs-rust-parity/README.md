@@ -85,7 +85,9 @@ Player actions are in `src/scenario.rs`; phase 1 added
 
 Player setup lines describe a saved character. `premium <p>` makes the account premium
 (the oracle sets the `PREMIUM_ACCOUNT` right; Rust gives the account a premium end date no
-run reaches). The oracle applies them after login, in
+run reaches). `murder <p> <secs>` saves a murder that many seconds before login (up to 20
+lines; `MurderTimestamps`). `radius <m> <r>` gives a monster its own roam `Radius`, as a raid
+wave does; it is measured from the tile the monster was created on. The oracle applies them after login, in
 this order: `vocation <p> knight|paladin|sorcerer|druid` (`SetProfession`), `level <p> <n>`
 (exactly at the level; speed and capacity get what `TSkillLevel::Jump` would have added),
 `hp <p> <cur> <max>`, `mana <p> <cur> <max>`, `learn <p> <words...>` (marks the spell

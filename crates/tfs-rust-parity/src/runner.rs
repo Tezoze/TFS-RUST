@@ -227,6 +227,8 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
     world.next_monster_wire_id = 0x4000_1000;
     // The oracle's game clock is pinned to noon: brightness 0xFF, colour 0xD7 (`GetAmbiente`).
     parity_trace::pin_world_light(&mut world, 0xFF, 0xD7);
+    // `GetTime` answers 12:00 (NPC `%T`, Lua `getWorldTime`).
+    parity_trace::pin_world_time(&mut world, 12 * 60);
     Ok(world)
 }
 
@@ -1181,6 +1183,7 @@ fn drive(
                 next_guid += 1;
                 let mut record = first_login_record(guid, &format!("Parity {}", a.label), pos);
                 apply_skills(&mut record, scenario, &a.label, &world.vocations);
+                record.murder_timestamps = murder_csv(scenario, &a.label);
                 let loaded = LoadedPlayerData {
                     player: record,
                     // `premium`: an end date no run reaches.
@@ -1225,6 +1228,14 @@ fn drive(
                 let cid = CreatureId::from(slotmap::KeyData::from_ffi(id));
                 if let Some(&(slot, center)) = home_slots.get(&a.label) {
                     tfs_rust_core::parity_trace::bind_home_member(world, cid, slot, center, 1);
+                }
+                // `radius`: `Monster->Radius` after `new TMonster`, measured from the
+                // creation tile (`startx/starty`).
+                if let Some((_, r)) = scenario.radii.iter().find(|(l, _)| *l == a.label)
+                    && let Some(m) = world.creatures.monster_mut(cid)
+                {
+                    m.radius = *r;
+                    m.start_position = m.base.position;
                 }
                 (cid, None)
             }
@@ -1316,4 +1327,19 @@ fn drive(
         emit_states(world, &mut actors, i64::from(b), raw, scenario.minfo);
     }
     Ok(actors)
+}
+
+/// `murder` lines: the player's saved murder timestamps, each that many seconds before now
+/// (the oracle writes `time(NULL) - secs` into `MurderTimestamps`).
+fn murder_csv(scenario: &Scenario, label: &str) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    scenario
+        .murders
+        .iter()
+        .filter(|(l, _)| l == label)
+        .map(|(_, ago)| (now - ago).to_string())
+        .collect::<Vec<_>>()
+        .join(",")
 }

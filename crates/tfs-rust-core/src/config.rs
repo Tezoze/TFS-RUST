@@ -513,7 +513,8 @@ pub struct PvpConfig {
     pub white_skull_time_secs: u32,
     /// `config.lua` `redSkullDuration` — seconds added to `PlayerkillerEnd` (default 30 days).
     pub red_skull_duration_secs: u32,
-    /// `config.lua` `unjustDaySeconds` — 772 day window is **86000**, not 86400.
+    /// `config.lua` `unjustDaySeconds` — 772 day window is 24*60*60 = 86400 s (original
+    /// binary `TPlayer::CheckPlayerkilling`; the fusion32 decompile has 86000).
     pub unjust_day_secs: u32,
     /// `config.lua` `unjustWeekSeconds` (default 604800).
     pub unjust_week_secs: u32,
@@ -544,7 +545,7 @@ impl PvpConfig {
             pz_locked_ms: 60_000,
             white_skull_time_secs: 15 * 60,
             red_skull_duration_secs: 30 * 24 * 60 * 60,
-            unjust_day_secs: 86_000,
+            unjust_day_secs: 86_400,
             unjust_week_secs: 604_800,
             unjust_month_secs: 2_592_000,
             kills_day_red: 3,

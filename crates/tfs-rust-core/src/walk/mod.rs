@@ -29,7 +29,6 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use rand::rng;
 use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, Direction};
@@ -39,7 +38,6 @@ use tfs_rust_net::map_description::{
 };
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
-use crate::combat::uniform_random;
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
@@ -328,22 +326,26 @@ fn has_drunk_condition(base: &crate::creature::CreatureBase) -> bool {
 /// `DrunkLevel` maps to `base.drunkenness` (772 `TSkill::TimerValue` / Cycle from beer
 /// stack or spell Power). The `Get() == 0` suppression check is the dwarven-ring path.
 /// Returns `Some(dir)` when the step should be replaced with a random cardinal stagger.
-fn try_drunk_walk_direction(base: &crate::creature::CreatureBase) -> Option<Direction> {
+fn try_drunk_walk_direction(
+    world: &GameWorld,
+    base: &crate::creature::CreatureBase,
+) -> Option<Direction> {
     if !has_drunk_condition(base) {
         return None;
     }
     let drunk_level = base.drunkenness as i32;
     let stagger_chance = (7 - drunk_level).max(1) as u32;
-    let r = uniform_random(&mut rng(), 0, (stagger_chance as i32).saturating_sub(1)) as u32;
-    if r != 0 {
+    let _trace = crate::sim_glibc_rand::sim_rng_trace_site("drunk_stagger");
+    if world.parity_rand_mod(stagger_chance) != 0 {
         return None;
     }
-    let dir_roll = uniform_random(&mut rng(), 0, 3) as u32;
-    Some(match dir_roll {
-        0 => Direction::North,
-        1 => Direction::East,
+    // The original binary maps `rand() % 4` to east, west, south, north (bin/game
+    // `TCreature::Go`); fusion32 maps it to north, east, south, west.
+    Some(match world.parity_rand_mod(4) {
+        0 => Direction::East,
+        1 => Direction::West,
         2 => Direction::South,
-        _ => Direction::West,
+        _ => Direction::North,
     })
 }
 
@@ -1639,7 +1641,7 @@ impl GameWorld {
                 // + `ToDoStart`, then continue with the staggered step.
                 let mut drunk_staggered = false;
                 if let Some(p) = self.creatures.player(cid)
-                    && let Some(new_dir) = try_drunk_walk_direction(&p.base)
+                    && let Some(new_dir) = try_drunk_walk_direction(self, &p.base)
                 {
                     dir = new_dir;
                     drunk_staggered = true;
@@ -2568,3 +2570,6 @@ mod step_speed_tests;
 
 #[cfg(test)]
 mod monster_walk_tests;
+
+#[cfg(test)]
+mod drunk_stagger_tests;
