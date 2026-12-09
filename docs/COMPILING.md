@@ -1,103 +1,26 @@
-# Compiling TFS Rust
+# Compiling and running
 
-Guide to building and running the server from source on Linux, macOS, and Windows.
+This guide builds the `tfs-rust` server from source and runs it against a local MariaDB.
+To run it in containers instead, see [DOCKER.md](DOCKER.md).
 
-**Binary name:** `tfs-rust`  
-**Default ports:** login `7171`, game `7172` (from `config.lua`)  
-**Client:** OTClient v8, protocol **10.98**
+## Requirements
 
----
+| Tool | Why |
+|------|-----|
+| [rustup](https://rustup.rs/) | The toolchain is pinned in `rust-toolchain.toml` (Rust 1.100.1). rustup installs it, with `rustfmt` and `clippy`, on the first `cargo` command. |
+| C compiler and `make` | `mlua` builds a vendored LuaJIT. |
+| Git | To clone the repository. |
+| MariaDB 10.6+ or MySQL 8 | Only to run the server. Building does not need a database. |
 
-## 1. Requirements
-
-### Required
-
-| Tool | Notes |
-|------|--------|
-| **Rust 1.100.1** | Install via [rustup](https://rustup.rs/). The repo pins the version in `rust-toolchain.toml`, so rustup installs it on the first `cargo` command. |
-| **C toolchain** | `gcc`/`clang` + `make` — needed to build vendored **LuaJIT** (`mlua`) |
-| **Git** | Clone the repository |
-| **MariaDB or MySQL** | Runtime only — for accounts, characters, save/load |
-
-### Optional (development)
-
-| Tool | Purpose |
-|------|---------|
-| `rustfmt`, `clippy` | `rustup component add rustfmt clippy` |
-| `cargo-sqlx` CLI | Regenerate `.sqlx/` offline query cache after schema/query changes |
-| `psmisc` (`fuser`) | Free ports 7171/7172 before a restart (Linux) |
-
-### Not required to compile
-
-- The legacy **C++** tree (`src/`, `CMakeLists.txt`) — reference only; Rust does not build it
-- A live database — if `.sqlx/` is present, set `SQLX_OFFLINE=true` to compile without MariaDB
-
-Docker (optional): `docker compose up --build` — see [§11 Docker](#11-docker).
-
-### Key dependencies
-
-All versions are pinned in the root `Cargo.toml` `[workspace.dependencies]`. Major crates:
-
-| Crate | Version | Role |
-|-------|---------|------|
-| `tokio` | 1.53 | Async runtime (networking, DB I/O) |
-| `sqlx` | 0.9 | MariaDB driver (compile-time checked queries, migrations) |
-| `mlua` | 0.12 | LuaJIT bindings (vendored, `serialize` feature) |
-| `quick-xml` | 0.41 | XML parsing for items, monsters, mounts, outfits (`serialize` feature) |
-| `roxmltree` | 0.21 | DOM-style XML parsing for OTB/OTBM |
-| `rand` | 0.10 | RNG (combat rolls, spawn shuffles; `RngExt` trait for range sampling) |
-| `rand_core` | 0.10 | Core RNG traits (used by `rsa` / crypto stack) |
-| `rsa` | 0.9 | OT protocol RSA key exchange |
-| `num-bigint-dig` | 0.9 | Big-integer arithmetic for RSA |
-| `bcrypt` | 0.19 | Account password hashing |
-| `sha1` | 0.11 | SHA-1 for auth / protocol checksums |
-| `base64` | 0.23 | Base64 encode/decode |
-| `thiserror` | 2 | Derive `Error` for domain error types |
-| `rustc-hash` | 2 | `FxHashMap` for chunk lookups (non-deterministic iteration order in v2) |
-| `slotmap` | 1.1 | Generational entity storage (`CreatureId`, `PlayerId`, etc.) |
-| `dashmap` | 6.2 | Concurrent map for I/O-thread-side registries |
-| `bitflags` | 2.13 | Bitflag types for creature/item flags |
-| `bytes` | 1.12 | Zero-copy packet buffer manipulation |
-| `flate2` | 1.1 | Zlib compression for map data |
-
----
-
-## 2. Clone
+### Linux
 
 ```bash
-git clone https://github.com/Tezoze/TFS-RUST.git
-cd TFS-RUST
-```
-
-`key.pem` (OT protocol RSA key) is included in the repo — the server expects it at the project root unless you set `TFS_RSA_PEM`.
-
----
-
-## 3. System dependencies
-
-### Arch Linux / CachyOS
-
-```bash
-sudo pacman -S base-devel git mariadb
-```
-
-Start MariaDB if needed:
-
-```bash
-sudo systemctl enable --now mariadb
-```
-
-### Debian / Ubuntu
-
-```bash
-sudo apt update
-sudo apt install build-essential git pkg-config libssl-dev mariadb-server
-```
-
-### Fedora
-
-```bash
+# Debian / Ubuntu
+sudo apt install build-essential git pkg-config mariadb-server
+# Fedora
 sudo dnf install gcc gcc-c++ make git mariadb-server
+# Arch
+sudo pacman -S base-devel git mariadb
 ```
 
 ### macOS
@@ -109,230 +32,122 @@ brew install mariadb
 
 ### Windows
 
-1. Install [Rust](https://rustup.rs/) and **Visual Studio Build Tools** (C++ workload), or use **MSVC** + `link.exe`
-2. Install [MariaDB](https://mariadb.org/download/) or MySQL
-3. Build from **Developer PowerShell** or a shell where `cl.exe` is on `PATH`
+Install rustup with the MSVC toolchain, the Visual Studio Build Tools (C++ workload)
+and MariaDB. Build from a Developer PowerShell so `cl.exe` is on `PATH`.
 
-LuaJIT is built from source via `mlua`; a working C compiler is mandatory on all platforms.
-
----
-
-## 4. Build
-
-From the repository root:
-
-### Debug (fast compile, slower runtime)
+## Build
 
 ```bash
-cargo build --bin tfs-rust
-```
-
-Output: `target/debug/tfs-rust`
-
-### Release (recommended for running a server)
-
-```bash
-cargo build --release --bin tfs-rust
-```
-
-Output: `target/release/tfs-rust`
-
-### Compile without a database
-
-CI and fresh clones use the committed SQLx offline cache:
-
-```bash
+git clone https://github.com/Tezoze/TFS-RUST.git
+cd TFS-RUST
 SQLX_OFFLINE=true cargo build --release --bin tfs-rust
 ```
 
-### Full workspace (all crates + tools)
+The binary is `target/release/tfs-rust`. The first build takes a few minutes because
+LuaJIT and the dependency tree compile from source.
 
-```bash
-cargo build --workspace --release
+`SQLX_OFFLINE=true` makes SQLx check queries against the committed `.sqlx/` cache
+instead of a live database. Set it in your shell profile if you build often.
+
+## Set up the database
+
+Create an empty database and a user for the server:
+
+```sql
+CREATE DATABASE forgottenserver CHARACTER SET utf8mb4;
+CREATE USER 'forgottenserver'@'localhost' IDENTIFIED BY 'change-me';
+GRANT ALL PRIVILEGES ON forgottenserver.* TO 'forgottenserver'@'localhost';
 ```
 
-First build can take several minutes (LuaJIT + dependencies).
+The server creates and upgrades the schema itself: it runs the migrations in
+`crates/tfs-rust-db/migrations` on every start. An existing TFS 1.x database is detected
+and upgraded in place.
 
----
-
-## 5. Verify the build
-
-```bash
-# Same as CI
-SQLX_OFFLINE=true cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --all -- --check
-```
-
----
-
-## 6. First-time server setup
-
-### 6.1 Configuration
+## Configure
 
 ```bash
 cp config.lua.dist config.lua
 ```
 
-Edit `config.lua` — at minimum set MySQL keys:
+Set the database keys in `config.lua` (the file is gitignored):
 
 ```lua
 mysqlHost = "127.0.0.1"
 mysqlUser = "forgottenserver"
-mysqlPass = "your_password"
+mysqlPass = "change-me"
 mysqlDatabase = "forgottenserver"
 mysqlPort = 3306
 ```
 
-`config.lua` is **gitignored**; never commit real passwords.
+`clientVersion` selects the protocol: `772` (default) or `800`. Every other key is
+documented in `config.lua.dist`.
 
-**Environment overrides** (optional):
+Environment variables override the config file:
 
 | Variable | Effect |
 |----------|--------|
-| `DATABASE_URL` | Overrides `mysql*` keys in `config.lua` |
-| `TFS_CONFIG` | Path to config file (default `config.lua`) |
-| `TFS_RSA_PEM` | Path to PKCS#1 RSA PEM (default `key.pem` at repo root) |
-| `TFS_DATA_DIR` | Datapack directory (default `data`) |
-| `TFS_LOGIN_ADDR` / `TFS_GAME_ADDR` | Bind addresses |
-| `TFS_GAME_PORT` / `TFS_PUBLIC_IP` | What clients are told for the game server |
-| `TFS_SERVER_NAME` / `TFS_MOTD` | Override `serverName` / `motd` from `config.lua` |
-| `TFS_MAP_OTBM` | Overrides `config.lua` `mapName` OTBM path under `TFS_DATA_DIR` |
+| `DATABASE_URL` | Database URL; overrides the `mysql*` keys |
+| `TFS_CONFIG` | Config file path (default `config.lua`) |
+| `TFS_DATA_DIR` | Data pack directory (default `data`) |
+| `TFS_MAP_OTBM` | Map file under the data directory; overrides `mapName` |
+| `TFS_RSA_PEM` | RSA private key (default `key.pem`) |
+| `TFS_LOGIN_ADDR`, `TFS_GAME_ADDR` | Bind addresses |
+| `TFS_PUBLIC_IP`, `TFS_GAME_PORT` | Game server address sent to clients after login |
+| `TFS_SERVER_NAME`, `TFS_MOTD` | Override `serverName` and `motd` |
+| `TFS_MIGRATIONS_DIR` | Migrations directory |
+| `TFS_IO_WORKER_THREADS` | Tokio I/O workers (default 2) |
 | `RUST_LOG` | Log filter, e.g. `info,tfs_rust_core=debug` |
 
-### 6.2 Database
+## Run
 
-Create database and user (example — adjust names/passwords):
-
-```sql
-CREATE DATABASE forgottenserver CHARACTER SET utf8mb4;
-CREATE USER 'forgottenserver'@'localhost' IDENTIFIED BY 'your_password';
-GRANT ALL PRIVILEGES ON forgottenserver.* TO 'forgottenserver'@'localhost';
-FLUSH PRIVILEGES;
-```
-
-Import the baseline schema:
-
-```bash
-mysql -u forgottenserver -p forgottenserver < schema.sql
-```
-
-SQLx migrations (if you use the Rust migration runner on startup):
-
-```bash
-# Optional: install sqlx-cli
-cargo install sqlx-cli --no-default-features --features mysql,rustls
-
-export DATABASE_URL='mysql://forgottenserver:your_password@127.0.0.1:3306/forgottenserver'
-sqlx migrate run --source crates/tfs-rust-db/migrations
-```
-
-Create at least one account and character (same as classic TFS / your AAC export).
-
-### 6.3 Datapack & map
-
-The repo includes `data/` (scripts, monsters, NPCs, XML) and `data/world/forgotten.otbm`. Run the server from the **repository root** so relative paths resolve.
-
----
-
-## 7. Run
-
-### Quick start (debug build via Cargo)
-
-```bash
-cargo run --bin tfs-rust
-```
-
-### Release binary directly
+Run the server from the repository root, so `data/` and `key.pem` resolve:
 
 ```bash
 ./target/release/tfs-rust
 ```
 
-### Connect
+It listens on **7171** (login) and **7172** (game). Point a 7.72 client at the `ip` in
+`config.lua`. Use `127.0.0.1` rather than `localhost` when the server binds IPv4 only.
 
-1. Use **OTClient v8** configured for protocol **10.98**
-2. Host: `127.0.0.1` (match `ip` in `config.lua` — avoid `localhost` if you bind IPv4-only)
-3. Login port: `7171`, game port: `7172` (defaults)
-
-See `docs/phase1-otclient-checkpoint.md` for manual connection troubleshooting.
-
----
-
-## 8. Regenerating SQLx offline data
-
-Only needed if you change `query!` macros or DB schema used at compile time:
+To create a test account, load the development seed once the server has started:
 
 ```bash
-export DATABASE_URL='mysql://USER:PASS@HOST:PORT/DATABASE'
+mysql -u forgottenserver -p forgottenserver < docker/seed_dev_account.sql
+```
+
+That adds account `1`, password `1`, with a God character and one level 100 character
+per vocation.
+
+## Test
+
+These are the checks CI runs on every pull request:
+
+```bash
+cargo fmt --all -- --check
+SQLX_OFFLINE=true cargo clippy --workspace --all-targets --locked -- -D warnings
+SQLX_OFFLINE=true cargo test --workspace --locked
+```
+
+The test run includes the parity lab's golden replay. See
+[crates/tfs-rust-parity](../crates/tfs-rust-parity/README.md) to run single scenarios.
+
+## Changing SQL queries
+
+After editing a `query!` macro or a migration, refresh the offline cache against a
+database that has the current schema, and commit the result:
+
+```bash
+cargo install sqlx-cli --no-default-features --features mysql,rustls
+export DATABASE_URL='mysql://forgottenserver:change-me@127.0.0.1:3306/forgottenserver'
 cargo sqlx prepare --workspace -- --workspace
 ```
 
-Commit updated files under `.sqlx/`. CI sets `SQLX_OFFLINE=true` so builds do not need a running DB.
+## Troubleshooting
 
----
-
-## 9. Troubleshooting
-
-### `no RSA PEM found`
-
-Place `key.pem` at the repo root or set:
-
-```bash
-export TFS_RSA_PEM=/path/to/key.pem
-```
-
-### LuaJIT / C compile errors
-
-Ensure `gcc`/`clang` and `make` are installed. On Windows, use the MSVC developer environment.
-
-### `failed to connect to database`
-
-- Check MariaDB is running: `systemctl status mariadb`
-- Test: `mysql -u forgottenserver -p -h 127.0.0.1 forgottenserver`
-- Or set `DATABASE_URL` explicitly:
-
-```bash
-export DATABASE_URL='mysql://user:pass@127.0.0.1:3306/forgottenserver'
-```
-
-### Port already in use (7171 / 7172)
-
-```bash
-ss -tlnp | grep -E '7171|7172'
-# or use fuser (Linux):
-fuser -k -n tcp 7171
-fuser -k -n tcp 7172
-```
-
-### OTClient times out
-
-- Server bound to `127.0.0.1` → client must use `127.0.0.1`, not `localhost` (IPv6 mismatch)
-- WSL: Windows `127.0.0.1` ≠ Linux listener — use WSL IP or run client on same OS
-
-### Slow or OOM first build
-
-Release + LuaJIT compile is heavy. Use `cargo build --release -j $(nproc)` and ensure swap is available.
-
----
-
-## 10. Related docs
-
-| Doc | Contents |
-|-----|----------|
-| `docs/PROJECT_STATUS.md` | Feature status and architecture |
-| `config.lua.dist` | All config keys and defaults |
-| `README.md` | Project overview |
-| `docs/DOCKER.md` | Compose, GHCR, ports, seeded account |
-| `docker-compose.yml` | Containerized server + MariaDB |
-
----
-
-## 11. Docker
-
-Full instructions: [DOCKER.md](DOCKER.md).
-
-```bash
-docker compose pull && docker compose up          # GHCR image
-docker compose up --build                         # compile locally
-```
+| Problem | Fix |
+|---------|-----|
+| `cannot read RSA PEM` | Run from the repository root or set `TFS_RSA_PEM`. |
+| `database connect` fails | Check MariaDB is running and the credentials, or set `DATABASE_URL`. |
+| LuaJIT fails to compile | Install a C compiler and `make` (MSVC tools on Windows). |
+| Port 7171 or 7172 in use | Stop the other server: `ss -tlnp \| grep -E '7171\|7172'`. |
+| Client times out after login | Set `ip` in `config.lua` (or `TFS_PUBLIC_IP`) to an address the client can reach. Under WSL, Windows and Linux `127.0.0.1` differ. |

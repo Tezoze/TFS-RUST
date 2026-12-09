@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [ "main" ]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   # sqlx `query!` metadata lives in `.sqlx/` (see `cargo sqlx prepare`); no DB needed in CI.
@@ -16,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Setup Rust
       # Same version as `rust-toolchain.toml`.
       uses: dtolnay/rust-toolchain@master
@@ -26,13 +33,13 @@ jobs:
 
     # Cargo registry and build cache, keyed on rustc version and Cargo.lock.
     - uses: Swatinem/rust-cache@v2
-        
+
     - name: Check Formatting
       run: cargo fmt --all -- --check
-      
+
     - name: Run Clippy
       run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      
+
     - name: Run Tests
       run: cargo test --workspace --locked
 

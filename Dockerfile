@@ -1,8 +1,10 @@
-# TFS Rust server. LuaJIT is vendored via mlua; compile with SQLX_OFFLINE (committed `.sqlx/`).
-# C++ leftover image (Alpine + cmake `tfs`) was replaced 2026-08-14.
-# No BuildKit `--mount=type=cache` — Compose on some hosts still uses the legacy builder.
+# TFS Rust game server.
+#
+# Build stage: compiles the release binary. LuaJIT is vendored by mlua, and SQLx checks
+# queries against the committed `.sqlx/` cache, so no database is needed.
+# No BuildKit cache mounts: Compose on some hosts still uses the legacy builder.
 
-# Same version as `rust-toolchain.toml` (not copied in, so rustup does not fetch extra components).
+# Keep in step with `rust-toolchain.toml` (not copied in, so rustup fetches nothing extra).
 FROM rust:1.100.1-bookworm AS builder
 
 RUN apt-get update \
@@ -22,7 +24,13 @@ ENV SQLX_OFFLINE=true \
 
 RUN cargo build --release --locked --bin tfs-rust
 
+# Runtime stage: the binary, the data pack and the migrations, run as an unprivileged user.
 FROM debian:bookworm-slim AS runtime
+
+LABEL org.opencontainers.image.title="tfs-rust" \
+      org.opencontainers.image.description="Tibia 7.72 game server written in Rust" \
+      org.opencontainers.image.source="https://github.com/Tezoze/TFS-RUST" \
+      org.opencontainers.image.licenses="GPL-2.0-only"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgcc-s1 bash \
@@ -51,4 +59,6 @@ ENV TFS_CONFIG=/srv/config.lua \
 WORKDIR /srv
 USER tfs
 EXPOSE 7171 7172
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+    CMD bash -c 'echo > /dev/tcp/127.0.0.1/7171' || exit 1
 ENTRYPOINT ["/usr/local/bin/tfs-rust-entrypoint.sh"]

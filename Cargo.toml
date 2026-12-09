@@ -1,7 +1,11 @@
 [package]
 name = "tfs-rust"
+description = "Tibia 7.72 game server written in Rust"
 version.workspace = true
 edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
 
 [[bin]]
 name = "tfs-rust"
@@ -31,6 +35,8 @@ unsafe_code = "forbid"
 
 [workspace.package]
 version = "1.0.0"
+license = "GPL-2.0-only"
+repository = "https://github.com/Tezoze/TFS-RUST"
 
 [workspace.dependencies]
 tfs-rust-common = { path = "crates/tfs-rust-common" }

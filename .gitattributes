@@ -1,12 +1,13 @@
-# Auto detect text files and perform LF normalization
+# Normalize text files to LF.
 * text=auto
 
-# Linux images execute these directly. Windows `core.autocrlf=true` must not
-# check them out as CRLF (`#!/bin/sh\r` fails inside the container).
+# Linux images execute these directly. A Windows checkout with
+# core.autocrlf=true must not turn them into CRLF (`#!/bin/sh\r` fails).
 *.sh text eol=lf
 Dockerfile text eol=lf
 docker/* text eol=lf
 
-# Custom for Visual Studio
-*.sln     merge=union
-*.vcxproj merge=union
+# Binary game data.
+*.otb binary
+*.otbm binary
+*.bin binary

@@ -1,104 +1,91 @@
-# Docker
+# Running with Docker
 
-Compose runs **MariaDB 11** and the **tfs-rust** game server. Schema is SQLx migrations on first boot (`TFS_MIGRATIONS_DIR`), not a dumped `schema.sql`.
+`docker-compose.yml` runs three services:
 
-Stop a host server first — it binds the same login/game ports.
+| Service | Role |
+|---------|------|
+| `db` | MariaDB 11. Data is kept in the `tfs-mariadb` volume. |
+| `tfs` | The game server. The schema is created by its migrations on first start. |
+| `seed` | One-shot job that adds the development account once the schema exists. |
 
-## Quick start (prebuilt image)
-
-After `main` is pushed, GitHub Actions publishes `ghcr.io/tezoze/tfs-rust:latest` (`.github/workflows/docker.yml`). Clone for Compose wiring, then pull:
+## Start
 
 ```bash
 git clone https://github.com/Tezoze/TFS-RUST.git
 cd TFS-RUST
-cp .env.example .env   # optional
-docker compose pull
-docker compose up
+docker compose up -d
 ```
 
-Detached: `docker compose up -d`.
-
-**Package visibility (repo owner, once):** GitHub → **Packages** → `tfs-rust` → **Package settings** → **Change visibility** → **Public**. Until then, others need `docker login ghcr.io` with a PAT that has `read:packages`.
-
-**Forks:** set `TFS_IMAGE=ghcr.io/<your-lowercase-user>/tfs-rust:latest` in `.env` after that fork’s `main` workflow has published.
-
-## Compile in Docker (no GHCR)
+Compose pulls `ghcr.io/tezoze/tfs-rust:latest`, which is published from every push to
+`main`. To compile the image from your checkout instead:
 
 ```bash
-cp .env.example .env   # optional; defaults are local-dev passwords
-docker compose up --build
+docker compose up -d --build
 ```
 
-Rebuild after Rust or datapack changes:
+Stop any server already running on the host first: both use ports 7171 and 7172.
 
-```bash
-docker compose up --build
-```
+## Connect
 
-## Stop / logs
+Use a 7.72 client with server `127.0.0.1`, port **7171**, account **1**, password **1**.
 
-```bash
-docker compose down          # stop containers; MariaDB volume is kept
-docker compose logs -f tfs   # server log
-docker compose logs -f db
-```
+| Character | |
+|-----------|--|
+| God | Gamemaster (group 6) |
+| Master Sorcerer, Elder Druid, Royal Paladin, Elite Knight | Level 100 |
 
-`down -v` deletes the `tfs-mariadb` volume (wipes the database).
-
-## Ports and env
-
-| Item | Role |
-|------|------|
-| `7171` / `7172` | Login / game (published on the host) |
-| `DATABASE_URL` | Compose service `db` (overrides `config.lua` `mysql*`) |
-| `TFS_PUBLIC_IP` | Address **clients** use after login (default `127.0.0.1`) |
-| `TFS_IMAGE` | Image to run (`ghcr.io/tezoze/tfs-rust:latest` unless you `--build`) |
-| `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD` | MariaDB (defaults match Compose) |
-| `RUST_LOG` | Tracing filter |
-
-MariaDB is **not** published on host `3306` (avoids clashing with a local daemon). The game server in this file runs **inside** the `tfs` container and reaches the database on the Compose network (`db:3306`). Same file on Linux and on Docker Desktop (Windows, Linux containers / WSL2).
-
-Shell scripts under `docker/` are LF (`eol=lf` in `.gitattributes`). The image build and the `seed` entrypoint also strip CR, so a Windows checkout cannot turn `#!/bin/sh` into a bad interpreter or skip the dev account.
-
-To run a **host** `tfs-rust` binary against this database instead, publish `3306:3306` on `db` and point that binary at `127.0.0.1`. That port is omitted here on purpose.
-
-Copy `.env.example` → `.env` next to `docker-compose.yml` to override those values.
+The seed is idempotent and leaves existing rows alone. Its SQL is
+`docker/seed_dev_account.sql`.
 
 ### Clients on another machine
 
-Set `TFS_PUBLIC_IP` in `.env` to the **host’s** LAN (or public) IP — not the container IP. The server already binds `0.0.0.0` when `bindOnlyGlobalAddress` is false (`config.lua.dist`).
+The server tells clients where to connect after login. Set `TFS_PUBLIC_IP` in `.env`
+to the host's LAN or public address (not the container's).
 
-## Dev account
+## Settings
 
-Compose creates the MariaDB user only. A one-shot `seed` service waits for the `accounts` table (migrations), then inserts:
+Copy `.env.example` to `.env` to change any of these:
 
-- Account **`1`** / password **`1`**
-- Characters: **God** (group 6), **Master Sorcerer**, **Elder Druid**, **Royal Paladin**, **Elite Knight** (level 100)
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `TFS_IMAGE` | `ghcr.io/tezoze/tfs-rust:latest` | Image to run. Forks set their own. |
+| `TFS_PUBLIC_IP` | `127.0.0.1` | Address clients use for the game server |
+| `MYSQL_PASSWORD` | `forgottenserver` | Server's database password |
+| `MYSQL_ROOT_PASSWORD` | `forgottenserver` | MariaDB root password |
+| `RUST_LOG` | `info` (`tfs_obs` off) | Log filter |
 
-SQL: `docker/seed_dev_account.sql`. Password is SHA1 in the dump, bcrypt on first login. Idempotent — existing rows are left alone.
-
-Client: 7.72-compatible, login port **7171**.
-
-## Image layout
-
-Multi-stage `Dockerfile`: `rust:1.100.1-bookworm` builder (same version as `rust-toolchain.toml`, `cargo build --locked`) (`SQLX_OFFLINE=true`, committed `.sqlx/`, vendored LuaJIT via `mlua`) → `debian:bookworm-slim` runtime as user `tfs`. Copies `config.lua.dist` → `/srv/config.lua`, `key.pem`, `data/`, and `crates/tfs-rust-db/migrations`.
-
-`docker/entrypoint.sh` waits for `TFS_DB_WAIT_HOST` (Compose: `db`) then execs `tfs-rust`.
-
-## Live config / datapack
-
-Optional bind-mounts are commented in `docker-compose.yml`:
+To use your own config or data pack without rebuilding, uncomment the `volumes` block
+of the `tfs` service in `docker-compose.yml`:
 
 ```yaml
-# volumes:
-#   - ./config.lua:/srv/config.lua:ro
-#   - ./data:/srv/data:ro
+volumes:
+  - ./config.lua:/srv/config.lua:ro
+  - ./data:/srv/data:ro
 ```
 
-Uncomment after `cp config.lua.dist config.lua`. Image rebuild is still required for Rust binary changes.
+MariaDB is not published on the host, so it cannot clash with a local database. To
+reach it from a host binary, add `ports: ["3306:3306"]` to the `db` service.
 
-## Not production
+## Logs and shutdown
 
-Default DB passwords, `key.pem` in the image, and account `1`/`1` are for local/dev. Do not expose that stack on the public internet as-is.
+```bash
+docker compose logs -f tfs      # server log
+docker compose down             # stop; the database volume is kept
+docker compose down -v          # stop and delete the database
+```
 
-Native (non-Docker) setup: [COMPILING.md](COMPILING.md).
+## The image
+
+The `Dockerfile` has two stages:
+
+1. `rust:1.100.1-bookworm` builds the release binary with `--locked` and
+   `SQLX_OFFLINE=true`.
+2. `debian:bookworm-slim` runs it as the unprivileged user `tfs`, with `config.lua.dist`
+   as `/srv/config.lua`, `key.pem`, `data/` and the migrations.
+
+`docker/entrypoint.sh` waits for the database port, then starts the server.
+
+## Not for production as-is
+
+The default passwords, the public `key.pem` and account 1/1 are for local play. Change
+them before exposing a server to the internet.
