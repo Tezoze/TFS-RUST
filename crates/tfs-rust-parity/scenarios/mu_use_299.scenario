@@ -1,0 +1,17 @@
+# moveuse.dat:299: Use, IsType (Obj1,2772), IsPosition (Obj1,[32573,32121,07]) -> Change(Obj1,2773,0), DeleteOnMap([32566,32119,07],1270), ChangeOnMap([32566,32118,07],1270,1274,0) "Triangle Tower Entrance ON"
+name mu_use_299
+seed 299
+beats 25
+arena 10
+origin 32573 32121 7
+item 2772 0 0
+item 1270 -7 -2
+item 1270 -7 -3
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -7 -3
+watch -7 -2
+at 2 p1 use 2772 0 0
+wire

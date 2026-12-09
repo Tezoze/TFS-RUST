@@ -1,0 +1,17 @@
+# moveuse.dat:169: Use, IsType (Obj1,2772), IsPosition (Obj1,[33118,32761,14]) -> Change(Obj1,2773,0), DeleteTopOnMap([33117,32761,14],2321), CreateOnMap([33117,32761,14],3595,0), SetQuestValue(User,258,1), EffectOnMap([33119,32762,14],15), EffectOnMap([33122,32765,14],15), EffectOnMap([33117,32761,14],15)
+name mu_use_169
+seed 169
+beats 25
+arena 10
+origin 33118 32761 14
+item 2772 0 0
+item 2321 -1 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -1 0
+watch 1 1
+watch 4 4
+at 2 p1 use 2772 0 0
+wire

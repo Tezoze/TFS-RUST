@@ -1,0 +1,17 @@
+# moveuse.dat:401: Use, IsType (Obj1,2773), IsPosition (Obj1,[32225,32285,10]) -> Change(Obj1,2772,0), DeleteOnMap([32233,32276,09],1949), DeleteOnMap([32225,32276,10],1949) "Thais Lighthouse (4)"
+name mu_use_401
+seed 401
+beats 25
+arena 10
+origin 32225 32285 10
+floor -1
+item 2773 0 0
+itemz 1949 8 -9 -1
+item 1949 0 -9
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 0 -9
+at 2 p1 use 2773 0 0
+wire

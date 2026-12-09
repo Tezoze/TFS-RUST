@@ -1,0 +1,5 @@
+scenario mu_use_82
+heap: match (2 lines)
+rng: match (0 lines)
+state: match (2 lines)
+wire: match (3 lines)

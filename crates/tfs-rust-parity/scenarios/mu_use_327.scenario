@@ -1,0 +1,14 @@
+# moveuse.dat:327: Use, IsType (Obj1,2773), IsPosition (Obj1,[32594,32212,09]) -> EffectOnMap([32594,32214,09],3)
+name mu_use_327
+seed 327
+beats 25
+arena 10
+origin 32594 32212 9
+item 2773 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 0 2
+at 2 p1 use 2773 0 0
+wire

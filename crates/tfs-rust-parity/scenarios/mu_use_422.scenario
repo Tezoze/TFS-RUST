@@ -1,0 +1,12 @@
+# moveuse.dat:422: Use, IsType (Obj1,3260) -> Effect(Obj1,22), SetQuestValue(User,259,0)
+name mu_use_422
+seed 422
+beats 25
+arena 10
+item 3260 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 3260 0 0
+wire

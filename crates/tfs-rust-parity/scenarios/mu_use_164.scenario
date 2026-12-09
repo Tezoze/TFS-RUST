@@ -1,0 +1,17 @@
+# moveuse.dat:164: Use, IsType (Obj1,2617), IsPosition (Obj1,[33209,32701,13]) -> MoveTopOnMap([33211,32698,13],415,[33211,32697,13]), CreateOnMap([33211,32698,13],1306,0)
+name mu_use_164
+seed 164
+beats 25
+arena 10
+origin 33209 32701 13
+item 2617 0 0
+hole 2 -3
+item 415 2 -3
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 2 -4
+watch 2 -3
+at 2 p1 use 2617 0 0
+wire

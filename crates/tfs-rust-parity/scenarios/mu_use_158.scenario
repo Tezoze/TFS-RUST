@@ -1,0 +1,14 @@
+# moveuse.dat:158: Use, IsType (Obj1,2773), IsPosition (Obj1,[32625,31698,11]) -> Change(Obj1,2772,0) "Bridge Wasphole SYNC (2)"
+name mu_use_158
+seed 158
+beats 25
+arena 10
+origin 32625 31698 11
+floor -1
+item 2773 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 2773 0 0
+wire

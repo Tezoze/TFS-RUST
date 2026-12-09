@@ -1,0 +1,45 @@
+# moveuse.dat:231: Use, IsType (Obj1,2773), IsPosition (Obj1,[33226,31671,13]), IsObjectThere ([33222,31671,13],430), IsObjectThere ([33223,31671,13],430), IsObjectThere ([33224,31671,13],430), IsObjectThere ([33225,31671,13],430), IsObjectThere ([33220,31659,13],1772) -> Change(Obj1,2772,0), DeleteOnMap([33220,31659,
+name mu_use_231
+seed 231
+beats 25
+arena 15
+origin 33226 31671 13
+item 2773 0 0
+hole -4 0
+item 430 -4 0
+hole -3 0
+item 430 -3 0
+hole -2 0
+item 430 -2 0
+hole -1 0
+item 430 -1 0
+item 1772 -6 -12
+item 1772 -5 -12
+item 1772 -4 -12
+item 1772 -3 -12
+item 1772 -2 -12
+item 1772 -7 -12
+item 1772 -7 -14
+item 1772 -5 -14
+item 1772 -6 -10
+item 1772 -4 -10
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -7 -14
+watch -7 -12
+watch -6 -12
+watch -6 -10
+watch -5 -14
+watch -5 -12
+watch -4 -12
+watch -4 -10
+watch -4 0
+watch -3 -12
+watch -3 0
+watch -2 -12
+watch -2 0
+watch -1 0
+at 2 p1 use 2773 0 0
+wire

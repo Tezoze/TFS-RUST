@@ -1,0 +1,17 @@
+# moveuse.dat:314: Use, IsType (Obj1,2773), IsPosition (Obj1,[32652,32922,08]) -> ChangeOnMap([32649,32923,08],385,351,0), CreateOnMap([32649,32923,08],1822,0), ChangeOnMap([32652,32922,08],2773,2772,0) "Trapwood Entrance OFF"
+name mu_use_314
+seed 314
+beats 25
+arena 10
+origin 32652 32922 8
+item 2773 0 0
+hole -3 1
+item 385 -3 1
+item 2773 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -3 1
+at 2 p1 use 2773 0 0
+wire

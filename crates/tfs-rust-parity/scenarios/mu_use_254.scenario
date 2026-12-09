@@ -1,0 +1,17 @@
+# moveuse.dat:254: Use, IsType (Obj1,2772), IsPosition (Obj1,[32266,31861,11]), IsObjectThere ([32266,31860,11],2129) -> DeleteOnMap([32266,31860,11],2129), ChangeOnMap([32266,31860,11],410,411,0), Change(Obj1,2773,0)
+name mu_use_254
+seed 254
+beats 25
+arena 10
+origin 32266 31861 11
+item 2772 0 0
+hole 0 -1
+item 410 0 -1
+item 2129 0 -1
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch 0 -1
+at 2 p1 use 2772 0 0
+wire

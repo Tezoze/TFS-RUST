@@ -1,0 +1,26 @@
+# moveuse.dat:333: Use, IsType (Obj1,2772), IsPosition (Obj1,[32479,31905,06]), IsObjectThere ([32476,31900,06],2773), IsObjectThere ([32477,31900,06],2773), IsObjectThere ([32478,31900,06],2772), IsObjectThere ([32479,31900,06],2772), IsObjectThere ([32480,31900,06],2773), IsObjectThere ([32481,31900,06],2772) -> Cha
+name mu_use_333
+seed 333
+beats 25
+arena 10
+origin 32479 31905 6
+item 2772 0 0
+item 2773 -3 -5
+item 2773 -2 -5
+item 2772 -1 -5
+item 2772 0 -5
+item 2773 1 -5
+item 2772 2 -5
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -3 -5
+watch -3 -1
+watch -2 -5
+watch -1 -5
+watch 0 -5
+watch 1 -5
+watch 2 -5
+at 2 p1 use 2772 0 0
+wire

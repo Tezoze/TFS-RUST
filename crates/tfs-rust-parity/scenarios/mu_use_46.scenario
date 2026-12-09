@@ -1,0 +1,12 @@
+# moveuse.dat:46: Use, IsType (Obj1,2775), IsHouse (Obj1) -> Create(Obj1,2374,0), Effect(Obj1,3), Delete(Obj1)
+name mu_use_46
+seed 46
+beats 25
+arena 10
+item 2775 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 2775 0 0
+wire

@@ -1,0 +1,15 @@
+# moveuse.dat:178: Use, IsType (Obj1,2773), IsPosition (Obj1,[33118,32761,14]) -> Change(Obj1,2772,0), DeleteTopOnMap([33117,32761,14],2321), CreateOnMap([33117,32761,14],3573,0)
+name mu_use_178
+seed 178
+beats 25
+arena 10
+origin 33118 32761 14
+item 2773 0 0
+item 2321 -1 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -1 0
+at 2 p1 use 2773 0 0
+wire

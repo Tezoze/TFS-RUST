@@ -1,0 +1,12 @@
+# moveuse.dat:144: Use, IsType (Obj1,2961), Random (50) -> Effect(Obj1,19)
+name mu_use_144
+seed 144
+beats 25
+arena 10
+item 2961 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 2961 0 0
+wire

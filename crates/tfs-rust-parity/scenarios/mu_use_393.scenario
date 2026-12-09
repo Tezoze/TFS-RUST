@@ -1,0 +1,21 @@
+# moveuse.dat:393: Use, IsType (Obj1,2773), IsPosition (Obj1,[32527,32271,10]) -> Change(Obj1,2772,0), MoveTopOnMap([32518,32267,10],1771,[32518,32268,10]), MoveTopOnMap([32517,32267,10],1771,[32517,32268,10]), ChangeOnMap([32518,32267,10],1771,622,0), ChangeOnMap([32517,32267,10],1771,622,0) "Thais Northdungeon"
+name mu_use_393
+seed 393
+beats 25
+arena 11
+origin 32527 32271 10
+item 2773 0 0
+hole -9 -4
+item 1771 -9 -4
+hole -10 -4
+item 1771 -10 -4
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+watch -10 -4
+watch -10 -3
+watch -9 -4
+watch -9 -3
+at 2 p1 use 2773 0 0
+wire

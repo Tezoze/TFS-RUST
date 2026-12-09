@@ -1,0 +1,13 @@
+# moveuse.dat:450: Use, IsType (Obj1,1948) -> MoveRel(User,Obj1,[0,1,-1])
+name mu_use_450
+seed 450
+beats 25
+arena 10
+floor -1
+item 1948 0 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 2 p1 use 1948 0 0
+wire
