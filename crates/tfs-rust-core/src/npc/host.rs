@@ -392,6 +392,24 @@ impl GameWorld {
             .unwrap_or(-1)
     }
 
+    /// 772 NPC `QuestValue(n)`: a quest value the player never set reads as 0, because
+    /// 7.72 keeps quest values in a zeroed per-player array. Lua storage keeps TFS's
+    /// `-1` for a missing key (`player_get_storage`).
+    pub fn player_quest_value_772(&self, cid: CreatureId, storage_id: u32) -> i32 {
+        let Some(p) = self.creatures.player(cid) else {
+            return 0;
+        };
+        p.persist
+            .as_ref()
+            .and_then(|b| {
+                b.storage
+                    .iter()
+                    .find(|(k, _)| *k == storage_id)
+                    .map(|(_, v)| *v)
+            })
+            .unwrap_or(0)
+    }
+
     /// Upsert quest/storage for save export. `value == -1` erases the key
     /// (`Player::addStorageValue` — `800src/player.cpp`).
     /// Client 7.9+ sends `Your questlog has been updated.` once per round when

@@ -1,0 +1,15 @@
+# King Tibianus's guards Harsky and Stutch: greeted with "hail king", they answer;
+# an insult while they talk to you sets your hit points to 1 (harsky.npc/stutch.npc: HP=1).
+name npc_king_guard_insult
+seed 63
+beats 200
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 20
+npc king king 2 0
+npc har harsky 2 -1
+npc stu stutch 2 1
+at 5 p1 say hail king
+at 60 p1 say you idiot
+wire
