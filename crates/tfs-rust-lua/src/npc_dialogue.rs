@@ -239,6 +239,23 @@ fn parse_predicate(table: &Table, span: &SourceSpan) -> Result<DialoguePredicate
 }
 
 fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua::Error> {
+    // One action per table: `{ say = "x", idle = true }` used to keep only the first key
+    // and drop the rest without a word.
+    let mut keys = Vec::new();
+    for pair in table.pairs::<Value, Value>() {
+        let (k, _) = pair?;
+        keys.push(match k {
+            Value::String(s) => s.to_string_lossy().to_string(),
+            other => format!("{other:?}"),
+        });
+    }
+    if keys.len() != 1 {
+        keys.sort();
+        return Err(runtime(format!(
+            "action: expected exactly one key per action table, got {{{}}}; split it into separate actions",
+            keys.join(", ")
+        )));
+    }
     if let Ok(Value::String(s)) = table.get::<Value>("say") {
         return Ok(DialogueAction::Say {
             text: s.to_str().map_err(mlua::Error::external)?.to_string(),
@@ -805,6 +822,23 @@ mod tests {
             &p.0.rules[0].actions[0],
             DialogueAction::Say { text, .. } if text == "Hello %N!"
         ));
+    }
+
+    #[test]
+    fn rejects_two_actions_in_one_table() {
+        let lua = setup();
+        let err = lua
+            .load(
+                r#"
+                return NpcDialogue({
+                    rules = { { when = { { words = { "hi" } } }, actions = { { say = "x", idle = true } } } }
+                })
+                "#,
+            )
+            .eval::<mlua::AnyUserData>()
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("exactly one key"), "{err}");
     }
 
     #[test]

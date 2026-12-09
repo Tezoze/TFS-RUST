@@ -787,7 +787,8 @@ impl EventDispatcher for LuaEventDispatcher {
             player.data().as_ffi(),
             vars,
         ) {
-            Ok(v) => v,
+            // A `false` return is the script's own choice, not a failure.
+            Ok(_) => true,
             Err(e) => {
                 tracing::error!(?npc, ?player, "Lua custom action failed: {e}");
                 false
