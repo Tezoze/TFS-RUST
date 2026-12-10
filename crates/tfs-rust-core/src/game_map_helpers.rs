@@ -4,6 +4,7 @@
 //! C++ reference: composes `Game::findItemOfType` / `Game::transformItem` (`game.cpp`).
 
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::ScriptContext;
 use tfs_rust_common::ScriptThing;
@@ -15,7 +16,7 @@ use crate::refused::LogRefused;
 use tfs_rust_lua::ScriptResult;
 
 impl GameWorld {
-    fn tile_item_by_type(&self, pos: Position, item_type: u16) -> Option<ItemId> {
+    fn tile_item_by_type(&self, pos: Position, item_type: ItemTypeId) -> Option<ItemId> {
         let tile = self.map.get_tile(pos)?;
         for iid in tile.body().script_stack_item_ids() {
             let item = self.items.get(iid)?;
@@ -28,7 +29,11 @@ impl GameWorld {
 
     /// `Game.isItemInPosition` — `game.lua`. A field with no tile holds nothing, as 7.72
     /// `IsObjectThere` finds nothing there (`moveuse.cc`), so the script's other branch runs.
-    pub fn game_is_item_in_position(&self, pos: Position, item_type: u16) -> ScriptResult<bool> {
+    pub fn game_is_item_in_position(
+        &self,
+        pos: Position,
+        item_type: ItemTypeId,
+    ) -> ScriptResult<bool> {
         Ok(self.tile_item_by_type(pos, item_type).is_some())
     }
 
@@ -36,7 +41,7 @@ impl GameWorld {
     pub fn game_is_decaying_item_in_position(
         &self,
         pos: Position,
-        item_type: u16,
+        item_type: ItemTypeId,
     ) -> ScriptResult<bool> {
         let Some(tile) = self.map.get_tile(pos) else {
             return Ok(false);
@@ -59,7 +64,7 @@ impl GameWorld {
     pub fn game_remove_item_in_position(
         &mut self,
         pos: Position,
-        item_type: u16,
+        item_type: ItemTypeId,
     ) -> ScriptResult<bool> {
         let Some(iid) = self.tile_item_by_type(pos, item_type) else {
             return Ok(false);
@@ -72,8 +77,8 @@ impl GameWorld {
     pub fn game_transform_item_in_position(
         &mut self,
         pos: Position,
-        from_type: u16,
-        to_type: u16,
+        from_type: ItemTypeId,
+        to_type: ItemTypeId,
     ) -> ScriptResult<bool> {
         let Some(iid) = self.tile_item_by_type(pos, from_type) else {
             return Ok(false);
@@ -117,7 +122,7 @@ impl GameWorld {
     pub fn game_set_map_item_action_id(
         &mut self,
         pos: Position,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
     ) -> ScriptResult<bool> {
         if self.map.get_tile(pos).is_none() {

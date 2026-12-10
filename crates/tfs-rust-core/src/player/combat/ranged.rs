@@ -18,6 +18,7 @@
 //! domain shape as `data/scripts/weapons/*.lua`.
 //! Distance item stats still come from `items.xml` (`attack`, `shoot_range`, `shoot_effect`).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::CombatType;
 
@@ -153,9 +154,9 @@ impl GameWorld {
     pub(crate) fn player_meets_wand_requirements(
         &self,
         cid: CreatureId,
-        wand_type_id: u16,
+        wand_type_id: ItemTypeId,
     ) -> bool {
-        let Some(def) = self.weapons.get_wand(wand_type_id) else {
+        let Some(def) = self.weapons.get_wand(wand_type_id.get()) else {
             // No Lua wand def — still treat as wand for classify; `player_wand_attack` re-arms.
             return true;
         };
@@ -204,7 +205,7 @@ impl GameWorld {
             }
             None => return RangedAttackResult::Rearm,
         };
-        let Some(wand_def) = self.weapons.get_wand(wand_item_type).cloned() else {
+        let Some(wand_def) = self.weapons.get_wand(wand_item_type.get()).cloned() else {
             // No wand definition registered for this item — re-arm without striking.
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().delay_attack_ms(server_ms, 200);
@@ -454,7 +455,7 @@ impl GameWorld {
             .weapons
             .get_distance(active_type_id)
             .is_some_and(|d| d.has_on_use)
-            || self.events.has_weapon_on_use(active_type_id);
+            || self.events.has_weapon_on_use(ItemTypeId(active_type_id));
 
         // Positions for range/LoS — read before mutation.
         let (master_pos, target_pos) =
@@ -719,11 +720,18 @@ impl GameWorld {
         // (`weapons.cpp:485`). Hit → VARIANT_NUMBER; miss → VARIANT_POSITION at drop.
         if scripted {
             if hit {
-                let _ = fire_on_use_weapon(self, active_type_id, cid, Some(target_id), None, true);
+                let _ = fire_on_use_weapon(
+                    self,
+                    ItemTypeId(active_type_id),
+                    cid,
+                    Some(target_id),
+                    None,
+                    true,
+                );
             } else {
                 let _ = fire_on_use_weapon(
                     self,
-                    active_type_id,
+                    ItemTypeId(active_type_id),
                     cid,
                     None,
                     Some((drop_pos.x, drop_pos.y, drop_pos.z)),
@@ -858,7 +866,7 @@ impl GameWorld {
         let Some(item) = self.items.get(active_iid) else {
             return 100;
         };
-        let Some(def) = self.weapons.get_distance(item.item_type) else {
+        let Some(def) = self.weapons.get_distance(item.item_type.get()) else {
             return 100;
         };
         use tfs_rust_content::weapons::WeaponConsumeAction;

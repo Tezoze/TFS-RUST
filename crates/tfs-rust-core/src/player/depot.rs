@@ -2,6 +2,7 @@
 // C++ reference: `src/player.cpp` (`getDepotChest`, `getDepotLocker`, `getInbox`, `isNearDepotBox`, `getMaxDepotItems`)
 //                `src/depotchest.cpp`, `src/depotlocker.cpp`, `src/inbox.cpp`
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::container::{Container, ContainerRegistry, ContainerType};
@@ -393,7 +394,7 @@ impl GameWorld {
         }
     }
 
-    pub(crate) fn container_capacity(&self, server_id: u16) -> u32 {
+    pub(crate) fn container_capacity(&self, server_id: ItemTypeId) -> u32 {
         self.items_db
             .items
             .get(&server_id)
@@ -477,7 +478,7 @@ mod tests {
         world.map.insert_tile(
             pos,
             Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
 
                 ground_item: None,
                 stacks: None,

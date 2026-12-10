@@ -339,7 +339,9 @@ fn classic_hand_slots_allow_wand_with_shield() {
 fn wand_query_adds_to_empty_hand_in_772_world() {
     let mut world = beat_driven_test_world();
     let mut items_db = (*world.items_db).clone();
-    items_db.items.insert(1234, wand_type());
+    items_db
+        .items
+        .insert(tfs_rust_common::ItemTypeId(1234), wand_type());
     world.items_db = Arc::new(items_db);
 
     let pos = Position::new(100, 100, 7);

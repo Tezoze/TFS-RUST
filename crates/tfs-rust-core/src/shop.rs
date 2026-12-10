@@ -5,6 +5,7 @@
 //! `hasShopItemForSale` — `player.cpp`; `Npc::onPlayerTrade` — `npc.cpp`.
 //! Wire: TVP / TFS `ProtocolGame::sendShop` (0x7A) / `sendSaleItemList` (0x7B) / `sendCloseShop` (0x7C).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{ConnId, ProtocolVersion};
 use tfs_rust_net::codec::client_color_to_fluid_800;
 use tfs_rust_net::item_encode::client_fluid_to_server;
@@ -26,7 +27,7 @@ const SHOP_MAX_AMOUNT: u8 = 100;
 /// One line in the player's active shop catalog (`Player::shopItemList` / `ShopInfo`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActiveShopItem {
-    pub item_id: u16,
+    pub item_id: ItemTypeId,
     pub sub_type: u8,
     pub buy_price: u32,
     pub sell_price: u32,
@@ -81,7 +82,7 @@ impl GameWorld {
             .items
             .iter()
             .map(|line| ActiveShopItem {
-                item_id: line.item_id,
+                item_id: ItemTypeId(line.item_id),
                 sub_type: line.subtype,
                 buy_price: line.buy_price,
                 sell_price: line.sell_price,
@@ -149,10 +150,10 @@ impl GameWorld {
         else {
             return;
         };
-        if !self.has_shop_item_for_sale(player, server_id, sub_type) {
+        if !self.has_shop_item_for_sale(player, ItemTypeId(server_id), sub_type) {
             return;
         }
-        let Some(it) = self.items_db.items.get(&server_id) else {
+        let Some(it) = self.items_db.items.get(&ItemTypeId(server_id)) else {
             return;
         };
         let item = if it.is_splash() || it.is_fluid_container() {
@@ -199,7 +200,7 @@ impl GameWorld {
         else {
             return;
         };
-        if !self.has_shop_item_for_buy(player, server_id, sub_type) {
+        if !self.has_shop_item_for_buy(player, ItemTypeId(server_id), sub_type) {
             return;
         }
 
@@ -209,7 +210,7 @@ impl GameWorld {
             events.on_npc_shop_buy(
                 npc,
                 player,
-                server_id,
+                ItemTypeId(server_id),
                 sub_type,
                 amount,
                 ignore_cap,
@@ -219,7 +220,7 @@ impl GameWorld {
         if !invoked {
             let _ = self.native_shop_buy(
                 player,
-                server_id,
+                ItemTypeId(server_id),
                 sub_type,
                 amount,
                 ignore_cap,
@@ -248,16 +249,29 @@ impl GameWorld {
         else {
             return;
         };
-        if !self.has_shop_item_for_sell(player, server_id, sub_type) {
+        if !self.has_shop_item_for_sell(player, ItemTypeId(server_id), sub_type) {
             return;
         }
 
         // Same full script env as the buy callback (`Npc::onPlayerTrade`).
         let invoked = crate::lua::lend::with_script_world(self, |events| {
-            events.on_npc_shop_sell(npc, player, server_id, sub_type, amount, ignore_equipped)
+            events.on_npc_shop_sell(
+                npc,
+                player,
+                ItemTypeId(server_id),
+                sub_type,
+                amount,
+                ignore_equipped,
+            )
         });
         if !invoked {
-            let _ = self.native_shop_sell(player, server_id, sub_type, amount, ignore_equipped);
+            let _ = self.native_shop_sell(
+                player,
+                ItemTypeId(server_id),
+                sub_type,
+                amount,
+                ignore_equipped,
+            );
         }
         self.player_update_sale_shop_list(player);
     }
@@ -307,22 +321,32 @@ impl GameWorld {
     }
 
     /// `Player::hasShopItemForSale` — catalog buy-price + fluid subtype gate.
-    pub fn has_shop_item_for_sale(&self, player: CreatureId, item_id: u16, sub_type: u8) -> bool {
+    pub fn has_shop_item_for_sale(
+        &self,
+        player: CreatureId,
+        item_id: ItemTypeId,
+        sub_type: u8,
+    ) -> bool {
         self.has_shop_item_for_buy(player, item_id, sub_type)
     }
 
-    fn has_shop_item_for_buy(&self, player: CreatureId, item_id: u16, sub_type: u8) -> bool {
+    fn has_shop_item_for_buy(&self, player: CreatureId, item_id: ItemTypeId, sub_type: u8) -> bool {
         self.shop_line_matches(player, item_id, sub_type, true, false)
     }
 
-    fn has_shop_item_for_sell(&self, player: CreatureId, item_id: u16, sub_type: u8) -> bool {
+    fn has_shop_item_for_sell(
+        &self,
+        player: CreatureId,
+        item_id: ItemTypeId,
+        sub_type: u8,
+    ) -> bool {
         self.shop_line_matches(player, item_id, sub_type, false, true)
     }
 
     fn shop_line_matches(
         &self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: u8,
         require_buy: bool,
         require_sell: bool,
@@ -356,7 +380,7 @@ impl GameWorld {
                     entry.name.clone()
                 };
                 Some(ShopItemWire {
-                    client_id: entry.item_id,
+                    client_id: entry.item_id.get(),
                     fluid_subtype: entry.sub_type,
                     is_fluid: it.is_splash() || it.is_fluid_container(),
                     real_name: display_name,
@@ -395,7 +419,7 @@ impl GameWorld {
             };
             let count = self.player_get_item_type_count(player, entry.item_id, subtype_query);
             if count > 0 {
-                let client_id = entry.item_id;
+                let client_id = entry.item_id.get();
                 out.push((client_id, count.min(u32::from(u8::MAX)) as u8));
             }
         }
@@ -405,7 +429,7 @@ impl GameWorld {
     fn native_shop_buy(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: u8,
         amount: u8,
         ignore_cap: bool,
@@ -461,8 +485,12 @@ impl GameWorld {
             self.player_shop_bag_id(player)
                 .unwrap_or(DEFAULT_SHOPPING_BAG)
         };
-        let capacity = self.container_capacity(bag_id);
-        let bag_weight = self.items_db.items.get(&bag_id).map_or(0, |t| t.weight);
+        let capacity = self.container_capacity(ItemTypeId(bag_id));
+        let bag_weight = self
+            .items_db
+            .items
+            .get(&ItemTypeId(bag_id))
+            .map_or(0, |t| t.weight);
         let bag_price = if packed {
             0
         } else {
@@ -486,7 +514,7 @@ impl GameWorld {
             money: self.player_shop_money_total(player),
             free_capacity: self.player_free_capacity_u32(player).unwrap_or(0),
             bag: BagSpec {
-                item_id: bag_id,
+                item_id: ItemTypeId(bag_id),
                 capacity,
                 weight: bag_weight,
                 price: bag_price,
@@ -506,7 +534,7 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => p
                 .shop_items
                 .iter()
-                .find(|line| line.item_id == bag_id && line.buy_price > 0)
+                .find(|line| line.item_id == ItemTypeId(bag_id) && line.buy_price > 0)
                 .map(|line| line.buy_price),
             _ => None,
         };
@@ -522,7 +550,7 @@ impl GameWorld {
     fn native_shop_sell(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: u8,
         amount: u8,
         ignore_equipped: bool,
@@ -631,7 +659,12 @@ impl GameWorld {
         self.enqueue_outgoing(conn, send_text_message_simple(kind, text).into_bytes());
     }
 
-    fn shop_line(&self, player: CreatureId, item_id: u16, sub_type: u8) -> Option<&ActiveShopItem> {
+    fn shop_line(
+        &self,
+        player: CreatureId,
+        item_id: ItemTypeId,
+        sub_type: u8,
+    ) -> Option<&ActiveShopItem> {
         let CreatureKind::Player(p) = self.creatures.get(player)? else {
             return None;
         };
@@ -653,11 +686,11 @@ impl GameWorld {
         count: u8,
     ) -> Option<(u16, u8)> {
         let _ = player;
-        if !self.items_db.items.contains_key(&client_id) {
+        if !self.items_db.items.contains_key(&ItemTypeId(client_id)) {
             return None;
         }
         let server_id = client_id;
-        let it = self.items_db.items.get(&server_id)?;
+        let it = self.items_db.items.get(&ItemTypeId(server_id))?;
         let sub_type = if it.is_splash() || it.is_fluid_container() {
             // 8.0 echoes a color index (`reverseFluidMap`). 7.72 / 10.98 echo `fluidMap`.
             if self.codec.version() == ProtocolVersion::V800 {
@@ -775,22 +808,22 @@ pub(crate) mod tests {
             let db = Arc::make_mut(&mut world.items_db);
             db.items.entry(ITEM_GOLD_COIN).or_insert_with(|| {
                 let mut it = pickup_item_type(ITEM_GOLD_COIN);
-                it.client_id = ITEM_GOLD_COIN;
+                it.client_id = ITEM_GOLD_COIN.get();
                 it.flags |= 1 << 7;
                 it
             });
-            for &sid in &[ITEM_GOLD_COIN, 1987u16] {
+            for &sid in &[ITEM_GOLD_COIN, ItemTypeId(1987u16)] {
                 if let Some(it) = db.items.get_mut(&sid) {
-                    it.client_id = sid;
+                    it.client_id = sid.get();
                     if sid == ITEM_GOLD_COIN {
                         it.flags |= 1 << 7; // ItemType::FLAG_STACKABLE
                     }
                 }
-                db.client_to_server.insert(sid, sid);
+                db.client_to_server.insert(sid.get(), sid.get());
             }
         }
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let player = insert_player(&mut world, test_player("Buyer", pos));
         let npc = insert_npc(&mut world, "Merchant", pos, 100);
         world.register_conn_mapping(ConnId(1), player);
@@ -866,7 +899,7 @@ pub(crate) mod tests {
         let (mut world, player, npc) = shop_fixture();
         world.player_open_shop(player, npc, vec![gold_shop_item()]);
         let client_id = ITEM_GOLD_COIN;
-        world.player_purchase_item(player, client_id, 0, 5, false, false);
+        world.player_purchase_item(player, client_id.get(), 0, 5, false, false);
         assert_eq!(
             world.player_get_item_type_count(player, ITEM_GOLD_COIN, -1),
             0
@@ -875,7 +908,7 @@ pub(crate) mod tests {
 
     fn bag_shop_item() -> ActiveShopItem {
         ActiveShopItem {
-            item_id: 1987,
+            item_id: ItemTypeId(1987),
             sub_type: 0,
             buy_price: 5,
             sell_price: 0,
@@ -893,7 +926,7 @@ pub(crate) mod tests {
         let client_id = 1987u16;
         world.player_purchase_item(player, client_id, 0, 1, false, false);
         assert!(
-            world.player_get_item_type_count(player, 1987, -1) >= 2,
+            world.player_get_item_type_count(player, ItemTypeId(1987), -1) >= 2,
             "expected an extra backpack after purchase"
         );
         assert!(world.player_count_money(player) < money_before);
@@ -916,7 +949,7 @@ pub(crate) mod tests {
 
     fn bag_sell_item() -> ActiveShopItem {
         ActiveShopItem {
-            item_id: 1987,
+            item_id: ItemTypeId(1987),
             sub_type: 0,
             buy_price: 0,
             sell_price: 2,
@@ -929,18 +962,18 @@ pub(crate) mod tests {
     fn sell_removes_items_and_pays() {
         let (mut world, player, npc) = shop_fixture();
         world
-            .player_add_item_count(player, 1987, 1, -1)
+            .player_add_item_count(player, ItemTypeId(1987), 1, -1)
             .expect("seed extra backpack");
-        let bags_before = world.player_get_item_type_count(player, 1987, -1);
+        let bags_before = world.player_get_item_type_count(player, ItemTypeId(1987), -1);
         assert!(bags_before >= 2);
         let money_before = world.player_count_money(player);
         world.player_open_shop(player, npc, vec![bag_sell_item()]);
         let client_id = 1987u16;
         assert_ne!(client_id, 0);
-        assert!(world.has_shop_item_for_sell(player, 1987, 0));
+        assert!(world.has_shop_item_for_sell(player, ItemTypeId(1987), 0));
         world.player_sell_item(player, client_id, 0, 1, true);
         assert_eq!(
-            world.player_get_item_type_count(player, 1987, -1),
+            world.player_get_item_type_count(player, ItemTypeId(1987), -1),
             bags_before - 1
         );
         assert_eq!(world.player_count_money(player), money_before + 2);
@@ -966,7 +999,7 @@ pub(crate) mod tests {
         assert_eq!(
             before
                 .iter()
-                .find(|(id, _)| *id == gold_client)
+                .find(|(id, _)| *id == gold_client.get())
                 .map(|(_, c)| *c),
             Some(4)
         );
@@ -975,7 +1008,7 @@ pub(crate) mod tests {
         assert_eq!(
             after
                 .iter()
-                .find(|(id, _)| *id == gold_client)
+                .find(|(id, _)| *id == gold_client.get())
                 .map(|(_, c)| *c),
             Some(2)
         );
@@ -989,10 +1022,10 @@ pub(crate) mod tests {
         let mut line = bag_shop_item();
         line.buy_price = 10;
         world.player_open_shop(player, npc, vec![line]);
-        let before = world.player_get_item_type_count(player, 1987, -1);
+        let before = world.player_get_item_type_count(player, ItemTypeId(1987), -1);
         world.player_purchase_item(player, 1987, 0, 5, false, false);
         assert_eq!(
-            world.player_get_item_type_count(player, 1987, -1),
+            world.player_get_item_type_count(player, ItemTypeId(1987), -1),
             before + 2
         );
         assert_eq!(world.player_count_money(player), 5);
@@ -1003,7 +1036,8 @@ pub(crate) mod tests {
         let (mut world, player, npc) = shop_fixture();
         {
             let db = std::sync::Arc::make_mut(&mut world.items_db);
-            db.items.insert(1988, bag_item_type(1988));
+            db.items
+                .insert(ItemTypeId(1988), bag_item_type(ItemTypeId(1988)));
             db.client_to_server.insert(1988, 1988);
         }
         world.player_create_money(player, 20).expect("seed");
@@ -1017,7 +1051,7 @@ pub(crate) mod tests {
             p.shop_bag_price = 5;
         }
         world.player_purchase_item(player, 1987, 0, 1, false, true);
-        assert!(world.player_get_item_type_count(player, 1988, -1) >= 1);
+        assert!(world.player_get_item_type_count(player, ItemTypeId(1988), -1) >= 1);
         assert_eq!(world.player_count_money(player), 10);
     }
 

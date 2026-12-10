@@ -5,6 +5,7 @@
 //! Pack surface: `GetTileDescription` order (ground, Cip bottom/top/creature/low, 10-thing cap).
 
 use tfs_rust_common::ConnId;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::SkullType;
 use tfs_rust_net::NetworkMessage;
@@ -128,15 +129,16 @@ fn gather_map_point(
     if let Some(tile) = world.map.get_tile(pos) {
         let body = tile.body();
         if let Some(gid) = body.ground
-            && gid != 0
+            && gid != ItemTypeId(0)
         {
-            buf.ground = item_stack_from_server_id(world, gid, 1);
+            buf.ground = item_stack_from_server_id(world, gid.get(), 1);
         }
         for &item_id in body.top_items() {
             let Some(item) = world.items.get(item_id) else {
                 continue;
             };
-            let Some(stack) = item_stack_from_server_id(world, item.item_type, item.client_count())
+            let Some(stack) =
+                item_stack_from_server_id(world, item.item_type.get(), item.client_count())
             else {
                 continue;
             };
@@ -162,7 +164,7 @@ fn gather_map_point(
                 continue;
             };
             let iid = item.item_type;
-            if iid == 0 {
+            if iid == ItemTypeId(0) {
                 continue;
             }
             let Some(itype) = world.items_db.items.get(&iid) else {
@@ -410,6 +412,7 @@ fn write_stack(codec: &tfs_rust_net::Codec, msg: &mut NetworkMessage, it: &ItemS
 #[cfg(test)]
 mod tests {
     use tfs_rust_common::ConnId;
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_common::Position;
 
     use crate::test_support::{
@@ -420,7 +423,7 @@ mod tests {
     fn refresh_visible_tile_sends_field_data() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let cid = insert_player(&mut world, test_player("Looker", pos));
         world.map.register_creature_at(pos, cid);
         let conn = ConnId(1);
@@ -436,7 +439,7 @@ mod tests {
     fn refresh_out_of_view_sends_nothing() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let cid = insert_player(&mut world, test_player("Looker", pos));
         world.map.register_creature_at(pos, cid);
         let conn = ConnId(1);

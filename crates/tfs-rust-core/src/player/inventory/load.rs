@@ -2,6 +2,7 @@
 // C++ reference: `src/iologindata.cpp` `IOLoginData::loadPlayer` (inventory blocks).
 
 use std::collections::HashMap;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_db::ItemRecord;
 
@@ -269,7 +270,10 @@ impl GameWorld {
                     });
                 }
             } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self.items.get(parent_id).map_or(0, |i| i.item_type);
+                let parent_type = self
+                    .items
+                    .get(parent_id)
+                    .map_or(ItemTypeId(0), |i| i.item_type);
                 if self.items_db.is_container(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
@@ -287,10 +291,11 @@ impl GameWorld {
                             index: crate::cylinder::INDEX_WHEREEVER,
                         });
                     }
-                    if self
-                        .items_db
-                        .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-                    {
+                    if self.items_db.is_container(
+                        self.items
+                            .get(item_id)
+                            .map_or(ItemTypeId(0), |i| i.item_type),
+                    ) {
                         self.ensure_container_registered(
                             &mut registry,
                             item_id,
@@ -362,7 +367,7 @@ impl GameWorld {
                     }
                     if self
                         .items_db
-                        .is_container(self.items.get(root).map_or(0, |i| i.item_type))
+                        .is_container(self.items.get(root).map_or(ItemTypeId(0), |i| i.item_type))
                     {
                         self.ensure_container_registered(
                             &mut registry,
@@ -374,10 +379,11 @@ impl GameWorld {
                         if let Some(cont) = registry.get_mut(root) {
                             cont.internal_add_item_front(item_id);
                         }
-                        if self
-                            .items_db
-                            .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-                        {
+                        if self.items_db.is_container(
+                            self.items
+                                .get(item_id)
+                                .map_or(ItemTypeId(0), |i| i.item_type),
+                        ) {
                             self.ensure_container_registered(
                                 &mut registry,
                                 item_id,
@@ -392,7 +398,10 @@ impl GameWorld {
                     }
                 }
             } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self.items.get(parent_id).map_or(0, |i| i.item_type);
+                let parent_type = self
+                    .items
+                    .get(parent_id)
+                    .map_or(ItemTypeId(0), |i| i.item_type);
                 if self.items_db.is_container(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
@@ -404,10 +413,11 @@ impl GameWorld {
                     if let Some(cont) = registry.get_mut(parent_id) {
                         cont.internal_add_item_front(item_id);
                     }
-                    if self
-                        .items_db
-                        .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-                    {
+                    if self.items_db.is_container(
+                        self.items
+                            .get(item_id)
+                            .map_or(ItemTypeId(0), |i| i.item_type),
+                    ) {
                         self.ensure_container_registered(
                             &mut registry,
                             item_id,
@@ -468,10 +478,11 @@ impl GameWorld {
                 if let Some(cont) = registry.get_mut(locker_id) {
                     cont.internal_add_item_front(item_id);
                 }
-                if self
-                    .items_db
-                    .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-                {
+                if self.items_db.is_container(
+                    self.items
+                        .get(item_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type),
+                ) {
                     self.ensure_container_registered(
                         &mut registry,
                         item_id,
@@ -497,10 +508,11 @@ impl GameWorld {
                 if let Some(cont) = registry.get_mut(chest_id) {
                     cont.internal_add_item_front(item_id);
                 }
-                if self
-                    .items_db
-                    .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-                {
+                if self.items_db.is_container(
+                    self.items
+                        .get(item_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type),
+                ) {
                     self.ensure_container_registered(
                         &mut registry,
                         item_id,
@@ -513,7 +525,10 @@ impl GameWorld {
                     }
                 }
             } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self.items.get(parent_id).map_or(0, |i| i.item_type);
+                let parent_type = self
+                    .items
+                    .get(parent_id)
+                    .map_or(ItemTypeId(0), |i| i.item_type);
                 if self.items_db.is_openable_container(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
@@ -525,10 +540,11 @@ impl GameWorld {
                     if let Some(cont) = registry.get_mut(parent_id) {
                         cont.internal_add_item_front(item_id);
                     }
-                    if self
-                        .items_db
-                        .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-                    {
+                    if self.items_db.is_container(
+                        self.items
+                            .get(item_id)
+                            .map_or(ItemTypeId(0), |i| i.item_type),
+                    ) {
                         self.ensure_container_registered(
                             &mut registry,
                             item_id,
@@ -587,10 +603,11 @@ impl GameWorld {
                 if let Some(cont) = registry.get_mut(inbox_root) {
                     cont.internal_add_item_front(item_id);
                 }
-                if self
-                    .items_db
-                    .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-                {
+                if self.items_db.is_container(
+                    self.items
+                        .get(item_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type),
+                ) {
                     self.ensure_container_registered(
                         &mut registry,
                         item_id,
@@ -603,7 +620,10 @@ impl GameWorld {
                     }
                 }
             } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self.items.get(parent_id).map_or(0, |i| i.item_type);
+                let parent_type = self
+                    .items
+                    .get(parent_id)
+                    .map_or(ItemTypeId(0), |i| i.item_type);
                 if self.items_db.is_openable_container(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
@@ -615,10 +635,11 @@ impl GameWorld {
                     if let Some(cont) = registry.get_mut(parent_id) {
                         cont.internal_add_item_front(item_id);
                     }
-                    if self
-                        .items_db
-                        .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-                    {
+                    if self.items_db.is_container(
+                        self.items
+                            .get(item_id)
+                            .map_or(ItemTypeId(0), |i| i.item_type),
+                    ) {
                         self.ensure_container_registered(
                             &mut registry,
                             item_id,

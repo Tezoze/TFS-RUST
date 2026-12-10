@@ -1,4 +1,5 @@
 use super::*;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_db::ItemRecord;
 
@@ -20,7 +21,7 @@ fn hydrate_pending_decay_reschedules_remaining_ms() {
     it.decay_time = 600;
     it.decay_to = 2168;
     let mut items = std::collections::HashMap::clone(&world.items_db.items);
-    items.insert(2169, it);
+    items.insert(ItemTypeId(2169), it);
     let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
     world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
         items,
@@ -202,14 +203,19 @@ fn load_depot_loose_locker_items_go_to_locker() {
         world
             .items
             .get(id)
-            .is_some_and(|i| i.item_type == 2148 && i.count == 5)
+            .is_some_and(|i| i.item_type == ItemTypeId(2148) && i.count == 5)
     });
     assert!(has_coin, "loose coin should be in the locker");
 
     let bag_in_locker = locker
         .items
         .iter()
-        .find(|&&id| world.items.get(id).is_some_and(|i| i.item_type == 1987))
+        .find(|&&id| {
+            world
+                .items
+                .get(id)
+                .is_some_and(|i| i.item_type == ItemTypeId(1987))
+        })
         .copied()
         .expect("bag should be in the locker");
     assert_ne!(bag_in_locker, chest_id, "bag should not be the chest");
@@ -231,10 +237,12 @@ fn load_depot_loose_locker_items_go_to_locker() {
         .get(chest_id)
         .expect("chest registered");
     assert!(
-        chest
-            .items
-            .iter()
-            .all(|&id| { world.items.get(id).is_some_and(|i| i.item_type != 2148) }),
+        chest.items.iter().all(|&id| {
+            world
+                .items
+                .get(id)
+                .is_some_and(|i| i.item_type != ItemTypeId(2148))
+        }),
         "loose locker coin should NOT be in the chest"
     );
 }
@@ -284,12 +292,12 @@ fn load_depot_newest_locker_mail_is_slot_zero() {
     assert!(locker.items.len() >= 3, "letter + old item + chest");
     assert_eq!(
         world.items.get(locker.items[0]).map(|i| i.item_type),
-        Some(2598),
+        Some(ItemTypeId(2598)),
         "newest mail must be locker slot 0, not last-before-chest"
     );
     assert_eq!(
         world.items.get(locker.items[1]).map(|i| i.item_type),
-        Some(2148)
+        Some(ItemTypeId(2148))
     );
     assert_eq!(locker.items.last().copied(), Some(chest_id));
 }

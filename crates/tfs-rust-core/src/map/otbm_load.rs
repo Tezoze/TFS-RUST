@@ -4,6 +4,7 @@
 //! Layout only; stack order, flags, zone, house membership, refresh set unchanged.
 
 use std::collections::HashMap;
+use tfs_rust_common::ItemTypeId;
 
 use rustc_hash::FxHashSet;
 use slotmap::SlotMap;
@@ -198,7 +199,7 @@ fn internal_add_item_id(
     items: &mut SlotMap<ItemId, Item>,
     otbm_attr_blob: Option<&[u8]>,
 ) -> ItemId {
-    let it = items_db.items.get(&id);
+    let it = items_db.items.get(&ItemTypeId(id));
     let is_ground = it.is_some_and(|t| t.is_ground_tile());
 
     let mut item = Item::new_single(id);
@@ -209,7 +210,7 @@ fn internal_add_item_id(
         // TFS `Tile::setGround` stores a full `Item*` — create an Item instance
         // so StepIn/transform/decay can mutate the ground (e.g. pitfall 293↔294).
         let gid = items.insert(item);
-        body.ground = Some(id);
+        body.ground = Some(ItemTypeId(id));
         body.ground_item = Some(gid);
         return gid;
     }
@@ -243,7 +244,7 @@ fn create_container_contents(
         let Some(id) = node.item_id() else {
             continue;
         };
-        let it = items_db.items.get(&id);
+        let it = items_db.items.get(&ItemTypeId(id));
         let mut item = Item::new_single(id);
         apply_otbm_item_node_attrs(&mut item, it, Some(&node.props[2..]), pos, id);
         item.parent = Some(crate::cylinder::Cylinder::Container {
@@ -315,7 +316,7 @@ fn tile_from_data(
         match thing {
             TileThing::EmbeddedItemId(stream_id) => {
                 let id = *stream_id;
-                if let Some(item_type) = items_db.items.get(&id) {
+                if let Some(item_type) = items_db.items.get(&ItemTypeId(id)) {
                     apply_item_tile_flags(&mut body, item_type, items_db);
                 }
                 internal_add_item_id(pos, *stream_id, items_db, &mut body, items, None);
@@ -326,7 +327,7 @@ fn tile_from_data(
                 }
                 let stream_id = u16::from_le_bytes([raw[0], raw[1]]);
                 let id = stream_id;
-                if let Some(item_type) = items_db.items.get(&id) {
+                if let Some(item_type) = items_db.items.get(&ItemTypeId(id)) {
                     apply_item_tile_flags(&mut body, item_type, items_db);
                 }
                 // Bytes after the item id — C++ `unserializeItemNode` (`item.cpp:754`).
@@ -337,7 +338,7 @@ fn tile_from_data(
                 let Some(id) = node.item_id() else {
                     continue;
                 };
-                if let Some(item_type) = items_db.items.get(&id) {
+                if let Some(item_type) = items_db.items.get(&ItemTypeId(id)) {
                     apply_item_tile_flags(&mut body, item_type, items_db);
                 }
                 let attr_blob = &node.props[2..];
@@ -369,6 +370,7 @@ fn tile_from_data(
 mod from_otbm_tests {
     use std::collections::HashMap;
     use std::path::Path;
+    use tfs_rust_common::ItemTypeId;
 
     use slotmap::SlotMap;
     use tfs_rust_common::Position;
@@ -420,7 +422,7 @@ mod from_otbm_tests {
     fn from_otbm_streams_housetile_into_grid() {
         let otbm = OtbmLoader::from_bytes(Path::new("tiny.otbm"), tiny_otbm()).expect("otbm");
         let db = ItemDatabase {
-            items: HashMap::from([(
+            items: tfs_rust_content::items::key_by_item_type_id(HashMap::from([(
                 100,
                 ItemType {
                     id: 100,
@@ -428,7 +430,7 @@ mod from_otbm_tests {
                     group: ItemType::GROUP_GROUND,
                     ..ItemType::default()
                 },
-            )]),
+            )])),
             client_to_server: HashMap::new(),
         };
         let mut items: SlotMap<ItemId, crate::item::Item> = SlotMap::with_key();
@@ -440,7 +442,7 @@ mod from_otbm_tests {
         assert_eq!(map.house_tiles[0].1, Position::new(100, 100, 7));
         let tile = map.get_tile(Position::new(100, 100, 7)).expect("tile");
         assert!(matches!(tile, Tile::House(_)));
-        assert_eq!(tile.body().ground, Some(100));
+        assert_eq!(tile.body().ground, Some(ItemTypeId(100)));
     }
 
     #[test]
@@ -487,12 +489,12 @@ mod from_otbm_tests {
             (id, t)
         };
         let db = ItemDatabase {
-            items: HashMap::from([
+            items: tfs_rust_content::items::key_by_item_type_id(HashMap::from([
                 ty(2472, ItemType::GROUP_CONTAINER, false),
                 ty(2853, ItemType::GROUP_CONTAINER, false),
                 ty(3031, 0, true),
                 ty(2834, 0, false),
-            ]),
+            ])),
             client_to_server: HashMap::new(),
         };
         let mut items: SlotMap<ItemId, crate::item::Item> = SlotMap::with_key();
@@ -507,10 +509,13 @@ mod from_otbm_tests {
         };
         let tile = map.get_tile(Position::new(100, 100, 7)).expect("tile");
         assert_eq!(tile.body().down_items(), &[*chest]);
-        let types: Vec<u16> = chest_slots.iter().map(|&i| items[i].item_type).collect();
+        let types: Vec<u16> = chest_slots
+            .iter()
+            .map(|&i| items[i].item_type.get())
+            .collect();
         assert_eq!(types, vec![2853, 2834]);
         assert_eq!(chest_slots[0], *bag);
-        assert_eq!(items[bag_slots[0]].item_type, 3031);
+        assert_eq!(items[bag_slots[0]].item_type, ItemTypeId(3031));
         assert_eq!(items[bag_slots[0]].count, 7);
     }
 }

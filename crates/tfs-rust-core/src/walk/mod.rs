@@ -28,6 +28,7 @@
 
 use std::sync::Arc;
 use std::time::Instant;
+use tfs_rust_common::ItemTypeId;
 
 use slotmap::Key;
 use tfs_rust_common::Position;
@@ -1824,13 +1825,13 @@ impl GameWorld {
                                 .map
                                 .get_tile(new_pos)
                                 .and_then(|t| t.body().ground)
-                                .unwrap_or(0);
+                                .unwrap_or(ItemTypeId(0));
                             tracing::debug!(
                                 cid = ?cid,
                                 from = ?old_pos,
                                 to = ?new_pos,
                                 ?dir,
-                                ground_item_id = ground_id,
+                                ground_item_id = %ground_id,
                                 ground_speed = gs_dest,
                                 go_strength = go_dbg,
                                 effective_speed = eff_dbg,
@@ -2438,10 +2439,10 @@ impl GameWorld {
         &self,
         item_id: ItemId,
     ) -> crate::game_world::TileMoveEventItem {
-        let (item_type, action_id, unique_id) = self
-            .items
-            .get(item_id)
-            .map_or((0, 0, 0), |i| (i.item_type, i.action_id(), i.unique_id()));
+        let (item_type, action_id, unique_id) =
+            self.items.get(item_id).map_or((ItemTypeId(0), 0, 0), |i| {
+                (i.item_type, i.action_id(), i.unique_id())
+            });
         crate::game_world::TileMoveEventItem {
             item_id,
             item_type,

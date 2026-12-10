@@ -412,6 +412,7 @@ mod tests {
     use crate::house::HouseManager;
     use crate::test_support::{insert_player, minimal_world, test_player};
     use crate::tile::{HouseTile, Tile, TileBody};
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_common::Position;
     use tfs_rust_common::enums::ZoneType;
 
@@ -486,7 +487,7 @@ mod tests {
         let mut world = minimal_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            1632,
+            ItemTypeId(1632),
             ItemType {
                 server_id: 1632,
                 allow_pickupable: true,
@@ -495,7 +496,7 @@ mod tests {
             },
         );
         db.items.insert(
-            2148,
+            ItemTypeId(2148),
             ItemType {
                 server_id: 2148,
                 flags: (1 << 5) | (1 << 6),
@@ -565,7 +566,7 @@ mod tests {
             crate::formulas::DepotLockerStructure::ClassicDepotChest;
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            2148,
+            ItemTypeId(2148),
             ItemType {
                 server_id: 2148,
                 flags: (1 << 5) | (1 << 6),
@@ -617,6 +618,9 @@ mod tests {
         assert!(in_locker, "gold must be in town depot locker (CleanHouse)");
         assert!(!in_chest, "gold must not be nested inside the depot chest");
         assert!(world.items.get(gold).is_some());
-        assert_eq!(world.items.get(gold).map(|i| i.item_type), Some(2148));
+        assert_eq!(
+            world.items.get(gold).map(|i| i.item_type),
+            Some(ItemTypeId(2148))
+        );
     }
 }

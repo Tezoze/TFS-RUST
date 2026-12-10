@@ -1,4 +1,5 @@
 use std::time::{Duration, Instant};
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::ConnId;
 
@@ -55,7 +56,7 @@ fn close_chase_walks_in_from_keep_distance_band() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(104, 100, 7);
     for x in 100..=104u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
     let monster =
         insert_monster_with_config(&mut world, "Hunter", mpos, 200, dist_idle_monster_config(4));
@@ -93,7 +94,7 @@ fn attack_execute_out_of_range_yields_without_another_step() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(102, 100, 7);
     for x in 100..=102u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
     let monster =
         insert_monster_with_config(&mut world, "Hunter", mpos, 200, dist_idle_monster_config(4));
@@ -140,19 +141,19 @@ fn fillmap_reads_otb_bank_waypoints_from_data_pack() {
     let pos = Position::new(100, 100, 7);
 
     // Canonical BANK ids from items.xml / objects.srv Waypoints.
-    ensure_walkable_tile(&mut world.map, pos, 102); // grass
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(102)); // grass
     assert_eq!(
         world.fillmap_terrain_waypoints_at(pos),
         150,
         "grass (102) OTB ITEM_ATTR_SPEED / WAYPOINTS"
     );
-    ensure_walkable_tile(&mut world.map, pos, 103); // dirt
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(103)); // dirt
     assert_eq!(
         world.fillmap_terrain_waypoints_at(pos),
         110,
         "dirt (103) OTB WAYPOINTS"
     );
-    ensure_walkable_tile(&mut world.map, pos, 104); // sand
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(104)); // sand
     assert_eq!(
         world.fillmap_terrain_waypoints_at(pos),
         160,
@@ -179,7 +180,7 @@ fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
     let pos = Position::new(100, 100, 7);
 
     // OTB server 4422 ↔ client 4411 `"a mountain"` (not server 4417 — that row is walkable rock soil).
-    const MOUNTAIN_BANK: u16 = 4411;
+    const MOUNTAIN_BANK: ItemTypeId = ItemTypeId(4411);
     assert!(
         !world.items_db.is_unpassable(MOUNTAIN_BANK),
         "OTBM mountain bank must stay player-walkable (no blockSolid)"
@@ -196,11 +197,11 @@ fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
 
     // Dirt walls must block players (ladder pathfind) after mountain-only clear-solid.
     assert!(
-        world.items_db.is_unpassable(356),
+        world.items_db.is_unpassable(ItemTypeId(356)),
         "dirt wall must keep blockSolid so players cannot walk through"
     );
 
-    ensure_walkable_tile(&mut world.map, pos, 4397);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(4397));
     assert_eq!(
         world.fillmap_terrain_waypoints_at(pos),
         120,
@@ -208,10 +209,10 @@ fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
     );
 
     assert!(
-        !world.items_db.is_unpassable(4522),
+        !world.items_db.is_unpassable(ItemTypeId(4522)),
         "Clip grass border must remain passable"
     );
-    ensure_walkable_tile(&mut world.map, pos, 4522);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(4522));
     assert_eq!(
         world.fillmap_terrain_waypoints_at(pos),
         DEFAULT_TERRAIN_WAYPOINTS as i32,
@@ -748,8 +749,8 @@ fn test_772_melee_dance_only_cardinal() {
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 2148);
-    ensure_walkable_tile(&mut world.map, ppos, 2148);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(2148));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(2148));
 
     // Make surrounding tiles walkable
     for dx in -1i32..=1i32 {
@@ -757,7 +758,7 @@ fn test_772_melee_dance_only_cardinal() {
             ensure_walkable_tile(
                 &mut world.map,
                 Position::new((100 + dx) as u16, (100 + dy) as u16, 7),
-                2148,
+                ItemTypeId(2148),
             );
         }
     }
@@ -992,10 +993,10 @@ fn test_772_path_prefers_cardinal_on_open_terrain() {
     let mut world = beat_driven_test_world();
 
     let mpos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
     for x in 90..=110 {
         for y in 90..=110 {
-            ensure_walkable_tile(&mut world.map, Position::new(x, y, 7), 150);
+            ensure_walkable_tile(&mut world.map, Position::new(x, y, 7), ItemTypeId(150));
         }
     }
 
@@ -1099,7 +1100,7 @@ fn test_772_diagonal_detour_when_cardinals_blocked() {
     let ppos = Position::new(12, 12, 7);
     for x in 8..=14u16 {
         for y in 8..=14u16 {
-            ensure_walkable_tile(&mut world.map, Position::new(x, y, 7), 150);
+            ensure_walkable_tile(&mut world.map, Position::new(x, y, 7), ItemTypeId(150));
         }
     }
     // Block all four cardinals around the monster — only diagonal exits remain.
@@ -1107,7 +1108,7 @@ fn test_772_diagonal_detour_when_cardinals_blocked() {
         world.map.insert_tile(
             Position::new(x, y, 7),
             Tile::Normal(TileBody {
-                ground: Some(150),
+                ground: Some(ItemTypeId(150)),
 
                 ground_item: None,
                 stacks: None,
@@ -1148,7 +1149,7 @@ fn test_772_empty_queue_triggers_idle_repath() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(105, 100, 7);
     for x in 100..=105u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
 
     let monster = insert_monster_with_config(
@@ -1203,9 +1204,9 @@ fn test_772_flee_steps_away() {
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
-    ensure_walkable_tile(&mut world.map, ppos, 150);
-    ensure_walkable_tile(&mut world.map, Position::new(99, 100, 7), 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, Position::new(99, 100, 7), ItemTypeId(150));
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, MonsterAiConfig::default());
@@ -1266,8 +1267,8 @@ fn test_772_blocked_flee_stops() {
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(102, 100, 7); // player east — flight omits pure East when ox < 0
-    ensure_walkable_tile(&mut world.map, mpos, 150);
-    ensure_walkable_tile(&mut world.map, ppos, 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
     block_tile(&mut world.map, Position::new(99, 100, 7));
     block_tile(&mut world.map, Position::new(100, 99, 7));
     block_tile(&mut world.map, Position::new(100, 101, 7));
@@ -1316,8 +1317,8 @@ fn test_772_at_follow_goal_keep_distance_without_spell_range() {
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(104, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
-    ensure_walkable_tile(&mut world.map, ppos, 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
 
     let config = MonsterAiConfig {
         target_distance: 4,
@@ -1343,9 +1344,9 @@ fn test_772_full_path_search_off_band() {
     let mpos = Position::new(100, 100, 7);
     let at_band = Position::new(104, 100, 7);
     let off_band = Position::new(106, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
-    ensure_walkable_tile(&mut world.map, at_band, 150);
-    ensure_walkable_tile(&mut world.map, off_band, 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, at_band, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, off_band, ItemTypeId(150));
 
     let config = MonsterAiConfig {
         target_distance: 4,
@@ -1404,8 +1405,8 @@ fn test_772_idle_no_greedy_step_on_path_fail() {
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(105, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
-    ensure_walkable_tile(&mut world.map, ppos, 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, MonsterAiConfig::default());
@@ -1449,8 +1450,8 @@ fn test_772_attack_blocked_across_z_levels() {
     // Monster on z=7, player on z=8 — same x/y (adjacent in chebyshev, different floor).
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 8);
-    ensure_walkable_tile(&mut world.map, mpos, 2148);
-    ensure_walkable_tile(&mut world.map, ppos, 2148);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(2148));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(2148));
 
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     let mut player = test_player("Hero", ppos);
@@ -1504,14 +1505,14 @@ fn test_772_attack_clears_dest_in_protection_zone() {
     world.map.insert_tile(
         mpos,
         Tile::Normal(TileBody {
-            ground: Some(2148),
+            ground: Some(ItemTypeId(2148)),
             ground_item: None,
             stacks: None,
             flags: 0,
             zone: ZoneType::Protection,
         }),
     );
-    ensure_walkable_tile(&mut world.map, ppos, 2148);
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(2148));
 
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
     let mut player = test_player("Hero", ppos);

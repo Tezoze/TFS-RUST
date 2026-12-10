@@ -10,6 +10,7 @@ mod sector_index;
 pub use otbm_ids::{MapItemIds, map_item_ids};
 
 use std::collections::HashMap;
+use tfs_rust_common::ItemTypeId;
 
 use rustc_hash::FxHashSet;
 use slotmap::SlotMap;
@@ -54,7 +55,7 @@ pub struct Map {
 /// One item in a live-map baseline, including nested container contents.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveItemBaseline {
-    pub item_type: u16,
+    pub item_type: ItemTypeId,
     pub count: u16,
     pub attributes: Option<Box<ItemAttributes>>,
     pub children: Vec<Self>,
@@ -348,7 +349,7 @@ pub(crate) fn reset_item_tile_flags(
     if departing.is_bed() {
         body.flags &= !flags::BED;
     }
-    if items_db.is_depot(departing.server_id) {
+    if items_db.is_depot(ItemTypeId(departing.server_id)) {
         body.flags &= !flags::DEPOT;
     }
 }
@@ -419,7 +420,7 @@ pub(crate) fn apply_item_tile_flags(
         body.flags |= flags::HOOKSOUTH;
     }
 
-    if items_db.is_depot(item_type.server_id) {
+    if items_db.is_depot(ItemTypeId(item_type.server_id)) {
         body.flags |= flags::DEPOT;
     }
 

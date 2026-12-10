@@ -233,7 +233,7 @@ fn spell_idle_burst_uses_prebuilt_spells() {
     let mut monsters = Vec::new();
     for i in 0..32 {
         let pos = Position::new(200 + (i % 8) as u16, 200 + (i / 8) as u16, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, tfs_rust_common::ItemTypeId(100));
         let id = insert_monster_with_config(&mut world, "Dragon", pos, 200, cfg.clone());
         monsters.push(id);
     }

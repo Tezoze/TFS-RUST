@@ -18,6 +18,7 @@
 //! it at once, inside the same minute job.
 
 use slotmap::SlotMap;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::container::{Container, ContainerRegistry};
@@ -75,7 +76,7 @@ impl RefreshCylinderState {
 /// One original map object with its contents — what `LoadObjects` recreates.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RefreshItemSnap {
-    pub item_type: u16,
+    pub item_type: ItemTypeId,
     pub count: u16,
     pub attributes: Option<Box<ItemAttributes>>,
     /// Container contents in slot order (slot 0 first).
@@ -109,7 +110,7 @@ impl RefreshItemSnap {
 pub struct TileRefreshSnap {
     pub ground: Option<RefreshItemSnap>,
     /// The ground type when the tile has no ground object (a bare type id).
-    pub ground_type: Option<u16>,
+    pub ground_type: Option<ItemTypeId>,
     pub down: Vec<RefreshItemSnap>,
     pub top: Vec<RefreshItemSnap>,
 }
@@ -334,21 +335,22 @@ impl GameWorld {
         }
         let types: Vec<u16> = placed
             .iter()
-            .filter_map(|&id| self.items.get(id).map(|i| i.item_type))
+            .filter_map(|&id| self.items.get(id).map(|i| i.item_type.get()))
             .collect();
         let items_db = std::sync::Arc::clone(&self.items_db);
         if let Some(tile) = self.map.get_tile_mut(pos) {
             let body = tile.body_mut();
             if let Some(g) = ground {
                 body.ground_item = Some(g);
-                body.ground = self.items.get(g).map(|i| i.item_type);
+                body.ground =
+                    ((self.items.get(g).map(|i| i.item_type)).map(ItemTypeId::get)).map(ItemTypeId);
             } else {
-                body.ground = snap.ground_type;
+                body.ground = snap.ground_type.map(ItemTypeId::get).map(ItemTypeId);
             }
             *body.down_items_mut() = down;
             *body.top_items_mut() = top;
             for t in types {
-                if let Some(it) = items_db.items.get(&t) {
+                if let Some(it) = items_db.items.get(&ItemTypeId(t)) {
                     crate::map::apply_item_tile_flags(body, it, &items_db);
                 }
             }

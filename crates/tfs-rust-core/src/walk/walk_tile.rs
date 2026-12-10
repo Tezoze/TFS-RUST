@@ -5,6 +5,7 @@
 //! - `GoExec` elevation climb — `cract.cc` (~415–431); TFS pack shape `game.cpp` (~804–834).
 //! - `GetHeight` / `JumpPossible` — `info.cc` (~689, ~702).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
 use tfs_rust_content::items::ItemDatabase;
@@ -32,7 +33,7 @@ fn ground_is_cleared_zero_waypoint_bank(world: &GameWorld, ground: Option<u16>) 
     let Some(ground_id) = ground else {
         return false;
     };
-    let Some(t) = world.items_db.items.get(&ground_id) else {
+    let Some(t) = world.items_db.items.get(&ItemTypeId(ground_id)) else {
         return false;
     };
     t.is_terrain_bank() && t.waypoints_raw() == 0 && !t.block_solid()
@@ -346,7 +347,7 @@ pub(crate) fn tile_query_add_monster(
     }
 
     // Bank+wp0 with blockSolid cleared for player cliffs (lesson 171) — monsters still Unpass.
-    if ground_is_cleared_zero_waypoint_bank(world, body.ground) {
+    if ground_is_cleared_zero_waypoint_bank(world, body.ground.map(ItemTypeId::get)) {
         return ReturnValue::NotPossible;
     }
 
@@ -472,7 +473,7 @@ pub(crate) fn tile_query_add_npc(
     }
 
     // Same cleared Bank+wp0 cliff Unpass as monsters — players still walk via cleared blockSolid.
-    if ground_is_cleared_zero_waypoint_bank(world, body.ground) {
+    if ground_is_cleared_zero_waypoint_bank(world, body.ground.map(ItemTypeId::get)) {
         return ReturnValue::NotPossible;
     }
 

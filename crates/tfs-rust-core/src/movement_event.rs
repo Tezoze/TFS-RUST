@@ -4,6 +4,7 @@
 //! candelabrum 2927→2912, armed trap, dress-toggle rings. OTB has no flag bit
 //! — match known type ids. Normal lit 2912 is ChangeUse only (stays lit on move).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::cylinder::Cylinder;
@@ -11,16 +12,16 @@ use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 
 /// Eternal (non-expiring) lit candelabrum — catalog id for corpus 2927.
-const ITEM_CANDELABRUM_ETERNAL: u16 = 2927;
+const ITEM_CANDELABRUM_ETERNAL: ItemTypeId = ItemTypeId(2927);
 /// Expiring lit candelabrum — catalog id for corpus 2912 (`Change(Obj1,2912)`).
-const ITEM_CANDELABRUM_LIT: u16 = 2912;
-const ITEM_TRAP_ARMED: u16 = 3482;
-const ITEM_TRAP: u16 = 3481;
+const ITEM_CANDELABRUM_LIT: ItemTypeId = ItemTypeId(2912);
+const ITEM_TRAP_ARMED: ItemTypeId = ItemTypeId(3482);
+const ITEM_TRAP: ItemTypeId = ItemTypeId(3481);
 const CONST_ME_POFF: u8 = 3;
 
 /// The life ring: `Movement, IsType (Obj1,3052), IsDressed (Obj1) ->
 /// ChangeAttribute(Obj1,SavedExpireTime,-2), Change(Obj1,3089,0)` (`moveuse.dat`).
-const ITEM_LIFE_RING: u16 = 3052;
+const ITEM_LIFE_RING: ItemTypeId = ItemTypeId(3052);
 /// `ChangeAttribute(Obj1,SavedExpireTime,-2)`, in milliseconds.
 const LIFE_RING_SAVED_EXPIRE_CHANGE_MS: i32 = -2000;
 
@@ -68,7 +69,7 @@ impl GameWorld {
         if ty == ITEM_LIFE_RING && dressed {
             self.change_saved_expire_time_772(item_id, LIFE_RING_SAVED_EXPIRE_CHANGE_MS);
         }
-        self.change_item_type(item_id, target);
+        self.change_item_type(item_id, ItemTypeId(target));
     }
 
     /// moveuse `ChangeAttribute(Obj, SavedExpireTime, Amount)` (`moveuse.cc`
@@ -141,7 +142,7 @@ mod tests {
     fn register_types(world: &mut GameWorld, ids: &[u16]) {
         let db = Arc::make_mut(&mut world.items_db);
         for &id in ids {
-            db.items.entry(id).or_default();
+            db.items.entry(ItemTypeId(id)).or_default();
         }
     }
 
@@ -153,14 +154,17 @@ mod tests {
         register_types(&mut world, &[2911, 2912, 2927]);
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, from, 100);
-        ensure_walkable_tile(&mut world.map, to, 100);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(100));
 
         let iid = world.items.insert(Item::new_single(2912));
         world
             .internal_add_item_to_tile(from, iid, CylinderFlags::NONE)
             .expect("place lit candelabrum");
-        assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2912));
+        assert_eq!(
+            world.items.get(iid).map(|i| i.item_type),
+            Some(ItemTypeId(2912))
+        );
 
         world
             .internal_move_item(
@@ -175,7 +179,7 @@ mod tests {
             .expect("move on ground");
         assert_eq!(
             world.items.get(iid).map(|i| i.item_type),
-            Some(2912),
+            Some(ItemTypeId(2912)),
             "expiring lit candelabrum stays lit on move"
         );
     }
@@ -185,11 +189,14 @@ mod tests {
         let mut world = minimal_world();
         register_types(&mut world, &[2911, 2912, 2927]);
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let iid = world.items.insert(Item::new_single(2927));
         world
             .internal_add_item_to_tile(pos, iid, CylinderFlags::NONE)
             .expect("place eternal candelabrum");
-        assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2912));
+        assert_eq!(
+            world.items.get(iid).map(|i| i.item_type),
+            Some(ItemTypeId(2912))
+        );
     }
 }

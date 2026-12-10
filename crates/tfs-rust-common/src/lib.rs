@@ -3,6 +3,7 @@ pub mod enums;
 pub mod error;
 pub mod game_command;
 pub mod game_packet;
+pub mod item_type_id;
 pub mod owned_player_load;
 pub mod player_guid;
 pub mod position;
@@ -20,6 +21,7 @@ pub use enums::{
 pub use error::{Result, TfsRustError};
 pub use game_command::GameCommand;
 pub use game_packet::GamePacket;
+pub use item_type_id::ItemTypeId;
 pub use owned_player_load::OwnedPlayerLoad;
 pub use player_guid::PlayerGuid;
 pub use position::Position;

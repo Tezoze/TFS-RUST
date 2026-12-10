@@ -5,6 +5,7 @@
 //! NPC bridge — `npc/host.rs` `player_remove_money_u64` / `player_set_bank_balance_u64`.
 
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 
 use crate::container::ContainerIterator;
 use crate::creature::CreatureKind;
@@ -153,7 +154,7 @@ fn money_carry_requirements(world: &GameWorld, mut amount: u64) -> (u32, u32) {
 
 fn accumulate_coin_stacks(
     world: &GameWorld,
-    item_type: u16,
+    item_type: ItemTypeId,
     remaining: &mut u64,
     total_weight: &mut u32,
     inventory_slots: &mut u32,
@@ -167,7 +168,7 @@ fn accumulate_coin_stacks(
 }
 
 /// TFS `ItemType::getWeight(count)` — `weight * max(1, count)`.
-fn item_type_weight(world: &GameWorld, item_type: u16, count: u16) -> u32 {
+fn item_type_weight(world: &GameWorld, item_type: ItemTypeId, count: u16) -> u32 {
     let unit = world.items_db.items.get(&item_type).map_or(0, |t| t.weight);
     unit.saturating_mul(u32::from(count.max(1)))
 }

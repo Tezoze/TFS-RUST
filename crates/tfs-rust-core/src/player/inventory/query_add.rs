@@ -11,6 +11,7 @@ use crate::inventory::{
     WEAPON_SHIELD,
 };
 use crate::return_value::ReturnValue;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_content::otb::ItemType;
 
 /// C++ `WEAPON_AMMO` — `src/const.h`
@@ -322,9 +323,17 @@ impl GameWorld {
             let dest_stackable = self
                 .items_db
                 .items
-                .get(&self.items.get(dest_id).map_or(0, |i| i.item_type))
+                .get(
+                    &self
+                        .items
+                        .get(dest_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type),
+                )
                 .is_some_and(|t| t.stackable());
-            let dest_type = self.items.get(dest_id).map_or(0, |i| i.item_type);
+            let dest_type = self
+                .items
+                .get(dest_id)
+                .map_or(ItemTypeId(0), |i| i.item_type);
             if !dest_stackable || dest_type != item_type {
                 return ReturnValue::NeedExchange;
             }
@@ -493,7 +502,10 @@ impl GameWorld {
             for slot_index in PLAYER_INVENTORY_SLOT_FIRST..=PLAYER_INVENTORY_SLOT_LAST {
                 if let Some(inventory_item) = self.get_player_inventory_item(player_id, slot_index)
                 {
-                    let inv_type = self.items.get(inventory_item).map_or(0, |i| i.item_type);
+                    let inv_type = self
+                        .items
+                        .get(inventory_item)
+                        .map_or(ItemTypeId(0), |i| i.item_type);
                     if self.items_db.is_container(inv_type) {
                         if let Ok(q) = self.container_query_max_count(
                             inventory_item,
@@ -508,7 +520,10 @@ impl GameWorld {
                             ContainerIterator::new(&self.container_registry, inventory_item)
                                 .collect();
                         for nested in nested_containers {
-                            let nested_type = self.items.get(nested).map_or(0, |i| i.item_type);
+                            let nested_type = self
+                                .items
+                                .get(nested)
+                                .map_or(ItemTypeId(0), |i| i.item_type);
                             if self.items_db.is_container(nested_type)
                                 && let Ok(q) = self.container_query_max_count(
                                     nested,
@@ -596,7 +611,10 @@ impl GameWorld {
                     dest_stack_item: None,
                 });
             }
-            let dest_type = self.items.get(dest_id).map_or(0, |i| i.item_type);
+            let dest_type = self
+                .items
+                .get(dest_id)
+                .map_or(ItemTypeId(0), |i| i.item_type);
             if self.items_db.is_container(dest_type) {
                 return Ok(PlayerDestResolution::Redirect(Cylinder::Container {
                     item_id: dest_id,
@@ -656,7 +674,10 @@ impl GameWorld {
                 continue;
             }
 
-            let inv_type = self.items.get(inventory_item).map_or(0, |i| i.item_type);
+            let inv_type = self
+                .items
+                .get(inventory_item)
+                .map_or(ItemTypeId(0), |i| i.item_type);
             if self.items_db.is_container(inv_type) {
                 if auto_stack && stackable {
                     if self.player_query_add(
@@ -737,7 +758,10 @@ impl GameWorld {
                     n -= 1;
                 }
                 for &list_item in &cont_items {
-                    let child_type = self.items.get(list_item).map_or(0, |it| it.item_type);
+                    let child_type = self
+                        .items
+                        .get(list_item)
+                        .map_or(ItemTypeId(0), |it| it.item_type);
                     if self.items_db.is_container(child_type) {
                         containers.push(list_item);
                     }
@@ -759,7 +783,10 @@ impl GameWorld {
                         index: n,
                     }));
                 }
-                let child_type = self.items.get(tmp_item).map_or(0, |it| it.item_type);
+                let child_type = self
+                    .items
+                    .get(tmp_item)
+                    .map_or(ItemTypeId(0), |it| it.item_type);
                 if self.items_db.is_container(child_type) {
                     containers.push(tmp_item);
                 }

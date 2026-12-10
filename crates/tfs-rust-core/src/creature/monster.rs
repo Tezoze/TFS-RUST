@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use crate::creature::base::CreatureBase;
 use crate::creature::monster_combat::{MonsterSpell, combat_from_monster_type};
@@ -310,7 +311,7 @@ pub struct Monster {
     /// `NextLevel` stays unreachable (`TSkill::Reset`); this only accumulates Exp.
     pub skill_level_exp: u64,
     /// `<look corpse=…>` item id for death drop — `crmain.cc:204`.
-    pub corpse_id: u16,
+    pub corpse_id: ItemTypeId,
     /// Blood family — on-hit effect + death/hit splash liquid. Set at spawn from `MonsterType.race`
     /// (`crmain.cc:706-776` on-hit, `crmain.cc:207-226` death pool).
     pub blood: BloodType,
@@ -404,7 +405,7 @@ impl Monster {
             spells: config.spells,
             experience: 0,
             skill_level_exp: 0,
-            corpse_id: 0,
+            corpse_id: ItemTypeId(0),
             blood: BloodType::Blood,
             inventory: MonsterInventory::default(),
             target_change_ticks: 0,

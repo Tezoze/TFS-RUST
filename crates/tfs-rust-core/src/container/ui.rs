@@ -6,6 +6,7 @@
 //!              `operate.cc:128` `AnnounceChangedContainer` / `:1060` `CloseContainer`.
 
 use std::collections::VecDeque;
+use tfs_rust_common::ItemTypeId;
 
 use slotmap::Key;
 use tfs_rust_common::ConnId;
@@ -24,7 +25,7 @@ use crate::walk::are_in_range_1_1_0;
 /// One step of `CheckTopMultiuseObject` (`operate.cc:380`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MultiuseHit {
-    Ground(u16),
+    Ground(ItemTypeId),
     Item(ItemId),
     Creature(CreatureId),
 }
@@ -692,7 +693,7 @@ impl GameWorld {
         if let Some(gt) =
             self.resolve_ground_use_type(target.pos, target.stack_pos, target.sprite_id)
         {
-            return Some(MultiuseHit::Ground(gt));
+            return Some(MultiuseHit::Ground(ItemTypeId(gt)));
         }
         let id = self.find_tile_item_by_client_sprite(target.pos, target.sprite_id)?;
         let body = self.map.get_tile(target.pos)?.body();
@@ -819,7 +820,7 @@ impl GameWorld {
         }
         let ground = self.map.get_tile(pos)?.body().ground?;
         if sprite_id == self.items_db.wire_id_for_server(ground) {
-            return Some(ground);
+            return Some(ground.get());
         }
         None
     }
@@ -850,8 +851,8 @@ impl GameWorld {
         };
         let item_type = item.item_type;
         let door_id = item.attributes.as_ref().map_or(0, |a| a.get_door_id());
-        let house_sprite = self.door_ids.closed_house.contains(&item_type)
-            || self.door_ids.open_house.contains(&item_type);
+        let house_sprite = self.door_ids.closed_house.contains(&item_type.get())
+            || self.door_ids.open_house.contains(&item_type.get());
         if house_sprite {
             return if crate::doors::name_door_allowed(self, cid, item_id) {
                 Ok(())
@@ -919,7 +920,10 @@ impl GameWorld {
             return Ok(());
         }
 
-        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+        let item_type = self
+            .items
+            .get(item_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
         if self
             .items_db
             .items
@@ -1008,7 +1012,7 @@ impl GameWorld {
         let msg = self.codec.encode_text_window(&TextWindowWire {
             window_text_id,
             item: ItemTemplateArgs {
-                client_id,
+                client_id: client_id.get(),
                 count: 1,
                 stackable,
                 is_splash_or_fluid: splash && !stackable,
@@ -1101,7 +1105,7 @@ impl GameWorld {
         &mut self,
         conn_id: ConnId,
         cid: CreatureId,
-        ground_type: u16,
+        ground_type: ItemTypeId,
         pos: Position,
     ) -> Result<(), ReturnValue> {
         if crate::floor_change_use::is_teleport_floor_use_item(ground_type) {
@@ -1134,8 +1138,11 @@ impl GameWorld {
         target: crate::creature::todo::ActionObjectRef,
         source_pos: Position,
     ) -> Result<(), ReturnValue> {
-        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
-        if let Some(rune) = self.spells.runes_by_id.get(&item_type).cloned() {
+        let item_type = self
+            .items
+            .get(item_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
+        if let Some(rune) = self.spells.runes_by_id.get(&item_type.get()).cloned() {
             return self.player_cast_rune(conn_id, cid, item_id, &rune, target);
         }
 
@@ -1211,7 +1218,7 @@ impl GameWorld {
         };
         if rune.need_target && target_creature.is_none() {
             if let Some(variation) =
-                crate::rune::use_magic_item_772::rune_damage_variation(rune.rune_id)
+                crate::rune::use_magic_item_772::rune_damage_variation(ItemTypeId(rune.rune_id))
             {
                 let _ = self.parity_random(-variation, variation);
             }
@@ -1291,12 +1298,12 @@ impl GameWorld {
         } else {
             None
         };
-        let ok = if crate::rune::use_magic_item_772::is_native_rune(rune.rune_id) {
+        let ok = if crate::rune::use_magic_item_772::is_native_rune(ItemTypeId(rune.rune_id)) {
             let dest_item =
                 self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
             match self.cast_native_rune_772(
                 cid,
-                rune.rune_id,
+                ItemTypeId(rune.rune_id),
                 target.pos,
                 dest_item,
                 target_creature,
@@ -1311,7 +1318,7 @@ impl GameWorld {
             let _rune_exhaust = crate::combat::aoe::RuneEffectExhaustScope::enter();
             crate::lua::scope::fire_on_cast_rune(
                 self,
-                rune.rune_id,
+                ItemTypeId(rune.rune_id),
                 cid,
                 target_creature,
                 target_pos,
@@ -1385,7 +1392,10 @@ impl GameWorld {
         if !owned {
             return;
         }
-        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+        let item_type = self
+            .items
+            .get(item_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
         let gives_light = self
             .items_db
             .items
@@ -1495,7 +1505,10 @@ impl GameWorld {
         item_id: ItemId,
         preferred_cid: Option<u8>,
     ) {
-        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+        let item_type = self
+            .items
+            .get(item_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
         if self.items_db.is_depot(item_type) {
             let fallback_town = self
                 .creatures
@@ -1667,7 +1680,7 @@ impl GameWorld {
         for r in equipment_roots {
             if self
                 .items_db
-                .is_container(self.items.get(r).map_or(0, |i| i.item_type))
+                .is_container(self.items.get(r).map_or(ItemTypeId(0), |i| i.item_type))
             {
                 queue.push_back(r);
             }
@@ -1683,7 +1696,7 @@ impl GameWorld {
                 for &ch in &c.items {
                     if self
                         .items_db
-                        .is_container(self.items.get(ch).map_or(0, |i| i.item_type))
+                        .is_container(self.items.get(ch).map_or(ItemTypeId(0), |i| i.item_type))
                     {
                         queue.push_back(ch);
                     }
@@ -1721,6 +1734,7 @@ mod tests {
     use crate::item::Item;
     use crate::test_support::{insert_player, minimal_world, test_player};
     use crate::tile::{Tile, TileBody};
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_common::{ConnId, Position};
 
     /// 772/TVP `operate.cc` and TFS 1.4.2 `player.cpp` ~3119 close a ground container when the
@@ -1743,7 +1757,7 @@ mod tests {
         world.map.insert_tile(
             container_pos,
             Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
 
                 ground_item: None,
                 stacks: TileBody::stacks_from(vec![container_item_id], Vec::new(), Vec::new()),
@@ -1797,7 +1811,7 @@ mod tests {
         world.map.insert_tile(
             container_pos,
             Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
 
                 ground_item: None,
                 stacks: TileBody::stacks_from(vec![container_item_id], Vec::new(), Vec::new()),
@@ -1834,7 +1848,7 @@ mod tests {
         let mut world = crate::test_support::beat_driven_test_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            1386,
+            ItemTypeId(1386),
             ItemType {
                 id: 1386,
                 server_id: 1386,
@@ -1845,7 +1859,7 @@ mod tests {
             },
         );
         db.items.insert(
-            3128,
+            ItemTypeId(3128),
             ItemType {
                 id: 3128,
                 server_id: 3128,
@@ -1856,7 +1870,7 @@ mod tests {
         world.items_db = Arc::new(db);
 
         let pos = Position::new(90, 90, 7);
-        crate::test_support::ensure_walkable_tile(&mut world.map, pos, 100);
+        crate::test_support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let ladder = world.items.insert(Item::new_single(1386));
         world
             .internal_add_item_to_tile(pos, ladder, crate::cylinder::CylinderFlags::NO_LIMIT)
@@ -1880,7 +1894,7 @@ mod tests {
         let mut world = crate::test_support::beat_driven_test_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            1947,
+            ItemTypeId(1947),
             ItemType {
                 id: 1947,
                 server_id: 1947,
@@ -1893,7 +1907,7 @@ mod tests {
             },
         );
         db.items.insert(
-            1954,
+            ItemTypeId(1954),
             ItemType {
                 id: 1954,
                 server_id: 1954,
@@ -1904,7 +1918,7 @@ mod tests {
         world.items_db = Arc::new(db);
 
         let pos = Position::new(91, 91, 7);
-        crate::test_support::ensure_walkable_tile(&mut world.map, pos, 100);
+        crate::test_support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let paper = world.items.insert(Item::new_single(1947));
         world
             .internal_add_item_to_tile(pos, paper, crate::cylinder::CylinderFlags::NONE)
@@ -1921,7 +1935,10 @@ mod tests {
         world
             .player_write_item(cid, 1, "hello".into())
             .expect("write");
-        assert_eq!(world.items.get(paper).map(|i| i.item_type), Some(1947));
+        assert_eq!(
+            world.items.get(paper).map(|i| i.item_type),
+            Some(ItemTypeId(1947))
+        );
         assert_eq!(
             world.items.get(paper).map(|i| i.text().to_string()),
             Some("hello".into())

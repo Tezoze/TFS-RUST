@@ -2,6 +2,7 @@
 //!
 //! C++ reference: the mutating `LuaScriptInterface` functions (`luascript.cpp`).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_lua::lua_mutation::{
     CombatExecuteRequest, ConditionApplySpec, ConjureRequest, LuaMoveDestination, ShopItemSpec,
     ToolUseRequest,
@@ -18,7 +19,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         item_type: u16,
         count: u16,
     ) -> ScriptResult<()> {
-        self.lua_script_add_item(creature_id, item_type, count)
+        self.lua_script_add_item(creature_id, ItemTypeId(item_type), count)
     }
 
     fn player_add_item_full(
@@ -32,7 +33,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
     ) -> ScriptResult<Option<u64>> {
         self.lua_script_player_add_item_full(
             creature_id,
-            item_type,
+            ItemTypeId(item_type),
             count,
             sub_type,
             can_drop_on_map,
@@ -48,8 +49,13 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         sub_type: i32,
         ignore_equipped: bool,
     ) -> ScriptResult<Option<bool>> {
-        let ok =
-            self.lua_script_remove_item(creature_id, item_type, count, sub_type, ignore_equipped)?;
+        let ok = self.lua_script_remove_item(
+            creature_id,
+            ItemTypeId(item_type),
+            count,
+            sub_type,
+            ignore_equipped,
+        )?;
         Ok(Some(ok))
     }
 
@@ -97,7 +103,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         index: i32,
         flags: u32,
     ) -> ScriptResult<Option<u64>> {
-        self.lua_script_container_add_item(container_id, item_type, count, index, flags)
+        self.lua_script_container_add_item(container_id, ItemTypeId(item_type), count, index, flags)
     }
 
     fn item_set_action_id(&mut self, item_id: u64, action_id: u16) -> ScriptResult<()> {
@@ -218,7 +224,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         new_type: u16,
         sub_type: i32,
     ) -> ScriptResult<Option<bool>> {
-        let ok = self.lua_script_item_transform(item_id, new_type, sub_type)?;
+        let ok = self.lua_script_item_transform(item_id, ItemTypeId(new_type), sub_type)?;
         Ok(Some(ok))
     }
 
@@ -349,7 +355,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         item_type: u16,
         ticks_ms: i32,
     ) -> ScriptResult<Option<bool>> {
-        let ok = self.lua_script_set_item_outfit(creature_id, item_type, ticks_ms)?;
+        let ok = self.lua_script_set_item_outfit(creature_id, ItemTypeId(item_type), ticks_ms)?;
         Ok(Some(ok))
     }
 
@@ -635,7 +641,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         count: u16,
         flags: u32,
     ) -> ScriptResult<Option<u64>> {
-        self.lua_script_tile_add_item(x, y, z, item_type, count, flags)
+        self.lua_script_tile_add_item(x, y, z, ItemTypeId(item_type), count, flags)
     }
 
     fn game_create_item(
@@ -644,7 +650,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         count: u16,
         position: Option<(u16, u16, u8)>,
     ) -> ScriptResult<Option<u64>> {
-        self.lua_script_game_create_item(item_type, count, position)
+        self.lua_script_game_create_item(ItemTypeId(item_type), count, position)
     }
 
     fn target_combat_health(
@@ -677,7 +683,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         item_type: u16,
         text: String,
     ) -> ScriptResult<()> {
-        self.lua_script_show_text_dialog(creature_id, item_type, text)
+        self.lua_script_show_text_dialog(creature_id, ItemTypeId(item_type), text)
     }
 
     fn add_item_ex(
@@ -837,7 +843,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         let active = items
             .into_iter()
             .map(|item| crate::shop::ActiveShopItem {
-                item_id: item.item_id,
+                item_id: ItemTypeId(item.item_id),
                 sub_type: item.sub_type,
                 buy_price: item.buy_price,
                 sell_price: item.sell_price,
@@ -917,7 +923,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         item_type: u16,
     ) -> ScriptResult<Option<bool>> {
         let pos = tfs_rust_common::Position { x, y, z };
-        let ok = self.game_remove_item_in_position(pos, item_type)?;
+        let ok = self.game_remove_item_in_position(pos, ItemTypeId(item_type))?;
         Ok(Some(ok))
     }
 
@@ -930,7 +936,8 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         to_type: u16,
     ) -> ScriptResult<Option<bool>> {
         let pos = tfs_rust_common::Position { x, y, z };
-        let ok = self.game_transform_item_in_position(pos, from_type, to_type)?;
+        let ok =
+            self.game_transform_item_in_position(pos, ItemTypeId(from_type), ItemTypeId(to_type))?;
         Ok(Some(ok))
     }
 
@@ -948,7 +955,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         action_id: u16,
     ) -> ScriptResult<Option<bool>> {
         let pos = tfs_rust_common::Position { x, y, z };
-        let ok = self.game_set_map_item_action_id(pos, item_type, action_id)?;
+        let ok = self.game_set_map_item_action_id(pos, ItemTypeId(item_type), action_id)?;
         Ok(Some(ok))
     }
 

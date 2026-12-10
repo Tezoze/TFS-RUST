@@ -266,7 +266,7 @@ mod tests {
     fn fixture() -> (GameWorld, CreatureId, CreatureId) {
         let mut world = minimal_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, tfs_rust_common::ItemTypeId(100));
         let player = insert_player(&mut world, test_player("Pilgrim", pos));
         let npc = insert_npc(&mut world, "Monk", pos, 100);
         (world, player, npc)

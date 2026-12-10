@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use tfs_rust_common::ItemTypeId;
 
 use crate::creature::CreatureKind;
 use crate::event_dispatcher::TileMoveEventItem;
@@ -109,11 +110,11 @@ pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Po
         return;
     }
     for item in world.tile_move_event_items(from) {
-        if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type)
+        if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type.get())
             && locker_next_to(world, item.item_id).is_some()
         {
             world.stepping_tiles.open_depot.remove(&cid);
-            transform_floor(world, item.item_id, dest);
+            transform_floor(world, item.item_id, ItemTypeId(dest));
         }
     }
 }
@@ -130,13 +131,13 @@ pub fn on_creature_step(
         return;
     }
     for item in step_in_items {
-        let Some(&dest) = world.stepping_tiles.step_in.get(&item.item_type) else {
+        let Some(&dest) = world.stepping_tiles.step_in.get(&item.item_type.get()) else {
             continue;
         };
         let Some(locker) = locker_next_to(world, item.item_id) else {
             continue;
         };
-        transform_floor(world, item.item_id, dest);
+        transform_floor(world, item.item_id, ItemTypeId(dest));
         announce_depot(world, cid, locker);
     }
 }
@@ -220,7 +221,7 @@ fn depot_item_at(world: &GameWorld, pos: Position) -> Option<ItemId> {
         })
 }
 
-fn transform_floor(world: &mut GameWorld, item_id: ItemId, new_type: u16) {
+fn transform_floor(world: &mut GameWorld, item_id: ItemId, new_type: ItemTypeId) {
     world
         .lua_script_item_transform(item_id.data().as_ffi(), new_type, -1)
         .log_refused();
@@ -245,11 +246,13 @@ mod tests {
     fn register_types(world: &mut GameWorld, ids: &[u16]) {
         let db = Arc::get_mut(&mut world.items_db).expect("unique items_db");
         for &id in ids {
-            db.items.entry(id).or_insert_with(|| pickup_item_type(id));
+            db.items
+                .entry(ItemTypeId(id))
+                .or_insert_with(|| pickup_item_type(ItemTypeId(id)));
         }
     }
 
-    fn place_ground(world: &mut GameWorld, pos: Position, type_id: u16, aid: u16) -> ItemId {
+    fn place_ground(world: &mut GameWorld, pos: Position, type_id: ItemTypeId, aid: u16) -> ItemId {
         let mut item = Item::new_single(type_id);
         if aid != 0 {
             item.set_action_id(aid);
@@ -274,7 +277,7 @@ mod tests {
         let mut world = minimal_world();
         register_types(&mut world, &[416, 417, 2589]);
         if let Some(db) = Arc::get_mut(&mut world.items_db)
-            && let Some(t) = db.items.get_mut(&2589)
+            && let Some(t) = db.items.get_mut(&ItemTypeId(2589))
         {
             t.type_tag = ITEM_TYPE_DEPOT;
         }
@@ -282,7 +285,7 @@ mod tests {
         world.stepping_tiles.step_out.insert(417, 416);
         let pos = Position::new(50, 50, 7);
         let north = Position::new(50, 49, 7);
-        let iid = place_ground(&mut world, pos, 416, 0);
+        let iid = place_ground(&mut world, pos, ItemTypeId(416), 0);
         if with_locker {
             let mut locker = Item::new_single(2589);
             locker.set_unique_id(1);
@@ -292,7 +295,7 @@ mod tests {
             world.map.insert_tile(
                 north,
                 Tile::Normal(TileBody {
-                    ground: Some(100),
+                    ground: Some(ItemTypeId(100)),
                     ground_item: None,
                     stacks: TileBody::stacks_from(vec![depot_iid], Vec::new(), Vec::new()),
                     flags: 0,
@@ -322,9 +325,9 @@ mod tests {
         let cid = insert_player(&mut world, test_player("Depot", pos));
         let here = floor(&world, pos);
         on_creature_step(&mut world, cid, &here);
-        assert_eq!(world.items.get(iid).unwrap().item_type, 417);
+        assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(417));
         on_creature_leave(&mut world, cid, pos);
-        assert_eq!(world.items.get(iid).unwrap().item_type, 416);
+        assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(416));
     }
 
     #[test]
@@ -333,7 +336,7 @@ mod tests {
         let cid = insert_player(&mut world, test_player("Quest", pos));
         let here = floor(&world, pos);
         on_creature_step(&mut world, cid, &here);
-        assert_eq!(world.items.get(iid).unwrap().item_type, 416);
+        assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(416));
     }
 
     #[test]
@@ -345,6 +348,6 @@ mod tests {
         }
         let here = floor(&world, pos);
         on_creature_step(&mut world, cid, &here);
-        assert_eq!(world.items.get(iid).unwrap().item_type, 416);
+        assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(416));
     }
 }

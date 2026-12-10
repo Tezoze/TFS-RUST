@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::Position;
 use tfs_rust_content::items::ItemDatabase;
@@ -47,7 +48,7 @@ fn world_with_npc(
     let def_id = db.get_by_name(name).expect("npc def").id;
     let mut world = minimal_world();
     world.npcs_db = Arc::new(db);
-    ensure_walkable_tile(&mut world.map, home, 100);
+    ensure_walkable_tile(&mut world.map, home, ItemTypeId(100));
     let npc = insert_npc(&mut world, name, home, 100);
     if let Some(n) = world.creatures.npc_mut(npc) {
         n.definition = def_id;
@@ -86,8 +87,8 @@ npc:register()
 fn npc_creature_methods_work_on_an_npc() {
     let home = Position::new(100, 100, 7);
     let (mut world, npc, lua) = world_with_npc(MOVER, "Mover", home);
-    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), 100);
-    ensure_walkable_tile(&mut world.map, Position::new(110, 100, 7), 100);
+    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), ItemTypeId(100));
+    ensure_walkable_tile(&mut world.map, Position::new(110, 100, 7), ItemTypeId(100));
     world.npc_tick_think();
     check(
         &lua,

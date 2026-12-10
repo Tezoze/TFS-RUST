@@ -1,6 +1,7 @@
 //! [`NpcActionHost`] implementation on [`GameWorld`] (NPC-5).
 
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, WorldType};
 
@@ -31,7 +32,7 @@ impl NpcActionHost for GameWorld {
             return Ok(());
         }
         let id = u16::try_from(item_id).map_err(|_| format!("invalid item id {item_id}"))?;
-        self.npc_give_to(player, id, count as u32, data)
+        self.npc_give_to(player, ItemTypeId(id), count as u32, data)
     }
 
     fn delete_item(
@@ -45,7 +46,7 @@ impl NpcActionHost for GameWorld {
             return Ok(());
         }
         let id = u16::try_from(item_id).map_err(|_| format!("invalid item id {item_id}"))?;
-        self.npc_get_from(player, id, count as u32, data)
+        self.npc_get_from(player, ItemTypeId(id), count as u32, data)
     }
 
     fn create_money(&mut self, player: CreatureId, amount: i32) -> ScriptResult<()> {
@@ -325,7 +326,7 @@ impl GameWorld {
     pub fn npc_give_to(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         amount: u32,
         data: i32,
     ) -> ScriptResult<()> {
@@ -336,7 +337,7 @@ impl GameWorld {
         let amount = if amount > MAX_ITEMS {
             tracing::warn!(
                 player = ?player,
-                item_id,
+                %item_id,
                 requested = amount,
                 "npc_give_to: amount exceeds cap of {MAX_ITEMS}"
             );
@@ -396,7 +397,7 @@ impl GameWorld {
     pub fn npc_get_from(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         amount: u32,
         data: i32,
     ) -> ScriptResult<()> {
@@ -407,7 +408,7 @@ impl GameWorld {
         let amount = if amount > MAX_ITEMS {
             tracing::warn!(
                 player = ?player,
-                item_id,
+                %item_id,
                 requested = amount,
                 "npc_get_from: amount exceeds cap of {MAX_ITEMS}"
             );

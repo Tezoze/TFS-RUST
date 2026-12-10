@@ -4,6 +4,7 @@
 //! `RaiseDead` and `CleanupField`.
 
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_common::{Position, WorldType};
 
@@ -15,10 +16,10 @@ use crate::player::active_vocation::effective_vocation_id;
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
-pub(crate) const PARALYZE: u16 = 3165;
-pub(crate) const CONVINCE: u16 = 3177;
-pub(crate) const ANIMATE_DEAD: u16 = 3203;
-pub(crate) const DESINTEGRATE: u16 = 3197;
+pub(crate) const PARALYZE: ItemTypeId = ItemTypeId(3165);
+pub(crate) const CONVINCE: ItemTypeId = ItemTypeId(3177);
+pub(crate) const ANIMATE_DEAD: ItemTypeId = ItemTypeId(3203);
+pub(crate) const DESINTEGRATE: ItemTypeId = ItemTypeId(3197);
 /// `SpellList[54]`: Mana 1400, SoulPoints 3 (`magic.cc:4867-4875`).
 const PARALYZE_MANA: i32 = 1400;
 const PARALYZE_SOUL: i32 = 3;
@@ -207,12 +208,12 @@ impl GameWorld {
 
     /// 7.72 `CORPSETYPE`: 0 for the human corpses (`objects.srv` 4240-4248), 1 for every
     /// other corpse; `None` without the `CORPSE` flag.
-    pub(crate) fn corpse_type_772(&self, type_id: u16) -> Option<u8> {
+    pub(crate) fn corpse_type_772(&self, type_id: ItemTypeId) -> Option<u8> {
         let t = self.items_db.items.get(&type_id)?;
         if !t.is_corpse() {
             return None;
         }
-        Some(if (4240..=4248).contains(&type_id) {
+        Some(if (4240..=4248).contains(&type_id.get()) {
             0
         } else {
             1

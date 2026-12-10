@@ -803,10 +803,11 @@ impl GameWorld {
             }
             cont.items.insert(0, item_id);
         }
-        if self
-            .items_db
-            .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-        {
+        if self.items_db.is_container(
+            self.items
+                .get(item_id)
+                .map_or(tfs_rust_common::ItemTypeId(0), |i| i.item_type),
+        ) {
             let mut reg = std::mem::take(&mut self.container_registry);
             self.ensure_container_registered(
                 &mut reg,

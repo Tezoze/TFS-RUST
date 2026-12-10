@@ -10,6 +10,7 @@ pub(crate) mod state;
 
 use slotmap::Key;
 use tfs_rust_common::GameCommand;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_db::player::PlayerStore;
 
@@ -45,11 +46,11 @@ pub fn parse_mail_address(text: &str) -> Option<(String, String)> {
     Some((addressee, town))
 }
 
-fn is_new_letter(item_type: u16) -> bool {
+fn is_new_letter(item_type: ItemTypeId) -> bool {
     item_type == ITEM_LETTER
 }
 
-fn is_new_parcel(item_type: u16) -> bool {
+fn is_new_parcel(item_type: ItemTypeId) -> bool {
     item_type == ITEM_PARCEL
 }
 

@@ -13,6 +13,7 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
 use crate::player::money_lib::player_remove_total_money;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_lua::ScriptResult;
 
 /// Shopping bag used when the client sets `inBackpacks` and the shop did not name one.
@@ -29,7 +30,7 @@ pub enum ShopFail {
 /// Bag used to wrap a purchase. Capacity is slot count from the item database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BagSpec {
-    pub item_id: u16,
+    pub item_id: ItemTypeId,
     pub capacity: u32,
     pub weight: u32,
     pub price: u32,
@@ -170,7 +171,7 @@ impl GameWorld {
     pub(crate) fn deliver_shop_purchase(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: u8,
         query: &PurchaseQuery,
         plan: &PurchasePlan,
@@ -207,7 +208,7 @@ impl GameWorld {
     fn give_shop_bags(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: u8,
         query: &PurchaseQuery,
         plan: &PurchasePlan,
@@ -236,7 +237,7 @@ impl GameWorld {
     fn give_one_shop_bag(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: u8,
         count: u32,
         query: &PurchaseQuery,
@@ -301,7 +302,7 @@ mod tests {
 
     fn bag() -> BagSpec {
         BagSpec {
-            item_id: 1988,
+            item_id: ItemTypeId(1988),
             capacity: 20,
             weight: 10,
             price: 5,

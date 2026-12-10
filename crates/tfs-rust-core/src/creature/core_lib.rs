@@ -144,7 +144,7 @@ impl GameWorld {
     pub fn lua_script_set_item_outfit(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: tfs_rust_common::ItemTypeId,
         ticks_ms: i32,
     ) -> ScriptResult<bool> {
         let cid = self
@@ -153,7 +153,7 @@ impl GameWorld {
         if !self.items_db.items.contains_key(&item_type) {
             return Ok(false);
         }
-        self.apply_outfit_condition(cid, 0, item_type, ticks_ms);
+        self.apply_outfit_condition(cid, 0, item_type.get(), ticks_ms);
         Ok(true)
     }
 

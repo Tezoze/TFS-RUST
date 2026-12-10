@@ -7,6 +7,7 @@ use crate::test_world::support::{
 use std::collections::HashMap;
 use std::sync::Arc;
 use tfs_rust_common::ConnId;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::ProtocolVersion;
 use tfs_rust_content::items::ItemDatabase;
 use tfs_rust_content::monsters::{
@@ -79,7 +80,7 @@ fn world_with_spawn() -> GameWorld {
         }],
     };
     world.spawns = SpawnManager::from_zones(vec![zone]);
-    ensure_walkable_tile(&mut world.map, home, 100);
+    ensure_walkable_tile(&mut world.map, home, ItemTypeId(100));
     for dx in -1..=1 {
         for dy in -1..=1 {
             if dx == 0 && dy == 0 {
@@ -92,7 +93,7 @@ fn world_with_spawn() -> GameWorld {
                     (i32::from(home.y) + dy).max(0) as u16,
                     home.z,
                 ),
-                100,
+                ItemTypeId(100),
             );
         }
     }
@@ -114,7 +115,7 @@ fn gold_loot_rat() -> MonsterType {
 }
 
 fn stackable_gold_type() -> ItemType {
-    let mut it = crate::test_support::pickup_item_type(2148);
+    let mut it = crate::test_support::pickup_item_type(ItemTypeId(2148));
     it.flags |= 1 << 7;
     it
 }
@@ -128,10 +129,13 @@ fn lua_create_monster_rolls_spawn_loot_like_map_spawn() {
     monsters.insert("rat".into(), gold_loot_rat());
     world.monsters_db = Arc::new(MonsterDatabase { monsters });
     let mut items = HashMap::new();
-    items.insert(2853u16, crate::test_support::bag_item_type(2853));
+    items.insert(
+        2853u16,
+        crate::test_support::bag_item_type(ItemTypeId(2853)),
+    );
     items.insert(2148u16, stackable_gold_type());
     world.items_db = Arc::new(ItemDatabase {
-        items,
+        items: tfs_rust_content::items::key_by_item_type_id(items),
         client_to_server: HashMap::new(),
     });
     world.seed_parity_rng(42);
@@ -358,7 +362,7 @@ fn classic772_first_slot_spawns_within_one_tile_of_home() {
                     (i32::from(home.y) + dy).max(0) as u16,
                     home.z,
                 ),
-                100,
+                ItemTypeId(100),
             );
         }
     }
@@ -868,7 +872,7 @@ fn world_with_npc_db(pending: Vec<tfs_rust_content::npcs::PendingNpcDefinition>)
         }],
     };
     world.spawns = SpawnManager::from_zones(vec![zone]);
-    ensure_walkable_tile(&mut world.map, home, 100);
+    ensure_walkable_tile(&mut world.map, home, ItemTypeId(100));
     for dx in -1..=1 {
         for dy in -1..=1 {
             if dx == 0 && dy == 0 {
@@ -881,7 +885,7 @@ fn world_with_npc_db(pending: Vec<tfs_rust_content::npcs::PendingNpcDefinition>)
                     (i32::from(home.y) + dy).max(0) as u16,
                     home.z,
                 ),
-                100,
+                ItemTypeId(100),
             );
         }
     }
@@ -1038,7 +1042,7 @@ fn spawn_npc_default_movement_when_minimal_def() {
             direction: Some(2),
         }],
     }]);
-    ensure_walkable_tile(&mut world.map, home, 100);
+    ensure_walkable_tile(&mut world.map, home, ItemTypeId(100));
 
     let cid = world
         .spawn_npc("Minimal", home, Direction::South, home, 0, 3, true, true)
@@ -1063,7 +1067,7 @@ fn spawn_npc_places_on_protection_zone() {
     world.map.insert_tile(
         home,
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
 
             ground_item: None,
             stacks: None,
@@ -1084,7 +1088,7 @@ fn spawn_npc_places_on_protection_zone() {
             world.map.insert_tile(
                 p,
                 Tile::Normal(TileBody {
-                    ground: Some(100),
+                    ground: Some(ItemTypeId(100)),
 
                     ground_item: None,
                     stacks: None,
@@ -1148,7 +1152,7 @@ fn spawn_npc_strips_tvp_npc_suffix() {
             direction: Some(2),
         }],
     }]);
-    ensure_walkable_tile(&mut world.map, home, 100);
+    ensure_walkable_tile(&mut world.map, home, ItemTypeId(100));
 
     let cid = world
         .spawn_npc("cobra npc", home, Direction::South, home, 0, 2, true, true)

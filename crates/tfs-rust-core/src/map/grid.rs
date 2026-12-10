@@ -399,6 +399,7 @@ impl SparseGrid {
 mod tests {
     use super::*;
     use slotmap::{Key, SlotMap};
+    use tfs_rust_common::ItemTypeId;
 
     use crate::ids::ItemId;
     use crate::tile::TileBody;
@@ -418,7 +419,7 @@ mod tests {
         let mut items: SlotMap<ItemId, _> = SlotMap::with_key();
         let item = items.insert(crate::item::Item::new_single(100));
         let tile = crate::tile::Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
 
             ground_item: None,
             stacks: TileBody::stacks_from(vec![item], vec![], vec![]),
@@ -459,7 +460,7 @@ mod tests {
 
         for (x, y, id) in [(16u16, 8u16, id_a), (0u16, 8u16, id_b)] {
             let tile = crate::tile::Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
 
                 ground_item: None,
                 stacks: TileBody::stacks_from(vec![], vec![], vec![id]),
@@ -494,7 +495,7 @@ mod tests {
         let far = sm.insert(());
         for (x, y, id) in [(8u16, 8u16, near), (48u16, 8u16, far)] {
             let tile = crate::tile::Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
                 ground_item: None,
                 stacks: TileBody::stacks_from(vec![], vec![], vec![id]),
                 flags: 0,
@@ -519,7 +520,7 @@ mod tests {
         let mut sm: SlotMap<CreatureId, ()> = SlotMap::with_key();
         let id = sm.insert(());
         let tile = crate::tile::Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
             ground_item: None,
             stacks: TileBody::stacks_from(vec![], vec![], vec![id]),
             flags: 0,
@@ -540,7 +541,7 @@ mod tests {
         let monster = sm.insert(());
         for (x, id, is_player) in [(70u16, player, true), (71u16, monster, false)] {
             let tile = crate::tile::Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
                 ground_item: None,
                 stacks: TileBody::stacks_from(vec![], vec![], vec![id]),
                 flags: 0,
@@ -565,7 +566,7 @@ mod tests {
     fn debug_assert_catches_chunk_list_creature_not_on_tile() {
         let mut grid = SparseGrid::new();
         let tile = crate::tile::Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
 
             ground_item: None,
             stacks: None,
@@ -599,7 +600,7 @@ mod tests {
         let orphan = sm.insert(());
 
         let tile = crate::tile::Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
 
             ground_item: None,
             stacks: TileBody::stacks_from(vec![], vec![], vec![orphan]),
@@ -633,7 +634,7 @@ mod tests {
         let id = sm.insert(());
 
         let tile = crate::tile::Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
 
             ground_item: None,
             stacks: TileBody::stacks_from(vec![], vec![], vec![id]),

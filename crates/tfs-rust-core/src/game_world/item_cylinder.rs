@@ -3,6 +3,7 @@
 //! - `Game::internalGetCylinder`, `internalGetThing`, `internalAddItem`, `internalRemoveItem` — `game.cpp`.
 //! - `Tile::queryAdd` / `Tile::addThing` (ground, splash replace, always-on-top insert) — `tile.cpp`.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::creature::CreatureKind;
@@ -481,9 +482,11 @@ impl GameWorld {
                 continue;
             };
             if container_id == item_id
-                || !self
-                    .items_db
-                    .is_container(self.items.get(container_id).map_or(0, |i| i.item_type))
+                || !self.items_db.is_container(
+                    self.items
+                        .get(container_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type),
+                )
             {
                 continue;
             }
@@ -750,7 +753,7 @@ impl GameWorld {
         &mut self,
         pos: Position,
         item_id: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
     ) -> Result<ItemId, ReturnValue> {
         let old_ground = self
             .map
@@ -898,9 +901,9 @@ mod detach_tile_flag_tests {
     use tfs_rust_common::Position;
     use tfs_rust_content::otb::ItemType;
 
-    fn register_type(world: &mut GameWorld, item_type_id: u16, mut it: ItemType) {
-        it.id = item_type_id;
-        it.server_id = item_type_id;
+    fn register_type(world: &mut GameWorld, item_type_id: ItemTypeId, mut it: ItemType) {
+        it.id = item_type_id.get();
+        it.server_id = item_type_id.get();
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         items.insert(item_type_id, it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -915,7 +918,7 @@ mod detach_tile_flag_tests {
     #[test]
     fn tile_to_tile_move_clears_source_blocksolid() {
         let mut world = minimal_world();
-        const TABLE: u16 = 9201;
+        const TABLE: ItemTypeId = ItemTypeId(9201);
         let mut table = ItemType::default();
         table.block_solid_override = Some(true);
         table.moveable_override = Some(true);
@@ -926,7 +929,7 @@ mod detach_tile_flag_tests {
         for pos in [from, to] {
             world.map.insert_tile(pos, Tile::empty_normal());
             if let Some(tile) = world.map.get_tile_mut(pos) {
-                tile.body_mut().ground = Some(100);
+                tile.body_mut().ground = Some(ItemTypeId(100));
             }
         }
 
@@ -991,14 +994,14 @@ mod item_move_event_tests {
     use tfs_rust_common::Position;
     use tfs_rust_content::otb::ItemType;
 
-    const TILE_AID_TYPE: u16 = 9202;
-    const DROP_TYPE: u16 = 2148;
+    const TILE_AID_TYPE: ItemTypeId = ItemTypeId(9202);
+    const DROP_TYPE: ItemTypeId = ItemTypeId(2148);
     const BRIDGE_AID: u16 = 3052;
 
     #[derive(Clone, Debug)]
     struct ItemMoveCall {
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         pos: Position,
         is_add: bool,
@@ -1017,7 +1020,7 @@ mod item_move_event_tests {
         fn on_item_move(
             &self,
             item: ItemId,
-            item_type: u16,
+            item_type: ItemTypeId,
             action_id: u16,
             _unique_id: u16,
             pos: Position,
@@ -1043,9 +1046,9 @@ mod item_move_event_tests {
         }
     }
 
-    fn register_type(world: &mut GameWorld, item_type_id: u16, mut it: ItemType) {
-        it.id = item_type_id;
-        it.server_id = item_type_id;
+    fn register_type(world: &mut GameWorld, item_type_id: ItemTypeId, mut it: ItemType) {
+        it.id = item_type_id.get();
+        it.server_id = item_type_id.get();
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         items.insert(item_type_id, it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -1058,7 +1061,7 @@ mod item_move_event_tests {
     fn insert_walkable(world: &mut GameWorld, pos: Position) {
         world.map.insert_tile(pos, Tile::empty_normal());
         if let Some(tile) = world.map.get_tile_mut(pos) {
-            tile.body_mut().ground = Some(100);
+            tile.body_mut().ground = Some(ItemTypeId(100));
         }
     }
 

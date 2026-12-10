@@ -22,7 +22,7 @@ const WEAPON_AMMO: u8 = 7;
 /// Catalog key and client id are the same value, so only ItemID is shown.
 /// UniqueID is the OTBM `ATTR_UNIQUE_ID` used by movements/actions (`uid` in the map editor).
 pub fn format_gm_item_look_suffix(
-    item_type: u16,
+    item_type: tfs_rust_common::ItemTypeId,
     action_id: u16,
     unique_id: u16,
     pos: Position,

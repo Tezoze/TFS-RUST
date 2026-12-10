@@ -2,6 +2,7 @@
 //! `MassCreateField` (`magic.cc:984-1310`) as `UseMagicItem` calls them
 //! (`magic.cc:4208-4320`).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{Position, WorldType};
 
 use crate::combat::disc_offsets;
@@ -42,18 +43,18 @@ pub(crate) enum FieldRune {
 }
 
 /// The field runes' arms (`magic.cc:4208-4320`): spells 17, 25-28, 32, 33, 55, 86, 91.
-pub(crate) fn field_rune(rune_id: u16) -> Option<FieldRune> {
+pub(crate) fn field_rune(rune_id: ItemTypeId) -> Option<FieldRune> {
     Some(match rune_id {
-        3192 => FieldRune::Mass(RuneField::Fire, 2),
-        3188 => FieldRune::Single(RuneField::Fire),
-        3172 => FieldRune::Single(RuneField::Poison),
-        3164 => FieldRune::Single(RuneField::Energy),
-        3190 => FieldRune::Wall(RuneField::Fire, 2),
-        3176 => FieldRune::Wall(RuneField::Poison, 2),
-        3166 => FieldRune::Wall(RuneField::Energy, 3),
-        3149 => FieldRune::Mass(RuneField::Energy, 2),
-        3180 => FieldRune::Single(RuneField::MagicWall),
-        3173 => FieldRune::Mass(RuneField::Poison, 2),
+        ItemTypeId(3192) => FieldRune::Mass(RuneField::Fire, 2),
+        ItemTypeId(3188) => FieldRune::Single(RuneField::Fire),
+        ItemTypeId(3172) => FieldRune::Single(RuneField::Poison),
+        ItemTypeId(3164) => FieldRune::Single(RuneField::Energy),
+        ItemTypeId(3190) => FieldRune::Wall(RuneField::Fire, 2),
+        ItemTypeId(3176) => FieldRune::Wall(RuneField::Poison, 2),
+        ItemTypeId(3166) => FieldRune::Wall(RuneField::Energy, 3),
+        ItemTypeId(3149) => FieldRune::Mass(RuneField::Energy, 2),
+        ItemTypeId(3180) => FieldRune::Single(RuneField::MagicWall),
+        ItemTypeId(3173) => FieldRune::Mass(RuneField::Poison, 2),
         _ => return None,
     })
 }
@@ -111,7 +112,7 @@ impl GameWorld {
         if !self.items_db.is_terrain_bank(*server_id) {
             return false;
         }
-        let blocks = |type_id: u16| {
+        let blocks = |type_id: ItemTypeId| {
             self.items_db
                 .items
                 .get(&type_id)

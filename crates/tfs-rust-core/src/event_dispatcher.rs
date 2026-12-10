@@ -7,6 +7,7 @@
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use std::any::Any;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_content::npcs::NpcCallbackId;
 
@@ -17,7 +18,7 @@ use tfs_rust_content::npcs::NpcCallbackId;
 #[derive(Clone, Copy, Debug)]
 pub struct TileMoveEventItem {
     pub item_id: ItemId,
-    pub item_type: u16,
+    pub item_type: ItemTypeId,
     pub action_id: u16,
     pub unique_id: u16,
 }
@@ -139,7 +140,7 @@ pub trait EventDispatcher {
         &self,
         _player: CreatureId,
         _item: ItemId,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _slot: u8,
         _player_level: u32,
     ) -> ReturnValue {
@@ -150,7 +151,7 @@ pub trait EventDispatcher {
         &self,
         _player: CreatureId,
         _item: ItemId,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _slot: u8,
         _player_level: u32,
     ) {
@@ -160,7 +161,7 @@ pub trait EventDispatcher {
         &self,
         _player: CreatureId,
         _item: ItemId,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _slot: u8,
         _player_level: u32,
     ) {
@@ -182,7 +183,7 @@ pub trait EventDispatcher {
     fn on_item_move(
         &self,
         _item: ItemId,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _action_id: u16,
         _unique_id: u16,
         _pos: Position,
@@ -199,7 +200,7 @@ pub trait EventDispatcher {
         &self,
         _actor: Option<CreatureId>,
         _item: ItemId,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _action_id: u16,
         _unique_id: u16,
         _pos: Position,
@@ -216,7 +217,7 @@ pub trait EventDispatcher {
         &self,
         _actor: Option<CreatureId>,
         _item: ItemId,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _action_id: u16,
         _unique_id: u16,
         _pos: Position,
@@ -229,7 +230,7 @@ pub trait EventDispatcher {
     fn has_creature_move_event(
         &self,
         _step_in: bool,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _action_id: u16,
         _unique_id: u16,
     ) -> bool {
@@ -243,7 +244,7 @@ pub trait EventDispatcher {
         &self,
         _is_add: bool,
         _tile_item: bool,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _action_id: u16,
         _unique_id: u16,
     ) -> bool {
@@ -346,7 +347,7 @@ pub trait EventDispatcher {
         &self,
         _player: CreatureId,
         _item: ItemId,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _action_id: u16,
         _unique_id: u16,
         _from: Position,
@@ -359,13 +360,13 @@ pub trait EventDispatcher {
     }
 
     /// HashMap membership for `onUse` — skip the Lua mutation scope on miss.
-    fn has_use_action(&self, _item_type: u16, _action_id: u16, _unique_id: u16) -> bool {
+    fn has_use_action(&self, _item_type: ItemTypeId, _action_id: u16, _unique_id: u16) -> bool {
         false
     }
 
     /// TFS `Action::getAllowFarUse` — `actions.h`. ToDo Use Obj2 arm
     /// (`Actions::canExecuteAction` → `canUseFar`).
-    fn action_allows_far_use(&self, _item_type: u16, _action_id: u16) -> bool {
+    fn action_allows_far_use(&self, _item_type: ItemTypeId, _action_id: u16) -> bool {
         false
     }
 
@@ -373,7 +374,7 @@ pub trait EventDispatcher {
     /// Hit → `VARIANT_NUMBER`; miss → `VARIANT_POSITION` at drop tile.
     fn dispatch_on_use_weapon(
         &self,
-        _item_id: u16,
+        _item_id: ItemTypeId,
         _creature: CreatureId,
         _target_creature: Option<CreatureId>,
         _target_pos: Option<(u16, u16, u8)>,
@@ -383,7 +384,7 @@ pub trait EventDispatcher {
     }
 
     /// Whether an `onUseWeapon` callback is registered for this item id.
-    fn has_weapon_on_use(&self, _item_id: u16) -> bool {
+    fn has_weapon_on_use(&self, _item_id: ItemTypeId) -> bool {
         false
     }
 
@@ -443,7 +444,7 @@ pub trait EventDispatcher {
         &self,
         _npc: CreatureId,
         _player: CreatureId,
-        _item_id: u16,
+        _item_id: ItemTypeId,
         _sub_type: u8,
         _amount: u8,
         _ignore_cap: bool,
@@ -456,7 +457,7 @@ pub trait EventDispatcher {
         &self,
         _npc: CreatureId,
         _player: CreatureId,
-        _item_id: u16,
+        _item_id: ItemTypeId,
         _sub_type: u8,
         _amount: u8,
         _ignore_equipped: bool,

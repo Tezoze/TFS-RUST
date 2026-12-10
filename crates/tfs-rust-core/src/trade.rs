@@ -6,6 +6,7 @@
 //! Wire: TVP `gameserver/src/protocolgame.cpp` `sendTradeItemRequest` / `sendCloseTrade`.
 
 use std::collections::{HashMap, VecDeque};
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::{ConnId, Position};
 use tfs_rust_net::codec::ItemTemplateArgs;
@@ -94,7 +95,10 @@ impl GameWorld {
         let Thing::Item(item_id) = thing else {
             return Err(ReturnValue::NotPossible);
         };
-        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+        let item_type = self
+            .items
+            .get(item_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
         let Some(it) = self.items_db.items.get(&item_type) else {
             return Err(ReturnValue::NotPossible);
         };
@@ -296,7 +300,7 @@ impl GameWorld {
         let look_d = look_distance_tfs(player_pos, thing_pos);
         let rune_vocs = self
             .spells
-            .get_rune(item.item_type)
+            .get_rune(item.item_type.get())
             .map(|r| r.vocations.as_slice());
         let desc = item_look_description(
             item,
@@ -790,8 +794,8 @@ mod tests {
         let mut world = minimal_world();
         let a_pos = Position::new(100, 100, 7);
         let b_pos = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, a_pos, 100);
-        ensure_walkable_tile(&mut world.map, b_pos, 100);
+        ensure_walkable_tile(&mut world.map, a_pos, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, b_pos, ItemTypeId(100));
         let mut pa = test_player("Alice", a_pos);
         pa.guid = tfs_rust_common::PlayerGuid::new(10);
         let mut pb = test_player("Bob", b_pos);
@@ -844,7 +848,7 @@ mod tests {
         let (mut world, a, b, gold_a, _) = two_traders();
         world.internal_start_trade(a, b, gold_a, None).unwrap();
         let dest = Position::new(100, 101, 7);
-        ensure_walkable_tile(&mut world.map, dest, 100);
+        ensure_walkable_tile(&mut world.map, dest, ItemTypeId(100));
         world
             .internal_move_item(
                 Some(a),
@@ -867,8 +871,8 @@ mod tests {
         let mut world = minimal_world();
         let a_pos = Position::new(100, 100, 7);
         let b_pos = Position::new(110, 100, 7);
-        ensure_walkable_tile(&mut world.map, a_pos, 100);
-        ensure_walkable_tile(&mut world.map, b_pos, 100);
+        ensure_walkable_tile(&mut world.map, a_pos, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, b_pos, ItemTypeId(100));
         let a = insert_player(&mut world, test_player("A", a_pos));
         let b = insert_player(&mut world, test_player("B", b_pos));
         let gold = world.items.insert(Item::new(2148, 1));

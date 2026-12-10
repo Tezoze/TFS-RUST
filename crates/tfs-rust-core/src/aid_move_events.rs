@@ -7,6 +7,7 @@
 
 use rustc_hash::FxHashMap;
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_lua::{
     AidMoveGate, AidMoveRelocSpec, CompiledAidMoveEntry, EffectPosition, MoveEventKind, RelocFrom,
@@ -19,8 +20,8 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 
-const ITEM_MAGICWALL: u16 = 2128;
-const ITEM_WILDGROWTH: u16 = 2130;
+const ITEM_MAGICWALL: ItemTypeId = ItemTypeId(2128);
+const ITEM_WILDGROWTH: ItemTypeId = ItemTypeId(2130);
 const CONST_ME_POFF: u8 = 3;
 
 /// Boot-built registry of native move handlers keyed by `(kind, aid)`.
@@ -383,7 +384,7 @@ mod tests {
     use crate::tile::{Tile, TileBody};
     use tfs_rust_common::ZoneType;
 
-    fn place_ground(world: &mut GameWorld, pos: Position, type_id: u16, aid: u16) -> ItemId {
+    fn place_ground(world: &mut GameWorld, pos: Position, type_id: ItemTypeId, aid: u16) -> ItemId {
         let mut item = Item::new_single(type_id);
         if aid != 0 {
             item.set_action_id(aid);
@@ -432,11 +433,11 @@ mod tests {
         let bridge = Position::new(32057, 32192, 7);
         let dest = Position::new(32060, 32192, 7);
         let pad = Position::new(32057, 32191, 7);
-        place_ground(&mut world, bridge, 452, 3052);
+        place_ground(&mut world, bridge, ItemTypeId(452), 3052);
         world.map.insert_tile(
             pad,
             Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
                 ground_item: None,
                 stacks: None,
                 flags: 0,
@@ -446,7 +447,7 @@ mod tests {
         world.map.insert_tile(
             dest,
             Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
                 ground_item: None,
                 stacks: None,
                 flags: 0,

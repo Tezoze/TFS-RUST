@@ -4,43 +4,44 @@ use crate::test_support::{
 };
 use crate::tile::{Tile, TileBody};
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::ScriptContext;
 use tfs_rust_common::enums::ZoneType;
 
 fn register_item_type(world: &mut GameWorld, id: u16, stackable: bool) {
-    let mut it = pickup_item_type(id);
+    let mut it = pickup_item_type(ItemTypeId(id));
     it.id = id;
     if stackable {
         it.flags = 1 << 7;
     }
     let mut db = (*world.items_db).clone();
-    db.items.insert(id, it);
+    db.items.insert(ItemTypeId(id), it);
     world.items_db = Arc::new(db);
 }
 
 fn register_ground_type(world: &mut GameWorld, id: u16) {
     use tfs_rust_content::otb::ItemType;
-    let mut it = pickup_item_type(id);
+    let mut it = pickup_item_type(ItemTypeId(id));
     it.id = id;
     it.server_id = id;
     it.group = ItemType::GROUP_GROUND;
     let mut db = (*world.items_db).clone();
-    db.items.insert(id, it);
+    db.items.insert(ItemTypeId(id), it);
     world.items_db = Arc::new(db);
 }
 
 /// Splash 2016/2019: OTB `GROUP_SPLASH` + FLAG_ALWAYSONTOP, typical order 2.
 fn register_splash_type(world: &mut GameWorld, id: u16) {
     use tfs_rust_content::otb::ItemType;
-    let mut it = pickup_item_type(id);
+    let mut it = pickup_item_type(ItemTypeId(id));
     it.id = id;
     it.server_id = id;
     it.group = ItemType::GROUP_SPLASH;
     it.flags = 1 << 13; // FLAG_ALWAYSONTOP
     it.always_on_top_order = 2;
     let mut db = (*world.items_db).clone();
-    db.items.insert(id, it);
+    db.items.insert(ItemTypeId(id), it);
     world.items_db = Arc::new(db);
 }
 
@@ -55,7 +56,7 @@ fn register_bottom_blocker_type(world: &mut GameWorld, id: u16) {
         ..ItemType::default()
     };
     let mut db = (*world.items_db).clone();
-    db.items.insert(id, it);
+    db.items.insert(ItemTypeId(id), it);
     world.items_db = Arc::new(db);
 }
 
@@ -70,7 +71,7 @@ fn register_unmoveable_corpse_type(world: &mut GameWorld, id: u16) {
     it.xml_attributes
         .insert("corpsetype".into(), "blood".into());
     let mut db = (*world.items_db).clone();
-    db.items.insert(id, it);
+    db.items.insert(ItemTypeId(id), it);
     world.items_db = Arc::new(db);
 }
 
@@ -98,22 +99,27 @@ fn lua_script_add_skill_tries_advances_fishing() {
 fn lua_script_tile_add_item_and_create_item_land_on_tile() {
     let mut world = minimal_world();
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     register_item_type(&mut world, 2667, true);
 
     let added = world
-        .lua_script_tile_add_item(50, 50, 7, 2667, 1, 0)
+        .lua_script_tile_add_item(50, 50, 7, ItemTypeId(2667), 1, 0)
         .unwrap();
     assert!(added.is_some());
     let iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(added.unwrap()));
-    assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2667));
+    assert_eq!(
+        world.items.get(iid).map(|i| i.item_type),
+        Some(ItemTypeId(2667))
+    );
 
     let created = world
-        .lua_script_game_create_item(2667, 1, Some((50, 50, 7)))
+        .lua_script_game_create_item(ItemTypeId(2667), 1, Some((50, 50, 7)))
         .unwrap();
     assert!(created.is_some());
 
-    let detached = world.lua_script_game_create_item(2667, 1, None).unwrap();
+    let detached = world
+        .lua_script_game_create_item(ItemTypeId(2667), 1, None)
+        .unwrap();
     assert!(detached.is_some());
     let det = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(detached.unwrap()));
     assert!(world.items.get(det).is_some());
@@ -125,7 +131,7 @@ fn lua_script_tile_add_item_and_create_item_land_on_tile() {
 fn lua_script_game_create_item_hydrates_container_for_add_item() {
     let mut world = minimal_world();
     let detached = world
-        .lua_script_game_create_item(1987, 1, None)
+        .lua_script_game_create_item(ItemTypeId(1987), 1, None)
         .unwrap()
         .expect("bag");
     let det = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(detached));
@@ -134,7 +140,7 @@ fn lua_script_game_create_item_hydrates_container_for_add_item() {
         "CreateItem hydrates Container (TFS Item::CreateItem)"
     );
     let gold = world
-        .lua_script_container_add_item(detached, 2148, 1, -1, 0)
+        .lua_script_container_add_item(detached, ItemTypeId(2148), 1, -1, 0)
         .unwrap();
     assert!(gold.is_some(), "hydrated bag accepts addItem");
 }
@@ -148,7 +154,7 @@ fn r3_add_item_ex_moves_detached_item_into_player_backpack() {
 
     let mut world = minimal_world();
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Quest", pos));
     let bp = world.items.insert(Item::new_single(1987));
     {
@@ -166,7 +172,7 @@ fn r3_add_item_ex_moves_detached_item_into_player_backpack() {
     world.container_registry.register(Container::new(bp, 20));
 
     let gold = world
-        .lua_script_game_create_item(2148, 40, None)
+        .lua_script_game_create_item(ItemTypeId(2148), 40, None)
         .unwrap()
         .expect("gold");
     let rv = world
@@ -207,11 +213,11 @@ fn r3_add_item_ex_into_detached_container() {
 
     let mut world = minimal_world();
     let bag = world
-        .lua_script_game_create_item(1987, 1, None)
+        .lua_script_game_create_item(ItemTypeId(1987), 1, None)
         .unwrap()
         .expect("bag");
     let gold = world
-        .lua_script_game_create_item(2148, 1, None)
+        .lua_script_game_create_item(ItemTypeId(2148), 1, None)
         .unwrap()
         .expect("gold");
     let rv = world
@@ -247,12 +253,12 @@ fn r5_create_tile_get_or_create_then_create_item_lands() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     let item = world
-        .lua_script_game_create_item(1284, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(1284), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap();
     assert!(item.is_some(), "createItem after createTile must land");
     let iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(item.unwrap()));
     let body = world.map.get_tile(pos).unwrap().body();
-    assert_eq!(body.ground, Some(1284));
+    assert_eq!(body.ground, Some(ItemTypeId(1284)));
     assert_eq!(body.ground_item, Some(iid));
     assert!(
         body.down_items().is_empty() && body.top_items().is_empty(),
@@ -271,17 +277,17 @@ fn create_item_group_ground_replaces_existing_bank() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     let first = world
-        .lua_script_game_create_item(1284, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(1284), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("drawbridge");
     let first_id = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(first));
     let water = world
-        .lua_script_game_create_item(493, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(493), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("water");
     let water_id = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(water));
     let body = world.map.get_tile(pos).unwrap().body();
-    assert_eq!(body.ground, Some(493));
+    assert_eq!(body.ground, Some(ItemTypeId(493)));
     assert_eq!(body.ground_item, Some(water_id));
     assert!(world.items.get(first_id).is_none(), "old ground released");
     assert!(world.items.get(water_id).is_some());
@@ -292,13 +298,13 @@ fn create_item_group_ground_replaces_existing_bank() {
 fn create_item_always_on_top_does_not_replace_ground() {
     let mut world = minimal_world();
     register_ground_type(&mut world, 493);
-    let mut dirt = pickup_item_type(4799);
+    let mut dirt = pickup_item_type(ItemTypeId(4799));
     dirt.id = 4799;
     dirt.server_id = 4799;
     dirt.flags = 1 << 13; // FLAG_ALWAYSONTOP
     dirt.always_on_top_order = 1;
     let mut db = (*world.items_db).clone();
-    db.items.insert(4799, dirt);
+    db.items.insert(ItemTypeId(4799), dirt);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(50, 50, 7);
@@ -306,17 +312,17 @@ fn create_item_always_on_top_does_not_replace_ground() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     let water = world
-        .lua_script_game_create_item(493, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(493), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("water");
     let dirt_id = world
-        .lua_script_game_create_item(4799, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(4799), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("dirt");
     let water_iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(water));
     let dirt_iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(dirt_id));
     let body = world.map.get_tile(pos).unwrap().body();
-    assert_eq!(body.ground, Some(493));
+    assert_eq!(body.ground, Some(ItemTypeId(493)));
     assert_eq!(body.ground_item, Some(water_iid));
     assert_eq!(body.top_items(), &[dirt_iid]);
     assert!(
@@ -335,12 +341,12 @@ fn create_item_splash_replaces_existing_top_splash() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     let first = world
-        .lua_script_game_create_item(2016, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(2016), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("first splash");
     let first_id = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(first));
     let second = world
-        .lua_script_game_create_item(2016, 5, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(2016), 5, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("second splash");
     let second_id = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(second));
@@ -356,13 +362,13 @@ fn create_item_splash_replaces_existing_top_splash() {
 fn create_item_splash_lands_on_ladder_tile() {
     let mut world = minimal_world();
     register_splash_type(&mut world, 2016);
-    let mut ladder = pickup_item_type(1386);
+    let mut ladder = pickup_item_type(ItemTypeId(1386));
     ladder.id = 1386;
     ladder.server_id = 1386;
     ladder.flags = 1 << 13; // FLAG_ALWAYSONTOP
     ladder.always_on_top_order = 2;
     let mut db = (*world.items_db).clone();
-    db.items.insert(1386, ladder);
+    db.items.insert(ItemTypeId(1386), ladder);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(50, 50, 7);
@@ -370,12 +376,12 @@ fn create_item_splash_lands_on_ladder_tile() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     let ladder_id = world
-        .lua_script_game_create_item(1386, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(1386), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("ladder");
     let ladder_iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(ladder_id));
     let splash = world
-        .lua_script_game_create_item(2016, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(2016), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("772 CreatePool places splash on ladder tiles");
     let splash_iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(splash));
@@ -419,7 +425,7 @@ fn create_liquid_splash_aborts_on_bottom_non_pool() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     let table = world
-        .lua_script_game_create_item(1622, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(1622), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("table");
     let table_iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(table));
@@ -451,7 +457,7 @@ fn create_liquid_splash_lands_on_corpse_tile() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     let corpse = world
-        .lua_script_game_create_item(2808, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(2808), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("corpse");
     let corpse_iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(corpse));
@@ -465,7 +471,7 @@ fn create_liquid_splash_lands_on_corpse_tile() {
     );
     assert_eq!(
         world.items.get(body.top_items()[0]).map(|i| i.item_type),
-        Some(2019)
+        Some(ItemTypeId(2019))
     );
 }
 
@@ -480,11 +486,11 @@ fn lua_create_item_splash_lands_on_bottom_blocker() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     world
-        .lua_script_game_create_item(1622, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(1622), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("table");
     let splash = world
-        .lua_script_game_create_item(2016, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(2016), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap();
     assert!(
         splash.is_some(),
@@ -500,13 +506,13 @@ fn lua_create_item_splash_lands_on_bottom_blocker() {
 fn create_liquid_splash_lands_on_ladder_tile() {
     let mut world = minimal_world();
     register_splash_type(&mut world, 2019);
-    let mut ladder = pickup_item_type(1386);
+    let mut ladder = pickup_item_type(ItemTypeId(1386));
     ladder.id = 1386;
     ladder.server_id = 1386;
     ladder.flags = 1 << 13;
     ladder.always_on_top_order = 2;
     let mut db = (*world.items_db).clone();
-    db.items.insert(1386, ladder);
+    db.items.insert(ItemTypeId(1386), ladder);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(50, 50, 7);
@@ -514,7 +520,7 @@ fn create_liquid_splash_lands_on_ladder_tile() {
         .lua_script_game_create_tile(pos.x, pos.y, pos.z, true)
         .unwrap();
     let ladder_id = world
-        .lua_script_game_create_item(1386, 1, Some((pos.x, pos.y, pos.z)))
+        .lua_script_game_create_item(ItemTypeId(1386), 1, Some((pos.x, pos.y, pos.z)))
         .unwrap()
         .expect("ladder");
     let ladder_iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(ladder_id));
@@ -524,7 +530,7 @@ fn create_liquid_splash_lands_on_ladder_tile() {
     assert_eq!(body.top_items()[1], ladder_iid);
     assert_eq!(
         world.items.get(body.top_items()[0]).map(|i| i.item_type),
-        Some(2019)
+        Some(ItemTypeId(2019))
     );
 }
 
@@ -559,7 +565,7 @@ fn player_is_pz_locked_matches_protection_zone_round() {
 fn tile_get_bottom_creature_is_oldest() {
     let mut world = minimal_world();
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let a = insert_player(&mut world, test_player("A", pos));
     let b = insert_player(&mut world, test_player("B", pos));
     if let Some(tile) = world.map.get_tile_mut(pos) {
@@ -583,7 +589,7 @@ fn get_fluid_type_and_ground_item() {
     world.map.insert_tile(
         pos,
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
             ground_item: Some(iid),
             stacks: None,
             flags: 0,
@@ -599,7 +605,7 @@ fn get_fluid_type_and_ground_item() {
 fn target_combat_with_no_caster_deals_hp() {
     let mut world = minimal_world();
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Victim", pos));
     let id = cid.data().as_ffi();
     let hp_before = match world.creatures.get(cid) {
@@ -625,7 +631,7 @@ fn target_combat_with_no_caster_deals_hp() {
 fn set_ghost_mode_is_readable() {
     let mut world = minimal_world();
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Ghost", pos));
     let id = cid.data().as_ffi();
     assert!(!world.is_creature_in_ghost_mode(id));
@@ -641,7 +647,7 @@ fn set_ghost_mode_removes_then_readds_for_normal_viewers() {
 
     let mut world = minimal_world();
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let mut ghost = test_player("Sparkle", pos);
     ghost.guid = PlayerGuid::new(11);
     let mut viewer = test_player("Witness", pos);
@@ -710,7 +716,7 @@ fn set_ghost_mode_keeps_body_for_access_viewers() {
         },
     );
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let mut ghost = test_player("Sparkle", pos);
     ghost.guid = PlayerGuid::new(11);
     ghost.group_id = 6;
@@ -769,7 +775,7 @@ fn set_ghost_mode_sends_empty_outfit_to_self() {
 
     let mut world = minimal_world();
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Sparkle", pos));
     let guid = match world.creatures.get(cid) {
         Some(CreatureKind::Player(p)) => p.guid,

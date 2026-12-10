@@ -277,6 +277,7 @@ pub fn combat_type_hit_effect(combat_type: CombatType) -> Option<u8> {
 #[cfg(test)]
 mod summon_split_tests {
     use super::*;
+    use tfs_rust_common::ItemTypeId;
 
     use crate::test_world::support::{
         beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
@@ -290,9 +291,9 @@ mod summon_split_tests {
         let pos = Position::new(100, 100, 7);
         let master_pos = Position::new(101, 100, 7);
         let summon_pos = Position::new(102, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
-        ensure_walkable_tile(&mut world.map, master_pos, 150);
-        ensure_walkable_tile(&mut world.map, summon_pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
+        ensure_walkable_tile(&mut world.map, master_pos, ItemTypeId(150));
+        ensure_walkable_tile(&mut world.map, summon_pos, ItemTypeId(150));
 
         let mut victim = test_player("Victim", pos);
         victim.base.health = 100;

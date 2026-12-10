@@ -5,6 +5,7 @@
 //! Outcomes: 772 `DAMAGE_*_PERIODIC` → burning/poison/energy timers (`crmain.cc:582-612`,
 //! `crskill.cc` TSkillBurning/Poison/Energy); field kind from items.xml `field` attr.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::CombatType;
 use tfs_rust_content::items::FieldDamageType;
@@ -46,13 +47,13 @@ impl GameWorld {
             .get_tile(pos)
             .map_or_default(|t| t.body().creatures().to_vec());
         for cid in targets {
-            self.apply_magic_field_to_creature(cid, server_id, Some(field_item_id));
+            self.apply_magic_field_to_creature(cid, server_id.get(), Some(field_item_id));
         }
     }
 
     /// Apply every magic field on `pos` to `cid` — TFS `StepInField` after a walk lands.
     pub(crate) fn apply_magic_fields_under_creature(&mut self, cid: CreatureId, pos: Position) {
-        let field_items: Vec<(u16, ItemId)> = {
+        let field_items: Vec<(ItemTypeId, ItemId)> = {
             let Some(tile) = self.map.get_tile(pos) else {
                 return;
             };
@@ -71,7 +72,7 @@ impl GameWorld {
                 .collect()
         };
         for (sid, iid) in field_items {
-            self.apply_magic_field_to_creature(cid, sid, Some(iid));
+            self.apply_magic_field_to_creature(cid, sid.get(), Some(iid));
         }
     }
 
@@ -114,7 +115,7 @@ impl GameWorld {
         field_server_id: u16,
         field_item_id: Option<ItemId>,
     ) {
-        let Some(field_kind) = self.items_db.avoid_damage_type(field_server_id) else {
+        let Some(field_kind) = self.items_db.avoid_damage_type(ItemTypeId(field_server_id)) else {
             return;
         };
         // Meaning-harmless Trap Damage: `!IsPeaceful` else Effect poff (`moveuse.dat`;
@@ -123,7 +124,7 @@ impl GameWorld {
         let skip_peaceful = self
             .items_db
             .items
-            .get(&field_server_id)
+            .get(&ItemTypeId(field_server_id))
             .and_then(|t| t.xml_attributes.get("field.skippeaceful"))
             .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         if skip_peaceful && self.creature_is_peaceful(target) {
@@ -150,7 +151,7 @@ impl GameWorld {
         let attrs = self
             .items_db
             .items
-            .get(&field_server_id)
+            .get(&ItemTypeId(field_server_id))
             .map(|t| &t.xml_attributes);
         let init_damage = attrs
             .and_then(|a| a.get("field.initdamage"))
@@ -337,14 +338,14 @@ mod tests {
 
     fn register_fire_field(
         world: &mut GameWorld,
-        server_id: u16,
+        server_id: ItemTypeId,
         initdamage: &str,
         cycles: &str,
         skippeaceful: Option<&str>,
     ) {
         let mut db = (*world.items_db).clone();
         let mut it = ItemType {
-            server_id,
+            server_id: server_id.get(),
             type_tag: 6,
             ..Default::default()
         };
@@ -370,7 +371,7 @@ mod tests {
         })
     }
 
-    fn place_field(world: &mut GameWorld, pos: Position, server_id: u16) {
+    fn place_field(world: &mut GameWorld, pos: Position, server_id: ItemTypeId) {
         let iid = world.items.insert(Item::new_single(server_id));
         world
             .internal_add_item_to_tile(pos, iid, CylinderFlags::NONE)
@@ -388,7 +389,7 @@ mod tests {
         use crate::login_out::creature_wire_id;
 
         let mut world = beat_driven_test_world();
-        register_fire_field(&mut world, 1487, "20", "70", None);
+        register_fire_field(&mut world, ItemTypeId(1487), "20", "70", None);
 
         let vpos = Position::new(100, 100, 7);
         let apos = Position::new(101, 100, 7);
@@ -423,7 +424,7 @@ mod tests {
     #[test]
     fn fire_field_without_skippeaceful_hits_player() {
         let mut world = beat_driven_test_world();
-        register_fire_field(&mut world, 1487, "20", "70", None);
+        register_fire_field(&mut world, ItemTypeId(1487), "20", "70", None);
 
         let pos = Position::new(100, 100, 7);
         ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
@@ -431,7 +432,7 @@ mod tests {
         world.map.register_creature_at(pos, player);
         let hp_before = hp(&world, player);
 
-        place_field(&mut world, pos, 1487);
+        place_field(&mut world, pos, ItemTypeId(1487));
 
         assert!(hp(&world, player) < hp_before, "initdamage must hit player");
         assert!(has_fire(&world, player), "fire condition must start");
@@ -441,7 +442,7 @@ mod tests {
     #[test]
     fn skippeaceful_field_skips_player_hits_wild_monster() {
         let mut world = beat_driven_test_world();
-        register_fire_field(&mut world, 1500, "20", "70", Some("1"));
+        register_fire_field(&mut world, ItemTypeId(1500), "20", "70", Some("1"));
 
         let ppos = Position::new(100, 100, 7);
         let mpos = Position::new(101, 100, 7);
@@ -455,7 +456,7 @@ mod tests {
         let monster = insert_monster(&mut world, "Rat", mpos, 200);
         let mhp_before = hp(&world, monster);
 
-        place_field(&mut world, ppos, 1500);
+        place_field(&mut world, ppos, ItemTypeId(1500));
         assert_eq!(
             hp(&world, player),
             php_before,
@@ -466,7 +467,7 @@ mod tests {
             "peaceful skip: no Fire condition"
         );
 
-        place_field(&mut world, mpos, 1500);
+        place_field(&mut world, mpos, ItemTypeId(1500));
         assert!(
             hp(&world, monster) < mhp_before || has_fire(&world, monster),
             "wild monster must take initdamage and/or Fire condition"
@@ -477,7 +478,7 @@ mod tests {
     #[test]
     fn skippeaceful_field_skips_player_summon() {
         let mut world = beat_driven_test_world();
-        register_fire_field(&mut world, 1500, "20", "70", Some("1"));
+        register_fire_field(&mut world, ItemTypeId(1500), "20", "70", Some("1"));
 
         let ppos = Position::new(100, 100, 7);
         let spos = Position::new(101, 100, 7);
@@ -492,7 +493,7 @@ mod tests {
         }
         let hp_before = hp(&world, summon);
 
-        place_field(&mut world, spos, 1500);
+        place_field(&mut world, spos, ItemTypeId(1500));
         assert_eq!(hp(&world, summon), hp_before, "player summon: HP unchanged");
         assert!(
             !has_fire(&world, summon),
@@ -504,7 +505,7 @@ mod tests {
     #[test]
     fn searing_field_init_and_cycles_hit_monster() {
         let mut world = beat_driven_test_world();
-        register_fire_field(&mut world, 1506, "300", "10", None);
+        register_fire_field(&mut world, ItemTypeId(1506), "300", "10", None);
 
         let pos = Position::new(100, 100, 7);
         ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
@@ -515,7 +516,7 @@ mod tests {
         }
         let hp_before = hp(&world, monster);
 
-        place_field(&mut world, pos, 1506);
+        place_field(&mut world, pos, ItemTypeId(1506));
 
         assert!(hp(&world, monster) < hp_before, "initdamage 300 must hit");
         assert!(has_fire(&world, monster), "fire cycles must start");

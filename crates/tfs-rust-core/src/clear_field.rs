@@ -225,11 +225,12 @@ mod tests {
     use crate::test_support::minimal_world;
     use crate::test_world::support::{insert_player, test_player};
     use crate::tile::{Tile, flags};
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_content::otb::ItemType;
 
-    fn register_type(world: &mut GameWorld, item_type_id: u16, mut it: ItemType) {
-        it.id = item_type_id;
-        it.server_id = item_type_id;
+    fn register_type(world: &mut GameWorld, item_type_id: ItemTypeId, mut it: ItemType) {
+        it.id = item_type_id.get();
+        it.server_id = item_type_id.get();
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         items.insert(item_type_id, it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -242,7 +243,7 @@ mod tests {
     fn place_bank(world: &mut GameWorld, pos: Position) {
         world.map.insert_tile(pos, Tile::empty_normal());
         if let Some(t) = world.map.get_tile_mut(pos) {
-            t.body_mut().ground = Some(100);
+            t.body_mut().ground = Some(ItemTypeId(100));
         }
     }
 
@@ -251,7 +252,7 @@ mod tests {
         let mut world = minimal_world();
         let mut g = ItemType::default();
         g.group = 1;
-        register_type(&mut world, 100, g);
+        register_type(&mut world, ItemTypeId(100), g);
 
         let door_pos = Position::new(100, 100, 7);
         let east = Position::new(101, 100, 7);
@@ -264,7 +265,7 @@ mod tests {
             t.body_mut().flags |= flags::BLOCKSOLID;
         }
 
-        const DOOR: u16 = 9301;
+        const DOOR: ItemTypeId = ItemTypeId(9301);
         let mut door_ty = ItemType::default();
         door_ty.block_solid_override = Some(false);
         register_type(&mut world, DOOR, door_ty);
@@ -296,15 +297,15 @@ mod tests {
         let mut world = minimal_world();
         let mut g = ItemType::default();
         g.group = 1;
-        register_type(&mut world, 100, g);
+        register_type(&mut world, ItemTypeId(100), g);
 
-        const BOX: u16 = 9302;
+        const BOX: ItemTypeId = ItemTypeId(9302);
         let mut box_ty = ItemType::default();
         box_ty.block_solid_override = Some(true);
         box_ty.moveable_override = Some(true);
         register_type(&mut world, BOX, box_ty);
 
-        const DOOR: u16 = 9303;
+        const DOOR: ItemTypeId = ItemTypeId(9303);
         register_type(&mut world, DOOR, ItemType::default());
 
         let door_pos = Position::new(110, 110, 7);
@@ -345,13 +346,13 @@ mod tests {
         let mut world = minimal_world();
         let mut g = ItemType::default();
         g.group = 1;
-        register_type(&mut world, 100, g);
+        register_type(&mut world, ItemTypeId(100), g);
 
-        const FIELD: u16 = 9304;
+        const FIELD: ItemTypeId = ItemTypeId(9304);
         let mut field = ItemType::default();
         field.type_tag = 6; // MAGICFIELD
         register_type(&mut world, FIELD, field);
-        register_type(&mut world, 9305, ItemType::default());
+        register_type(&mut world, ItemTypeId(9305), ItemType::default());
 
         let door_pos = Position::new(120, 120, 7);
         let east = Position::new(121, 120, 7);

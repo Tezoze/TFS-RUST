@@ -7,6 +7,7 @@
 use slotmap::Key;
 use std::sync::Arc;
 use tfs_rust_common::ConnId;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{BloodType, CombatType, Direction, SkullType, ZoneType};
 use tfs_rust_content::monsters::{LootBlock, MonsterOutfit, MonsterType};
@@ -67,7 +68,7 @@ struct MonsterSpawnFields {
     outfit: MonsterOutfit,
     ai_config: MonsterAiConfig,
     experience: u32,
-    corpse_id: u16,
+    corpse_id: ItemTypeId,
     blood: BloodType,
     loot: Vec<LootBlock>,
 }
@@ -88,7 +89,7 @@ fn monster_spawn_fields(t: &MonsterType) -> MonsterSpawnFields {
         outfit: t.outfit.clone(),
         ai_config: MonsterAiConfig::from_monster_type(t),
         experience: t.experience,
-        corpse_id: t.outfit.corpse_id,
+        corpse_id: ItemTypeId(t.outfit.corpse_id),
         blood: t.blood_type(),
         loot: t.loot.clone(),
     }
@@ -1301,7 +1302,7 @@ impl GameWorld {
     pub fn lua_script_show_text_dialog(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: ItemTypeId,
         text: String,
     ) -> ScriptResult<()> {
         let cid = self

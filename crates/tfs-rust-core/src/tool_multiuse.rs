@@ -17,6 +17,7 @@ use crate::ids::{CreatureId, ItemId};
 use crate::player::combat::SkillNr;
 use crate::refused::LogRefused;
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
 
@@ -205,7 +206,7 @@ impl GameWorld {
         let Some(tool_type) = self.items.get(tool).map(|i| i.item_type) else {
             return false;
         };
-        if !is_rule_tool(tool_type) {
+        if !is_rule_tool(tool_type.get()) {
             return false;
         }
         let Some(target) = target else {
@@ -215,7 +216,7 @@ impl GameWorld {
             return false;
         };
         for rule in RULES {
-            if rule.tool != tool_type || rule.target != target_type {
+            if rule.tool != tool_type.get() || rule.target != target_type.get() {
                 continue;
             }
             if rule.conds.iter().all(|c| self.multiuse_condition(user, *c)) {
@@ -236,7 +237,9 @@ impl GameWorld {
                 !pos.and_then(|p| self.map.get_tile(p))
                     .is_some_and(|t| t.body().zone == ZoneType::Protection)
             }
-            Cond::UserHas(t) => !self.collect_items_of_type(user, t, -1, false).is_empty(),
+            Cond::UserHas(t) => !self
+                .collect_items_of_type(user, ItemTypeId(t), -1, false)
+                .is_empty(),
             Cond::TestFishing(diff, prob) => self.multiuse_probe_fishing(user, diff, prob),
         }
     }
@@ -264,7 +267,10 @@ impl GameWorld {
             Act::ChangeTarget(new_type) => {
                 // `ChangeObject` (`moveuse.cc:401`) also starts the new type's expiry.
                 let id = target.data().as_ffi();
-                if self.lua_script_item_transform(id, new_type, -1).is_ok() {
+                if self
+                    .lua_script_item_transform(id, ItemTypeId(new_type), -1)
+                    .is_ok()
+                {
                     self.start_decay(target);
                 }
             }
@@ -302,13 +308,19 @@ impl GameWorld {
             }
             Act::CreateAtTarget(item_type) => {
                 if let Some(pos) = target_pos {
-                    self.lua_script_game_create_item(item_type, 1, Some((pos.x, pos.y, pos.z)))
-                        .log_refused();
+                    self.lua_script_game_create_item(
+                        ItemTypeId(item_type),
+                        1,
+                        Some((pos.x, pos.y, pos.z)),
+                    )
+                    .log_refused();
                 }
             }
-            Act::CreateAtTool(item_type) => self.multiuse_create_at_tool(user, tool, item_type),
+            Act::CreateAtTool(item_type) => {
+                self.multiuse_create_at_tool(user, tool, ItemTypeId(item_type));
+            }
             Act::DeleteFromUser(item_type) => {
-                let _ = self.delete_at_creature(user, item_type, 1, -1);
+                let _ = self.delete_at_creature(user, ItemTypeId(item_type), 1, -1);
             }
         }
     }
@@ -316,7 +328,7 @@ impl GameWorld {
     /// `CreateObject(Obj1.getContainer(), ...)` (`moveuse.cc:374`): a body slot means
     /// `CreateAtCreature`, a container `Create` into it (the map once if it is full),
     /// the map a `Create` on that tile.
-    fn multiuse_create_at_tool(&mut self, user: CreatureId, tool: ItemId, item_type: u16) {
+    fn multiuse_create_at_tool(&mut self, user: CreatureId, tool: ItemId, item_type: ItemTypeId) {
         match self.resolve_item_parent_cylinder(tool) {
             Some(Cylinder::Inventory { .. }) => {
                 let _ = self.create_at_creature(user, item_type, 1);

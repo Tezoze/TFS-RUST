@@ -12,6 +12,7 @@
 use crate::game_world::GameWorld;
 use crate::walk::FLAG_NOLIMIT;
 use crate::walk::walk_tile::query_destination;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 /// `(type, dx, dy, dz, creature_only)` — every unconditional `Collision` rule in 7.72
@@ -89,10 +90,13 @@ const MOVE_TOP_REL: &[(u16, i8, i8, i8, bool)] = &[
 ];
 
 /// The 7.72 `MoveTopRel` offset for `type_id`, if its collision rule fires for this mover.
-pub(crate) fn move_top_rel(type_id: u16, mover_is_creature: bool) -> Option<(i32, i32, i32)> {
+pub(crate) fn move_top_rel(
+    type_id: ItemTypeId,
+    mover_is_creature: bool,
+) -> Option<(i32, i32, i32)> {
     MOVE_TOP_REL
         .iter()
-        .find(|r| r.0 == type_id && (mover_is_creature || !r.4))
+        .find(|r| r.0 == type_id.get() && (mover_is_creature || !r.4))
         .map(|r| (i32::from(r.1), i32::from(r.2), i32::from(r.3)))
 }
 
@@ -156,20 +160,21 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::move_top_rel;
+    use tfs_rust_common::ItemTypeId;
 
     #[test]
     fn corner_stairs_and_ramps_move_diagonally() {
-        assert_eq!(move_top_rel(471, true), Some((-1, -1, 1)));
-        assert_eq!(move_top_rel(474, true), Some((1, 1, 1)));
-        assert_eq!(move_top_rel(2192, true), Some((-1, -1, -1)));
-        assert_eq!(move_top_rel(2196, true), Some((1, 1, -1)));
-        assert_eq!(move_top_rel(413, false), Some((0, 1, 1)));
+        assert_eq!(move_top_rel(ItemTypeId(471), true), Some((-1, -1, 1)));
+        assert_eq!(move_top_rel(ItemTypeId(474), true), Some((1, 1, 1)));
+        assert_eq!(move_top_rel(ItemTypeId(2192), true), Some((-1, -1, -1)));
+        assert_eq!(move_top_rel(ItemTypeId(2196), true), Some((1, 1, -1)));
+        assert_eq!(move_top_rel(ItemTypeId(413), false), Some((0, 1, 1)));
     }
 
     #[test]
     fn merged_stair_469_and_creature_only_trapdoor() {
-        assert_eq!(move_top_rel(469, true), None);
-        assert_eq!(move_top_rel(476, true), Some((0, 0, 1)));
-        assert_eq!(move_top_rel(476, false), None);
+        assert_eq!(move_top_rel(ItemTypeId(469), true), None);
+        assert_eq!(move_top_rel(ItemTypeId(476), true), Some((0, 0, 1)));
+        assert_eq!(move_top_rel(ItemTypeId(476), false), None);
     }
 }

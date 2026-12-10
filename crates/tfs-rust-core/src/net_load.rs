@@ -157,6 +157,7 @@ mod tests {
     use crate::test_world::support::{
         beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
     };
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_common::{ConnId, Position};
 
     fn primed_recv(load: &mut NetLoad, bytes: u64) {
@@ -200,10 +201,10 @@ mod tests {
     fn emergency_ping_only_if_last_command_under_80() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
         let fresh = insert_player(&mut world, test_player("Fresh", pos));
         let stale = insert_player(&mut world, test_player("Stale", Position::new(101, 100, 7)));
-        ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), ItemTypeId(150));
         world.register_conn_mapping(ConnId(1), fresh);
         world.register_conn_mapping(ConnId(2), stale);
         world.clock.round_nr = 200;
@@ -232,7 +233,7 @@ mod tests {
     fn emergency_ping_dead_linger_is_one_ping() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
         let pid = insert_player(&mut world, test_player("Dead", pos));
         let conn = ConnId(4);
         world.register_conn_mapping(conn, pid);
@@ -260,7 +261,7 @@ mod tests {
     fn lag_detected_grants_logout_in_combat() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
         let mut p = test_player("LagLogout", pos);
         p.earliest_logout_round = 500;
         let pid = insert_player(&mut world, p);

@@ -279,7 +279,10 @@ impl GameWorld {
 
         // 772 `Move` `CloseContainer(Obj, true)` for `CreatureID == 0`.
         if acting_player.is_none() {
-            let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+            let item_type = self
+                .items
+                .get(item_id)
+                .map_or(tfs_rust_common::ItemTypeId(0), |i| i.item_type);
             if self.items_db.is_container(item_type) {
                 self.auto_close_all_containers_for_item(item_id);
             }

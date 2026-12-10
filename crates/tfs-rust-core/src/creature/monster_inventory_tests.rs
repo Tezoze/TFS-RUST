@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use slotmap::SlotMap;
 use tfs_rust_common::Position;
@@ -23,21 +24,21 @@ use crate::item::Item;
 use crate::test_support::{bag_item_type, insert_monster, pickup_item_type};
 use crate::test_world::support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
 
-fn armor_item_type(server_id: u16, armor: i32) -> ItemType {
+fn armor_item_type(server_id: ItemTypeId, armor: i32) -> ItemType {
     let mut it = pickup_item_type(server_id);
     it.armor = armor;
     it.slot_position = SLOTP_ARMOR;
     it
 }
 
-fn sword_item_type(server_id: u16, attack: i32) -> ItemType {
+fn sword_item_type(server_id: ItemTypeId, attack: i32) -> ItemType {
     let mut it = pickup_item_type(server_id);
     it.weapon_type = WEAPON_SWORD;
     it.attack = attack;
     it
 }
 
-fn shield_item_type(server_id: u16, defense: i32) -> ItemType {
+fn shield_item_type(server_id: ItemTypeId, defense: i32) -> ItemType {
     let mut it = pickup_item_type(server_id);
     it.weapon_type = WEAPON_SHIELD;
     it.defense = defense;
@@ -45,7 +46,7 @@ fn shield_item_type(server_id: u16, defense: i32) -> ItemType {
     it
 }
 
-fn beat_world(items: HashMap<u16, ItemType>) -> GameWorld {
+fn beat_world(items: HashMap<ItemTypeId, ItemType>) -> GameWorld {
     let mut world = minimal_world();
     world.mechanics =
         crate::formulas::Mechanics::for_version(tfs_rust_common::ProtocolVersion::V772);
@@ -56,10 +57,10 @@ fn beat_world(items: HashMap<u16, ItemType>) -> GameWorld {
     world
 }
 
-fn splash_item_type(server_id: u16) -> ItemType {
+fn splash_item_type(server_id: ItemTypeId) -> ItemType {
     ItemType {
-        id: server_id,
-        server_id,
+        id: server_id.get(),
+        server_id: server_id.get(),
         group: ItemType::GROUP_SPLASH,
         flags: 1 << 13,
         always_on_top_order: 2,
@@ -67,10 +68,10 @@ fn splash_item_type(server_id: u16) -> ItemType {
     }
 }
 
-fn bottom_blocker_type(server_id: u16) -> ItemType {
+fn bottom_blocker_type(server_id: ItemTypeId) -> ItemType {
     ItemType {
-        id: server_id,
-        server_id,
+        id: server_id.get(),
+        server_id: server_id.get(),
         flags: 1 << 0,
         allow_pickupable: true,
         ..ItemType::default()
@@ -96,27 +97,27 @@ fn item_decay_schedule_uses_seconds_to_ms_not_beat_units() {
         },
     );
     let db = ItemDatabase {
-        items,
+        items: tfs_rust_content::items::key_by_item_type_id(items),
         client_to_server: HashMap::new(),
     };
-    let (deadline, replace) = super::item_decay_schedule(&db, 1487, 1_000);
+    let (deadline, replace) = super::item_decay_schedule(&db, ItemTypeId(1487), 1_000);
     assert_eq!(deadline, 201_000, "200s → +200_000 ms from clock");
     assert_eq!(replace, Some(1488));
 
-    let (missing_deadline, missing_replace) = super::item_decay_schedule(&db, 9999, 0);
+    let (missing_deadline, missing_replace) = super::item_decay_schedule(&db, ItemTypeId(9999), 0);
     assert_eq!(missing_deadline, 600_000, "unknown type defaults to 600s");
     assert_eq!(missing_replace, None);
 }
 
 fn insert_test_monster(world: &mut GameWorld, pos: Position) -> CreatureId {
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     insert_monster(world, "Rat", pos, 200)
 }
 
 #[test]
 fn test_e6_equipped_armor_increases_armor() {
     let mut items = HashMap::new();
-    items.insert(2464u16, armor_item_type(2464, 10));
+    items.insert(2464u16, armor_item_type(ItemTypeId(2464), 10));
     let mut world_items = SlotMap::<ItemId, Item>::with_key();
     let mut inv = MonsterInventory::default();
     let armor_id = world_items.insert(Item::new(2464, 1));
@@ -124,7 +125,7 @@ fn test_e6_equipped_armor_increases_armor() {
     inv.equipment[3] = Some(armor_id);
 
     let items_db = ItemDatabase {
-        items,
+        items: tfs_rust_content::items::key_by_item_type_id(items),
         client_to_server: HashMap::new(),
     };
     let (skill, attack, armor) =
@@ -137,14 +138,14 @@ fn test_e6_equipped_armor_increases_armor() {
 #[test]
 fn test_e6_weapon_overrides_attack() {
     let mut items = HashMap::new();
-    items.insert(2406u16, sword_item_type(2406, 25));
+    items.insert(2406u16, sword_item_type(ItemTypeId(2406), 25));
     let mut world_items = SlotMap::<ItemId, Item>::with_key();
     let mut inv = MonsterInventory::default();
     let sword_id = world_items.insert(Item::new(2406, 1));
     inv.equipment[4] = Some(sword_id);
 
     let items_db = ItemDatabase {
-        items,
+        items: tfs_rust_content::items::key_by_item_type_id(items),
         client_to_server: HashMap::new(),
     };
     let (_, attack, _) = effective_monster_combat_stats(15, 7, 1, &inv, &world_items, &items_db);
@@ -153,7 +154,9 @@ fn test_e6_weapon_overrides_attack() {
 
 #[test]
 fn recompute_monster_combat_does_not_double_add_armor() {
-    let mut world = beat_world(HashMap::from([(2464, armor_item_type(2464, 10))]));
+    let mut world = beat_world(tfs_rust_content::items::key_by_item_type_id(HashMap::from(
+        [(2464, armor_item_type(ItemTypeId(2464), 10))],
+    )));
     let pos = Position::new(100, 100, 7);
     let monster = insert_test_monster(&mut world, pos);
     let armor_id = world.items.insert(Item::new(2464, 1));
@@ -182,13 +185,15 @@ fn recompute_monster_combat_does_not_double_add_armor() {
 
 #[test]
 fn monster_live_armor_and_defend_match_get_armor_strength_and_get_defend_value() {
-    let mut sword = sword_item_type(2406, 25);
+    let mut sword = sword_item_type(ItemTypeId(2406), 25);
     sword.defense = 11;
-    let mut world = beat_world(HashMap::from([
-        (2464, armor_item_type(2464, 10)),
-        (2406, sword),
-        (2511, shield_item_type(2511, 25)),
-    ]));
+    let mut world = beat_world(tfs_rust_content::items::key_by_item_type_id(HashMap::from(
+        [
+            (2464, armor_item_type(ItemTypeId(2464), 10)),
+            (2406, sword),
+            (2511, shield_item_type(ItemTypeId(2511), 25)),
+        ],
+    )));
     let pos = Position::new(100, 100, 7);
     let monster = insert_test_monster(&mut world, pos);
     {
@@ -289,7 +294,7 @@ fn rat_with_loot() -> MonsterType {
     }
 }
 
-fn stackable_pickup_item_type(server_id: u16) -> ItemType {
+fn stackable_pickup_item_type(server_id: ItemTypeId) -> ItemType {
     let mut it = pickup_item_type(server_id);
     it.flags |= 1 << 7; // ItemType::FLAG_STACKABLE
     it
@@ -302,9 +307,12 @@ fn test_e6_corpse_contains_spawn_loot() {
         DEFAULT_MONSTER_BAG_TYPE,
         bag_item_type(DEFAULT_MONSTER_BAG_TYPE),
     );
-    items.insert(2148u16, stackable_pickup_item_type(2148));
-    items.insert(2813u16, {
-        let mut c = bag_item_type(2813);
+    items.insert(
+        ItemTypeId(2148u16),
+        stackable_pickup_item_type(ItemTypeId(2148)),
+    );
+    items.insert(ItemTypeId(2813u16), {
+        let mut c = bag_item_type(ItemTypeId(2813));
         c.xml_attributes.insert("containersize".into(), "5".into());
         c
     });
@@ -314,7 +322,7 @@ fn test_e6_corpse_contains_spawn_loot() {
     let pos = Position::new(100, 100, 7);
     let monster = insert_test_monster(&mut world, pos);
     if let Some(m) = world.creatures.monster_mut(monster) {
-        m.corpse_id = 2813;
+        m.corpse_id = ItemTypeId(2813);
     }
 
     world.roll_monster_spawn_loot(monster, &rat_with_loot().loot);
@@ -343,7 +351,7 @@ fn test_e6_corpse_contains_spawn_loot() {
 
     world.drop_monster_corpse(
         pos,
-        2813,
+        ItemTypeId(2813),
         tfs_rust_common::enums::BloodType::Blood,
         &inventory,
     );
@@ -353,7 +361,12 @@ fn test_e6_corpse_contains_spawn_loot() {
         .body()
         .down_items()
         .iter()
-        .find(|id| world.items.get(**id).is_some_and(|i| i.item_type == 2813))
+        .find(|id| {
+            world
+                .items
+                .get(**id)
+                .is_some_and(|i| i.item_type == ItemTypeId(2813))
+        })
         .copied()
         .expect("corpse on tile");
 
@@ -381,9 +394,9 @@ fn spawn_loot_falling_onto_a_pile_deletes_the_pile() {
         DEFAULT_MONSTER_BAG_TYPE,
         bag_item_type(DEFAULT_MONSTER_BAG_TYPE),
     );
-    let mut gold = stackable_pickup_item_type(2148);
+    let mut gold = stackable_pickup_item_type(ItemTypeId(2148));
     gold.weight = 10;
-    items.insert(2148u16, gold);
+    items.insert(ItemTypeId(2148u16), gold);
     let mut world = beat_world(items);
     world.seed_parity_rng(42);
 
@@ -412,7 +425,10 @@ fn test_e6_summon_spawns_without_loot() {
         DEFAULT_MONSTER_BAG_TYPE,
         bag_item_type(DEFAULT_MONSTER_BAG_TYPE),
     );
-    items.insert(2148u16, stackable_pickup_item_type(2148));
+    items.insert(
+        ItemTypeId(2148u16),
+        stackable_pickup_item_type(ItemTypeId(2148)),
+    );
     let mut world = beat_world(items);
     world.seed_parity_rng(99);
 
@@ -478,7 +494,7 @@ fn test_e6_rat_experience_on_death() {
 fn death_pool_replaces_hit_splatter_on_tile() {
     let mut world = splash_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let victim = insert_test_monster(&mut world, pos);
 
     let blood = world.creature_blood_type(victim);
@@ -494,14 +510,14 @@ fn death_pool_replaces_hit_splatter_on_tile() {
                 .iter()
                 .chain(t.body().down_items().iter())
         })
-        .filter_map(|&iid| world.items.get(iid).map(|it| it.item_type))
+        .filter_map(|&iid| world.items.get(iid).map(|it| it.item_type.get()))
         .collect();
     assert!(
-        after_hit.contains(&ITEM_SMALLSPLASH),
+        after_hit.contains(&ITEM_SMALLSPLASH.get()),
         "physical hit must leave small splatter"
     );
     assert!(
-        !after_hit.contains(&ITEM_FULLSPLASH),
+        !after_hit.contains(&ITEM_FULLSPLASH.get()),
         "death pool must not exist before kill"
     );
 
@@ -517,14 +533,14 @@ fn death_pool_replaces_hit_splatter_on_tile() {
                 .iter()
                 .chain(t.body().down_items().iter())
         })
-        .filter_map(|&iid| world.items.get(iid).map(|it| it.item_type))
+        .filter_map(|&iid| world.items.get(iid).map(|it| it.item_type.get()))
         .collect();
     assert!(
-        after_death.contains(&ITEM_FULLSPLASH),
+        after_death.contains(&ITEM_FULLSPLASH.get()),
         "death pool must be placed on the tile"
     );
     assert!(
-        !after_death.contains(&ITEM_SMALLSPLASH),
+        !after_death.contains(&ITEM_SMALLSPLASH.get()),
         "CreatePool must replace hit splatter with death pool"
     );
 }
@@ -534,16 +550,16 @@ fn death_pool_replaces_hit_splatter_on_tile() {
 fn create_liquid_splash_aborts_on_bottom_non_pool() {
     let mut items = HashMap::new();
     items.insert(ITEM_SMALLSPLASH, splash_item_type(ITEM_SMALLSPLASH));
-    items.insert(1622u16, bottom_blocker_type(1622));
+    items.insert(ItemTypeId(1622u16), bottom_blocker_type(ItemTypeId(1622)));
     let mut world = beat_world(items);
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let table_id = world.items.insert(Item::new(1622, 1));
     if let Some(tile) = world.map.get_tile_mut(pos) {
         tile.add_item(table_id);
     }
     let items_before = world.items.len();
-    world.create_liquid_splash(pos, ITEM_SMALLSPLASH, 5);
+    world.create_liquid_splash(pos, ITEM_SMALLSPLASH.get(), 5);
     assert_eq!(world.items.len(), items_before);
     let body = world.map.get_tile(pos).unwrap().body();
     assert_eq!(body.down_items(), &[table_id]);
@@ -556,7 +572,7 @@ fn create_liquid_splash_missing_tile_does_not_leak() {
     let pos = Position::new(100, 100, 7);
     let items_before = world.items.len();
     let decay_before = world.decay.live_count();
-    world.create_liquid_splash(pos, ITEM_SMALLSPLASH, 5);
+    world.create_liquid_splash(pos, ITEM_SMALLSPLASH.get(), 5);
     assert_eq!(world.items.len(), items_before);
     assert_eq!(world.decay.live_count(), decay_before);
 }

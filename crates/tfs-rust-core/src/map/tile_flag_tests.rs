@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use tfs_rust_common::ItemTypeId;
 
 use slotmap::SlotMap;
 use tfs_rust_common::Position;
@@ -20,7 +21,10 @@ fn ground_item_type(id: u16) -> ItemType {
 
 fn item_db(entries: Vec<(u16, ItemType)>) -> ItemDatabase {
     ItemDatabase {
-        items: entries.into_iter().collect(),
+        items: entries
+            .into_iter()
+            .map(|(id, t)| (ItemTypeId(id), t))
+            .collect(),
         client_to_server: HashMap::new(),
     }
 }
@@ -76,19 +80,19 @@ fn map_and_items_from_single_tile(
 #[test]
 fn otbm_item_node_props_load_attr_text() {
     // OTBM_ITEM props: u16 id + ATTR_TEXT(6) + u16 len + bytes — `item.cpp` ATTR_TEXT.
-    const SIGN: u16 = 1429;
+    const SIGN: ItemTypeId = ItemTypeId(1429);
     let text = b"Depot";
     let mut raw = Vec::new();
-    raw.extend_from_slice(&SIGN.to_le_bytes());
+    raw.extend_from_slice(&SIGN.get().to_le_bytes());
     raw.push(6); // ATTR_TEXT
     raw.extend_from_slice(&(text.len() as u16).to_le_bytes());
     raw.extend_from_slice(text);
 
     let db = item_db(vec![(
-        SIGN,
+        SIGN.get(),
         ItemType {
-            id: SIGN,
-            server_id: SIGN,
+            id: SIGN.get(),
+            server_id: SIGN.get(),
             name: "sign".into(),
             allow_dist_read_override: Some(true),
             ..ItemType::default()
@@ -113,15 +117,15 @@ fn otbm_item_node_props_load_attr_text() {
 #[test]
 fn otbm_ground_item_node_keeps_action_and_unique_id() {
     // OTBM_ITEM props: u16 id + ATTR_ACTION_ID(4) + u16 + ATTR_UNIQUE_ID(5) + u16.
-    const GROUND: u16 = 100;
+    const GROUND: ItemTypeId = ItemTypeId(100);
     let mut raw = Vec::new();
-    raw.extend_from_slice(&GROUND.to_le_bytes());
+    raw.extend_from_slice(&GROUND.get().to_le_bytes());
     raw.push(4); // ATTR_ACTION_ID
     raw.extend_from_slice(&1001u16.to_le_bytes());
     raw.push(5); // ATTR_UNIQUE_ID
     raw.extend_from_slice(&2001u16.to_le_bytes());
 
-    let db = item_db(vec![(GROUND, ground_item_type(GROUND))]);
+    let db = item_db(vec![(GROUND.get(), ground_item_type(GROUND.get()))]);
     let pos = Position::new(100, 100, 7);
     let (map, items) =
         map_and_items_from_single_tile(pos, vec![TileThing::ItemNodeProps(raw)], &db);
@@ -136,23 +140,23 @@ fn otbm_ground_item_node_keeps_action_and_unique_id() {
 #[test]
 fn otbm_teleport_dest_only_is_kept() {
     // Dest-only OTBM_ITEM: u16 id + ATTR_TELE_DEST(8) + x/y/z. No action/unique bits.
-    const GROUND: u16 = 100;
-    const TELEPORT: u16 = 1387;
+    const GROUND: ItemTypeId = ItemTypeId(100);
+    const TELEPORT: ItemTypeId = ItemTypeId(1387);
     let dest = Position::new(110, 120, 7);
     let mut raw = Vec::new();
-    raw.extend_from_slice(&TELEPORT.to_le_bytes());
+    raw.extend_from_slice(&TELEPORT.get().to_le_bytes());
     raw.push(8); // ATTR_TELE_DEST
     raw.extend_from_slice(&dest.x.to_le_bytes());
     raw.extend_from_slice(&dest.y.to_le_bytes());
     raw.push(dest.z);
 
     let db = item_db(vec![
-        (GROUND, ground_item_type(GROUND)),
+        (GROUND.get(), ground_item_type(GROUND.get())),
         (
-            TELEPORT,
+            TELEPORT.get(),
             ItemType {
-                id: TELEPORT,
-                server_id: TELEPORT,
+                id: TELEPORT.get(),
+                server_id: TELEPORT.get(),
                 type_tag: ITEM_TYPE_TELEPORT,
                 ..ItemType::default()
             },
@@ -162,7 +166,7 @@ fn otbm_teleport_dest_only_is_kept() {
     let (map, items) = map_and_items_from_single_tile(
         pos,
         vec![
-            TileThing::EmbeddedItemId(GROUND),
+            TileThing::EmbeddedItemId(GROUND.get()),
             TileThing::ItemNodeProps(raw),
         ],
         &db,
@@ -183,16 +187,16 @@ fn otbm_teleport_dest_only_is_kept() {
 
 #[test]
 fn teleport_item_sets_tile_teleport_flag() {
-    const GROUND: u16 = 100;
-    const TELEPORT: u16 = 1387;
+    const GROUND: ItemTypeId = ItemTypeId(100);
+    const TELEPORT: ItemTypeId = ItemTypeId(1387);
     let pos = Position::new(100, 100, 7);
     let db = item_db(vec![
-        (GROUND, ground_item_type(GROUND)),
+        (GROUND.get(), ground_item_type(GROUND.get())),
         (
-            TELEPORT,
+            TELEPORT.get(),
             ItemType {
-                id: TELEPORT,
-                server_id: TELEPORT,
+                id: TELEPORT.get(),
+                server_id: TELEPORT.get(),
                 type_tag: ITEM_TYPE_TELEPORT,
                 ..ItemType::default()
             },
@@ -201,8 +205,8 @@ fn teleport_item_sets_tile_teleport_flag() {
     let map = map_from_single_tile(
         pos,
         vec![
-            TileThing::EmbeddedItemId(GROUND),
-            TileThing::EmbeddedItemId(TELEPORT),
+            TileThing::EmbeddedItemId(GROUND.get()),
+            TileThing::EmbeddedItemId(TELEPORT.get()),
         ],
         &db,
     );
@@ -212,11 +216,11 @@ fn teleport_item_sets_tile_teleport_flag() {
 
 #[test]
 fn floorchange_item_sets_tile_floorchange_flag() {
-    const GROUND: u16 = 100;
+    const GROUND: ItemTypeId = ItemTypeId(100);
     const STAIR: u16 = 459;
     let pos = Position::new(100, 100, 7);
     let db = item_db(vec![
-        (GROUND, ground_item_type(GROUND)),
+        (GROUND.get(), ground_item_type(GROUND.get())),
         (
             STAIR,
             ItemType {
@@ -230,7 +234,7 @@ fn floorchange_item_sets_tile_floorchange_flag() {
     let map = map_from_single_tile(
         pos,
         vec![
-            TileThing::EmbeddedItemId(GROUND),
+            TileThing::EmbeddedItemId(GROUND.get()),
             TileThing::EmbeddedItemId(STAIR),
         ],
         &db,
@@ -284,9 +288,9 @@ fn hangable_without_orientation_does_not_set_hooks() {
 
 #[test]
 fn from_map_data_indexes_otbm_house_tiles() {
-    const GROUND: u16 = 100;
+    const GROUND: ItemTypeId = ItemTypeId(100);
     let pos = Position::new(100, 100, 7);
-    let db = item_db(vec![(GROUND, ground_item_type(GROUND))]);
+    let db = item_db(vec![(GROUND.get(), ground_item_type(GROUND.get()))]);
     let mut items: SlotMap<ItemId, crate::item::Item> = SlotMap::with_key();
     let map = super::Map::from_map_data(
         empty_meta(),
@@ -295,13 +299,13 @@ fn from_map_data_indexes_otbm_house_tiles() {
                 position: pos,
                 house_id: Some(7),
                 tile_flags: 0,
-                things: vec![TileThing::EmbeddedItemId(GROUND)],
+                things: vec![TileThing::EmbeddedItemId(GROUND.get())],
             },
             TileData {
                 position: Position::new(101, 100, 7),
                 house_id: None,
                 tile_flags: 0,
-                things: vec![TileThing::EmbeddedItemId(GROUND)],
+                things: vec![TileThing::EmbeddedItemId(GROUND.get())],
             },
         ],
         &db,

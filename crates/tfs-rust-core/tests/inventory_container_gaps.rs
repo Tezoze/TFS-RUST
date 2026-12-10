@@ -48,7 +48,7 @@ fn map_find_item_position_finds_down_item() {
     let iid = items.insert(0);
     let pos = Position::new(10, 20, 7);
     let body = tfs_rust_core::tile::TileBody {
-        ground: Some(100),
+        ground: Some(tfs_rust_common::ItemTypeId(100)),
 
         ground_item: None,
         stacks: tfs_rust_core::tile::TileBody::stacks_from(vec![iid], Vec::new(), Vec::new()),

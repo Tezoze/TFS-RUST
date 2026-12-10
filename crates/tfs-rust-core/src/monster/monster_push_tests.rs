@@ -4,6 +4,7 @@ use crate::creature::{MonsterAiConfig, MonsterState};
 use crate::test_support::{
     beat_driven_world, ensure_walkable_tile, insert_monster_with_config, insert_player, test_player,
 };
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::Direction;
 
 fn kicker_config() -> MonsterAiConfig {
@@ -25,9 +26,9 @@ fn kicker_onto_player_tile_is_exhausted() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     let tpos = Position::new(105, 100, 7); // far-away attack target
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, ppos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     // Some other creature is the attack target so the player on the dest tile is *not* it.
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
@@ -56,8 +57,8 @@ fn non_kicker_onto_player_tile_proceeds() {
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, ppos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(1));
 
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
@@ -86,8 +87,8 @@ fn kicker_onto_own_target_tile_proceeds() {
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, ppos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(1));
 
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
@@ -113,8 +114,8 @@ fn exhausted_wait_clears_target_and_waits_1000() {
 
     let mpos = Position::new(100, 100, 7);
     let tpos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, kicker_config());
     if let Some(m) = world.creatures.monster_mut(mover) {
@@ -151,7 +152,7 @@ fn can_kick_boxes_inherits_from_master() {
     let mut world = beat_driven_world();
 
     let p = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, p, 1);
+    ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
 
     let mut boxer = MonsterAiConfig::default();
     boxer.can_push_items = true;
@@ -259,9 +260,9 @@ fn boxed_in_blocker_is_killed_and_step_exhausted() {
     let tpos = Position::new(105, 100, 7);
     // Only the kicker, blocker, and far-target tiles exist — the blocker's other neighbours are
     // absent (non-walkable), so `KickCreature` cannot relocate it and must kill.
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, bpos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, bpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let blocker =
@@ -294,9 +295,9 @@ fn master_kicks_own_boxed_summon() {
     let mpos = Position::new(100, 100, 7);
     let spos = Position::new(101, 100, 7);
     let tpos = Position::new(105, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, spos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, spos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let master = insert_monster_with_config(&mut world, "Giant Spider", mpos, 80, kicker_config());
@@ -344,12 +345,12 @@ fn master_pushes_own_summon_when_escape_exists() {
     let spos = Position::new(101, 100, 7);
     let escape = Position::new(102, 100, 7);
     let tpos = Position::new(105, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, spos, 1);
-    ensure_walkable_tile(&mut world.map, escape, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
-    ensure_walkable_tile(&mut world.map, Position::new(101, 99, 7), 1);
-    ensure_walkable_tile(&mut world.map, Position::new(101, 101, 7), 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, spos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, escape, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, Position::new(101, 99, 7), ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, Position::new(101, 101, 7), ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let master = insert_monster_with_config(&mut world, "Giant Spider", mpos, 80, kicker_config());
@@ -405,9 +406,9 @@ fn cyclops_kills_boxed_in_pushable_blocker_end_to_end() {
     let tpos = Position::new(105, 100, 7);
     // Only corridor tiles on y=100 exist — rat at (101,100) has no escape
     // (no tiles at (101,99) or (101,101)), so KickCreature must kill it.
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, bpos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, bpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     // Rat blocker: pushable (default), no KickCreatures.
@@ -454,10 +455,10 @@ fn summon_kicks_blocking_monster() {
     let bpos = Position::new(101, 100, 7);
     let tpos = Position::new(105, 100, 7);
     let escape = Position::new(101, 101, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, bpos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
-    ensure_walkable_tile(&mut world.map, escape, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, bpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, escape, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let blocker =
@@ -498,9 +499,9 @@ fn ignored_player_tile_is_hard_block_not_exhausted() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     let tpos = Position::new(105, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, ppos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let player = insert_player(&mut world, test_player("Hero", ppos));
@@ -531,9 +532,9 @@ fn invisible_blocker_is_hard_block_in_planning() {
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
     let tpos = Position::new(105, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, bpos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, bpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     // A separate target (not the blocker) so the blocker is not the chase target.
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
@@ -590,11 +591,11 @@ fn kick_and_retry_clears_two_deep_blockers() {
     let tpos = Position::new(105, 100, 7);
     let escape1 = Position::new(101, 101, 7);
     let escape2 = Position::new(101, 99, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, dest, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
-    ensure_walkable_tile(&mut world.map, escape1, 1);
-    ensure_walkable_tile(&mut world.map, escape2, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, dest, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, escape1, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, escape2, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     // Two blockers on the destination tile.
@@ -636,9 +637,9 @@ fn player_tile_is_plannable_through_in_move_possible() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     let tpos = Position::new(105, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, ppos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     // A separate target (not the player on the dest tile) so the player is not the chase target.
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
@@ -667,13 +668,13 @@ fn house_tile_is_hard_block_in_move_possible() {
 
     let mpos = Position::new(100, 100, 7);
     let hpos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
     // Insert a house tile.
     world.map.insert_tile(
         hpos,
         Tile::House(HouseTile {
             inner: TileBody {
-                ground: Some(1),
+                ground: Some(ItemTypeId(1)),
 
                 ground_item: None,
                 stacks: None,
@@ -711,9 +712,9 @@ fn f3_kick_kill_preserves_target() {
     let tpos = Position::new(105, 100, 7);
     // Only the kicker, blocker, and far-target tiles exist — the blocker is boxed in
     // (no escape tiles), so `KickCreature` kills it and returns false → `Exhausted`.
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, bpos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, bpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let blocker =
@@ -774,9 +775,9 @@ fn f3_player_tile_clears_target() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
     let tpos = Position::new(105, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, ppos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     // A separate target so the player on the dest tile is *not* the attack target.
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
@@ -917,7 +918,7 @@ fn f2_chain_push_three_monsters() {
     let tpos = Position::new(105, 105, 7);
     // Only the corridor tiles + far target exist; N(101,99) is absent so B tries S first.
     for &p in &[mpos, bpos, cpos, escape, tpos] {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
@@ -964,7 +965,7 @@ fn f2_chain_push_no_stacking() {
     let escape = Position::new(101, 102, 7);
     let tpos = Position::new(105, 105, 7);
     for &p in &[mpos, bpos, cpos, escape, tpos] {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
@@ -1002,9 +1003,9 @@ fn f2_chain_push_boxed_in_kills() {
     let tpos = Position::new(105, 100, 7);
     // Only the kicker, blocker, and far-target tiles exist — the blocker's other neighbours
     // are absent (non-walkable), so `KickCreature` cannot relocate it and must kill.
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, bpos, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, bpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let blocker = insert_chain_monster(&mut world, "Rat", bpos, target);
@@ -1040,7 +1041,7 @@ fn f2_chain_push_cycle_guard() {
     let dpos = Position::new(100, 101, 7);
     let tpos = Position::new(105, 105, 7);
     for &p in &[apos, bpos, cpos, dpos, tpos] {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
@@ -1086,7 +1087,7 @@ fn f2_dense_convoy_fluid() {
     ];
     let tpos = Position::new(105, 105, 7);
     for &p in positions.iter().chain(std::iter::once(&tpos)) {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
@@ -1157,10 +1158,10 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
     let bpos = Position::new(101, 100, 7);
     let escape = Position::new(101, 99, 7); // N escape tile for the kick
     let tpos = Position::new(105, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 1);
-    ensure_walkable_tile(&mut world.map, bpos, 1);
-    ensure_walkable_tile(&mut world.map, escape, 1);
-    ensure_walkable_tile(&mut world.map, tpos, 1);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, bpos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, escape, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, tpos, ItemTypeId(1));
 
     let target = insert_monster_with_config(&mut world, "Rat", tpos, 200, kicker_config());
     let blocker =
@@ -1526,18 +1527,21 @@ fn d5_hard_block_does_not_kick_boxes() {
     // Register ground type 1 as BANK so `tile_is_bank_and_passable` works for escape tiles.
     {
         let mut new_db = (*world.items_db).clone();
-        new_db.items.insert(1, synthetic_ground_item_type(1, 150));
+        new_db.items.insert(
+            ItemTypeId(1),
+            synthetic_ground_item_type(ItemTypeId(1), 150),
+        );
         world.items_db = std::sync::Arc::new(new_db);
     }
 
     // Box item type: UNPASS (block_solid) + movable (not immovable) → kickable.
-    const BOX_TYPE: u16 = 600;
+    const BOX_TYPE: ItemTypeId = ItemTypeId(600);
     {
         let mut new_db = (*world.items_db).clone();
         new_db.items.insert(
             BOX_TYPE,
             ItemType {
-                server_id: BOX_TYPE,
+                server_id: BOX_TYPE.get(),
                 block_solid_override: Some(true),
                 moveable_override: Some(true),
                 ..ItemType::default()
@@ -1551,7 +1555,7 @@ fn d5_hard_block_does_not_kick_boxes() {
     let escape = Position::new(101, 99, 7); // free escape for the box (N of dest)
     let tpos = Position::new(105, 100, 7); // far-away attack target
     for &p in &[mpos, dest, escape, tpos] {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
 
     // Place a kickable box on the dest tile.
@@ -1631,7 +1635,7 @@ fn d5_hard_block_does_not_kick_boxes() {
 // kickable with `CanKickBoxes`, hard block otherwise (`crnonpl.cc:2264-2271`).
 
 /// Synthetic furniture type: `blockPathFind` + movable (kickable), NOT `blockSolid`.
-const FURNITURE_TYPE: u16 = 700;
+const FURNITURE_TYPE: ItemTypeId = ItemTypeId(700);
 
 fn install_furniture_type(world: &mut crate::game_world::GameWorld) {
     use tfs_rust_content::otb::ItemType;
@@ -1639,7 +1643,7 @@ fn install_furniture_type(world: &mut crate::game_world::GameWorld) {
     new_db.items.insert(
         FURNITURE_TYPE,
         ItemType {
-            server_id: FURNITURE_TYPE,
+            server_id: FURNITURE_TYPE.get(),
             flags: (1 << 2) | (1 << 3) | (1 << 6), // BLOCK_PATHFIND | HAS_HEIGHT | MOVEABLE
             ..ItemType::default()
         },
@@ -1665,7 +1669,7 @@ fn monster_plans_through_furniture_with_kick_items() {
     let mpos = Position::new(100, 100, 7);
     let dest = Position::new(101, 100, 7);
     for &p in &[mpos, dest] {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
     place_furniture(&mut world, dest);
 
@@ -1690,7 +1694,7 @@ fn monster_blocked_by_furniture_without_kick_items() {
     let mpos = Position::new(100, 100, 7);
     let dest = Position::new(101, 100, 7);
     for &p in &[mpos, dest] {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
     place_furniture(&mut world, dest);
 
@@ -1713,7 +1717,7 @@ fn monster_queryadd_blocked_by_furniture_without_kick() {
     let mut world = beat_driven_world();
     install_furniture_type(&mut world);
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 1);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(1));
     place_furniture(&mut world, pos);
 
     let cfg = MonsterAiConfig {
@@ -1737,7 +1741,7 @@ fn monster_queryadd_passes_furniture_with_kick() {
     let mut world = beat_driven_world();
     install_furniture_type(&mut world);
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 1);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(1));
     place_furniture(&mut world, pos);
 
     let cfg = MonsterAiConfig {
@@ -1766,7 +1770,7 @@ fn monster_kick_boxes_handles_furniture_avoid() {
     let dest = Position::new(101, 100, 7);
     let escape = Position::new(101, 99, 7); // free escape for the furniture (N of dest)
     for &p in &[mpos, dest, escape] {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
     place_furniture(&mut world, dest);
 
@@ -1797,7 +1801,7 @@ fn monster_panic_still_blocked_by_furniture() {
     let mpos = Position::new(100, 100, 7);
     let dest = Position::new(101, 100, 7);
     for &p in &[mpos, dest] {
-        ensure_walkable_tile(&mut world.map, p, 1);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
     }
     place_furniture(&mut world, dest);
 

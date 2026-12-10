@@ -3,11 +3,18 @@ use crate::creature::CreatureKind;
 use crate::inventory::InventorySlot;
 use crate::item::Item;
 use crate::test_support::{minimal_world, sim_hero_player};
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_content::otb::ItemType;
 
 /// Insert an item into the world + items_db, equip it in `slot`.
-fn equip_item(world: &mut GameWorld, cid: CreatureId, slot: u8, item_type: u16, it: ItemType) {
+fn equip_item(
+    world: &mut GameWorld,
+    cid: CreatureId,
+    slot: u8,
+    item_type: ItemTypeId,
+    it: ItemType,
+) {
     // Register the ItemType if not already present.
     if !world.items_db.items.contains_key(&item_type) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
@@ -26,9 +33,9 @@ fn equip_item(world: &mut GameWorld, cid: CreatureId, slot: u8, item_type: u16, 
     }
 }
 
-fn make_weapon(server_id: u16, weapon_type: u8, attack: i32, defense: i32) -> ItemType {
+fn make_weapon(server_id: ItemTypeId, weapon_type: u8, attack: i32, defense: i32) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type,
         attack,
         defense,
@@ -36,27 +43,27 @@ fn make_weapon(server_id: u16, weapon_type: u8, attack: i32, defense: i32) -> It
     }
 }
 
-fn make_shield(server_id: u16, defense: i32) -> ItemType {
+fn make_shield(server_id: ItemTypeId, defense: i32) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type: WEAPON_SHIELD,
         defense,
         ..Default::default()
     }
 }
 
-fn make_armor_piece(server_id: u16, slot_position: u32, armor: i32) -> ItemType {
+fn make_armor_piece(server_id: ItemTypeId, slot_position: u32, armor: i32) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         slot_position,
         armor,
         ..Default::default()
     }
 }
 
-fn make_bow(server_id: u16, ammo_type: u8) -> ItemType {
+fn make_bow(server_id: ItemTypeId, ammo_type: u8) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type: WEAPON_DISTANCE,
         ammo_type,
         attack: 0, // bows themselves have 0 attack; ammo provides it
@@ -64,9 +71,9 @@ fn make_bow(server_id: u16, ammo_type: u8) -> ItemType {
     }
 }
 
-fn make_ammo(server_id: u16, ammo_type: u8, attack: i32) -> ItemType {
+fn make_ammo(server_id: ItemTypeId, ammo_type: u8, attack: i32) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type: WEAPON_AMMO,
         ammo_type,
         attack,
@@ -98,8 +105,8 @@ fn attack_value_melee_sword() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2377,
-        make_weapon(2377, WEAPON_SWORD, 15, 8),
+        ItemTypeId(2377),
+        make_weapon(ItemTypeId(2377), WEAPON_SWORD, 15, 8),
     );
     let (value, skill) = world.player_get_attack_value(cid);
     assert_eq!(value, 15);
@@ -118,15 +125,15 @@ fn attack_value_bow_uses_ammo() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 2),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 2),
     );
     equip_item(
         &mut world,
         cid,
         InventorySlot::Ammo as u8,
-        2544,
-        make_ammo(2544, 2, 30),
+        ItemTypeId(2544),
+        make_ammo(ItemTypeId(2544), 2, 30),
     );
     let (value, skill) = world.player_get_attack_value(cid);
     assert_eq!(value, 30); // ammo's attack value
@@ -145,8 +152,8 @@ fn attack_value_throw_weapon() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2389,
-        make_weapon(2389, WEAPON_DISTANCE, 25, 0),
+        ItemTypeId(2389),
+        make_weapon(ItemTypeId(2389), WEAPON_DISTANCE, 25, 0),
     );
     let (value, skill) = world.player_get_attack_value(cid);
     assert_eq!(value, 25);
@@ -165,15 +172,15 @@ fn defend_value_shield_priority() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2377,
-        make_weapon(2377, WEAPON_SWORD, 15, 8),
+        ItemTypeId(2377),
+        make_weapon(ItemTypeId(2377), WEAPON_SWORD, 15, 8),
     );
     equip_item(
         &mut world,
         cid,
         InventorySlot::Right as u8,
-        2513,
-        make_shield(2513, 22),
+        ItemTypeId(2513),
+        make_shield(ItemTypeId(2513), 22),
     );
     let (value, skill) = world.player_get_defend_value(cid);
     assert_eq!(value, 22); // shield defense takes priority
@@ -191,8 +198,8 @@ fn defend_value_weapon_without_shield() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2377,
-        make_weapon(2377, WEAPON_SWORD, 15, 8),
+        ItemTypeId(2377),
+        make_weapon(ItemTypeId(2377), WEAPON_SWORD, 15, 8),
     );
     let (value, skill) = world.player_get_defend_value(cid);
     assert_eq!(value, 8); // weapon defense
@@ -210,8 +217,8 @@ fn defend_value_bow_zero_defense() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 2),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 2),
     );
     let (value, skill) = world.player_get_defend_value(cid);
     assert_eq!(value, 0); // bow reduces defense to 0
@@ -242,22 +249,22 @@ fn armor_strength_sum_equipped_pieces() {
         &mut world,
         cid,
         InventorySlot::Head as u8,
-        2457,
-        make_armor_piece(2457, SLOTP_HEAD, 5),
+        ItemTypeId(2457),
+        make_armor_piece(ItemTypeId(2457), SLOTP_HEAD, 5),
     );
     equip_item(
         &mut world,
         cid,
         InventorySlot::Armor as u8,
-        2463,
-        make_armor_piece(2463, SLOTP_ARMOR, 10),
+        ItemTypeId(2463),
+        make_armor_piece(ItemTypeId(2463), SLOTP_ARMOR, 10),
     );
     equip_item(
         &mut world,
         cid,
         InventorySlot::Legs as u8,
-        2647,
-        make_armor_piece(2647, SLOTP_LEGS, 3),
+        ItemTypeId(2647),
+        make_armor_piece(ItemTypeId(2647), SLOTP_LEGS, 3),
     );
     let armor = world.player_get_armor_strength(cid);
     assert_eq!(armor, 18); // 5 + 10 + 3, raw sum (no randomization)
@@ -324,15 +331,15 @@ fn category_precedence_close_over_missile() {
         &mut world,
         cid,
         InventorySlot::Right as u8,
-        2377,
-        make_weapon(2377, WEAPON_SWORD, 15, 8),
+        ItemTypeId(2377),
+        make_weapon(ItemTypeId(2377), WEAPON_SWORD, 15, 8),
     );
     equip_item(
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 2),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 2),
     );
     let (value, skill) = world.player_get_attack_value(cid);
     assert_eq!(value, 15);
@@ -352,15 +359,15 @@ fn later_hand_slot_overwrites_same_category() {
         &mut world,
         cid,
         InventorySlot::Right as u8,
-        2510,
-        make_shield(2510, 10),
+        ItemTypeId(2510),
+        make_shield(ItemTypeId(2510), 10),
     );
     equip_item(
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2511,
-        make_shield(2511, 20),
+        ItemTypeId(2511),
+        make_shield(ItemTypeId(2511), 20),
     );
     let w = world.player_get_combat_weapons(cid);
     let left_iid = world
@@ -383,8 +390,8 @@ fn bow_without_ammo_keeps_distance_skill() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 2),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 2),
     );
     let (value, skill) = world.player_get_attack_value(cid);
     assert_eq!(value, 0);
@@ -404,8 +411,8 @@ fn shield_only_still_fists() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2510,
-        make_shield(2510, 18),
+        ItemTypeId(2510),
+        make_shield(ItemTypeId(2510), 18),
     );
     let w = world.player_get_combat_weapons(cid);
     assert!(w.fist);
@@ -424,9 +431,15 @@ fn underleveled_weapon_skipped_in_resolution() {
     let mut hero = sim_hero_player("Hero", Position::new(100, 100, 7));
     hero.level = 8;
     let cid = world.creatures.insert(CreatureKind::Player(hero));
-    let mut axe = make_weapon(2387, WEAPON_AXE, 40, 12);
+    let mut axe = make_weapon(ItemTypeId(2387), WEAPON_AXE, 40, 12);
     axe.min_req_level = 30;
-    equip_item(&mut world, cid, InventorySlot::Left as u8, 2387, axe);
+    equip_item(
+        &mut world,
+        cid,
+        InventorySlot::Left as u8,
+        ItemTypeId(2387),
+        axe,
+    );
     let (value, skill) = world.player_get_attack_value(cid);
     assert_eq!(value, 7);
     assert_eq!(skill, SkillNr::Fist);
@@ -475,9 +488,15 @@ fn wrong_profession_weapon_skipped() {
     hero.vocation_id = 1;
     hero.level = 50;
     let cid = world.creatures.insert(CreatureKind::Player(hero));
-    let mut axe = make_weapon(2387, WEAPON_AXE, 40, 12);
+    let mut axe = make_weapon(ItemTypeId(2387), WEAPON_AXE, 40, 12);
     axe.voc_equip_names = vec!["knight".into()];
-    equip_item(&mut world, cid, InventorySlot::Left as u8, 2387, axe);
+    equip_item(
+        &mut world,
+        cid,
+        InventorySlot::Left as u8,
+        ItemTypeId(2387),
+        axe,
+    );
     let (value, skill) = world.player_get_attack_value(cid);
     assert_eq!(value, 7);
     assert_eq!(skill, SkillNr::Fist);
@@ -495,7 +514,7 @@ fn wand_resolution_still_uses_wand_def() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2190,
+        ItemTypeId(2190),
         ItemType {
             server_id: 2190,
             weapon_type: crate::inventory::WEAPON_WAND,
@@ -525,8 +544,8 @@ fn ranged_attack_builder_prepends_wait_100() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 2),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 2),
     );
     assert_eq!(world.player_weapon_distance(cid), 3);
     assert!(world.enqueue_creature_attack(cid));

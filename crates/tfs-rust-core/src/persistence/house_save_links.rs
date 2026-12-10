@@ -223,10 +223,11 @@ mod tests {
     use crate::item::Item;
     use crate::test_support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
     use crate::tile::{HouseTile, Tile, TileBody};
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_common::enums::ZoneType;
 
     const HOUSE: u32 = 7;
-    const SWORD: u16 = 3264;
+    const SWORD: ItemTypeId = ItemTypeId(3264);
 
     fn world_with_house(house_pos: Position) -> GameWorld {
         let mut world = minimal_world();
@@ -234,7 +235,7 @@ mod tests {
             house_pos,
             Tile::House(HouseTile {
                 inner: TileBody {
-                    ground: Some(100),
+                    ground: Some(ItemTypeId(100)),
                     ground_item: None,
                     stacks: None,
                     flags: 0,
@@ -245,9 +246,9 @@ mod tests {
         );
         world.houses.attach_tile(HOUSE, house_pos);
         let mut it = tfs_rust_content::otb::ItemType {
-            id: SWORD,
-            server_id: SWORD,
-            client_id: SWORD,
+            id: SWORD.get(),
+            server_id: SWORD.get(),
+            client_id: SWORD.get(),
             flags: 1 << 5,
             slot_position: crate::inventory::SLOTP_AMMO,
             weight: 0,
@@ -266,7 +267,7 @@ mod tests {
         guid: PlayerGuid,
         pos: Position,
     ) -> CreatureId {
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let mut p = test_player(name, pos);
         p.guid = guid;
         if let Some(b) = p.persist.as_mut() {

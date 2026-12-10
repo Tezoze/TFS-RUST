@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, Direction};
@@ -64,7 +65,7 @@ fn place_tiles(world: &mut GameWorld, center: Position) {
                     (i32::from(center.y) + dy).max(0) as u16,
                     center.z,
                 ),
-                100,
+                ItemTypeId(100),
             );
         }
     }
@@ -77,7 +78,7 @@ fn insert_npc_from_db(world: &mut GameWorld, name: &str, pos: Position) -> Creat
         .get_by_name(name)
         .cloned()
         .unwrap_or_else(|| panic!("missing npc def {name}"));
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let policy = def
         .dialogue
         .as_ref()
@@ -415,8 +416,8 @@ fn speech_candidates_same_floor_range() {
     world.mechanics.profile.npc = NpcTuning::classic_772();
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
-    ensure_walkable_tile(&mut world.map, Position::new(120, 100, 7), 100);
-    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 6), 100);
+    ensure_walkable_tile(&mut world.map, Position::new(120, 100, 7), ItemTypeId(100));
+    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 6), ItemTypeId(100));
 
     let mut hero = sim_hero_player("Hero", home);
     hero.base.name = "Hero".into();
@@ -464,19 +465,19 @@ fn remove_player_releases_focus_via_vanish() {
 
 // --- NPC-5: mutating actions ---
 
-fn stackable_coin(server_id: u16) -> ItemType {
+fn stackable_coin(server_id: ItemTypeId) -> ItemType {
     let mut it = crate::test_support::pickup_item_type(server_id);
     it.flags |= 1 << 7; // FLAG_STACKABLE
     it
 }
 
-fn fluid_container(server_id: u16) -> ItemType {
+fn fluid_container(server_id: ItemTypeId) -> ItemType {
     let mut it = crate::test_support::pickup_item_type(server_id);
     it.group = 12; // `ItemType::GROUP_FLUID`
     it
 }
 
-fn rune_item_type(server_id: u16, charges: u32) -> ItemType {
+fn rune_item_type(server_id: ItemTypeId, charges: u32) -> ItemType {
     let mut it = crate::test_support::pickup_item_type(server_id);
     it.type_tag = 10; // `ItemTypes_t::ITEM_TYPE_RUNE`
     it.charges = charges;
@@ -486,13 +487,16 @@ fn rune_item_type(server_id: u16, charges: u32) -> ItemType {
 fn npc5_world() -> GameWorld {
     let mut world = minimal_world();
     let mut items = HashMap::new();
-    items.insert(1987u16, crate::test_support::bag_item_type(1987));
-    items.insert(ITEM_GOLD_COIN, stackable_coin(ITEM_GOLD_COIN));
-    items.insert(ITEM_PLATINUM_COIN, stackable_coin(ITEM_PLATINUM_COIN));
-    items.insert(ITEM_CRYSTAL_COIN, stackable_coin(ITEM_CRYSTAL_COIN));
-    items.insert(2006u16, fluid_container(2006));
+    items.insert(
+        1987u16,
+        crate::test_support::bag_item_type(ItemTypeId(1987)),
+    );
+    items.insert(ITEM_GOLD_COIN.get(), stackable_coin(ITEM_GOLD_COIN));
+    items.insert(ITEM_PLATINUM_COIN.get(), stackable_coin(ITEM_PLATINUM_COIN));
+    items.insert(ITEM_CRYSTAL_COIN.get(), stackable_coin(ITEM_CRYSTAL_COIN));
+    items.insert(2006u16, fluid_container(ItemTypeId(2006)));
     world.items_db = Arc::new(ItemDatabase {
-        items,
+        items: tfs_rust_content::items::key_by_item_type_id(items),
         client_to_server: HashMap::new(),
     });
     world.mechanics.profile.npc = NpcTuning::classic_772();
@@ -546,7 +550,7 @@ fn pending_with_rules(name: &str, rules: Vec<DialogueRule>) -> PendingNpcDefinit
 fn money_create_delete_and_insufficient() {
     let mut world = npc5_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, sim_hero_player("Hero", pos));
     equip_backpack(&mut world, cid);
 
@@ -604,7 +608,7 @@ fn bank_change_delete_then_create_ordering() {
                 },
                 DialoguePredicate::Expression {
                     expr: DialogueExpr::Count {
-                        item: Box::new(DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN))),
+                        item: Box::new(DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN.get()))),
                     },
                     op: ExprOp::Ge,
                     rhs: DialogueExpr::Lit(200),
@@ -617,7 +621,7 @@ fn bank_change_delete_then_create_ordering() {
                     span: sp.clone(),
                 },
                 DialogueAction::Delete {
-                    item: DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN)),
+                    item: DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN.get())),
                     count: DialogueExpr::Lit(200),
                     span: sp.clone(),
                 },
@@ -627,7 +631,7 @@ fn bank_change_delete_then_create_ordering() {
                     span: sp.clone(),
                 },
                 DialogueAction::Create {
-                    item: DialogueExpr::Lit(i32::from(ITEM_PLATINUM_COIN)),
+                    item: DialogueExpr::Lit(i32::from(ITEM_PLATINUM_COIN.get())),
                     count: DialogueExpr::Session(SessionVar::Amount),
                     span: sp.clone(),
                 },
@@ -837,12 +841,12 @@ fn partial_failure_keeps_prior_mutations() {
         }],
         actions: vec![
             DialogueAction::Delete {
-                item: DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN)),
+                item: DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN.get())),
                 count: DialogueExpr::Lit(10),
                 span: sp.clone(),
             },
             DialogueAction::Delete {
-                item: DialogueExpr::Lit(i32::from(ITEM_PLATINUM_COIN)),
+                item: DialogueExpr::Lit(i32::from(ITEM_PLATINUM_COIN.get())),
                 count: DialogueExpr::Lit(1),
                 span: sp.clone(),
             },
@@ -1090,7 +1094,7 @@ fn idle_roam_enqueues_go_with_fixed_rng() {
                     (i32::from(home.y) + dy).max(0) as u16,
                     home.z,
                 ),
-                100,
+                ItemTypeId(100),
             );
         }
     }
@@ -1728,7 +1732,7 @@ fn npc_immune_to_combat_damage_and_conditions() {
 
 // --- Phase 1 regression tests (772_NPC_AUDIT.md) ---
 
-fn add_item_type(world: &mut GameWorld, server_id: u16, stackable: bool) {
+fn add_item_type(world: &mut GameWorld, server_id: ItemTypeId, stackable: bool) {
     let mut items = HashMap::clone(&world.items_db.items);
     let mut it = crate::test_support::pickup_item_type(server_id);
     if stackable {
@@ -1741,7 +1745,7 @@ fn add_item_type(world: &mut GameWorld, server_id: u16, stackable: bool) {
     });
 }
 
-fn count_item_instances(world: &GameWorld, cid: CreatureId, item_type: u16) -> usize {
+fn count_item_instances(world: &GameWorld, cid: CreatureId, item_type: ItemTypeId) -> usize {
     let mut count = 0;
     if let Some(p) = world.creatures.player(cid)
         && let Some(bag) = p.equipment_slots[2]
@@ -1759,7 +1763,7 @@ fn count_item_instances(world: &GameWorld, cid: CreatureId, item_type: u16) -> u
     count
 }
 
-fn collect_stacks(world: &GameWorld, cid: CreatureId, item_type: u16) -> Vec<u16> {
+fn collect_stacks(world: &GameWorld, cid: CreatureId, item_type: ItemTypeId) -> Vec<u16> {
     let mut stacks = Vec::new();
     if let Some(p) = world.creatures.player(cid)
         && let Some(bag) = p.equipment_slots[2]
@@ -1921,7 +1925,7 @@ fn deferred_idle_survives_todo_clear() {
 #[test]
 fn create_non_cumulative_spawns_n_items() {
     let mut world = npc5_world();
-    add_item_type(&mut world, 3147, false); // blank rune
+    add_item_type(&mut world, ItemTypeId(3147), false); // blank rune
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
     let sp = span();
@@ -1969,11 +1973,14 @@ fn create_non_cumulative_spawns_n_items() {
     world.npc_talk_stimulus(npc, p1, "blank rune", &mut t);
 
     assert_eq!(
-        count_item_instances(&world, p1, 3147),
+        count_item_instances(&world, p1, ItemTypeId(3147)),
         5,
         "five distinct blank runes expected"
     );
-    assert_eq!(world.player_get_item_type_count(p1, 3147, -1), 5);
+    assert_eq!(
+        world.player_get_item_type_count(p1, ItemTypeId(3147), -1),
+        5
+    );
 }
 
 #[test]
@@ -2001,7 +2008,7 @@ fn create_cumulative_chunks_by_100() {
                 span: sp.clone(),
             },
             DialogueAction::Create {
-                item: DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN)),
+                item: DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN.get())),
                 count: DialogueExpr::Session(SessionVar::Amount),
                 span: sp.clone(),
             },
@@ -2032,7 +2039,7 @@ fn create_cumulative_chunks_by_100() {
 #[test]
 fn vial_deposit_no_money_duplication() {
     let mut world = npc5_world();
-    add_item_type(&mut world, 2006, false); // empty vial
+    add_item_type(&mut world, ItemTypeId(2006), false); // empty vial
     let home = Position::new(100, 100, 7);
     place_tiles(&mut world, home);
     let sp = span();
@@ -2098,17 +2105,20 @@ fn vial_deposit_no_money_duplication() {
     // a time (`operate.cc:2756-2758`).
     for _ in 0..5 {
         world
-            .player_add_item_count(p1, 2006, 1, -1)
+            .player_add_item_count(p1, ItemTypeId(2006), 1, -1)
             .expect("give vial");
     }
-    assert_eq!(world.player_get_item_type_count(p1, 2006, -1), 5);
+    assert_eq!(
+        world.player_get_item_type_count(p1, ItemTypeId(2006), -1),
+        5
+    );
     assert_eq!(world.player_count_money(p1), 0);
 
     let mut t = DialogueTrace::default();
     world.npc_talk_stimulus(npc, p1, "hi", &mut t);
 
     assert_eq!(
-        world.player_get_item_type_count(p1, 2006, -1),
+        world.player_get_item_type_count(p1, ItemTypeId(2006), -1),
         0,
         "all vials removed"
     );
@@ -2380,18 +2390,18 @@ fn create_respects_data_subtype() {
     // Fluid containers store the fluid type in the `count` field, so the generic
     // type-count helpers return the fluid type value, not a stack quantity.
     assert_eq!(
-        world.player_get_item_type_count(p1, 2006, 0),
+        world.player_get_item_type_count(p1, ItemTypeId(2006), 0),
         0,
         "created vial is not empty"
     );
     assert_eq!(
-        world.player_get_item_type_count(p1, 2006, 11),
+        world.player_get_item_type_count(p1, ItemTypeId(2006), 11),
         11,
         "created vial has fluid type 11"
     );
 
     assert_eq!(
-        count_item_instances(&world, p1, 2006),
+        count_item_instances(&world, p1, ItemTypeId(2006)),
         1,
         "exactly one vial created"
     );
@@ -2399,7 +2409,7 @@ fn create_respects_data_subtype() {
 
 #[test]
 fn create_respects_data_rune_charges() {
-    const LMM: u16 = 2287;
+    const LMM: ItemTypeId = ItemTypeId(2287);
     let mut world = npc5_world();
     let mut items = HashMap::clone(&world.items_db.items);
     items.insert(LMM, rune_item_type(LMM, 5));
@@ -2421,7 +2431,7 @@ fn create_respects_data_rune_charges() {
                 span: sp.clone(),
             },
             DialogueAction::Create {
-                item: DialogueExpr::Lit(i32::from(LMM)),
+                item: DialogueExpr::Lit(i32::from(LMM.get())),
                 count: DialogueExpr::Lit(1),
                 span: sp.clone(),
             },
@@ -2556,7 +2566,7 @@ fn delete_failure_aborts_remaining_actions() {
             }],
             actions: vec![
                 DialogueAction::Delete {
-                    item: DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN)),
+                    item: DialogueExpr::Lit(i32::from(ITEM_GOLD_COIN.get())),
                     count: DialogueExpr::Lit(1),
                     span: sp.clone(),
                 },
@@ -2804,7 +2814,7 @@ fn quest_storage_toasts_once_per_round_from_790() {
 // players walk freely (`crmain.cc:893` skips AVOID at `Execute=true`).
 
 /// Item type id for synthetic furniture (blockPathFind, not blockSolid).
-const FURNITURE_TYPE: u16 = 700;
+const FURNITURE_TYPE: ItemTypeId = ItemTypeId(700);
 
 /// Install a synthetic furniture item type (OTB `blockPathFind`, movable, not blockSolid).
 fn install_furniture_type(world: &mut GameWorld) {
@@ -2813,7 +2823,7 @@ fn install_furniture_type(world: &mut GameWorld) {
     new_db.items.insert(
         FURNITURE_TYPE,
         ItemType {
-            server_id: FURNITURE_TYPE,
+            server_id: FURNITURE_TYPE.get(),
             flags: (1 << 2) | (1 << 3) | (1 << 6), // BLOCK_PATHFIND | HAS_HEIGHT | MOVEABLE
             ..ItemType::default()
         },
@@ -2840,7 +2850,7 @@ fn npc_self_walk_blocked_by_furniture() {
     let home = Position::new(100, 100, 7);
     let dest = Position::new(101, 100, 7);
     for &p in &[home, dest] {
-        ensure_walkable_tile(&mut world.map, p, 100);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(100));
     }
     place_furniture(&mut world, dest);
 
@@ -2882,7 +2892,7 @@ fn player_walk_unchanged_on_furniture() {
     let mut world = minimal_world();
     install_furniture_type(&mut world);
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     place_furniture(&mut world, pos);
 
     let hero = sim_hero_player("Hero", Position::new(99, 100, 7));
@@ -2912,7 +2922,7 @@ fn push_blocked_by_furniture_avoid() {
     let from = Position::new(100, 100, 7);
     let dest = Position::new(101, 100, 7);
     for &p in &[from, dest] {
-        ensure_walkable_tile(&mut world.map, p, 100);
+        ensure_walkable_tile(&mut world.map, p, ItemTypeId(100));
     }
     place_furniture(&mut world, dest);
 

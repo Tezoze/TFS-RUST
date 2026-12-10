@@ -1,3 +1,4 @@
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::ZoneType;
 use tfs_rust_core::map::{Map, SparseGrid, walk_grid_line};
@@ -6,7 +7,7 @@ use tfs_rust_core::tile::{Tile, TileBody, flags};
 fn body_at(x: u16, y: u16, flags: u32) -> Tile {
     let _ = (x, y);
     Tile::Normal(TileBody {
-        ground: Some(100),
+        ground: Some(ItemTypeId(100)),
 
         ground_item: None,
         stacks: None,
@@ -129,7 +130,7 @@ fn los_symmetric_when_clear() {
             map.insert_tile(
                 pos,
                 Tile::Normal(TileBody {
-                    ground: Some(1),
+                    ground: Some(ItemTypeId(1)),
 
                     ground_item: None,
                     stacks: None,

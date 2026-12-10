@@ -53,7 +53,7 @@ mod tests {
     fn deleting_a_corpse_frees_its_tree_and_closes_its_window() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, tfs_rust_common::ItemTypeId(150));
         let looter = insert_player(
             &mut world,
             test_player("Looter", Position::new(101, 100, 7)),

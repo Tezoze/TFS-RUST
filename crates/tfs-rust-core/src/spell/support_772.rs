@@ -26,6 +26,7 @@
 //! Storm and Undead Legion then
 //! run natively in [`GameWorld::cast_support_spell_772`]; the others keep their scripts.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, Direction, ZoneType};
 
@@ -37,7 +38,7 @@ use crate::return_value::ReturnValue;
 use crate::rune::combat_772::CombatRune;
 
 /// `GetNewObjectType(90, 25)`, the staff Enchant Staff changes.
-const STAFF: u16 = 3289;
+const STAFF: ItemTypeId = ItemTypeId(3289);
 /// `EFFECT_TELEPORT`: `GraphicalEffect(x, y, z, 11)` after a rope or levitate move.
 const EFFECT_TELEPORT: u8 = 11;
 /// `CreatureIllusion(cr, …, 200)`: the illusion lasts 200 rounds.
@@ -431,7 +432,7 @@ impl GameWorld {
             return false;
         };
         let body = tile.body();
-        let rope = |type_id: u16| self.tool_ids.rope_spots.contains(&type_id);
+        let rope = |type_id: ItemTypeId| self.tool_ids.rope_spots.contains(&type_id.get());
         body.ground.is_some_and(rope)
             || body
                 .down_items()

@@ -1,6 +1,7 @@
 //! Waking from a house bed at login (7.72 `TPlayer::Regenerate`). Using a bed is the
 //! moveuse.dat rule set in `bed_use_772.rs`.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{Direction, PlayerSex};
 
@@ -120,12 +121,12 @@ impl GameWorld {
         if !self
             .items_db
             .items
-            .get(&new_type)
+            .get(&ItemTypeId(new_type))
             .is_some_and(|t| t.is_bed())
         {
             return;
         }
-        self.change_item_type(item_id, new_type);
+        self.change_item_type(item_id, ItemTypeId(new_type));
     }
 
     fn bed_internal_remove_sleeper(&mut self, item_id: ItemId) {
@@ -196,7 +197,7 @@ mod tests {
     fn register_bed_pair(world: &mut GameWorld) {
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            1754,
+            ItemTypeId(1754),
             ItemType {
                 id: 1754,
                 server_id: 1754,
@@ -207,7 +208,7 @@ mod tests {
             },
         );
         db.items.insert(
-            1762,
+            ItemTypeId(1762),
             ItemType {
                 id: 1762,
                 server_id: 1762,
@@ -225,7 +226,7 @@ mod tests {
         let mut world = beat_driven_test_world();
         register_bed_pair(&mut world);
         let pos = Position::new(50, 50, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let mut player = test_player("Alice", pos);
         player.base.health = 40;
         player.mana = 10;
@@ -260,7 +261,7 @@ mod tests {
     fn login_off_bed_leaves_food_untouched() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(50, 50, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let mut player = test_player("Alice", pos);
         player.base.health = 40;
         player.food_remaining = 300;

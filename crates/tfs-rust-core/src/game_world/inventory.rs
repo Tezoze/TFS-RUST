@@ -20,6 +20,7 @@ fn spell_rune_on_wire(it: &tfs_rust_content::otb::ItemType) -> bool {
 }
 
 use tfs_rust_common::ConnId;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_net::codec::ItemTemplateArgs;
 use tfs_rust_net::outgoing_extra::{send_inventory_slot_empty, send_text_message_simple};
@@ -58,7 +59,7 @@ impl GameWorld {
 
     /// `addItem` writes a count byte for stackables. Classic 8.0 also writes it
     /// for every spell rune. 7.72 does not.
-    pub(crate) fn item_wire_has_count(&self, server_id: u16) -> bool {
+    pub(crate) fn item_wire_has_count(&self, server_id: ItemTypeId) -> bool {
         let Some(it) = self.items_db.items.get(&server_id) else {
             return false;
         };
@@ -213,7 +214,7 @@ impl GameWorld {
     pub fn lua_script_add_item(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u16,
     ) -> ScriptResult<()> {
         let cid = self
@@ -254,7 +255,7 @@ impl GameWorld {
     pub fn lua_script_remove_item(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u32,
         sub_type: i32,
         ignore_equipped: bool,
@@ -415,7 +416,7 @@ impl GameWorld {
     pub fn lua_script_container_add_item(
         &mut self,
         container_u64: u64,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u32,
         index: i32,
         flags_bits: u32,
@@ -460,7 +461,7 @@ impl GameWorld {
     pub fn lua_script_player_add_item_full(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u32,
         sub_type: i32,
         can_drop_on_map: bool,
@@ -926,7 +927,7 @@ impl GameWorld {
     pub fn lua_script_item_transform(
         &mut self,
         item_u64: u64,
-        new_type: u16,
+        new_type: ItemTypeId,
         sub_type: i32,
     ) -> ScriptResult<bool> {
         let item_id = self
@@ -1035,7 +1036,7 @@ impl GameWorld {
     pub fn player_remove_item_of_type(
         &mut self,
         cid: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         amount: u32,
         sub_type: i32,
         ignore_equipped: bool,
@@ -1229,7 +1230,7 @@ impl GameWorld {
                 return;
             }
             let cid_client = sid;
-            if cid_client == 0 {
+            if cid_client == ItemTypeId(0) {
                 self.enqueue_outgoing(conn, send_inventory_slot_empty(slot).into_bytes());
                 return;
             }
@@ -1242,7 +1243,7 @@ impl GameWorld {
                 self.codec.encode_inventory_item(
                     slot,
                     ItemTemplateArgs {
-                        client_id: cid_client,
+                        client_id: cid_client.get(),
                         count: cnt,
                         stackable,
                         is_splash_or_fluid: splash && !stackable,
@@ -1261,13 +1262,13 @@ impl GameWorld {
         let Some(server_id) = self
             .items_db
             .items
-            .contains_key(&sprite_id)
+            .contains_key(&ItemTypeId(sprite_id))
             .then_some(sprite_id)
         else {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
-        let Some(it) = self.items_db.items.get(&server_id) else {
+        let Some(it) = self.items_db.items.get(&ItemTypeId(server_id)) else {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
@@ -1280,7 +1281,10 @@ impl GameWorld {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
-        let bp_type = self.items.get(backpack_id).map_or(0, |i| i.item_type);
+        let bp_type = self
+            .items
+            .get(backpack_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
         if !self.items_db.is_container(bp_type) {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
@@ -1289,13 +1293,15 @@ impl GameWorld {
         self.ensure_container_registered_simple(&mut registry, backpack_id, cid);
         self.container_registry = registry;
 
-        let Some(found_id) = self.search_item_in_container_by_type(backpack_id, server_id) else {
+        let Some(found_id) =
+            self.search_item_in_container_by_type(backpack_id, ItemTypeId(server_id))
+        else {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
 
         if let Some(equipped_id) = self.get_player_inventory_item(cid, target_slot) {
-            if self.items.get(equipped_id).map(|i| i.item_type) == Some(server_id) {
+            if self.items.get(equipped_id).map(|i| i.item_type) == Some(ItemTypeId(server_id)) {
                 let n = self.items.get(equipped_id).map_or(1, |i| i.count);
                 let from = Cylinder::Inventory {
                     player_id: cid,
@@ -1445,7 +1451,7 @@ impl GameWorld {
     fn search_item_in_container_by_type(
         &self,
         container_item_id: ItemId,
-        server_type: u16,
+        server_type: ItemTypeId,
     ) -> Option<ItemId> {
         let c = self.container_registry.get(container_item_id)?;
         for &iid in &c.items {
@@ -1493,7 +1499,7 @@ impl GameWorld {
         let msg = match target {
             LookTarget::Creature(target_cid) => self.player_look_description(cid, target_cid),
             LookTarget::Ground(ground_type) => {
-                gm_item_type = Some(ground_type);
+                gm_item_type = Some(ground_type.get());
                 if let Some(g) = self
                     .map
                     .get_tile(thing_pos)
@@ -1507,7 +1513,7 @@ impl GameWorld {
                 if let Some(it) = self.items_db.items.get(&ground_type) {
                     let rune_vocs = self
                         .spells
-                        .get_rune(ground_type)
+                        .get_rune(ground_type.get())
                         .map(|r| r.vocations.as_slice());
                     let fluid_name = self.fluid_look_type_name(&ephemeral, it);
                     format!(
@@ -1536,14 +1542,14 @@ impl GameWorld {
                     self.send_cancel_message(conn_id, ReturnValue::NotPossible);
                     return;
                 };
-                gm_item_type = Some(item.item_type);
+                gm_item_type = Some(item.item_type.get());
                 gm_action_id = item.action_id();
                 gm_unique_id = item.unique_id();
                 let door_id = item.attributes.as_deref().map_or(0, |a| a.get_door_id());
                 let container_capacity = self.container_registry.get(item_id).map(|c| c.capacity);
                 let rune_vocs = self
                     .spells
-                    .get_rune(item.item_type)
+                    .get_rune(item.item_type.get())
                     .map(|r| r.vocations.clone());
                 if let Some(it) = self.items_db.items.get(&item.item_type) {
                     let fluid_name = self.fluid_look_type_name(item, it);
@@ -1577,7 +1583,12 @@ impl GameWorld {
             if self.player_is_access_player(cid) {
                 format!(
                     "{msg}\n{}",
-                    format_gm_item_look_suffix(item_type, gm_action_id, gm_unique_id, thing_pos,)
+                    format_gm_item_look_suffix(
+                        ItemTypeId(item_type),
+                        gm_action_id,
+                        gm_unique_id,
+                        thing_pos,
+                    )
                 )
             } else {
                 msg
@@ -1604,7 +1615,7 @@ impl GameWorld {
         }
         self.items_db
             .items
-            .get(&sub)
+            .get(&ItemTypeId(sub))
             .map(|t| t.name.clone())
             .filter(|n| !n.is_empty())
     }
@@ -1623,7 +1634,7 @@ impl GameWorld {
         let container_capacity = self.container_registry.get(item_id).map(|c| c.capacity);
         let rune_vocs = self
             .spells
-            .get_rune(item.item_type)
+            .get_rune(item.item_type.get())
             .map(|r| r.vocations.as_slice());
         let fluid_name = self.fluid_look_type_name(item, it);
         Some(item_look_description(
@@ -1654,7 +1665,7 @@ impl GameWorld {
     /// Lua `ItemType:getDescription(lookDistance[, subType])`.
     pub(crate) fn lua_item_type_get_description(
         &self,
-        item_type: u16,
+        item_type: ItemTypeId,
         look_distance: i32,
         sub_type: u16,
     ) -> String {
@@ -1670,7 +1681,7 @@ impl GameWorld {
         let weight = it.weight.saturating_mul(u32::from(count));
         let rune_vocs = self
             .spells
-            .get_rune(item_type)
+            .get_rune(item_type.get())
             .map(|r| r.vocations.as_slice());
         let fluid_name = self.fluid_look_type_name(&item, it);
         item_look_description(
@@ -1693,7 +1704,7 @@ impl GameWorld {
     /// Lua `ItemType:getNameDescription([subType], addArticle)`.
     pub(crate) fn lua_item_type_get_name_description(
         &self,
-        item_type: u16,
+        item_type: ItemTypeId,
         sub_type: u16,
         add_article: bool,
     ) -> String {

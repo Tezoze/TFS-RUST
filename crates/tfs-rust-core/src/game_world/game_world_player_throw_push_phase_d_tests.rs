@@ -9,6 +9,7 @@ use crate::test_support::{
     synthetic_ground_item_type, test_player,
 };
 use crate::tile::{HouseTile, Tile, TileBody};
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, Direction, SkullType, ZoneType};
 
@@ -17,7 +18,10 @@ use tfs_rust_common::enums::{CombatType, Direction, SkullType, ZoneType};
 /// `tile_is_bank_and_passable` (772 `BANK` flag) in player `MovePossible`.
 fn register_ground_bank(world: &mut GameWorld) {
     let mut new_db = (*world.items_db).clone();
-    new_db.items.insert(1, synthetic_ground_item_type(1, 150));
+    new_db.items.insert(
+        ItemTypeId(1),
+        synthetic_ground_item_type(ItemTypeId(1), 150),
+    );
     world.items_db = std::sync::Arc::new(new_db);
 }
 
@@ -43,7 +47,7 @@ fn insert_house_tile(world: &mut GameWorld, pos: Position, house_id: u32) {
         pos,
         Tile::House(HouseTile {
             inner: TileBody {
-                ground: Some(1),
+                ground: Some(ItemTypeId(1)),
                 ground_item: None,
                 stacks: None,
                 flags: 0,
@@ -61,10 +65,10 @@ fn setup_push_arena_pd(
     from: Position,
     to: Position,
 ) -> (CreatureId, CreatureId) {
-    ensure_walkable_tile(&mut world.map, from, 1);
-    ensure_walkable_tile(&mut world.map, to, 1);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
     let actor_pos = Position::new(from.x, from.y.saturating_sub(1), from.z);
-    ensure_walkable_tile(&mut world.map, actor_pos, 1);
+    ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
     let actor = insert_player(world, test_player("Actor", actor_pos));
     let mover = insert_monster_with_config(world, "Mover", from, 200, MonsterAiConfig::default());
     (actor, mover)
@@ -79,10 +83,10 @@ fn p4_push_monster_out_of_home_range_rejected() {
     // Dest (102,100,7) is distance 2 from spawn → outside home_radius=1.
     let from = Position::new(101, 100, 7);
     let to = Position::new(102, 100, 7);
-    ensure_walkable_tile(&mut world.map, from, 1);
-    ensure_walkable_tile(&mut world.map, to, 1);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
     let actor_pos = Position::new(101, 99, 7);
-    ensure_walkable_tile(&mut world.map, actor_pos, 1);
+    ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
     let actor = insert_player(&mut world, test_player("Actor", actor_pos));
     let mover =
         insert_monster_with_config(&mut world, "Mover", from, 200, MonsterAiConfig::default());
@@ -153,11 +157,11 @@ fn p4_c4_summon_anti_crowd_rejected() {
     let master_pos = Position::new(100, 100, 7);
     let from = Position::new(102, 100, 7);
     let to = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, master_pos, 1);
-    ensure_walkable_tile(&mut world.map, from, 1);
-    ensure_walkable_tile(&mut world.map, to, 1);
+    ensure_walkable_tile(&mut world.map, master_pos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
     let actor_pos = Position::new(102, 99, 7);
-    ensure_walkable_tile(&mut world.map, actor_pos, 1);
+    ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
     let master = insert_player(&mut world, test_player("Master", master_pos));
     let actor = insert_player(&mut world, test_player("Actor", actor_pos));
     let mover =
@@ -181,12 +185,12 @@ fn p4_c4_summon_adjacent_to_adjacent_succeeds() {
     let master_pos = Position::new(100, 100, 7);
     let from = Position::new(101, 100, 7);
     let to = Position::new(101, 99, 7);
-    ensure_walkable_tile(&mut world.map, master_pos, 1);
-    ensure_walkable_tile(&mut world.map, from, 1);
-    ensure_walkable_tile(&mut world.map, to, 1);
+    ensure_walkable_tile(&mut world.map, master_pos, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
     // Actor at (102,100,7) — adjacent to `from`.
     let actor_pos = Position::new(102, 100, 7);
-    ensure_walkable_tile(&mut world.map, actor_pos, 1);
+    ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
     let master = insert_player(&mut world, test_player("Master", master_pos));
     let actor = insert_player(&mut world, test_player("Actor", actor_pos));
     let mover =
@@ -211,12 +215,12 @@ fn p4_c2_push_player_into_pz_while_locked_rejected() {
     // Moving player at (100,100,7) — NOT in PZ; push to (101,100,7) — IS in PZ.
     let from = Position::new(100, 100, 7);
     let to = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, from, 1);
-    ensure_walkable_tile(&mut world.map, to, 1);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
     set_pz_tile(&mut world, to);
     // Actor adjacent to the moving player.
     let actor_pos = Position::new(100, 99, 7);
-    ensure_walkable_tile(&mut world.map, actor_pos, 1);
+    ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
     let actor = insert_player(&mut world, test_player("Actor", actor_pos));
     let mover = insert_player_on_tile(&mut world, test_player("Mover", from), from);
     // Set EarliestProtectionZoneRound > round_nr.
@@ -237,9 +241,9 @@ fn p4_c2_push_player_into_uninvited_house_rejected() {
     register_ground_bank(&mut world);
     let from = Position::new(100, 100, 7);
     let to = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, from, 1);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
     let actor_pos = Position::new(100, 99, 7);
-    ensure_walkable_tile(&mut world.map, actor_pos, 1);
+    ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
     let actor = insert_player(&mut world, test_player("Actor", actor_pos));
     let mover = insert_player_on_tile(&mut world, test_player("Mover", from), from);
     // Replace dest with a house tile (house_id=1).
@@ -259,10 +263,10 @@ fn p4_c3_push_monster_onto_player_blocker_exhausted() {
     let mut world = beat_driven_world();
     let from = Position::new(100, 100, 7);
     let to = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, from, 1);
-    ensure_walkable_tile(&mut world.map, to, 1);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
     let actor_pos = Position::new(100, 99, 7);
-    ensure_walkable_tile(&mut world.map, actor_pos, 1);
+    ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
     let actor = insert_player(&mut world, test_player("Actor", actor_pos));
     let mover = insert_monster_with_config(
         &mut world,
@@ -276,7 +280,7 @@ fn p4_c3_push_monster_onto_player_blocker_exhausted() {
     );
     // Monster is ATTACKING with a target (a different player, not the blocker).
     let target_pos = Position::new(100, 102, 7);
-    ensure_walkable_tile(&mut world.map, target_pos, 1);
+    ensure_walkable_tile(&mut world.map, target_pos, ItemTypeId(1));
     let target = insert_player(&mut world, test_player("Target", target_pos));
     // Blocker player on the dest tile — must be registered on the map for the kick loop.
     let _blocker = insert_player_on_tile(&mut world, test_player("Blocker", to), to);
@@ -303,10 +307,10 @@ fn p4_push_npc_outside_radius_rejected() {
     let mut world = beat_driven_world();
     let from = Position::new(100, 100, 7);
     let to = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, from, 1);
-    ensure_walkable_tile(&mut world.map, to, 1);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
     let actor_pos = Position::new(100, 99, 7);
-    ensure_walkable_tile(&mut world.map, actor_pos, 1);
+    ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
     let actor = insert_player(&mut world, test_player("Actor", actor_pos));
     // Build a minimal NPC at `from` with radius=0 (only home tile passes).
     let base = CreatureBase {
