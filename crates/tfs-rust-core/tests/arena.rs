@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
 use slotmap::SlotMap;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, Direction, SkullType};
 use tfs_rust_core::{
@@ -67,7 +68,7 @@ fn test_player(name: &str, guid: u32, pos: Position) -> Player {
             logout_allowed: false,
         },
         account_id: 0,
-        guid,
+        guid: PlayerGuid::new(guid),
         account_type: 1,
         group_id: 1,
         set_max_speed: false,

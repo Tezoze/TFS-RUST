@@ -1,8 +1,8 @@
 //! Login / gameworld account checks — `IOLoginData::loginserverAuthentication` / `gameworldAuthentication`.
 // C++ reference: `src/iologindata.cpp`.
 
+use crate::error::{DbError, Result};
 use sqlx::Row;
-use tfs_rust_common::error::{Result, TfsRustError};
 
 use crate::password::{PasswordHashConfig, hash_bcrypt_async, verify_password};
 use crate::pool::DbPool;
@@ -13,13 +13,10 @@ async fn load_character_names(pool: &DbPool, account_id: i32) -> Result<Vec<Stri
     )
     .bind(account_id)
     .fetch_all(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
-        let name: String = r
-            .try_get("name")
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        let name: String = r.try_get("name")?;
         out.push(name);
     }
     Ok(out)
@@ -35,8 +32,7 @@ async fn authenticate_account_password(
     let row = sqlx::query("SELECT id, password FROM accounts WHERE name = ?")
         .bind(account_name)
         .fetch_optional(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     verify_loaded_account(pool, hash_cfg, row, password).await
 }
 
@@ -51,14 +47,12 @@ async fn authenticate_account_password_by_number(
     account_number: u32,
     password: &str,
 ) -> Result<Option<i32>> {
-    let account_number = i32::try_from(account_number).map_err(|_| {
-        TfsRustError::Database(format!("account number out of range: {account_number}"))
-    })?;
+    let account_number = i32::try_from(account_number)
+        .map_err(|_| DbError::Invalid(format!("account number out of range: {account_number}")))?;
     let row = sqlx::query("SELECT id, password FROM accounts WHERE id = ?")
         .bind(account_number)
         .fetch_optional(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     verify_loaded_account(pool, hash_cfg, row, password).await
 }
 
@@ -73,12 +67,8 @@ async fn verify_loaded_account(
     let Some(row) = row else {
         return Ok(None);
     };
-    let account_id: i32 = row
-        .try_get("id")
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
-    let stored: String = row
-        .try_get("password")
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    let account_id: i32 = row.try_get("id")?;
+    let stored: String = row.try_get("password")?;
 
     if !verify_password(password, &stored, *hash_cfg).await? {
         return Ok(None);
@@ -90,8 +80,7 @@ async fn verify_loaded_account(
             .bind(&upgraded)
             .bind(account_id)
             .execute(pool.inner())
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
     }
 
     Ok(Some(account_id))
@@ -102,12 +91,11 @@ async fn load_account_premium(pool: &DbPool, account_id: i32) -> Result<i64> {
     let row = sqlx::query("SELECT premium_ends_at FROM accounts WHERE id = ?")
         .bind(account_id)
         .fetch_optional(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     Ok(row
         .map(|r| {
             r.try_get::<Option<u32>, _>("premium_ends_at")
-                .map_err(|e| TfsRustError::Database(e.to_string()))
+                .map_err(DbError::from)
                 .map(|v| v.map(i64::from).unwrap_or(0))
         })
         .transpose()?
@@ -120,8 +108,7 @@ pub async fn update_premium_ends_at(pool: &DbPool, account_id: i32, ends_at: u32
         .bind(ends_at)
         .bind(account_id)
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     Ok(())
 }
 
@@ -131,8 +118,7 @@ pub async fn update_account_type(pool: &DbPool, account_id: i32, account_type: u
         .bind(account_type)
         .bind(account_id)
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     Ok(())
 }
 
@@ -142,7 +128,7 @@ async fn loginserver_result(pool: &DbPool, account_id: i32) -> Result<(u32, Vec<
     let premium_ends_at = load_account_premium(pool, account_id).await?;
     let chars = load_character_names(pool, account_id).await?;
     let id_u32 = u32::try_from(account_id)
-        .map_err(|_| TfsRustError::Database(format!("account id out of range: {account_id}")))?;
+        .map_err(|_| DbError::Invalid(format!("account id out of range: {account_id}")))?;
     Ok((id_u32, chars, premium_ends_at))
 }
 
@@ -158,14 +144,13 @@ async fn gameworld_result(
     .bind(character_name)
     .bind(account_id)
     .fetch_optional(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
     if pid.is_none() {
         return Ok(None);
     }
     u32::try_from(account_id)
         .map(Some)
-        .map_err(|_| TfsRustError::Database(format!("account id out of range: {account_id}")))
+        .map_err(|_| DbError::Invalid(format!("account id out of range: {account_id}")))
 }
 
 /// Returns `None` if account missing or password wrong. `(account_id, characters, premium_ends_at)`.
@@ -280,8 +265,7 @@ pub async fn account_banished(pool: &DbPool, account_id: u32, now_unix: i64) -> 
         sqlx::query_scalar("SELECT expires_at FROM account_bans WHERE account_id = ?")
             .bind(account_id)
             .fetch_optional(pool.inner())
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
     Ok(expires.is_some_and(|e| ban_active(e, now_unix)))
 }
 
@@ -294,8 +278,7 @@ pub async fn ip_banished(pool: &DbPool, ip: u32, now_unix: i64) -> Result<bool> 
     let expires: Option<i64> = sqlx::query_scalar("SELECT expires_at FROM ip_bans WHERE ip = ?")
         .bind(ip)
         .fetch_optional(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     Ok(expires.is_some_and(|e| ban_active(e, now_unix)))
 }
 
@@ -308,8 +291,7 @@ pub async fn character_name_locked(pool: &DbPool, character_name: &str) -> Resul
     )
     .bind(character_name)
     .fetch_optional(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
     Ok(found.is_some())
 }
 

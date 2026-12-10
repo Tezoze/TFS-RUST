@@ -6,6 +6,7 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::persistence::kill_statistics::{ENV_KILL_RACE, race_name_for_kind};
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::enums::CombatType;
 use tfs_rust_db::death::{DeathStore, PlayerDeathRow};
 
@@ -88,7 +89,7 @@ impl GameWorld {
         )) = self.creatures.get(victim).map(|kind| {
             let (old_level, guid) = match kind {
                 CreatureKind::Player(p) => (p.level, p.guid),
-                _ => (0, 0),
+                _ => (0, PlayerGuid::new(0)),
             };
             (
                 kind.base().last_hit_by,
@@ -154,7 +155,7 @@ impl GameWorld {
             Some((id, _)) => i8::from(!self.player_is_attack_justified(*id, victim)),
             None => 0,
         };
-        let Ok(player_id) = i32::try_from(guid) else {
+        let Ok(player_id) = i32::try_from(guid.get()) else {
             return;
         };
         let time = unix_i64();

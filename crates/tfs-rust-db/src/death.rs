@@ -2,8 +2,8 @@
 //! Pack: TFS `player_deaths` / `kill_statistics`; `/deathlist`.
 //! Corpus: `TPlayer::RecordDeath` — `crplayer.cc`; `WriteKillStatistics` — `crmain.cc`.
 
+use crate::error::Result;
 use crate::pool::DbPool;
-use tfs_rust_common::error::{Result, TfsRustError};
 
 /// One `player_deaths` insert — TFS column shape (`data/migrations/12.lua`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,8 +74,7 @@ impl<'a> DeathStore<'a> {
                     .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -110,8 +109,7 @@ impl<'a> DeathStore<'a> {
                         .await
                     }
                 })
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+                .await?;
         }
         Ok(())
     }

@@ -811,9 +811,9 @@ mod tests {
         ensure_walkable_tile(&mut world.map, a_pos, 100);
         ensure_walkable_tile(&mut world.map, b_pos, 100);
         let mut pa = test_player("Alice", a_pos);
-        pa.guid = 10;
+        pa.guid = tfs_rust_common::PlayerGuid::new(10);
         let mut pb = test_player("Bob", b_pos);
-        pb.guid = 11;
+        pb.guid = tfs_rust_common::PlayerGuid::new(11);
         let a = insert_player(&mut world, pa);
         let b = insert_player(&mut world, pb);
         world.register_conn_mapping(ConnId(1), a);
@@ -956,7 +956,9 @@ mod tests {
     fn house_dual_accept_transfers_owner() {
         let (mut world, a, b, _, _) = two_traders();
         world.houses.ensure_houses([1]);
-        world.houses.set_owner(1, 10);
+        world
+            .houses
+            .set_owner(1, tfs_rust_common::PlayerGuid::new(10));
         let seller = a.data().as_ffi();
         let buyer = b.data().as_ffi();
         assert_eq!(world.lua_house_start_trade(1, seller, buyer), 0);
@@ -964,7 +966,7 @@ mod tests {
         world.player_accept_trade(b);
         assert_eq!(
             world.houses.houses.get(&1).and_then(|h| h.owner_guid),
-            Some(11)
+            Some(tfs_rust_common::PlayerGuid::new(11))
         );
         assert!(world.trades.sides.is_empty());
     }

@@ -16,6 +16,7 @@ use tfs_rust_common::enums::ConditionType;
 use crate::condition::{ActiveCondition, ConditionData};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use tfs_rust_lua::ScriptResult;
 
 /// The player's running timer value for `ctype` (`TSkill::TimerValue`, the `Cycle`).
 fn timer_value(world: &GameWorld, player: CreatureId, ctype: ConditionType) -> i32 {
@@ -44,7 +45,7 @@ pub(super) fn npc_set_skill_timer_772(
     ctype: ConditionType,
     cycle: i32,
     count: i32,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     if world.creatures.player(player).is_none() {
         return Err("skill timer: player not found".into());
     }

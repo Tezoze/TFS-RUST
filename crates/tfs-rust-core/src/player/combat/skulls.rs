@@ -376,7 +376,7 @@ impl GameWorld {
             return;
         };
         let account_id = p.account_id as i32;
-        let guid = p.guid as i32;
+        let guid = p.guid.get() as i32;
         let ban_secs = i64::from(self.settings.pvp.ban_days_length).saturating_mul(86_400);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

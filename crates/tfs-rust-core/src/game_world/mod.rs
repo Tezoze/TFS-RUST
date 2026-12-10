@@ -53,6 +53,7 @@ use crate::protocol_hooks::{NullProtocolHooks, SharedProtocolHooks};
 use crate::spawn::SpawnManager;
 use crate::stability::StabilityManager;
 use crate::wildcard::WildcardTree;
+use tfs_rust_common::PlayerGuid;
 
 pub(crate) use crate::event_dispatcher::TileMoveEventItem;
 
@@ -93,7 +94,7 @@ pub struct GameWorld {
     /// GAME THREAD ONLY — insert/remove from IO threads must not be added without review.
     pub player_by_name: HashMap<String, CreatureId>,
     /// GAME THREAD ONLY — paired with `player_by_name`.
-    pub player_by_guid: rustc_hash::FxHashMap<u32, CreatureId>,
+    pub player_by_guid: rustc_hash::FxHashMap<PlayerGuid, CreatureId>,
     /// GAME THREAD ONLY — monster/NPC wire id → `CreatureId` (`GetCreature` hash).
     pub(crate) creature_by_wire: rustc_hash::FxHashMap<u32, CreatureId>,
     /// TFS `GAME_STATE_*` — Closed blocks new logins; Shutdown ends the loop after save.

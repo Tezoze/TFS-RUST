@@ -21,6 +21,7 @@ use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::item::Item;
 use crate::item::attributes::ItemAttributes;
+use crate::refused::LogRefused;
 use crate::tile::TileBody;
 use crate::visibility::can_see_floor;
 
@@ -228,15 +229,16 @@ impl GameWorld {
             })
             .unwrap_or_default();
         for iid in to_remove {
-            let _ = self.internal_remove_item_from_tile(pos, iid, u16::MAX);
+            self.internal_remove_item_from_tile(pos, iid, u16::MAX)
+                .log_refused();
         }
         if let Some(g) = snap.ground {
             let iid = self.items.insert(g.to_item());
-            let _ = self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT);
+            self.place_detached_item_or_destroy(pos, iid, CylinderFlags::NO_LIMIT);
         }
         for it in snap.down.into_iter().chain(snap.top) {
             let iid = self.items.insert(it.to_item());
-            let _ = self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT);
+            self.place_detached_item_or_destroy(pos, iid, CylinderFlags::NO_LIMIT);
         }
         self.map.live_dirty.remove(&pos);
     }

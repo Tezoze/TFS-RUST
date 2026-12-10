@@ -801,11 +801,11 @@ pub fn password_hash_config_from(cfg: &ConfigManager) -> Result<tfs_rust_db::Pas
             ))
         })?;
     }
-    tfs_rust_db::PasswordHashConfig::with_upgrade(
+    Ok(tfs_rust_db::PasswordHashConfig::with_upgrade(
         legacy_sha1_enabled,
         bcrypt_cost as u32,
         upgrade_sha1_on_login,
-    )
+    )?)
 }
 
 fn parse_upgrade_sha1_env(raw: &str) -> Option<bool> {

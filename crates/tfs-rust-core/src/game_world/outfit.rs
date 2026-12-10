@@ -19,6 +19,7 @@ use crate::creature::{CreatureKind, Outfit, OutfitEntry};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::login_out::creature_wire_id;
+use tfs_rust_lua::ScriptResult;
 
 impl GameWorld {
     /// `Game::playerRequestOutfit` — open outfit dialog (`0xC8`).
@@ -354,7 +355,7 @@ impl GameWorld {
     }
 
     /// `player:sendOutfitWindow()` — TFS `luaPlayerSendOutfitWindow`.
-    pub fn lua_script_send_outfit_window(&mut self, creature_u64: u64) -> Result<(), String> {
+    pub fn lua_script_send_outfit_window(&mut self, creature_u64: u64) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "sendOutfitWindow: creature not found".to_string())?;
@@ -374,7 +375,7 @@ impl GameWorld {
         look_legs: i32,
         look_feet: i32,
         look_addons: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "setOutfit: creature not found".to_string())?;

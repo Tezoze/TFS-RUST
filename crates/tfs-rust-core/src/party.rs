@@ -733,9 +733,9 @@ mod tests {
         ensure_walkable_tile(&mut world.map, pos_a, 100);
         ensure_walkable_tile(&mut world.map, pos_b, 100);
         let mut pa = test_player("Alice", pos_a);
-        pa.guid = 10;
+        pa.guid = tfs_rust_common::PlayerGuid::new(10);
         let mut pb = test_player("Bob", pos_b);
-        pb.guid = 11;
+        pb.guid = tfs_rust_common::PlayerGuid::new(11);
         let a = insert_player(&mut world, pa);
         let b = insert_player(&mut world, pb);
         world.register_conn_mapping(ConnId(1), a);
@@ -774,7 +774,7 @@ mod tests {
         world.player_party_invite(ConnId(1), a, 11);
         world.player_party_join(ConnId(2), b, 10);
         let mut c = test_player("Carol", Position::new(102, 100, 7));
-        c.guid = 12;
+        c.guid = tfs_rust_common::PlayerGuid::new(12);
         ensure_walkable_tile(&mut world.map, c.base.position, 100);
         let carol = insert_player(&mut world, c);
         world.register_conn_mapping(ConnId(3), carol);

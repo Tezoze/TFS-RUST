@@ -174,7 +174,9 @@ fn script_context_writes_only_inside_an_enclosing_script() {
         assert!(tfs_rust_lua::current_ctx(|_| ()).is_some());
         assert_eq!(
             tfs_rust_lua::call_lua_send_magic_effect(DEST.x, DEST.y, DEST.z, 1),
-            Err("Lua mutation scope not active".to_string())
+            Err(tfs_rust_lua::ScriptError::Other(
+                "Lua mutation scope not active".to_string()
+            ))
         );
     });
 }

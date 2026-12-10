@@ -16,6 +16,7 @@ use crate::ids::{CreatureId, ItemId};
 use crate::player_flags::PLAYER_FLAG_CAN_EDIT_HOUSES;
 use crate::return_value::ReturnValue;
 use crate::tile::Tile;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::enums::Direction;
 use tfs_rust_common::position::Position;
 
@@ -114,11 +115,11 @@ impl GameWorld {
         }
     }
 
-    fn house_is_owner_772(&self, house_id: u32, guid: u32) -> bool {
+    fn house_is_owner_772(&self, house_id: u32, guid: PlayerGuid) -> bool {
         self.houses.houses.get(&house_id).and_then(|a| a.owner_guid) == Some(guid)
     }
 
-    fn house_is_subowner_772(&self, house_id: u32, guid: u32) -> bool {
+    fn house_is_subowner_772(&self, house_id: u32, guid: PlayerGuid) -> bool {
         self.houses
             .houses
             .get(&house_id)

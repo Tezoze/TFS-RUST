@@ -4,8 +4,8 @@
 //! `src/tools.cpp` `transformToSHA1`.
 //! Design reference: otland/forgottenserver#2148 (self-describing stored hashes).
 
+use crate::error::{DbError, Result};
 use sha1::{Digest, Sha1};
-use tfs_rust_common::error::{Result, TfsRustError};
 
 /// bcrypt work factor and legacy SHA1 toggle (`config.lua`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,7 +37,7 @@ impl PasswordHashConfig {
         upgrade_sha1_on_login: bool,
     ) -> Result<Self> {
         if !(4..=31).contains(&bcrypt_cost) {
-            return Err(TfsRustError::Config(format!(
+            return Err(DbError::Config(format!(
                 "passwordHashCost must be between 4 and 31, got {bcrypt_cost}"
             )));
         }
@@ -102,7 +102,7 @@ pub fn needs_upgrade(stored: &str) -> bool {
 
 /// Hash a plaintext password with bcrypt (`$2b$…`, PHP `password_verify` compatible).
 pub fn hash_bcrypt(plaintext: &str, cost: u32) -> Result<String> {
-    bcrypt::hash(plaintext, cost).map_err(|e| TfsRustError::Database(format!("bcrypt hash: {e}")))
+    bcrypt::hash(plaintext, cost).map_err(|e| DbError::Invalid(format!("bcrypt hash: {e}")))
 }
 
 /// Async bcrypt hash — runs on the blocking thread pool (cost 12 ≈ hundreds of ms).
@@ -110,7 +110,7 @@ pub async fn hash_bcrypt_async(plaintext: &str, cost: u32) -> Result<String> {
     let plaintext = plaintext.to_owned();
     tokio::task::spawn_blocking(move || hash_bcrypt(&plaintext, cost))
         .await
-        .map_err(|e| TfsRustError::Database(format!("password hash task: {e}")))?
+        .map_err(|e| DbError::Invalid(format!("password hash task: {e}")))?
 }
 
 /// Synchronous verify — run on `spawn_blocking` when bcrypt is involved.
@@ -139,7 +139,7 @@ pub async fn verify_password(
             let stored = stored.to_owned();
             tokio::task::spawn_blocking(move || verify_password_sync(&plaintext, &stored, &cfg))
                 .await
-                .map_err(|e| TfsRustError::Database(format!("password verify task: {e}")))
+                .map_err(|e| DbError::Invalid(format!("password verify task: {e}")))
         }
         StoredPasswordFormat::Sha1Legacy | StoredPasswordFormat::Unknown => {
             Ok(verify_password_sync(plaintext, stored, &cfg))

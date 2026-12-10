@@ -11,8 +11,10 @@ use tfs_rust_common::{ConnId, Position};
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use crate::tile::flags as tilestate;
+use tfs_rust_common::PlayerGuid;
 
 /// 772 `TCreature::LogoutPossible` result (`crmain.cc:417-431`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,8 +152,8 @@ impl GameWorld {
             self.player_by_guid.remove(&guid);
             let db = self.db.clone();
             crate::persistence::db_writer::submit(async move {
-                if let Err(e) = tfs_rust_db::delete_player_online(&db, guid).await {
-                    tracing::warn!(error = %e, guid, "players_online delete failed");
+                if let Err(e) = tfs_rust_db::delete_player_online(&db, guid.get()).await {
+                    tracing::warn!(error = %e, %guid, "players_online delete failed");
                 }
             });
             if in_guild {
@@ -328,7 +330,7 @@ impl GameWorld {
     /// `None` = no existing body — caller should spawn from DB.
     pub(crate) fn player_try_takeover_for_login(
         &mut self,
-        guid: u32,
+        guid: PlayerGuid,
         name: &str,
         operating_system: u16,
         otclient_v8: u16,
@@ -660,7 +662,8 @@ impl GameWorld {
             if !crate::inventory::item_fits_equipment_slot(slot, it) {
                 continue;
             }
-            let _ = self.internal_remove_item_from_inventory_slot(victim, slot, iid);
+            self.internal_remove_item_from_inventory_slot(victim, slot, iid)
+                .log_refused();
             self.items.remove(iid);
             if let Some(p) = self.creatures.player_mut(victim) {
                 p.amulet_of_loss_saved = true;

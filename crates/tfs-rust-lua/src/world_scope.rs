@@ -21,6 +21,7 @@ use std::cell::RefCell;
 use mlua::{AnyUserData, Lua};
 
 use crate::context::LuaContext;
+use crate::script_error::ScriptResult;
 use crate::script_host::ScriptHost;
 
 type ReadFn = fn(&AnyUserData, &mut dyn FnMut(&dyn LuaContext)) -> mlua::Result<()>;
@@ -201,8 +202,8 @@ pub fn with_ctx<R>(f: impl FnOnce(&dyn LuaContext) -> mlua::Result<R>) -> mlua::
 
 /// Run `f` on the world lent by the innermost mutation scope.
 pub(crate) fn with_script_host<R>(
-    f: impl FnOnce(&mut dyn ScriptHost) -> Result<R, String>,
-) -> Result<R, String> {
+    f: impl FnOnce(&mut dyn ScriptHost) -> ScriptResult<R>,
+) -> ScriptResult<R> {
     let Some((handle, write)) = WRITE_STACK.with(|s| s.borrow().last().cloned()) else {
         return Err("Lua mutation scope not active".into());
     };
@@ -218,7 +219,7 @@ pub(crate) fn with_script_host<R>(
         Err(e) => {
             tracing::error!(error = %e, "Lua mutation scope is not writable");
             debug_assert!(false, "Lua mutation scope is not writable: {e}");
-            Err(format!("Lua mutation scope is not writable: {e}"))
+            Err(format!("Lua mutation scope is not writable: {e}").into())
         }
     }
 }

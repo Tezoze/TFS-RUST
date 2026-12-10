@@ -19,6 +19,8 @@ use crate::event_dispatcher::TileMoveEventItem;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::attributes::CustomAttrValue;
+use crate::refused::LogRefused;
+use tfs_rust_lua::ScriptResult;
 
 const MESSAGE_INFO_DESCR: u8 = 0x16;
 const MESSAGE_STATUS_SMALL: u8 = 0x17;
@@ -80,7 +82,7 @@ pub fn load_from_data_dir(data_dir: &Path) -> DoorIdTables {
     }
 }
 
-fn load_from_file(path: &Path) -> Result<DoorIdTables, String> {
+fn load_from_file(path: &Path) -> ScriptResult<DoorIdTables> {
     let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lua = Lua::new();
     let value: Value = lua
@@ -109,7 +111,7 @@ fn load_from_file(path: &Path) -> Result<DoorIdTables, String> {
     })
 }
 
-fn parse_id_set(root: &mlua::Table, key: &str) -> Result<HashSet<u16>, String> {
+fn parse_id_set(root: &mlua::Table, key: &str) -> ScriptResult<HashSet<u16>> {
     let value: Value = root.get(key).map_err(|e| e.to_string())?;
     let Value::Table(table) = value else {
         return Ok(HashSet::new());
@@ -124,7 +126,7 @@ fn parse_id_set(root: &mlua::Table, key: &str) -> Result<HashSet<u16>, String> {
     Ok(out)
 }
 
-fn parse_id_map(root: &mlua::Table, key: &str) -> Result<HashMap<u16, u16>, String> {
+fn parse_id_map(root: &mlua::Table, key: &str) -> ScriptResult<HashMap<u16, u16>> {
     let value: Value = root.get(key).map_err(|e| e.to_string())?;
     let Value::Table(table) = value else {
         return Ok(HashMap::new());
@@ -480,15 +482,21 @@ fn player_level(world: &GameWorld, cid: CreatureId) -> u32 {
 }
 
 fn transform(world: &mut GameWorld, item_id: ItemId, new_type: u16) {
-    let _ = world.lua_script_item_transform(item_id.data().as_ffi(), new_type, -1);
+    world
+        .lua_script_item_transform(item_id.data().as_ffi(), new_type, -1)
+        .log_refused();
 }
 
 fn teleport(world: &mut GameWorld, cid: CreatureId, dest: Position, push: bool) {
-    let _ = world.lua_script_creature_teleport(cid.data().as_ffi(), dest.x, dest.y, dest.z, push);
+    world
+        .lua_script_creature_teleport(cid.data().as_ffi(), dest.x, dest.y, dest.z, push)
+        .log_refused();
 }
 
 fn send_text(world: &mut GameWorld, cid: CreatureId, class: u8, text: &str) {
-    let _ = world.lua_script_player_send_text_message(cid.data().as_ffi(), class, text.into());
+    world
+        .lua_script_player_send_text_message(cid.data().as_ffi(), class, text.into())
+        .log_refused();
 }
 
 #[cfg(test)]
@@ -626,7 +634,9 @@ mod tests {
             }),
         );
         if let Some(guid) = owner {
-            world.houses.set_owner(7, guid);
+            world
+                .houses
+                .set_owner(7, tfs_rust_common::PlayerGuid::new(guid));
         }
         let mut door = Item::new_single(1210);
         door.parent = Some(Cylinder::Tile { pos });

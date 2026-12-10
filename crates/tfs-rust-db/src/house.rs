@@ -3,9 +3,9 @@
 
 use std::collections::HashMap;
 
+use crate::error::Result;
 use crate::pool::DbPool;
 use sqlx::{FromRow, MySql, QueryBuilder};
-use tfs_rust_common::error::{Result, TfsRustError};
 
 const UPSERT_CHUNK: usize = 50;
 const TILE_STORE_INSERT_CHUNK: usize = 32;
@@ -86,19 +86,13 @@ pub(crate) async fn replace_house_tiles_tx(
         ids.push_bind(as_i32(id));
     }
     qb.push(")");
-    qb.build()
-        .execute(&mut **tx)
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    qb.build().execute(&mut **tx).await?;
     for chunk in save.rows.chunks(TILE_STORE_INSERT_CHUNK) {
         let mut qb = QueryBuilder::<MySql>::new("INSERT INTO tile_store (house_id, data) VALUES ");
         push_insert_values(&mut qb, chunk, |mut b, row| {
             b.push_bind(row.house_id).push_bind(&row.data);
         });
-        qb.build()
-            .execute(&mut **tx)
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        qb.build().execute(&mut **tx).await?;
     }
     Ok(())
 }
@@ -200,22 +194,15 @@ impl<'a> HouseStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     /// Matches `IOMapSerialize::saveHouseItems`: delete all tile rows, then insert fresh blobs.
     pub async fn replace_all_tile_store(&self, rows: &[TileStoreRow]) -> Result<()> {
-        let mut tx = self
-            .pool
-            .inner()
-            .begin()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        let mut tx = self.pool.inner().begin().await?;
 
         sqlx::query("DELETE FROM tile_store")
             .execute(&mut *tx)
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         for chunk in rows.chunks(TILE_STORE_INSERT_CHUNK) {
             let mut qb =
@@ -223,15 +210,10 @@ impl<'a> HouseStore<'a> {
             push_insert_values(&mut qb, chunk, |mut b, row| {
                 b.push_bind(row.house_id).push_bind(&row.data);
             });
-            qb.build()
-                .execute(&mut *tx)
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            qb.build().execute(&mut *tx).await?;
         }
 
-        tx.commit()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -253,7 +235,6 @@ impl<'a> HouseStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     /// C++ `IOLoginData::getGuidByName` — lowercase-insensitive name → player id.
@@ -274,7 +255,6 @@ impl<'a> HouseStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     /// Bulk `getGuidByName` for access-list parse (lowercase name keys).
@@ -302,8 +282,7 @@ impl<'a> HouseStore<'a> {
                         qb.build_query_as().fetch_all(&pool).await
                     }
                 })
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+                .await?;
             for (id, name) in rows {
                 out.insert(name.to_ascii_lowercase(), as_u32(id));
             }
@@ -327,7 +306,6 @@ impl<'a> HouseStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     /// C++ `IOMapSerialize::loadHouseInfo` — guest/subowner/door lists (`list` column, not `data`).
@@ -344,22 +322,15 @@ impl<'a> HouseStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     /// C++ `IOMapSerialize::saveHouseInfo` — replace all access list rows.
     pub async fn replace_all_house_lists(&self, rows: &[HouseListRow]) -> Result<()> {
-        let mut tx = self
-            .pool
-            .inner()
-            .begin()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        let mut tx = self.pool.inner().begin().await?;
 
         sqlx::query("DELETE FROM house_lists")
             .execute(&mut *tx)
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         for row in rows {
             sqlx::query("INSERT INTO house_lists (house_id, listid, list) VALUES (?, ?, ?)")
@@ -367,13 +338,10 @@ impl<'a> HouseStore<'a> {
                 .bind(row.listid)
                 .bind(&row.list)
                 .execute(&mut *tx)
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+                .await?;
         }
 
-        tx.commit()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -418,8 +386,7 @@ impl<'a> HouseStore<'a> {
                         qb.build().execute(&pool).await
                     }
                 })
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+                .await?;
         }
         Ok(())
     }
@@ -442,7 +409,6 @@ impl<'a> HouseStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     pub async fn update_house_owner_state(
@@ -468,8 +434,7 @@ impl<'a> HouseStore<'a> {
         .bind(highest_bidder)
         .bind(as_i32(id))
         .execute(self.pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
         Ok(())
     }
 
@@ -489,8 +454,7 @@ impl<'a> HouseStore<'a> {
         )
         .bind(now)
         .fetch_all(self.pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
         Ok(rows
             .into_iter()
             .map(|(id, owner)| (as_u32(id), as_u32(owner)))
@@ -501,8 +465,7 @@ impl<'a> HouseStore<'a> {
     pub async fn guild_leader_guids(&self) -> Result<Vec<u32>> {
         let rows: Vec<(i32,)> = sqlx::query_as("SELECT ownerid FROM guilds")
             .fetch_all(self.pool.inner())
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(rows.into_iter().map(|r| as_u32(r.0)).collect())
     }
 }

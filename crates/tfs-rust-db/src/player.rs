@@ -3,10 +3,10 @@
 //
 // SQL types: `schema.sql` / `migrations/20240101000000_tfs_142_baseline.sql` (`players`, `guild_membership`, …).
 
+use crate::error::Result;
 use crate::items::{ItemRecord, ItemStore, ItemTable};
 use crate::pool::DbPool;
 use sqlx::FromRow;
-use tfs_rust_common::error::{Result, TfsRustError};
 
 /// Full `players` row — Rust types match TFS 1.4.2 MariaDB column signedness/size.
 #[derive(Debug, Clone, FromRow)]
@@ -162,7 +162,6 @@ impl<'a> PlayerStore<'a> {
                 async move { load_player_snapshot(&pool, &name).await }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     /// C++ `IOLoginData::savePlayer` — transactional; does not retry the whole transaction (retry outer caller if needed).
@@ -173,16 +172,9 @@ impl<'a> PlayerStore<'a> {
                 .await;
         }
 
-        let mut tx = self
-            .pool
-            .inner()
-            .begin()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        let mut tx = self.pool.inner().begin().await?;
         Self::write_player_tx(&mut tx, data).await?;
-        tx.commit()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -206,12 +198,7 @@ impl<'a> PlayerStore<'a> {
     where
         D: std::borrow::Borrow<PlayerSaveData> + Sync,
     {
-        let mut tx = self
-            .pool
-            .inner()
-            .begin()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        let mut tx = self.pool.inner().begin().await?;
         for data in datas {
             let data: &PlayerSaveData = data.borrow();
             if data.player.save == 0 {
@@ -220,16 +207,13 @@ impl<'a> PlayerStore<'a> {
                     .bind(data.player.lastip)
                     .bind(data.player.id)
                     .execute(&mut *tx)
-                    .await
-                    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+                    .await?;
             } else {
                 Self::write_player_tx(&mut tx, data).await?;
             }
         }
         crate::house::replace_house_tiles_tx(&mut tx, houses).await?;
-        tx.commit()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -311,14 +295,12 @@ impl<'a> PlayerStore<'a> {
         .bind(p.soul_max_count)
         .bind(p.id)
         .execute(&mut **tx)
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
 
         sqlx::query("DELETE FROM player_spells WHERE player_id = ?")
             .bind(p.id)
             .execute(&mut **tx)
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         // Multi-row inserts like the items (`ItemStore::save_items_tx`): one round trip
         // per chunk instead of one per row (audit M5).
@@ -329,10 +311,7 @@ impl<'a> PlayerStore<'a> {
             qb.push_values(chunk, |mut row, spell| {
                 row.push_bind(p.id).push_bind(spell);
             });
-            qb.build()
-                .execute(&mut **tx)
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            qb.build().execute(&mut **tx).await?;
         }
 
         ItemStore::save_items_tx(tx, p.id, ItemTable::Inventory, &data.items.inventory).await?;
@@ -347,8 +326,7 @@ impl<'a> PlayerStore<'a> {
         sqlx::query("DELETE FROM player_storage WHERE player_id = ?")
             .bind(p.id)
             .execute(&mut **tx)
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         for chunk in data.storage.chunks(INSERT_CHUNK_ROWS) {
             let mut qb = sqlx::QueryBuilder::<sqlx::MySql>::new(
@@ -357,10 +335,7 @@ impl<'a> PlayerStore<'a> {
             qb.push_values(chunk, |mut row, (k, v)| {
                 row.push_bind(p.id).push_bind(*k).push_bind(*v);
             });
-            qb.build()
-                .execute(&mut **tx)
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            qb.build().execute(&mut **tx).await?;
         }
         Ok(())
     }
@@ -379,8 +354,7 @@ impl<'a> PlayerStore<'a> {
                         .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -416,8 +390,7 @@ impl<'a> PlayerStore<'a> {
                     .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -439,7 +412,6 @@ impl<'a> PlayerStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     /// C++ `IOLoginData::addVIPEntry`.
@@ -473,8 +445,7 @@ impl<'a> PlayerStore<'a> {
                     .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -493,8 +464,7 @@ impl<'a> PlayerStore<'a> {
                     .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -529,8 +499,7 @@ impl<'a> PlayerStore<'a> {
                     .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 }

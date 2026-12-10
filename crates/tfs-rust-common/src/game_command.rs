@@ -74,21 +74,21 @@ pub enum GameCommand {
     },
     /// Offline VIP add — `IOLoginData::getGuidByNameEx` finished off the game thread.
     VipLookupFinished {
-        requester_guid: u32,
+        requester_guid: crate::PlayerGuid,
         /// `None` when no living character matches the typed name.
-        target_guid: Option<u32>,
+        target_guid: Option<crate::PlayerGuid>,
         target_name: String,
     },
     /// Offline `GetCharacterID` for a chat channel command (7.72 `InviteToChannel`,
     /// `ExcludeFromChannel`, `CPrivateChannel`) finished off the game thread.
     ChannelNameLookupFinished {
-        requester_guid: u32,
+        requester_guid: crate::PlayerGuid,
         /// Which command asked (`chat::own_channel_772::ChannelNameRequest`).
         request: u8,
         /// The name as the client typed it.
         typed_name: String,
         /// Guid and stored name, `None` when no character has that name.
-        found: Option<(u32, String)>,
+        found: Option<(crate::PlayerGuid, String)>,
     },
     /// Offline `GetCharacterID` for mailbox `SendMail` (`moveuse.cc:764-770`).
     MailLookupFinished {
@@ -96,11 +96,11 @@ pub enum GameCommand {
         item_id: u64,
         town_id: u32,
         /// `None` when no living character matches the addressee.
-        guid: Option<u32>,
+        guid: Option<crate::PlayerGuid>,
     },
     /// Offline mail DB append finished (`mail/delivery.rs`).
     MailDeliveryFinished {
-        guid: u32,
+        guid: crate::PlayerGuid,
         ok: bool,
         /// `(pid, sid, itemtype)` rows written this append; empty on failure.
         /// Used to detect a stale `PlayerLoaded` that raced the persist.

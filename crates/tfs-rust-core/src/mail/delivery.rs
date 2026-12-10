@@ -16,6 +16,7 @@ use tfs_rust_db::player::LoadedPlayerData;
 use crate::game_world::GameWorld;
 use crate::game_world::save::append_save_item_tree;
 use crate::ids::ItemId;
+use tfs_rust_common::PlayerGuid;
 
 const MAX_APPEND_FAILS: u8 = 3;
 
@@ -65,7 +66,12 @@ pub struct DeferredLogin {
 
 impl GameWorld {
     /// Detach+stamp already done by caller. Serialize the tree now and spawn DB append.
-    pub(crate) fn queue_offline_mail(&mut self, item_id: ItemId, guid: u32, town_id: u32) -> bool {
+    pub(crate) fn queue_offline_mail(
+        &mut self,
+        item_id: ItemId,
+        guid: PlayerGuid,
+        town_id: u32,
+    ) -> bool {
         let pid = crate::depot_append::depot_table_root_pid(
             self.mechanics.profile.depot_locker_structure,
             town_id,
@@ -96,7 +102,11 @@ impl GameWorld {
         crate::depot_append::prepend_offset_records(&mut loaded.items.depot, records.to_vec());
     }
 
-    pub(crate) fn splice_outbox_into_loaded(&self, guid: u32, loaded: &mut LoadedPlayerData) {
+    pub(crate) fn splice_outbox_into_loaded(
+        &self,
+        guid: PlayerGuid,
+        loaded: &mut LoadedPlayerData,
+    ) {
         let Some(outbox) = self.mail.outbox.get(&guid) else {
             return;
         };
@@ -106,7 +116,7 @@ impl GameWorld {
     }
 
     /// Defer only while a DB append is in flight (stale `PlayerLoaded` would miss the write).
-    pub(crate) fn mail_login_should_defer(&self, guid: u32) -> bool {
+    pub(crate) fn mail_login_should_defer(&self, guid: PlayerGuid) -> bool {
         if self.player_by_guid.contains_key(&guid) {
             return false;
         }
@@ -117,7 +127,11 @@ impl GameWorld {
     }
 
     /// Fresh login after ack: splice if the load missed the append, else drop (no duplicate).
-    pub(crate) fn apply_outbox_to_loaded(&mut self, guid: u32, loaded: &mut LoadedPlayerData) {
+    pub(crate) fn apply_outbox_to_loaded(
+        &mut self,
+        guid: PlayerGuid,
+        loaded: &mut LoadedPlayerData,
+    ) {
         let Some(outbox) = self.mail.outbox.get(&guid) else {
             return;
         };
@@ -139,7 +153,7 @@ impl GameWorld {
         self.consume_mail_outbox(guid);
     }
 
-    pub(crate) fn consume_mail_outbox(&mut self, guid: u32) {
+    pub(crate) fn consume_mail_outbox(&mut self, guid: PlayerGuid) {
         if let Some(outbox) = self.mail.outbox.remove(&guid) {
             for pending in outbox.pending {
                 if !pending.delivered_live {
@@ -150,7 +164,11 @@ impl GameWorld {
     }
 
     /// TakeOver: live town depot wins; mark so ack does not splice a duplicate.
-    pub(crate) fn deliver_pending_mail_live(&mut self, cid: crate::ids::CreatureId, guid: u32) {
+    pub(crate) fn deliver_pending_mail_live(
+        &mut self,
+        cid: crate::ids::CreatureId,
+        guid: PlayerGuid,
+    ) {
         let Some(outbox) = self.mail.outbox.get_mut(&guid) else {
             return;
         };
@@ -176,7 +194,7 @@ impl GameWorld {
 
     pub(crate) fn apply_mail_delivery_finished(
         &mut self,
-        guid: u32,
+        guid: PlayerGuid,
         ok: bool,
         appended: Vec<(i32, i32, u16)>,
     ) {
@@ -199,7 +217,7 @@ impl GameWorld {
                 }
             }
             tracing::warn!(
-                guid,
+                %guid,
                 fails = outbox.fail_count,
                 "offline mail DB append failed"
             );
@@ -208,14 +226,17 @@ impl GameWorld {
     }
 
     /// After an ack, finish a deferred login if nothing is still in flight.
-    pub(crate) fn take_deferred_login_if_mail_ready(&mut self, guid: u32) -> Option<DeferredLogin> {
+    pub(crate) fn take_deferred_login_if_mail_ready(
+        &mut self,
+        guid: PlayerGuid,
+    ) -> Option<DeferredLogin> {
         if self.mail_login_should_defer(guid) {
             return None;
         }
         self.mail.deferred_login.remove(&guid)
     }
 
-    fn spawn_mail_append(&mut self, guid: u32) {
+    fn spawn_mail_append(&mut self, guid: PlayerGuid) {
         let Some(sched) = self.scheduler.as_ref() else {
             return;
         };
@@ -245,7 +266,7 @@ impl GameWorld {
         handle.spawn(async move {
             let store = ItemStore::new(&db);
             let mut rows = store
-                .load_items(guid as i32, ItemTable::Depot)
+                .load_items(guid.get() as i32, ItemTable::Depot)
                 .await
                 .unwrap_or_default();
             let added = batch.len();
@@ -255,7 +276,7 @@ impl GameWorld {
                 .map(|r| (r.pid, r.sid, r.itemtype))
                 .collect();
             let ok = store
-                .save_items(guid as i32, ItemTable::Depot, &rows)
+                .save_items(guid.get() as i32, ItemTable::Depot, &rows)
                 .await
                 .is_ok();
             let appended = if ok { appended } else { Vec::new() };

@@ -39,6 +39,7 @@ use tfs_rust_content::house_prices::{HouseRentPolicy, compute_rent};
 use tfs_rust_content::houses_xml::HouseXmlEntry;
 
 use crate::ids::ItemId;
+use tfs_rust_common::PlayerGuid;
 
 /// Runtime house registry + access lists (`Houses` / `House` in TFS).
 #[derive(Debug, Default)]
@@ -48,9 +49,9 @@ pub struct HouseManager {
     /// Per-door access lists keyed by `(house_id, door_id)` — C++ `Door::accessList`.
     pub door_lists: HashMap<(u32, u8), AccessList>,
     /// TFS `Game::bedSleepersMap` — sleeper GUID → occupied bed item (`game.cpp`).
-    pub bed_sleepers: HashMap<u32, ItemId>,
+    pub bed_sleepers: HashMap<PlayerGuid, ItemId>,
     /// `Player::setEditHouse` session keyed by player GUID.
-    pub edit_sessions: HashMap<u32, HouseEditSession>,
+    pub edit_sessions: HashMap<PlayerGuid, HouseEditSession>,
     /// Name → GUID cache for access-list parse (boot + logins).
     pub name_to_guid: HashMap<String, u32>,
     /// Offline eviction: item ids waiting to be written into `player_depotitems`
@@ -133,9 +134,13 @@ impl HouseManager {
         }
     }
 
-    pub fn set_owner(&mut self, house_id: u32, guid: u32) {
+    pub fn set_owner(&mut self, house_id: u32, guid: PlayerGuid) {
         let access = self.houses.entry(house_id).or_default();
-        access.owner_guid = if guid == 0 { None } else { Some(guid) };
+        access.owner_guid = if guid == PlayerGuid::new(0) {
+            None
+        } else {
+            Some(guid)
+        };
         access.owner_name.clear();
         self.records
             .entry(house_id)
@@ -143,7 +148,7 @@ impl HouseManager {
     }
 
     /// TFS `Map::getHouseByPlayerId` — first house owned by `guid`, if any.
-    pub fn house_id_for_owner(&self, guid: u32) -> Option<u32> {
+    pub fn house_id_for_owner(&self, guid: PlayerGuid) -> Option<u32> {
         self.houses
             .iter()
             .find_map(|(id, access)| (access.owner_guid == Some(guid)).then_some(*id))
@@ -157,7 +162,7 @@ impl HouseManager {
     }
 
     /// Login / takeover: fill `ownerName` for every house this GUID owns.
-    pub fn set_owner_name_for_guid(&mut self, guid: u32, name: &str) {
+    pub fn set_owner_name_for_guid(&mut self, guid: PlayerGuid, name: &str) {
         for access in self.houses.values_mut() {
             if access.owner_guid == Some(guid) {
                 access.owner_name = name.to_string();
@@ -165,7 +170,7 @@ impl HouseManager {
         }
     }
 
-    pub fn apply_owner_names(&mut self, guid_to_name: &HashMap<u32, String>) {
+    pub fn apply_owner_names(&mut self, guid_to_name: &HashMap<PlayerGuid, String>) {
         for access in self.houses.values_mut() {
             if let Some(g) = access.owner_guid
                 && let Some(n) = guid_to_name.get(&g)
@@ -179,7 +184,7 @@ impl HouseManager {
     pub fn access_level(
         &self,
         house_id: u32,
-        player_guid: u32,
+        player_guid: PlayerGuid,
         can_edit_houses: bool,
     ) -> AccessHouseLevel {
         if can_edit_houses {
@@ -202,7 +207,7 @@ impl HouseManager {
 
     /// TFS `House::isInvited` — `house.cpp` (owner, subowner, guest list).
     /// Unknown house id stays unrestricted for tile/item moves (existing contract).
-    pub fn is_invited(&self, house_id: u32, player_guid: u32) -> bool {
+    pub fn is_invited(&self, house_id: u32, player_guid: PlayerGuid) -> bool {
         let Some(access) = self.houses.get(&house_id) else {
             return true;
         };
@@ -220,7 +225,7 @@ impl HouseManager {
         &self,
         house_id: u32,
         door_id: u8,
-        player_guid: u32,
+        player_guid: PlayerGuid,
         can_edit_houses: bool,
     ) -> bool {
         if self.access_level(house_id, player_guid, can_edit_houses) >= AccessHouseLevel::SubOwner {
@@ -235,7 +240,7 @@ impl HouseManager {
         &self,
         house_id: u32,
         list_id: u32,
-        player_guid: u32,
+        player_guid: PlayerGuid,
         can_edit_houses: bool,
     ) -> bool {
         can_edit_access_list(
@@ -316,7 +321,7 @@ impl HouseManager {
     }
 
     /// Stub kept for call-site compatibility; teleport lives on [`GameWorld::house_kick_player`].
-    pub fn kick_player(&mut self, _house_id: u32, _player_guid: u32) {}
+    pub fn kick_player(&mut self, _house_id: u32, _player_guid: PlayerGuid) {}
 }
 
 #[cfg(test)]
@@ -326,78 +331,86 @@ mod tests {
     #[test]
     fn door_can_use_owner_and_subowner() {
         let mut h = HouseManager::default();
-        h.set_owner(1, 10);
-        h.houses.entry(1).or_default().subowners.insert(20);
-        h.houses.entry(1).or_default().guests.insert(30);
-        assert!(h.door_can_use(1, 1, 10, false));
-        assert!(h.door_can_use(1, 1, 20, false));
-        assert!(!h.door_can_use(1, 1, 30, false));
-        assert!(!h.door_can_use(1, 1, 99, false));
+        h.set_owner(1, PlayerGuid::new(10));
+        h.houses
+            .entry(1)
+            .or_default()
+            .subowners
+            .insert(PlayerGuid::new(20));
+        h.houses
+            .entry(1)
+            .or_default()
+            .guests
+            .insert(PlayerGuid::new(30));
+        assert!(h.door_can_use(1, 1, PlayerGuid::new(10), false));
+        assert!(h.door_can_use(1, 1, PlayerGuid::new(20), false));
+        assert!(!h.door_can_use(1, 1, PlayerGuid::new(30), false));
+        assert!(!h.door_can_use(1, 1, PlayerGuid::new(99), false));
     }
 
     #[test]
     fn door_can_use_per_door_list() {
         let mut h = HouseManager::default();
-        h.set_owner(1, 10);
+        h.set_owner(1, PlayerGuid::new(10));
         h.apply_list_row(1, 3, "alice\nbob", |name| match name {
             "alice" => Some(100),
             "bob" => Some(200),
             _ => None,
         });
-        assert!(h.door_can_use(1, 3, 100, false));
-        assert!(h.door_can_use(1, 3, 200, false));
-        assert!(!h.door_can_use(1, 3, 300, false));
-        assert!(!h.door_can_use(1, 4, 100, false));
+        assert!(h.door_can_use(1, 3, PlayerGuid::new(100), false));
+        assert!(h.door_can_use(1, 3, PlayerGuid::new(200), false));
+        assert!(!h.door_can_use(1, 3, PlayerGuid::new(300), false));
+        assert!(!h.door_can_use(1, 4, PlayerGuid::new(100), false));
     }
 
     #[test]
     fn door_can_use_star_allows_everyone() {
         let mut h = HouseManager::default();
-        h.set_owner(1, 10);
+        h.set_owner(1, PlayerGuid::new(10));
         h.apply_list_row(1, 2, "*", |_| None);
-        assert!(h.door_can_use(1, 2, 999, false));
+        assert!(h.door_can_use(1, 2, PlayerGuid::new(999), false));
     }
 
     #[test]
     fn door_can_use_can_edit_houses() {
         let mut h = HouseManager::default();
-        h.set_owner(1, 10);
-        assert!(h.door_can_use(1, 1, 999, true));
+        h.set_owner(1, PlayerGuid::new(10));
+        assert!(h.door_can_use(1, 1, PlayerGuid::new(999), true));
     }
 
     #[test]
     fn guest_and_subowner_lists_from_db_ids() {
         let mut h = HouseManager::default();
-        h.set_owner(1, 10);
+        h.set_owner(1, PlayerGuid::new(10));
         h.apply_list_row(1, GUEST_LIST, "guest", |n| {
             if n == "guest" { Some(30) } else { None }
         });
         h.apply_list_row(1, SUBOWNER_LIST, "sub", |n| {
             if n == "sub" { Some(20) } else { None }
         });
-        assert!(h.is_invited(1, 30));
-        assert!(h.door_can_use(1, 1, 20, false));
-        assert!(!h.door_can_use(1, 1, 30, false));
+        assert!(h.is_invited(1, PlayerGuid::new(30)));
+        assert!(h.door_can_use(1, 1, PlayerGuid::new(20), false));
+        assert!(!h.door_can_use(1, 1, PlayerGuid::new(30), false));
     }
 
     #[test]
     fn guest_star_invites_everyone() {
         let mut h = HouseManager::default();
-        h.set_owner(1, 10);
+        h.set_owner(1, PlayerGuid::new(10));
         h.apply_list_row(1, GUEST_LIST, "*", |_| None);
-        assert!(h.is_invited(1, 999));
-        assert!(!h.door_can_use(1, 1, 999, false));
+        assert!(h.is_invited(1, PlayerGuid::new(999)));
+        assert!(!h.door_can_use(1, 1, PlayerGuid::new(999), false));
     }
 
     #[test]
     fn house_id_for_owner_finds_owned_house() {
         let mut h = HouseManager::default();
-        h.set_owner(7, 42);
-        h.set_owner(8, 99);
-        assert_eq!(h.house_id_for_owner(42), Some(7));
-        assert_eq!(h.house_id_for_owner(99), Some(8));
-        assert_eq!(h.house_id_for_owner(1), None);
-        h.set_owner(7, 0);
-        assert_eq!(h.house_id_for_owner(42), None);
+        h.set_owner(7, PlayerGuid::new(42));
+        h.set_owner(8, PlayerGuid::new(99));
+        assert_eq!(h.house_id_for_owner(PlayerGuid::new(42)), Some(7));
+        assert_eq!(h.house_id_for_owner(PlayerGuid::new(99)), Some(8));
+        assert_eq!(h.house_id_for_owner(PlayerGuid::new(1)), None);
+        h.set_owner(7, PlayerGuid::new(0));
+        assert_eq!(h.house_id_for_owner(PlayerGuid::new(42)), None);
     }
 }

@@ -4,6 +4,7 @@ use crate::test_support::{
 };
 use crate::tile::{Tile, TileBody};
 use std::sync::Arc;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::ScriptContext;
 use tfs_rust_common::enums::ZoneType;
 
@@ -642,9 +643,9 @@ fn set_ghost_mode_removes_then_readds_for_normal_viewers() {
     let pos = Position::new(50, 50, 7);
     ensure_walkable_tile(&mut world.map, pos, 100);
     let mut ghost = test_player("Sparkle", pos);
-    ghost.guid = 11;
+    ghost.guid = PlayerGuid::new(11);
     let mut viewer = test_player("Witness", pos);
-    viewer.guid = 22;
+    viewer.guid = PlayerGuid::new(22);
     let ghost_id = crate::test_support::insert_spectator_player(&mut world, ConnId(1), ghost);
     let _viewer = crate::test_support::insert_spectator_player(&mut world, ConnId(2), viewer);
 
@@ -711,10 +712,10 @@ fn set_ghost_mode_keeps_body_for_access_viewers() {
     let pos = Position::new(50, 50, 7);
     ensure_walkable_tile(&mut world.map, pos, 100);
     let mut ghost = test_player("Sparkle", pos);
-    ghost.guid = 11;
+    ghost.guid = PlayerGuid::new(11);
     ghost.group_id = 6;
     let mut gm = test_player("God", pos);
-    gm.guid = 33;
+    gm.guid = PlayerGuid::new(33);
     gm.group_id = 6;
     let ghost_id = crate::test_support::insert_spectator_player(&mut world, ConnId(1), ghost);
     crate::test_support::insert_spectator_player(&mut world, ConnId(3), gm);
@@ -783,7 +784,7 @@ fn set_ghost_mode_sends_empty_outfit_to_self() {
     assert!(
         pkts.iter().any(|p| {
             p.first() == Some(&server::CREATURE_OUTFIT)
-                && p.get(1..5) == Some(&guid.to_le_bytes())
+                && p.get(1..5) == Some(&guid.get().to_le_bytes())
                 && p.get(5..7) == Some(&[0, 0])
         }),
         "ghost should send 0x8E lookType 0 (invisible animation) to self: {pkts:?}"

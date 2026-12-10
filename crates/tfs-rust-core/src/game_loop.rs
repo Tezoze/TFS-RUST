@@ -23,6 +23,7 @@ use crate::game_world::{GameWorld, OutgoingPacket};
 use crate::ids::CreatureId;
 use crate::login::{self, LoginIngest, MAX_CONCURRENT_LOGIN_LOADS, MAX_QUEUED_LOGIN_LOADS};
 use crate::receiving::{PendingQueue, handle_game_packet};
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_db::death::DeathStore;
 use tfs_rust_db::player::LoadedPlayerData;
 use tfs_rust_net::{
@@ -694,7 +695,7 @@ fn handle_player_loaded(
             return;
         }
     };
-    let guid = u32::try_from(loaded.player.id).unwrap_or(0);
+    let guid = PlayerGuid::new(u32::try_from(loaded.player.id).unwrap_or(0));
     // Relog gate (audit H1): a load that raced a save of this character is stale.
     // TakeOver keeps the live body, so the loaded row is not used there.
     if !world.player_by_guid.contains_key(&guid) {
@@ -710,7 +711,7 @@ fn handle_player_loaded(
             LoginSaveGate::Ready => world.player_saves.note_logged_in(guid),
             LoginSaveGate::WaitForSave => {
                 debug!(
-                    guid,
+                    %guid,
                     conn_id = conn_id.0,
                     "login waits for an in-flight save"
                 );
@@ -727,7 +728,7 @@ fn handle_player_loaded(
             }
             LoginSaveGate::Reload => {
                 debug!(
-                    guid,
+                    %guid,
                     conn_id = conn_id.0,
                     "login reloads after a save committed"
                 );

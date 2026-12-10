@@ -13,7 +13,7 @@ thread_local! {
 fn capture_text_dialog_applier(
     _: &mut dyn std::any::Any,
     mutation: crate::lua_mutation::LuaMutation,
-) -> Result<(), String> {
+) -> crate::ScriptResult<()> {
     if let crate::lua_mutation::LuaMutation::PlayerShowTextDialog {
         item_type, text, ..
     } = mutation

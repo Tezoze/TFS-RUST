@@ -10,6 +10,7 @@ use tfs_rust_content::item_abilities::combat_absorb_index;
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 
 impl GameWorld {
     /// Reduce incoming damage from equipped `absorb_percent`, then WearOut chargeable jewelry.
@@ -82,7 +83,8 @@ impl GameWorld {
             return;
         };
         if destroy {
-            let _ = self.internal_remove_item_from_inventory_slot(cid, slot, iid);
+            self.internal_remove_item_from_inventory_slot(cid, slot, iid)
+                .log_refused();
             self.items.remove(iid);
             self.recompute_player_inventory_weight(cid);
             self.broadcast_player_inventory_slot(cid, slot, None);

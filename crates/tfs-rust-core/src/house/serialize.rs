@@ -16,6 +16,7 @@ use crate::ids::ItemId;
 use crate::item::Item;
 use crate::item::attributes::AttrType;
 use crate::item::blob::{parse_item_blob_from_stream, write_item_blob};
+use crate::refused::LogRefused;
 use crate::tile::Tile;
 
 /// Decoded house-tile item (tests + loader).
@@ -250,7 +251,9 @@ fn strip_moveable_house_items(world: &mut GameWorld, pos: Position) {
         .unwrap_or_default();
     for root in roots {
         let tree = house_container_tree(world, root);
-        let _ = world.internal_remove_item_from_tile(pos, root, u16::MAX);
+        world
+            .internal_remove_item_from_tile(pos, root, u16::MAX)
+            .log_refused();
         for id in tree {
             world.container_registry.remove(id);
             world.items.remove(id);
@@ -326,7 +329,9 @@ fn place_loaded_item(
         };
         add_child_to_container(world, iid, cid);
     }
-    let _ = world.internal_add_item_to_tile(pos, iid, crate::cylinder::CylinderFlags::NO_LIMIT);
+    world
+        .internal_add_item_to_tile(pos, iid, crate::cylinder::CylinderFlags::NO_LIMIT)
+        .log_refused();
     Some(iid)
 }
 

@@ -1,10 +1,10 @@
 //! Sqlx migrator. Default migration set ships in `crates/tfs-rust-db/migrations/` (TFS 1.4.2 baseline).
 // C++ reference: schema parity with `schema.sql` at repository root.
 
+use crate::error::{DbError, Result};
 use crate::pool::DbPool;
 use sqlx::migrate::Migrator;
 use std::path::{Path, PathBuf};
-use tfs_rust_common::error::{Result, TfsRustError};
 use tracing::info;
 
 /// Baseline schema migration version (`20240101000000_tfs_142_baseline.sql`).
@@ -26,7 +26,7 @@ pub fn resolve_migrations_dir() -> Result<PathBuf> {
         if path.is_dir() {
             return Ok(path);
         }
-        return Err(TfsRustError::Database(format!(
+        return Err(DbError::Invalid(format!(
             "TFS_MIGRATIONS_DIR={} is not a directory",
             path.display()
         )));
@@ -49,7 +49,7 @@ pub fn resolve_migrations_dir() -> Result<PathBuf> {
         return Ok(canonical);
     }
 
-    Err(TfsRustError::Database(format!(
+    Err(DbError::Invalid(format!(
         "SQLx migrations directory not found.\n\
          Expected at {} (compile-time path — rebuild with `cargo clean -p tfs-rust-db` if the repo moved),\n\
          or crates/tfs-rust-db/migrations relative to cwd,\n\
@@ -68,8 +68,7 @@ async fn table_exists(pool: &DbPool, name: &str) -> Result<bool> {
     )
     .bind(name)
     .fetch_optional(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
     Ok(found.is_some())
 }
 
@@ -94,8 +93,7 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
     if table_exists(pool, "_sqlx_migrations").await? {
         sqlx::query("DELETE FROM _sqlx_migrations WHERE success = 0")
             .execute(pool.inner())
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
     }
 
     if !table_exists(pool, "accounts").await? {
@@ -106,7 +104,7 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
         .iter()
         .find(|m| m.version == BASELINE_VERSION)
         .ok_or_else(|| {
-            TfsRustError::Database(format!(
+            DbError::Invalid(format!(
                 "baseline migration {BASELINE_VERSION} missing from migrator"
             ))
         })?;
@@ -124,16 +122,14 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
         "#,
     )
     .execute(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
 
     let baseline_applied: Option<i32> = sqlx::query_scalar(
         "SELECT 1 FROM _sqlx_migrations WHERE version = ? AND success = 1 LIMIT 1",
     )
     .bind(BASELINE_VERSION)
     .fetch_optional(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
 
     if baseline_applied.is_some() {
         // The baseline is an "adopt existing schema" marker — its DDL is never re-run
@@ -144,8 +140,7 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
             sqlx::query_as("SELECT checksum, description FROM _sqlx_migrations WHERE version = ?")
                 .bind(BASELINE_VERSION)
                 .fetch_optional(pool.inner())
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+                .await?;
 
         let need_resync = row
             .as_ref()
@@ -160,8 +155,7 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
             .bind(baseline.description.as_ref())
             .bind(BASELINE_VERSION)
             .execute(pool.inner())
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
             info!(
                 version = BASELINE_VERSION,
                 "existing TFS schema detected; re-synced baseline checksum to current file"
@@ -182,8 +176,7 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
     .bind(baseline.description.as_ref())
     .bind(baseline.checksum.as_ref())
     .execute(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
 
     info!(
         version = BASELINE_VERSION,
@@ -197,14 +190,14 @@ pub async fn run_migrations(pool: &DbPool, path: &Path) -> Result<()> {
 
     let migrator = Migrator::new(path)
         .await
-        .map_err(|e| TfsRustError::Database(format!("Failed to load migrations: {e}")))?;
+        .map_err(|e| DbError::Invalid(format!("Failed to load migrations: {e}")))?;
 
     heal_and_adopt_existing_schema(pool, &migrator).await?;
 
     migrator
         .run(pool.inner())
         .await
-        .map_err(|e| TfsRustError::Database(format!("Failed to apply migrations: {e}")))?;
+        .map_err(|e| DbError::Invalid(format!("Failed to apply migrations: {e}")))?;
 
     info!("Database migrations applied successfully.");
     Ok(())

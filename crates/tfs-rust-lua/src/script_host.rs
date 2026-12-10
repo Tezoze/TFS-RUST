@@ -9,16 +9,13 @@ use crate::lua_mutation::{
     CombatExecuteRequest, ConditionApplySpec, ConjureRequest, LuaMoveDestination, ShopItemSpec,
     ToolUseRequest,
 };
+use crate::script_error::ScriptResult;
 
 /// Game-state writes requested from Lua userdata methods (`luascript.cpp`).
 pub trait ScriptHost {
     /// Behind `call_lua_add_item`.
-    fn player_add_item(
-        &mut self,
-        creature_id: u64,
-        item_type: u16,
-        count: u16,
-    ) -> Result<(), String>;
+    fn player_add_item(&mut self, creature_id: u64, item_type: u16, count: u16)
+    -> ScriptResult<()>;
 
     /// Behind `call_lua_add_item_full`.
     fn player_add_item_full(
@@ -29,7 +26,7 @@ pub trait ScriptHost {
         sub_type: i32,
         can_drop_on_map: bool,
         slot: u8,
-    ) -> Result<Option<u64>, String>;
+    ) -> ScriptResult<Option<u64>>;
 
     /// Behind `call_lua_remove_item`.
     fn player_remove_item(
@@ -39,7 +36,7 @@ pub trait ScriptHost {
         count: u32,
         sub_type: i32,
         ignore_equipped: bool,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// Behind `call_lua_get_depot_chest`.
     fn player_get_depot_chest(
@@ -47,7 +44,7 @@ pub trait ScriptHost {
         creature_id: u64,
         depot_id: u32,
         auto_create: bool,
-    ) -> Result<Option<u64>, String>;
+    ) -> ScriptResult<Option<u64>>;
 
     /// `player:getDepotLocker(depotId)` — TFS `Player::getDepotLocker` (`player.cpp:826`).
     /// Behind `call_lua_get_depot_locker`.
@@ -55,10 +52,10 @@ pub trait ScriptHost {
         &mut self,
         creature_id: u64,
         depot_id: u32,
-    ) -> Result<Option<u64>, String>;
+    ) -> ScriptResult<Option<u64>>;
 
     /// Behind `call_lua_get_inbox`.
-    fn player_get_inbox(&mut self, creature_id: u64) -> Result<Option<u64>, String>;
+    fn player_get_inbox(&mut self, creature_id: u64) -> ScriptResult<Option<u64>>;
 
     /// Behind `call_lua_item_move_to`.
     fn item_move_to(
@@ -66,10 +63,10 @@ pub trait ScriptHost {
         item_id: u64,
         dest: LuaMoveDestination,
         flags: u32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// Behind `call_lua_item_remove`.
-    fn item_remove(&mut self, item_id: u64, count: i32) -> Result<Option<bool>, String>;
+    fn item_remove(&mut self, item_id: u64, count: i32) -> ScriptResult<Option<bool>>;
 
     /// Behind `call_lua_container_add_item`.
     fn container_add_item(
@@ -79,16 +76,16 @@ pub trait ScriptHost {
         count: u32,
         index: i32,
         flags: u32,
-    ) -> Result<Option<u64>, String>;
+    ) -> ScriptResult<Option<u64>>;
 
     /// Behind `call_lua_set_action_id`.
-    fn item_set_action_id(&mut self, item_id: u64, action_id: u16) -> Result<(), String>;
+    fn item_set_action_id(&mut self, item_id: u64, action_id: u16) -> ScriptResult<()>;
 
     /// Behind `call_lua_set_unique_id`.
-    fn item_set_unique_id(&mut self, item_id: u64, unique_id: u16) -> Result<(), String>;
+    fn item_set_unique_id(&mut self, item_id: u64, unique_id: u16) -> ScriptResult<()>;
 
     /// Behind `call_lua_set_store_item`.
-    fn item_set_store_item(&mut self, item_id: u64, store: bool) -> Result<(), String>;
+    fn item_set_store_item(&mut self, item_id: u64, store: bool) -> ScriptResult<()>;
 
     /// `item:setAttribute("keynumber", n)` — Remere custom attrs.
     fn item_set_custom_attribute(
@@ -96,17 +93,17 @@ pub trait ScriptHost {
         item_id: u64,
         key: String,
         value: i64,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// 772 `SKILL_FED` refill — `player:feed(amount)` adds to `food_remaining`
     /// (`moveuse.cc:1846` `SetTimer(SKILL_FED, CurFoodTime + ObjFoodTime, ...)`).
-    fn player_feed(&mut self, creature_id: u64, amount: u32) -> Result<(), String>;
+    fn player_feed(&mut self, creature_id: u64, amount: u32) -> ScriptResult<()>;
 
     /// `player:sendCancelMessage(text)` — `protocolgame.cpp` `sendTextMessage(
     /// MESSAGE_STATUS_SMALL, text)`. LUA-3; outbound-only, immediate apply.
     /// `text` is the already-resolved player-visible message string (the binding
     /// maps integer RETURNVALUE codes to descriptions before constructing this).
-    fn player_send_cancel_message(&mut self, creature_id: u64, text: String) -> Result<(), String>;
+    fn player_send_cancel_message(&mut self, creature_id: u64, text: String) -> ScriptResult<()>;
 
     /// `player:addCondition(condition)` — `luascript.cpp:2117`
     /// `Creature::addCondition`. LUA-4 / PC-3a Phase 3: full builder fields via
@@ -115,7 +112,7 @@ pub trait ScriptHost {
         &mut self,
         creature_id: u64,
         spec: ConditionApplySpec,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `player:removeCondition(type, id, subId)` — `luascript.cpp:2118`
     /// `Creature::removeCondition`. LUA-4; immediate apply.
@@ -125,12 +122,12 @@ pub trait ScriptHost {
         ctype: i32,
         cond_id: i32,
         sub_id: u32,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `player:setInFight(bool)` — TFS `Player::onAttackedCreature` / PZ-lock
     /// fight flag. PC-3a Phase 3: `poison_storm.lua` sets in-fight when a
     /// player is hit by the AoE poison.
-    fn player_set_in_fight(&mut self, creature_id: u64, in_fight: bool) -> Result<(), String>;
+    fn player_set_in_fight(&mut self, creature_id: u64, in_fight: bool) -> ScriptResult<()>;
 
     /// `sendChannelMessage(channelId, type, message)` — `chat.cpp` channel
     /// broadcast (server-originated, anonymous speaker). LUA-4 §1.7.
@@ -139,21 +136,16 @@ pub trait ScriptHost {
         channel_id: u16,
         speak_type: u8,
         text: String,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `Position:sendMagicEffect(effect)` — `game.cpp:4816` `addMagicEffect`.
     /// CH-6 talkaction `/i` green-sparkle at player position. Broadcasts the
     /// effect to all spectators at `(x, y, z)`.
-    fn position_send_magic_effect(
-        &mut self,
-        x: u16,
-        y: u16,
-        z: u8,
-        effect: u8,
-    ) -> Result<(), String>;
+    fn position_send_magic_effect(&mut self, x: u16, y: u16, z: u8, effect: u8)
+    -> ScriptResult<()>;
 
     /// `item:decay()` — TFS `luaItemDecay` → `Game::startDecay`.
-    fn item_decay(&mut self, item_id: u64) -> Result<(), String>;
+    fn item_decay(&mut self, item_id: u64) -> ScriptResult<()>;
 
     /// `item:setDecay(seconds, decayToId)` — instance duration + target, then `startDecay`.
     fn item_set_decay(
@@ -161,29 +153,29 @@ pub trait ScriptHost {
         item_id: u64,
         seconds: u32,
         decay_to: u16,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `player:addMana(manaChange)` — `luascript.cpp` `luaPlayerAddMana`.
     /// PC-3a Phase 5: `conjureItem` dual-hand second-conjure mana deduction.
     /// Clamps to `[0, max_mana]`; no combat animation path.
-    fn player_add_mana(&mut self, creature_id: u64, mana_change: i32) -> Result<(), String>;
+    fn player_add_mana(&mut self, creature_id: u64, mana_change: i32) -> ScriptResult<()>;
 
     /// `creature:addHealth(healthChange)` — TFS `luaCreatureAddHealth`.
     /// E4: HP clamp like `addMana` (not `combatChangeHealth`). 772 `Heal`
     /// in `DrinkPotion` (`magic.cc:2086`, `crskill.cc:58` `TSkill::Change`).
-    fn player_add_health(&mut self, creature_id: u64, health_change: i32) -> Result<(), String>;
+    fn player_add_health(&mut self, creature_id: u64, health_change: i32) -> ScriptResult<()>;
 
     /// `player:addManaSpent(amount)` — `luascript.cpp` `luaPlayerAddManaSpent`.
     /// PC-3a Phase 5: advances magic level via `Player::magic_increase`.
-    fn player_add_mana_spent(&mut self, creature_id: u64, amount: u64) -> Result<(), String>;
+    fn player_add_mana_spent(&mut self, creature_id: u64, amount: u64) -> ScriptResult<()>;
 
     /// `player:drinkManaFluid` / `drinkLifeFluid` — `DrinkPotion` (`magic.cc:4327`).
     /// The amount is rolled on the game-thread glibc stream. Life does not clear paralyze.
-    fn player_drink_fluid(&mut self, creature_id: u64, life: bool) -> Result<(), String>;
+    fn player_drink_fluid(&mut self, creature_id: u64, life: bool) -> ScriptResult<()>;
 
     /// `player:conjureFood()` — `CreateFood` (`magic.cc`): count and kinds are rolled on
     /// the game-thread glibc stream.
-    fn player_conjure_food(&mut self, creature_id: u64) -> Result<(), String>;
+    fn player_conjure_food(&mut self, creature_id: u64) -> ScriptResult<()>;
 
     /// `item:transform(itemId[, count/subType])` — `luascript.cpp`
     /// `luaItemTransform` → `Game::transformItem`. PC-3a Phase 5: in-place
@@ -193,13 +185,13 @@ pub trait ScriptHost {
         item_id: u64,
         new_type: u16,
         sub_type: i32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `combat:execute(creature, variant)` — PC-3a. The Lua side resolves area
     /// offsets + formula min/max, then the core applier iterates tiles, checks
     /// `throw_possible`, and applies damage via `combat_execute_with_stimulus`.
     /// C++ reference: `luascript.cpp:13198` `luaCombatExecute` → `Combat::doCombat`.
-    fn combat_execute(&mut self, request: CombatExecuteRequest) -> Result<(), String>;
+    fn combat_execute(&mut self, request: CombatExecuteRequest) -> ScriptResult<()>;
 
     /// `doChallengeCreature(creature, target)` — PC-3a Phase 6.
     /// C++ `luaDoChallengeCreature` → `Monster::challengeCreature` (`monster.cpp:2070`).
@@ -207,7 +199,7 @@ pub trait ScriptHost {
         &mut self,
         challenger_id: u64,
         target_id: u64,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `Game.createMonster(name, pos[, extended[, force[, magicEffect]]])` — PC-3a Gap 5.
     /// C++ `luascript.cpp` `luaGameCreateMonster`. Result creature id via
@@ -223,16 +215,16 @@ pub trait ScriptHost {
         extended: bool,
         force: bool,
         effect: u8,
-    ) -> Result<Option<u64>, String>;
+    ) -> ScriptResult<Option<u64>>;
 
     /// `Game.summonCreature(master, name)` — `SearchSummonField` placement.
-    fn summon_creature(&mut self, master_id: u64, name: String) -> Result<Option<u64>, String>;
+    fn summon_creature(&mut self, master_id: u64, name: String) -> ScriptResult<Option<u64>>;
 
     /// `Game.tryBreakIllusionItem(creature)` — `CancelInvisibility` item roll.
-    fn try_break_illusion_item(&mut self, creature_id: u64) -> Result<Option<bool>, String>;
+    fn try_break_illusion_item(&mut self, creature_id: u64) -> ScriptResult<Option<bool>>;
 
     /// `Game.startRaid(name)` — TFS `luaGameStartRaid`.
-    fn start_raid(&mut self, name: String) -> Result<Option<i32>, String>;
+    fn start_raid(&mut self, name: String) -> ScriptResult<Option<i32>>;
 
     /// `Game.createNpc(name, pos[, force])` — TFS `luaGameCreateNpc`.
     fn create_npc(
@@ -242,7 +234,7 @@ pub trait ScriptHost {
         y: u16,
         z: u8,
         force: bool,
-    ) -> Result<Option<u64>, String>;
+    ) -> ScriptResult<Option<u64>>;
 
     /// `npc:setMasterPos(pos[, radius])` — TFS `luaNpcSetMasterPos`.
     fn npc_set_master_pos(
@@ -252,29 +244,29 @@ pub trait ScriptHost {
         y: u16,
         z: u8,
         radius: Option<u16>,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `Game.setGameState(state)` — TFS `luaGameSetGameState`.
-    fn set_game_state(&mut self, state: i32) -> Result<(), String>;
+    fn set_game_state(&mut self, state: i32) -> ScriptResult<()>;
 
     /// `Game.reload(type)` — TFS `luaGameReload` (slim).
-    fn game_reload(&mut self, reload_type: i32) -> Result<(), String>;
+    fn game_reload(&mut self, reload_type: i32) -> ScriptResult<()>;
 
     /// `player:setSex(sex)` — TFS `luaPlayerSetSex`.
-    fn player_set_sex(&mut self, creature_id: u64, sex: u8) -> Result<Option<bool>, String>;
+    fn player_set_sex(&mut self, creature_id: u64, sex: u8) -> ScriptResult<Option<bool>>;
 
     /// `party:setSharedExperience(enabled)` — TFS `luaPartySetSharedExperience`.
     fn party_set_shared_experience(
         &mut self,
         party_id: u32,
         enabled: bool,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `creature:addSummon(monster)` — set master + clear target/follow.
-    fn add_summon(&mut self, master_id: u64, summon_id: u64) -> Result<Option<bool>, String>;
+    fn add_summon(&mut self, master_id: u64, summon_id: u64) -> ScriptResult<Option<bool>>;
 
     /// `creature:removeSummon(monster)` — `creature.lua`.
-    fn remove_summon(&mut self, master_id: u64, summon_id: u64) -> Result<Option<bool>, String>;
+    fn remove_summon(&mut self, master_id: u64, summon_id: u64) -> ScriptResult<Option<bool>>;
 
     /// `creature:setMonsterOutfit(monster, time)` — `creature.lua`.
     fn set_monster_outfit(
@@ -282,7 +274,7 @@ pub trait ScriptHost {
         creature_id: u64,
         monster_name: String,
         ticks_ms: i32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `creature:setItemOutfit(item, time)` — `creature.lua`.
     fn set_item_outfit(
@@ -290,7 +282,7 @@ pub trait ScriptHost {
         creature_id: u64,
         item_type: u16,
         ticks_ms: i32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `creature:addDamageCondition(...)` — `creature.lua`.
     fn add_damage_condition(
@@ -302,7 +294,7 @@ pub trait ScriptHost {
         damage: i32,
         period: i32,
         rounds: i32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `creature:move(tile, flags)` — `Game::internalMoveCreature` to tile.
     fn creature_move_to_tile(
@@ -312,7 +304,7 @@ pub trait ScriptHost {
         y: u16,
         z: u8,
         flags: u32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `creature:teleportTo(pos[, pushMovement])` — `Game::internalTeleport`.
     fn creature_teleport(
@@ -322,7 +314,7 @@ pub trait ScriptHost {
         y: u16,
         z: u8,
         push_movement: bool,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `creature:sendTextMessage(type, text)` — `Player::sendTextMessage`.
     fn player_send_text_message(
@@ -330,58 +322,54 @@ pub trait ScriptHost {
         creature_id: u64,
         msg_class: u8,
         text: String,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// NPC-7: `npc:say(text)` — schedule NPC speech via ToDo / immediate say path.
-    fn npc_say(&mut self, npc_id: u64, text: String) -> Result<(), String>;
+    fn npc_say(&mut self, npc_id: u64, text: String) -> ScriptResult<()>;
 
     /// NPC-7: `npc:setFocus(player|nil)`.
-    fn npc_set_focus(&mut self, npc_id: u64, player_id: Option<u64>) -> Result<(), String>;
+    fn npc_set_focus(&mut self, npc_id: u64, player_id: Option<u64>) -> ScriptResult<()>;
 
     /// `npc:setSpeechBubble(type)`.
-    fn npc_set_speech_bubble(&mut self, npc_id: u64, bubble: u8) -> Result<(), String> {
+    fn npc_set_speech_bubble(&mut self, npc_id: u64, bubble: u8) -> ScriptResult<()> {
         let _ = (npc_id, bubble);
         Err("npc_set_speech_bubble: not supported by this host".into())
     }
 
     /// `npc:endConversation([player])`: end the conversation quietly (no farewell).
-    fn npc_end_conversation(&mut self, npc_id: u64, player_id: Option<u64>) -> Result<(), String> {
+    fn npc_end_conversation(&mut self, npc_id: u64, player_id: Option<u64>) -> ScriptResult<()> {
         let _ = (npc_id, player_id);
         Err("npc_end_conversation: not supported by this host".into())
     }
 
     /// NPC-7: deposit gold into `PlayerEconomy.balance` (removes coins first).
-    fn player_bank_deposit(&mut self, creature_id: u64, amount: u64) -> Result<(), String>;
+    fn player_bank_deposit(&mut self, creature_id: u64, amount: u64) -> ScriptResult<()>;
 
     /// NPC-7: withdraw from bank into inventory money.
-    fn player_bank_withdraw(&mut self, creature_id: u64, amount: u64) -> Result<(), String>;
+    fn player_bank_withdraw(&mut self, creature_id: u64, amount: u64) -> ScriptResult<()>;
 
     /// `player:removeMoney(amount)` — inventory coins only (`Player::removeMoney`).
-    fn player_remove_money(
-        &mut self,
-        creature_id: u64,
-        amount: u64,
-    ) -> Result<Option<bool>, String>;
+    fn player_remove_money(&mut self, creature_id: u64, amount: u64) -> ScriptResult<Option<bool>>;
 
     /// `player:removeTotalMoney(amount)` — inventory then bank (`data/lib/core/player.lua`).
     fn player_remove_total_money(
         &mut self,
         creature_id: u64,
         amount: u64,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `player:canCarryMoney(amount)` — weight + backpack slots (`data/lib/core/player.lua`).
     fn player_can_carry_money(
         &mut self,
         creature_id: u64,
         amount: u64,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `player:setBankBalance(balance)` — TFS `luaPlayerSetBankBalance`.
-    fn player_set_bank_balance(&mut self, creature_id: u64, balance: u64) -> Result<(), String>;
+    fn player_set_bank_balance(&mut self, creature_id: u64, balance: u64) -> ScriptResult<()>;
 
     /// `player:setStamina(minutes)` — `800src/luascript.cpp` `luaPlayerSetStamina`.
-    fn player_set_stamina(&mut self, creature_id: u64, minutes: u16) -> Result<(), String>;
+    fn player_set_stamina(&mut self, creature_id: u64, minutes: u16) -> ScriptResult<()>;
 
     /// `player:addOutfit` / `addOutfitAddon` — `800src/luascript.cpp`.
     fn player_add_outfit(
@@ -389,14 +377,14 @@ pub trait ScriptHost {
         creature_id: u64,
         look_type: u16,
         addons: u8,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `player:removeOutfit(lookType)`.
     fn player_remove_outfit(
         &mut self,
         creature_id: u64,
         look_type: u16,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `player:removeOutfitAddon(lookType, addon)`.
     fn player_remove_outfit_addon(
@@ -404,10 +392,10 @@ pub trait ScriptHost {
         creature_id: u64,
         look_type: u16,
         addons: u8,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `player:setPremiumEndsAt(timestamp)` — `Player::setPremiumTime` + DB.
-    fn player_set_premium_ends_at(&mut self, creature_id: u64, ends_at: u32) -> Result<(), String>;
+    fn player_set_premium_ends_at(&mut self, creature_id: u64, ends_at: u32) -> ScriptResult<()>;
 
     /// `player:setStorageValue(key, value)` — `Player::addStorageValue` (`player.cpp`).
     /// `value == -1` erases the key.
@@ -416,15 +404,15 @@ pub trait ScriptHost {
         creature_id: u64,
         key: u32,
         value: i32,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `player:setTown(town)` — `Player::setTown` (`player.h`). In-memory
     /// `town_id` only; no teleport. TFS `luaPlayerSetTown`.
-    fn player_set_town(&mut self, creature_id: u64, town_id: u32) -> Result<(), String>;
+    fn player_set_town(&mut self, creature_id: u64, town_id: u32) -> ScriptResult<()>;
 
     /// `setWorldLight(level, color)` — TFS `LuaScriptInterface::luaSetWorldLight`.
     /// C++ ref: `gameserver/src/luascript.cpp:3132-3145`.
-    fn set_world_light(&mut self, level: u8, color: u8) -> Result<Option<bool>, String>;
+    fn set_world_light(&mut self, level: u8, color: u8) -> ScriptResult<Option<bool>>;
 
     /// 772 `ClearField` before door close — shove stack mates off the door tile.
     /// `exclude_item_id` is the door (not moved); optional creature exclude for SeparationEvent.
@@ -432,7 +420,7 @@ pub trait ScriptHost {
         &mut self,
         exclude_item_id: u64,
         exclude_creature_id: Option<u64>,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `player:addSkillTries(skill, tries)` — `luascript.cpp` `luaPlayerAddSkillTries`
     /// → `Player::addSkillAdvance`. Does **not** apply `rateSkill` (the data-pack
@@ -442,7 +430,7 @@ pub trait ScriptHost {
         creature_id: u64,
         skill: i32,
         tries: u64,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `tile:addItem(itemId[, count[, flags]])` — `luascript.cpp` `luaTileAddItem`.
     fn tile_add_item(
@@ -453,7 +441,7 @@ pub trait ScriptHost {
         item_type: u16,
         count: u16,
         flags: u32,
-    ) -> Result<Option<u64>, String>;
+    ) -> ScriptResult<Option<u64>>;
 
     /// `Game.createItem(itemId[, count[, position]])` — `luascript.cpp` `luaGameCreateItem`.
     /// `position = None` leaves the item detached (virtual cylinder).
@@ -462,7 +450,7 @@ pub trait ScriptHost {
         item_type: u16,
         count: u16,
         position: Option<(u16, u16, u8)>,
-    ) -> Result<Option<u64>, String>;
+    ) -> ScriptResult<Option<u64>>;
 
     /// `doTargetCombat` / `doTargetCombatHealth` — `luascript.cpp` `luaDoTargetCombat`.
     /// Single-target only; `attacker_id = None` is environment damage (`cid == 0`).
@@ -474,11 +462,11 @@ pub trait ScriptHost {
         damage_min: i32,
         damage_max: i32,
         effect: i32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `creature:say(text[, type])` — E5. Viewport broadcast only; does **not**
     /// parse spells (`player_say`). 772 `Talk` (`TALK_SAY=1`); TFS `luaCreatureSay`.
-    fn player_say(&mut self, creature_id: u64, text: String, speak_type: u8) -> Result<(), String>;
+    fn player_say(&mut self, creature_id: u64, text: String, speak_type: u8) -> ScriptResult<()>;
 
     /// `player:showTextDialog(itemId, text)` — E6. `0x96` text window.
     /// TFS `luaPlayerShowTextDialog`; 772 `SendEditText` (`sending.cc:1088`).
@@ -487,7 +475,7 @@ pub trait ScriptHost {
         creature_id: u64,
         item_type: u16,
         text: String,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `player:addItemEx` / `container:addItemEx` / `tile:addItemEx`.
     /// TFS `luaPlayerAddItemEx` / `luaContainerAddItemEx` / `luaTileAddItemEx`.
@@ -499,12 +487,12 @@ pub trait ScriptHost {
         can_drop_on_map: bool,
         index: i32,
         flags: u32,
-    ) -> Result<Option<i32>, String>;
+    ) -> ScriptResult<Option<i32>>;
 
     /// `Game.createTile(position[, isDynamic])` / `Game.createTile(x, y, z[, isDynamic])`.
     /// TFS `luaGameCreateTile` — get-or-create tile. `is_dynamic` is accepted (TFS
     /// DynamicTile vs StaticTile) but unused: we only have `Tile::Normal` / `House`.
-    fn game_create_tile(&mut self, x: u16, y: u16, z: u8, is_dynamic: bool) -> Result<(), String>;
+    fn game_create_tile(&mut self, x: u16, y: u16, z: u8, is_dynamic: bool) -> ScriptResult<()>;
 
     /// `player:registerEvent(name)` / `unregisterEvent(name)` — TFS `luaPlayerRegisterEvent`.
     fn player_register_creature_event(
@@ -512,10 +500,10 @@ pub trait ScriptHost {
         creature_id: u64,
         name: String,
         register: bool,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `player:sendOutfitWindow()` — TFS `luaPlayerSendOutfitWindow`.
-    fn player_send_outfit_window(&mut self, creature_id: u64) -> Result<(), String>;
+    fn player_send_outfit_window(&mut self, creature_id: u64) -> ScriptResult<()>;
 
     /// `player:setOutfit(table)` — TFS `luaPlayerSetOutfit`.
     fn player_set_outfit(
@@ -527,33 +515,33 @@ pub trait ScriptHost {
         look_legs: i32,
         look_feet: i32,
         look_addons: i32,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `player:setVocation(id)` — TFS `luaPlayerSetVocation`.
     fn player_set_vocation(
         &mut self,
         creature_id: u64,
         vocation_id: i32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `creature:setDirection(dir)` — TFS `luaCreatureSetDirection`.
     fn player_set_direction(
         &mut self,
         creature_id: u64,
         direction: u8,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `saveServer()` / `Game.saveServer()` — TFS `luaSaveServer` → `Game::saveGameState`.
-    fn save_server(&mut self) -> Result<(), String>;
+    fn save_server(&mut self) -> ScriptResult<()>;
 
     /// `player:setGhostMode(enabled)` — TFS `luaPlayerSetGhostMode`.
-    fn player_set_ghost_mode(&mut self, creature_id: u64, enabled: bool) -> Result<(), String>;
+    fn player_set_ghost_mode(&mut self, creature_id: u64, enabled: bool) -> ScriptResult<()>;
 
     /// `creature:remove()` — TFS `luaCreatureRemove` (kick / despawn; not `item:remove`).
-    fn creature_remove(&mut self, creature_id: u64) -> Result<(), String>;
+    fn creature_remove(&mut self, creature_id: u64) -> ScriptResult<()>;
 
     /// `house:setOwnerGuid(guid)` — TFS `luaHouseSetOwnerGuid`.
-    fn house_set_owner(&mut self, house_id: u32, guid: u32) -> Result<(), String>;
+    fn house_set_owner(&mut self, house_id: u32, guid: u32) -> ScriptResult<()>;
 
     /// `house:setAccessList(listId, text)` — TFS `luaHouseSetAccessList`.
     fn house_set_access_list(
@@ -561,7 +549,7 @@ pub trait ScriptHost {
         house_id: u32,
         list_id: u32,
         text: String,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `house:kickPlayer(player, target)` — TFS `luaHouseKickPlayer`.
     fn house_kick_player(
@@ -569,10 +557,10 @@ pub trait ScriptHost {
         house_id: u32,
         kicker_id: u64,
         target_id: u64,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `house:save()` — TFS `luaHouseSave` (marks house info dirty for persist).
-    fn house_save(&mut self, house_id: u32) -> Result<(), String>;
+    fn house_save(&mut self, house_id: u32) -> ScriptResult<()>;
 
     /// `house:startTrade` — TFS `luaHouseStartTrade` after pack checks.
     fn house_start_trade(
@@ -580,7 +568,7 @@ pub trait ScriptHost {
         house_id: u32,
         player_id: u64,
         partner_id: u64,
-    ) -> Result<Option<i32>, String>;
+    ) -> ScriptResult<Option<i32>>;
 
     /// `player:setEditHouse(house, listId)` — TFS `luaPlayerSetEditHouse`.
     fn player_set_edit_house(
@@ -588,7 +576,7 @@ pub trait ScriptHost {
         creature_id: u64,
         house_id: u32,
         list_id: u32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `player:sendHouseWindow(house, listId)` — TFS `luaPlayerSendHouseWindow`.
     fn player_send_house_window(
@@ -596,7 +584,7 @@ pub trait ScriptHost {
         creature_id: u64,
         house_id: u32,
         list_id: u32,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `openShopWindow(cid, items, buyFn, sellFn)` — `npc.cpp` `luaOpenShopWindow`.
     fn open_shop_window(
@@ -604,7 +592,7 @@ pub trait ScriptHost {
         player_id: u64,
         npc_id: u64,
         items: Vec<ShopItemSpec>,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// `closeShopWindow(cid)` — `npc.cpp` `luaCloseShopWindow`.
     fn close_shop_window(
@@ -612,13 +600,13 @@ pub trait ScriptHost {
         player_id: u64,
         npc_id: Option<u64>,
         send_wire: bool,
-    ) -> Result<(), String>;
+    ) -> ScriptResult<()>;
 
     /// Native pack helpers (`onUseQuest` / `destroyItem` / `onUse*` / `checkScarabTile`).
-    fn tool_use(&mut self, request: ToolUseRequest) -> Result<Option<bool>, String>;
+    fn tool_use(&mut self, request: ToolUseRequest) -> ScriptResult<Option<bool>>;
 
     /// Native `Player:conjureItem`.
-    fn conjure_item(&mut self, request: ConjureRequest) -> Result<Option<bool>, String>;
+    fn conjure_item(&mut self, request: ConjureRequest) -> ScriptResult<Option<bool>>;
 
     /// One `random(min, max)` draw on the world's random stream, so Lua `math.random`
     /// rolls share the single glibc `rand()` stream 7.72 uses for every roll
@@ -636,7 +624,7 @@ pub trait ScriptHost {
         victim: u64,
         damage_type: i32,
         damage: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let _ = (attacker, victim, damage_type, damage);
         Err("moveuse_damage: not supported by this host".into())
     }
@@ -650,7 +638,7 @@ pub trait ScriptHost {
         z: u8,
         text: &str,
         radius: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let _ = (x, y, z, text, radius);
         Err("game_text_effect: not supported by this host".into())
     }
@@ -662,7 +650,7 @@ pub trait ScriptHost {
         y: u16,
         z: u8,
         item_type: u16,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `Game.transformItemInPosition` — `data/lib/core/game.lua`.
     fn game_map_transform_item(
@@ -672,10 +660,10 @@ pub trait ScriptHost {
         z: u8,
         from_type: u16,
         to_type: u16,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `Game.removeItemsInPosition` — `data/lib/core/game.lua`.
-    fn game_map_remove_movable_items(&mut self, x: u16, y: u16, z: u8) -> Result<(), String>;
+    fn game_map_remove_movable_items(&mut self, x: u16, y: u16, z: u8) -> ScriptResult<()>;
 
     /// `Game.setMapItemActionId` — `data/lib/core/game.lua`.
     fn game_map_set_item_action_id(
@@ -685,10 +673,10 @@ pub trait ScriptHost {
         z: u8,
         item_type: u16,
         action_id: u16,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `Game.setStorageValue` — ephemeral quest globals.
-    fn game_set_global_storage(&mut self, key: u32, value: i32) -> Result<(), String>;
+    fn game_set_global_storage(&mut self, key: u32, value: i32) -> ScriptResult<()>;
 
     /// `Tile.relocateTo` — `data/lib/core/tile.lua`.
     fn tile_relocate_to(
@@ -699,10 +687,10 @@ pub trait ScriptHost {
         to_x: u16,
         to_y: u16,
         to_z: u8,
-    ) -> Result<Option<bool>, String>;
+    ) -> ScriptResult<Option<bool>>;
 
     /// `refreshMap()` — TFS `luaRefreshMap` / `Map::refreshMap`.
-    fn refresh_map(&mut self) -> Result<Option<i32>, String>;
+    fn refresh_map(&mut self) -> ScriptResult<Option<i32>>;
 
     /// `player:addExperience(exp[, sendText])` / `removeExperience` — TFS
     /// `luaPlayerAddExperience`; level changes as on a kill. `Ok(false)` when
@@ -713,7 +701,7 @@ pub trait ScriptHost {
         amount: u64,
         remove: bool,
         send_text: bool,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let _ = (creature_id, amount, remove, send_text);
         Err("player_change_experience: not supported by this host".into())
     }
@@ -727,7 +715,7 @@ pub trait ScriptHost {
         spell: u8,
         param: &str,
         mark: Option<(u16, u16, u8)>,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let _ = (creature_id, spell, param, mark);
         Err("player_gm_spell: not supported by this host".into())
     }
@@ -739,7 +727,7 @@ pub trait ScriptHost {
         creature_id: u64,
         skill: i32,
         levels: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let _ = (creature_id, skill, levels);
         Err("player_add_skill_levels: not supported by this host".into())
     }
@@ -750,7 +738,7 @@ pub trait ScriptHost {
         &mut self,
         creature_id: u64,
         account_type: u8,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let _ = (creature_id, account_type);
         Err("player_set_account_type: not supported by this host".into())
     }
@@ -763,7 +751,7 @@ pub trait ScriptHost {
         speaker: Option<u64>,
         text: String,
         talk_type: u8,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let _ = (creature_id, speaker, text, talk_type);
         Err("player_send_private_message: not supported by this host".into())
     }
@@ -775,7 +763,7 @@ pub trait ScriptHost {
         from: (u16, u16, u8),
         to: (u16, u16, u8),
         effect: u8,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let _ = (from, to, effect);
         Err("position_send_distance_effect: not supported by this host".into())
     }

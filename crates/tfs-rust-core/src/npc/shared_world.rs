@@ -14,6 +14,7 @@ use super::actions::NpcActionHost;
 use super::match_rule::CustomPredicateHost;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use tfs_rust_lua::ScriptResult;
 
 /// Mutation host over the shared world borrow.
 pub(super) struct SharedWorldHost<'a, 'w> {
@@ -41,7 +42,7 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
         item_id: i32,
         count: i32,
         data: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         NpcActionHost::create_item(&mut **self.world.borrow_mut(), player, item_id, count, data)
     }
     fn delete_item(
@@ -50,52 +51,52 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
         item_id: i32,
         count: i32,
         data: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         NpcActionHost::delete_item(&mut **self.world.borrow_mut(), player, item_id, count, data)
     }
-    fn create_money(&mut self, player: CreatureId, amount: i32) -> Result<(), String> {
+    fn create_money(&mut self, player: CreatureId, amount: i32) -> ScriptResult<()> {
         NpcActionHost::create_money(&mut **self.world.borrow_mut(), player, amount)
     }
-    fn delete_money(&mut self, player: CreatureId, amount: i32) -> Result<(), String> {
+    fn delete_money(&mut self, player: CreatureId, amount: i32) -> ScriptResult<()> {
         NpcActionHost::delete_money(&mut **self.world.borrow_mut(), player, amount)
     }
-    fn set_hp(&mut self, player: CreatureId, value: i32) -> Result<(), String> {
+    fn set_hp(&mut self, player: CreatureId, value: i32) -> ScriptResult<()> {
         NpcActionHost::set_hp(&mut **self.world.borrow_mut(), player, value)
     }
-    fn set_poison(&mut self, player: CreatureId, cycles: i32, param: i32) -> Result<(), String> {
+    fn set_poison(&mut self, player: CreatureId, cycles: i32, param: i32) -> ScriptResult<()> {
         NpcActionHost::set_poison(&mut **self.world.borrow_mut(), player, cycles, param)
     }
-    fn set_burning(&mut self, player: CreatureId, cycles: i32, param: i32) -> Result<(), String> {
+    fn set_burning(&mut self, player: CreatureId, cycles: i32, param: i32) -> ScriptResult<()> {
         NpcActionHost::set_burning(&mut **self.world.borrow_mut(), player, cycles, param)
     }
-    fn effect_me(&mut self, npc: CreatureId, effect_id: u16) -> Result<(), String> {
+    fn effect_me(&mut self, npc: CreatureId, effect_id: u16) -> ScriptResult<()> {
         NpcActionHost::effect_me(&mut **self.world.borrow_mut(), npc, effect_id)
     }
-    fn effect_opp(&mut self, player: CreatureId, effect_id: u16) -> Result<(), String> {
+    fn effect_opp(&mut self, player: CreatureId, effect_id: u16) -> ScriptResult<()> {
         NpcActionHost::effect_opp(&mut **self.world.borrow_mut(), player, effect_id)
     }
-    fn set_quest_value(&mut self, player: CreatureId, id: u32, value: i32) -> Result<(), String> {
+    fn set_quest_value(&mut self, player: CreatureId, id: u32, value: i32) -> ScriptResult<()> {
         NpcActionHost::set_quest_value(&mut **self.world.borrow_mut(), player, id, value)
     }
-    fn set_profession(&mut self, player: CreatureId, vocation: i32) -> Result<(), String> {
+    fn set_profession(&mut self, player: CreatureId, vocation: i32) -> ScriptResult<()> {
         NpcActionHost::set_profession(&mut **self.world.borrow_mut(), player, vocation)
     }
-    fn teach_spell(&mut self, player: CreatureId, spell: i32) -> Result<(), String> {
+    fn teach_spell(&mut self, player: CreatureId, spell: i32) -> ScriptResult<()> {
         NpcActionHost::teach_spell(&mut **self.world.borrow_mut(), player, spell)
     }
-    fn add_blessing(&mut self, player: CreatureId, index: i32) -> Result<(), String> {
+    fn add_blessing(&mut self, player: CreatureId, index: i32) -> ScriptResult<()> {
         NpcActionHost::add_blessing(&mut **self.world.borrow_mut(), player, index)
     }
-    fn set_town(&mut self, player: CreatureId, town_id: i32) -> Result<(), String> {
+    fn set_town(&mut self, player: CreatureId, town_id: i32) -> ScriptResult<()> {
         NpcActionHost::set_town(&mut **self.world.borrow_mut(), player, town_id)
     }
-    fn promote(&mut self, player: CreatureId) -> Result<(), String> {
+    fn promote(&mut self, player: CreatureId) -> ScriptResult<()> {
         NpcActionHost::promote(&mut **self.world.borrow_mut(), player)
     }
-    fn summon(&mut self, npc: CreatureId, monster: &str) -> Result<(), String> {
+    fn summon(&mut self, npc: CreatureId, monster: &str) -> ScriptResult<()> {
         NpcActionHost::summon(&mut **self.world.borrow_mut(), npc, monster)
     }
-    fn teleport(&mut self, player: CreatureId, x: i32, y: i32, z: i32) -> Result<(), String> {
+    fn teleport(&mut self, player: CreatureId, x: i32, y: i32, z: i32) -> ScriptResult<()> {
         NpcActionHost::teleport(&mut **self.world.borrow_mut(), player, x, y, z)
     }
     fn set_start_position(
@@ -103,10 +104,10 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
         player: CreatureId,
         npc: CreatureId,
         pos: Option<(i32, i32, i32)>,
-    ) -> Result<(i32, i32, i32), String> {
+    ) -> ScriptResult<(i32, i32, i32)> {
         NpcActionHost::set_start_position(&mut **self.world.borrow_mut(), player, npc, pos)
     }
-    fn open_defined_shop(&mut self, npc: CreatureId, player: CreatureId) -> Result<(), String> {
+    fn open_defined_shop(&mut self, npc: CreatureId, player: CreatureId) -> ScriptResult<()> {
         NpcActionHost::open_defined_shop(&mut **self.world.borrow_mut(), npc, player)
     }
     fn collect_npc_lines(&mut self, npc: CreatureId, on: bool) {
@@ -115,7 +116,7 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
     fn take_npc_lines(&mut self, npc: CreatureId) -> Vec<String> {
         NpcActionHost::take_npc_lines(&mut **self.world.borrow_mut(), npc)
     }
-    fn list_destinations(&mut self, npc: CreatureId, player: CreatureId) -> Result<(), String> {
+    fn list_destinations(&mut self, npc: CreatureId, player: CreatureId) -> ScriptResult<()> {
         NpcActionHost::list_destinations(&mut **self.world.borrow_mut(), npc, player)
     }
     fn offer_service(
@@ -123,7 +124,7 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
         npc: CreatureId,
         player: CreatureId,
         offer: &ServiceOffer,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         NpcActionHost::offer_service(&mut **self.world.borrow_mut(), npc, player, offer)
     }
     fn invoke_custom_action(
@@ -131,7 +132,7 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
         npc: CreatureId,
         player: CreatureId,
         callback_id: NpcCallbackId,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         NpcActionHost::invoke_custom_action(
             &mut **self.world.borrow_mut(),
             npc,
@@ -145,7 +146,7 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
         player: CreatureId,
         callback_id: NpcCallbackId,
         vars: &mut tfs_rust_content::npcs::NpcCustomVars,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         NpcActionHost::invoke_custom_action_with_vars(
             &mut **self.world.borrow_mut(),
             npc,

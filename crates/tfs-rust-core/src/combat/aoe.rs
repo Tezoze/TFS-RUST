@@ -28,6 +28,7 @@ use crate::item::Item;
 use crate::item::attributes::ItemAttributes;
 use crate::login_out::creature_wire_id;
 use crate::return_value::ReturnValue;
+use tfs_rust_lua::ScriptResult;
 
 thread_local! {
     /// Set around `player_cast_rune`'s Lua callback so `Combat` / `MassCombat` /
@@ -300,10 +301,7 @@ impl GameWorld {
     /// tiles, checks `throw_possible` + PZ per tile (matching 772
     /// `ExecuteCircleSpell` `magic.cc:475-481`), and applies damage to every
     /// creature on each affected tile via `combat_execute_with_stimulus`.
-    pub fn combat_execute_from_lua(
-        &mut self,
-        request: &CombatExecuteRequest,
-    ) -> Result<(), String> {
+    pub fn combat_execute_from_lua(&mut self, request: &CombatExecuteRequest) -> ScriptResult<()> {
         let caster_id = self.resolve_creature_u64(request.caster_id);
         let center = Position {
             x: request.center_x,

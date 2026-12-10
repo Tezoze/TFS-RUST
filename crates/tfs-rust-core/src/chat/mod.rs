@@ -44,6 +44,7 @@ pub(crate) mod talk_mode_772;
 use std::collections::{HashMap, HashSet};
 
 use crate::ids::CreatureId;
+use tfs_rust_common::PlayerGuid;
 
 /// Static channel ids (C++ `const.h:302-305`).
 pub const CHANNEL_GUILD: u16 = 0x00;
@@ -86,7 +87,7 @@ pub struct PrivateChatChannel {
     pub owner: CreatureId,
     /// C++ `InvitedMap` — invited player guids (not `CreatureId`: guid is the
     /// persistent cross-session id used by `isInvited` / `invitePlayer`).
-    pub invited: HashSet<u32>,
+    pub invited: HashSet<PlayerGuid>,
 }
 
 impl PrivateChatChannel {
@@ -235,7 +236,7 @@ impl ChatRegistry {
     pub fn get_channel_list(
         &mut self,
         player_id: CreatureId,
-        player_guid: Option<u32>,
+        player_guid: Option<PlayerGuid>,
         guild_id: Option<u32>,
         party_leader: Option<CreatureId>,
     ) -> Vec<(u16, String)> {
@@ -361,7 +362,7 @@ impl ChatRegistry {
     /// Invite a player to a private channel.
     ///
     /// C++ reference: `chat.cpp` `PrivateChatChannel::invitePlayer` — `invited` insertion.
-    pub fn invite_to_private_channel(&mut self, channel_id: u16, player_guid: u32) -> bool {
+    pub fn invite_to_private_channel(&mut self, channel_id: u16, player_guid: PlayerGuid) -> bool {
         if let Some(channel) = self.private_channels.get_mut(&channel_id) {
             channel.invited.insert(player_guid);
             true
@@ -373,7 +374,11 @@ impl ChatRegistry {
     /// Exclude a player from a private channel.
     ///
     /// C++ reference: `chat.cpp` `PrivateChatChannel::excludePlayer` — `invited` erasure.
-    pub fn exclude_from_private_channel(&mut self, channel_id: u16, player_guid: u32) -> bool {
+    pub fn exclude_from_private_channel(
+        &mut self,
+        channel_id: u16,
+        player_guid: PlayerGuid,
+    ) -> bool {
         if let Some(channel) = self.private_channels.get_mut(&channel_id) {
             channel.invited.remove(&player_guid)
         } else {
@@ -382,7 +387,7 @@ impl ChatRegistry {
     }
 
     /// Check if a player is invited to a private channel.
-    pub fn is_invited_to_private_channel(&self, channel_id: u16, player_guid: u32) -> bool {
+    pub fn is_invited_to_private_channel(&self, channel_id: u16, player_guid: PlayerGuid) -> bool {
         self.private_channels
             .get(&channel_id)
             .map(|channel| channel.invited.contains(&player_guid))

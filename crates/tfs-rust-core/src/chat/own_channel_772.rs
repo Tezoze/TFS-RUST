@@ -6,7 +6,7 @@
 //! named "<name>'s Channel". Invitations and exclusions name any character: an offline
 //! one is looked up by name (`GetCharacterID`) off the game thread.
 
-use tfs_rust_common::{ConnId, GameCommand};
+use tfs_rust_common::{ConnId, GameCommand, PlayerGuid};
 use tfs_rust_db::player::PlayerStore;
 use tfs_rust_net::outgoing_extra;
 
@@ -169,10 +169,10 @@ impl GameWorld {
     /// The offline lookup's answer, back on the game thread.
     pub fn apply_channel_name_lookup(
         &mut self,
-        requester_guid: u32,
+        requester_guid: PlayerGuid,
         request: u8,
         typed_name: String,
-        found: Option<(u32, String)>,
+        found: Option<(PlayerGuid, String)>,
     ) {
         let Some(&cid) = self.player_by_guid.get(&requester_guid) else {
             return;
@@ -218,7 +218,7 @@ impl GameWorld {
     fn finish_channel_invite(
         &mut self,
         cid: CreatureId,
-        guid: u32,
+        guid: PlayerGuid,
         name: String,
         target: Option<CreatureId>,
     ) {
@@ -258,7 +258,7 @@ impl GameWorld {
     fn finish_channel_exclude(
         &mut self,
         cid: CreatureId,
-        guid: u32,
+        guid: PlayerGuid,
         name: String,
         target: Option<CreatureId>,
     ) {
@@ -285,7 +285,7 @@ impl GameWorld {
     }
 
     /// An online player by name (case-insensitive): guid, stored name, creature.
-    fn online_player_named(&self, name: &str) -> Option<(u32, String, CreatureId)> {
+    fn online_player_named(&self, name: &str) -> Option<(PlayerGuid, String, CreatureId)> {
         let tid = self.find_online_player_by_name(name)?;
         let p = self.creatures.player(tid)?;
         Some((p.guid, p.base.name.clone(), tid))
@@ -309,7 +309,8 @@ impl GameWorld {
                 .guid_and_name_by_name(&typed_name)
                 .await
                 .ok()
-                .flatten();
+                .flatten()
+                .map(|(guid, name)| (PlayerGuid::new(guid), name));
             let _ = tx.send(GameCommand::ChannelNameLookupFinished {
                 requester_guid,
                 request: request as u8,

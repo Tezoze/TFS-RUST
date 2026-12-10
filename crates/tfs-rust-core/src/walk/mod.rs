@@ -829,7 +829,7 @@ impl GameWorld {
                 old_pos,
                 new_pos,
                 old_stack,
-                guid,
+                guid.get(),
                 &mut get_tile,
                 &mut known,
                 &mut can_see,
@@ -882,7 +882,7 @@ impl GameWorld {
                 old_pos,
                 new_pos,
                 old_stack,
-                guid,
+                guid.get(),
                 &mut get_tile,
                 &mut known,
                 &mut can_see,
@@ -930,7 +930,7 @@ impl GameWorld {
                     .into_bytes()
             } else {
                 self.codec
-                    .encode_remove_tile_creature_by_id(p.guid)
+                    .encode_remove_tile_creature_by_id(p.guid.get())
                     .into_bytes()
             };
             self.enqueue_outgoing(conn_id, remove_pkt);

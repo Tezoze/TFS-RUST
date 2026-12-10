@@ -768,7 +768,9 @@ mod pz_entry_lock_tests {
         ensure_walkable_tile(&mut world.map, from, TEST_SYNTHETIC_GROUND_WP);
         ensure_house_tile(&mut world.map, to, 1);
         world.houses.ensure_houses([1]);
-        world.houses.set_owner(1, 99);
+        world
+            .houses
+            .set_owner(1, tfs_rust_common::PlayerGuid::new(99));
         let cid = insert_player(&mut world, test_player("Walker", from));
         let dest = world.map.get_tile(to).expect("house");
         assert_eq!(
@@ -800,7 +802,9 @@ mod pz_entry_lock_tests {
         let to = Position::new(101, 100, 7);
         ensure_house_tile(&mut world.map, to, 1);
         world.houses.ensure_houses([1]);
-        world.houses.set_owner(1, 1);
+        world
+            .houses
+            .set_owner(1, tfs_rust_common::PlayerGuid::new(1));
         let cid = insert_player(&mut world, test_player("Owner", Position::new(100, 100, 7)));
         let dest = world.map.get_tile(to).expect("house");
         assert_eq!(
@@ -815,8 +819,16 @@ mod pz_entry_lock_tests {
         let to = Position::new(101, 100, 7);
         ensure_house_tile(&mut world.map, to, 1);
         world.houses.ensure_houses([1]);
-        world.houses.set_owner(1, 99);
-        world.houses.houses.entry(1).or_default().guests.insert(1);
+        world
+            .houses
+            .set_owner(1, tfs_rust_common::PlayerGuid::new(99));
+        world
+            .houses
+            .houses
+            .entry(1)
+            .or_default()
+            .guests
+            .insert(tfs_rust_common::PlayerGuid::new(1));
         let cid = insert_player(&mut world, test_player("Guest", Position::new(100, 100, 7)));
         let dest = world.map.get_tile(to).expect("house");
         assert_eq!(

@@ -16,6 +16,7 @@ use crate::game_world::chat::condition_type_from_lua;
 use crate::ids::CreatureId;
 use crate::player_flags::{PLAYER_FLAG_CAN_ILLUSION_ALL, flags_for_group, has_player_flag};
 use crate::spawn::placement::spiral_free_field_positions;
+use tfs_rust_lua::ScriptResult;
 
 /// Damage list kind — `data/lib/core/constants.lua` `DAMAGELIST_*`.
 /// Value 0 is the `_` arm below (exponential and any unknown kind).
@@ -94,7 +95,7 @@ impl GameWorld {
         &mut self,
         master_u64: u64,
         summon_u64: u64,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let master = self
             .resolve_creature_u64(master_u64)
             .ok_or_else(|| "removeSummon: master not found".to_string())?;
@@ -122,7 +123,7 @@ impl GameWorld {
         creature_u64: u64,
         monster_name: &str,
         ticks_ms: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "setMonsterOutfit: creature not found".to_string())?;
@@ -145,7 +146,7 @@ impl GameWorld {
         creature_u64: u64,
         item_type: u16,
         ticks_ms: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "setItemOutfit: creature not found".to_string())?;
@@ -166,7 +167,7 @@ impl GameWorld {
         damage: i32,
         period: i32,
         rounds: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         if damage <= 0 {
             return Ok(false);
         }

@@ -629,7 +629,7 @@ fn dir_letter(d: Direction) -> &'static str {
 
 fn wire_id(world: &GameWorld, cid: CreatureId) -> u32 {
     match world.creatures.get(cid) {
-        Some(CreatureKind::Player(p)) => p.guid,
+        Some(CreatureKind::Player(p)) => p.guid.get(),
         Some(CreatureKind::Monster(m)) => m.wire_id,
         Some(CreatureKind::Npc(n)) => n.wire_id,
         None => 0,
@@ -676,7 +676,10 @@ fn install_house(world: &mut GameWorld, scenario: &Scenario) {
     };
     world.houses.ensure_houses([LAB_HOUSE_ID]);
     if let Some(owner) = &house.owner {
-        world.houses.set_owner(LAB_HOUSE_ID, guid_of(owner));
+        world.houses.set_owner(
+            LAB_HOUSE_ID,
+            tfs_rust_common::PlayerGuid::new(guid_of(owner)),
+        );
         world
             .houses
             .set_owner_name(LAB_HOUSE_ID, format!("Parity {owner}"));

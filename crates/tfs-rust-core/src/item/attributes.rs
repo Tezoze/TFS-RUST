@@ -3,6 +3,7 @@
 //                `src/enums.h` (itemAttrTypes bitflags)
 
 use std::collections::HashMap;
+use tfs_rust_common::PlayerGuid;
 
 /// Attribute type identifiers for serialization (AttrTypes_t in C++)
 // C++ ref: `src/item.h:55-101`
@@ -164,7 +165,7 @@ pub struct ItemAttributes {
     /// Custom attributes map (lazily initialized)
     custom: Option<Box<CustomAttributeMap>>,
     /// C++ `BedItem::sleeperGUID` — `ATTR_SLEEPERGUID`.
-    sleeper_guid: u32,
+    sleeper_guid: PlayerGuid,
     /// C++ `BedItem::sleepStart` — `ATTR_SLEEPSTART` (unix seconds).
     sleep_start: u32,
     /// C++ `Teleport::destPos` — `ATTR_TELE_DEST`.
@@ -492,11 +493,11 @@ impl ItemAttributes {
     }
 
     pub fn sleeper_guid(&self) -> u32 {
-        self.sleeper_guid
+        self.sleeper_guid.get()
     }
 
     pub fn set_sleeper_guid(&mut self, value: u32) {
-        self.sleeper_guid = value;
+        self.sleeper_guid = PlayerGuid::new(value);
     }
 
     pub fn sleep_start(&self) -> u32 {

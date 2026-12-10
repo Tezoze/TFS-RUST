@@ -21,6 +21,7 @@ use tfs_rust_common::enums::ConditionType;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::monster::illusion::{IllusionOutfit, is_illusion_condition};
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
 const DESTROY_FIELD: u16 = 3148;
@@ -111,7 +112,8 @@ impl GameWorld {
             })
             .collect();
         for id in fields {
-            let _ = self.lua_script_item_remove(id.data().as_ffi(), -1);
+            self.lua_script_item_remove(id.data().as_ffi(), -1)
+                .log_refused();
         }
         self.broadcast_magic_effect(dest, EFFECT_POFF);
         Ok(())

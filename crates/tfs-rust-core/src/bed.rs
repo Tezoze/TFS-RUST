@@ -86,7 +86,9 @@ impl GameWorld {
             .map(|i| i.sleeper_guid())
             .unwrap_or(0);
         if sleeper_guid != 0 {
-            self.houses.bed_sleepers.remove(&sleeper_guid);
+            self.houses
+                .bed_sleepers
+                .remove(&tfs_rust_common::PlayerGuid::new(sleeper_guid));
         }
         let partner = self.bed_partner_item(item_id);
         self.bed_internal_remove_sleeper(item_id);
