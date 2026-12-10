@@ -875,11 +875,7 @@ mod tests {
     #[test]
     fn loads_custom_smoke_with_callbacks() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../data/npc/scripts/custom_smoke.lua");
-        if !path.exists() {
-            eprintln!("skip: custom_smoke.lua missing");
-            return;
-        }
+            .join("../../data/npc/examples/custom_smoke.lua");
         let mut runtime = LuaRuntime::new().expect("rt");
         runtime
             .lua
@@ -928,12 +924,8 @@ mod tests {
     fn loads_migrated_captain_and_banker() {
         for stem in ["captain.lua", "banker.lua"] {
             let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../data/npc/scripts")
+                .join("../../data/npc/examples")
                 .join(stem);
-            if !path.exists() {
-                eprintln!("skip: {stem} missing");
-                continue;
-            }
             let mut runtime = LuaRuntime::new().expect("rt");
             runtime
                 .lua
