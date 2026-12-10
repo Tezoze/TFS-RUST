@@ -355,10 +355,12 @@ impl GameWorld {
             .unwrap_or(false);
 
         let capacity = cont.capacity.min(255) as u8;
-        // 772 `HasUpContainer` is true whenever the container has a parent that is not a body slot
-        // (`sending.cc:714`). A bag on the ground has a tile cylinder parent, so the up arrow shows.
+        // 7.72 `SendContainer` (`sending.c`) sends the up arrow only when the container's parent
+        // is neither a map container (tile) nor a body container (inventory slot):
+        // `!Obj.getContainer().isMapContainer() && !Obj.getContainer().isBodyContainer()`.
+        // So a bag on the ground or in a hand has no up arrow; only a bag inside a bag has one.
         let parent_cyl = self.resolve_item_parent_cylinder(container_item_id);
-        let has_parent = parent_cyl.is_some_and(|c| !matches!(c, Cylinder::Inventory { .. }));
+        let has_parent = parent_cyl.is_some_and(|c| matches!(c, Cylinder::Container { .. }));
         let unlocked = cont.unlocked;
         let total_items = cont.items.len() as u16;
         let pagination = cont.pagination;

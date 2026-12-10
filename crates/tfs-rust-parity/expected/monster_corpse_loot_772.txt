@@ -2,6 +2,4 @@ scenario monster_corpse_loot_772
 heap: match (94 lines)
 rng: match (316 lines)
 state: match (49 lines)
-wire: diverges at line 27 (beat 1001); decompile 27 lines, rust 27 lines
-  decompile: p1 hex[35] (52 chars): ...0646561642068756d616e0a00032a0c011e0d250b...
-  rust:      p1 hex[35] (52 chars): ...0646561642068756d616e0a01032a0c011e0d250b...
+wire: match (27 lines)
