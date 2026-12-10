@@ -1,0 +1,25 @@
+# The second half of RefreshSector (operate.c): a monster standing on a refresh field whose
+# original rock comes back is moved to a free field next to it (SearchFreeField distance 1).
+# The rat strolls onto the cleared field and a second rock shuts it in there; p1 walks
+# away, then the sector is refreshed.
+name refresh_displaces_monster
+seed 42
+beats 420
+arena 40
+player p1 1 0
+level p1 100
+monster r rat 3 0
+pz -40 -40 1 40
+refresh 2 0 2 0
+item 1112 2 0
+item 1112 2 -1
+item 1112 2 1
+item 1112 3 -1
+item 1112 3 1
+item 1112 4 0
+watch 2 0
+watch 3 0
+at 1 world clear 2 0
+at 3 world item 1112 3 0
+at 40 p1 path w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+at 400 world refresh

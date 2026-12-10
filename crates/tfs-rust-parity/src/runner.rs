@@ -196,16 +196,21 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
             if scenario.holes.contains(&(dx, dy)) {
                 continue;
             }
+            let pz = scenario
+                .pz
+                .iter()
+                .any(|r| (r.0..=r.2).contains(&dx) && (r.1..=r.3).contains(&dy));
+            // As the OTBM loader marks a protection zone: the zone and the tile flag.
             let body = TileBody {
                 ground: Some(ARENA_GROUND_TYPE),
                 ground_item: None,
                 stacks: None,
-                flags: 0,
-                zone: if scenario
-                    .pz
-                    .iter()
-                    .any(|r| (r.0..=r.2).contains(&dx) && (r.1..=r.3).contains(&dy))
-                {
+                flags: if pz {
+                    tfs_rust_core::tile::flags::PROTECTIONZONE
+                } else {
+                    0
+                },
+                zone: if pz {
                     ZoneType::Protection
                 } else {
                     ZoneType::Normal
@@ -822,8 +827,51 @@ fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
                     .map_err(|e| anyhow!("clear {at:?}: {e}"))?;
             }
         }
+        Action::Refresh => {
+            // The oracle hands `RefreshSector` (operate.c) every sector holding a refresh field.
+            let sectors: BTreeSet<(i32, i32)> = world
+                .map
+                .refresh_positions
+                .iter()
+                .map(|p| (i32::from(p.x) / 32, i32::from(p.y) / 32))
+                .collect();
+            for (sx, sy) in sectors {
+                world.refresh_cylinder(sx, sy);
+            }
+        }
         _ => bail!("not a map edit"),
     }
+    Ok(())
+}
+
+/// `content` lines (an object created in a field's container, as the oracle's
+/// `Create(Con, ..)`), then `refresh` rectangles: the map flag and the boot snapshot of
+/// fields whose objects change in place, so the setup objects are the original map.
+fn lay_contents_and_refresh(world: &mut GameWorld, scenario: &Scenario) -> Result<()> {
+    for &(outer, dx, dy, inner, value) in &scenario.contents {
+        let Some((con, _)) = loose_items(world, offset(dx, dy))
+            .into_iter()
+            .find(|(_, t)| *t == outer)
+        else {
+            bail!("content: no object {outer} at {dx},{dy}");
+        };
+        world
+            .lua_script_container_add_item(con.data().as_ffi(), inner, u32::from(value), -1, 0)
+            .map_err(|e| anyhow!("content {inner}: {e}"))?
+            .with_context(|| format!("content {inner} in {outer} at {dx},{dy} failed"))?;
+    }
+    for &(x0, y0, x1, y1) in &scenario.refresh {
+        for dy in y0..=y1 {
+            for dx in x0..=x1 {
+                let p = offset(dx, dy);
+                if let Some(tile) = world.map.get_tile_mut(p) {
+                    tile.body_mut().flags |= tfs_rust_core::tile::flags::REFRESH;
+                    world.map.refresh_positions.insert(p);
+                }
+            }
+        }
+    }
+    world.snapshot_in_place_refresh_tiles();
     Ok(())
 }
 
@@ -1147,7 +1195,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             receiver: String::new(),
             text: text.clone(),
         }),
-        Action::PlaceItem { .. } | Action::ClearTile { .. } => bail!("map edit is not a packet"),
+        Action::PlaceItem { .. } | Action::ClearTile { .. } | Action::Refresh => {
+            bail!("map edit is not a packet")
+        }
     })
 }
 
@@ -1418,6 +1468,7 @@ fn drive(
             .map_err(|e| anyhow!("place {item}: {e}"))?
             .with_context(|| format!("place {item} at {dx},{dy},{dz} failed"))?;
     }
+    lay_contents_and_refresh(world, scenario)?;
     if let Some(map_ids) = map_ids {
         copy_map_ids(world, map_ids, None);
     }

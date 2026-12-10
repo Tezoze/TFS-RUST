@@ -1,0 +1,23 @@
+# A chest on a refresh field comes back with its original contents after p1 empties it
+# and leaves (map.c RefreshSector, LoadObjects CONTENT); what p1 took stays where p1 put it.
+name refresh_container_refill
+seed 42
+beats 700
+arena 40
+player p1 1 0
+level p1 100
+refresh 0 0 0 0
+item 2472 0 0
+content 2472 0 0 3003
+content 2472 0 0 2853
+watch 0 0
+watch 1 1
+at 2 p1 use 2472 0 0
+at 10 p1 drop 2853 win0.0 1 1
+at 20 p1 drop 3003 win0.0 1 1
+at 25 p1 use 2472 0 0
+at 30 p1 path e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e
+at 330 world refresh
+at 335 p1 path w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w
+at 660 p1 use 2472 0 0
+wire

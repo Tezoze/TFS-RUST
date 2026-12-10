@@ -1,0 +1,5 @@
+scenario refresh_blocked_by_player
+heap: match (0 lines)
+rng: match (0 lines)
+state: match (4 lines)
+wire: match (4 lines)
