@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::npcs::ServiceDiscount;
 use crate::npcs::{
     DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProperty,
     DialogueRule, DialogueSituation, ExprOp, PendingNpcDefinition, ServiceKind, ServiceOffer,
@@ -486,26 +485,10 @@ fn emit_service(offer: &ServiceOffer) -> String {
     if offer.purse == ServicePurse::Total {
         fields.push("purse = \"total\"".into());
     }
-    if !offer.discounts.is_empty() {
-        fields.push(format!("discounts = {}", emit_discounts(&offer.discounts)));
-    }
     if !offer.text.is_empty() {
         fields.push(format!("text = {}", lua_string(&offer.text)));
     }
     format!("{{ {} }}", fields.join(", "))
-}
-
-fn emit_discounts(discounts: &[ServiceDiscount]) -> String {
-    let rows: Vec<String> = discounts
-        .iter()
-        .map(|d| {
-            format!(
-                "{{ quest = {}, value = {}, amount = {} }}",
-                d.quest, d.value, d.amount
-            )
-        })
-        .collect();
-    format!("{{ {} }}", rows.join(", "))
 }
 
 fn emit_expr(expr: &DialogueExpr) -> String {
@@ -530,10 +513,6 @@ fn emit_expr(expr: &DialogueExpr) -> String {
             lua_string(op_str(*op)),
             emit_expr(lhs),
             emit_expr(rhs)
-        ),
-        DialogueExpr::Discounted { price, discounts } => format!(
-            "{{ discounted = {{ price = {price}, discounts = {} }} }}",
-            emit_discounts(discounts)
         ),
     }
 }

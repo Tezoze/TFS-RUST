@@ -10,8 +10,8 @@ use mlua::{Lua, Table, UserData, Value};
 
 use tfs_rust_content::npcs::{
     DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProgram,
-    DialogueProperty, DialogueRule, DialogueSituation, ExprOp, ServiceDiscount, ServiceKind,
-    ServiceOffer, ServicePurse, SessionVar, SourceSpan,
+    DialogueProperty, DialogueRule, DialogueSituation, ExprOp, ServiceKind, ServiceOffer,
+    ServicePurse, SessionVar, SourceSpan,
 };
 
 /// Parsed dialogue program held as Lua userdata until attached via `npc:dialogue(...)`.
@@ -484,26 +484,6 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
     ))
 }
 
-/// `discounts = { { quest = 80000, value = 1, amount = 10 }, ... }` (value defaults to 1).
-fn parse_discounts(table: &Table) -> Result<Vec<ServiceDiscount>, mlua::Error> {
-    let mut discounts = Vec::new();
-    if let Ok(Value::Table(list)) = table.get::<Value>("discounts") {
-        for row in list.sequence_values::<Table>() {
-            let row = row?;
-            discounts.push(ServiceDiscount {
-                quest: row
-                    .get("quest")
-                    .map_err(|_| runtime("discounts[]: quest must be a number".into()))?,
-                value: row.get("value").unwrap_or(1),
-                amount: row
-                    .get("amount")
-                    .map_err(|_| runtime("discounts[]: amount must be a number".into()))?,
-            });
-        }
-    }
-    Ok(discounts)
-}
-
 fn parse_service(table: &Table, span: &SourceSpan) -> Result<ServiceOffer, mlua::Error> {
     let kind_name: String = table.get("kind")?;
     let destination: Option<String> = table.get("destination").ok();
@@ -545,7 +525,6 @@ fn parse_service(table: &Table, span: &SourceSpan) -> Result<ServiceOffer, mlua:
         .get("pzClear")
         .unwrap_or(matches!(kind, ServiceKind::Travel { .. }));
     let text: String = table.get("text").unwrap_or_default();
-    let discounts = parse_discounts(table)?;
     Ok(ServiceOffer {
         kind,
         price: table.get("price").unwrap_or(0u32),
@@ -554,7 +533,6 @@ fn parse_service(table: &Table, span: &SourceSpan) -> Result<ServiceOffer, mlua:
         pz_clear,
         purse,
         text,
-        discounts,
         span: span.clone(),
     })
 }
@@ -631,14 +609,6 @@ fn parse_expr(value: &Value) -> Result<DialogueExpr, mlua::Error> {
                 let lo: i32 = r.get(1)?;
                 let hi: i32 = r.get(2)?;
                 return Ok(DialogueExpr::Random { lo, hi });
-            }
-            if let Ok(Value::Table(d)) = t.get::<Value>("discounted") {
-                return Ok(DialogueExpr::Discounted {
-                    price: d
-                        .get("price")
-                        .map_err(|_| runtime("discounted.price must be a number".into()))?,
-                    discounts: parse_discounts(&d)?,
-                });
             }
             if let Ok(Value::Table(bin)) = t.get::<Value>("binary") {
                 let op = parse_op(&bin.get::<String>("op")?)?;

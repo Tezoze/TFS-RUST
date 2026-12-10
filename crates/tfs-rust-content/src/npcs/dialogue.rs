@@ -113,12 +113,6 @@ pub enum DialogueExpr {
         lhs: Box<DialogueExpr>,
         rhs: Box<DialogueExpr>,
     },
-    /// `price` less every discount whose quest value matches, never below 0 (the price a
-    /// discounted service will charge, for `%P`).
-    Discounted {
-        price: i32,
-        discounts: Vec<ServiceDiscount>,
-    },
 }
 
 /// Opaque custom predicate/action callback id (RegistryKey lives on LuaRuntime).
@@ -335,14 +329,6 @@ pub enum ServiceKind {
     },
 }
 
-/// A price cut for players whose quest value matches (TFS packs' travel `discount`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ServiceDiscount {
-    pub quest: u32,
-    pub value: i32,
-    pub amount: u32,
-}
-
 /// One priced NPC service.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceOffer {
@@ -355,8 +341,6 @@ pub struct ServiceOffer {
     pub purse: ServicePurse,
     /// Spoken when the service succeeds. Failures use a fixed reason.
     pub text: String,
-    /// Taken off `price` for each quest value that matches; the price never goes below 0.
-    pub discounts: Vec<ServiceDiscount>,
     pub span: SourceSpan,
 }
 

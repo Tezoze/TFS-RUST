@@ -167,25 +167,21 @@ keywordHandler:addKeyword({'time'}, StdModule.say, {npcHandler = npcHandler, tex
     let lua = emit::emit(&conv, src, "discount.lua");
     assert!(lua.contains("It is %T."), "{lua}");
     assert!(lua.contains("Venore for %P gold?"), "{lua}");
+    assert!(lua.contains("questValue = 80009"), "{lua}");
+    assert!(lua.contains("deleteMoney"), "{lua}");
     assert!(
-        lua.contains("quest = 80009, value = 1, amount = 10"),
+        lua.contains("First get rid of those blood stains!"),
         "{lua}"
     );
-    let offer = conv
-        .def
-        .dialogue
-        .as_ref()
-        .unwrap()
-        .rules
-        .iter()
-        .flat_map(|r| r.actions.iter())
-        .find_map(|a| match a {
-            tfs_rust_content::npcs::DialogueAction::Service { offer } => Some(offer),
-            _ => None,
-        })
-        .expect("travel service");
-    assert_eq!(offer.discounts.len(), 10);
-    assert_eq!(offer.price, 170);
+    assert!(lua.contains("You don't have enough money."), "{lua}");
+    // The trip is the 7.72 captain shape, not a service.
+    let rules = &conv.def.dialogue.as_ref().unwrap().rules;
+    assert!(
+        !rules
+            .iter()
+            .flat_map(|r| r.actions.iter())
+            .any(|a| matches!(a, tfs_rust_content::npcs::DialogueAction::Service { .. }))
+    );
 
     // Without the storages file the discount is reported, not guessed.
     let rec = convert::record(src, "discount.lua").expect("record");

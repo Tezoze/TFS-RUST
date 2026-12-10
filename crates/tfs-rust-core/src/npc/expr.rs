@@ -81,13 +81,6 @@ pub fn eval_expr(expr: &DialogueExpr, ctx: &mut EvalContext<'_>) -> i32 {
             let r = eval_expr(rhs, ctx);
             apply_op(*op, l, r)
         }
-        DialogueExpr::Discounted { price, discounts } => discounts
-            .iter()
-            .filter(|d| (ctx.quest_value)(d.quest) == d.value)
-            .fold(*price, |p, d| {
-                p.saturating_sub(i32::try_from(d.amount).unwrap_or(i32::MAX))
-            })
-            .max(0),
     }
 }
 

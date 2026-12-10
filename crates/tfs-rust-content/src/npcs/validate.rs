@@ -360,8 +360,7 @@ fn validate_expr(
         | DialogueExpr::CountMoney
         | DialogueExpr::Level
         | DialogueExpr::MagicLevel
-        | DialogueExpr::QuestValue { .. }
-        | DialogueExpr::Discounted { .. } => {}
+        | DialogueExpr::QuestValue { .. } => {}
     }
     Ok(())
 }

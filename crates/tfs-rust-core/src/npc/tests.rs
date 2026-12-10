@@ -16,7 +16,7 @@ use tfs_rust_content::npcs::{
 use tfs_rust_content::otb::ItemType;
 
 use super::events::{DialogueEvent, DialogueSituationKind, DialogueTrace, MutateOp, QueueOp};
-use super::expr::{EvalContext, PlayerVocationKind, eval_expr, format_npc_response};
+use super::expr::{EvalContext, PlayerVocationKind, format_npc_response};
 use super::match_rule::match_dialogue_rule;
 use super::words::{search_for_number, search_for_word};
 use crate::condition::{ActiveCondition, ConditionData};
@@ -3140,7 +3140,6 @@ fn bless_service_refuses_a_blessing_already_owned() {
         pz_clear: false,
         purse: ServicePurse::Inventory,
         text: String::new(),
-        discounts: Vec::new(),
         span: span(),
     };
     world
@@ -3245,32 +3244,4 @@ fn per_player_session_is_dropped_when_the_conversation_ends() {
             .player_sessions
             .is_empty()
     );
-}
-
-#[test]
-fn discounted_price_takes_matching_quest_values_off_and_stops_at_zero() {
-    use tfs_rust_content::npcs::ServiceDiscount;
-    let inv = |_| 0;
-    let quest = |id: u32| if id == 80_000 || id == 80_002 { 1 } else { -1 };
-    let sk = |_| 0;
-    let sl = |_| 0;
-    let mut rng = |_, _| 0;
-    let mut ctx = eval_ctx(&inv, &quest, &sk, &sl, &mut rng);
-    let discounts: Vec<ServiceDiscount> = (80_000..80_003)
-        .map(|quest| ServiceDiscount {
-            quest,
-            value: 1,
-            amount: 10,
-        })
-        .collect();
-    let expr = DialogueExpr::Discounted {
-        price: 170,
-        discounts: discounts.clone(),
-    };
-    assert_eq!(eval_expr(&expr, &mut ctx), 150);
-    let expr = DialogueExpr::Discounted {
-        price: 15,
-        discounts,
-    };
-    assert_eq!(eval_expr(&expr, &mut ctx), 0);
 }
