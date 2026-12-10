@@ -633,7 +633,7 @@ fn one_lit_u16(name: &str, args: Vec<RawExpr>, span: &SourceSpan) -> ImportResul
         ));
     }
     match args.into_iter().next().unwrap() {
-        RawExpr::Lit(n, _) if n >= 0 && n <= u16::MAX as i32 => Ok(n as u16),
+        RawExpr::Lit(n, _) if n >= 0 && n <= i32::from(u16::MAX) => Ok(n as u16),
         other => Err(ImportError::spanned(
             span_of_expr(&other),
             format!("{name} arg must be a non-negative literal"),

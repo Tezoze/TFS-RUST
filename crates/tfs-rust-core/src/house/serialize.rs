@@ -24,14 +24,11 @@ use crate::tile::Tile;
 pub struct LoadedHouseItem {
     pub server_id: u16,
     pub item: Item,
-    pub children: Vec<LoadedHouseItem>,
+    pub children: Vec<Self>,
 }
 
 fn item_door_id(item: &Item) -> u8 {
-    item.attributes
-        .as_deref()
-        .map(|a| a.get_door_id())
-        .unwrap_or(0)
+    item.attributes.as_deref().map_or(0, |a| a.get_door_id())
 }
 
 /// Whether a map item should be written to `tile_store`.
@@ -93,15 +90,11 @@ fn write_saved_item(world: &GameWorld, item_id: ItemId, w: &mut PropWriteStream)
     for b in attr {
         w.write_u8(b);
     }
-    let children = world
-        .container_registry
-        .get(item_id)
-        .map(|c| {
-            let mut v = c.items.clone();
-            v.reverse();
-            v
-        })
-        .unwrap_or_default();
+    let children = world.container_registry.get(item_id).map_or_default(|c| {
+        let mut v = c.items.clone();
+        v.reverse();
+        v
+    });
     if !children.is_empty() {
         w.write_u8(AttrType::ContainerItems as u8);
         w.write_u32(children.len() as u32);
@@ -236,19 +229,15 @@ fn house_container_tree(world: &GameWorld, root: ItemId) -> Vec<ItemId> {
 }
 
 fn strip_moveable_house_items(world: &mut GameWorld, pos: Position) {
-    let roots: Vec<ItemId> = world
-        .map
-        .get_tile(pos)
-        .map(|tile| {
-            let body = tile.body();
-            body.down_items()
-                .iter()
-                .copied()
-                .chain(body.top_items().iter().copied())
-                .filter(|&id| is_moveable_house_overlay(world, id))
-                .collect()
-        })
-        .unwrap_or_default();
+    let roots: Vec<ItemId> = world.map.get_tile(pos).map_or_default(|tile| {
+        let body = tile.body();
+        body.down_items()
+            .iter()
+            .copied()
+            .chain(body.top_items().iter().copied())
+            .filter(|&id| is_moveable_house_overlay(world, id))
+            .collect()
+    });
     for root in roots {
         let tree = house_container_tree(world, root);
         world
@@ -280,8 +269,7 @@ fn place_loaded_item(
             let map_type = world
                 .items
                 .get(existing)
-                .map(|item| item.item_type)
-                .unwrap_or(loaded.server_id);
+                .map_or(loaded.server_id, |item| item.item_type);
             // Saved id is the pre-cutover server id of the map item. Keep the client id.
             let new_type = if super::legacy_ids::client_id(loaded.server_id) == Some(map_type) {
                 map_type
@@ -301,8 +289,7 @@ fn place_loaded_item(
             let map_contents: Vec<ItemId> = world
                 .container_registry
                 .get(existing)
-                .map(|c| c.items.clone())
-                .unwrap_or_default();
+                .map_or_default(|c| c.items.clone());
             if !map_contents.is_empty() {
                 if let Some(c) = world.container_registry.get_mut(existing) {
                     c.items.clear();

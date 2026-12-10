@@ -855,10 +855,10 @@ fn party_get_leader_eq_player_by_creature_id() {
         assert!(is_leader);
         let not_self: bool = lua
             .load(
-                r#"
+                r"
                     local other = Creature(99)
                     return party:getLeader() == other
-                "#,
+                ",
             )
             .eval()
             .expect("leader ne");

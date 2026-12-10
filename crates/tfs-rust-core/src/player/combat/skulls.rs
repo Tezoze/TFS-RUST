@@ -83,7 +83,7 @@ impl Player {
     }
 
     /// 772 `TPlayer::InPartyWith` — `crplayer.cc:1686–1694`.
-    pub(crate) fn in_party_with(&self, other: &Player, check_former: bool, round_nr: u32) -> bool {
+    pub(crate) fn in_party_with(&self, other: &Self, check_former: bool, round_nr: u32) -> bool {
         matches!(
             (
                 self.party_key(check_former, round_nr),
@@ -319,8 +319,7 @@ impl GameWorld {
 
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs() as i64);
         let cfg = self.settings.pvp;
 
         let (old_end, verdict) = {
@@ -380,8 +379,7 @@ impl GameWorld {
         let ban_secs = i64::from(self.settings.pvp.ban_days_length).saturating_mul(86_400);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs() as i64);
         let expires = now.saturating_add(ban_secs);
         let reason = "Exceeding the limit of unjustified kills by 100%.".to_string();
         let db = self.db.clone();
@@ -444,8 +442,7 @@ impl GameWorld {
         let damage_map = self
             .creatures
             .get(victim)
-            .map(|k| k.base().damage_map.clone())
-            .unwrap_or_default();
+            .map_or_default(|k| k.base().damage_map.clone());
 
         let attacker = last_hit;
         let responsible = attacker.and_then(|a| self.player_responsible_for_attack(a));
@@ -516,7 +513,7 @@ impl GameWorld {
         let former_victims: Vec<CreatureId> = p.attacked_players.clone();
 
         if let Some(p) = self.creatures.player_mut(cid) {
-            p.former_attacked_players = former_victims.clone();
+            p.former_attacked_players.clone_from(&former_victims);
             p.attacked_players.clear();
             p.former_aggressor = was_aggressor;
             p.former_logout_round = self.clock.round_nr;

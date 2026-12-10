@@ -93,9 +93,9 @@ pub use crate::creature_known::{KnownCreatureTable, check_creature_known};
 
 /// Test/loadgen `Option<TileContent>` lookups → fill walk (`SendMapPoint` skip vs write).
 /// Production fills a reused scratch (`TileContent::clear`).
-fn option_get_tile_as_fill<'a>(
-    get_tile: &'a mut impl FnMut(i32, i32, i32) -> Option<TileContent>,
-) -> impl FnMut(i32, i32, i32, &mut TileContent) -> bool + 'a {
+fn option_get_tile_as_fill(
+    get_tile: &mut impl FnMut(i32, i32, i32) -> Option<TileContent>,
+) -> impl FnMut(i32, i32, i32, &mut TileContent) -> bool + '_ {
     move |x, y, z, out| match get_tile(x, y, z) {
         Some(tile) => {
             *out = tile;
@@ -640,9 +640,9 @@ pub fn send_map_description_packet_fill<F: FnMut(u32) -> bool>(
     can_see_creature: &mut F,
     with_description: bool,
 ) -> NetworkMessage {
-    let origin_x = center.x as i32 - MAX_CLIENT_VIEWPORT_X;
-    let origin_y = center.y as i32 - MAX_CLIENT_VIEWPORT_Y;
-    let origin_z = center.z as i32;
+    let origin_x = i32::from(center.x) - MAX_CLIENT_VIEWPORT_X;
+    let origin_y = i32::from(center.y) - MAX_CLIENT_VIEWPORT_Y;
+    let origin_z = i32::from(center.z);
     let w = client_viewport_width();
     let h = client_viewport_height();
 
@@ -715,9 +715,9 @@ pub fn send_map_description_packet_direct(
     center: Position,
     tile: &mut impl FnMut(i32, i32, i32, MapTilePass, &mut NetworkMessage) -> bool,
 ) -> NetworkMessage {
-    let origin_x = center.x as i32 - MAX_CLIENT_VIEWPORT_X;
-    let origin_y = center.y as i32 - MAX_CLIENT_VIEWPORT_Y;
-    let origin_z = center.z as i32;
+    let origin_x = i32::from(center.x) - MAX_CLIENT_VIEWPORT_X;
+    let origin_y = i32::from(center.y) - MAX_CLIENT_VIEWPORT_Y;
+    let origin_z = i32::from(center.z);
     let w = client_viewport_width();
     let h = client_viewport_height();
 
@@ -783,10 +783,10 @@ fn append_move_up_creature<F: FnMut(u32) -> bool>(
     can_see_creature: &mut F,
     with_description: bool,
 ) {
-    let ox = old_pos.x as i32 - MAX_CLIENT_VIEWPORT_X;
-    let oy = old_pos.y as i32 - MAX_CLIENT_VIEWPORT_Y;
-    let nz = new_pos.z as i32;
-    let old_z = old_pos.z as i32;
+    let ox = i32::from(old_pos.x) - MAX_CLIENT_VIEWPORT_X;
+    let oy = i32::from(old_pos.y) - MAX_CLIENT_VIEWPORT_Y;
+    let nz = i32::from(new_pos.z);
+    let old_z = i32::from(old_pos.z);
     let vw = client_viewport_width();
     let vh = client_viewport_height();
 
@@ -843,7 +843,7 @@ fn append_move_up_creature<F: FnMut(u32) -> bool>(
         codec,
         msg,
         ox,
-        old_pos.y as i32 - (MAX_CLIENT_VIEWPORT_Y - 1),
+        i32::from(old_pos.y) - (MAX_CLIENT_VIEWPORT_Y - 1),
         nz,
         1,
         vh,
@@ -881,10 +881,10 @@ fn append_move_down_creature<F: FnMut(u32) -> bool>(
     can_see_creature: &mut F,
     with_description: bool,
 ) {
-    let ox = old_pos.x as i32 - MAX_CLIENT_VIEWPORT_X;
-    let oy = old_pos.y as i32 - MAX_CLIENT_VIEWPORT_Y;
-    let nz = new_pos.z as i32;
-    let old_z = old_pos.z as i32;
+    let ox = i32::from(old_pos.x) - MAX_CLIENT_VIEWPORT_X;
+    let oy = i32::from(old_pos.y) - MAX_CLIENT_VIEWPORT_Y;
+    let nz = i32::from(new_pos.z);
+    let old_z = i32::from(old_pos.z);
     let vw = client_viewport_width();
     let vh = client_viewport_height();
 
@@ -940,8 +940,8 @@ fn append_move_down_creature<F: FnMut(u32) -> bool>(
     write_map_description_body_fill(
         codec,
         msg,
-        old_pos.x as i32 + (MAX_CLIENT_VIEWPORT_X + 1),
-        old_pos.y as i32 - (MAX_CLIENT_VIEWPORT_Y + 1),
+        i32::from(old_pos.x) + (MAX_CLIENT_VIEWPORT_X + 1),
+        i32::from(old_pos.y) - (MAX_CLIENT_VIEWPORT_Y + 1),
         nz,
         1,
         vh,
@@ -956,7 +956,7 @@ fn append_move_down_creature<F: FnMut(u32) -> bool>(
         codec,
         msg,
         ox,
-        old_pos.y as i32 + (MAX_CLIENT_VIEWPORT_Y + 1),
+        i32::from(old_pos.y) + (MAX_CLIENT_VIEWPORT_Y + 1),
         nz,
         vw,
         1,
@@ -1211,11 +1211,11 @@ pub fn send_move_creature_player_fill<F: FnMut(u32) -> bool>(
 
         let w = client_viewport_width();
         let h = client_viewport_height();
-        let ox = old_pos.x as i32;
-        let oy = old_pos.y as i32;
-        let nx = new_pos.x as i32;
-        let ny = new_pos.y as i32;
-        let nz = new_pos.z as i32;
+        let ox = i32::from(old_pos.x);
+        let oy = i32::from(old_pos.y);
+        let nx = i32::from(new_pos.x);
+        let ny = i32::from(new_pos.y);
+        let nz = i32::from(new_pos.z);
 
         if oy > ny {
             msg.write_u8(0x65);
@@ -1299,11 +1299,11 @@ pub fn send_move_creature_player_fill<F: FnMut(u32) -> bool>(
 
     let w = client_viewport_width();
     let h = client_viewport_height();
-    let ox = old_pos.x as i32;
-    let oy = old_pos.y as i32;
-    let nx = new_pos.x as i32;
-    let ny = new_pos.y as i32;
-    let nz = new_pos.z as i32;
+    let ox = i32::from(old_pos.x);
+    let oy = i32::from(old_pos.y);
+    let nx = i32::from(new_pos.x);
+    let ny = i32::from(new_pos.y);
+    let nz = i32::from(new_pos.z);
 
     if oy > ny {
         msg.write_u8(0x65);
@@ -1423,8 +1423,12 @@ pub fn send_notify_go<F: FnMut(u32) -> bool>(
 /// 7.72 `TConnection::IsVisible` (`connections.cc:357-378`) for a player at `viewer`
 /// with the default 18×14 terminal (offsets 8 and 6).
 fn terminal_visible_772(viewer: Position, at: Position) -> bool {
-    let (px, py, pz) = (viewer.x as i32, viewer.y as i32, viewer.z as i32);
-    let (x, y, z) = (at.x as i32, at.y as i32, at.z as i32);
+    let (px, py, pz) = (
+        i32::from(viewer.x),
+        i32::from(viewer.y),
+        i32::from(viewer.z),
+    );
+    let (x, y, z) = (i32::from(at.x), i32::from(at.y), i32::from(at.z));
     if pz <= 7 {
         if z > 7 {
             return false;
@@ -1448,8 +1452,8 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     can_see_creature: &mut F,
     with_description: bool,
 ) -> NetworkMessage {
-    let (ox, oy, oz) = (orig.x as i32, orig.y as i32, orig.z as i32);
-    let (dx, dy, dz) = (dest.x as i32, dest.y as i32, dest.z as i32);
+    let (ox, oy, oz) = (i32::from(orig.x), i32::from(orig.y), i32::from(orig.z));
+    let (dx, dy, dz) = (i32::from(dest.x), i32::from(dest.y), i32::from(dest.z));
 
     // Non-adjacent: `AnnounceMovingCreature` first sends the mover its own
     // `SendMoveCreature` (`operate.cc:31-59`, `sending.cc:659-697`), judged from the old

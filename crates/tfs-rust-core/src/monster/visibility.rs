@@ -148,8 +148,7 @@ mod tests {
             .sessions
             .outgoing
             .get(&conn)
-            .map(|pkts| pkts.iter().filter_map(|p| p.first().copied()).collect())
-            .unwrap_or_default()
+            .map_or_default(|pkts| pkts.iter().filter_map(|p| p.first().copied()).collect())
     }
 
     #[test]

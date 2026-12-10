@@ -23,7 +23,7 @@ fn single_ground_tile_map(codec: &Codec, center: Position) -> Vec<u8> {
     use tfs_rust_net::map_description::ItemStack;
     let mut known = KnownCreatureTable::default();
     let mut get_tile = move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-        if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+        if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
             Some(TileContent {
                 ground: Some(ItemStack {
                     client_id: 0x0673,
@@ -67,7 +67,7 @@ fn fill_callback_matches_option_get_tile() {
     };
     let mut known_opt = KnownCreatureTable::default();
     let mut get_opt = |x: i32, y: i32, z: i32| -> Option<TileContent> {
-        if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+        if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
             Some(ground.clone())
         } else {
             None
@@ -87,7 +87,7 @@ fn fill_callback_matches_option_get_tile() {
 
     let mut known_fill = KnownCreatureTable::default();
     let mut get_fill = |x: i32, y: i32, z: i32, out: &mut TileContent| -> bool {
-        if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+        if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
             *out = ground.clone();
             true
         } else {
@@ -282,7 +282,7 @@ fn tile_description_772_caps_creatures_at_ten() {
     let tile = crowded_tile();
     let mut known = KnownCreatureTable::default();
     let mut get_tile = move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-        if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+        if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
             Some(tile.clone())
         } else {
             None
@@ -309,7 +309,7 @@ fn tile_description_1098_does_not_cap_creatures() {
     let tile = crowded_tile();
     let mut known = KnownCreatureTable::default();
     let mut get_tile = move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-        if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+        if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
             Some(tile.clone())
         } else {
             None
@@ -336,7 +336,7 @@ fn tile_description_772_shorter_than_1098_for_crowded_tile() {
     let tile = crowded_tile();
     let mut known772 = KnownCreatureTable::default();
     let mut get_tile772 = move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-        if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+        if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
             Some(tile.clone())
         } else {
             None
@@ -357,7 +357,7 @@ fn tile_description_772_shorter_than_1098_for_crowded_tile() {
     let tile = crowded_tile();
     let mut known1098 = KnownCreatureTable::default();
     let mut get_tile1098 = move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-        if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+        if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
             Some(tile.clone())
         } else {
             None
@@ -429,7 +429,7 @@ fn tile_description_cip_order_emits_bottom_before_creature() {
     let mut get_tile = {
         let tile = tile.clone();
         move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-            if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+            if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
                 Some(tile.clone())
             } else {
                 None
@@ -473,7 +473,7 @@ fn tile_description_cip_order_emits_bottom_before_creature() {
     tile_tvp.cip_map_order = false;
     let mut known = KnownCreatureTable::default();
     let mut get_tile = move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-        if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+        if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
             Some(tile_tvp.clone())
         } else {
             None
@@ -535,9 +535,8 @@ fn tile_description_cip_order_emits_newest_low_first() {
 
     let mut known = KnownCreatureTable::default();
     let mut get_tile = {
-        let tile = tile.clone();
         move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-            if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+            if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
                 Some(tile.clone())
             } else {
                 None
@@ -609,9 +608,8 @@ fn tile_description_cip_order_emits_low_after_creature() {
 
     let mut known = KnownCreatureTable::default();
     let mut get_tile = {
-        let tile = tile.clone();
         move |x: i32, y: i32, z: i32| -> Option<TileContent> {
-            if x == center.x as i32 && y == center.y as i32 && z == center.z as i32 {
+            if x == i32::from(center.x) && y == i32::from(center.y) && z == i32::from(center.z) {
                 Some(tile.clone())
             } else {
                 None

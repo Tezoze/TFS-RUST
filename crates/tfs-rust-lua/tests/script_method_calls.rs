@@ -183,7 +183,10 @@ fn scripts_only_call_methods_that_exist() {
     runtime.register_data_lib_native().expect("native lib");
     let snapshot = snapshot_lua_defs(&runtime).expect("snapshot");
 
-    let mut known: BTreeSet<String> = STRING_METHODS.iter().map(|s| s.to_string()).collect();
+    let mut known: BTreeSet<String> = STRING_METHODS
+        .iter()
+        .map(std::string::ToString::to_string)
+        .collect();
     for class in snapshot.classes.values() {
         known.extend(class.methods.iter().cloned());
         known.extend(class.table_functions.iter().cloned());

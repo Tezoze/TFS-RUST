@@ -136,8 +136,7 @@ fn group_monster_homes(slots: &mut [SpawnSlot]) -> Vec<MonsterHome> {
         let spawntime_ms = indices
             .first()
             .and_then(|&i| slots.get(i))
-            .map(|s| s.spawntime_ms)
-            .unwrap_or(1000);
+            .map_or(1000, |s| s.spawntime_ms);
         let home_index = homes.len();
         for &i in &indices {
             if let Some(slot) = slots.get_mut(i) {
@@ -417,8 +416,7 @@ impl SpawnManager {
     pub fn count_occupied_in_home(&self, home_index: usize) -> usize {
         self.homes
             .get(home_index)
-            .map(|h| h.act_monsters as usize)
-            .unwrap_or(0)
+            .map_or(0, |h| h.act_monsters as usize)
     }
 
     pub fn count_occupied_in_zone(&self, zone_index: usize) -> usize {

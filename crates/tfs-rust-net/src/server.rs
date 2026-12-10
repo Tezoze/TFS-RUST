@@ -143,8 +143,7 @@ fn packed_peer_ipv4(stream: &TcpStream) -> u32 {
         Ok(std::net::SocketAddr::V6(v)) => v
             .ip()
             .to_ipv4_mapped()
-            .map(|ip| u32::from_le_bytes(ip.octets()))
-            .unwrap_or(0),
+            .map_or(0, |ip| u32::from_le_bytes(ip.octets())),
         Err(_) => 0,
     }
 }
@@ -411,7 +410,7 @@ async fn handle_game_connection(
         )
         .await
         .map_err(|e| anyhow::anyhow!(e))?
-        .map(|r| r.message()),
+        .map(tfs_rust_db::LoginRefusal::message),
     };
     if let Some(text) = refusal_text {
         let plain = build_game_login_error(text);
@@ -431,7 +430,10 @@ async fn handle_game_connection(
 
     let (batch_tx, batch_rx) = OutboundTx::pair();
     {
-        let mut g = wire.out_registry.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = wire
+            .out_registry
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         g.insert(conn_id, batch_tx);
     }
     wire.cmd_tx
@@ -494,7 +496,7 @@ async fn handle_game_connection(
     // a body onto a connection whose disconnect was handled.
     wire.out_registry
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .remove(&conn_id);
     let _ = wire
         .cmd_tx

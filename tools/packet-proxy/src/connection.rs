@@ -44,9 +44,8 @@ where
     W: AsyncWrite + Unpin,
 {
     loop {
-        let body = match read_sized_payload(read).await? {
-            Some(b) => b,
-            None => break,
+        let Some(body) = read_sized_payload(read).await? else {
+            break;
         };
         write_sized_body(write, &body)
             .await
@@ -93,9 +92,8 @@ async fn game_c2s(
 ) -> anyhow::Result<()> {
     let mut idx = 0usize;
     loop {
-        let body = match read_sized_payload(&mut read).await? {
-            Some(b) => b,
-            None => break,
+        let Some(body) = read_sized_payload(&mut read).await? else {
+            break;
         };
         write_sized_body(&mut write, &body)
             .await
@@ -141,9 +139,8 @@ async fn game_s2c(
 ) -> anyhow::Result<()> {
     let mut idx = 0usize;
     loop {
-        let body = match read_sized_payload(&mut read).await? {
-            Some(b) => b,
-            None => break,
+        let Some(body) = read_sized_payload(&mut read).await? else {
+            break;
         };
         write_sized_body(&mut write, &body)
             .await

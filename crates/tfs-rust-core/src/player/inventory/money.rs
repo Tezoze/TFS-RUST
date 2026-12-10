@@ -147,7 +147,7 @@ pub fn calculate_change(amount: i32, gold: &mut i32, platinum: &mut i32, crystal
     let pl = *platinum;
     let cr = *crystal;
 
-    if (cr as i64 * 10_000 + pl as i64 * 100 + go as i64) < i64::from(amount) {
+    if (i64::from(cr) * 10_000 + i64::from(pl) * 100 + i64::from(go)) < i64::from(amount) {
         return;
     }
 

@@ -146,7 +146,7 @@ impl ProtocolCaps {
 
 /// Parse `clientVersion` / `TFS_PROTOCOL_VERSION` after range check.
 pub fn protocol_version_from_raw(raw: i64) -> Result<ProtocolVersion, String> {
-    if raw < 0 || raw > u16::MAX as i64 {
+    if raw < 0 || raw > i64::from(u16::MAX) {
         return Err(format!("clientVersion out of range: {raw}"));
     }
     ProtocolVersion::try_from(raw as u16)

@@ -301,8 +301,7 @@ impl GameWorld {
             .vocations
             .vocations
             .get(&(voc_id as u16))
-            .map(|v| v.name.as_str())
-            .unwrap_or("");
+            .map_or("", |v| v.name.as_str());
         spell
             .vocations
             .iter()
@@ -420,11 +419,7 @@ impl GameWorld {
 
             // Aggressive spell in PZ — 772 `CastSpell` `magic.cc:3403-3407`.
             if spell.is_aggressive {
-                let player_pos = self
-                    .creatures
-                    .get(cid)
-                    .map(|k| k.position())
-                    .unwrap_or_default();
+                let player_pos = self.creatures.get(cid).map_or_default(|k| k.position());
                 let in_pz = self
                     .map
                     .get_tile(player_pos)
@@ -445,8 +440,7 @@ impl GameWorld {
             let spell_ready = self
                 .creatures
                 .get(cid)
-                .map(|k| k.base().spell_ready_at(server_ms))
-                .unwrap_or(true);
+                .is_none_or(|k| k.base().spell_ready_at(server_ms));
             if !spell_ready {
                 self.send_spell_fail(cid, ReturnValue::YouAreExhausted);
                 return true;
@@ -664,13 +658,11 @@ impl GameWorld {
             let is_owner = self
                 .chat
                 .get_private_channel(channel_id)
-                .map(|pc| pc.owner == cid)
-                .unwrap_or(false);
+                .is_some_and(|pc| pc.owner == cid);
             let is_invited = self
                 .chat
                 .get_private_channel(channel_id)
-                .map(|pc| pc.invited.contains(&player_guid))
-                .unwrap_or(false);
+                .is_some_and(|pc| pc.invited.contains(&player_guid));
 
             if !is_owner && !is_invited {
                 return;
@@ -767,13 +759,11 @@ impl GameWorld {
             speaker_guild_id
                 .and_then(|gid| self.chat.guild_channels.get(&gid))
                 .or_else(|| self.chat.get_channel(channel_id))
-                .map(|ch| ch.users.iter().copied().collect())
-                .unwrap_or_default()
+                .map_or_default(|ch| ch.users.iter().copied().collect())
         } else {
             self.chat
                 .get_channel(channel_id)
-                .map(|ch| ch.users.iter().copied().collect())
-                .unwrap_or_default()
+                .map_or_default(|ch| ch.users.iter().copied().collect())
         };
 
         let _ = speaker_guid;
@@ -998,7 +988,7 @@ impl GameWorld {
             self.log_listener(statement_id, cid);
             let wire_statement = self.log_listener(statement_id, target_cid);
             let wire = PrivateMessageWire {
-                speaker_name: Some(speaker_name.clone()),
+                speaker_name: Some(speaker_name),
                 level: speaker_level as u16,
                 speak_type: actual_speak_class,
                 text: text.to_string(),
@@ -1030,7 +1020,7 @@ impl GameWorld {
                 speaker_conn,
                 send_text_message_simple(
                     self.codec.failure_message_type(),
-                    &format!("Message sent to {}.", speaker_target_name),
+                    &format!("Message sent to {speaker_target_name}."),
                 )
                 .into_bytes(),
             );
@@ -1255,11 +1245,7 @@ impl GameWorld {
             return Ok(());
         }
         let mut cond = active_condition_from_apply_spec(&spec, &self.mechanics.profile);
-        let go_act = self
-            .creatures
-            .get(cid)
-            .map(|k| k.base().base_speed)
-            .unwrap_or(0);
+        let go_act = self.creatures.get(cid).map_or(0, |k| k.base().base_speed);
         crate::creature::apply_spell_speed_mdact(&mut cond, go_act, spec.speed);
         apply_condition(&mut self.creatures, cid, cond);
         if spec.owner_guid > 0
@@ -1392,8 +1378,7 @@ impl GameWorld {
         let ctypes: Vec<ConditionType> = self
             .creatures
             .get(cid)
-            .map(|k| k.base().active_conditions.iter().map(|c| c.ctype).collect())
-            .unwrap_or_default();
+            .map_or_default(|k| k.base().active_conditions.iter().map(|c| c.ctype).collect());
         for ctype in ctypes {
             self.on_condition_started(cid, ctype);
         }
@@ -1459,16 +1444,12 @@ impl GameWorld {
                 }
             }
             ConditionType::Outfit => {
-                let still_outfit = self
-                    .creatures
-                    .get(cid)
-                    .map(|k| {
-                        k.base()
-                            .active_conditions
-                            .iter()
-                            .any(|c| c.ctype == ConditionType::Outfit)
-                    })
-                    .unwrap_or(false);
+                let still_outfit = self.creatures.get(cid).is_some_and(|k| {
+                    k.base()
+                        .active_conditions
+                        .iter()
+                        .any(|c| c.ctype == ConditionType::Outfit)
+                });
                 if !still_outfit {
                     self.announce_condition_outfit(cid, /*started=*/ false);
                 }
@@ -1586,7 +1567,7 @@ pub(crate) fn active_condition_from_apply_spec(
             // Duration ignores pack `CONDITION_PARAM_TICKS`; Cycle is the radius
             // (`magic.cc:2336` SetTimer, pack great_light 7 → corpus 8).
             let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or(crate::skill_timer::SkillTimer {
+                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
                     cycle: spec.light_level.clamp(1, 255),
                     count: 0,
                     max_count: 0,
@@ -1606,7 +1587,7 @@ pub(crate) fn active_condition_from_apply_spec(
         }
         ConditionType::Haste | ConditionType::Paralyze => {
             let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or(crate::skill_timer::SkillTimer {
+                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
                     cycle: rounds_from_ticks.unwrap_or(1),
                     count: 0,
                     max_count: 0,
@@ -1694,7 +1675,7 @@ pub(crate) fn active_condition_from_apply_spec(
         ),
         ConditionType::Invisible | ConditionType::ManaShield => {
             let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or(crate::skill_timer::SkillTimer {
+                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
                     cycle: rounds_from_ticks.unwrap_or(1),
                     count: 0,
                     max_count: 0,

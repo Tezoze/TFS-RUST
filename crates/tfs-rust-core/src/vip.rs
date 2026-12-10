@@ -144,7 +144,7 @@ impl GameWorld {
         let Some(entry) = p.vip_list.iter_mut().find(|e| e.player_id == guid.get()) else {
             return;
         };
-        entry.description = description.clone();
+        entry.description.clone_from(&description);
         entry.icon = icon;
         entry.notify = notify;
         let account_id = p.account_id;
@@ -378,8 +378,7 @@ mod tests {
             .sessions
             .outgoing
             .get(&conn)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+            .map_or(&[][..], Vec::as_slice)
     }
 
     #[test]

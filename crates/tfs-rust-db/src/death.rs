@@ -56,10 +56,10 @@ impl<'a> DeathStore<'a> {
                 let mostdamage_by = mostdamage_by.clone();
                 async move {
                     sqlx::query(
-                        r#"INSERT INTO player_deaths
+                        r"INSERT INTO player_deaths
                           (player_id, time, level, killed_by, is_player,
                            mostdamage_by, mostdamage_is_player, unjustified, mostdamage_unjustified)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     )
                     .bind(player_id)
                     .bind(time)
@@ -94,12 +94,12 @@ impl<'a> DeathStore<'a> {
                     let name = name.clone();
                     async move {
                         sqlx::query(
-                            r#"INSERT INTO kill_statistics (name, killed_by, killed, time)
+                            r"INSERT INTO kill_statistics (name, killed_by, killed, time)
                             VALUES (?, ?, ?, ?)
                             ON DUPLICATE KEY UPDATE
                               killed_by = killed_by + VALUES(killed_by),
                               killed = killed + VALUES(killed),
-                              time = VALUES(time)"#,
+                              time = VALUES(time)",
                         )
                         .bind(&name)
                         .bind(killed_by)

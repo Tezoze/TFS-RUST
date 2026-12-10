@@ -264,8 +264,7 @@ mod tests {
             actual.sort();
             assert_eq!(
                 actual, expected,
-                "772 ring 0..={r772} must match 1098 setupArea({})",
-                r1098
+                "772 ring 0..={r772} must match 1098 setupArea({r1098})"
             );
         }
     }

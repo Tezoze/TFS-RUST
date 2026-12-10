@@ -59,7 +59,7 @@ impl GameWorld {
         if self.mail.skip_mailbox_specials.remove(&item_id) {
             return;
         }
-        let flags = self.map.get_tile(pos).map(|t| t.body().flags).unwrap_or(0);
+        let flags = self.map.get_tile(pos).map_or(0, |t| t.body().flags);
         if flags & tilestate::MAILBOX == 0 {
             return;
         }

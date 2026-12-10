@@ -287,8 +287,8 @@ impl Codec800 {
         m.write_u8(0xA0);
         m.write_u16(s.health);
         m.write_u16(s.max_health);
-        m.write_u16((s.free_capacity / 100).min(u16::MAX as u32) as u16);
-        if s.experience >= u32::MAX as u64 - 1 {
+        m.write_u16((s.free_capacity / 100).min(u32::from(u16::MAX)) as u16);
+        if s.experience >= u64::from(u32::MAX) - 1 {
             m.write_u32(0);
         } else {
             m.write_u32(s.experience as u32);
@@ -422,7 +422,7 @@ impl Codec800 {
 
 impl ProtocolCodec for Codec800 {
     fn caps(&self) -> ProtocolCaps {
-        Codec800::caps(self)
+        Self::caps(self)
     }
 
     fn write_tile_environment_prefix(&self, msg: &mut NetworkMessage) {
@@ -447,7 +447,7 @@ impl ProtocolCodec for Codec800 {
         is_animation: bool,
         with_description: bool,
     ) {
-        Codec800::write_item_template(
+        Self::write_item_template(
             self,
             msg,
             client_id,
@@ -480,19 +480,19 @@ impl ProtocolCodec for Codec800 {
     }
 
     fn write_add_creature(&self, msg: &mut NetworkMessage, c: &AddCreatureWire) {
-        Codec800::write_add_creature(self, msg, c);
+        Self::write_add_creature(self, msg, c);
     }
 
     fn add_creature_wire_len(&self, c: &AddCreatureWire) -> usize {
-        Codec800::add_creature_wire_len(self, c)
+        Self::add_creature_wire_len(self, c)
     }
 
     fn write_outfit(&self, msg: &mut NetworkMessage, o: &OutfitWire) {
-        Codec800::write_outfit(self, msg, o);
+        Self::write_outfit(self, msg, o);
     }
 
     fn encode_player_stats(&self, s: &PlayerStatsWire) -> NetworkMessage {
-        Codec800::encode_player_stats(self, s)
+        Self::encode_player_stats(self, s)
     }
 
     fn encode_player_skills(&self, s: &PlayerSkillsWire) -> NetworkMessage {
@@ -540,7 +540,7 @@ impl ProtocolCodec for Codec800 {
         args: ItemTemplateArgs,
         otclient_stackpos: bool,
     ) -> NetworkMessage {
-        Codec800::encode_add_tile_item(self, pos, stack_pos, args, otclient_stackpos)
+        Self::encode_add_tile_item(self, pos, stack_pos, args, otclient_stackpos)
     }
 
     fn encode_update_tile_item(
@@ -549,11 +549,11 @@ impl ProtocolCodec for Codec800 {
         stack_pos: u8,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec800::encode_update_tile_item(self, pos, stack_pos, args)
+        Self::encode_update_tile_item(self, pos, stack_pos, args)
     }
 
     fn encode_inventory_item(&self, slot: u8, args: ItemTemplateArgs) -> NetworkMessage {
-        Codec800::encode_inventory_item(self, slot, args)
+        Self::encode_inventory_item(self, slot, args)
     }
 
     fn encode_add_container_item(
@@ -562,7 +562,7 @@ impl ProtocolCodec for Codec800 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec800::encode_add_container_item(self, cid, slot, args)
+        Self::encode_add_container_item(self, cid, slot, args)
     }
 
     fn encode_update_container_item(
@@ -571,7 +571,7 @@ impl ProtocolCodec for Codec800 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec800::encode_update_container_item(self, cid, slot, args)
+        Self::encode_update_container_item(self, cid, slot, args)
     }
 
     fn encode_remove_container_item(&self, cid: u8, slot: u16) -> NetworkMessage {
@@ -586,7 +586,7 @@ impl ProtocolCodec for Codec800 {
         otclient_stackpos: bool,
     ) -> NetworkMessage {
         let _ = (stack_pos, otclient_stackpos);
-        Codec800::encode_add_tile_creature(self, pos, wire)
+        Self::encode_add_tile_creature(self, pos, wire)
     }
 
     fn encode_remove_tile_thing(&self, pos: Position, stackpos: u8) -> NetworkMessage {
@@ -634,7 +634,7 @@ impl ProtocolCodec for Codec800 {
     }
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage {
-        Codec800::encode_container_open(self, c)
+        Self::encode_container_open(self, c)
     }
 
     fn encode_animated_text(&self, w: &AnimatedTextWire) -> NetworkMessage {
@@ -668,7 +668,7 @@ impl ProtocolCodec for Codec800 {
     }
 
     fn encode_creature_outfit(&self, creature_id: u32, outfit: &OutfitWire) -> NetworkMessage {
-        Codec800::encode_creature_outfit(self, creature_id, outfit)
+        Self::encode_creature_outfit(self, creature_id, outfit)
     }
 
     fn encode_combat_damage_text_message(&self, w: &CombatDamageNotifyWire) -> NetworkMessage {
@@ -676,19 +676,19 @@ impl ProtocolCodec for Codec800 {
     }
 
     fn encode_creature_say(&self, statement_id: u32, w: &CreatureSayWire) -> NetworkMessage {
-        Codec800::encode_creature_say(self, statement_id, w)
+        Self::encode_creature_say(self, statement_id, w)
     }
 
     fn encode_to_channel(&self, statement_id: u32, w: &ToChannelWire) -> NetworkMessage {
-        Codec800::encode_to_channel(self, statement_id, w)
+        Self::encode_to_channel(self, statement_id, w)
     }
 
     fn encode_private_message(&self, statement_id: u32, w: &PrivateMessageWire) -> NetworkMessage {
-        Codec800::encode_private_message(self, statement_id, w)
+        Self::encode_private_message(self, statement_id, w)
     }
 
     fn encode_channel_message(&self, w: &ChannelMessageWire) -> NetworkMessage {
-        Codec800::encode_channel_message(self, w)
+        Self::encode_channel_message(self, w)
     }
 
     fn encode_channels_dialog(&self, w: &ChannelsDialogWire) -> NetworkMessage {
@@ -704,7 +704,7 @@ impl ProtocolCodec for Codec800 {
     }
 
     fn encode_text_window(&self, w: &TextWindowWire) -> NetworkMessage {
-        Codec800::encode_text_window(self, w)
+        Self::encode_text_window(self, w)
     }
 
     fn encode_house_window(&self, window_text_id: u32, text: &str) -> NetworkMessage {
@@ -717,7 +717,7 @@ impl ProtocolCodec for Codec800 {
         own_offer: bool,
         items: &[ItemTemplateArgs],
     ) -> NetworkMessage {
-        Codec800::encode_trade_item_request(self, trader_name, own_offer, items)
+        Self::encode_trade_item_request(self, trader_name, own_offer, items)
     }
 
     fn encode_close_trade(&self) -> NetworkMessage {

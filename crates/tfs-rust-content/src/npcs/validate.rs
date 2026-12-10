@@ -315,7 +315,7 @@ fn validate_item_expr(
     validate_expr(file, loc, expr, items)?;
     if let (Some(db), DialogueExpr::Lit(id)) = (items, expr) {
         let item_id = *id as u16;
-        if *id < 0 || *id > u16::MAX as i32 || !db.items.contains_key(&item_id) {
+        if *id < 0 || *id > i32::from(u16::MAX) || !db.items.contains_key(&item_id) {
             return Err(NpcValidateError::content(
                 file,
                 format!("{loc}: unknown item id {id}"),

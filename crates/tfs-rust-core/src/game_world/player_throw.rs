@@ -97,13 +97,12 @@ impl GameWorld {
             Thing::Item(item_id) => {
                 // 772 `receiving.cc:258` silently rejects `CUMULATIVE && Count == 0`.
                 if count == 0 {
-                    let item_type = self.items.get(item_id).map(|i| i.item_type).unwrap_or(0);
+                    let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
                     let is_stackable = self
                         .items_db
                         .items
                         .get(&item_type)
-                        .map(|t| t.stackable())
-                        .unwrap_or(false);
+                        .is_some_and(|t| t.stackable());
                     if is_stackable {
                         return Ok(());
                     }
@@ -248,8 +247,7 @@ impl GameWorld {
         let final_pos = self
             .creatures
             .get(moving_creature)
-            .map(|k| k.position())
-            .unwrap_or(to_pos);
+            .map_or(to_pos, |k| k.position());
         self.emit_player_relocate_self_packets(moving_creature, from_pos, final_pos, old_stack);
         self.broadcast_spectator_move(moving_creature, from_pos, final_pos, &old_snap);
 
@@ -318,9 +316,9 @@ impl GameWorld {
         bypass_move_possible: bool,
     ) -> Result<(), ReturnValue> {
         // P3: 1-tile range cap (`operate.cc:493-496`).
-        let dx = (to.x as i32 - from.x as i32).abs();
-        let dy = (to.y as i32 - from.y as i32).abs();
-        let dz = (to.z as i32 - from.z as i32).abs();
+        let dx = (i32::from(to.x) - i32::from(from.x)).abs();
+        let dy = (i32::from(to.y) - i32::from(from.y)).abs();
+        let dz = (i32::from(to.z) - i32::from(from.z)).abs();
         if dx > 1 || dy > 1 || dz > 1 {
             return Err(ReturnValue::DestinationOutOfReach); // OUTOFRANGE
         }
@@ -330,33 +328,25 @@ impl GameWorld {
         // `GetHeight` (`info.cc:689`) — elevation sum, not a hasHeight count.
         if to.z == from.z - 1 {
             // Up a floor — origin must have enough elevation to jump up.
-            let elev = self
-                .map
-                .get_tile(from)
-                .map(|t| {
-                    crate::walk::walk_tile::tile_elevation_sum(
-                        t.body(),
-                        self.items_db.as_ref(),
-                        &self.items,
-                    )
-                })
-                .unwrap_or(0);
+            let elev = self.map.get_tile(from).map_or(0, |t| {
+                crate::walk::walk_tile::tile_elevation_sum(
+                    t.body(),
+                    self.items_db.as_ref(),
+                    &self.items,
+                )
+            });
             if elev < 24 {
                 return Err(ReturnValue::NotEnoughRoom); // NOROOM
             }
         } else if to.z == from.z + 1 {
             // Down a floor — dest must have enough elevation to jump down.
-            let elev = self
-                .map
-                .get_tile(to)
-                .map(|t| {
-                    crate::walk::walk_tile::tile_elevation_sum(
-                        t.body(),
-                        self.items_db.as_ref(),
-                        &self.items,
-                    )
-                })
-                .unwrap_or(0);
+            let elev = self.map.get_tile(to).map_or(0, |t| {
+                crate::walk::walk_tile::tile_elevation_sum(
+                    t.body(),
+                    self.items_db.as_ref(),
+                    &self.items,
+                )
+            });
             if elev < 24 {
                 return Err(ReturnValue::ThereIsNoWay); // NOWAY
             }
@@ -468,12 +458,12 @@ impl GameWorld {
         // Verify client sprite ID matches
         if let Some(item) = self.items.get(item_id) {
             let it = self.items_db.items.get(&item.item_type);
-            let client_id = it.map(|t| t.client_id).unwrap_or(0);
+            let client_id = it.map_or(0, |t| t.client_id);
             if client_id != sprite_id {
                 return Err(ReturnValue::NotPossible);
             }
             // Check moveable
-            let is_moveable = it.map(|t| t.moveable()).unwrap_or(false);
+            let is_moveable = it.is_some_and(|t| t.moveable());
             if !is_moveable {
                 // 7.72 `Move` runs `CheckTopMoveObject` before `CheckMoveObject`
                 // (`operate.cc:1356-1361`). On a map tile an unmovable object is never the
@@ -499,7 +489,7 @@ impl GameWorld {
             return Err(ReturnValue::NotPossible);
         };
         let to_cylinder = if to_pos.x == 0xFFFF && to_pos.y == 0 {
-            self.resolve_inventory_any(cid, item_id, count as u32, CylinderFlags::NONE)?
+            self.resolve_inventory_any(cid, item_id, u32::from(count), CylinderFlags::NONE)?
         } else if to_pos.x != 0xFFFF && self.map.get_tile(to_pos).is_none() {
             // A map spot with no tile is a 7.72 map container with no ground:
             // `CheckMapDestination` finds it blocked → `NOROOM` (`operate.cc:485-487`).
@@ -544,7 +534,7 @@ impl GameWorld {
                 && let Some(it) = self
                     .items_db
                     .items
-                    .get(&self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                    .get(&self.items.get(item_id).map_or(0, |i| i.item_type))
                 && it.is_hangable()
                 && !self.object_in_range(cid, map_to_pos, 1)
             {
@@ -560,14 +550,14 @@ impl GameWorld {
         };
 
         // Snapshot source count to detect partial merges (772 `cract.cc:578-599`).
-        let source_before = self.items.get(item_id).map(|i| i.count as u32).unwrap_or(1);
+        let source_before = self.items.get(item_id).map_or(1, |i| u32::from(i.count));
 
         let result = self.internal_move_item(
             Some(cid),
             from_cylinder,
             to_cylinder,
             item_id,
-            count as u16,
+            u16::from(count),
             CylinderFlags::NONE,
             None,
         );
@@ -586,7 +576,7 @@ impl GameWorld {
                         to_cylinder,
                         from_cylinder,
                         dest_id,
-                        GameWorld::MOVE_ALL,
+                        Self::MOVE_ALL,
                         CylinderFlags::NONE,
                         None,
                     )?;
@@ -595,7 +585,7 @@ impl GameWorld {
                         from_cylinder,
                         to_cylinder,
                         item_id,
-                        count as u16,
+                        u16::from(count),
                         CylinderFlags::NONE,
                         Some(dest_id),
                     )
@@ -608,8 +598,8 @@ impl GameWorld {
 
         // 772 `TCreature::Move` merge-then-continue: if only part of the request merged,
         // the rest continues as a separate `Move` with the merge target suppressed.
-        let source_after = self.items.get(item_id).map(|i| i.count as u32).unwrap_or(0);
-        let requested = (count as u32).min(source_before);
+        let source_after = self.items.get(item_id).map_or(0, |i| u32::from(i.count));
+        let requested = u32::from(count).min(source_before);
         let moved = source_before - source_after;
         if moved > 0
             && moved < requested
@@ -1880,8 +1870,7 @@ mod push_followup_d1_d2_d3_tests {
         let dest_creatures = world
             .map
             .get_tile(to)
-            .map(|t| t.body().creatures().to_vec())
-            .unwrap_or_default();
+            .map_or_default(|t| t.body().creatures().to_vec());
         assert!(
             dest_creatures.contains(&mover) && dest_creatures.contains(&blocker),
             "D2: both mover and blocker must be registered on the dest tile (stacked)"

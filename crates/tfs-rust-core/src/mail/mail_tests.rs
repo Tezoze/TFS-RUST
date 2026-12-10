@@ -453,7 +453,7 @@ fn login_after_ack_does_not_duplicate() {
         .clone();
     let appended: Vec<(i32, i32, u16)> =
         records.iter().map(|r| (r.pid, r.sid, r.itemtype)).collect();
-    world.apply_mail_delivery_finished(PlayerGuid::new(99), true, appended.clone());
+    world.apply_mail_delivery_finished(PlayerGuid::new(99), true, appended);
     assert!(!world.mail_login_should_defer(PlayerGuid::new(99)));
     let mut loaded = stub_loaded(99);
     loaded.items.depot = records;
@@ -691,7 +691,6 @@ fn open_locker_gets_mail_at_front_slot() {
     let items = world
         .container_registry
         .get(locker)
-        .map(|c| c.items.clone())
-        .unwrap_or_default();
+        .map_or_default(|c| c.items.clone());
     assert_eq!(items.first().copied(), Some(letter_id));
 }

@@ -44,8 +44,7 @@ impl GameWorld {
         let targets: Vec<CreatureId> = self
             .map
             .get_tile(pos)
-            .map(|t| t.body().creatures().to_vec())
-            .unwrap_or_default();
+            .map_or_default(|t| t.body().creatures().to_vec());
         for cid in targets {
             self.apply_magic_field_to_creature(cid, server_id, Some(field_item_id));
         }
@@ -91,14 +90,14 @@ impl GameWorld {
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| i64::from(t.decay_time))
-            .unwrap_or(0);
+            .map_or(0, |t| i64::from(t.decay_time));
         // `CronInfo` answers 0 for an object outside the cron table (`map.cc:328-329`).
         let cur_s = self
             .decay
             .remaining_ms(iid, self.decay_clock_now())
-            .map(|r| self.decay_clock_remaining_to_item_ms(r).div_ceil(1000) as i64)
-            .unwrap_or(0);
+            .map_or(0, |r| {
+                self.decay_clock_remaining_to_item_ms(r).div_ceil(1000) as i64
+            });
         if total_s - cur_s >= 5 {
             return None;
         }
@@ -290,18 +289,14 @@ impl GameWorld {
     /// Remove replaceable MAGICFIELD items on `pos` before placing another — TFS
     /// `Tile::addThing` (`tile.cpp:917-938`) / 772 `CreateField` (`magic.cc:1034-1041`).
     pub(crate) fn remove_replaceable_magic_fields_on_tile(&mut self, pos: Position) {
-        let existing: Vec<_> = self
-            .map
-            .get_tile(pos)
-            .map(|t| {
-                t.body()
-                    .down_items()
-                    .iter()
-                    .chain(t.body().top_items().iter())
-                    .copied()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let existing: Vec<_> = self.map.get_tile(pos).map_or_default(|t| {
+            t.body()
+                .down_items()
+                .iter()
+                .chain(t.body().top_items().iter())
+                .copied()
+                .collect::<Vec<_>>()
+        });
         for iid in existing {
             let Some(sid) = self.items.get(iid).map(|i| i.item_type) else {
                 continue;
@@ -316,8 +311,7 @@ impl GameWorld {
             let replaceable = t
                 .xml_attributes
                 .get("replacemagicfields")
-                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                .unwrap_or(true);
+                .is_none_or(|v| v == "1" || v.eq_ignore_ascii_case("true"));
             if replaceable {
                 self.internal_remove_item_from_tile(pos, iid, u16::MAX)
                     .log_refused();

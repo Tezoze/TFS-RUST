@@ -300,11 +300,7 @@ fn strike_killing_blow_damage_text_is_remaining_hp() {
         if world.creature_is_dead(target) {
             break;
         }
-        let remaining = world
-            .creatures
-            .get(target)
-            .map(|k| k.base().health)
-            .unwrap_or(0);
+        let remaining = world.creatures.get(target).map_or(0, |k| k.base().health);
         world.clock.server_ms = i * 3000;
         world.sessions.outgoing.clear();
         world.player_close_attack_strike(pid, target);
@@ -422,9 +418,8 @@ fn probe_value_rolls_with_post_increase_skill() {
     world.clock.server_ms = 1000;
     world.player_close_attack_strike(pid, target);
 
-    let p = match world.creatures.get(pid) {
-        Some(CreatureKind::Player(p)) => p,
-        _ => panic!(),
+    let Some(CreatureKind::Player(p)) = world.creatures.get(pid) else {
+        panic!()
     };
     assert_eq!(
         p.skills.sword, 11,

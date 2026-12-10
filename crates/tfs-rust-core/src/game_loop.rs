@@ -155,8 +155,7 @@ async fn flush_kill_statistics(world: &mut GameWorld) -> anyhow::Result<()> {
     }
     let time = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs().min(u64::from(u32::MAX)) as u32)
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs().min(u64::from(u32::MAX)) as u32);
     let db = world.db.clone();
     DeathStore::new(&db)
         .upsert_kill_statistics(&rows, time)
@@ -531,7 +530,7 @@ fn spawn_player_login_load(
     world.player_saves.note_load_started(conn_id);
     let db = world.db.clone();
     let tx = cmd_tx.clone();
-    let load_name = name.clone();
+    let load_name = name;
     let _ = crate::io_runtime::spawn_io(async move {
         match login::load_player_data(&db, &load_name).await {
             Ok(data) => {
@@ -621,10 +620,7 @@ fn conn_still_current(
         return true;
     }
     match out_registry {
-        Some(reg) => reg
-            .lock()
-            .map(|g| g.contains_key(&conn_id))
-            .unwrap_or(false),
+        Some(reg) => reg.lock().is_ok_and(|g| g.contains_key(&conn_id)),
         None => true,
     }
 }
@@ -668,32 +664,29 @@ fn handle_player_loaded(
         );
         return;
     }
-    let mut loaded = match data.downcast::<LoadedPlayerData>() {
-        Ok(d) => d,
-        Err(_) => {
-            error!(
-                conn_id = conn_id.0,
-                %name,
-                "PlayerLoaded payload was not LoadedPlayerData"
-            );
-            handle_player_disconnect(
-                world,
-                pending_login_conns,
-                conn_id,
-                true, // no in-game body / login fail — StopFight=true
-                output_sinks,
-                out_registry,
-            );
-            pump_login_wait_queue(
-                world,
-                cmd_tx,
-                pending_login_conns,
-                login_started,
-                output_sinks,
-                out_registry,
-            );
-            return;
-        }
+    let Ok(mut loaded) = data.downcast::<LoadedPlayerData>() else {
+        error!(
+            conn_id = conn_id.0,
+            %name,
+            "PlayerLoaded payload was not LoadedPlayerData"
+        );
+        handle_player_disconnect(
+            world,
+            pending_login_conns,
+            conn_id,
+            true, // no in-game body / login fail — StopFight=true
+            output_sinks,
+            out_registry,
+        );
+        pump_login_wait_queue(
+            world,
+            cmd_tx,
+            pending_login_conns,
+            login_started,
+            output_sinks,
+            out_registry,
+        );
+        return;
     };
     let guid = PlayerGuid::new(u32::try_from(loaded.player.id).unwrap_or(0));
     // Relog gate (audit H1): a load that raced a save of this character is stale.
@@ -1300,7 +1293,7 @@ fn try_recv_next_command(
 /// millisecond as an NPC-attack click (lessons 344/346). Walk snapback `0xB5` stays.
 fn hold_lone_clear_target_packets(world: &mut GameWorld) -> HashMap<ConnId, Vec<OutgoingPacket>> {
     let mut held = HashMap::new();
-    for (conn, pkts) in world.sessions.outgoing.iter_mut() {
+    for (conn, pkts) in &mut world.sessions.outgoing {
         let mut rest = Vec::new();
         let mut clear = Vec::new();
         for p in pkts.drain(..) {
@@ -1707,7 +1700,7 @@ pub async fn run_game_loop(
                                 &mut output_sinks,
                                 &out_registry,
                                 &mut pending_output_shed,
-                            )
+                            );
                         });
                         if step.is_ok() {
                             world.end_save_step();
@@ -1734,7 +1727,7 @@ pub async fn run_game_loop(
                         &mut output_sinks,
                         &out_registry,
                         &mut pending_output_shed,
-                    )
+                    );
                 });
                 if step.is_ok() {
                     world.end_save_step();

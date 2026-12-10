@@ -76,11 +76,9 @@ fn close_chase_walks_in_from_keep_distance_band() {
         world.monster_combat_enqueue_close_chase_go(monster),
         MonsterCombatCloseChaseEnqueue::Queued
     );
-    let queued = world
-        .creatures
-        .get(monster)
-        .map(|k| (k.base().walk_queue.len(), k.base().todo.has_go()))
-        .unwrap_or((0, false));
+    let queued = world.creatures.get(monster).map_or((0, false), |k| {
+        (k.base().walk_queue.len(), k.base().todo.has_go())
+    });
     assert!(
         queued.0 >= 1 && queued.1,
         "close chase at cheb 4 must step toward the target, got {queued:?}"
@@ -269,9 +267,7 @@ fn monster_acquires_target_and_steps_toward_player() {
     let new_pos = world.creatures.get(monster).unwrap().position();
     assert!(
         new_pos.x > mpos.x,
-        "monster should step toward player (was {:?}, now {:?})",
-        mpos,
-        new_pos
+        "monster should step toward player (was {mpos:?}, now {new_pos:?})"
     );
     assert!(
         world
@@ -694,9 +690,7 @@ fn ranged_monster_steps_away_when_adjacent() {
     let final_pos = world.creatures.get(monster).unwrap().position();
     assert!(
         final_pos.x < mpos.x,
-        "ranged monster should step west away from adjacent player (was {:?}, now {:?})",
-        mpos,
-        final_pos
+        "ranged monster should step west away from adjacent player (was {mpos:?}, now {final_pos:?})"
     );
 }
 
@@ -788,8 +782,7 @@ fn test_772_melee_dance_only_cardinal() {
                     dir,
                     Direction::North | Direction::East | Direction::South | Direction::West
                 ),
-                "772 melee dance step must be cardinal, got {:?}",
-                dir
+                "772 melee dance step must be cardinal, got {dir:?}"
             );
         }
     }
@@ -833,9 +826,8 @@ fn panic_promotes_at_melee_when_dance_step_fails() {
         !world.monster_idle_dance_step(monster),
         "blocked north sidestep must not queue a step"
     );
-    let m = match world.creatures.get(monster) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("expected monster")
     };
     assert_eq!(m.state, MonsterState::Attacking);
     assert!(m.base.walk_queue.is_empty());
@@ -846,9 +838,8 @@ fn panic_promotes_at_melee_when_dance_step_fails() {
     }
     world.seed_parity_rng(hold_seed);
     world.monster_idle_dance_step(monster);
-    let m = match world.creatures.get(monster) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.state,
@@ -993,7 +984,7 @@ fn test_772_target_move_empty_queue_defers_to_idle() {
 
     let (needs, reason) = world.monster_idle_chase_needs_repath(monster);
     assert!(needs, "idle should still repath via idle_drain or off_band");
-    assert!(matches!(reason, Some("idle_drain") | Some("off_band")));
+    assert!(matches!(reason, Some("idle_drain" | "off_band")));
 }
 
 #[test]

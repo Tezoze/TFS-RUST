@@ -111,16 +111,9 @@ impl GameWorld {
             capacity: cont.capacity,
             empty_slots: cont.available_slots(),
             item_holding_count: holding_count,
-            corpse_owner: self
-                .items
-                .get(container_id)
-                .map(|i| {
-                    i.attributes
-                        .as_deref()
-                        .map(|a| a.get_corpse_owner())
-                        .unwrap_or(0)
-                })
-                .unwrap_or(0),
+            corpse_owner: self.items.get(container_id).map_or(0, |i| {
+                i.attributes.as_deref().map_or(0, |a| a.get_corpse_owner())
+            }),
         })
     }
 
@@ -133,8 +126,7 @@ impl GameWorld {
     pub fn script_container_items(&self, container_id: ItemId) -> Vec<ItemId> {
         self.container_registry
             .get(container_id)
-            .map(|c| c.items.clone())
-            .unwrap_or_default()
+            .map_or_default(|c| c.items.clone())
     }
 
     pub fn script_container_has_item(&self, container_id: ItemId, item_id: ItemId) -> bool {

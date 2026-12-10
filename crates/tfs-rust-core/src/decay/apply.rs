@@ -139,8 +139,7 @@ impl GameWorld {
             .items
             .get(item_id)
             .and_then(|i| self.items_db.items.get(&i.item_type))
-            .map(|t| t.decay_time)
-            .unwrap_or(0);
+            .map_or(0, |t| t.decay_time);
 
         let mut duration_ms = self.item_duration_raw_ms(item_id);
         if duration_ms <= 0 {
@@ -154,8 +153,7 @@ impl GameWorld {
             let replace_with = match self
                 .items
                 .get(item_id)
-                .map(|i| self.effective_decay_to(i))
-                .unwrap_or(-1)
+                .map_or(-1, |i| self.effective_decay_to(i))
             {
                 to if to > 0 => Some(to as u16),
                 _ => None,
@@ -245,8 +243,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&old_type)
-            .map(|t| t.decay_time)
-            .unwrap_or(0);
+            .map_or(0, |t| t.decay_time);
         let remaining = if let Some(clock) = saved_clock {
             // Entry already left the heap. `CronInfo` stored at least 1 clock unit.
             let _ = self.stop_decay(item_id);
@@ -261,8 +258,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&new_type)
-            .map(|t| (t.stop_time, t.decay_time))
-            .unwrap_or((false, 0));
+            .map_or((false, 0), |t| (t.stop_time, t.decay_time));
 
         // `ChangeObject` clears `RESPONSIBLE` when the old type is a `MAGICFIELD`
         // (`map.cc:1945-1947`), so a decayed field no longer credits its caster.
@@ -340,8 +336,7 @@ impl GameWorld {
                 let to = self
                     .items
                     .get(item_id)
-                    .map(|i| self.effective_decay_to(i))
-                    .unwrap_or(-1);
+                    .map_or(-1, |i| self.effective_decay_to(i));
                 match to {
                     t if t > 0 => DecayFire::Transform(t as u16),
                     0 => DecayFire::Remove,
@@ -380,8 +375,7 @@ impl GameWorld {
         self.items_db
             .items
             .get(&new_type)
-            .map(|t| t.max_items as usize)
-            .unwrap_or(0)
+            .map_or(0, |t| t.max_items as usize)
     }
 
     /// Decompile `Empty(Con, Remainder)` before expire transform (`operate.cc`).
@@ -515,7 +509,7 @@ impl GameWorld {
             // Scheduler `replace_with: None` means vanish (`decayto` 0).
             match entry.replace_with {
                 Some(id) if id > 0 => {
-                    self.internal_decay_item(item_id, Some(id), Some(entry.saved_remaining))
+                    self.internal_decay_item(item_id, Some(id), Some(entry.saved_remaining));
                 }
                 _ => self.internal_decay_item(item_id, Some(0), Some(entry.saved_remaining)),
             }
@@ -526,8 +520,7 @@ impl GameWorld {
         self.items
             .get(item_id)
             .and_then(|i| i.attributes.as_ref())
-            .map(|a| a.get_duration_raw())
-            .unwrap_or(0)
+            .map_or(0, |a| a.get_duration_raw())
     }
 
     /// Attr `DecayTo` override, else [`ItemType::decay_to`] (default −1).
@@ -540,8 +533,7 @@ impl GameWorld {
         self.items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.decay_to)
-            .unwrap_or(-1)
+            .map_or(-1, |t| t.decay_to)
     }
 
     fn notify_item_appearance_changed(&mut self, item_id: ItemId, old_type: u16) {

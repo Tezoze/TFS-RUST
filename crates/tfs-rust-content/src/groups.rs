@@ -206,7 +206,7 @@ fn parse_group_attrs(e: &quick_xml::events::BytesStart, path: &Path) -> Result<(
                 id = Some(value.parse::<u16>().map_err(|err| TfsRustError::Content {
                     file: path.to_string_lossy().into_owned(),
                     message: format!("invalid group id '{value}': {err}"),
-                })?)
+                })?);
             }
             b"name" => name = value,
             b"access" => access = matches!(value.as_str(), "1" | "yes" | "true"),

@@ -40,18 +40,18 @@ impl Position {
         n
     }
 
-    pub fn distance_to(&self, other: &Position) -> u32 {
+    pub fn distance_to(&self, other: &Self) -> u32 {
         if self.z != other.z {
             return u32::MAX; // TFS usually considers different floors unreachable directly
         }
-        let dx = (self.x as i32 - other.x as i32).unsigned_abs();
-        let dy = (self.y as i32 - other.y as i32).unsigned_abs();
+        let dx = (i32::from(self.x) - i32::from(other.x)).unsigned_abs();
+        let dy = (i32::from(self.y) - i32::from(other.y)).unsigned_abs();
         cmp::max(dx, dy)
     }
 
-    pub fn get_direction_to(&self, other: &Position) -> Direction {
-        let dx = other.x as i32 - self.x as i32;
-        let dy = other.y as i32 - self.y as i32;
+    pub fn get_direction_to(&self, other: &Self) -> Direction {
+        let dx = i32::from(other.x) - i32::from(self.x);
+        let dy = i32::from(other.y) - i32::from(self.y);
 
         let mut angle = (dy as f32).atan2(dx as f32) * 180.0 / std::f32::consts::PI;
         if angle < 0.0 {

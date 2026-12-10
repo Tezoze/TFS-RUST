@@ -154,8 +154,7 @@ impl VocationRegistry {
         let id = vocation_id as u16;
         self.vocations
             .get(&id)
-            .map(|v| (v.client_id.min(255)) as u8)
-            .unwrap_or(0)
+            .map_or(0, |v| (v.client_id.min(255)) as u8)
     }
 
     /// `TSkillFed::Event` regen cadence for a vocation (`crskill.cc:828-885`).
@@ -169,7 +168,7 @@ impl VocationRegistry {
         }
         self.vocations
             .get(&(vocation_id as u16))
-            .map(|v| {
+            .map_or((0, 0, 0, 0), |v| {
                 (
                     v.gain_hp_ticks,
                     v.gain_hp_amount,
@@ -177,7 +176,6 @@ impl VocationRegistry {
                     v.gain_mana_amount,
                 )
             })
-            .unwrap_or((0, 0, 0, 0))
     }
 
     /// Lookup a vocation definition by id.
@@ -346,7 +344,7 @@ fn load_xml_for_golden_test(path: &Path) -> Result<Vec<VocationDef>> {
             }
         }
 
-        for child in voc.children().filter(|n| n.is_element()) {
+        for child in voc.children().filter(roxmltree::Node::is_element) {
             let tag = child.tag_name().name();
             if tag == "formula" {
                 for attr in child.attributes() {

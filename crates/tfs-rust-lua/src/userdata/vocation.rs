@@ -55,7 +55,7 @@ impl UserData for VocationRef {
             let promo = with_ctx(|ctx| Ok(ctx.get_vocation_promotion(this.0)))?;
             match promo {
                 Some(id) => {
-                    let ud = lua.create_userdata(VocationRef(id))?;
+                    let ud = lua.create_userdata(Self(id))?;
                     Ok(Value::UserData(ud))
                 }
                 None => Ok(Value::Nil),
@@ -67,7 +67,7 @@ impl UserData for VocationRef {
             let demo = with_ctx(|ctx| Ok(ctx.get_vocation_demotion(this.0)))?;
             match demo {
                 Some(id) => {
-                    let ud = lua.create_userdata(VocationRef(id))?;
+                    let ud = lua.create_userdata(Self(id))?;
                     Ok(Value::UserData(ud))
                 }
                 None => Ok(Value::Nil),
@@ -84,7 +84,7 @@ impl UserData for VocationRef {
                     None => break,
                 }
             }
-            let ud = lua.create_userdata(VocationRef(base_id))?;
+            let ud = lua.create_userdata(Self(base_id))?;
             Ok(Value::UserData(ud))
         });
 

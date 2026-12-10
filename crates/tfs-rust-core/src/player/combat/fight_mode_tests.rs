@@ -223,8 +223,7 @@ fn logout_denied_while_earliest_logout_round_pending() {
         .sessions
         .outgoing
         .get(&conn)
-        .map(|v| v.as_slice())
-        .unwrap_or(&[]);
+        .map_or(&[][..], |v| v.as_slice());
     assert!(
         queued
             .iter()
@@ -281,8 +280,7 @@ fn monster_damage_locks_player_victim_logout_and_icons() {
         .sessions
         .outgoing
         .get(&conn)
-        .map(|v| v.as_slice())
-        .unwrap_or(&[]);
+        .map_or(&[][..], |v| v.as_slice());
     assert!(
         queued
             .iter()
@@ -353,8 +351,7 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
         .sessions
         .outgoing
         .get(&conn)
-        .map(|v| v.as_slice())
-        .unwrap_or(&[]);
+        .map_or(&[][..], |v| v.as_slice());
     assert!(
         queued
             .iter()

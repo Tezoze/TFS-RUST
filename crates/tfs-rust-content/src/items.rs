@@ -93,7 +93,7 @@ impl ItemDatabase {
         // C++ always assigns `iType.name = rune->getName()`; skip empty so XML
         // `"spell rune"` survives datapacks that only name the instant conjure spell.
         if !rune.name.is_empty() {
-            it.name = rune.name.clone();
+            it.name.clone_from(&rune.name);
         }
         it.rune_mag_level = mag as i32;
         it.rune_level = rune.level as i32;
@@ -139,7 +139,9 @@ impl ItemDatabase {
     /// OTB `FLAG_ANIMATION` — extra `0xFE` before duration in `addItem` (`src/networkmessage.cpp`).
     #[inline]
     pub fn is_animation_for_server(&self, server_id: u16) -> bool {
-        self.items.get(&server_id).is_some_and(|t| t.is_animation())
+        self.items
+            .get(&server_id)
+            .is_some_and(super::otb::ItemType::is_animation)
     }
 
     /// Type id the client is sent: 7.72 `DisguiseTarget` for `Disguise` types
@@ -156,7 +158,9 @@ impl ItemDatabase {
     /// OTB `FLAG_STACKABLE` — `ItemType::stackable` (`src/items.cpp`).
     #[inline]
     pub fn stackable_for_server(&self, server_id: u16) -> bool {
-        self.items.get(&server_id).is_some_and(|t| t.stackable())
+        self.items
+            .get(&server_id)
+            .is_some_and(super::otb::ItemType::stackable)
     }
 
     /// Splash / fluid container group — `NetworkMessage::addItem` fluid byte (`src/networkmessage.cpp`).
@@ -170,13 +174,17 @@ impl ItemDatabase {
     /// 772 `CHEST` flag — unlimited container capacity (`operate.cc:612`/`625`).
     #[inline]
     pub fn is_chest_for_server(&self, server_id: u16) -> bool {
-        self.items.get(&server_id).is_some_and(|t| t.is_chest())
+        self.items
+            .get(&server_id)
+            .is_some_and(super::otb::ItemType::is_chest)
     }
 
     /// Whether this item behaves as a container for loot nesting (`loadLootContainer` in TFS).
     /// C++ source of truth: `ItemType::isContainer()` => `group == ITEM_GROUP_CONTAINER` (`src/items.h`).
     pub fn is_container(&self, id: u16) -> bool {
-        self.items.get(&id).is_some_and(|t| t.is_container())
+        self.items
+            .get(&id)
+            .is_some_and(super::otb::ItemType::is_container)
     }
 
     /// C++ `ItemType::isDepot()` — `src/items.h` (`type == ITEM_TYPE_DEPOT`).
@@ -192,7 +200,9 @@ impl ItemDatabase {
     /// OTB has no DistUse bit. Must be set by offline content prep — **not** runtime `objects.srv`.
     #[inline]
     pub fn is_distuse(&self, server_id: u16) -> bool {
-        self.items.get(&server_id).is_some_and(|t| t.is_distuse())
+        self.items
+            .get(&server_id)
+            .is_some_and(super::otb::ItemType::is_distuse)
     }
 
     /// Openable as a container window — normal bags or map depot lockers (`actions.cpp`).
@@ -203,7 +213,7 @@ impl ItemDatabase {
 
     /// Default `subType` for loot when omitted: C++ uses `ItemType::charges` (`src/items.h`).
     pub fn charges_default(&self, id: u16) -> i32 {
-        self.items.get(&id).map(|t| t.charges as i32).unwrap_or(0)
+        self.items.get(&id).map_or(0, |t| t.charges as i32)
     }
 
     /// Per-tile terrain weight for ground BANK types — OTB `ITEM_ATTR_SPEED` (`src/items.cpp`).
@@ -213,28 +223,30 @@ impl ItemDatabase {
     /// NOT `items.xml` `"speed"` (equipment bonus = `abilities.speed`).
     #[inline]
     pub fn ground_speed_for_item(&self, server_id: u16) -> u32 {
-        let raw = self.items.get(&server_id).map(|t| t.speed).unwrap_or(0);
-        if raw == 0 { 150 } else { raw as u32 }
+        let raw = self.items.get(&server_id).map_or(0, |t| t.speed);
+        if raw == 0 { 150 } else { u32::from(raw) }
     }
 
     /// 772 `WAYPOINTS` for `TShortway::FillMap` — raw OTB speed; `0` is invalid (`cract.cc:95-98`).
     #[inline]
     pub fn waypoints_raw_for_item(&self, server_id: u16) -> Option<u16> {
-        self.items.get(&server_id).map(|t| t.waypoints_raw())
+        self.items
+            .get(&server_id)
+            .map(super::otb::ItemType::waypoints_raw)
     }
 
     #[inline]
     pub fn is_terrain_bank(&self, server_id: u16) -> bool {
         self.items
             .get(&server_id)
-            .is_some_and(|t| t.is_terrain_bank())
+            .is_some_and(super::otb::ItemType::is_terrain_bank)
     }
 
     #[inline]
     pub fn is_unpassable(&self, server_id: u16) -> bool {
         self.items
             .get(&server_id)
-            .is_some_and(|t| t.is_unpassable())
+            .is_some_and(super::otb::ItemType::is_unpassable)
     }
 
     /// 772 field Unpass including Bank+wp0 after cliff clear-solid (lesson 171 / 255).
@@ -242,19 +254,21 @@ impl ItemDatabase {
     pub fn is_unpassable_for_field(&self, server_id: u16) -> bool {
         self.items
             .get(&server_id)
-            .is_some_and(|t| t.is_unpassable_for_field())
+            .is_some_and(super::otb::ItemType::is_unpassable_for_field)
     }
 
     #[inline]
     pub fn is_immovable(&self, server_id: u16) -> bool {
-        self.items.get(&server_id).is_some_and(|t| t.is_immovable())
+        self.items
+            .get(&server_id)
+            .is_some_and(super::otb::ItemType::is_immovable)
     }
 
     #[inline]
     pub fn is_avoid_hazard(&self, server_id: u16) -> bool {
         self.items
             .get(&server_id)
-            .is_some_and(|t| t.is_avoid_hazard())
+            .is_some_and(super::otb::ItemType::is_avoid_hazard)
     }
 
     /// 772 `CoordinateFlag(AVOID)` — magic fields **and** furniture/terrain
@@ -264,7 +278,9 @@ impl ItemDatabase {
     /// (`operate.cc:525`).
     #[inline]
     pub fn is_avoid(&self, server_id: u16) -> bool {
-        self.items.get(&server_id).is_some_and(|t| t.is_avoid())
+        self.items
+            .get(&server_id)
+            .is_some_and(super::otb::ItemType::is_avoid)
     }
 
     /// 772 `ObjType.getAttribute(AVOIDDAMAGETYPES)` — the damage type a magic field inflicts
@@ -281,7 +297,7 @@ impl ItemDatabase {
         }
         match t.xml_attributes.get("field").map(String::as_str) {
             Some("fire") => Some(FieldDamageType::Fire),
-            Some("poison") | Some("earth") => Some(FieldDamageType::Poison),
+            Some("poison" | "earth") => Some(FieldDamageType::Poison),
             Some("energy") => Some(FieldDamageType::Energy),
             _ => None,
         }
@@ -351,7 +367,7 @@ impl ItemDatabase {
 
         loop {
             match reader.read_event_into(&mut buf) {
-                Ok(Event::Start(e)) | Ok(Event::Empty(e)) if e.name().as_ref() == b"item" => {
+                Ok(Event::Start(e) | Event::Empty(e)) if e.name().as_ref() == b"item" => {
                     current_ids.clear();
                     let mut id: Option<u16> = None;
                     let mut from_id: Option<u16> = None;
@@ -420,7 +436,7 @@ impl ItemDatabase {
                                 server_id: *id,
                                 ..ItemType::default()
                             });
-                            entry.name = name.clone();
+                            entry.name.clone_from(&name);
                         }
                     }
                     if let Some(a) = article {
@@ -430,7 +446,7 @@ impl ItemDatabase {
                                 server_id: *id,
                                 ..ItemType::default()
                             });
-                            entry.article = a.clone();
+                            entry.article.clone_from(&a);
                         }
                     }
                     if let Some(p) = plural {
@@ -440,7 +456,7 @@ impl ItemDatabase {
                                 server_id: *id,
                                 ..ItemType::default()
                             });
-                            entry.plural_name = p.clone();
+                            entry.plural_name.clone_from(&p);
                         }
                     }
                 }
@@ -831,17 +847,14 @@ fn warn_bed_type_mismatch(item_id: u16, item: &ItemType) {
 
 fn warn_unknown_xml_key_once(item_id: u16, key: &str) {
     let warned = UNKNOWN_XML_KEYS_WARNED.get_or_init(|| Mutex::new(HashSet::new()));
-    let mut guard = match warned.lock() {
-        Ok(g) => g,
-        Err(_) => {
-            warn!(
-                target: "tfs_rust_content::items",
-                item_id,
-                key,
-                "unknown items.xml key (warning cache poisoned); key stored in xml_attributes"
-            );
-            return;
-        }
+    let Ok(mut guard) = warned.lock() else {
+        warn!(
+            target: "tfs_rust_content::items",
+            item_id,
+            key,
+            "unknown items.xml key (warning cache poisoned); key stored in xml_attributes"
+        );
+        return;
     };
 
     if guard.insert(key.to_string()) {

@@ -166,7 +166,7 @@ pub fn register_add_event_stop_event(
 
     // stopEvent(eventid)
     // C++ reference: `LuaScriptInterface::luaStopEvent` (`luascript.cpp:3907`).
-    let te_clone2 = timer_events.clone();
+    let te_clone2 = timer_events;
     let stop_event = lua.create_function(move |_lua, event_id: u64| {
         // C++: look up in timerEvents; if not found return false.
         let desc = te_clone2.borrow_mut().remove(&event_id);
@@ -328,7 +328,7 @@ mod tests {
         register_add_event_stop_event(&lua, timer_events.clone()).expect("register");
 
         let scheduler = Rc::new(TestScheduler::new());
-        set_test_scheduler(scheduler.clone());
+        set_test_scheduler(scheduler);
 
         let received = Rc::new(RefCell::new(Vec::<(i64, String)>::new()));
         let received_clone = received.clone();
@@ -409,7 +409,7 @@ mod tests {
         // We can't directly observe the delay passed to the scheduler in this test
         // without extending TestScheduler, but we can verify the event is created.
         let scheduler = Rc::new(TestScheduler::new());
-        set_test_scheduler(scheduler.clone());
+        set_test_scheduler(scheduler);
 
         let callback = lua
             .create_function(|_, ()| Ok(()))

@@ -56,7 +56,7 @@ pub(super) fn stop_auto_walk(
                     pending_push(pending, other);
                 }
             },
-            Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => {
+            Err(TryRecvError::Empty | TryRecvError::Disconnected) => {
                 world.player_stop_auto_walk(cid);
             }
         }

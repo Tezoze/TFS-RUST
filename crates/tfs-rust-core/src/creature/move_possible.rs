@@ -95,7 +95,7 @@ impl GameWorld {
             .get_tile(dest)
             .and_then(|t| match t {
                 Tile::House(h) => Some(h.house_id),
-                _ => None,
+                Tile::Normal(_) => None,
             })
             .unwrap_or(0);
         if house_id != 0
@@ -119,7 +119,7 @@ impl GameWorld {
         dest: Position,
     ) -> Result<bool, ReturnValue> {
         let (home, radius) = match self.creatures.get(cid) {
-            Some(CreatureKind::Npc(n)) => (n.runtime.home_position, n.runtime.radius as i32),
+            Some(CreatureKind::Npc(n)) => (n.runtime.home_position, i32::from(n.runtime.radius)),
             _ => return Ok(false),
         };
         // `CoordinateFlag(BANK) && !CoordinateFlag(UNPASS)`.
@@ -135,8 +135,8 @@ impl GameWorld {
             return Ok(false);
         }
         // `abs(x - startx) <= Radius && abs(y - starty) <= Radius`.
-        if (dest.x as i32 - home.x as i32).unsigned_abs() as i32 > radius
-            || (dest.y as i32 - home.y as i32).unsigned_abs() as i32 > radius
+        if (i32::from(dest.x) - i32::from(home.x)).unsigned_abs() as i32 > radius
+            || (i32::from(dest.y) - i32::from(home.y)).unsigned_abs() as i32 > radius
         {
             return Ok(false);
         }
@@ -174,7 +174,8 @@ impl GameWorld {
             return false;
         }
         let manhattan = |p: Position| {
-            (master_pos.x as i32 - p.x as i32).abs() + (master_pos.y as i32 - p.y as i32).abs()
+            (i32::from(master_pos.x) - i32::from(p.x)).abs()
+                + (i32::from(master_pos.y) - i32::from(p.y)).abs()
         };
         manhattan(cur) > 1 && manhattan(dest) <= 1
     }
@@ -219,8 +220,8 @@ impl GameWorld {
         // V2: `Radius` is per-creature (default `i32::MAX`), not a race flag.
         if state != MonsterState::Attacking && state != MonsterState::Panic {
             let distance = std::cmp::max(
-                (dest.x as i32 - start.x as i32).unsigned_abs() as i32,
-                (dest.y as i32 - start.y as i32).unsigned_abs() as i32,
+                (i32::from(dest.x) - i32::from(start.x)).unsigned_abs() as i32,
+                (i32::from(dest.y) - i32::from(start.y)).unsigned_abs() as i32,
             );
             if distance > radius {
                 return Ok(false);

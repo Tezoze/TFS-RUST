@@ -44,7 +44,7 @@ impl LuaRuntime {
 
         let mut lua_files: Vec<PathBuf> = std::fs::read_dir(&weapons_dir)
             .map_err(|e| format!("read weapons dir: {e}"))?
-            .filter_map(|e| e.ok())
+            .filter_map(std::result::Result::ok)
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|ext| ext == "lua"))
             .filter(|p| {
@@ -218,7 +218,7 @@ impl LuaRuntime {
                 &path_str,
                 &std::fs::read_to_string(path).map_err(|e| e.to_string())?,
             ) {
-                eprintln!("DBG Failed: {} — {}", path_str, e);
+                eprintln!("DBG Failed: {path_str} — {e}");
                 tracing::warn!("Failed to load spell script {}: {}", path_str, e);
             }
         }

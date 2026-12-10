@@ -289,8 +289,8 @@ fn classic772_spawn_skips_wall_home_picks_neighbor() {
             ensure_walkable_tile(
                 &mut world.map,
                 Position::new(
-                    (home.x as i32 + dx) as u16,
-                    (home.y as i32 + dy) as u16,
+                    (i32::from(home.x) + dx) as u16,
+                    (i32::from(home.y) + dy) as u16,
                     home.z,
                 ),
                 TEST_SYNTHETIC_GROUND_WP,
@@ -349,8 +349,8 @@ fn login_temple_create_stacks_when_query_add_would_fail() {
     for dx in -1..=1 {
         for dy in -1..=1 {
             let pos = Position::new(
-                (login.x as i32 + dx) as u16,
-                (login.y as i32 + dy) as u16,
+                (i32::from(login.x) + dx) as u16,
+                (i32::from(login.y) + dy) as u16,
                 login.z,
             );
             ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
@@ -390,8 +390,8 @@ fn login_temple_create_fails_when_temple_tile_missing() {
     for dx in -1..=1 {
         for dy in -1..=1 {
             let pos = Position::new(
-                (login.x as i32 + dx) as u16,
-                (login.y as i32 + dy) as u16,
+                (i32::from(login.x) + dx) as u16,
+                (i32::from(login.y) + dy) as u16,
                 login.z,
             );
             ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);

@@ -117,7 +117,7 @@ impl GameWorld {
         row.posx = i32::from(pos.x);
         row.posy = i32::from(pos.y);
         row.posz = i32::from(pos.z);
-        row.name = player.base.name.clone();
+        row.name.clone_from(&player.base.name);
         row.level = player.level;
         row.experience = player.experience;
         row.vocation = player.vocation_id;
@@ -150,8 +150,7 @@ impl GameWorld {
             &player.murder_timestamps,
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0),
+                .map_or(0, |d| d.as_secs() as i64),
         );
         row.skull = if player.playerkiller_end != 0 {
             SkullType::Red as u8 as i8
@@ -195,8 +194,7 @@ impl GameWorld {
 
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs());
         row.lastlogout = now;
         row.lastip = player.lastip;
         if baseline.player_row.lastlogin > 0 {
@@ -413,7 +411,7 @@ mod tests {
                 _ => None,
             })
             .expect("chest exists");
-        let chest_type = world.items.get(chest_id).map(|i| i.item_type).unwrap_or(0);
+        let chest_type = world.items.get(chest_id).map_or(0, |i| i.item_type);
         assert!(
             !save.items.depot.iter().any(|r| {
                 r.itemtype == chest_type && save.items.depot.iter().any(|child| child.pid == r.sid)

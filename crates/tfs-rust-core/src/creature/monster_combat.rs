@@ -98,7 +98,7 @@ impl SpellImpact {
     /// `THealingImpact` overrides it (`magic.cc:210`). So haste, outfit and invisibility
     /// spells need a target too. Used by the CASTING gate (`crnonpl.cc:2696`).
     pub fn is_aggressive(&self) -> bool {
-        !matches!(self, SpellImpact::Healing { .. })
+        !matches!(self, Self::Healing { .. })
     }
 }
 
@@ -164,8 +164,7 @@ impl MonsterSpell {
         let name = node
             .attributes
             .get("name")
-            .map(String::as_str)
-            .unwrap_or(node.element.as_str());
+            .map_or(node.element.as_str(), String::as_str);
         if name.eq_ignore_ascii_case("melee") {
             return None;
         }
@@ -227,8 +226,7 @@ pub fn combat_from_monster_type(mtype: &MonsterType) -> MonsterCombatSnapshot {
         let name = node
             .attributes
             .get("name")
-            .map(String::as_str)
-            .unwrap_or(node.element.as_str());
+            .map_or(node.element.as_str(), String::as_str);
         if name.eq_ignore_ascii_case("melee") {
             snap.melee_skill = parse_attr_i32(node, "skill", 0);
             snap.melee_attack = parse_attr_i32(node, "attack", 0);
@@ -512,7 +510,7 @@ impl crate::game_world::GameWorld {
                     has_shield,
                 }
             }
-            _ => melee_defense_snapshot(kind, now),
+            crate::creature::CreatureKind::Npc(_) => melee_defense_snapshot(kind, now),
         }
     }
 }

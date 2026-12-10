@@ -103,15 +103,14 @@ impl GameWorld {
             .items
             .get(&server_id)
             .filter(|it| it.is_fluid_container())
-            .map(|_| {
+            .map_or(-1, |_| {
                 let fluid = if self.codec.version() == ProtocolVersion::V800 {
                     client_color_to_fluid_800(stack_pos)
                 } else {
                     client_fluid_to_server(stack_pos)
                 };
                 i32::from(fluid)
-            })
-            .unwrap_or(-1);
+            });
         self.find_item_of_type(cid, server_id, true, sub_type)
     }
 

@@ -53,7 +53,7 @@ impl GameWorld {
                         self.mechanics.profile.damage_formula,
                         crate::formulas::DamageFormula::Modern
                     ) {
-                        p.vocation_profile.formula.melee_damage as f64
+                        f64::from(p.vocation_profile.formula.melee_damage)
                     } else {
                         1.0
                     },
@@ -106,7 +106,7 @@ impl GameWorld {
                 level,
                 &self.parity_rng,
             );
-            ((attack_roll as f64) * melee_mult).floor() as i32
+            (f64::from(attack_roll) * melee_mult).floor() as i32
         };
 
         // Defender shield ProbeValue Increase before defense Get() (`crcombat.cc:259-263`).
@@ -149,11 +149,7 @@ impl GameWorld {
         }
         let dmg = (attack_roll - defense_roll).max(0);
 
-        let hp_before = self
-            .creatures
-            .get(target_id)
-            .map(|k| k.base().health)
-            .unwrap_or(0);
+        let hp_before = self.creatures.get(target_id).map_or(0, |k| k.base().health);
         let damage_scalar = self.combat_execute_with_stimulus(
             Some(cid),
             target_id,
@@ -177,8 +173,7 @@ impl GameWorld {
         let _hp_after = if target_alive {
             self.creatures
                 .get(target_id)
-                .map(|k| k.base().health)
-                .unwrap_or(hp_before)
+                .map_or(hp_before, |k| k.base().health)
         } else {
             0
         };
@@ -221,9 +216,8 @@ impl GameWorld {
     /// When `count` would reach 0, remove and destroy the item (772 `WearOutTarget` transform
     /// is unavailable in the TFS data pack — Delete is the domain-shaped outcome).
     fn player_strike_weapon_wearout(&mut self, cid: CreatureId) {
-        let weapon_iid = match self.player_get_weapon(cid, true) {
-            Some(iid) => iid,
-            None => return,
+        let Some(weapon_iid) = self.player_get_weapon(cid, true) else {
+            return;
         };
         self.player_chargeable_item_wearout(cid, weapon_iid);
     }
@@ -233,9 +227,8 @@ impl GameWorld {
     /// Decrements the defender's shield `count` when `ItemType.charges > 0`. When `count`
     /// would reach 0, remove and destroy (no WearOutTarget in TFS content). Player-only.
     pub(crate) fn player_shield_wearout(&mut self, cid: CreatureId) {
-        let shield_iid = match self.player_get_shield(cid) {
-            Some(iid) => iid,
-            None => return,
+        let Some(shield_iid) = self.player_get_shield(cid) else {
+            return;
         };
         self.player_chargeable_item_wearout(cid, shield_iid);
     }

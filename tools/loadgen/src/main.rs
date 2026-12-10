@@ -99,10 +99,12 @@ async fn main() -> Result<()> {
     }
     let bots = args
         .bots
-        .unwrap_or(if args.scenario.is_some() {
-            scenario.bots
-        } else {
-            1
+        .unwrap_or_else(|| {
+            if args.scenario.is_some() {
+                scenario.bots
+            } else {
+                1
+            }
         })
         .max(1);
     scenario.bots = bots;

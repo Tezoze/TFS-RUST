@@ -17,7 +17,7 @@ fn fist_exp_for_level(m: &Monster, level: i32) -> i64 {
     let power = base.powi(level - m.fist_min);
     let result = m.fist_delta as f64 * ((power - 1.0) / (base - 1.0));
     // The C++ casts the double to `int`.
-    result as i32 as i64
+    i64::from(result as i32)
 }
 
 /// `TSkillProbe::Increase` (crskill.cc:383-419): add experience, then raise the

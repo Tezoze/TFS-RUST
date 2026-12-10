@@ -177,10 +177,7 @@ impl Scenario {
                 return r.kind;
             }
         }
-        self.roles
-            .last()
-            .map(|r| r.kind)
-            .unwrap_or(RoleKind::Walker)
+        self.roles.last().map_or(RoleKind::Walker, |r| r.kind)
     }
 
     fn pick_from<'a>(rng: &mut BotRng, items: &'a [String]) -> &'a str {

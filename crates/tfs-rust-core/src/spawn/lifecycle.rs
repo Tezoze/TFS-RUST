@@ -155,8 +155,8 @@ const NORMAL_REL: [(i32, i32); 8] = [
 
 fn offset_position(center: Position, dx: i32, dy: i32) -> Position {
     Position::new(
-        (center.x as i32 + dx).max(0) as u16,
-        (center.y as i32 + dy).max(0) as u16,
+        (i32::from(center.x) + dx).max(0) as u16,
+        (i32::from(center.y) + dy).max(0) as u16,
         center.z,
     )
 }
@@ -271,8 +271,7 @@ impl GameWorld {
             let blocked = self
                 .spawns
                 .slot(slot_index)
-                .map(|s| self.spawn_find_player(s.position))
-                .unwrap_or(false);
+                .is_some_and(|s| self.spawn_find_player(s.position));
             let stall_on_player =
                 self.mechanics.profile.spawn_near_player == crate::formulas::SpawnNearPlayer::Block;
             if blocked && stall_on_player {
@@ -280,8 +279,7 @@ impl GameWorld {
                     .spawns
                     .homes
                     .get(home_index)
-                    .map(|h| h.spawntime_ms)
-                    .unwrap_or(0);
+                    .map_or(0, |h| h.spawntime_ms);
                 let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
                 self.spawns.arm_home(home_index, now_round, delay);
                 continue;
@@ -306,8 +304,7 @@ impl GameWorld {
                     .spawns
                     .homes
                     .get(home_index)
-                    .map(|h| h.spawntime_ms)
-                    .unwrap_or(0);
+                    .map_or(0, |h| h.spawntime_ms);
                 let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
                 self.spawns.arm_home(home_index, now_round, delay);
             }
@@ -455,11 +452,7 @@ impl GameWorld {
             );
             self.unindex_creature_wire(cid);
             self.creatures.remove(cid);
-            let regen = self
-                .spawns
-                .slot(slot_index)
-                .map(|s| s.spawntime_ms)
-                .unwrap_or(0);
+            let regen = self.spawns.slot(slot_index).map_or(0, |s| s.spawntime_ms);
             let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
             self.spawns
                 .stall_respawn(slot_index, self.clock.round_nr, delay);
@@ -486,11 +479,7 @@ impl GameWorld {
         }
 
         if !startup {
-            let pos = self
-                .creatures
-                .get(cid)
-                .map(|k| k.position())
-                .unwrap_or(center);
+            let pos = self.creatures.get(cid).map_or(center, |k| k.position());
             self.broadcast_creature_appear(cid, pos);
             self.broadcast_magic_effect(pos, 4);
         }
@@ -512,16 +501,13 @@ impl GameWorld {
         startup: bool,
         extended_pos: bool,
     ) -> Option<CreatureId> {
-        let def = match resolve_npc_definition(&self.npcs_db, name) {
-            Some(d) => d,
-            None => {
-                warn!(
-                    npc = %name,
-                    ?center,
-                    "spawn: unknown NPC type"
-                );
-                return None;
-            }
+        let Some(def) = resolve_npc_definition(&self.npcs_db, name) else {
+            warn!(
+                npc = %name,
+                ?center,
+                "spawn: unknown NPC type"
+            );
+            return None;
         };
 
         let max_hp = def.health_max.max(1) as i32;
@@ -529,8 +515,7 @@ impl GameWorld {
         let policy = def
             .dialogue
             .as_ref()
-            .map(|d| d.policy)
-            .unwrap_or(DialoguePolicy::QueuedSingleFocus);
+            .map_or(DialoguePolicy::QueuedSingleFocus, |d| d.policy);
 
         let base = CreatureBase {
             name: def.name.clone(),
@@ -636,11 +621,7 @@ impl GameWorld {
         self.creature_todo_yield(cid);
 
         if !startup {
-            let pos = self
-                .creatures
-                .get(cid)
-                .map(|k| k.position())
-                .unwrap_or(center);
+            let pos = self.creatures.get(cid).map_or(center, |k| k.position());
             self.broadcast_creature_appear(cid, pos);
             self.broadcast_magic_effect(pos, 4);
         }
@@ -749,11 +730,7 @@ impl GameWorld {
             self.creatures.remove(cid);
             return Ok(None);
         }
-        let placed = self
-            .creatures
-            .get(cid)
-            .map(|k| k.position())
-            .unwrap_or(center);
+        let placed = self.creatures.get(cid).map_or(center, |k| k.position());
         self.monster_on_creature_appear_self(cid);
         self.broadcast_creature_appear(cid, placed);
         // `if (ShowEffect) GraphicalEffect(x, y, z, EFFECT_ENERGY)` on the free field, after
@@ -783,8 +760,7 @@ impl GameWorld {
         let policy = def
             .dialogue
             .as_ref()
-            .map(|d| d.policy)
-            .unwrap_or(DialoguePolicy::QueuedSingleFocus);
+            .map_or(DialoguePolicy::QueuedSingleFocus, |d| d.policy);
         let base = CreatureBase {
             name: def.name.clone(),
             position: center,
@@ -858,11 +834,7 @@ impl GameWorld {
         if let Some(n) = self.creatures.npc_mut(cid) {
             n.runtime.home_position = n.base.position;
         }
-        let placed = self
-            .creatures
-            .get(cid)
-            .map(|k| k.position())
-            .unwrap_or(center);
+        let placed = self.creatures.get(cid).map_or(center, |k| k.position());
         self.broadcast_creature_appear(cid, placed);
         // `Create` notifies nearby NPCs before the ctor's `ToDoYield` (`operate.cc:1219`,
         // `crnonpl.cc:1661-1666`).
@@ -920,8 +892,8 @@ impl GameWorld {
                 if best.is_some_and(|(_, b)| tie <= b) {
                     continue;
                 }
-                let x = origin.x as i32 + dx;
-                let y = origin.y as i32 + dy;
+                let x = i32::from(origin.x) + dx;
+                let y = i32::from(origin.y) + dy;
                 if x < 0 || y < 0 || x > i32::from(u16::MAX) || y > i32::from(u16::MAX) {
                     continue;
                 }
@@ -1127,11 +1099,7 @@ impl GameWorld {
             return None;
         }
         // `CreateMonster` ShowEffect → `EFFECT_ENERGY` (`enums.hh` = 11).
-        let placed = self
-            .creatures
-            .get(cid)
-            .map(|k| k.position())
-            .unwrap_or(place_at);
+        let placed = self.creatures.get(cid).map_or(place_at, |k| k.position());
         // Same order as `spawn_monster` (non-startup): AI bookkeeping → spectator AddCreature → effect.
         // Skipping `broadcast_creature_appear` left clients with Move/effect for an unknown id → crash.
         self.monster_on_creature_appear_self(cid);
@@ -1152,8 +1120,7 @@ impl GameWorld {
         let cost = self
             .monsters_db
             .get_by_name(name)
-            .map(|m| m.mana_cost)
-            .unwrap_or(0);
+            .map_or(0, |m| m.mana_cost);
         let summon = self.monster_create_summon(master, name, true, origin)?;
         if self.creatures.player(master).is_some() {
             let infinite =
@@ -1382,8 +1349,7 @@ impl GameWorld {
         let place_in_pz = self
             .map
             .get_tile(center)
-            .map(|t| t.body().zone == ZoneType::Protection)
-            .unwrap_or(false);
+            .is_some_and(|t| t.body().zone == ZoneType::Protection);
 
         let search_radius = spawn_radius.clamp(-1, 30);
         let search_radius = if search_radius < 0 { 1 } else { search_radius };
@@ -1550,8 +1516,7 @@ impl GameWorld {
         let stack_raw = self
             .map
             .get_tile(pos)
-            .map(|t| client_creature_stack_pos(t.body(), cid))
-            .unwrap_or(-1);
+            .map_or(-1, |t| client_creature_stack_pos(t.body(), cid));
         if !(0..10).contains(&stack_raw) {
             tracing::warn!(
                 ?cid,
@@ -1684,11 +1649,7 @@ impl GameWorld {
             // The respawn draw happens only when this death starts the home timer
             // (`crnonpl.cc:1510`); a death while the timer runs draws nothing.
             let delay_ms = if self.spawns.death_starts_home_timer(slot_index) {
-                let regen_ms = self
-                    .spawns
-                    .slot(slot_index)
-                    .map(|s| s.spawntime_ms)
-                    .unwrap_or(0);
+                let regen_ms = self.spawns.slot(slot_index).map_or(0, |s| s.spawntime_ms);
                 self.compute_respawn_delay_ms(regen_ms)
             } else {
                 0

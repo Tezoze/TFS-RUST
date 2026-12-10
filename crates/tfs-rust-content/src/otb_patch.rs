@@ -253,8 +253,7 @@ fn patch_or_copy_node(
                 .iter()
                 .find(|(t, _)| *t == ITEM_ATTR_SPEED)
                 .and_then(|(_, d)| (d.len() >= 2).then(|| u16::from_le_bytes([d[0], d[1]])))
-                .map(|old| old != *new_speed)
-                .unwrap_or(true)
+                != Some(*new_speed)
         })
     });
     let flag_or = server_id

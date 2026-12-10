@@ -21,7 +21,7 @@ use slotmap::Key;
 const BACKPACK: u16 = 1987;
 
 /// Buy: take 5 gold per unit, hand over the item. Sell: take the item, pay 2 gold per unit.
-const SHOP_SCRIPT: &str = r#"
+const SHOP_SCRIPT: &str = r"
 function shopTestOnBuy(player, itemId, subType, amount, ignoreCap, inBackpacks)
   if player:removeMoney(5 * amount) then
     player:addItem(itemId, amount)
@@ -33,7 +33,7 @@ function shopTestOnSell(player, itemId, subType, amount, ignoreEquipped)
     player:addItem(3031, 2 * amount) -- gold coin (ITEM_GOLD_COIN)
   end
 end
-"#;
+";
 
 fn lua_shop_world() -> Option<(GameWorld, CreatureId)> {
     crate::lua::scope::register_lua_mutation_hooks();

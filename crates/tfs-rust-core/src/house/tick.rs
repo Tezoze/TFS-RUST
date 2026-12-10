@@ -31,9 +31,8 @@ impl GameWorld {
         let ids: Vec<u32> = self.houses.list_ids();
         for id in ids {
             let (owner, bid_end, bidder, bid, rent, town_id, name) = {
-                let rec = match self.houses.records.get(&id) {
-                    Some(r) => r,
-                    None => continue,
+                let Some(rec) = self.houses.records.get(&id) else {
+                    continue;
                 };
                 let owner = self
                     .houses
@@ -88,9 +87,8 @@ impl GameWorld {
         let ids: Vec<u32> = self.houses.list_ids();
         for id in ids {
             let (owner, paid, warnings, rent, town_id, name) = {
-                let rec = match self.houses.records.get(&id) {
-                    Some(r) => r,
-                    None => continue,
+                let Some(rec) = self.houses.records.get(&id) else {
+                    continue;
                 };
                 let owner = self
                     .houses

@@ -235,7 +235,7 @@ pub fn load_data_lib(runtime: &LuaRuntime, data_dir: &Path) -> Result<(), LuaErr
 fn is_dofile_dispatcher(path: &Path) -> bool {
     matches!(
         path.file_name().and_then(|n| n.to_str()),
-        Some("core.lua") | Some("lib.lua")
+        Some("core.lua" | "lib.lua")
     )
 }
 

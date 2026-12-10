@@ -538,8 +538,7 @@ impl GameWorld {
             |item_id| {
                 self.items
                     .get(item_id)
-                    .map(|i| self.items_db.is_container(i.item_type))
-                    .unwrap_or(false)
+                    .is_some_and(|i| self.items_db.is_container(i.item_type))
             },
         )
     }
@@ -842,20 +841,15 @@ impl GameWorld {
         if !is_door {
             return Ok(());
         }
-        let pos = match item.parent {
-            Some(Cylinder::Tile { pos }) => pos,
-            _ => return Ok(()),
+        let Some(Cylinder::Tile { pos }) = item.parent else {
+            return Ok(());
         };
         let house_id = match self.map.get_tile(pos) {
             Some(crate::tile::Tile::House(h)) => h.house_id,
             _ => return Ok(()), // Door without house → canUse true
         };
         let item_type = item.item_type;
-        let door_id = item
-            .attributes
-            .as_ref()
-            .map(|a| a.get_door_id())
-            .unwrap_or(0);
+        let door_id = item.attributes.as_ref().map_or(0, |a| a.get_door_id());
         let house_sprite = self.door_ids.closed_house.contains(&item_type)
             || self.door_ids.open_house.contains(&item_type);
         if house_sprite {
@@ -922,7 +916,7 @@ impl GameWorld {
             return Ok(());
         }
 
-        let item_type = self.items.get(item_id).map(|i| i.item_type).unwrap_or(0);
+        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
         if self
             .items_db
             .items
@@ -1137,7 +1131,7 @@ impl GameWorld {
         target: crate::creature::todo::ActionObjectRef,
         source_pos: Position,
     ) -> Result<(), ReturnValue> {
-        let item_type = self.items.get(item_id).map(|i| i.item_type).unwrap_or(0);
+        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
         if let Some(rune) = self.spells.runes_by_id.get(&item_type).cloned() {
             return self.player_cast_rune(conn_id, cid, item_id, &rune, target);
         }
@@ -1145,7 +1139,7 @@ impl GameWorld {
         // Action use-with after rune miss (`actions.cpp` `useItemEx` → `executeUse`).
         let from = self
             .script_item_position(item_id)
-            .unwrap_or(Position::new(0, 0, 0));
+            .unwrap_or_else(|| Position::new(0, 0, 0));
         let to = target.pos;
         let target_item =
             self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
@@ -1233,8 +1227,8 @@ impl GameWorld {
             };
             let to = target.pos;
             if to.x != 0xFFFF {
-                let dx = (caster_pos.x as i32 - to.x as i32).unsigned_abs();
-                let dy = (caster_pos.y as i32 - to.y as i32).unsigned_abs();
+                let dx = (i32::from(caster_pos.x) - i32::from(to.x)).unsigned_abs();
+                let dy = (i32::from(caster_pos.y) - i32::from(to.y)).unsigned_abs();
                 if dx > rune.range as u32 || dy > rune.range as u32 {
                     if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
                         self.broadcast_magic_effect(pos, 3u8);
@@ -1268,8 +1262,7 @@ impl GameWorld {
             let spell_ready = self
                 .creatures
                 .get(cid)
-                .map(|k| k.base().spell_ready_at(server_ms))
-                .unwrap_or(true);
+                .is_none_or(|k| k.base().spell_ready_at(server_ms));
             if !spell_ready {
                 return Err(ReturnValue::YouAreExhausted);
             }
@@ -1278,7 +1271,7 @@ impl GameWorld {
             let caster_pos = self.creatures.get(cid).map(|k| k.position());
             let dest_pos = target_creature
                 .and_then(|tid| self.creatures.get(tid).map(|k| k.position()))
-                .or((target.pos.x != 0xFFFF).then_some(target.pos));
+                .or_else(|| (target.pos.x != 0xFFFF).then_some(target.pos));
             let caster_pz = caster_pos
                 .and_then(|p| self.map.get_tile(p))
                 .is_some_and(|t| t.body().zone == tfs_rust_common::enums::ZoneType::Protection);
@@ -1499,7 +1492,7 @@ impl GameWorld {
         item_id: ItemId,
         preferred_cid: Option<u8>,
     ) {
-        let item_type = self.items.get(item_id).map(|i| i.item_type).unwrap_or(0);
+        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
         if self.items_db.is_depot(item_type) {
             let fallback_town = self
                 .creatures
@@ -1671,7 +1664,7 @@ impl GameWorld {
         for r in equipment_roots {
             if self
                 .items_db
-                .is_container(self.items.get(r).map(|i| i.item_type).unwrap_or(0))
+                .is_container(self.items.get(r).map_or(0, |i| i.item_type))
             {
                 queue.push_back(r);
             }
@@ -1687,7 +1680,7 @@ impl GameWorld {
                 for &ch in &c.items {
                     if self
                         .items_db
-                        .is_container(self.items.get(ch).map(|i| i.item_type).unwrap_or(0))
+                        .is_container(self.items.get(ch).map_or(0, |i| i.item_type))
                     {
                         queue.push_back(ch);
                     }
@@ -1700,11 +1693,7 @@ impl GameWorld {
             {
                 continue;
             }
-            let saved_cid = item
-                .attributes
-                .as_deref()
-                .map(|a| a.get_auto_open())
-                .unwrap_or(0);
+            let saved_cid = item.attributes.as_deref().map_or(0, |a| a.get_auto_open());
             if saved_cid >= crate::container::MAX_CONTAINER_WINDOWS {
                 continue;
             }

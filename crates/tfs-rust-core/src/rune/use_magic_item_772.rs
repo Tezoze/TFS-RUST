@@ -101,8 +101,7 @@ impl GameWorld {
         let fields: Vec<ItemId> = self
             .map
             .get_tile(dest)
-            .map(|t| t.body().script_stack_item_ids().collect::<Vec<_>>())
-            .unwrap_or_default()
+            .map_or_default(|t| t.body().script_stack_item_ids().collect::<Vec<_>>())
             .into_iter()
             .filter(|id: &ItemId| {
                 self.items

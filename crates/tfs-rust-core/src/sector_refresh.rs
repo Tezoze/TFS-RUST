@@ -79,7 +79,7 @@ pub struct RefreshItemSnap {
     pub count: u16,
     pub attributes: Option<Box<ItemAttributes>>,
     /// Container contents in slot order (slot 0 first).
-    pub children: Vec<RefreshItemSnap>,
+    pub children: Vec<Self>,
 }
 
 impl RefreshItemSnap {
@@ -89,15 +89,12 @@ impl RefreshItemSnap {
         reg: &ContainerRegistry,
     ) -> Option<Self> {
         let item = items.get(id)?;
-        let children = reg
-            .get(id)
-            .map(|c| {
-                c.items
-                    .iter()
-                    .filter_map(|&child| Self::from_item(child, items, reg))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let children = reg.get(id).map_or_default(|c| {
+            c.items
+                .iter()
+                .filter_map(|&child| Self::from_item(child, items, reg))
+                .collect()
+        });
         Some(Self {
             item_type: item.item_type,
             count: item.count,

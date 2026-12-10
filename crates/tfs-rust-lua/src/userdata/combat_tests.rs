@@ -65,12 +65,12 @@ fn create_combat_area_stores_ext_area() {
     register_combat_metatable(&lua).expect("registration must succeed");
     let result: mlua::AnyUserData = lua
         .load(
-            r#"
+            r"
                 return createCombatArea(
                     {{1, 3, 1}},
                     {{1, 0}, {0, 3}}
                 )
-            "#,
+            ",
         )
         .eval()
         .expect("createCombatArea with ext");
@@ -180,14 +180,14 @@ fn create_combat_area_from_lua() {
     // Test createCombatArea with AREA_SQUARE1X1 equivalent.
     let result: mlua::AnyUserData = lua
         .load(
-            r#"
+            r"
                 local area = createCombatArea({
                     {1, 1, 1},
                     {1, 3, 1},
                     {1, 1, 1}
                 })
                 return area
-            "#,
+            ",
         )
         .eval()
         .expect("createCombatArea must succeed");
@@ -207,7 +207,7 @@ fn combat_userdata_set_parameter_and_set_area() {
 
     let result: mlua::AnyUserData = lua
         .load(
-            r#"
+            r"
                 local combat = Combat()
                 combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_PHYSICALDAMAGE)
                 combat:setParameter(COMBAT_PARAM_EFFECT, CONST_ME_HITAREA)
@@ -220,7 +220,7 @@ fn combat_userdata_set_parameter_and_set_area() {
                 })
                 combat:setArea(area)
                 return combat
-            "#,
+            ",
         )
         .eval()
         .expect("combat setup must succeed");
@@ -542,11 +542,11 @@ fn formula_skill_resolves_weapon_damage_range() {
 
         let _: () = lua
             .load(
-                r#"
+                r"
                     combat = Combat()
                     combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_PHYSICALDAMAGE)
                     combat:setFormula(COMBAT_FORMULA_SKILL, 0, 0, 1, 0)
-                "#,
+                ",
             )
             .set_name("skill_formula_setup")
             .exec()

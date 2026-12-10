@@ -175,9 +175,9 @@ impl Codec772 {
         m.write_u16(s.health);
         m.write_u16(s.max_health);
         // C++ `static_cast<uint16_t>(getFreeCapacity() / 100.)` — neutral cap is centi-oz.
-        m.write_u16((s.free_capacity / 100).min(u16::MAX as u32) as u16);
+        m.write_u16((s.free_capacity / 100).min(u32::from(u16::MAX)) as u16);
         // C++ writes 0 when experience would overflow `uint32_t`.
-        if s.experience >= u32::MAX as u64 - 1 {
+        if s.experience >= u64::from(u32::MAX) - 1 {
             m.write_u32(0);
         } else {
             m.write_u32(s.experience as u32);

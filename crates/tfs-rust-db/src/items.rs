@@ -30,26 +30,26 @@ pub enum ItemTable {
 impl ItemTable {
     fn delete_sql(self) -> &'static str {
         match self {
-            ItemTable::Inventory => "DELETE FROM player_items WHERE player_id = ?",
-            ItemTable::Depot => "DELETE FROM player_depotitems WHERE player_id = ?",
-            ItemTable::Inbox => "DELETE FROM player_inboxitems WHERE player_id = ?",
-            ItemTable::StoreInbox => "DELETE FROM player_storeinboxitems WHERE player_id = ?",
+            Self::Inventory => "DELETE FROM player_items WHERE player_id = ?",
+            Self::Depot => "DELETE FROM player_depotitems WHERE player_id = ?",
+            Self::Inbox => "DELETE FROM player_inboxitems WHERE player_id = ?",
+            Self::StoreInbox => "DELETE FROM player_storeinboxitems WHERE player_id = ?",
         }
     }
 
     /// `INSERT … ` up to `VALUES`, for a multi-row insert built with bound values.
     fn insert_prefix(self) -> &'static str {
         match self {
-            ItemTable::Inventory => {
+            Self::Inventory => {
                 "INSERT INTO player_items (player_id, pid, sid, itemtype, count, attributes) "
             }
-            ItemTable::Depot => {
+            Self::Depot => {
                 "INSERT INTO player_depotitems (player_id, pid, sid, itemtype, count, attributes) "
             }
-            ItemTable::Inbox => {
+            Self::Inbox => {
                 "INSERT INTO player_inboxitems (player_id, pid, sid, itemtype, count, attributes) "
             }
-            ItemTable::StoreInbox => {
+            Self::StoreInbox => {
                 "INSERT INTO player_storeinboxitems (player_id, pid, sid, itemtype, count, attributes) "
             }
         }

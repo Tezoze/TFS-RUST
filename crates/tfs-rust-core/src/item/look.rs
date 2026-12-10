@@ -35,8 +35,8 @@ pub fn format_gm_item_look_suffix(
 
 /// `Game::playerLookAt` look distance — `game.cpp` ~3177–3185.
 pub fn look_distance_tfs(player_pos: Position, thing_pos: Position) -> i32 {
-    let dx = (player_pos.x as i32 - thing_pos.x as i32).abs();
-    let dy = (player_pos.y as i32 - thing_pos.y as i32).abs();
+    let dx = (i32::from(player_pos.x) - i32::from(thing_pos.x)).abs();
+    let dy = (i32::from(player_pos.y) - i32::from(thing_pos.y)).abs();
     let mut d = std::cmp::max(dx, dy);
     if player_pos.z != thing_pos.z {
         d += 15;
@@ -47,9 +47,9 @@ pub fn look_distance_tfs(player_pos: Position, thing_pos: Position) -> i32 {
 /// `Item::getWeightDescription` formatting — `item.cpp` ~1623–1643.
 fn format_weight_oz_tfs(weight: u32) -> String {
     if weight < 10 {
-        format!("0.0{}", weight)
+        format!("0.0{weight}")
     } else if weight < 100 {
-        format!("0.{:02}", weight)
+        format!("0.{weight:02}")
     } else {
         let mut s = weight.to_string();
         let len = s.len();
@@ -158,8 +158,7 @@ fn eff_attack_speed(item: &Item, it: &ItemType) -> u32 {
     let v = item
         .attributes
         .as_deref()
-        .map(|a| a.get_attack_speed())
-        .unwrap_or(0);
+        .map_or(0, |a| a.get_attack_speed());
     if v != 0 { v } else { it.attack_speed }
 }
 
@@ -176,7 +175,7 @@ fn eff_hit_chance(item: &Item, it: &ItemType) -> i32 {
     item.attributes
         .as_deref()
         .and_then(|a| a.get_hit_chance_attr())
-        .unwrap_or(i32::from(it.hit_chance))
+        .unwrap_or_else(|| i32::from(it.hit_chance))
 }
 
 #[inline]
@@ -192,16 +191,16 @@ fn weapon_suffix_distance_ammo(item: &Item, it: &ItemType, classic_look: bool) -
     let range = eff_shoot_range(item, it).max(0);
     let attack = eff_attack(item, it);
     let hit = eff_hit_chance(item, it);
-    let mut inner = format!("Range:{}", range);
+    let mut inner = format!("Range:{range}");
     if attack != 0 {
         use std::fmt::Write;
-        let _ = write!(inner, ", Atk{:+}", attack);
+        let _ = write!(inner, ", Atk{attack:+}");
     }
     if !classic_look && hit != 0 {
         use std::fmt::Write;
-        let _ = write!(inner, ", Hit%{:+}", hit);
+        let _ = write!(inner, ", Hit%{hit:+}");
     }
-    Some(format!(" ({})", inner))
+    Some(format!(" ({inner})"))
 }
 
 /// Melee / distance-without-ammo / wand (non-ammo) — `item.cpp` ~1028–1074 (no `abilities` block).
@@ -221,16 +220,16 @@ fn weapon_suffix_non_ammo(item: &Item, it: &ItemType, classic_look: bool) -> Opt
 
     let mut parts: Vec<String> = Vec::new();
     if attack != 0 {
-        parts.push(format!("Atk:{}", attack));
+        parts.push(format!("Atk:{attack}"));
     }
     if atk_spd != 0 {
         parts.push(format!("Atk Spd:{:.1}s", f64::from(atk_spd) / 1000.0));
     }
     if defense != 0 || extra != 0 {
-        let mut d = format!("Def:{}", defense);
+        let mut d = format!("Def:{defense}");
         if extra != 0 {
             use std::fmt::Write;
-            let _ = write!(d, " {:+}", extra);
+            let _ = write!(d, " {extra:+}");
         }
         parts.push(d);
     }
@@ -301,7 +300,7 @@ fn stats_and_abilities_suffix(item: &Item, it: &ItemType, classic_look: bool) ->
     let mut parts: Vec<String> = Vec::new();
     let armor = eff_armor(item, it);
     if armor != 0 {
-        parts.push(format!("Arm:{}", armor));
+        parts.push(format!("Arm:{armor}"));
     }
 
     if !classic_look {
@@ -309,15 +308,15 @@ fn stats_and_abilities_suffix(item: &Item, it: &ItemType, classic_look: bool) ->
         if it.show_attributes {
             let ml = ab.stats[STAT_MAGICPOINTS];
             if ml != 0 {
-                parts.push(format!("magic level {:+}", ml));
+                parts.push(format!("magic level {ml:+}"));
             }
             let hp = ab.stats[STAT_MAXHITPOINTS];
             if hp != 0 {
-                parts.push(format!("hit points {:+}", hp));
+                parts.push(format!("hit points {hp:+}"));
             }
             let mana = ab.stats[STAT_MAXMANAPOINTS];
             if mana != 0 {
-                parts.push(format!("mana {:+}", mana));
+                parts.push(format!("mana {mana:+}"));
             }
 
             let skill_parts: [(Skill, &str); 7] = [
@@ -332,7 +331,7 @@ fn stats_and_abilities_suffix(item: &Item, it: &ItemType, classic_look: bool) ->
             for (sk, label) in skill_parts {
                 let v = ab.skills[sk as usize];
                 if v != 0 {
-                    parts.push(format!("{} {:+}", label, v));
+                    parts.push(format!("{label} {v:+}"));
                 }
             }
 
@@ -492,7 +491,7 @@ fn append_equip_requirements(s: &mut String, it: &ItemType) {
         } else {
             build_vocation_list(&it.voc_equip_names)
         };
-        let mut req = format!("\nIt can only be wielded properly by {}", voc_part);
+        let mut req = format!("\nIt can only be wielded properly by {voc_part}");
         if it.min_req_level > 0 {
             use std::fmt::Write;
             let _ = write!(req, " of level {} or higher", it.min_req_level);
@@ -544,19 +543,11 @@ fn allow_dist_read_suffix(item: &Item, it: &ItemType, look_distance: i32) -> Opt
         s.push_str("Nothing is written on it");
         return Some(s);
     }
-    let writer = item
-        .attributes
-        .as_deref()
-        .map(|a| a.get_writer())
-        .unwrap_or("");
+    let writer = item.attributes.as_deref().map_or("", |a| a.get_writer());
     if !writer.is_empty() {
         s.push_str(writer);
         s.push_str(" wrote");
-        let date = item
-            .attributes
-            .as_deref()
-            .map(|a| a.get_date())
-            .unwrap_or(0);
+        let date = item.attributes.as_deref().map_or(0, |a| a.get_date());
         if date != 0 {
             s.push_str(" on ");
             s.push_str(&format_date_short(date));
@@ -584,11 +575,7 @@ fn classic_text_suffix(item: &Item, it: &ItemType, look_distance: i32) -> String
     if look_distance > 4 {
         return "\nYou are too far away to read it.".to_string();
     }
-    let writer = item
-        .attributes
-        .as_deref()
-        .map(|a| a.get_writer())
-        .unwrap_or("");
+    let writer = item.attributes.as_deref().map_or("", |a| a.get_writer());
     if writer.is_empty() {
         format!("\nYou read: {text}")
     } else {
@@ -736,14 +723,10 @@ pub fn item_look_description(
     }
 
     if it.show_charges {
-        let charges = item
-            .attributes
-            .as_deref()
-            .map(|a| a.get_charges())
-            .unwrap_or(0);
+        let charges = item.attributes.as_deref().map_or(0, |a| a.get_charges());
         if charges > 0 {
             let plural = if charges == 1 { "" } else { "s" };
-            s.push_str(&format!(" that has {} charge{} left", charges, plural));
+            s.push_str(&format!(" that has {charges} charge{plural} left"));
         }
     }
 

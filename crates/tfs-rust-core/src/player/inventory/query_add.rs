@@ -293,7 +293,7 @@ impl GameWorld {
         let classic = self.mechanics.profile.classic_equipment_slots;
         let left = self.occupied_slot(cid, InventorySlot::Left as u8);
         let right = self.occupied_slot(cid, InventorySlot::Right as u8);
-        let split = count < item_count as u32;
+        let split = count < u32::from(item_count);
 
         let ret = evaluate_player_inventory_slot_query_with_split(
             index, classic, it, item_id, item_count, left, right, split,
@@ -322,10 +322,9 @@ impl GameWorld {
             let dest_stackable = self
                 .items_db
                 .items
-                .get(&self.items.get(dest_id).map(|i| i.item_type).unwrap_or(0))
-                .map(|t| t.stackable())
-                .unwrap_or(false);
-            let dest_type = self.items.get(dest_id).map(|i| i.item_type).unwrap_or(0);
+                .get(&self.items.get(dest_id).map_or(0, |i| i.item_type))
+                .is_some_and(|t| t.stackable());
+            let dest_type = self.items.get(dest_id).map_or(0, |i| i.item_type);
             if !dest_stackable || dest_type != item_type {
                 return ReturnValue::NeedExchange;
             }
@@ -375,8 +374,8 @@ impl GameWorld {
             return self.item_recursive_weight_oz(item_id);
         }
         let it = self.items_db.items.get(&item.item_type);
-        let tw = it.map(|t| t.weight).unwrap_or(0);
-        let stackable = it.map(|t| t.stackable()).unwrap_or(false);
+        let tw = it.map_or(0, |t| t.weight);
+        let stackable = it.is_some_and(|t| t.stackable());
         if stackable {
             let tw = self
                 .items_db
@@ -386,8 +385,7 @@ impl GameWorld {
             let unit = item
                 .attributes
                 .as_deref()
-                .map(|a| a.base_weight_oz(tw))
-                .unwrap_or(tw);
+                .map_or(tw, |a| a.base_weight_oz(tw));
             unit.saturating_mul(count.max(1))
         } else {
             item.total_weight_oz(tw, false)
@@ -456,17 +454,15 @@ impl GameWorld {
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
-        if stackable && (count == 0 || count > item.count as u32) {
+            .is_some_and(|t| t.stackable());
+        if stackable && (count == 0 || count > u32::from(item.count)) {
             return ReturnValue::NotPossible;
         }
         let moveable = self
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.moveable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.moveable());
         if !moveable && !flags.contains(CylinderFlags::IGNORE_NOT_MOVEABLE) {
             return ReturnValue::NotMoveable;
         }
@@ -485,24 +481,19 @@ impl GameWorld {
         let Some(item) = self.items.get(item_id) else {
             return Err(ReturnValue::NotPossible);
         };
-        let item_count = item.count as u32;
+        let item_count = u32::from(item.count);
         let stackable = self
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
 
         let max_query_count = if index == INDEX_WHEREEVER {
             let mut n = 0u32;
             for slot_index in PLAYER_INVENTORY_SLOT_FIRST..=PLAYER_INVENTORY_SLOT_LAST {
                 if let Some(inventory_item) = self.get_player_inventory_item(player_id, slot_index)
                 {
-                    let inv_type = self
-                        .items
-                        .get(inventory_item)
-                        .map(|i| i.item_type)
-                        .unwrap_or(0);
+                    let inv_type = self.items.get(inventory_item).map_or(0, |i| i.item_type);
                     if self.items_db.is_container(inv_type) {
                         if let Ok(q) = self.container_query_max_count(
                             inventory_item,
@@ -517,8 +508,7 @@ impl GameWorld {
                             ContainerIterator::new(&self.container_registry, inventory_item)
                                 .collect();
                         for nested in nested_containers {
-                            let nested_type =
-                                self.items.get(nested).map(|i| i.item_type).unwrap_or(0);
+                            let nested_type = self.items.get(nested).map_or(0, |i| i.item_type);
                             if self.items_db.is_container(nested_type)
                                 && let Ok(q) = self.container_query_max_count(
                                     nested,
@@ -538,9 +528,9 @@ impl GameWorld {
                             .get(inventory_item)
                             .is_some_and(|i| i.count < 100)
                     {
-                        let remainder = 100u32.saturating_sub(
-                            self.items.get(inventory_item).map(|i| i.count).unwrap_or(0) as u32,
-                        );
+                        let remainder = 100u32.saturating_sub(u32::from(
+                            self.items.get(inventory_item).map_or(0, |i| i.count),
+                        ));
                         if self.player_query_add(player_id, slot_index, item_id, remainder, flags)
                             == ReturnValue::NoError
                         {
@@ -566,9 +556,8 @@ impl GameWorld {
                     && self.items_stack_mergeable(item_id, dest_id)
                     && self.items.get(dest_id).is_some_and(|d| d.count < 100)
                 {
-                    max = 100u32.saturating_sub(
-                        self.items.get(dest_id).map(|d| d.count).unwrap_or(0) as u32,
-                    );
+                    max = 100u32
+                        .saturating_sub(u32::from(self.items.get(dest_id).map_or(0, |d| d.count)));
                 }
             } else if self.player_query_add(player_id, slot, item_id, count, flags)
                 == ReturnValue::NoError
@@ -607,7 +596,7 @@ impl GameWorld {
                     dest_stack_item: None,
                 });
             }
-            let dest_type = self.items.get(dest_id).map(|i| i.item_type).unwrap_or(0);
+            let dest_type = self.items.get(dest_id).map_or(0, |i| i.item_type);
             if self.items_db.is_container(dest_type) {
                 return Ok(PlayerDestResolution::Redirect(Cylinder::Container {
                     item_id: dest_id,
@@ -645,9 +634,8 @@ impl GameWorld {
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
-        let item_count = item.count as u32;
+            .is_some_and(|t| t.stackable());
+        let item_count = u32::from(item.count);
 
         let mut containers: Vec<ItemId> = Vec::new();
 
@@ -668,11 +656,7 @@ impl GameWorld {
                 continue;
             }
 
-            let inv_type = self
-                .items
-                .get(inventory_item)
-                .map(|i| i.item_type)
-                .unwrap_or(0);
+            let inv_type = self.items.get(inventory_item).map_or(0, |i| i.item_type);
             if self.items_db.is_container(inv_type) {
                 if auto_stack && stackable {
                     if self.player_query_add(
@@ -753,11 +737,7 @@ impl GameWorld {
                     n -= 1;
                 }
                 for &list_item in &cont_items {
-                    let child_type = self
-                        .items
-                        .get(list_item)
-                        .map(|it| it.item_type)
-                        .unwrap_or(0);
+                    let child_type = self.items.get(list_item).map_or(0, |it| it.item_type);
                     if self.items_db.is_container(child_type) {
                         containers.push(list_item);
                     }
@@ -779,7 +759,7 @@ impl GameWorld {
                         index: n,
                     }));
                 }
-                let child_type = self.items.get(tmp_item).map(|it| it.item_type).unwrap_or(0);
+                let child_type = self.items.get(tmp_item).map_or(0, |it| it.item_type);
                 if self.items_db.is_container(child_type) {
                     containers.push(tmp_item);
                 }
@@ -824,8 +804,7 @@ impl GameWorld {
         let exchange_count = self
             .items
             .get(exchange_id)
-            .map(|i| i.count as u32)
-            .unwrap_or(1);
+            .map_or(1, |i| u32::from(i.count));
 
         let can_add_to_source = match from_cylinder {
             Cylinder::Inventory { player_id, slot } => self.player_query_add(
@@ -917,8 +896,7 @@ impl GameWorld {
         let move_count = self
             .items
             .get(moving_item_id)
-            .map(|i| i.count as u32)
-            .unwrap_or(1);
+            .map_or(1, |i| u32::from(i.count));
         let rv = self.player_query_add(to_pid, to_slot, moving_item_id, move_count, flags);
         if rv != ReturnValue::NoError {
             return Err(rv);

@@ -182,7 +182,7 @@ impl NpcActionHost for GameWorld {
         let next = self
             .vocations
             .promoted_id(current)
-            .unwrap_or(current.saturating_add(4));
+            .unwrap_or_else(|| current.saturating_add(4));
         self.set_vocation_id(player, next)?;
         self.send_player_stats(player);
         self.player_set_storage(player, STORAGE_PROMOTION, 1)
@@ -288,8 +288,7 @@ impl NpcActionHost for GameWorld {
         self.creatures
             .npc_mut(npc)
             .and_then(|n| n.runtime.rule_lines.as_mut())
-            .map(std::mem::take)
-            .unwrap_or_default()
+            .map_or_default(std::mem::take)
     }
 
     fn invoke_custom_action(
@@ -346,7 +345,7 @@ impl GameWorld {
             amount
         };
         let it = self.items_db.items.get(&item_id);
-        let stackable = it.map(|t| t.stackable()).unwrap_or(false);
+        let stackable = it.is_some_and(|t| t.stackable());
         let effective_data = if it.is_some_and(npc_item_uses_session_data) {
             data
         } else {
@@ -548,15 +547,14 @@ impl GameWorld {
             .active_conditions
             .iter()
             .find(|c| c.ctype == ctype)
-            .map(|c| c.timer_rounds_left.unwrap_or(1).max(0))
-            .unwrap_or(0)
+            .map_or(0, |c| c.timer_rounds_left.unwrap_or(1).max(0))
     }
 
     pub(crate) fn npc_world_pvp_flags(&self) -> (bool, bool) {
         match self.settings.pvp.world_type {
             WorldType::PvpEnforced => (true, false),
             WorldType::NoPvp => (false, true),
-            _ => (false, false),
+            WorldType::Pvp => (false, false),
         }
     }
 }
@@ -587,14 +585,13 @@ impl GameWorld {
         player: CreatureId,
         vocation: i32,
     ) -> ScriptResult<()> {
-        let profile = self
-            .vocations
-            .get(vocation)
-            .map(VocationProfile::from_def)
-            .unwrap_or_else(|| VocationProfile {
+        let profile = self.vocations.get(vocation).map_or_else(
+            || VocationProfile {
                 id: vocation,
                 ..VocationProfile::default()
-            });
+            },
+            VocationProfile::from_def,
+        );
         let Some(p) = self.creatures.player_mut(player) else {
             return Err("set_profession: player not found".into());
         };

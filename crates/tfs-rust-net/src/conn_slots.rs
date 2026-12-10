@@ -29,7 +29,10 @@ pub struct ConnSlots {
 impl ConnSlots {
     /// Give `conn_id` the lowest free slot. The slot is freed when the guard drops.
     pub fn assign(self: &Arc<Self>, conn_id: ConnId) -> ConnSlotGuard {
-        let mut t = self.table.lock().unwrap_or_else(|e| e.into_inner());
+        let mut t = self
+            .table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let slot = match t.used.iter().position(|u| !u) {
             Some(i) => i,
             None => {
@@ -48,12 +51,18 @@ impl ConnSlots {
 
     /// The slot of a live connection.
     pub fn slot_of(&self, conn_id: ConnId) -> Option<u32> {
-        let t = self.table.lock().unwrap_or_else(|e| e.into_inner());
+        let t = self
+            .table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         t.by_conn.get(&conn_id).copied()
     }
 
     fn release(&self, conn_id: ConnId) {
-        let mut t = self.table.lock().unwrap_or_else(|e| e.into_inner());
+        let mut t = self
+            .table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(slot) = t.by_conn.remove(&conn_id)
             && let Some(u) = t.used.get_mut(slot as usize)
         {

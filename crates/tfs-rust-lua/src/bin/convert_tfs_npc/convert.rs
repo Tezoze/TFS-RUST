@@ -57,7 +57,7 @@ pub enum KeyAction {
 pub struct KeyNode {
     pub words: Vec<String>,
     pub action: KeyAction,
-    pub children: Vec<KeyNode>,
+    pub children: Vec<Self>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -107,7 +107,7 @@ fn lines_of(f: &Function) -> Option<Lines> {
 /// Text form of a value; shim symbols (`Storage.X`) print their name.
 fn text_of(v: &Value) -> String {
     match v {
-        Value::String(s) => s.to_string_lossy().to_string(),
+        Value::String(s) => s.to_string_lossy(),
         Value::Integer(n) => n.to_string(),
         Value::Number(n) => n.to_string(),
         Value::Boolean(b) => b.to_string(),
@@ -172,8 +172,7 @@ fn read_discounts(
 fn read_node(node: &Table, notes: &mut Vec<String>) -> mlua::Result<KeyNode> {
     let words = node
         .get::<Option<Table>>("words")?
-        .map(|t| words_of(&t))
-        .unwrap_or_default();
+        .map_or_default(|t| words_of(&t));
     let params: Table = node.get("params")?;
     let callback: Value = node.get("callback")?;
     let param = |k: &str| params.get::<Value>(k).unwrap_or(Value::Nil);
@@ -357,10 +356,7 @@ pub fn record_with(
                 buy: n("buy").max(0) as u32,
                 sell: n("sell").max(0) as u32,
                 sub_type: n("subType").max(0) as u32,
-                name: row
-                    .get::<Value>("name")
-                    .map(|v| text_of(&v))
-                    .unwrap_or_default(),
+                name: row.get::<Value>("name").map_or_default(|v| text_of(&v)),
             });
         }
         let voices: Table = conv.get("voices")?;
@@ -622,7 +618,7 @@ impl RuleBuilder<'_> {
                         *premium,
                         *level,
                         text,
-                    ))
+                    ));
                 }
                 None => self.todos.push(format!(
                     "travel keyword {:?} has no destination position",
@@ -647,7 +643,7 @@ impl RuleBuilder<'_> {
                 text,
             } => {
                 let text = reply_text(text, &mut self.todos);
-                actions.push(self.service(ServiceKind::Promote, *cost, *premium, *level, text))
+                actions.push(self.service(ServiceKind::Promote, *cost, *premium, *level, text));
             }
             KeyAction::Manual { what, lines } => {
                 let name = format!("port_{}", self.manual.len() + 1);
@@ -710,13 +706,12 @@ pub fn convert(
         .unwrap_or_else(|| {
             let mut c = stem.chars();
             c.next()
-                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-                .unwrap_or_default()
+                .map_or_default(|f| f.to_uppercase().collect::<String>() + c.as_str())
         });
     if let Some(x) = xml {
         def.appearance = x.appearance.clone();
         def.movement = x.movement.clone();
-        def.parameters = x.parameters.clone();
+        def.parameters.clone_from(&x.parameters);
     }
     let int = |k: &str| match rec.type_fields.get(k) {
         Some(RecValue::Int(n)) => Some(*n),
@@ -740,7 +735,7 @@ pub fn convert(
     if def.movement.speed == 0 {
         def.movement.speed = 100;
     }
-    if let Some(h) = int("maxHealth").or(int("health")) {
+    if let Some(h) = int("maxHealth").or_else(|| int("health")) {
         def.health_max = h.max(1) as u32;
     }
 

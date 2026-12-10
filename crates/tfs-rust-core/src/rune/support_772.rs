@@ -94,8 +94,7 @@ impl GameWorld {
         let go_act = self
             .creatures
             .get(target)
-            .map(|k| k.base().base_speed)
-            .unwrap_or(0);
+            .map_or(0, |k| k.base().base_speed);
         let cond = ActiveCondition {
             id: 0,
             sub_id: 0,
@@ -151,8 +150,7 @@ impl GameWorld {
         let summoned = self
             .creatures
             .get(cid)
-            .map(|k| k.base().summoned_creatures)
-            .unwrap_or(0);
+            .map_or(0, |k| k.base().summoned_creatures);
         if actor_is_player && summoned >= 2 {
             return Err(ReturnValue::CannotControlMoreCreatures);
         }
@@ -225,8 +223,7 @@ impl GameWorld {
     fn rune_field_items(&self, pos: Position) -> Vec<ItemId> {
         self.map
             .get_tile(pos)
-            .map(|t| t.body().script_stack_item_ids().collect())
-            .unwrap_or_default()
+            .map_or_default(|t| t.body().script_stack_item_ids().collect())
     }
 
     /// `OUTOFRANGE` unless the field is next to the actor on its floor.

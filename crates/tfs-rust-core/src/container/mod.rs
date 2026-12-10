@@ -106,7 +106,7 @@ impl<'a> ContainerIterator<'a> {
         }
         self.index += 1;
         while let Some(&fc) = self.over.front() {
-            let clen = self.registry.get(fc).map(|c| c.items.len()).unwrap_or(0);
+            let clen = self.registry.get(fc).map_or(0, |c| c.items.len());
             if self.index < clen {
                 break;
             }
@@ -116,7 +116,7 @@ impl<'a> ContainerIterator<'a> {
     }
 }
 
-impl<'a> Iterator for ContainerIterator<'a> {
+impl Iterator for ContainerIterator<'_> {
     type Item = ItemId;
 
     fn next(&mut self) -> Option<ItemId> {
@@ -447,8 +447,7 @@ impl ContainerRegistry {
     pub fn open_container_entries(&self, player: CreatureId) -> Vec<(u8, ItemId)> {
         self.player_open
             .get(&player)
-            .map(|m| m.iter().map(|(&cid, oc)| (cid, oc.container_id)).collect())
-            .unwrap_or_default()
+            .map_or_default(|m| m.iter().map(|(&cid, oc)| (cid, oc.container_id)).collect())
     }
 
     /// Register a new container
@@ -476,8 +475,7 @@ impl ContainerRegistry {
         let players: Vec<CreatureId> = self
             .containers
             .get(&item_id)
-            .map(|c| c.open_by.clone())
-            .unwrap_or_default();
+            .map_or_default(|c| c.open_by.clone());
         for pid in players {
             let Some(map) = self.player_open.get(&pid) else {
                 continue;

@@ -104,10 +104,10 @@ pub(crate) fn walk_timing_speed(
 }
 
 fn tfs_retail_log_speed(go: i32) -> i32 {
-    if (go as f64) <= -SPEED_B {
+    if f64::from(go) <= -SPEED_B {
         return 1;
     }
-    let half = (go / 2) as f64;
+    let half = f64::from(go / 2);
     let raw = SPEED_A * (half + SPEED_B).ln() + SPEED_C;
     (raw + 0.5).floor() as i32
 }
@@ -119,8 +119,8 @@ fn balanced_softened_go(go: i32) -> i32 {
     }
     let scale = 100.0;
     let divisor = 120.0;
-    let x = (go - anchor) as f64;
-    (anchor as f64 + scale * (1.0 + x / divisor).ln()).floor() as i32
+    let x = f64::from(go - anchor);
+    (f64::from(anchor) + scale * (1.0 + x / divisor).ln()).floor() as i32
 }
 
 fn linear_go_speed_from_profile(go: i32, mech: &crate::formulas::Mechanics) -> i32 {
@@ -165,16 +165,16 @@ pub(crate) fn wire_step_speed(
         crate::formulas::StepSpeedModel::LinearGo => walk_timing_speed(role, base, mech),
         crate::formulas::StepSpeedModel::TfsLog => go_strength_for_walk(role, base, mech),
     };
-    wire.max(0).min(u16::MAX as i32) as u16
+    wire.max(0).min(i32::from(u16::MAX)) as u16
 }
 
 /// TFS `Creature::getStepDuration()` — `creature.cpp` (uses `floor((A*log(...) + C) + 0.5)` and integer `stepSpeed/2`).
 pub(crate) fn calculated_step_speed_tfs(step_speed: i32) -> u32 {
-    if (step_speed as f64) <= -SPEED_B {
+    if f64::from(step_speed) <= -SPEED_B {
         return 1;
     }
     // C++ uses integer division: `(stepSpeed / 2) + speedB` inside `log`.
-    let half = (step_speed / 2) as f64;
+    let half = f64::from(step_speed / 2);
     let raw = SPEED_A * (half + SPEED_B).ln() + SPEED_C;
     let cs = (raw + 0.5).floor() as i32;
     cs.max(1) as u32
@@ -183,9 +183,9 @@ pub(crate) fn calculated_step_speed_tfs(step_speed: i32) -> u32 {
 fn walk_quantizer_ms(mech: &crate::formulas::Mechanics) -> i64 {
     match mech.profile.step_speed {
         // 772 `NotifyGo` — `ceil(Delay/Beat)*Beat` (`cract.cc:1532-1534`).
-        crate::formulas::StepSpeedModel::LinearGo => mech.profile.beat_ms.max(1) as i64,
+        crate::formulas::StepSpeedModel::LinearGo => i64::from(mech.profile.beat_ms.max(1)),
         // 1098 / TVP wire animation grid.
-        crate::formulas::StepSpeedModel::TfsLog => mech.profile.step_beat_ms.max(1) as i64,
+        crate::formulas::StepSpeedModel::TfsLog => i64::from(mech.profile.step_beat_ms.max(1)),
     }
 }
 
@@ -245,8 +245,8 @@ fn corpus_monster_step_ms(
         return ms.max(1);
     }
     let eff = crate::formulas::linear_go_effective_speed(go);
-    let delay = (waypoints as i64 * 1000) / i64::from(eff.max(1));
-    ceil_to_walk_quantizer(delay, mech.profile.beat_ms.max(1) as i64)
+    let delay = (i64::from(waypoints) * 1000) / i64::from(eff.max(1));
+    ceil_to_walk_quantizer(delay, i64::from(mech.profile.beat_ms.max(1)))
 }
 
 /// 772 `NotifyGo` — `(Waypoints * 1000) / GetSpeed()`, ceil to `Beat` (`cract.cc:1592–1595`).
@@ -268,7 +268,7 @@ fn linear_go_step_duration_ms(
         return ms.max(1);
     }
     let eff = linear_go_speed_from_profile(go, mech);
-    let delay = (waypoints as i64 * 1000) / i64::from(eff.max(1));
+    let delay = (i64::from(waypoints) * 1000) / i64::from(eff.max(1));
     ceil_to_walk_quantizer(delay, walk_quantizer_ms(mech))
 }
 
@@ -291,7 +291,7 @@ fn tfs_log_step_duration_ms(
         return ms.max(1);
     }
     let calculated_step_speed = calculated_step_speed_tfs(go);
-    let duration = (1000.0 * waypoints as f64 / calculated_step_speed as f64).floor();
+    let duration = (1000.0 * f64::from(waypoints) / f64::from(calculated_step_speed)).floor();
     let beat_f = walk_quantizer_ms(mech) as f64;
     ((duration / beat_f).ceil() * beat_f) as i64
 }
@@ -424,8 +424,8 @@ pub(crate) fn last_step_cost_for_move(
 ) -> u32 {
     if old_pos.z != new_pos.z {
         2
-    } else if (old_pos.x as i32 - new_pos.x as i32).abs() >= 1
-        && (old_pos.y as i32 - new_pos.y as i32).abs() >= 1
+    } else if (i32::from(old_pos.x) - i32::from(new_pos.x)).abs() >= 1
+        && (i32::from(old_pos.y) - i32::from(new_pos.y)).abs() >= 1
     {
         3
     } else {

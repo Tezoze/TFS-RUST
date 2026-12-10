@@ -278,7 +278,7 @@ fn rarity_survives_death_v772() {
     runtime
         .exec_chunk(
             "rarity_onspawn",
-            r#"
+            r"
 EventCallbackData[25][#EventCallbackData[25] + 1] = {function(monster, position, startup, artificial)
   local bag = monster:getBag()
   if not bag then return true end
@@ -288,7 +288,7 @@ EventCallbackData[25][#EventCallbackData[25] + 1] = {function(monster, position,
   end
   return true
 end, 0}
-"#,
+",
         )
         .expect("inject onSpawn rarity callback");
     runtime

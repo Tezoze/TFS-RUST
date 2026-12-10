@@ -52,7 +52,7 @@ impl GameWorld {
 
         // Check `rotatable()` flag — C++ `ObjType.getFlag(ROTATE)` (`operate.cc:1733`),
         // `NOTTURNABLE` → "You cannot turn this object." (`sending.cc:407`).
-        let item_type = self.items.get(item_id).map(|i| i.item_type).unwrap_or(0);
+        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
         let Some(it) = self.items_db.items.get(&item_type) else {
             return Err(ReturnValue::NotPossible);
         };

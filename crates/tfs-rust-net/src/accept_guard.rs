@@ -88,18 +88,20 @@ impl AcceptGuard {
     }
 
     /// Process-wide guard shared by the login and game listeners.
-    pub fn global() -> Arc<AcceptGuard> {
+    pub fn global() -> Arc<Self> {
         static G: OnceLock<Arc<AcceptGuard>> = OnceLock::new();
         G.get_or_init(|| {
             let disabled = std::env::var("TFS_DISABLE_ACCEPT_LIMITS")
                 .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-            Arc::new(AcceptGuard::new(disabled))
+            Arc::new(Self::new(disabled))
         })
         .clone()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// TFS `Ban::acceptConnection` plus the pre-auth cap. `None` = drop the socket.

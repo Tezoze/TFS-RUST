@@ -23,40 +23,40 @@ pub enum LookTarget {
 impl Thing {
     /// Check if this thing is an item
     pub fn is_item(&self) -> bool {
-        matches!(self, Thing::Item(_))
+        matches!(self, Self::Item(_))
     }
 
     /// Check if this thing is a creature
     pub fn is_creature(&self) -> bool {
-        matches!(self, Thing::Creature(_))
+        matches!(self, Self::Creature(_))
     }
 
     /// Get the item ID if this is an item
     pub fn as_item(&self) -> Option<ItemId> {
         match self {
-            Thing::Item(id) => Some(*id),
-            _ => None,
+            Self::Item(id) => Some(*id),
+            Self::Creature(_) => None,
         }
     }
 
     /// Get the creature ID if this is a creature
     pub fn as_creature(&self) -> Option<CreatureId> {
         match self {
-            Thing::Creature(id) => Some(*id),
-            _ => None,
+            Self::Creature(id) => Some(*id),
+            Self::Item(_) => None,
         }
     }
 }
 
 impl From<ItemId> for Thing {
     fn from(id: ItemId) -> Self {
-        Thing::Item(id)
+        Self::Item(id)
     }
 }
 
 impl From<CreatureId> for Thing {
     fn from(id: CreatureId) -> Self {
-        Thing::Creature(id)
+        Self::Creature(id)
     }
 }
 

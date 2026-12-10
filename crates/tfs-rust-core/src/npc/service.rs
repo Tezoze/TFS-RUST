@@ -26,8 +26,7 @@ impl GameWorld {
         let names: Vec<String> = self
             .npcs_db
             .get(def_id)
-            .map(|def| def.destinations.iter().map(|d| d.name.clone()).collect())
-            .unwrap_or_default();
+            .map_or_default(|def| def.destinations.iter().map(|d| d.name.clone()).collect());
         let text = if names.is_empty() {
             "I do not travel.".to_string()
         } else {

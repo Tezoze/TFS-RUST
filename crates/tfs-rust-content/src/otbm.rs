@@ -27,7 +27,7 @@ pub enum TileThing {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OtbmItemNode {
     pub props: Vec<u8>,
-    pub children: Vec<OtbmItemNode>,
+    pub children: Vec<Self>,
 }
 
 impl OtbmItemNode {
@@ -305,7 +305,7 @@ struct Node {
     node_type: u8,
     props_begin: usize,
     props_end: usize,
-    children: Vec<Node>,
+    children: Vec<Self>,
 }
 
 fn parse_map_data_attributes(
@@ -509,8 +509,8 @@ where
         if tile_props.len() < 2 {
             continue;
         }
-        let x = base_x.saturating_add(tile_props[0] as u16);
-        let y = base_y.saturating_add(tile_props[1] as u16);
+        let x = base_x.saturating_add(u16::from(tile_props[0]));
+        let y = base_y.saturating_add(u16::from(tile_props[1]));
         let mut house_id = None;
         let mut cursor = 2usize;
         if tile.node_type == OTBM_HOUSETILE {
@@ -891,7 +891,11 @@ mod tests {
             panic!("expected one container node, got {seen:?}");
         };
         assert_eq!(chest.item_id(), Some(2472));
-        let ids: Vec<_> = chest.children.iter().map(|c| c.item_id()).collect();
+        let ids: Vec<_> = chest
+            .children
+            .iter()
+            .map(super::OtbmItemNode::item_id)
+            .collect();
         assert_eq!(ids, vec![Some(2853), Some(2834)]);
         assert_eq!(chest.children[0].children[0].item_id(), Some(3031));
         assert!(chest.children[1].children.is_empty());

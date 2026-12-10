@@ -48,16 +48,14 @@ impl KillStatistics {
     pub fn killed(&self, race: &str) -> u32 {
         self.counts
             .get(truncate_name(race).as_str())
-            .map(|c| c.0)
-            .unwrap_or(0)
+            .map_or(0, |c| c.0)
     }
 
     /// Players killed by this race (SQL `killed_by`).
     pub fn killed_by(&self, race: &str) -> u32 {
         self.counts
             .get(truncate_name(race).as_str())
-            .map(|c| c.1)
-            .unwrap_or(0)
+            .map_or(0, |c| c.1)
     }
 
     /// Drain nonzero rows and zero RAM (`InitKillStatistics` after write).
@@ -116,8 +114,7 @@ impl GameWorld {
 fn unix_u32() -> u32 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs().min(u64::from(u32::MAX)) as u32)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs().min(u64::from(u32::MAX)) as u32)
 }
 
 #[cfg(test)]

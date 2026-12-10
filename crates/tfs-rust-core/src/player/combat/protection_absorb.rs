@@ -70,7 +70,7 @@ impl GameWorld {
     /// 772 WearOut `RemainingUses--` / destroy at 1 (`crmain.cc:554-564`).
     /// Uses the charges attribute, not stack `count` (weapons use count in strike wearout).
     fn player_protection_charge_wearout(&mut self, cid: CreatureId, iid: ItemId) {
-        let charges = self.items.get(iid).map(|i| i.charges()).unwrap_or(0);
+        let charges = self.items.get(iid).map_or(0, |i| i.charges());
         if charges == 0 {
             return;
         }

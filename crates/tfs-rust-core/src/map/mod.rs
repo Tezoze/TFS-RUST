@@ -57,7 +57,7 @@ pub struct LiveItemBaseline {
     pub item_type: u16,
     pub count: u16,
     pub attributes: Option<Box<ItemAttributes>>,
-    pub children: Vec<LiveItemBaseline>,
+    pub children: Vec<Self>,
 }
 
 /// Ground plus both stacks, captured before the first mutation of a tile.
@@ -144,8 +144,7 @@ impl Map {
             );
             debug_assert!(
                 tile_present,
-                "register_creature_at: target tile at {:?} must exist (void placement)",
-                pos
+                "register_creature_at: target tile at {pos:?} must exist (void placement)"
             );
         }
     }

@@ -298,7 +298,7 @@ pub trait ProtocolCodec {
 
 impl ProtocolCodec for Codec1098 {
     fn caps(&self) -> ProtocolCaps {
-        Codec1098::caps(self)
+        Self::caps(self)
     }
 
     fn write_tile_environment_prefix(&self, msg: &mut NetworkMessage) {
@@ -326,7 +326,7 @@ impl ProtocolCodec for Codec1098 {
         is_animation: bool,
         with_description: bool,
     ) {
-        Codec1098::write_item_template(
+        Self::write_item_template(
             self,
             msg,
             client_id,
@@ -347,7 +347,7 @@ impl ProtocolCodec for Codec1098 {
         is_animation: bool,
         with_description: bool,
     ) -> usize {
-        Codec1098::item_template_wire_len(
+        Self::item_template_wire_len(
             self,
             client_id,
             count,
@@ -359,23 +359,23 @@ impl ProtocolCodec for Codec1098 {
     }
 
     fn write_add_creature(&self, msg: &mut NetworkMessage, c: &CreatureWire) {
-        Codec1098::write_add_creature(self, msg, c);
+        Self::write_add_creature(self, msg, c);
     }
 
     fn add_creature_wire_len(&self, c: &CreatureWire) -> usize {
-        Codec1098::add_creature_wire_len(self, c)
+        Self::add_creature_wire_len(self, c)
     }
 
     fn write_outfit(&self, msg: &mut NetworkMessage, o: &CreatureOutfitWire) {
-        Codec1098::write_outfit(self, msg, o);
+        Self::write_outfit(self, msg, o);
     }
 
     fn encode_player_stats(&self, s: &PlayerStatsWire) -> NetworkMessage {
-        Codec1098::encode_player_stats(self, s)
+        Self::encode_player_stats(self, s)
     }
 
     fn encode_player_skills(&self, s: &PlayerSkillsWire) -> NetworkMessage {
-        Codec1098::encode_player_skills(self, s)
+        Self::encode_player_skills(self, s)
     }
 
     fn encode_basic_data(
@@ -384,7 +384,7 @@ impl ProtocolCodec for Codec1098 {
         premium_ends_at: u32,
         vocation_client_id: u8,
     ) -> NetworkMessage {
-        Codec1098::encode_basic_data(self, is_premium, premium_ends_at, vocation_client_id)
+        Self::encode_basic_data(self, is_premium, premium_ends_at, vocation_client_id)
     }
 
     fn encode_self_appear_login(
@@ -394,7 +394,7 @@ impl ProtocolCodec for Codec1098 {
         can_report_bugs: bool,
         gamemaster_client: bool,
     ) -> NetworkMessage {
-        Codec1098::encode_self_appear_login(
+        Self::encode_self_appear_login(
             self,
             player_id,
             server_beat,
@@ -410,7 +410,7 @@ impl ProtocolCodec for Codec1098 {
         args: ItemTemplateArgs,
         _otclient_stackpos: bool,
     ) -> NetworkMessage {
-        Codec1098::encode_add_tile_item(self, pos, stack_pos, args)
+        Self::encode_add_tile_item(self, pos, stack_pos, args)
     }
 
     fn encode_update_tile_item(
@@ -419,11 +419,11 @@ impl ProtocolCodec for Codec1098 {
         stack_pos: u8,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec1098::encode_update_tile_item(self, pos, stack_pos, args)
+        Self::encode_update_tile_item(self, pos, stack_pos, args)
     }
 
     fn encode_inventory_item(&self, slot: u8, args: ItemTemplateArgs) -> NetworkMessage {
-        Codec1098::encode_inventory_item(self, slot, args)
+        Self::encode_inventory_item(self, slot, args)
     }
 
     fn encode_add_container_item(
@@ -432,7 +432,7 @@ impl ProtocolCodec for Codec1098 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec1098::encode_add_container_item(self, cid, slot, args)
+        Self::encode_add_container_item(self, cid, slot, args)
     }
 
     fn encode_update_container_item(
@@ -441,11 +441,11 @@ impl ProtocolCodec for Codec1098 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec1098::encode_update_container_item(self, cid, slot, args)
+        Self::encode_update_container_item(self, cid, slot, args)
     }
 
     fn encode_remove_container_item(&self, cid: u8, slot: u16) -> NetworkMessage {
-        Codec1098::encode_remove_container_item(self, cid, slot)
+        Self::encode_remove_container_item(self, cid, slot)
     }
 
     fn encode_add_tile_creature(
@@ -455,15 +455,15 @@ impl ProtocolCodec for Codec1098 {
         wire: &CreatureWire,
         _otclient_stackpos: bool,
     ) -> NetworkMessage {
-        Codec1098::encode_add_tile_creature(self, pos, stack_pos, wire)
+        Self::encode_add_tile_creature(self, pos, stack_pos, wire)
     }
 
     fn encode_remove_tile_thing(&self, pos: Position, stackpos: u8) -> NetworkMessage {
-        Codec1098::encode_remove_tile_thing(self, pos, stackpos)
+        Self::encode_remove_tile_thing(self, pos, stackpos)
     }
 
     fn encode_remove_tile_creature_by_id(&self, creature_id: u32) -> NetworkMessage {
-        Codec1098::encode_remove_tile_creature_by_id(self, creature_id)
+        Self::encode_remove_tile_creature_by_id(self, creature_id)
     }
 
     fn encode_creature_light(
@@ -473,7 +473,7 @@ impl ProtocolCodec for Codec1098 {
         color: u8,
         access_player: bool,
     ) -> NetworkMessage {
-        Codec1098::encode_creature_light(self, creature_id, level, color, access_player)
+        Self::encode_creature_light(self, creature_id, level, color, access_player)
     }
 
     fn encode_creature_turn(
@@ -484,7 +484,7 @@ impl ProtocolCodec for Codec1098 {
         direction: u8,
         can_walkthrough: bool,
     ) -> NetworkMessage {
-        Codec1098::encode_creature_turn(
+        Self::encode_creature_turn(
             self,
             creature_id,
             stack_pos,
@@ -495,39 +495,39 @@ impl ProtocolCodec for Codec1098 {
     }
 
     fn encode_cancel_walk(&self, direction: u8) -> NetworkMessage {
-        Codec1098::encode_cancel_walk(self, direction)
+        Self::encode_cancel_walk(self, direction)
     }
 
     fn encode_clear_target(&self) -> NetworkMessage {
-        Codec1098::encode_clear_target(self)
+        Self::encode_clear_target(self)
     }
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage {
-        Codec1098::encode_container_open(self, c)
+        Self::encode_container_open(self, c)
     }
 
     fn encode_animated_text(&self, w: &wire::AnimatedTextWire) -> NetworkMessage {
-        Codec1098::encode_animated_text(self, w)
+        Self::encode_animated_text(self, w)
     }
 
     fn encode_magic_effect(&self, w: &wire::MagicEffectWire) -> NetworkMessage {
-        Codec1098::encode_magic_effect(self, w)
+        Self::encode_magic_effect(self, w)
     }
 
     fn encode_distance_shoot(&self, w: &wire::DistanceShootWire) -> NetworkMessage {
-        Codec1098::encode_distance_shoot(self, w)
+        Self::encode_distance_shoot(self, w)
     }
 
     fn encode_creature_health(&self, w: &wire::CreatureHealthWire) -> NetworkMessage {
-        Codec1098::encode_creature_health(self, w)
+        Self::encode_creature_health(self, w)
     }
 
     fn encode_creature_square(&self, w: &wire::CreatureSquareWire) -> NetworkMessage {
-        Codec1098::encode_creature_square(self, w)
+        Self::encode_creature_square(self, w)
     }
 
     fn encode_creature_speed(&self, w: &wire::CreatureSpeedWire) -> NetworkMessage {
-        Codec1098::encode_creature_speed(self, w)
+        Self::encode_creature_speed(self, w)
     }
 
     fn encode_creature_outfit(
@@ -535,22 +535,22 @@ impl ProtocolCodec for Codec1098 {
         creature_id: u32,
         outfit: &CreatureOutfitWire,
     ) -> NetworkMessage {
-        Codec1098::encode_creature_outfit(self, creature_id, outfit)
+        Self::encode_creature_outfit(self, creature_id, outfit)
     }
 
     fn encode_combat_damage_text_message(
         &self,
         w: &wire::CombatDamageNotifyWire,
     ) -> NetworkMessage {
-        Codec1098::encode_combat_damage_text_message(self, w)
+        Self::encode_combat_damage_text_message(self, w)
     }
 
     fn encode_creature_say(&self, statement_id: u32, w: &wire::CreatureSayWire) -> NetworkMessage {
-        Codec1098::encode_creature_say(self, statement_id, w)
+        Self::encode_creature_say(self, statement_id, w)
     }
 
     fn encode_to_channel(&self, statement_id: u32, w: &wire::ToChannelWire) -> NetworkMessage {
-        Codec1098::encode_to_channel(self, statement_id, w)
+        Self::encode_to_channel(self, statement_id, w)
     }
 
     fn encode_private_message(
@@ -558,27 +558,27 @@ impl ProtocolCodec for Codec1098 {
         statement_id: u32,
         w: &wire::PrivateMessageWire,
     ) -> NetworkMessage {
-        Codec1098::encode_private_message(self, statement_id, w)
+        Self::encode_private_message(self, statement_id, w)
     }
 
     fn encode_channel_message(&self, w: &wire::ChannelMessageWire) -> NetworkMessage {
-        Codec1098::encode_channel_message(self, w)
+        Self::encode_channel_message(self, w)
     }
 
     fn encode_channels_dialog(&self, w: &wire::ChannelsDialogWire) -> NetworkMessage {
-        Codec1098::encode_channels_dialog(self, w)
+        Self::encode_channels_dialog(self, w)
     }
 
     fn encode_channel_open(&self, w: &wire::ChannelOpenWire) -> NetworkMessage {
-        Codec1098::encode_channel_open(self, w)
+        Self::encode_channel_open(self, w)
     }
 
     fn encode_create_private_channel(&self, w: &wire::CreatePrivateChannelWire) -> NetworkMessage {
-        Codec1098::encode_create_private_channel(self, w)
+        Self::encode_create_private_channel(self, w)
     }
 
     fn encode_text_window(&self, w: &wire::TextWindowWire) -> NetworkMessage {
-        Codec1098::encode_text_window(self, w)
+        Self::encode_text_window(self, w)
     }
 
     fn encode_house_window(&self, window_text_id: u32, text: &str) -> NetworkMessage {
@@ -591,11 +591,11 @@ impl ProtocolCodec for Codec1098 {
         own_offer: bool,
         items: &[ItemTemplateArgs],
     ) -> NetworkMessage {
-        Codec1098::encode_trade_item_request(self, trader_name, own_offer, items)
+        Self::encode_trade_item_request(self, trader_name, own_offer, items)
     }
 
     fn encode_close_trade(&self) -> NetworkMessage {
-        Codec1098::encode_close_trade(self)
+        Self::encode_close_trade(self)
     }
 
     fn encode_vip_entry(
@@ -607,11 +607,11 @@ impl ProtocolCodec for Codec1098 {
         notify: bool,
         status: u8,
     ) -> NetworkMessage {
-        Codec1098::encode_vip_entry(self, guid, name, description, icon, notify, status)
+        Self::encode_vip_entry(self, guid, name, description, icon, notify, status)
     }
 
     fn encode_vip_status(&self, guid: u32, status: u8) -> NetworkMessage {
-        Codec1098::encode_vip_status(self, guid, status)
+        Self::encode_vip_status(self, guid, status)
     }
 
     fn failure_message_type(&self) -> u8 {
@@ -630,7 +630,7 @@ impl ProtocolCodec for Codec1098 {
 
 impl ProtocolCodec for Codec772 {
     fn caps(&self) -> ProtocolCaps {
-        Codec772::caps(self)
+        Self::caps(self)
     }
 
     fn write_tile_environment_prefix(&self, _msg: &mut NetworkMessage) {
@@ -657,7 +657,7 @@ impl ProtocolCodec for Codec772 {
         is_animation: bool,
         with_description: bool,
     ) {
-        Codec772::write_item_template(
+        Self::write_item_template(
             self,
             msg,
             client_id,
@@ -678,7 +678,7 @@ impl ProtocolCodec for Codec772 {
         is_animation: bool,
         with_description: bool,
     ) -> usize {
-        Codec772::item_template_wire_len(
+        Self::item_template_wire_len(
             self,
             client_id,
             count,
@@ -690,23 +690,23 @@ impl ProtocolCodec for Codec772 {
     }
 
     fn write_add_creature(&self, msg: &mut NetworkMessage, c: &CreatureWire) {
-        Codec772::write_add_creature(self, msg, c);
+        Self::write_add_creature(self, msg, c);
     }
 
     fn add_creature_wire_len(&self, c: &CreatureWire) -> usize {
-        Codec772::add_creature_wire_len(self, c)
+        Self::add_creature_wire_len(self, c)
     }
 
     fn write_outfit(&self, msg: &mut NetworkMessage, o: &CreatureOutfitWire) {
-        Codec772::write_outfit(self, msg, o);
+        Self::write_outfit(self, msg, o);
     }
 
     fn encode_player_stats(&self, s: &PlayerStatsWire) -> NetworkMessage {
-        Codec772::encode_player_stats(self, s)
+        Self::encode_player_stats(self, s)
     }
 
     fn encode_player_skills(&self, s: &PlayerSkillsWire) -> NetworkMessage {
-        Codec772::encode_player_skills(self, s)
+        Self::encode_player_skills(self, s)
     }
 
     fn encode_basic_data(
@@ -715,7 +715,7 @@ impl ProtocolCodec for Codec772 {
         premium_ends_at: u32,
         vocation_client_id: u8,
     ) -> NetworkMessage {
-        Codec772::encode_basic_data(self, is_premium, premium_ends_at, vocation_client_id)
+        Self::encode_basic_data(self, is_premium, premium_ends_at, vocation_client_id)
     }
 
     fn encode_self_appear_login(
@@ -726,7 +726,7 @@ impl ProtocolCodec for Codec772 {
         _gamemaster_client: bool,
     ) -> NetworkMessage {
         // 772 packet has the report byte and no gamemaster tail (`0x0B` + 32 `0xFF`).
-        Codec772::encode_self_appear_login(self, player_id, server_beat, can_report_bugs)
+        Self::encode_self_appear_login(self, player_id, server_beat, can_report_bugs)
     }
 
     fn encode_add_tile_item(
@@ -736,7 +736,7 @@ impl ProtocolCodec for Codec772 {
         args: ItemTemplateArgs,
         otclient_stackpos: bool,
     ) -> NetworkMessage {
-        Codec772::encode_add_tile_item(self, pos, stack_pos, args, otclient_stackpos)
+        Self::encode_add_tile_item(self, pos, stack_pos, args, otclient_stackpos)
     }
 
     fn encode_update_tile_item(
@@ -745,11 +745,11 @@ impl ProtocolCodec for Codec772 {
         stack_pos: u8,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec772::encode_update_tile_item(self, pos, stack_pos, args)
+        Self::encode_update_tile_item(self, pos, stack_pos, args)
     }
 
     fn encode_inventory_item(&self, slot: u8, args: ItemTemplateArgs) -> NetworkMessage {
-        Codec772::encode_inventory_item(self, slot, args)
+        Self::encode_inventory_item(self, slot, args)
     }
 
     fn encode_add_container_item(
@@ -758,7 +758,7 @@ impl ProtocolCodec for Codec772 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec772::encode_add_container_item(self, cid, slot, args)
+        Self::encode_add_container_item(self, cid, slot, args)
     }
 
     fn encode_update_container_item(
@@ -767,11 +767,11 @@ impl ProtocolCodec for Codec772 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec772::encode_update_container_item(self, cid, slot, args)
+        Self::encode_update_container_item(self, cid, slot, args)
     }
 
     fn encode_remove_container_item(&self, cid: u8, slot: u16) -> NetworkMessage {
-        Codec772::encode_remove_container_item(self, cid, slot)
+        Self::encode_remove_container_item(self, cid, slot)
     }
 
     fn encode_add_tile_creature(
@@ -781,15 +781,15 @@ impl ProtocolCodec for Codec772 {
         wire: &CreatureWire,
         otclient_stackpos: bool,
     ) -> NetworkMessage {
-        Codec772::encode_add_tile_creature(self, pos, stack_pos, wire, otclient_stackpos)
+        Self::encode_add_tile_creature(self, pos, stack_pos, wire, otclient_stackpos)
     }
 
     fn encode_remove_tile_thing(&self, pos: Position, stackpos: u8) -> NetworkMessage {
-        Codec772::encode_remove_tile_thing(self, pos, stackpos)
+        Self::encode_remove_tile_thing(self, pos, stackpos)
     }
 
     fn encode_remove_tile_creature_by_id(&self, creature_id: u32) -> NetworkMessage {
-        Codec772::encode_remove_tile_creature_by_id(self, creature_id)
+        Self::encode_remove_tile_creature_by_id(self, creature_id)
     }
 
     fn encode_creature_light(
@@ -799,7 +799,7 @@ impl ProtocolCodec for Codec772 {
         color: u8,
         access_player: bool,
     ) -> NetworkMessage {
-        Codec772::encode_creature_light(self, creature_id, level, color, access_player)
+        Self::encode_creature_light(self, creature_id, level, color, access_player)
     }
 
     fn encode_creature_turn(
@@ -810,7 +810,7 @@ impl ProtocolCodec for Codec772 {
         direction: u8,
         can_walkthrough: bool,
     ) -> NetworkMessage {
-        Codec772::encode_creature_turn(
+        Self::encode_creature_turn(
             self,
             creature_id,
             stack_pos,
@@ -821,39 +821,39 @@ impl ProtocolCodec for Codec772 {
     }
 
     fn encode_cancel_walk(&self, direction: u8) -> NetworkMessage {
-        Codec772::encode_cancel_walk(self, direction)
+        Self::encode_cancel_walk(self, direction)
     }
 
     fn encode_clear_target(&self) -> NetworkMessage {
-        Codec772::encode_clear_target(self)
+        Self::encode_clear_target(self)
     }
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage {
-        Codec772::encode_container_open(self, c)
+        Self::encode_container_open(self, c)
     }
 
     fn encode_animated_text(&self, w: &wire::AnimatedTextWire) -> NetworkMessage {
-        Codec772::encode_animated_text(self, w)
+        Self::encode_animated_text(self, w)
     }
 
     fn encode_magic_effect(&self, w: &wire::MagicEffectWire) -> NetworkMessage {
-        Codec772::encode_magic_effect(self, w)
+        Self::encode_magic_effect(self, w)
     }
 
     fn encode_distance_shoot(&self, w: &wire::DistanceShootWire) -> NetworkMessage {
-        Codec772::encode_distance_shoot(self, w)
+        Self::encode_distance_shoot(self, w)
     }
 
     fn encode_creature_health(&self, w: &wire::CreatureHealthWire) -> NetworkMessage {
-        Codec772::encode_creature_health(self, w)
+        Self::encode_creature_health(self, w)
     }
 
     fn encode_creature_square(&self, w: &wire::CreatureSquareWire) -> NetworkMessage {
-        Codec772::encode_creature_square(self, w)
+        Self::encode_creature_square(self, w)
     }
 
     fn encode_creature_speed(&self, w: &wire::CreatureSpeedWire) -> NetworkMessage {
-        Codec772::encode_creature_speed(self, w)
+        Self::encode_creature_speed(self, w)
     }
 
     fn encode_creature_outfit(
@@ -861,22 +861,22 @@ impl ProtocolCodec for Codec772 {
         creature_id: u32,
         outfit: &CreatureOutfitWire,
     ) -> NetworkMessage {
-        Codec772::encode_creature_outfit(self, creature_id, outfit)
+        Self::encode_creature_outfit(self, creature_id, outfit)
     }
 
     fn encode_combat_damage_text_message(
         &self,
         w: &wire::CombatDamageNotifyWire,
     ) -> NetworkMessage {
-        Codec772::encode_combat_damage_text_message(self, w)
+        Self::encode_combat_damage_text_message(self, w)
     }
 
     fn encode_creature_say(&self, statement_id: u32, w: &wire::CreatureSayWire) -> NetworkMessage {
-        Codec772::encode_creature_say(self, statement_id, w)
+        Self::encode_creature_say(self, statement_id, w)
     }
 
     fn encode_to_channel(&self, statement_id: u32, w: &wire::ToChannelWire) -> NetworkMessage {
-        Codec772::encode_to_channel(self, statement_id, w)
+        Self::encode_to_channel(self, statement_id, w)
     }
 
     fn encode_private_message(
@@ -884,27 +884,27 @@ impl ProtocolCodec for Codec772 {
         statement_id: u32,
         w: &wire::PrivateMessageWire,
     ) -> NetworkMessage {
-        Codec772::encode_private_message(self, statement_id, w)
+        Self::encode_private_message(self, statement_id, w)
     }
 
     fn encode_channel_message(&self, w: &wire::ChannelMessageWire) -> NetworkMessage {
-        Codec772::encode_channel_message(self, w)
+        Self::encode_channel_message(self, w)
     }
 
     fn encode_channels_dialog(&self, w: &wire::ChannelsDialogWire) -> NetworkMessage {
-        Codec772::encode_channels_dialog(self, w)
+        Self::encode_channels_dialog(self, w)
     }
 
     fn encode_channel_open(&self, w: &wire::ChannelOpenWire) -> NetworkMessage {
-        Codec772::encode_channel_open(self, w)
+        Self::encode_channel_open(self, w)
     }
 
     fn encode_create_private_channel(&self, w: &wire::CreatePrivateChannelWire) -> NetworkMessage {
-        Codec772::encode_create_private_channel(self, w)
+        Self::encode_create_private_channel(self, w)
     }
 
     fn encode_text_window(&self, w: &wire::TextWindowWire) -> NetworkMessage {
-        Codec772::encode_text_window(self, w)
+        Self::encode_text_window(self, w)
     }
 
     fn encode_house_window(&self, window_text_id: u32, text: &str) -> NetworkMessage {
@@ -917,11 +917,11 @@ impl ProtocolCodec for Codec772 {
         own_offer: bool,
         items: &[ItemTemplateArgs],
     ) -> NetworkMessage {
-        Codec772::encode_trade_item_request(self, trader_name, own_offer, items)
+        Self::encode_trade_item_request(self, trader_name, own_offer, items)
     }
 
     fn encode_close_trade(&self) -> NetworkMessage {
-        Codec772::encode_close_trade(self)
+        Self::encode_close_trade(self)
     }
 
     fn encode_vip_entry(
@@ -933,11 +933,11 @@ impl ProtocolCodec for Codec772 {
         notify: bool,
         status: u8,
     ) -> NetworkMessage {
-        Codec772::encode_vip_entry(self, guid, name, description, icon, notify, status)
+        Self::encode_vip_entry(self, guid, name, description, icon, notify, status)
     }
 
     fn encode_vip_status(&self, guid: u32, status: u8) -> NetworkMessage {
-        Codec772::encode_vip_status(self, guid, status)
+        Self::encode_vip_status(self, guid, status)
     }
 
     fn failure_message_type(&self) -> u8 {
@@ -1174,19 +1174,19 @@ impl Codec {
 
 impl ProtocolCodec for Codec {
     fn caps(&self) -> ProtocolCaps {
-        Codec::caps(self)
+        Self::caps(self)
     }
 
     fn write_tile_environment_prefix(&self, msg: &mut NetworkMessage) {
-        Codec::write_tile_environment_prefix(self, msg);
+        Self::write_tile_environment_prefix(self, msg);
     }
 
     fn tile_environment_prefix_len(&self) -> usize {
-        Codec::tile_environment_prefix_len(self)
+        Self::tile_environment_prefix_len(self)
     }
 
     fn tile_description_caps_creatures(&self) -> bool {
-        Codec::tile_description_caps_creatures(self)
+        Self::tile_description_caps_creatures(self)
     }
 
     fn write_item_template(
@@ -1199,7 +1199,7 @@ impl ProtocolCodec for Codec {
         is_animation: bool,
         with_description: bool,
     ) {
-        Codec::write_item_template(
+        Self::write_item_template(
             self,
             msg,
             client_id,
@@ -1220,7 +1220,7 @@ impl ProtocolCodec for Codec {
         is_animation: bool,
         with_description: bool,
     ) -> usize {
-        Codec::item_template_wire_len(
+        Self::item_template_wire_len(
             self,
             client_id,
             count,
@@ -1232,23 +1232,23 @@ impl ProtocolCodec for Codec {
     }
 
     fn write_add_creature(&self, msg: &mut NetworkMessage, c: &CreatureWire) {
-        Codec::write_add_creature(self, msg, c);
+        Self::write_add_creature(self, msg, c);
     }
 
     fn add_creature_wire_len(&self, c: &CreatureWire) -> usize {
-        Codec::add_creature_wire_len(self, c)
+        Self::add_creature_wire_len(self, c)
     }
 
     fn write_outfit(&self, msg: &mut NetworkMessage, o: &CreatureOutfitWire) {
-        Codec::write_outfit(self, msg, o);
+        Self::write_outfit(self, msg, o);
     }
 
     fn encode_player_stats(&self, s: &PlayerStatsWire) -> NetworkMessage {
-        Codec::encode_player_stats(self, s)
+        Self::encode_player_stats(self, s)
     }
 
     fn encode_player_skills(&self, s: &PlayerSkillsWire) -> NetworkMessage {
-        Codec::encode_player_skills(self, s)
+        Self::encode_player_skills(self, s)
     }
 
     fn encode_basic_data(
@@ -1257,7 +1257,7 @@ impl ProtocolCodec for Codec {
         premium_ends_at: u32,
         vocation_client_id: u8,
     ) -> NetworkMessage {
-        Codec::encode_basic_data(self, is_premium, premium_ends_at, vocation_client_id)
+        Self::encode_basic_data(self, is_premium, premium_ends_at, vocation_client_id)
     }
 
     fn encode_self_appear_login(
@@ -1267,7 +1267,7 @@ impl ProtocolCodec for Codec {
         can_report_bugs: bool,
         gamemaster_client: bool,
     ) -> NetworkMessage {
-        Codec::encode_self_appear_login(
+        Self::encode_self_appear_login(
             self,
             player_id,
             server_beat,
@@ -1283,7 +1283,7 @@ impl ProtocolCodec for Codec {
         args: ItemTemplateArgs,
         otclient_stackpos: bool,
     ) -> NetworkMessage {
-        Codec::encode_add_tile_item(self, pos, stack_pos, args, otclient_stackpos)
+        Self::encode_add_tile_item(self, pos, stack_pos, args, otclient_stackpos)
     }
 
     fn encode_update_tile_item(
@@ -1292,11 +1292,11 @@ impl ProtocolCodec for Codec {
         stack_pos: u8,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec::encode_update_tile_item(self, pos, stack_pos, args)
+        Self::encode_update_tile_item(self, pos, stack_pos, args)
     }
 
     fn encode_inventory_item(&self, slot: u8, args: ItemTemplateArgs) -> NetworkMessage {
-        Codec::encode_inventory_item(self, slot, args)
+        Self::encode_inventory_item(self, slot, args)
     }
 
     fn encode_add_container_item(
@@ -1305,7 +1305,7 @@ impl ProtocolCodec for Codec {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec::encode_add_container_item(self, cid, slot, args)
+        Self::encode_add_container_item(self, cid, slot, args)
     }
 
     fn encode_update_container_item(
@@ -1314,11 +1314,11 @@ impl ProtocolCodec for Codec {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        Codec::encode_update_container_item(self, cid, slot, args)
+        Self::encode_update_container_item(self, cid, slot, args)
     }
 
     fn encode_remove_container_item(&self, cid: u8, slot: u16) -> NetworkMessage {
-        Codec::encode_remove_container_item(self, cid, slot)
+        Self::encode_remove_container_item(self, cid, slot)
     }
 
     fn encode_add_tile_creature(
@@ -1328,15 +1328,15 @@ impl ProtocolCodec for Codec {
         wire: &CreatureWire,
         otclient_stackpos: bool,
     ) -> NetworkMessage {
-        Codec::encode_add_tile_creature(self, pos, stack_pos, wire, otclient_stackpos)
+        Self::encode_add_tile_creature(self, pos, stack_pos, wire, otclient_stackpos)
     }
 
     fn encode_remove_tile_thing(&self, pos: Position, stackpos: u8) -> NetworkMessage {
-        Codec::encode_remove_tile_thing(self, pos, stackpos)
+        Self::encode_remove_tile_thing(self, pos, stackpos)
     }
 
     fn encode_remove_tile_creature_by_id(&self, creature_id: u32) -> NetworkMessage {
-        Codec::encode_remove_tile_creature_by_id(self, creature_id)
+        Self::encode_remove_tile_creature_by_id(self, creature_id)
     }
 
     fn encode_creature_light(
@@ -1346,7 +1346,7 @@ impl ProtocolCodec for Codec {
         color: u8,
         access_player: bool,
     ) -> NetworkMessage {
-        Codec::encode_creature_light(self, creature_id, level, color, access_player)
+        Self::encode_creature_light(self, creature_id, level, color, access_player)
     }
 
     fn encode_creature_turn(
@@ -1357,7 +1357,7 @@ impl ProtocolCodec for Codec {
         direction: u8,
         can_walkthrough: bool,
     ) -> NetworkMessage {
-        Codec::encode_creature_turn(
+        Self::encode_creature_turn(
             self,
             creature_id,
             stack_pos,
@@ -1368,35 +1368,35 @@ impl ProtocolCodec for Codec {
     }
 
     fn encode_cancel_walk(&self, direction: u8) -> NetworkMessage {
-        Codec::encode_cancel_walk(self, direction)
+        Self::encode_cancel_walk(self, direction)
     }
 
     fn encode_clear_target(&self) -> NetworkMessage {
-        Codec::encode_clear_target(self)
+        Self::encode_clear_target(self)
     }
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage {
-        Codec::encode_container_open(self, c)
+        Self::encode_container_open(self, c)
     }
 
     fn encode_animated_text(&self, w: &wire::AnimatedTextWire) -> NetworkMessage {
-        Codec::encode_animated_text(self, w)
+        Self::encode_animated_text(self, w)
     }
 
     fn encode_magic_effect(&self, w: &wire::MagicEffectWire) -> NetworkMessage {
-        Codec::encode_magic_effect(self, w)
+        Self::encode_magic_effect(self, w)
     }
 
     fn encode_distance_shoot(&self, w: &wire::DistanceShootWire) -> NetworkMessage {
-        Codec::encode_distance_shoot(self, w)
+        Self::encode_distance_shoot(self, w)
     }
 
     fn encode_creature_health(&self, w: &wire::CreatureHealthWire) -> NetworkMessage {
-        Codec::encode_creature_health(self, w)
+        Self::encode_creature_health(self, w)
     }
 
     fn encode_creature_square(&self, w: &wire::CreatureSquareWire) -> NetworkMessage {
-        Codec::encode_creature_square(self, w)
+        Self::encode_creature_square(self, w)
     }
 
     fn encode_creature_speed(&self, w: &wire::CreatureSpeedWire) -> NetworkMessage {
@@ -1423,15 +1423,15 @@ impl ProtocolCodec for Codec {
         &self,
         w: &wire::CombatDamageNotifyWire,
     ) -> NetworkMessage {
-        Codec::encode_combat_damage_text_message(self, w)
+        Self::encode_combat_damage_text_message(self, w)
     }
 
     fn encode_creature_say(&self, statement_id: u32, w: &wire::CreatureSayWire) -> NetworkMessage {
-        Codec::encode_creature_say(self, statement_id, w)
+        Self::encode_creature_say(self, statement_id, w)
     }
 
     fn encode_to_channel(&self, statement_id: u32, w: &wire::ToChannelWire) -> NetworkMessage {
-        Codec::encode_to_channel(self, statement_id, w)
+        Self::encode_to_channel(self, statement_id, w)
     }
 
     fn encode_private_message(
@@ -1439,31 +1439,31 @@ impl ProtocolCodec for Codec {
         statement_id: u32,
         w: &wire::PrivateMessageWire,
     ) -> NetworkMessage {
-        Codec::encode_private_message(self, statement_id, w)
+        Self::encode_private_message(self, statement_id, w)
     }
 
     fn encode_channel_message(&self, w: &wire::ChannelMessageWire) -> NetworkMessage {
-        Codec::encode_channel_message(self, w)
+        Self::encode_channel_message(self, w)
     }
 
     fn encode_channels_dialog(&self, w: &wire::ChannelsDialogWire) -> NetworkMessage {
-        Codec::encode_channels_dialog(self, w)
+        Self::encode_channels_dialog(self, w)
     }
 
     fn encode_channel_open(&self, w: &wire::ChannelOpenWire) -> NetworkMessage {
-        Codec::encode_channel_open(self, w)
+        Self::encode_channel_open(self, w)
     }
 
     fn encode_create_private_channel(&self, w: &wire::CreatePrivateChannelWire) -> NetworkMessage {
-        Codec::encode_create_private_channel(self, w)
+        Self::encode_create_private_channel(self, w)
     }
 
     fn encode_text_window(&self, w: &wire::TextWindowWire) -> NetworkMessage {
-        Codec::encode_text_window(self, w)
+        Self::encode_text_window(self, w)
     }
 
     fn encode_house_window(&self, window_text_id: u32, text: &str) -> NetworkMessage {
-        Codec::encode_house_window(self, window_text_id, text)
+        Self::encode_house_window(self, window_text_id, text)
     }
 
     fn encode_trade_item_request(
@@ -1472,11 +1472,11 @@ impl ProtocolCodec for Codec {
         own_offer: bool,
         items: &[ItemTemplateArgs],
     ) -> NetworkMessage {
-        Codec::encode_trade_item_request(self, trader_name, own_offer, items)
+        Self::encode_trade_item_request(self, trader_name, own_offer, items)
     }
 
     fn encode_close_trade(&self) -> NetworkMessage {
-        Codec::encode_close_trade(self)
+        Self::encode_close_trade(self)
     }
 
     fn encode_vip_entry(
@@ -1488,22 +1488,22 @@ impl ProtocolCodec for Codec {
         notify: bool,
         status: u8,
     ) -> NetworkMessage {
-        Codec::encode_vip_entry(self, guid, name, description, icon, notify, status)
+        Self::encode_vip_entry(self, guid, name, description, icon, notify, status)
     }
 
     fn encode_vip_status(&self, guid: u32, status: u8) -> NetworkMessage {
-        Codec::encode_vip_status(self, guid, status)
+        Self::encode_vip_status(self, guid, status)
     }
 
     fn failure_message_type(&self) -> u8 {
-        Codec::failure_message_type(self)
+        Self::failure_message_type(self)
     }
 
     fn status_message_type(&self) -> u8 {
-        Codec::status_message_type(self)
+        Self::status_message_type(self)
     }
 
     fn periodic_ping_packet(&self, is_otclient: bool) -> NetworkMessage {
-        Codec::periodic_ping_packet(self, is_otclient)
+        Self::periodic_ping_packet(self, is_otclient)
     }
 }

@@ -126,22 +126,19 @@ impl TileBody {
     pub fn down_items(&self) -> &[ItemId] {
         self.stacks
             .as_ref()
-            .map(|s| s.down_items.as_slice())
-            .unwrap_or(&[])
+            .map_or(&[][..], |s| s.down_items.as_slice())
     }
 
     pub fn top_items(&self) -> &[ItemId] {
         self.stacks
             .as_ref()
-            .map(|s| s.top_items.as_slice())
-            .unwrap_or(&[])
+            .map_or(&[][..], |s| s.top_items.as_slice())
     }
 
     pub fn creatures(&self) -> &[CreatureId] {
         self.stacks
             .as_ref()
-            .map(|s| s.creatures.as_slice())
-            .unwrap_or(&[])
+            .map_or(&[][..], |s| s.creatures.as_slice())
     }
 
     /// Allocates stacks on first write. Prefer [`Tile::add_item`] / [`Tile::add_creature`].
@@ -226,20 +223,20 @@ pub enum Tile {
 
 impl Tile {
     pub fn empty_normal() -> Self {
-        Tile::Normal(TileBody::new())
+        Self::Normal(TileBody::new())
     }
 
     pub fn body_mut(&mut self) -> &mut TileBody {
         match self {
-            Tile::Normal(t) => t,
-            Tile::House(h) => &mut h.inner,
+            Self::Normal(t) => t,
+            Self::House(h) => &mut h.inner,
         }
     }
 
     pub fn body(&self) -> &TileBody {
         match self {
-            Tile::Normal(t) => t,
-            Tile::House(h) => &h.inner,
+            Self::Normal(t) => t,
+            Self::House(h) => &h.inner,
         }
     }
 
@@ -829,7 +826,7 @@ mod look_tests {
         let body_low = tile_body(Some(106), vec![low], vec![], vec![mob]);
         assert_eq!(client_creature_stack_pos_cip(&body_low, mob, 0), 1);
         assert_eq!(
-            Tile::Normal(body_low.clone()).get_item_stack_pos_cip(low, true, |_| false),
+            Tile::Normal(body_low).get_item_stack_pos_cip(low, true, |_| false),
             Some(2) // ground + creature + low
         );
     }

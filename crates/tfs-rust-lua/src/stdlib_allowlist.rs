@@ -81,7 +81,7 @@ pub(crate) fn create_allowlisted_lua() -> mlua::Result<Lua> {
 /// (`data/scripts/lib/event_callbacks.lua`) uses `table.pack(...)`.
 fn install_lua51_table_compat(lua: &Lua) -> mlua::Result<()> {
     lua.load(
-        r#"
+        r"
         if table.pack == nil then
             function table.pack(...)
                 return { n = select('#', ...), ... }
@@ -90,7 +90,7 @@ fn install_lua51_table_compat(lua: &Lua) -> mlua::Result<()> {
         if table.unpack == nil then
             table.unpack = unpack
         end
-        "#,
+        ",
     )
     .set_name("lua51_table_compat")
     .exec()

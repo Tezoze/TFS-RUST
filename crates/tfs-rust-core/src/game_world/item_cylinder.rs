@@ -31,7 +31,7 @@ impl GameWorld {
         // Container (y & 0x40) — `game.cpp` `internalGetCylinder` container branch.
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
-            let slot_index = pos.z as i32;
+            let slot_index = i32::from(pos.z);
             let container_id = self
                 .container_registry
                 .get_container_by_cid(cid, client_cid)?;
@@ -238,8 +238,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.look_through())
-            .unwrap_or(false)
+            .is_some_and(|t| t.look_through())
     }
 
     /// 772 `Move` (`operate.cc:1311-1319`) — a failed `Merge` falls through to a separate
@@ -285,7 +284,7 @@ impl GameWorld {
         };
         let it = self.items_db.items.get(&item.item_type);
         // Blocking item can't be placed where non-ghost creatures are
-        let is_blocking = it.map(|t| t.block_solid()).unwrap_or(false);
+        let is_blocking = it.is_some_and(|t| t.block_solid());
         if is_blocking && !flags.contains(CylinderFlags::IGNORE_BLOCK_CREATURE) {
             let body = tile.body();
             if !body.creatures().is_empty() {
@@ -377,8 +376,8 @@ impl GameWorld {
         if pp.z != pos.z {
             return false;
         }
-        let dx = (pp.x as i32 - pos.x as i32).unsigned_abs();
-        let dy = (pp.y as i32 - pos.y as i32).unsigned_abs();
+        let dx = (i32::from(pp.x) - i32::from(pos.x)).unsigned_abs();
+        let dy = (i32::from(pp.y) - i32::from(pos.y)).unsigned_abs();
         dx <= range && dy <= range
     }
 
@@ -435,8 +434,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item_type)
-            .map(|it| it.stackable())
-            .unwrap_or(false);
+            .is_some_and(|it| it.stackable());
 
         // Pass 1 (`cract.cc:501-522`): every body slot that accepts the object is taken in
         // turn; the first one that is not a hand or the ammo slot ends the search. So a hand
@@ -483,12 +481,9 @@ impl GameWorld {
                 continue;
             };
             if container_id == item_id
-                || !self.items_db.is_container(
-                    self.items
-                        .get(container_id)
-                        .map(|i| i.item_type)
-                        .unwrap_or(0),
-                )
+                || !self
+                    .items_db
+                    .is_container(self.items.get(container_id).map_or(0, |i| i.item_type))
             {
                 continue;
             }
@@ -604,8 +599,7 @@ impl GameWorld {
                 .items_db
                 .items
                 .get(&item.item_type)
-                .map(|t| t.stackable())
-                .unwrap_or(false);
+                .is_some_and(|t| t.stackable());
         }
 
         // Try stackable merge with the top object only (T22). 772 `Move` calls
@@ -649,11 +643,11 @@ impl GameWorld {
         // and ladder both order 2: server appends splash after ladder, client inserts splash
         // before ladder → remove at server stackpos deletes the ladder on the client).
         let item_type_info = self.items_db.items.get(&item_type);
-        let is_ground = item_type_info.map(|t| t.is_ground_tile()).unwrap_or(false);
-        let is_magic_field = item_type_info.map(|t| t.is_magic_field()).unwrap_or(false);
-        let is_splash = item_type_info.map(|t| t.is_splash()).unwrap_or(false);
-        let always_on_top = item_type_info.map(|t| t.always_on_top()).unwrap_or(false);
-        let new_order = item_type_info.map(|t| t.always_on_top_order).unwrap_or(0);
+        let is_ground = item_type_info.is_some_and(|t| t.is_ground_tile());
+        let is_magic_field = item_type_info.is_some_and(|t| t.is_magic_field());
+        let is_splash = item_type_info.is_some_and(|t| t.is_splash());
+        let always_on_top = item_type_info.is_some_and(|t| t.always_on_top());
+        let new_order = item_type_info.map_or(0, |t| t.always_on_top_order);
 
         // TFS `Tile::addThing` magic-field replace (`tile.cpp:917-938`) / 772 `CreateField`.
         if is_magic_field {
@@ -687,8 +681,7 @@ impl GameWorld {
                             .items
                             .get(existing_id)
                             .and_then(|it| self.items_db.items.get(&it.item_type))
-                            .map(|t| t.always_on_top_order)
-                            .unwrap_or(0);
+                            .map_or(0, |t| t.always_on_top_order);
                         new_order <= existing_order
                     })
                     .unwrap_or_else(|| tile.body().top_items().len());
@@ -733,24 +726,20 @@ impl GameWorld {
     /// Remove splash/pool items before `CreatePool` — 772 deletes every existing
     /// bottom `LIQUIDPOOL` regardless of decay chain (`operate.cc:2585-2619`).
     fn remove_existing_liquid_pools_on_tile(&mut self, pos: Position) {
-        let existing: Vec<ItemId> = self
-            .map
-            .get_tile(pos)
-            .map(|t| {
-                let b = t.body();
-                b.top_items()
-                    .iter()
-                    .chain(b.down_items().iter())
-                    .copied()
-                    .filter(|&iid| {
-                        self.items
-                            .get(iid)
-                            .and_then(|it| self.items_db.items.get(&it.item_type))
-                            .is_some_and(|ty| ty.is_splash())
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let existing: Vec<ItemId> = self.map.get_tile(pos).map_or_default(|t| {
+            let b = t.body();
+            b.top_items()
+                .iter()
+                .chain(b.down_items().iter())
+                .copied()
+                .filter(|&iid| {
+                    self.items
+                        .get(iid)
+                        .and_then(|it| self.items_db.items.get(&it.item_type))
+                        .is_some_and(|ty| ty.is_splash())
+                })
+                .collect()
+        });
         for iid in existing {
             self.internal_remove_item_from_tile(pos, iid, u16::MAX)
                 .log_refused();
@@ -879,8 +868,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
         let item_count = item.count;
 
         if is_stackable && count < item_count {

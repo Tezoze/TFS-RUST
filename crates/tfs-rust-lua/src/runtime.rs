@@ -1353,9 +1353,9 @@ fn build_position_variant(lua: &Lua, x: u16, y: u16, z: u8) -> Result<mlua::Valu
     let table = lua.create_table()?;
     table.set("type", VARIANT_POSITION)?;
     let pos = lua.create_table()?;
-    pos.set("x", x as i64)?;
-    pos.set("y", y as i64)?;
-    pos.set("z", z as i64)?;
+    pos.set("x", i64::from(x))?;
+    pos.set("y", i64::from(y))?;
+    pos.set("z", i64::from(z))?;
     table.set("pos", pos)?;
     attach_variant_methods(lua, table)
 }
@@ -2128,7 +2128,7 @@ fn infer_move_event_kind(
 fn register_do_relocate(lua: &Lua) -> Result<(), mlua::Error> {
     // Implemented in Lua so it reuses Tile/Item/Creature userdata methods.
     lua.load(
-        r#"
+        r"
 function doRelocate(fromPos, toPos, force)
 	if fromPos == toPos then
 		return false
@@ -2181,7 +2181,7 @@ function doRelocate(fromPos, toPos, force)
 
 	return true
 end
-"#,
+",
     )
     .set_name("doRelocate")
     .exec()?;

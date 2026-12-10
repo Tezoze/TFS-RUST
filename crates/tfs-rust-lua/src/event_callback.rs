@@ -81,8 +81,7 @@ impl EventCallbackRegistry {
     fn callback_count(&self, callback_type: i32) -> usize {
         self.by_type
             .get(&callback_type)
-            .map(|v| v.len())
-            .unwrap_or(0)
+            .map_or(0, std::vec::Vec::len)
     }
 
     fn callback_at(&self, callback_type: i32, index: usize) -> Option<&CallbackRef> {
@@ -250,7 +249,7 @@ fn apply_auxargs(callback_type: i32, args: &mut MultiValue, ret: &MultiValue) {
 }
 
 pub(crate) fn multivalue_to_return_int(ret: MultiValue) -> i32 {
-    first_return_value(&ret).map(value_to_i32).unwrap_or(0)
+    first_return_value(&ret).map_or(0, value_to_i32)
 }
 
 #[cfg(test)]
@@ -277,9 +276,8 @@ mod tests {
             .exec_chunk(
                 "inject_runaway_onmoveitem",
                 &format!(
-                    "EventCallbackData[{t}][#EventCallbackData[{t}] + 1] = \
-                     {{function() while true do end end, 0}}",
-                    t = EVENT_CALLBACK_ONMOVEITEM
+                    "EventCallbackData[{EVENT_CALLBACK_ONMOVEITEM}][#EventCallbackData[{EVENT_CALLBACK_ONMOVEITEM}] + 1] = \
+                     {{function() while true do end end, 0}}"
                 ),
             )
             .expect("inject onMoveItem");

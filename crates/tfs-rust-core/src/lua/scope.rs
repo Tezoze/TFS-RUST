@@ -27,11 +27,7 @@ pub fn fire_on_monster_spawned(
     startup: bool,
     artificial: bool,
 ) {
-    let pos = world
-        .creatures
-        .get(cid)
-        .map(|k| k.position())
-        .unwrap_or_default();
+    let pos = world.creatures.get(cid).map_or_default(|k| k.position());
     crate::lua::lend::with_script_world(world, |events| {
         events.on_monster_spawned(cid, pos, startup, artificial);
     });
@@ -271,8 +267,7 @@ pub fn fire_on_use_action(
     let (item_type, action_id, unique_id) = world
         .items
         .get(item)
-        .map(|i| (i.item_type, i.action_id(), i.unique_id()))
-        .unwrap_or((0, 0, 0));
+        .map_or((0, 0, 0), |i| (i.item_type, i.action_id(), i.unique_id()));
     if !world.events.has_use_action(item_type, action_id, unique_id) {
         return false;
     }
@@ -394,8 +389,7 @@ pub(crate) fn fire_item_move_events(
     let (item_type, action_id, unique_id) = world
         .items
         .get(item)
-        .map(|i| (i.item_type, i.action_id(), i.unique_id()))
-        .unwrap_or((0, 0, 0));
+        .map_or((0, 0, 0), |i| (i.item_type, i.action_id(), i.unique_id()));
     let tile_items = world.tile_move_event_items(pos);
     if is_add {
         crate::aid_move_events::on_item_move_add(world, item, pos, &tile_items);
@@ -474,7 +468,7 @@ pub fn fire_on_player_equip_check(
     item: ItemId,
     slot: u8,
 ) -> ReturnValue {
-    let item_type = world.items.get(item).map(|i| i.item_type).unwrap_or(0);
+    let item_type = world.items.get(item).map_or(0, |i| i.item_type);
     let player_level = player_level_u32(world, player);
     crate::lua::lend::with_script_world(world, |events| {
         events.on_player_equip_check(player, item, item_type, slot, player_level)
@@ -483,7 +477,7 @@ pub fn fire_on_player_equip_check(
 
 /// TFS `MoveEvents::onPlayerEquip` (Lua only) — `postAddNotification`.
 pub fn fire_on_player_equip(world: &mut GameWorld, player: CreatureId, item: ItemId, slot: u8) {
-    let item_type = world.items.get(item).map(|i| i.item_type).unwrap_or(0);
+    let item_type = world.items.get(item).map_or(0, |i| i.item_type);
     let player_level = player_level_u32(world, player);
     // The native abilities (`apply_equip_item_abilities`) ran before this, inside
     // 7.72 `NotifyCreature` (`player_post_add_notification_with`).
@@ -494,7 +488,7 @@ pub fn fire_on_player_equip(world: &mut GameWorld, player: CreatureId, item: Ite
 
 /// TFS `MoveEvents::onPlayerDeEquip` (Lua only) — `postRemoveNotification`.
 pub fn fire_on_player_deequip(world: &mut GameWorld, player: CreatureId, item: ItemId, slot: u8) {
-    let item_type = world.items.get(item).map(|i| i.item_type).unwrap_or(0);
+    let item_type = world.items.get(item).map_or(0, |i| i.item_type);
     let player_level = player_level_u32(world, player);
     // The native abilities (`remove_equip_item_abilities`) were removed before this,
     // inside 7.72 `NotifyCreature` (`player_post_remove_notification`).

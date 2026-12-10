@@ -233,7 +233,7 @@ mod tests {
                 assert_eq!(password, "1");
                 assert_eq!(operating_system, STOCK_CLIENT_OS);
             }
-            other => panic!("expected Login, got {other:?}"),
+            other @ FirstClientPacket::Game(_) => panic!("expected Login, got {other:?}"),
         }
     }
 
@@ -262,7 +262,7 @@ mod tests {
                 assert_eq!(g.character_name, "Test");
                 assert_eq!(g.password, "1");
             }
-            other => panic!("expected Game, got {other:?}"),
+            other @ FirstClientPacket::Login { .. } => panic!("expected Game, got {other:?}"),
         }
     }
 }

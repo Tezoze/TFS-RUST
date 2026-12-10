@@ -206,11 +206,7 @@ fn e8_lua_add_condition_drunk_stacks_cycle() {
     world
         .lua_script_player_add_condition(id, spec)
         .expect("beer 2");
-    let level = world
-        .creatures
-        .get(cid)
-        .map(|k| k.base().drunkenness)
-        .unwrap_or(0);
+    let level = world.creatures.get(cid).map_or(0, |k| k.base().drunkenness);
     assert_eq!(level, 2);
 }
 

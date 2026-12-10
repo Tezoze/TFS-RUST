@@ -109,7 +109,7 @@ impl DeathPenalty {
             self.base_percent
         };
         let percent = (base - blessings * self.per_blessing).max(0);
-        (percent as f64) / 100.0
+        f64::from(percent) / 100.0
     }
 }
 
@@ -1060,22 +1060,32 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
 
     let mut p = defaults;
     // Scheduler beat and walk quantization stay at the era default (50 ms). Not formula knobs.
-    p.attack_speed_ms =
-        num_or(lua, &formulas, "attackSpeedMs", p.attack_speed_ms as i64).max(0) as u32;
-    p.defense_gate_ms =
-        num_or(lua, &formulas, "defenseGateMs", p.defense_gate_ms as i64).max(0) as u32;
+    p.attack_speed_ms = num_or(
+        lua,
+        &formulas,
+        "attackSpeedMs",
+        i64::from(p.attack_speed_ms),
+    )
+    .max(0) as u32;
+    p.defense_gate_ms = num_or(
+        lua,
+        &formulas,
+        "defenseGateMs",
+        i64::from(p.defense_gate_ms),
+    )
+    .max(0) as u32;
     p.exp_attribution_rounds = num_or(
         lua,
         &formulas,
         "expAttributionRounds",
-        p.exp_attribution_rounds as i64,
+        i64::from(p.exp_attribution_rounds),
     )
     .max(1) as u32;
     p.combat_list_slots = num_or(
         lua,
         &formulas,
         "combatListSlots",
-        p.combat_list_slots as i64,
+        i64::from(p.combat_list_slots),
     )
     .max(1) as u32;
 
@@ -1160,18 +1170,22 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     if let Ok(Value::Table(conds)) = formulas.get::<Value>("conditions") {
         if let Ok(Value::Table(fire)) = conds.get::<Value>("fire") {
             p.conditions.fire = TickSpec {
-                dmg: num_or(lua, &fire, "dmg", p.conditions.fire.dmg as i64) as i32,
-                ticks: num_or(lua, &fire, "ticks", p.conditions.fire.ticks as i64) as i32,
+                dmg: num_or(lua, &fire, "dmg", i64::from(p.conditions.fire.dmg)) as i32,
+                ticks: num_or(lua, &fire, "ticks", i64::from(p.conditions.fire.ticks)) as i32,
             };
         }
         if let Ok(Value::Table(energy)) = conds.get::<Value>("energy") {
             p.conditions.energy = TickSpec {
-                dmg: num_or(lua, &energy, "dmg", p.conditions.energy.dmg as i64) as i32,
-                ticks: num_or(lua, &energy, "ticks", p.conditions.energy.ticks as i64) as i32,
+                dmg: num_or(lua, &energy, "dmg", i64::from(p.conditions.energy.dmg)) as i32,
+                ticks: num_or(lua, &energy, "ticks", i64::from(p.conditions.energy.ticks)) as i32,
             };
         }
-        p.conditions.poison_start =
-            num_or(lua, &conds, "poisonStart", p.conditions.poison_start as i64) as i32;
+        p.conditions.poison_start = num_or(
+            lua,
+            &conds,
+            "poisonStart",
+            i64::from(p.conditions.poison_start),
+        ) as i32;
     }
 
     if let Ok(Value::Table(sp)) = formulas.get::<Value>("spell") {
@@ -1182,20 +1196,21 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         };
         p.spell_coeff = SpellCoeff {
             mode,
-            level_mult: num_or(lua, &sp, "levelMult", p.spell_coeff.level_mult as i64) as i32,
-            magic_mult: num_or(lua, &sp, "magicMult", p.spell_coeff.magic_mult as i64) as i32,
-            level_div: num_or(lua, &sp, "levelDiv", p.spell_coeff.level_div as i64).max(1) as i32,
+            level_mult: num_or(lua, &sp, "levelMult", i64::from(p.spell_coeff.level_mult)) as i32,
+            magic_mult: num_or(lua, &sp, "magicMult", i64::from(p.spell_coeff.magic_mult)) as i32,
+            level_div: num_or(lua, &sp, "levelDiv", i64::from(p.spell_coeff.level_div)).max(1)
+                as i32,
         };
     }
 
     if let Ok(Value::Table(dmg)) = formulas.get::<Value>("damageTuning") {
         p.damage_probe = DamageProbeTuning {
-            skill_mult: num_or(lua, &dmg, "skillMult", p.damage_probe.skill_mult as i64).max(0)
+            skill_mult: num_or(lua, &dmg, "skillMult", i64::from(p.damage_probe.skill_mult)).max(0)
                 as i32,
-            skill_base: num_or(lua, &dmg, "skillBase", p.damage_probe.skill_base as i64).max(0)
+            skill_base: num_or(lua, &dmg, "skillBase", i64::from(p.damage_probe.skill_base)).max(0)
                 as i32,
-            random_max: num_or(lua, &dmg, "randomMax", p.damage_probe.random_max as i64)
-                .clamp(1, i32::MAX as i64) as i32,
+            random_max: num_or(lua, &dmg, "randomMax", i64::from(p.damage_probe.random_max))
+                .clamp(1, i64::from(i32::MAX)) as i32,
         };
     }
     if let Ok(Value::Table(ar)) = formulas.get::<Value>("armorTuning") {
@@ -1204,10 +1219,10 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
                 lua,
                 &ar,
                 "minArmorForRandom",
-                p.armor_random.min_armor_for_random as i64,
+                i64::from(p.armor_random.min_armor_for_random),
             )
             .max(0) as i32,
-            divisor: num_or(lua, &ar, "divisor", p.armor_random.divisor as i64).max(1) as i32,
+            divisor: num_or(lua, &ar, "divisor", i64::from(p.armor_random.divisor)).max(1) as i32,
         };
     }
 
@@ -1241,108 +1256,112 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             lua,
             &st,
             "magicMinLevel",
-            p.skill_tries.magic_min_level as i64,
+            i64::from(p.skill_tries.magic_min_level),
         )
         .max(0) as i32;
     }
 
     if let Ok(Value::Table(pvp)) = formulas.get::<Value>("pvpExpCap") {
-        p.pvp_exp_cap_num = num_or(lua, &pvp, "num", p.pvp_exp_cap_num as i64).max(0) as u32;
-        p.pvp_exp_cap_den = num_or(lua, &pvp, "den", p.pvp_exp_cap_den as i64).max(1) as u32;
+        p.pvp_exp_cap_num = num_or(lua, &pvp, "num", i64::from(p.pvp_exp_cap_num)).max(0) as u32;
+        p.pvp_exp_cap_den = num_or(lua, &pvp, "den", i64::from(p.pvp_exp_cap_den)).max(1) as u32;
     }
 
     if let Ok(Value::Table(npc)) = formulas.get::<Value>("npc") {
         p.npc.speech_range_x =
-            num_or(lua, &npc, "speechRangeX", p.npc.speech_range_x as i64).max(0) as u16;
+            num_or(lua, &npc, "speechRangeX", i64::from(p.npc.speech_range_x)).max(0) as u16;
         p.npc.speech_range_y =
-            num_or(lua, &npc, "speechRangeY", p.npc.speech_range_y as i64).max(0) as u16;
+            num_or(lua, &npc, "speechRangeY", i64::from(p.npc.speech_range_y)).max(0) as u16;
         p.npc.focus_range_x =
-            num_or(lua, &npc, "focusRangeX", p.npc.focus_range_x as i64).max(1) as i32;
+            num_or(lua, &npc, "focusRangeX", i64::from(p.npc.focus_range_x)).max(1) as i32;
         p.npc.focus_range_y =
-            num_or(lua, &npc, "focusRangeY", p.npc.focus_range_y as i64).max(1) as i32;
+            num_or(lua, &npc, "focusRangeY", i64::from(p.npc.focus_range_y)).max(1) as i32;
         p.npc.conversation_timeout_rounds = num_or(
             lua,
             &npc,
             "conversationTimeoutRounds",
-            p.npc.conversation_timeout_rounds as i64,
+            i64::from(p.npc.conversation_timeout_rounds),
         )
         .max(1) as u32;
         p.npc.numeric_capture_cap = num_or(
             lua,
             &npc,
             "numericCaptureCap",
-            p.npc.numeric_capture_cap as i64,
+            i64::from(p.npc.numeric_capture_cap),
         )
         .max(0) as i32;
         p.npc.reply_initial_delay_ms = num_or(
             lua,
             &npc,
             "replyInitialDelayMs",
-            p.npc.reply_initial_delay_ms as i64,
+            i64::from(p.npc.reply_initial_delay_ms),
         )
         .max(0) as u32;
         p.npc.reply_base_delay_ms = num_or(
             lua,
             &npc,
             "replyBaseDelayMs",
-            p.npc.reply_base_delay_ms as i64,
+            i64::from(p.npc.reply_base_delay_ms),
         )
         .max(0) as u32;
         p.npc.reply_byte_factor_ms = num_or(
             lua,
             &npc,
             "replyByteFactorMs",
-            p.npc.reply_byte_factor_ms as i64,
+            i64::from(p.npc.reply_byte_factor_ms),
         )
         .max(0) as u32;
         p.npc.talking_keepalive_ms = num_or(
             lua,
             &npc,
             "talkingKeepaliveMs",
-            p.npc.talking_keepalive_ms as i64,
+            i64::from(p.npc.talking_keepalive_ms),
         )
         .max(0) as u32;
         p.npc.idle_roam_attempts = num_or(
             lua,
             &npc,
             "idleRoamAttempts",
-            p.npc.idle_roam_attempts as i64,
+            i64::from(p.npc.idle_roam_attempts),
         )
         .max(0) as u32;
         p.npc.idle_roam_delay_ms = num_or(
             lua,
             &npc,
             "idleRoamDelayMs",
-            p.npc.idle_roam_delay_ms as i64,
+            i64::from(p.npc.idle_roam_delay_ms),
         )
         .max(0) as u32;
         p.npc.sleep_search_range_x = num_or(
             lua,
             &npc,
             "sleepSearchRangeX",
-            p.npc.sleep_search_range_x as i64,
+            i64::from(p.npc.sleep_search_range_x),
         )
         .max(0) as u16;
         p.npc.sleep_search_range_y = num_or(
             lua,
             &npc,
             "sleepSearchRangeY",
-            p.npc.sleep_search_range_y as i64,
+            i64::from(p.npc.sleep_search_range_y),
         )
         .max(0) as u16;
     }
 
     if let Ok(Value::Table(dp)) = formulas.get::<Value>("deathLossPercent") {
         p.death_penalty = DeathPenalty {
-            base_percent: num_or(lua, &dp, "base", p.death_penalty.base_percent as i64) as i32,
+            base_percent: num_or(lua, &dp, "base", i64::from(p.death_penalty.base_percent)) as i32,
             promoted_percent: num_or(
                 lua,
                 &dp,
                 "promoted",
-                p.death_penalty.promoted_percent as i64,
+                i64::from(p.death_penalty.promoted_percent),
             ) as i32,
-            per_blessing: num_or(lua, &dp, "perBlessing", p.death_penalty.per_blessing as i64)
-                as i32,
+            per_blessing: num_or(
+                lua,
+                &dp,
+                "perBlessing",
+                i64::from(p.death_penalty.per_blessing),
+            ) as i32,
         };
     }
 
@@ -1353,11 +1372,12 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             _ => p.fishing.model,
         };
         p.fishing.probe_diff =
-            num_or(lua, &fish, "diff", p.fishing.probe_diff as i64).max(0) as i32;
-        p.fishing.probe_prob = num_or(lua, &fish, "prob", p.fishing.probe_prob as i64) as i32;
+            num_or(lua, &fish, "diff", i64::from(p.fishing.probe_diff)).max(0) as i32;
+        p.fishing.probe_prob = num_or(lua, &fish, "prob", i64::from(p.fishing.probe_prob)) as i32;
         p.fishing.min_chance = float_or(&fish, "minChance", p.fishing.min_chance);
         p.fishing.max_chance = float_or(&fish, "maxChance", p.fishing.max_chance);
-        p.fishing.skill_base = num_or(lua, &fish, "skillBase", p.fishing.skill_base as i64) as i32;
+        p.fishing.skill_base =
+            num_or(lua, &fish, "skillBase", i64::from(p.fishing.skill_base)) as i32;
         p.fishing.skill_coeff = float_or(&fish, "skillCoeff", p.fishing.skill_coeff);
     }
 
@@ -1366,14 +1386,14 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             lua,
             &stone,
             "chance",
-            p.destroyable_stone.chance_percent as i64,
+            i64::from(p.destroyable_stone.chance_percent),
         )
         .clamp(0, 100) as i32;
         p.destroyable_stone.self_damage = num_or(
             lua,
             &stone,
             "selfDamage",
-            p.destroyable_stone.self_damage as i64,
+            i64::from(p.destroyable_stone.self_damage),
         ) as i32;
     }
 
@@ -1403,9 +1423,13 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     }
 
     if let Ok(Value::Table(creatures)) = formulas.get::<Value>("creatures") {
-        p.item_regen_hp = num_or(lua, &creatures, "itemRegenHp", p.item_regen_hp as i64) as i32;
-        p.item_regen_mana =
-            num_or(lua, &creatures, "itemRegenMana", p.item_regen_mana as i64) as i32;
+        p.item_regen_hp = num_or(lua, &creatures, "itemRegenHp", i64::from(p.item_regen_hp)) as i32;
+        p.item_regen_mana = num_or(
+            lua,
+            &creatures,
+            "itemRegenMana",
+            i64::from(p.item_regen_mana),
+        ) as i32;
     }
 
     if let Ok(Value::Table(spells)) = formulas.get::<Value>("monsterSpells") {
@@ -1420,7 +1444,7 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         lua,
         &formulas,
         "raidWaveMaxCount",
-        p.raid_wave_max_count as i64,
+        i64::from(p.raid_wave_max_count),
     )
     .clamp(1, 256) as u32;
 
@@ -1606,7 +1630,7 @@ mod tests {
     #[test]
     fn classic_equipment_slots_can_be_overridden_by_formulas() {
         let lua = Lua::new();
-        lua.load(r#"formulas = { classicEquipmentSlots = false }"#)
+        lua.load(r"formulas = { classicEquipmentSlots = false }")
             .exec()
             .unwrap();
         let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
@@ -1616,7 +1640,7 @@ mod tests {
     #[test]
     fn conjure_from_hands_only_can_be_overridden_by_formulas() {
         let lua = Lua::new();
-        lua.load(r#"formulas = { conjureFromHandsOnly = false }"#)
+        lua.load(r"formulas = { conjureFromHandsOnly = false }")
             .exec()
             .unwrap();
         let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
@@ -1627,11 +1651,11 @@ mod tests {
     fn tier2_hook_used_when_registered() {
         let lua = Lua::new();
         lua.load(
-            r#"
+            r"
             function getWeaponDamage(skill, attack, mode, level)
                 return skill + attack + mode + level
             end
-            "#,
+            ",
         )
         .exec()
         .unwrap();
@@ -1684,7 +1708,7 @@ mod tests {
     fn nested_condition_table_parses() {
         let lua = Lua::new();
         lua.load(
-            r#"formulas = { conditions = { fire = {dmg=12, ticks=9}, energy = {dmg=30, ticks=12} } }"#,
+            r"formulas = { conditions = { fire = {dmg=12, ticks=9}, energy = {dmg=30, ticks=12} } }",
         )
         .exec()
         .unwrap();

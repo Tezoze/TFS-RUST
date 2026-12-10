@@ -517,8 +517,7 @@ fn corpse_empty_trims_excess_before_stage_transform() {
     let remaining = world
         .container_registry
         .get(corpse)
-        .map(|c| c.items.len())
-        .unwrap_or(0);
+        .map_or(0, |c| c.items.len());
     assert_eq!(remaining, 3);
     // First two children destroyed (Empty walks from front).
     assert!(world.items.get(loot_ids[0]).is_none());

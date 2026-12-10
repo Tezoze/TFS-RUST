@@ -41,9 +41,7 @@ fn caps_mismatch_does_not_silently_succeed() {
     let mut body = frame[2..2 + body_len].to_vec();
     let mismatched = decrypt_xtea_game_body(&mut body, &keys, &caps_1098);
     assert!(
-        !mismatched
-            .map(|p| p == [0x65, 0, 0, 0, 0, 0])
-            .unwrap_or(false),
+        !mismatched.is_ok_and(|p| p == [0x65, 0, 0, 0, 0, 0]),
         "1098 decode of a 772 frame must not reproduce the original payload"
     );
 }

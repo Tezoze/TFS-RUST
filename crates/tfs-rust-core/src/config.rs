@@ -58,7 +58,7 @@ pub(crate) fn get_bool_or(cfg: &ConfigManager, key: &str, default: bool) -> Resu
 }
 
 fn checked_port(value: i64, key: &str) -> Result<u16> {
-    if !(1..=u16::MAX as i64).contains(&value) {
+    if !(1..=i64::from(u16::MAX)).contains(&value) {
         return Err(TfsRustError::Config(format!(
             "key `{key}` port out of range: {value}"
         )));

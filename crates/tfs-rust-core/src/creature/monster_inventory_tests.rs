@@ -425,9 +425,8 @@ fn test_e6_summon_spawns_without_loot() {
 
     world.roll_monster_spawn_loot(monster, &rat_with_loot().loot);
 
-    let m = match world.creatures.get(monster) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("monster")
     };
     assert!(m.inventory.equipment.iter().all(|s| s.is_none()));
 }

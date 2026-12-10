@@ -75,9 +75,11 @@ pub fn container_tree_delete_money(world: &mut GameWorld, root: ItemId, amount: 
         if worth == 0 {
             continue;
         }
-        let parent = match item.parent {
-            Some(crate::cylinder::Cylinder::Container { item_id, .. }) => item_id,
-            _ => continue,
+        let Some(crate::cylinder::Cylinder::Container {
+            item_id: parent, ..
+        }) = item.parent
+        else {
+            continue;
         };
         if worth <= remaining {
             remaining -= worth;

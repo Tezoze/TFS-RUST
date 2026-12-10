@@ -272,7 +272,7 @@ impl InboundState {
         self.seen_creatures.len() as u64
     }
 
-    pub fn add_counters(&mut self, other: &InboundState) {
+    pub fn add_counters(&mut self, other: &Self) {
         self.bytes_in += other.bytes_in;
         self.frames_in += other.frames_in;
         self.bytes_discarded += other.bytes_discarded;
@@ -295,13 +295,15 @@ impl InboundState {
         );
         merge_str_counts(&mut self.text_reject_counts, &other.text_reject_counts);
         if self.skip_failure_first_peek.is_none() {
-            self.skip_failure_first_peek = other.skip_failure_first_peek.clone();
+            self.skip_failure_first_peek
+                .clone_from(&other.skip_failure_first_peek);
         }
         if self.skip_failure_player_z.is_none() {
             self.skip_failure_player_z = other.skip_failure_player_z;
         }
         if self.unknown_opcode_peek.is_none() {
-            self.unknown_opcode_peek = other.unknown_opcode_peek.clone();
+            self.unknown_opcode_peek
+                .clone_from(&other.unknown_opcode_peek);
         }
         if self.unknown_opcode_prev.is_none() {
             self.unknown_opcode_prev = other.unknown_opcode_prev;
@@ -766,7 +768,7 @@ impl InboundState {
     }
 
     fn player_z(&self) -> u8 {
-        self.pos.map(|p| p.z).unwrap_or(7)
+        self.pos.map_or(7, |p| p.z)
     }
 
     /// Encoder `SendFloors` uses z after the NotifyGo down-step.
@@ -1348,8 +1350,7 @@ fn skip_speak_shaped_body(buf: &[u8], i: &mut usize) -> bool {
     }
     let name_len = buf
         .get(*i..*i + 2)
-        .map(|b| u16::from_le_bytes([b[0], b[1]]))
-        .unwrap_or(0);
+        .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]));
     let name_off = *i + 2;
     let name_end = name_off + usize::from(name_len);
     let name_ok = (1..=32).contains(&name_len)

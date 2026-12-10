@@ -110,12 +110,12 @@ fn mysql_pool_config_defaults_when_keys_missing() {
 #[test]
 fn mysql_pool_config_reads_keys() {
     let cfg = config_from_lua(
-        r#"
+        r"
             mysqlConnectionPoolSize = 3
             mysqlConnectionMaxPoolSize = 15
             mysqlConnectionTimeout = 120
             mysqlConnectionAcquireTimeout = 5
-            "#,
+            ",
     );
     let p = MysqlPoolConfig::from_config(&cfg).expect("pool");
     assert_eq!(p.min_connections, 3);
@@ -127,10 +127,10 @@ fn mysql_pool_config_reads_keys() {
 #[test]
 fn mysql_pool_config_rejects_min_greater_than_max() {
     let cfg = config_from_lua(
-        r#"
+        r"
             mysqlConnectionPoolSize = 10
             mysqlConnectionMaxPoolSize = 2
-            "#,
+            ",
     );
     let err = MysqlPoolConfig::from_config(&cfg).expect_err("min > max");
     assert!(matches!(err, TfsRustError::Config(_)));
@@ -148,11 +148,11 @@ fn password_hash_config_defaults_when_keys_missing() {
 #[test]
 fn password_hash_config_reads_keys() {
     let cfg = config_from_lua(
-        r#"
+        r"
             legacySha1Enabled = false
             passwordHashCost = 10
             upgradeSha1OnLogin = false
-            "#,
+            ",
     );
     let p = password_hash_config_from(&cfg).expect("password hash config");
     assert!(!p.legacy_sha1_enabled);
@@ -216,11 +216,11 @@ fn pvp_config_defaults_and_reads_lock_times() {
     assert_eq!(pvp.red_skull_duration_secs, 30 * 24 * 60 * 60);
 
     let cfg = config_from_lua(
-        r#"
+        r"
             pzLocked = 120000
             whiteSkullTime = 30 * 60
             killsDayBanishment = 7
-            "#,
+            ",
     );
     let pvp = PvpConfig::from_config(&cfg).expect("pvp custom");
     assert_eq!(pvp.pz_locked_ms, 120_000);
@@ -233,13 +233,13 @@ fn pvp_config_defaults_and_reads_lock_times() {
 #[test]
 fn experience_rate_for_level_uses_flat_rate_when_stages_disabled() {
     let cfg = config_from_lua(
-        r#"
+        r"
             rateExp = 5.5
             expStages = false
             experienceStages = {
                 { minlevel = 1, maxlevel = 10, multiplier = 100 },
             }
-            "#,
+            ",
     );
     assert_eq!(cfg.experience_rate_for_level(1).expect("rate"), 5.5);
     assert_eq!(cfg.experience_rate_for_level(500).expect("rate"), 5.5);
@@ -248,7 +248,7 @@ fn experience_rate_for_level_uses_flat_rate_when_stages_disabled() {
 #[test]
 fn experience_rate_for_level_uses_stage_table_when_enabled() {
     let cfg = config_from_lua(
-        r#"
+        r"
             rateExp = 5.5
             expStages = true
             experienceStages = {
@@ -256,7 +256,7 @@ fn experience_rate_for_level_uses_stage_table_when_enabled() {
                 { minlevel = 11, maxlevel = 20, multiplier = 20 },
                 { minlevel = 21, multiplier = 12 },
             }
-            "#,
+            ",
     );
     assert_eq!(cfg.experience_rate_for_level(1).expect("rate"), 100.0);
     assert_eq!(cfg.experience_rate_for_level(15).expect("rate"), 20.0);

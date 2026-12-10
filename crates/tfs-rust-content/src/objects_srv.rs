@@ -265,8 +265,7 @@ fn parse_flags(block: &str) -> ObjectsSrvFlags {
         .find(|l| l.contains("Flags"))
         .and_then(|l| l.split('{').nth(1))
         .and_then(|s| s.split('}').next())
-        .map(|s| s.split(',').map(str::trim).collect())
-        .unwrap_or_default();
+        .map_or_default(|s| s.split(',').map(str::trim).collect());
     ObjectsSrvFlags {
         bank: flags.contains(&"Bank"),
         unpass: flags.contains(&"Unpass"),
@@ -332,7 +331,7 @@ pub fn parse_waypoints(block: &str) -> Option<i32> {
         let digits: String = rest
             .chars()
             .skip_while(|c| !c.is_ascii_digit())
-            .take_while(|c| c.is_ascii_digit())
+            .take_while(char::is_ascii_digit)
             .collect();
         digits.parse().ok()
     })

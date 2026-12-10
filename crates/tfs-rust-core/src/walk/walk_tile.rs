@@ -50,7 +50,7 @@ pub(crate) fn tile_elevation_sum(
     if let Some(gid) = body.ground
         && items_db.items.get(&gid).is_some_and(|t| t.has_height())
     {
-        sum += items_db.items.get(&gid).map(|t| t.elevation()).unwrap_or(0);
+        sum += items_db.items.get(&gid).map_or(0, |t| t.elevation());
     }
     for &item_id in body.down_items() {
         if let Some(item) = items.get(item_id)
@@ -115,11 +115,9 @@ fn tile_is_climb_air(world: &GameWorld, pos: Position) -> bool {
 }
 
 fn tile_get_height(world: &GameWorld, pos: Position) -> i32 {
-    world
-        .map
-        .get_tile(pos)
-        .map(|t| tile_elevation_sum(t.body(), world.items_db.as_ref(), &world.items))
-        .unwrap_or(0)
+    world.map.get_tile(pos).map_or(0, |t| {
+        tile_elevation_sum(t.body(), world.items_db.as_ref(), &world.items)
+    })
 }
 
 /// 772 `GoExec` elevation climb (`cract.cc` ~415-431).

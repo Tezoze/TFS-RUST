@@ -12,7 +12,7 @@ use crate::creature::vocation::total_experience_for_level;
 use crate::player::combat::SkillNr;
 use crate::test_support::{insert_player, minimal_world, test_player};
 
-const SCRIPT: &str = r#"
+const SCRIPT: &str = r"
 local p = Player(PLAYER_ID)
 p:addLevel(2)
 p:addSkill(SKILL_SWORD, 3)
@@ -22,7 +22,7 @@ p:setAccountType(ACCOUNT_TYPE_TUTOR)
 Game.setStorageValue(1, p:getExperience())
 Game.setStorageValue(2, p:getSkillLevel(SKILL_SWORD))
 Game.setStorageValue(3, p:getBaseMagicLevel())
-"#;
+";
 
 #[test]
 fn gm_progress_helpers_change_the_player() {

@@ -19,7 +19,7 @@ pub struct LootBlock {
     pub sub_type: i32,
     pub action_id: i32,
     pub text: String,
-    pub child_loot: Vec<LootBlock>,
+    pub child_loot: Vec<Self>,
 }
 
 #[derive(Debug, Clone)]

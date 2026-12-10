@@ -53,8 +53,7 @@ impl GameWorld {
         self.items_db
             .items
             .get(&item.item_type)
-            .map(|t| item.wire_count_byte(t))
-            .unwrap_or_else(|| item.client_count().max(1))
+            .map_or_else(|| item.client_count().max(1), |t| item.wire_count_byte(t))
     }
 
     /// `addItem` writes a count byte for stackables. Classic 8.0 also writes it
@@ -113,7 +112,7 @@ impl GameWorld {
         cid: CreatureId,
         item_id: ItemId,
     ) -> ReturnValue {
-        let count = self.items.get(item_id).map(|i| i.count as u32).unwrap_or(1);
+        let count = self.items.get(item_id).map_or(1, |i| u32::from(i.count));
         self.player_query_add(
             cid,
             crate::inventory::InventorySlot::Wherever as u8,
@@ -367,7 +366,7 @@ impl GameWorld {
         if from == to {
             return Ok(true);
         }
-        let count = self.items.get(item_id).map(|i| i.count).unwrap_or(1);
+        let count = self.items.get(item_id).map_or(1, |i| i.count);
         let ok = self
             .internal_move_item(acting, from, to, item_id, count, flags, None)
             .is_ok();
@@ -382,7 +381,7 @@ impl GameWorld {
         let parent = self
             .resolve_or_repair_item_parent(item_id)
             .ok_or_else(|| "item has no parent".to_string())?;
-        let item_count = i32::from(self.items.get(item_id).map(|i| i.count).unwrap_or(1));
+        let item_count = i32::from(self.items.get(item_id).map_or(1, |i| i.count));
         let remove_count = if count < 0 {
             item_count
         } else {
@@ -429,8 +428,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
         let stack_count = if stackable {
             count.clamp(1, 100) as u16
         } else {
@@ -475,8 +473,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
         let stack_count = if stackable {
             count.clamp(1, 100) as u16
         } else {
@@ -535,7 +532,7 @@ impl GameWorld {
         slot: u8,
         flags: CylinderFlags,
     ) -> ReturnValue {
-        let stack_count = self.items.get(iid).map(|i| i.count).unwrap_or(1);
+        let stack_count = self.items.get(iid).map_or(1, |i| i.count);
         self.hydrate_player_equipment_containers(cid);
 
         let target_slot = if slot == 0 {
@@ -587,11 +584,7 @@ impl GameWorld {
         }
 
         if can_drop_on_map {
-            let pos = self
-                .creatures
-                .get(cid)
-                .map(|k| k.position())
-                .unwrap_or_default();
+            let pos = self.creatures.get(cid).map_or_default(|k| k.position());
             return match self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT) {
                 Ok(_) => ReturnValue::NoError,
                 Err(e) => e,
@@ -637,11 +630,7 @@ impl GameWorld {
                     return Ok(ReturnValue::NotPossible as i32);
                 };
                 self.hydrate_container_if_needed(container_id);
-                let count = self
-                    .items
-                    .get(item_id)
-                    .map(|i| u32::from(i.count))
-                    .unwrap_or(1);
+                let count = self.items.get(item_id).map_or(1, |i| u32::from(i.count));
                 let q = self.container_query_add(container_id, index, item_id, count, flags, None);
                 if q.is_error() {
                     q
@@ -953,8 +942,7 @@ impl GameWorld {
             self.items_db
                 .items
                 .get(&item.item_type)
-                .map(|t| item.get_sub_type(t))
-                .unwrap_or(item.count)
+                .map_or(item.count, |t| item.get_sub_type(t))
         };
         if old_type == new_type && (sub_type < 0 || sub_type as u16 == old_sub) {
             return Ok(true);
@@ -1065,8 +1053,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item_id)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
         self.internal_remove_items(cid, entries, amount, stackable)
     }
 
@@ -1093,8 +1080,7 @@ impl GameWorld {
                 let item_count = self
                     .items
                     .get(entry.item_id)
-                    .map(|i| u32::from(i.count.max(1)))
-                    .unwrap_or(0);
+                    .map_or(0, |i| u32::from(i.count.max(1)));
                 if item_count > amount {
                     from_container |= matches!(entry.cylinder, ItemCylinder::Container { .. });
                     let taken = self.remove_inventory_item_count(cid, entry, amount);
@@ -1119,8 +1105,7 @@ impl GameWorld {
                 let item_count = self
                     .items
                     .get(entry.item_id)
-                    .map(|i| u32::from(i.count.max(1)))
-                    .unwrap_or(0);
+                    .map_or(0, |i| u32::from(i.count.max(1)));
                 let take = item_count.min(amount);
                 from_container |= matches!(entry.cylinder, ItemCylinder::Container { .. });
                 let taken = self.remove_inventory_item_count(cid, entry, take);
@@ -1179,14 +1164,12 @@ impl GameWorld {
         let item_count = self
             .items
             .get(item_id)
-            .map(|i| u32::from(i.count.max(1)))
-            .unwrap_or(0);
+            .map_or(0, |i| u32::from(i.count.max(1)));
         let stackable = self
             .items
             .get(item_id)
             .and_then(|i| self.items_db.items.get(&i.item_type))
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
         if stackable && count < item_count {
             if let Some(item) = self.items.get_mut(item_id) {
                 item.count = item.count.saturating_sub(count as u16);
@@ -1297,11 +1280,7 @@ impl GameWorld {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
-        let bp_type = self
-            .items
-            .get(backpack_id)
-            .map(|i| i.item_type)
-            .unwrap_or(0);
+        let bp_type = self.items.get(backpack_id).map_or(0, |i| i.item_type);
         if !self.items_db.is_container(bp_type) {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
@@ -1317,7 +1296,7 @@ impl GameWorld {
 
         if let Some(equipped_id) = self.get_player_inventory_item(cid, target_slot) {
             if self.items.get(equipped_id).map(|i| i.item_type) == Some(server_id) {
-                let n = self.items.get(equipped_id).map(|i| i.count).unwrap_or(1);
+                let n = self.items.get(equipped_id).map_or(1, |i| i.count);
                 let from = Cylinder::Inventory {
                     player_id: cid,
                     slot: target_slot,
@@ -1346,7 +1325,7 @@ impl GameWorld {
             return;
         }
 
-        let n = self.items.get(found_id).map(|i| i.count).unwrap_or(1);
+        let n = self.items.get(found_id).map_or(1, |i| i.count);
         let from = Cylinder::Container {
             item_id: backpack_id,
             index: INDEX_WHEREEVER,
@@ -1368,7 +1347,7 @@ impl GameWorld {
 
     /// Remaining count that can merge into `merge_id` before hitting the stack cap.
     pub(crate) fn stack_merge_room(&self, merge_id: ItemId) -> u16 {
-        Self::ITEM_STACK_MAX.saturating_sub(self.items.get(merge_id).map(|i| i.count).unwrap_or(0))
+        Self::ITEM_STACK_MAX.saturating_sub(self.items.get(merge_id).map_or(0, |i| i.count))
     }
 
     /// 772 `Merge` compatibility gate — `operate.cc:1449`.
@@ -1394,14 +1373,12 @@ impl GameWorld {
             .items_db
             .items
             .get(&source.item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
         let dest_stackable = self
             .items_db
             .items
             .get(&dest.item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
         if !source_stackable {
             return Err(ReturnValue::NotCumulable);
         }
@@ -1415,7 +1392,8 @@ impl GameWorld {
         {
             return Err(ReturnValue::NoMatch);
         }
-        if (dest.count as u32).saturating_add(count as u32) > Self::ITEM_STACK_MAX as u32 {
+        if u32::from(dest.count).saturating_add(u32::from(count)) > u32::from(Self::ITEM_STACK_MAX)
+        {
             return Err(ReturnValue::TooManyParts);
         }
         Ok(count)
@@ -1457,8 +1435,7 @@ impl GameWorld {
         self.hydrate_container_if_needed(container_id);
         let merge_slot = self
             .get_thing_index_in_container(container_id, merge_id)
-            .map(|i| i as u16)
-            .unwrap_or(0);
+            .map_or(0, |i| i as u16);
         self.notify_container_content_changed(
             container_id,
             ContainerContentChange::Update { slot: merge_slot },
@@ -1498,7 +1475,7 @@ impl GameWorld {
             return;
         };
 
-        let player_pos = self.creatures.get(cid).map(|k| k.position()).unwrap_or(pos);
+        let player_pos = self.creatures.get(cid).map_or(pos, |k| k.position());
         // C++ `thing->getPosition()` for map targets; inventory/container use player tile.
         let thing_pos = if pos.x == 0xFFFF { player_pos } else { pos };
         // C++ `player->canSee(thingPos)` — `ProtocolGame::canSee` (`protocolgame.cpp` ~796).
@@ -1562,11 +1539,7 @@ impl GameWorld {
                 gm_item_type = Some(item.item_type);
                 gm_action_id = item.action_id();
                 gm_unique_id = item.unique_id();
-                let door_id = item
-                    .attributes
-                    .as_deref()
-                    .map(|a| a.get_door_id())
-                    .unwrap_or(0);
+                let door_id = item.attributes.as_deref().map_or(0, |a| a.get_door_id());
                 let container_capacity = self.container_registry.get(item_id).map(|c| c.capacity);
                 let rune_vocs = self
                     .spells
@@ -1856,8 +1829,7 @@ impl GameWorld {
                     .get(&m.base.name.to_lowercase())
                     .map(|t| t.name_description.as_str())
                     .filter(|d| !d.is_empty())
-                    .map(str::to_string)
-                    .unwrap_or_else(|| m.base.name.to_lowercase());
+                    .map_or_else(|| m.base.name.to_lowercase(), str::to_string);
                 format!("You see {desc}.")
             }
             // Npc: TFS `Npc::getDescription` returns `name + '.'` (`npc.cpp:365-371`);

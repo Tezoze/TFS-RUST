@@ -293,7 +293,7 @@ impl GameWorld {
     fn cancel_invisibility_772(&mut self, center: Position) {
         let no_pvp = self.settings.pvp.world_type == tfs_rust_common::WorldType::NoPvp;
         for ring in crate::combat::circles::DISC_RINGS.iter().take(5).skip(1) {
-            for &(dx, dy) in ring.iter() {
+            for &(dx, dy) in *ring {
                 let (Ok(x), Ok(y)) = (
                     u16::try_from(i32::from(center.x) + dx),
                     u16::try_from(i32::from(center.y) + dy),
@@ -341,7 +341,7 @@ impl GameWorld {
     fn mass_raise_dead_772(&mut self, actor: CreatureId, center: Position) {
         let master_is_player = self.creatures.player(actor).is_some();
         for ring in crate::combat::circles::DISC_RINGS.iter().take(5) {
-            for &(dx, dy) in ring.iter() {
+            for &(dx, dy) in *ring {
                 let (Ok(x), Ok(y)) = (
                     u16::try_from(i32::from(center.x) + dx),
                     u16::try_from(i32::from(center.y) + dy),
@@ -356,8 +356,7 @@ impl GameWorld {
                 let items: Vec<_> = self
                     .map
                     .get_tile(field)
-                    .map(|t| t.body().script_stack_item_ids().collect())
-                    .unwrap_or_default();
+                    .map_or_default(|t| t.body().script_stack_item_ids().collect());
                 for corpse in items {
                     let human = self
                         .items

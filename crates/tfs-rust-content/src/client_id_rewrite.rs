@@ -103,7 +103,7 @@ pub fn rewrite_item_literals(src: &str, map: &ClientIdMap) -> (String, RewriteSt
             }
         }
         out.push(src[i..].chars().next().unwrap_or('\0'));
-        i += src[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        i += src[i..].chars().next().map_or(1, char::len_utf8);
     }
     stats.unmapped.sort_unstable();
     stats.unmapped.dedup();
@@ -148,7 +148,7 @@ pub fn rewrite_named_ids(
             continue;
         }
         out.push(src[i..].chars().next().unwrap_or('\0'));
-        i += src[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        i += src[i..].chars().next().map_or(1, char::len_utf8);
     }
     (out, stats)
 }
@@ -168,7 +168,7 @@ pub fn rewrite_shop_type_values(src: &str, map: &ClientIdMap) -> (String, Rewrit
             continue;
         }
         out.push(src[i..].chars().next().unwrap_or('\0'));
-        i += src[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        i += src[i..].chars().next().map_or(1, char::len_utf8);
     }
     (out, stats)
 }
@@ -649,13 +649,13 @@ mod tests {
     #[test]
     fn loot_and_position_calls_remap_without_touching_coordinates() {
         let map = map_with(&[(2148, 3031), (2229, 3111), (4384, 2773)]);
-        let src = r#"
+        let src = r"
             corpse = 2148,
             loot = { { id = 2148, chance = 1 } },
             Game.isItemInPosition({x = 2148, y = 1, z = 7},2229)
             Game.isItemInPosition({x = 1, y = 2, z = 3},4384)
             houseid = 2148
-        "#;
+        ";
         let (out, stats) = rewrite_item_literals(src, &map);
         assert!(out.contains("corpse = 3031"), "{out}");
         assert!(out.contains("id = 3031"), "{out}");

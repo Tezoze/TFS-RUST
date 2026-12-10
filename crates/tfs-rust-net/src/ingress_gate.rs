@@ -76,14 +76,20 @@ pub struct IngressGate {
 
 impl IngressGate {
     pub fn slot(&self, conn_id: ConnId) -> Arc<ConnIngressSlot> {
-        let mut g = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self
+            .slots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         g.entry(conn_id).or_default().clone()
     }
 
     /// Game loop handled a packet from `conn_id`.
     pub fn release(&self, conn_id: ConnId) {
         let slot = {
-            let g = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+            let g = self
+                .slots
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             g.get(&conn_id).cloned()
         };
         if let Some(s) = slot {
@@ -93,7 +99,10 @@ impl IngressGate {
 
     /// Connection closed: forget its slot.
     pub fn remove(&self, conn_id: ConnId) {
-        let mut g = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = self
+            .slots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         g.remove(&conn_id);
     }
 }

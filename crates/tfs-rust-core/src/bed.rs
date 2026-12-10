@@ -20,11 +20,7 @@ impl GameWorld {
         let (name, pos, food, lastlogout, health, max_health, mana, max_mana, soul, soul_max) =
             match self.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => {
-                    let lastlogout = p
-                        .persist
-                        .as_ref()
-                        .map(|b| b.player_row.lastlogout)
-                        .unwrap_or(0);
+                    let lastlogout = p.persist.as_ref().map_or(0, |b| b.player_row.lastlogout);
                     (
                         p.base.name.clone(),
                         p.base.position,
@@ -43,7 +39,7 @@ impl GameWorld {
         let Some(bed_id) = self.bed_with_owner_name(pos, &name) else {
             return;
         };
-        let now = unix_secs() as u64;
+        let now = u64::from(unix_secs());
         let offline = if lastlogout == 0 {
             0
         } else {
@@ -80,11 +76,7 @@ impl GameWorld {
         if self.bed_house_id(item_id).is_none() {
             return;
         }
-        let sleeper_guid = self
-            .items
-            .get(item_id)
-            .map(|i| i.sleeper_guid())
-            .unwrap_or(0);
+        let sleeper_guid = self.items.get(item_id).map_or(0, |i| i.sleeper_guid());
         if sleeper_guid != 0 {
             self.houses
                 .bed_sleepers
@@ -188,8 +180,7 @@ impl GameWorld {
 fn unix_secs() -> u32 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs().min(u32::MAX as u64) as u32)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs().min(u64::from(u32::MAX)) as u32)
 }
 
 #[cfg(test)]
@@ -240,7 +231,7 @@ mod tests {
         player.mana = 10;
         player.food_remaining = 300;
         player.economy.soul = 0;
-        let ago = unix_secs().saturating_sub(1500) as u64;
+        let ago = u64::from(unix_secs().saturating_sub(1500));
         if let Some(persist) = player.persist.as_mut() {
             persist.player_row.lastlogout = ago;
         }
@@ -254,9 +245,8 @@ mod tests {
 
         world.apply_named_bed_login_regen(cid);
 
-        let p = match world.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p,
-            _ => panic!("player"),
+        let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+            panic!("player")
         };
         // Regen = min(300/3, 1500/15) = 100. HP +25, mana capped, food 0, soul +1.
         assert_eq!(p.base.health, 65);
@@ -274,16 +264,15 @@ mod tests {
         let mut player = test_player("Alice", pos);
         player.base.health = 40;
         player.food_remaining = 300;
-        let ago = unix_secs().saturating_sub(1500) as u64;
+        let ago = u64::from(unix_secs().saturating_sub(1500));
         if let Some(persist) = player.persist.as_mut() {
             persist.player_row.lastlogout = ago;
         }
         let cid = insert_player(&mut world, player);
         world.map.register_creature_at(pos, cid);
         world.apply_named_bed_login_regen(cid);
-        let p = match world.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p,
-            _ => panic!("player"),
+        let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+            panic!("player")
         };
         assert_eq!(p.food_remaining, 300);
         assert_eq!(p.base.health, 40);

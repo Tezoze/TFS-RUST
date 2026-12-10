@@ -1,7 +1,7 @@
 use crate::{convert, emit};
 
 /// A typical TFS 1.x boat captain with a shop, voices and one Lua callback.
-const CAPTAIN: &str = r#"
+const CAPTAIN: &str = r"
 local keywordHandler = KeywordHandler:new()
 local npcHandler = NpcHandler:new(keywordHandler)
 NpcSystem.parseParameters(npcHandler)
@@ -37,7 +37,7 @@ end
 npcHandler:setMessage(MESSAGE_GREET, 'Ahoy, |PLAYERNAME|!')
 npcHandler:setCallback(CALLBACK_MESSAGE_DEFAULT, creatureSayCallback)
 npcHandler:addModule(FocusModule:new())
-"#;
+";
 
 #[test]
 fn converts_a_tfs_captain() {
@@ -109,7 +109,7 @@ npcType:register()
 
 #[test]
 fn reads_greet_keyword_children_focus_words_and_spell_keywords() {
-    let src = r#"
+    let src = r"
 local keywordHandler = KeywordHandler:new()
 local npcHandler = NpcHandler:new(keywordHandler)
 local hi = keywordHandler:addGreetKeyword({'hi'}, {npcHandler = npcHandler, text = 'Hello, |PLAYERNAME|. A {student}?'})
@@ -126,7 +126,7 @@ focus:addGreetMessage('hey')
 focus:addFarewellMessage({'cya'})
 npcHandler:addModule(focus)
 npcHandler:setMessage(MESSAGE_WALKAWAY, '')
-"#;
+";
     let rec = convert::record(src, "ausera.lua").expect("record");
     let conv = convert::convert(&rec, None, None, "ausera.lua");
     let lua = emit::emit(&conv, src, "ausera.lua");

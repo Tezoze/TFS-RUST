@@ -171,7 +171,7 @@ pub async fn run_bot(
     let record_from = cfg.record_from.unwrap_or(start + warmup);
     let run_end = cfg
         .run_until
-        .unwrap_or(start + warmup + Duration::from_secs(cfg.scenario.duration_s.max(1)));
+        .unwrap_or_else(|| start + warmup + Duration::from_secs(cfg.scenario.duration_s.max(1)));
     let mut ol = OpenLoop::new();
     if let Some(nwalk) = cfg.walk_count {
         ol.schedule_walk_ns(
@@ -204,13 +204,10 @@ pub async fn run_bot(
 
         tokio::select! {
             body = read_sized_payload(&mut reader) => {
-                let mut body = match body {
-                    Ok(Some(body)) => body,
-                    Ok(None) | Err(_) => {
+                let Ok(Some(mut body)) = body else {
                         dropped = Instant::now() < run_end;
                         break 'run;
-                    }
-                };
+                    };
                 match decrypt_xtea_game_body(&mut body, &round, &caps) {
                     Ok(plain) => {
                         if dump_inbound && dumps < 8 {
@@ -257,7 +254,7 @@ pub async fn run_bot(
                     }
                 }
             }
-            _ = tokio::time::sleep(sleep) => {
+            () = tokio::time::sleep(sleep) => {
                 let now = Instant::now();
                 if now >= run_end {
                     break;
@@ -349,7 +346,7 @@ fn materialize(kind: &ActionKind, inbound: &InboundState) -> Vec<u8> {
             encode_use_item_ex(*from, sprite, 0, dest, *to_sprite, 0)
         }
         ActionKind::LookAt(_) => {
-            let pos = inbound.pos.unwrap_or(Position::new(0, 0, 7));
+            let pos = inbound.pos.unwrap_or_else(|| Position::new(0, 0, 7));
             encode_look_at(pos, 0, 0)
         }
     }
@@ -359,7 +356,7 @@ fn use_item_dest(inbound: &InboundState) -> Position {
     inbound
         .last_other_creature_pos
         .or(inbound.pos)
-        .unwrap_or(Position::new(0, 0, 7))
+        .unwrap_or_else(|| Position::new(0, 0, 7))
 }
 
 async fn write_game<W: AsyncWriteExt + Unpin>(

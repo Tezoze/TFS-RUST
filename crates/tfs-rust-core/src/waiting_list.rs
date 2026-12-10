@@ -109,8 +109,7 @@ impl WaitingList {
         }
         let slot = self
             .find(input.guid)
-            .map(|(_, _, slot)| slot)
-            .unwrap_or(timeout_slot);
+            .map_or(timeout_slot, |(_, _, slot)| slot);
         Admit::Deny {
             slot,
             retry_seconds: Self::retry_seconds(slot),
@@ -168,8 +167,7 @@ pub(crate) fn deny_login(
     .unwrap_or(u32::MAX);
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_millis() as u64);
     let premium = loaded_is_premium(world, loaded, flags, now_ms / 1000);
     let decision = world.waiting_list.admit(AdmitInput {
         guid: PlayerGuid::new(guid),
