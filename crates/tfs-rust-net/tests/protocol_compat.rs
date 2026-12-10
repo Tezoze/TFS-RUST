@@ -291,9 +291,29 @@ fn player_skills_1098_otc_thirteen_skill_layout_length() {
 #[test]
 fn item_template_plain_via_codec_matches_legacy_bytes() {
     let mut legacy = NetworkMessage::new();
-    write_item_template(&mut legacy, 0x1234, 1, false, false, false, false);
+    write_item_template(
+        &mut legacy,
+        ItemTemplateArgs {
+            client_id: 0x1234,
+            count: 1,
+            stackable: false,
+            is_splash_or_fluid: false,
+            is_animation: false,
+            with_description: false,
+        },
+    );
     let mut via_codec = NetworkMessage::new();
-    codec().write_item_template(&mut via_codec, 0x1234, 1, false, false, false, false);
+    codec().write_item_template(
+        &mut via_codec,
+        ItemTemplateArgs {
+            client_id: 0x1234,
+            count: 1,
+            stackable: false,
+            is_splash_or_fluid: false,
+            is_animation: false,
+            with_description: false,
+        },
+    );
     assert_eq!(legacy.as_bytes(), via_codec.as_bytes());
     assert_eq!(legacy.as_bytes(), &[0x34, 0x12, 0xFF]);
 }
@@ -301,7 +321,17 @@ fn item_template_plain_via_codec_matches_legacy_bytes() {
 #[test]
 fn item_template_fluid_via_codec() {
     let mut m = NetworkMessage::new();
-    codec().write_item_template(&mut m, 0x1234, 3, false, true, false, false);
+    codec().write_item_template(
+        &mut m,
+        ItemTemplateArgs {
+            client_id: 0x1234,
+            count: 3,
+            stackable: false,
+            is_splash_or_fluid: true,
+            is_animation: false,
+            with_description: false,
+        },
+    );
     assert_eq!(m.as_bytes(), &[0x34, 0x12, 0xFF, 0x03]);
 }
 
@@ -699,7 +729,17 @@ mod v772 {
     #[test]
     fn item_template_plain_is_two_bytes_no_mark() {
         let mut m = NetworkMessage::new();
-        codec().write_item_template(&mut m, 0x1234, 1, false, false, false, false);
+        codec().write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 1,
+                stackable: false,
+                is_splash_or_fluid: false,
+                is_animation: false,
+                with_description: false,
+            },
+        );
         assert_eq!(m.as_bytes(), &[0x34, 0x12]);
     }
 
@@ -707,7 +747,17 @@ mod v772 {
     #[test]
     fn item_template_ignores_animation_and_description() {
         let mut m = NetworkMessage::new();
-        codec().write_item_template(&mut m, 0x1234, 1, false, false, true, true);
+        codec().write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 1,
+                stackable: false,
+                is_splash_or_fluid: false,
+                is_animation: true,
+                with_description: true,
+            },
+        );
         assert_eq!(m.as_bytes(), &[0x34, 0x12]);
     }
 
@@ -715,7 +765,17 @@ mod v772 {
     #[test]
     fn item_template_stackable_writes_count() {
         let mut m = NetworkMessage::new();
-        codec().write_item_template(&mut m, 0x1234, 7, true, false, false, false);
+        codec().write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 7,
+                stackable: true,
+                is_splash_or_fluid: false,
+                is_animation: false,
+                with_description: false,
+            },
+        );
         assert_eq!(m.as_bytes(), &[0x34, 0x12, 0x07]);
     }
 
@@ -723,7 +783,17 @@ mod v772 {
     #[test]
     fn item_template_fluid_uses_getliquidcolor_not_fluidmap() {
         let mut m = NetworkMessage::new();
-        codec().write_item_template(&mut m, 0x1234, 6, false, true, false, false);
+        codec().write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 6,
+                stackable: false,
+                is_splash_or_fluid: true,
+                is_animation: false,
+                with_description: false,
+            },
+        );
         // getLiquidColor(6) == 4 (differs from 10.x FLUID_MAP[6] == 9).
         assert_eq!(m.as_bytes(), &[0x34, 0x12, 0x04]);
     }
@@ -737,10 +807,27 @@ mod v772 {
             (0x1234u16, 6u8, false, true),
         ] {
             let mut m = NetworkMessage::new();
-            codec().write_item_template(&mut m, cid, count, stack, splash, false, false);
+            codec().write_item_template(
+                &mut m,
+                ItemTemplateArgs {
+                    client_id: cid,
+                    count,
+                    stackable: stack,
+                    is_splash_or_fluid: splash,
+                    is_animation: false,
+                    with_description: false,
+                },
+            );
             assert_eq!(
                 m.as_bytes().len(),
-                codec().item_template_wire_len(cid, count, stack, splash, false, false)
+                codec().item_template_wire_len(ItemTemplateArgs {
+                    client_id: cid,
+                    count,
+                    stackable: stack,
+                    is_splash_or_fluid: splash,
+                    is_animation: false,
+                    with_description: false
+                })
             );
         }
     }
@@ -2176,15 +2263,45 @@ mod v800 {
         // 772 `getLiquidColor`: blood 5 → 2, mana 10 → 7. On the 8.0 palette
         // those bytes are purple and brown (`800src/const.h` FluidColor_t).
         let mut blood = NetworkMessage::new();
-        codec().write_item_template(&mut blood, 0x1234, 5, false, true, false, false);
+        codec().write_item_template(
+            &mut blood,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 5,
+                stackable: false,
+                is_splash_or_fluid: true,
+                is_animation: false,
+                with_description: false,
+            },
+        );
         assert_eq!(blood.as_bytes(), &[0x34, 0x12, 5], "blood is red");
 
         let mut mana = NetworkMessage::new();
-        codec().write_item_template(&mut mana, 0x1234, 10, false, true, false, false);
+        codec().write_item_template(
+            &mut mana,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 10,
+                stackable: false,
+                is_splash_or_fluid: true,
+                is_animation: false,
+                with_description: false,
+            },
+        );
         assert_eq!(mana.as_bytes(), &[0x34, 0x12, 2], "mana is purple");
 
         let mut mud = NetworkMessage::new();
-        codec().write_item_template(&mut mud, 0x1234, 4, false, true, false, false);
+        codec().write_item_template(
+            &mut mud,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 4,
+                stackable: false,
+                is_splash_or_fluid: true,
+                is_animation: false,
+                with_description: false,
+            },
+        );
         assert_eq!(mud.as_bytes(), &[0x34, 0x12, 3], "mud is brown");
 
         let vial = ItemTemplateArgs {

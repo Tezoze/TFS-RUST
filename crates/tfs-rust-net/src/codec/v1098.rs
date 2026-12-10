@@ -28,56 +28,16 @@ impl Codec1098 {
     /// Mirrors C++ `NetworkMessage::addItem(uint16_t, uint8_t)` template field list (parity); the
     /// arg-struct form is `ItemTemplateArgs`, used at the higher-level call sites.
     #[allow(clippy::too_many_arguments)]
-    pub fn write_item_template(
-        &self,
-        msg: &mut NetworkMessage,
-        client_id: u16,
-        count: u8,
-        stackable: bool,
-        is_splash_or_fluid: bool,
-        is_animation: bool,
-        with_description: bool,
-    ) {
-        write_item_template(
-            msg,
-            client_id,
-            count,
-            stackable,
-            is_splash_or_fluid,
-            is_animation,
-            with_description,
-        );
+    pub fn write_item_template(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
+        write_item_template(msg, args);
     }
 
     pub fn write_item_template_args(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
-        self.write_item_template(
-            msg,
-            args.client_id,
-            args.count,
-            args.stackable,
-            args.is_splash_or_fluid,
-            args.is_animation,
-            args.with_description,
-        );
+        self.write_item_template(msg, args);
     }
 
-    pub fn item_template_wire_len(
-        &self,
-        client_id: u16,
-        count: u8,
-        stackable: bool,
-        is_splash_or_fluid: bool,
-        is_animation: bool,
-        with_description: bool,
-    ) -> usize {
-        item_template_wire_len(
-            client_id,
-            count,
-            stackable,
-            is_splash_or_fluid,
-            is_animation,
-            with_description,
-        )
+    pub fn item_template_wire_len(&self, args: ItemTemplateArgs) -> usize {
+        item_template_wire_len(args)
     }
 
     pub fn write_add_creature(&self, msg: &mut NetworkMessage, c: &AddCreatureWire) {

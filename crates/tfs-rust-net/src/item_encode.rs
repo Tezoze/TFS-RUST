@@ -5,6 +5,7 @@
 // from `Item::items[id].clientId`, never the server item id (`addItem` writes `it.clientId`).
 
 use crate::NetworkMessage;
+use crate::codec::ItemTemplateArgs;
 
 /// `fluidMap` in `src/const.h` — used when `it.isSplash() || it.isFluidContainer()`.
 const FLUID_MAP: [u8; 8] = [0, 1, 5, 3, 6, 8, 9, 2];
@@ -42,15 +43,15 @@ pub fn client_fluid_to_server(client_fluid: u8) -> u8 {
 /// `GameDisplayItemDuration` (129) is off — which is the default — so the byte shifts every later
 /// field (`docs/OTCLIENT_INFO.md`). We omit it for wire compatibility with stock OTClient v8.
 // C++ ref: `src/networkmessage.cpp` L100-114 (deviation documented above)
-pub fn write_item_template(
-    msg: &mut NetworkMessage,
-    client_id: u16,
-    count: u8,
-    stackable: bool,
-    is_splash_or_fluid: bool,
-    is_animation: bool,
-    with_description: bool,
-) {
+pub fn write_item_template(msg: &mut NetworkMessage, args: ItemTemplateArgs) {
+    let ItemTemplateArgs {
+        client_id,
+        count,
+        stackable,
+        is_splash_or_fluid,
+        is_animation,
+        with_description,
+    } = args;
     msg.write_u16(client_id);
     msg.write_u8(0xFF); // MARK_UNMARKED
     if stackable {
@@ -68,14 +69,14 @@ pub fn write_item_template(
 
 /// Byte length of [`write_item_template`] for the same arguments (keep in sync when encoding changes).
 #[inline]
-pub fn item_template_wire_len(
-    _client_id: u16,
-    _count: u8,
-    stackable: bool,
-    is_splash_or_fluid: bool,
-    is_animation: bool,
-    with_description: bool,
-) -> usize {
+pub fn item_template_wire_len(args: ItemTemplateArgs) -> usize {
+    let ItemTemplateArgs {
+        stackable,
+        is_splash_or_fluid,
+        is_animation,
+        with_description,
+        ..
+    } = args;
     let mut n = 2 + 1; // client id + MARK_UNMARKED
     // Stackable writes a count byte; splash/fluid writes a liquid-color byte — both 1 byte.
     if stackable || is_splash_or_fluid {
@@ -133,6 +134,7 @@ pub fn write_item_live(
 mod tests {
     use super::{item_template_wire_len, write_item_live, write_item_template};
     use crate::NetworkMessage;
+    use crate::codec::ItemTemplateArgs;
 
     #[test]
     fn template_wire_len_matches_write() {
@@ -144,10 +146,27 @@ mod tests {
             (0x1234u16, false, true, false, false),
         ] {
             let mut m = NetworkMessage::new();
-            write_item_template(&mut m, cid, 3, stack, splash, anim, desc);
+            write_item_template(
+                &mut m,
+                ItemTemplateArgs {
+                    client_id: cid,
+                    count: 3,
+                    stackable: stack,
+                    is_splash_or_fluid: splash,
+                    is_animation: anim,
+                    with_description: desc,
+                },
+            );
             assert_eq!(
                 m.as_bytes().len(),
-                item_template_wire_len(cid, 3, stack, splash, anim, desc),
+                item_template_wire_len(ItemTemplateArgs {
+                    client_id: cid,
+                    count: 3,
+                    stackable: stack,
+                    is_splash_or_fluid: splash,
+                    is_animation: anim,
+                    with_description: desc
+                }),
                 "wire_len must stay in sync with write_item_template"
             );
         }
@@ -156,28 +175,68 @@ mod tests {
     #[test]
     fn template_non_animated_matches_add_item_minimal() {
         let mut m = NetworkMessage::new();
-        write_item_template(&mut m, 0x1234, 1, false, false, false, false);
+        write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 1,
+                stackable: false,
+                is_splash_or_fluid: false,
+                is_animation: false,
+                with_description: false,
+            },
+        );
         assert_eq!(m.as_bytes(), &[0x34, 0x12, 0xFF]);
     }
 
     #[test]
     fn template_with_description_otcv8_inserts_empty_string() {
         let mut m = NetworkMessage::new();
-        write_item_template(&mut m, 0x1234, 1, false, false, false, true);
+        write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 1,
+                stackable: false,
+                is_splash_or_fluid: false,
+                is_animation: false,
+                with_description: true,
+            },
+        );
         assert_eq!(m.as_bytes(), &[0x34, 0x12, 0xFF, 0x00, 0x00]);
     }
 
     #[test]
     fn template_animated_inserts_random_phase_byte() {
         let mut m = NetworkMessage::new();
-        write_item_template(&mut m, 0x1234, 1, false, false, true, false);
+        write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 1,
+                stackable: false,
+                is_splash_or_fluid: false,
+                is_animation: true,
+                with_description: false,
+            },
+        );
         assert_eq!(m.as_bytes(), &[0x34, 0x12, 0xFF, 0xFE]);
     }
 
     #[test]
     fn template_animated_with_description_inserts_string() {
         let mut m = NetworkMessage::new();
-        write_item_template(&mut m, 0x1234, 1, false, false, true, true);
+        write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 1,
+                stackable: false,
+                is_splash_or_fluid: false,
+                is_animation: true,
+                with_description: true,
+            },
+        );
         assert_eq!(m.as_bytes(), &[0x34, 0x12, 0xFF, 0xFE, 0x00, 0x00]);
     }
 
@@ -185,7 +244,17 @@ mod tests {
     fn template_fluid_writes_subtype() {
         let mut m = NetworkMessage::new();
         // count 3 → fluidMap[3] = 3 (CLIENTFLUID_BROWN_1) per `src/const.h`
-        write_item_template(&mut m, 0x1234, 3, false, true, false, false);
+        write_item_template(
+            &mut m,
+            ItemTemplateArgs {
+                client_id: 0x1234,
+                count: 3,
+                stackable: false,
+                is_splash_or_fluid: true,
+                is_animation: false,
+                with_description: false,
+            },
+        );
         assert_eq!(m.as_bytes(), &[0x34, 0x12, 0xFF, 0x03]);
     }
 
