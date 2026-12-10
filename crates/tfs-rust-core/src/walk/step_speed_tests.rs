@@ -24,7 +24,7 @@ fn calculated_step_speed_matches_tfs_creature_cpp() {
 #[test]
 fn wire_step_speed_772_player_is_effective_get_speed() {
     let p = test_player("Walker", Position::new(100, 100, 7));
-    let mut base = p.base.clone();
+    let mut base = p.base;
     base.speed = 220;
     base.base_speed = 220;
     let mech = Mechanics::for_version(ProtocolVersion::V772);
@@ -72,7 +72,7 @@ fn wire_step_speed_772_player_scales_with_level() {
 #[test]
 fn wire_step_speed_772_set_max_speed() {
     let p = test_player("Walker", Position::new(100, 100, 7));
-    let mut base = p.base.clone();
+    let mut base = p.base;
     base.speed = 1500;
     base.base_speed = 1500;
     let mut mech = Mechanics::for_version(ProtocolVersion::V772);
@@ -84,7 +84,7 @@ fn wire_step_speed_772_set_max_speed() {
 #[test]
 fn wire_step_speed_1098_set_max_speed() {
     let p = test_player("Walker", Position::new(100, 100, 7));
-    let mut base = p.base.clone();
+    let mut base = p.base;
     base.speed = 1500;
     base.base_speed = 1500;
     let mech = Mechanics::for_version(ProtocolVersion::V1098);
@@ -139,7 +139,7 @@ fn monster_step_duration_matches_across_versions() {
 #[test]
 fn wire_step_speed_1098_player_is_clamped_go() {
     let p = test_player("Walker", Position::new(100, 100, 7));
-    let mut base = p.base.clone();
+    let mut base = p.base;
     base.speed = 220;
     base.base_speed = 220;
     let mech = Mechanics::for_version(ProtocolVersion::V1098);
@@ -180,7 +180,7 @@ fn event_step_ticks_fresh_only_delay_returns_one_ms() {
 #[test]
 fn linear_go_step_duration_matches_notify_go() {
     let p = test_player("Wolf", Position::new(100, 100, 7));
-    let mut base = p.base.clone();
+    let mut base = p.base;
     base.speed = 42;
     base.base_speed = 42;
     let mech = Mechanics::for_version(ProtocolVersion::V772);
@@ -197,7 +197,7 @@ fn linear_go_step_duration_matches_notify_go() {
 fn linear_go_diagonal_step_duration_is_three_waypoints() {
     use tfs_rust_common::enums::Direction;
     let p = test_player("Wolf", Position::new(100, 100, 7));
-    let mut base = p.base.clone();
+    let mut base = p.base;
     base.speed = 42;
     base.base_speed = 42;
     let mech = Mechanics::for_version(ProtocolVersion::V772);
@@ -269,7 +269,7 @@ fn linear_go_completed_step_diagonal_is_three_waypoints() {
     base_diagonal.last_step_cost = 3;
     let delay_diagonal = get_walk_delay_logical(&kind, &base_diagonal, 0, &mech);
 
-    let mut base_zchange = base.clone();
+    let mut base_zchange = base;
     base_zchange.last_step_cost = 2;
     let delay_zchange = get_walk_delay_logical(&kind, &base_zchange, 0, &mech);
 
@@ -315,7 +315,7 @@ fn tfs_log_player_diagonal_is_three_waypoints() {
     let mut base_diagonal = base.clone();
     base_diagonal.last_step_cost = 3;
     let delay_diagonal = get_walk_delay_logical(&kind, &base_diagonal, 0, &mech);
-    let mut base_zchange = base.clone();
+    let mut base_zchange = base;
     base_zchange.last_step_cost = 2;
     let delay_zchange = get_walk_delay_logical(&kind, &base_zchange, 0, &mech);
     assert_eq!(delay_cardinal, 550);

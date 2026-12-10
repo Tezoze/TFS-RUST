@@ -150,9 +150,8 @@ fn apply_otbm_item_node_attrs(
     let Some(blob) = otbm_attr_blob.filter(|b| !b.is_empty()) else {
         return;
     };
-    let is_container = it
-        .map(|t| t.group == tfs_rust_content::otb::ItemType::GROUP_CONTAINER)
-        .unwrap_or(false);
+    let is_container =
+        it.is_some_and(|t| t.group == tfs_rust_content::otb::ItemType::GROUP_CONTAINER);
     // Remere OTBM attrs 23–28 (key/door) — not DB `AttrTypes_t` NAME/WEIGHT.
     match crate::item::blob::parse_otbm_item_blob(blob, is_container) {
         Ok(parsed) => {
@@ -200,7 +199,7 @@ fn internal_add_item_id(
     otbm_attr_blob: Option<&[u8]>,
 ) -> ItemId {
     let it = items_db.items.get(&id);
-    let is_ground = it.map(|t| t.is_ground_tile()).unwrap_or(false);
+    let is_ground = it.is_some_and(|t| t.is_ground_tile());
 
     let mut item = Item::new_single(id);
     apply_otbm_item_node_attrs(&mut item, it, otbm_attr_blob, pos, id);
@@ -217,7 +216,7 @@ fn internal_add_item_id(
 
     let item_id = items.insert(item);
 
-    let always_on_top = it.map(|t| t.always_on_top()).unwrap_or(false);
+    let always_on_top = it.is_some_and(|t| t.always_on_top());
     if always_on_top {
         body.top_items_mut().push(item_id);
     } else {

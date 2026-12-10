@@ -155,8 +155,8 @@ pub(super) fn use_with_creature(
             return;
         };
         if player_pos.z != target_pos.z
-            || (player_pos.x as i32 - target_pos.x as i32).unsigned_abs() > 7
-            || (player_pos.y as i32 - target_pos.y as i32).unsigned_abs() > 5
+            || (i32::from(player_pos.x) - i32::from(target_pos.x)).unsigned_abs() > 7
+            || (i32::from(player_pos.y) - i32::from(target_pos.y)).unsigned_abs() > 5
         {
             // 772 `CUseOnCreature` `OUTOFRANGE` (`receiving.cc:524-529`).
             world.send_cancel_message(conn_id, ReturnValue::DestinationOutOfReach);

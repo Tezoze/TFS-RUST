@@ -179,10 +179,10 @@ impl GameWorld {
     /// C++ `SendAmbiente` on brightness change (`main.cc:361-372`).
     pub(crate) fn tick_ambient_light(&mut self) {
         let (brightness, color) = self.current_world_light();
-        if brightness as i16 == self.last_ambiente_brightness {
+        if i16::from(brightness) == self.last_ambiente_brightness {
             return;
         }
-        self.last_ambiente_brightness = brightness as i16;
+        self.last_ambiente_brightness = i16::from(brightness);
         let packet =
             tfs_rust_net::outgoing_extra::send_world_light(brightness, color, false).into_bytes();
         for conn_id in self.ambiente_recipient_conns() {
@@ -196,7 +196,7 @@ impl GameWorld {
             return false;
         }
         self.world_light_override = Some((level, color));
-        self.last_ambiente_brightness = level as i16;
+        self.last_ambiente_brightness = i16::from(level);
         let packet =
             tfs_rust_net::outgoing_extra::send_world_light(level, color, false).into_bytes();
         for conn_id in self.ambiente_recipient_conns() {

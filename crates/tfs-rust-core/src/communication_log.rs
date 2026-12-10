@@ -79,7 +79,7 @@ impl CommunicationLog {
             }
             self.statements.pop_front();
         }
-        let limit = self.statements.front().map(|s| s.id).unwrap_or(0);
+        let limit = self.statements.front().map_or(0, |s| s.id);
         if limit == 0 {
             return;
         }
@@ -113,8 +113,7 @@ impl GameWorld {
         let id = self.alloc_statement_id();
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs() as i64);
         self.communication_log
             .push_statement(id, now, guid.get(), mode, channel, text);
         id
@@ -142,8 +141,7 @@ impl GameWorld {
     pub(crate) fn process_communication_control(&mut self) {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs() as i64);
         self.communication_log.prune(now);
     }
 }

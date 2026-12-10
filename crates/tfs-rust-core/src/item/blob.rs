@@ -154,7 +154,7 @@ fn read_otbm_reme_u16(
         OTBM_ATTR_CHESTQUESTNUMBER => OTBM_CUSTOM_CHESTQUESTNUMBER,
         _ => return Ok(false),
     };
-    let v = stream.read_u16()? as i64;
+    let v = i64::from(stream.read_u16()?);
     attrs.set_custom_attribute(key, CustomAttrValue::Integer(v));
     Ok(true)
 }
@@ -188,7 +188,7 @@ fn read_one_attr(
             attrs.set_description(stream.read_string()?);
         }
         x if x == AttrType::WrittenDate as u8 => {
-            attrs.set_date(stream.read_u32()? as i64);
+            attrs.set_date(i64::from(stream.read_u32()?));
         }
         x if x == AttrType::WrittenBy as u8 => {
             attrs.set_writer(stream.read_string()?);
@@ -236,19 +236,19 @@ fn read_one_attr(
             attrs.set_armor(stream.read_i32()?);
         }
         x if x == AttrType::HitChance as u8 => {
-            attrs.set_hit_chance(stream.read_i8()? as i32);
+            attrs.set_hit_chance(i32::from(stream.read_i8()?));
         }
         x if x == AttrType::ShootRange as u8 => {
-            attrs.set_shoot_range(stream.read_u8()? as i32);
+            attrs.set_shoot_range(i32::from(stream.read_u8()?));
         }
         x if x == AttrType::DecayTo as u8 => {
             attrs.set_decay_to(stream.read_i32()? as u32);
         }
         x if x == AttrType::WrapId as u8 => {
-            attrs.set_wrap_id(stream.read_u16()? as u32);
+            attrs.set_wrap_id(u32::from(stream.read_u16()?));
         }
         x if x == AttrType::StoreItem as u8 => {
-            attrs.set_store_item(stream.read_u8()? as u32);
+            attrs.set_store_item(u32::from(stream.read_u8()?));
         }
         x if x == AttrType::OpenContainer as u8 => {
             attrs.set_auto_open(stream.read_u8()?);
@@ -368,9 +368,8 @@ pub fn write_item_blob_with_duration(
         w.write_u8(item.client_count());
     }
 
-    let attrs = match item.attributes.as_deref() {
-        Some(a) => a,
-        None => return w.finish(),
+    let Some(attrs) = item.attributes.as_deref() else {
+        return w.finish();
     };
 
     let charges = attrs.get_charges();
@@ -568,10 +567,7 @@ mod write_roundtrip_tests {
         let parsed = parse_item_blob(&blob, false).expect("parse");
         assert_eq!(
             parsed.attrs.attribute_bits(),
-            item.attributes
-                .as_deref()
-                .map(|a| a.attribute_bits())
-                .unwrap_or(0)
+            item.attributes.as_deref().map_or(0, |a| a.attribute_bits())
         );
     }
 

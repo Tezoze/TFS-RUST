@@ -274,30 +274,36 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
     methods.add_method("getTotalMoney", |_, this, ()| {
         with_ctx(|ctx| {
             let bank = ctx.get_player_bank_balance(this.0).unwrap_or(0);
-            let g = ctx
-                .get_player_item_type_count(this.0, 2148, -1)
-                .unwrap_or(0) as u64;
-            let p = ctx
-                .get_player_item_type_count(this.0, 2152, -1)
-                .unwrap_or(0) as u64;
-            let c = ctx
-                .get_player_item_type_count(this.0, 2160, -1)
-                .unwrap_or(0) as u64;
+            let g = u64::from(
+                ctx.get_player_item_type_count(this.0, 2148, -1)
+                    .unwrap_or(0),
+            );
+            let p = u64::from(
+                ctx.get_player_item_type_count(this.0, 2152, -1)
+                    .unwrap_or(0),
+            );
+            let c = u64::from(
+                ctx.get_player_item_type_count(this.0, 2160, -1)
+                    .unwrap_or(0),
+            );
             Ok(g + p * 100 + c * 10_000 + bank)
         })
     });
 
     methods.add_method("getMoney", |_, this, ()| {
         with_ctx(|ctx| {
-            let g = ctx
-                .get_player_item_type_count(this.0, 2148, -1)
-                .unwrap_or(0) as u64;
-            let p = ctx
-                .get_player_item_type_count(this.0, 2152, -1)
-                .unwrap_or(0) as u64;
-            let c = ctx
-                .get_player_item_type_count(this.0, 2160, -1)
-                .unwrap_or(0) as u64;
+            let g = u64::from(
+                ctx.get_player_item_type_count(this.0, 2148, -1)
+                    .unwrap_or(0),
+            );
+            let p = u64::from(
+                ctx.get_player_item_type_count(this.0, 2152, -1)
+                    .unwrap_or(0),
+            );
+            let c = u64::from(
+                ctx.get_player_item_type_count(this.0, 2160, -1)
+                    .unwrap_or(0),
+            );
             Ok(g + p * 100 + c * 10_000)
         })
     });
@@ -718,7 +724,7 @@ fn add_account_and_inventory_methods<M: UserDataMethods<CreatureRef>>(methods: &
                     None => Ok(Value::Nil),
                 }
             } else {
-                call_lua_add_item(this.0, item_type, count.min(u16::MAX as u32) as u16)
+                call_lua_add_item(this.0, item_type, count.min(u32::from(u16::MAX)) as u16)
                     .map_err(mlua::Error::runtime)?;
                 Ok(Value::Nil)
             }
@@ -864,8 +870,7 @@ fn add_account_and_inventory_methods<M: UserDataMethods<CreatureRef>>(methods: &
             Some(iid) => with_ctx(|ctx| {
                 Ok(ctx
                     .get_container_data(iid)
-                    .map(|d| d.item_holding_count)
-                    .unwrap_or(0))
+                    .map_or(0, |d| d.item_holding_count))
             }),
             None => Ok(0),
         }
@@ -879,8 +884,7 @@ fn add_account_and_inventory_methods<M: UserDataMethods<CreatureRef>>(methods: &
         with_ctx(|ctx| {
             Ok(ctx
                 .get_player_container_id(this.0, container_id)
-                .map(i32::from)
-                .unwrap_or(-1))
+                .map_or(-1, i32::from))
         })
     });
 
@@ -899,8 +903,7 @@ fn add_account_and_inventory_methods<M: UserDataMethods<CreatureRef>>(methods: &
         with_ctx(|ctx| {
             Ok(ctx
                 .get_player_container_index(this.0, client_cid)
-                .map(i32::from)
-                .unwrap_or(-1))
+                .map_or(-1, i32::from))
         })
     });
 
@@ -1571,8 +1574,7 @@ fn parse_conjure_item_args(
     let effect = args
         .get(4)
         .and_then(value_as_i32)
-        .map(|n| n.clamp(0, 255) as u8)
-        .unwrap_or(14); // CONST_ME_MAGIC_RED
+        .map_or(14, |n| n.clamp(0, 255) as u8); // CONST_ME_MAGIC_RED
     Ok(ConjureRequest {
         player,
         mana_cost,

@@ -95,19 +95,15 @@ pub(crate) fn capture_creature_stack_snapshot(
     world: &GameWorld,
     pos: Position,
 ) -> CreatureStackSnapshot {
-    world
-        .map
-        .get_tile(pos)
-        .map(|t| {
-            let body = t.body();
-            CreatureStackSnapshot {
-                creatures: body.creatures().to_vec(),
-                ground_present: body.ground.is_some(),
-                bottom_down_count: cip_bottom_down_count(world, body),
-                top_item_count: body.top_items().len(),
-            }
-        })
-        .unwrap_or_default()
+    world.map.get_tile(pos).map_or_default(|t| {
+        let body = t.body();
+        CreatureStackSnapshot {
+            creatures: body.creatures().to_vec(),
+            ground_present: body.ground.is_some(),
+            bottom_down_count: cip_bottom_down_count(world, body),
+            top_item_count: body.top_items().len(),
+        }
+    })
 }
 
 fn occupies_shared_map_slot(world: &GameWorld, cid: CreatureId) -> bool {
@@ -223,9 +219,9 @@ struct PendingChainTurn {
 
 /// C++ `Position::areInRange<1,1,0>` — dx<=1, dy<=1, dz==0.
 pub(crate) fn are_in_range_1_1_0(a: Position, b: Position) -> bool {
-    let dx = (a.x as i32 - b.x as i32).unsigned_abs();
-    let dy = (a.y as i32 - b.y as i32).unsigned_abs();
-    let dz = (a.z as i32 - b.z as i32).unsigned_abs();
+    let dx = (i32::from(a.x) - i32::from(b.x)).unsigned_abs();
+    let dy = (i32::from(a.y) - i32::from(b.y)).unsigned_abs();
+    let dz = (i32::from(a.z) - i32::from(b.z)).unsigned_abs();
     dx <= 1 && dy <= 1 && dz == 0
 }
 
@@ -235,9 +231,9 @@ pub(crate) fn are_in_range_1_1_0(a: Position, b: Position) -> bool {
 /// triggers `SendFullScreen` (0x64). 1098 uses `areInRange<1,1,0>` (dz==0) — z-changes
 /// are always teleports (full screen 0x64). See `docs/772_FLOOR_CHANGE_DESYNC.md`.
 fn are_in_range_1_1_1(a: Position, b: Position) -> bool {
-    let dx = (a.x as i32 - b.x as i32).unsigned_abs();
-    let dy = (a.y as i32 - b.y as i32).unsigned_abs();
-    let dz = (a.z as i32 - b.z as i32).unsigned_abs();
+    let dx = (i32::from(a.x) - i32::from(b.x)).unsigned_abs();
+    let dy = (i32::from(a.y) - i32::from(b.y)).unsigned_abs();
+    let dz = (i32::from(a.z) - i32::from(b.z)).unsigned_abs();
     dx <= 1 && dy <= 1 && dz <= 1
 }
 
@@ -362,8 +358,8 @@ pub(crate) fn ground_speed_for_tile_body(
 /// TFS `Position::getDirectionTo` — cardinal/diagonal direction between two positions.
 /// C++ ref: src/position.h getDirectionTo
 pub(crate) fn direction_from_positions(from: Position, to: Position) -> Direction {
-    let dx = to.x as i32 - from.x as i32;
-    let dy = to.y as i32 - from.y as i32;
+    let dx = i32::from(to.x) - i32::from(from.x);
+    let dy = i32::from(to.y) - i32::from(from.y);
     match (dx.signum(), dy.signum()) {
         (0, -1) => Direction::North,
         (0, 1) => Direction::South,
@@ -477,8 +473,8 @@ pub(crate) fn tile_query_add_creature(
 
 fn set_direction_from_step(old_pos: Position, new_pos: Position, creature: &mut CreatureKind) {
     let teleport = old_pos.z != new_pos.z
-        || (old_pos.x as i32 - new_pos.x as i32).abs() > 1
-        || (old_pos.y as i32 - new_pos.y as i32).abs() > 1;
+        || (i32::from(old_pos.x) - i32::from(new_pos.x)).abs() > 1
+        || (i32::from(old_pos.y) - i32::from(new_pos.y)).abs() > 1;
     if teleport {
         return;
     }
@@ -789,8 +785,7 @@ impl GameWorld {
                 let dir_byte = self
                     .creatures
                     .get(cid)
-                    .map(|k| k.base().direction as u8)
-                    .unwrap_or(0);
+                    .map_or(0, |k| k.base().direction as u8);
                 self.enqueue_encoded(conn, self.codec.encode_cancel_walk(dir_byte));
             }
             self.creature_todo_clear(cid);
@@ -969,27 +964,21 @@ impl GameWorld {
             set_direction_from_step(old_pos, new_pos, k);
         }
 
-        let gs_dest = self
-            .map
-            .get_tile(new_pos)
-            .map(|t| ground_speed_for_tile_body(t.body(), self.items_db.as_ref()))
-            .unwrap_or(150);
+        let gs_dest = self.map.get_tile(new_pos).map_or(150, |t| {
+            ground_speed_for_tile_body(t.body(), self.items_db.as_ref())
+        });
         // `DiagonalMove` needs both axes and the same Z (`cract.cc:1472`). The queued
         // direction ignores Z, so a diagonal stair must not wait ×3.
         let waypoint_cost = notify_go_waypoint_cost(old_pos, new_pos);
-        let notify_go_ms = self
-            .creatures
-            .get(cid)
-            .map(|k| {
-                get_step_duration_ms_with_waypoint_cost(
-                    k,
-                    k.base(),
-                    waypoint_cost,
-                    gs_dest,
-                    &self.mechanics,
-                )
-            })
-            .unwrap_or(0);
+        let notify_go_ms = self.creatures.get(cid).map_or(0, |k| {
+            get_step_duration_ms_with_waypoint_cost(
+                k,
+                k.base(),
+                waypoint_cost,
+                gs_dest,
+                &self.mechanics,
+            )
+        });
         if let Some(k) = self.creatures.get_mut(cid) {
             let base = k.base_mut();
             base.last_step = Some(Instant::now());
@@ -1085,8 +1074,7 @@ impl GameWorld {
         let earliest = self
             .creatures
             .get(cid)
-            .map(|k| k.base().earliest_walk_server_ms)
-            .unwrap_or(0);
+            .map_or(0, |k| k.base().earliest_walk_server_ms);
         if earliest <= self.clock.server_ms {
             return;
         }
@@ -1258,11 +1246,9 @@ impl GameWorld {
         {
             return;
         }
-        let ground_speed = self
-            .map
-            .get_tile(pos)
-            .map(|t| ground_speed_for_tile_body(t.body(), self.items_db.as_ref()))
-            .unwrap_or(150);
+        let ground_speed = self.map.get_tile(pos).map_or(150, |t| {
+            ground_speed_for_tile_body(t.body(), self.items_db.as_ref())
+        });
         let server_ms_opt = Some(self.clock.server_ms);
         let ticks = {
             let Some(k) = self.creatures.get(cid) else {
@@ -1338,11 +1324,9 @@ impl GameWorld {
         let wall_now = Instant::now();
         let server_ms_opt = Some(self.clock.server_ms);
 
-        let ground_speed = self
-            .map
-            .get_tile(pos)
-            .map(|t| ground_speed_for_tile_body(t.body(), self.items_db.as_ref()))
-            .unwrap_or(150);
+        let ground_speed = self.map.get_tile(pos).map_or(150, |t| {
+            ground_speed_for_tile_body(t.body(), self.items_db.as_ref())
+        });
 
         let ticks = {
             let Some(k) = self.creatures.get(cid) else {
@@ -1448,8 +1432,7 @@ impl GameWorld {
             let d = self
                 .creatures
                 .get(cid)
-                .map(|k| k.base().direction)
-                .unwrap_or(Direction::North);
+                .map_or(Direction::North, |k| k.base().direction);
             let msg = ret.description();
             self.enqueue_outgoing(
                 conn,
@@ -1522,32 +1505,28 @@ impl GameWorld {
         now: Instant,
         _fired_deadline: Option<Instant>,
     ) {
-        let walk_delay = self
-            .creatures
-            .get(cid)
-            .map(|k| {
-                // Phase 4: 1098 `get_walk_delay` path deleted — both eras use `EarliestWalkTime`.
-                // C++ has a single source of truth: `EarliestWalkTime`, fixed by `NotifyGo`
-                // at step-completion and consumed by `CalculateDelay` (`cract.cc:918-923`,
-                // `:1515-1525`). Derive the gate from `earliest_walk_server_ms` directly
-                // instead of recomputing `completed_step_duration_ms` from **current**
-                // speed/conditions (audit #5/#6 — the recomputation applied `last_step_cost
-                // = 2` on z-change and re-read speed, both diverging from C++ which fixes
-                // the delay at step-completion time).
-                let d = k
-                    .base()
-                    .earliest_walk_server_ms
-                    .saturating_sub(self.clock.server_ms) as i64;
-                tracing::debug!(
-                    ?cid,
-                    earliest_walk_ms = k.base().earliest_walk_server_ms,
-                    server_ms = self.clock.server_ms,
-                    walk_delay = d,
-                    queue_len = k.base().walk_queue.len(),
-                );
-                d
-            })
-            .unwrap_or(0);
+        let walk_delay = self.creatures.get(cid).map_or(0, |k| {
+            // Phase 4: 1098 `get_walk_delay` path deleted — both eras use `EarliestWalkTime`.
+            // C++ has a single source of truth: `EarliestWalkTime`, fixed by `NotifyGo`
+            // at step-completion and consumed by `CalculateDelay` (`cract.cc:918-923`,
+            // `:1515-1525`). Derive the gate from `earliest_walk_server_ms` directly
+            // instead of recomputing `completed_step_duration_ms` from **current**
+            // speed/conditions (audit #5/#6 — the recomputation applied `last_step_cost
+            // = 2` on z-change and re-read speed, both diverging from C++ which fixes
+            // the delay at step-completion time).
+            let d = k
+                .base()
+                .earliest_walk_server_ms
+                .saturating_sub(self.clock.server_ms) as i64;
+            tracing::debug!(
+                ?cid,
+                earliest_walk_ms = k.base().earliest_walk_server_ms,
+                server_ms = self.clock.server_ms,
+                walk_delay = d,
+                queue_len = k.base().walk_queue.len(),
+            );
+            d
+        });
 
         let mut stopped_without_reschedule = false;
 
@@ -1607,8 +1586,8 @@ impl GameWorld {
                 if let Some(dest) = pop_dest
                     && let Some(cur_pos) = self.creatures.get(cid).map(|k| k.position())
                 {
-                    let dx = (cur_pos.x as i32 - dest.x as i32).unsigned_abs();
-                    let dy = (cur_pos.y as i32 - dest.y as i32).unsigned_abs();
+                    let dx = (i32::from(cur_pos.x) - i32::from(dest.x)).unsigned_abs();
+                    let dy = (i32::from(cur_pos.y) - i32::from(dest.y)).unsigned_abs();
                     if dx > 1 || dy > 1 || cur_pos.z != dest.z {
                         self.on_walk_step_not_accessible(cid);
                         return;
@@ -1740,7 +1719,7 @@ impl GameWorld {
                             |k| matches!(k, CreatureKind::Player(p) if p.is_otclient()),
                         );
                         let use_notify_go = is_772 && !is_otclient;
-                        let overall_old_stack = segments.first().map(|s| s.old_stack).unwrap_or(1);
+                        let overall_old_stack = segments.first().map_or(1, |s| s.old_stack);
                         if let Some(conn) = self.conn_for_creature(cid) {
                             // A step onto stairs is two 7.72 `Move`s: the step, then the
                             // collision's `MoveTopRel` (`moveuse.cc` MoveTopRel -> `::Move`),
@@ -1815,17 +1794,11 @@ impl GameWorld {
                             .get(cid)
                             .is_some_and(|k| matches!(k, CreatureKind::Player(_)))
                         {
-                            let gs_dest = self
-                                .map
-                                .get_tile(new_pos)
-                                .map(|t| {
-                                    ground_speed_for_tile_body(t.body(), self.items_db.as_ref())
-                                })
-                                .unwrap_or(150);
-                            let (go_dbg, eff_dbg, wire_dbg, step_ms) = self
-                                .creatures
-                                .get(cid)
-                                .map(|k| {
+                            let gs_dest = self.map.get_tile(new_pos).map_or(150, |t| {
+                                ground_speed_for_tile_body(t.body(), self.items_db.as_ref())
+                            });
+                            let (go_dbg, eff_dbg, wire_dbg, step_ms) =
+                                self.creatures.get(cid).map_or((0, 0, 0, 0), |k| {
                                     let base = k.base();
                                     let go = crate::walk::walk_timing::go_strength_for_walk_pub(
                                         crate::walk::walk_timing::WalkSpeedRole::Player,
@@ -1846,8 +1819,7 @@ impl GameWorld {
                                         &self.mechanics,
                                     );
                                     (go, eff, wire, ms)
-                                })
-                                .unwrap_or((0, 0, 0, 0));
+                                });
                             let ground_id = self
                                 .map
                                 .get_tile(new_pos)
@@ -1868,8 +1840,7 @@ impl GameWorld {
                                 earliest_walk_ms = self
                                     .creatures
                                     .get(cid)
-                                    .map(|k| k.base().earliest_walk_server_ms)
-                                    .unwrap_or(0),
+                                    .map_or(0, |k| k.base().earliest_walk_server_ms),
                                 "player walk step",
                             );
                         }
@@ -2035,8 +2006,7 @@ impl GameWorld {
         let raw_initial_stack = self
             .map
             .get_tile(old_pos)
-            .map(|t| self_move_stack_pos(self, cid, t.body()))
-            .unwrap_or(-1);
+            .map_or(-1, |t| self_move_stack_pos(self, cid, t.body()));
         let initial_old_stack = if raw_initial_stack >= 0 {
             raw_initial_stack
         } else {
@@ -2049,8 +2019,7 @@ impl GameWorld {
         let has_ground = self
             .map
             .get_tile(dest_pos)
-            .map(|t| t.body().ground.is_some())
-            .unwrap_or(false);
+            .is_some_and(|t| t.body().ground.is_some());
         let initial_teleport =
             !has_ground || !is_adjacent_move(&self.codec, otclient, old_pos, dest_pos);
         // Move creature to initial destination.
@@ -2085,8 +2054,7 @@ impl GameWorld {
             let chain_has_ground = self
                 .map
                 .get_tile(new_pos)
-                .map(|t| t.body().ground.is_some())
-                .unwrap_or(false);
+                .is_some_and(|t| t.body().ground.is_some());
             let chain_teleport =
                 !chain_has_ground || !is_adjacent_move(&self.codec, otclient, final_pos, new_pos);
 
@@ -2242,10 +2210,7 @@ impl GameWorld {
             );
             debug_assert!(
                 ghost_positions.is_empty(),
-                "GHOST: creature {:?} still on tiles {:?} after move to {:?}",
-                cid,
-                ghost_positions,
-                final_pos
+                "GHOST: creature {cid:?} still on tiles {ghost_positions:?} after move to {final_pos:?}"
             );
         }
 
@@ -2262,8 +2227,7 @@ impl GameWorld {
             );
             debug_assert!(
                 on_final,
-                "GHOST: creature {:?} not on final tile {:?} after move",
-                cid, final_pos
+                "GHOST: creature {cid:?} not on final tile {final_pos:?} after move"
             );
         }
 
@@ -2318,8 +2282,7 @@ impl GameWorld {
             );
             debug_assert!(
                 on_from,
-                "move_creature_on_map: creature {:?} not on `from` tile {:?} (actual {:?})",
-                cid, from, actual
+                "move_creature_on_map: creature {cid:?} not on `from` tile {from:?} (actual {actual:?})"
             );
         }
 
@@ -2478,8 +2441,7 @@ impl GameWorld {
         let (item_type, action_id, unique_id) = self
             .items
             .get(item_id)
-            .map(|i| (i.item_type, i.action_id(), i.unique_id()))
-            .unwrap_or((0, 0, 0));
+            .map_or((0, 0, 0), |i| (i.item_type, i.action_id(), i.unique_id()));
         crate::game_world::TileMoveEventItem {
             item_id,
             item_type,
@@ -2550,7 +2512,7 @@ impl GameWorld {
                     return 0;
                 };
                 let mut cost = 0u32;
-                for &c in tile.body().creatures().iter() {
+                for &c in tile.body().creatures() {
                     if c != ctx.cid {
                         cost += CREATURE_ON_TILE_PATH_COST;
                     }
@@ -2561,8 +2523,7 @@ impl GameWorld {
                 ctx.world
                     .map
                     .get_tile(pos)
-                    .map(|t| ctx.world.tile_ground_speed(t.body()))
-                    .unwrap_or(150)
+                    .map_or(150, |t| ctx.world.tile_ground_speed(t.body()))
             },
             Some(&mut *scratch),
         )?;

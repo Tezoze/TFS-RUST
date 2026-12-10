@@ -129,10 +129,7 @@ fn split_move_event_blocks(content: &str) -> Vec<String> {
     while let Some(start_idx) = rest.find(START) {
         let after_start = start_idx + START.len();
         let tail = &rest[after_start..];
-        let end_idx = tail
-            .find(START)
-            .map(|i| after_start + i)
-            .unwrap_or(rest.len());
+        let end_idx = tail.find(START).map_or(rest.len(), |i| after_start + i);
         blocks.push(rest[..end_idx].to_string());
         rest = &rest[end_idx..];
     }
@@ -476,9 +473,7 @@ fn parse_item_relative_dest(raw: &str) -> Option<RelocTo> {
 
     let (dx, _) = parse_item_axis_expr(&x_expr)?;
     if y_expr.contains(":getPosition().y") {
-        let dy = parse_item_axis_expr(&y_expr)
-            .map(|(offset, _)| offset)
-            .unwrap_or(0);
+        let dy = parse_item_axis_expr(&y_expr).map_or(0, |(offset, _)| offset);
         return Some(RelocTo::ItemRelative { dx, dy, z });
     }
     if let Some(y) = parse_lua_number_prefix(y_expr.trim()) {
@@ -523,7 +518,7 @@ fn parse_item_axis_expr(expr: &str) -> Option<(i16, bool)> {
             let num: i16 = rest
                 .trim()
                 .chars()
-                .take_while(|c| c.is_ascii_digit())
+                .take_while(char::is_ascii_digit)
                 .collect::<String>()
                 .parse()
                 .ok()?;
@@ -540,7 +535,7 @@ fn parse_item_axis_expr(expr: &str) -> Option<(i16, bool)> {
         let num: i16 = tail
             .trim_start_matches(['+', '-'])
             .chars()
-            .take_while(|c| c.is_ascii_digit())
+            .take_while(char::is_ascii_digit)
             .collect::<String>()
             .parse()
             .ok()?;
@@ -608,7 +603,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    const LEVEL_2_BRIDGE: &str = r#"local moveevent = MoveEvent()
+    const LEVEL_2_BRIDGE: &str = r"local moveevent = MoveEvent()
 
 function moveevent.onStepIn(creature, item, position, fromPosition)
 	if creature:isPlayer() and creature:getPlayer():getLevel() < 2 then
@@ -630,9 +625,9 @@ end
 moveevent:aid(3051)
 moveevent:tileItem(true)
 moveevent:register()
-"#;
+";
 
-    const PREMIUM_BRIDGE: &str = r#"local moveevent = MoveEvent()
+    const PREMIUM_BRIDGE: &str = r"local moveevent = MoveEvent()
 
 function moveevent.onStepIn(creature, item, position, fromPosition)
 	if creature:isPlayer() and not creature:getPlayer():isPremium() then
@@ -654,9 +649,9 @@ end
 moveevent:aid(3052)
 moveevent:tileItem(true)
 moveevent:register()
-"#;
+";
 
-    const DRUID_PORTAL: &str = r#"local moveevent = MoveEvent()
+    const DRUID_PORTAL: &str = r"local moveevent = MoveEvent()
 
 function moveevent.onStepIn(creature, item, position, fromPosition)
 	if creature:isPlayer() and (creature:getPlayer():getVocation():getId() == 2 or creature:getPlayer():getVocation():getId() == 6) then
@@ -668,7 +663,7 @@ end
 
 moveevent:aid(3116)
 moveevent:register()
-"#;
+";
 
     #[test]
     fn level_2_bridge_compiles_step_in_and_add_item() {
@@ -767,23 +762,23 @@ moveevent:register()
 
     #[test]
     fn skips_transform_and_storage_scripts() {
-        let block = r#"local moveevent = MoveEvent()
+        let block = r"local moveevent = MoveEvent()
 function moveevent.onStepIn(creature, item, position, fromPosition)
 	setStorageValue(creature, 1, 1)
 end
 moveevent:aid(3001)
 moveevent:register()
-"#;
+";
         assert!(parse_movement_file(block).is_empty());
 
-        let block2 = r#"local moveevent = MoveEvent()
+        let block2 = r"local moveevent = MoveEvent()
 function moveevent.onStepIn(creature, item, position, fromPosition)
 	doRelocate(item:getPosition(), {x=1,y=2,z=3})
 	item:transform(1234)
 end
 moveevent:aid(3001)
 moveevent:register()
-"#;
+";
         assert!(parse_movement_file(block2).is_empty());
     }
 

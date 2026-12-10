@@ -53,7 +53,7 @@ fn object_distance(a: Position, b: Position) -> i32 {
     if a.z != b.z {
         return i32::MAX;
     }
-    (a.x.abs_diff(b.x)).max(a.y.abs_diff(b.y)) as i32
+    i32::from((a.x.abs_diff(b.x)).max(a.y.abs_diff(b.y)))
 }
 
 impl GameWorld {
@@ -94,7 +94,7 @@ impl GameWorld {
         let Thing::Item(item_id) = thing else {
             return Err(ReturnValue::NotPossible);
         };
-        let item_type = self.items.get(item_id).map(|i| i.item_type).unwrap_or(0);
+        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
         let Some(it) = self.items_db.items.get(&item_type) else {
             return Err(ReturnValue::NotPossible);
         };
@@ -224,8 +224,7 @@ impl GameWorld {
         let name = self
             .creatures
             .get(cid)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_default();
+            .map_or_default(|k| k.base().name.clone());
         self.trades.sides.insert(
             cid,
             TradeSide {
@@ -245,8 +244,7 @@ impl GameWorld {
             let partner_name = self
                 .creatures
                 .get(partner)
-                .map(|k| k.base().name.clone())
-                .unwrap_or_default();
+                .map_or_default(|k| k.base().name.clone());
             let partner_item = self.trades.sides.get(&partner).map(|s| s.item);
             self.send_trade_offer(cid, &name, true, item_id);
             if let Some(pitem) = partner_item {
@@ -284,7 +282,7 @@ impl GameWorld {
         counter_offer: bool,
         index: u8,
     ) {
-        let Some(item_id) = self.inspect_trade(cid, !counter_offer, index as i32) else {
+        let Some(item_id) = self.inspect_trade(cid, !counter_offer, i32::from(index)) else {
             return;
         };
         let Some(item) = self.items.get(item_id) else {
@@ -293,11 +291,7 @@ impl GameWorld {
         let Some(it) = self.items_db.items.get(&item.item_type) else {
             return;
         };
-        let player_pos = self
-            .creatures
-            .get(cid)
-            .map(|k| k.position())
-            .unwrap_or_default();
+        let player_pos = self.creatures.get(cid).map_or_default(|k| k.position());
         let thing_pos = self.script_item_position(item_id).unwrap_or(player_pos);
         let look_d = look_distance_tfs(player_pos, thing_pos);
         let rune_vocs = self
@@ -348,9 +342,11 @@ impl GameWorld {
     }
 
     fn trade_next_sibling(&self, item_id: ItemId) -> Option<ItemId> {
-        let parent = match self.items.get(item_id).and_then(|i| i.parent) {
-            Some(Cylinder::Container { item_id, .. }) => item_id,
-            _ => return None,
+        let Some(Cylinder::Container {
+            item_id: parent, ..
+        }) = self.items.get(item_id).and_then(|i| i.parent)
+        else {
+            return None;
         };
         let kids = self.trade_child_items(parent);
         let i = kids.iter().position(|&id| id == item_id)?;
@@ -416,16 +412,8 @@ impl GameWorld {
         self.trades.sides.remove(&b);
         self.send_close_trade_to(a);
         self.send_close_trade_to(b);
-        let pos_a = self
-            .creatures
-            .get(a)
-            .map(|k| k.position())
-            .unwrap_or_default();
-        let pos_b = self
-            .creatures
-            .get(b)
-            .map(|k| k.position())
-            .unwrap_or_default();
+        let pos_a = self.creatures.get(a).map_or_default(|k| k.position());
+        let pos_b = self.creatures.get(b).map_or_default(|k| k.position());
         let from_a = self.items.get(item_a).and_then(|i| i.parent);
         let from_b = self.items.get(item_b).and_then(|i| i.parent);
         let tile_b = Cylinder::Tile { pos: pos_b };
@@ -574,15 +562,12 @@ impl GameWorld {
         };
         let partner_ok = self.creatures.player(side.partner).is_some();
         let accessible = self.trade_item_accessible(cid, side.item);
-        let (pos, partner_pos) = match (
+        let (Some(pos), Some(partner_pos)) = (
             self.creatures.get(cid).map(|k| k.position()),
             self.creatures.get(side.partner).map(|k| k.position()),
-        ) {
-            (Some(a), Some(b)) => (a, b),
-            _ => {
-                self.cancel_trade_for_player(cid);
-                return;
-            }
+        ) else {
+            self.cancel_trade_for_player(cid);
+            return;
         };
         if !partner_ok
             || !accessible
@@ -665,8 +650,7 @@ impl GameWorld {
     fn trade_child_items(&self, item_id: ItemId) -> Vec<ItemId> {
         self.container_registry
             .get(item_id)
-            .map(|c| c.items.clone())
-            .unwrap_or_default()
+            .map_or_default(|c| c.items.clone())
     }
 
     fn trade_contains(&self, inner: ItemId, outer: ItemId) -> bool {
@@ -703,13 +687,11 @@ impl GameWorld {
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.weight.saturating_mul(u32::from(item.count.max(1))))
-            .unwrap_or(0);
+            .map_or(0, |t| t.weight.saturating_mul(u32::from(item.count.max(1))));
         let nested = self
             .container_registry
             .get(item_id)
-            .map(|c| c.total_weight)
-            .unwrap_or(0);
+            .map_or(0, |c| c.total_weight);
         base.saturating_add(nested)
     }
 

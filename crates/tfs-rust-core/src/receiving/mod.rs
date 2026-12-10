@@ -79,7 +79,7 @@ pub(crate) fn handle_game_packet(
             }
         }
         GamePacket::StopAutoWalk => {
-            walk::stop_auto_walk(world, conn_id, now, game_rx, cmd_tx, pending)
+            walk::stop_auto_walk(world, conn_id, now, game_rx, cmd_tx, pending);
         }
         GamePacket::Attack { creature_id } => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
@@ -268,13 +268,9 @@ pub(crate) fn handle_game_packet(
         }
         GamePacket::BugReport(payload) => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
-                let pos = payload.position.unwrap_or_else(|| {
-                    world
-                        .creatures
-                        .get(cid)
-                        .map(|k| k.position())
-                        .unwrap_or_default()
-                });
+                let pos = payload
+                    .position
+                    .unwrap_or_else(|| world.creatures.get(cid).map_or_default(|k| k.position()));
                 crate::lua::scope::fire_on_player_report_bug(
                     world,
                     cid,

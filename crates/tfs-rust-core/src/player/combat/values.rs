@@ -63,52 +63,52 @@ impl SkillNr {
     /// C++ `WeaponTypeToSkill` — `crcombat.cc:150-162`.
     pub fn from_weapon_type(weapon_type: u8) -> Self {
         match weapon_type {
-            WEAPON_SWORD => SkillNr::Sword,
-            WEAPON_CLUB => SkillNr::Club,
-            WEAPON_AXE => SkillNr::Axe,
-            WEAPON_SHIELD => SkillNr::Shielding,
+            WEAPON_SWORD => Self::Sword,
+            WEAPON_CLUB => Self::Club,
+            WEAPON_AXE => Self::Axe,
+            WEAPON_SHIELD => Self::Shielding,
             // `WEAPON_AMMO` falls through to `Distance` (`crcombat.cc:158-159`).
-            WEAPON_DISTANCE | WEAPON_AMMO => SkillNr::Distance,
+            WEAPON_DISTANCE | WEAPON_AMMO => Self::Distance,
             // `WEAPON_NONE`, `WEAPON_WAND` → `SKILL_FIST` (`crcombat.cc:153,179-181`).
-            _ => SkillNr::Fist,
+            _ => Self::Fist,
         }
     }
 
     /// Resolve to the player's current skill level — C++ `Master->Skills[SkillNr]`.
     pub fn level(self, skills: &PlayerSkills) -> i32 {
         match self {
-            SkillNr::Fist => skills.fist,
-            SkillNr::Club => skills.club,
-            SkillNr::Sword => skills.sword,
-            SkillNr::Axe => skills.axe,
-            SkillNr::Distance => skills.dist,
-            SkillNr::Shielding => skills.shielding,
-            SkillNr::Fishing => skills.fishing,
+            Self::Fist => skills.fist,
+            Self::Club => skills.club,
+            Self::Sword => skills.sword,
+            Self::Axe => skills.axe,
+            Self::Distance => skills.dist,
+            Self::Shielding => skills.shielding,
+            Self::Fishing => skills.fishing,
         }
     }
 
     /// 772 `getSkillName` — `tools.cpp:764-796` (used in "You advanced in …").
     pub fn display_name(self) -> &'static str {
         match self {
-            SkillNr::Fist => "fist fighting",
-            SkillNr::Club => "club fighting",
-            SkillNr::Sword => "sword fighting",
-            SkillNr::Axe => "axe fighting",
-            SkillNr::Distance => "distance fighting",
-            SkillNr::Shielding => "shielding",
-            SkillNr::Fishing => "fishing",
+            Self::Fist => "fist fighting",
+            Self::Club => "club fighting",
+            Self::Sword => "sword fighting",
+            Self::Axe => "axe fighting",
+            Self::Distance => "distance fighting",
+            Self::Shielding => "shielding",
+            Self::Fishing => "fishing",
         }
     }
 
     /// All combat skills that take death try-loss (fist..fishing).
-    pub const COMBAT_ALL: [SkillNr; 7] = [
-        SkillNr::Fist,
-        SkillNr::Club,
-        SkillNr::Sword,
-        SkillNr::Axe,
-        SkillNr::Distance,
-        SkillNr::Shielding,
-        SkillNr::Fishing,
+    pub const COMBAT_ALL: [Self; 7] = [
+        Self::Fist,
+        Self::Club,
+        Self::Sword,
+        Self::Axe,
+        Self::Distance,
+        Self::Shielding,
+        Self::Fishing,
     ];
 }
 
@@ -199,8 +199,7 @@ impl GameWorld {
                 .ammo
                 .and_then(|aid| self.items.get(aid))
                 .and_then(|i| self.items_db.items.get(&i.item_type))
-                .map(|it| it.attack)
-                .unwrap_or(0);
+                .map_or(0, |it| it.attack);
             return (attack, SkillNr::Distance);
         }
         if let Some(iid) = weapons.throw_ {
@@ -235,8 +234,7 @@ impl GameWorld {
                 .items
                 .get(iid)
                 .and_then(|i| self.items_db.items.get(&i.item_type))
-                .map(|it| it.defense)
-                .unwrap_or(0);
+                .map_or(0, |it| it.defense);
             return (def, SkillNr::Shielding);
         }
         if let Some(iid) = weapons.close {
@@ -253,8 +251,7 @@ impl GameWorld {
                 .items
                 .get(iid)
                 .and_then(|i| self.items_db.items.get(&i.item_type))
-                .map(|it| it.defense)
-                .unwrap_or(0);
+                .map_or(0, |it| it.defense);
             return (def, SkillNr::Distance);
         }
         if weapons.missile.is_some() {
@@ -323,8 +320,7 @@ impl GameWorld {
                 .items
                 .get(iid)
                 .and_then(|i| self.items_db.items.get(&i.item_type))
-                .map(|it| it.shoot_range.max(1))
-                .unwrap_or(1);
+                .map_or(1, |it| it.shoot_range.max(1));
         }
         1
     }

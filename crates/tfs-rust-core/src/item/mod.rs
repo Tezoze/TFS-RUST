@@ -66,7 +66,7 @@ impl Item {
         }
         if it.charges != 0 {
             let charges = if count <= 1 {
-                it.charges.min(u16::MAX as u32) as u16
+                it.charges.min(u32::from(u16::MAX)) as u16
             } else {
                 count
             };
@@ -93,7 +93,7 @@ impl Item {
         if self.attributes.as_deref().is_some_and(|a| a.has_charges()) {
             return;
         }
-        self.set_charges(it.charges.min(u16::MAX as u32) as u16);
+        self.set_charges(it.charges.min(u32::from(u16::MAX)) as u16);
     }
 
     /// 772 `SplitObject` → `CopyObject` — copies all attributes before setting the new count.
@@ -107,10 +107,7 @@ impl Item {
     // === Convenience accessors for common attributes ===
 
     pub fn action_id(&self) -> u16 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_action_id())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.get_action_id())
     }
 
     pub fn set_action_id(&mut self, value: u16) {
@@ -120,10 +117,7 @@ impl Item {
     }
 
     pub fn unique_id(&self) -> u16 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_unique_id())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.get_unique_id())
     }
 
     pub fn set_unique_id(&mut self, value: u16) {
@@ -133,10 +127,7 @@ impl Item {
     }
 
     pub fn text(&self) -> &str {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_text())
-            .unwrap_or("")
+        self.attributes.as_deref().map_or("", |a| a.get_text())
     }
 
     pub fn set_text(&mut self, value: impl Into<String>) {
@@ -152,10 +143,7 @@ impl Item {
     }
 
     pub fn writer(&self) -> &str {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_writer())
-            .unwrap_or("")
+        self.attributes.as_deref().map_or("", |a| a.get_writer())
     }
 
     pub fn set_writer(&mut self, value: impl Into<String>) {
@@ -171,10 +159,7 @@ impl Item {
     }
 
     pub fn written_date(&self) -> i64 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_date())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.get_date())
     }
 
     pub fn set_written_date(&mut self, value: i64) {
@@ -206,10 +191,7 @@ pub fn format_written_date(unix_secs: i64) -> Option<String> {
 
 impl Item {
     pub fn sleeper_guid(&self) -> u32 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.sleeper_guid())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.sleeper_guid())
     }
 
     pub fn set_sleeper_guid(&mut self, value: u32) {
@@ -219,10 +201,7 @@ impl Item {
     }
 
     pub fn sleep_start(&self) -> u32 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.sleep_start())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.sleep_start())
     }
 
     pub fn set_sleep_start(&mut self, value: u32) {
@@ -245,8 +224,7 @@ impl Item {
     pub fn description(&self) -> &str {
         self.attributes
             .as_deref()
-            .map(|a| a.get_description())
-            .unwrap_or("")
+            .map_or("", |a| a.get_description())
     }
 
     pub fn set_description(&mut self, value: impl Into<String>) {
@@ -256,10 +234,7 @@ impl Item {
     }
 
     pub fn charges(&self) -> u16 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_charges())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.get_charges())
     }
 
     pub fn set_charges(&mut self, value: u16) {
@@ -269,10 +244,7 @@ impl Item {
     }
 
     pub fn duration(&self) -> i32 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_duration())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.get_duration())
     }
 
     pub fn set_duration(&mut self, value: i32) {
@@ -290,8 +262,7 @@ impl Item {
     pub fn decaying(&self) -> DecayState {
         self.attributes
             .as_deref()
-            .map(|a| a.get_decaying())
-            .unwrap_or(DecayState::False)
+            .map_or(DecayState::False, |a| a.get_decaying())
     }
 
     pub fn set_decaying(&mut self, state: DecayState) {
@@ -301,10 +272,7 @@ impl Item {
     }
 
     pub fn fluid_type(&self) -> u16 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_fluid_type())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.get_fluid_type())
     }
 
     pub fn set_fluid_type(&mut self, value: u16) {
@@ -314,10 +282,7 @@ impl Item {
     }
 
     pub fn depot_id(&self) -> u16 {
-        self.attributes
-            .as_deref()
-            .map(|a| a.get_depot_id())
-            .unwrap_or(0)
+        self.attributes.as_deref().map_or(0, |a| a.get_depot_id())
     }
 
     pub fn set_depot_id(&mut self, value: u16) {
@@ -370,10 +335,9 @@ impl Item {
         let w = self
             .attributes
             .as_deref()
-            .map(|a| a.base_weight_oz(type_weight))
-            .unwrap_or(type_weight);
+            .map_or(type_weight, |a| a.base_weight_oz(type_weight));
         if stackable {
-            w.saturating_mul(self.count.max(1) as u32)
+            w.saturating_mul(u32::from(self.count.max(1)))
         } else {
             w
         }
@@ -386,7 +350,7 @@ impl Item {
         items_db: &ItemDatabase,
     ) -> tfs_rust_common::Result<Self> {
         let count = rec.count.clamp(0, 10000) as u16;
-        let mut item = Item::new(rec.itemtype, count);
+        let mut item = Self::new(rec.itemtype, count);
         let is_container = items_db.is_container(rec.itemtype);
         if !rec.attributes.is_empty() {
             match crate::item::blob::parse_item_blob(&rec.attributes, is_container) {

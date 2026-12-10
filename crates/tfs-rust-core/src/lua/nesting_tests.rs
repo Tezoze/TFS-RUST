@@ -19,7 +19,7 @@ const GOLD_COIN: u16 = 3031;
 const CALLS_KEY: u32 = 4242;
 
 /// `onAddItem` (tile item) that creates another item on its own tile: re-fires itself forever.
-const SELF_TRIGGERING: &str = r#"
+const SELF_TRIGGERING: &str = r"
 CALLS_KEY = 4242
 calls = 0
 function selfTriggeringAddItem(item, tileItem, position)
@@ -28,7 +28,7 @@ function selfTriggeringAddItem(item, tileItem, position)
   Game.createItem(3031, 1, position)
   return true
 end
-"#;
+";
 
 fn world_with_self_triggering_tile(pos: Position) -> Option<(GameWorld, Rc<LuaEventDispatcher>)> {
     crate::lua::scope::register_lua_mutation_hooks();

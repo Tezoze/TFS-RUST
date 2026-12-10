@@ -362,7 +362,7 @@ impl GameWorld {
         if pos.z > 15 || !self.can_see_position(cid, pos) {
             return;
         }
-        let player_pos = self.creatures.get(cid).map(|k| k.position()).unwrap_or(pos);
+        let player_pos = self.creatures.get(cid).map_or(pos, |k| k.position());
         let Some(ctx) = MapDescribeCtx::from_world(self, cid, player_pos) else {
             return;
         };
@@ -374,9 +374,9 @@ impl GameWorld {
         map_tile_content_into(
             self,
             &ctx,
-            pos.x as i32,
-            pos.y as i32,
-            pos.z as i32,
+            i32::from(pos.x),
+            i32::from(pos.y),
+            i32::from(pos.z),
             &mut content,
         );
         let mut known = self.take_known_creatures_for_send(conn_id);

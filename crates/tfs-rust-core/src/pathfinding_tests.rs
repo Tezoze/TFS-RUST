@@ -126,7 +126,7 @@ fn scan_min_terrain_waypoints_ignores_blocked_tiles() {
     );
     let ground_from_map = |m: &Map, pos: Position| {
         m.get_tile(pos)
-            .and_then(|t| t.body().ground.map(|g| g as u32))
+            .and_then(|t| t.body().ground.map(u32::from))
             .unwrap_or(150)
     };
     assert_eq!(
@@ -497,9 +497,7 @@ fn reverse_obeys_allow_diagonal_false() {
                 dir,
                 Direction::North | Direction::East | Direction::South | Direction::West
             ),
-            "Path contains diagonal direction {:?}! Full path: {:?}",
-            dir,
-            path
+            "Path contains diagonal direction {dir:?}! Full path: {path:?}"
         );
     }
 }

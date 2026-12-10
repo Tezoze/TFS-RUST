@@ -63,7 +63,7 @@ impl GameWorld {
                 crate::formulas::WeakestTargetMetric::CurrentHp => base.health,
                 crate::formulas::WeakestTargetMetric::MaxHp => base.max_health,
             };
-            if best.map(|(_, b)| hp < b).unwrap_or(true) {
+            if best.is_none_or(|(_, b)| hp < b) {
                 best = Some((oid, hp));
             }
         }
@@ -426,8 +426,7 @@ impl GameWorld {
                 .monsters_db
                 .monsters
                 .get(&db_name)
-                .map(|t| t.attack_spells.as_slice())
-                .unwrap_or(&[]);
+                .map_or(&[][..], |t| t.attack_spells.as_slice());
             for spell in spells {
                 if spell_in_attack_range(spell, dist) {
                     return true;
@@ -472,8 +471,7 @@ impl GameWorld {
                 .monsters_db
                 .monsters
                 .get(&db_name)
-                .map(|t| t.attack_spells.as_slice())
-                .unwrap_or(&[]);
+                .map_or(&[][..], |t| t.attack_spells.as_slice());
             for spell in spells {
                 if spell_in_attack_range(spell, dist) {
                     return true;
@@ -530,8 +528,7 @@ impl GameWorld {
                     let mut min_range = self
                         .creatures
                         .get(best)
-                        .map(|k| manhattan(pos, k.position()))
-                        .unwrap_or(i32::MAX);
+                        .map_or(i32::MAX, |k| manhattan(pos, k.position()));
                     for &oid in result_list.iter().skip(1) {
                         let Some(d) = self
                             .creatures
@@ -559,7 +556,7 @@ impl GameWorld {
                     else {
                         continue;
                     };
-                    if best.map(|(_, m)| d < m).unwrap_or(true) {
+                    if best.is_none_or(|(_, m)| d < m) {
                         best = Some((oid, d));
                     }
                 }

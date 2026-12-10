@@ -330,11 +330,7 @@ fn house_door_item(world: &GameWorld, house_id: u32, door_id: u8) -> Option<crat
         return None;
     }
     world.items.iter().find_map(|(id, item)| {
-        let got = item
-            .attributes
-            .as_ref()
-            .map(|a| a.get_door_id())
-            .unwrap_or(0);
+        let got = item.attributes.as_ref().map_or(0, |a| a.get_door_id());
         if got != door_id {
             return None;
         }

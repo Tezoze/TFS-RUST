@@ -79,7 +79,7 @@ pub struct CombatList {
 
 impl Default for CombatList {
     fn default() -> Self {
-        Self::with_slots(CombatList::DEFAULT_SLOTS)
+        Self::with_slots(Self::DEFAULT_SLOTS)
     }
 }
 
@@ -136,8 +136,7 @@ impl CombatList {
         self.entries
             .iter()
             .find(|e| e.id == Some(id))
-            .map(|e| e.damage)
-            .unwrap_or(0)
+            .map_or(0, |e| e.damage)
     }
 
     /// 772 `GetMostDangerousAttacker` (`crcombat.cc:895-906`):

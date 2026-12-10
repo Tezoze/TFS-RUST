@@ -87,8 +87,7 @@ pub fn compile_native_spell_combats(data_dir: &Path) -> Vec<CompiledNativeSpellC
     let areas_path = spells_dir.join("areas.lua");
     let areas = std::fs::read_to_string(&areas_path)
         .ok()
-        .map(|content| parse_areas_lua(&content))
-        .unwrap_or_default();
+        .map_or_default(|content| parse_areas_lua(&content));
 
     let mut lua_files = Vec::new();
     collect_lua_files(&spells_dir, &mut lua_files);
@@ -404,13 +403,9 @@ fn parse_set_parameter_args(line: &str) -> Option<(String, String)> {
                 if depth == 0 {
                     let inner = &line[start..start + idx];
                     let key = comma
-                        .map(|c| inner[..c].trim())
-                        .unwrap_or(inner.trim())
+                        .map_or_else(|| inner.trim(), |c| inner[..c].trim())
                         .to_string();
-                    let value = comma
-                        .map(|c| inner[c + 1..].trim())
-                        .unwrap_or("")
-                        .to_string();
+                    let value = comma.map_or("", |c| inner[c + 1..].trim()).to_string();
                     return Some((key, value));
                 }
             }

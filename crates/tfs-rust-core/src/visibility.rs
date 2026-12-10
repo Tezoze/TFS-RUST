@@ -6,7 +6,7 @@ pub fn can_see_floor(viewer_z: u8, floor_z: u8) -> bool {
     if viewer_z <= 7 {
         floor_z <= 7
     } else {
-        (viewer_z as i32 - floor_z as i32).abs() <= 2
+        (i32::from(viewer_z) - i32::from(floor_z)).abs() <= 2
     }
 }
 

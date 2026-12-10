@@ -198,8 +198,7 @@ impl GameWorld {
             let is_container = self
                 .items
                 .get(slot_item)
-                .map(|i| self.items_db.is_container(i.item_type))
-                .unwrap_or(false);
+                .is_some_and(|i| self.items_db.is_container(i.item_type));
 
             if !ignore_equipped {
                 if let Some(item) = self.items.get(slot_item) {
@@ -515,8 +514,7 @@ impl GameWorld {
         self.items
             .get(iid)
             .and_then(|i| self.items_db.items.get(&i.item_type))
-            .map(|t| t.weapon_type)
-            .unwrap_or(WEAPON_NONE)
+            .map_or(WEAPON_NONE, |t| t.weapon_type)
     }
 
     /// TFS `Player::getWeaponSkill` — `player.cpp` ~243–278.
@@ -525,9 +523,8 @@ impl GameWorld {
             return 0;
         };
         use crate::player::combat::SkillNr;
-        let item_id = match item_id {
-            Some(id) => id,
-            None => return p.skill_level(SkillNr::Fist),
+        let Some(item_id) = item_id else {
+            return p.skill_level(SkillNr::Fist);
         };
         let Some(item) = self.items.get(item_id) else {
             return p.skill_level(SkillNr::Fist);

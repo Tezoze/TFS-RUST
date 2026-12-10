@@ -397,7 +397,7 @@ struct LootDef {
     #[serde(default)]
     text: Option<String>,
     #[serde(default)]
-    child: Option<Vec<LootDef>>,
+    child: Option<Vec<Self>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -467,16 +467,16 @@ struct SpellDef {
 impl LuaAtom {
     fn as_attr_string(&self) -> String {
         match self {
-            LuaAtom::Bool(b) => if *b { "1" } else { "0" }.to_string(),
-            LuaAtom::I64(n) => n.to_string(),
-            LuaAtom::F64(n) => {
+            Self::Bool(b) => if *b { "1" } else { "0" }.to_string(),
+            Self::I64(n) => n.to_string(),
+            Self::F64(n) => {
                 if n.fract() == 0.0 {
                     (*n as i64).to_string()
                 } else {
                     n.to_string()
                 }
             }
-            LuaAtom::String(s) => s.clone(),
+            Self::String(s) => s.clone(),
         }
     }
 }
@@ -709,16 +709,11 @@ fn loot_from_defs(defs: Vec<LootDef>, items: &ItemDatabase, file: &str) -> Resul
 }
 
 fn loot_from_def(def: LootDef, items: &ItemDatabase, file: &str) -> Result<Option<LootBlock>> {
-    if def.id == 0 || def.id > u16::MAX as u32 {
+    if def.id == 0 || def.id > u32::from(u16::MAX) {
         return Ok(None);
     }
     let id_u16 = def.id as u16;
-    if items
-        .items
-        .get(&id_u16)
-        .map(|t| t.name.is_empty())
-        .unwrap_or(true)
-    {
+    if items.items.get(&id_u16).is_none_or(|t| t.name.is_empty()) {
         warn!(
             target: "tfs_rust_content",
             file = %file,
@@ -1037,11 +1032,7 @@ fn emit_attr_value(out: &mut String, raw: &str) {
 fn emit_spell(out: &mut String, node: &MonsterSpellNode, depth: usize) {
     emit_indent(out, depth);
     out.push_str("{\n");
-    let name = node
-        .attributes
-        .get("name")
-        .map(String::as_str)
-        .unwrap_or("");
+    let name = node.attributes.get("name").map_or("", String::as_str);
     emit_kv_str(out, depth + 1, "name", name);
     for (xml, lua) in SPELL_XML_NUM {
         if let Some(v) = node.attributes.get(*xml) {

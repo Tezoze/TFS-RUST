@@ -162,18 +162,16 @@ impl GameWorld {
                         continue;
                     };
                     let item_type = item.item_type;
-                    let fluid = self
-                        .items_db
-                        .items
-                        .get(&item_type)
-                        .map(|t| {
+                    let fluid = self.items_db.items.get(&item_type).map_or_else(
+                        || item.fluid_type(),
+                        |t| {
                             if t.is_fluid_container() || t.is_splash() {
                                 item.get_sub_type(t)
                             } else {
                                 item.fluid_type()
                             }
-                        })
-                        .unwrap_or(item.fluid_type());
+                        },
+                    );
                     if fluid != 0 {
                         self.lua_script_item_remove(id, -1).log_refused();
                     } else if self

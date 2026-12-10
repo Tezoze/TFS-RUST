@@ -99,9 +99,9 @@ pub enum WeaponDef {
 impl WeaponDef {
     pub fn item_id(&self) -> u16 {
         match self {
-            WeaponDef::Wand(w) => w.item_id,
-            WeaponDef::Distance(d) => d.item_id,
-            WeaponDef::Melee(m) => m.item_id,
+            Self::Wand(w) => w.item_id,
+            Self::Distance(d) => d.item_id,
+            Self::Melee(m) => m.item_id,
         }
     }
 }

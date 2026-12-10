@@ -258,8 +258,7 @@ impl GameWorld {
         let hp_now = self
             .creatures
             .get(target)
-            .map(|k| k.base().health.max(0))
-            .unwrap_or(0);
+            .map_or(0, |k| k.base().health.max(0));
         let hp_damage = stimulus_damage.min(hp_now);
         let applied = {
             // 772 `Responsible`: the attacker, or its master when it has one. A master that
@@ -292,11 +291,7 @@ impl GameWorld {
             {
                 self.announce_creature_speed(target);
             }
-            let hp_after = self
-                .creatures
-                .get(target)
-                .map(|k| k.base().health)
-                .unwrap_or(0);
+            let hp_after = self.creatures.get(target).map_or(0, |k| k.base().health);
 
             // 7.72 `TCreature::Damage` sends, in order: player data and health bar
             // (`TSkillHitpoints::Set`), hit effect, damage text and pool, the victim's
@@ -357,7 +352,7 @@ impl GameWorld {
                 _ => false,
             },
             CreatureKind::Npc(_) => true,
-            _ => false,
+            CreatureKind::Player(_) => false,
         });
         if immune {
             return 0;

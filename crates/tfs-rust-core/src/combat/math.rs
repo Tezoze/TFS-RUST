@@ -43,18 +43,18 @@ impl FightMode {
     /// `AddPlayerStats` opcode (see `tasks/player-combat-plan.md` §0.2).
     pub fn from_wire(raw: u8) -> Self {
         match raw {
-            1 => FightMode::Offensive,
-            3 => FightMode::Defensive,
-            _ => FightMode::Balanced,
+            1 => Self::Offensive,
+            3 => Self::Defensive,
+            _ => Self::Balanced,
         }
     }
 
     /// Integer code passed to Tier-2 hooks (mirrors 772 `ATTACK_MODE_*`: 1/2/3).
     pub(crate) fn code(self) -> i32 {
         match self {
-            FightMode::Offensive => 1,
-            FightMode::Balanced => 2,
-            FightMode::Defensive => 3,
+            Self::Offensive => 1,
+            Self::Balanced => 2,
+            Self::Defensive => 3,
         }
     }
 }
@@ -291,8 +291,8 @@ pub fn weapon_damage(
                 attack,
                 attack_factor,
             );
-            let max_value = (max_value as f64).floor() as i32;
-            let min_value = (max_value as f64 * 0.15_f64).floor() as i32;
+            let max_value = f64::from(max_value).floor() as i32;
+            let min_value = (f64::from(max_value) * 0.15_f64).floor() as i32;
             // Magnitude only — callers treat this as a positive roll like ClassicProbe.
             crate::combat::rng::triangular_random_glibc(parity, min_value, max_value).max(0)
         }
@@ -550,7 +550,7 @@ pub fn distribute_experience(
     }
     damage_shares
         .iter()
-        .map(|&dmg| (total_exp as u128 * dmg as u128 / total_damage as u128) as u64)
+        .map(|&dmg| (u128::from(total_exp) * u128::from(dmg) / u128::from(total_damage)) as u64)
         .collect()
 }
 
@@ -568,12 +568,13 @@ pub fn pvp_kill_experience_amount(
     if amount == 0 || victim_level <= 0 || profile.pvp_exp_cap_den == 0 {
         return 0;
     }
-    let max_level =
-        (victim_level as i64 * profile.pvp_exp_cap_num as i64) / profile.pvp_exp_cap_den as i64;
-    if attacker_level as i64 >= max_level {
+    let max_level = (i64::from(victim_level) * i64::from(profile.pvp_exp_cap_num))
+        / i64::from(profile.pvp_exp_cap_den);
+    if i64::from(attacker_level) >= max_level {
         return 0;
     }
-    (((max_level - attacker_level as i64) as u128 * amount as u128) / victim_level as u128) as u64
+    (((max_level - i64::from(attacker_level)) as u128 * u128::from(amount)) / victim_level as u128)
+        as u64
 }
 
 /// Tries for one skill level. Callers subtract this and increment the level.
@@ -626,8 +627,8 @@ pub enum DotElement {
 impl DotElement {
     fn code(self) -> i32 {
         match self {
-            DotElement::Fire => 0,
-            DotElement::Energy => 1,
+            Self::Fire => 0,
+            Self::Energy => 1,
         }
     }
 }

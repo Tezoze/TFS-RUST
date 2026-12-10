@@ -203,10 +203,7 @@ impl LuaRuntime {
                         .map_err(|e| e.to_string())?;
                     self.register_npc_callback(id, reg_key);
                     action_name_to_id.insert(name.clone(), id);
-                    def.custom_actions.push(NpcCallbackSlot {
-                        name: name.clone(),
-                        id,
-                    });
+                    def.custom_actions.push(NpcCallbackSlot { name, id });
                 }
             }
 
@@ -223,10 +220,7 @@ impl LuaRuntime {
                         .map_err(|e| e.to_string())?;
                     self.register_npc_callback(id, reg_key);
                     pred_name_to_id.insert(name.clone(), id);
-                    def.custom_predicates.push(NpcCallbackSlot {
-                        name: name.clone(),
-                        id,
-                    });
+                    def.custom_predicates.push(NpcCallbackSlot { name, id });
                 }
             }
 
@@ -577,7 +571,7 @@ impl LuaRuntime {
         if dir.is_dir() {
             let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
                 .map_err(|e| format!("read catalogs {}: {e}", dir.display()))?
-                .filter_map(|e| e.ok())
+                .filter_map(std::result::Result::ok)
                 .map(|e| e.path())
                 .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("lua"))
                 .filter(|p| {
@@ -602,11 +596,8 @@ impl LuaRuntime {
                     .set_name(&path_str)
                     .eval()
                     .map_err(|e| format!("failed to load NPC catalog {path_str}: {e}"))?;
-                let table = match value {
-                    mlua::Value::Table(table) => table,
-                    _ => {
-                        return Err(format!("NPC catalog {path_str} must return a rules table"));
-                    }
+                let mlua::Value::Table(table) = value else {
+                    return Err(format!("NPC catalog {path_str} must return a rules table"));
                 };
                 catalogs
                     .set(key, table)
@@ -849,11 +840,7 @@ mod tests {
         let file = tfs_rust_content::npc_import::parse_npc_file(&root, &root.join("albert.npc"))
             .expect("parse");
         let pending = tfs_rust_content::npc_import::lower_npc(file, None).expect("lower");
-        let rule_count = pending
-            .dialogue
-            .as_ref()
-            .map(|d| d.rules.len())
-            .unwrap_or(0);
+        let rule_count = pending.dialogue.as_ref().map_or(0, |d| d.rules.len());
         let lua_src = tfs_rust_content::npc_import::emit_npc_lua(&pending);
 
         let mut runtime = LuaRuntime::new().expect("rt");

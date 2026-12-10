@@ -147,8 +147,8 @@ impl GameWorld {
         let positions: Vec<Position> = offsets
             .iter()
             .filter_map(|&(dx, dy)| {
-                let tx = center.x as i32 + dx;
-                let ty = center.y as i32 + dy;
+                let tx = i32::from(center.x) + dx;
+                let ty = i32::from(center.y) + dy;
                 if tx < 0 || ty < 0 {
                     return None;
                 }
@@ -395,8 +395,7 @@ impl GameWorld {
                     let zone = self
                         .map
                         .get_tile(pos)
-                        .map(|t| t.body().zone)
-                        .unwrap_or(ZoneType::Normal);
+                        .map_or(ZoneType::Normal, |t| t.body().zone);
                     (pos, zone)
                 })
                 .collect()
@@ -433,11 +432,7 @@ impl GameWorld {
         if request.distance_effect > 0
             && let Some(cid) = caster_id
         {
-            let from = self
-                .creatures
-                .get(cid)
-                .map(|k| k.position())
-                .unwrap_or(caster_pos);
+            let from = self.creatures.get(cid).map_or(caster_pos, |k| k.position());
             self.broadcast_distance_shoot(from, center, request.distance_effect as u8);
         }
 
@@ -530,11 +525,7 @@ impl GameWorld {
                 // `mark_dead` leaves the body, but `apply_creature_death` (tests/Lua) still
                 // removes immediately. Snapshot also forces killing-blow HP percent to 0.
                 let notify_snap = self.combat_notify_snapshot(target_id);
-                let hp_before = self
-                    .creatures
-                    .get(target_id)
-                    .map(|k| k.base().health)
-                    .unwrap_or(0);
+                let hp_before = self.creatures.get(target_id).map_or(0, |k| k.base().health);
 
                 if !no_damage {
                     // Roll damage — 1098 `getCombatDamage` (`combat.cpp:100`). For
@@ -593,8 +584,7 @@ impl GameWorld {
                     let go_act = self
                         .creatures
                         .get(target_id)
-                        .map(|k| k.base().base_speed)
-                        .unwrap_or(0);
+                        .map_or(0, |k| k.base().base_speed);
                     crate::creature::apply_spell_speed_mdact(&mut cond, go_act, spec.speed);
                     let ctype = cond.ctype;
                     // 7.72 `Shielding` re-arms a running `SKILL_MANASHIELD` with `SetTimer`,

@@ -140,8 +140,7 @@ impl GameWorld {
                 let dir = self
                     .creatures
                     .get(cid)
-                    .map(|k| k.base().direction)
-                    .unwrap_or(Direction::North);
+                    .map_or(Direction::North, |k| k.base().direction);
                 let tiles = Self::monster_idle_spell_tiles(spell, pos, dir, pos);
                 self.monster_cast_area(cid, &tiles, pos, spell, power, aggressive);
             }
@@ -208,8 +207,7 @@ impl GameWorld {
             let victims: Vec<CreatureId> = self
                 .map
                 .get_tile(tile)
-                .map(|t| t.body().creatures().to_vec())
-                .unwrap_or_default();
+                .map_or_default(|t| t.body().creatures().to_vec());
             for victim in victims {
                 if matches!(self.creatures.get(victim), Some(k) if k.position() == tile) {
                     self.monster_idle_apply_spell_impact(cid, victim, spell, power);

@@ -139,10 +139,7 @@ fn classify_global_event(table: &Table, _name: &str) -> Result<Classify, LuaErro
         return Ok(Classify::TimerUnsupported);
     }
 
-    let lowered = type_name
-        .as_deref()
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
+    let lowered = type_name.as_deref().map_or_default(str::to_ascii_lowercase);
     if lowered == "startup" || on_startup.is_some() {
         return Ok(Classify::Dispatch(GlobalEventKind::Startup, "onStartup"));
     }

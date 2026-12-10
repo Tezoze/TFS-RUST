@@ -17,7 +17,7 @@ use tfs_rust_content::vocations::VocationDef;
 /// profile in scope. The hookable Tier-2 path is `combat::math::experience_for_level`.
 // C++ reference: `Player::getExpForLevel` / `crskill.cc:352` `TSkillLevel::GetExpForLevel`.
 pub fn total_experience_for_level(level: u32) -> u64 {
-    crate::combat::math::experience_for_level_poly(level as i64, 100).max(0) as u64
+    crate::combat::math::experience_for_level_poly(i64::from(level), 100).max(0) as u64
 }
 
 /// Experience needed to go from `level` to `level + 1`.
@@ -91,8 +91,8 @@ impl VocationProfile {
         // at load (`vocation.cpp` `gainCap`). Keep `VocationDef` in oz for data-pack
         // parity; convert here so `Player.capacity` / level-up stay in centi-oz.
         Self {
-            id: d.id as i32,
-            from_vocation: d.from_vocation as i32,
+            id: i32::from(d.id),
+            from_vocation: i32::from(d.from_vocation),
             base_speed: d.base_speed,
             gain_hp: d.gain_hp,
             gain_mana: d.gain_mana,

@@ -96,14 +96,14 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let iid = self.resolve_item_u64(id)?;
         let item = self.items.get(iid)?;
         let it = self.items_db.items.get(&item.item_type);
-        let tw = it.map(|t| t.weight).unwrap_or(0);
-        let stack = it.map(|t| t.stackable()).unwrap_or(false);
+        let tw = it.map_or(0, |t| t.weight);
+        let stack = it.is_some_and(|t| t.stackable());
         let w = item.total_weight_oz(tw, stack);
         Some(tfs_rust_common::ScriptItemData {
             item_type: item.item_type,
             count: item.count,
             weight: w,
-            name: it.map(|t| t.name.clone()).unwrap_or_default(),
+            name: it.map_or_default(|t| t.name.clone()),
             action_id: item.action_id(),
             unique_id: u32::from(item.unique_id()),
             is_store_item: item.is_store_item(),
@@ -111,7 +111,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 Some(t) if t.is_fluid_container() || t.is_splash() => item.get_sub_type(t),
                 _ => item.fluid_type(),
             },
-            sub_type: it.map(|t| item.get_sub_type(t)).unwrap_or(item.count),
+            sub_type: it.map_or(item.count, |t| item.get_sub_type(t)),
         })
     }
 
@@ -128,7 +128,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     ) -> Option<tfs_rust_common::ScriptItemId> {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.find_item_of_type(cid, item_id, depth_search, sub_type)
-            .map(GameWorld::item_to_script_id)
+            .map(Self::item_to_script_id)
     }
 
     fn is_registered_container(&self, item_id: tfs_rust_common::ScriptItemId) -> bool {
@@ -151,7 +151,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     ) -> Option<tfs_rust_common::ScriptItemId> {
         let cid = self.resolve_item_u64(container_id)?;
         self.script_container_item_at(cid, index)
-            .map(GameWorld::item_to_script_id)
+            .map(Self::item_to_script_id)
     }
 
     fn get_container_items(
@@ -163,7 +163,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         };
         self.script_container_items(root)
             .into_iter()
-            .map(GameWorld::item_to_script_id)
+            .map(Self::item_to_script_id)
             .collect()
     }
 
@@ -210,7 +210,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     ) -> Option<tfs_rust_common::ScriptItemId> {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.script_player_container_by_cid(cid, client_cid)
-            .map(GameWorld::item_to_script_id)
+            .map(Self::item_to_script_id)
     }
 
     fn get_player_container_index(
@@ -375,7 +375,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let Some(cid) = self.resolve_creature_from_script(creature_id) else {
             return false;
         };
-        GameWorld::player_has_flag(self, cid, flag)
+        Self::player_has_flag(self, cid, flag)
     }
 
     /// `player:getCondition(type, id, subId)` — `luascript.cpp:2116`
@@ -487,16 +487,14 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.groups
             .groups
             .get(&group_id)
-            .map(|g| g.max_depot_items)
-            .unwrap_or(2000)
+            .map_or(2000, |g| g.max_depot_items)
     }
 
     fn get_group_max_vip_entries(&self, group_id: u16) -> u32 {
         self.groups
             .groups
             .get(&group_id)
-            .map(|g| g.max_vip_entries)
-            .unwrap_or(20)
+            .map_or(20, |g| g.max_vip_entries)
     }
 
     /// `player:getPosition()` backing read — `Creature::getPosition`.
@@ -526,8 +524,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             CreatureKind::Player(p) => Some(
                 p.persist
                     .as_ref()
-                    .map(|b| b.player_row.lastlogin as i64)
-                    .unwrap_or(0),
+                    .map_or(0, |b| b.player_row.lastlogin as i64),
             ),
             _ => None,
         }
@@ -542,8 +539,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             CreatureKind::Player(p) => Some(
                 p.persist
                     .as_ref()
-                    .map(|b| b.player_row.lastlogout as i64)
-                    .unwrap_or(0),
+                    .map_or(0, |b| b.player_row.lastlogout as i64),
             ),
             _ => None,
         }
@@ -630,11 +626,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     /// `ItemType:getCharges()` — `ItemType::charges` (`src/items.h`).
     /// PC-3a Phase 5: `Player:conjureItem` charge fallback.
     fn get_item_type_charges(&self, item_type: u16) -> u32 {
-        self.items_db
-            .items
-            .get(&item_type)
-            .map(|t| t.charges)
-            .unwrap_or(0)
+        self.items_db.items.get(&item_type).map_or(0, |t| t.charges)
     }
 
     /// `ItemType:getDestroyId()` — `ItemType::destroyTo` (`src/items.h`).
@@ -642,8 +634,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.items_db
             .items
             .get(&item_type)
-            .map(|t| t.destroy_to)
-            .unwrap_or(0)
+            .map_or(0, |t| t.destroy_to)
     }
 
     /// `ItemType:getFluidSource()` — `ItemType::fluidSource` (`src/items.h`).
@@ -651,8 +642,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.items_db
             .items
             .get(&item_type)
-            .map(|t| t.fluid_source)
-            .unwrap_or(0)
+            .map_or(0, |t| t.fluid_source)
     }
 
     /// `ItemType:getName()` — `ItemType::name` (`src/items.h`).
@@ -660,8 +650,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.items_db
             .items
             .get(&item_type)
-            .map(|t| t.name.clone())
-            .unwrap_or_default()
+            .map_or_default(|t| t.name.clone())
     }
 
     /// `ItemType:getArticle()` — `ItemType::article` (`src/items.h`).
@@ -669,8 +658,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.items_db
             .items
             .get(&item_type)
-            .map(|t| t.article.clone())
-            .unwrap_or_default()
+            .map_or_default(|t| t.article.clone())
     }
 
     /// `ItemType:getPluralName()` — `ItemType::getPluralName` (`src/items.h`).
@@ -678,17 +666,12 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.items_db
             .items
             .get(&item_type)
-            .map(|t| t.get_plural_name())
-            .unwrap_or_default()
+            .map_or_default(|t| t.get_plural_name())
     }
 
     /// `ItemType:getWeight` type weight — `ItemType::weight` (`src/items.h`).
     fn get_item_type_weight(&self, item_type: u16) -> u32 {
-        self.items_db
-            .items
-            .get(&item_type)
-            .map(|t| t.weight)
-            .unwrap_or(0)
+        self.items_db.items.get(&item_type).map_or(0, |t| t.weight)
     }
 
     /// `ItemType:isContainer()` — `ItemType::isContainer` (`src/items.h`).
@@ -899,11 +882,10 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let mode = self
             .resolve_creature_from_script(creature_id)
             .and_then(|cid| self.creatures.get(cid))
-            .map(|k| match k {
+            .map_or_default(|k| match k {
                 CreatureKind::Player(p) => p.attack_mode,
                 _ => FightMode::Balanced,
-            })
-            .unwrap_or_default();
+            });
 
         match self.mechanics.profile.damage_formula {
             DamageFormula::ClassicProbe => {
@@ -1019,8 +1001,8 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     ) -> Vec<tfs_rust_common::ScriptCreatureId> {
         let mut out = Vec::new();
         for &(dx, dy) in offsets {
-            let tx = center_x as i32 + dx;
-            let ty = center_y as i32 + dy;
+            let tx = i32::from(center_x) + dx;
+            let ty = i32::from(center_y) + dy;
             if tx < 0 || ty < 0 {
                 continue;
             }
@@ -1098,7 +1080,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     fn get_depot_id_by_uid(&self, uid: u32) -> Option<u32> {
         // TFS `luaGetDepotId` (`luascript.cpp:3766`) → `getContainerByUID` →
         // `DepotLocker::getDepotId` (`ATTR_DEPOT_ID`).
-        let iid = if uid <= u16::MAX as u32 {
+        let iid = if uid <= u32::from(u16::MAX) {
             // ATTR_UNIQUE_ID path — search all items for matching unique_id.
             self.items
                 .iter()
@@ -1173,7 +1155,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     }
 
     fn get_world_time(&self) -> i32 {
-        self.world_time_minutes() as i32
+        i32::from(self.world_time_minutes())
     }
 
     fn get_world_light(&self) -> (u8, u8) {
@@ -1189,8 +1171,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     fn get_monster_type_is_illusionable(&self, name: &str) -> bool {
         self.monsters_db
             .get_by_name(name)
-            .map(|m| m.flags.illusionable)
-            .unwrap_or(false)
+            .is_some_and(|m| m.flags.illusionable)
     }
 
     fn monster_type_exists(&self, name: &str) -> bool {
@@ -1255,7 +1236,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.map
             .get_tile(pos)
             .and_then(|t| t.body().ground_item)
-            .map(GameWorld::item_to_script_id)
+            .map(Self::item_to_script_id)
     }
 
     fn tile_get_top_down_item(&self, x: u16, y: u16, z: u8) -> Option<ScriptItemId> {
@@ -1374,7 +1355,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             let matches = match group {
                 ITEM_GROUP_SPLASH => it.group == tfs_rust_content::otb::ItemType::GROUP_SPLASH,
                 ITEM_GROUP_MAGICFIELD => it.is_magic_field(),
-                _ => it.group as i32 == group,
+                _ => i32::from(it.group) == group,
             };
             if matches {
                 return Some(iid.data().as_ffi());
@@ -1413,8 +1394,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 .items_db
                 .items
                 .get(&item.item_type)
-                .map(|t| t.type_tag as i32)
-                .unwrap_or(0);
+                .map_or(0, |t| i32::from(t.type_tag));
             if tag == type_tag {
                 return Some(iid.data().as_ffi());
             }
@@ -1436,22 +1416,19 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     fn get_monster_type_is_summonable(&self, name: &str) -> bool {
         self.monsters_db
             .get_by_name(name)
-            .map(|m| m.flags.summonable)
-            .unwrap_or(false)
+            .is_some_and(|m| m.flags.summonable)
     }
 
     fn get_monster_type_is_convinceable(&self, name: &str) -> bool {
         self.monsters_db
             .get_by_name(name)
-            .map(|m| m.flags.convinceable)
-            .unwrap_or(false)
+            .is_some_and(|m| m.flags.convinceable)
     }
 
     fn get_monster_type_mana_cost(&self, name: &str) -> u32 {
         self.monsters_db
             .get_by_name(name)
-            .map(|m| m.mana_cost)
-            .unwrap_or(0)
+            .map_or(0, |m| m.mana_cost)
     }
 
     fn get_creature_summons(&self, creature_id: ScriptCreatureId) -> Vec<ScriptCreatureId> {
@@ -1495,8 +1472,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
 
     fn creature_can_access_pz(&self, creature_id: ScriptCreatureId) -> bool {
         self.resolve_creature_u64(creature_id)
-            .map(|cid| self.creature_can_access_pz(cid))
-            .unwrap_or(false)
+            .is_some_and(|cid| self.creature_can_access_pz(cid))
     }
 
     fn get_creature_path_to_directions(
@@ -1590,24 +1566,21 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.items_db
             .items
             .get(&item_type)
-            .map(|t| t.moveable())
-            .unwrap_or(true)
+            .is_none_or(|t| t.moveable())
     }
 
     fn get_item_type_is_ground_tile(&self, item_type: u16) -> bool {
         self.items_db
             .items
             .get(&item_type)
-            .map(|t| t.is_ground_tile())
-            .unwrap_or(false)
+            .is_some_and(|t| t.is_ground_tile())
     }
 
     fn get_item_type_slot_position(&self, item_type: u16) -> u32 {
         self.items_db
             .items
             .get(&item_type)
-            .map(|t| t.slot_position)
-            .unwrap_or(0)
+            .map_or(0, |t| t.slot_position)
     }
 
     fn script_item_description(&self, item_id: ScriptItemId, look_distance: i32) -> Option<String> {
@@ -1666,8 +1639,8 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             return false;
         };
         p.z == npc_pos.z
-            && (p.x as i32 - npc_pos.x as i32).unsigned_abs() < tuning.focus_range_x as u32
-            && (p.y as i32 - npc_pos.y as i32).unsigned_abs() < tuning.focus_range_y as u32
+            && (i32::from(p.x) - i32::from(npc_pos.x)).unsigned_abs() < tuning.focus_range_x as u32
+            && (i32::from(p.y) - i32::from(npc_pos.y)).unsigned_abs() < tuning.focus_range_y as u32
     }
 
     fn get_npc_focus(&self, npc_id: ScriptCreatureId) -> Option<ScriptCreatureId> {
@@ -1680,7 +1653,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
 
     fn find_shop_npc_for_player(&self, player_id: ScriptCreatureId) -> Option<ScriptCreatureId> {
         let player = self.resolve_creature_u64(player_id)?;
-        GameWorld::find_shop_npc_for_player(self, player).map(|npc| npc.data().as_ffi())
+        Self::find_shop_npc_for_player(self, player).map(|npc| npc.data().as_ffi())
     }
 
     fn get_player_bank_balance(&self, creature_id: ScriptCreatureId) -> Option<u64> {
@@ -1732,7 +1705,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let Some(cid) = self.resolve_creature_u64(creature_id) else {
             return false;
         };
-        GameWorld::player_is_premium(self, cid)
+        Self::player_is_premium(self, cid)
     }
 
     fn player_has_learned_spell(&self, creature_id: ScriptCreatureId, name: &str) -> bool {
@@ -1880,7 +1853,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let Some(t) = self.resolve_creature_u64(target) else {
             return false;
         };
-        GameWorld::can_see_creature(self, v, t)
+        Self::can_see_creature(self, v, t)
     }
 
     fn get_creature_skull(&self, creature_id: ScriptCreatureId) -> i32 {
@@ -1936,8 +1909,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     fn get_world_up_time(&self) -> u64 {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs() as i64);
         now.saturating_sub(self.started_at_unix).max(0) as u64
     }
 

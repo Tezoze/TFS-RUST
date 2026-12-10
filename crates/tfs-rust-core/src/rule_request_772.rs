@@ -328,8 +328,7 @@ impl GameWorld {
         let mut users: Vec<CreatureId> = self
             .chat
             .get_channel(CHANNEL_RULE_REP)
-            .map(|ch| ch.users.iter().copied().collect())
-            .unwrap_or_default();
+            .map_or_default(|ch| ch.users.iter().copied().collect());
         users.sort_unstable();
         users
             .into_iter()
@@ -396,8 +395,7 @@ mod tests {
             .sessions
             .outgoing
             .get(&ConnId(conn))
-            .map(|v| v.iter().map(|p| p.to_vec()).collect())
-            .unwrap_or_default()
+            .map_or_default(|v| v.iter().map(|p| p.to_vec()).collect())
     }
 
     #[test]

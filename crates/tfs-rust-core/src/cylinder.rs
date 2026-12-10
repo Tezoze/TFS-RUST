@@ -104,31 +104,31 @@ impl Cylinder {
     /// Get the type of this cylinder
     pub fn cylinder_type(&self) -> CylinderType {
         match self {
-            Cylinder::Tile { .. } => CylinderType::Tile,
-            Cylinder::Container { .. } => CylinderType::Container,
-            Cylinder::Inventory { .. } => CylinderType::Inventory,
+            Self::Tile { .. } => CylinderType::Tile,
+            Self::Container { .. } => CylinderType::Container,
+            Self::Inventory { .. } => CylinderType::Inventory,
         }
     }
 
     /// Check if this cylinder is a tile
     pub fn is_tile(&self) -> bool {
-        matches!(self, Cylinder::Tile { .. })
+        matches!(self, Self::Tile { .. })
     }
 
     /// Check if this cylinder is a container
     pub fn is_container(&self) -> bool {
-        matches!(self, Cylinder::Container { .. })
+        matches!(self, Self::Container { .. })
     }
 
     /// Check if this cylinder is an inventory slot
     pub fn is_inventory(&self) -> bool {
-        matches!(self, Cylinder::Inventory { .. })
+        matches!(self, Self::Inventory { .. })
     }
 
     /// Get the tile position if this is a tile cylinder
     pub fn as_tile(&self) -> Option<Position> {
         match self {
-            Cylinder::Tile { pos } => Some(*pos),
+            Self::Tile { pos } => Some(*pos),
             _ => None,
         }
     }
@@ -136,7 +136,7 @@ impl Cylinder {
     /// Get the container item ID if this is a container cylinder
     pub fn as_container(&self) -> Option<ItemId> {
         match self {
-            Cylinder::Container { item_id, .. } => Some(*item_id),
+            Self::Container { item_id, .. } => Some(*item_id),
             _ => None,
         }
     }
@@ -144,7 +144,7 @@ impl Cylinder {
     /// Get the player ID and slot if this is an inventory cylinder
     pub fn as_inventory(&self) -> Option<(CreatureId, u8)> {
         match self {
-            Cylinder::Inventory { player_id, slot } => Some((*player_id, *slot)),
+            Self::Inventory { player_id, slot } => Some((*player_id, *slot)),
             _ => None,
         }
     }
@@ -152,12 +152,12 @@ impl Cylinder {
     /// Get a description for error messages
     pub fn description(&self) -> String {
         match self {
-            Cylinder::Tile { pos } => format!("tile at ({}, {}, {})", pos.x, pos.y, pos.z),
-            Cylinder::Container { item_id, index } => {
-                format!("container {:?} @{}", item_id, index)
+            Self::Tile { pos } => format!("tile at ({}, {}, {})", pos.x, pos.y, pos.z),
+            Self::Container { item_id, index } => {
+                format!("container {item_id:?} @{index}")
             }
-            Cylinder::Inventory { player_id, slot } => {
-                format!("player {:?} slot {}", player_id, slot)
+            Self::Inventory { player_id, slot } => {
+                format!("player {player_id:?} slot {slot}")
             }
         }
     }
@@ -165,13 +165,13 @@ impl Cylinder {
 
 impl From<Position> for Cylinder {
     fn from(pos: Position) -> Self {
-        Cylinder::Tile { pos }
+        Self::Tile { pos }
     }
 }
 
 impl From<ItemId> for Cylinder {
     fn from(item_id: ItemId) -> Self {
-        Cylinder::Container {
+        Self::Container {
             item_id,
             index: INDEX_WHEREEVER,
         }

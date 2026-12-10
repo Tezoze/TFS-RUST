@@ -56,8 +56,7 @@ pub(crate) fn trace_creature_todo(world: &GameWorld, cid: CreatureId, event: &st
     let walk_queue_len = base.walk_queue.len();
     let follow = base
         .follow_target
-        .map(|id| format!("{id:?}"))
-        .unwrap_or_else(|| "-".into());
+        .map_or_else(|| "-".into(), |id| format!("{id:?}"));
     tracing::debug!(
         event,
         creature = name,
@@ -421,8 +420,7 @@ impl GameWorld {
                 let dir_byte = self
                     .creatures
                     .get(cid)
-                    .map(|k| k.base().direction as u8)
-                    .unwrap_or(0);
+                    .map_or(0, |k| k.base().direction as u8);
                 self.enqueue_encoded(conn, self.codec.encode_cancel_walk(dir_byte));
             }
         }
@@ -823,17 +821,14 @@ impl GameWorld {
 
     /// C++ `TDAttack` branch in `ToDoStart` — `cract.cc:909-918`.
     pub(crate) fn todo_attack_delay_ms(&self, cid: CreatureId) -> u64 {
-        self.creatures
-            .get(cid)
-            .map(|k| {
-                let base = k.base();
-                crate::exhaust::swing_delay_ms(
-                    base.earliest_attack_ms,
-                    base.earliest_spell_server_ms,
-                    self.clock.server_ms,
-                )
-            })
-            .unwrap_or(0)
+        self.creatures.get(cid).map_or(0, |k| {
+            let base = k.base();
+            crate::exhaust::swing_delay_ms(
+                base.earliest_attack_ms,
+                base.earliest_spell_server_ms,
+                self.clock.server_ms,
+            )
+        })
     }
 
     /// F8 S3 — C++ `CalculateDelay(TDUse)` core — `cract.cc:925-932`. Returns
@@ -847,16 +842,13 @@ impl GameWorld {
         if !has_obj2 {
             return 0;
         }
-        self.creatures
-            .get(cid)
-            .map(|k| {
-                crate::exhaust::multiuse_delay_ms(
-                    k.base().earliest_multiuse_server_ms,
-                    self.clock.server_ms,
-                    true,
-                )
-            })
-            .unwrap_or(0)
+        self.creatures.get(cid).map_or(0, |k| {
+            crate::exhaust::multiuse_delay_ms(
+                k.base().earliest_multiuse_server_ms,
+                self.clock.server_ms,
+                true,
+            )
+        })
     }
 
     /// Enqueue Wait and `ToDoStart` (`cract.cc:1061-1075`): the wakeup is at
@@ -953,11 +945,7 @@ impl GameWorld {
             // 772 `SearchFlightField` follow-up `ToDoGo(must:true, INT_MAX)` (`crnonpl.cc:2680,2762`).
             (walk_step_dest.unwrap_or(from), true, i32::MAX)
         } else if let Some(follow_id) = follow_id {
-            let dest = self
-                .creatures
-                .get(follow_id)
-                .map(|t| t.position())
-                .unwrap_or(from);
+            let dest = self.creatures.get(follow_id).map_or(from, |t| t.position());
             let max_steps = match self.creatures.get(cid) {
                 Some(CreatureKind::Monster(m)) => {
                     let target_distance = self.monster_effective_target_distance(m.target_distance);
@@ -1250,8 +1238,7 @@ impl GameWorld {
             let dir_byte = self
                 .creatures
                 .get(cid)
-                .map(|k| k.base().direction as u8)
-                .unwrap_or(0);
+                .map_or(0, |k| k.base().direction as u8);
             self.enqueue_encoded(conn, self.codec.encode_cancel_walk(dir_byte));
         }
     }

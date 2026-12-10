@@ -152,8 +152,7 @@ impl GameWorld {
             .houses
             .records
             .get(&house_id)
-            .map(|r| r.name.clone())
-            .unwrap_or_default();
+            .map_or_default(|r| r.name.clone());
         let list_id = if list == GUESTLIST {
             crate::house::GUEST_LIST
         } else {
@@ -232,8 +231,7 @@ impl GameWorld {
         let stored = self
             .items
             .get(item)
-            .map(|i| i.text().to_string())
-            .unwrap_or_default();
+            .map_or_default(|i| i.text().to_string());
         let text = if stored.is_empty() {
             "# Players allowed to open this door\n".to_string()
         } else {
@@ -294,8 +292,7 @@ impl GameWorld {
             .houses
             .records
             .get(&house_id)
-            .map(|r| r.entry_pos)
-            .unwrap_or_default();
+            .map_or_default(|r| r.entry_pos);
         self.move_creature_772(guest, exit);
         if let Some(pos) = self.creatures.get(guest).map(|k| k.position()) {
             self.broadcast_magic_effect(pos, EFFECT_ENERGY);

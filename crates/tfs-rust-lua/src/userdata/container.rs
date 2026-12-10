@@ -51,43 +51,27 @@ impl UserData for ContainerRef {
         });
 
         methods.add_method("getSize", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_container_data(this.0).map(|d| d.size).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_container_data(this.0).map_or(0, |d| d.size)))
         });
 
         methods.add_method("getCapacity", |_, this, ()| {
-            with_ctx(|ctx| {
-                Ok(ctx
-                    .get_container_data(this.0)
-                    .map(|d| d.capacity)
-                    .unwrap_or(0))
-            })
+            with_ctx(|ctx| Ok(ctx.get_container_data(this.0).map_or(0, |d| d.capacity)))
         });
 
         methods.add_method("getEmptySlots", |_, this, ()| {
-            with_ctx(|ctx| {
-                Ok(ctx
-                    .get_container_data(this.0)
-                    .map(|d| d.empty_slots)
-                    .unwrap_or(0))
-            })
+            with_ctx(|ctx| Ok(ctx.get_container_data(this.0).map_or(0, |d| d.empty_slots)))
         });
 
         methods.add_method("getItemHoldingCount", |_, this, ()| {
             with_ctx(|ctx| {
                 Ok(ctx
                     .get_container_data(this.0)
-                    .map(|d| d.item_holding_count)
-                    .unwrap_or(0))
+                    .map_or(0, |d| d.item_holding_count))
             })
         });
 
         methods.add_method("getCorpseOwner", |_, this, ()| {
-            with_ctx(|ctx| {
-                Ok(ctx
-                    .get_container_data(this.0)
-                    .map(|d| d.corpse_owner)
-                    .unwrap_or(0))
-            })
+            with_ctx(|ctx| Ok(ctx.get_container_data(this.0).map_or(0, |d| d.corpse_owner)))
         });
 
         methods.add_method("getItem", |lua, this, index: u32| {
@@ -118,7 +102,7 @@ impl UserData for ContainerRef {
         methods.add_method("hasItem", |_, this, item: mlua::AnyUserData| {
             let item_id = if let Ok(r) = item.borrow::<ItemRef>() {
                 r.0
-            } else if let Ok(r) = item.borrow::<ContainerRef>() {
+            } else if let Ok(r) = item.borrow::<Self>() {
                 r.0
             } else {
                 return Ok(false);
@@ -169,13 +153,13 @@ impl UserData for ContainerRef {
         // Item base methods — C++ `Container` extends `Item`.
         methods.add_method("getId", |_, this, ()| Ok(this.0));
         methods.add_method("getType", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.item_type).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.item_type)))
         });
         methods.add_method("getCount", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.count).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.count)))
         });
         methods.add_method("getWeight", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.weight).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.weight)))
         });
         methods.add_method("getName", |_, this, ()| {
             with_ctx(|ctx| {

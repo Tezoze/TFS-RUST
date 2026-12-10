@@ -43,8 +43,8 @@ pub fn collect_npc_speech_candidates(
             continue;
         }
         // Exact XY box filter (sector order can include out-of-range tiles at sector edges).
-        let dx = (npc.base.position.x as i32 - speaker_pos.x as i32).unsigned_abs();
-        let dy = (npc.base.position.y as i32 - speaker_pos.y as i32).unsigned_abs();
+        let dx = (i32::from(npc.base.position.x) - i32::from(speaker_pos.x)).unsigned_abs();
+        let dy = (i32::from(npc.base.position.y) - i32::from(speaker_pos.y)).unsigned_abs();
         if dx > u32::from(range_x) || dy > u32::from(range_y) {
             continue;
         }

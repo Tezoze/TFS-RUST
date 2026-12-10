@@ -27,9 +27,9 @@ pub(crate) struct ChunkKey(u32);
 impl ChunkKey {
     #[inline]
     pub fn from_pos(x: u16, y: u16, z: u8) -> Self {
-        let cx = (x / CHUNK_SIZE) as u32;
-        let cy = (y / CHUNK_SIZE) as u32;
-        ChunkKey((z as u32) << 20 | cy << 10 | cx)
+        let cx = u32::from(x / CHUNK_SIZE);
+        let cy = u32::from(y / CHUNK_SIZE);
+        Self(u32::from(z) << 20 | cy << 10 | cx)
     }
 
     #[inline]
@@ -294,9 +294,7 @@ impl SparseGrid {
                     for &cid in body.creatures() {
                         debug_assert!(
                             self.sectors.contains_creature(pos.x, pos.y, cid),
-                            "creature {:?} on tile {:?} missing from sector spatial list",
-                            cid,
-                            pos
+                            "creature {cid:?} on tile {pos:?} missing from sector spatial list"
                         );
                     }
                 }

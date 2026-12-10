@@ -18,10 +18,7 @@ async fn main() -> anyhow::Result<()> {
         match TcpListener::bind(addr).await {
             Ok(l) => {
                 let bound = l.local_addr()?;
-                eprintln!(
-                    "Bound successfully — local address: {} (tried {})",
-                    bound, addr
-                );
+                eprintln!("Bound successfully — local address: {bound} (tried {addr})");
                 eprintln!(
                     "OTClient: use host 127.0.0.1 if you bound to 127.0.0.1; use localhost or ::1 if bound to [::1]; port 7171."
                 );
@@ -29,7 +26,7 @@ async fn main() -> anyhow::Result<()> {
                 break;
             }
             Err(e) => {
-                eprintln!("Bind {} failed: {}", addr, e);
+                eprintln!("Bind {addr} failed: {e}");
             }
         }
     }
@@ -42,8 +39,7 @@ async fn main() -> anyhow::Result<()> {
 
     if let Ok(a) = server.local_addr() {
         eprintln!(
-            "Listening as {:?}. Connect from OTClient; you should see a line when TCP accepts.",
-            a
+            "Listening as {a:?}. Connect from OTClient; you should see a line when TCP accepts."
         );
     }
 

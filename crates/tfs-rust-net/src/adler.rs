@@ -13,7 +13,7 @@ pub fn adler_checksum(data: &[u8]) -> u32 {
         let tmp = length.min(5552);
         length -= tmp;
         for _ in 0..tmp {
-            a = a.wrapping_add(data[offset] as u32);
+            a = a.wrapping_add(u32::from(data[offset]));
             b = b.wrapping_add(a);
             offset += 1;
         }

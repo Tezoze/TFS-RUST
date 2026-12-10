@@ -55,7 +55,7 @@ pub fn clear_blessings_on_death(blessings: i8, last_hit_by_player: bool) -> i8 {
 fn default_death_loss_fraction(level: i32, experience: u64) -> f64 {
     // C++ ref: `Player::getLostPercent` (`src/player.cpp` ~4057+), without promotion/blessing reduction.
     if level >= 25 && experience > 0 {
-        let tmp_level = level as f64;
+        let tmp_level = f64::from(level);
         let loss_percent =
             ((tmp_level + 50.0) * 50.0 * (tmp_level * tmp_level - 5.0 * tmp_level + 8.0))
                 / experience as f64;
@@ -78,10 +78,10 @@ pub fn death_loss_fraction(
     let bless = blessing_count(blessings);
     let raw = config.death_lose_percent().unwrap_or(-1);
     if raw != -1 {
-        return ((raw.max(0) - bless).max(0) as f64) / 100.0;
+        return f64::from((raw.max(0) - bless).max(0)) / 100.0;
     }
     let base = default_death_loss_fraction(level, experience);
-    let reduction = (bless as f64) * 0.08;
+    let reduction = f64::from(bless) * 0.08;
     (base * (1.0 - reduction).max(0.0)).clamp(0.0, 1.0)
 }
 
@@ -262,7 +262,7 @@ pub fn handle_creature_death(
         }
 
         let exp_reward: u64 = match world.creatures.get(victim) {
-            Some(CreatureKind::Monster(m)) => m.experience as u64,
+            Some(CreatureKind::Monster(m)) => u64::from(m.experience),
             Some(CreatureKind::Player(_)) => pvp_pool.unwrap_or(0),
             _ => 0,
         };
@@ -373,7 +373,7 @@ pub fn handle_creature_death(
             }
             let names = player_script_event_names(&world.creatures, *killer_id);
             crate::lua::lend::with_script_world(world, |events| {
-                events.on_kill(*killer_id, victim, &names)
+                events.on_kill(*killer_id, victim, &names);
             });
         }
     }
@@ -390,7 +390,7 @@ pub fn handle_creature_death(
     #[cfg(debug_assertions)]
     let item_count_before_on_death = world.items.len();
     crate::lua::lend::with_script_world(world, |events| {
-        events.on_death(victim, killer, &death_names)
+        events.on_death(victim, killer, &death_names);
     });
     #[cfg(debug_assertions)]
     debug_assert_eq!(

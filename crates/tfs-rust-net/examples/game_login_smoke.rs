@@ -52,9 +52,8 @@ async fn main() -> anyhow::Result<()> {
 
     let pem = std::fs::read_to_string(&pem_path).with_context(|| {
         format!(
-            "cannot read RSA PEM at {:?}\n\
-             Set TFS_RSA_PEM to a readable PKCS#1 PEM file, or place key.pem at the workspace root.",
-            pem_path
+            "cannot read RSA PEM at {pem_path:?}\n\
+             Set TFS_RSA_PEM to a readable PKCS#1 PEM file, or place key.pem at the workspace root."
         )
     })?;
     let rsa_private_key = tfs_rust_net::rsa::private_key_from_pkcs1_pem(&pem)
@@ -76,11 +75,11 @@ async fn main() -> anyhow::Result<()> {
                 biased;
                 cmd = ctrl_rx.recv() => {
                     let Some(cmd) = cmd else { break; };
-                    eprintln!("[game_login_smoke] {:?}", cmd);
+                    eprintln!("[game_login_smoke] {cmd:?}");
                 }
                 cmd = game_rx.recv() => {
                     let Some(cmd) = cmd else { break; };
-                    eprintln!("[game_login_smoke] {:?}", cmd);
+                    eprintln!("[game_login_smoke] {cmd:?}");
                 }
             }
         }

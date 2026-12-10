@@ -28,17 +28,17 @@ impl CreatureKind {
 
     pub fn base(&self) -> &crate::creature::base::CreatureBase {
         match self {
-            CreatureKind::Player(p) => &p.base,
-            CreatureKind::Monster(m) => &m.base,
-            CreatureKind::Npc(n) => &n.base,
+            Self::Player(p) => &p.base,
+            Self::Monster(m) => &m.base,
+            Self::Npc(n) => &n.base,
         }
     }
 
     pub fn base_mut(&mut self) -> &mut crate::creature::base::CreatureBase {
         match self {
-            CreatureKind::Player(p) => &mut p.base,
-            CreatureKind::Monster(m) => &mut m.base,
-            CreatureKind::Npc(n) => &mut n.base,
+            Self::Player(p) => &mut p.base,
+            Self::Monster(m) => &mut m.base,
+            Self::Npc(n) => &mut n.base,
         }
     }
 

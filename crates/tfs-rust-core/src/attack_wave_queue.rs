@@ -56,7 +56,9 @@ impl<D: Clone> AttackWaveQueue<D> {
         }
         let root = self.slots[1].clone();
         if self.entries > 1 {
-            self.slots[1] = self.slots[self.entries].clone();
+            // A copy, not a swap: the sift still reads the last slot (`containr.h`).
+            let last = self.slots[self.entries].clone();
+            self.slots[1] = last;
             let mut position = 1;
             loop {
                 if position * 2 > self.entries {

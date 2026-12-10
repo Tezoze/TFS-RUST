@@ -34,13 +34,10 @@ pub fn register_npc_dialogue(lua: &Lua) -> Result<(), mlua::Error> {
     // Append a rules array onto another. Catalogs are spliced this way so a
     // long include does not go through `table.unpack`.
     let append = lua.create_function(|_, (dst, src): (Table, Value)| {
-        let src = match src {
-            Value::Table(table) => table,
-            _ => {
-                return Err(runtime(
-                    "NpcAppendRules: rules table is required".to_string(),
-                ));
-            }
+        let Value::Table(src) = src else {
+            return Err(runtime(
+                "NpcAppendRules: rules table is required".to_string(),
+            ));
         };
         for value in src.sequence_values::<Value>() {
             let value = value?;
@@ -245,7 +242,7 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
     for pair in table.pairs::<Value, Value>() {
         let (k, _) = pair?;
         keys.push(match k {
-            Value::String(s) => s.to_string_lossy().to_string(),
+            Value::String(s) => s.to_string_lossy(),
             other => format!("{other:?}"),
         });
     }
@@ -411,7 +408,7 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
     if let Ok(Value::String(word)) = table.get::<Value>("bless") {
         let word = word.to_str().map_err(mlua::Error::external)?;
         let index = tfs_rust_content::npcs::Blessing::from_word(&word)
-            .map(|blessing| blessing.index())
+            .map(tfs_rust_content::npcs::Blessing::index)
             .ok_or_else(|| {
                 runtime(format!(
                     "bless must be shielding, embrace, suns, spark, solitude, or twist (got {word:?})"
@@ -511,7 +508,7 @@ fn parse_service(table: &Table, span: &SourceSpan) -> Result<ServiceOffer, mlua:
         "bless" => {
             let index = match table.get::<String>("blessing") {
                 Ok(word) => tfs_rust_content::npcs::Blessing::from_word(&word)
-                    .map(|blessing| blessing.index())
+                    .map(tfs_rust_content::npcs::Blessing::index)
                     .ok_or_else(|| {
                         runtime(format!(
                             "blessing must be shielding, embrace, suns, spark, solitude, or twist (got {word:?})"
@@ -798,7 +795,7 @@ fn type_name(v: &Value) -> &'static str {
         Value::UserData(_) | Value::LightUserData(_) => "userdata",
         Value::Thread(_) => "thread",
         Value::Error(_) => "error",
-        _ => "value",
+        Value::Other(_) => "value",
     }
 }
 

@@ -17,7 +17,8 @@ fn insert_player(world: &mut GameWorld, name: &str) -> CreatureId {
     let pos = tfs_rust_common::Position::new(0, 0, 7);
     let mut player = crate::test_support::test_player(name, pos);
     player.guid = PlayerGuid::new(
-        (name.as_bytes().iter().map(|&b| b as u32).sum::<u32>()).wrapping_add(name.len() as u32),
+        (name.as_bytes().iter().map(|&b| u32::from(b)).sum::<u32>())
+            .wrapping_add(name.len() as u32),
     );
     world.creatures.insert(CreatureKind::Player(player))
 }

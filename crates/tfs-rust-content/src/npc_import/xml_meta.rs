@@ -75,7 +75,7 @@ pub fn parse_npc_xml(path: &Path) -> ImportResult<XmlNpcMeta> {
         meta.movement.speed = s.parse().unwrap_or(100);
     }
 
-    for child in root.children().filter(|n| n.is_element()) {
+    for child in root.children().filter(roxmltree::Node::is_element) {
         match child.tag_name().name() {
             "look" => {
                 meta.appearance.look_type = attr_u16(child, "type").unwrap_or(136);

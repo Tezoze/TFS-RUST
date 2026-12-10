@@ -111,7 +111,7 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
         NpcActionHost::open_defined_shop(&mut **self.world.borrow_mut(), npc, player)
     }
     fn collect_npc_lines(&mut self, npc: CreatureId, on: bool) {
-        NpcActionHost::collect_npc_lines(&mut **self.world.borrow_mut(), npc, on)
+        NpcActionHost::collect_npc_lines(&mut **self.world.borrow_mut(), npc, on);
     }
     fn take_npc_lines(&mut self, npc: CreatureId) -> Vec<String> {
         NpcActionHost::take_npc_lines(&mut **self.world.borrow_mut(), npc)

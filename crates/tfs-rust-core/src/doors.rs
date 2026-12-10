@@ -249,7 +249,7 @@ pub(crate) fn name_door_allowed(world: &GameWorld, cid: CreatureId, item_id: Ite
         player.social.guild_rank.as_str(),
         player.social.guild_name.as_str(),
     ));
-    let text = world.items.get(item_id).map(|i| i.text()).unwrap_or("");
+    let text = world.items.get(item_id).map_or("", |i| i.text());
     crate::house::door_text_allows(text, &player.base.name, guild)
 }
 

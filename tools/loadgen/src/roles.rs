@@ -66,7 +66,7 @@ pub fn fill_schedule(
         } else if let Some(ref ops) = waypoint_ops {
             ops.get(i as usize)
                 .copied()
-                .unwrap_or(CARDINALS[rng.next_u64() as usize % CARDINALS.len()])
+                .unwrap_or_else(|| CARDINALS[rng.next_u64() as usize % CARDINALS.len()])
         } else {
             CARDINALS[rng.next_u64() as usize % CARDINALS.len()]
         };

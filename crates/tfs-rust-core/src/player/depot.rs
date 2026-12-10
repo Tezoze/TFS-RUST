@@ -52,10 +52,10 @@ impl GameWorld {
             for cy in -1i32..=1 {
                 let x = i32::from(pos.x)
                     .saturating_add(cx)
-                    .clamp(0, u16::MAX as i32) as u16;
+                    .clamp(0, i32::from(u16::MAX)) as u16;
                 let y = i32::from(pos.y)
                     .saturating_add(cy)
-                    .clamp(0, u16::MAX as i32) as u16;
+                    .clamp(0, i32::from(u16::MAX)) as u16;
                 let check = Position::new(x, y, pos.z);
                 if let Some(tile) = self.map.get_tile(check)
                     && tile.body().flags & tilestate::DEPOT != 0
@@ -293,9 +293,8 @@ impl GameWorld {
         {
             return;
         }
-        let inbox_id = match self.player_get_inbox(cid, false) {
-            Some(id) => id,
-            None => return,
+        let Some(inbox_id) = self.player_get_inbox(cid, false) else {
+            return;
         };
         let uni_id = {
             let Some(locker) = self.container_registry.get(locker_id) else {
@@ -440,8 +439,7 @@ impl GameWorld {
                 return self
                     .container_registry
                     .get(item_id)
-                    .map(|c| c.total_item_count.saturating_add(1))
-                    .unwrap_or(1);
+                    .map_or(1, |c| c.total_item_count.saturating_add(1));
             }
             return 1;
         }

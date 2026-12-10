@@ -65,8 +65,7 @@ fn resolve_conjure_count(
         .items_db
         .items
         .get(&conjure_id)
-        .map(|t| t.charges)
-        .unwrap_or(0);
+        .map_or(0, |t| t.charges);
     if charges != 0 {
         Some(Some(charges))
     } else {
@@ -85,7 +84,7 @@ fn conjure_from_inventory(
         let Some(reagent) = world.find_item_of_type(cid, req.reagent_id, true, -1) else {
             return fail(world, cid, ReturnValue::YouNeedAMagicItemToCastSpell);
         };
-        let sub = count.map(|c| c as i32).unwrap_or(-1);
+        let sub = count.map_or(-1, |c| c as i32);
         if world
             .lua_script_item_transform(reagent.data().as_ffi(), req.conjure_id, sub)
             .ok()
@@ -127,7 +126,7 @@ fn conjure_from_hands(
         // place, then the left one after its own `CheckMana` (whose failure only
         // matters when no rune was made), then one effect. The cast already paid
         // for the first rune.
-        let sub = count.map(|c| c as i32).unwrap_or(-1);
+        let sub = count.map_or(-1, |c| c as i32);
         let mut created = false;
         for hand in [right_item, left_item] {
             let Some(iid) = hand.filter(|&i| slot_is_reagent(world, Some(i), req.reagent_id))

@@ -66,8 +66,7 @@ impl GameWorld {
         self.items
             .get(container_item_id)
             .and_then(|i| self.items_db.items.get(&i.item_type))
-            .map(|t| t.is_chest())
-            .unwrap_or(false)
+            .is_some_and(|t| t.is_chest())
     }
 
     fn house_invite_blocks_container_add(
@@ -80,7 +79,7 @@ impl GameWorld {
         let tile = self.map.get_tile(pos)?;
         let house_id = match tile {
             Tile::House(h) => h.house_id,
-            _ => return None,
+            Tile::Normal(_) => return None,
         };
         let CreatureKind::Player(p) = self.creatures.get(actor)? else {
             return None;
@@ -264,24 +263,20 @@ impl GameWorld {
                 && let Some((holder_id, max_items)) = self.depot_limit_holder(container_item_id)
             {
                 let add_count = self.depot_add_count_for_item(container_item_id, item_id, count);
-                let holder_count = self
-                    .container_registry
-                    .get(holder_id)
-                    .map(|c| {
-                        // 772: `CountObjects(locker) - 1` — exclude the chest itself
-                        // from the depot count (`moveuse.cc:640`).
-                        if c.depot_locker_town_id.is_some()
-                            && matches!(
-                                self.mechanics.profile.depot_locker_structure,
-                                crate::formulas::DepotLockerStructure::ClassicDepotChest
-                            )
-                        {
-                            c.total_item_count.saturating_sub(1)
-                        } else {
-                            c.total_item_count
-                        }
-                    })
-                    .unwrap_or(0);
+                let holder_count = self.container_registry.get(holder_id).map_or(0, |c| {
+                    // 772: `CountObjects(locker) - 1` — exclude the chest itself
+                    // from the depot count (`moveuse.cc:640`).
+                    if c.depot_locker_town_id.is_some()
+                        && matches!(
+                            self.mechanics.profile.depot_locker_structure,
+                            crate::formulas::DepotLockerStructure::ClassicDepotChest
+                        )
+                    {
+                        c.total_item_count.saturating_sub(1)
+                    } else {
+                        c.total_item_count
+                    }
+                });
                 if holder_count.saturating_add(add_count) > max_items {
                     return ReturnValue::DepotIsFull;
                 }
@@ -302,8 +297,7 @@ impl GameWorld {
                 let holder_count = self
                     .container_registry
                     .get(container_item_id)
-                    .map(|c| c.total_item_count.saturating_sub(1))
-                    .unwrap_or(0);
+                    .map_or(0, |c| c.total_item_count.saturating_sub(1));
                 if holder_count.saturating_add(add_count) > max_items {
                     return ReturnValue::DepotIsFull;
                 }
@@ -404,11 +398,10 @@ impl GameWorld {
             return ReturnValue::NotPossible;
         };
         let it = self.items_db.items.get(&item.item_type);
-        if it.map(|t| t.stackable()).unwrap_or(false) && (count == 0 || count > item.count as u32) {
+        if it.is_some_and(|t| t.stackable()) && (count == 0 || count > u32::from(item.count)) {
             return ReturnValue::NotPossible;
         }
-        if !it.map(|t| t.moveable()).unwrap_or(false)
-            && !flags.contains(CylinderFlags::IGNORE_NOT_MOVEABLE)
+        if !it.is_some_and(|t| t.moveable()) && !flags.contains(CylinderFlags::IGNORE_NOT_MOVEABLE)
         {
             return ReturnValue::NotMoveable;
         }
@@ -440,7 +433,7 @@ impl GameWorld {
         let free_slots = (cont.capacity as i32 - cont.size() as i32).max(0) as u32;
         let container_items: Vec<ItemId> = cont.items.clone();
 
-        if it.map(|t| t.stackable()).unwrap_or(false) {
+        if it.is_some_and(|t| t.stackable()) {
             let mut n = 0u32;
             // 772 `CheckContainerPlace` only considers the targeted slot, not a whole-container scan.
             if index == INDEX_WHEREEVER && self.mechanics.profile.container_autostack_any_slot {
@@ -461,9 +454,9 @@ impl GameWorld {
                             None,
                         ) == ReturnValue::NoError
                     {
-                        let room = 100u32.saturating_sub(
-                            self.items.get(container_item).map(|i| i.count).unwrap_or(0) as u32,
-                        );
+                        let room = 100u32.saturating_sub(u32::from(
+                            self.items.get(container_item).map_or(0, |i| i.count),
+                        ));
                         n = n.saturating_add(room);
                     }
                 }
@@ -481,9 +474,8 @@ impl GameWorld {
                         None,
                     ) == ReturnValue::NoError
                 {
-                    n = 100u32.saturating_sub(
-                        self.items.get(dest_id).map(|i| i.count).unwrap_or(0) as u32,
-                    );
+                    n = 100u32
+                        .saturating_sub(u32::from(self.items.get(dest_id).map_or(0, |i| i.count)));
                 }
             }
             let max_query = free_slots.saturating_mul(100).saturating_add(n);
@@ -558,8 +550,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
 
         // C++ sets `*destItem` from `getItemByIndex(index)` before the `getParent() != this` autostack guard.
         if auto_stack
@@ -747,11 +738,10 @@ impl GameWorld {
             .items
             .get(item_id)
             .and_then(|i| self.items_db.items.get(&i.item_type))
-            .map(|t| t.stackable())
-            .unwrap_or(false);
-        let item_count = self.items.get(item_id).map(|i| i.count).unwrap_or(0);
+            .is_some_and(|t| t.stackable());
+        let item_count = self.items.get(item_id).map_or(0, |i| i.count);
 
-        if is_stackable && count < item_count as u32 {
+        if is_stackable && count < u32::from(item_count) {
             if let Some(item) = self.items.get_mut(item_id) {
                 item.count = item_count.saturating_sub(count as u16);
             }
@@ -815,7 +805,7 @@ impl GameWorld {
         }
         if self
             .items_db
-            .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+            .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
         {
             let mut reg = std::mem::take(&mut self.container_registry);
             self.ensure_container_registered(

@@ -23,52 +23,52 @@ impl SkillNr {
     #[inline]
     pub fn try_index(self) -> usize {
         match self {
-            SkillNr::Fist => 0,
-            SkillNr::Club => 1,
-            SkillNr::Sword => 2,
-            SkillNr::Axe => 3,
-            SkillNr::Distance => 4,
-            SkillNr::Shielding => 5,
-            SkillNr::Fishing => 6,
+            Self::Fist => 0,
+            Self::Club => 1,
+            Self::Sword => 2,
+            Self::Axe => 3,
+            Self::Distance => 4,
+            Self::Shielding => 5,
+            Self::Fishing => 6,
         }
     }
 
     #[inline]
     pub fn tries(self, skills: &crate::creature::PlayerSkills) -> u64 {
         match self {
-            SkillNr::Fist => skills.fist_tries,
-            SkillNr::Club => skills.club_tries,
-            SkillNr::Sword => skills.sword_tries,
-            SkillNr::Axe => skills.axe_tries,
-            SkillNr::Distance => skills.dist_tries,
-            SkillNr::Shielding => skills.shielding_tries,
-            SkillNr::Fishing => skills.fishing_tries,
+            Self::Fist => skills.fist_tries,
+            Self::Club => skills.club_tries,
+            Self::Sword => skills.sword_tries,
+            Self::Axe => skills.axe_tries,
+            Self::Distance => skills.dist_tries,
+            Self::Shielding => skills.shielding_tries,
+            Self::Fishing => skills.fishing_tries,
         }
     }
 
     #[inline]
     pub fn set_tries(self, skills: &mut crate::creature::PlayerSkills, tries: u64) {
         match self {
-            SkillNr::Fist => skills.fist_tries = tries,
-            SkillNr::Club => skills.club_tries = tries,
-            SkillNr::Sword => skills.sword_tries = tries,
-            SkillNr::Axe => skills.axe_tries = tries,
-            SkillNr::Distance => skills.dist_tries = tries,
-            SkillNr::Shielding => skills.shielding_tries = tries,
-            SkillNr::Fishing => skills.fishing_tries = tries,
+            Self::Fist => skills.fist_tries = tries,
+            Self::Club => skills.club_tries = tries,
+            Self::Sword => skills.sword_tries = tries,
+            Self::Axe => skills.axe_tries = tries,
+            Self::Distance => skills.dist_tries = tries,
+            Self::Shielding => skills.shielding_tries = tries,
+            Self::Fishing => skills.fishing_tries = tries,
         }
     }
 
     #[inline]
     pub fn set_level(self, skills: &mut crate::creature::PlayerSkills, level: i32) {
         match self {
-            SkillNr::Fist => skills.fist = level,
-            SkillNr::Club => skills.club = level,
-            SkillNr::Sword => skills.sword = level,
-            SkillNr::Axe => skills.axe = level,
-            SkillNr::Distance => skills.dist = level,
-            SkillNr::Shielding => skills.shielding = level,
-            SkillNr::Fishing => skills.fishing = level,
+            Self::Fist => skills.fist = level,
+            Self::Club => skills.club = level,
+            Self::Sword => skills.sword = level,
+            Self::Axe => skills.axe = level,
+            Self::Distance => skills.dist = level,
+            Self::Shielding => skills.shielding = level,
+            Self::Fishing => skills.fishing = level,
         }
     }
 }
@@ -84,7 +84,7 @@ impl Player {
         if next_level_count == 0 {
             return 0;
         }
-        let result = (count as u128 * 100) / next_level_count as u128;
+        let result = (u128::from(count) * 100) / u128::from(next_level_count);
         if result > 100 { 0 } else { result as u8 }
     }
 

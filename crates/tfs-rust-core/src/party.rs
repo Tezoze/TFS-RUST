@@ -32,7 +32,7 @@ pub enum PartyShield {
 
 impl From<PartyShield> for u8 {
     fn from(v: PartyShield) -> Self {
-        v as u8
+        v as Self
     }
 }
 
@@ -191,9 +191,8 @@ impl GameWorld {
             return;
         }
 
-        let party_id = match self.player_party_id(host) {
-            Some(id) => id,
-            None => return,
+        let Some(party_id) = self.player_party_id(host) else {
+            return;
         };
 
         if self.player_has_party(guest, true) {
@@ -245,9 +244,8 @@ impl GameWorld {
             self.send_party_info(host, "You may not invite players.");
             return;
         }
-        let party_id = match self.player_party_id(host) {
-            Some(id) => id,
-            None => return,
+        let Some(party_id) = self.player_party_id(host) else {
+            return;
         };
         let guest = self.creature_by_wire_id(target_wire);
         let host_name = self.player_name(host);
@@ -258,12 +256,9 @@ impl GameWorld {
             "her"
         };
 
-        let guest_cid = match guest {
-            Some(g) => g,
-            None => {
-                self.send_party_info(host, "This player has not been invited.");
-                return;
-            }
+        let Some(guest_cid) = guest else {
+            self.send_party_info(host, "This player has not been invited.");
+            return;
         };
         if !self
             .parties
@@ -323,12 +318,9 @@ impl GameWorld {
             return;
         }
 
-        let party_id = match self.find_party_id_by_leader(host) {
-            Some(id) => id,
-            None => {
-                self.send_party_info(guest, format!("{host_name} has not invited you."));
-                return;
-            }
+        let Some(party_id) = self.find_party_id_by_leader(host) else {
+            self.send_party_info(guest, format!("{host_name} has not invited you."));
+            return;
         };
 
         let accepted = {
@@ -354,8 +346,7 @@ impl GameWorld {
         let members: Vec<CreatureId> = self
             .parties
             .get(&party_id)
-            .map(|p| p.members.clone())
-            .unwrap_or_default();
+            .map_or_default(|p| p.members.clone());
         // `JoinParty`: the guest sees itself first, then each other member in party
         // order, and each member hears of the guest.
         self.send_party_creature_updates(guest, guest);
@@ -384,9 +375,8 @@ impl GameWorld {
             self.send_party_info(old_leader, "You are not leader of a party.");
             return;
         }
-        let party_id = match self.player_party_id(old_leader) {
-            Some(id) => id,
-            None => return,
+        let Some(party_id) = self.player_party_id(old_leader) else {
+            return;
         };
         let new_leader_name = self.player_name(new_leader);
         let in_party = self
@@ -411,8 +401,7 @@ impl GameWorld {
         let members: Vec<CreatureId> = self
             .parties
             .get(&party_id)
-            .map(|p| p.members.clone())
-            .unwrap_or_default();
+            .map_or_default(|p| p.members.clone());
         for member in &members {
             if *member == new_leader {
                 self.send_party_info(*member, "You are now leader of your party.");
@@ -454,9 +443,8 @@ impl GameWorld {
             }
         }
 
-        let party_id = match self.player_party_id(member) {
-            Some(id) => id,
-            None => return,
+        let Some(party_id) = self.player_party_id(member) else {
+            return;
         };
 
         let (member_count, invite_count, is_leader) = {
@@ -522,9 +510,8 @@ impl GameWorld {
         if !self.player_is_party_leader(leader) {
             return;
         }
-        let party_id = match self.player_party_id(leader) {
-            Some(id) => id,
-            None => return,
+        let Some(party_id) = self.player_party_id(leader) else {
+            return;
         };
         let in_fight = self.player_in_fight(leader);
         if let Some(party) = self.parties.get_mut(&party_id) {
@@ -674,8 +661,7 @@ impl GameWorld {
     fn player_name(&self, cid: CreatureId) -> String {
         self.creatures
             .get(cid)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_else(|| "Someone".to_string())
+            .map_or_else(|| "Someone".to_string(), |k| k.base().name.clone())
     }
 
     fn player_sex(&self, cid: CreatureId) -> PlayerSex {

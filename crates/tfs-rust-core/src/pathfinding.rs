@@ -338,8 +338,8 @@ fn tshortway_cell_idx(dx: i32, dy: i32, outer: i32) -> Option<usize> {
 
 fn tshortway_rel(origin: Position, pos: Position) -> (i32, i32) {
     (
-        pos.x as i32 - origin.x as i32,
-        pos.y as i32 - origin.y as i32,
+        i32::from(pos.x) - i32::from(origin.x),
+        i32::from(pos.y) - i32::from(origin.y),
     )
 }
 
@@ -354,7 +354,7 @@ struct TShortwaySearch<'a> {
     expand_head: Option<u16>,
 }
 
-impl<'a> TShortwaySearch<'a> {
+impl TShortwaySearch<'_> {
     fn cell(&self, idx: u16) -> &TShortwayCell {
         &self.cells[idx as usize]
     }
@@ -405,7 +405,7 @@ impl<'a> TShortwaySearch<'a> {
 
     fn pos_of(&self, idx: u16) -> Option<Position> {
         let side = 2 * self.outer + 1;
-        let i = idx as i32;
+        let i = i32::from(idx);
         let dx = (i % side) - self.outer;
         let dy = (i / side) - self.outer;
         offset_position(self.origin, dx, dy)
@@ -856,7 +856,7 @@ where
                 continue;
             }
 
-            let prev_g = nodes.get(&next).map(|n| n.g).unwrap_or(u32::MAX);
+            let prev_g = nodes.get(&next).map_or(u32::MAX, |n| n.g);
             if new_g < prev_g {
                 let h = if use_reverse_terrain_astar {
                     reverse_path_heuristic(next, start, min_wp, &ground_cost)
@@ -931,20 +931,20 @@ fn path_in_search_box(
     fpp: &FindPathParams,
 ) -> bool {
     if fpp.full_path_search {
-        let dx = (test.x as i32 - target.x as i32).abs();
-        let dy = (test.y as i32 - target.y as i32).abs();
+        let dx = (i32::from(test.x) - i32::from(target.x)).abs();
+        let dy = (i32::from(test.y) - i32::from(target.y)).abs();
         return dx <= fpp.max_target_dist && dy <= fpp.max_target_dist;
     }
 
-    let offset_x = start.x as i32 - target.x as i32;
-    let offset_y = start.y as i32 - target.y as i32;
+    let offset_x = i32::from(start.x) - i32::from(target.x);
+    let offset_y = i32::from(start.y) - i32::from(target.y);
 
     let dx_max = if offset_x >= 0 {
         fpp.max_target_dist
     } else {
         0
     };
-    if (test.x as i32) > (target.x as i32) + dx_max {
+    if i32::from(test.x) > i32::from(target.x) + dx_max {
         return false;
     }
     let dx_min = if offset_x <= 0 {
@@ -952,7 +952,7 @@ fn path_in_search_box(
     } else {
         0
     };
-    if (test.x as i32) < (target.x as i32) - dx_min {
+    if i32::from(test.x) < i32::from(target.x) - dx_min {
         return false;
     }
 
@@ -961,7 +961,7 @@ fn path_in_search_box(
     } else {
         0
     };
-    if (test.y as i32) > (target.y as i32) + dy_max {
+    if i32::from(test.y) > i32::from(target.y) + dy_max {
         return false;
     }
     let dy_min = if offset_y <= 0 {
@@ -969,7 +969,7 @@ fn path_in_search_box(
     } else {
         0
     };
-    (test.y as i32) >= (target.y as i32) - dy_min
+    i32::from(test.y) >= i32::from(target.y) - dy_min
 }
 
 /// Per-step edge cost for the A* expansion (B2).
@@ -1002,20 +1002,20 @@ fn path_step_cost(
 }
 
 fn chebyshev_dist(a: Position, b: Position) -> i32 {
-    let dx = (a.x as i32 - b.x as i32).unsigned_abs() as i32;
-    let dy = (a.y as i32 - b.y as i32).unsigned_abs() as i32;
+    let dx = (i32::from(a.x) - i32::from(b.x)).unsigned_abs() as i32;
+    let dy = (i32::from(a.y) - i32::from(b.y)).unsigned_abs() as i32;
     dx.max(dy)
 }
 
 fn manhattan_dist(a: Position, b: Position) -> i32 {
-    (a.x as i32 - b.x as i32).unsigned_abs() as i32
-        + (a.y as i32 - b.y as i32).unsigned_abs() as i32
+    (i32::from(a.x) - i32::from(b.x)).unsigned_abs() as i32
+        + (i32::from(a.y) - i32::from(b.y)).unsigned_abs() as i32
 }
 
 /// 772 `VisibleX`/`VisibleY` rectangle around the origin (`cract.cc` `TShortway`).
 fn in_path_viewport(origin: Position, pos: Position, radius: i32) -> bool {
-    let dx = (origin.x as i32 - pos.x as i32).unsigned_abs() as i32;
-    let dy = (origin.y as i32 - pos.y as i32).unsigned_abs() as i32;
+    let dx = (i32::from(origin.x) - i32::from(pos.x)).unsigned_abs() as i32;
+    let dy = (i32::from(origin.y) - i32::from(pos.y)).unsigned_abs() as i32;
     dx <= radius && dy <= radius
 }
 
@@ -1030,8 +1030,8 @@ where
 }
 
 fn offset_position(from: Position, ox: i32, oy: i32) -> Option<Position> {
-    let nx = from.x as i32 + ox;
-    let ny = from.y as i32 + oy;
+    let nx = i32::from(from.x) + ox;
+    let ny = i32::from(from.y) + oy;
     if nx < 0 || ny < 0 {
         return None;
     }
@@ -1094,8 +1094,8 @@ fn reconstruct_reverse_dirs(
 
 /// TFS parent-chain direction encoding (`map.cpp` ~806–821).
 fn walk_queue_direction(from: Position, to: Position) -> Direction {
-    let dx = from.x as i32 - to.x as i32;
-    let dy = from.y as i32 - to.y as i32;
+    let dx = i32::from(from.x) - i32::from(to.x);
+    let dy = i32::from(from.y) - i32::from(to.y);
     match (dx, dy) {
         (1, 1) => Direction::NorthWest,
         (-1, 1) => Direction::NorthEast,

@@ -153,7 +153,7 @@ mod tests {
     }
 
     /// Loot-style nested tables: 500 creatures × 20 drops, then a sum pass.
-    const HEAVY_LOOT_LOOP: &str = r#"
+    const HEAVY_LOOT_LOOP: &str = r"
         local t = {}
         for c = 1, 500 do
             for i = 1, 20 do
@@ -165,7 +165,7 @@ mod tests {
             n = n + (item.count or 0)
         end
         return n
-    "#;
+    ";
 
     #[test]
     fn infinite_loop_is_aborted() {
@@ -240,8 +240,7 @@ mod tests {
         let counted = count_instructions(HEAVY_LOOT_LOOP, 1_000);
         assert!(
             u64::from(DEFAULT_LUA_INSTRUCTION_BUDGET) >= counted.saturating_mul(10),
-            "DEFAULT_LUA_INSTRUCTION_BUDGET ({}) is less than 10× measured loot-loop instructions ({counted})",
-            DEFAULT_LUA_INSTRUCTION_BUDGET
+            "DEFAULT_LUA_INSTRUCTION_BUDGET ({DEFAULT_LUA_INSTRUCTION_BUDGET}) is less than 10× measured loot-loop instructions ({counted})"
         );
     }
 

@@ -62,7 +62,7 @@ pub struct LiveItemDocument {
     #[serde(default)]
     pub attrs: Vec<u8>,
     #[serde(default)]
-    pub children: Vec<LiveItemDocument>,
+    pub children: Vec<Self>,
 }
 
 fn default_count() -> u16 {
@@ -292,16 +292,12 @@ impl GameWorld {
 
     fn item_baseline(&self, id: ItemId) -> Option<LiveItemBaseline> {
         let item = self.items.get(id)?;
-        let children = self
-            .container_registry
-            .get(id)
-            .map(|c| {
-                c.items
-                    .iter()
-                    .filter_map(|cid| self.item_baseline(*cid))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let children = self.container_registry.get(id).map_or_default(|c| {
+            c.items
+                .iter()
+                .filter_map(|cid| self.item_baseline(*cid))
+                .collect()
+        });
         Some(LiveItemBaseline {
             item_type: item.item_type,
             count: item.count,
@@ -364,22 +360,18 @@ impl GameWorld {
     }
 
     fn strip_live_tile(&mut self, pos: Position, replace_ground: bool) {
-        let ids: Vec<ItemId> = self
-            .map
-            .get_tile(pos)
-            .map(|t| {
-                let b = t.body();
-                let ground = if replace_ground {
-                    b.ground_item.into_iter()
-                } else {
-                    None.into_iter()
-                };
-                ground
-                    .chain(b.down_items().iter().copied())
-                    .chain(b.top_items().iter().copied())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let ids: Vec<ItemId> = self.map.get_tile(pos).map_or_default(|t| {
+            let b = t.body();
+            let ground = if replace_ground {
+                b.ground_item.into_iter()
+            } else {
+                None.into_iter()
+            };
+            ground
+                .chain(b.down_items().iter().copied())
+                .chain(b.top_items().iter().copied())
+                .collect()
+        });
         for id in ids {
             let tree = self.live_container_tree(id);
             self.internal_remove_item_from_tile(pos, id, u16::MAX)
@@ -656,8 +648,7 @@ fn set_aside_corrupt(path: &Path) {
         .unwrap_or("live.bin");
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs());
     let aside = path.with_file_name(format!("{name}.corrupt-{stamp}"));
     match fs::rename(path, &aside) {
         Ok(()) => tracing::error!(
@@ -666,7 +657,7 @@ fn set_aside_corrupt(path: &Path) {
             "live map unreadable: moved aside; restore it or its .bak copy by hand"
         ),
         Err(e) => {
-            tracing::error!(path = %path.display(), error = %e, "live map unreadable and could not be moved aside")
+            tracing::error!(path = %path.display(), error = %e, "live map unreadable and could not be moved aside");
         }
     }
 }

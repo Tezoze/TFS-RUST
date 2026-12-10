@@ -303,8 +303,7 @@ fn spectator_move_without_client_body_is_appear() {
         .sessions
         .outgoing
         .get(&conn)
-        .map(|pkts| pkts.iter().filter_map(|p| p.first().copied()).collect())
-        .unwrap_or_default();
+        .map_or_default(|pkts| pkts.iter().filter_map(|p| p.first().copied()).collect());
     assert!(
         opcodes.contains(&0x6A),
         "missing body must be placed, got {opcodes:?}"

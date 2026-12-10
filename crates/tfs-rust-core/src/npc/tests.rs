@@ -60,8 +60,8 @@ fn place_tiles(world: &mut GameWorld, center: Position) {
             ensure_walkable_tile(
                 &mut world.map,
                 Position::new(
-                    (center.x as i32 + dx).max(0) as u16,
-                    (center.y as i32 + dy).max(0) as u16,
+                    (i32::from(center.x) + dx).max(0) as u16,
+                    (i32::from(center.y) + dy).max(0) as u16,
                     center.z,
                 ),
                 100,
@@ -81,8 +81,7 @@ fn insert_npc_from_db(world: &mut GameWorld, name: &str, pos: Position) -> Creat
     let policy = def
         .dialogue
         .as_ref()
-        .map(|d| d.policy)
-        .unwrap_or(DialoguePolicy::QueuedSingleFocus);
+        .map_or(DialoguePolicy::QueuedSingleFocus, |d| d.policy);
     let mut base = minimal_creature_base();
     base.name = def.name.clone();
     base.position = pos;
@@ -633,7 +632,7 @@ fn bank_change_delete_then_create_ordering() {
                     span: sp.clone(),
                 },
             ],
-            span: sp.clone(),
+            span: sp,
         },
     ];
     let mut world = npc5_world();
@@ -794,7 +793,7 @@ fn set_quest_value_persists_for_read_and_save() {
                 text: "Quest done.".into(),
                 span: sp.clone(),
             }],
-            span: sp.clone(),
+            span: sp,
         },
     ];
     let mut world = npc5_world();
@@ -853,7 +852,7 @@ fn partial_failure_keeps_prior_mutations() {
                 span: sp.clone(),
             },
         ],
-        span: sp.clone(),
+        span: sp,
     }];
     let mut world = npc5_world();
     register_named_npc(&mut world, pending_with_rules("Clerk", rules));
@@ -1087,8 +1086,8 @@ fn idle_roam_enqueues_go_with_fixed_rng() {
             ensure_walkable_tile(
                 &mut world.map,
                 Position::new(
-                    (home.x as i32 + dx).max(0) as u16,
-                    (home.y as i32 + dy).max(0) as u16,
+                    (i32::from(home.x) + dx).max(0) as u16,
+                    (i32::from(home.y) + dy).max(0) as u16,
                     home.z,
                 ),
                 100,
@@ -1817,7 +1816,7 @@ fn talk_interrupt_clears_pending_replies() {
             text: "Sure!".into(),
             span: sp.clone(),
         }],
-        span: sp.clone(),
+        span: sp,
     };
     register_named_npc(
         &mut world,
@@ -1956,7 +1955,7 @@ fn create_non_cumulative_spawns_n_items() {
             },
             DialogueAction::Idle { span: sp.clone() },
         ],
-        span: sp.clone(),
+        span: sp,
     };
     register_named_npc(&mut world, pending_with_rules("RuneSeller", vec![rule]));
 
@@ -2008,7 +2007,7 @@ fn create_cumulative_chunks_by_100() {
             },
             DialogueAction::Idle { span: sp.clone() },
         ],
-        span: sp.clone(),
+        span: sp,
     };
     register_named_npc(&mut world, pending_with_rules("GoldGiver", vec![rule]));
 
@@ -2085,7 +2084,7 @@ fn vial_deposit_no_money_duplication() {
             },
             DialogueAction::Idle { span: sp.clone() },
         ],
-        span: sp.clone(),
+        span: sp,
     };
     register_named_npc(&mut world, pending_with_rules("VialBuyer", vec![rule]));
 
@@ -2300,7 +2299,7 @@ fn say_reply_over_255_bytes_dropped() {
                     span: sp.clone(),
                 },
             ],
-            span: sp.clone(),
+            span: sp,
         }],
     };
 
@@ -2364,7 +2363,7 @@ fn create_respects_data_subtype() {
             },
             DialogueAction::Idle { span: sp.clone() },
         ],
-        span: sp.clone(),
+        span: sp,
     };
     register_named_npc(&mut world, pending_with_rules("FluidNpc", vec![rule]));
     let home = Position::new(100, 100, 7);
@@ -2428,7 +2427,7 @@ fn create_respects_data_rune_charges() {
             },
             DialogueAction::Idle { span: sp.clone() },
         ],
-        span: sp.clone(),
+        span: sp,
     };
     register_named_npc(&mut world, pending_with_rules("RuneNpc", vec![rule]));
     let home = Position::new(100, 100, 7);
@@ -2566,7 +2565,7 @@ fn delete_failure_aborts_remaining_actions() {
                     span: sp.clone(),
                 },
             ],
-            span: sp.clone(),
+            span: sp,
         }],
     };
 
@@ -2701,7 +2700,7 @@ fn idle_address_queue_no_trailing_starttodo() {
                 span: sp.clone(),
             }],
             actions: vec![DialogueAction::Idle { span: sp.clone() }],
-            span: sp.clone(),
+            span: sp,
         }],
     };
 
@@ -2779,16 +2778,11 @@ fn quest_storage_toasts_once_per_round_from_790() {
 
     let toast = b"Your questlog has been updated.";
     let count = |world: &GameWorld| {
-        world
-            .sessions
-            .outgoing
-            .get(&conn)
-            .map(|pkts| {
-                pkts.iter()
-                    .filter(|p| p.windows(toast.len()).any(|w| w == toast))
-                    .count()
-            })
-            .unwrap_or(0)
+        world.sessions.outgoing.get(&conn).map_or(0, |pkts| {
+            pkts.iter()
+                .filter(|p| p.windows(toast.len()).any(|w| w == toast))
+                .count()
+        })
     };
     assert_eq!(count(&world), 1);
 
@@ -2954,7 +2948,7 @@ fn latin1_character_after_dollar_word_does_not_panic() {
                 },
             ],
             actions: vec![],
-            span: sp.clone(),
+            span: sp,
         }],
     };
     let inv = |_id: i32| 0i32;

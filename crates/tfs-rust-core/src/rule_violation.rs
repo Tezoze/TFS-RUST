@@ -39,8 +39,7 @@ impl GameWorld {
         let target_name = self
             .creatures
             .get(target)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_else(|| name.to_string());
+            .map_or_else(|| name.to_string(), |k| k.base().name.clone());
         tracing::info!(
             ?cid,
             target = %target_name,
@@ -67,8 +66,7 @@ impl GameWorld {
         let name = self
             .creatures
             .get(cid)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_default();
+            .map_or_default(|k| k.base().name.clone());
         let pos = self.creatures.get(cid).map(|k| k.position());
         tracing::info!(
             player = %name,

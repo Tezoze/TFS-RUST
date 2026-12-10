@@ -209,8 +209,7 @@ fn rc2_idle_stimulus_does_not_double_schedule_when_already_armed() {
     let todo_len = world
         .creatures
         .get(monster)
-        .map(|k| k.base().todo.queue.len())
-        .unwrap_or(0);
+        .map_or(0, |k| k.base().todo.queue.len());
 
     // Run idle stimulus again — the trailing tail must NOT overwrite the existing wakeup.
     world.monster_idle_stimulus(monster);
@@ -228,8 +227,7 @@ fn rc2_idle_stimulus_does_not_double_schedule_when_already_armed() {
     let todo_len_after = world
         .creatures
         .get(monster)
-        .map(|k| k.base().todo.queue.len())
-        .unwrap_or(0);
+        .map_or(0, |k| k.base().todo.queue.len());
     assert!(
         todo_len_after <= todo_len + 1,
         "RC2: trailing tail must not stack extra Wait actions when already armed"
@@ -1432,8 +1430,7 @@ fn test_772_dist_dance_via_idle() {
         {
             assert!(
                 matches!(dir, Direction::North | Direction::South),
-                "only North or South maintain target distance 4 from East-aligned target, got {:?}",
-                dir
+                "only North or South maintain target distance 4 from East-aligned target, got {dir:?}"
             );
         }
     }
@@ -1702,9 +1699,7 @@ fn test_772_multi_step_chase_continues_after_first_go() {
     let pos_after_one = world.creatures.get(monster).unwrap().position();
     assert!(
         pos_after_one.x > mpos.x,
-        "first Go must move monster east from {:?}, got {:?}",
-        mpos,
-        pos_after_one
+        "first Go must move monster east from {mpos:?}, got {pos_after_one:?}"
     );
 
     let wq_after_one = world
@@ -2334,9 +2329,8 @@ fn full_mana_shield_without_attacker_blocks_logout() {
         },
     );
 
-    let p = match world.creatures.get(cid) {
-        Some(CreatureKind::Player(p)) => p,
-        _ => panic!("player"),
+    let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+        panic!("player")
     };
     assert_eq!(p.base.health, 100, "mana shield took the whole hit");
     assert_eq!(p.mana, 30);
@@ -2390,9 +2384,8 @@ fn mana_drain_on_monster_clears_invisibility() {
         },
     );
 
-    let m = match world.creatures.get(monster) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("monster")
     };
     assert!(
         !m.base
@@ -2419,14 +2412,12 @@ fn test_e5_idle_with_target_hit_becomes_under_attack() {
     let attack_before = world
         .creatures
         .get(monster)
-        .map(|k| k.base().earliest_attack_ms)
-        .unwrap_or(0);
+        .map_or(0, |k| k.base().earliest_attack_ms);
 
     e5_apply_player_hit(&mut world, monster, player, 5);
 
-    let m = match world.creatures.get(monster) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.state,
@@ -2469,14 +2460,12 @@ fn test_e5_sleeping_no_target_hit_becomes_panic_and_yields() {
     let attack_before = world
         .creatures
         .get(monster)
-        .map(|k| k.base().earliest_attack_ms)
-        .unwrap_or(0);
+        .map_or(0, |k| k.base().earliest_attack_ms);
 
     e5_apply_player_hit(&mut world, monster, player, 3);
 
-    let m = match world.creatures.get(monster) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.state,
@@ -2589,11 +2578,7 @@ fn test_combat_execute_pvp_halves_damage_before_absorb() {
         p
     });
 
-    let hp_before = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp_before = world.creatures.get(target).map_or(0, |k| k.base().health);
     let applied = world.combat_execute_with_stimulus(
         Some(attacker),
         target,
@@ -2604,20 +2589,12 @@ fn test_combat_execute_pvp_halves_damage_before_absorb() {
         &CombatParams::default(),
     );
     assert!(applied > 0);
-    let hp_after = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp_after = world.creatures.get(target).map_or(0, |k| k.base().health);
     // (99+1)/2 = 50
     assert_eq!(hp_before - hp_after, 50);
 
     // DoT path (attacker None) must not half.
-    let hp2 = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp2 = world.creatures.get(target).map_or(0, |k| k.base().health);
     let _ = world.combat_execute_with_stimulus(
         None,
         target,
@@ -2627,11 +2604,7 @@ fn test_combat_execute_pvp_halves_damage_before_absorb() {
         },
         &CombatParams::default(),
     );
-    let hp3 = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp3 = world.creatures.get(target).map_or(0, |k| k.base().health);
     assert_eq!(hp2 - hp3, 20, "periodic/DoT with no attacker must not half");
 }
 
@@ -2703,9 +2676,8 @@ fn test_e5_rehit_attacking_no_redundant_yield() {
     e5_apply_player_hit(&mut world, monster, player, 2);
     e5_apply_player_hit(&mut world, monster, player, 2);
 
-    let m = match world.creatures.get(monster) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.state,
@@ -2770,9 +2742,8 @@ fn test_e3_attack_path_enqueues_close_chase_at_cheb2() {
 
     world.monster_idle_stimulus(monster);
 
-    let m = match world.creatures.get(monster) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.base.chase_mode,
@@ -5049,8 +5020,8 @@ fn setup_player_world_with_conn() -> (GameWorld, CreatureId, tfs_rust_common::Co
             ensure_walkable_tile(
                 &mut world.map,
                 Position::new(
-                    (ppos.x as i32 + dx) as u16,
-                    (ppos.y as i32 + dy) as u16,
+                    (i32::from(ppos.x) + dx) as u16,
+                    (i32::from(ppos.y) + dy) as u16,
                     ppos.z,
                 ),
                 TEST_SYNTHETIC_GROUND_WP,
@@ -5818,9 +5789,8 @@ fn sleep_wake_wakes_for_player() {
 
     world.monster_sleep_wake_on_creature_move(sleeper, player);
 
-    let m = match world.creatures.get(sleeper) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(sleeper) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.state,
@@ -5844,9 +5814,8 @@ fn sleep_wake_does_not_wake_for_ignored_player() {
 
     world.monster_sleep_wake_on_creature_move(sleeper, player);
 
-    let m = match world.creatures.get(sleeper) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(sleeper) else {
+        panic!("expected monster")
     };
     assert_eq!(m.state, MonsterState::Sleeping);
     assert!(m.is_idle);
@@ -5913,9 +5882,8 @@ fn sleep_wake_does_not_wake_for_wild_monster() {
 
     world.monster_sleep_wake_on_creature_move(sleeper, wild);
 
-    let m = match world.creatures.get(sleeper) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(sleeper) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.state,
@@ -5947,9 +5915,8 @@ fn sleep_wake_wakes_for_player_summon() {
     world.map.register_creature_at(spos, p_summon);
 
     world.monster_sleep_wake_on_creature_move(sleeper, p_summon);
-    let m = match world.creatures.get(sleeper) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(sleeper) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.state,
@@ -5975,9 +5942,8 @@ fn sleep_wake_wakes_for_player_summon() {
     world.map.register_creature_at(spos, n_summon);
 
     world.monster_sleep_wake_on_creature_move(sleeper, n_summon);
-    let m = match world.creatures.get(sleeper) {
-        Some(CreatureKind::Monster(m)) => m,
-        _ => panic!("expected monster"),
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(sleeper) else {
+        panic!("expected monster")
     };
     assert_eq!(
         m.state,
@@ -6856,10 +6822,7 @@ fn test_arrow_override_does_not_break_subsequent_auto_walk() {
         assert_eq!(
             pos,
             Position::new(expected_x, 101, 7),
-            "new auto-walk step {} must land at ({},101,7), got {:?}",
-            step,
-            expected_x,
-            pos,
+            "new auto-walk step {step} must land at ({expected_x},101,7), got {pos:?}",
         );
         expected_x += 1;
     }
@@ -7090,11 +7053,8 @@ fn test_rejected_step_does_not_strand_subsequent_auto_walk() {
         assert_eq!(
             pos,
             Position::new(expected_x, 100, 7),
-            "new auto-walk step {} must land at ({},100,7), got {:?} — \
+            "new auto-walk step {step} must land at ({expected_x},100,7), got {pos:?} — \
                  rejected step must not strand subsequent walks",
-            step,
-            expected_x,
-            pos,
         );
         expected_x += 1;
     }

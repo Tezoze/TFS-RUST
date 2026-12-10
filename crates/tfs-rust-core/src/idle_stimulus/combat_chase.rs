@@ -259,10 +259,8 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
     ) -> MonsterEnqueueAttackResult {
-        let (weapon_distance, needs_close_step) = self
-            .creatures
-            .get(cid)
-            .map(|k| match k {
+        let (weapon_distance, needs_close_step) =
+            self.creatures.get(cid).map_or((1, false), |k| match k {
                 CreatureKind::Monster(m) => {
                     let weapon_distance = monster_weapon_attack_distance(
                         m.melee_skill,
@@ -276,8 +274,7 @@ impl GameWorld {
                     (weapon_distance, needs_close_step)
                 }
                 _ => (1, false),
-            })
-            .unwrap_or((1, false));
+            });
         let skip_idle_melee_chase = self.monster_idle_skip_idle_melee_chase(cid);
         let already_has_close_go = self.monster_close_chase_go_already_armed(cid);
         let close_chase = if already_has_close_go {
@@ -668,9 +665,8 @@ impl GameWorld {
             return MonsterIdleWalkBranch::Hold;
         };
 
-        let follow_id = match m.base.follow_target {
-            Some(id) => id,
-            None => return MonsterIdleWalkBranch::Roam,
+        let Some(follow_id) = m.base.follow_target else {
+            return MonsterIdleWalkBranch::Roam;
         };
 
         let pos = m.base.position;
@@ -894,16 +890,12 @@ impl GameWorld {
                     .unwrap_or(0);
                 let is_melee_chase = branch == MonsterIdleWalkBranch::MeleeChase;
                 let is_dist_chase = branch == MonsterIdleWalkBranch::DistChase;
-                let target_distance = self
-                    .creatures
-                    .get(cid)
-                    .map(|k| match k {
-                        CreatureKind::Monster(m) => {
-                            self.monster_effective_target_distance(m.target_distance)
-                        }
-                        _ => 1,
-                    })
-                    .unwrap_or(1);
+                let target_distance = self.creatures.get(cid).map_or(1, |k| match k {
+                    CreatureKind::Monster(m) => {
+                        self.monster_effective_target_distance(m.target_distance)
+                    }
+                    _ => 1,
+                });
                 let (max_steps, must_reach) = monster_idle_chase_step_budget(
                     is_melee_chase,
                     is_dist_chase,
@@ -978,8 +970,7 @@ impl GameWorld {
                 let pos = self
                     .creatures
                     .get(cid)
-                    .map(|k| k.position())
-                    .unwrap_or(Position::new(0, 0, 7));
+                    .map_or_else(|| Position::new(0, 0, 7), |k| k.position());
                 self.monster_idle_log_walk_branch(cid, "roam", pos, false, 1, None);
                 if self.monster_idle_roam_step(cid) {
                     MonsterIdleWalkOutcome::QueuedGo {

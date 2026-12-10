@@ -207,11 +207,7 @@ fn wand_strike_drains_mana_and_deals_damage() {
     assert_eq!(mana_after, 98, "wand strike should drain 2 mana");
 
     // Target took energy damage (8..18 → strength=13, variation=5 → 8..18 range).
-    let hp_after = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp_after = world.creatures.get(target).map_or(0, |k| k.base().health);
     assert!(
         hp_after < 100,
         "target should have taken damage, hp={hp_after}"
@@ -258,11 +254,7 @@ fn wand_shoot_range_follows_item() {
         );
         world.clock.server_ms = 1000;
         world.player_ranged_attack_strike(cid, target);
-        let hp = world
-            .creatures
-            .get(target)
-            .map(|k| k.base().health)
-            .unwrap_or(0);
+        let hp = world.creatures.get(target).map_or(0, |k| k.base().health);
         let mana = match world.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.mana,
             _ => 0,
@@ -479,11 +471,7 @@ fn wand_strike_insufficient_mana_sends_outofammo() {
     );
 
     // Target HP unchanged.
-    let hp_after = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp_after = world.creatures.get(target).map_or(0, |k| k.base().health);
     assert_eq!(
         hp_after, 100,
         "target should not take damage on insufficient mana"
@@ -540,7 +528,7 @@ fn bow_strike_consumes_ammo_and_deals_damage() {
     world.player_ranged_attack_strike(cid, target);
 
     // Ammo stack decremented from 10 to 9.
-    let arrow_count = world.items.get(arrow_iid).map(|i| i.count).unwrap_or(0);
+    let arrow_count = world.items.get(arrow_iid).map_or(0, |i| i.count);
     assert_eq!(arrow_count, 9, "ammo stack should decrement by 1");
 
     // `DelayAttack(2000)`.
@@ -576,11 +564,7 @@ fn bow_strike_no_ammo_sends_outofammo() {
     world.player_ranged_attack_strike(cid, target);
 
     // Target HP unchanged.
-    let hp_after = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp_after = world.creatures.get(target).map_or(0, |k| k.base().health);
     assert_eq!(hp_after, 100, "target should not take damage with no ammo");
 }
 
@@ -631,18 +615,14 @@ fn bow_strike_mismatched_ammo_type_sends_outofammo() {
     world.player_ranged_attack_strike(cid, target);
 
     // Target HP unchanged — mismatched ammo should not fire.
-    let hp_after = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp_after = world.creatures.get(target).map_or(0, |k| k.base().health);
     assert_eq!(
         hp_after, 100,
         "target should not take damage with mismatched ammo"
     );
 
     // Bolt stack unchanged — no consumption.
-    let bolt_count = world.items.get(bolt_iid).map(|i| i.count).unwrap_or(0);
+    let bolt_count = world.items.get(bolt_iid).map_or(0, |i| i.count);
     assert_eq!(bolt_count, 10, "mismatched ammo should not be consumed");
 }
 
@@ -687,7 +667,7 @@ fn throwing_strike_consumes_charge_and_deals_damage() {
     world.player_ranged_attack_strike(cid, target);
 
     // Spear stack decremented from 5 to 4.
-    let spear_count = world.items.get(spear_iid).map(|i| i.count).unwrap_or(0);
+    let spear_count = world.items.get(spear_iid).map_or(0, |i| i.count);
     assert_eq!(
         spear_count, 4,
         "throwing weapon stack should decrement by 1"
@@ -825,11 +805,7 @@ fn wand_strike_energy_immune_monster_takes_no_damage() {
     );
 
     // Target HP unchanged (immunity blocks damage).
-    let hp_after = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp_after = world.creatures.get(target).map_or(0, |k| k.base().health);
     assert_eq!(hp_after, 100, "energy-immune monster should take no damage");
 }
 
@@ -1087,11 +1063,7 @@ fn scripted_ammo_skips_native_primary_damage() {
         world.clock.server_ms = 1000 + i * 3000;
         world.player_ranged_attack_strike(cid, target);
     }
-    let hp = world
-        .creatures
-        .get(target)
-        .map(|k| k.base().health)
-        .unwrap_or(0);
+    let hp = world.creatures.get(target).map_or(0, |k| k.base().health);
     assert_eq!(
         hp, 100,
         "has_on_use must skip native DistanceAttack damage (hp={hp})"
@@ -1154,7 +1126,7 @@ fn throwing_break_chance_zero_moves_to_drop_tile() {
     world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
 
-    let spear_count = world.items.get(spear_iid).map(|i| i.count).unwrap_or(0);
+    let spear_count = world.items.get(spear_iid).map_or(0, |i| i.count);
     assert_eq!(
         spear_count, 4,
         "stack should decrement when moving to ground"
@@ -1165,8 +1137,8 @@ fn throwing_break_chance_zero_moves_to_drop_tile() {
     for dy in -1i32..=1 {
         for dx in -1i32..=1 {
             let p = Position::new(
-                (target_pos.x as i32 + dx) as u16,
-                (target_pos.y as i32 + dy) as u16,
+                (i32::from(target_pos.x) + dx) as u16,
+                (i32::from(target_pos.y) + dy) as u16,
                 target_pos.z,
             );
             if let Some(tile) = world.map.get_tile(p) {

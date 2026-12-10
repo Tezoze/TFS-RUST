@@ -31,9 +31,10 @@ fn repo() -> PathBuf {
 }
 
 fn npc_root() -> Option<PathBuf> {
-    let root = std::env::var_os("NPC_772_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| repo().join("reference/cipsoft-772/runtime/npc"));
+    let root = std::env::var_os("NPC_772_ROOT").map_or_else(
+        || repo().join("reference/cipsoft-772/runtime/npc"),
+        PathBuf::from,
+    );
     root.is_dir().then_some(root)
 }
 

@@ -348,7 +348,7 @@ impl EventDispatcher for LuaEventDispatcher {
     ) {
         self.dispatch_item_move(
             item, item_type, action_id, unique_id, pos, is_add, tile_items,
-        )
+        );
     }
 
     fn on_step_out(
@@ -1120,9 +1120,9 @@ impl EventDispatcher for LuaEventDispatcher {
 fn interpret_channel_speak(value: mlua::Value) -> ChannelSpeakResult {
     match value {
         mlua::Value::Boolean(false) => ChannelSpeakResult::Cancel,
-        mlua::Value::Integer(n) => u8::try_from(n)
-            .map(ChannelSpeakResult::Retype)
-            .unwrap_or(ChannelSpeakResult::Keep),
+        mlua::Value::Integer(n) => {
+            u8::try_from(n).map_or(ChannelSpeakResult::Keep, ChannelSpeakResult::Retype)
+        }
         mlua::Value::Number(n) if n.is_finite() && (0.0..=f64::from(u8::MAX)).contains(&n) => {
             ChannelSpeakResult::Retype(n as u8)
         }

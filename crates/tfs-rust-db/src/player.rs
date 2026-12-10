@@ -224,7 +224,7 @@ impl<'a> PlayerStore<'a> {
     ) -> Result<()> {
         let p = &data.player;
         sqlx::query(
-            r#"UPDATE players SET
+            r"UPDATE players SET
             level = ?, group_id = ?, vocation = ?, health = ?, healthmax = ?, experience = ?,
             lookbody = ?, lookfeet = ?, lookhead = ?, looklegs = ?, looktype = ?, lookaddons = ?,
             maglevel = ?, mana = ?, manamax = ?, manaspent = ?, soul = ?, town_id = ?,
@@ -236,7 +236,7 @@ impl<'a> PlayerStore<'a> {
             skill_fishing = ?, skill_fishing_tries = ?, direction = ?, onlinetime = ?, blessings = ?,
             food_remaining = ?,
             soul_cycle = ?, soul_count = ?, soul_max_count = ?
-            WHERE id = ?"#,
+            WHERE id = ?",
         )
         .bind(p.level)
         .bind(p.group_id)
@@ -373,13 +373,13 @@ impl<'a> PlayerStore<'a> {
                 let reason = reason.to_string();
                 async move {
                     sqlx::query(
-                        r#"INSERT INTO account_bans (account_id, reason, banned_at, expires_at, banned_by)
+                        r"INSERT INTO account_bans (account_id, reason, banned_at, expires_at, banned_by)
                            VALUES (?, ?, ?, ?, ?)
                            ON DUPLICATE KEY UPDATE
                              reason = VALUES(reason),
                              banned_at = VALUES(banned_at),
                              expires_at = VALUES(expires_at),
-                             banned_by = VALUES(banned_by)"#,
+                             banned_by = VALUES(banned_by)",
                     )
                     .bind(account_id)
                     .bind(&reason)
@@ -432,9 +432,9 @@ impl<'a> PlayerStore<'a> {
                 let description = description.clone();
                 async move {
                     sqlx::query(
-                        r#"INSERT INTO account_viplist
+                        r"INSERT INTO account_viplist
                            (account_id, player_id, description, icon, notify)
-                           VALUES (?, ?, ?, ?, ?)"#,
+                           VALUES (?, ?, ?, ?, ?)",
                     )
                     .bind(account_id)
                     .bind(player_id)
@@ -486,9 +486,9 @@ impl<'a> PlayerStore<'a> {
                 let description = description.clone();
                 async move {
                     sqlx::query(
-                        r#"UPDATE account_viplist
+                        r"UPDATE account_viplist
                            SET description = ?, icon = ?, notify = ?
-                           WHERE account_id = ? AND player_id = ?"#,
+                           WHERE account_id = ? AND player_id = ?",
                     )
                     .bind(&description)
                     .bind(icon)
@@ -507,7 +507,7 @@ impl<'a> PlayerStore<'a> {
 /// Rows per multi-row `INSERT` of spells and storage values.
 const INSERT_CHUNK_ROWS: usize = 500;
 
-const LOAD_PLAYER_SQL: &str = r#"SELECT id, name, account_id, group_id, sex, vocation, experience, level, maglevel,
+const LOAD_PLAYER_SQL: &str = r"SELECT id, name, account_id, group_id, sex, vocation, experience, level, maglevel,
     health, healthmax, blessings, mana, manamax, manaspent, soul,
     lookbody, lookfeet, lookhead, looklegs, looktype, lookaddons,
     posx, posy, posz, cap, lastlogin, lastlogout, lastip, conditions,
@@ -516,7 +516,7 @@ const LOAD_PLAYER_SQL: &str = r#"SELECT id, name, account_id, group_id, sex, voc
     skill_axe, skill_axe_tries, skill_dist, skill_dist_tries, skill_shielding, skill_shielding_tries,
     skill_fishing, skill_fishing_tries, direction, save, onlinetime, deletion,
     food_remaining, soul_cycle, soul_count, soul_max_count
-    FROM players WHERE name = ? AND deletion = 0"#;
+    FROM players WHERE name = ? AND deletion = 0";
 
 /// One character, read inside one read transaction.
 async fn load_player_snapshot(
@@ -560,10 +560,10 @@ async fn load_player_snapshot(
 
     // `icon` is `tinyint unsigned` — sqlx MySQL decodes it as `u8`, not `i32`.
     let vip_rows: Vec<(i32, Option<String>, String, u8, i8)> = sqlx::query_as(
-        r#"SELECT v.player_id, p.name, v.description, v.icon, v.notify
+        r"SELECT v.player_id, p.name, v.description, v.icon, v.notify
            FROM account_viplist v
            INNER JOIN players p ON p.id = v.player_id
-           WHERE v.account_id = ?"#,
+           WHERE v.account_id = ?",
     )
     .bind(account_id)
     .fetch_all(&mut *tx)

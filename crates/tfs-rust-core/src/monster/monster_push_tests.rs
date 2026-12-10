@@ -1306,11 +1306,9 @@ fn kick_applies_notify_go_dest_floor_speed_and_facing() {
         Some(escape)
     );
 
-    let gs_escape = world
-        .map
-        .get_tile(escape)
-        .map(|t| ground_speed_for_tile_body(t.body(), world.items_db.as_ref()))
-        .unwrap_or(0);
+    let gs_escape = world.map.get_tile(escape).map_or(0, |t| {
+        ground_speed_for_tile_body(t.body(), world.items_db.as_ref())
+    });
     assert_eq!(
         gs_escape,
         u32::from(wp),
@@ -1416,8 +1414,9 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
     let gs = world
         .map
         .get_tile(Position::new(101, 100, 7))
-        .map(|t| ground_speed_for_tile_body(t.body(), world.items_db.as_ref()))
-        .unwrap_or(150);
+        .map_or(150, |t| {
+            ground_speed_for_tile_body(t.body(), world.items_db.as_ref())
+        });
 
     // Expected step duration at kicker speed vs blocker speed (same ground).
     let (fast_ms, slow_ms) = {
@@ -1485,8 +1484,7 @@ fn fast_kicker_steps_onto_vacated_tiles_three_pushes() {
         let earliest = world
             .creatures
             .get(kicker)
-            .map(|k| k.base().earliest_walk_server_ms)
-            .unwrap_or(0);
+            .map_or(0, |k| k.base().earliest_walk_server_ms);
         assert_eq!(
             earliest,
             world.clock.server_ms + fast_ms as u64,
@@ -1604,8 +1602,7 @@ fn d5_hard_block_does_not_kick_boxes() {
     let dest_items = world
         .map
         .get_tile(dest)
-        .map(|t| t.body().down_items().to_vec())
-        .unwrap_or_default();
+        .map_or_default(|t| t.body().down_items().to_vec());
     assert!(
         dest_items.contains(&box_item),
         "D5: box must NOT be kicked when a creature hard block was hit (772 return false before KickBoxes)"
@@ -1614,8 +1611,7 @@ fn d5_hard_block_does_not_kick_boxes() {
     let escape_items = world
         .map
         .get_tile(escape)
-        .map(|t| t.body().down_items().to_vec())
-        .unwrap_or_default();
+        .map_or_default(|t| t.body().down_items().to_vec());
     assert!(
         !escape_items.contains(&box_item),
         "D5: box must NOT be relocated to the escape tile"

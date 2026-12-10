@@ -23,8 +23,7 @@ use tfs_rust_common::PlayerGuid;
 pub(crate) fn unix_now() -> u32 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs().min(u64::from(u32::MAX)) as u32)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs().min(u64::from(u32::MAX)) as u32)
 }
 
 impl HouseManager {
@@ -42,7 +41,7 @@ impl HouseManager {
         rec.last_bid = row.last_bid.max(0) as u32;
         rec.highest_bidder = row.highest_bidder.max(0) as u32;
         if rec.name.is_empty() && !row.name.is_empty() {
-            rec.name = row.name.clone();
+            rec.name.clone_from(&row.name);
         }
         if rec.rent == 0 && row.rent > 0 {
             rec.rent = row.rent as u32;
@@ -169,9 +168,8 @@ impl GameWorld {
 
     async fn settle_one_offline_auction(&mut self, id: u32, now: u32) -> Result<()> {
         let (owner, bid_end, bidder, bid, rent) = {
-            let rec = match self.houses.records.get(&id) {
-                Some(r) => r,
-                None => return Ok(()),
+            let Some(rec) = self.houses.records.get(&id) else {
+                return Ok(());
             };
             let owner = self
                 .houses
@@ -221,9 +219,8 @@ impl GameWorld {
 
     async fn collect_one_offline_rent(&mut self, id: u32, now: u32, grace_secs: u32) -> Result<()> {
         let (owner, paid, warnings, rent, town_id, name) = {
-            let rec = match self.houses.records.get(&id) {
-                Some(r) => r,
-                None => return Ok(()),
+            let Some(rec) = self.houses.records.get(&id) else {
+                return Ok(());
             };
             let owner = self
                 .houses

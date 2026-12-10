@@ -60,11 +60,11 @@ pub fn resolve_migrations_dir() -> Result<PathBuf> {
 
 async fn table_exists(pool: &DbPool, name: &str) -> Result<bool> {
     let found: Option<i32> = sqlx::query_scalar(
-        r#"
+        r"
         SELECT 1 FROM information_schema.tables
         WHERE table_schema = DATABASE() AND table_name = ?
         LIMIT 1
-        "#,
+        ",
     )
     .bind(name)
     .fetch_optional(pool.inner())
@@ -110,7 +110,7 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
         })?;
 
     sqlx::query(
-        r#"
+        r"
         CREATE TABLE IF NOT EXISTS `_sqlx_migrations` (
             `version` bigint NOT NULL PRIMARY KEY,
             `description` text NOT NULL,
@@ -119,7 +119,7 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
             `checksum` blob NOT NULL,
             `execution_time` bigint NOT NULL
         )
-        "#,
+        ",
     )
     .execute(pool.inner())
     .await?;
@@ -144,8 +144,7 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
 
         let need_resync = row
             .as_ref()
-            .map(|(stored, desc)| baseline_needs_resync(stored, desc, baseline))
-            .unwrap_or(false);
+            .is_some_and(|(stored, desc)| baseline_needs_resync(stored, desc, baseline));
 
         if need_resync {
             sqlx::query(
@@ -167,10 +166,10 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
     }
 
     sqlx::query(
-        r#"
+        r"
         INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
         VALUES (?, ?, TRUE, ?, 0)
-        "#,
+        ",
     )
     .bind(baseline.version)
     .bind(baseline.description.as_ref())

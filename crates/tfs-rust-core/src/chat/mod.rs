@@ -212,8 +212,7 @@ impl ChatRegistry {
     /// Check if a user is in a channel.
     pub fn is_user_in_channel(&self, channel_id: u16, user_id: CreatureId) -> bool {
         self.get_channel(channel_id)
-            .map(|channel| channel.users.contains(&user_id))
-            .unwrap_or(false)
+            .is_some_and(|channel| channel.users.contains(&user_id))
     }
 
     /// Get the list of channels visible to a player.
@@ -299,7 +298,7 @@ impl ChatRegistry {
             CHANNEL_PRIVATE => {
                 let id = self.allocate_own_channel_id();
                 let channel =
-                    PrivateChatChannel::new(id, format!("Private Channel {}", id), player_id);
+                    PrivateChatChannel::new(id, format!("Private Channel {id}"), player_id);
                 self.private_channels.insert(id, channel);
                 Some(id)
             }
@@ -338,7 +337,6 @@ impl ChatRegistry {
     pub fn is_invited_to_private_channel(&self, channel_id: u16, player_guid: PlayerGuid) -> bool {
         self.private_channels
             .get(&channel_id)
-            .map(|channel| channel.invited.contains(&player_guid))
-            .unwrap_or(false)
+            .is_some_and(|channel| channel.invited.contains(&player_guid))
     }
 }

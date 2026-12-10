@@ -39,8 +39,8 @@ impl GameWorld {
     ) -> Vec<Position> {
         let clamp = |x: i32, y: i32| {
             Position::new(
-                x.clamp(0, u16::MAX as i32) as u16,
-                y.clamp(0, u16::MAX as i32) as u16,
+                x.clamp(0, i32::from(u16::MAX)) as u16,
+                y.clamp(0, i32::from(u16::MAX)) as u16,
                 caster_pos.z,
             )
         };
@@ -57,7 +57,7 @@ impl GameWorld {
                 // `disc_offsets` (verified vs `circles.dat` / 1098 `setupArea`).
                 disc_offsets(spell.radius.max(0) as usize)
                     .into_iter()
-                    .map(|(dx, dy)| clamp(center.x as i32 + dx, center.y as i32 + dy))
+                    .map(|(dx, dy)| clamp(i32::from(center.x) + dx, i32::from(center.y) + dy))
                     .collect()
             }
             SpellShape::Angle => {
@@ -89,8 +89,8 @@ impl GameWorld {
                 for forward in 1..=range {
                     let half = (forward * angle) / 90;
                     for across in -half..=half {
-                        let x = caster_pos.x as i32 + fx * forward + ax * across;
-                        let y = caster_pos.y as i32 + fy * forward + ay * across;
+                        let x = i32::from(caster_pos.x) + fx * forward + ax * across;
+                        let y = i32::from(caster_pos.y) + fy * forward + ay * across;
                         tiles.push(clamp(x, y));
                     }
                 }
@@ -313,8 +313,7 @@ impl GameWorld {
                 let go_act = self
                     .creatures
                     .get(target_id)
-                    .map(|k| k.base().base_speed)
-                    .unwrap_or(0);
+                    .map_or(0, |k| k.base().base_speed);
                 let flat_delta = speed_mdact(go_act, rolled_pct);
                 let ctype = if flat_delta >= 0 {
                     ConditionType::Haste
@@ -381,8 +380,7 @@ impl GameWorld {
                     let current = self
                         .creatures
                         .get(target_id)
-                        .map(|k| k.base().drunkenness)
-                        .unwrap_or(0);
+                        .map_or(0, |k| k.base().drunkenness);
                     // Refresh only when new Power ≥ current TimerValue.
                     if power >= current {
                         if let Some(kind) = self.creatures.get_mut(target_id) {

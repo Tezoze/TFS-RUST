@@ -33,7 +33,7 @@ impl MountDatabase {
 
         loop {
             match reader.read_event_into(&mut buf) {
-                Ok(Event::Start(e)) | Ok(Event::Empty(e)) if e.name().as_ref() == b"mount" => {
+                Ok(Event::Start(e) | Event::Empty(e)) if e.name().as_ref() == b"mount" => {
                     let mut id = None;
                     let mut client_id = 0u16;
                     let mut name = String::new();
@@ -54,14 +54,14 @@ impl MountDatabase {
                                         file: path.to_string_lossy().into_owned(),
                                         message: format!("invalid mount id '{value}': {err}"),
                                     }
-                                })?)
+                                })?);
                             }
                             b"clientid" => {
                                 client_id =
                                     value.parse::<u16>().map_err(|err| TfsRustError::Content {
                                         file: path.to_string_lossy().into_owned(),
                                         message: format!("invalid mount clientid '{value}': {err}"),
-                                    })?
+                                    })?;
                             }
                             b"name" => name = value,
                             b"speed" => speed = value.parse::<i16>().unwrap_or(0),

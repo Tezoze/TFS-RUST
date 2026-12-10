@@ -94,9 +94,8 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
 
     let pem = std::fs::read_to_string(&pem_path).with_context(|| {
         format!(
-            "cannot read RSA PEM at {:?}\n\
-             Set TFS_RSA_PEM, or place key.pem at the workspace root.",
-            pem_path
+            "cannot read RSA PEM at {pem_path:?}\n\
+             Set TFS_RSA_PEM, or place key.pem at the workspace root."
         )
     })?;
     let rsa_private_key = tfs_rust_net::rsa::private_key_from_pkcs1_pem(&pem)
@@ -435,7 +434,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
                 }
                 std::process::exit(1);
             }
-            _ = tokio::time::sleep(graceful_shutdown_timeout) => {
+            () = tokio::time::sleep(graceful_shutdown_timeout) => {
                 tracing::error!(
                     timeout_secs = graceful_shutdown_timeout.as_secs(),
                     "graceful shutdown timed out — forcing process exit"
@@ -655,7 +654,7 @@ fn boot_lua(
                         "Lua VM memory limit overridden from config.lua"
                     ),
                     Err(e) => {
-                        tracing::warn!("luaMemoryLimit override failed (keeping default): {e}")
+                        tracing::warn!("luaMemoryLimit override failed (keeping default): {e}");
                     }
                 }
             }

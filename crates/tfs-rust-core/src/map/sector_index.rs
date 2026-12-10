@@ -19,12 +19,12 @@ impl SectorKey {
     pub fn from_xy(x: u16, y: u16) -> Self {
         let bx = u32::from(x / SECTOR_SIZE);
         let by = u32::from(y / SECTOR_SIZE);
-        SectorKey(by << 16 | bx)
+        Self(by << 16 | bx)
     }
 
     #[inline]
     fn from_block(bx: u16, by: u16) -> Self {
-        SectorKey(u32::from(by) << 16 | u32::from(bx))
+        Self(u32::from(by) << 16 | u32::from(bx))
     }
 }
 

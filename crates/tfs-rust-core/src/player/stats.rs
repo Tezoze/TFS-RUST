@@ -31,16 +31,16 @@ impl GameWorld {
             flags,
             crate::player_flags::PLAYER_FLAG_HAS_INFINITE_CAPACITY,
         );
-        let hl = p.base.health.max(0).min(u16::MAX as i32) as u16;
-        let max_h = p.effective_max_health().min(u16::MAX as i32) as u16;
-        let level = p.level.max(0).min(u16::MAX as i32) as u16;
+        let hl = p.base.health.max(0).min(i32::from(u16::MAX)) as u16;
+        let max_h = p.effective_max_health().min(i32::from(u16::MAX)) as u16;
+        let level = p.level.max(0).min(i32::from(u16::MAX)) as u16;
         let total_cap = p.get_capacity_u32_with_flags(cannot, infinite);
         let free_cap = p.get_free_capacity_u32_with_flags(cannot, infinite);
 
         // C++ `Player::getPercentLevel` (`player.cpp` ~1914).
         let level_percent = {
-            let curr = crate::creature::vocation::total_experience_for_level(level as u32);
-            let next = crate::creature::vocation::total_experience_for_level(level as u32 + 1);
+            let curr = crate::creature::vocation::total_experience_for_level(u32::from(level));
+            let next = crate::creature::vocation::total_experience_for_level(u32::from(level) + 1);
             if next > curr && p.experience >= curr {
                 crate::creature::Player::percent_level(p.experience - curr, next - curr)
             } else {
@@ -60,7 +60,7 @@ impl GameWorld {
             experience: p.experience,
             level,
             level_percent,
-            mana: p.mana.max(0).min(u16::MAX as i32) as u16,
+            mana: p.mana.max(0).min(i32::from(u16::MAX)) as u16,
             // `SendWord((uint16)Skills[SKILL_MANA]->Max)` (`sending.cc:1201`, `:1219`): the raw
             // max is truncated, so a level loss below 0 max mana shows as 0xfff6 etc.
             max_mana: (p.max_mana
@@ -96,8 +96,8 @@ impl GameWorld {
         let mut percents = [0u8; 7];
         for skill in SkillNr::COMBAT_ALL {
             let idx = skill.try_index();
-            levels[idx] = p.skill_level(skill).clamp(0, u16::MAX as i32) as u16;
-            bases[idx] = skill.level(&p.skills).clamp(0, u16::MAX as i32) as u16;
+            levels[idx] = p.skill_level(skill).clamp(0, i32::from(u16::MAX)) as u16;
+            bases[idx] = skill.level(&p.skills).clamp(0, i32::from(u16::MAX)) as u16;
             percents[idx] = p.skill_percent(skill, profile, hooks);
         }
         if let Some(p) = self.creatures.player_mut(cid) {
@@ -124,7 +124,7 @@ impl GameWorld {
         let idx = skill.try_index();
         let profile = &self.mechanics.profile;
         let hooks = &self.mechanics.hooks;
-        let level = p.skill_level(skill).clamp(0, u16::MAX as i32) as u16;
+        let level = p.skill_level(skill).clamp(0, i32::from(u16::MAX)) as u16;
         levels[idx] != level || percents[idx] != p.skill_percent(skill, profile, hooks)
     }
 
@@ -240,8 +240,7 @@ impl GameWorld {
         };
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as u32)
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs() as u32);
         p.premium_ends_at > now
     }
 

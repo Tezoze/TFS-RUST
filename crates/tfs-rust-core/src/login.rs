@@ -72,9 +72,9 @@ pub fn player_from_loaded(
     };
     let p = &data.player;
     let pos = Position::new(
-        p.posx.clamp(0, u16::MAX as i32) as u16,
-        p.posy.clamp(0, u16::MAX as i32) as u16,
-        p.posz.clamp(0, u8::MAX as i32) as u8,
+        p.posx.clamp(0, i32::from(u16::MAX)) as u16,
+        p.posy.clamp(0, i32::from(u16::MAX)) as u16,
+        p.posz.clamp(0, i32::from(u8::MAX)) as u8,
     );
     // C++ `IOLoginData::loadPlayer` uses raw DB values — no formula override.
     // `recalculate_vitals` is only used on level-up/down (`Player::add_experience` /
@@ -88,8 +88,7 @@ pub fn player_from_loaded(
     // "None" vocation profile when the id is absent (matches C++ race defaults).
     let vocation_profile = vocations
         .get(p.vocation)
-        .map(VocationProfile::from_def)
-        .unwrap_or_else(VocationProfile::none_vocation);
+        .map_or_else(VocationProfile::none_vocation, VocationProfile::from_def);
     let group_id = u16::try_from(p.group_id.max(0)).unwrap_or(1);
     let group_flags = flags_for_group(groups, group_id);
     let set_max_speed = has_player_flag(group_flags, PLAYER_FLAG_SET_MAX_SPEED);
@@ -118,8 +117,7 @@ pub fn player_from_loaded(
         active_conditions: p
             .conditions
             .as_deref()
-            .map(crate::condition_blob::deserialize_conditions)
-            .unwrap_or_default(),
+            .map_or_default(crate::condition_blob::deserialize_conditions),
         walk_queue: Default::default(),
         walk_destinations: Default::default(),
         last_step: None,
@@ -219,21 +217,9 @@ pub fn player_from_loaded(
                 .guild
                 .as_ref()
                 .and_then(|g| u32::try_from(g.guild_id).ok()),
-            guild_name: data
-                .guild
-                .as_ref()
-                .map(|g| g.guild_name.clone())
-                .unwrap_or_default(),
-            guild_rank: data
-                .guild
-                .as_ref()
-                .map(|g| g.rank_name.clone())
-                .unwrap_or_default(),
-            guild_nick: data
-                .guild
-                .as_ref()
-                .map(|g| g.nick.clone())
-                .unwrap_or_default(),
+            guild_name: data.guild.as_ref().map_or_default(|g| g.guild_name.clone()),
+            guild_rank: data.guild.as_ref().map_or_default(|g| g.rank_name.clone()),
+            guild_nick: data.guild.as_ref().map_or_default(|g| g.nick.clone()),
             party_leaving_round: 0,
             former_party_id: None,
         },
@@ -325,8 +311,7 @@ fn playerkiller_end_from_skulltime(skulltime: i64) -> i64 {
     }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs() as i64);
     if skulltime < now { 0 } else { skulltime }
 }
 
@@ -527,9 +512,9 @@ pub fn apply_loaded_player(
     let pos = {
         let p = &loaded.player;
         Position::new(
-            p.posx.clamp(0, u16::MAX as i32) as u16,
-            p.posy.clamp(0, u16::MAX as i32) as u16,
-            p.posz.clamp(0, u8::MAX as i32) as u8,
+            p.posx.clamp(0, i32::from(u16::MAX)) as u16,
+            p.posy.clamp(0, i32::from(u16::MAX)) as u16,
+            p.posz.clamp(0, i32::from(u8::MAX)) as u8,
         )
     };
 
@@ -542,8 +527,7 @@ pub fn apply_loaded_player(
     let lastlogout = player
         .persist
         .as_ref()
-        .map(|b| b.player_row.lastlogout)
-        .unwrap_or(0);
+        .map_or(0, |b| b.player_row.lastlogout);
     player.stamina_minutes = crate::stamina::stamina_after_login(
         player.stamina_minutes,
         lastlogout,
@@ -579,26 +563,19 @@ pub fn apply_loaded_player(
     world.player_by_guid.insert(PlayerGuid::new(guid), cid);
 
     // 772 `TCreature::SetOnMap` (`cract.cc:314-358`): saved pos, then hometown temple Create.
-    let town_id = world
-        .creatures
-        .get(cid)
-        .map(|k| match k {
-            CreatureKind::Player(p) => p.town_id,
-            _ => 0,
-        })
-        .unwrap_or(0);
-    let placed_pos = match world.place_player_on_login(cid, pos, town_id) {
-        Some(p) => p,
-        None => {
-            // Temple map container missing / no BANK — disconnect, don't crash.
-            // 772 `SetOnMap` `GetMapContainer == NONE`; TFS copy is "Temple position is wrong".
-            world.creatures.remove(cid);
-            world.player_by_name.remove(&key);
-            world.player_by_guid.remove(&PlayerGuid::new(guid));
-            return Err(TfsRustError::Database(format!(
-                "could not place player `{name}` at login position {pos:?} or town {town_id} temple"
-            )));
-        }
+    let town_id = world.creatures.get(cid).map_or(0, |k| match k {
+        CreatureKind::Player(p) => p.town_id,
+        _ => 0,
+    });
+    let Some(placed_pos) = world.place_player_on_login(cid, pos, town_id) else {
+        // Temple map container missing / no BANK — disconnect, don't crash.
+        // 772 `SetOnMap` `GetMapContainer == NONE`; TFS copy is "Temple position is wrong".
+        world.creatures.remove(cid);
+        world.player_by_name.remove(&key);
+        world.player_by_guid.remove(&PlayerGuid::new(guid));
+        return Err(TfsRustError::Database(format!(
+            "could not place player `{name}` at login position {pos:?} or town {town_id} temple"
+        )));
     };
     // 772 `TPlayer::TPlayer` calls `NotifyChangeInventory` (`crplayer.cc:204`), which runs
     // `Combat.CheckCombatValues()` (`cract.cc:1675`) on a fresh `TCombat` (`Fist = false`,
@@ -671,8 +648,7 @@ pub(crate) fn finalize_player_login(world: &mut GameWorld, cid: CreatureId) {
 fn stamp_last_login_saved(world: &mut GameWorld, cid: CreatureId) {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs());
     if let Some(p) = world.creatures.player_mut(cid)
         && let Some(persist) = p.persist.as_mut()
     {
@@ -708,11 +684,9 @@ mod tests {
 
     fn lastlogin(world: &GameWorld, cid: CreatureId) -> u64 {
         match world.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p
-                .persist
-                .as_ref()
-                .map(|b| b.player_row.lastlogin)
-                .unwrap_or(0),
+            Some(CreatureKind::Player(p)) => {
+                p.persist.as_ref().map_or(0, |b| b.player_row.lastlogin)
+            }
             _ => 0,
         }
     }

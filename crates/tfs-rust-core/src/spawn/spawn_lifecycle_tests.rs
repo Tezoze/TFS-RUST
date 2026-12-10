@@ -88,8 +88,8 @@ fn world_with_spawn() -> GameWorld {
             ensure_walkable_tile(
                 &mut world.map,
                 Position::new(
-                    (home.x as i32 + dx).max(0) as u16,
-                    (home.y as i32 + dy).max(0) as u16,
+                    (i32::from(home.x) + dx).max(0) as u16,
+                    (i32::from(home.y) + dy).max(0) as u16,
                     home.z,
                 ),
                 100,
@@ -354,8 +354,8 @@ fn classic772_first_slot_spawns_within_one_tile_of_home() {
             ensure_walkable_tile(
                 &mut world.map,
                 Position::new(
-                    (home.x as i32 + dx).max(0) as u16,
-                    (home.y as i32 + dy).max(0) as u16,
+                    (i32::from(home.x) + dx).max(0) as u16,
+                    (i32::from(home.y) + dy).max(0) as u16,
                     home.z,
                 ),
                 100,
@@ -394,9 +394,9 @@ fn classic772_first_slot_spawns_within_one_tile_of_home() {
         let _ = cid;
     }
     let cheb = |p: Position| {
-        (p.x as i32 - home.x as i32)
+        (i32::from(p.x) - i32::from(home.x))
             .abs()
-            .max((p.y as i32 - home.y as i32).abs())
+            .max((i32::from(p.y) - i32::from(home.y)).abs())
     };
     assert!(
         positions.iter().any(|p| cheb(*p) <= 1),
@@ -877,8 +877,8 @@ fn world_with_npc_db(pending: Vec<tfs_rust_content::npcs::PendingNpcDefinition>)
             ensure_walkable_tile(
                 &mut world.map,
                 Position::new(
-                    (home.x as i32 + dx).max(0) as u16,
-                    (home.y as i32 + dy).max(0) as u16,
+                    (i32::from(home.x) + dx).max(0) as u16,
+                    (i32::from(home.y) + dy).max(0) as u16,
                     home.z,
                 ),
                 100,
@@ -1077,8 +1077,8 @@ fn spawn_npc_places_on_protection_zone() {
                 continue;
             }
             let p = Position::new(
-                (home.x as i32 + dx) as u16,
-                (home.y as i32 + dy) as u16,
+                (i32::from(home.x) + dx) as u16,
+                (i32::from(home.y) + dy) as u16,
                 home.z,
             );
             world.map.insert_tile(

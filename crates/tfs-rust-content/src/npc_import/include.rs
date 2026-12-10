@@ -21,7 +21,7 @@ pub fn resolve_include(
         .map_err(|e| ImportError::io(root, e.to_string()))?;
     let base = from_file
         .parent()
-        .unwrap_or(Path::new("."))
+        .unwrap_or_else(|| Path::new("."))
         .canonicalize()
         .map_err(|e| ImportError::io(from_file, e.to_string()))?;
     let candidate = base.join(relative);
@@ -74,6 +74,6 @@ impl IncludeStack {
     }
 
     pub fn current(&self) -> Option<&Path> {
-        self.stack.last().map(|p| p.as_path())
+        self.stack.last().map(std::path::PathBuf::as_path)
     }
 }

@@ -477,7 +477,7 @@ pub struct Home {
 
 impl Scenario {
     pub fn parse(text: &str) -> Result<Self> {
-        let mut s = Scenario {
+        let mut s = Self {
             name: String::new(),
             seed: 42,
             clock_minutes: 12 * 60,
@@ -625,7 +625,7 @@ impl Scenario {
                     "nonpvp" => tfs_rust_common::WorldType::NoPvp,
                     "enforced" => tfs_rust_common::WorldType::PvpEnforced,
                     other => bail!("bad world type {other}"),
-                })
+                });
             }
             ("beats", 2) => self.beats = w[1].parse()?,
             ("arena", 2) => self.radius = int(1)?,
@@ -677,7 +677,7 @@ impl Scenario {
                 label: w[1].to_string(),
                 kind: ActorKind::Monster {
                     race: w[2].to_string(),
-                    home: w.get(5).map(|h| h.to_string()),
+                    home: w.get(5).map(std::string::ToString::to_string),
                 },
                 dx: int(3)?,
                 dy: int(4)?,
@@ -718,7 +718,10 @@ impl Scenario {
                 self.house = Some(HouseSpec {
                     rect: (int(1)?, int(2)?, int(3)?, int(4)?),
                     owner: (w[5] != "-").then(|| w[5].to_string()),
-                    guests: w[6..].iter().map(|g| g.to_string()).collect(),
+                    guests: w[6..]
+                        .iter()
+                        .map(std::string::ToString::to_string)
+                        .collect(),
                 });
             }
             ("premium", 2) => self.premium.push(w[1].to_string()),
@@ -728,8 +731,7 @@ impl Scenario {
                 let field = |i: usize| {
                     w.get(i)
                         .filter(|f| **f != "-")
-                        .map(|f| f.replace('_', " "))
-                        .unwrap_or_default()
+                        .map_or_default(|f| f.replace('_', " "))
                 };
                 self.guilds.push(GuildLine {
                     label: w[1].to_string(),

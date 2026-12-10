@@ -160,11 +160,7 @@ impl GameWorld {
         } else {
             Item::new_single(server_id)
         };
-        let player_pos = self
-            .creatures
-            .get(player)
-            .map(|k| k.position())
-            .unwrap_or_default();
+        let player_pos = self.creatures.get(player).map_or_default(|k| k.position());
         let desc = item_look_description(
             &item,
             it,
@@ -400,7 +396,7 @@ impl GameWorld {
             let count = self.player_get_item_type_count(player, entry.item_id, subtype_query);
             if count > 0 {
                 let client_id = entry.item_id;
-                out.push((client_id, count.min(u8::MAX as u32) as u8));
+                out.push((client_id, count.min(u32::from(u8::MAX)) as u8));
             }
         }
         out
@@ -432,8 +428,7 @@ impl GameWorld {
             self.items_db
                 .items
                 .get(&item_id)
-                .map(|it| it.name.clone())
-                .unwrap_or_default()
+                .map_or_default(|it| it.name.clone())
         } else {
             line.name.clone()
         };
@@ -457,7 +452,7 @@ impl GameWorld {
     ) -> crate::shop_purchase::PurchaseQuery {
         use crate::shop_purchase::{BagSpec, DEFAULT_SHOPPING_BAG, PurchaseQuery};
         let it = self.items_db.items.get(&line.item_id);
-        let unit_weight = it.map(|t| t.weight).unwrap_or(0);
+        let unit_weight = it.map_or(0, |t| t.weight);
         let stackable = it.is_some_and(|t| t.stackable());
         let packed = line.container_id.is_some();
         let bag_id = if let Some(container) = line.container_id {
@@ -467,12 +462,7 @@ impl GameWorld {
                 .unwrap_or(DEFAULT_SHOPPING_BAG)
         };
         let capacity = self.container_capacity(bag_id);
-        let bag_weight = self
-            .items_db
-            .items
-            .get(&bag_id)
-            .map(|t| t.weight)
-            .unwrap_or(0);
+        let bag_weight = self.items_db.items.get(&bag_id).map_or(0, |t| t.weight);
         let bag_price = if packed {
             0
         } else {
@@ -539,8 +529,7 @@ impl GameWorld {
     ) -> bool {
         let sell_price = self
             .shop_line(player, item_id, sub_type)
-            .map(|l| l.sell_price)
-            .unwrap_or(0);
+            .map_or(0, |l| l.sell_price);
         if sell_price == 0 {
             return false;
         }
@@ -698,8 +687,7 @@ impl GameWorld {
         let npc_name = self
             .creatures
             .get(npc)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_default();
+            .map_or_default(|k| k.base().name.clone());
         let items = self.build_shop_wire_items(player);
         let pkt = send_shop(&npc_name, &items, self.codec.version());
         self.enqueue_outgoing(conn, pkt.into_bytes());

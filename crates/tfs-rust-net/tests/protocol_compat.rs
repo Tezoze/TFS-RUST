@@ -958,7 +958,7 @@ mod v772 {
             max_health: 1,
             free_capacity: 0,
             total_capacity: 0,
-            experience: u32::MAX as u64, // >= u32::MAX - 1
+            experience: u64::from(u32::MAX), // >= u32::MAX - 1
             level: 1,
             level_percent: 0,
             mana: 0,

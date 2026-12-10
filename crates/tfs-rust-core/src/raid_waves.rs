@@ -238,8 +238,7 @@ fn enqueue_xml_wave(queue: &mut AttackWaveQueue<AttackWave>, wave: &RaidWave, st
 fn unix_now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 /// TFS `RETURNVALUE_*` integers for `Game.startRaid` (`constants.rs`).

@@ -12,10 +12,10 @@ pub fn walk_grid_line(a: Position, b: Position) -> Vec<Position> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    let x0 = a.x as i32;
-    let y0 = a.y as i32;
-    let x1 = b.x as i32;
-    let y1 = b.y as i32;
+    let x0 = i32::from(a.x);
+    let y0 = i32::from(a.y);
+    let x1 = i32::from(b.x);
+    let y1 = i32::from(b.y);
     let dx = (x1 - x0).abs();
     let dy = (y1 - y0).abs();
     let sx = if x0 < x1 { 1 } else { -1 };
@@ -51,8 +51,8 @@ impl Map {
         if from.z != to.z {
             return false;
         }
-        let dx = (from.x as i32 - to.x as i32).unsigned_abs();
-        let dy = (from.y as i32 - to.y as i32).unsigned_abs();
+        let dx = (i32::from(from.x) - i32::from(to.x)).unsigned_abs();
+        let dy = (i32::from(from.y) - i32::from(to.y)).unsigned_abs();
         if dx < 2 && dy < 2 {
             return true;
         }
@@ -85,12 +85,12 @@ impl Map {
     /// multi-floor `MinZ` stepping and the `HOOKEAST`/`HOOKSOUTH` `StartT=0` origin special case.
     /// All monster/combat callers use `power = 0` (`crnonpl.cc:2798`).
     pub fn throw_possible(&self, orig: Position, dest: Position, power: i32) -> bool {
-        let orig_x = orig.x as i32;
-        let orig_y = orig.y as i32;
-        let orig_z = orig.z as i32;
-        let dest_x = dest.x as i32;
-        let dest_y = dest.y as i32;
-        let dest_z = dest.z as i32;
+        let orig_x = i32::from(orig.x);
+        let orig_y = i32::from(orig.y);
+        let orig_z = i32::from(orig.z);
+        let dest_x = i32::from(dest.x);
+        let dest_y = i32::from(dest.y);
+        let dest_z = i32::from(dest.z);
 
         // `MinZ` = highest floor we can throw from; walk up looking for a bank ceiling.
         let mut min_z = (orig_z - power).max(0);
@@ -157,7 +157,7 @@ impl Map {
 
     /// `CoordinateFlag(x,y,z, UNTHROW)` — projectile blocker at a column position (empty = clear).
     fn column_blocks_throw(&self, x: i32, y: i32, z: i32) -> bool {
-        if !(0..=u16::MAX as i32).contains(&x) || !(0..=u16::MAX as i32).contains(&y) {
+        if !(0..=i32::from(u16::MAX)).contains(&x) || !(0..=i32::from(u16::MAX)).contains(&y) {
             return true;
         }
         self.get_tile(Position {
@@ -170,7 +170,10 @@ impl Map {
 
     /// `GetFirstObject(x,y,z).getFlag(BANK)` — a ground/floor tile occupies the column position.
     fn column_has_floor(&self, x: i32, y: i32, z: i32) -> bool {
-        if !(0..=u16::MAX as i32).contains(&x) || !(0..=u16::MAX as i32).contains(&y) || z < 0 {
+        if !(0..=i32::from(u16::MAX)).contains(&x)
+            || !(0..=i32::from(u16::MAX)).contains(&y)
+            || z < 0
+        {
             return false;
         }
         self.get_tile(Position {

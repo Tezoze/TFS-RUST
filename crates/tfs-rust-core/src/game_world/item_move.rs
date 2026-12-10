@@ -199,13 +199,11 @@ impl GameWorld {
                     .items
                     .get(item_id)
                     .and_then(|i| self.items_db.items.get(&i.item_type))
-                    .map(|t| t.stackable())
-                    .unwrap_or(false);
+                    .is_some_and(|t| t.stackable());
                 if stackable {
                     self.items
                         .get(item_id)
-                        .map(|i| (i.count as u32).min(u32::from(count)))
-                        .unwrap_or(1)
+                        .map_or(1, |i| u32::from(i.count).min(u32::from(count)))
                 } else {
                     // Fluids store subtype in `count` (0 = empty). Non-stackables move as one object.
                     1
@@ -234,7 +232,7 @@ impl GameWorld {
             index,
         } = to_work
         {
-            let m_pre = self.items.get(item_id).map(|i| i.count).unwrap_or(1);
+            let m_pre = self.items.get(item_id).map_or(1, |i| i.count);
             let m_pre = m_pre.min(count);
             let ret = self.container_query_add(
                 cid,
@@ -281,7 +279,7 @@ impl GameWorld {
 
         // 772 `Move` `CloseContainer(Obj, true)` for `CreatureID == 0`.
         if acting_player.is_none() {
-            let item_type = self.items.get(item_id).map(|i| i.item_type).unwrap_or(0);
+            let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
             if self.items_db.is_container(item_type) {
                 self.auto_close_all_containers_for_item(item_id);
             }
@@ -330,8 +328,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item.item_type)
-            .map(|t| t.stackable())
-            .unwrap_or(false);
+            .is_some_and(|t| t.stackable());
         let item_count = item.count;
 
         let m = if is_stackable {
@@ -362,7 +359,7 @@ impl GameWorld {
                 u32::from(m),
                 flags,
             )?,
-            _ => u32::from(m),
+            Cylinder::Tile { .. } => u32::from(m),
         };
         let mut m_move = m.min(max_query_count as u16);
 
@@ -992,7 +989,7 @@ impl GameWorld {
                         if did == item_id {
                             return Ok(item_id);
                         }
-                        let dest_count = self.items.get(did).map(|i| i.count as u32).unwrap_or(1);
+                        let dest_count = self.items.get(did).map_or(1, |i| u32::from(i.count));
                         let rv = self.player_query_add(cid, *from_slot, did, dest_count, flags);
                         if rv != ReturnValue::NoError {
                             return Err(rv);

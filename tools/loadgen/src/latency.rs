@@ -148,7 +148,7 @@ impl LatencySet {
         (self.outstanding_walk.len() + self.outstanding_spell.len()) as u64
     }
 
-    pub fn add(&mut self, other: &LatencySet) -> Result<()> {
+    pub fn add(&mut self, other: &Self) -> Result<()> {
         self.walk
             .add(&other.walk)
             .map_err(|e| anyhow!("merge walk: {e}"))?;

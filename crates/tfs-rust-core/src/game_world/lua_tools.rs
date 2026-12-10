@@ -171,8 +171,7 @@ impl GameWorld {
         let target_pos = self
             .creatures
             .get(target_id)
-            .map(|k| k.position())
-            .unwrap_or(Position { x: 0, y: 0, z: 0 });
+            .map_or(Position { x: 0, y: 0, z: 0 }, |k| k.position());
 
         let value = crate::combat::uniform_random_glibc(&self.parity_rng, damage_min, damage_max);
         let notify_snap = self.combat_notify_snapshot(target_id);

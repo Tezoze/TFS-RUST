@@ -243,12 +243,7 @@ mod tests {
         assert_eq!(world.players_in_game(), 1);
         world.sessions.outgoing.clear();
         world.emergency_ping();
-        let n = world
-            .sessions
-            .outgoing
-            .get(&conn)
-            .map(|q| q.len())
-            .unwrap_or(0);
+        let n = world.sessions.outgoing.get(&conn).map_or(0, |q| q.len());
         assert_eq!(n, 1, "dead client is InGame once");
     }
 

@@ -34,8 +34,7 @@ pub fn stamina_after_login(stored: u16, lastlogout: u64, max: u16, regen_seconds
     }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs());
     let offline = now.saturating_sub(lastlogout);
     let gained = offline / u64::from(regen_seconds);
     let gained = u16::try_from(gained).unwrap_or(u16::MAX);

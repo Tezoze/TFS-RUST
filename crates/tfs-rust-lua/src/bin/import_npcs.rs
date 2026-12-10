@@ -80,10 +80,11 @@ fn run(args: Vec<String>) -> Result<String, String> {
     let out = opts
         .out
         .ok_or_else(|| "missing --out <definitions-dir>".to_string())?;
-    let catalog_out = opts
-        .catalog_out
-        .clone()
-        .unwrap_or_else(|| out.parent().unwrap_or(Path::new(".")).join("catalogs"));
+    let catalog_out = opts.catalog_out.clone().unwrap_or_else(|| {
+        out.parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("catalogs")
+    });
 
     let catalogs = collect_catalogs(&pending)?;
     let staging = staging_dir(&out)?;
@@ -332,7 +333,7 @@ fn commit_staging(
             .or_else(|_| {
                 fs::copy(&from, &to)
                     .map(|_| ())
-                    .and_then(|_| fs::remove_file(&from))
+                    .and_then(|()| fs::remove_file(&from))
             })
             .map_err(|e| format!("commit {}: {e}", to.display()))?;
     }
@@ -374,7 +375,7 @@ fn commit_catalogs(
             .or_else(|_| {
                 fs::copy(&from, &to)
                     .map(|_| ())
-                    .and_then(|_| fs::remove_file(&from))
+                    .and_then(|()| fs::remove_file(&from))
             })
             .map_err(|e| format!("commit {}: {e}", to.display()))?;
     }

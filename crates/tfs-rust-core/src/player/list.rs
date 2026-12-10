@@ -29,11 +29,12 @@ impl GameWorld {
 
 /// `HH:MM` in the hosting machine's timezone.
 fn host_local_hhmm(unix_time: i64) -> String {
-    chrono::DateTime::from_timestamp(unix_time, 0)
-        .map(|utc| {
+    chrono::DateTime::from_timestamp(unix_time, 0).map_or_else(
+        || "--:--".to_string(),
+        |utc| {
             utc.with_timezone(&chrono::Local)
                 .format("%H:%M")
                 .to_string()
-        })
-        .unwrap_or_else(|| "--:--".to_string())
+        },
+    )
 }

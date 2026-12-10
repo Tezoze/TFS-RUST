@@ -27,8 +27,7 @@ impl GameWorld {
         let voices = self
             .npcs_db
             .get(def_id)
-            .map(|def| def.voices.clone())
-            .unwrap_or_default();
+            .map_or_default(|def| def.voices.clone());
         if voices.is_empty() {
             return;
         }

@@ -372,7 +372,7 @@ pub fn apply_dialogue_plan(
                 },
                 DialogueAction::SetString { text, .. } => {
                     plan.session_string = Some(text.clone());
-                    ctx.session_string = text.clone();
+                    ctx.session_string.clone_from(text);
                 }
                 DialogueAction::Summon { monster, .. } => match host.summon(meta.npc_id, monster) {
                     Ok(()) => {
@@ -543,9 +543,9 @@ fn push_reply(
 }
 
 fn refresh_money(ctx: &mut EvalContext<'_>) {
-    let g = (ctx.inventory_count)(2148) as i64;
-    let p = (ctx.inventory_count)(2152) as i64;
-    let c = (ctx.inventory_count)(2160) as i64;
+    let g = i64::from((ctx.inventory_count)(2148));
+    let p = i64::from((ctx.inventory_count)(2152));
+    let c = i64::from((ctx.inventory_count)(2160));
     ctx.money = (g + p * 100 + c * 10_000).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
 }
 

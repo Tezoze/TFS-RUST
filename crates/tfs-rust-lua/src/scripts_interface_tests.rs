@@ -23,8 +23,7 @@ impl TempDataPack {
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
+                .map_or(0, |d| d.as_nanos())
         ));
         std::fs::create_dir_all(dir.join("lib/core")).expect("temp lib/core");
         std::fs::create_dir_all(dir.join("scripts/lib")).expect("temp scripts/lib");
@@ -364,7 +363,7 @@ fn collect_xml_rels(dir: &Path, rel_prefix: &str, out: &mut Vec<String>) {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         let rel = if rel_prefix.is_empty() {
-            name.clone()
+            name
         } else {
             format!("{rel_prefix}/{name}")
         };
