@@ -16,6 +16,10 @@ name = "import-npcs"
 path = "src/bin/import_npcs.rs"
 
 [[bin]]
+name = "convert-tfs-npc"
+path = "src/bin/convert_tfs_npc/main.rs"
+
+[[bin]]
 name = "emit-lua-defs"
 path = "src/bin/emit_lua_defs.rs"
 

@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use crate::npcs::{
     DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProperty,
-    DialogueRule, DialogueSituation, ExprOp, PendingNpcDefinition, SessionVar,
+    DialogueRule, DialogueSituation, ExprOp, PendingNpcDefinition, ServiceKind, ServiceOffer,
+    ServicePurse, SessionVar,
 };
 
 /// Table key for an included `.ndb` (`gen-t-runes-prem-s`).
@@ -435,13 +436,59 @@ fn emit_action(out: &mut String, act: &DialogueAction, indent: usize) {
         DialogueAction::ListDestinations { .. } => {
             out.push_str(&format!("{pad}{{ listDestinations = true }},\n"));
         }
-        DialogueAction::Service { .. } => {
-            out.push_str(&format!("{pad}{{ service = {{}} }},\n"));
+        DialogueAction::Service { offer } => {
+            out.push_str(&format!("{pad}{{ service = {} }},\n", emit_service(offer)));
         }
         DialogueAction::Custom { name, .. } => {
             out.push_str(&format!("{pad}{{ custom = {} }},\n", lua_string(name)));
         }
     }
+}
+
+/// `{ kind = "...", ... }` as `npc_dialogue.rs parse_service` reads it.
+fn emit_service(offer: &ServiceOffer) -> String {
+    let mut fields = Vec::new();
+    match &offer.kind {
+        ServiceKind::Bless { index } => {
+            fields.push("kind = \"bless\"".to_string());
+            fields.push(format!("index = {index}"));
+        }
+        ServiceKind::Promote => fields.push("kind = \"promote\"".to_string()),
+        ServiceKind::Spell { spell } => {
+            fields.push("kind = \"spell\"".to_string());
+            fields.push(format!("spell = {spell}"));
+        }
+        ServiceKind::Travel {
+            x,
+            y,
+            z,
+            destination,
+        } => {
+            fields.push("kind = \"travel\"".to_string());
+            fields.push(format!("x = {x}, y = {y}, z = {z}"));
+            if let Some(d) = destination {
+                fields.push(format!("destination = {}", lua_string(d)));
+            }
+        }
+    }
+    fields.push(format!("price = {}", offer.price));
+    if offer.premium {
+        fields.push("premium = true".into());
+    }
+    if offer.level > 0 {
+        fields.push(format!("level = {}", offer.level));
+    }
+    let travel = matches!(offer.kind, ServiceKind::Travel { .. });
+    if offer.pz_clear != travel {
+        fields.push(format!("pzClear = {}", offer.pz_clear));
+    }
+    if offer.purse == ServicePurse::Total {
+        fields.push("purse = \"total\"".into());
+    }
+    if !offer.text.is_empty() {
+        fields.push(format!("text = {}", lua_string(&offer.text)));
+    }
+    format!("{{ {} }}", fields.join(", "))
 }
 
 fn emit_expr(expr: &DialogueExpr) -> String {
