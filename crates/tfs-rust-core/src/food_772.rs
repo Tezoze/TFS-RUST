@@ -83,8 +83,7 @@ impl GameWorld {
             p.food_remaining = current + food_time;
         }
         // `Delete(Obj, 1)`.
-        let ffi = slotmap::Key::data(&item_id).as_ffi();
-        self.lua_script_item_remove(ffi, 1).log_refused();
+        self.remove_item_count(item_id, 1).log_refused();
         Ok(())
     }
 }

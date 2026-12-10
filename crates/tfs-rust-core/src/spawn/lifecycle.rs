@@ -1127,8 +1127,7 @@ impl GameWorld {
             let infinite =
                 self.player_has_flag(master, crate::player_flags::PLAYER_FLAG_HAS_INFINITE_MANA);
             if !infinite && cost > 0 {
-                self.lua_script_player_add_mana(master_u64, -(cost as i32))
-                    .log_refused();
+                self.add_mana(master, -(cost as i32)).log_refused();
                 self.lua_script_player_add_mana_spent(master_u64, u64::from(cost))
                     .log_refused();
             }
@@ -1206,9 +1205,9 @@ impl GameWorld {
     /// (`game.cpp` ~1784) with `Map::moveCreature(..., !pushMovement)`. When
     /// `push_movement` and destination is adjacent, clients get a walk animation
     /// (doors.lua quest/level doors); otherwise the teleport blink path.
-    pub fn lua_script_creature_teleport(
+    pub(crate) fn teleport_creature(
         &mut self,
-        creature_u64: u64,
+        cid: CreatureId,
         x: u16,
         y: u16,
         z: u8,
@@ -1216,8 +1215,9 @@ impl GameWorld {
     ) -> ScriptResult<bool> {
         use crate::return_value::ReturnValue;
         use crate::walk::internal_teleport_player;
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or_else(|| "teleportTo: creature not found".to_string())?;
         let dest = Position { x, y, z };
         let old = self
@@ -1259,14 +1259,15 @@ impl GameWorld {
     }
 
     /// `creature:sendTextMessage(type, text)`.
-    pub fn lua_script_player_send_text_message(
+    pub(crate) fn send_text_message_to(
         &mut self,
-        creature_u64: u64,
+        cid: CreatureId,
         msg_class: u8,
         text: String,
     ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or_else(|| "sendTextMessage: creature not found".to_string())?;
         if let Some(conn) = self.conn_for_creature(cid) {
             let msg = tfs_rust_net::outgoing_extra::send_text_message_simple(msg_class, &text);

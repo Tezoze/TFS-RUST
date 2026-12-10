@@ -8,7 +8,6 @@
 use std::collections::VecDeque;
 use tfs_rust_common::ItemTypeId;
 
-use slotmap::Key;
 use tfs_rust_common::ConnId;
 use tfs_rust_common::Position;
 use tfs_rust_net::codec::{ContainerOpenWire, ItemTemplateArgs, TextWindowWire};
@@ -1349,8 +1348,7 @@ impl GameWorld {
             false
         };
         if spent {
-            self.lua_script_item_remove(item_id.data().as_ffi(), 1)
-                .log_refused();
+            self.remove_item_count(item_id, 1).log_refused();
         } else {
             self.rune_charges_changed(cid, item_id);
         }

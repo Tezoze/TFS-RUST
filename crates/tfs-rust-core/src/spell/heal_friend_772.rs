@@ -156,11 +156,7 @@ impl GameWorld {
             true,
         );
         let health_before = self.creatures.get(target).map_or(0, |k| k.base().health);
-        let target_u64 = slotmap::Key::data(&target).as_ffi();
-        if self
-            .lua_script_player_add_health(target_u64, amount)
-            .is_err()
-        {
+        if self.add_health(target, amount).is_err() {
             return Some(false);
         }
         // `HitPoints->Change` still announces the health bar when the target was already at

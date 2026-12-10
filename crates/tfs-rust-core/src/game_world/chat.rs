@@ -1185,13 +1185,14 @@ impl GameWorld {
     /// `player:sendCancelMessage(text)` — LUA-3. Enqueues a
     /// `MESSAGE_STATUS_SMALL` text message to the player's connection.
     /// C++ reference: `protocolgame.cpp` `sendTextMessage(MESSAGE_STATUS_SMALL, text)`.
-    pub fn lua_script_player_send_cancel_message(
+    pub(crate) fn send_cancel_message_to(
         &mut self,
-        creature_u64: u64,
+        cid: CreatureId,
         text: String,
     ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         if let Some(conn) = self.conn_for_creature(cid) {
             let msg =

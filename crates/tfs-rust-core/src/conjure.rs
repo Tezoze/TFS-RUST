@@ -88,7 +88,7 @@ fn conjure_from_inventory(
         };
         let sub = count.map_or(-1, |c| c as i32);
         if world
-            .lua_script_item_transform(reagent.data().as_ffi(), ItemTypeId(req.conjure_id), sub)
+            .transform_item(reagent, ItemTypeId(req.conjure_id), sub)
             .ok()
             != Some(true)
         {
@@ -148,7 +148,7 @@ fn conjure_from_hands(
                 world.spell_spend_mana(cid, mana, soul);
             }
             if world
-                .lua_script_item_transform(iid.data().as_ffi(), ItemTypeId(req.conjure_id), sub)
+                .transform_item(iid, ItemTypeId(req.conjure_id), sub)
                 .ok()
                 != Some(true)
             {
@@ -205,7 +205,7 @@ fn maybe_start_duration_decay(world: &mut GameWorld, iid: ItemId) {
 
 fn fail(world: &mut GameWorld, cid: CreatureId, rv: ReturnValue) -> bool {
     world
-        .lua_script_player_send_cancel_message(cid.data().as_ffi(), rv.description().into())
+        .send_cancel_message_to(cid, rv.description().into())
         .log_refused();
     if let Some(pos) = world.creatures.get(cid).map(|k| k.position()) {
         world.broadcast_magic_effect(pos, CONST_ME_POFF);

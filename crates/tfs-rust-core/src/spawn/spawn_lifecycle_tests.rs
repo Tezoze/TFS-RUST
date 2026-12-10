@@ -1182,7 +1182,7 @@ fn lua_monster_teleport_z_plus_one_notifies_spectator() {
     world.sessions.outgoing.clear();
 
     let ok = world
-        .lua_script_creature_teleport(monster.data().as_ffi(), dest.x, dest.y, dest.z, true)
+        .teleport_creature(monster, dest.x, dest.y, dest.z, true)
         .expect("teleportTo");
     assert!(ok);
     assert_eq!(

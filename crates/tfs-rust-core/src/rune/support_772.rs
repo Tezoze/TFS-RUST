@@ -3,7 +3,6 @@
 //! `:4304`), `MagicGoStrength` (`magic.cc:2258`), `Convince` (`magic.cc:2602`),
 //! `RaiseDead` and `CleanupField`.
 
-use slotmap::Key;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_common::{Position, WorldType};
@@ -267,8 +266,7 @@ impl GameWorld {
             _ => 2000,
         };
         self.rune_check_mana_cost(cid, 0, 0, delay)?;
-        self.lua_script_item_remove(corpse.data().as_ffi(), -1)
-            .log_refused();
+        self.remove_item_count(corpse, -1).log_refused();
         // `CreateMonster(33, x, y, z, 0, Actor->ID, true)`: its own `SearchFreeField(2)`.
         let place_at = self.search_free_field(field, 2).unwrap_or(field);
         let master_is_player = self.creatures.player(cid).is_some();
@@ -295,8 +293,7 @@ impl GameWorld {
                 .get(&type_id)
                 .is_some_and(|t| t.moveable());
             if movable && self.corpse_type_772(type_id) != Some(0) {
-                self.lua_script_item_remove(id.data().as_ffi(), -1)
-                    .log_refused();
+                self.remove_item_count(id, -1).log_refused();
             }
         }
         self.broadcast_magic_effect(dest, EFFECT_POFF);

@@ -10,7 +10,6 @@ use std::path::Path;
 use tfs_rust_common::ItemTypeId;
 
 use mlua::{Lua, Value};
-use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::remere_attr;
 use tfs_rust_common::{ScriptContext, ScriptThing};
@@ -485,20 +484,18 @@ fn player_level(world: &GameWorld, cid: CreatureId) -> u32 {
 }
 
 fn transform(world: &mut GameWorld, item_id: ItemId, new_type: ItemTypeId) {
-    world
-        .lua_script_item_transform(item_id.data().as_ffi(), new_type, -1)
-        .log_refused();
+    world.transform_item(item_id, new_type, -1).log_refused();
 }
 
 fn teleport(world: &mut GameWorld, cid: CreatureId, dest: Position, push: bool) {
     world
-        .lua_script_creature_teleport(cid.data().as_ffi(), dest.x, dest.y, dest.z, push)
+        .teleport_creature(cid, dest.x, dest.y, dest.z, push)
         .log_refused();
 }
 
 fn send_text(world: &mut GameWorld, cid: CreatureId, class: u8, text: &str) {
     world
-        .lua_script_player_send_text_message(cid.data().as_ffi(), class, text.into())
+        .send_text_message_to(cid, class, text.into())
         .log_refused();
 }
 

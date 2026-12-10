@@ -4,7 +4,6 @@
 //! (`moveuse.cc:569-617`, `505-535`; `info.cc:702-726`).
 //! Domain: TFS door scripts call this before `item:transform` to closed.
 
-use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::Direction;
 
@@ -183,7 +182,7 @@ impl GameWorld {
         };
 
         for cid in creature_ids {
-            self.lua_script_creature_teleport(cid.data().as_ffi(), to.x, to.y, to.z, true)
+            self.teleport_creature(cid, to.x, to.y, to.z, true)
                 .log_refused();
         }
 

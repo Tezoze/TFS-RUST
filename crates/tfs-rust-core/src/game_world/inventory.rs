@@ -317,15 +317,16 @@ impl GameWorld {
     }
 
     /// Lua `item:moveTo` — `luascript.cpp` `luaItemMoveTo`.
-    pub fn lua_script_item_move_to(
+    pub(crate) fn move_item_to(
         &mut self,
-        item_u64: u64,
+        item_id: ItemId,
         dest: tfs_rust_lua::LuaMoveDestination,
         flags_bits: u32,
     ) -> ScriptResult<bool> {
         use tfs_rust_lua::LuaMoveDestination;
-        let item_id = self
-            .resolve_item_u64(item_u64)
+        self.items
+            .get(item_id)
+            .map(|_| ())
             .ok_or(ScriptError::ItemNotFound)?;
         let from = self
             .resolve_or_repair_item_parent(item_id)
@@ -375,9 +376,10 @@ impl GameWorld {
     }
 
     /// Lua `item:remove` — `luascript.cpp` `luaItemRemove`.
-    pub fn lua_script_item_remove(&mut self, item_u64: u64, count: i32) -> ScriptResult<bool> {
-        let item_id = self
-            .resolve_item_u64(item_u64)
+    pub(crate) fn remove_item_count(&mut self, item_id: ItemId, count: i32) -> ScriptResult<bool> {
+        self.items
+            .get(item_id)
+            .map(|_| ())
             .ok_or(ScriptError::ItemNotFound)?;
         let parent = self
             .resolve_or_repair_item_parent(item_id)
@@ -413,16 +415,17 @@ impl GameWorld {
     }
 
     /// Lua `container:addItem` — `luascript.cpp` `luaContainerAddItem`.
-    pub fn lua_script_container_add_item(
+    pub(crate) fn add_item_to_container(
         &mut self,
-        container_u64: u64,
+        container_id: ItemId,
         item_type: ItemTypeId,
         count: u32,
         index: i32,
         flags_bits: u32,
     ) -> ScriptResult<Option<u64>> {
-        let container_id = self
-            .resolve_item_u64(container_u64)
+        self.items
+            .get(container_id)
+            .map(|_| ())
             .ok_or(ScriptError::ContainerNotFound)?;
         self.hydrate_container_if_needed(container_id);
         let stackable = self
@@ -458,17 +461,18 @@ impl GameWorld {
     }
 
     /// Lua `Player:addItem` full — `luascript.cpp` `luaPlayerAddItem`.
-    pub fn lua_script_player_add_item_full(
+    pub(crate) fn add_item_to_player(
         &mut self,
-        creature_u64: u64,
+        cid: CreatureId,
         item_type: ItemTypeId,
         count: u32,
         sub_type: i32,
         can_drop_on_map: bool,
         slot: u8,
     ) -> ScriptResult<Option<u64>> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let stackable = self
             .items_db
@@ -653,9 +657,10 @@ impl GameWorld {
         Ok(rv as i32)
     }
 
-    pub fn lua_script_set_action_id(&mut self, item_u64: u64, action_id: u16) -> ScriptResult<()> {
-        let iid = self
-            .resolve_item_u64(item_u64)
+    pub(crate) fn set_item_action_id(&mut self, iid: ItemId, action_id: u16) -> ScriptResult<()> {
+        self.items
+            .get(iid)
+            .map(|_| ())
             .ok_or(ScriptError::ItemNotFound)?;
         if let Some(item) = self.items.get_mut(iid) {
             item.set_action_id(action_id);
@@ -747,13 +752,10 @@ impl GameWorld {
 
     /// `player:setTown(town)` — TFS `luaPlayerSetTown` / `Player::setTown`.
     /// Assigns `players.town_id` in memory; does not teleport. Persist on save.
-    pub fn lua_script_player_set_town(
-        &mut self,
-        creature_u64: u64,
-        town_id: u32,
-    ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+    pub(crate) fn set_player_town(&mut self, cid: CreatureId, town_id: u32) -> ScriptResult<()> {
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let Some(p) = self.creatures.player_mut(cid) else {
             return Err(ScriptError::NotAPlayer);
@@ -823,13 +825,10 @@ impl GameWorld {
     /// Lua `player:addMana(manaChange)` — `luascript.cpp` `luaPlayerAddMana`
     /// with `animationOnLoss=false` → `Player::changeMana`.
     /// PC-3a Phase 5: `conjureItem` dual-hand mana deduction.
-    pub fn lua_script_player_add_mana(
-        &mut self,
-        creature_u64: u64,
-        mana_change: i32,
-    ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+    pub(crate) fn add_mana(&mut self, cid: CreatureId, mana_change: i32) -> ScriptResult<()> {
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let Some(p) = self.creatures.player_mut(cid) else {
             return Err(ScriptError::NotAPlayer);
@@ -846,13 +845,10 @@ impl GameWorld {
     /// (`crskill.cc:58`) clamps Act to Max; no-op when hitpoints are already 0.
     /// Monsters / NPCs: same clamp; HP ≤ 0 runs [`Self::mark_dead`]
     /// so `/killall` (`addHealth(-getMaxHealth())`) flags them for ProcessCreatures.
-    pub fn lua_script_player_add_health(
-        &mut self,
-        creature_u64: u64,
-        health_change: i32,
-    ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+    pub(crate) fn add_health(&mut self, cid: CreatureId, health_change: i32) -> ScriptResult<()> {
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let is_player = self.creatures.player(cid).is_some();
         let max_hp = match self.creatures.get(cid) {
@@ -924,14 +920,15 @@ impl GameWorld {
     /// Lua `item:transform(itemId[, count/subType])` — pragmatic subset of
     /// `Game::transformItem` (`game.cpp:1612`). PC-3a Phase 5: in-place type
     /// + subtype change with inventory/container/tile notify.
-    pub fn lua_script_item_transform(
+    pub(crate) fn transform_item(
         &mut self,
-        item_u64: u64,
+        item_id: ItemId,
         new_type: ItemTypeId,
         sub_type: i32,
     ) -> ScriptResult<bool> {
-        let item_id = self
-            .resolve_item_u64(item_u64)
+        self.items
+            .get(item_id)
+            .map(|_| ())
             .ok_or(ScriptError::ItemNotFound)?;
         let old_type = self
             .items
@@ -1937,9 +1934,7 @@ mod add_health_tests {
         player.base.max_health = 100;
         player.var_stats[STAT_MAXHITPOINTS] = 20;
         let cid = insert_player(&mut world, player);
-        world
-            .lua_script_player_add_health(cid.data().as_ffi(), 50)
-            .expect("heal");
+        world.add_health(cid, 50).expect("heal");
         assert_eq!(player_health(&world, cid), 120);
     }
 

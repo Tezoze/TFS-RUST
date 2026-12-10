@@ -224,12 +224,8 @@ impl GameWorld {
         self.stamp_mail(item_id, kind);
         self.place_mail_in_depot(cid, town_id, item_id);
         if locker_open {
-            self.lua_script_player_send_text_message(
-                cid.data().as_ffi(),
-                MESSAGE_INFO_DESCR,
-                NEW_MAIL.to_string(),
-            )
-            .log_refused();
+            self.send_text_message_to(cid, MESSAGE_INFO_DESCR, NEW_MAIL.to_string())
+                .log_refused();
         }
         true
     }

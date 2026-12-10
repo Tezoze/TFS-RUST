@@ -1,6 +1,5 @@
 //! [`NpcActionHost`] implementation on [`GameWorld`] (NPC-5).
 
-use slotmap::Key;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, WorldType};
@@ -170,8 +169,7 @@ impl NpcActionHost for GameWorld {
         if town_id < 0 {
             return Ok(());
         }
-        let ffi = player.data().as_ffi();
-        self.lua_script_player_set_town(ffi, town_id as u32)
+        self.set_player_town(player, town_id as u32)
     }
 
     fn promote(&mut self, player: CreatureId) -> ScriptResult<()> {
@@ -219,8 +217,7 @@ impl NpcActionHost for GameWorld {
             y: u16::try_from(y).map_err(|_| format!("teleport: bad y {y}"))?,
             z: u8::try_from(z).map_err(|_| format!("teleport: bad z {z}"))?,
         };
-        let ffi = player.data().as_ffi();
-        let ok = self.lua_script_creature_teleport(ffi, dest.x, dest.y, dest.z, false)?;
+        let ok = self.teleport_creature(player, dest.x, dest.y, dest.z, false)?;
         if !ok {
             return Err("teleport failed".into());
         }
@@ -530,13 +527,8 @@ impl GameWorld {
             return;
         }
         self.questlog_toasted_round.insert(cid, self.clock.round_nr);
-        let id = cid.data().as_ffi();
-        self.lua_script_player_send_text_message(
-            id,
-            0x13,
-            "Your questlog has been updated.".to_string(),
-        )
-        .log_refused();
+        self.send_text_message_to(cid, 0x13, "Your questlog has been updated.".to_string())
+            .log_refused();
     }
 
     /// Condition timer rounds for poison/fire (0 when absent).

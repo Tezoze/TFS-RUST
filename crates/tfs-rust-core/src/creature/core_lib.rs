@@ -4,7 +4,6 @@
 //! C++ reference: `creature.cpp` `getPathTo`; `creature.h` `setDropLoot` / `setSkillLoss`;
 //! `luascript.cpp` `luaCreatureGetPathTo`, `luaCreatureAddSummon`.
 
-use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, Direction};
 
@@ -241,8 +240,7 @@ impl GameWorld {
         if self.parity_random(1, 5) != 1 {
             return false;
         }
-        self.lua_script_item_remove(item_id.data().as_ffi(), -1)
-            .unwrap_or(false)
+        self.remove_item_count(item_id, -1).unwrap_or(false)
     }
 
     fn player_may_illusion_monster(&self, cid: CreatureId, monster_name: &str) -> bool {

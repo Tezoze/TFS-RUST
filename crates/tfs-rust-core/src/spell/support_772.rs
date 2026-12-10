@@ -371,7 +371,7 @@ impl GameWorld {
                         Some(p) if !self.tile_in_protection_zone(p) => p,
                         _ => continue,
                     };
-                    let _ = self.lua_script_item_remove(slotmap::Key::data(&corpse).as_ffi(), -1);
+                    let _ = self.remove_item_count(corpse, -1);
                     // `CreateMonster(33, …, false)`: its own `SearchFreeField(…, 2)`.
                     let place_at = self.search_free_field(spot, 2).unwrap_or(spot);
                     let _ = self.monster_create_summon_772(

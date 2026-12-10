@@ -335,7 +335,7 @@ impl GameWorld {
             }
             Some(Cylinder::Container { item_id, .. }) => {
                 let added = self
-                    .lua_script_container_add_item(item_id.data().as_ffi(), item_type, 1, -1, 0)
+                    .add_item_to_container(item_id, item_type, 1, -1, 0)
                     .ok()
                     .flatten();
                 if added.is_none()

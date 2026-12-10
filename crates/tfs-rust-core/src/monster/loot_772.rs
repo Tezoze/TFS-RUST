@@ -220,11 +220,9 @@ impl GameWorld {
         if count > 100 {
             return;
         }
-        let ffi = slotmap::Key::data(&top).as_ffi();
         // `Change(Top, AMOUNT, Count)`, then `Delete(Item, -1)`.
-        self.lua_script_item_transform(ffi, type_id, count)
-            .log_refused();
-        self.lua_script_item_remove(ffi, -1).log_refused();
+        self.transform_item(top, type_id, count).log_refused();
+        self.remove_item_count(top, -1).log_refused();
     }
 
     fn monster_body_object(&self, cid: CreatureId, slot: u8) -> Option<ItemId> {

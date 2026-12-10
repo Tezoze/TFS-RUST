@@ -6,7 +6,6 @@
 //! Compiled from movement revscripts at boot via [`tfs_rust_lua::compile_aid_move_handlers`].
 
 use rustc_hash::FxHashMap;
-use slotmap::Key;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_lua::{
@@ -206,9 +205,7 @@ fn apply_entry(
         && let (Some(cid), Some(town_id)) =
             (actor, world.aid_move_handlers.resolve_town_id(town_name))
     {
-        world
-            .lua_script_player_set_town(cid.data().as_ffi(), town_id)
-            .log_refused();
+        world.set_player_town(cid, town_id).log_refused();
     }
 }
 

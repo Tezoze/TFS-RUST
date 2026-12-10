@@ -4,7 +4,6 @@
 //! C++: `TNPC::GiveMoney` / `GetMoney` (`crnonpl.cc:1904-1934`),
 //! `CalculateChange` (`info.cc:634-687`).
 
-use slotmap::Key;
 use tfs_rust_common::ItemTypeId;
 
 use crate::game_world::GameWorld;
@@ -89,12 +88,11 @@ impl GameWorld {
         if count == 0 {
             return Ok(());
         }
-        let ffi = cid.data().as_ffi();
         // Stackable coins come in stacks of up to 100; loop for large amounts.
         let mut remaining = count;
         while remaining > 0 {
             let chunk = remaining.min(100);
-            self.lua_script_player_add_item_full(ffi, item_id, chunk, data, true, 0)?
+            self.add_item_to_player(cid, item_id, chunk, data, true, 0)?
                 .ok_or_else(|| format!("failed to add item {item_id} x{chunk}"))?;
             remaining -= chunk;
         }

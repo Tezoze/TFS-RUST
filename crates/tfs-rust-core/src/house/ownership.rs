@@ -4,7 +4,6 @@
 //! Corpus: `CleanHouse` (`houses.cc` ~855) `MoveObject` into a temp **DEPOT_LOCKER**
 //! (`CreateTempDepot`), same layer as `SendMail` — not nested `DEPOT_CHEST`, not inbox.
 
-use slotmap::Key;
 use tfs_rust_common::Position;
 
 use crate::container::ui::ContainerContentChange;
@@ -170,14 +169,8 @@ impl GameWorld {
             }
         }
         for cid in cids {
-            self.lua_script_creature_teleport(
-                cid.data().as_ffi(),
-                entry.x,
-                entry.y,
-                entry.z,
-                false,
-            )
-            .log_refused();
+            self.teleport_creature(cid, entry.x, entry.y, entry.z, false)
+                .log_refused();
         }
     }
 
@@ -257,7 +250,7 @@ impl GameWorld {
             .records
             .get(&house_id)
             .map_or_default(|r| r.entry_pos);
-        self.lua_script_creature_teleport(target.data().as_ffi(), entry.x, entry.y, entry.z, false)
+        self.teleport_creature(target, entry.x, entry.y, entry.z, false)
             .unwrap_or(false)
     }
 
@@ -281,7 +274,7 @@ impl GameWorld {
         let Some(entry) = self.houses.records.get(&house_id).map(|r| r.entry_pos) else {
             return;
         };
-        self.lua_script_creature_teleport(cid.data().as_ffi(), entry.x, entry.y, entry.z, false)
+        self.teleport_creature(cid, entry.x, entry.y, entry.z, false)
             .log_refused();
     }
 

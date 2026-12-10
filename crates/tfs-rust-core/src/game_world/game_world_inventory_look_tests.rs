@@ -261,7 +261,6 @@ fn npc_look_uses_name_as_is() {
 fn lua_item_remove_repairs_missing_container_parent() {
     use crate::container::Container;
     use crate::item::Item;
-    use slotmap::Key;
     use std::sync::Arc;
     use tfs_rust_content::otb::ItemType;
 
@@ -302,9 +301,7 @@ fn lua_item_remove_repairs_missing_container_parent() {
     }
     assert!(world.items.get(meat).unwrap().parent.is_none());
 
-    let ok = world
-        .lua_script_item_remove(meat.data().as_ffi(), 1)
-        .expect("remove");
+    let ok = world.remove_item_count(meat, 1).expect("remove");
     assert!(ok);
     assert_eq!(world.items.get(meat).map(|i| i.count), Some(4));
     assert!(world.items.get(meat).unwrap().parent.is_some());
@@ -352,7 +349,7 @@ fn lua_transform_empty_fluid_is_not_water() {
     item.set_fluid_type(10);
     let iid = world.items.insert(item);
     world
-        .lua_script_item_transform(iid.data().as_ffi(), ItemTypeId(2006), 0)
+        .transform_item(iid, ItemTypeId(2006), 0)
         .expect("transform");
 
     let it = world
@@ -379,7 +376,6 @@ fn lua_transform_empty_fluid_is_not_water() {
 fn add_item_full_backpack_hydrates_container_registry() {
     use crate::inventory::InventorySlot;
     use crate::test_support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
-    use slotmap::Key;
     use tfs_rust_common::{Position, ScriptContext};
 
     let mut world = minimal_world();
@@ -387,8 +383,8 @@ fn add_item_full_backpack_hydrates_container_registry() {
     ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Newbie", pos));
     let bag = world
-        .lua_script_player_add_item_full(
-            cid.data().as_ffi(),
+        .add_item_to_player(
+            cid,
             ItemTypeId(1987),
             1,
             1,

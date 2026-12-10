@@ -5,7 +5,6 @@
 //! IDs / aid bands: `data/defs/tools.lua` `moveItemPolicy` + `actionIds.blockingTile`.
 //! Corpus: 772 `operate.cc` `CheckMoveObject` (moveability, pickup, range) runs before this.
 
-use slotmap::Key;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
@@ -27,7 +26,7 @@ pub fn on_player_move_item(world: &mut GameWorld, item: ItemId, to: &Cylinder) -
     let item_type = item_ref.item_type;
     if let Some(&new_type) = policy.pre_move_transforms.get(&item_type.get()) {
         world
-            .lua_script_item_transform(item.data().as_ffi(), ItemTypeId(new_type), -1)
+            .transform_item(item, ItemTypeId(new_type), -1)
             .log_refused();
     }
     if let Cylinder::Tile { pos } = to
@@ -52,7 +51,7 @@ pub fn on_player_item_moved(world: &mut GameWorld, item: ItemId, to: &Cylinder) 
     };
     let effect_id = policy.post_move_effect_id;
     world
-        .lua_script_item_transform(item.data().as_ffi(), ItemTypeId(new_type), -1)
+        .transform_item(item, ItemTypeId(new_type), -1)
         .log_refused();
     if let (Some(effect_id), Some(pos)) = (effect_id, cylinder_effect_position(world, to)) {
         world.broadcast_magic_effect(pos, effect_id);

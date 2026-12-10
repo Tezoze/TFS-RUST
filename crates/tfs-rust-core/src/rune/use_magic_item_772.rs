@@ -14,7 +14,6 @@ pub(crate) fn rune_damage_variation(rune_id: ItemTypeId) -> Option<i32> {
     }
 }
 
-use slotmap::Key;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ConditionType;
@@ -112,8 +111,7 @@ impl GameWorld {
             })
             .collect();
         for id in fields {
-            self.lua_script_item_remove(id.data().as_ffi(), -1)
-                .log_refused();
+            self.remove_item_count(id, -1).log_refused();
         }
         self.broadcast_magic_effect(dest, EFFECT_POFF);
         Ok(())

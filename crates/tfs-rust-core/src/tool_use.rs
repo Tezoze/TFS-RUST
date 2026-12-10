@@ -480,7 +480,7 @@ fn on_use_pick(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         && let Some(open_id) = world.tool_ids.named("pickHoleOpen")
     {
         world
-            .lua_script_item_transform(ground_id.data().as_ffi(), ItemTypeId(open_id), -1)
+            .transform_item(ground_id, ItemTypeId(open_id), -1)
             .log_refused();
         world.start_decay(ground_id);
         let dest = Position::new(pos.x, pos.y, pos.z.saturating_add(1));
@@ -615,7 +615,7 @@ fn on_use_shovel(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     let ground_type = ground.item_type;
     if world.tool_ids.holes.contains(&ground_type.get()) {
         world
-            .lua_script_item_transform(ground_id.data().as_ffi(), ground_type.saturating_add(1), -1)
+            .transform_item(ground_id, ground_type.saturating_add(1), -1)
             .log_refused();
         world.start_decay(ground_id);
         let dest = Position::new(pos.x, pos.y, pos.z.saturating_add(1));
@@ -629,7 +629,7 @@ fn on_use_shovel(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
             && let Some(open_id) = world.tool_ids.named("sandHoleOpen")
         {
             world
-                .lua_script_item_transform(ground_id.data().as_ffi(), ItemTypeId(open_id), -1)
+                .transform_item(ground_id, ItemTypeId(open_id), -1)
                 .log_refused();
             world.start_decay(ground_id);
         } else {

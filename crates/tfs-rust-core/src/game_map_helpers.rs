@@ -3,7 +3,6 @@
 //! Pack: `Game.isItemInPosition`, `Game.transformItemInPosition`, `Tile.relocateTo`, …
 //! C++ reference: composes `Game::findItemOfType` / `Game::transformItem` (`game.cpp`).
 
-use slotmap::Key;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::ScriptContext;
@@ -69,7 +68,7 @@ impl GameWorld {
         let Some(iid) = self.tile_item_by_type(pos, item_type) else {
             return Ok(false);
         };
-        self.lua_script_item_remove(iid.data().as_ffi(), -1)
+        self.remove_item_count(iid, -1)
     }
 
     /// `Game.transformItemInPosition` — `game.lua`. Like 7.72 `ChangeOnMap` (`moveuse.cc`),
@@ -83,10 +82,9 @@ impl GameWorld {
         let Some(iid) = self.tile_item_by_type(pos, from_type) else {
             return Ok(false);
         };
-        let item_u64 = iid.data().as_ffi();
-        self.lua_script_item_transform(item_u64, to_type, -1)?;
-        if let Some(id) = self.resolve_item_u64(item_u64) {
-            self.start_decay(id);
+        self.transform_item(iid, to_type, -1)?;
+        if self.items.contains_key(iid) {
+            self.start_decay(iid);
         }
         Ok(true)
     }
@@ -113,7 +111,7 @@ impl GameWorld {
             }
         }
         for iid in to_remove {
-            self.lua_script_item_remove(iid.data().as_ffi(), -1)?;
+            self.remove_item_count(iid, -1)?;
         }
         Ok(())
     }
@@ -131,7 +129,7 @@ impl GameWorld {
         let Some(iid) = self.tile_item_by_type(pos, item_type) else {
             return Err("Game.setMapItemActionId - Item not found".into());
         };
-        self.lua_script_set_action_id(iid.data().as_ffi(), action_id)?;
+        self.set_item_action_id(iid, action_id)?;
         Ok(true)
     }
 
