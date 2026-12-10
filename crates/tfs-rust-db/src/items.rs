@@ -68,6 +68,25 @@ impl<'a> ItemStore<'a> {
     /// TFS SQL is `ORDER BY sid DESC` (`iologindata.cpp`). Sibling order is restored in
     /// `hydrate_player_inventory_from_db` (sort DESC + `internalAddThing` push_front).
     pub async fn load_items(&self, player_id: i32, table: ItemTable) -> Result<Vec<ItemRecord>> {
+        self.pool
+            .execute_with_retry(|| {
+                let pool = self.pool.inner().clone();
+                async move { Self::load_items_on(&pool, player_id, table).await }
+            })
+            .await
+            .map_err(|e| TfsRustError::Database(e.to_string()))
+    }
+
+    /// `load_items` on a caller's connection or transaction (one snapshot for a whole
+    /// character load, `PlayerStore::load_player_full`).
+    pub async fn load_items_on<'e, E>(
+        executor: E,
+        player_id: i32,
+        table: ItemTable,
+    ) -> std::result::Result<Vec<ItemRecord>, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = MySql>,
+    {
         const Q_INV: &str = "SELECT pid, sid, itemtype, count, attributes FROM player_items WHERE player_id = ? ORDER BY sid ASC";
         const Q_DEPOT: &str = "SELECT pid, sid, itemtype, count, attributes FROM player_depotitems WHERE player_id = ? ORDER BY sid ASC";
         const Q_INBOX: &str = "SELECT pid, sid, itemtype, count, attributes FROM player_inboxitems WHERE player_id = ? ORDER BY sid ASC";
@@ -78,18 +97,10 @@ impl<'a> ItemStore<'a> {
             ItemTable::Inbox => Q_INBOX,
             ItemTable::StoreInbox => Q_STORE,
         };
-        self.pool
-            .execute_with_retry(|| {
-                let pool = self.pool.inner().clone();
-                async move {
-                    sqlx::query_as::<_, ItemRecord>(sql)
-                        .bind(player_id)
-                        .fetch_all(&pool)
-                        .await
-                }
-            })
+        sqlx::query_as::<_, ItemRecord>(sql)
+            .bind(player_id)
+            .fetch_all(executor)
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     pub async fn save_items(
