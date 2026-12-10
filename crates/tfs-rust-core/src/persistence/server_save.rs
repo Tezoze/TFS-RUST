@@ -184,8 +184,10 @@ impl ServerSaveController {
     }
 
     /// SIGTERM: `RebootTime = now+6`, `CloseGame`, going-down (`main.cc:90-99`).
+    /// `RebootTime` counts whole minutes, so the fire lands on a minute boundary.
     pub fn schedule_in(&mut self, minutes: u32, now_unix: i64) {
-        self.next_save_unix = now_unix.saturating_add(i64::from(minutes) * 60);
+        let minute_start = now_unix - now_unix.rem_euclid(60);
+        self.next_save_unix = minute_start.saturating_add(i64::from(minutes) * 60);
         self.cfg.close = true;
         self.cfg.shutdown = true;
     }
@@ -458,11 +460,13 @@ mod tests {
             pending: ServerSaveTick::None,
         };
         ctl.schedule_in(6, now);
-        assert_eq!(ctl.next_save_unix, now + 6 * 60);
+        let minute_start = now - now.rem_euclid(60);
+        assert_eq!(ctl.next_save_unix, minute_start + 6 * 60);
         assert!(ctl.cfg.shutdown);
-        assert_eq!(ctl.seconds_until_fire(now), 6 * 60);
+        assert_eq!(ctl.seconds_until_fire(minute_start), 6 * 60);
+        // The next minute arm, about 30 s into the next minute.
         assert_eq!(
-            ctl.poll(now + 30),
+            ctl.poll(minute_start + 90),
             ServerSavePoll::Warning {
                 minutes: 5,
                 close: true,
