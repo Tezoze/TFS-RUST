@@ -15,13 +15,17 @@ use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
 /// TFS `eventPlayerOnMoveItem` — after native `queryAdd`, before transfer.
-pub fn on_player_move_item(world: &mut GameWorld, item: ItemId, to: &Cylinder) -> ReturnValue {
+pub fn on_player_move_item(
+    world: &mut GameWorld,
+    item: ItemId,
+    to: &Cylinder,
+) -> Result<(), ReturnValue> {
     let policy = &world.tool_ids.move_item_policy;
     let Some(item_ref) = world.items.get(item) else {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     };
     if policy.is_quest_object_aid(item_ref.action_id()) {
-        return ReturnValue::NotMoveable;
+        return Err(ReturnValue::NotMoveable);
     }
     let item_type = item_ref.item_type;
     if let Some(&new_type) = policy.pre_move_transforms.get(&item_type.get()) {
@@ -35,9 +39,9 @@ pub fn on_player_move_item(world: &mut GameWorld, item: ItemId, to: &Cylinder) -
         && let Some(ground) = world.items.get(ground_id)
         && ground.action_id() == blocking_aid
     {
-        return ReturnValue::NotEnoughRoom;
+        return Err(ReturnValue::NotEnoughRoom);
     }
-    ReturnValue::NoError
+    Ok(())
 }
 
 /// TFS `eventPlayerOnItemMoved` — after successful transfer.
@@ -152,7 +156,7 @@ mod tests {
         ensure_walkable_tile(&mut world.map, to, ItemTypeId(100));
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos: to }),
-            ReturnValue::NotMoveable
+            Err(ReturnValue::NotMoveable)
         );
     }
 
@@ -180,7 +184,7 @@ mod tests {
         ensure_walkable_tile(&mut world.map, dest, ItemTypeId(100));
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos: dest }),
-            ReturnValue::NoError
+            Ok(())
         );
         assert_eq!(
             world.items.get(iid).map(|i| i.item_type),
@@ -209,7 +213,7 @@ mod tests {
         let iid = insert_item_on_tile(&mut world, from, ItemTypeId(2148), 0);
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos: to }),
-            ReturnValue::NotEnoughRoom
+            Err(ReturnValue::NotEnoughRoom)
         );
     }
 
@@ -249,7 +253,7 @@ mod tests {
         let iid = insert_item_on_tile(&mut world, pos, ItemTypeId(2148), 1500);
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos }),
-            ReturnValue::NoError
+            Ok(())
         );
     }
 }

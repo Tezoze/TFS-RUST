@@ -107,8 +107,8 @@ pub trait EventDispatcher {
         _to_pos: Position,
         _from_cylinder: EventCylinder,
         _to_cylinder: EventCylinder,
-    ) -> ReturnValue {
-        ReturnValue::NoError
+    ) -> Result<(), ReturnValue> {
+        Ok(())
     }
 
     /// TFS `Events::eventPlayerOnItemMoved` — after a successful transfer.
@@ -143,8 +143,8 @@ pub trait EventDispatcher {
         _item_type: ItemTypeId,
         _slot: u8,
         _player_level: u32,
-    ) -> ReturnValue {
-        ReturnValue::NoError
+    ) -> Result<(), ReturnValue> {
+        Ok(())
     }
     /// TFS `MoveEvent::onPlayerEquip` — `player.cpp` `postAddNotification` (`g_moveEvents->onPlayerEquip`).
     fn on_player_equip(

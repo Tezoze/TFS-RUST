@@ -264,24 +264,24 @@ impl GameWorld {
         pos: Position,
         item_id: ItemId,
         flags: CylinderFlags,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let Some(tile) = self.map.get_tile(pos) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         // Max items check
         if tile.total_item_count() >= 0xFFFF {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
         if flags.contains(CylinderFlags::NO_LIMIT) {
-            return ReturnValue::NoError;
+            return Ok(());
         }
         // C++ ref: `operate.cc:451` `IsMapBlocked` — BANK/UNPASS/UNLAY/HANG hooks;
         // `CheckMapDestination` / `CheckMapPlace` throw `NOROOM` (`operate.cc:486`, `:601`).
         if self.is_map_blocked(pos, item_id) {
-            return ReturnValue::NotEnoughRoom;
+            return Err(ReturnValue::NotEnoughRoom);
         }
         let Some(item) = self.items.get(item_id) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         let it = self.items_db.items.get(&item.item_type);
         // Blocking item can't be placed where non-ghost creatures are
@@ -289,10 +289,10 @@ impl GameWorld {
         if is_blocking && !flags.contains(CylinderFlags::IGNORE_BLOCK_CREATURE) {
             let body = tile.body();
             if !body.creatures().is_empty() {
-                return ReturnValue::NotEnoughRoom;
+                return Err(ReturnValue::NotEnoughRoom);
             }
         }
-        ReturnValue::NoError
+        Ok(())
     }
 
     /// 772 `IsMapBlocked` — destination tile validity for thrown/placed items (`operate.cc:451`).
@@ -444,7 +444,10 @@ impl GameWorld {
         for slot in crate::inventory::PLAYER_INVENTORY_SLOT_FIRST
             ..=crate::inventory::PLAYER_INVENTORY_SLOT_LAST
         {
-            if self.player_query_add(cid, slot, item_id, count, flags) != ReturnValue::NoError {
+            if self
+                .player_query_add(cid, slot, item_id, count, flags)
+                .is_err()
+            {
                 continue;
             }
             // For same-type stackable destinations, ensure there is room to merge.
@@ -501,14 +504,16 @@ impl GameWorld {
                     }
                     if self.items_stack_mergeable(item_id, child)
                         && self.items.get(child).is_some_and(|c| c.count < 100)
-                        && self.container_query_add(
-                            container_id,
-                            idx as i32,
-                            item_id,
-                            count,
-                            flags,
-                            Some(cid),
-                        ) == ReturnValue::NoError
+                        && self
+                            .container_query_add(
+                                container_id,
+                                idx as i32,
+                                item_id,
+                                count,
+                                flags,
+                                Some(cid),
+                            )
+                            .is_ok()
                     {
                         accepted = Some(idx as i32);
                         break;
@@ -516,14 +521,16 @@ impl GameWorld {
                 }
             }
             if accepted.is_none()
-                && self.container_query_add(
-                    container_id,
-                    crate::cylinder::INDEX_WHEREEVER,
-                    item_id,
-                    count,
-                    flags,
-                    Some(cid),
-                ) == ReturnValue::NoError
+                && self
+                    .container_query_add(
+                        container_id,
+                        crate::cylinder::INDEX_WHEREEVER,
+                        item_id,
+                        count,
+                        flags,
+                        Some(cid),
+                    )
+                    .is_ok()
             {
                 accepted = Some(crate::cylinder::INDEX_WHEREEVER);
             }

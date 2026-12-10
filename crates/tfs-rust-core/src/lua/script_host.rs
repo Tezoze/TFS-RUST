@@ -279,7 +279,9 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
 
     fn start_raid(&mut self, name: String) -> ScriptResult<Option<i32>> {
         let rv = self.schedule_raid_now(&name);
-        Ok(Some(crate::raid_waves::raid_return_to_lua_i32(rv)))
+        Ok(Some(crate::raid_waves::raid_return_to_lua_i32(
+            crate::return_value::ReturnValue::from_result(rv),
+        )))
     }
 
     fn create_npc(

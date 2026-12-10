@@ -42,7 +42,7 @@ pub fn fire_on_player_move_item(
     _count: u16,
     _from: Cylinder,
     to: Cylinder,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     crate::player::move_policy::on_player_move_item(world, item, &to)
 }
 
@@ -468,7 +468,7 @@ pub fn fire_on_player_equip_check(
     player: CreatureId,
     item: ItemId,
     slot: u8,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     let item_type = world.items.get(item).map_or(ItemTypeId(0), |i| i.item_type);
     let player_level = player_level_u32(world, player);
     crate::lua::lend::with_script_world(world, |events| {

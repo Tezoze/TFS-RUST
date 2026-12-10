@@ -496,7 +496,7 @@ impl GameWorld {
 
     fn trade_dest_cylinder(&mut self, receiver: CreatureId, item_id: ItemId) -> Option<Cylinder> {
         self.hydrate_player_equipment_containers(receiver);
-        if self.query_add_item_to_inventory(receiver, item_id) == ReturnValue::NoError {
+        if self.query_add_item_to_inventory(receiver, item_id).is_ok() {
             let backpack = match self.creatures.get(receiver) {
                 Some(CreatureKind::Player(p)) => p.equipment_slots[2],
                 _ => None,

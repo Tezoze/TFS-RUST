@@ -2903,7 +2903,7 @@ fn player_walk_unchanged_on_furniture() {
     let ret = tile_query_add_creature(&world, tile, p1, 0);
     assert_eq!(
         ret,
-        crate::return_value::ReturnValue::NoError,
+        Ok(()),
         "player must walk onto furniture (AVOID doesn't block players at Execute=true)"
     );
     // Sanity: the tile IS marked BLOCKPATH.

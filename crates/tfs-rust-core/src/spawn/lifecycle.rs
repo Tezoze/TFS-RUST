@@ -1171,7 +1171,6 @@ impl GameWorld {
         z: u8,
         flags: u32,
     ) -> ScriptResult<bool> {
-        use crate::return_value::ReturnValue;
         use crate::walk::{internal_teleport_player, tile_query_add_creature};
         let cid = self
             .resolve_creature_u64(creature_u64)
@@ -1180,13 +1179,13 @@ impl GameWorld {
         let Some(tile) = self.map.get_tile(dest) else {
             return Ok(false);
         };
-        if tile_query_add_creature(self, tile, cid, flags) != ReturnValue::NoError {
+        if tile_query_add_creature(self, tile, cid, flags).is_err() {
             return Ok(false);
         }
         // Prefer teleport semantics for floor change / levitate (ignore walk path).
         if let Some(conn) = self.conn_for_creature(cid) {
             let ret = internal_teleport_player(self, conn, cid, dest, false);
-            return Ok(ret == ReturnValue::NoError);
+            return Ok(ret.is_ok());
         }
         // Non-player: move on map directly.
         let old = self
@@ -1213,7 +1212,6 @@ impl GameWorld {
         z: u8,
         push_movement: bool,
     ) -> ScriptResult<bool> {
-        use crate::return_value::ReturnValue;
         use crate::walk::internal_teleport_player;
         self.creatures
             .get(cid)
@@ -1241,7 +1239,7 @@ impl GameWorld {
 
         if let Some(conn) = self.conn_for_creature(cid) {
             let ret = internal_teleport_player(self, conn, cid, dest, false);
-            if ret != ReturnValue::NoError {
+            if ret.is_err() {
                 return Ok(false);
             }
         } else {
@@ -1425,7 +1423,7 @@ impl GameWorld {
         // treat a failed `queryAdd` as success — that placed creatures on UNPASS walls.
         let flags = if forced { FLAG_IGNOREBLOCKITEM } else { 0 };
         let ret = tile_query_add_creature(self, tile, cid, flags);
-        if ret == ReturnValue::NoError || ret == ReturnValue::PlayerIsNotInvited {
+        if ret.is_ok() || ret == Err(ReturnValue::PlayerIsNotInvited) {
             Some(pos)
         } else {
             None

@@ -119,21 +119,21 @@ impl LuaEventDispatcher {
         slot: u8,
         player_level: u32,
         is_check: bool,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let Some(entry) = self.move_events.get(kind, item_type.get()) else {
-            return ReturnValue::NoError;
+            return Ok(());
         };
         if entry.req_level > 0 && player_level < entry.req_level {
             return if is_check {
-                ReturnValue::NotEnoughLevel
+                Err(ReturnValue::NotEnoughLevel)
             } else {
-                ReturnValue::NoError
+                Ok(())
             };
         }
         if entry.slot_mask != 0 {
             let slot_mask = Self::slot_mask_for_slot(slot);
             if entry.slot_mask & slot_mask == 0 {
-                return ReturnValue::NoError;
+                return Ok(());
             }
         }
         match self.runtime.call_move_equip(
@@ -143,12 +143,12 @@ impl LuaEventDispatcher {
             slot,
             is_check,
         ) {
-            Ok(true) => ReturnValue::NoError,
+            Ok(true) => Ok(()),
             Ok(false) => {
                 if is_check {
-                    ReturnValue::CannotBeDressed
+                    Err(ReturnValue::CannotBeDressed)
                 } else {
-                    ReturnValue::NoError
+                    Ok(())
                 }
             }
             Err(e) => {
@@ -161,7 +161,7 @@ impl LuaEventDispatcher {
                     is_check,
                     "MoveEvent equip Lua failed: {e}"
                 );
-                ReturnValue::NoError
+                Ok(())
             }
         }
     }
@@ -277,7 +277,7 @@ impl EventDispatcher for LuaEventDispatcher {
         item_type: ItemTypeId,
         slot: u8,
         player_level: u32,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         self.dispatch_move_equip(
             MoveEventKind::Equip,
             player,
@@ -918,8 +918,8 @@ impl EventDispatcher for LuaEventDispatcher {
         to_pos: Position,
         from_cylinder: EventCylinder,
         to_cylinder: EventCylinder,
-    ) -> ReturnValue {
-        let mut rv = ReturnValue::NoError;
+    ) -> Result<(), ReturnValue> {
+        let mut rv = Ok(());
         match self.runtime.call_player_on_move_item(
             player.data().as_ffi(),
             item.data().as_ffi(),
@@ -933,7 +933,7 @@ impl EventDispatcher for LuaEventDispatcher {
             event_cyl_to_lua(from_cylinder),
             event_cyl_to_lua(to_cylinder),
         ) {
-            Ok(n) => rv = ReturnValue::from_script_int(n),
+            Ok(n) => rv = ReturnValue::from_script_int(n).into_result(),
             Err(e) => {
                 tracing::error!(?player, ?item, "Lua EventCallback onMoveItem failed: {e}");
             }

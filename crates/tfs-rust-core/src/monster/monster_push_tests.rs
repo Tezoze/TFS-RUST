@@ -1729,7 +1729,7 @@ fn monster_queryadd_blocked_by_furniture_without_kick() {
     let ret = tile_query_add_creature(&world, tile, mover, 0);
     assert_ne!(
         ret,
-        crate::return_value::ReturnValue::NoError,
+        Ok(()),
         "monster without canPushItems must be blocked by furniture BLOCKPATH"
     );
 }
@@ -1754,7 +1754,7 @@ fn monster_queryadd_passes_furniture_with_kick() {
     let ret = tile_query_add_creature(&world, tile, mover, 0);
     assert_eq!(
         ret,
-        crate::return_value::ReturnValue::NoError,
+        Ok(()),
         "monster with canPushItems must pass furniture BLOCKPATH"
     );
 }

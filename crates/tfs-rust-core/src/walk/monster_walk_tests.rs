@@ -360,7 +360,7 @@ fn spectator_stepin_relocate_skips_0x6d_from_land_tile() {
     let prev = world.flushing_step_creature.replace(walker);
     let ret = internal_teleport_player(&mut world, walker_conn, walker, dest, true);
     world.flushing_step_creature = prev;
-    assert_eq!(ret, crate::return_value::ReturnValue::NoError);
+    assert_eq!(ret, Ok(()));
     world.flush_pending_creature_step_events();
 
     let live = world.creatures.get(walker).map(|k| k.position()).unwrap();

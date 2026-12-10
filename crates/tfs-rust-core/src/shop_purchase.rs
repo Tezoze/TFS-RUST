@@ -277,7 +277,7 @@ impl GameWorld {
         self.container_registry.register(cont);
         match self.lua_place_detached_item_on_player(player, bag_iid, true, 0, CylinderFlags::NONE)
         {
-            crate::return_value::ReturnValue::NoError => Ok(()),
+            Ok(()) => Ok(()),
             _ => {
                 self.drop_detached_bag(bag_iid);
                 Err("could not place shopping bag".into())

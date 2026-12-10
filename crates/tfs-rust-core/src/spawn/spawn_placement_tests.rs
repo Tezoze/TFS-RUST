@@ -252,7 +252,7 @@ fn probe_rejects_bank_zero_waypoint_dirt_wall_ground() {
     let wall_tile = world.map.get_tile(wall).expect("wall tile");
     assert_eq!(
         crate::walk::tile_query_add_creature(&world, wall_tile, cid, 0),
-        crate::return_value::ReturnValue::NotPossible,
+        Err(crate::return_value::ReturnValue::NotPossible),
         "monster queryAdd must reject cleared Bank+wp0 cliffs"
     );
 }

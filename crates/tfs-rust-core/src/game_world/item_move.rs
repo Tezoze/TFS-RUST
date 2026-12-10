@@ -185,9 +185,7 @@ impl GameWorld {
     ) -> Result<Option<ItemId>, ReturnValue> {
         if let Cylinder::Tile { pos } = to_work {
             let rv = self.query_add_item_to_tile(pos, item_id, flags);
-            if rv.is_error() {
-                return Err(rv);
-            }
+            rv?;
         }
         if let Cylinder::Inventory {
             player_id: to_pid,
@@ -211,7 +209,7 @@ impl GameWorld {
             };
             let rv = self.player_query_add(to_pid, to_slot, item_id, move_count, flags);
             match rv {
-                ReturnValue::NeedExchange => {
+                Err(ReturnValue::NeedExchange) => {
                     self.try_resolve_inventory_need_exchange(
                         acting_player,
                         from_cylinder,
@@ -223,8 +221,8 @@ impl GameWorld {
                     )?;
                     to_merge_item = None;
                 }
-                ReturnValue::NoError => {}
-                _ => return Err(rv),
+                Ok(()) => {}
+                Err(e) => return Err(e),
             }
         }
         if let Cylinder::Container {
@@ -242,9 +240,7 @@ impl GameWorld {
                 flags,
                 acting_player,
             );
-            if ret.is_error() {
-                return Err(ret);
-            }
+            ret?;
         }
         Ok(to_merge_item)
     }
@@ -372,9 +368,7 @@ impl GameWorld {
 
         if let Cylinder::Inventory { player_id, .. } = &from_cylinder {
             let rv = self.player_query_remove(*player_id, item_id, u32::from(m_move), flags);
-            if rv.is_error() {
-                return Err(rv);
-            }
+            rv?;
         }
 
         if let Some(actor) = acting_player
@@ -388,9 +382,7 @@ impl GameWorld {
                 from_cylinder,
                 to_work,
             );
-            if rv.is_error() {
-                return Err(rv);
-            }
+            rv?;
         }
 
         let dest_id = (|| {
@@ -511,9 +503,7 @@ impl GameWorld {
                             flags,
                             acting_player,
                         );
-                        if rv.is_error() {
-                            return Err(rv);
-                        }
+                        rv?;
                         self.container_remove_thing(from_cid, item_id, u32::from(m_move))?;
                         let new_item = self
                             .items
@@ -531,9 +521,7 @@ impl GameWorld {
                         flags,
                         acting_player,
                     );
-                    if rv.is_error() {
-                        return Err(rv);
-                    }
+                    rv?;
                     self.container_detach_item(from_cid, item_id)?;
                     // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
                     // `MoveObject` (`operate.c:943-946`).
@@ -568,9 +556,7 @@ impl GameWorld {
                                 flags,
                                 acting_player,
                             );
-                            if rv.is_error() {
-                                return Err(rv);
-                            }
+                            rv?;
                             if m_move == m {
                                 self.container_remove_thing(from_cid, item_id, u32::from(m))?;
                                 self.merge_detached_stack_counts(merge_id, m);
@@ -590,9 +576,7 @@ impl GameWorld {
                             flags,
                             acting_player,
                         );
-                        if rv.is_error() {
-                            return Err(rv);
-                        }
+                        rv?;
                         if m_move == m {
                             self.merge_partial_stack_counts(item_id, merge_id, m);
                         } else {
@@ -618,9 +602,7 @@ impl GameWorld {
                             flags,
                             acting_player,
                         );
-                        if rv.is_error() {
-                            return Err(rv);
-                        }
+                        rv?;
                         self.container_remove_thing(from_cid, item_id, u32::from(m))?;
                         let new_item = self
                             .items
@@ -647,9 +629,7 @@ impl GameWorld {
                         flags,
                         acting_player,
                     );
-                    if rv.is_error() {
-                        return Err(rv);
-                    }
+                    rv?;
                     self.container_detach_item(from_cid, item_id)?;
                     // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
                     // `MoveObject` (`operate.c:943-946`).
@@ -675,9 +655,7 @@ impl GameWorld {
                             flags,
                             acting_player,
                         );
-                        if rv.is_error() {
-                            return Err(rv);
-                        }
+                        rv?;
                         if self.get_player_inventory_item(cid, slot).is_some() {
                             return Err(ReturnValue::NeedExchange);
                         }
@@ -703,9 +681,7 @@ impl GameWorld {
                         flags,
                         acting_player,
                     );
-                    if rv.is_error() {
-                        return Err(rv);
-                    }
+                    rv?;
                     if let Some(dest_id) = self.get_player_inventory_item(cid, slot) {
                         if dest_id == item_id {
                             return Ok(item_id);
@@ -994,9 +970,7 @@ impl GameWorld {
                         }
                         let dest_count = self.items.get(did).map_or(1, |i| u32::from(i.count));
                         let rv = self.player_query_add(cid, *from_slot, did, dest_count, flags);
-                        if rv != ReturnValue::NoError {
-                            return Err(rv);
-                        }
+                        rv?;
                         let idx_f = crate::inventory::slot_to_array_index(*from_slot)
                             .ok_or(ReturnValue::NotPossible)?;
                         let idx_t = crate::inventory::slot_to_array_index(*to_slot)

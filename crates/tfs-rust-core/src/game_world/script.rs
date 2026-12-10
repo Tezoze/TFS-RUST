@@ -1394,7 +1394,9 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let Some(cid) = self.resolve_creature_u64(creature_id) else {
             return crate::return_value::ReturnValue::CreatureDoesNotExist as i32;
         };
-        crate::walk::tile_query_add_creature(self, tile, cid, flags) as i32
+        crate::return_value::ReturnValue::from_result(crate::walk::tile_query_add_creature(
+            self, tile, cid, flags,
+        )) as i32
     }
 
     fn tile_get_item_by_type(&self, x: u16, y: u16, z: u8, type_tag: i32) -> Option<ScriptItemId> {

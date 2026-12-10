@@ -112,7 +112,7 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
         item_id: ItemId,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let count = self.items.get(item_id).map_or(1, |i| u32::from(i.count));
         self.player_query_add(
             cid,
@@ -223,7 +223,7 @@ impl GameWorld {
         let count = count.max(1);
         let new_item = Item::new(item_type, count);
         let iid = self.items.insert(new_item);
-        if self.query_add_item_to_inventory(cid, iid) != ReturnValue::NoError {
+        if self.query_add_item_to_inventory(cid, iid).is_err() {
             self.items.remove(iid);
             return Err("not enough capacity".into());
         }
@@ -449,7 +449,7 @@ impl GameWorld {
             flags,
             None,
         );
-        if rv.is_error() {
+        if rv.is_err() {
             self.items.remove(iid);
             return Ok(None);
         }
@@ -508,13 +508,9 @@ impl GameWorld {
             }
         }
         let iid = self.items.insert(new_item);
-        if self.lua_place_detached_item_on_player(
-            cid,
-            iid,
-            can_drop_on_map,
-            slot,
-            CylinderFlags::NONE,
-        ) == ReturnValue::NoError
+        if self
+            .lua_place_detached_item_on_player(cid, iid, can_drop_on_map, slot, CylinderFlags::NONE)
+            .is_ok()
         {
             // TFS `Item::CreateItem` / `internalPlayerAddItem` hydrates bags so
             // `player:addItem(1987)` returns Container (`firstlogin.lua`).
@@ -536,7 +532,7 @@ impl GameWorld {
         can_drop_on_map: bool,
         slot: u8,
         flags: CylinderFlags,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let stack_count = self.items.get(iid).map_or(1, |i| i.count);
         self.hydrate_player_equipment_containers(cid);
 
@@ -548,7 +544,7 @@ impl GameWorld {
 
         if target_slot != InventorySlot::Wherever as u8 {
             let rv = self.player_query_add(cid, target_slot, iid, u32::from(stack_count), flags);
-            if rv == ReturnValue::NoError
+            if rv.is_ok()
                 && self
                     .internal_add_item_to_inventory_slot(cid, target_slot, iid)
                     .is_ok()
@@ -559,12 +555,12 @@ impl GameWorld {
                     iid,
                     NotificationParent::None,
                 );
-                return ReturnValue::NoError;
+                return Ok(());
             }
         }
 
         let inv_rv = self.query_add_item_to_inventory(cid, iid);
-        if inv_rv == ReturnValue::NoError {
+        if inv_rv.is_ok() {
             let backpack = match self.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => p.equipment_slots[2],
                 _ => None,
@@ -583,23 +579,22 @@ impl GameWorld {
                 // `Container::add_item` (push to end) + `refresh_container_chain` (weights only)
                 // — no client notification, wrong slot order.
                 if self.container_add_thing(bp, 0, iid).is_ok() {
-                    return ReturnValue::NoError;
+                    return Ok(());
                 }
             }
         }
 
         if can_drop_on_map {
             let pos = self.creatures.get(cid).map_or_default(|k| k.position());
-            return match self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT) {
-                Ok(_) => ReturnValue::NoError,
-                Err(e) => e,
-            };
+            return self
+                .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+                .map(|_| ());
         }
 
-        if inv_rv != ReturnValue::NoError {
+        if inv_rv.is_err() {
             inv_rv
         } else {
-            ReturnValue::NotEnoughRoom
+            Err(ReturnValue::NotEnoughRoom)
         }
     }
 
@@ -637,24 +632,19 @@ impl GameWorld {
                 self.hydrate_container_if_needed(container_id);
                 let count = self.items.get(item_id).map_or(1, |i| u32::from(i.count));
                 let q = self.container_query_add(container_id, index, item_id, count, flags, None);
-                if q.is_error() {
+                if q.is_err() {
                     q
                 } else {
-                    match self.container_add_thing(container_id, index, item_id) {
-                        Ok(()) => ReturnValue::NoError,
-                        Err(e) => e,
-                    }
+                    self.container_add_thing(container_id, index, item_id)
                 }
             }
             LuaMoveDestination::Tile { x, y, z } => {
                 let pos = Position::new(x, y, z);
-                match self.internal_add_item_to_tile(pos, item_id, flags) {
-                    Ok(_) => ReturnValue::NoError,
-                    Err(e) => e,
-                }
+                self.internal_add_item_to_tile(pos, item_id, flags)
+                    .map(|_| ())
             }
         };
-        Ok(rv as i32)
+        Ok(ReturnValue::from_result(rv) as i32)
     }
 
     pub(crate) fn set_item_action_id(&mut self, iid: ItemId, action_id: u16) -> ScriptResult<()> {

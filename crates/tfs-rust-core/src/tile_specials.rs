@@ -272,8 +272,6 @@ mod tests {
     /// Throw must pass `IsMapBlocked` (Unpass but not Unlay), then silent `Delete(Obj2)`.
     #[test]
     fn dustbin_swallows_thrown_item_no_effect() {
-        use crate::return_value::ReturnValue;
-
         let mut world = beat_driven_test_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
@@ -316,7 +314,7 @@ mod tests {
         let gold = world.items.insert(Item::new_single(2148));
         assert_eq!(
             world.query_add_item_to_tile(pos, gold, CylinderFlags::NONE),
-            ReturnValue::NoError,
+            Ok(()),
             "Unpass dustbin must still accept a thrown TAKE item (not Unlay)"
         );
         world

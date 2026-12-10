@@ -944,9 +944,7 @@ impl GameWorld {
                 self, cid, item_type, pos,
             );
             let ret = crate::walk::internal_teleport_player(self, conn_id, cid, dest, false);
-            if ret != ReturnValue::NoError {
-                return Err(ret);
-            }
+            ret?;
             return Ok(());
         }
         // 772 `Use` (`operate.cc:2520-2570`): an object no arm takes, a `USEEVENT` object no
@@ -1115,9 +1113,7 @@ impl GameWorld {
                 pos,
             );
             let ret = crate::walk::internal_teleport_player(self, conn_id, cid, dest, false);
-            if ret != ReturnValue::NoError {
-                return Err(ret);
-            }
+            ret?;
             return Ok(());
         }
         Err(ReturnValue::CannotUseThisObject)

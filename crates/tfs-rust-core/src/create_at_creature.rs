@@ -102,7 +102,7 @@ impl GameWorld {
                 continue;
             }
             match self.player_query_add(cid, slot, iid, amount, CylinderFlags::NONE) {
-                ReturnValue::NoError => {
+                Ok(()) => {
                     if self
                         .internal_add_item_to_inventory_slot(cid, slot, iid)
                         .is_ok()
@@ -122,7 +122,7 @@ impl GameWorld {
                         return Placed::Done;
                     }
                 }
-                ReturnValue::NotEnoughCapacity => return Placed::TooHeavy,
+                Err(ReturnValue::NotEnoughCapacity) => return Placed::TooHeavy,
                 _ => {}
             }
         }
