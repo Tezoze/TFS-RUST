@@ -5,6 +5,7 @@ use crate::item::Item;
 use crate::test_support::{insert_player, minimal_world, pickup_item_type, test_player};
 use crate::tile::{Tile, TileBody};
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::ZoneType;
 
 fn workspace_data() -> std::path::PathBuf {
@@ -25,11 +26,13 @@ fn named(world: &GameWorld, key: &str) -> u16 {
 fn register_types(world: &mut GameWorld, ids: &[u16]) {
     let db = Arc::get_mut(&mut world.items_db).expect("unique items_db");
     for &id in ids {
-        db.items.entry(id).or_insert_with(|| pickup_item_type(id));
+        db.items
+            .entry(ItemTypeId(id))
+            .or_insert_with(|| pickup_item_type(ItemTypeId(id)));
     }
 }
 
-fn place_ground(world: &mut GameWorld, pos: Position, type_id: u16, aid: u16) -> ItemId {
+fn place_ground(world: &mut GameWorld, pos: Position, type_id: ItemTypeId, aid: u16) -> ItemId {
     let mut item = Item::new_single(type_id);
     if aid != 0 {
         item.set_action_id(aid);
@@ -112,7 +115,7 @@ fn destroy_item_unique_skip() {
     let mut world = minimal_world();
     register_types(&mut world, &[1442, 2256]);
     if let Some(db) = Arc::get_mut(&mut world.items_db)
-        && let Some(t) = db.items.get_mut(&1442)
+        && let Some(t) = db.items.get_mut(&ItemTypeId(1442))
     {
         t.destroy_to = 2256;
     }
@@ -120,12 +123,12 @@ fn destroy_item_unique_skip() {
     item.set_unique_id(1);
     let iid = world.items.insert(item);
     let cid = insert_player(&mut world, test_player("D", Position::new(50, 50, 7)));
-    FORCE_DICE_1_3.with(|c| c.set(Some(1)));
+    world.scratch.force_dice_1_3 = Some(1);
     let mut req = req_destroy(cid, iid, Position::new(50, 50, 7), true);
     req.target_itemid = Some(1442);
     assert!(!apply(&mut world, &req));
-    assert_eq!(world.items.get(iid).unwrap().item_type, 1442);
-    FORCE_DICE_1_3.with(|c| c.set(None));
+    assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(1442));
+    world.scratch.force_dice_1_3 = None;
 }
 
 #[test]
@@ -133,18 +136,18 @@ fn destroy_item_container_position() {
     let mut world = minimal_world();
     register_types(&mut world, &[1442, 2256]);
     if let Some(db) = Arc::get_mut(&mut world.items_db)
-        && let Some(t) = db.items.get_mut(&1442)
+        && let Some(t) = db.items.get_mut(&ItemTypeId(1442))
     {
         t.destroy_to = 2256;
     }
     let iid = world.items.insert(Item::new_single(1442));
     let cid = insert_player(&mut world, test_player("C", Position::new(50, 50, 7)));
-    FORCE_DICE_1_3.with(|c| c.set(Some(1)));
+    world.scratch.force_dice_1_3 = Some(1);
     let mut req = req_destroy(cid, iid, Position::new(CONTAINER_POSITION, 0, 0), true);
     req.target_itemid = Some(1442);
     assert!(apply(&mut world, &req));
-    assert_eq!(world.items.get(iid).unwrap().item_type, 1442);
-    FORCE_DICE_1_3.with(|c| c.set(None));
+    assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(1442));
+    world.scratch.force_dice_1_3 = None;
 }
 
 #[test]
@@ -152,18 +155,18 @@ fn destroy_item_one_in_three_transforms() {
     let mut world = minimal_world();
     register_types(&mut world, &[1442, 2256]);
     if let Some(db) = Arc::get_mut(&mut world.items_db)
-        && let Some(t) = db.items.get_mut(&1442)
+        && let Some(t) = db.items.get_mut(&ItemTypeId(1442))
     {
         t.destroy_to = 2256;
     }
     let iid = world.items.insert(Item::new_single(1442));
     let cid = insert_player(&mut world, test_player("T", Position::new(50, 50, 7)));
-    FORCE_DICE_1_3.with(|c| c.set(Some(1)));
+    world.scratch.force_dice_1_3 = Some(1);
     let mut req = req_destroy(cid, iid, Position::new(50, 50, 7), true);
     req.target_itemid = Some(1442);
     assert!(apply(&mut world, &req));
-    assert_eq!(world.items.get(iid).unwrap().item_type, 2256);
-    FORCE_DICE_1_3.with(|c| c.set(None));
+    assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(2256));
+    world.scratch.force_dice_1_3 = None;
 }
 
 #[test]
@@ -209,7 +212,7 @@ fn knife_pumpkin_to_head() {
         quest: None,
     };
     assert!(apply(&mut world, &req));
-    assert_eq!(world.items.get(iid).unwrap().item_type, head);
+    assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(head));
 }
 
 #[test]
@@ -227,11 +230,11 @@ fn pick_hole_pick_grounds_aid() {
     register_types(&mut world, &[dirt, dest]);
     let pos = Position::new(50, 50, 7);
     let below = Position::new(50, 50, 8);
-    let iid = place_ground(&mut world, pos, dirt, aid);
+    let iid = place_ground(&mut world, pos, ItemTypeId(dirt), aid);
     world.map.insert_tile(
         below,
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
             ground_item: None,
             stacks: None,
             flags: 0,
@@ -253,7 +256,7 @@ fn pick_hole_pick_grounds_aid() {
         quest: None,
     };
     assert!(apply(&mut world, &req));
-    assert_eq!(world.items.get(iid).unwrap().item_type, dest);
+    assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(dest));
 }
 
 #[test]
@@ -284,13 +287,16 @@ fn scythe_immature_cancel_and_mature_wheat() {
         quest: None,
     };
     assert!(apply(&mut world, &req_g));
-    assert_eq!(world.items.get(growing).unwrap().item_type, wheat_growing);
+    assert_eq!(
+        world.items.get(growing).unwrap().item_type,
+        ItemTypeId(wheat_growing)
+    );
 
     let pos = Position::new(51, 50, 7);
     world.map.insert_tile(
         pos,
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
             ground_item: None,
             stacks: None,
             flags: 0,
@@ -312,7 +318,10 @@ fn scythe_immature_cancel_and_mature_wheat() {
         quest: None,
     };
     assert!(apply(&mut world, &req_m));
-    assert_eq!(world.items.get(mature).unwrap().item_type, wheat_cut);
+    assert_eq!(
+        world.items.get(mature).unwrap().item_type,
+        ItemTypeId(wheat_cut)
+    );
 }
 
 #[test]
@@ -324,11 +333,11 @@ fn shovel_hole_transform_plus_one() {
     register_types(&mut world, &[hole, open]);
     let pos = Position::new(50, 50, 7);
     let below = Position::new(50, 50, 8);
-    let iid = place_ground(&mut world, pos, hole, 0);
+    let iid = place_ground(&mut world, pos, ItemTypeId(hole), 0);
     world.map.insert_tile(
         below,
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
             ground_item: None,
             stacks: None,
             flags: 0,
@@ -350,7 +359,7 @@ fn shovel_hole_transform_plus_one() {
         quest: None,
     };
     assert!(apply(&mut world, &req));
-    assert_eq!(world.items.get(iid).unwrap().item_type, open);
+    assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(open));
 }
 
 fn rope_req(
@@ -379,8 +388,8 @@ fn rope_spot_world() -> (GameWorld, Position, CreatureId) {
     load_pack_ids(&mut world);
     register_types(&mut world, &[386, 100, 2001]);
     let pos = Position::new(50, 50, 7);
-    place_ground(&mut world, pos, 386, 0);
-    place_ground(&mut world, Position::new(50, 51, 6), 100, 0);
+    place_ground(&mut world, pos, ItemTypeId(386), 0);
+    place_ground(&mut world, Position::new(50, 51, 6), ItemTypeId(100), 0);
     let cid = insert_player(&mut world, test_player("R", pos));
     world.map.register_creature_at(pos, cid);
     (world, pos, cid)

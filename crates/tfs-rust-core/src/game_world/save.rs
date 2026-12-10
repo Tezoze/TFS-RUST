@@ -53,7 +53,7 @@ pub(crate) fn item_to_record(
     Ok(ItemRecord {
         pid,
         sid,
-        itemtype: item.item_type,
+        itemtype: item.item_type.get(),
         count,
         attributes,
     })
@@ -294,6 +294,7 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests {
+    use tfs_rust_common::ItemTypeId;
 
     use crate::creature::CreatureKind;
     use tfs_rust_common::Position;
@@ -411,10 +412,14 @@ mod tests {
                 _ => None,
             })
             .expect("chest exists");
-        let chest_type = world.items.get(chest_id).map_or(0, |i| i.item_type);
+        let chest_type = world
+            .items
+            .get(chest_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
         assert!(
             !save.items.depot.iter().any(|r| {
-                r.itemtype == chest_type && save.items.depot.iter().any(|child| child.pid == r.sid)
+                r.itemtype == chest_type.get()
+                    && save.items.depot.iter().any(|child| child.pid == r.sid)
             }),
             "depot chest itself should not be saved as a loose locker item"
         );
@@ -432,7 +437,7 @@ mod tests {
         it.decay_time = 600;
         it.decay_to = 2168;
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2169, it);
+        items.insert(ItemTypeId(2169), it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,

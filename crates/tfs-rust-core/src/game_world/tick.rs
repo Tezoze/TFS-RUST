@@ -221,6 +221,7 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use crate::test_world::support::beat_driven_test_world;
+    use tfs_rust_common::ItemTypeId;
 
     #[test]
     fn lag_guard_skips_move_creatures_at_1000ms() {
@@ -332,7 +333,7 @@ mod tests {
 
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
         let player = insert_player(&mut world, test_player("Pinged", pos));
         let conn = ConnId(1);
         world.register_conn_mapping(conn, player);
@@ -374,7 +375,7 @@ mod tests {
 
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
         let cid = insert_monster(&mut world, "Rat", pos, 200);
         world.schedule_creature_wakeup(cid, 50);
         world.move_creatures(50);

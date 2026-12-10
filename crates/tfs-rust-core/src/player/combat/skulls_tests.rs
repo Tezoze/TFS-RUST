@@ -267,7 +267,11 @@ fn check_affected_players_blocks_secure_unmarked() {
     if let Some(k) = world.creatures.get_mut(b) {
         k.base_mut().position = pos;
     }
-    crate::test_support::ensure_walkable_tile(&mut world.map, pos, 100);
+    crate::test_support::ensure_walkable_tile(
+        &mut world.map,
+        pos,
+        tfs_rust_common::ItemTypeId(100),
+    );
     if let Some(tile) = world.map.get_tile_mut(pos) {
         *tile.body_mut().creatures_mut() = vec![a, b];
     }

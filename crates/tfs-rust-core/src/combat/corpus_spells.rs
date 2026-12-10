@@ -95,7 +95,7 @@ impl GameWorld {
         let count = self.parity_random(0, 1) + 1;
         for _ in 0..count {
             let kind = usize::try_from(self.parity_random(0, 6)).unwrap_or(0);
-            self.create_at_creature(cid, CONJURED_FOOD[kind], 1);
+            self.create_at_creature(cid, tfs_rust_common::ItemTypeId(CONJURED_FOOD[kind]), 1);
         }
         Ok(())
     }

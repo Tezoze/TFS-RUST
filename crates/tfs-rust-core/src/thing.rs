@@ -16,7 +16,7 @@ pub enum Thing {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LookTarget {
     Item(ItemId),
-    Ground(u16),
+    Ground(tfs_rust_common::ItemTypeId),
     Creature(CreatureId),
 }
 

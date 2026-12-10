@@ -4,7 +4,6 @@
 //! C++ reference: `creature.cpp` `getPathTo`; `creature.h` `setDropLoot` / `setSkillLoss`;
 //! `luascript.cpp` `luaCreatureGetPathTo`, `luaCreatureAddSummon`.
 
-use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, Direction};
 
@@ -144,7 +143,7 @@ impl GameWorld {
     pub fn lua_script_set_item_outfit(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: tfs_rust_common::ItemTypeId,
         ticks_ms: i32,
     ) -> ScriptResult<bool> {
         let cid = self
@@ -153,7 +152,7 @@ impl GameWorld {
         if !self.items_db.items.contains_key(&item_type) {
             return Ok(false);
         }
-        self.apply_outfit_condition(cid, 0, item_type, ticks_ms);
+        self.apply_outfit_condition(cid, 0, item_type.get(), ticks_ms);
         Ok(true)
     }
 
@@ -241,8 +240,7 @@ impl GameWorld {
         if self.parity_random(1, 5) != 1 {
             return false;
         }
-        self.lua_script_item_remove(item_id.data().as_ffi(), -1)
-            .unwrap_or(false)
+        self.remove_item_count(item_id, -1).unwrap_or(false)
     }
 
     fn player_may_illusion_monster(&self, cid: CreatureId, monster_name: &str) -> bool {

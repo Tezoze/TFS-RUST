@@ -579,7 +579,7 @@ mod write_roundtrip_tests {
         };
         it.flags |= 1 << 7; // OTB `FLAG_STACKABLE` (`otb.rs`)
         let db = ItemDatabase {
-            items: HashMap::from([(1000, it)]),
+            items: tfs_rust_content::items::key_by_item_type_id(HashMap::from([(1000, it)])),
             client_to_server: HashMap::new(),
         };
         let item = Item::new(1000, 42);

@@ -16,6 +16,7 @@ use crate::creature::todo::ActionObjectRef;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::return_value::ReturnValue;
+use tfs_rust_common::ItemTypeId;
 
 impl GameWorld {
     /// F8 S4 — `TDTurn` execute arm. Rotates a rotatable item in-place (e.g. wall torch,
@@ -52,7 +53,10 @@ impl GameWorld {
 
         // Check `rotatable()` flag — C++ `ObjType.getFlag(ROTATE)` (`operate.cc:1733`),
         // `NOTTURNABLE` → "You cannot turn this object." (`sending.cc:407`).
-        let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+        let item_type = self
+            .items
+            .get(item_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
         let Some(it) = self.items_db.items.get(&item_type) else {
             return Err(ReturnValue::NotPossible);
         };
@@ -67,7 +71,7 @@ impl GameWorld {
         let rotate_to = it.rotate_to;
         if rotate_to == 0 {
             tracing::warn!(
-                item_type,
+                %item_type,
                 "player_rotate_item: rotatable item has rotate_to=0 (NOTTURNABLE)"
             );
             return Err(ReturnValue::NotPossible);
@@ -80,7 +84,7 @@ impl GameWorld {
         // (`operate.cc:1541-1629`) doesn't apply — they're non-container, non-cumulative
         // map items, so a direct `item_type` assignment is the outcome-equivalent path.
         if let Some(item) = self.items.get_mut(item_id) {
-            item.item_type = rotate_to;
+            item.item_type = ItemTypeId(rotate_to);
         }
 
         // Broadcast `sendUpdateTileItem` (0x6B) to spectators — `operate.cc:1605`

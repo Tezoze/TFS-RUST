@@ -110,7 +110,7 @@ mod tests {
         let mut world = beat_driven_test_world();
         let from = Position::new(100, 100, 7);
         let nowhere = Position::new(3, 3, 0);
-        ensure_walkable_tile(&mut world.map, from, 150);
+        ensure_walkable_tile(&mut world.map, from, tfs_rust_common::ItemTypeId(150));
         assert!(world.map.get_tile(nowhere).is_none());
         let coin = world.items.insert(Item::new_single(2148));
         world

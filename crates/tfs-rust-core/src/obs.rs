@@ -676,7 +676,7 @@ mod tests {
 
         let mut world = beat_driven_test_world();
         let pos = Position::new(150, 150, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, tfs_rust_common::ItemTypeId(100));
         let monster =
             insert_monster_with_config(&mut world, "Rat", pos, 100, MonsterAiConfig::default());
 

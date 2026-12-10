@@ -9,12 +9,19 @@ use crate::test_support::{
     TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile,
     insert_monster_with_config, insert_spectator_player, minimal_world, sim_hero_player,
 };
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{ConnId, Position};
 use tfs_rust_content::otb::ItemType;
 use tfs_rust_content::weapons::{WandDef, WeaponRegistry};
 
 /// Equip an item into a player slot, registering the ItemType if needed.
-fn equip_item(world: &mut GameWorld, cid: CreatureId, slot: u8, item_type: u16, it: ItemType) {
+fn equip_item(
+    world: &mut GameWorld,
+    cid: CreatureId,
+    slot: u8,
+    item_type: ItemTypeId,
+    it: ItemType,
+) {
     if !world.items_db.items.contains_key(&item_type) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         items.insert(item_type, it);
@@ -31,9 +38,9 @@ fn equip_item(world: &mut GameWorld, cid: CreatureId, slot: u8, item_type: u16, 
     }
 }
 
-fn make_bow(server_id: u16, ammo_type: u8, shoot_range: i32) -> ItemType {
+fn make_bow(server_id: ItemTypeId, ammo_type: u8, shoot_range: i32) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type: WEAPON_DISTANCE,
         ammo_type,
         shoot_range,
@@ -41,9 +48,9 @@ fn make_bow(server_id: u16, ammo_type: u8, shoot_range: i32) -> ItemType {
     }
 }
 
-fn make_ammo(server_id: u16, ammo_type: u8, attack: i32, shoot_effect: u8) -> ItemType {
+fn make_ammo(server_id: ItemTypeId, ammo_type: u8, attack: i32, shoot_effect: u8) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type: WEAPON_AMMO,
         ammo_type,
         attack,
@@ -52,9 +59,14 @@ fn make_ammo(server_id: u16, ammo_type: u8, attack: i32, shoot_effect: u8) -> It
     }
 }
 
-fn make_throwing(server_id: u16, attack: i32, shoot_range: i32, shoot_effect: u8) -> ItemType {
+fn make_throwing(
+    server_id: ItemTypeId,
+    attack: i32,
+    shoot_range: i32,
+    shoot_effect: u8,
+) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type: WEAPON_DISTANCE,
         attack,
         shoot_range,
@@ -63,9 +75,9 @@ fn make_throwing(server_id: u16, attack: i32, shoot_range: i32, shoot_effect: u8
     }
 }
 
-fn make_wand(server_id: u16, shoot_effect: u8) -> ItemType {
+fn make_wand(server_id: ItemTypeId, shoot_effect: u8) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type: WEAPON_WAND,
         shoot_effect: Some(shoot_effect),
         // Existing strike tests stand at chebyshev 2 and model vortex (range 3).
@@ -74,9 +86,9 @@ fn make_wand(server_id: u16, shoot_effect: u8) -> ItemType {
     }
 }
 
-fn make_weapon(server_id: u16, weapon_type: u8, attack: i32, defense: i32) -> ItemType {
+fn make_weapon(server_id: ItemTypeId, weapon_type: u8, attack: i32, defense: i32) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         weapon_type,
         attack,
         defense,
@@ -84,9 +96,9 @@ fn make_weapon(server_id: u16, weapon_type: u8, attack: i32, defense: i32) -> It
     }
 }
 
-fn register_wand(world: &mut GameWorld, item_id: u16, def: WandDef) {
+fn register_wand(world: &mut GameWorld, item_id: ItemTypeId, def: WandDef) {
     let mut w = WeaponRegistry::clone(&world.weapons);
-    w.wands.insert(item_id, def);
+    w.wands.insert(item_id.get(), def);
     world.weapons = std::sync::Arc::new(w);
 }
 
@@ -180,12 +192,15 @@ fn wand_strike_drains_mana_and_deals_damage() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2190,
-        make_wand(2190, tfs_rust_common::enums::ShootEffect::Energy as u8),
+        ItemTypeId(2190),
+        make_wand(
+            ItemTypeId(2190),
+            tfs_rust_common::enums::ShootEffect::Energy as u8,
+        ),
     );
     register_wand(
         &mut world,
-        2190,
+        ItemTypeId(2190),
         WandDef {
             item_id: 2190,
             level: 7,
@@ -237,12 +252,18 @@ fn wand_shoot_range_follows_item() {
             100,
             crate::creature::MonsterAiConfig::default(),
         );
-        let mut wand = make_wand(2190, 0);
+        let mut wand = make_wand(ItemTypeId(2190), 0);
         wand.shoot_range = range;
-        equip_item(&mut world, cid, InventorySlot::Left as u8, 2190, wand);
+        equip_item(
+            &mut world,
+            cid,
+            InventorySlot::Left as u8,
+            ItemTypeId(2190),
+            wand,
+        );
         register_wand(
             &mut world,
-            2190,
+            ItemTypeId(2190),
             WandDef {
                 item_id: 2190,
                 mana_cost: 1,
@@ -306,8 +327,8 @@ fn bow_without_line_of_sight_yields_without_text() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 1, 6),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
     );
     let arrow_iid = world.items.insert(Item::new(2544, 10));
     if let Some(p) = world.creatures.player_mut(cid) {
@@ -320,10 +341,10 @@ fn bow_without_line_of_sight_yields_without_text() {
             .queue
             .push_back(crate::creature::todo::CreatureAction::Go);
     }
-    let arrow_it = make_ammo(2544, 1, 25, 0);
-    if !world.items_db.items.contains_key(&2544) {
+    let arrow_it = make_ammo(ItemTypeId(2544), 1, 25, 0);
+    if !world.items_db.items.contains_key(&ItemTypeId(2544)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2544, arrow_it);
+        items.insert(ItemTypeId(2544), arrow_it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -384,12 +405,15 @@ fn wand_fire_animated_text_uses_orange_not_blood_red() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2187,
-        make_wand(2187, tfs_rust_common::enums::ShootEffect::Fire as u8),
+        ItemTypeId(2187),
+        make_wand(
+            ItemTypeId(2187),
+            tfs_rust_common::enums::ShootEffect::Fire as u8,
+        ),
     );
     register_wand(
         &mut world,
-        2187,
+        ItemTypeId(2187),
         WandDef {
             item_id: 2187,
             level: 13,
@@ -442,12 +466,12 @@ fn wand_strike_insufficient_mana_sends_outofammo() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2190,
-        make_wand(2190, 0),
+        ItemTypeId(2190),
+        make_wand(ItemTypeId(2190), 0),
     );
     register_wand(
         &mut world,
-        2190,
+        ItemTypeId(2190),
         WandDef {
             item_id: 2190,
             mana_cost: 2,
@@ -499,8 +523,8 @@ fn bow_strike_consumes_ammo_and_deals_damage() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 1, 6),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
     );
     // Equip a stack of 10 arrows.
     let arrow_iid = world.items.insert(Item::new(2544, 10));
@@ -510,14 +534,14 @@ fn bow_strike_consumes_ammo_and_deals_damage() {
     }
     // Register the arrow ItemType with shoot_effect=Arrow (3).
     let arrow_it = make_ammo(
-        2544,
+        ItemTypeId(2544),
         1,
         25,
         tfs_rust_common::enums::ShootEffect::Arrow as u8,
     );
-    if !world.items_db.items.contains_key(&2544) {
+    if !world.items_db.items.contains_key(&ItemTypeId(2544)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2544, arrow_it);
+        items.insert(ItemTypeId(2544), arrow_it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -557,8 +581,8 @@ fn bow_strike_no_ammo_sends_outofammo() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 1, 6),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
     );
     world.clock.server_ms = 1000;
     world.player_ranged_attack_strike(cid, target);
@@ -591,8 +615,8 @@ fn bow_strike_mismatched_ammo_type_sends_outofammo() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 1, 6),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
     );
     // Bolts with ammo_type=2 (bolt) — wrong type for this bow.
     let bolt_iid = world.items.insert(Item::new(2543, 10));
@@ -601,10 +625,15 @@ fn bow_strike_mismatched_ammo_type_sends_outofammo() {
         p.equipment_slots[idx] = Some(bolt_iid);
     }
     // Register the bolt ItemType with ammo_type=2.
-    let bolt_it = make_ammo(2543, 2, 30, tfs_rust_common::enums::ShootEffect::Bolt as u8);
-    if !world.items_db.items.contains_key(&2543) {
+    let bolt_it = make_ammo(
+        ItemTypeId(2543),
+        2,
+        30,
+        tfs_rust_common::enums::ShootEffect::Bolt as u8,
+    );
+    if !world.items_db.items.contains_key(&ItemTypeId(2543)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2543, bolt_it);
+        items.insert(ItemTypeId(2543), bolt_it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -649,14 +678,14 @@ fn throwing_strike_consumes_charge_and_deals_damage() {
         p.equipment_slots[idx] = Some(spear_iid);
     }
     let spear_it = make_throwing(
-        2389,
+        ItemTypeId(2389),
         25,
         7,
         tfs_rust_common::enums::ShootEffect::Spear as u8,
     );
-    if !world.items_db.items.contains_key(&2389) {
+    if !world.items_db.items.contains_key(&ItemTypeId(2389)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2389, spear_it);
+        items.insert(ItemTypeId(2389), spear_it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -776,12 +805,12 @@ fn wand_strike_energy_immune_monster_takes_no_damage() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2190,
-        make_wand(2190, 0),
+        ItemTypeId(2190),
+        make_wand(ItemTypeId(2190), 0),
     );
     register_wand(
         &mut world,
-        2190,
+        ItemTypeId(2190),
         WandDef {
             item_id: 2190,
             mana_cost: 2,
@@ -821,8 +850,8 @@ fn classify_arm_wand() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2190,
-        make_wand(2190, 0),
+        ItemTypeId(2190),
+        make_wand(ItemTypeId(2190), 0),
     );
     assert_eq!(world.classify_player_ranged_arm(cid), RangedArm::Wand);
 }
@@ -839,8 +868,8 @@ fn classify_arm_bow() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 1, 6),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
     );
     assert_eq!(world.classify_player_ranged_arm(cid), RangedArm::Distance);
 }
@@ -909,8 +938,8 @@ fn distance_attack_no_attacker_shield_skips_defense_subtraction() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 1, 6),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
     );
     let arrow_iid = world.items.insert(Item::new(2544, 10));
     if let Some(p) = world.creatures.player_mut(cid) {
@@ -918,14 +947,14 @@ fn distance_attack_no_attacker_shield_skips_defense_subtraction() {
         p.equipment_slots[idx] = Some(arrow_iid);
     }
     let arrow_it = make_ammo(
-        2544,
+        ItemTypeId(2544),
         1,
         50,
         tfs_rust_common::enums::ShootEffect::Arrow as u8,
     );
-    if !world.items_db.items.contains_key(&2544) {
+    if !world.items_db.items.contains_key(&ItemTypeId(2544)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2544, arrow_it);
+        items.insert(ItemTypeId(2544), arrow_it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -1008,8 +1037,8 @@ fn scripted_ammo_skips_native_primary_damage() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 1, 6),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
     );
     let arrow_iid = world.items.insert(Item::new(2546, 5));
     if let Some(p) = world.creatures.player_mut(cid) {
@@ -1017,14 +1046,14 @@ fn scripted_ammo_skips_native_primary_damage() {
         p.equipment_slots[idx] = Some(arrow_iid);
     }
     let burst_it = make_ammo(
-        2546,
+        ItemTypeId(2546),
         1,
         50, // high attack — would natively deal damage if scripted path were skipped
         tfs_rust_common::enums::ShootEffect::BurstArrow as u8,
     );
-    if !world.items_db.items.contains_key(&2546) {
+    if !world.items_db.items.contains_key(&ItemTypeId(2546)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2546, burst_it);
+        items.insert(ItemTypeId(2546), burst_it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -1097,14 +1126,14 @@ fn throwing_break_chance_zero_moves_to_drop_tile() {
         p.equipment_slots[idx] = Some(spear_iid);
     }
     let spear_it = make_throwing(
-        2389,
+        ItemTypeId(2389),
         25,
         7,
         tfs_rust_common::enums::ShootEffect::Spear as u8,
     );
-    if !world.items_db.items.contains_key(&2389) {
+    if !world.items_db.items.contains_key(&ItemTypeId(2389)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2389, spear_it);
+        items.insert(ItemTypeId(2389), spear_it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -1148,7 +1177,11 @@ fn throwing_break_chance_zero_moves_to_drop_tile() {
                     .iter()
                     .chain(tile.body().top_items().iter())
                 {
-                    if world.items.get(iid).is_some_and(|i| i.item_type == 2389) {
+                    if world
+                        .items
+                        .get(iid)
+                        .is_some_and(|i| i.item_type == ItemTypeId(2389))
+                    {
                         found_drop = true;
                     }
                 }
@@ -1180,8 +1213,8 @@ fn distance_hit_trains_skill_twice_when_learning() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2456,
-        make_bow(2456, 1, 6),
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
     );
     let arrow_iid = world.items.insert(Item::new(2544, 10));
     if let Some(p) = world.creatures.player_mut(cid) {
@@ -1189,14 +1222,14 @@ fn distance_hit_trains_skill_twice_when_learning() {
         p.equipment_slots[idx] = Some(arrow_iid);
     }
     let arrow_it = make_ammo(
-        2544,
+        ItemTypeId(2544),
         1,
         25,
         tfs_rust_common::enums::ShootEffect::Arrow as u8,
     );
-    if !world.items_db.items.contains_key(&2544) {
+    if !world.items_db.items.contains_key(&ItemTypeId(2544)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(2544, arrow_it);
+        items.insert(ItemTypeId(2544), arrow_it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -1244,12 +1277,12 @@ fn underleveled_wand_not_classified() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2187,
-        make_wand(2187, 0),
+        ItemTypeId(2187),
+        make_wand(ItemTypeId(2187), 0),
     );
     register_wand(
         &mut world,
-        2187,
+        ItemTypeId(2187),
         WandDef {
             item_id: 2187,
             level: 26,
@@ -1281,14 +1314,14 @@ fn wrong_vocation_wand_not_classified() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2190,
-        make_wand(2190, 0),
+        ItemTypeId(2190),
+        make_wand(ItemTypeId(2190), 0),
     );
     let mut vocs = std::collections::HashMap::new();
     vocs.insert("Sorcerer".into(), true);
     register_wand(
         &mut world,
-        2190,
+        ItemTypeId(2190),
         WandDef {
             item_id: 2190,
             level: 7,
@@ -1317,8 +1350,8 @@ fn weapon_slot_change_delays_attack() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2377,
-        make_weapon(2377, WEAPON_SWORD, 15, 8),
+        ItemTypeId(2377),
+        make_weapon(ItemTypeId(2377), WEAPON_SWORD, 15, 8),
     );
     world.player_maybe_delay_attack_on_weapon_slot_change(cid, InventorySlot::Left as u8);
     let earliest = world.creatures.get(cid).unwrap().base().earliest_attack_ms;
@@ -1350,8 +1383,8 @@ fn identical_weapon_swap_does_not_delay_attack() {
         &mut world,
         cid,
         InventorySlot::Right as u8,
-        2377,
-        make_weapon(2377, WEAPON_SWORD, 15, 8),
+        ItemTypeId(2377),
+        make_weapon(ItemTypeId(2377), WEAPON_SWORD, 15, 8),
     );
     let snap = world.player_resolve_combat_weapons(cid);
     if let Some(p) = world.creatures.player_mut(cid) {
@@ -1362,7 +1395,7 @@ fn identical_weapon_swap_does_not_delay_attack() {
         &mut world,
         cid,
         InventorySlot::Left as u8,
-        2667,
+        ItemTypeId(2667),
         ItemType {
             server_id: 2667,
             weapon_type: WEAPON_NONE,

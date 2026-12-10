@@ -1,4 +1,5 @@
 use std::collections::{HashMap, VecDeque};
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::{ConnId, GameCommand, GamePacket, Position};
 
@@ -719,7 +720,7 @@ async fn login_load_pending_allows_decay_and_todo() {
     it.decay_time = 1;
     it.decay_to = 0;
     let mut items = std::collections::HashMap::clone(&world.items_db.items);
-    items.insert(1490, it);
+    items.insert(ItemTypeId(1490), it);
     let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
     world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
         items,
@@ -736,7 +737,7 @@ async fn login_load_pending_allows_decay_and_todo() {
 
     // ToDo: due wakeup during pending login.
     let mpos = Position::new(122, 120, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 100);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(100));
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 50, MonsterAiConfig::default());
     world.schedule_creature_wakeup(monster, world.clock.server_ms);

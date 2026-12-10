@@ -2,6 +2,7 @@
 //! parity lab put the map editor's ids on items they lay themselves.
 
 use std::collections::HashMap;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::Position;
 use tfs_rust_common::error::Result;
@@ -10,7 +11,7 @@ use tfs_rust_content::otbm::{OtbmFile, TileThing};
 /// One map item with an action id, unique id or teleport destination.
 #[derive(Debug, Clone, Copy)]
 pub struct MapItemIds {
-    pub item_type: u16,
+    pub item_type: ItemTypeId,
     pub action_id: u16,
     pub unique_id: u16,
     pub tele_dest: Option<Position>,
@@ -34,7 +35,7 @@ pub fn map_item_ids(otbm: &OtbmFile) -> Result<HashMap<Position, Vec<MapItemIds>
                 continue;
             };
             let ids = MapItemIds {
-                item_type: u16::from_le_bytes(*id),
+                item_type: ItemTypeId(u16::from_le_bytes(*id)),
                 action_id: parsed.attrs.get_action_id(),
                 unique_id: parsed.attrs.get_unique_id(),
                 tele_dest: parsed.attrs.tele_dest(),

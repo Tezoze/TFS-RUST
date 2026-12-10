@@ -7,9 +7,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use tfs_rust_common::ItemTypeId;
 
 use mlua::{Lua, Value};
-use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::remere_attr;
 use tfs_rust_common::{ScriptContext, ScriptThing};
@@ -160,7 +160,7 @@ pub fn try_use(
     let Some(item_type) = world.items.get(item_id).map(|i| i.item_type) else {
         return false;
     };
-    if world.door_ids.keys.contains(&item_type) {
+    if world.door_ids.keys.contains(&item_type.get()) {
         return use_key(world, cid, item_id, target_item, to);
     }
     use_door(world, cid, item_id, item_type, to)
@@ -170,54 +170,54 @@ fn use_door(
     world: &mut GameWorld,
     cid: CreatureId,
     item_id: ItemId,
-    item_type: u16,
+    item_type: ItemTypeId,
     to: Position,
 ) -> bool {
-    if world.door_ids.closed_quest.contains(&item_type) {
+    if world.door_ids.closed_quest.contains(&item_type.get()) {
         return use_quest_door(world, cid, item_id, item_type, to);
     }
-    if world.door_ids.closed_level.contains(&item_type) {
+    if world.door_ids.closed_level.contains(&item_type.get()) {
         return use_level_door(world, cid, item_id, item_type, to);
     }
-    if world.door_ids.locked.contains(&item_type) {
+    if world.door_ids.locked.contains(&item_type.get()) {
         send_text(world, cid, MESSAGE_INFO_DESCR, "It is locked.");
         return true;
     }
-    if world.door_ids.is_open_toggle(item_type) {
+    if world.door_ids.is_open_toggle(item_type.get()) {
         if is_house_door(world, item_type) && !name_door_allowed(world, cid, item_id) {
             send_text(world, cid, MESSAGE_STATUS_SMALL, "Sorry, not possible.");
             return true;
         }
         world.clear_field(item_id, None);
-        let to_type = change_target(world, item_type, item_type.saturating_sub(1));
-        transform(world, item_id, to_type);
+        let to_type = change_target(world, item_type, item_type.saturating_sub(1).get());
+        transform(world, item_id, ItemTypeId(to_type));
         return true;
     }
-    if world.door_ids.is_closed_toggle(item_type) {
+    if world.door_ids.is_closed_toggle(item_type.get()) {
         if is_house_door(world, item_type) && !name_door_allowed(world, cid, item_id) {
             send_text(world, cid, MESSAGE_STATUS_SMALL, "Sorry, not possible.");
             return true;
         }
-        let to_type = change_target(world, item_type, item_type.saturating_add(1));
-        transform(world, item_id, to_type);
+        let to_type = change_target(world, item_type, item_type.saturating_add(1).get());
+        transform(world, item_id, ItemTypeId(to_type));
         return true;
     }
     false
 }
 
 /// 7.72 `ChangeTarget` of a door used by hand (`objects.srv`); `usual` is `id ± 1`.
-fn change_target(world: &GameWorld, item_type: u16, usual: u16) -> u16 {
+fn change_target(world: &GameWorld, item_type: ItemTypeId, usual: u16) -> u16 {
     world
         .door_ids
         .change_target
-        .get(&item_type)
+        .get(&item_type.get())
         .copied()
         .unwrap_or(usual)
 }
 
-fn is_house_door(world: &GameWorld, item_type: u16) -> bool {
-    world.door_ids.closed_house.contains(&item_type)
-        || world.door_ids.open_house.contains(&item_type)
+fn is_house_door(world: &GameWorld, item_type: ItemTypeId) -> bool {
+    world.door_ids.closed_house.contains(&item_type.get())
+        || world.door_ids.open_house.contains(&item_type.get())
 }
 
 /// `UseNameDoor` (`moveuse.cc:2034`): owner, `OPEN_NAMEDOORS`, or `MayOpenDoor`.
@@ -271,7 +271,7 @@ fn use_quest_door(
     world: &mut GameWorld,
     cid: CreatureId,
     item_id: ItemId,
-    item_type: u16,
+    item_type: ItemTypeId,
     to: Position,
 ) -> bool {
     // 772 `UseQuestDoor` (`moveuse.cc:2108-2113`): refuse when
@@ -286,7 +286,7 @@ fn use_quest_door(
     } else {
         let text = door_denial_text(
             world,
-            item_type,
+            item_type.get(),
             "The door seems to be sealed against unwanted intruders",
         );
         send_text(world, cid, MESSAGE_INFO_DESCR, &text);
@@ -302,7 +302,7 @@ fn door_denial_text(world: &GameWorld, door_type: u16, fallback: &str) -> String
     let desc = world
         .items_db
         .items
-        .get(&door_type)
+        .get(&ItemTypeId(door_type))
         .map(|t| t.description.trim())
         .filter(|d| !d.is_empty())
         .unwrap_or(fallback);
@@ -313,7 +313,7 @@ fn use_level_door(
     world: &mut GameWorld,
     cid: CreatureId,
     item_id: ItemId,
-    item_type: u16,
+    item_type: ItemTypeId,
     to: Position,
 ) -> bool {
     // Pack: `(has DOORLEVEL and level >= doorlevel) or access`.
@@ -325,7 +325,7 @@ fn use_level_door(
         transform(world, item_id, item_type.saturating_add(1));
         teleport(world, cid, to, true);
     } else {
-        let text = door_denial_text(world, item_type, "Only the worthy may pass");
+        let text = door_denial_text(world, item_type.get(), "Only the worthy may pass");
         send_text(world, cid, MESSAGE_INFO_DESCR, &text);
     }
     true
@@ -358,7 +358,7 @@ pub(crate) fn use_key_772(
     to: Position,
 ) -> Option<Result<(), crate::return_value::ReturnValue>> {
     let key_type = world.items.get(key_id).map(|i| i.item_type)?;
-    if !world.door_ids.keys.contains(&key_type) {
+    if !world.door_ids.keys.contains(&key_type.get()) {
         return None;
     }
     let door_id = match target_item {
@@ -366,7 +366,9 @@ pub(crate) fn use_key_772(
         None => top_item_at(world, to)?,
     };
     let door_type = world.items.get(door_id).map(|i| i.item_type)?;
-    if world.door_ids.keys.contains(&door_type) || !world.door_ids.is_key_door(door_type) {
+    if world.door_ids.keys.contains(&door_type.get())
+        || !world.door_ids.is_key_door(door_type.get())
+    {
         return None;
     }
     let hole = custom_i32(world, door_id, remere_attr::KEYHOLENUMBER).unwrap_or(0);
@@ -375,14 +377,14 @@ pub(crate) fn use_key_772(
         return Some(Err(crate::return_value::ReturnValue::KeyDoesNotMatch));
     }
     let mut transform_to = door_type.saturating_add(2);
-    if world.door_ids.open.contains(&door_type) {
+    if world.door_ids.open.contains(&door_type.get()) {
         transform_to = door_type.saturating_sub(2);
         world.clear_field(door_id, None);
-    } else if world.door_ids.closed.contains(&door_type) {
+    } else if world.door_ids.closed.contains(&door_type.get()) {
         transform_to = door_type.saturating_sub(1);
     }
-    if let Some(&to) = world.door_ids.key_target.get(&door_type) {
-        transform_to = to;
+    if let Some(&to) = world.door_ids.key_target.get(&door_type.get()) {
+        transform_to = ItemTypeId(to);
     }
     transform(world, door_id, transform_to);
     Some(Ok(()))
@@ -396,8 +398,8 @@ pub(crate) fn close_on_separation(world: &mut GameWorld, cid: CreatureId, item_i
     let Some(item_type) = world.items.get(item_id).map(|i| i.item_type) else {
         return false;
     };
-    if !world.door_ids.open_level.contains(&item_type)
-        && !world.door_ids.open_quest.contains(&item_type)
+    if !world.door_ids.open_level.contains(&item_type.get())
+        && !world.door_ids.open_quest.contains(&item_type.get())
     {
         return false;
     }
@@ -424,7 +426,7 @@ pub fn on_creature_step(
     step_in_items: &[TileMoveEventItem],
 ) {
     for item in step_in_items {
-        if !world.door_ids.open_level.contains(&item.item_type) {
+        if !world.door_ids.open_level.contains(&item.item_type.get()) {
             continue;
         }
         if !world.creatures.player(cid).is_some() {
@@ -481,21 +483,19 @@ fn player_level(world: &GameWorld, cid: CreatureId) -> u32 {
     }
 }
 
-fn transform(world: &mut GameWorld, item_id: ItemId, new_type: u16) {
-    world
-        .lua_script_item_transform(item_id.data().as_ffi(), new_type, -1)
-        .log_refused();
+fn transform(world: &mut GameWorld, item_id: ItemId, new_type: ItemTypeId) {
+    world.transform_item(item_id, new_type, -1).log_refused();
 }
 
 fn teleport(world: &mut GameWorld, cid: CreatureId, dest: Position, push: bool) {
     world
-        .lua_script_creature_teleport(cid.data().as_ffi(), dest.x, dest.y, dest.z, push)
+        .teleport_creature(cid, dest.x, dest.y, dest.z, push)
         .log_refused();
 }
 
 fn send_text(world: &mut GameWorld, cid: CreatureId, class: u8, text: &str) {
     world
-        .lua_script_player_send_text_message(cid.data().as_ffi(), class, text.into())
+        .send_text_message_to(cid, class, text.into())
         .log_refused();
 }
 
@@ -513,7 +513,9 @@ mod tests {
     fn register_types(world: &mut GameWorld, ids: &[u16]) {
         let db = Arc::get_mut(&mut world.items_db).expect("unique items_db");
         for &id in ids {
-            db.items.entry(id).or_insert_with(|| pickup_item_type(id));
+            db.items
+                .entry(ItemTypeId(id))
+                .or_insert_with(|| pickup_item_type(ItemTypeId(id)));
         }
     }
 
@@ -524,7 +526,7 @@ mod tests {
         if let Some(t) = Arc::get_mut(&mut world.items_db)
             .expect("unique items_db")
             .items
-            .get_mut(&1642)
+            .get_mut(&ItemTypeId(1642))
         {
             t.description = "This door is barred".into();
         }
@@ -563,7 +565,7 @@ mod tests {
             None,
             Position::new(50, 50, 7)
         ));
-        assert_eq!(world.items.get(iid).unwrap().item_type, 1212);
+        assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(1212));
     }
 
     #[test]
@@ -581,7 +583,7 @@ mod tests {
             None,
             Position::new(50, 50, 7)
         ));
-        assert_eq!(world.items.get(iid).unwrap().item_type, 1211);
+        assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(1211));
     }
 
     #[test]
@@ -609,7 +611,10 @@ mod tests {
             Some(door_id),
             Position::new(50, 51, 7)
         ));
-        assert_eq!(world.items.get(door_id).unwrap().item_type, 1214);
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1214)
+        );
     }
 
     fn house_door(world: &mut GameWorld, owner: Option<u32>, text: &str) -> (ItemId, CreatureId) {
@@ -624,7 +629,7 @@ mod tests {
             pos,
             Tile::House(HouseTile {
                 inner: TileBody {
-                    ground: Some(1),
+                    ground: Some(ItemTypeId(1)),
                     ground_item: None,
                     stacks: None,
                     flags: 0,
@@ -660,7 +665,10 @@ mod tests {
             None,
             Position::new(10, 10, 7)
         ));
-        assert_eq!(world.items.get(door_id).unwrap().item_type, 1210);
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1210)
+        );
     }
 
     #[test]
@@ -674,7 +682,10 @@ mod tests {
             None,
             Position::new(10, 10, 7)
         ));
-        assert_eq!(world.items.get(door_id).unwrap().item_type, 1211);
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1211)
+        );
 
         let mut world = minimal_world();
         let (door_id, cid) = house_door(&mut world, Some(99), "alice");
@@ -685,6 +696,9 @@ mod tests {
             None,
             Position::new(10, 10, 7)
         ));
-        assert_eq!(world.items.get(door_id).unwrap().item_type, 1211);
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1211)
+        );
     }
 }

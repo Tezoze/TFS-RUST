@@ -1,3 +1,4 @@
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::creature::CreatureKind;
@@ -62,7 +63,7 @@ fn idle_todo_go_trace_contract_uses_dist_chase_step_budget() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(106, 100, 7);
     for x in 100..=106u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
 
     let monster =
@@ -87,8 +88,8 @@ fn idle_todo_go_trace_contract_uses_dist_chase_step_budget() {
 fn idle_todo_go_trace_contract_uses_single_step_flee_contract() {
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
-    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), ItemTypeId(150));
 
     let monster = insert_monster(&mut world, "Hunter", mpos, 200);
     if let Some(k) = world.creatures.get_mut(monster) {
@@ -195,11 +196,11 @@ fn place_gold_on_tile(world: &mut crate::game_world::GameWorld, pos: Position) -
 
 fn register_item_type(
     world: &mut crate::game_world::GameWorld,
-    item_type_id: u16,
+    item_type_id: ItemTypeId,
     mut it: tfs_rust_content::otb::ItemType,
 ) {
-    it.id = item_type_id;
-    it.server_id = item_type_id;
+    it.id = item_type_id.get();
+    it.server_id = item_type_id.get();
     let mut items = std::collections::HashMap::clone(&world.items_db.items);
     items.insert(item_type_id, it);
     let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -221,7 +222,7 @@ fn place_hangable_on_hook_wall(
     ensure_walkable_tile(&mut world.map, wall_pos, TEST_SYNTHETIC_GROUND_WP);
     register_item_type(
         world,
-        wall_type,
+        ItemTypeId(wall_type),
         tfs_rust_content::otb::ItemType {
             flags: wall_flags,
             client_id: wall_type,
@@ -230,7 +231,7 @@ fn place_hangable_on_hook_wall(
     );
     register_item_type(
         world,
-        hang_type,
+        ItemTypeId(hang_type),
         tfs_rust_content::otb::ItemType {
             flags: hang_flags,
             client_id: hang_type,
@@ -477,12 +478,12 @@ fn enqueue_player_move_fails_on_absent_object() {
 /// items need `rotatable()` + `rotate_to` set.
 fn register_rotatable_item(
     world: &mut crate::game_world::GameWorld,
-    server_id: u16,
+    server_id: ItemTypeId,
     rotate_to: u16,
 ) {
     use tfs_rust_content::otb::ItemType;
     let mut it = ItemType {
-        server_id,
+        server_id: server_id.get(),
         ..Default::default()
     };
     // `FLAG_ROTATABLE` = `1 << 15` (`otb.rs:427`) — private, so set the bit directly.
@@ -501,7 +502,7 @@ fn register_rotatable_item(
 fn place_rotatable_on_tile(
     world: &mut crate::game_world::GameWorld,
     pos: Position,
-    server_id: u16,
+    server_id: ItemTypeId,
     rotate_to: u16,
 ) -> ActionObjectRef {
     register_rotatable_item(world, server_id, rotate_to);
@@ -515,7 +516,7 @@ fn place_rotatable_on_tile(
     ActionObjectRef {
         pos,
         stack_pos: 0,
-        sprite_id: server_id,
+        sprite_id: server_id.get(),
         creature_id: None,
     }
 }
@@ -528,14 +529,14 @@ fn player_rotate_item_transforms_rotatable_item() {
     let player_pos = Position::new(100, 100, 7);
     let item_pos = Position::new(101, 100, 7);
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, item_pos, 5001, 5002);
+    let obj = place_rotatable_on_tile(&mut world, item_pos, ItemTypeId(5001), 5002);
 
     let item_id = world
         .resolve_rotate_item_id(cid, obj)
         .expect("rotatable item resolves");
     assert_eq!(
         world.items.get(item_id).unwrap().item_type,
-        5001,
+        ItemTypeId(5001),
         "item starts at original type"
     );
 
@@ -545,7 +546,7 @@ fn player_rotate_item_transforms_rotatable_item() {
 
     assert_eq!(
         world.items.get(item_id).unwrap().item_type,
-        5002,
+        ItemTypeId(5002),
         "item transformed to rotate_to"
     );
 }
@@ -575,7 +576,7 @@ fn player_rotate_item_fails_when_out_of_range() {
     let player_pos = Position::new(100, 100, 7);
     let far_pos = Position::new(110, 100, 7);
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, far_pos, 5001, 5002);
+    let obj = place_rotatable_on_tile(&mut world, far_pos, ItemTypeId(5001), 5002);
 
     let result = world.player_rotate_item(cid, obj);
     assert_eq!(
@@ -613,7 +614,7 @@ fn player_rotate_item_fails_when_rotate_to_zero() {
     let player_pos = Position::new(100, 100, 7);
     let item_pos = Position::new(101, 100, 7);
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, item_pos, 5001, 0);
+    let obj = place_rotatable_on_tile(&mut world, item_pos, ItemTypeId(5001), 0);
 
     let result = world.player_rotate_item(cid, obj);
     assert_eq!(
@@ -631,7 +632,12 @@ fn apply_todo_result_catch_exhausted_clears_queue_and_waits_1000() {
     let player_pos = Position::new(100, 100, 7);
     let cid = insert_test_player(&mut world, player_pos);
     // Pre-populate the queue with a Turn so we can verify clear.
-    let obj = place_rotatable_on_tile(&mut world, Position::new(101, 100, 7), 5001, 5002);
+    let obj = place_rotatable_on_tile(
+        &mut world,
+        Position::new(101, 100, 7),
+        ItemTypeId(5001),
+        5002,
+    );
     world
         .enqueue_player_turn(cid, obj)
         .expect("rotatable resolves");
@@ -667,7 +673,12 @@ fn apply_todo_result_catch_non_exhausted_yields_wait_zero() {
     let mut world = beat_driven_test_world_at(5000);
     let player_pos = Position::new(100, 100, 7);
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, Position::new(101, 100, 7), 5001, 5002);
+    let obj = place_rotatable_on_tile(
+        &mut world,
+        Position::new(101, 100, 7),
+        ItemTypeId(5001),
+        5002,
+    );
     world
         .enqueue_player_turn(cid, obj)
         .expect("rotatable resolves");
@@ -1287,7 +1298,7 @@ fn s5_turn_not_adjacent_prepends_go_and_re_enqueues_turn() {
     let item_pos = Position::new(105, 100, 7);
     ensure_walkable_corridor_x(&mut world, 100, 105, 100, 7);
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, item_pos, 5001, 5002);
+    let obj = place_rotatable_on_tile(&mut world, item_pos, ItemTypeId(5001), 5002);
 
     world
         .enqueue_player_turn(cid, obj)
@@ -1331,7 +1342,7 @@ fn s5_turn_adjacent_does_not_go_prepend() {
     let item_pos = Position::new(101, 100, 7);
     ensure_walkable_corridor_x(&mut world, 100, 101, 100, 7);
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, item_pos, 5001, 5002);
+    let obj = place_rotatable_on_tile(&mut world, item_pos, ItemTypeId(5001), 5002);
 
     let item_id = world
         .resolve_rotate_item_id(cid, obj)
@@ -1364,7 +1375,7 @@ fn s5_turn_adjacent_does_not_go_prepend() {
     // Verify the rotate actually fired (item transformed to `rotate_to`).
     assert_eq!(
         world.items.get(item_id).unwrap().item_type,
-        5002,
+        ItemTypeId(5002),
         "adjacent Turn rotated the item"
     );
 }
@@ -1382,7 +1393,7 @@ fn s5_turn_no_path_to_target_applies_result_catch() {
     ensure_walkable_tile(&mut world.map, item_pos, TEST_SYNTHETIC_GROUND_WP);
     // No corridor between (100,100) and (105,100) — tiles 101-104 are missing.
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, item_pos, 5001, 5002);
+    let obj = place_rotatable_on_tile(&mut world, item_pos, ItemTypeId(5001), 5002);
 
     let result = world.enqueue_player_turn(cid, obj);
     assert_eq!(
@@ -1522,7 +1533,7 @@ fn enqueue_player_turn_rejects_cross_floor_with_upstairs() {
     let player_pos = Position::new(100, 100, 7);
     let item_pos = Position::new(101, 100, 6);
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, item_pos, 5001, 5002);
+    let obj = place_rotatable_on_tile(&mut world, item_pos, ItemTypeId(5001), 5002);
 
     let result = world.enqueue_player_turn(cid, obj);
     assert_eq!(
@@ -1543,7 +1554,7 @@ fn enqueue_player_turn_rejects_cross_floor_with_downstairs() {
     let player_pos = Position::new(100, 100, 6);
     let item_pos = Position::new(101, 100, 7);
     let cid = insert_test_player(&mut world, player_pos);
-    let obj = place_rotatable_on_tile(&mut world, item_pos, 5001, 5002);
+    let obj = place_rotatable_on_tile(&mut world, item_pos, ItemTypeId(5001), 5002);
 
     let result = world.enqueue_player_turn(cid, obj);
     assert_eq!(
@@ -1641,7 +1652,7 @@ fn inventory_rune_and_empty_ground(
         pos: ground_pos,
         stack_pos: 0,
         // 7.72 `GetObject` matches the client type: the ground's own.
-        sprite_id: TEST_SYNTHETIC_GROUND_WP,
+        sprite_id: TEST_SYNTHETIC_GROUND_WP.get(),
         creature_id: None,
     };
     (conn, cid, obj1, obj2)
@@ -1658,7 +1669,7 @@ fn validate_use_ex_target_ref_accepts_empty_ground_tile() {
     let obj = ActionObjectRef {
         pos: ground_pos,
         stack_pos: 0,
-        sprite_id: TEST_SYNTHETIC_GROUND_WP,
+        sprite_id: TEST_SYNTHETIC_GROUND_WP.get(),
         creature_id: None,
     };
     world
@@ -1892,7 +1903,7 @@ fn bare_ground_use_ref(pos: Position) -> ActionObjectRef {
     ActionObjectRef {
         pos,
         stack_pos: 0,
-        sprite_id: TEST_SYNTHETIC_GROUND_WP, // server id; client_id often 0 in tests
+        sprite_id: TEST_SYNTHETIC_GROUND_WP.get(), // server id; client_id often 0 in tests
         creature_id: None,
     }
 }
@@ -2003,7 +2014,7 @@ fn execute_player_use_teleport_ground_moves_player_down() {
     let dest = Position::new(101, 100, 8);
     // Type 430 = sewer grate / down-floor use (`teleport.lua` / floor_change_use).
     ensure_walkable_tile(&mut world.map, player_pos, TEST_SYNTHETIC_GROUND_WP);
-    ensure_walkable_tile(&mut world.map, grate_pos, 430);
+    ensure_walkable_tile(&mut world.map, grate_pos, ItemTypeId(430));
     ensure_walkable_tile(&mut world.map, dest, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_test_player(&mut world, player_pos);
     world.register_conn_mapping(ConnId(1), cid);

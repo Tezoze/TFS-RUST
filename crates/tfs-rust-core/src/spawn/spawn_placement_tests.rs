@@ -1,4 +1,5 @@
 use super::*;
+use tfs_rust_common::ItemTypeId;
 
 #[test]
 fn classic772_first_slot_min_radius_one() {
@@ -23,8 +24,8 @@ fn player_one_floor_up_suppresses_spawn() {
     let mut world = beat_driven_test_world();
     let home = Position::new(100, 100, 7);
     let viewer = Position::new(100, 100, 6);
-    ensure_walkable_tile(&mut world.map, home, 150);
-    ensure_walkable_tile(&mut world.map, viewer, 150);
+    ensure_walkable_tile(&mut world.map, home, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, viewer, ItemTypeId(150));
     let cid = insert_player(&mut world, test_player("Above", viewer));
     // Placed players are in the sector index like in production (login places them).
     world.map.register_creature_role_at(viewer, cid, true);
@@ -45,8 +46,8 @@ fn player_underground_does_not_suppress_surface_home() {
     let mut world = beat_driven_test_world();
     let home = Position::new(100, 100, 7);
     let viewer = Position::new(100, 100, 11);
-    ensure_walkable_tile(&mut world.map, home, 150);
-    ensure_walkable_tile(&mut world.map, viewer, 150);
+    ensure_walkable_tile(&mut world.map, home, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, viewer, ItemTypeId(150));
     insert_player(&mut world, test_player("Below", viewer));
     assert_eq!(shrink_spawn_radius_near_players(&world, home, 10), 10);
 }
@@ -60,6 +61,7 @@ fn search_spawn_field_minimize_picks_closest() {
     walkable.insert((15, 15));
 
     let pos = search_spawn_field(
+        &mut Vec::new(),
         2,
         center,
         |p| {
@@ -82,6 +84,7 @@ fn search_spawn_field_extended_reaches_outer_ring() {
     let far = Position::new(13, 10, 7);
 
     let pos = search_spawn_field(
+        &mut Vec::new(),
         -3,
         center,
         |p| {
@@ -102,6 +105,7 @@ fn search_spawn_field_reuses_phase_buffer_across_radii() {
     let center = Position::new(10, 10, 7);
     let far = Position::new(14, 10, 7);
     let wide = search_spawn_field(
+        &mut Vec::new(),
         -4,
         center,
         |p| {
@@ -116,6 +120,7 @@ fn search_spawn_field_reuses_phase_buffer_across_radii() {
     );
     assert_eq!(wide, Some(far));
     let near = search_spawn_field(
+        &mut Vec::new(),
         1,
         center,
         |p| {
@@ -153,12 +158,12 @@ fn probe_rejects_immovable_unpass_wall() {
     use std::sync::Arc;
     use tfs_rust_content::otb::ItemType;
 
-    const WALL: u16 = 9001;
+    const WALL: ItemTypeId = ItemTypeId(9001);
     let mut world = beat_driven_test_world();
     Arc::make_mut(&mut world.items_db).items.insert(
         WALL,
         ItemType {
-            server_id: WALL,
+            server_id: WALL.get(),
             block_solid_override: Some(true),
             moveable_override: Some(false),
             ..ItemType::default()
@@ -199,12 +204,12 @@ fn probe_rejects_bank_zero_waypoint_dirt_wall_ground() {
     use tfs_rust_common::enums::ZoneType;
     use tfs_rust_content::otb::ItemType;
 
-    const DIRT_WALL: u16 = 9100;
+    const DIRT_WALL: ItemTypeId = ItemTypeId(9100);
     let mut world = beat_driven_test_world();
     Arc::make_mut(&mut world.items_db).items.insert(
         DIRT_WALL,
         ItemType {
-            server_id: DIRT_WALL,
+            server_id: DIRT_WALL.get(),
             group: ItemType::GROUP_GROUND,
             // Cleared blockSolid (player-walkable cliff path) — spawn must still Unpass.
             block_solid_override: Some(false),
@@ -251,7 +256,7 @@ fn probe_rejects_bank_zero_waypoint_dirt_wall_ground() {
     let wall_tile = world.map.get_tile(wall).expect("wall tile");
     assert_eq!(
         crate::walk::tile_query_add_creature(&world, wall_tile, cid, 0),
-        crate::return_value::ReturnValue::NotPossible,
+        Err(crate::return_value::ReturnValue::NotPossible),
         "monster queryAdd must reject cleared Bank+wp0 cliffs"
     );
 }
@@ -267,12 +272,12 @@ fn classic772_spawn_skips_wall_home_picks_neighbor() {
     use tfs_rust_content::otb::ItemType;
     use tfs_rust_content::spawns::{SpawnEntry, SpawnZone};
 
-    const WALL: u16 = 9002;
+    const WALL: ItemTypeId = ItemTypeId(9002);
     let mut world = beat_driven_test_world();
     Arc::make_mut(&mut world.items_db).items.insert(
         WALL,
         ItemType {
-            server_id: WALL,
+            server_id: WALL.get(),
             block_solid_override: Some(true),
             moveable_override: Some(false),
             ..ItemType::default()

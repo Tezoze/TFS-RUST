@@ -14,6 +14,7 @@ use crate::ids::ItemId;
 use crate::item::Item;
 use crate::item::attributes::DecayState;
 use crate::refused::LogRefused;
+use tfs_rust_common::ItemTypeId;
 
 /// Resolved fire action for an expired (or immediately decaying) item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,12 +198,17 @@ impl GameWorld {
     ///
     /// On tiles: `Tile::updateThing` — `resetTileFlags(old)` then `setTileFlags(new)`
     /// (`tile.cpp:963-966`) so door open/close updates `BLOCKSOLID` / walkability.
-    pub fn change_item_type(&mut self, item_id: ItemId, new_type: u16) {
+    pub fn change_item_type(&mut self, item_id: ItemId, new_type: ItemTypeId) {
         self.change_item_type_inner(item_id, new_type, None);
     }
 
     /// `saved_clock` is `CronInfo` units from a popped cron entry (`map.cc:316-318`).
-    fn change_item_type_inner(&mut self, item_id: ItemId, new_type: u16, saved_clock: Option<u64>) {
+    fn change_item_type_inner(
+        &mut self,
+        item_id: ItemId,
+        new_type: ItemTypeId,
+        saved_clock: Option<u64>,
+    ) {
         let Some(item) = self.items.get(item_id) else {
             return;
         };
@@ -351,14 +357,14 @@ impl GameWorld {
         match fire {
             DecayFire::None => {}
             DecayFire::Transform(new_type) => {
-                if !self.items_db.items.contains_key(&new_type) {
+                if !self.items_db.items.contains_key(&ItemTypeId(new_type)) {
                     self.empty_container_for_expire(item_id, 0);
                     self.remove_decayed_item(item_id);
                     return;
                 }
-                let remainder = self.expire_empty_remainder(new_type);
+                let remainder = self.expire_empty_remainder(ItemTypeId(new_type));
                 self.empty_container_for_expire(item_id, remainder);
-                self.change_item_type_inner(item_id, new_type, saved_clock);
+                self.change_item_type_inner(item_id, ItemTypeId(new_type), saved_clock);
             }
             DecayFire::Remove => {
                 self.empty_container_for_expire(item_id, 0);
@@ -368,7 +374,7 @@ impl GameWorld {
     }
 
     /// Next-stage container capacity, or 0 if target is not a container (`operate.cc`).
-    fn expire_empty_remainder(&self, new_type: u16) -> usize {
+    fn expire_empty_remainder(&self, new_type: ItemTypeId) -> usize {
         if !self.items_db.is_container(new_type) {
             return 0;
         }
@@ -453,7 +459,7 @@ impl GameWorld {
         self.refresh_container_ui_for_all_viewers(container_id);
     }
 
-    fn is_corpse_item_type(&self, item_type: u16) -> bool {
+    fn is_corpse_item_type(&self, item_type: ItemTypeId) -> bool {
         self.items_db
             .items
             .get(&item_type)
@@ -536,7 +542,7 @@ impl GameWorld {
             .map_or(-1, |t| t.decay_to)
     }
 
-    fn notify_item_appearance_changed(&mut self, item_id: ItemId, old_type: u16) {
+    fn notify_item_appearance_changed(&mut self, item_id: ItemId, old_type: ItemTypeId) {
         // Detached items (mailbox stamp) have `parent == None` on purpose.
         let Some(parent) = self.items.get(item_id).and_then(|i| i.parent) else {
             return;

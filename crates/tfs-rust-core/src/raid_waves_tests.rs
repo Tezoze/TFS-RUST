@@ -137,7 +137,7 @@ fn start_raid_unknown_name_is_no_such_raid() {
     let mut world = beat_driven_test_world();
     assert_eq!(
         world.schedule_raid_now("does-not-exist"),
-        ReturnValue::NoSuchRaidExists
+        Err(ReturnValue::NoSuchRaidExists)
     );
 }
 
@@ -168,7 +168,7 @@ fn start_raid_while_executing_is_already_executing() {
     world.raids.executing = Some("other".to_string());
     assert_eq!(
         world.schedule_raid_now("testraid"),
-        ReturnValue::AnotherRaidIsAlreadyExecuting
+        Err(ReturnValue::AnotherRaidIsAlreadyExecuting)
     );
 }
 

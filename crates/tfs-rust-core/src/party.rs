@@ -708,6 +708,7 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tfs_rust_common::ItemTypeId;
 
     use crate::test_support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
     use tfs_rust_common::{ConnId, Position};
@@ -716,8 +717,8 @@ mod tests {
         let mut world = minimal_world();
         let pos_a = Position::new(100, 100, 7);
         let pos_b = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos_a, 100);
-        ensure_walkable_tile(&mut world.map, pos_b, 100);
+        ensure_walkable_tile(&mut world.map, pos_a, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, pos_b, ItemTypeId(100));
         let mut pa = test_player("Alice", pos_a);
         pa.guid = tfs_rust_common::PlayerGuid::new(10);
         let mut pb = test_player("Bob", pos_b);
@@ -761,7 +762,7 @@ mod tests {
         world.player_party_join(ConnId(2), b, 10);
         let mut c = test_player("Carol", Position::new(102, 100, 7));
         c.guid = tfs_rust_common::PlayerGuid::new(12);
-        ensure_walkable_tile(&mut world.map, c.base.position, 100);
+        ensure_walkable_tile(&mut world.map, c.base.position, ItemTypeId(100));
         let carol = insert_player(&mut world, c);
         world.register_conn_mapping(ConnId(3), carol);
         world.player_party_invite(ConnId(1), a, 12);

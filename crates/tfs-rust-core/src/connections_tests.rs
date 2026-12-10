@@ -1,3 +1,4 @@
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::creature::CreatureKind;
@@ -10,7 +11,7 @@ use tfs_rust_common::PlayerGuid;
 fn idle_kick_at_960_rounds() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Idle", pos));
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
 
@@ -46,7 +47,7 @@ fn gm_not_idle_kicked() {
 
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     world.groups = std::sync::Arc::new(GroupDatabase {
         groups: HashMap::from([(
             6u16,
@@ -104,7 +105,7 @@ fn idle_kick_uses_config_minutes() {
     let mut world = beat_driven_test_world();
     world.settings.connection.kick_idle_after_minutes = 10;
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Idle", pos));
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
 
@@ -148,7 +149,7 @@ fn idle_kick_uses_config_minutes() {
 fn login_mapping_does_not_trip_command_timeout() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("FreshLogin", pos));
     let conn = tfs_rust_common::ConnId(1);
     world.clock.round_nr = 200;
@@ -169,7 +170,7 @@ fn login_mapping_does_not_trip_command_timeout() {
 fn round_based_ping_at_30_rounds() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Pinged", pos));
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
@@ -196,7 +197,7 @@ fn round_based_ping_otclient_uses_0x1d() {
 
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("OtcPinged", pos));
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);
@@ -222,7 +223,7 @@ fn round_based_ping_otclient_uses_0x1d() {
 fn connection_timeout_kick_at_90_rounds() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Timeout", pos));
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
 
@@ -307,8 +308,8 @@ fn dead_connection_map_presence_until_logout_possible() {
     let mut world = beat_driven_test_world();
     let ppos = Position::new(100, 100, 7);
     let mpos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, ppos, 150);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Ghost", ppos));
     let mon = insert_monster(&mut world, "Rat", mpos, 100);
     world.map.register_creature_at(ppos, player);
@@ -361,7 +362,7 @@ fn dead_connection_map_presence_until_logout_possible() {
 fn idle_kick_uses_stop_fight_true() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Idle", pos));
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
     if let Some(p) = world.creatures.player_mut(player) {
@@ -392,8 +393,8 @@ fn relog_takeover_while_combat_locked_logging_out() {
     let mut world = beat_driven_test_world();
     let ppos = Position::new(100, 100, 7);
     let mpos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, ppos, 150);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
     let mut pl = test_player("TakeOver", ppos);
     pl.guid = PlayerGuid::new(42);
     let player = insert_player(&mut world, pl);
@@ -439,7 +440,7 @@ fn relog_takeover_while_combat_locked_logging_out() {
 fn relog_rejected_when_logout_finalize_ready() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut pl = test_player("Finishing", pos);
     pl.guid = PlayerGuid::new(7);
     let player = insert_player(&mut world, pl);
@@ -464,7 +465,7 @@ fn relog_rejected_when_logout_finalize_ready() {
 fn takeover_detaches_old_connection() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut pl = test_player("KickOld", pos);
     pl.guid = PlayerGuid::new(9);
     let player = insert_player(&mut world, pl);
@@ -519,7 +520,7 @@ fn login_connection_disconnects_on_shutdown() {
 fn dead_linger_skips_live_idle_kick() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("DyingIdle", pos));
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);

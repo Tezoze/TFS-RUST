@@ -4,6 +4,7 @@
 //! callback references, unknown item ids (when [`ItemDatabase`] is provided).
 
 use std::collections::{HashMap, HashSet};
+use tfs_rust_common::ItemTypeId;
 
 use thiserror::Error;
 use tracing::warn;
@@ -73,14 +74,14 @@ pub fn validate_pending_definitions(
             && let Some(items_db) = items
         {
             for (i, line) in shop.items.iter().enumerate() {
-                if !items_db.items.contains_key(&line.item_id) {
+                if !items_db.items.contains_key(&ItemTypeId(line.item_id)) {
                     return Err(NpcValidateError::content(
                         &file,
                         format!("shop item[{i}]: unknown item id {}", line.item_id),
                     ));
                 }
                 if let Some(container) = line.container_id
-                    && !items_db.items.contains_key(&container)
+                    && !items_db.items.contains_key(&ItemTypeId(container))
                 {
                     return Err(NpcValidateError::content(
                         &file,
@@ -97,7 +98,8 @@ pub fn validate_pending_definitions(
                     );
                 }
             }
-            if shop.bag_item_id != 0 && !items_db.items.contains_key(&shop.bag_item_id) {
+            if shop.bag_item_id != 0 && !items_db.items.contains_key(&ItemTypeId(shop.bag_item_id))
+            {
                 return Err(NpcValidateError::content(
                     &file,
                     format!("shop bag item id {} is unknown", shop.bag_item_id),
@@ -315,7 +317,7 @@ fn validate_item_expr(
     validate_expr(file, loc, expr, items)?;
     if let (Some(db), DialogueExpr::Lit(id)) = (items, expr) {
         let item_id = *id as u16;
-        if *id < 0 || *id > i32::from(u16::MAX) || !db.items.contains_key(&item_id) {
+        if *id < 0 || *id > i32::from(u16::MAX) || !db.items.contains_key(&ItemTypeId(item_id)) {
             return Err(NpcValidateError::content(
                 file,
                 format!("{loc}: unknown item id {id}"),

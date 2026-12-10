@@ -348,7 +348,7 @@ mod tests {
     fn vip_fixture() -> (GameWorld, CreatureId, CreatureId) {
         let mut world = minimal_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, tfs_rust_common::ItemTypeId(100));
         let mut alice = test_player("Alice", pos);
         alice.guid = PlayerGuid::new(10);
         alice.account_id = 1;

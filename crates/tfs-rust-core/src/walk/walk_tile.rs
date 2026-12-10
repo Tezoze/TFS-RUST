@@ -5,6 +5,7 @@
 //! - `GoExec` elevation climb — `cract.cc` (~415–431); TFS pack shape `game.cpp` (~804–834).
 //! - `GetHeight` / `JumpPossible` — `info.cc` (~689, ~702).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
 use tfs_rust_content::items::ItemDatabase;
@@ -32,7 +33,7 @@ fn ground_is_cleared_zero_waypoint_bank(world: &GameWorld, ground: Option<u16>) 
     let Some(ground_id) = ground else {
         return false;
     };
-    let Some(t) = world.items_db.items.get(&ground_id) else {
+    let Some(t) = world.items_db.items.get(&ItemTypeId(ground_id)) else {
         return false;
     };
     t.is_terrain_bank() && t.waypoints_raw() == 0 && !t.block_solid()
@@ -334,32 +335,32 @@ pub(crate) fn tile_query_add_monster(
     tile: &crate::tile::Tile,
     mover: CreatureId,
     flags: u32,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     let body = tile.body();
 
     if (flags & FLAG_NOLIMIT) != 0 {
-        return ReturnValue::NoError;
+        return Ok(());
     }
 
     if body.ground.is_none() {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     // Bank+wp0 with blockSolid cleared for player cliffs (lesson 171) — monsters still Unpass.
-    if ground_is_cleared_zero_waypoint_bank(world, body.ground) {
-        return ReturnValue::NotPossible;
+    if ground_is_cleared_zero_waypoint_bank(world, body.ground.map(ItemTypeId::get)) {
+        return Err(ReturnValue::NotPossible);
     }
 
     if (flags & FLAG_PATHFINDING) != 0
         && (body.flags & (tilestate::FLOORCHANGE | tilestate::TELEPORT)) != 0
     {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     if (body.flags & (tilestate::PROTECTIONZONE | tilestate::FLOORCHANGE | tilestate::TELEPORT))
         != 0
     {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     // `canpushcreatures` / `canpushitems` from monster type at spawn.
@@ -384,7 +385,7 @@ pub(crate) fn tile_query_add_monster(
                     continue;
                 }
                 let Some(other) = world.creatures.get(tile_c) else {
-                    return ReturnValue::NotPossible;
+                    return Err(ReturnValue::NotPossible);
                 };
                 let other_monster_pushable = match other {
                     CreatureKind::Monster(m) => m.is_pushable(),
@@ -398,7 +399,7 @@ pub(crate) fn tile_query_add_monster(
                         .and_then(|mid| world.creatures.get(mid))
                         .is_some_and(|m| matches!(m, CreatureKind::Player(_)));
                 if !other_monster_pushable || other_summon_with_player_master {
-                    return ReturnValue::NotPossible;
+                    return Err(ReturnValue::NotPossible);
                 }
             }
         } else if !body.creatures().is_empty() {
@@ -411,25 +412,25 @@ pub(crate) fn tile_query_add_monster(
                     .get(tile_c)
                     .is_some_and(|k| matches!(k, CreatureKind::Player(p) if p.ghost_mode));
                 if !other_ghost {
-                    return ReturnValue::NotEnoughRoom;
+                    return Err(ReturnValue::NotEnoughRoom);
                 }
             }
         }
     }
 
     if (body.flags & tilestate::IMMOVABLEBLOCKSOLID) != 0 {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     if (flags & FLAG_PATHFINDING) != 0 && (body.flags & tilestate::IMMOVABLENOFIELDBLOCKPATH) != 0 {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     if ((body.flags & tilestate::BLOCKSOLID) != 0
         || ((flags & FLAG_PATHFINDING) != 0 && (body.flags & tilestate::NOFIELDBLOCKPATH) != 0))
         && !(can_push_items || (flags & FLAG_IGNOREBLOCKITEM) != 0)
     {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     // 772 `MovePossible` `AVOID` branch (`crnonpl.cc:2262-2280`), per item: a damaging
@@ -440,10 +441,10 @@ pub(crate) fn tile_query_add_monster(
         && (flags & (FLAG_IGNOREBLOCKITEM | FLAG_IGNOREFIELDDAMAGE)) == 0
         && world.monster_blocked_by_avoid(mover, tile, can_push_items)
     {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
-    ReturnValue::NoError
+    Ok(())
 }
 
 /// TFS `Tile::queryAdd` NPC / generic creature branch (`tile.cpp` ~565–628).
@@ -456,30 +457,30 @@ pub(crate) fn tile_query_add_npc(
     tile: &crate::tile::Tile,
     mover: CreatureId,
     flags: u32,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     if matches!(tile, crate::tile::Tile::House(_)) {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     let body = tile.body();
 
     if (flags & FLAG_NOLIMIT) != 0 {
-        return ReturnValue::NoError;
+        return Ok(());
     }
 
     if body.ground.is_none() {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     // Same cleared Bank+wp0 cliff Unpass as monsters — players still walk via cleared blockSolid.
-    if ground_is_cleared_zero_waypoint_bank(world, body.ground) {
-        return ReturnValue::NotPossible;
+    if ground_is_cleared_zero_waypoint_bank(world, body.ground.map(ItemTypeId::get)) {
+        return Err(ReturnValue::NotPossible);
     }
 
     if (flags & FLAG_PATHFINDING) != 0
         && (body.flags & (tilestate::FLOORCHANGE | tilestate::TELEPORT)) != 0
     {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     if (flags & FLAG_IGNOREBLOCKCREATURE) == 0 && !body.creatures().is_empty() {
@@ -492,29 +493,29 @@ pub(crate) fn tile_query_add_npc(
                 .get(tile_c)
                 .is_some_and(|k| matches!(k, CreatureKind::Player(p) if p.ghost_mode));
             if !other_ghost {
-                return ReturnValue::NotEnoughRoom;
+                return Err(ReturnValue::NotEnoughRoom);
             }
         }
     }
 
     if (flags & FLAG_IGNOREBLOCKITEM) == 0 {
         if (body.flags & tilestate::BLOCKSOLID) != 0 {
-            return ReturnValue::NotEnoughRoom;
+            return Err(ReturnValue::NotEnoughRoom);
         }
         // 772 `AVOID` furniture/terrain (OTB `blockPathFind`, `AvoidDamageTypes=0`).
         // NPCs reject all AVOID tiles (`crnonpl.cc:1675` `!CoordinateFlag(AVOID)`).
         if (body.flags & tilestate::BLOCKPATH) != 0 {
-            return ReturnValue::NotEnoughRoom;
+            return Err(ReturnValue::NotEnoughRoom);
         }
         if (flags & FLAG_PATHFINDING) != 0 && (body.flags & tilestate::NOFIELDBLOCKPATH) != 0 {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
     } else if let Some(ground_id) = body.ground {
         if let Some(gt) = world.items_db.items.get(&ground_id)
             && gt.block_solid()
             && !gt.moveable()
         {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
         for &item_id in body.top_items().iter().chain(body.down_items().iter()) {
             if let Some(item) = world.items.get(item_id)
@@ -522,12 +523,12 @@ pub(crate) fn tile_query_add_npc(
                 && it.block_solid()
                 && !it.moveable()
             {
-                return ReturnValue::NotPossible;
+                return Err(ReturnValue::NotPossible);
             }
         }
     }
 
-    ReturnValue::NoError
+    Ok(())
 }
 
 /// TFS `Tile::queryAdd` for player creatures.
@@ -538,12 +539,12 @@ pub(crate) fn tile_query_add_player(
     tile: &crate::tile::Tile,
     mover: CreatureId,
     flags: u32,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     let body = tile.body();
 
     // C++ ref: src/tile.cpp:487-488 — FLAG_NOLIMIT bypasses all checks.
     if (flags & FLAG_NOLIMIT) != 0 {
-        return ReturnValue::NoError;
+        return Ok(());
     }
 
     // TVP `HouseTile::queryAdd` (`housetile.cpp` ~64–70): uninvited players cannot step
@@ -556,23 +557,23 @@ pub(crate) fn tile_query_add_player(
             .houses
             .is_invited(h.house_id, &crate::house::HouseVisitor::of(p))
     {
-        return ReturnValue::PlayerIsNotInvited;
+        return Err(ReturnValue::PlayerIsNotInvited);
     }
 
     if body.ground.is_none() {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     // C++ ref: src/tile.cpp:491-493 — skip floor-change / teleport tiles while pathfinding.
     if (flags & FLAG_PATHFINDING) != 0
         && (body.flags & (tilestate::FLOORCHANGE | tilestate::TELEPORT)) != 0
     {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     // C++ ref: src/tile.cpp:531-533 (monster); same flag checked for players on path tiles.
     if (flags & FLAG_PATHFINDING) != 0 && (body.flags & tilestate::IMMOVABLENOFIELDBLOCKPATH) != 0 {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
     // 772 `EarliestProtectionZoneRound` entry gate — `crplayer.cc:366-369`.
@@ -595,7 +596,7 @@ pub(crate) fn tile_query_add_player(
                 .get_tile(cur_pos)
                 .is_some_and(|t| t.body().zone == ZoneType::Protection);
             if !currently_in_pz {
-                return ReturnValue::PlayerIsPzLocked;
+                return Err(ReturnValue::PlayerIsPzLocked);
             }
         }
     }
@@ -611,7 +612,7 @@ pub(crate) fn tile_query_add_player(
                 .get(tile_c)
                 .is_some_and(|k| matches!(k, CreatureKind::Player(p) if p.ghost_mode));
             if !other_ghost {
-                return ReturnValue::NotPossible;
+                return Err(ReturnValue::NotPossible);
             }
         }
     }
@@ -619,11 +620,11 @@ pub(crate) fn tile_query_add_player(
     // C++ ref: src/tile.cpp:606-628 — block solid checks, respecting FLAG_IGNOREBLOCKITEM.
     if (flags & FLAG_IGNOREBLOCKITEM) == 0 {
         if (body.flags & tilestate::BLOCKSOLID) != 0 {
-            return ReturnValue::NotEnoughRoom;
+            return Err(ReturnValue::NotEnoughRoom);
         }
         // C++ ref: src/tile.cpp:535 — `TILESTATE_NOFIELDBLOCKPATH` with `FLAG_PATHFINDING`.
         if (flags & FLAG_PATHFINDING) != 0 && (body.flags & tilestate::NOFIELDBLOCKPATH) != 0 {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
     } else {
         // FLAG_IGNOREBLOCKITEM is set — only block on *immovable* blocksolid items.
@@ -633,7 +634,7 @@ pub(crate) fn tile_query_add_player(
             && gt.block_solid()
             && !gt.moveable()
         {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
         for &item_id in body.top_items().iter().chain(body.down_items().iter()) {
             if let Some(item) = world.items.get(item_id)
@@ -641,7 +642,7 @@ pub(crate) fn tile_query_add_player(
                 && it.block_solid()
                 && !it.moveable()
             {
-                return ReturnValue::NotPossible;
+                return Err(ReturnValue::NotPossible);
             }
         }
     }
@@ -651,10 +652,10 @@ pub(crate) fn tile_query_add_player(
     // so actual walk execution (which sets that flag) can still enter fields
     // and take damage, matching `MovePossible(Execute=true)` skipping the AVOID check.
     if (body.flags & tilestate::MAGICFIELD) != 0 && (flags & FLAG_IGNOREFIELDDAMAGE) == 0 {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     }
 
-    ReturnValue::NoError
+    Ok(())
 }
 
 #[cfg(test)]
@@ -699,7 +700,7 @@ mod pz_entry_lock_tests {
         let dest = world.map.get_tile(to).expect("pz tile");
         assert_eq!(
             tile_query_add_player(&world, dest, cid, 0),
-            ReturnValue::PlayerIsPzLocked
+            Err(ReturnValue::PlayerIsPzLocked)
         );
     }
 
@@ -717,10 +718,7 @@ mod pz_entry_lock_tests {
             p.earliest_protection_zone_round = 160;
         }
         let dest = world.map.get_tile(to).expect("pz tile");
-        assert_eq!(
-            tile_query_add_player(&world, dest, cid, 0),
-            ReturnValue::NoError
-        );
+        assert_eq!(tile_query_add_player(&world, dest, cid, 0), Ok(()));
     }
 
     /// Expired lock (`earliest <= round_nr`) allows PZ entry.
@@ -737,10 +735,7 @@ mod pz_entry_lock_tests {
             p.earliest_protection_zone_round = 160;
         }
         let dest = world.map.get_tile(to).expect("pz tile");
-        assert_eq!(
-            tile_query_add_player(&world, dest, cid, 0),
-            ReturnValue::NoError
-        );
+        assert_eq!(tile_query_add_player(&world, dest, cid, 0), Ok(()));
     }
 
     fn ensure_house_tile(map: &mut crate::map::Map, pos: Position, house_id: u32) {
@@ -775,7 +770,7 @@ mod pz_entry_lock_tests {
         let dest = world.map.get_tile(to).expect("house");
         assert_eq!(
             tile_query_add_player(&world, dest, cid, 0),
-            ReturnValue::PlayerIsNotInvited
+            Err(ReturnValue::PlayerIsNotInvited)
         );
     }
 
@@ -792,7 +787,7 @@ mod pz_entry_lock_tests {
         let dest = world.map.get_tile(to).expect("house");
         assert_eq!(
             tile_query_add_player(&world, dest, cid, 0),
-            ReturnValue::PlayerIsNotInvited
+            Err(ReturnValue::PlayerIsNotInvited)
         );
     }
 
@@ -807,10 +802,7 @@ mod pz_entry_lock_tests {
             .set_owner(1, tfs_rust_common::PlayerGuid::new(1));
         let cid = insert_player(&mut world, test_player("Owner", Position::new(100, 100, 7)));
         let dest = world.map.get_tile(to).expect("house");
-        assert_eq!(
-            tile_query_add_player(&world, dest, cid, 0),
-            ReturnValue::NoError
-        );
+        assert_eq!(tile_query_add_player(&world, dest, cid, 0), Ok(()));
     }
 
     #[test]
@@ -827,9 +819,6 @@ mod pz_entry_lock_tests {
             .apply_list_row(1, crate::house::GUEST_LIST, "Guest", |_| None);
         let cid = insert_player(&mut world, test_player("Guest", Position::new(100, 100, 7)));
         let dest = world.map.get_tile(to).expect("house");
-        assert_eq!(
-            tile_query_add_player(&world, dest, cid, 0),
-            ReturnValue::NoError
-        );
+        assert_eq!(tile_query_add_player(&world, dest, cid, 0), Ok(()));
     }
 }

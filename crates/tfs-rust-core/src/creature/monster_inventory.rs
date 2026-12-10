@@ -4,6 +4,7 @@
 //! - `CheckCombatValues` / `GetWeapon` / `GetArmorStrength` — `crcombat.cc:128,36,286`.
 //! - `CreatePool` NOROOM / replace — `operate.cc:2596-2629`; callers `crmain.cc:216,771`.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::BloodType;
 
@@ -15,16 +16,16 @@ use crate::inventory::{WEAPON_SHIELD, item_counts_as_armor_at_slot, slot_to_arra
 use crate::item::Item;
 
 /// Default internal bag for spawn-rolled loot. Catalog id of the old bag 1987.
-pub const DEFAULT_MONSTER_BAG_TYPE: u16 = 2853;
+pub const DEFAULT_MONSTER_BAG_TYPE: ItemTypeId = ItemTypeId(2853);
 
 /// Generic corpse fallback when race corpse is unset. Catalog id of the old corpse 3058.
-pub const GENERIC_CORPSE_TYPE: u16 = 4240;
+pub const GENERIC_CORPSE_TYPE: ItemTypeId = ItemTypeId(4240);
 
 /// Blood/slime splash item ids. Catalog keys are the client ids (`const.h`
 /// `ITEM_FULLSPLASH` / `ITEM_SMALLSPLASH`). Old server ids were 2016 and 2019.
 /// `BLOOD_POOL` / `BLOOD_SPLASH` — `tibia-game-master/src/enums.hh:609`.
-pub const ITEM_FULLSPLASH: u16 = 2886;
-pub const ITEM_SMALLSPLASH: u16 = 2889;
+pub const ITEM_FULLSPLASH: ItemTypeId = ItemTypeId(2886);
+pub const ITEM_SMALLSPLASH: ItemTypeId = ItemTypeId(2889);
 
 /// 772 physical-hit graphical effect keyed on blood family (raw client wire effect byte).
 /// C++ `TCreature::Damage` physical switch — `tibia-game-master/src/crmain.cc:709-745`; matches
@@ -325,11 +326,11 @@ impl GameWorld {
     pub(crate) fn drop_monster_corpse(
         &mut self,
         pos: tfs_rust_common::Position,
-        corpse_type: u16,
+        corpse_type: ItemTypeId,
         blood: BloodType,
         inventory: &MonsterInventory,
     ) {
-        let corpse_type = if corpse_type > 0 {
+        let corpse_type = if corpse_type > ItemTypeId(0) {
             corpse_type
         } else {
             GENERIC_CORPSE_TYPE
@@ -365,7 +366,7 @@ impl GameWorld {
         {
             tracing::warn!(
                 ?pos,
-                corpse_type,
+                %corpse_type,
                 "monster corpse could not be placed on tile"
             );
         }
@@ -387,7 +388,7 @@ impl GameWorld {
         blood: BloodType,
     ) {
         if let Some(fluid) = splash_fluid(blood) {
-            self.create_liquid_splash(pos, ITEM_FULLSPLASH, fluid);
+            self.create_liquid_splash(pos, ITEM_FULLSPLASH.get(), fluid);
         }
     }
 
@@ -423,7 +424,8 @@ impl GameWorld {
         item.set_fluid_type(fluid_subtype);
         let id = self.items.insert(item);
         let clock = self.now_ms();
-        let (deadline, replace_with) = item_decay_schedule(&self.items_db, splash_item_id, clock);
+        let (deadline, replace_with) =
+            item_decay_schedule(&self.items_db, ItemTypeId(splash_item_id), clock);
         self.decay.schedule(id, deadline, replace_with);
         if self
             .internal_add_item_to_tile(pos, id, CylinderFlags::NO_LIMIT)
@@ -456,14 +458,14 @@ impl GameWorld {
     /// The blood or slime pool a physical hit leaves (`crmain.cc:766-773`).
     pub(crate) fn create_blood_pool(&mut self, blood: BloodType, pos: Position) {
         if let Some(fluid) = splash_fluid(blood) {
-            self.create_liquid_splash(pos, ITEM_SMALLSPLASH, fluid);
+            self.create_liquid_splash(pos, ITEM_SMALLSPLASH.get(), fluid);
         }
     }
 }
 
 pub(crate) fn item_decay_schedule(
     items_db: &tfs_rust_content::items::ItemDatabase,
-    server_id: u16,
+    server_id: ItemTypeId,
     clock: u64,
 ) -> (u64, Option<u16>) {
     use crate::decay::decay_deadline_ms;

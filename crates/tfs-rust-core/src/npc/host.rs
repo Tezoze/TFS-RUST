@@ -1,6 +1,6 @@
 //! [`NpcActionHost`] implementation on [`GameWorld`] (NPC-5).
 
-use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, WorldType};
 
@@ -31,7 +31,7 @@ impl NpcActionHost for GameWorld {
             return Ok(());
         }
         let id = u16::try_from(item_id).map_err(|_| format!("invalid item id {item_id}"))?;
-        self.npc_give_to(player, id, count as u32, data)
+        self.npc_give_to(player, ItemTypeId(id), count as u32, data)
     }
 
     fn delete_item(
@@ -45,7 +45,7 @@ impl NpcActionHost for GameWorld {
             return Ok(());
         }
         let id = u16::try_from(item_id).map_err(|_| format!("invalid item id {item_id}"))?;
-        self.npc_get_from(player, id, count as u32, data)
+        self.npc_get_from(player, ItemTypeId(id), count as u32, data)
     }
 
     fn create_money(&mut self, player: CreatureId, amount: i32) -> ScriptResult<()> {
@@ -169,8 +169,7 @@ impl NpcActionHost for GameWorld {
         if town_id < 0 {
             return Ok(());
         }
-        let ffi = player.data().as_ffi();
-        self.lua_script_player_set_town(ffi, town_id as u32)
+        self.set_player_town(player, town_id as u32)
     }
 
     fn promote(&mut self, player: CreatureId) -> ScriptResult<()> {
@@ -218,8 +217,7 @@ impl NpcActionHost for GameWorld {
             y: u16::try_from(y).map_err(|_| format!("teleport: bad y {y}"))?,
             z: u8::try_from(z).map_err(|_| format!("teleport: bad z {z}"))?,
         };
-        let ffi = player.data().as_ffi();
-        let ok = self.lua_script_creature_teleport(ffi, dest.x, dest.y, dest.z, false)?;
+        let ok = self.teleport_creature(player, dest.x, dest.y, dest.z, false)?;
         if !ok {
             return Err("teleport failed".into());
         }
@@ -325,7 +323,7 @@ impl GameWorld {
     pub fn npc_give_to(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         amount: u32,
         data: i32,
     ) -> ScriptResult<()> {
@@ -336,7 +334,7 @@ impl GameWorld {
         let amount = if amount > MAX_ITEMS {
             tracing::warn!(
                 player = ?player,
-                item_id,
+                %item_id,
                 requested = amount,
                 "npc_give_to: amount exceeds cap of {MAX_ITEMS}"
             );
@@ -396,7 +394,7 @@ impl GameWorld {
     pub fn npc_get_from(
         &mut self,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         amount: u32,
         data: i32,
     ) -> ScriptResult<()> {
@@ -407,7 +405,7 @@ impl GameWorld {
         let amount = if amount > MAX_ITEMS {
             tracing::warn!(
                 player = ?player,
-                item_id,
+                %item_id,
                 requested = amount,
                 "npc_get_from: amount exceeds cap of {MAX_ITEMS}"
             );
@@ -529,13 +527,8 @@ impl GameWorld {
             return;
         }
         self.questlog_toasted_round.insert(cid, self.clock.round_nr);
-        let id = cid.data().as_ffi();
-        self.lua_script_player_send_text_message(
-            id,
-            0x13,
-            "Your questlog has been updated.".to_string(),
-        )
-        .log_refused();
+        self.send_text_message_to(cid, 0x13, "Your questlog has been updated.".to_string())
+            .log_refused();
     }
 
     /// Condition timer rounds for poison/fire (0 when absent).

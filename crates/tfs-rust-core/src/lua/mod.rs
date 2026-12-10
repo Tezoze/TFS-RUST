@@ -4,6 +4,7 @@
 pub mod command;
 pub(crate) mod database;
 pub mod event_dispatcher;
+mod handle_entry;
 pub(crate) mod lend;
 #[cfg(test)]
 pub(crate) mod lend_tests;

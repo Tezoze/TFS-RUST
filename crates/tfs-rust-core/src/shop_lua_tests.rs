@@ -7,6 +7,7 @@
 //! read and write here, not inherited from an enclosing script.
 
 use std::rc::Rc;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_lua::{LuaRuntime, MoveEventsRegistry};
 
@@ -18,7 +19,7 @@ use crate::player::inventory::money::ITEM_GOLD_COIN;
 use crate::shop::tests::shop_fixture;
 use slotmap::Key;
 
-const BACKPACK: u16 = 1987;
+const BACKPACK: ItemTypeId = ItemTypeId(1987);
 
 /// Buy: take 5 gold per unit, hand over the item. Sell: take the item, pay 2 gold per unit.
 const SHOP_SCRIPT: &str = r"
@@ -82,7 +83,7 @@ fn lua_buy_callback_from_the_buy_packet_moves_money_and_items() {
     let bags = world.player_get_item_type_count(player, BACKPACK, -1);
 
     // Packet path: `GameCommand::ShopPurchase` → `player_purchase_item`, no script on the stack.
-    world.player_purchase_item(player, BACKPACK, 0, 2, false, false);
+    world.player_purchase_item(player, BACKPACK.get(), 0, 2, false, false);
 
     assert_eq!(
         world.player_get_item_type_count(player, BACKPACK, -1),
@@ -104,7 +105,7 @@ fn lua_sell_callback_from_the_sell_packet_moves_items_and_money() {
     let bags = world.player_get_item_type_count(player, BACKPACK, -1);
     let money = world.player_count_money(player);
 
-    world.player_sell_item(player, BACKPACK, 0, 1, true);
+    world.player_sell_item(player, BACKPACK.get(), 0, 1, true);
 
     assert_eq!(
         world.player_get_item_type_count(player, BACKPACK, -1),

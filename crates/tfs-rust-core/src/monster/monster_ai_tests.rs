@@ -1,4 +1,5 @@
 use super::*;
+use tfs_rust_common::ItemTypeId;
 
 #[test]
 fn is_fleeing_gate() {
@@ -48,8 +49,8 @@ fn chase_leash_skipped_when_attacking_bounded_when_roaming() {
 
     let spawn = Position::new(100, 100, 7);
     let far = Position::new(110, 100, 7); // chebyshev 10: > home_radius 3, < despawn 50
-    ensure_walkable_tile(&mut world.map, spawn, 1);
-    ensure_walkable_tile(&mut world.map, far, 1);
+    ensure_walkable_tile(&mut world.map, spawn, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, far, ItemTypeId(1));
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", spawn, 200, MonsterAiConfig::default());
@@ -87,9 +88,9 @@ fn unset_home_has_no_roam_leash_set_home_stays_boxed() {
     let spawn = Position::new(100, 100, 7);
     let past_despawn = Position::new(160, 100, 7); // cheb 60 > despawn 50
     let outside_home = Position::new(110, 100, 7); // cheb 10 > home 3
-    ensure_walkable_tile(&mut world.map, spawn, 1);
-    ensure_walkable_tile(&mut world.map, past_despawn, 1);
-    ensure_walkable_tile(&mut world.map, outside_home, 1);
+    ensure_walkable_tile(&mut world.map, spawn, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, past_despawn, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, outside_home, ItemTypeId(1));
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", spawn, 200, MonsterAiConfig::default());
@@ -124,8 +125,8 @@ fn creature_radius_limits_non_combat_plans_only() {
     let mut world = beat_driven_world();
     let spawn = Position::new(100, 100, 7);
     let two = Position::new(102, 100, 7);
-    ensure_walkable_tile(&mut world.map, spawn, 1);
-    ensure_walkable_tile(&mut world.map, two, 1);
+    ensure_walkable_tile(&mut world.map, spawn, ItemTypeId(1));
+    ensure_walkable_tile(&mut world.map, two, ItemTypeId(1));
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", spawn, 200, MonsterAiConfig::default());

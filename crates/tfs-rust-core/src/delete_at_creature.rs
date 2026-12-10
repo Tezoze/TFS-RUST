@@ -12,7 +12,7 @@ impl GameWorld {
     pub(crate) fn delete_at_creature(
         &mut self,
         cid: CreatureId,
-        item_type: u16,
+        item_type: tfs_rust_common::ItemTypeId,
         mut amount: u32,
         sub_type: i32,
     ) -> bool {

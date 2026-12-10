@@ -11,6 +11,7 @@ use crate::inventory::{
     WEAPON_SHIELD,
 };
 use crate::return_value::ReturnValue;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_content::otb::ItemType;
 
 /// C++ `WEAPON_AMMO` — `src/const.h`
@@ -68,14 +69,14 @@ fn hand_slot_conflict_ret(
     weapon_type: u8,
     opposite: OccupiedSlot,
     split: bool,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     if opposite.slot_position & SLOTP_TWO_HAND != 0 {
-        return ReturnValue::DropTwoHandedItem;
+        return Err(ReturnValue::DropTwoHandedItem);
     }
     // 772 `CheckInventoryDestination` skips the ONEWEAPONONLY test only when not splitting
     // and the opposite slot holds the same object (`!Split && Other == Obj`).
     if !split && opposite.item_id == moving_item_id {
-        return ReturnValue::NoError;
+        return Ok(());
     }
     // L7 — 772 `isWeapon()` (`objects.hh:58-63`) is `WEAPON | BOW | THROW | WAND` — shields
     // are NOT weapons, so `CheckInventoryDestination`'s `ONEWEAPONONLY` test never fires for
@@ -88,9 +89,9 @@ fn hand_slot_conflict_ret(
         || weapon_type == WEAPON_SHIELD
         || weapon_type == WEAPON_AMMO
     {
-        ReturnValue::NoError
+        Ok(())
     } else {
-        ReturnValue::CanOnlyUseOneWeapon
+        Err(ReturnValue::CanOnlyUseOneWeapon)
     }
 }
 
@@ -104,55 +105,58 @@ pub(crate) fn evaluate_player_inventory_slot_query_with_split(
     left: Option<OccupiedSlot>,
     right: Option<OccupiedSlot>,
     split: bool,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     let slot_position = item_type.slot_position;
     let weapon_type = item_type.weapon_type;
-    let mut ret = player_query_add_default_ret(classic_equipment_slots, slot_position);
+    let mut ret = Err(player_query_add_default_ret(
+        classic_equipment_slots,
+        slot_position,
+    ));
 
     match index {
         x if x == InventorySlot::Head as u8 => {
             if slot_position & SLOTP_HEAD != 0 {
-                ret = ReturnValue::NoError;
+                ret = Ok(());
             }
         }
         x if x == InventorySlot::Necklace as u8 => {
             if slot_position & SLOTP_NECKLACE != 0 {
-                ret = ReturnValue::NoError;
+                ret = Ok(());
             }
         }
         x if x == InventorySlot::Backpack as u8 => {
             if slot_position & SLOTP_BACKPACK != 0 {
-                ret = ReturnValue::NoError;
+                ret = Ok(());
             }
         }
         x if x == InventorySlot::Armor as u8 => {
             if slot_position & SLOTP_ARMOR != 0 {
-                ret = ReturnValue::NoError;
+                ret = Ok(());
             }
         }
         x if x == InventorySlot::Right as u8 => {
             if slot_position & SLOTP_RIGHT != 0 {
                 if !classic_equipment_slots {
                     if weapon_type != WEAPON_SHIELD {
-                        ret = ReturnValue::CannotBeDressed;
+                        ret = Err(ReturnValue::CannotBeDressed);
                     } else if let Some(left_item) = left {
                         if (left_item.slot_position | slot_position) & SLOTP_TWO_HAND != 0 {
-                            ret = ReturnValue::BothHandsNeedToBeFree;
+                            ret = Err(ReturnValue::BothHandsNeedToBeFree);
                         } else {
-                            ret = ReturnValue::NoError;
+                            ret = Ok(());
                         }
                     } else {
-                        ret = ReturnValue::NoError;
+                        ret = Ok(());
                     }
                 } else if slot_position & SLOTP_TWO_HAND != 0 {
                     if let Some(left_item) = left {
                         if left_item.item_id != moving_item_id {
-                            ret = ReturnValue::BothHandsNeedToBeFree;
+                            ret = Err(ReturnValue::BothHandsNeedToBeFree);
                         } else {
-                            ret = ReturnValue::NoError;
+                            ret = Ok(());
                         }
                     } else {
-                        ret = ReturnValue::NoError;
+                        ret = Ok(());
                     }
                 } else if let Some(left_item) = left {
                     ret = hand_slot_conflict_ret(
@@ -163,7 +167,7 @@ pub(crate) fn evaluate_player_inventory_slot_query_with_split(
                         split,
                     );
                 } else {
-                    ret = ReturnValue::NoError;
+                    ret = Ok(());
                 }
             }
         }
@@ -171,21 +175,21 @@ pub(crate) fn evaluate_player_inventory_slot_query_with_split(
             if slot_position & SLOTP_LEFT != 0 {
                 if !classic_equipment_slots {
                     if matches!(weapon_type, WEAPON_NONE | WEAPON_SHIELD | WEAPON_AMMO) {
-                        ret = ReturnValue::CannotBeDressed;
+                        ret = Err(ReturnValue::CannotBeDressed);
                     } else if right.is_some() && slot_position & SLOTP_TWO_HAND != 0 {
-                        ret = ReturnValue::BothHandsNeedToBeFree;
+                        ret = Err(ReturnValue::BothHandsNeedToBeFree);
                     } else {
-                        ret = ReturnValue::NoError;
+                        ret = Ok(());
                     }
                 } else if slot_position & SLOTP_TWO_HAND != 0 {
                     if let Some(right_item) = right {
                         if right_item.item_id != moving_item_id {
-                            ret = ReturnValue::BothHandsNeedToBeFree;
+                            ret = Err(ReturnValue::BothHandsNeedToBeFree);
                         } else {
-                            ret = ReturnValue::NoError;
+                            ret = Ok(());
                         }
                     } else {
-                        ret = ReturnValue::NoError;
+                        ret = Ok(());
                     }
                 } else if let Some(right_item) = right {
                     ret = hand_slot_conflict_ret(
@@ -196,35 +200,35 @@ pub(crate) fn evaluate_player_inventory_slot_query_with_split(
                         split,
                     );
                 } else {
-                    ret = ReturnValue::NoError;
+                    ret = Ok(());
                 }
             }
         }
         x if x == InventorySlot::Legs as u8 => {
             if slot_position & SLOTP_LEGS != 0 {
-                ret = ReturnValue::NoError;
+                ret = Ok(());
             }
         }
         x if x == InventorySlot::Feet as u8 => {
             if slot_position & SLOTP_FEET != 0 {
-                ret = ReturnValue::NoError;
+                ret = Ok(());
             }
         }
         x if x == InventorySlot::Ring as u8 => {
             if slot_position & SLOTP_RING != 0 {
-                ret = ReturnValue::NoError;
+                ret = Ok(());
             }
         }
         x if x == InventorySlot::Ammo as u8 => {
             if (slot_position & SLOTP_AMMO != 0) || classic_equipment_slots {
-                ret = ReturnValue::NoError;
+                ret = Ok(());
             }
         }
         x if x == InventorySlot::Wherever as u8 => {
-            ret = ReturnValue::NotEnoughRoom;
+            ret = Err(ReturnValue::NotEnoughRoom);
         }
         _ => {
-            ret = ReturnValue::NotPossible;
+            ret = Err(ReturnValue::NotPossible);
         }
     }
 
@@ -241,7 +245,7 @@ pub(crate) fn evaluate_player_inventory_slot_query(
     moving_count: u16,
     left: Option<OccupiedSlot>,
     right: Option<OccupiedSlot>,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     evaluate_player_inventory_slot_query_with_split(
         index,
         classic_equipment_slots,
@@ -263,10 +267,10 @@ impl GameWorld {
         item_id: ItemId,
         count: u32,
         flags: CylinderFlags,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let (item_type, item_count, is_store_item) = {
             let Some(item) = self.items.get(item_id) else {
-                return ReturnValue::NotPossible;
+                return Err(ReturnValue::NotPossible);
             };
             (item.item_type, item.count, item.is_store_item())
         };
@@ -275,19 +279,19 @@ impl GameWorld {
             if flags.contains(CylinderFlags::NO_LIMIT)
                 || self.player_has_capacity(cid, item_id, count, flags)
             {
-                return ReturnValue::NoError;
+                return Ok(());
             }
-            return ReturnValue::NotEnoughCapacity;
+            return Err(ReturnValue::NotEnoughCapacity);
         }
 
         let Some(it) = self.items_db.items.get(&item_type) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         if !it.pickupable() {
-            return ReturnValue::CannotPickup;
+            return Err(ReturnValue::CannotPickup);
         }
         if is_store_item {
-            return ReturnValue::ItemCannotBeMovedThere;
+            return Err(ReturnValue::ItemCannotBeMovedThere);
         }
 
         let classic = self.mechanics.profile.classic_equipment_slots;
@@ -299,19 +303,17 @@ impl GameWorld {
             index, classic, it, item_id, item_count, left, right, split,
         );
 
-        if ret != ReturnValue::NoError && ret != ReturnValue::NotEnoughRoom {
+        if ret.is_err() && ret != Err(ReturnValue::NotEnoughRoom) {
             return ret;
         }
 
         if !self.player_has_capacity(cid, item_id, count, flags) {
-            return ReturnValue::NotEnoughCapacity;
+            return Err(ReturnValue::NotEnoughCapacity);
         }
 
         if index != InventorySlot::Wherever as u8 {
             let probe = crate::lua::scope::fire_on_player_equip_check(self, cid, item_id, index);
-            if probe != ReturnValue::NoError {
-                return probe;
-            }
+            probe?;
         }
 
         if index == InventorySlot::Wherever as u8 {
@@ -322,11 +324,19 @@ impl GameWorld {
             let dest_stackable = self
                 .items_db
                 .items
-                .get(&self.items.get(dest_id).map_or(0, |i| i.item_type))
+                .get(
+                    &self
+                        .items
+                        .get(dest_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type),
+                )
                 .is_some_and(|t| t.stackable());
-            let dest_type = self.items.get(dest_id).map_or(0, |i| i.item_type);
+            let dest_type = self
+                .items
+                .get(dest_id)
+                .map_or(ItemTypeId(0), |i| i.item_type);
             if !dest_stackable || dest_type != item_type {
-                return ReturnValue::NeedExchange;
+                return Err(ReturnValue::NeedExchange);
             }
         }
 
@@ -443,12 +453,12 @@ impl GameWorld {
         item_id: ItemId,
         count: u32,
         flags: CylinderFlags,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         if self.inventory_thing_index(player_id, item_id).is_none() {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
         let Some(item) = self.items.get(item_id) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         let stackable = self
             .items_db
@@ -456,7 +466,7 @@ impl GameWorld {
             .get(&item.item_type)
             .is_some_and(|t| t.stackable());
         if stackable && (count == 0 || count > u32::from(item.count)) {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
         let moveable = self
             .items_db
@@ -464,9 +474,9 @@ impl GameWorld {
             .get(&item.item_type)
             .is_some_and(|t| t.moveable());
         if !moveable && !flags.contains(CylinderFlags::IGNORE_NOT_MOVEABLE) {
-            return ReturnValue::NotMoveable;
+            return Err(ReturnValue::NotMoveable);
         }
-        ReturnValue::NoError
+        Ok(())
     }
 
     /// TFS `Player::queryMaxCount` — `player.cpp` ~2619–2693.
@@ -493,7 +503,10 @@ impl GameWorld {
             for slot_index in PLAYER_INVENTORY_SLOT_FIRST..=PLAYER_INVENTORY_SLOT_LAST {
                 if let Some(inventory_item) = self.get_player_inventory_item(player_id, slot_index)
                 {
-                    let inv_type = self.items.get(inventory_item).map_or(0, |i| i.item_type);
+                    let inv_type = self
+                        .items
+                        .get(inventory_item)
+                        .map_or(ItemTypeId(0), |i| i.item_type);
                     if self.items_db.is_container(inv_type) {
                         if let Ok(q) = self.container_query_max_count(
                             inventory_item,
@@ -508,7 +521,10 @@ impl GameWorld {
                             ContainerIterator::new(&self.container_registry, inventory_item)
                                 .collect();
                         for nested in nested_containers {
-                            let nested_type = self.items.get(nested).map_or(0, |i| i.item_type);
+                            let nested_type = self
+                                .items
+                                .get(nested)
+                                .map_or(ItemTypeId(0), |i| i.item_type);
                             if self.items_db.is_container(nested_type)
                                 && let Ok(q) = self.container_query_max_count(
                                     nested,
@@ -531,14 +547,16 @@ impl GameWorld {
                         let remainder = 100u32.saturating_sub(u32::from(
                             self.items.get(inventory_item).map_or(0, |i| i.count),
                         ));
-                        if self.player_query_add(player_id, slot_index, item_id, remainder, flags)
-                            == ReturnValue::NoError
+                        if self
+                            .player_query_add(player_id, slot_index, item_id, remainder, flags)
+                            .is_ok()
                         {
                             n = n.saturating_add(remainder);
                         }
                     }
-                } else if self.player_query_add(player_id, slot_index, item_id, item_count, flags)
-                    == ReturnValue::NoError
+                } else if self
+                    .player_query_add(player_id, slot_index, item_id, item_count, flags)
+                    .is_ok()
                 {
                     if stackable {
                         n = n.saturating_add(100);
@@ -559,8 +577,9 @@ impl GameWorld {
                     max = 100u32
                         .saturating_sub(u32::from(self.items.get(dest_id).map_or(0, |d| d.count)));
                 }
-            } else if self.player_query_add(player_id, slot, item_id, count, flags)
-                == ReturnValue::NoError
+            } else if self
+                .player_query_add(player_id, slot, item_id, count, flags)
+                .is_ok()
             {
                 if stackable {
                     return Ok(100);
@@ -596,7 +615,10 @@ impl GameWorld {
                     dest_stack_item: None,
                 });
             }
-            let dest_type = self.items.get(dest_id).map_or(0, |i| i.item_type);
+            let dest_type = self
+                .items
+                .get(dest_id)
+                .map_or(ItemTypeId(0), |i| i.item_type);
             if self.items_db.is_container(dest_type) {
                 return Ok(PlayerDestResolution::Redirect(Cylinder::Container {
                     item_id: dest_id,
@@ -641,8 +663,9 @@ impl GameWorld {
 
         for slot_index in PLAYER_INVENTORY_SLOT_FIRST..=PLAYER_INVENTORY_SLOT_LAST {
             let Some(inventory_item) = self.get_player_inventory_item(player_id, slot_index) else {
-                if self.player_query_add(player_id, slot_index, item_id, item_count, flags)
-                    == ReturnValue::NoError
+                if self
+                    .player_query_add(player_id, slot_index, item_id, item_count, flags)
+                    .is_ok()
                 {
                     return Ok(PlayerDestResolution::StayHere {
                         slot: slot_index,
@@ -656,16 +679,21 @@ impl GameWorld {
                 continue;
             }
 
-            let inv_type = self.items.get(inventory_item).map_or(0, |i| i.item_type);
+            let inv_type = self
+                .items
+                .get(inventory_item)
+                .map_or(ItemTypeId(0), |i| i.item_type);
             if self.items_db.is_container(inv_type) {
                 if auto_stack && stackable {
-                    if self.player_query_add(
-                        player_id,
-                        slot_index,
-                        item_id,
-                        item_count,
-                        CylinderFlags::NONE,
-                    ) == ReturnValue::NoError
+                    if self
+                        .player_query_add(
+                            player_id,
+                            slot_index,
+                            item_id,
+                            item_count,
+                            CylinderFlags::NONE,
+                        )
+                        .is_ok()
                         && self.items_stack_mergeable(item_id, inventory_item)
                         && self
                             .items
@@ -683,13 +711,15 @@ impl GameWorld {
                 }
             } else if auto_stack
                 && stackable
-                && self.player_query_add(
-                    player_id,
-                    slot_index,
-                    item_id,
-                    item_count,
-                    CylinderFlags::NONE,
-                ) == ReturnValue::NoError
+                && self
+                    .player_query_add(
+                        player_id,
+                        slot_index,
+                        item_id,
+                        item_count,
+                        CylinderFlags::NONE,
+                    )
+                    .is_ok()
                 && self.items_stack_mergeable(item_id, inventory_item)
                 && self
                     .items
@@ -720,14 +750,16 @@ impl GameWorld {
                 let mut n = free;
                 while n > 0 {
                     let try_index = cont_capacity.saturating_sub(n) as i32;
-                    if self.container_query_add(
-                        tmp_container,
-                        try_index,
-                        item_id,
-                        item_count,
-                        flags,
-                        None,
-                    ) == ReturnValue::NoError
+                    if self
+                        .container_query_add(
+                            tmp_container,
+                            try_index,
+                            item_id,
+                            item_count,
+                            flags,
+                            None,
+                        )
+                        .is_ok()
                     {
                         return Ok(PlayerDestResolution::Redirect(Cylinder::Container {
                             item_id: tmp_container,
@@ -737,7 +769,10 @@ impl GameWorld {
                     n -= 1;
                 }
                 for &list_item in &cont_items {
-                    let child_type = self.items.get(list_item).map_or(0, |it| it.item_type);
+                    let child_type = self
+                        .items
+                        .get(list_item)
+                        .map_or(ItemTypeId(0), |it| it.item_type);
                     if self.items_db.is_container(child_type) {
                         containers.push(list_item);
                     }
@@ -759,7 +794,10 @@ impl GameWorld {
                         index: n,
                     }));
                 }
-                let child_type = self.items.get(tmp_item).map_or(0, |it| it.item_type);
+                let child_type = self
+                    .items
+                    .get(tmp_item)
+                    .map_or(ItemTypeId(0), |it| it.item_type);
                 if self.items_db.is_container(child_type) {
                     containers.push(tmp_item);
                 }
@@ -767,8 +805,9 @@ impl GameWorld {
             }
 
             if (n as u32) < cont_capacity
-                && self.container_query_add(tmp_container, n, item_id, item_count, flags, None)
-                    == ReturnValue::NoError
+                && self
+                    .container_query_add(tmp_container, n, item_id, item_count, flags, None)
+                    .is_ok()
             {
                 return Ok(PlayerDestResolution::Redirect(Cylinder::Container {
                     item_id: tmp_container,
@@ -833,9 +872,7 @@ impl GameWorld {
                 self.query_add_item_to_tile(*pos, exchange_id, CylinderFlags::NONE)
             }
         };
-        if can_add_to_source != ReturnValue::NoError {
-            return Err(can_add_to_source);
-        }
+        can_add_to_source?;
 
         let max_exchange = match from_cylinder {
             Cylinder::Inventory { player_id, slot } => self.player_query_max_count(
@@ -865,8 +902,9 @@ impl GameWorld {
             return Err(ReturnValue::NotEnoughRoom);
         }
 
-        if self.player_query_remove(to_pid, exchange_id, exchange_count, flags)
-            != ReturnValue::NoError
+        if self
+            .player_query_remove(to_pid, exchange_id, exchange_count, flags)
+            .is_err()
         {
             return Err(ReturnValue::NotPossible);
         }
@@ -898,9 +936,7 @@ impl GameWorld {
             .get(moving_item_id)
             .map_or(1, |i| u32::from(i.count));
         let rv = self.player_query_add(to_pid, to_slot, moving_item_id, move_count, flags);
-        if rv != ReturnValue::NoError {
-            return Err(rv);
-        }
+        rv?;
         Ok(())
     }
 }

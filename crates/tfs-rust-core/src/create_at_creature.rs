@@ -9,6 +9,7 @@ use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
 use crate::player::inventory::notifications::NotificationParent;
 use crate::return_value::ReturnValue;
+use tfs_rust_common::ItemTypeId;
 
 /// Body slots in `INVENTORY_FIRST..=INVENTORY_LAST` order.
 const BODY_SLOTS: std::ops::RangeInclusive<u8> = 1..=10;
@@ -21,7 +22,7 @@ impl GameWorld {
     pub(crate) fn create_at_creature(
         &mut self,
         cid: CreatureId,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u16,
     ) -> Option<ItemId> {
         let pos = self.creatures.get(cid).map(|k| k.position())?;
@@ -81,7 +82,7 @@ impl GameWorld {
     /// 7.72 `MOVEMENTEVENT` (objects.srv): in the 7.72 item set these are the rings
     /// that transform on equip / de-equip (`moveuse.dat` movement rules), which the
     /// item data carries as `transformequipto` / `transformdeequipto`.
-    pub(crate) fn item_has_movement_event(&self, item_type: u16) -> bool {
+    pub(crate) fn item_has_movement_event(&self, item_type: ItemTypeId) -> bool {
         self.items_db.items.get(&item_type).is_some_and(|it| {
             it.xml_attributes.contains_key("transformequipto")
                 || it.xml_attributes.contains_key("transformdeequipto")
@@ -101,7 +102,7 @@ impl GameWorld {
                 continue;
             }
             match self.player_query_add(cid, slot, iid, amount, CylinderFlags::NONE) {
-                ReturnValue::NoError => {
+                Ok(()) => {
                     if self
                         .internal_add_item_to_inventory_slot(cid, slot, iid)
                         .is_ok()
@@ -121,7 +122,7 @@ impl GameWorld {
                         return Placed::Done;
                     }
                 }
-                ReturnValue::NotEnoughCapacity => return Placed::TooHeavy,
+                Err(ReturnValue::NotEnoughCapacity) => return Placed::TooHeavy,
                 _ => {}
             }
         }

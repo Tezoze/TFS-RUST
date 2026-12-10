@@ -10,6 +10,7 @@
 //! `CheckInventoryPlace` (operate.cc:734-791) and every create checks the race's
 //! `CarryStrength` (`CheckWeight`, operate.cc:840-878).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_content::monsters::LootBlock;
 use tfs_rust_content::otb::ItemType;
 
@@ -83,7 +84,7 @@ impl GameWorld {
             }
             let amount = self.parity_random(1, block.countmax.max(1));
             let type_id = block.id as u16;
-            let Some(it) = self.items_db.items.get(&type_id) else {
+            let Some(it) = self.items_db.items.get(&ItemTypeId(type_id)) else {
                 continue;
             };
             let (repeat, value) = if it.stackable() {
@@ -98,10 +99,10 @@ impl GameWorld {
                     // stackable bag item (throwing stars, spears) ignores the rolled amount
                     // (bin/game `TMonster::TMonster` `Create(Bag, Type, 0)`; fusion32 passes
                     // `Amount`).
-                    self.monster_create_in_container(monster_id, bag, type_id, 0)
+                    self.monster_create_in_container(monster_id, bag, ItemTypeId(type_id), 0)
                         .map(Some)
                 } else {
-                    self.monster_create_at_creature(monster_id, type_id, value)
+                    self.monster_create_at_creature(monster_id, ItemTypeId(type_id), value)
                 };
                 match created {
                     Ok(Some(iid)) => self.apply_loot_block_attributes(iid, block),
@@ -144,7 +145,7 @@ impl GameWorld {
     fn monster_create_at_creature(
         &mut self,
         cid: CreatureId,
-        type_id: u16,
+        type_id: ItemTypeId,
         value: i32,
     ) -> Result<Option<ItemId>, CreateError> {
         if self.monster_check_weight(cid, type_id, value).is_err() {
@@ -193,7 +194,7 @@ impl GameWorld {
     /// when the sum is at most 100 (`Create`, operate.cc "merge with top object"), so the
     /// deleted object is the whole merged pile: the coins already lying there vanish too.
     /// A new object that does not merge is created and deleted unseen.
-    fn monster_loot_falls_to_map(&mut self, cid: CreatureId, type_id: u16, value: i32) {
+    fn monster_loot_falls_to_map(&mut self, cid: CreatureId, type_id: ItemTypeId, value: i32) {
         let stackable = self
             .items_db
             .items
@@ -219,11 +220,9 @@ impl GameWorld {
         if count > 100 {
             return;
         }
-        let ffi = slotmap::Key::data(&top).as_ffi();
         // `Change(Top, AMOUNT, Count)`, then `Delete(Item, -1)`.
-        self.lua_script_item_transform(ffi, type_id, count)
-            .log_refused();
-        self.lua_script_item_remove(ffi, -1).log_refused();
+        self.transform_item(top, type_id, count).log_refused();
+        self.remove_item_count(top, -1).log_refused();
     }
 
     fn monster_body_object(&self, cid: CreatureId, slot: u8) -> Option<ItemId> {
@@ -238,7 +237,7 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
         slot: u8,
-        type_id: u16,
+        type_id: ItemTypeId,
         value: i32,
     ) -> Result<ItemId, CreateError> {
         let it = self
@@ -292,7 +291,7 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
         container: ItemId,
-        type_id: u16,
+        type_id: ItemTypeId,
         value: i32,
     ) -> Result<ItemId, CreateError> {
         let it = self
@@ -326,7 +325,7 @@ impl GameWorld {
     }
 
     /// A new object of `type_id`; a container gets its registry entry.
-    fn monster_new_item(&mut self, type_id: u16, value: i32) -> ItemId {
+    fn monster_new_item(&mut self, type_id: ItemTypeId, value: i32) -> ItemId {
         let item = match self.items_db.items.get(&type_id) {
             Some(it) => Item::from_item_type(it, value.clamp(0, i32::from(u16::MAX)) as u16),
             None => Item::new(type_id, 1),
@@ -343,7 +342,7 @@ impl GameWorld {
     fn monster_check_weight(
         &self,
         cid: CreatureId,
-        type_id: u16,
+        type_id: ItemTypeId,
         value: i32,
     ) -> Result<(), CreateError> {
         let Some(it) = self.items_db.items.get(&type_id) else {

@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_content::item_abilities::ItemAbilities;
 use tfs_rust_content::items::ItemDatabase;
@@ -31,7 +32,7 @@ const XML_EQUIP_IDS: &[u16] = &[
 ];
 
 /// Amulet of loss: XML Equip/DeEquip stub, no abilities / no transform. Native no-op.
-const XML_ONLY_EQUIP_AOL: u16 = 3057;
+const XML_ONLY_EQUIP_AOL: ItemTypeId = ItemTypeId(3057);
 
 fn load_pack() -> ItemDatabase {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items");
@@ -42,7 +43,7 @@ fn derived_field_ids(db: &ItemDatabase) -> BTreeSet<u16> {
     db.items
         .iter()
         .filter(|(_, it)| it.is_magic_field())
-        .map(|(id, _)| *id)
+        .map(|(id, _)| id.get())
         .collect()
 }
 
@@ -54,7 +55,7 @@ fn derived_equip_ids(db: &ItemDatabase) -> BTreeSet<u16> {
                 || it.xml_attributes.contains_key("transformequipto")
                 || it.xml_attributes.contains_key("transformdeequipto")
         })
-        .map(|(id, _)| *id)
+        .map(|(id, _)| id.get())
         .collect()
 }
 
@@ -83,7 +84,7 @@ fn native_equip_candidates_match_xml_minus_aol() {
     let db = load_pack();
     let derived = derived_equip_ids(&db);
     let mut xml: BTreeSet<u16> = XML_EQUIP_IDS.iter().copied().collect();
-    xml.remove(&XML_ONLY_EQUIP_AOL);
+    xml.remove(&XML_ONLY_EQUIP_AOL.get());
 
     let xml_not_derived: Vec<u16> = xml.difference(&derived).copied().collect();
     assert!(

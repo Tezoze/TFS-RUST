@@ -33,6 +33,6 @@ fn map() -> &'static HashMap<u16, u16> {
 }
 
 /// Client id of a pre-cutover server id. `None` when `id` was not remapped.
-pub(crate) fn client_id(server_id: u16) -> Option<u16> {
-    map().get(&server_id).copied()
+pub(crate) fn client_id(server_id: tfs_rust_common::ItemTypeId) -> Option<u16> {
+    map().get(&server_id.get()).copied()
 }

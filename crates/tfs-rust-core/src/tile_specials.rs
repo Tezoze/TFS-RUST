@@ -165,6 +165,7 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tfs_rust_common::ItemTypeId;
 
     use crate::item::Item;
     use crate::test_support::{
@@ -185,7 +186,7 @@ mod tests {
         let mut world = beat_driven_test_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            708,
+            ItemTypeId(708),
             ItemType {
                 id: 708,
                 server_id: 708,
@@ -195,7 +196,7 @@ mod tests {
             },
         );
         db.items.insert(
-            3031,
+            ItemTypeId(3031),
             ItemType {
                 id: 3031,
                 server_id: 3031,
@@ -206,7 +207,7 @@ mod tests {
         world.items_db = Arc::new(db);
 
         let pos = Position::new(80, 80, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         if let Some(t) = world.map.get_tile_mut(pos) {
             t.body_mut().flags |= tile_flags::TRASHHOLDER;
         }
@@ -229,7 +230,7 @@ mod tests {
         let mut world = beat_driven_test_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            493,
+            ItemTypeId(493),
             ItemType {
                 id: 493,
                 server_id: 493,
@@ -239,7 +240,7 @@ mod tests {
             },
         );
         db.items.insert(
-            4799,
+            ItemTypeId(4799),
             ItemType {
                 id: 4799,
                 server_id: 4799,
@@ -249,7 +250,7 @@ mod tests {
         world.items_db = Arc::new(db);
 
         let pos = Position::new(80, 80, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         if let Some(t) = world.map.get_tile_mut(pos) {
             t.body_mut().flags |= tile_flags::TRASHHOLDER;
         }
@@ -271,12 +272,10 @@ mod tests {
     /// Throw must pass `IsMapBlocked` (Unpass but not Unlay), then silent `Delete(Obj2)`.
     #[test]
     fn dustbin_swallows_thrown_item_no_effect() {
-        use crate::return_value::ReturnValue;
-
         let mut world = beat_driven_test_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            1777,
+            ItemTypeId(1777),
             ItemType {
                 id: 1777,
                 server_id: 1777,
@@ -288,7 +287,7 @@ mod tests {
             },
         );
         db.items.insert(
-            2148,
+            ItemTypeId(2148),
             ItemType {
                 id: 2148,
                 server_id: 2148,
@@ -299,7 +298,7 @@ mod tests {
         world.items_db = Arc::new(db);
 
         let pos = Position::new(80, 80, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let bin = world.items.insert(Item::new_single(1777));
         world
             .internal_add_item_to_tile(pos, bin, CylinderFlags::NO_LIMIT)
@@ -315,7 +314,7 @@ mod tests {
         let gold = world.items.insert(Item::new_single(2148));
         assert_eq!(
             world.query_add_item_to_tile(pos, gold, CylinderFlags::NONE),
-            ReturnValue::NoError,
+            Ok(()),
             "Unpass dustbin must still accept a thrown TAKE item (not Unlay)"
         );
         world
@@ -333,7 +332,7 @@ mod tests {
         let mut world = beat_driven_test_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            1387,
+            ItemTypeId(1387),
             ItemType {
                 id: 1387,
                 server_id: 1387,
@@ -347,9 +346,9 @@ mod tests {
         let start = Position::new(80, 80, 7);
         let pad = Position::new(80, 81, 7);
         let dest = Position::new(90, 90, 7);
-        ensure_walkable_tile(&mut world.map, start, 100);
-        ensure_walkable_tile(&mut world.map, pad, 100);
-        ensure_walkable_tile(&mut world.map, dest, 100);
+        ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, pad, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, dest, ItemTypeId(100));
 
         let mut portal = Item::new_single(1387);
         portal.set_tele_dest(dest);
@@ -378,7 +377,7 @@ mod tests {
         let mut world = beat_driven_test_world();
         let mut db = (*world.items_db).clone();
         db.items.insert(
-            1387,
+            ItemTypeId(1387),
             ItemType {
                 id: 1387,
                 server_id: 1387,
@@ -392,9 +391,9 @@ mod tests {
         let start = Position::new(80, 80, 7);
         let pad = Position::new(80, 81, 7);
         let dest = Position::new(90, 90, 7);
-        ensure_walkable_tile(&mut world.map, start, 100);
-        ensure_walkable_tile(&mut world.map, pad, 100);
-        ensure_walkable_tile(&mut world.map, dest, 100);
+        ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, pad, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, dest, ItemTypeId(100));
 
         let mut portal = Item::new_single(1387);
         portal.set_tele_dest(dest);

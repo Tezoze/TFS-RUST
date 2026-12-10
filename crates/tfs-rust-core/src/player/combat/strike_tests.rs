@@ -6,6 +6,7 @@ use crate::test_support::{
     beat_driven_test_world, ensure_walkable_tile, insert_monster_with_config,
     insert_spectator_player, minimal_world, sim_hero_player,
 };
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{ConnId, Position};
 use tfs_rust_content::otb::ItemType;
 
@@ -22,9 +23,9 @@ fn equip_shield(world: &mut GameWorld, cid: CreatureId) {
         defense: 22,
         ..Default::default()
     };
-    if !world.items_db.items.contains_key(&server_id) {
+    if !world.items_db.items.contains_key(&ItemTypeId(server_id)) {
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
-        items.insert(server_id, it);
+        items.insert(ItemTypeId(server_id), it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
@@ -358,9 +359,9 @@ fn chargeable_weapon_wearout_destroys_last_charge() {
     let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 100, cfg);
 
     // Chargeable sword: ItemType.charges > 0, item.count = 1.
-    const SWORD_ID: u16 = 2376;
+    const SWORD_ID: ItemTypeId = ItemTypeId(2376);
     let it = ItemType {
-        server_id: SWORD_ID,
+        server_id: SWORD_ID.get(),
         weapon_type: WEAPON_SWORD,
         attack: 20,
         charges: 100,
@@ -409,7 +410,7 @@ fn probe_value_rolls_with_post_increase_skill() {
     player.base.learning_points = 30;
     player.fist_attack = 0;
     let pid = world.creatures.insert(CreatureKind::Player(player));
-    equip_item_sword(&mut world, pid, 2377, 20);
+    equip_item_sword(&mut world, pid, ItemTypeId(2377), 20);
     let mut cfg = MonsterAiConfig::default();
     cfg.defense = 0;
     cfg.armor = 0;
@@ -429,9 +430,9 @@ fn probe_value_rolls_with_post_increase_skill() {
     assert_eq!(p.base.learning_points, 30);
 }
 
-fn equip_item_sword(world: &mut GameWorld, cid: CreatureId, item_type: u16, attack: i32) {
+fn equip_item_sword(world: &mut GameWorld, cid: CreatureId, item_type: ItemTypeId, attack: i32) {
     let it = ItemType {
-        server_id: item_type,
+        server_id: item_type.get(),
         weapon_type: WEAPON_SWORD,
         attack,
         defense: 10,

@@ -770,7 +770,8 @@ impl GameWorld {
                         n.runtime.data
                     }
                 });
-            world.player_get_item_type_count_npc(player, item_id, data) as i32
+            world.player_get_item_type_count_npc(player, tfs_rust_common::ItemTypeId(item_id), data)
+                as i32
         };
         let quest = |id: u32| -> i32 { shared.borrow().player_quest_value_772(player, id) };
         let spell_k = |id: i32| -> i32 {

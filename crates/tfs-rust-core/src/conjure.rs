@@ -10,6 +10,7 @@
 //! Spell userdata).
 
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_lua::ConjureRequest;
 
 use crate::game_world::GameWorld;
@@ -58,13 +59,13 @@ fn resolve_conjure_count(
     if conjure_id == 0 {
         return Some(conjure_count);
     }
-    if !world.items_db.items.contains_key(&conjure_id) {
+    if !world.items_db.items.contains_key(&ItemTypeId(conjure_id)) {
         return None;
     }
     let charges = world
         .items_db
         .items
-        .get(&conjure_id)
+        .get(&ItemTypeId(conjure_id))
         .map_or(0, |t| t.charges);
     if charges != 0 {
         Some(Some(charges))
@@ -81,12 +82,13 @@ fn conjure_from_inventory(
 ) -> bool {
     let player = req.player;
     if req.reagent_id != 0 {
-        let Some(reagent) = world.find_item_of_type(cid, req.reagent_id, true, -1) else {
+        let Some(reagent) = world.find_item_of_type(cid, ItemTypeId(req.reagent_id), true, -1)
+        else {
             return fail(world, cid, ReturnValue::YouNeedAMagicItemToCastSpell);
         };
         let sub = count.map_or(-1, |c| c as i32);
         if world
-            .lua_script_item_transform(reagent.data().as_ffi(), req.conjure_id, sub)
+            .transform_item(reagent, ItemTypeId(req.conjure_id), sub)
             .ok()
             != Some(true)
         {
@@ -98,9 +100,14 @@ fn conjure_from_inventory(
     }
 
     let add_count = count.unwrap_or(1);
-    let Ok(Some(iid)) =
-        world.lua_script_player_add_item_full(player, req.conjure_id, add_count, -1, true, 0)
-    else {
+    let Ok(Some(iid)) = world.lua_script_player_add_item_full(
+        player,
+        ItemTypeId(req.conjure_id),
+        add_count,
+        -1,
+        true,
+        0,
+    ) else {
         return fail(world, cid, ReturnValue::NotPossible);
     };
     if let Some(item) = world.resolve_item_u64(iid) {
@@ -141,7 +148,7 @@ fn conjure_from_hands(
                 world.spell_spend_mana(cid, mana, soul);
             }
             if world
-                .lua_script_item_transform(iid.data().as_ffi(), req.conjure_id, sub)
+                .transform_item(iid, ItemTypeId(req.conjure_id), sub)
                 .ok()
                 != Some(true)
             {
@@ -160,7 +167,7 @@ fn conjure_from_hands(
     // 772 `CreateArrows` (`magic.cc:1848-1871`): `CreateAtCreature` puts the stack in
     // the first free body slot that takes it, then a body container, then the floor.
     let add_count = count.unwrap_or(1).min(u32::from(u16::MAX)) as u16;
-    let Some(iid) = world.create_at_creature(cid, req.conjure_id, add_count) else {
+    let Some(iid) = world.create_at_creature(cid, ItemTypeId(req.conjure_id), add_count) else {
         return fail(world, cid, ReturnValue::NotPossible);
     };
     maybe_start_duration_decay(world, iid);
@@ -187,7 +194,7 @@ pub(crate) fn rune_spell_without_blank(world: &GameWorld, cid: CreatureId, words
 
 fn slot_is_reagent(world: &GameWorld, slot: Option<ItemId>, reagent_id: u16) -> bool {
     slot.and_then(|iid| world.items.get(iid))
-        .is_some_and(|item| item.item_type == reagent_id)
+        .is_some_and(|item| item.item_type == ItemTypeId(reagent_id))
 }
 
 fn maybe_start_duration_decay(world: &mut GameWorld, iid: ItemId) {
@@ -198,7 +205,7 @@ fn maybe_start_duration_decay(world: &mut GameWorld, iid: ItemId) {
 
 fn fail(world: &mut GameWorld, cid: CreatureId, rv: ReturnValue) -> bool {
     world
-        .lua_script_player_send_cancel_message(cid.data().as_ffi(), rv.description().into())
+        .send_cancel_message_to(cid, rv.description().into())
         .log_refused();
     if let Some(pos) = world.creatures.get(cid).map(|k| k.position()) {
         world.broadcast_magic_effect(pos, CONST_ME_POFF);
@@ -224,23 +231,23 @@ mod tests {
     use tfs_rust_common::Position;
     use tfs_rust_lua::ConjureRequest;
 
-    const BLANK: u16 = 2260;
-    const RUNE: u16 = 2287;
-    const ARROW: u16 = 2544;
+    const BLANK: ItemTypeId = ItemTypeId(2260);
+    const RUNE: ItemTypeId = ItemTypeId(2287);
+    const ARROW: ItemTypeId = ItemTypeId(2544);
 
     fn req(
         player: u64,
         mana: i32,
-        reagent: u16,
-        conjure: u16,
+        reagent: ItemTypeId,
+        conjure: ItemTypeId,
         count: Option<u32>,
     ) -> ConjureRequest {
         ConjureRequest {
             player,
             mana_cost: mana,
             soul_cost: 0,
-            reagent_id: reagent,
-            conjure_id: conjure,
+            reagent_id: reagent.get(),
+            conjure_id: conjure.get(),
             conjure_count: count,
             effect: 14,
         }
@@ -249,7 +256,9 @@ mod tests {
     fn register_types(world: &mut GameWorld, ids: &[u16]) {
         let db = Arc::get_mut(&mut world.items_db).expect("unique items_db");
         for &id in ids {
-            db.items.entry(id).or_insert_with(|| pickup_item_type(id));
+            db.items
+                .entry(ItemTypeId(id))
+                .or_insert_with(|| pickup_item_type(ItemTypeId(id)));
         }
     }
 
@@ -258,7 +267,7 @@ mod tests {
         ensure_walkable_tile_if_absent(&mut world.map, pos);
         world.mechanics.profile.classic_equipment_slots = true;
         let cid = insert_player(world, test_player("c", pos));
-        let bag = equip(world, cid, InventorySlot::Backpack as u8, 1987);
+        let bag = equip(world, cid, InventorySlot::Backpack as u8, ItemTypeId(1987));
         world.hydrate_container_if_needed(bag);
         cid
     }
@@ -268,12 +277,12 @@ mod tests {
         ensure_walkable_tile_if_absent(&mut world.map, pos);
         world.mechanics.profile.classic_equipment_slots = true;
         let cid = insert_player(world, player);
-        let bag = equip(world, cid, InventorySlot::Backpack as u8, 1987);
+        let bag = equip(world, cid, InventorySlot::Backpack as u8, ItemTypeId(1987));
         world.hydrate_container_if_needed(bag);
         cid
     }
 
-    fn equip(world: &mut GameWorld, cid: CreatureId, slot: u8, type_id: u16) -> ItemId {
+    fn equip(world: &mut GameWorld, cid: CreatureId, slot: u8, type_id: ItemTypeId) -> ItemId {
         let mut item = Item::new(type_id, 1);
         item.parent = Some(Cylinder::Inventory {
             player_id: cid,
@@ -292,7 +301,7 @@ mod tests {
         let cid = spawn(&mut world);
         assert!(!apply(
             &mut world,
-            &req(cid.data().as_ffi(), 120, BLANK, 9, None)
+            &req(cid.data().as_ffi(), 120, BLANK, ItemTypeId(9), None)
         ));
     }
 
@@ -306,7 +315,7 @@ mod tests {
             db.items.insert(RUNE, it);
         }
         let cid = spawn(&mut world);
-        register_types(&mut world, &[BLANK]);
+        register_types(&mut world, &[BLANK.get()]);
         equip(&mut world, cid, InventorySlot::Left as u8, BLANK);
         assert!(apply(
             &mut world,
@@ -323,7 +332,7 @@ mod tests {
     #[test]
     fn missing_hand_reagent_fails() {
         let mut world = minimal_world();
-        register_types(&mut world, &[BLANK, RUNE]);
+        register_types(&mut world, &[BLANK.get(), RUNE.get()]);
         let cid = spawn(&mut world);
         assert!(!apply(
             &mut world,
@@ -334,7 +343,7 @@ mod tests {
     #[test]
     fn left_hand_reagent_succeeds() {
         let mut world = minimal_world();
-        register_types(&mut world, &[BLANK, RUNE]);
+        register_types(&mut world, &[BLANK.get(), RUNE.get()]);
         let cid = spawn(&mut world);
         equip(&mut world, cid, InventorySlot::Left as u8, BLANK);
         assert!(apply(
@@ -350,7 +359,7 @@ mod tests {
     #[test]
     fn dual_hand_skips_second_when_mana_short() {
         let mut world = minimal_world();
-        register_types(&mut world, &[BLANK, RUNE]);
+        register_types(&mut world, &[BLANK.get(), RUNE.get()]);
         let mut p = test_player("c", Position::new(100, 100, 7));
         p.mana = 50;
         p.max_mana = 200;
@@ -378,7 +387,7 @@ mod tests {
     #[test]
     fn reagent_zero_adds_to_inventory() {
         let mut world = minimal_world();
-        register_types(&mut world, &[ARROW]);
+        register_types(&mut world, &[ARROW.get()]);
         {
             let db = Arc::get_mut(&mut world.items_db).expect("db");
             if let Some(it) = db.items.get_mut(&ARROW) {
@@ -388,7 +397,7 @@ mod tests {
         let cid = spawn(&mut world);
         assert!(apply(
             &mut world,
-            &req(cid.data().as_ffi(), 100, 0, ARROW, Some(10))
+            &req(cid.data().as_ffi(), 100, ItemTypeId(0), ARROW, Some(10))
         ));
         let ammo = world.get_player_inventory_item(cid, InventorySlot::Ammo as u8);
         let found = ammo
@@ -402,7 +411,7 @@ mod tests {
     fn backpack_path_transforms_non_hand_reagent() {
         let mut world = minimal_world();
         world.mechanics.profile.conjure_from_hands_only = false;
-        register_types(&mut world, &[BLANK, RUNE]);
+        register_types(&mut world, &[BLANK.get(), RUNE.get()]);
         let cid = spawn(&mut world);
         equip(&mut world, cid, InventorySlot::Ammo as u8, BLANK);
         assert!(apply(

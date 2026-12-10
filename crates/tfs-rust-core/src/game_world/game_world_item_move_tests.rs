@@ -2,6 +2,7 @@ use super::*;
 use crate::item::Item;
 use crate::test_support::{ensure_walkable_tile, minimal_world};
 use crate::tile::{Tile, TileBody, flags as tilestate};
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::ZoneType;
 
 fn tile_has(world: &GameWorld, pos: Position, item_id: ItemId) -> bool {
@@ -16,18 +17,18 @@ fn throw_onto_hole_drops_item_downstairs() {
     let from = Position::new(99, 100, 7);
     let hole = Position::new(100, 100, 7);
     let below = Position::new(100, 100, 8);
-    ensure_walkable_tile(&mut world.map, from, 100);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(100));
     world.map.insert_tile(
         hole,
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
             ground_item: None,
             stacks: None,
             flags: tilestate::FLOORCHANGE_DOWN,
             zone: ZoneType::Normal,
         }),
     );
-    ensure_walkable_tile(&mut world.map, below, 100);
+    ensure_walkable_tile(&mut world.map, below, ItemTypeId(100));
 
     let gold = world.items.insert(Item::new(2148, 1));
     world
@@ -62,18 +63,18 @@ fn throw_onto_south_stairs_moves_item_upstairs() {
     let from = Position::new(100, 99, 8);
     let stairs = Position::new(100, 100, 8);
     let dest = Position::new(100, 101, 7);
-    ensure_walkable_tile(&mut world.map, from, 100);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(100));
     world.map.insert_tile(
         stairs,
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
             ground_item: None,
             stacks: None,
             flags: tilestate::FLOORCHANGE_SOUTH,
             zone: ZoneType::Normal,
         }),
     );
-    ensure_walkable_tile(&mut world.map, dest, 100);
+    ensure_walkable_tile(&mut world.map, dest, ItemTypeId(100));
 
     let gold = world.items.insert(Item::new(2148, 1));
     world
@@ -102,14 +103,14 @@ fn add_item_directly_on_hole_also_falls_through() {
     world.map.insert_tile(
         hole,
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
             ground_item: None,
             stacks: None,
             flags: tilestate::FLOORCHANGE_DOWN,
             zone: ZoneType::Normal,
         }),
     );
-    ensure_walkable_tile(&mut world.map, below, 100);
+    ensure_walkable_tile(&mut world.map, below, ItemTypeId(100));
 
     let gold = world.items.insert(Item::new(2148, 1));
     world
@@ -130,16 +131,16 @@ fn throw_empty_vial_from_hand_onto_tile() {
     let mut world = minimal_world();
     let from = Position::new(100, 100, 7);
     let to = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, from, 100);
-    ensure_walkable_tile(&mut world.map, to, 100);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(100));
+    ensure_walkable_tile(&mut world.map, to, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Thrower", from));
     world.map.register_creature_at(from, cid);
 
-    const VIAL: u16 = 2006;
+    const VIAL: ItemTypeId = ItemTypeId(2006);
     let mut it = ItemType {
-        id: VIAL,
-        server_id: VIAL,
-        client_id: VIAL,
+        id: VIAL.get(),
+        server_id: VIAL.get(),
+        client_id: VIAL.get(),
         group: ItemType::GROUP_FLUID,
         ..ItemType::default()
     };
@@ -185,12 +186,17 @@ fn throw_empty_vial_from_hand_onto_tile() {
     );
 }
 
-fn register_moveable(world: &mut GameWorld, type_id: u16, take: bool, allow_pickupable: bool) {
+fn register_moveable(
+    world: &mut GameWorld,
+    type_id: ItemTypeId,
+    take: bool,
+    allow_pickupable: bool,
+) {
     use tfs_rust_content::otb::ItemType;
     let mut it = ItemType {
-        id: type_id,
-        server_id: type_id,
-        client_id: type_id,
+        id: type_id.get(),
+        server_id: type_id.get(),
+        client_id: type_id.get(),
         flags: if take { 1 << 5 } else { 0 }, // FLAG_PICKUPABLE / TAKE
         allow_pickupable,
         ..ItemType::default()
@@ -207,12 +213,12 @@ fn non_takeable_table_cannot_throw_beyond_two_tiles() {
     use crate::test_support::{insert_player, test_player};
 
     let mut world = minimal_world();
-    const TABLE: u16 = 1622;
+    const TABLE: ItemTypeId = ItemTypeId(1622);
     register_moveable(&mut world, TABLE, false, true);
     let from = Position::new(100, 100, 7);
     let dest = Position::new(103, 100, 7);
-    ensure_walkable_tile(&mut world.map, from, 100);
-    ensure_walkable_tile(&mut world.map, dest, 100);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(100));
+    ensure_walkable_tile(&mut world.map, dest, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Hauler", from));
     world.map.register_creature_at(from, cid);
 
@@ -241,14 +247,14 @@ fn non_takeable_table_can_throw_two_tiles() {
     use crate::test_support::{insert_player, test_player};
 
     let mut world = minimal_world();
-    const TABLE: u16 = 1622;
+    const TABLE: ItemTypeId = ItemTypeId(1622);
     register_moveable(&mut world, TABLE, false, true);
     let from = Position::new(100, 100, 7);
     let mid = Position::new(101, 100, 7);
     let dest = Position::new(102, 100, 7);
-    ensure_walkable_tile(&mut world.map, from, 100);
-    ensure_walkable_tile(&mut world.map, mid, 100);
-    ensure_walkable_tile(&mut world.map, dest, 100);
+    ensure_walkable_tile(&mut world.map, from, ItemTypeId(100));
+    ensure_walkable_tile(&mut world.map, mid, ItemTypeId(100));
+    ensure_walkable_tile(&mut world.map, dest, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Hauler", from));
     world.map.register_creature_at(from, cid);
 
@@ -276,12 +282,12 @@ fn takeable_item_can_throw_beyond_two_tiles() {
     use crate::test_support::{insert_player, test_player};
 
     let mut world = minimal_world();
-    const GOLD: u16 = 2148;
+    const GOLD: ItemTypeId = ItemTypeId(2148);
     register_moveable(&mut world, GOLD, true, false);
     let from = Position::new(100, 100, 7);
     let dest = Position::new(105, 100, 7);
     for x in 100..=105 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 100);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(100));
     }
     let cid = insert_player(&mut world, test_player("Thrower", from));
     world.map.register_creature_at(from, cid);

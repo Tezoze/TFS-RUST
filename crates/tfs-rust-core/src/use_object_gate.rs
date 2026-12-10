@@ -12,7 +12,11 @@ impl GameWorld {
         self.items_db
             .client_to_server
             .get(&client_type)
-            .and_then(|server| self.items_db.items.get(server))
+            .and_then(|server| {
+                self.items_db
+                    .items
+                    .get(&tfs_rust_common::ItemTypeId(*server))
+            })
             .is_some_and(|t| t.useable())
     }
 }

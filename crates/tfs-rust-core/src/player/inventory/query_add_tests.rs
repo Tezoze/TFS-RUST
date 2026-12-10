@@ -57,7 +57,7 @@ fn head_item_fits_head_slot() {
         None,
         None,
     );
-    assert_eq!(ret, ReturnValue::NoError);
+    assert_eq!(ret, Ok(()));
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn non_classic_sword_in_right_slot_cannot_be_dressed() {
         None,
         None,
     );
-    assert_eq!(ret, ReturnValue::CannotBeDressed);
+    assert_eq!(ret, Err(ReturnValue::CannotBeDressed));
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn non_classic_shield_in_right_slot_ok() {
         None,
         None,
     );
-    assert_eq!(ret, ReturnValue::NoError);
+    assert_eq!(ret, Ok(()));
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn two_handed_with_left_occupied_needs_free_hands() {
         None,
         Some(right),
     );
-    assert_eq!(ret, ReturnValue::BothHandsNeedToBeFree);
+    assert_eq!(ret, Err(ReturnValue::BothHandsNeedToBeFree));
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn dual_weapon_blocked() {
         Some(left),
         None,
     );
-    assert_eq!(ret, ReturnValue::CanOnlyUseOneWeapon);
+    assert_eq!(ret, Err(ReturnValue::CanOnlyUseOneWeapon));
 }
 
 /// L7 — 772 allows a shield in each hand (`isWeapon()` excludes shields, so
@@ -153,7 +153,7 @@ fn dual_shield_allowed_772() {
         Some(left),
         None,
     );
-    assert_eq!(ret, ReturnValue::NoError);
+    assert_eq!(ret, Ok(()));
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn classic_ammo_slot_accepts_non_ammo() {
         None,
         None,
     );
-    assert_eq!(ret, ReturnValue::NoError);
+    assert_eq!(ret, Ok(()));
 }
 
 /// Regression: tools (e.g. shovel) in hand slots — `player.cpp` ~2516–2552 with classic slots.
@@ -188,7 +188,7 @@ fn classic_hand_slots_accept_tools_like_tfs() {
             None,
             None,
         );
-        assert_eq!(ret, ReturnValue::NoError, "slot {slot}");
+        assert_eq!(ret, Ok(()), "slot {slot}");
     }
 }
 
@@ -205,7 +205,7 @@ fn non_classic_hand_slots_reject_tools_like_tfs() {
             None,
             None,
         );
-        assert_eq!(ret, ReturnValue::CannotBeDressed, "slot {slot}");
+        assert_eq!(ret, Err(ReturnValue::CannotBeDressed), "slot {slot}");
     }
 }
 
@@ -220,7 +220,7 @@ fn non_classic_left_shield_cannot_be_dressed() {
         None,
         None,
     );
-    assert_eq!(ret, ReturnValue::CannotBeDressed);
+    assert_eq!(ret, Err(ReturnValue::CannotBeDressed));
 }
 
 #[test]
@@ -251,7 +251,7 @@ fn classic_hand_slots_accept_tools_in_772_world() {
         let rv = world.player_query_add(cid, slot, item_id, 1, CylinderFlags::NONE);
         assert_eq!(
             rv,
-            ReturnValue::NoError,
+            Ok(()),
             "772 hand slot {slot} must accept a generic pickupable item"
         );
     }
@@ -282,7 +282,7 @@ fn classic_hand_slots_accept_wand_when_other_hand_empty() {
         );
         assert_eq!(
             ret,
-            ReturnValue::NoError,
+            Ok(()),
             "772 hand slot {slot} must accept a wand when the other hand is empty"
         );
     }
@@ -308,7 +308,7 @@ fn classic_hand_slots_reject_two_weapons() {
         Some(left),
         None,
     );
-    assert_eq!(ret, ReturnValue::CanOnlyUseOneWeapon);
+    assert_eq!(ret, Err(ReturnValue::CanOnlyUseOneWeapon));
 }
 
 /// 772 classic hand slots allow a wand opposite a shield.
@@ -331,7 +331,7 @@ fn classic_hand_slots_allow_wand_with_shield() {
         Some(left),
         None,
     );
-    assert_eq!(ret, ReturnValue::NoError);
+    assert_eq!(ret, Ok(()));
 }
 
 /// Full 772 world: a fresh player can query-add a wand into either empty hand.
@@ -339,7 +339,9 @@ fn classic_hand_slots_allow_wand_with_shield() {
 fn wand_query_adds_to_empty_hand_in_772_world() {
     let mut world = beat_driven_test_world();
     let mut items_db = (*world.items_db).clone();
-    items_db.items.insert(1234, wand_type());
+    items_db
+        .items
+        .insert(tfs_rust_common::ItemTypeId(1234), wand_type());
     world.items_db = Arc::new(items_db);
 
     let pos = Position::new(100, 100, 7);
@@ -350,7 +352,7 @@ fn wand_query_adds_to_empty_hand_in_772_world() {
         let rv = world.player_query_add(cid, slot, item_id, 1, CylinderFlags::NONE);
         assert_eq!(
             rv,
-            ReturnValue::NoError,
+            Ok(()),
             "772 hand slot {slot} must accept a wand when both hands are empty"
         );
     }

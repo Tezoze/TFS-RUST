@@ -5,16 +5,16 @@
 /// `ComputeDamage` (one `random(-Variation, Variation)`, `magic.cc:776`) before
 /// `Combat` finds there is no creature and throws `NOCREATURE` (`magic.cc:872`).
 /// Light and heavy magic missile, sudden death, soulfire and envenom.
-pub(crate) fn rune_damage_variation(rune_id: u16) -> Option<i32> {
+pub(crate) fn rune_damage_variation(rune_id: ItemTypeId) -> Option<i32> {
     match rune_id {
-        3174 => Some(5),
-        3198 => Some(10),
-        3155 | 3195 | 3179 => Some(20),
+        ItemTypeId(3174) => Some(5),
+        ItemTypeId(3198) => Some(10),
+        ItemTypeId(3155 | 3195 | 3179) => Some(20),
         _ => None,
     }
 }
 
-use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ConditionType;
 
@@ -24,16 +24,16 @@ use crate::monster::illusion::{IllusionOutfit, is_illusion_condition};
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
-const DESTROY_FIELD: u16 = 3148;
-const ANTIDOTE: u16 = 3153;
-const CHAMELEON: u16 = 3178;
+const DESTROY_FIELD: ItemTypeId = ItemTypeId(3148);
+const ANTIDOTE: ItemTypeId = ItemTypeId(3153);
+const CHAMELEON: ItemTypeId = ItemTypeId(3178);
 const EFFECT_POFF: u8 = 3;
 const EFFECT_MAGIC_BLUE: u8 = 13;
 /// `ObjectIllusion(Actor, 0, 0, Dest, 200)` (`magic.cc:4183`).
 const CHAMELEON_DURATION: i32 = 200;
 
 /// Whether `rune_id` has a native 7.72 arm here rather than a data pack script.
-pub(crate) fn is_native_rune(rune_id: u16) -> bool {
+pub(crate) fn is_native_rune(rune_id: ItemTypeId) -> bool {
     matches!(
         rune_id,
         DESTROY_FIELD
@@ -54,7 +54,7 @@ impl GameWorld {
     pub(crate) fn cast_native_rune_772(
         &mut self,
         cid: CreatureId,
-        rune_id: u16,
+        rune_id: ItemTypeId,
         dest: Position,
         dest_item: Option<ItemId>,
         target: Option<CreatureId>,
@@ -111,8 +111,7 @@ impl GameWorld {
             })
             .collect();
         for id in fields {
-            self.lua_script_item_remove(id.data().as_ffi(), -1)
-                .log_refused();
+            self.remove_item_count(id, -1).log_refused();
         }
         self.broadcast_magic_effect(dest, EFFECT_POFF);
         Ok(())

@@ -6,6 +6,7 @@
 //! Per-tile: `u16 x, u16 y, u8 z, u32 item_count`, then nested `saveItem` payloads.
 //! Ground is never stored. Nested containers use `ATTR_CONTAINER_ITEMS` (23).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::error::{Result, TfsRustError};
 use tfs_rust_common::{Position, PropStream, PropWriteStream};
 use tfs_rust_db::TileStoreRow;
@@ -22,7 +23,7 @@ use crate::tile::Tile;
 /// Decoded house-tile item (tests + loader).
 #[derive(Debug, Clone)]
 pub struct LoadedHouseItem {
-    pub server_id: u16,
+    pub server_id: ItemTypeId,
     pub item: Item,
     pub children: Vec<Self>,
 }
@@ -85,7 +86,7 @@ fn write_saved_item(world: &GameWorld, item_id: ItemId, w: &mut PropWriteStream)
     let Some(item) = world.items.get(item_id) else {
         return;
     };
-    w.write_u16(item.item_type);
+    w.write_u16(item.item_type.get());
     let attr = write_item_blob(item, &world.items_db);
     for b in attr {
         w.write_u8(b);
@@ -156,7 +157,7 @@ fn read_saved_item(
     items_db: &tfs_rust_content::items::ItemDatabase,
 ) -> Result<LoadedHouseItem> {
     let server_id = stream.read_u16()?;
-    let is_container = items_db.is_container(server_id);
+    let is_container = items_db.is_container(ItemTypeId(server_id));
     let parsed = parse_item_blob_from_stream(stream, is_container)?;
     let mut item = Item::new_single(server_id);
     item.attributes = Some(Box::new(parsed.attrs));
@@ -176,7 +177,7 @@ fn read_saved_item(
         }
     }
     Ok(LoadedHouseItem {
-        server_id,
+        server_id: ItemTypeId(server_id),
         item,
         children,
     })
@@ -257,7 +258,7 @@ fn place_loaded_item(
 ) -> Option<ItemId> {
     let Some(loaded_it) = world.items_db.items.get(&loaded.server_id).cloned() else {
         tracing::warn!(
-            itemtype = loaded.server_id,
+            itemtype = %loaded.server_id,
             "house tile_store unknown item — skipped"
         );
         return None;
@@ -271,7 +272,8 @@ fn place_loaded_item(
                 .get(existing)
                 .map_or(loaded.server_id, |item| item.item_type);
             // Saved id is the pre-cutover server id of the map item. Keep the client id.
-            let new_type = if super::legacy_ids::client_id(loaded.server_id) == Some(map_type) {
+            let new_type = if super::legacy_ids::client_id(loaded.server_id) == Some(map_type.get())
+            {
                 map_type
             } else {
                 loaded.server_id
@@ -309,7 +311,7 @@ fn place_loaded_item(
         }
         // Map changed since save — TFS discards stationary via dummy read; do not add a 2nd door.
         tracing::debug!(
-            itemtype = loaded.server_id,
+            itemtype = %loaded.server_id,
             x = pos.x,
             y = pos.y,
             z = pos.z,
@@ -369,10 +371,13 @@ fn find_matching_stationary(
             return Some(id);
         }
         // tile_store still has the old server id of this map item (passthrough 1638 → 2338).
-        if super::legacy_ids::client_id(loaded.server_id) == Some(item.item_type) {
+        if super::legacy_ids::client_id(loaded.server_id) == Some(item.item_type.get()) {
             return Some(id);
         }
-        if loaded_is_door && map_it.is_door() && item.item_type.abs_diff(loaded.server_id) == 1 {
+        if loaded_is_door
+            && map_it.is_door()
+            && item.item_type.get().abs_diff(loaded.server_id.get()) == 1
+        {
             // Open/closed pair only. Any two doors used to match, which turned a
             // passthrough into a closed door after the id flip.
             if want_door != 0 && item_door_id(item) != 0 && item_door_id(item) != want_door {

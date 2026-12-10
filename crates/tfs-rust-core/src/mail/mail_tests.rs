@@ -6,6 +6,7 @@ use crate::test_support::{
 };
 use crate::tile::flags as tile_flags;
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::PlayerGuid;
 use tfs_rust_content::items::ITEM_TYPE_MAILBOX;
 use tfs_rust_content::otb::ItemType;
@@ -15,7 +16,7 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
     let mut world = beat_driven_test_world();
     let mut db = (*world.items_db).clone();
     db.items.insert(
-        2593,
+        ItemTypeId(2593),
         ItemType {
             id: 2593,
             server_id: 2593,
@@ -26,8 +27,8 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
     db.items.insert(
         ITEM_LETTER,
         ItemType {
-            id: ITEM_LETTER,
-            server_id: ITEM_LETTER,
+            id: ITEM_LETTER.get(),
+            server_id: ITEM_LETTER.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -35,8 +36,8 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
     db.items.insert(
         ITEM_LETTER_STAMPED,
         ItemType {
-            id: ITEM_LETTER_STAMPED,
-            server_id: ITEM_LETTER_STAMPED,
+            id: ITEM_LETTER_STAMPED.get(),
+            server_id: ITEM_LETTER_STAMPED.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -44,8 +45,8 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
     db.items.insert(
         ITEM_PARCEL,
         ItemType {
-            id: ITEM_PARCEL,
-            server_id: ITEM_PARCEL,
+            id: ITEM_PARCEL.get(),
+            server_id: ITEM_PARCEL.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -53,8 +54,8 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
     db.items.insert(
         ITEM_PARCEL_STAMPED,
         ItemType {
-            id: ITEM_PARCEL_STAMPED,
-            server_id: ITEM_PARCEL_STAMPED,
+            id: ITEM_PARCEL_STAMPED.get(),
+            server_id: ITEM_PARCEL_STAMPED.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -62,8 +63,8 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
     db.items.insert(
         ITEM_LABEL,
         ItemType {
-            id: ITEM_LABEL,
-            server_id: ITEM_LABEL,
+            id: ITEM_LABEL.get(),
+            server_id: ITEM_LABEL.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -78,7 +79,7 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
         },
     );
     let pos = Position::new(80, 80, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     if let Some(t) = world.map.get_tile_mut(pos) {
         t.body_mut().flags |= tile_flags::MAILBOX;
     }
@@ -107,7 +108,7 @@ fn parse_trims_and_requires_two_lines() {
 fn letter_to_online_player_stamps_and_lands_in_town_locker() {
     let (mut world, pos) = setup_mailbox_world();
     let start = Position::new(81, 80, 7);
-    ensure_walkable_tile(&mut world.map, start, 100);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
     let mut hero = test_player("Hero", start);
     hero.guid = PlayerGuid::new(42);
     let cid = insert_player(&mut world, hero);
@@ -197,7 +198,7 @@ fn unknown_town_leaves_letter_unstamped() {
 fn parcel_uses_label_text() {
     let (mut world, pos) = setup_mailbox_world();
     let start = Position::new(81, 80, 7);
-    ensure_walkable_tile(&mut world.map, start, 100);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
     let mut hero = test_player("Hero", start);
     hero.guid = PlayerGuid::new(7);
     let cid = insert_player(&mut world, hero);
@@ -277,7 +278,7 @@ fn offline_guid_queues_mail_outbox() {
             .records
             .iter()
             .any(|r| r.pid == crate::depot_append::LOCKER_ROOT_PID_BASE + 1
-                && r.itemtype == ITEM_LETTER_STAMPED),
+                && r.itemtype == ITEM_LETTER_STAMPED.get()),
         "offline serialize uses locker-root pid so load_depot_table places beside the chest"
     );
     assert!(
@@ -384,14 +385,14 @@ fn login_before_ack_sees_mail() {
             .items
             .depot
             .iter()
-            .any(|r| r.itemtype == ITEM_LETTER_STAMPED),
+            .any(|r| r.itemtype == ITEM_LETTER_STAMPED.get()),
         "stale load must receive spliced mail"
     );
     let letter_sid = loaded
         .items
         .depot
         .iter()
-        .find(|r| r.itemtype == ITEM_LETTER_STAMPED)
+        .find(|r| r.itemtype == ITEM_LETTER_STAMPED.get())
         .map(|r| r.sid)
         .expect("letter sid");
     assert_eq!(
@@ -423,7 +424,7 @@ fn login_splice_prepends_ahead_of_existing_locker_items() {
         .items
         .depot
         .iter()
-        .find(|r| r.itemtype == ITEM_LETTER_STAMPED)
+        .find(|r| r.itemtype == ITEM_LETTER_STAMPED.get())
         .expect("letter");
     let coin = loaded
         .items
@@ -476,7 +477,7 @@ fn login_after_ack_does_not_duplicate() {
 fn house_dump_skips_online_guid() {
     let (mut world, _pos) = setup_mailbox_world();
     let start = Position::new(81, 80, 7);
-    ensure_walkable_tile(&mut world.map, start, 100);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
     let mut hero = test_player("Hero", start);
     hero.guid = PlayerGuid::new(42);
     let cid = insert_player(&mut world, hero);
@@ -523,7 +524,10 @@ fn two_offline_letters_accumulate_in_outbox() {
     assert_eq!(
         pending
             .iter()
-            .filter(|p| p.records.iter().any(|r| r.itemtype == ITEM_LETTER_STAMPED))
+            .filter(|p| p
+                .records
+                .iter()
+                .any(|r| r.itemtype == ITEM_LETTER_STAMPED.get()))
             .count(),
         2
     );
@@ -566,7 +570,7 @@ fn stale_load_after_ack_splices_missing_rows() {
             .items
             .depot
             .iter()
-            .any(|r| r.itemtype == ITEM_LETTER_STAMPED),
+            .any(|r| r.itemtype == ITEM_LETTER_STAMPED.get()),
         "ack then stale PlayerLoaded must still splice"
     );
     assert!(
@@ -637,7 +641,7 @@ fn lookup_success_delivers_held_letter_to_locker() {
     use slotmap::Key;
     let (mut world, pos) = setup_mailbox_world();
     let start = Position::new(81, 80, 7);
-    ensure_walkable_tile(&mut world.map, start, 100);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
     let mut hero = test_player("Hero", start);
     hero.guid = PlayerGuid::new(42);
     let cid = insert_player(&mut world, hero);
@@ -670,7 +674,7 @@ fn lookup_success_delivers_held_letter_to_locker() {
 fn open_locker_gets_mail_at_front_slot() {
     let (mut world, pos) = setup_mailbox_world();
     let start = Position::new(81, 80, 7);
-    ensure_walkable_tile(&mut world.map, start, 100);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
     let mut hero = test_player("Hero", start);
     hero.guid = PlayerGuid::new(42);
     let cid = insert_player(&mut world, hero);

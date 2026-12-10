@@ -65,7 +65,7 @@ pub fn try_native_instant_cast(
 /// Native rune `onCastSpell` — `rune:{item_id}` key.
 pub fn try_native_rune_cast(
     world: &mut GameWorld,
-    rune_id: u16,
+    rune_id: tfs_rust_common::ItemTypeId,
     cid: CreatureId,
     target_creature: Option<CreatureId>,
     target_pos: Option<(u16, u16, u8)>,

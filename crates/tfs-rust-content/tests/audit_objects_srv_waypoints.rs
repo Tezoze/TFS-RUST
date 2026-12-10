@@ -180,7 +180,7 @@ fn audit_objects_srv_waypoints_vs_otb() {
     for (id, label) in [(102u16, "grass"), (103, "dirt"), (104, "sand")] {
         println!(
             "  canonical {label} server {id} -> rust effective wp {}",
-            db.ground_speed_for_item(id)
+            db.ground_speed_for_item(tfs_rust_common::ItemTypeId(id))
         );
     }
 

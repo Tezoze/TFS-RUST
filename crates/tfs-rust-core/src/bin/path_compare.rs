@@ -103,7 +103,7 @@ fn build_map(s: &Scenario) -> Map {
                 map.insert_tile(
                     Position::new(x, y, 7),
                     Tile::Normal(TileBody {
-                        ground: Some(wp as u16),
+                        ground: Some(tfs_rust_common::ItemTypeId(wp as u16)),
 
                         ground_item: None,
                         stacks: None,

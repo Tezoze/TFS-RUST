@@ -443,7 +443,7 @@ impl ItemDatabase {
             client_to_server.insert(*id, *id);
         }
         Ok(Self {
-            items,
+            items: crate::items::key_by_item_type_id(items),
             client_to_server,
         })
     }
@@ -808,6 +808,7 @@ fn push_bool(out: &mut Vec<(&str, String)>, key: &'static str, value: Option<boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tfs_rust_common::ItemTypeId;
 
     #[test]
     fn duplicate_id_is_refused() {
@@ -855,17 +856,17 @@ mod tests {
             )
         "#;
         let db = ItemDatabase::from_ron_str(text, Path::new("items.ron")).expect("ron");
-        let gold = db.items.get(&3031).expect("gold");
+        let gold = db.items.get(&ItemTypeId(3031)).expect("gold");
         assert_eq!(gold.client_id, 3031);
         assert_eq!(gold.server_id, 3031);
         assert!(gold.stackable());
         assert_eq!(gold.plural_name, "gold coins");
         assert_eq!(gold.weight, 10);
-        let sand = db.items.get(&425).expect("sand");
+        let sand = db.items.get(&ItemTypeId(425)).expect("sand");
         assert_eq!(sand.speed, 70);
         assert!(sand.is_ground_tile());
         assert!(sand.block_path_find());
-        let lever = db.items.get(&2773).expect("lever");
+        let lever = db.items.get(&ItemTypeId(2773)).expect("lever");
         assert_eq!(lever.decay_time, 0);
         assert_eq!(lever.decay_to, -1);
     }
@@ -876,18 +877,18 @@ mod tests {
         let db = ItemDatabase::load_ron(&path).expect("772 items.ron");
         assert!(db.items.len() > 4000);
         // 7.72 `objects.srv`: 425 is plain sandstone; the blocking one is 427, shown as 425.
-        let sand = db.items.get(&425).expect("sandstone");
+        let sand = db.items.get(&ItemTypeId(425)).expect("sandstone");
         assert_eq!(sand.speed, 70);
         assert!(!sand.block_solid());
         assert!(!sand.is_animation());
-        let blocking = db.items.get(&427).expect("blocking sandstone");
+        let blocking = db.items.get(&ItemTypeId(427)).expect("blocking sandstone");
         assert!(blocking.block_solid());
         assert_eq!(blocking.client_id, 425);
-        let lever = db.items.get(&2773).expect("lever");
+        let lever = db.items.get(&ItemTypeId(2773)).expect("lever");
         assert_eq!(lever.decay_time, 0);
         assert_eq!(lever.decay_to, -1);
         assert_eq!(sand.client_id, sand.server_id);
-        let gold = db.items.get(&3031).expect("gold");
+        let gold = db.items.get(&ItemTypeId(3031)).expect("gold");
         assert_eq!(gold.name, "gold coin");
         assert!(gold.stackable());
     }
@@ -954,7 +955,7 @@ mod tests {
             );
             // XML `blockpathfind="1"` on these three is stored as BlockPathFind.
             // The OTB loader keeps the attribute string and does not set the bit.
-            if !matches!(*id, 2142 | 2143 | 2149) {
+            if !matches!(id.get(), 2142 | 2143 | 2149) {
                 assert_eq!(
                     src.block_path_find(),
                     dst.block_path_find(),
@@ -969,34 +970,34 @@ mod tests {
     fn version_800_ron_appends_srv_types_after_772() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/800/items.ron");
         let db = ItemDatabase::load_ron(&path).expect("800 items.ron");
-        let door = db.items.get(&5099).expect("open door");
+        let door = db.items.get(&ItemTypeId(5099)).expect("open door");
         assert!(door.is_door());
         assert!(door.always_on_top());
         assert!(!door.block_solid());
-        let closed = db.items.get(&5098).expect("closed door");
+        let closed = db.items.get(&ItemTypeId(5098)).expect("closed door");
         assert!(closed.block_solid());
         assert!(closed.block_projectile());
-        let floor = db.items.get(&17100).expect("green floor");
+        let floor = db.items.get(&ItemTypeId(17100)).expect("green floor");
         assert!(floor.is_ground_tile());
         assert_eq!(floor.speed, 150);
         assert!(!floor.block_solid());
-        let sword = db.items.get(&8102).expect("emerald sword");
+        let sword = db.items.get(&ItemTypeId(8102)).expect("emerald sword");
         assert_eq!(sword.attack, 49);
         assert_eq!(sword.weapon_type, 1);
-        let wall = db.items.get(&5630).expect("dirt wall");
+        let wall = db.items.get(&ItemTypeId(5630)).expect("dirt wall");
         assert!(wall.block_solid());
         assert!(wall.block_projectile(), "Unthrow is BlockProjectile");
-        let hole = db.items.get(&5731).expect("hole");
+        let hole = db.items.get(&ItemTypeId(5731)).expect("hole");
         assert!(hole.is_ground_tile());
         assert!(hole.block_path_find(), "Avoid is BlockPathFind");
         assert!(!hole.block_solid());
-        let chest = db.items.get(&2472).expect("chest");
+        let chest = db.items.get(&ItemTypeId(2472)).expect("chest");
         assert!(!chest.block_solid(), "srv chest has no Unpass");
         assert!(chest.block_path_find());
-        let mountain = db.items.get(&1128).expect("mountain");
+        let mountain = db.items.get(&ItemTypeId(1128)).expect("mountain");
         assert!(mountain.block_solid(), "srv mountain is Unpass");
         assert!(mountain.is_ground_tile());
-        assert!(db.items.contains_key(&17161));
+        assert!(db.items.contains_key(&ItemTypeId(17161)));
         assert!(db.items.len() > 7000);
     }
 }

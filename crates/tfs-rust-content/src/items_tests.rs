@@ -2,6 +2,7 @@ use super::*;
 use crate::item_abilities::{CONDITION_DRUNK, STAT_MAGICPOINTS, combat_absorb_index};
 use std::collections::HashMap;
 use std::fs;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::{CombatType, Skill};
 
 #[test]
@@ -16,7 +17,7 @@ fn runespellname_and_rune_register_patch_itemtype() {
     assert_eq!(item.rune_spell_name, "adori vita vis");
 
     let mut db = ItemDatabase {
-        items: std::collections::HashMap::from([(2268, item)]),
+        items: std::collections::HashMap::from([(ItemTypeId(2268), item)]),
         client_to_server: std::collections::HashMap::new(),
     };
     let rune = crate::spells::RuneSpellDef {
@@ -26,7 +27,7 @@ fn runespellname_and_rune_register_patch_itemtype() {
         ..Default::default()
     };
     db.apply_rune_spell_registration(&rune);
-    let it = db.items.get(&2268).unwrap();
+    let it = db.items.get(&ItemTypeId(2268)).unwrap();
     assert_eq!(it.rune_mag_level, 15);
     assert_eq!(it.charges, 1);
     assert_eq!(it.name, "spell rune"); // empty rune name keeps XML name
@@ -239,27 +240,30 @@ fn pack_xml_wires_forceuse_effect_writeonce_and_beds() {
     let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
-    let ladder = db.items.get(&1948).expect("1948");
+    let ladder = db.items.get(&ItemTypeId(1948)).expect("1948");
     assert!(ladder.force_use());
 
-    let portal = db.items.get(&1949).expect("1949");
+    let portal = db.items.get(&ItemTypeId(1949)).expect("1949");
     assert!(portal.is_teleport());
     assert_eq!(portal.magic_effect, 11);
 
-    let paper = db.items.get(&2813).expect("2813");
+    let paper = db.items.get(&ItemTypeId(2813)).expect("2813");
     // 7.72 blank paper is rewriteable (`Write` flag) and never turns into another type.
     assert!(paper.can_write_text);
     assert_eq!(paper.write_once_item_id, 0);
 
-    let parchment = db.items.get(&2814).expect("2814");
+    let parchment = db.items.get(&ItemTypeId(2814)).expect("2814");
     assert_eq!(parchment.name, "parchment");
     assert!(parchment.can_write_text);
 
-    let bed = db.items.get(&2487).expect("2487");
+    let bed = db.items.get(&ItemTypeId(2487)).expect("2487");
     assert!(bed.is_bed());
     assert_eq!(bed.bed_partner_dir, 2);
     assert_eq!(bed.transform_to_on_use[1], 2495);
-    assert_eq!(db.items.get(&2495).map(|t| t.transform_to_free), Some(2487));
+    assert_eq!(
+        db.items.get(&ItemTypeId(2495)).map(|t| t.transform_to_free),
+        Some(2487)
+    );
 }
 
 /// Pack absorb percents match 772 `objects.srv` `ProtectionDamageTypes` / `DamageReduction`
@@ -275,7 +279,11 @@ fn pack_xml_772_objects_srv_jewelry_absorbs() {
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
     let absorb = |id: u16, ct: CombatType| -> i16 {
-        db.items.get(&id).expect("item").abilities.absorb_percent[combat_absorb_index(ct)]
+        db.items
+            .get(&ItemTypeId(id))
+            .expect("item")
+            .abilities
+            .absorb_percent[combat_absorb_index(ct)]
     };
 
     assert_eq!(absorb(3045, CombatType::Energy), 10);
@@ -516,11 +524,11 @@ fn charges_typed_field_and_charges_default() {
     );
     apply_xml_attribute(items.get_mut(&10).unwrap(), "charges", "5", 10);
     let db = ItemDatabase {
-        items,
+        items: crate::items::key_by_item_type_id(items),
         client_to_server: HashMap::new(),
     };
-    assert_eq!(db.items.get(&10).unwrap().charges, 5);
-    assert_eq!(db.charges_default(10), 5);
+    assert_eq!(db.items.get(&ItemTypeId(10)).unwrap().charges, 5);
+    assert_eq!(db.charges_default(ItemTypeId(10)), 5);
 }
 
 #[test]
@@ -571,11 +579,11 @@ fn container_truth_uses_group() {
     );
 
     let db = ItemDatabase {
-        items,
+        items: crate::items::key_by_item_type_id(items),
         client_to_server: HashMap::new(),
     };
-    assert!(db.is_container(100));
-    assert!(!db.is_container(101));
+    assert!(db.is_container(ItemTypeId(100)));
+    assert!(!db.is_container(ItemTypeId(101)));
 }
 
 #[test]
@@ -761,7 +769,7 @@ fn inventory_client_ids_matches_cpp_predicate() {
     items.insert(2, j);
     items.insert(3, k);
     let db = ItemDatabase {
-        items,
+        items: crate::items::key_by_item_type_id(items),
         client_to_server: HashMap::new(),
     };
     let v = db.inventory_client_ids();
@@ -778,9 +786,9 @@ fn ground_tile_speeds_come_from_otb_without_objects_srv_overlay() {
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
     // Canonical ids from `data/items/items.xml` (not name lookup — many grass variants).
-    let grass_wp = db.ground_speed_for_item(102);
-    let dirt_wp = db.ground_speed_for_item(103);
-    let sand_wp = db.ground_speed_for_item(104);
+    let grass_wp = db.ground_speed_for_item(ItemTypeId(102));
+    let dirt_wp = db.ground_speed_for_item(ItemTypeId(103));
+    let sand_wp = db.ground_speed_for_item(ItemTypeId(104));
 
     assert_eq!(grass_wp, 150, "grass (102) WAYPOINTS/speed");
     assert_eq!(dirt_wp, 110, "dirt (103) WAYPOINTS/speed");
@@ -799,25 +807,25 @@ fn destroyto_and_fluidsource_match_items_xml_rows() {
     let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
-    let statue = db.items.get(&2025).expect("statue 2025");
+    let statue = db.items.get(&ItemTypeId(2025)).expect("statue 2025");
     assert_eq!(statue.destroy_to, 3141);
 
-    let mud = db.items.get(&355).expect("muddy floor 355");
+    let mud = db.items.get(&ItemTypeId(355)).expect("muddy floor 355");
     assert_eq!(mud.fluid_source, 4); // FLUID_MUD
 
-    let water_cask = db.items.get(&2520).expect("water cask 2520");
+    let water_cask = db.items.get(&ItemTypeId(2520)).expect("water cask 2520");
     assert_eq!(water_cask.fluid_source, 1); // FLUID_WATER
 
-    let lemonade_cask = db.items.get(&2521).expect("lemonade cask 2521");
+    let lemonade_cask = db.items.get(&ItemTypeId(2521)).expect("lemonade cask 2521");
     assert_eq!(lemonade_cask.fluid_source, 12); // FLUID_LEMONADE
 
-    let wine_cask = db.items.get(&2522).expect("wine cask 2522");
+    let wine_cask = db.items.get(&ItemTypeId(2522)).expect("wine cask 2522");
     assert_eq!(wine_cask.fluid_source, 2); // FLUID_WINE
 
-    let beer_cask = db.items.get(&2525).expect("beer cask 1776");
+    let beer_cask = db.items.get(&ItemTypeId(2525)).expect("beer cask 1776");
     assert_eq!(beer_cask.fluid_source, 3); // FLUID_BEER
 
-    let grass = db.items.get(&102).expect("grass 102");
+    let grass = db.items.get(&ItemTypeId(102)).expect("grass 102");
     assert_eq!(grass.destroy_to, 0);
     assert_eq!(grass.fluid_source, 0);
 }
@@ -831,21 +839,21 @@ fn r1_name_article_plural_weight_container_match_items_xml_rows() {
     let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
-    let gold = db.items.get(&3031).expect("gold coin 3031");
+    let gold = db.items.get(&ItemTypeId(3031)).expect("gold coin 3031");
     assert_eq!(gold.name, "gold coin");
     assert_eq!(gold.article, "a");
     assert_eq!(gold.get_plural_name(), "gold coins");
     assert_eq!(gold.weight, 10);
     assert!(!gold.is_container());
 
-    let bag = db.items.get(&2853).expect("bag 2853");
+    let bag = db.items.get(&ItemTypeId(2853)).expect("bag 2853");
     assert_eq!(bag.name, "bag");
     assert_eq!(bag.article, "a");
     assert_eq!(bag.get_plural_name(), "bags");
     assert_eq!(bag.weight, 800);
     assert!(bag.is_container());
 
-    let grass = db.items.get(&102).expect("grass 102");
+    let grass = db.items.get(&ItemTypeId(102)).expect("grass 102");
     assert_eq!(grass.name, "grass");
     assert!(grass.article.is_empty());
     assert_eq!(grass.get_plural_name(), "grass");

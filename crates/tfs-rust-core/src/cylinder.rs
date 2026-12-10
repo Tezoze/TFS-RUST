@@ -194,12 +194,17 @@ impl VirtualCylinder {
         _thing: Thing,
         _count: u32,
         _flags: CylinderFlags,
-    ) -> ReturnValue {
-        ReturnValue::NotPossible
+    ) -> Result<(), ReturnValue> {
+        Err(ReturnValue::NotPossible)
     }
 
-    pub fn query_remove(&self, _thing: Thing, _count: u32, _flags: CylinderFlags) -> ReturnValue {
-        ReturnValue::NotPossible
+    pub fn query_remove(
+        &self,
+        _thing: Thing,
+        _count: u32,
+        _flags: CylinderFlags,
+    ) -> Result<(), ReturnValue> {
+        Err(ReturnValue::NotPossible)
     }
 }
 
@@ -253,7 +258,7 @@ mod tests {
         let virt = VirtualCylinder::instance();
         assert_eq!(
             virt.query_add(0, Thing::Item(ItemId::default()), 1, CylinderFlags::NONE),
-            ReturnValue::NotPossible
+            Err(ReturnValue::NotPossible)
         );
     }
 

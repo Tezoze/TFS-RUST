@@ -253,16 +253,16 @@ pub(crate) fn raid_return_to_lua_i32(rv: ReturnValue) -> i32 {
 
 impl GameWorld {
     /// `Game.startRaid(name)` — queue waves at `round_nr + delay_rounds`.
-    pub fn schedule_raid_now(&mut self, name: &str) -> ReturnValue {
+    pub fn schedule_raid_now(&mut self, name: &str) -> Result<(), ReturnValue> {
         let Some(def) = self.raids.catalog.get(name).cloned() else {
-            return ReturnValue::NoSuchRaidExists;
+            return Err(ReturnValue::NoSuchRaidExists);
         };
         if self.raids.executing.is_some() {
-            return ReturnValue::AnotherRaidIsAlreadyExecuting;
+            return Err(ReturnValue::AnotherRaidIsAlreadyExecuting);
         }
         self.raids.executing = Some(def.name.clone());
         self.raids.enqueue_definition(&def, self.clock.round_nr);
-        ReturnValue::NoError
+        Ok(())
     }
 
     /// Queue one attack wave due this round (`AttackWaveQueue.insert(RoundNr, ..)`),

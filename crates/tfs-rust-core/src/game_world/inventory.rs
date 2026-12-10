@@ -20,6 +20,7 @@ fn spell_rune_on_wire(it: &tfs_rust_content::otb::ItemType) -> bool {
 }
 
 use tfs_rust_common::ConnId;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_net::codec::ItemTemplateArgs;
 use tfs_rust_net::outgoing_extra::{send_inventory_slot_empty, send_text_message_simple};
@@ -58,7 +59,7 @@ impl GameWorld {
 
     /// `addItem` writes a count byte for stackables. Classic 8.0 also writes it
     /// for every spell rune. 7.72 does not.
-    pub(crate) fn item_wire_has_count(&self, server_id: u16) -> bool {
+    pub(crate) fn item_wire_has_count(&self, server_id: ItemTypeId) -> bool {
         let Some(it) = self.items_db.items.get(&server_id) else {
             return false;
         };
@@ -111,7 +112,7 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
         item_id: ItemId,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let count = self.items.get(item_id).map_or(1, |i| u32::from(i.count));
         self.player_query_add(
             cid,
@@ -213,7 +214,7 @@ impl GameWorld {
     pub fn lua_script_add_item(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u16,
     ) -> ScriptResult<()> {
         let cid = self
@@ -222,7 +223,7 @@ impl GameWorld {
         let count = count.max(1);
         let new_item = Item::new(item_type, count);
         let iid = self.items.insert(new_item);
-        if self.query_add_item_to_inventory(cid, iid) != ReturnValue::NoError {
+        if self.query_add_item_to_inventory(cid, iid).is_err() {
             self.items.remove(iid);
             return Err("not enough capacity".into());
         }
@@ -254,7 +255,7 @@ impl GameWorld {
     pub fn lua_script_remove_item(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u32,
         sub_type: i32,
         ignore_equipped: bool,
@@ -316,15 +317,16 @@ impl GameWorld {
     }
 
     /// Lua `item:moveTo` — `luascript.cpp` `luaItemMoveTo`.
-    pub fn lua_script_item_move_to(
+    pub(crate) fn move_item_to(
         &mut self,
-        item_u64: u64,
+        item_id: ItemId,
         dest: tfs_rust_lua::LuaMoveDestination,
         flags_bits: u32,
     ) -> ScriptResult<bool> {
         use tfs_rust_lua::LuaMoveDestination;
-        let item_id = self
-            .resolve_item_u64(item_u64)
+        self.items
+            .get(item_id)
+            .map(|_| ())
             .ok_or(ScriptError::ItemNotFound)?;
         let from = self
             .resolve_or_repair_item_parent(item_id)
@@ -374,9 +376,10 @@ impl GameWorld {
     }
 
     /// Lua `item:remove` — `luascript.cpp` `luaItemRemove`.
-    pub fn lua_script_item_remove(&mut self, item_u64: u64, count: i32) -> ScriptResult<bool> {
-        let item_id = self
-            .resolve_item_u64(item_u64)
+    pub(crate) fn remove_item_count(&mut self, item_id: ItemId, count: i32) -> ScriptResult<bool> {
+        self.items
+            .get(item_id)
+            .map(|_| ())
             .ok_or(ScriptError::ItemNotFound)?;
         let parent = self
             .resolve_or_repair_item_parent(item_id)
@@ -412,16 +415,17 @@ impl GameWorld {
     }
 
     /// Lua `container:addItem` — `luascript.cpp` `luaContainerAddItem`.
-    pub fn lua_script_container_add_item(
+    pub(crate) fn add_item_to_container(
         &mut self,
-        container_u64: u64,
-        item_type: u16,
+        container_id: ItemId,
+        item_type: ItemTypeId,
         count: u32,
         index: i32,
         flags_bits: u32,
     ) -> ScriptResult<Option<u64>> {
-        let container_id = self
-            .resolve_item_u64(container_u64)
+        self.items
+            .get(container_id)
+            .map(|_| ())
             .ok_or(ScriptError::ContainerNotFound)?;
         self.hydrate_container_if_needed(container_id);
         let stackable = self
@@ -445,7 +449,7 @@ impl GameWorld {
             flags,
             None,
         );
-        if rv.is_error() {
+        if rv.is_err() {
             self.items.remove(iid);
             return Ok(None);
         }
@@ -457,17 +461,18 @@ impl GameWorld {
     }
 
     /// Lua `Player:addItem` full — `luascript.cpp` `luaPlayerAddItem`.
-    pub fn lua_script_player_add_item_full(
+    pub(crate) fn add_item_to_player(
         &mut self,
-        creature_u64: u64,
-        item_type: u16,
+        cid: CreatureId,
+        item_type: ItemTypeId,
         count: u32,
         sub_type: i32,
         can_drop_on_map: bool,
         slot: u8,
     ) -> ScriptResult<Option<u64>> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let stackable = self
             .items_db
@@ -503,13 +508,9 @@ impl GameWorld {
             }
         }
         let iid = self.items.insert(new_item);
-        if self.lua_place_detached_item_on_player(
-            cid,
-            iid,
-            can_drop_on_map,
-            slot,
-            CylinderFlags::NONE,
-        ) == ReturnValue::NoError
+        if self
+            .lua_place_detached_item_on_player(cid, iid, can_drop_on_map, slot, CylinderFlags::NONE)
+            .is_ok()
         {
             // TFS `Item::CreateItem` / `internalPlayerAddItem` hydrates bags so
             // `player:addItem(1987)` returns Container (`firstlogin.lua`).
@@ -531,7 +532,7 @@ impl GameWorld {
         can_drop_on_map: bool,
         slot: u8,
         flags: CylinderFlags,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let stack_count = self.items.get(iid).map_or(1, |i| i.count);
         self.hydrate_player_equipment_containers(cid);
 
@@ -543,7 +544,7 @@ impl GameWorld {
 
         if target_slot != InventorySlot::Wherever as u8 {
             let rv = self.player_query_add(cid, target_slot, iid, u32::from(stack_count), flags);
-            if rv == ReturnValue::NoError
+            if rv.is_ok()
                 && self
                     .internal_add_item_to_inventory_slot(cid, target_slot, iid)
                     .is_ok()
@@ -554,12 +555,12 @@ impl GameWorld {
                     iid,
                     NotificationParent::None,
                 );
-                return ReturnValue::NoError;
+                return Ok(());
             }
         }
 
         let inv_rv = self.query_add_item_to_inventory(cid, iid);
-        if inv_rv == ReturnValue::NoError {
+        if inv_rv.is_ok() {
             let backpack = match self.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => p.equipment_slots[2],
                 _ => None,
@@ -578,23 +579,22 @@ impl GameWorld {
                 // `Container::add_item` (push to end) + `refresh_container_chain` (weights only)
                 // — no client notification, wrong slot order.
                 if self.container_add_thing(bp, 0, iid).is_ok() {
-                    return ReturnValue::NoError;
+                    return Ok(());
                 }
             }
         }
 
         if can_drop_on_map {
             let pos = self.creatures.get(cid).map_or_default(|k| k.position());
-            return match self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT) {
-                Ok(_) => ReturnValue::NoError,
-                Err(e) => e,
-            };
+            return self
+                .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+                .map(|_| ());
         }
 
-        if inv_rv != ReturnValue::NoError {
+        if inv_rv.is_err() {
             inv_rv
         } else {
-            ReturnValue::NotEnoughRoom
+            Err(ReturnValue::NotEnoughRoom)
         }
     }
 
@@ -632,29 +632,25 @@ impl GameWorld {
                 self.hydrate_container_if_needed(container_id);
                 let count = self.items.get(item_id).map_or(1, |i| u32::from(i.count));
                 let q = self.container_query_add(container_id, index, item_id, count, flags, None);
-                if q.is_error() {
+                if q.is_err() {
                     q
                 } else {
-                    match self.container_add_thing(container_id, index, item_id) {
-                        Ok(()) => ReturnValue::NoError,
-                        Err(e) => e,
-                    }
+                    self.container_add_thing(container_id, index, item_id)
                 }
             }
             LuaMoveDestination::Tile { x, y, z } => {
                 let pos = Position::new(x, y, z);
-                match self.internal_add_item_to_tile(pos, item_id, flags) {
-                    Ok(_) => ReturnValue::NoError,
-                    Err(e) => e,
-                }
+                self.internal_add_item_to_tile(pos, item_id, flags)
+                    .map(|_| ())
             }
         };
-        Ok(rv as i32)
+        Ok(ReturnValue::from_result(rv) as i32)
     }
 
-    pub fn lua_script_set_action_id(&mut self, item_u64: u64, action_id: u16) -> ScriptResult<()> {
-        let iid = self
-            .resolve_item_u64(item_u64)
+    pub(crate) fn set_item_action_id(&mut self, iid: ItemId, action_id: u16) -> ScriptResult<()> {
+        self.items
+            .get(iid)
+            .map(|_| ())
             .ok_or(ScriptError::ItemNotFound)?;
         if let Some(item) = self.items.get_mut(iid) {
             item.set_action_id(action_id);
@@ -746,13 +742,10 @@ impl GameWorld {
 
     /// `player:setTown(town)` — TFS `luaPlayerSetTown` / `Player::setTown`.
     /// Assigns `players.town_id` in memory; does not teleport. Persist on save.
-    pub fn lua_script_player_set_town(
-        &mut self,
-        creature_u64: u64,
-        town_id: u32,
-    ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+    pub(crate) fn set_player_town(&mut self, cid: CreatureId, town_id: u32) -> ScriptResult<()> {
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let Some(p) = self.creatures.player_mut(cid) else {
             return Err(ScriptError::NotAPlayer);
@@ -822,13 +815,10 @@ impl GameWorld {
     /// Lua `player:addMana(manaChange)` — `luascript.cpp` `luaPlayerAddMana`
     /// with `animationOnLoss=false` → `Player::changeMana`.
     /// PC-3a Phase 5: `conjureItem` dual-hand mana deduction.
-    pub fn lua_script_player_add_mana(
-        &mut self,
-        creature_u64: u64,
-        mana_change: i32,
-    ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+    pub(crate) fn add_mana(&mut self, cid: CreatureId, mana_change: i32) -> ScriptResult<()> {
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let Some(p) = self.creatures.player_mut(cid) else {
             return Err(ScriptError::NotAPlayer);
@@ -845,13 +835,10 @@ impl GameWorld {
     /// (`crskill.cc:58`) clamps Act to Max; no-op when hitpoints are already 0.
     /// Monsters / NPCs: same clamp; HP ≤ 0 runs [`Self::mark_dead`]
     /// so `/killall` (`addHealth(-getMaxHealth())`) flags them for ProcessCreatures.
-    pub fn lua_script_player_add_health(
-        &mut self,
-        creature_u64: u64,
-        health_change: i32,
-    ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+    pub(crate) fn add_health(&mut self, cid: CreatureId, health_change: i32) -> ScriptResult<()> {
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let is_player = self.creatures.player(cid).is_some();
         let max_hp = match self.creatures.get(cid) {
@@ -923,14 +910,15 @@ impl GameWorld {
     /// Lua `item:transform(itemId[, count/subType])` — pragmatic subset of
     /// `Game::transformItem` (`game.cpp:1612`). PC-3a Phase 5: in-place type
     /// + subtype change with inventory/container/tile notify.
-    pub fn lua_script_item_transform(
+    pub(crate) fn transform_item(
         &mut self,
-        item_u64: u64,
-        new_type: u16,
+        item_id: ItemId,
+        new_type: ItemTypeId,
         sub_type: i32,
     ) -> ScriptResult<bool> {
-        let item_id = self
-            .resolve_item_u64(item_u64)
+        self.items
+            .get(item_id)
+            .map(|_| ())
             .ok_or(ScriptError::ItemNotFound)?;
         let old_type = self
             .items
@@ -1035,7 +1023,7 @@ impl GameWorld {
     pub fn player_remove_item_of_type(
         &mut self,
         cid: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         amount: u32,
         sub_type: i32,
         ignore_equipped: bool,
@@ -1229,7 +1217,7 @@ impl GameWorld {
                 return;
             }
             let cid_client = sid;
-            if cid_client == 0 {
+            if cid_client == ItemTypeId(0) {
                 self.enqueue_outgoing(conn, send_inventory_slot_empty(slot).into_bytes());
                 return;
             }
@@ -1242,7 +1230,7 @@ impl GameWorld {
                 self.codec.encode_inventory_item(
                     slot,
                     ItemTemplateArgs {
-                        client_id: cid_client,
+                        client_id: cid_client.get(),
                         count: cnt,
                         stackable,
                         is_splash_or_fluid: splash && !stackable,
@@ -1261,13 +1249,13 @@ impl GameWorld {
         let Some(server_id) = self
             .items_db
             .items
-            .contains_key(&sprite_id)
+            .contains_key(&ItemTypeId(sprite_id))
             .then_some(sprite_id)
         else {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
-        let Some(it) = self.items_db.items.get(&server_id) else {
+        let Some(it) = self.items_db.items.get(&ItemTypeId(server_id)) else {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
@@ -1280,7 +1268,10 @@ impl GameWorld {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
-        let bp_type = self.items.get(backpack_id).map_or(0, |i| i.item_type);
+        let bp_type = self
+            .items
+            .get(backpack_id)
+            .map_or(ItemTypeId(0), |i| i.item_type);
         if !self.items_db.is_container(bp_type) {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
@@ -1289,13 +1280,15 @@ impl GameWorld {
         self.ensure_container_registered_simple(&mut registry, backpack_id, cid);
         self.container_registry = registry;
 
-        let Some(found_id) = self.search_item_in_container_by_type(backpack_id, server_id) else {
+        let Some(found_id) =
+            self.search_item_in_container_by_type(backpack_id, ItemTypeId(server_id))
+        else {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
 
         if let Some(equipped_id) = self.get_player_inventory_item(cid, target_slot) {
-            if self.items.get(equipped_id).map(|i| i.item_type) == Some(server_id) {
+            if self.items.get(equipped_id).map(|i| i.item_type) == Some(ItemTypeId(server_id)) {
                 let n = self.items.get(equipped_id).map_or(1, |i| i.count);
                 let from = Cylinder::Inventory {
                     player_id: cid,
@@ -1445,7 +1438,7 @@ impl GameWorld {
     fn search_item_in_container_by_type(
         &self,
         container_item_id: ItemId,
-        server_type: u16,
+        server_type: ItemTypeId,
     ) -> Option<ItemId> {
         let c = self.container_registry.get(container_item_id)?;
         for &iid in &c.items {
@@ -1493,7 +1486,7 @@ impl GameWorld {
         let msg = match target {
             LookTarget::Creature(target_cid) => self.player_look_description(cid, target_cid),
             LookTarget::Ground(ground_type) => {
-                gm_item_type = Some(ground_type);
+                gm_item_type = Some(ground_type.get());
                 if let Some(g) = self
                     .map
                     .get_tile(thing_pos)
@@ -1507,7 +1500,7 @@ impl GameWorld {
                 if let Some(it) = self.items_db.items.get(&ground_type) {
                     let rune_vocs = self
                         .spells
-                        .get_rune(ground_type)
+                        .get_rune(ground_type.get())
                         .map(|r| r.vocations.as_slice());
                     let fluid_name = self.fluid_look_type_name(&ephemeral, it);
                     format!(
@@ -1536,14 +1529,14 @@ impl GameWorld {
                     self.send_cancel_message(conn_id, ReturnValue::NotPossible);
                     return;
                 };
-                gm_item_type = Some(item.item_type);
+                gm_item_type = Some(item.item_type.get());
                 gm_action_id = item.action_id();
                 gm_unique_id = item.unique_id();
                 let door_id = item.attributes.as_deref().map_or(0, |a| a.get_door_id());
                 let container_capacity = self.container_registry.get(item_id).map(|c| c.capacity);
                 let rune_vocs = self
                     .spells
-                    .get_rune(item.item_type)
+                    .get_rune(item.item_type.get())
                     .map(|r| r.vocations.clone());
                 if let Some(it) = self.items_db.items.get(&item.item_type) {
                     let fluid_name = self.fluid_look_type_name(item, it);
@@ -1577,7 +1570,12 @@ impl GameWorld {
             if self.player_is_access_player(cid) {
                 format!(
                     "{msg}\n{}",
-                    format_gm_item_look_suffix(item_type, gm_action_id, gm_unique_id, thing_pos,)
+                    format_gm_item_look_suffix(
+                        ItemTypeId(item_type),
+                        gm_action_id,
+                        gm_unique_id,
+                        thing_pos,
+                    )
                 )
             } else {
                 msg
@@ -1604,7 +1602,7 @@ impl GameWorld {
         }
         self.items_db
             .items
-            .get(&sub)
+            .get(&ItemTypeId(sub))
             .map(|t| t.name.clone())
             .filter(|n| !n.is_empty())
     }
@@ -1623,7 +1621,7 @@ impl GameWorld {
         let container_capacity = self.container_registry.get(item_id).map(|c| c.capacity);
         let rune_vocs = self
             .spells
-            .get_rune(item.item_type)
+            .get_rune(item.item_type.get())
             .map(|r| r.vocations.as_slice());
         let fluid_name = self.fluid_look_type_name(item, it);
         Some(item_look_description(
@@ -1654,7 +1652,7 @@ impl GameWorld {
     /// Lua `ItemType:getDescription(lookDistance[, subType])`.
     pub(crate) fn lua_item_type_get_description(
         &self,
-        item_type: u16,
+        item_type: ItemTypeId,
         look_distance: i32,
         sub_type: u16,
     ) -> String {
@@ -1670,7 +1668,7 @@ impl GameWorld {
         let weight = it.weight.saturating_mul(u32::from(count));
         let rune_vocs = self
             .spells
-            .get_rune(item_type)
+            .get_rune(item_type.get())
             .map(|r| r.vocations.as_slice());
         let fluid_name = self.fluid_look_type_name(&item, it);
         item_look_description(
@@ -1693,7 +1691,7 @@ impl GameWorld {
     /// Lua `ItemType:getNameDescription([subType], addArticle)`.
     pub(crate) fn lua_item_type_get_name_description(
         &self,
-        item_type: u16,
+        item_type: ItemTypeId,
         sub_type: u16,
         add_article: bool,
     ) -> String {
@@ -1926,9 +1924,7 @@ mod add_health_tests {
         player.base.max_health = 100;
         player.var_stats[STAT_MAXHITPOINTS] = 20;
         let cid = insert_player(&mut world, player);
-        world
-            .lua_script_player_add_health(cid.data().as_ffi(), 50)
-            .expect("heal");
+        world.add_health(cid, 50).expect("heal");
         assert_eq!(player_health(&world, cid), 120);
     }
 

@@ -26,7 +26,7 @@ pub enum LuaCommand {
         item: ItemId,
     },
     AddItem {
-        item_type: u16,
+        item_type: tfs_rust_common::ItemTypeId,
         position: Position,
         count: u16,
     },
