@@ -429,6 +429,18 @@ pub trait ScriptContext {
         None
     }
 
+    /// `creature:getHealth()` — current hit points.
+    fn get_creature_health(&self, creature_id: ScriptCreatureId) -> Option<i32> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `npc:getSpeechBubble()` — the NPC's speech bubble type.
+    fn get_npc_speech_bubble(&self, npc_id: ScriptCreatureId) -> Option<u8> {
+        let _ = npc_id;
+        None
+    }
+
     /// `creature:getMaxHealth()` — `Creature::getMaxHealth`.
     fn get_creature_max_health(&self, creature_id: ScriptCreatureId) -> Option<i32> {
         let _ = creature_id;

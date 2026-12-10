@@ -470,6 +470,19 @@ pub trait EventDispatcher {
     /// `Game.reload(type)` — TFS `luaGameReload`. Default no-op (Null dispatcher).
     fn reload_scripts(&mut self, _reload_type: i32) {}
 
+    /// `/reload npcs`, step 1: load the NPC scripts again. `None` when this dispatcher
+    /// cannot. The new callbacks and the old ones both stay valid until
+    /// [`Self::finish_npc_reload`].
+    fn reload_npcs(
+        &mut self,
+        _items: &tfs_rust_content::items::ItemDatabase,
+    ) -> Option<Result<tfs_rust_content::npcs::NpcDatabase, String>> {
+        None
+    }
+
+    /// `/reload npcs`, step 2: `commit` keeps the new callbacks, otherwise the old ones.
+    fn finish_npc_reload(&mut self, _commit: bool) {}
+
     /// Pack `Channel.canJoin`. No hook means the native check already decided.
     fn channel_can_join(&self, _channel_id: u16, _player: CreatureId) -> bool {
         true

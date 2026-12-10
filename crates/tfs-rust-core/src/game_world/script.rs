@@ -572,6 +572,16 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         })
     }
 
+    fn get_creature_health(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<i32> {
+        let cid = self.resolve_creature_from_script(creature_id)?;
+        Some(self.creatures.get(cid)?.base().health)
+    }
+
+    fn get_npc_speech_bubble(&self, npc_id: tfs_rust_common::ScriptCreatureId) -> Option<u8> {
+        let cid = self.resolve_creature_from_script(npc_id)?;
+        self.creatures.npc(cid).map(|n| n.speech_bubble)
+    }
+
     fn get_creature_max_health(
         &self,
         creature_id: tfs_rust_common::ScriptCreatureId,

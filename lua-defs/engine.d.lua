@@ -338,15 +338,27 @@ function MoveEvent:uid(...) end
 ---@class Npc
 Npc = {}
 
+function Npc:endConversation(...) end
+function Npc:getDirection(...) end
 function Npc:getFocus(...) end
+function Npc:getHealth(...) end
 function Npc:getId(...) end
+function Npc:getMaxHealth(...) end
 function Npc:getName(...) end
+function Npc:getOutfit(...) end
 function Npc:getParameter(...) end
 function Npc:getPosition(...) end
+function Npc:getSpeechBubble(...) end
+function Npc:getSpeed(...) end
 function Npc:isInTalkRange(...) end
+function Npc:move(...) end
 function Npc:say(...) end
+function Npc:setDirection(...) end
 function Npc:setFocus(...) end
 function Npc:setMasterPos(...) end
+function Npc:setOutfit(...) end
+function Npc:setSpeechBubble(...) end
+function Npc:teleportTo(...) end
 
 ---@class NpcType
 NpcType = {}

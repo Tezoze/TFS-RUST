@@ -44,7 +44,8 @@ pub fn apply_xml_meta(pending: &mut PendingNpcDefinition, meta: &XmlNpcMeta) {
     pending.parameters.extend(meta.parameters.clone());
 }
 
-fn parse_npc_xml(path: &Path) -> ImportResult<XmlNpcMeta> {
+/// Parse one TFS NPC XML file (name, look, walk radius and speed, parameters).
+pub fn parse_npc_xml(path: &Path) -> ImportResult<XmlNpcMeta> {
     let text = std::fs::read_to_string(path).map_err(|e| ImportError::io(path, e.to_string()))?;
     // Prefer UTF-8; XML often declares iso-8859-1 — fall back via byte decode.
     let text = if text.contains('\u{FFFD}') {

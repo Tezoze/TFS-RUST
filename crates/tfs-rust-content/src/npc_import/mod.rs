@@ -26,7 +26,7 @@ pub use error::{ImportError, ImportResult};
 pub use lower::lower_npc;
 pub use parse::{parse_ndb_rules, parse_npc_file, parse_npc_source};
 pub use races::{load_race_names, resolve_summon_races};
-pub use xml_meta::{XmlNpcMeta, apply_xml_meta, load_xml_npc_dir};
+pub use xml_meta::{XmlNpcMeta, apply_xml_meta, load_xml_npc_dir, parse_npc_xml};
 
 use std::path::{Path, PathBuf};
 

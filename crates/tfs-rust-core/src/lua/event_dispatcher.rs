@@ -34,6 +34,8 @@ pub struct LuaEventDispatcher {
     actions: ActionRegistry,
     /// Data pack root for slim `Game.reload` (talkactions / scripts-interface).
     data_dir: PathBuf,
+    /// Callback ids of the NPC load a `/reload npcs` is replacing, until it finishes.
+    npc_reload_old: Option<std::collections::HashSet<tfs_rust_content::npcs::NpcCallbackId>>,
 }
 
 impl LuaEventDispatcher {
@@ -45,6 +47,7 @@ impl LuaEventDispatcher {
             chat_hooks: ChatChannelHookRegistry::default(),
             actions: ActionRegistry::default(),
             data_dir: PathBuf::new(),
+            npc_reload_old: None,
         }
     }
 
@@ -974,6 +977,24 @@ impl EventDispatcher for LuaEventDispatcher {
             category,
         ) {
             tracing::error!(?player, "Lua EventCallback onReportBug failed: {e}");
+        }
+    }
+
+    fn reload_npcs(
+        &mut self,
+        items: &tfs_rust_content::items::ItemDatabase,
+    ) -> Option<Result<tfs_rust_content::npcs::NpcDatabase, String>> {
+        if self.data_dir.as_os_str().is_empty() {
+            return None;
+        }
+        let (result, old) = self.runtime.reload_npc_definitions(&self.data_dir, items);
+        self.npc_reload_old = Some(old);
+        Some(result)
+    }
+
+    fn finish_npc_reload(&mut self, commit: bool) {
+        if let Some(old) = self.npc_reload_old.take() {
+            self.runtime.finish_npc_reload(&old, commit);
         }
     }
 

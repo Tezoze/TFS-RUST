@@ -405,6 +405,14 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.npc_lua_set_focus_u64(npc_id, player_id)
     }
 
+    fn npc_set_speech_bubble(&mut self, npc_id: u64, bubble: u8) -> Result<(), String> {
+        self.npc_lua_set_speech_bubble_u64(npc_id, bubble)
+    }
+
+    fn npc_end_conversation(&mut self, npc_id: u64, player_id: Option<u64>) -> Result<(), String> {
+        self.npc_lua_end_conversation_u64(npc_id, player_id)
+    }
+
     fn player_bank_deposit(&mut self, creature_id: u64, amount: u64) -> Result<(), String> {
         self.player_bank_deposit_u64(creature_id, amount)
     }

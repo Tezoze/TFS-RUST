@@ -531,6 +531,14 @@ pub fn call_lua_npc_set_focus(npc_id: u64, player_id: Option<u64>) -> Result<(),
     with_script_host(|host| host.npc_set_focus(npc_id, player_id))
 }
 
+pub fn call_lua_npc_set_speech_bubble(npc_id: u64, bubble: u8) -> Result<(), String> {
+    with_script_host(|host| host.npc_set_speech_bubble(npc_id, bubble))
+}
+
+pub fn call_lua_npc_end_conversation(npc_id: u64, player_id: Option<u64>) -> Result<(), String> {
+    with_script_host(|host| host.npc_end_conversation(npc_id, player_id))
+}
+
 pub fn call_lua_bank_deposit(creature_id: u64, amount: u64) -> Result<(), String> {
     with_script_host(|host| host.player_bank_deposit(creature_id, amount))
 }
