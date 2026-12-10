@@ -363,6 +363,7 @@ end"#,
     // Chat channels from `data/scripts/chatchannels`, seeded as `run_server` seeds them.
     let channels = tfs_rust_lua::load_chat_channel_scripts(&mut lua, data_dir)
         .map_err(|e| anyhow!("chat channel scripts: {e}"))?;
+    let chat_hooks = tfs_rust_core::chat::ChatChannelHookRegistry::from_defs(&channels);
     for def in channels {
         world
             .chat
@@ -410,6 +411,7 @@ end"#,
     );
     let mut dispatcher =
         tfs_rust_core::lua::event_dispatcher::LuaEventDispatcher::new(lua, move_events);
+    dispatcher.set_chat_hooks(chat_hooks);
     dispatcher.set_talkactions(tfs_rust_core::talkactions::TalkActionRegistry::from_defs(
         talkaction_defs,
     ));
@@ -438,11 +440,14 @@ fn first_login_record(guid: u32, name: &str, pos: Position) -> PlayerRecord {
         manamax: 0,
         manaspent: 0,
         soul: 100,
-        lookbody: 0,
-        lookfeet: 0,
-        lookhead: 0,
-        looklegs: 0,
-        looktype: 0, // empty slot; login `CheckOutfit` picks the base outfit
+        // What 7.72 `CheckOutfit` gives a new male character (base outfit, default
+        // colours); a lab gamemaster has no `GAMEMASTER_OUTFIT` right, so it applies to
+        // gamemaster accounts too.
+        lookbody: 69,
+        lookfeet: 76,
+        lookhead: 78,
+        looklegs: 58,
+        looktype: 128,
         lookaddons: 0,
         posx: i32::from(pos.x),
         posy: i32::from(pos.y),
@@ -690,12 +695,15 @@ fn install_house(world: &mut GameWorld, scenario: &Scenario) {
             .houses
             .set_owner_name(LAB_HOUSE_ID, format!("Parity {owner}"));
     }
-    // The oracle's lab house writes its guest list as one "Parity pN" line each;
-    // `parse_list` hands the resolver lowercase names.
+    // The oracle's lab house writes its guest list as one "Parity pN" line each, or the
+    // rule after `=` (`_` a space); `parse_list` hands the resolver lowercase names.
     let guest_text: String = house
         .guests
         .iter()
-        .map(|g| format!("Parity {g}\n"))
+        .map(|g| match g.strip_prefix('=') {
+            Some(rule) => format!("{}\n", rule.replace('_', " ")),
+            None => format!("Parity {g}\n"),
+        })
         .collect();
     world.houses.apply_list_row(
         LAB_HOUSE_ID,
@@ -887,6 +895,28 @@ fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
             for (sx, sy) in sectors {
                 world.refresh_cylinder(sx, sy);
             }
+        }
+        Action::Raid {
+            race,
+            at,
+            spread,
+            count,
+            lifetime,
+            radius,
+            message,
+        } => {
+            world.queue_attack_wave_now(tfs_rust_core::raid_waves::AttackWave {
+                execution_round: 0,
+                message: message.clone(),
+                message_class: 19,
+                center: offset(at.0, at.1),
+                spread: *spread,
+                monster_name: Some(race.replace('_', " ")),
+                min_count: count.0,
+                max_count: count.1,
+                lifetime_rounds: *lifetime,
+                radius: *radius,
+            });
         }
         _ => bail!("not a map edit"),
     }
@@ -1301,7 +1331,10 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             receiver: String::new(),
             text: text.clone(),
         }),
-        Action::PlaceItem { .. } | Action::ClearTile { .. } | Action::Refresh => {
+        Action::PlaceItem { .. }
+        | Action::ClearTile { .. }
+        | Action::Refresh
+        | Action::Raid { .. } => {
             bail!("map edit is not a packet")
         }
     })
@@ -1514,6 +1547,26 @@ fn copy_map_ids(
 }
 
 /// The map editor's teleport destination on the teleport lying on `at`.
+/// The `guild` line of `label` as the database row: guild ids number the scenario's
+/// guild names in order of first mention, rank ids the rank names.
+fn guild_row(scenario: &Scenario, label: &str) -> Option<tfs_rust_db::player::GuildMembershipRow> {
+    let line = scenario.guilds.iter().find(|g| g.label == label)?;
+    let mut names: Vec<&str> = Vec::new();
+    for g in &scenario.guilds {
+        if !names.contains(&g.guild.as_str()) {
+            names.push(&g.guild);
+        }
+    }
+    let guild_id = names.iter().position(|n| *n == line.guild).unwrap_or(0) as i32 + 1;
+    Some(tfs_rust_db::player::GuildMembershipRow {
+        guild_id,
+        rank_id: 1,
+        nick: line.title.clone(),
+        guild_name: line.guild.clone(),
+        rank_name: line.rank.clone(),
+    })
+}
+
 fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<()> {
     let tile = world.map.get_tile(at).context("teledest: no field")?;
     let body = tile.body();
@@ -1633,6 +1686,7 @@ fn drive(
     install_house(world, scenario);
     let home_slots = install_homes(world, scenario)?;
     world.seed_parity_rng(scenario.seed);
+    parity_trace::pin_real_clock(world, scenario.clock_minutes);
     if let Some(world_type) = scenario.world {
         world.settings.pvp.world_type = world_type;
     }
@@ -1671,7 +1725,7 @@ fn drive(
                         .map(|&(_, nr, value)| (nr, value))
                         .collect(),
                     vip_list: Vec::new(),
-                    guild: None,
+                    guild: guild_row(scenario, &a.label),
                     items: PlayerItemPayload {
                         inventory: gear_rows(world, scenario, &a.label),
                         ..PlayerItemPayload::default()

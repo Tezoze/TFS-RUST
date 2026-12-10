@@ -859,12 +859,15 @@ impl GameWorld {
                 Err(ReturnValue::NotPossible)
             };
         }
-        let guid = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p.guid,
-            _ => return Err(ReturnValue::NotPossible),
+        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+            return Err(ReturnValue::NotPossible);
         };
         let can_edit = self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_CAN_EDIT_HOUSES);
-        if self.houses.door_can_use(house_id, door_id, guid, can_edit) {
+        let visitor = crate::house::HouseVisitor::of(p);
+        if self
+            .houses
+            .door_can_use(house_id, door_id, &visitor, can_edit)
+        {
             Ok(())
         } else {
             Err(ReturnValue::NotPossible)

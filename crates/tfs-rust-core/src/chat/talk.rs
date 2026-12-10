@@ -1,16 +1,15 @@
 //! 772 Talk ranges, RecordTalk flood, RecordMessage PM cap, trade-channel gate.
 //!
 //! Corpus: `Talk` — `operate.cc`; `RecordTalk` / `RecordMessage` / `CheckForMuting` —
-//! `crplayer.cc`. Pack Trade channel id is **6** (`data/scripts/chatchannels/trade.lua`);
-//! corpus `CHANNEL_TRADE = 5` is pack RL-Chat and must not be gated.
+//! `crplayer.cc`. The pack uses the 7.72 channel ids (`operate.h` `enum CHANNEL`).
 //!
 //! Flood decision (audit Step 5): port RecordTalk for all `clientVersion` (shared
 //! mechanics corpus). TFS `maxMessageBuffer` / `5n²` is not the live mute model.
 
 use tfs_rust_common::Position;
 
-/// Pack `Channel(6, "Trade")`. Corpus enum 5 is a different channel under TFS numbering.
-pub const CHANNEL_TRADE: u16 = 6;
+/// `TRADE_CHANNEL = 5` (`operate.h` `enum CHANNEL`); pack `Channel(5, "Trade")`.
+pub const CHANNEL_TRADE: u16 = 5;
 
 pub const TALK_SAY_RANGE_X: u16 = 7;
 pub const TALK_SAY_RANGE_Y: u16 = 5;

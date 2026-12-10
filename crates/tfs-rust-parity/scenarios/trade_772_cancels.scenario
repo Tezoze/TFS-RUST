@@ -1,0 +1,27 @@
+# Trade cancels (cract.c TCreature::NotifyGo, operate.c NotifyTrade, crplayer.c
+# TPlayer::RejectTrade): a trader who walks out of reach cancels the trade for both
+# ("Trade cancelled."); a bystander who moves the offered object away cancels it; a
+# partner who logs out leaves the other window closed.
+name trade_772_cancels
+seed 775
+beats 260
+arena 7
+player p1 0 0
+player p2 1 0
+player p3 0 2
+item 2853 0 1
+item 3267 1 1
+item 2854 -1 1
+watch 0 1
+watch 1 1
+at 1 p1 trade 2853 0 1 p2
+at 20 p2 trade 3267 1 1 p1
+at 40 p1 path w w w
+at 80 p1 path e e e
+at 120 p1 trade 2853 0 1 p2
+at 140 p3 move 2853 0 1 -1 2
+at 170 p2 trade 3267 1 1 p1
+at 190 p1 trade 2854 -1 1 p2
+at 200 p2 trade 3267 1 1 p1
+at 220 p2 logout
+wire

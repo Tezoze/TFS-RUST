@@ -1,0 +1,12 @@
+# Daily reboot warnings for a server started inside the window (main.c AdvanceGame
+# minute arm compares (Time+5|3|1) % 1440 == RebootTime exactly): the clock starts at
+# 08:55, so the first arm runs at 08:56:00 and the 5-minute warning and its CloseGame
+# never happen; only the 3- and 1-minute warnings go out.
+name reboot_772_late_start
+seed 773
+clock 08:55
+beats 330
+arena 5
+player p1 0 0
+lag 5 280000
+wire

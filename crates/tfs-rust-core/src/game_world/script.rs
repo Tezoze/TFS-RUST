@@ -1831,7 +1831,8 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             self.player_group_flags(cid),
             crate::player_flags::PLAYER_FLAG_CAN_EDIT_HOUSES,
         );
-        self.houses.can_edit_list(house_id, list_id, p.guid, edit)
+        self.houses
+            .can_edit_list(house_id, list_id, &crate::house::HouseVisitor::of(p), edit)
     }
 
     fn get_creature_speed(&self, creature_id: ScriptCreatureId) -> Option<i32> {

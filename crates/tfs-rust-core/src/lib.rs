@@ -16,6 +16,7 @@
 
 mod actions;
 mod aid_move_events;
+mod attack_wave_queue;
 mod bed;
 mod bed_use_772;
 mod blessing;
@@ -96,11 +97,12 @@ mod player;
 mod process_skills;
 pub mod protocol_hooks;
 mod quest_log;
-mod raid_waves;
+pub mod raid_waves;
 pub mod receive_order;
 mod receiving;
 mod refused;
 pub mod return_value;
+mod rule_request_772;
 mod rule_violation;
 mod run_server;
 mod rune;

@@ -11,12 +11,11 @@
 //! `get_channel`, `get_channel_list`, …) and the `tfs-rust-lua` self-registering
 //! `Channel(id, name)` loader arrive in CH-4 (see `tasks/chat-system-plan.md` §2.1/§3).
 //!
-//! Static channel ids (C++ `const.h:302-305`): `CHANNEL_GUILD=0x00`, `CHANNEL_PARTY=0x01`,
-//! `CHANNEL_RULE_REP=0x02` (8.0 rule-violation channel), `CHANNEL_PRIVATE=0xFFFF`
-//! (sentinel/base for dynamic private channels; exact allocation scheme confirmed
-//! against `Chat::createChannel` in CH-4). Static public/GM/tutor channels
-//! (Tutor=3, Game-Chat=4, RL-Chat=5, Trade=6, Help=7, Gamemaster=8) are seeded from
-//! `data/scripts/chatchannels/*.lua` in CH-4.
+//! Channel ids are the 7.72 ones (`operate.h` `enum CHANNEL`): Guild 0, Gamemaster 1,
+//! Tutor 2, Rule Violations 3 (`REQUEST_QUEUE`), Game-Chat 4, Trade 5, RL-Chat 6, Help 7,
+//! then own channels from 8 (`PUBLIC_CHANNELS`). Channels 1-7 are seeded from
+//! `data/scripts/chatchannels/*.lua`. 7.72 has no party channel (`ChannelAvailable`,
+//! `operate.c:2202`). `CHANNEL_PRIVATE=0xFFFF` is the "open an own channel" request id.
 //!
 //! ## Talkactions/Spell Integration Contract (CH-6 stub)
 //!
@@ -36,6 +35,7 @@
 //! call sites elsewhere. See `game_world_chat.rs:172-190` for the stub and TODO.
 pub(crate) mod hooks;
 pub(crate) mod own_channel_772;
+pub use hooks::ChatChannelHookRegistry;
 pub(crate) mod talk;
 pub(crate) mod talk_mode_772;
 
@@ -46,11 +46,10 @@ use std::collections::{HashMap, HashSet};
 use crate::ids::CreatureId;
 use tfs_rust_common::PlayerGuid;
 
-/// Static channel ids (C++ `const.h:302-305`).
+/// Static channel ids (`operate.h` `enum CHANNEL`).
 pub const CHANNEL_GUILD: u16 = 0x00;
-pub const CHANNEL_PARTY: u16 = 0x01;
-pub const CHANNEL_RULE_REP: u16 = 0x02; // 8.0 rule-violation channel (`800src/const.h`)
-/// Pack `Channel(6, "Trade")` — corpus `CHANNEL_TRADE=5` is pack RL-Chat.
+/// `REQUEST_QUEUE = 3` (`operate.h` `enum CHANNEL`); 8.0 opens it with 0xAE.
+pub const CHANNEL_RULE_REP: u16 = 0x03;
 pub const CHANNEL_TRADE: u16 = crate::chat::talk::CHANNEL_TRADE;
 pub const CHANNEL_PRIVATE: u16 = 0xFFFF; // Sentinel/base for dynamic private channels
 
@@ -102,22 +101,26 @@ impl PrivateChatChannel {
 
 /// TFS `Chat` — `chat.h:105-144`.
 ///
-/// Owns the static (`normal_channels`), dynamic (`private_channels`), and
-/// guild/party channel maps. Guild/party channels are created on-demand
-/// per the C++ `Chat::createChannel` pattern.
-#[derive(Default)]
+/// Owns the static (`normal_channels`), dynamic (`private_channels`) and the one
+/// 7.72 guild channel.
 pub struct ChatRegistry {
     /// C++ `normalChannels` — static + Lua-defined public/GM/tutor channels.
     pub normal_channels: HashMap<u16, ChatChannel>,
     /// C++ `privateChannels` — dynamic player-created channels.
     pub private_channels: HashMap<u16, PrivateChatChannel>,
-    /// C++ `guildChannels` — dynamic guild channels keyed by guild id.
-    pub guild_channels: HashMap<u32, ChatChannel>,
-    /// C++ `partyChannels` — dynamic party channels keyed by party leader id.
-    pub party_channels: HashMap<CreatureId, ChatChannel>,
+    /// 7.72 `GUILD_CHANNEL` (id 0): one channel for every guild. Each member sees it
+    /// under the name of their own guild (`GetChannelName`), and talk reaches only the
+    /// speaker's guild (`operate.c` channel talk).
+    pub guild_channel: ChatChannel,
     /// Next dynamic private-channel id (allocation scheme finalized in CH-4 against
     /// `Chat::createChannel`; `CHANNEL_PRIVATE=0xFFFF` is the C++ sentinel base).
     pub next_private_channel_id: u16,
+}
+
+impl Default for ChatRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ChatRegistry {
@@ -125,8 +128,7 @@ impl ChatRegistry {
         Self {
             normal_channels: HashMap::new(),
             private_channels: HashMap::new(),
-            guild_channels: HashMap::new(),
-            party_channels: HashMap::new(),
+            guild_channel: ChatChannel::new(CHANNEL_GUILD, "Guild Channel".to_string()),
             next_private_channel_id: own_channel_772::FIRST_OWN_CHANNEL,
         }
     }
@@ -138,34 +140,24 @@ impl ChatRegistry {
         self.normal_channels.insert(channel.id, channel);
     }
 
-    /// Get a channel by id (normal, private, guild, or party).
+    /// Get a channel by id (normal, private, or guild).
     ///
     /// C++ reference: `chat.cpp` `Chat::getChannel` — all channel map lookups.
     pub fn get_channel(&self, id: u16) -> Option<&ChatChannel> {
         self.normal_channels
             .get(&id)
             .or_else(|| self.private_channels.get(&id).map(|p| &p.base))
-            .or_else(|| {
-                if id == CHANNEL_GUILD {
-                    self.guild_channels.values().next()
-                } else if id == CHANNEL_PARTY {
-                    self.party_channels.values().next()
-                } else {
-                    None
-                }
-            })
+            .or_else(|| (id == CHANNEL_GUILD).then_some(&self.guild_channel))
     }
 
-    /// Get a mutable channel by id (normal, private, guild, or party).
+    /// Get a mutable channel by id (normal, private, or guild).
     pub fn get_channel_mut(&mut self, id: u16) -> Option<&mut ChatChannel> {
         if let Some(channel) = self.normal_channels.get_mut(&id) {
             Some(channel)
         } else if let Some(channel) = self.private_channels.get_mut(&id) {
             Some(&mut channel.base)
         } else if id == CHANNEL_GUILD {
-            self.guild_channels.values_mut().next()
-        } else if id == CHANNEL_PARTY {
-            self.party_channels.values_mut().next()
+            Some(&mut self.guild_channel)
         } else {
             None
         }
@@ -214,12 +206,7 @@ impl ChatRegistry {
         for channel in self.private_channels.values_mut() {
             channel.base.users.remove(&user_id);
         }
-        for channel in self.guild_channels.values_mut() {
-            channel.users.remove(&user_id);
-        }
-        for channel in self.party_channels.values_mut() {
-            channel.users.remove(&user_id);
-        }
+        self.guild_channel.users.remove(&user_id);
     }
 
     /// Check if a user is in a channel.
@@ -231,13 +218,12 @@ impl ChatRegistry {
     /// Get the list of channels visible to a player.
     ///
     /// C++ reference: `chat.cpp` `Chat::getChannelList` — per-player visibility logic.
-    /// Creates guild/party channels on-demand if they don't exist.
+    /// A guild member sees channel 0 under their guild's name (`GetChannelName`).
     pub fn get_channel_list(
-        &mut self,
+        &self,
         player_id: CreatureId,
         player_guid: Option<PlayerGuid>,
-        guild_id: Option<u32>,
-        party_leader: Option<CreatureId>,
+        guild_name: Option<&str>,
     ) -> Vec<(u16, String)> {
         let mut channels = Vec::new();
 
@@ -248,26 +234,9 @@ impl ChatRegistry {
             }
         }
 
-        // Add guild channel if player has a guild (create on-demand per C++ behavior)
-        if let Some(guild_id) = guild_id {
-            self.guild_channels.entry(guild_id).or_insert_with(|| {
-                // Create guild channel on-demand
-                ChatChannel::new(CHANNEL_GUILD, "Guild Channel".to_string())
-            });
-            if let Some(guild_channel) = self.guild_channels.get(&guild_id) {
-                channels.push((CHANNEL_GUILD, guild_channel.name.clone()));
-            }
-        }
-
-        // Add party channel if player is in a party (create on-demand per C++ behavior)
-        if let Some(leader_id) = party_leader {
-            self.party_channels.entry(leader_id).or_insert_with(|| {
-                // Create party channel on-demand
-                ChatChannel::new(CHANNEL_PARTY, "Party".to_string())
-            });
-            if let Some(party_channel) = self.party_channels.get(&leader_id) {
-                channels.push((CHANNEL_PARTY, party_channel.name.clone()));
-            }
+        // `ChannelAvailable(GUILD_CHANNEL)`: the player has a guild.
+        if let Some(guild_name) = guild_name.filter(|n| !n.is_empty()) {
+            channels.push((CHANNEL_GUILD, guild_name.to_string()));
         }
 
         // Add private channels where player is owner or invited
@@ -314,39 +283,18 @@ impl ChatRegistry {
         id
     }
 
-    /// Create a channel dynamically (guild/party/private).
+    /// Create a channel dynamically (guild/private).
     ///
     /// C++ reference: `chat.cpp` `Chat::createChannel` — handles CHANNEL_GUILD,
-    /// CHANNEL_PARTY, and CHANNEL_PRIVATE allocation.
+    /// and CHANNEL_PRIVATE allocation.
     pub fn create_channel(
         &mut self,
         channel_id: u16,
         player_id: CreatureId,
         guild_id: Option<u32>,
-        party_leader: Option<CreatureId>,
     ) -> Option<u16> {
         match channel_id {
-            CHANNEL_GUILD => {
-                if let Some(guild_id) = guild_id {
-                    self.guild_channels.entry(guild_id).or_insert_with(|| {
-                        // Guild channel name would come from guild data; for now use placeholder
-                        ChatChannel::new(CHANNEL_GUILD, "Guild Channel".to_string())
-                    });
-                    Some(CHANNEL_GUILD)
-                } else {
-                    None
-                }
-            }
-            CHANNEL_PARTY => {
-                if let Some(leader_id) = party_leader {
-                    self.party_channels
-                        .entry(leader_id)
-                        .or_insert_with(|| ChatChannel::new(CHANNEL_PARTY, "Party".to_string()));
-                    Some(CHANNEL_PARTY)
-                } else {
-                    None
-                }
-            }
+            CHANNEL_GUILD => guild_id.map(|_| CHANNEL_GUILD),
             CHANNEL_PRIVATE => {
                 let id = self.allocate_own_channel_id();
                 let channel =

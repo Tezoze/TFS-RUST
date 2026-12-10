@@ -128,6 +128,11 @@ pub(super) fn game_packet_requires_timed_action(packet: &GamePacket) -> bool {
             // 7.72 `CEditText` / `CEditList` (`receiving.c`) run at receipt, ungated.
             | GamePacket::TextWindow { .. }
             | GamePacket::HouseWindow { .. }
+            // 7.72 `CRuleViolation`, `CProcessRequest`, `CRemoveRequest`, `CCancelRequest`.
+            | GamePacket::ClassicRuleViolation { .. }
+            | GamePacket::ProcessRuleViolation { .. }
+            | GamePacket::RemoveRuleViolation { .. }
+            | GamePacket::CancelRuleViolation
     )
 }
 

@@ -81,11 +81,13 @@ impl GameWorld {
             Tile::House(h) => h.house_id,
             Tile::Normal(_) => return None,
         };
-        let guid = match self.creatures.get(actor)? {
-            CreatureKind::Player(p) => p.guid,
-            _ => return None,
+        let CreatureKind::Player(p) = self.creatures.get(actor)? else {
+            return None;
         };
-        if self.houses.is_invited(house_id, guid) {
+        if self
+            .houses
+            .is_invited(house_id, &crate::house::HouseVisitor::of(p))
+        {
             None
         } else {
             Some(ReturnValue::PlayerIsNotInvited)

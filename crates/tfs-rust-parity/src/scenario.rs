@@ -55,7 +55,7 @@
 //! `usewith <type> <dx> <dy> <totype> <tx> <ty>` (map source), `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 /// Eight compass directions as used by client walk packets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -301,6 +301,18 @@ pub enum Action {
     /// `world refresh`: `RefreshSector` (`operate.c`) for every sector holding a
     /// `refresh` field, as `RefreshCylinders` reaches it.
     Refresh,
+    /// `world raid <race> dx dy <spread> <min> <max> <lifetime> <radius> [message]`: an
+    /// attack wave due this round (`TAttackWave` in `AttackWaveQueue`), run by the next
+    /// `ProcessMonsterRaids`. `_` in the message is a space.
+    Raid {
+        race: String,
+        at: (i32, i32),
+        spread: u16,
+        count: (u16, u16),
+        lifetime: u32,
+        radius: i32,
+        message: Option<String>,
+    },
 }
 
 /// Label of the pseudo-actor that runs map edits.
@@ -313,10 +325,22 @@ pub struct Command {
     pub action: Action,
 }
 
+/// One `guild` line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuildLine {
+    pub label: String,
+    pub guild: String,
+    pub rank: String,
+    pub title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scenario {
     pub name: String,
     pub seed: u32,
+    /// `clock HH:MM`: the real time at round 0, in minutes past midnight (the minute
+    /// arm's `GetRealTime`). Default 12:00.
+    pub clock_minutes: u32,
     /// `world normal|nonpvp|enforced`: the 7.72 world type (`config.cc` `WorldType`).
     pub world: Option<tfs_rust_common::WorldType>,
     pub beats: u32,
@@ -361,6 +385,9 @@ pub struct Scenario {
     pub groups: Vec<(String, i32)>,
     /// `account <player> <type>`: the TFS Rust account type (1 normal .. 5 god). Rust only.
     pub accounts: Vec<(String, u8)>,
+    /// `guild <label> <guild> [rank] [title]`: the player's guild membership (`_` is a
+    /// space, `-` an empty field).
+    pub guilds: Vec<GuildLine>,
     /// `teledest DX DY X Y Z`: the teleport on arena field DX,DY gets map destination
     /// X,Y,Z (an OTBM teleport attribute). Rust only; 7.72 has the rule instead.
     pub tele_dests: Vec<(i32, i32, u16, u16, u8)>,
@@ -453,6 +480,7 @@ impl Scenario {
         let mut s = Self {
             name: String::new(),
             seed: 42,
+            clock_minutes: 12 * 60,
             beats: 0,
             radius: 7,
             origin: None,
@@ -475,6 +503,7 @@ impl Scenario {
             quests: Vec::new(),
             groups: Vec::new(),
             accounts: Vec::new(),
+            guilds: Vec::new(),
             tele_dests: Vec::new(),
             depot_ids: Vec::new(),
             item_attrs: Vec::new(),
@@ -526,7 +555,10 @@ impl Scenario {
         for c in &s.commands {
             let world_edit = matches!(
                 c.action,
-                Action::PlaceItem { .. } | Action::ClearTile { .. } | Action::Refresh
+                Action::PlaceItem { .. }
+                    | Action::ClearTile { .. }
+                    | Action::Refresh
+                    | Action::Raid { .. }
             );
             if world_edit != (c.label == WORLD) {
                 bail!(
@@ -577,6 +609,16 @@ impl Scenario {
         match (w[0], w.len()) {
             ("name", 2) => self.name = w[1].to_string(),
             ("seed", 2) => self.seed = w[1].parse()?,
+            ("clock", 2) => {
+                let (h, m) = w[1]
+                    .split_once(':')
+                    .ok_or_else(|| anyhow!("clock wants HH:MM"))?;
+                let (h, m): (u32, u32) = (h.parse()?, m.parse()?);
+                if h > 23 || m > 59 {
+                    bail!("clock out of range: {}", w[1]);
+                }
+                self.clock_minutes = h * 60 + m;
+            }
             ("world", 2) => {
                 self.world = Some(match w[1] {
                     "normal" => tfs_rust_common::WorldType::Pvp,
@@ -685,6 +727,19 @@ impl Scenario {
             ("premium", 2) => self.premium.push(w[1].to_string()),
             ("group", 3) => self.groups.push((w[1].to_string(), w[2].parse()?)),
             ("account", 3) => self.accounts.push((w[1].to_string(), w[2].parse()?)),
+            ("guild", 3..=5) => {
+                let field = |i: usize| {
+                    w.get(i)
+                        .filter(|f| **f != "-")
+                        .map_or_default(|f| f.replace('_', " "))
+                };
+                self.guilds.push(GuildLine {
+                    label: w[1].to_string(),
+                    guild: field(2),
+                    rank: field(3),
+                    title: field(4),
+                });
+            }
             // A 7.72 right (`enums.hh` RIGHT) for the oracle; Rust takes `group`.
             ("right", 3) => {}
             ("quest", 4) => self
@@ -875,6 +930,15 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[1].parse()?, w[2].parse()?),
         },
         ("refresh", 1) => Action::Refresh,
+        ("raid", 9 | 10) => Action::Raid {
+            race: w[1].to_string(),
+            at: (w[2].parse()?, w[3].parse()?),
+            spread: w[4].parse()?,
+            count: (w[5].parse()?, w[6].parse()?),
+            lifetime: w[7].parse()?,
+            radius: w[8].parse()?,
+            message: w.get(9).map(|m| m.replace('_', " ")),
+        },
         _ => bail!("unknown command `{}`", w.join(" ")),
     })
 }

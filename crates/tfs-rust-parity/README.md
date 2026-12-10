@@ -150,9 +150,10 @@ appears as `?<id>`, which is itself a divergence.
 - 7.72 reads at most one packet per connection per `ReceiveData` pass, and runs several
   passes per beat. The oracle runs all of a connection's packets for a beat together,
   with connections in login order.
-- The 772 minute arm (`RefreshCylinders`, the player list, saves, kill statistics and
-  the reboot warnings) runs on the wall clock in both servers. The oracle skips it, and
-  no scenario reaches it on the Rust side.
+- The 772 minute arm runs on a pinned real clock on both sides: 12:00 UTC at round 0
+  (or the scenario's `clock HH:MM`), one second a round. In the lab it runs only the
+  daily reboot warnings (`RebootTime` 09:00, `Reboot` false); `RefreshCylinders`, the
+  player list, saves, kill statistics and the reboot itself are skipped on both sides.
 - Two-object use while exhausted needs inventory setup, which the scenario format does
   not have yet.
 - The oracle has no sockets, so it runs the ping and idle arms of
@@ -171,6 +172,14 @@ appears as `?<id>`, which is itself a divergence.
 
 ## More scenario lines
 
+- `clock HH:MM` sets the real time at round 0 for the minute arm (default 12:00).
+- `guild <player> <guild> [rank] [title]` gives a player a guild membership (`_` is a
+  space, `-` an empty field).
+- A `house` guest written `=<rule>` is a raw guest-list line (`_` is a space), such as
+  `=!Parity_p3` or `=*@Blue_Moon`.
+- `at N world raid <race> dx dy <spread> <min> <max> <lifetime> <radius> [message]`
+  queues an attack wave due this round; the next `ProcessMonsterRaids` runs it. The oracle
+  drops the raids its runtime files scheduled at startup.
 - `send <token>...` sends any client packet: `u8:N`, `u16:N`, `u32:N`, `str:text`
   (`_` is a space, `\n` a line break), `name:<label>` (a player's name), `id:<label>`
   (a creature id), `pos:dx:dy[:dz]`, `inv:<slot>`, `cont:<window>:<slot>` and
@@ -185,15 +194,21 @@ appears as `?<id>`, which is itself a divergence.
 
 ## Coverage (2026-12-10)
 
-1,306 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
+1,314 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
 behaviour (`monster_*`, one per race the lab can name), 58 player spells (every 7.72
 spell words), 53 teleports, 36 summons, 26 movement, 22 depots, 21 pushes, 19 NPCs,
 14 items, 11 runes, 9 PvP, and smaller sets for talk modes, containers, party, buddy
 list, outfits, turning objects, trade, conditions and gear, death, text and mail,
-weapons, keys and level doors, fishing, beds, fluids, chat channels and idle logout.
+weapons, keys and level doors, fishing, beds, fluids, chat channels, gamemaster requests,
+raid waves, reboot warnings, guilds, house guest rules, trade cancels and idle logout.
 
-Not covered yet: the minute arm, raids from start to end, guilds, rule-violation
-reports by gamemasters, and the butterfly races (their names are ambiguous in the lab).
+Not covered yet: the rest of the minute arm, raid files and their scheduling (`LoadMonsterRaids`),
+raid inventory items, guild houses, and the butterfly
+races (their names are ambiguous in the lab).
+
+The lab runs the chat channel scripts' `canJoin` and `onSpeak` hooks, as `run_server`
+does. A lab player starts in the base outfit 7.72 `CheckOutfit` gives, so a gamemaster
+account (which keeps its saved outfit in Rust) logs in looking the same on both sides.
 
 ## Blessed differences
 
@@ -206,7 +221,6 @@ These scenarios are blessed as differing, so the golden test passes while they w
 | `mu_sep_1851` | the Edron demon scroll is Tezoze's own `createMonster` design |
 | `mu_use_308` | Mintwallin lever: the rule's map setup is probably outdated |
 | `npc_reply_latin1` | the prisoner's Latin-1 reply and its talk delay |
-| `channel_772_chat` | the pack's channel numbering differs from 7.72 (decision pending) |
 
 ## Results (2026-12-07)
 

@@ -552,7 +552,9 @@ pub(crate) fn tile_query_add_player(
     if let crate::tile::Tile::House(h) = tile
         && let Some(p) = world.creatures.player(mover)
         && !world.player_has_flag(mover, PLAYER_FLAG_CAN_EDIT_HOUSES)
-        && !world.houses.is_invited(h.house_id, p.guid)
+        && !world
+            .houses
+            .is_invited(h.house_id, &crate::house::HouseVisitor::of(p))
     {
         return ReturnValue::PlayerIsNotInvited;
     }
@@ -822,11 +824,7 @@ mod pz_entry_lock_tests {
             .set_owner(1, tfs_rust_common::PlayerGuid::new(99));
         world
             .houses
-            .houses
-            .entry(1)
-            .or_default()
-            .guests
-            .insert(tfs_rust_common::PlayerGuid::new(1));
+            .apply_list_row(1, crate::house::GUEST_LIST, "Guest", |_| None);
         let cid = insert_player(&mut world, test_player("Guest", Position::new(100, 100, 7)));
         let dest = world.map.get_tile(to).expect("house");
         assert_eq!(

@@ -1,0 +1,5 @@
+scenario reboot_772_late_start
+heap: match (0 lines)
+rng: match (0 lines)
+state: match (1 lines)
+wire: match (6 lines)

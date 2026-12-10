@@ -99,10 +99,25 @@ impl GameWorld {
         let Some(speak_class) = self.ctalk_mode(cid, speak_class, receiver, text) else {
             return;
         };
-        // 772 `TALK_GAMEMASTER_REQUEST` (`enums.hh:657`, `receiving.cc:888`).
-        // 8.0 speak class 6 is the rule-violation channel (`800src/const.h`).
-        if self.codec.version().raw() < 800 && speak_class == 6 {
-            self.open_gamemaster_request(cid, text);
+        // 7.72 `CTalk`: no channel call reaches the request queue (`receiving.c:326`).
+        if matches!(
+            speak_class,
+            TALKTYPE_CHANNEL_Y | TALKTYPE_CHANNEL_R1 | TALKTYPE_CHANNEL_R2
+        ) && channel_id == crate::chat::CHANNEL_RULE_REP
+        {
+            return;
+        }
+        // `TALK_PLAYER_ANSWER` goes to the processing gamemaster (`receiving.c:340`).
+        let mut addressee = receiver.to_string();
+        if speak_class == TALKTYPE_RVR_CONTINUE {
+            let Some(gamemaster) = self.player_answer_addressee_772(cid) else {
+                return;
+            };
+            addressee = gamemaster;
+        }
+        // `TALK_GAMEMASTER_REQUEST` never reaches `ToDoTalk` (`receiving.c:356`).
+        if speak_class == TALKTYPE_RVR_CHANNEL {
+            self.gamemaster_request_772(cid, text);
             return;
         }
         let _ = self.creature_todo_add(
@@ -111,7 +126,7 @@ impl GameWorld {
                 text: text.to_string(),
                 speak_class,
                 channel_id,
-                addressee: receiver.to_string(),
+                addressee,
                 check_spamming: true,
             },
         );
@@ -229,39 +244,20 @@ impl GameWorld {
                 // C++ `playerYell(player, text)` — `game.cpp:3244-3245, 3424-3453`.
                 return self.player_yell(cid, text);
             }
-            TALKTYPE_PRIVATE | TALKTYPE_PRIVATE_RED | TALKTYPE_RVR_ANSWER => {
+            TALKTYPE_PRIVATE | TALKTYPE_PRIVATE_RED => {
                 // C++ `playerSpeakTo(player, type, receiver, text)` — `game.cpp:3557`.
-                // `TALKTYPE_RVR_ANSWER` is the RVR tell path — non-goal per §1, but the
-                // C++ switch folds it into `playerSpeakTo`; leave it stubbed until
-                // the RVR sign-off decision (§4.6).
-                if speak_class == TALKTYPE_RVR_ANSWER {
-                    tracing::warn!(conn_id = conn_id.0, cid = ?cid, "player_say RVR_ANSWER — non-goal (§1)");
-                    return None;
-                }
                 return self.player_speak_to(cid, speak_class, receiver, text);
             }
+            TALKTYPE_RVR_ANSWER | TALKTYPE_RVR_CONTINUE => {
+                // 7.72 `TALK_GAMEMASTER_ANSWER` / `TALK_PLAYER_ANSWER` (`operate.c:1557`).
+                return self.gamemaster_talk_772(cid, speak_class, receiver, text);
+            }
             TALKTYPE_CHANNEL_O | TALKTYPE_CHANNEL_Y | TALKTYPE_CHANNEL_R1 | TALKTYPE_CHANNEL_R2 => {
-                // `800src/game.cpp` `playerSay`: speech on the rule channel is a local say.
-                if channel_id == crate::chat::CHANNEL_RULE_REP && self.rule_channel_era() {
-                    return self.player_talk(conn_id, cid, TALKTYPE_SAY, 0, receiver, text);
-                }
                 self.player_talk_to_channel(cid, speak_class, channel_id, text);
             }
             TALKTYPE_BROADCAST => {
                 // C++ `playerBroadcastMessage(player, text)` — `game.cpp:3567`.
                 self.player_broadcast_message(cid, text);
-            }
-            TALKTYPE_RVR_CHANNEL | TALKTYPE_RVR_CONTINUE => {
-                // `800src/game.cpp` `playerReportRuleViolationReport` /
-                // `playerContinueRuleViolationReport`. 772 keeps class 6 on the
-                // gamemaster-request path above.
-                if self.rule_channel_era() {
-                    if speak_class == TALKTYPE_RVR_CHANNEL {
-                        self.player_report_rule_channel(cid, text);
-                    } else {
-                        self.player_continue_rule_channel(cid, text);
-                    }
-                }
             }
             other => {
                 tracing::warn!(conn_id = conn_id.0, cid = ?cid, speak_class = other, "player_say unknown speak class");
@@ -605,16 +601,25 @@ impl GameWorld {
         };
 
         let player_guid = player.guid;
-        let guild_id = self.guilds.player_guild.get(&cid).copied();
-        let party_leader = self
-            .parties
-            .values()
-            .find(|p| p.leader == cid || p.members.contains(&cid))
-            .map(|p| p.leader);
-
+        let guild_name = player.social.guild_name.clone();
         let mut channel_list =
             self.chat
-                .get_channel_list(cid, Some(player_guid), guild_id, party_leader);
+                .get_channel_list(cid, Some(player_guid), Some(guild_name.as_str()));
+        // 7.72 `SendChannels` lists every `ChannelAvailable` channel: the restricted ones
+        // (Gamemaster, Tutor, Rule Violations) when their `canJoin` lets the player in.
+        let restricted: Vec<(u16, String)> = self
+            .chat
+            .normal_channels
+            .iter()
+            .filter(|(_, ch)| !ch.public_channel)
+            .map(|(id, ch)| (*id, ch.name.clone()))
+            .collect();
+        for (id, name) in restricted {
+            if crate::lua::scope::fire_channel_can_join(self, id, cid) {
+                channel_list.push((id, name));
+            }
+        }
+        channel_list.sort_by_key(|(id, _)| *id);
         // 7.72 `SendChannels`: a premium player without an own channel is offered one
         // first (`MayOpenChannel`, 0xFFFF "Private Chat Channel").
         if self.may_open_own_channel_772(cid) {
@@ -646,15 +651,22 @@ impl GameWorld {
             return;
         };
 
-        let channel_name = channel.name.clone();
+        let mut channel_name = channel.name.clone();
         let is_public = channel.public_channel;
-        let player_guid = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(player)) => player.guid,
+        let (player_guid, guild_name) = match self.creatures.get(cid) {
+            Some(CreatureKind::Player(player)) => (player.guid, player.social.guild_name.clone()),
             _ => return,
         };
+        // 7.72 `ChannelAvailable(GUILD_CHANNEL)` needs a guild; `GetChannelName` is its name.
+        if channel_id == crate::chat::CHANNEL_GUILD {
+            if guild_name.is_empty() {
+                return;
+            }
+            channel_name = guild_name;
+        }
 
-        // Private channel: owner or invite. Public channels fall through to canJoin.
-        if !is_public {
+        // Private channel: owner or invite. Other channels fall through to canJoin.
+        if !is_public && self.chat.get_private_channel(channel_id).is_some() {
             let is_owner = self
                 .chat
                 .get_private_channel(channel_id)
@@ -682,15 +694,9 @@ impl GameWorld {
         self.chat.add_user_to_channel(channel_id, cid);
         crate::lua::scope::fire_channel_on_join(self, channel_id, cid);
 
-        // `800src/game.cpp` `playerOpenChannel`: the rule channel sends `0xAE`
-        // instead of the normal `0xAC` open ack.
-        if channel_id == crate::chat::CHANNEL_RULE_REP && self.rule_channel_era() {
-            let bytes = self.encode_open_rule_channel(channel_id);
-            self.sessions
-                .outgoing
-                .entry(conn_id)
-                .or_default()
-                .push(bytes.into());
+        // 7.72 `CJoinChannel(REQUEST_QUEUE)`: `0xAE` and the waiting requests.
+        if channel_id == crate::chat::CHANNEL_RULE_REP {
+            self.send_request_queue_772(cid);
             return;
         }
 
@@ -746,7 +752,6 @@ impl GameWorld {
         let speaker_level = player.level;
         let speaker_name = player.base.name.clone();
         let speaker_guild_name = player.social.guild_name.clone();
-        let speaker_guild_id = player.social.guild_id;
 
         if self.chat.get_channel(channel_id).is_none() {
             return;
@@ -755,20 +760,14 @@ impl GameWorld {
             return;
         }
 
-        let channel_users: Vec<CreatureId> = if channel_id == CHANNEL_GUILD {
-            speaker_guild_id
-                .and_then(|gid| self.chat.guild_channels.get(&gid))
-                .or_else(|| self.chat.get_channel(channel_id))
-                .map_or_default(|ch| ch.users.iter().copied().collect())
-        } else {
-            self.chat
-                .get_channel(channel_id)
-                .map_or_default(|ch| ch.users.iter().copied().collect())
-        };
+        let channel_users: Vec<CreatureId> = self
+            .chat
+            .get_channel(channel_id)
+            .map_or_default(|ch| ch.users.iter().copied().collect());
 
         let _ = speaker_guid;
 
-        // Pack Trade id 6 — corpus `EarliestTradeChannelRound + 120` (`operate.cc:2263-2270`).
+        // Trade id 5 — corpus `EarliestTradeChannelRound + 120` (`operate.cc:2263-2270`).
         if channel_id == CHANNEL_TRADE {
             let round_nr = self.clock.round_nr;
             let blocked = match self.creatures.get(cid) {

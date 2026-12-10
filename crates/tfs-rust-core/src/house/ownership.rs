@@ -8,7 +8,6 @@ use slotmap::Key;
 use tfs_rust_common::Position;
 
 use crate::container::ui::ContainerContentChange;
-use crate::creature::CreatureKind;
 use crate::formulas::DepotLockerStructure;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
@@ -193,6 +192,37 @@ impl GameWorld {
         }
     }
 
+    /// [`crate::house::HouseManager::access_level`] of a player creature.
+    pub(crate) fn house_access_level_of(
+        &self,
+        house_id: u32,
+        cid: CreatureId,
+        can_edit_houses: bool,
+    ) -> AccessHouseLevel {
+        match self.creatures.player(cid) {
+            Some(p) => self.houses.access_level(
+                house_id,
+                &crate::house::HouseVisitor::of(p),
+                can_edit_houses,
+            ),
+            None => AccessHouseLevel::NotInvited,
+        }
+    }
+
+    /// [`crate::house::HouseManager::can_edit_list`] of a player creature.
+    pub(crate) fn house_can_edit_list_of(
+        &self,
+        house_id: u32,
+        list_id: u32,
+        cid: CreatureId,
+        can_edit_houses: bool,
+    ) -> bool {
+        crate::house::can_edit_access_list(
+            self.house_access_level_of(house_id, cid, can_edit_houses),
+            list_id,
+        )
+    }
+
     /// C++ `House::kickPlayer` — `house.cpp` (~143).
     pub fn house_kick_player(
         &mut self,
@@ -200,26 +230,18 @@ impl GameWorld {
         kicker: CreatureId,
         target: CreatureId,
     ) -> bool {
-        let Some(kp) = self.creatures.player(kicker) else {
+        if self.creatures.player(kicker).is_none() || self.creatures.player(target).is_none() {
             return false;
-        };
-        let kicker_guid = kp.guid;
+        }
         let kicker_edit =
             has_player_flag(self.player_group_flags(kicker), PLAYER_FLAG_CAN_EDIT_HOUSES);
-        let Some(_) = self.creatures.player(target) else {
-            return false;
-        };
-        let target_guid = match self.creatures.get(target) {
-            Some(CreatureKind::Player(p)) => p.guid,
-            _ => return false,
-        };
         let target_edit =
             has_player_flag(self.player_group_flags(target), PLAYER_FLAG_CAN_EDIT_HOUSES);
         if target_edit {
             return false;
         }
-        let kicker_lv = self.houses.access_level(house_id, kicker_guid, kicker_edit);
-        let target_lv = self.houses.access_level(house_id, target_guid, false);
+        let kicker_lv = self.house_access_level_of(house_id, kicker, kicker_edit);
+        let target_lv = self.house_access_level_of(house_id, target, false);
         if kicker_lv < target_lv || kicker_lv == AccessHouseLevel::NotInvited {
             return false;
         }
@@ -244,14 +266,16 @@ impl GameWorld {
         let Some(p) = self.creatures.player(cid) else {
             return;
         };
-        let guid = p.guid;
         let edit = has_player_flag(self.player_group_flags(cid), PLAYER_FLAG_CAN_EDIT_HOUSES);
         let pos = p.base.position;
         let Some(Tile::House(h)) = self.map.get_tile(pos) else {
             return;
         };
         let house_id = h.house_id;
-        if self.houses.is_invited(house_id, guid) || edit {
+        if self.house_access_level_of(house_id, cid, false) != AccessHouseLevel::NotInvited
+            || !self.houses.houses.contains_key(&house_id)
+            || edit
+        {
             return;
         }
         let Some(entry) = self.houses.records.get(&house_id).map(|r| r.entry_pos) else {

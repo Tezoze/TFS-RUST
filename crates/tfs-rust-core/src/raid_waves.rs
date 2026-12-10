@@ -2,14 +2,13 @@
 //! C++ reference: crmain.cc ProcessMonsterRaids / LoadMonsterRaids
 //! Pack surface: TFS `data/raids/*.xml` + `Game.startRaid` (`raids.cpp` / `luascript.cpp`).
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tfs_rust_common::Position;
 use tfs_rust_content::raids::{RaidCatalog, RaidDefinition, RaidWave};
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
+use crate::attack_wave_queue::AttackWaveQueue;
 use crate::game_world::GameWorld;
 use crate::return_value::ReturnValue;
 
@@ -40,27 +39,11 @@ pub struct AttackWave {
     pub radius: i32,
 }
 
-impl PartialOrd for AttackWave {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for AttackWave {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.execution_round
-            .cmp(&other.execution_round)
-            .then_with(|| self.monster_name.cmp(&other.monster_name))
-            .then_with(|| self.center.x.cmp(&other.center.x))
-            .then_with(|| self.center.y.cmp(&other.center.y))
-    }
-}
-
 /// Catalog + priority queue + TFS `AnotherRaidIsAlreadyExecuting` latch.
 #[derive(Debug, Clone, Default)]
 pub struct RaidScheduler {
     pub catalog: RaidCatalog,
-    queue: BinaryHeap<Reverse<AttackWave>>,
+    queue: AttackWaveQueue<AttackWave>,
     /// Set by [`GameWorld::schedule_raid_now`] (`Raids::running`).
     pub executing: Option<String>,
 }
@@ -69,24 +52,20 @@ impl RaidScheduler {
     pub fn from_catalog(catalog: RaidCatalog) -> Self {
         Self {
             catalog,
-            queue: BinaryHeap::new(),
+            queue: AttackWaveQueue::default(),
             executing: None,
         }
     }
 
-    #[cfg(test)]
     pub fn push_wave(&mut self, wave: AttackWave) {
-        self.queue.push(Reverse(wave));
+        self.queue.insert(wave.execution_round, wave);
     }
 
     /// Fire while ExecutionRound <= RoundNr (`crmain.cc` ProcessMonsterRaids).
     pub fn drain_due(&mut self, round_nr: u32) -> Vec<AttackWave> {
         let mut due = Vec::new();
-        while let Some(Reverse(wave)) = self.queue.peek() {
-            if wave.execution_round > round_nr {
-                break;
-            }
-            if let Some(Reverse(wave)) = self.queue.pop() {
+        while self.queue.min_key().is_some_and(|round| round <= round_nr) {
+            if let Some((_, wave)) = self.queue.pop() {
                 due.push(wave);
             }
         }
@@ -178,29 +157,32 @@ fn announce_message_class(announce_type: &str) -> u8 {
     }
 }
 
-fn enqueue_xml_wave(
-    queue: &mut BinaryHeap<Reverse<AttackWave>>,
-    wave: &RaidWave,
-    start_round: u32,
-) {
+fn queue_push(queue: &mut AttackWaveQueue<AttackWave>, wave: AttackWave) {
+    queue.insert(wave.execution_round, wave);
+}
+
+fn enqueue_xml_wave(queue: &mut AttackWaveQueue<AttackWave>, wave: &RaidWave, start_round: u32) {
     match wave {
         RaidWave::Announce {
             delay_ms,
             announce_type,
             message,
         } => {
-            queue.push(Reverse(AttackWave {
-                execution_round: start_round.saturating_add(ms_to_rounds(*delay_ms)),
-                message: Some(message.clone()),
-                message_class: announce_message_class(announce_type),
-                center: Position::default(),
-                spread: 0,
-                monster_name: None,
-                min_count: 0,
-                max_count: 0,
-                lifetime_rounds: 0,
-                radius: i32::MAX,
-            }));
+            queue_push(
+                queue,
+                AttackWave {
+                    execution_round: start_round.saturating_add(ms_to_rounds(*delay_ms)),
+                    message: Some(message.clone()),
+                    message_class: announce_message_class(announce_type),
+                    center: Position::default(),
+                    spread: 0,
+                    monster_name: None,
+                    min_count: 0,
+                    max_count: 0,
+                    lifetime_rounds: 0,
+                    radius: i32::MAX,
+                },
+            );
         }
         RaidWave::AreaSpawn {
             delay_ms,
@@ -212,18 +194,21 @@ fn enqueue_xml_wave(
             let exec = start_round.saturating_add(ms_to_rounds(*delay_ms));
             let lifetime_rounds = ms_to_rounds(*lifetime_ms);
             for m in monsters {
-                queue.push(Reverse(AttackWave {
-                    execution_round: exec,
-                    message: None,
-                    message_class: MESSAGE_EVENT_ADVANCE,
-                    center: *center,
-                    spread: *radius,
-                    monster_name: Some(m.name.clone()),
-                    min_count: m.min_amount,
-                    max_count: m.max_amount,
-                    lifetime_rounds,
-                    radius: i32::MAX,
-                }));
+                queue_push(
+                    queue,
+                    AttackWave {
+                        execution_round: exec,
+                        message: None,
+                        message_class: MESSAGE_EVENT_ADVANCE,
+                        center: *center,
+                        spread: *radius,
+                        monster_name: Some(m.name.clone()),
+                        min_count: m.min_amount,
+                        max_count: m.max_amount,
+                        lifetime_rounds,
+                        radius: i32::MAX,
+                    },
+                );
             }
         }
         RaidWave::SingleSpawn {
@@ -231,18 +216,21 @@ fn enqueue_xml_wave(
             name,
             position,
         } => {
-            queue.push(Reverse(AttackWave {
-                execution_round: start_round.saturating_add(ms_to_rounds(*delay_ms)),
-                message: None,
-                message_class: MESSAGE_EVENT_ADVANCE,
-                center: *position,
-                spread: 0,
-                monster_name: Some(name.clone()),
-                min_count: 1,
-                max_count: 1,
-                lifetime_rounds: 0,
-                radius: i32::MAX,
-            }));
+            queue_push(
+                queue,
+                AttackWave {
+                    execution_round: start_round.saturating_add(ms_to_rounds(*delay_ms)),
+                    message: None,
+                    message_class: MESSAGE_EVENT_ADVANCE,
+                    center: *position,
+                    spread: 0,
+                    monster_name: Some(name.clone()),
+                    min_count: 1,
+                    max_count: 1,
+                    lifetime_rounds: 0,
+                    radius: i32::MAX,
+                },
+            );
         }
     }
 }
@@ -275,6 +263,13 @@ impl GameWorld {
         self.raids.executing = Some(def.name.clone());
         self.raids.enqueue_definition(&def, self.clock.round_nr);
         ReturnValue::NoError
+    }
+
+    /// Queue one attack wave due this round (`AttackWaveQueue.insert(RoundNr, ..)`),
+    /// for the parity lab.
+    pub fn queue_attack_wave_now(&mut self, mut wave: AttackWave) {
+        wave.execution_round = self.clock.round_nr;
+        self.raids.push_wave(wave);
     }
 
     /// Boot interval / dated raids gated by `SecondsToReboot` (`crmain.cc:1980-2010`).
@@ -340,7 +335,9 @@ impl GameWorld {
             if self.tile_in_protection_zone(pos) {
                 continue;
             }
-            match self.lua_script_create_monster(name, pos.x, pos.y, pos.z, true, true, 0) {
+            // `CreateMonster(Race, x, y, z, 0, 0, true)`: the teleport effect (11) after it
+            // appears (`crnonpl.c:2196`).
+            match self.lua_script_create_monster(name, pos.x, pos.y, pos.z, true, true, 11) {
                 Ok(Some(id_bits)) => {
                     set_monster_raid_spawn(self, id_bits, life_end, wave.radius);
                 }
@@ -352,10 +349,9 @@ impl GameWorld {
         }
     }
 
+    /// `random(-Spread, Spread)` for x then y (`crmain.c:1594-1595`); a spread of 0 still
+    /// draws, as `random(0, 0)` calls `rand()`.
     fn raid_spawn_position(&self, wave: &AttackWave) -> Position {
-        if wave.spread == 0 {
-            return wave.center;
-        }
         let spread = i32::from(wave.spread);
         let dx = self.parity_random(-spread, spread);
         let dy = self.parity_random(-spread, spread);

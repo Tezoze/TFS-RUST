@@ -6,8 +6,6 @@
 
 use std::time::Instant;
 
-use chrono::Timelike;
-
 use crate::game_world::GameWorld;
 
 /// C++ `AdvanceGame` skips `MoveCreatures` when accumulated lag ≥ 1000 ms (`main.cc:445`).
@@ -37,44 +35,47 @@ impl GameWorld {
         }
     }
 
-    /// `GetRoundForNextMinute` — `time.cc:106–109`.
-    fn get_round_for_next_minute(round_nr: u32) -> u32 {
-        let local = chrono::Local::now();
-        let secs_to_next_minute = 60u32.saturating_sub(local.timestamp() as u32 % 60);
-        round_nr
+    /// `GetRoundForNextMinute` — `time.c:96-103`.
+    fn get_round_for_next_minute(&self) -> u32 {
+        let secs_to_next_minute = 60u32.saturating_sub(self.clock.real_unix() as u32 % 60);
+        self.clock
+            .round_nr
             .saturating_add(secs_to_next_minute)
             .saturating_add(30)
     }
 
-    /// Minute jobs on Other (`main.cc:375–436`) — `RefreshCylinders`, kill stats, netload.
+    /// Minute jobs on Other (`main.c:123-157`) — `RefreshCylinders`, kill stats, netload.
     /// House `ProcessHouses` runs at boot and on save/reboot fire (`houses.cc:1943-1960`).
+    /// The parity lab runs only the reboot warnings, as the oracle does: its map edits
+    /// use `world refresh`, and it writes no files.
     fn tick_other_minute_jobs(&mut self) {
         if self.clock.round_nr < self.clock.next_minute_round {
             return;
         }
-        // One `GetRealTime` sample for the whole minute arm (`main.cc:380-381`).
-        let now = chrono::Local::now();
-        let minute = now.minute();
-        let unix = now.timestamp();
-        // Corpus minute arm is `RefreshCylinders`, not `RefreshMap` (`main.cc:383` vs `:428`).
-        let _ = self.refresh_cylinders();
-        if minute.is_multiple_of(5) {
-            self.log_online_player_list(unix);
+        // One `GetRealTime` sample for the whole minute arm (`main.c:124-125`).
+        let (_, minute) = self.clock.real_hour_minute();
+        let unix = self.clock.real_unix();
+        if !crate::parity_trace::lab_active() {
+            // Corpus minute arm is `RefreshCylinders`, not `RefreshMap`.
+            let _ = self.refresh_cylinders();
+            if minute.is_multiple_of(5) {
+                self.log_online_player_list(unix);
+            }
+            // `SavePlayerDataOrder` flushes offline pool slots only; Rust writes those at
+            // logout. The online save here is opt-in and off by default.
+            self.maybe_queue_timed_online_save(minute);
+            if minute == 0 {
+                let (recv, send) = self.net_load.summary();
+                tracing::info!(target: "netload", recv, send, "network load");
+            }
+            // `WriteKillStatistics` at wall-clock minute 55.
+            if minute == 55 {
+                self.spawn_kill_statistics_flush();
+            }
         }
-        // `SavePlayerDataOrder` (`main.cc:387-389`) flushes offline pool slots only; Rust
-        // writes those at logout. The online save here is opt-in and off by default.
-        self.maybe_queue_timed_online_save(minute);
-        if minute == 0 {
-            let (recv, send) = self.net_load.summary();
-            tracing::info!(target: "netload", recv, send, "network load");
-        }
-        // `WriteKillStatistics` at wall-clock minute 55 (`main.cc:393-394`).
-        if minute == 55 {
-            self.spawn_kill_statistics_flush();
-        }
-        // 5/3/1 warnings and the reboot compare only inside this arm (`main.cc:397-433`).
+        // 5/3/1 warnings and the reboot compare only inside this arm (`main.c:132-154`).
         self.tick_server_save(unix);
-        self.clock.next_minute_round = Self::get_round_for_next_minute(self.clock.round_nr);
+        self.clock.next_minute_round = self.get_round_for_next_minute();
     }
 
     /// 772 `AdvanceGame` beat step — staggered subsystems + logical clock + ToDoQueue drain.
@@ -253,7 +254,7 @@ mod tests {
     fn server_save_warning_waits_for_the_minute_arm() {
         let mut world = beat_driven_test_world();
         let now = chrono::Local::now().timestamp();
-        world.server_save.set_next_save_unix(now + 60);
+        world.server_save.set_next_save_unix(now + 5 * 60);
         world.clock.next_minute_round = 10_000;
         world.advance_beat(2000);
         assert_eq!(

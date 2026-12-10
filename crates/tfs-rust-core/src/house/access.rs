@@ -177,6 +177,61 @@ fn truncate_guest_line(line: &str) -> &str {
     }
 }
 
+/// A player as `CheckAccessRight` sees them: the character id for `IsOwner`, the name
+/// for name rules and `(rank, guild)` for `@` rules.
+#[derive(Debug, Clone, Copy)]
+pub struct HouseVisitor<'a> {
+    pub guid: PlayerGuid,
+    pub name: &'a str,
+    pub guild: Option<(&'a str, &'a str)>,
+}
+
+impl<'a> HouseVisitor<'a> {
+    pub fn of(player: &'a crate::creature::Player) -> Self {
+        let social = &player.social;
+        Self {
+            guid: player.guid,
+            name: &player.base.name,
+            guild: (!social.guild_name.is_empty())
+                .then_some((social.guild_rank.as_str(), social.guild_name.as_str())),
+        }
+    }
+}
+
+/// `IsSubowner` / `IsGuest` (`houses.c:166-210`): the stored lines in order, the first
+/// one that applies decides. `ChangeGuests` / `ChangeSubowners` keep at most `max`
+/// lines that are neither empty nor comments, each cut to 59 bytes.
+pub fn list_allows(text: &str, max: usize, visitor: &HouseVisitor<'_>) -> bool {
+    let lines = text
+        .split('\n')
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .take(max);
+    for line in lines {
+        let rule = truncate_bytes(line, 59);
+        match check_access_right(rule, visitor.name, visitor.guild) {
+            -1 => return false,
+            1 => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// At most 10 subowner and 100 guest lines (`ChangeSubowners`, `ChangeGuests`).
+pub const MAX_SUBOWNER_LINES: usize = 10;
+pub const MAX_GUEST_LINES: usize = 100;
+
+fn truncate_bytes(line: &str, max: usize) -> &str {
+    if line.len() <= max {
+        return line;
+    }
+    let mut end = max;
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    &line[..end]
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct HouseAccess {
     pub owner_guid: Option<PlayerGuid>,

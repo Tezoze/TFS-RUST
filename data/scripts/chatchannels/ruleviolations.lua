@@ -1,4 +1,4 @@
-local channel = Channel(2, "Rule Violations")
+local channel = Channel(3, "Rule Violations")
 
 function channel.canJoin(player)
 	return player:getAccountType() >= ACCOUNT_TYPE_GAMEMASTER

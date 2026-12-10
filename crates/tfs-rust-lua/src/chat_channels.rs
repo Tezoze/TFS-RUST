@@ -64,14 +64,8 @@ pub fn load_chat_channel_scripts(
             entry.map_err(|e| LuaError::ScriptIo(dir.display().to_string(), e.to_string()))?;
         let path = entry.path();
 
-        // Skip non-Lua files and ruleviolations.lua (RVR non-goal per chat-system-plan.md §1)
+        // Skip non-Lua files.
         if path.extension().is_some_and(|e| e == "lua") {
-            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if file_name == "ruleviolations.lua" {
-                tracing::info!("Skipping ruleviolations.lua (RVR non-goal)");
-                continue;
-            }
-
             let path_string = path.display().to_string();
             if let Err(e) = runtime.load_channel_script(&path_string) {
                 tracing::warn!("Failed to load channel script {}: {e}", path.display());

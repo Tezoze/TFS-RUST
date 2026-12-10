@@ -418,17 +418,17 @@ pub(crate) fn handle_game_packet(
         }
         GamePacket::ProcessRuleViolation { name } => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
-                world.player_process_rule_request(cid, &name);
+                world.process_request_772(cid, &name);
             }
         }
         GamePacket::RemoveRuleViolation { name } => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
-                world.player_remove_rule_request(cid, &name);
+                world.remove_request_772(cid, &name);
             }
         }
         GamePacket::CancelRuleViolation => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
-                world.player_cancel_rule_request(cid);
+                world.cancel_request_772(cid);
             }
         }
         GamePacket::DebugAssert {

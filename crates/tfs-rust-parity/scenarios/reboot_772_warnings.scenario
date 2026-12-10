@@ -1,0 +1,14 @@
+# Daily reboot warnings (main.c AdvanceGame minute arm): with RebootTime 09:00 and
+# Reboot false, the minute arm broadcasts "going down" (message mode 18) exactly 5, 3
+# and 1 minutes before, and the 5-minute warning closes the game. The real clock
+# starts at 08:54; a 340 s lag at beat 5 lets the rounds catch up one a beat, so the
+# arm runs at 08:55:00, 08:56:30, 08:57:30, 08:58:30 and 08:59:30.
+name reboot_772_warnings
+seed 772
+clock 08:54
+beats 400
+arena 5
+player p1 0 0
+player p2 1 0
+lag 5 340000
+wire
