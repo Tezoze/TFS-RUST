@@ -1,7 +1,7 @@
 # moveuse.dat:1030: Collision, IsType (Obj1,419), IsPosition (Obj1,[33362,32811,14]), IsCreature (Obj2) -> Damage(Obj1,Obj2,32,1000), SetQuestValue(Obj2,270,1), EffectOnMap([33362,32811,14],9)
 name mu_col_1030
 seed 1030
-beats 25
+beats 160
 arena 10
 origin 33362 32811 14
 hole 0 0
