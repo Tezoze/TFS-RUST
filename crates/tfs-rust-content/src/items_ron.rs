@@ -189,6 +189,8 @@ struct RonItem {
     #[serde(default)]
     writeable: Option<bool>,
     #[serde(default)]
+    write_once: Option<bool>,
+    #[serde(default)]
     chest: Option<bool>,
 }
 
@@ -687,6 +689,7 @@ impl RonItem {
         push_bool(&mut attrs, "suppressdrunk", self.suppress_drunk);
         push_bool(&mut attrs, "unlay", self.unlay);
         push_bool(&mut attrs, "writeable", self.writeable);
+        push_bool(&mut attrs, "writeonce", self.write_once);
         push_bool(&mut attrs, "chest", self.chest);
         push_bool(&mut attrs, "blockpathfind", self.block_path_find);
         for (key, value) in attrs {

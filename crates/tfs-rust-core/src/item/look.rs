@@ -505,6 +505,33 @@ fn allow_dist_read_suffix(item: &Item, it: &ItemType, look_distance: i32) -> Opt
     Some(s)
 }
 
+/// 7.72 `Look` TEXT arm (`operate.c`), after weight and description, for an object read
+/// from a distance (`FontSize > 1`, here `allowDistRead`): "Nothing is written on it.",
+/// "<Editor> has written: <text>", "You read: <text>", or "You are too far away to read
+/// it." beyond the font size (4 for the stock signs and blackboards).
+fn classic_text_suffix(item: &Item, it: &ItemType, look_distance: i32) -> String {
+    if !it.allow_dist_read() {
+        return String::new();
+    }
+    let text = item.text();
+    if text.is_empty() {
+        return "\nNothing is written on it.".to_string();
+    }
+    if look_distance > 4 {
+        return "\nYou are too far away to read it.".to_string();
+    }
+    let writer = item
+        .attributes
+        .as_deref()
+        .map(|a| a.get_writer())
+        .unwrap_or("");
+    if writer.is_empty() {
+        format!("\nYou read: {text}")
+    } else {
+        format!("\n{writer} has written: {text}")
+    }
+}
+
 /// C++ `formatDateShort` — `tools.cpp:362` (`strftime` `%d %b %Y`).
 fn format_date_short(unix_secs: i64) -> String {
     use std::time::{Duration, UNIX_EPOCH};
@@ -616,6 +643,8 @@ pub fn item_look_description(
     } else if it.is_splash() {
         let sub = item.get_sub_type(it);
         s.push_str(&splash_suffix(sub, fluid_type_name));
+    } else if classic_look {
+        // 7.72 reads the text after the weight and description (`classic_text_suffix`).
     } else if let Some(adr) = allow_dist_read_suffix(item, it, look_distance) {
         s.push_str(&adr);
         allow_dist_read_emitted = true;
@@ -688,6 +717,10 @@ pub fn item_look_description(
     } else if look_distance <= 1 && !it.description.is_empty() {
         s.push('\n');
         s.push_str(&it.description);
+    }
+
+    if classic_look {
+        s.push_str(&classic_text_suffix(item, it, look_distance));
     }
 
     // C++ `item.cpp` ~1564–1571 — paper message text after description.

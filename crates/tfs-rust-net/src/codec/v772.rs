@@ -637,8 +637,9 @@ impl Codec772 {
         m.write_u8(server::TEXT_WINDOW);
         m.write_u32(w.window_text_id);
         self.write_item_template_args(&mut m, w.item);
+        // 7.72 `SendEditText` (`sending.c`): a writable object sends `MaxLength - 1`.
         let maxlen = if w.can_write {
-            w.max_text_len
+            w.max_text_len.saturating_sub(1)
         } else {
             crate::message::wire_string_len(&w.text)
         };

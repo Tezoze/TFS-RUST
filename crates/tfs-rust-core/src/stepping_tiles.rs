@@ -25,6 +25,10 @@ const MESSAGE_INFO_DESCR: u8 = 0x16;
 pub struct SteppingTileMaps {
     pub step_in: HashMap<u16, u16>,
     pub step_out: HashMap<u16, u16>,
+    /// Depot each player has loaded by standing on a depot switch (7.72 `pl->DepotNr` while
+    /// `pl->Depot != NONE`: set by `LoadDepotBox`, cleared by `SaveDepotBox` on step-off,
+    /// `moveuse.cc:509-575`). Mail goes straight in, with "New mail has arrived.", only then.
+    pub open_depot: HashMap<CreatureId, u32>,
 }
 
 /// Load `data/defs/tiles.lua`. Missing/invalid → empty maps.
@@ -65,6 +69,7 @@ fn load_from_file(path: &Path) -> Result<SteppingTileMaps, String> {
     Ok(SteppingTileMaps {
         step_in: parse_id_map(&root, "stepIn")?,
         step_out: parse_id_map(&root, "stepOut")?,
+        open_depot: HashMap::new(),
     })
 }
 
@@ -105,6 +110,7 @@ pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Po
         if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type)
             && locker_next_to(world, item.item_id).is_some()
         {
+            world.stepping_tiles.open_depot.remove(&cid);
             transform_floor(world, item.item_id, dest);
         }
     }
@@ -164,6 +170,7 @@ fn announce_depot(world: &mut GameWorld, cid: CreatureId, locker: ItemId) {
     let Some(depot) = world.player_get_depot_locker(cid, depot_id) else {
         return;
     };
+    world.stepping_tiles.open_depot.insert(cid, depot_id);
     // `CountObjects(Con) - 1` (`moveuse.cc:640`, `info.cc:525`): every object inside the
     // locker, nested ones too, so the depot chest counts (an empty depot holds 1 item).
     let objects = world

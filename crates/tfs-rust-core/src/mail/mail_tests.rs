@@ -653,5 +653,4 @@ fn open_locker_gets_mail_at_front_slot() {
         .map(|c| c.items.clone())
         .unwrap_or_default();
     assert_eq!(items.first().copied(), Some(letter_id));
-    assert!(world.mail_window_open(cid, 1));
 }

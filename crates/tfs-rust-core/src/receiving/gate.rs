@@ -125,6 +125,9 @@ pub(super) fn game_packet_requires_timed_action(packet: &GamePacket) -> bool {
             | GamePacket::PartyPassLeadership { .. }
             | GamePacket::PartyLeave
             | GamePacket::PartyShareExperience { .. }
+            // 7.72 `CEditText` / `CEditList` (`receiving.c`) run at receipt, ungated.
+            | GamePacket::TextWindow { .. }
+            | GamePacket::HouseWindow { .. }
     )
 }
 

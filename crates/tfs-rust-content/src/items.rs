@@ -1031,6 +1031,15 @@ pub(crate) fn apply_xml_attribute(item: &mut ItemType, key: &str, value: &str, i
                 item.can_read_text_override = Some(v);
             }
         }
+        // 7.72 `WRITEONCE` flag (`objects.srv`): text can be written while there is none.
+        "writeonce" => {
+            if let Some(v) = parse_xml_bool(value) {
+                item.write_once = v;
+                if v {
+                    item.can_read_text_override = Some(true);
+                }
+            }
+        }
         "maxtextlen" => {
             if let Ok(v) = value.parse::<u16>() {
                 item.max_text_len = v;
