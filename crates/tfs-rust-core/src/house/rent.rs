@@ -19,12 +19,13 @@ pub enum RentAction {
 
 /// Decide the rent action for one owned house.
 ///
-/// `warnings == 0` means no warning letter has been sent this grace window.
-/// Corpus sends a single letter while `now < Deadline`.
+/// 7.72 `CollectRents` (`houses.c:1050-1090`) writes a warning letter on every run
+/// while `TimeStamp < Deadline`, so each daily start inside the grace week sends one.
+/// `warnings` (letters sent so far) does not gate it.
 pub fn decide_rent(
     now: u32,
     paid_until: u32,
-    warnings: u32,
+    _warnings: u32,
     rent: u32,
     depot_cash: u64,
     grace_secs: u32,
@@ -39,15 +40,19 @@ pub fn decide_rent(
     }
     let deadline = paid_until.saturating_add(grace_secs);
     if now < deadline {
-        if warnings == 0 {
-            let days_left = 1 + deadline.saturating_sub(now).saturating_sub(3600) / 86_400;
-            RentAction::Warn { days_left }
-        } else {
-            RentAction::Skip
-        }
+        let days_left = 1 + deadline.saturating_sub(now).saturating_sub(3600) / 86_400;
+        RentAction::Warn { days_left }
     } else {
         RentAction::Evict
     }
+}
+
+/// The 7.72 rent warning letter (`houses.c:1069-1076`).
+pub fn rent_warning_letter(rent: u32, house_name: &str, days: u32) -> String {
+    let plural = if days == 1 { "" } else { "s" };
+    format!(
+        "Warning!\n\nThe monthly rent of {rent} gold\nfor your house \"{house_name}\"\nis payable. Have it available\nwithin {days} day{plural}, or you will\nlose this house."
+    )
 }
 
 #[cfg(test)]
@@ -81,17 +86,29 @@ mod tests {
     }
 
     #[test]
-    fn warns_inside_grace_once() {
-        let now = 100;
-        let paid = 90;
-        match decide_rent(now, paid, 0, 50, 0, HOUSE_GRACE_SECS) {
-            RentAction::Warn { days_left } => assert!(days_left >= 1),
-            other => panic!("expected warn, got {other:?}"),
+    fn warns_on_every_run_inside_grace() {
+        let paid = 1_000_000;
+        // Due a day ago: 6 days and 23 hours to the deadline, the letter says 7 days.
+        let now = paid + 86_400;
+        for warnings in [0, 1, 5] {
+            assert_eq!(
+                decide_rent(now, paid, warnings, 50, 0, HOUSE_GRACE_SECS),
+                RentAction::Warn { days_left: 6 }
+            );
         }
         assert_eq!(
-            decide_rent(now, paid, 1, 50, 0, HOUSE_GRACE_SECS),
-            RentAction::Skip
+            decide_rent(paid, paid, 0, 50, 0, HOUSE_GRACE_SECS),
+            RentAction::Warn { days_left: 7 }
         );
+    }
+
+    #[test]
+    fn warning_letter_is_the_772_text() {
+        assert_eq!(
+            rent_warning_letter(1000, "Beach Home", 1),
+            "Warning!\n\nThe monthly rent of 1000 gold\nfor your house \"Beach Home\"\nis payable. Have it available\nwithin 1 day, or you will\nlose this house."
+        );
+        assert!(rent_warning_letter(10, "X", 3).contains("within 3 days, or"));
     }
 
     #[test]

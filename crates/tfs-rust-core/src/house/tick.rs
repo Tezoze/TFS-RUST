@@ -130,12 +130,10 @@ impl GameWorld {
                     self.house_deliver_letter(
                         owner,
                         town_id,
-                        format!(
-                            "Warning: rent for {name} is overdue. You have {days_left} day(s) left."
-                        ),
+                        super::rent::rent_warning_letter(rent, &name, days_left),
                     );
                     if let Some(rec) = self.houses.records.get_mut(&id) {
-                        rec.warnings = 1;
+                        rec.warnings = rec.warnings.saturating_add(1);
                     }
                     self.houses.mark_persist();
                 }
