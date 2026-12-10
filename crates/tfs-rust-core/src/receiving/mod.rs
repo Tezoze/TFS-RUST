@@ -373,17 +373,29 @@ pub(crate) fn handle_game_packet(
             }
         }
         GamePacket::PartyRevokeInvite { target_id } => {
-            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+            // 7.72 `receiving.c`: dropped unless the player is in a party
+            // (`GetPartyLeader(false) != 0`).
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied()
+                && world.player_has_party(cid, false)
+            {
                 world.player_party_revoke_invite(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyPassLeadership { target_id } => {
-            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+            // 7.72 `receiving.c`: dropped unless the player is in a party
+            // (`GetPartyLeader(false) != 0`).
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied()
+                && world.player_has_party(cid, false)
+            {
                 world.player_party_pass_leadership(conn_id, cid, target_id);
             }
         }
         GamePacket::PartyLeave => {
-            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+            // 7.72 `receiving.c`: dropped unless the player is in a party
+            // (`GetPartyLeader(false) != 0`).
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied()
+                && world.player_has_party(cid, false)
+            {
                 world.player_party_leave(cid, false);
             }
         }
