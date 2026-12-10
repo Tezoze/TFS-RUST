@@ -74,6 +74,11 @@ docker compose down             # stop; the database volume is kept
 docker compose down -v          # stop and delete the database
 ```
 
+Stopping the container sends SIGINT, which logs everyone out, saves and exits. Compose
+waits up to 3 minutes (`stop_grace_period`) for that save. With plain `docker run`, pass
+`--stop-timeout 180`: Docker's default of 10 seconds can kill the server before the save
+commits, and everyone online then rolls back to their last save.
+
 ## The image
 
 The `Dockerfile` has two stages:

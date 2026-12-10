@@ -31,6 +31,10 @@ services:
     image: ${TFS_IMAGE:-ghcr.io/tezoze/tfs-rust:latest}
     build: .
     restart: unless-stopped
+    # Stop with SIGINT (save and exit now) and give the save time to commit before
+    # Docker kills the container. Keep this above config.lua `shutdownSaveTimeout`.
+    stop_signal: SIGINT
+    stop_grace_period: 3m
     depends_on:
       db:
         condition: service_healthy
