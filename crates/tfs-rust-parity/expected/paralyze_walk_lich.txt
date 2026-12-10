@@ -1,5 +1,5 @@
 scenario paralyze_walk_lich
-heap: match (397 lines)
-rng: match (1203 lines)
-state: match (111 lines)
-wire: match (150 lines)
+heap: match (371 lines)
+rng: match (1070 lines)
+state: match (116 lines)
+wire: match (148 lines)

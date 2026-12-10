@@ -1,5 +1,5 @@
 scenario summon_dharalion
-heap: match (146 lines)
-rng: match (384 lines)
-state: match (37 lines)
-wire: match (48 lines)
+heap: match (166 lines)
+rng: match (383 lines)
+state: match (41 lines)
+wire: match (57 lines)

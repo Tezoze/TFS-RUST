@@ -1,5 +1,5 @@
 scenario monster_spells_priestess
-heap: match (209 lines)
-rng: match (481 lines)
-state: match (44 lines)
-wire: match (75 lines)
+heap: match (224 lines)
+rng: match (466 lines)
+state: match (54 lines)
+wire: match (81 lines)

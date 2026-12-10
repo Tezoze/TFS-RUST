@@ -1,5 +1,5 @@
 scenario monster_spells_morgaroth
-heap: match (69 lines)
-rng: match (421 lines)
-state: match (20 lines)
-wire: match (21 lines)
+heap: match (71 lines)
+rng: match (397 lines)
+state: match (19 lines)
+wire: match (19 lines)

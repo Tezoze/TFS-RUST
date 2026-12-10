@@ -1,5 +1,5 @@
 scenario monster_spells_fernfang
-heap: match (188 lines)
-rng: match (480 lines)
-state: match (52 lines)
-wire: match (68 lines)
+heap: match (305 lines)
+rng: match (698 lines)
+state: match (69 lines)
+wire: match (116 lines)

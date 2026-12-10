@@ -1,5 +1,5 @@
 scenario summoner_dies_lich
-heap: match (90 lines)
-rng: match (396 lines)
-state: match (27 lines)
-wire: match (41 lines)
+heap: match (146 lines)
+rng: match (613 lines)
+state: match (42 lines)
+wire: match (58 lines)

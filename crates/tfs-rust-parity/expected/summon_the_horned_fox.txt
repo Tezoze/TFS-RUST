@@ -1,5 +1,5 @@
 scenario summon_the_horned_fox
-heap: match (223 lines)
-rng: match (467 lines)
-state: match (44 lines)
-wire: match (81 lines)
+heap: match (225 lines)
+rng: match (464 lines)
+state: match (42 lines)
+wire: match (78 lines)

@@ -1,5 +1,5 @@
 scenario summon_slime
-heap: match (74 lines)
-rng: match (194 lines)
-state: match (19 lines)
-wire: match (38 lines)
+heap: match (99 lines)
+rng: match (263 lines)
+state: match (20 lines)
+wire: match (32 lines)

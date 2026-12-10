@@ -60,9 +60,19 @@ impl GameWorld {
         let mut crystal = self.player_get_item_type_count(cid, ITEM_CRYSTAL_COIN, -1) as i32;
         calculate_change(amount as i32, &mut gold, &mut platinum, &mut crystal);
 
-        apply_coin_delta(self, cid, ITEM_GOLD_COIN, gold)?;
-        apply_coin_delta(self, cid, ITEM_PLATINUM_COIN, platinum)?;
-        apply_coin_delta(self, cid, ITEM_CRYSTAL_COIN, crystal)?;
+        // 7.72 `TNPC::GetMoney` (`crnonpl.c`) takes every payment first (gold, platinum,
+        // crystal) and only then gives the change (gold, platinum). fusion32 interleaved
+        // them per coin type.
+        for (item_id, delta) in [
+            (ITEM_GOLD_COIN, gold),
+            (ITEM_PLATINUM_COIN, platinum),
+            (ITEM_CRYSTAL_COIN, crystal),
+        ] {
+            apply_coin_delta(self, cid, item_id, delta.max(0))?;
+        }
+        for (item_id, delta) in [(ITEM_GOLD_COIN, gold), (ITEM_PLATINUM_COIN, platinum)] {
+            apply_coin_delta(self, cid, item_id, delta.min(0))?;
+        }
         Ok(())
     }
 

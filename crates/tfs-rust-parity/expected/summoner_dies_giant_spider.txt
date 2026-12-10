@@ -1,5 +1,5 @@
 scenario summoner_dies_giant_spider
-heap: match (84 lines)
-rng: match (233 lines)
-state: match (43 lines)
-wire: match (50 lines)
+heap: match (94 lines)
+rng: match (272 lines)
+state: match (41 lines)
+wire: match (49 lines)

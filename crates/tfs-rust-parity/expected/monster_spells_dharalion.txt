@@ -1,5 +1,5 @@
 scenario monster_spells_dharalion
-heap: match (154 lines)
-rng: match (400 lines)
-state: match (29 lines)
-wire: match (52 lines)
+heap: match (156 lines)
+rng: match (404 lines)
+state: match (31 lines)
+wire: match (51 lines)

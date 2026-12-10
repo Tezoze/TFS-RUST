@@ -1,5 +1,5 @@
 scenario summon_marid
-heap: match (101 lines)
-rng: match (551 lines)
+heap: match (103 lines)
+rng: match (544 lines)
 state: match (29 lines)
-wire: match (31 lines)
+wire: match (33 lines)

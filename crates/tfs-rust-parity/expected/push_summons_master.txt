@@ -1,5 +1,5 @@
 scenario push_summons_master
-heap: match (157 lines)
-rng: match (252 lines)
-state: match (47 lines)
-wire: match (45 lines)
+heap: match (145 lines)
+rng: match (264 lines)
+state: match (46 lines)
+wire: match (42 lines)

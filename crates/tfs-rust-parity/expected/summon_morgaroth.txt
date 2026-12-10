@@ -1,5 +1,5 @@
 scenario summon_morgaroth
-heap: match (77 lines)
+heap: match (75 lines)
 rng: match (433 lines)
 state: match (15 lines)
 wire: match (17 lines)

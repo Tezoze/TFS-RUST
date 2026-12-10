@@ -1,5 +1,5 @@
 scenario summon_beholder
-heap: match (221 lines)
-rng: match (574 lines)
-state: match (28 lines)
-wire: match (82 lines)
+heap: match (327 lines)
+rng: match (715 lines)
+state: match (52 lines)
+wire: match (114 lines)

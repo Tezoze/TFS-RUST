@@ -1,5 +1,5 @@
 scenario summon_ancient_scarab
-heap: match (140 lines)
-rng: match (455 lines)
-state: match (37 lines)
-wire: match (41 lines)
+heap: match (144 lines)
+rng: match (464 lines)
+state: match (41 lines)
+wire: match (40 lines)

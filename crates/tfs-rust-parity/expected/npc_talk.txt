@@ -1,5 +1,5 @@
 scenario npc_talk
-heap: match (39 lines)
-rng: match (4 lines)
-state: match (6 lines)
-wire: match (13 lines)
+heap: match (21 lines)
+rng: match (0 lines)
+state: match (3 lines)
+wire: match (7 lines)

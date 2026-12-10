@@ -1,5 +1,5 @@
 scenario npc_queue
-heap: match (109 lines)
-rng: match (25 lines)
-state: match (28 lines)
-wire: match (102 lines)
+heap: match (77 lines)
+rng: match (2 lines)
+state: match (14 lines)
+wire: match (53 lines)

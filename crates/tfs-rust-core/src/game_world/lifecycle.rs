@@ -556,21 +556,29 @@ impl GameWorld {
         )
     }
 
-    /// Death skill and magic loss in 7.72 order (`crplayer.cc:355-364`): magic
-    /// level, then shielding, distance, sword, club, axe, fist, fishing. Each
-    /// `TSkillProbe::Decrease` sends player data (magic) or skills only when that
-    /// skill's progress moved (`crskill.cc:427-466`).
+    /// Death skill and magic loss in 7.72 order (`TPlayer::Death`, `crplayer.c`):
+    /// `Skills[8]` sword, 10 axe, 9 club, 7 distance, 11 fist, 6 shielding, 1 magic,
+    /// 13 fishing (the level, `Skills[0]`, comes after, in the caller). fusion32 used
+    /// another order. Each `TSkillProbe::Decrease` (`crskill.c`) sends player data
+    /// (magic) or skills only when that skill's level or progress moved.
     pub(crate) fn apply_player_death_skill_loss(&mut self, victim: CreatureId, fraction: f64) {
         use crate::player::combat::SkillNr;
-        const DEATH_ORDER: [SkillNr; 7] = [
-            SkillNr::Shielding,
-            SkillNr::Distance,
+        const BEFORE_MAGIC: [SkillNr; 6] = [
             SkillNr::Sword,
-            SkillNr::Club,
             SkillNr::Axe,
+            SkillNr::Club,
+            SkillNr::Distance,
             SkillNr::Fist,
-            SkillNr::Fishing,
+            SkillNr::Shielding,
         ];
+        for skill in BEFORE_MAGIC {
+            self.apply_player_death_one_skill_loss(victim, skill, fraction);
+        }
+        self.apply_player_death_magic_loss(victim, fraction);
+        self.apply_player_death_one_skill_loss(victim, SkillNr::Fishing, fraction);
+    }
+
+    fn apply_player_death_magic_loss(&mut self, victim: CreatureId, fraction: f64) {
         let profile = self.mechanics.profile;
         let moved = {
             let hooks = &self.mechanics.hooks;
@@ -585,28 +593,31 @@ impl GameWorld {
         if moved {
             self.send_player_stats(victim);
         }
-        for skill in DEATH_ORDER {
-            let moved = {
-                let hooks = &self.mechanics.hooks;
-                let Some(v) = self.creatures.player_mut(victim) else {
-                    return;
-                };
-                let before = (
-                    v.skill_level(skill),
-                    v.skill_percent(skill, &profile, hooks),
-                );
-                let total = v.skill_total_tries(skill, &profile, hooks);
-                let lose = ((total as f64) * fraction).floor() as u64;
-                let _ = v.skill_decrease(skill, lose, &profile, hooks);
-                before
-                    != (
-                        v.skill_level(skill),
-                        v.skill_percent(skill, &profile, hooks),
-                    )
-            };
-            if moved {
-                self.send_player_skills(victim);
-            }
+    }
+
+    fn apply_player_death_one_skill_loss(
+        &mut self,
+        victim: CreatureId,
+        skill: crate::player::combat::SkillNr,
+        fraction: f64,
+    ) {
+        let profile = self.mechanics.profile;
+        let hooks = &self.mechanics.hooks;
+        let Some(v) = self.creatures.player_mut(victim) else {
+            return;
+        };
+        let before = (
+            v.skill_level(skill),
+            v.skill_percent(skill, &profile, hooks),
+        );
+        let lose = ((v.skill_total_tries(skill, &profile, hooks) as f64) * fraction).floor() as u64;
+        let _ = v.skill_decrease(skill, lose, &profile, hooks);
+        let after = (
+            v.skill_level(skill),
+            v.skill_percent(skill, &profile, hooks),
+        );
+        if before != after {
+            self.send_player_skills(victim);
         }
     }
 

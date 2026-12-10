@@ -1,5 +1,5 @@
 scenario summon_necromancer
-heap: match (221 lines)
-rng: match (540 lines)
-state: match (41 lines)
-wire: match (81 lines)
+heap: match (211 lines)
+rng: match (530 lines)
+state: match (32 lines)
+wire: match (77 lines)

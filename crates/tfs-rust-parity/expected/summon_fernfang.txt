@@ -1,5 +1,5 @@
 scenario summon_fernfang
-heap: match (307 lines)
-rng: match (686 lines)
-state: match (55 lines)
-wire: match (115 lines)
+heap: match (303 lines)
+rng: match (674 lines)
+state: match (61 lines)
+wire: match (113 lines)

@@ -2,4 +2,4 @@ scenario gm_alani_speed
 heap: match (12 lines)
 rng: match (0 lines)
 state: match (6 lines)
-wire: match (6 lines)
+wire: match (7 lines)

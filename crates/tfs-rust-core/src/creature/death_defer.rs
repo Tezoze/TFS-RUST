@@ -92,10 +92,9 @@ impl GameWorld {
             // Player exp loss + PvP-enforced XP (`crplayer.cc:339-340`) — not monster XP.
             // Its victim grant sends the player data of `TSkillLevel::Decrease`
             // (`crskill.cc:328-330`).
-            self.run_handle_creature_death(cid, false, true, true);
-            if let Some(fraction) = skill_loss_fraction {
-                self.apply_player_death_skill_loss(cid, fraction);
-            }
+            // The skill losses run inside, after the killers' experience and before the
+            // player's own level loss (7.72 `TPlayer::Death`, `crplayer.c`).
+            self.run_handle_creature_death(cid, false, true, true, skill_loss_fraction);
             // `TCreature::Damage` runs `BlockLogout(900)` and `RecordDeath` (murder
             // warning, skulls) only after `Death()` returns (`crmain.cc:820-870`).
             self.player_on_pvp_death_marks(cid);
@@ -178,7 +177,7 @@ impl GameWorld {
         // (`crnonpl.cc:2113`). Pack `onDeath` runs after the race corpse is on the tile.
         let grant_monster_xp = !is_player && !is_summon;
         if grant_monster_xp {
-            self.run_handle_creature_death(victim, false, true, false);
+            self.run_handle_creature_death(victim, false, true, false, None);
         }
 
         let corpse_snapshot = self.creatures.get(victim).and_then(|k| {
@@ -222,7 +221,7 @@ impl GameWorld {
         }
 
         if grant_monster_xp {
-            self.run_handle_creature_death(victim, !race_corpse, false, true);
+            self.run_handle_creature_death(victim, !race_corpse, false, true, None);
         }
 
         if is_player {
@@ -271,10 +270,11 @@ impl GameWorld {
         schedule_generic_corpse: bool,
         grant_experience: bool,
         fire_ondeath: bool,
+        skill_loss_fraction: Option<f64>,
     ) {
         let decay_now = self.now_ms();
         let victim_active_promotion = self.player_active_promotion(victim);
-        let (leveled, xp_grants) = crate::death::handle_creature_death(
+        let (mut leveled, xp_grants) = crate::death::handle_creature_death(
             self,
             victim,
             decay_now,
@@ -288,11 +288,10 @@ impl GameWorld {
             grant_experience,
             fire_ondeath,
         );
-        // A dead player's own level loss comes last: `TPlayer::Death` runs
-        // `DistributeExperiencePoints` (PVP_ENFORCED) before `DecreasePercent`
-        // (`crplayer.cc:341-356`), so the killers' experience goes out first.
-        let victim_leveled = leveled.contains(&victim);
-        for cid in leveled.into_iter().filter(|&c| c != victim) {
+        // A dead player's own losses come last: 7.72 `TPlayer::Death` (`crplayer.c`) runs
+        // `DistributeExperiencePoints` (PVP_ENFORCED) first, then decreases the skills, then
+        // the level (`Skills[0]`), so the killers' experience goes out first.
+        for &cid in leveled.iter().filter(|&&c| c != victim) {
             self.announce_creature_speed(cid);
             self.player_check_combat_values(cid);
         }
@@ -303,7 +302,16 @@ impl GameWorld {
         let (mut xp_grants, victim_grants): (Vec<_>, Vec<_>) =
             xp_grants.into_iter().partition(|g| g.cid != victim);
         xp_grants.extend(victim_grants);
-        for grant in xp_grants {
+        for mut grant in xp_grants {
+            if grant.cid == victim {
+                if let Some(fraction) = skill_loss_fraction {
+                    self.apply_player_death_skill_loss(victim, fraction);
+                }
+                let step_speed = self.mechanics.profile.step_speed;
+                if crate::death::apply_victim_experience_loss(self, &mut grant, step_speed) {
+                    leveled.push(victim);
+                }
+            }
             let is_player = self.creatures.player(grant.cid).is_some();
             if is_player && grant.new_level > grant.old_level {
                 self.send_player_advance_message(
@@ -331,7 +339,7 @@ impl GameWorld {
                 self.broadcast_experience_popup(pos, grant.amount);
             }
         }
-        if victim_leveled {
+        if leveled.contains(&victim) {
             self.announce_creature_speed(victim);
             self.player_check_combat_values(victim);
         }
