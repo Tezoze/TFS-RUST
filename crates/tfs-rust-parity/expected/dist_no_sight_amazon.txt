@@ -1,5 +1,9 @@
 scenario dist_no_sight_amazon
 heap: match (109 lines)
 rng: match (134 lines)
-state: match (20 lines)
-wire: match (34 lines)
+state: diverges at line 2 (beat 0); decompile 20 lines, rust 20 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":110,"k":"st","spd":172,"tgt":null,"x":6,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":110,"k":"st","spd":172,"tgt":null,"x":6,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 34 lines, rust 34 lines
+  decompile: p1 hex[2406] (2431 chars): ...00<m>0600616d617a6f6e6400890071785f730000ac000000...
+  rust:      p1 hex[2406] (2431 chars): ...00<m>0600616d617a6f6e6402890071785f730000ac000000...

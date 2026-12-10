@@ -1,5 +1,11 @@
 scenario summon_ashmunrah
-heap: match (104 lines)
+heap: diverges at line 14 (beat 42); decompile 100 lines, rust 104 lines
+  decompile: {"b":42,"c":"~1","k":"ins","t":4000}
+  rust:      {"b":42,"c":"~1","k":"ins","t":2800}
 rng: match (531 lines)
-state: match (42 lines)
-wire: match (43 lines)
+state: diverges at line 2 (beat 0); decompile 42 lines, rust 42 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":5000,"k":"st","spd":430,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":5000,"k":"st","spd":430,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 40 lines, rust 43 lines
+  decompile: p1 hex[2072] (2097 chars): ...9004173686d756e72616864005b00000000000000ae010000...
+  rust:      p1 hex[2072] (2097 chars): ...9004173686d756e72616864025b00000000000000ae010000...

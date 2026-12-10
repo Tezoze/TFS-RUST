@@ -1,5 +1,13 @@
 scenario push_summons
-heap: match (182 lines)
-rng: match (289 lines)
-state: match (36 lines)
-wire: match (78 lines)
+heap: diverges at line 159 (beat 729); decompile 188 lines, rust 182 lines
+  decompile: {"b":729,"c":"~2","k":"ins","t":36451}
+  rust:      {"b":729,"c":"~2","k":"ins","t":37450}
+rng: diverges at line 134 (beat 369); decompile 290 lines, rust 289 lines
+  decompile: {"b":369,"k":"rng","v":505558698}
+  rust:      {"b":388,"k":"rng","v":505558698}
+state: diverges at line 2 (beat 0); decompile 36 lines, rust 36 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":1300,"k":"st","spd":240,"tgt":null,"x":7,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":1300,"k":"st","spd":240,"tgt":null,"x":7,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 83 lines, rust 78 lines
+  decompile: p1 hex[2446] (2471 chars): ...9616e742073706964657264002600000000000000f0000000...
+  rust:      p1 hex[2446] (2471 chars): ...9616e742073706964657264022600000000000000f0000000...

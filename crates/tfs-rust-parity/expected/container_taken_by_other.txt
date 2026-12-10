@@ -2,4 +2,6 @@ scenario container_taken_by_other
 heap: match (8 lines)
 rng: match (0 lines)
 state: match (5 lines)
-wire: match (8 lines)
+wire: diverges at line 3 (beat 2); decompile 8 lines, rust 8 lines
+  decompile: p1 hex[31] (34 chars): ...b08006261636b7061636b140000...
+  rust:      p1 hex[31] (34 chars): ...b08006261636b7061636b140100...

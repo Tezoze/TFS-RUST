@@ -1,5 +1,9 @@
 scenario summon_elder_beholder
 heap: match (131 lines)
 rng: match (432 lines)
-state: match (32 lines)
-wire: match (41 lines)
+state: diverges at line 2 (beat 0); decompile 32 lines, rust 32 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":500,"k":"st","spd":170,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":500,"k":"st","spd":170,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 41 lines, rust 41 lines
+  decompile: p1 hex[2082] (2107 chars): ...572206265686f6c64657264006c00000000000000aa000000...
+  rust:      p1 hex[2082] (2107 chars): ...572206265686f6c64657264026c00000000000000aa000000...

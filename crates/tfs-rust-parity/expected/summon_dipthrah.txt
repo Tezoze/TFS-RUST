@@ -1,5 +1,11 @@
 scenario summon_dipthrah
-heap: match (175 lines)
+heap: diverges at line 36 (beat 159); decompile 179 lines, rust 175 lines
+  decompile: {"b":159,"c":"~1","k":"ins","t":7951}
+  rust:      {"b":159,"c":"~1","k":"ins","t":8950}
 rng: match (516 lines)
-state: match (47 lines)
-wire: match (67 lines)
+state: diverges at line 2 (beat 0); decompile 47 lines, rust 47 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":4200,"k":"st","spd":320,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":4200,"k":"st","spd":320,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 68 lines, rust 67 lines
+  decompile: p1 hex[2070] (2095 chars): ...>080044697074687261686400570000000000000040010000...
+  rust:      p1 hex[2070] (2095 chars): ...>080044697074687261686402570000000000000040010000...

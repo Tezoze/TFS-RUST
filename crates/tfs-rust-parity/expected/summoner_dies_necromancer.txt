@@ -1,5 +1,13 @@
 scenario summoner_dies_necromancer
-heap: match (262 lines)
-rng: match (587 lines)
-state: match (77 lines)
-wire: match (106 lines)
+heap: diverges at line 10 (beat 3); decompile 230 lines, rust 262 lines
+  decompile: {"b":3,"c":"~1","k":"ins","t":2050}
+  rust:      {"b":3,"c":"~1","k":"ins","t":1200}
+rng: diverges at line 68 (beat 41); decompile 511 lines, rust 587 lines
+  decompile: {"b":41,"k":"rng","v":370894985}
+  rust:      {"b":45,"k":"rng","v":370894985}
+state: diverges at line 2 (beat 0); decompile 74 lines, rust 77 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":580,"k":"st","spd":188,"tgt":null,"x":1,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":580,"k":"st","spd":188,"tgt":null,"x":1,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 94 lines, rust 106 lines
+  decompile: p1 hex[2076] (2101 chars): ...e6563726f6d616e63657264000900000000000000bc000000...
+  rust:      p1 hex[2076] (2101 chars): ...e6563726f6d616e63657264020900000000000000bc000000...

@@ -1,5 +1,9 @@
 scenario passive_flee_deer_approach
 heap: match (73 lines)
 rng: match (202 lines)
-state: match (33 lines)
-wire: match (18 lines)
+state: diverges at line 2 (beat 0); decompile 33 lines, rust 33 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":25,"k":"st","spd":196,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":25,"k":"st","spd":196,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 18 lines, rust 18 lines
+  decompile: p1 hex[2390] (2415 chars): ...000000<m>04006465657264001f00000000000000c4000000...
+  rust:      p1 hex[2390] (2415 chars): ...000000<m>04006465657264021f00000000000000c4000000...

@@ -1,5 +1,9 @@
 scenario player_death
 heap: match (56 lines)
 rng: match (129 lines)
-state: match (27 lines)
-wire: match (25 lines)
+state: diverges at line 2 (beat 0); decompile 27 lines, rust 27 lines
+  decompile: {"b":0,"c":"m1","d":"n","hp":70,"k":"st","spd":150,"tgt":null,"x":1,"y":0,"z":0}
+  rust:      {"b":0,"c":"m1","d":"s","hp":70,"k":"st","spd":150,"tgt":null,"x":1,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 25 lines, rust 25 lines
+  decompile: p1 hex[2057] (2250 chars): ...0000000<m1>03006f726364000500000000000000960000006a0f7d107d07610000000000<m2>030...
+  rust:      p1 hex[2057] (2250 chars): ...0000000<m1>03006f726364020500000000000000960000006a0f7d107d07610000000000<m2>030...

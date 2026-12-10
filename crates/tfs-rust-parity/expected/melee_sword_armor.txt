@@ -1,5 +1,9 @@
 scenario melee_sword_armor
 heap: match (48 lines)
 rng: match (140 lines)
-state: match (13 lines)
-wire: match (15 lines)
+state: diverges at line 2 (beat 0); decompile 13 lines, rust 13 lines
+  decompile: {"b":0,"c":"m1","d":"n","hp":70,"k":"st","spd":150,"tgt":null,"x":1,"y":0,"z":0}
+  rust:      {"b":0,"c":"m1","d":"s","hp":70,"k":"st","spd":150,"tgt":null,"x":1,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 15 lines, rust 15 lines
+  decompile: p1 hex[2093] (2118 chars): ...0000000<m1>03006f72636400050000000000000096000000...
+  rust:      p1 hex[2093] (2118 chars): ...0000000<m1>03006f72636402050000000000000096000000...

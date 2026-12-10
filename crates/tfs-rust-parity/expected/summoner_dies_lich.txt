@@ -1,5 +1,13 @@
 scenario summoner_dies_lich
-heap: match (90 lines)
-rng: match (396 lines)
-state: match (27 lines)
-wire: match (41 lines)
+heap: diverges at line 12 (beat 81); decompile 146 lines, rust 90 lines
+  decompile: {"b":81,"c":"~1","k":"ins","t":6000}
+  rust:      {"b":81,"c":"~1","k":"ins","t":4051}
+rng: diverges at line 90 (beat 81); decompile 613 lines, rust 396 lines
+  decompile: {"b":81,"k":"rng","v":1615922095}
+  rust:      {"b":120,"k":"rng","v":1615922095}
+state: diverges at line 2 (beat 0); decompile 42 lines, rust 27 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":880,"k":"st","spd":210,"tgt":null,"x":1,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":880,"k":"st","spd":210,"tgt":null,"x":1,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 58 lines, rust 41 lines
+  decompile: p1 hex[2062] (2087 chars): ...000000<m>04006c69636864006300000000000000d2000000...
+  rust:      p1 hex[2062] (2087 chars): ...000000<m>04006c69636864026300000000000000d2000000...

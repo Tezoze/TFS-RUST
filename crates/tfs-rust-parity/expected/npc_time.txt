@@ -1,5 +1,9 @@
 scenario npc_time
-heap: match (12 lines)
+heap: diverges at line 10 (beat 30); decompile 9 lines, rust 12 lines
+  decompile: <end of trace>
+  rust:      {"b":30,"c":"al","k":"ins","t":2500}
 rng: match (0 lines)
 state: match (3 lines)
-wire: match (6 lines)
+wire: diverges at line 5 (beat 30); decompile 5 lines, rust 6 lines
+  decompile: p1 hex[0] (64 chars): ...b4171c00596f7520617265206d7574656420666f722035207365636f...
+  rust:      p1 hex[0] (56 chars): ...aa00000000090050617269747920703101107d107d07040074696d65...

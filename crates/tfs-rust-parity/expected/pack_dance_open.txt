@@ -1,5 +1,9 @@
 scenario pack_dance_open
 heap: match (174 lines)
 rng: match (394 lines)
-state: match (57 lines)
-wire: match (47 lines)
+state: diverges at line 2 (beat 0); decompile 57 lines, rust 57 lines
+  decompile: {"b":0,"c":"m1","d":"n","hp":260,"k":"st","spd":190,"tgt":null,"x":4,"y":0,"z":0}
+  rust:      {"b":0,"c":"m1","d":"s","hp":260,"k":"st","spd":190,"tgt":null,"x":4,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 47 lines, rust 47 lines
+  decompile: p1 hex[2069] (2242 chars): ...m1>07006379636c6f707364001600000000000000be0000006a0c7d107d07610000000000<m2>070...
+  rust:      p1 hex[2069] (2242 chars): ...m1>07006379636c6f707364021600000000000000be0000006a0c7d107d07610000000000<m2>070...

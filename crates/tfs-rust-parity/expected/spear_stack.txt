@@ -1,5 +1,9 @@
 scenario spear_stack
 heap: match (62 lines)
 rng: match (124 lines)
-state: match (20 lines)
-wire: match (17 lines)
+state: diverges at line 2 (beat 0); decompile 20 lines, rust 20 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":50,"k":"st","spd":126,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":50,"k":"st","spd":126,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 17 lines, rust 17 lines
+  decompile: p1 hex[2066] (2091 chars): ...0000<m>050074726f6c6c64000f000000000000007e000000...
+  rust:      p1 hex[2066] (2091 chars): ...0000<m>050074726f6c6c64020f000000000000007e000000...

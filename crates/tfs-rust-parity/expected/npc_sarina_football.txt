@@ -2,4 +2,6 @@ scenario npc_sarina_football
 heap: match (25 lines)
 rng: match (0 lines)
 state: match (3 lines)
-wire: match (10 lines)
+wire: diverges at line 7 (beat 145); decompile 10 lines, rust 10 lines
+  decompile: p1 hex[55] (220 chars): ...101107d107d0703007965737906a0960096005307e0b131003c0000000000000000647805d70b59a...
+  rust:      p1 hex[55] (220 chars): ...101107d107d0703007965737805d70b59a0960096004a07e0b131003c000000000000000064780ad...

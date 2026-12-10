@@ -1,5 +1,13 @@
 scenario paralyze_walk_lich
-heap: match (397 lines)
-rng: match (1203 lines)
-state: match (111 lines)
-wire: match (150 lines)
+heap: diverges at line 34 (beat 103); decompile 371 lines, rust 397 lines
+  decompile: {"b":103,"c":"m","k":"ins","t":7150}
+  rust:      {"b":103,"c":"m","k":"ins","t":5151}
+rng: diverges at line 96 (beat 104); decompile 1070 lines, rust 1203 lines
+  decompile: {"b":104,"k":"rng","v":1091787841}
+  rust:      {"b":120,"k":"rng","v":1091787841}
+state: diverges at line 2 (beat 0); decompile 116 lines, rust 111 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":880,"k":"st","spd":210,"tgt":null,"x":4,"y":3,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":880,"k":"st","spd":210,"tgt":null,"x":4,"y":3,"z":0}
+wire: diverges at line 1 (beat 0); decompile 148 lines, rust 150 lines
+  decompile: p1 hex[2054] (2079 chars): ...000000<m>04006c69636864006300000000000000d2000000...
+  rust:      p1 hex[2054] (2079 chars): ...000000<m>04006c69636864026300000000000000d2000000...

@@ -1,5 +1,13 @@
 scenario summoner_dies_giant_spider
-heap: match (84 lines)
-rng: match (233 lines)
-state: match (43 lines)
-wire: match (50 lines)
+heap: diverges at line 49 (beat 362); decompile 94 lines, rust 84 lines
+  decompile: {"b":362,"c":"~1","k":"ins","t":18101}
+  rust:      {"b":362,"c":"~1","k":"ins","t":19050}
+rng: diverges at line 179 (beat 400); decompile 272 lines, rust 233 lines
+  decompile: {"b":400,"k":"rng","v":2017436187}
+  rust:      {"b":421,"k":"rng","v":2017436187}
+state: diverges at line 2 (beat 0); decompile 41 lines, rust 43 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":1300,"k":"st","spd":240,"tgt":null,"x":1,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":1300,"k":"st","spd":240,"tgt":null,"x":1,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 49 lines, rust 50 lines
+  decompile: p1 hex[2078] (2103 chars): ...9616e742073706964657264002600000000000000f0000000...
+  rust:      p1 hex[2078] (2103 chars): ...9616e742073706964657264022600000000000000f0000000...

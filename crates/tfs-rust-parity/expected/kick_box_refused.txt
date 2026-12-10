@@ -1,5 +1,9 @@
 scenario kick_box_refused
 heap: match (79 lines)
 rng: match (122 lines)
-state: match (31 lines)
-wire: match (41 lines)
+state: diverges at line 2 (beat 0); decompile 31 lines, rust 31 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":70,"k":"st","spd":150,"tgt":null,"x":6,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":70,"k":"st","spd":150,"tgt":null,"x":6,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 41 lines, rust 41 lines
+  decompile: p1 hex[2452] (2477 chars): ...00000000<m>03006f72636400050000000000000096000000...
+  rust:      p1 hex[2452] (2477 chars): ...00000000<m>03006f72636402050000000000000096000000...

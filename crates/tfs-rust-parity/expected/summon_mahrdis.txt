@@ -1,5 +1,13 @@
 scenario summon_mahrdis
-heap: match (117 lines)
-rng: match (531 lines)
-state: match (37 lines)
-wire: match (40 lines)
+heap: diverges at line 22 (beat 122); decompile 107 lines, rust 117 lines
+  decompile: {"b":122,"c":"~1","k":"ins","t":8000}
+  rust:      {"b":122,"c":"~1","k":"ins","t":6900}
+rng: diverges at line 110 (beat 121); decompile 477 lines, rust 531 lines
+  decompile: {"b":121,"k":"rng","v":942288560}
+  rust:      {"b":160,"k":"rng","v":942288560}
+state: diverges at line 2 (beat 0); decompile 39 lines, rust 37 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":3900,"k":"st","spd":300,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":3900,"k":"st","spd":300,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 38 lines, rust 40 lines
+  decompile: p1 hex[2068] (2093 chars): ...<m>07004d616872646973640056000000000000002c010000...
+  rust:      p1 hex[2068] (2093 chars): ...<m>07004d616872646973640256000000000000002c010000...

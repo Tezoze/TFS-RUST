@@ -1,5 +1,13 @@
 scenario summon_fernfang
-heap: match (307 lines)
-rng: match (686 lines)
-state: match (55 lines)
-wire: match (115 lines)
+heap: diverges at line 58 (beat 123); decompile 303 lines, rust 307 lines
+  decompile: {"b":123,"c":"~2","k":"ins","t":8150}
+  rust:      {"b":123,"c":"~2","k":"ins","t":6151}
+rng: diverges at line 165 (beat 123); decompile 674 lines, rust 686 lines
+  decompile: {"b":123,"k":"rng","v":1393296075}
+  rust:      {"b":124,"k":"rng","v":1393296075}
+state: diverges at line 2 (beat 0); decompile 61 lines, rust 55 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":400,"k":"st","spd":270,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":400,"k":"st","spd":270,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 113 lines, rust 115 lines
+  decompile: p1 hex[2070] (2095 chars): ...>08004665726e66616e676400ce000000000000000e010000...
+  rust:      p1 hex[2070] (2095 chars): ...>08004665726e66616e676402ce000000000000000e010000...

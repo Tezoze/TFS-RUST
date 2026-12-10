@@ -1,5 +1,9 @@
 scenario wall_detour_too_long
 heap: match (61 lines)
 rng: match (60 lines)
-state: match (29 lines)
-wire: match (32 lines)
+state: diverges at line 2 (beat 0); decompile 29 lines, rust 29 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":65,"k":"st","spd":116,"tgt":null,"x":1,"y":-6,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":65,"k":"st","spd":116,"tgt":null,"x":1,"y":-6,"z":0}
+wire: diverges at line 1 (beat 0); decompile 32 lines, rust 32 lines
+  decompile: p1 hex[1380] (1405 chars): ...<m>0700726f74776f726d64001a0000000000000074000000...
+  rust:      p1 hex[1380] (1405 chars): ...<m>0700726f74776f726d64021a0000000000000074000000...

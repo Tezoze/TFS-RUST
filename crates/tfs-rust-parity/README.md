@@ -27,10 +27,20 @@ removes a divergence fails the test too: review the new report, then bless it.
 
 ## The two sides
 
-**Decompile oracle.** This is `parity_oracle.cc` plus small hooks in `cract.cc`
-(`ToDoStart` and `Execute` inserts), `crmain.cc` (`MoveCreatures` pops), `common.hh`
-(`rand()`) and `main.cc` (`AdvanceGame` and the `parity` CLI). It lives on the local
-`parity-oracle` branch of `reference/cipsoft-772/tibia-game-master` and is never pushed.
+**Decompile oracle.** Since 2026-12-10 the oracle is built from the byte-exact
+rebuild of the original 18 May 2006 game server (`cipsoft-tibia-77-server-re`), not
+from fusion32's tibia-game. It is `parity_oracle.c` plus small hooks in `stdinc.h`
+(`rand()` and the heap trace), `cract.c` (`ToDoStart` and `Execute` inserts), `crmain.c`
+(`MoveCreatures` pops), `main.c` (`AdvanceGame` and the `parity` CLI) and a few lab
+helpers next to the internals they touch. The patch is kept locally (never pushed);
+`lab/build.sh` in it builds a 32-bit binary with a modern `g++ -m32`. It must stay
+32-bit, because the server keeps ids in `unsigned long`.
+
+The oracle carries only the deviations Tezoze approved, each marked
+`PARITY DEVIATION` in its source: pushing another creature up a floor is refused,
+`CloseContainer` closes a thrown bag's window at any distance, and NPC words and
+numbers start after any character that is not a letter or digit.
+
 It runs headless: no query manager, sockets, shared memory, threads, houses or raids.
 
 Setup:

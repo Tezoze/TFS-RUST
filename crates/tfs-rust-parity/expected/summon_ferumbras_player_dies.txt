@@ -1,5 +1,13 @@
 scenario summon_ferumbras_player_dies
-heap: match (48 lines)
-rng: match (368 lines)
-state: match (16 lines)
-wire: match (15 lines)
+heap: diverges at line 14 (beat 42); decompile 52 lines, rust 48 lines
+  decompile: {"b":42,"c":"~1","k":"ins","t":2750}
+  rust:      {"b":42,"c":"~1","k":"ins","t":4000}
+rng: diverges at line 200 (beat 120); decompile 368 lines, rust 368 lines
+  decompile: {"b":120,"k":"rng","v":825683479}
+  rust:      {"b":81,"k":"rng","v":825683479}
+state: diverges at line 2 (beat 0); decompile 16 lines, rust 16 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":28000,"k":"st","spd":390,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":28000,"k":"st","spd":390,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 17 lines, rust 15 lines
+  decompile: p1 hex[2072] (2097 chars): ...900466572756d627261736400820039715f71000086010000...
+  rust:      p1 hex[2072] (2097 chars): ...900466572756d627261736402820039715f71000086010000...

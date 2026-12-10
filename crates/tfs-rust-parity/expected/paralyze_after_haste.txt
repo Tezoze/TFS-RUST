@@ -1,5 +1,9 @@
 scenario paralyze_after_haste
 heap: match (360 lines)
 rng: match (666 lines)
-state: match (120 lines)
-wire: match (129 lines)
+state: diverges at line 2 (beat 0); decompile 120 lines, rust 120 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":3200,"k":"st","spd":230,"tgt":null,"x":4,"y":3,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":3200,"k":"st","spd":230,"tgt":null,"x":4,"y":3,"z":0}
+wire: diverges at line 1 (beat 0); decompile 129 lines, rust 129 lines
+  decompile: p1 hex[2060] (2085 chars): ...<m>07007761726c6f636b640082000034805f0000e6000000...
+  rust:      p1 hex[2060] (2085 chars): ...<m>07007761726c6f636b640282000034805f0000e6000000...

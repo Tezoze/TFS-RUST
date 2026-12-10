@@ -1,5 +1,13 @@
 scenario monster_spells_priestess
-heap: match (209 lines)
-rng: match (481 lines)
-state: match (44 lines)
-wire: match (75 lines)
+heap: diverges at line 47 (beat 148); decompile 224 lines, rust 209 lines
+  decompile: {"b":148,"c":"~1","k":"ins","t":7401}
+  rust:      {"b":148,"c":"~1","k":"ins","t":8450}
+rng: diverges at line 142 (beat 149); decompile 466 lines, rust 481 lines
+  decompile: {"b":149,"k":"rng","v":646520707}
+  rust:      {"b":167,"k":"rng","v":646520707}
+state: diverges at line 2 (beat 0); decompile 54 lines, rust 44 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":390,"k":"st","spd":170,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":390,"k":"st","spd":170,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 81 lines, rust 75 lines
+  decompile: p1 hex[2064] (2089 chars): ...90070726965737465737364003a00000000000000aa000000...
+  rust:      p1 hex[2064] (2089 chars): ...90070726965737465737364023a00000000000000aa000000...

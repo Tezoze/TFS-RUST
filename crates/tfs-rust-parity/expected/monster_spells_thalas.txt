@@ -1,5 +1,13 @@
 scenario monster_spells_thalas
-heap: match (351 lines)
-rng: match (875 lines)
-state: match (39 lines)
-wire: match (82 lines)
+heap: diverges at line 33 (beat 81); decompile 385 lines, rust 351 lines
+  decompile: {"b":81,"c":"~3","k":"ins","t":4051}
+  rust:      {"b":81,"c":"~3","k":"ins","t":6000}
+rng: diverges at line 268 (beat 83); decompile 854 lines, rust 875 lines
+  decompile: {"b":83,"k":"rng","v":1876338667}
+  rust:      {"b":81,"k":"rng","v":1876338667}
+state: diverges at line 2 (beat 0); decompile 53 lines, rust 39 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":4100,"k":"st","spd":260,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":4100,"k":"st","spd":260,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 106 lines, rust 82 lines
+  decompile: p1 hex[2066] (2091 chars): ...00<m>06005468616c61736400590000000000000004010000...
+  rust:      p1 hex[2066] (2091 chars): ...00<m>06005468616c61736402590000000000000004010000...

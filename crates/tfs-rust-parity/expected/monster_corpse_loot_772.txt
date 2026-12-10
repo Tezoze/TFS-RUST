@@ -1,5 +1,9 @@
 scenario monster_corpse_loot_772
 heap: match (94 lines)
 rng: match (316 lines)
-state: match (49 lines)
-wire: match (27 lines)
+state: diverges at line 2 (beat 0); decompile 49 lines, rust 49 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":190,"k":"st","spd":176,"tgt":null,"x":1,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":190,"k":"st","spd":176,"tgt":null,"x":1,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 27 lines, rust 27 lines
+  decompile: p1 hex[1762] (1787 chars): ...>080076616c6b7972696564008b0071264c600000b0000000...
+  rust:      p1 hex[1762] (1787 chars): ...>080076616c6b7972696564028b0071264c600000b0000000...

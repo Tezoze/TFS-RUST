@@ -2,4 +2,6 @@ scenario container_moveinto
 heap: match (8 lines)
 rng: match (0 lines)
 state: match (10 lines)
-wire: match (11 lines)
+wire: diverges at line 3 (beat 2); decompile 11 lines, rust 11 lines
+  decompile: p1 hex[31] (34 chars): ...b08006261636b7061636b140000...
+  rust:      p1 hex[31] (34 chars): ...b08006261636b7061636b140100...

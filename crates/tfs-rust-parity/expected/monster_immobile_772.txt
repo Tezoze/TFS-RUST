@@ -1,4 +1,6 @@
 scenario monster_immobile_772
 heap: match (61 lines)
 rng: match (625 lines)
-state: match (11 lines)
+state: diverges at line 2 (beat 0); decompile 11 lines, rust 11 lines
+  decompile: {"b":0,"c":"n","d":"n","hp":150,"k":"st","spd":78,"tgt":null,"x":1,"y":0,"z":0}
+  rust:      {"b":0,"c":"n","d":"s","hp":150,"k":"st","spd":78,"tgt":null,"x":1,"y":0,"z":0}

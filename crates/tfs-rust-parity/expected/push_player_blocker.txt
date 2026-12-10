@@ -1,5 +1,9 @@
 scenario push_player_blocker
 heap: match (29 lines)
 rng: match (84 lines)
-state: match (17 lines)
-wire: match (30 lines)
+state: diverges at line 3 (beat 0); decompile 17 lines, rust 17 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":185,"k":"st","spd":190,"tgt":null,"x":6,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":185,"k":"st","spd":190,"tgt":null,"x":6,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 30 lines, rust 30 lines
+  decompile: p1 hex[2572] (2597 chars): ...f7461757220677561726464001d00000000000000be000000...
+  rust:      p1 hex[2572] (2597 chars): ...f7461757220677561726464021d00000000000000be000000...

@@ -1,5 +1,9 @@
 scenario floor_corner_ramps_chase
 heap: match (79 lines)
 rng: match (102 lines)
-state: match (35 lines)
-wire: match (31 lines)
+state: diverges at line 2 (beat 0); decompile 35 lines, rust 35 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":65,"k":"st","spd":116,"tgt":null,"x":-3,"y":2,"z":1}
+  rust:      {"b":0,"c":"m","d":"s","hp":65,"k":"st","spd":116,"tgt":null,"x":-3,"y":2,"z":1}
+wire: diverges at line 1 (beat 0); decompile 31 lines, rust 31 lines
+  decompile: p1 hex[3604] (3696 chars): ...<m>0700726f74776f726d64001a00000000000000740000006a147d0c7d07610000000000<w>0400...
+  rust:      p1 hex[3604] (3696 chars): ...<m>0700726f74776f726d64021a00000000000000740000006a147d0c7d07610000000000<w>0400...

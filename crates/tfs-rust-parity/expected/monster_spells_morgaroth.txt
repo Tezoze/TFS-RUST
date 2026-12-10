@@ -1,5 +1,13 @@
 scenario monster_spells_morgaroth
-heap: match (69 lines)
-rng: match (421 lines)
-state: match (20 lines)
-wire: match (21 lines)
+heap: diverges at line 22 (beat 161); decompile 71 lines, rust 69 lines
+  decompile: {"b":161,"c":"~1","k":"ins","t":8051}
+  rust:      {"b":161,"c":"~1","k":"ins","t":10000}
+rng: diverges at line 194 (beat 200); decompile 397 lines, rust 421 lines
+  decompile: {"b":200,"k":"rng","v":1789116677}
+  rust:      {"b":161,"k":"rng","v":1789116677}
+state: diverges at line 2 (beat 0); decompile 19 lines, rust 20 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":55000,"k":"st","spd":450,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":55000,"k":"st","spd":450,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 19 lines, rust 21 lines
+  decompile: p1 hex[2072] (2097 chars): ...9004d6f726761726f746864002300000000000000c2010000...
+  rust:      p1 hex[2072] (2097 chars): ...9004d6f726761726f746864022300000000000000c2010000...

@@ -1,5 +1,9 @@
 scenario flee_low_health_amazon
 heap: match (136 lines)
 rng: match (275 lines)
-state: match (63 lines)
-wire: match (57 lines)
+state: diverges at line 2 (beat 0); decompile 63 lines, rust 63 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":110,"k":"st","spd":172,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":110,"k":"st","spd":172,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 57 lines, rust 57 lines
+  decompile: p1 hex[2394] (2419 chars): ...00<m>0600616d617a6f6e6400890071785f730000ac000000...
+  rust:      p1 hex[2394] (2419 chars): ...00<m>0600616d617a6f6e6402890071785f730000ac000000...

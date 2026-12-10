@@ -1,5 +1,13 @@
 scenario monster_spells_necromancer
-heap: match (215 lines)
-rng: match (498 lines)
-state: match (49 lines)
-wire: match (80 lines)
+heap: diverges at line 105 (beat 337); decompile 201 lines, rust 215 lines
+  decompile: {"b":337,"c":"~2","k":"ins","t":17700}
+  rust:      {"b":337,"c":"~2","k":"ins","t":17900}
+rng: diverges at line 290 (beat 354); decompile 511 lines, rust 498 lines
+  decompile: {"b":354,"k":"rng","v":431386854}
+  rust:      {"b":356,"k":"rng","v":431386854}
+state: diverges at line 2 (beat 0); decompile 49 lines, rust 49 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":580,"k":"st","spd":188,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":580,"k":"st","spd":188,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 75 lines, rust 80 lines
+  decompile: p1 hex[2068] (2093 chars): ...e6563726f6d616e63657264000900000000000000bc000000...
+  rust:      p1 hex[2068] (2093 chars): ...e6563726f6d616e63657264020900000000000000bc000000...

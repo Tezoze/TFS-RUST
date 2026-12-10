@@ -1,5 +1,9 @@
 scenario cyclops_quad_chase
 heap: match (68 lines)
 rng: match (111 lines)
-state: match (25 lines)
-wire: match (14 lines)
+state: diverges at line 2 (beat 0); decompile 25 lines, rust 25 lines
+  decompile: {"b":0,"c":"m1","d":"n","hp":260,"k":"st","spd":190,"tgt":null,"x":0,"y":-1,"z":0}
+  rust:      {"b":0,"c":"m1","d":"s","hp":260,"k":"st","spd":190,"tgt":null,"x":0,"y":-1,"z":0}
+wire: diverges at line 1 (beat 0); decompile 14 lines, rust 14 lines
+  decompile: p1 hex[2057] (2304 chars): ...m1>07006379636c6f707364001600000000000000be0000006a117d107d07610000000000<m2>070...
+  rust:      p1 hex[2057] (2304 chars): ...m1>07006379636c6f707364021600000000000000be0000006a117d107d07610000000000<m2>070...

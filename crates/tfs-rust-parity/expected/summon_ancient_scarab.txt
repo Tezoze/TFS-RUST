@@ -1,5 +1,13 @@
 scenario summon_ancient_scarab
-heap: match (140 lines)
-rng: match (455 lines)
-state: match (37 lines)
-wire: match (41 lines)
+heap: diverges at line 60 (beat 280); decompile 144 lines, rust 140 lines
+  decompile: {"b":280,"c":"~2","k":"ins","t":14001}
+  rust:      {"b":280,"c":"~2","k":"ins","t":16000}
+rng: diverges at line 81 (beat 81); decompile 464 lines, rust 455 lines
+  decompile: {"b":81,"k":"rng","v":907714806}
+  rust:      {"b":120,"k":"rng","v":907714806}
+state: diverges at line 2 (beat 0); decompile 41 lines, rust 37 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":1000,"k":"st","spd":218,"tgt":null,"x":3,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":1000,"k":"st","spd":218,"tgt":null,"x":3,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 40 lines, rust 41 lines
+  decompile: p1 hex[2082] (2107 chars): ...9656e742073636172616264004f00000000000000da000000...
+  rust:      p1 hex[2082] (2107 chars): ...9656e742073636172616264024f00000000000000da000000...

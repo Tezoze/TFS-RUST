@@ -1,4 +1,6 @@
 scenario monster_fist_gain_772
 heap: match (319 lines)
 rng: match (667 lines)
-state: match (243 lines)
+state: diverges at line 2 (beat 0); decompile 243 lines, rust 243 lines
+  decompile: {"b":0,"c":"r","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":1,"y":0,"z":0}
+  rust:      {"b":0,"c":"r","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":1,"y":0,"z":0}

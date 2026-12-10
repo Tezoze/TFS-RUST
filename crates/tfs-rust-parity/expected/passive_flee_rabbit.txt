@@ -1,5 +1,9 @@
 scenario passive_flee_rabbit
 heap: match (24 lines)
 rng: match (36 lines)
-state: match (13 lines)
-wire: match (11 lines)
+state: diverges at line 2 (beat 0); decompile 13 lines, rust 13 lines
+  decompile: {"b":0,"c":"m","d":"n","hp":15,"k":"st","spd":180,"tgt":null,"x":2,"y":0,"z":0}
+  rust:      {"b":0,"c":"m","d":"s","hp":15,"k":"st","spd":180,"tgt":null,"x":2,"y":0,"z":0}
+wire: diverges at line 1 (beat 0); decompile 11 lines, rust 11 lines
+  decompile: p1 hex[2394] (2419 chars): ...00<m>060072616262697464004a00000000000000b4000000...
+  rust:      p1 hex[2394] (2419 chars): ...00<m>060072616262697464024a00000000000000b4000000...

@@ -2,4 +2,6 @@ scenario tool_ground_772
 heap: match (49 lines)
 rng: match (42 lines)
 state: match (9 lines)
-wire: match (25 lines)
+wire: diverges at line 15 (beat 66); decompile 25 lines, rust 25 lines
+  decompile: p1 hex[79] (118 chars): ...0<~1>060073636172616264005300000000000000a000000083107d117d070b...
+  rust:      p1 hex[79] (118 chars): ...0<~1>060073636172616264025300000000000000a000000083107d117d070b...
