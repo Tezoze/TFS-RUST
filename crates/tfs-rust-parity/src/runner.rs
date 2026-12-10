@@ -1567,6 +1567,21 @@ fn guild_row(scenario: &Scenario, label: &str) -> Option<tfs_rust_db::player::Gu
     })
 }
 
+/// The first object of `item_type` on the field at `at` (ground, top, then bottom items).
+fn find_map_object(world: &GameWorld, at: Position, item_type: u16) -> Option<ItemId> {
+    let body = world.map.get_tile(at)?.body();
+    body.ground_item
+        .into_iter()
+        .chain(body.top_items().iter().copied())
+        .chain(body.down_items().iter().copied())
+        .find(|&iid| {
+            world
+                .items
+                .get(iid)
+                .is_some_and(|i| i.item_type == item_type)
+        })
+}
+
 fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<()> {
     let tile = world.map.get_tile(at).context("teledest: no field")?;
     let body = tile.body();
@@ -1652,6 +1667,13 @@ fn drive(
             .context("depotid: no locker on the field")?;
         if let Some(item) = world.items.get_mut(locker) {
             item.set_depot_id(nr);
+        }
+    }
+    for (dx, dy, item_type, text) in &scenario.item_texts {
+        let target = find_map_object(world, offset(*dx, *dy), *item_type)
+            .context("text: no such object on the field")?;
+        if let Some(item) = world.items.get_mut(target) {
+            item.set_text(text.clone());
         }
     }
     for (dx, dy, item_type, name, value) in &scenario.item_attrs {
