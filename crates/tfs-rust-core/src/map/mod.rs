@@ -81,30 +81,6 @@ impl Map {
         self.grid.get_tile_mut(pos.x, pos.y, pos.z)
     }
 
-    /// Clone the load-time stack on first mutation of a REFRESH tile.
-    ///
-    /// No-op when a snap already exists, the tile is a house, or `pos` is not in
-    /// [`Self::refresh_positions`]. Restore uses this clone, not live ItemIds.
-    pub fn snapshot_refresh_if_needed(&mut self, pos: Position, items: &SlotMap<ItemId, Item>) {
-        if self.refresh_snapshots.contains_key(&pos) {
-            return;
-        }
-        if !self.refresh_positions.contains(&pos) {
-            return;
-        }
-        let Some(tile) = self.get_tile(pos) else {
-            return;
-        };
-        if matches!(tile, Tile::House(_)) {
-            return;
-        }
-        if tile.body().flags & flags::REFRESH == 0 {
-            return;
-        }
-        let snap = crate::sector_refresh::TileRefreshSnap::from_tile(tile.body(), items);
-        self.refresh_snapshots.insert(pos, snap);
-    }
-
     /// Find a tile that holds `item_id` (down or top stack). Used for house / auto-close checks.
     // C++ ref: `Thing::getTile` / map item position queries (`game.cpp`).
     pub fn find_item_position(&self, item_id: ItemId) -> Option<Position> {

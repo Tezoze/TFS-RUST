@@ -590,7 +590,7 @@ impl GameWorld {
         } else {
             flags
         };
-        self.map.snapshot_refresh_if_needed(pos, &self.items);
+        self.snapshot_refresh_tile(pos);
         self.note_live_tile(pos);
         let is_stackable;
         let item_type;
@@ -833,7 +833,7 @@ impl GameWorld {
         pos: Position,
         item_id: ItemId,
     ) -> Result<(), ReturnValue> {
-        self.map.snapshot_refresh_if_needed(pos, &self.items);
+        self.snapshot_refresh_tile(pos);
         self.note_live_tile(pos);
         let item_type = self
             .items
@@ -870,7 +870,7 @@ impl GameWorld {
         item_id: ItemId,
         count: u16,
     ) -> Result<(), ReturnValue> {
-        self.map.snapshot_refresh_if_needed(pos, &self.items);
+        self.snapshot_refresh_tile(pos);
         self.note_live_tile(pos);
         let item = self.items.get(item_id).ok_or(ReturnValue::NotPossible)?;
         let is_stackable = self

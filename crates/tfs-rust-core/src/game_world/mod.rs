@@ -465,6 +465,7 @@ impl GameWorld {
             relog_carry: Default::default(),
         };
         world.register_loaded_map_containers();
+        world.snapshot_in_place_refresh_tiles();
         world
     }
 

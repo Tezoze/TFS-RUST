@@ -115,6 +115,9 @@ pub struct SparseGrid {
     sector_box: Option<SectorBox>,
 }
 
+/// A 32×32 sector coordinate `(x, y, z)`.
+pub type SectorCoord = (i32, i32, i32);
+
 /// Inclusive 32×32 sector bounds `(x, y, z)` min and max.
 #[derive(Debug, Clone, Copy)]
 struct SectorBox {
@@ -193,6 +196,12 @@ impl SparseGrid {
         (b.min.0..=b.max.0).contains(&sx)
             && (b.min.1..=b.max.1).contains(&sy)
             && (b.min.2..=b.max.2).contains(&z)
+    }
+
+    /// The inclusive box of 32×32 sectors that hold tiles, as `(min, max)` `(x, y, z)`
+    /// corners — 7.72 `SectorXMin..SectorZMax`. `None` for an empty grid.
+    pub fn sector_bounds(&self) -> Option<(SectorCoord, SectorCoord)> {
+        self.sector_box.map(|b| (b.min, b.max))
     }
 
     /// Drop spare `Vec<Tile>` capacity after OTBM load.

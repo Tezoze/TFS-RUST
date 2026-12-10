@@ -223,7 +223,7 @@ impl GameWorld {
             _ => None,
         };
         if let Some(pos) = tile_pos {
-            self.map.snapshot_refresh_if_needed(pos, &self.items);
+            self.snapshot_refresh_tile(pos);
             self.note_live_tile(pos);
         }
 

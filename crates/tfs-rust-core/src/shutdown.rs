@@ -112,7 +112,11 @@ mod tests {
         }
         world.map.refresh_snapshots.insert(
             pos,
-            TileRefreshSnap::from_tile(world.map.get_tile(pos).unwrap().body(), &world.items),
+            TileRefreshSnap::from_tile(
+                world.map.get_tile(pos).unwrap().body(),
+                &world.items,
+                &world.container_registry,
+            ),
         );
         let junk = world.items.insert(Item::new_single(3031));
         world

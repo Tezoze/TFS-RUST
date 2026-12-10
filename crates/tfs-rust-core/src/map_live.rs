@@ -91,6 +91,36 @@ impl GameWorld {
         self.map.live_dirty.insert(pos);
     }
 
+    /// Boot: mark every non-house field that holds a container or a text object dirty, with
+    /// its OTBM tree as the baseline. Their contents and text change in place, never through
+    /// the tile stack, so only a save-time compare sees those changes.
+    fn note_in_place_live_tiles(&mut self) {
+        let mut found = Vec::new();
+        let (items, registry, items_db) = (&self.items, &self.container_registry, &self.items_db);
+        self.map.for_each_tile(|pos, tile| {
+            if matches!(tile, Tile::House(_)) {
+                return;
+            }
+            let body = tile.body();
+            let in_place = body.down_items().iter().chain(body.top_items()).any(|&id| {
+                registry.get(id).is_some()
+                    || items.get(id).is_some_and(|item| {
+                        items_db.is_container(item.item_type)
+                            || items_db
+                                .items
+                                .get(&item.item_type)
+                                .is_some_and(|t| t.can_write_text)
+                    })
+            });
+            if in_place {
+                found.push(pos);
+            }
+        });
+        for pos in found {
+            self.note_live_tile(pos);
+        }
+    }
+
     /// Replace saved tiles onto the OTBM. Refresh tiles are snapshotted first.
     pub(crate) fn apply_live_document(&mut self, doc: &LiveMapDocument) {
         let tiles = doc.tiles.clone();
@@ -105,6 +135,7 @@ impl GameWorld {
         if !self.persist_map_items_enabled() {
             return;
         }
+        self.note_in_place_live_tiles();
         let Some(path) = self.live_map_path.clone() else {
             return;
         };
@@ -193,6 +224,10 @@ impl GameWorld {
                 continue;
             };
             if self.map.live_baselines.get(&pos) == Some(&current) {
+                // Containers and text can still change in place: keep watching the field.
+                if self.tile_holds_in_place_objects(pos) {
+                    still.insert(pos);
+                }
                 continue;
             }
             let stored = self.map.live_baselines.get(&pos).cloned();
@@ -213,7 +248,7 @@ impl GameWorld {
         if matches!(tile, Tile::House(_)) {
             return;
         }
-        self.map.snapshot_refresh_if_needed(pos, &self.items);
+        self.snapshot_refresh_tile(pos);
         if !self.map.live_baselines.contains_key(&pos)
             && let Some(base) = self.tile_baseline(pos)
         {
@@ -663,6 +698,36 @@ mod tests {
         }
     }
 
+    /// A map bag's contents change in place, never through the tile stack. The boot pass
+    /// marks the field so the save still sees the change.
+    #[test]
+    fn change_inside_a_map_container_is_saved() {
+        let mut world = minimal_world();
+        ensure_walkable_tile(&mut world.map, pos(), 100);
+        let bag = world.items.insert(Item::new_single(DROP));
+        let sword = world.items.insert(Item::new_single(SWORD));
+        world
+            .internal_add_item_to_tile(pos(), bag, CylinderFlags::NO_LIMIT)
+            .expect("bag");
+        world.map.loaded_container_contents = vec![(bag, vec![sword])];
+        world.register_loaded_map_containers();
+        world.map.live_baselines.clear();
+        world.map.live_dirty.clear();
+
+        world.note_in_place_live_tiles();
+        assert!(
+            world.encode_live_document().tiles.is_empty(),
+            "unchanged: nothing saved"
+        );
+
+        world.container_registry.get_mut(bag).unwrap().items.clear();
+        world.delete_item_tree(sword);
+        let doc = world.encode_live_document();
+        assert_eq!(doc.tiles.len(), 1, "the emptied bag's field is saved");
+        assert_eq!(doc.tiles[0].down[0].server_id, DROP);
+        assert!(doc.tiles[0].down[0].children.is_empty());
+    }
+
     #[test]
     fn picked_up_item_stays_gone_after_replace() {
         let mut world = minimal_world();
@@ -712,7 +777,8 @@ mod tests {
         assert_eq!(world.refresh_map(), 1);
         assert!(ids_of_type(&world, DROP).is_empty());
         assert_eq!(ids_of_type(&world, SWORD).len(), 1);
-        assert!(!world.map.live_dirty.contains(&pos()));
+        // The field may stay marked; it matches its baseline, so a save leaves it out.
+        assert!(world.encode_live_document().tiles.is_empty());
     }
 
     #[test]
