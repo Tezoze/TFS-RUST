@@ -19,6 +19,7 @@ use crate::event_dispatcher::TileMoveEventItem;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::attributes::CustomAttrValue;
+use crate::refused::LogRefused;
 
 const MESSAGE_INFO_DESCR: u8 = 0x16;
 const MESSAGE_STATUS_SMALL: u8 = 0x17;
@@ -469,15 +470,21 @@ fn player_level(world: &GameWorld, cid: CreatureId) -> u32 {
 }
 
 fn transform(world: &mut GameWorld, item_id: ItemId, new_type: u16) {
-    let _ = world.lua_script_item_transform(item_id.data().as_ffi(), new_type, -1);
+    world
+        .lua_script_item_transform(item_id.data().as_ffi(), new_type, -1)
+        .log_refused();
 }
 
 fn teleport(world: &mut GameWorld, cid: CreatureId, dest: Position, push: bool) {
-    let _ = world.lua_script_creature_teleport(cid.data().as_ffi(), dest.x, dest.y, dest.z, push);
+    world
+        .lua_script_creature_teleport(cid.data().as_ffi(), dest.x, dest.y, dest.z, push)
+        .log_refused();
 }
 
 fn send_text(world: &mut GameWorld, cid: CreatureId, class: u8, text: &str) {
-    let _ = world.lua_script_player_send_text_message(cid.data().as_ffi(), class, text.into());
+    world
+        .lua_script_player_send_text_message(cid.data().as_ffi(), class, text.into())
+        .log_refused();
 }
 
 #[cfg(test)]

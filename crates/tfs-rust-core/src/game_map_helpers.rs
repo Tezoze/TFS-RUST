@@ -11,6 +11,7 @@ use tfs_rust_lua::LuaMoveDestination;
 
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
+use crate::refused::LogRefused;
 
 impl GameWorld {
     fn tile_item_by_type(&self, pos: Position, item_type: u16) -> Option<ItemId> {
@@ -173,14 +174,14 @@ impl GameWorld {
                         })
                         .unwrap_or(item.fluid_type());
                     if fluid != 0 {
-                        let _ = self.lua_script_item_remove(id, -1);
+                        self.lua_script_item_remove(id, -1).log_refused();
                     } else if self
                         .items_db
                         .items
                         .get(&item_type)
                         .is_some_and(|t| t.moveable())
                     {
-                        let _ = self.lua_script_item_move_to(
+                        self.lua_script_item_move_to(
                             id,
                             LuaMoveDestination::Tile {
                                 x: to.x,
@@ -188,7 +189,8 @@ impl GameWorld {
                                 z: to.z,
                             },
                             0,
-                        );
+                        )
+                        .log_refused();
                     }
                 }
                 // 7.72 `MoveTop` / `MoveAll` move each creature with `Move(0, Creature,

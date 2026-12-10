@@ -12,6 +12,7 @@ use crate::creature::{CreatureKind, creature_immune_paralyze, speed_mdact};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::player::active_vocation::effective_vocation_id;
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
 pub(crate) const PARALYZE: u16 = 3165;
@@ -268,7 +269,8 @@ impl GameWorld {
             _ => 2000,
         };
         self.rune_check_mana_cost(cid, 0, 0, delay)?;
-        let _ = self.lua_script_item_remove(corpse.data().as_ffi(), -1);
+        self.lua_script_item_remove(corpse.data().as_ffi(), -1)
+            .log_refused();
         // `CreateMonster(33, x, y, z, 0, Actor->ID, true)`: its own `SearchFreeField(2)`.
         let place_at = self.search_free_field(field, 2).unwrap_or(field);
         let master_is_player = self.creatures.player(cid).is_some();
@@ -295,7 +297,8 @@ impl GameWorld {
                 .get(&type_id)
                 .is_some_and(|t| t.moveable());
             if movable && self.corpse_type_772(type_id) != Some(0) {
-                let _ = self.lua_script_item_remove(id.data().as_ffi(), -1);
+                self.lua_script_item_remove(id.data().as_ffi(), -1)
+                    .log_refused();
             }
         }
         self.broadcast_magic_effect(dest, EFFECT_POFF);

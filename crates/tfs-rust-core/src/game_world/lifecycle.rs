@@ -11,6 +11,7 @@ use tfs_rust_common::{ConnId, Position};
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use crate::tile::flags as tilestate;
 
@@ -655,7 +656,8 @@ impl GameWorld {
             if !crate::inventory::item_fits_equipment_slot(slot, it) {
                 continue;
             }
-            let _ = self.internal_remove_item_from_inventory_slot(victim, slot, iid);
+            self.internal_remove_item_from_inventory_slot(victim, slot, iid)
+                .log_refused();
             self.items.remove(iid);
             if let Some(p) = self.creatures.player_mut(victim) {
                 p.amulet_of_loss_saved = true;

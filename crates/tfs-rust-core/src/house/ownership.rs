@@ -19,6 +19,7 @@ use crate::tile::Tile;
 
 use super::access::AccessHouseLevel;
 use super::rent::HOUSE_MONTH_SECS;
+use crate::refused::LogRefused;
 
 impl GameWorld {
     /// C++ `House::setOwner` — eviction, kick, wake beds, clear lists, then assign.
@@ -104,7 +105,8 @@ impl GameWorld {
             );
         }
         for (parent, child) in &from_container {
-            let _ = self.internal_remove_item_from_container(*parent, *child);
+            self.internal_remove_item_from_container(*parent, *child)
+                .log_refused();
             move_ids.push(*child);
         }
         for (pos, iid) in from_tile {
@@ -116,7 +118,8 @@ impl GameWorld {
             }
         }
         for (pos, iid) in delete_ids {
-            let _ = self.internal_remove_item_from_tile(pos, iid, u16::MAX);
+            self.internal_remove_item_from_tile(pos, iid, u16::MAX)
+                .log_refused();
         }
         if let Some(&cid) = self.player_by_guid.get(&owner_guid)
             && self.town_depot_insert_root(cid, town_id).is_some()
@@ -183,13 +186,14 @@ impl GameWorld {
             }
         }
         for cid in cids {
-            let _ = self.lua_script_creature_teleport(
+            self.lua_script_creature_teleport(
                 cid.data().as_ffi(),
                 entry.x,
                 entry.y,
                 entry.z,
                 false,
-            );
+            )
+            .log_refused();
         }
     }
 
@@ -270,13 +274,8 @@ impl GameWorld {
         let Some(entry) = self.houses.records.get(&house_id).map(|r| r.entry_pos) else {
             return;
         };
-        let _ = self.lua_script_creature_teleport(
-            cid.data().as_ffi(),
-            entry.x,
-            entry.y,
-            entry.z,
-            false,
-        );
+        self.lua_script_creature_teleport(cid.data().as_ffi(), entry.x, entry.y, entry.z, false)
+            .log_refused();
     }
 
     pub fn house_deliver_letter(&mut self, owner_guid: u32, town_id: u32, text: String) {

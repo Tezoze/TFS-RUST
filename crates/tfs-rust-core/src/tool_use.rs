@@ -21,6 +21,7 @@ use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::item::attributes::CustomAttrValue;
 use crate::player_flags::PLAYER_FLAG_HAS_INFINITE_CAPACITY;
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
 const CONTAINER_POSITION: u16 = 0xFFFF; // TFS CONTAINER_POSITION
@@ -377,10 +378,12 @@ fn destroy_item(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         return false;
     }
     if req.to.0 == CONTAINER_POSITION {
-        let _ = world.lua_script_player_send_cancel_message(
-            req.player,
-            ReturnValue::NotPossible.description().to_string(),
-        );
+        world
+            .lua_script_player_send_cancel_message(
+                req.player,
+                ReturnValue::NotPossible.description().to_string(),
+            )
+            .log_refused();
         return true;
     }
     let item_type = item.item_type;
@@ -396,7 +399,9 @@ fn destroy_item(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     world.broadcast_magic_effect(to_pos(req), CONST_ME_POFF);
     if dice_1_to_3(world) == 1 {
         dump_container_to_tile(world, iid, to_pos(req));
-        let _ = world.lua_script_item_transform(tid, destroy_id, -1);
+        world
+            .lua_script_item_transform(tid, destroy_id, -1)
+            .log_refused();
     }
     true
 }
@@ -421,15 +426,17 @@ fn dump_container_to_tile(world: &mut GameWorld, iid: ItemId, dest: Position) {
         })
         .unwrap_or_default();
     for child in kids {
-        let _ = world.lua_script_item_move_to(
-            child,
-            LuaMoveDestination::Tile {
-                x: dest.x,
-                y: dest.y,
-                z: dest.z,
-            },
-            0,
-        );
+        world
+            .lua_script_item_move_to(
+                child,
+                LuaMoveDestination::Tile {
+                    x: dest.x,
+                    y: dest.y,
+                    z: dest.z,
+                },
+                0,
+            )
+            .log_refused();
     }
 }
 
@@ -440,14 +447,16 @@ fn on_use_machete(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     if world.tool_ids.named("rushWood") == Some(target_id) {
         world.broadcast_magic_effect(to_pos(req), CONST_ME_POFF);
         if let Some(tid) = req.target_item {
-            let _ = world.lua_script_item_remove(tid, -1);
+            world.lua_script_item_remove(tid, -1).log_refused();
         }
         return true;
     }
     if let Some(&grass) = world.tool_ids.jungle_grass.get(&target_id)
         && let Some(tid) = req.target_item
     {
-        let _ = world.lua_script_item_transform(tid, grass, -1);
+        world
+            .lua_script_item_transform(tid, grass, -1)
+            .log_refused();
         if let Some(iid) = world.resolve_item_u64(tid) {
             world.start_decay(iid);
         }
@@ -474,7 +483,9 @@ fn on_use_pick(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
             && world.tool_ids.pick_hole_aid() == Some(aid)))
         && let Some(open_id) = world.tool_ids.named("pickHoleOpen")
     {
-        let _ = world.lua_script_item_transform(ground_id.data().as_ffi(), open_id, -1);
+        world
+            .lua_script_item_transform(ground_id.data().as_ffi(), open_id, -1)
+            .log_refused();
         world.start_decay(ground_id);
         let dest = Position::new(pos.x, pos.y, pos.z.saturating_add(1));
         let _ = world.tile_relocate_to(pos, dest);
@@ -498,7 +509,7 @@ fn on_use_knife(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     let Some(head) = head else {
         return false;
     };
-    let _ = world.lua_script_item_transform(tid, head, 1);
+    world.lua_script_item_transform(tid, head, 1).log_refused();
     if let Some(iid) = world.resolve_item_u64(tid) {
         world.start_decay(iid);
     }
@@ -534,13 +545,17 @@ fn on_use_rope(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         if world.tile_has_flag(dest.x, dest.y, dest.z, TILESTATE_PROTECTIONZONE)
             && world.player_is_pz_locked(req.player) == Some(true)
         {
-            let _ = world.lua_script_player_send_cancel_message(
-                req.player,
-                ReturnValue::PlayerIsPzLocked.description().to_string(),
-            );
+            world
+                .lua_script_player_send_cancel_message(
+                    req.player,
+                    ReturnValue::PlayerIsPzLocked.description().to_string(),
+                )
+                .log_refused();
             return true;
         }
-        let _ = world.lua_script_creature_teleport(req.player, dest.x, dest.y, dest.z, false);
+        world
+            .lua_script_creature_teleport(req.player, dest.x, dest.y, dest.z, false)
+            .log_refused();
         return true;
     }
     let Some(target_id) = req.target_itemid else {
@@ -560,7 +575,9 @@ fn on_use_rope(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     }
     let up = move_upstairs(world, below);
     if let Some(cid) = thing_creature {
-        let _ = world.lua_script_creature_teleport(cid, up.x, up.y, up.z, false);
+        world
+            .lua_script_creature_teleport(cid, up.x, up.y, up.z, false)
+            .log_refused();
         return true;
     }
     if let Some(iid) = thing_item {
@@ -570,15 +587,17 @@ fn on_use_rope(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
             .and_then(|i| world.items_db.items.get(&i.item_type))
             .is_some_and(|t| t.moveable());
         if movable {
-            let _ = world.lua_script_item_move_to(
-                iid,
-                LuaMoveDestination::Tile {
-                    x: up.x,
-                    y: up.y,
-                    z: up.z,
-                },
-                0,
-            );
+            world
+                .lua_script_item_move_to(
+                    iid,
+                    LuaMoveDestination::Tile {
+                        x: up.x,
+                        y: up.y,
+                        z: up.z,
+                    },
+                    0,
+                )
+                .log_refused();
         }
     }
     true
@@ -597,11 +616,9 @@ fn on_use_shovel(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     };
     let ground_type = ground.item_type;
     if world.tool_ids.holes.contains(&ground_type) {
-        let _ = world.lua_script_item_transform(
-            ground_id.data().as_ffi(),
-            ground_type.saturating_add(1),
-            -1,
-        );
+        world
+            .lua_script_item_transform(ground_id.data().as_ffi(), ground_type.saturating_add(1), -1)
+            .log_refused();
         world.start_decay(ground_id);
         let dest = Position::new(pos.x, pos.y, pos.z.saturating_add(1));
         let _ = world.tile_relocate_to(pos, dest);
@@ -613,7 +630,9 @@ fn on_use_shovel(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
             && roll <= world.tool_ids.sand_hole_chance
             && let Some(open_id) = world.tool_ids.named("sandHoleOpen")
         {
-            let _ = world.lua_script_item_transform(ground_id.data().as_ffi(), open_id, -1);
+            world
+                .lua_script_item_transform(ground_id.data().as_ffi(), open_id, -1)
+                .log_refused();
             world.start_decay(ground_id);
         } else {
             check_scarab_tile(world, pos);
@@ -633,20 +652,23 @@ fn on_use_scythe(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         if let Some(tid) = req.target_item
             && let Some(cut) = cut
         {
-            let _ = world.lua_script_item_transform(tid, cut, -1);
+            world.lua_script_item_transform(tid, cut, -1).log_refused();
             if let Some(iid) = world.resolve_item_u64(tid) {
                 world.start_decay(iid);
             }
         }
         if let Some(bunch) = bunch {
             let pos = to_pos(req);
-            let _ = world.lua_script_game_create_item(bunch, 1, Some((pos.x, pos.y, pos.z)));
+            world
+                .lua_script_game_create_item(bunch, 1, Some((pos.x, pos.y, pos.z)))
+                .log_refused();
         }
         return true;
     }
     if growing.is_some() && req.target_itemid == growing {
-        let _ = world
-            .lua_script_player_send_cancel_message(req.player, "It's not mature yet.".to_string());
+        world
+            .lua_script_player_send_cancel_message(req.player, "It's not mature yet.".to_string())
+            .log_refused();
         return true;
     }
     destroy_item(world, req)
@@ -679,10 +701,14 @@ fn check_scarab_tile(world: &mut GameWorld, pos: Position) {
     if dice_1_to_100(world) <= world.tool_ids.scarab_spawn_chance {
         let name = world.tool_ids.scarab_monster.clone();
         if !name.is_empty() {
-            let _ = world.lua_script_create_monster(&name, pos.x, pos.y, pos.z, false, false, 0);
+            world
+                .lua_script_create_monster(&name, pos.x, pos.y, pos.z, false, false, 0)
+                .log_refused();
         }
     } else if let Some(coin) = world.tool_ids.named("scarabCoin") {
-        let _ = world.lua_script_game_create_item(coin, 1, Some((pos.x, pos.y, pos.z)));
+        world
+            .lua_script_game_create_item(coin, 1, Some((pos.x, pos.y, pos.z)))
+            .log_refused();
     }
     let timer_secs = world.tool_ids.scarab_timer_secs;
     if let Some(item) = world.items.get_mut(ground_id) {
@@ -704,11 +730,13 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     };
     if world.player_get_storage(cid, chest.storage_value) != -1 {
         let name = chest_item_name(world, req.item);
-        let _ = world.lua_script_player_send_text_message(
-            req.player,
-            MESSAGE_INFO_DESCR,
-            format!("The {name} is empty."),
-        );
+        world
+            .lua_script_player_send_text_message(
+                req.player,
+                MESSAGE_INFO_DESCR,
+                format!("The {name} is empty."),
+            )
+            .log_refused();
         return true;
     }
     let main_id = chest.item.id;
@@ -743,7 +771,9 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     let infinite = world.player_has_flag(cid, PLAYER_FLAG_HAS_INFINITE_CAPACITY);
     let free = world.player_free_capacity_u32(cid).unwrap_or(0);
     if reward_weight > free && !infinite {
-        let _ = world.lua_script_player_send_text_message(req.player, MESSAGE_INFO_DESCR, no_cap);
+        world
+            .lua_script_player_send_text_message(req.player, MESSAGE_INFO_DESCR, no_cap)
+            .log_refused();
         return true;
     }
     let create_count = chest
@@ -803,22 +833,30 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
             )
             .unwrap_or(ReturnValue::NotPossible as i32);
         if rv == ReturnValue::NoError as i32 {
-            let _ = world.lua_script_player_send_text_message(
-                req.player,
-                MESSAGE_INFO_DESCR,
-                format!("You have found {reward_name}."),
-            );
-            let _ = world.player_set_storage(cid, chest.storage_value, 1);
+            world
+                .lua_script_player_send_text_message(
+                    req.player,
+                    MESSAGE_INFO_DESCR,
+                    format!("You have found {reward_name}."),
+                )
+                .log_refused();
+            world
+                .player_set_storage(cid, chest.storage_value, 1)
+                .log_refused();
         } else {
-            let _ = world.lua_script_player_send_text_message(
-                req.player,
-                MESSAGE_INFO_DESCR,
-                format!("You have found {reward_name}, but you have no room to take it."),
-            );
+            world
+                .lua_script_player_send_text_message(
+                    req.player,
+                    MESSAGE_INFO_DESCR,
+                    format!("You have found {reward_name}, but you have no room to take it."),
+                )
+                .log_refused();
             remove_item_any(world, reward_u64);
         }
     } else {
-        let _ = world.lua_script_player_send_text_message(req.player, MESSAGE_INFO_DESCR, no_cap);
+        world
+            .lua_script_player_send_text_message(req.player, MESSAGE_INFO_DESCR, no_cap)
+            .log_refused();
         remove_item_any(world, reward_u64);
     }
     true
@@ -836,7 +874,7 @@ fn remove_item_any(world: &mut GameWorld, item_u64: u64) {
         world.items.remove(iid);
         return;
     }
-    let _ = world.lua_script_item_remove(item_u64, -1);
+    world.lua_script_item_remove(item_u64, -1).log_refused();
 }
 
 fn chest_item_name(world: &GameWorld, item: Option<u64>) -> String {
@@ -860,11 +898,9 @@ fn apply_reward_attrs(world: &mut GameWorld, item_u64: u64, spec: &QuestRewardSp
         item.set_text(text.clone());
     }
     if let Some(key) = spec.keynumber {
-        let _ = world.lua_script_set_custom_attribute(
-            item_u64,
-            remere_attr::KEYNUMBER.to_string(),
-            key,
-        );
+        world
+            .lua_script_set_custom_attribute(item_u64, remere_attr::KEYNUMBER.to_string(), key)
+            .log_refused();
     }
 }
 

@@ -9,6 +9,7 @@ use crate::creature::CreatureKind;
 use crate::creature::vocation::VocationProfile;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use crate::refused::LogRefused;
 use tfs_rust_content::otb::ItemType;
 
 /// C++ `Create` applies `Npc->Data` as object `Value` for subtype-bearing types
@@ -529,11 +530,12 @@ impl GameWorld {
         }
         self.questlog_toasted_round.insert(cid, self.clock.round_nr);
         let id = cid.data().as_ffi();
-        let _ = self.lua_script_player_send_text_message(
+        self.lua_script_player_send_text_message(
             id,
             0x13,
             "Your questlog has been updated.".to_string(),
-        );
+        )
+        .log_refused();
     }
 
     /// Condition timer rounds for poison/fire (0 when absent).

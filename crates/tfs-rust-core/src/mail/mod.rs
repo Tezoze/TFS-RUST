@@ -22,6 +22,7 @@ use crate::ids::ItemId;
 use crate::item::constants::{
     ITEM_LABEL, ITEM_LETTER, ITEM_LETTER_STAMPED, ITEM_PARCEL, ITEM_PARCEL_STAMPED,
 };
+use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
 
 /// `strlen(Addressee) >= 30` (`moveuse.cc:761`).
@@ -219,11 +220,12 @@ impl GameWorld {
         self.stamp_mail(item_id, kind);
         self.place_mail_in_depot(cid, town_id, item_id);
         if locker_open {
-            let _ = self.lua_script_player_send_text_message(
+            self.lua_script_player_send_text_message(
                 cid.data().as_ffi(),
                 MESSAGE_INFO_DESCR,
                 NEW_MAIL.to_string(),
-            );
+            )
+            .log_refused();
         }
         true
     }

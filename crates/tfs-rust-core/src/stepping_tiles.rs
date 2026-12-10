@@ -12,6 +12,7 @@ use crate::creature::CreatureKind;
 use crate::event_dispatcher::TileMoveEventItem;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 use mlua::{Lua, Value};
 use slotmap::Key;
 use tfs_rust_common::Position;
@@ -171,17 +172,21 @@ fn announce_depot(world: &mut GameWorld, cid: CreatureId, locker: ItemId) {
         .get(depot)
         .map_or(0, |c| c.total_item_count);
     let plural = if objects != 1 { "s" } else { "" };
-    let _ = world.lua_script_player_send_text_message(
-        cid.data().as_ffi(),
-        MESSAGE_STATUS_DEFAULT,
-        format!("Your depot contains {objects} item{plural}."),
-    );
-    if objects >= world.player_get_max_depot_items(cid) {
-        let _ = world.lua_script_player_send_text_message(
+    world
+        .lua_script_player_send_text_message(
             cid.data().as_ffi(),
-            MESSAGE_INFO_DESCR,
-            "Your depot is full. Remove surplus items before storing new ones.".into(),
-        );
+            MESSAGE_STATUS_DEFAULT,
+            format!("Your depot contains {objects} item{plural}."),
+        )
+        .log_refused();
+    if objects >= world.player_get_max_depot_items(cid) {
+        world
+            .lua_script_player_send_text_message(
+                cid.data().as_ffi(),
+                MESSAGE_INFO_DESCR,
+                "Your depot is full. Remove surplus items before storing new ones.".into(),
+            )
+            .log_refused();
     }
 }
 
@@ -208,7 +213,9 @@ fn depot_item_at(world: &GameWorld, pos: Position) -> Option<ItemId> {
 }
 
 fn transform_floor(world: &mut GameWorld, item_id: ItemId, new_type: u16) {
-    let _ = world.lua_script_item_transform(item_id.data().as_ffi(), new_type, -1);
+    world
+        .lua_script_item_transform(item_id.data().as_ffi(), new_type, -1)
+        .log_refused();
 }
 
 #[cfg(test)]

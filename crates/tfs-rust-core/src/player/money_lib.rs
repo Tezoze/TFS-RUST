@@ -12,6 +12,7 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::InventorySlot;
 use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
+use crate::refused::LogRefused;
 
 /// Lua `MESSAGE_INFO_DESCR` (`const.h`).
 const MESSAGE_INFO_DESCR: u8 = 0x16;
@@ -45,8 +46,10 @@ pub fn player_remove_total_money(world: &mut GameWorld, cid: CreatureId, amount:
         let msg = format!(
             "Paid {money_count} from inventory and {bank_paid} gold from bank account. Your account balance is now {new_bank} gold."
         );
-        let _ =
-            world.lua_script_player_send_text_message(cid.data().as_ffi(), MESSAGE_INFO_DESCR, msg);
+
+        world
+            .lua_script_player_send_text_message(cid.data().as_ffi(), MESSAGE_INFO_DESCR, msg)
+            .log_refused();
         return true;
     }
     let new_bank = bank_count - amount;
@@ -54,7 +57,9 @@ pub fn player_remove_total_money(world: &mut GameWorld, cid: CreatureId, amount:
     let msg = format!(
         "Paid {amount} gold from bank account. Your account balance is now {new_bank} gold."
     );
-    let _ = world.lua_script_player_send_text_message(cid.data().as_ffi(), MESSAGE_INFO_DESCR, msg);
+    world
+        .lua_script_player_send_text_message(cid.data().as_ffi(), MESSAGE_INFO_DESCR, msg)
+        .log_refused();
     true
 }
 

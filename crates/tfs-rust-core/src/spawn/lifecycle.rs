@@ -22,6 +22,7 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::login_out::{build_add_creature_wire, creature_wire_id};
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use crate::spawn::{SpawnEntryKind, SpawnRequest};
 use crate::tile::client_creature_stack_pos;
@@ -1136,8 +1137,10 @@ impl GameWorld {
             let infinite =
                 self.player_has_flag(master, crate::player_flags::PLAYER_FLAG_HAS_INFINITE_MANA);
             if !infinite && cost > 0 {
-                let _ = self.lua_script_player_add_mana(master_u64, -(cost as i32));
-                let _ = self.lua_script_player_add_mana_spent(master_u64, u64::from(cost));
+                self.lua_script_player_add_mana(master_u64, -(cost as i32))
+                    .log_refused();
+                self.lua_script_player_add_mana_spent(master_u64, u64::from(cost))
+                    .log_refused();
             }
             let now = self.clock.server_ms;
             if let Some(k) = self.creatures.get_mut(master) {
