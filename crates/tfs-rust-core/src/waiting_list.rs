@@ -10,10 +10,11 @@ use crate::game_world::GameWorld;
 use crate::player::flags::{
     PLAYER_FLAG_CAN_ALWAYS_LOGIN, PLAYER_FLAG_IS_ALWAYS_PREMIUM, flags_for_group, has_player_flag,
 };
+use tfs_rust_common::PlayerGuid;
 
 #[derive(Debug, Clone, Copy)]
 struct WaitEntry {
-    guid: u32,
+    guid: PlayerGuid,
     timeout_ms: u64,
 }
 
@@ -32,7 +33,7 @@ pub enum Admit {
 }
 
 pub(crate) struct AdmitInput {
-    pub guid: u32,
+    pub guid: PlayerGuid,
     pub premium: bool,
     pub bypass: bool,
     pub max_players: u32,
@@ -122,7 +123,7 @@ impl WaitingList {
     }
 
     /// 1-based place, priority list first (`WaitingList::findClient`).
-    fn find(&self, guid: u32) -> Option<(bool, usize, u32)> {
+    fn find(&self, guid: PlayerGuid) -> Option<(bool, usize, u32)> {
         let mut slot = 1u32;
         for (index, entry) in self.priority.iter().enumerate() {
             if entry.guid == guid {
@@ -171,7 +172,7 @@ pub(crate) fn deny_login(
         .unwrap_or(0);
     let premium = loaded_is_premium(world, loaded, flags, now_ms / 1000);
     let decision = world.waiting_list.admit(AdmitInput {
-        guid,
+        guid: PlayerGuid::new(guid),
         premium,
         bypass,
         max_players,
@@ -233,7 +234,7 @@ mod tests {
     fn full_server_queues_then_admits_when_a_slot_opens() {
         let mut list = WaitingList::default();
         let denied = list.admit(AdmitInput {
-            guid: 7,
+            guid: PlayerGuid::new(7),
             premium: false,
             bypass: false,
             max_players: 1,
@@ -248,7 +249,7 @@ mod tests {
             }
         );
         let still = list.admit(AdmitInput {
-            guid: 7,
+            guid: PlayerGuid::new(7),
             premium: false,
             bypass: false,
             max_players: 1,
@@ -263,7 +264,7 @@ mod tests {
             }
         );
         let allowed = list.admit(AdmitInput {
-            guid: 7,
+            guid: PlayerGuid::new(7),
             premium: false,
             bypass: false,
             max_players: 1,
@@ -279,7 +280,7 @@ mod tests {
         let mut list = WaitingList::default();
         assert_eq!(
             list.admit(AdmitInput {
-                guid: 1,
+                guid: PlayerGuid::new(1),
                 premium: false,
                 bypass: false,
                 max_players: 0,
@@ -290,7 +291,7 @@ mod tests {
         );
         assert_eq!(
             list.admit(AdmitInput {
-                guid: 2,
+                guid: PlayerGuid::new(2),
                 premium: false,
                 bypass: true,
                 max_players: 1,

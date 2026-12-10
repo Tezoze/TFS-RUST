@@ -623,7 +623,9 @@ mod tests {
             }),
         );
         if let Some(guid) = owner {
-            world.houses.set_owner(7, guid);
+            world
+                .houses
+                .set_owner(7, tfs_rust_common::PlayerGuid::new(guid));
         }
         let mut door = Item::new_single(1210);
         door.parent = Some(Cylinder::Tile { pos });

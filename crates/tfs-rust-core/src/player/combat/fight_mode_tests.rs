@@ -2,6 +2,7 @@ use super::*;
 use crate::config::PvpConfig;
 use crate::creature::{CreatureKind, MonsterState};
 use crate::ids::CreatureId;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::WorldType;
 
 /// Helper: build a minimal `GameWorld` with the given `WorldType` for PVP-gate tests.
@@ -17,7 +18,7 @@ fn make_pvp_world(world_type: WorldType) -> GameWorld {
 fn insert_player(world: &mut GameWorld, name: &str) -> CreatureId {
     let pos = tfs_rust_common::Position::new(0, 0, 7);
     let mut player = crate::test_support::test_player(name, pos);
-    player.guid = name.len() as u32; // unique guid per player
+    player.guid = PlayerGuid::new(name.len() as u32); // unique guid per player
     world.creatures.insert(CreatureKind::Player(player))
 }
 
@@ -309,7 +310,7 @@ fn monster_idle_set_attack_dest_locks_player_before_hit() {
         crate::test_support::TEST_SYNTHETIC_GROUND_WP,
     );
     let mut player = crate::test_support::test_player("alice", player_pos);
-    player.guid = 1;
+    player.guid = PlayerGuid::new(1);
     let player = world.creatures.insert(CreatureKind::Player(player));
     let conn = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(conn, player);

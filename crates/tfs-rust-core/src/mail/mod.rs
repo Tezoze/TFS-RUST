@@ -24,6 +24,7 @@ use crate::item::constants::{
 };
 use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
+use tfs_rust_common::PlayerGuid;
 
 /// `strlen(Addressee) >= 30` (`moveuse.cc:761`).
 const MAX_ADDRESSEE_BYTES: usize = 29;
@@ -91,7 +92,7 @@ impl GameWorld {
             return self.deliver_mail_to_online(item_id, cid, town_id, kind);
         }
         if let Some(guid) = self.guid_from_name_cache(&addressee) {
-            return self.deliver_mail_offline(item_id, guid, town_id, kind);
+            return self.deliver_mail_offline(item_id, PlayerGuid::new(guid), town_id, kind);
         }
         self.spawn_mail_lookup(item_id, town_id, addressee);
         false
@@ -102,7 +103,7 @@ impl GameWorld {
         &mut self,
         item_ffi: u64,
         town_id: u32,
-        guid: Option<u32>,
+        guid: Option<PlayerGuid>,
     ) {
         let item_id = ItemId::from(slotmap::KeyData::from_ffi(item_ffi));
         let held_pos = self.mail.lookup_holds.remove(&item_ffi);
@@ -233,7 +234,7 @@ impl GameWorld {
     fn deliver_mail_offline(
         &mut self,
         item_id: ItemId,
-        guid: u32,
+        guid: PlayerGuid,
         town_id: u32,
         kind: MailKind,
     ) -> bool {
@@ -374,7 +375,7 @@ impl GameWorld {
             let _ = tx.send(GameCommand::MailLookupFinished {
                 item_id: item_ffi,
                 town_id,
-                guid: found.map(|(g, _)| g),
+                guid: (found.map(|(g, _)| g)).map(PlayerGuid::new),
             });
         });
     }

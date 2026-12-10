@@ -13,6 +13,7 @@ use tfs_rust_net::outgoing_extra::send_text_message_simple;
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use tfs_rust_common::PlayerGuid;
 
 const VIP_HARD_CAP: usize = 200;
 const VIP_FREE_DEFAULT: u32 = 20;
@@ -80,8 +81,8 @@ impl GameWorld {
     /// Offline `getGuidByNameEx` result — re-run add checks on the game thread.
     pub fn apply_vip_lookup_finished(
         &mut self,
-        requester_guid: u32,
-        target_guid: Option<u32>,
+        requester_guid: PlayerGuid,
+        target_guid: Option<PlayerGuid>,
         target_name: String,
     ) {
         let Some(&cid) = self.player_by_guid.get(&requester_guid) else {
@@ -110,11 +111,11 @@ impl GameWorld {
     }
 
     /// C++ `Game::playerRemoveVip` / `Player::removeVIP`.
-    pub fn player_remove_vip(&mut self, cid: CreatureId, guid: u32) {
+    pub fn player_remove_vip(&mut self, cid: CreatureId, guid: PlayerGuid) {
         let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
-        let Some(i) = p.vip_list.iter().position(|e| e.player_id == guid) else {
+        let Some(i) = p.vip_list.iter().position(|e| e.player_id == guid.get()) else {
             return;
         };
         p.vip_list.remove(i);
@@ -126,7 +127,7 @@ impl GameWorld {
     pub fn player_edit_vip(
         &mut self,
         cid: CreatureId,
-        guid: u32,
+        guid: PlayerGuid,
         description: String,
         icon: u32,
         notify: bool,
@@ -138,7 +139,7 @@ impl GameWorld {
         let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
-        let Some(entry) = p.vip_list.iter_mut().find(|e| e.player_id == guid) else {
+        let Some(entry) = p.vip_list.iter_mut().find(|e| e.player_id == guid.get()) else {
             return;
         };
         entry.description = description.clone();
@@ -165,7 +166,7 @@ impl GameWorld {
         for watcher in watchers {
             let has = matches!(
                 self.creatures.get(watcher),
-                Some(CreatureKind::Player(w)) if w.vip_list.iter().any(|e| e.player_id == guid)
+                Some(CreatureKind::Player(w)) if w.vip_list.iter().any(|e| e.player_id == guid.get())
             );
             if !has {
                 continue;
@@ -182,7 +183,7 @@ impl GameWorld {
             let Some(conn) = self.conn_for_creature(watcher) else {
                 continue;
             };
-            let pkt = self.codec.encode_vip_status(guid, status);
+            let pkt = self.codec.encode_vip_status(guid.get(), status);
             self.enqueue_encoded(conn, pkt);
             if ghost {
                 continue;
@@ -197,12 +198,18 @@ impl GameWorld {
         }
     }
 
-    fn finish_add_vip(&mut self, cid: CreatureId, vip_guid: u32, vip_name: String, status: u8) {
+    fn finish_add_vip(
+        &mut self,
+        cid: CreatureId,
+        vip_guid: PlayerGuid,
+        vip_name: String,
+        status: u8,
+    ) {
         let (own_guid, account_id, already, len) = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => (
                 p.guid,
                 p.account_id,
-                p.vip_list.iter().any(|e| e.player_id == vip_guid),
+                p.vip_list.iter().any(|e| e.player_id == vip_guid.get()),
                 p.vip_list.len(),
             ),
             _ => return,
@@ -222,7 +229,7 @@ impl GameWorld {
         }
         if let Some(p) = self.creatures.player_mut(cid) {
             p.vip_list.push(VipEntry {
-                player_id: vip_guid,
+                player_id: vip_guid.get(),
                 name: vip_name.clone(),
                 description: String::new(),
                 icon: 0,
@@ -235,7 +242,7 @@ impl GameWorld {
         };
         let pkt = self
             .codec
-            .encode_vip_entry(vip_guid, &vip_name, "", 0, false, status);
+            .encode_vip_entry(vip_guid.get(), &vip_name, "", 0, false, status);
         self.enqueue_encoded(conn, pkt);
     }
 
@@ -257,7 +264,7 @@ impl GameWorld {
         self.enqueue_outgoing(conn, send_text_message_simple(ty, text).into_bytes());
     }
 
-    fn spawn_vip_lookup(&self, requester_guid: u32, name: String) {
+    fn spawn_vip_lookup(&self, requester_guid: PlayerGuid, name: String) {
         let Some(sched) = self.scheduler.as_ref() else {
             return;
         };
@@ -275,17 +282,17 @@ impl GameWorld {
             };
             let _ = tx.send(GameCommand::VipLookupFinished {
                 requester_guid,
-                target_guid,
+                target_guid: target_guid.map(PlayerGuid::new),
                 target_name,
             });
         });
     }
 
-    fn persist_vip_add(&self, account_id: u32, player_id: u32) {
+    fn persist_vip_add(&self, account_id: u32, player_id: PlayerGuid) {
         let Ok(account_id) = i32::try_from(account_id) else {
             return;
         };
-        let Ok(player_id) = i32::try_from(player_id) else {
+        let Ok(player_id) = i32::try_from(player_id.get()) else {
             return;
         };
         let db = self.db.clone();
@@ -299,11 +306,11 @@ impl GameWorld {
         });
     }
 
-    fn persist_vip_remove(&self, account_id: u32, player_id: u32) {
+    fn persist_vip_remove(&self, account_id: u32, player_id: PlayerGuid) {
         let Ok(account_id) = i32::try_from(account_id) else {
             return;
         };
-        let Ok(player_id) = i32::try_from(player_id) else {
+        let Ok(player_id) = i32::try_from(player_id.get()) else {
             return;
         };
         let db = self.db.clone();
@@ -320,7 +327,7 @@ impl GameWorld {
     fn persist_vip_edit(
         &self,
         account_id: u32,
-        player_id: u32,
+        player_id: PlayerGuid,
         description: String,
         icon: u32,
         notify: bool,
@@ -328,7 +335,7 @@ impl GameWorld {
         let Ok(account_id) = i32::try_from(account_id) else {
             return;
         };
-        let Ok(player_id) = i32::try_from(player_id) else {
+        let Ok(player_id) = i32::try_from(player_id.get()) else {
             return;
         };
         let db = self.db.clone();
@@ -356,15 +363,15 @@ mod tests {
         let pos = Position::new(100, 100, 7);
         ensure_walkable_tile(&mut world.map, pos, 100);
         let mut alice = test_player("Alice", pos);
-        alice.guid = 10;
+        alice.guid = PlayerGuid::new(10);
         alice.account_id = 1;
         let mut bob = test_player("Bob", pos);
-        bob.guid = 20;
+        bob.guid = PlayerGuid::new(20);
         bob.account_id = 2;
         let alice_id = insert_player(&mut world, alice);
         let bob_id = insert_player(&mut world, bob);
-        world.player_by_guid.insert(10, alice_id);
-        world.player_by_guid.insert(20, bob_id);
+        world.player_by_guid.insert(PlayerGuid::new(10), alice_id);
+        world.player_by_guid.insert(PlayerGuid::new(20), bob_id);
         world.player_by_name.insert("Alice".into(), alice_id);
         world.player_by_name.insert("Bob".into(), bob_id);
         world.register_conn_mapping(ConnId(1), alice_id);
@@ -444,7 +451,7 @@ mod tests {
     fn remove_by_guid() {
         let (mut world, alice, _) = vip_fixture();
         world.player_add_vip(alice, "Bob".into());
-        world.player_remove_vip(alice, 20);
+        world.player_remove_vip(alice, PlayerGuid::new(20));
         assert!(vip_list(&world, alice).is_empty());
     }
 
@@ -452,7 +459,7 @@ mod tests {
     fn edit_updates_memory() {
         let (mut world, alice, _) = vip_fixture();
         world.player_add_vip(alice, "Bob".into());
-        world.player_edit_vip(alice, 20, "friend".into(), 3, true);
+        world.player_edit_vip(alice, PlayerGuid::new(20), "friend".into(), 3, true);
         let e = &vip_list(&world, alice)[0];
         assert_eq!(e.description, "friend");
         assert_eq!(e.icon, 3);

@@ -32,6 +32,7 @@ use crate::player::flags::{
     PLAYER_FLAG_HAS_NO_EXHAUSTION, PLAYER_FLAG_IGNORE_SPELL_CHECK,
 };
 use crate::return_value::ReturnValue;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_content::spells::InstantSpellDef;
 use tfs_rust_lua::{ScriptError, ScriptResult};
 use tfs_rust_net::ChannelOpenWire;
@@ -1127,7 +1128,7 @@ impl GameWorld {
             let round_nr = self.clock.round_nr;
             let muting = match self.creatures.get_mut(cid) {
                 Some(CreatureKind::Player(p)) => {
-                    record_message(&mut p.talk_guard, target_guid, round_nr)
+                    record_message(&mut p.talk_guard, target_guid.get(), round_nr)
                 }
                 _ => 0,
             };
@@ -1409,7 +1410,9 @@ impl GameWorld {
         crate::creature::apply_spell_speed_mdact(&mut cond, go_act, spec.speed);
         apply_condition(&mut self.creatures, cid, cond);
         if spec.owner_guid > 0
-            && let Some(&origin) = self.player_by_guid.get(&(spec.owner_guid as u32))
+            && let Some(&origin) = self
+                .player_by_guid
+                .get(&PlayerGuid::new(spec.owner_guid as u32))
         {
             set_dot_damage_origin(&mut self.creatures, cid, origin, ctype);
         }

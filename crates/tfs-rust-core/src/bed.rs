@@ -237,7 +237,9 @@ impl GameWorld {
             .map(|i| i.sleeper_guid())
             .unwrap_or(0);
         if sleeper_guid != 0 {
-            self.houses.bed_sleepers.remove(&sleeper_guid);
+            self.houses
+                .bed_sleepers
+                .remove(&tfs_rust_common::PlayerGuid::new(sleeper_guid));
         }
         let partner = self.bed_partner_item(item_id);
         self.bed_internal_remove_sleeper(item_id);
@@ -292,7 +294,7 @@ impl GameWorld {
         };
         let desc = format!("{name} is sleeping there.");
         if let Some(item) = self.items.get_mut(item_id) {
-            item.set_sleeper_guid(guid);
+            item.set_sleeper_guid(guid.get());
             item.set_sleep_start(unix_secs());
             item.set_description(desc);
             // `TPlayer::Regenerate` matches `TEXTSTRING` to the sleeper name (`crplayer.cc:1394`).
@@ -414,10 +416,12 @@ mod tests {
             }),
         );
         ensure_walkable_tile(&mut world.map, Position::new(50, 51, 7), 100);
-        world.houses.set_owner(1, 1);
+        world
+            .houses
+            .set_owner(1, tfs_rust_common::PlayerGuid::new(1));
         let mut player = test_player("Sleeper", pos);
         player.premium_ends_at = u32::MAX;
-        player.guid = 1;
+        player.guid = tfs_rust_common::PlayerGuid::new(1);
         let cid = insert_player(&mut world, player);
         world.map.register_creature_at(pos, cid);
         let bed = world.items.insert(Item::new_single(1754));
@@ -497,10 +501,12 @@ mod tests {
                 house_id: 1,
             }),
         );
-        world.houses.set_owner(1, 1);
+        world
+            .houses
+            .set_owner(1, tfs_rust_common::PlayerGuid::new(1));
         let mut player = test_player("Sleeper", pos);
         player.premium_ends_at = u32::MAX;
-        player.guid = 1;
+        player.guid = tfs_rust_common::PlayerGuid::new(1);
         player.base.health = 40;
         player.base.max_health = 400;
         player.mana = 10;
@@ -528,7 +534,12 @@ mod tests {
             .set_sleep_start(unix_secs().saturating_sub(3000));
 
         world.apply_named_bed_login_regen(cid);
-        if let Some(bed_id) = world.houses.bed_sleepers.get(&1).copied() {
+        if let Some(bed_id) = world
+            .houses
+            .bed_sleepers
+            .get(&tfs_rust_common::PlayerGuid::new(1))
+            .copied()
+        {
             world.bed_wake_up(bed_id);
         }
 

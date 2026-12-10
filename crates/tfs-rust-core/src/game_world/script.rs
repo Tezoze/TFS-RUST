@@ -7,6 +7,7 @@ use slotmap::Key;
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::inventory::slot_to_array_index;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::{ScriptCreatureId, ScriptItemId, ScriptThing};
 use tfs_rust_content::spells::InstantSpellDef;
 
@@ -30,7 +31,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(tfs_rust_common::ScriptCreatureData {
                 name: p.base.name.clone(),
-                guid: p.guid,
+                guid: p.guid.get(),
             }),
             CreatureKind::Monster(m) => Some(tfs_rust_common::ScriptCreatureData {
                 name: m.base.name.clone(),
@@ -1791,7 +1792,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             .houses
             .get(&house_id)
             .and_then(|a| a.owner_guid)
-            .unwrap_or(0);
+            .unwrap_or(PlayerGuid::new(0));
         let mut player_ids = Vec::new();
         for &pos in &rec.tiles {
             if let Some(tile) = self.map.get_tile(pos) {
@@ -1807,7 +1808,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             name: rec.name.clone(),
             town_id: rec.town_id,
             rent: rec.rent,
-            owner_guid: owner,
+            owner_guid: owner.get(),
             exit: rec.entry_pos,
             tiles: rec.tiles.clone(),
             door_item_ids: rec
@@ -1828,7 +1829,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     }
 
     fn house_id_for_owner_guid(&self, owner_guid: u32) -> Option<u32> {
-        self.houses.house_id_for_owner(owner_guid)
+        self.houses.house_id_for_owner(PlayerGuid::new(owner_guid))
     }
 
     fn house_access_list(&self, house_id: u32, list_id: u32) -> Option<String> {

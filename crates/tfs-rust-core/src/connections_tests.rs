@@ -4,6 +4,7 @@ use crate::creature::CreatureKind;
 use crate::test_world::support::{
     beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
 };
+use tfs_rust_common::PlayerGuid;
 
 #[test]
 fn idle_kick_at_960_rounds() {
@@ -395,12 +396,12 @@ fn relog_takeover_while_combat_locked_logging_out() {
     ensure_walkable_tile(&mut world.map, ppos, 150);
     ensure_walkable_tile(&mut world.map, mpos, 150);
     let mut pl = test_player("TakeOver", ppos);
-    pl.guid = 42;
+    pl.guid = PlayerGuid::new(42);
     let player = insert_player(&mut world, pl);
     let mon = insert_monster(&mut world, "Rat", mpos, 100);
     world.map.register_creature_at(ppos, player);
     world.map.register_creature_at(mpos, mon);
-    world.player_by_guid.insert(42, player);
+    world.player_by_guid.insert(PlayerGuid::new(42), player);
     world.player_by_name.insert("TakeOver".into(), player);
 
     world.clock.round_nr = 100;
@@ -415,7 +416,7 @@ fn relog_takeover_while_combat_locked_logging_out() {
     ));
 
     let (cid, old_conn) = world
-        .player_try_takeover_for_login(42, "TakeOver", 0, 0)
+        .player_try_takeover_for_login(PlayerGuid::new(42), "TakeOver", 0, 0)
         .expect("takeover must succeed while combat-locked")
         .expect("existing body");
     assert_eq!(cid, player);
@@ -428,7 +429,10 @@ fn relog_takeover_while_combat_locked_logging_out() {
     assert!(!p.base.logging_out);
     assert!(!p.base.logout_allowed);
     assert!(p.base.attack_target.is_none(), "TakeOver StopAttack(0)");
-    assert_eq!(world.player_by_guid.get(&42), Some(&player));
+    assert_eq!(
+        world.player_by_guid.get(&PlayerGuid::new(42)),
+        Some(&player)
+    );
     assert_eq!(world.creatures.len(), 2, "no duplicate player spawn");
 }
 
@@ -439,10 +443,10 @@ fn relog_rejected_when_logout_finalize_ready() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, 150);
     let mut pl = test_player("Finishing", pos);
-    pl.guid = 7;
+    pl.guid = PlayerGuid::new(7);
     let player = insert_player(&mut world, pl);
     world.map.register_creature_at(pos, player);
-    world.player_by_guid.insert(7, player);
+    world.player_by_guid.insert(PlayerGuid::new(7), player);
     world.player_by_name.insert("Finishing".into(), player);
 
     world.clock.round_nr = 200;
@@ -451,7 +455,7 @@ fn relog_rejected_when_logout_finalize_ready() {
         p.base.logging_out = true;
     }
     let err = world
-        .player_try_takeover_for_login(7, "Finishing", 0, 0)
+        .player_try_takeover_for_login(PlayerGuid::new(7), "Finishing", 0, 0)
         .expect_err("must reject finalize-ready logout");
     assert!(err.to_string().contains("logging out"), "err={err}");
     assert!(world.creatures.get(player).is_some());
@@ -464,15 +468,15 @@ fn takeover_detaches_old_connection() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, 150);
     let mut pl = test_player("KickOld", pos);
-    pl.guid = 9;
+    pl.guid = PlayerGuid::new(9);
     let player = insert_player(&mut world, pl);
     world.map.register_creature_at(pos, player);
-    world.player_by_guid.insert(9, player);
+    world.player_by_guid.insert(PlayerGuid::new(9), player);
     let old = tfs_rust_common::ConnId(1);
     world.register_conn_mapping(old, player);
 
     let (cid, old_conn) = world
-        .player_try_takeover_for_login(9, "KickOld", 1, 2)
+        .player_try_takeover_for_login(PlayerGuid::new(9), "KickOld", 1, 2)
         .unwrap()
         .unwrap();
     assert_eq!(cid, player);

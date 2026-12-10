@@ -26,6 +26,7 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::lua::scope::{after_player_online, fire_on_login};
 use crate::player_flags::{PLAYER_FLAG_SET_MAX_SPEED, flags_for_group, has_player_flag};
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_content::groups::GroupDatabase;
 use tfs_rust_content::vocations::VocationRegistry;
 
@@ -177,7 +178,7 @@ pub fn player_from_loaded(
     Player {
         base,
         account_id,
-        guid,
+        guid: PlayerGuid::new(guid),
         account_type: data.account_type,
         group_id,
         set_max_speed,
@@ -492,9 +493,12 @@ pub fn apply_loaded_player(
         TfsRustError::Database(format!("player id out of u32 range: {}", loaded.player.id))
     })?;
 
-    if let Some((cid, old_conn)) =
-        world.player_try_takeover_for_login(guid, &name, operating_system, otclient_v8)?
-    {
+    if let Some((cid, old_conn)) = world.player_try_takeover_for_login(
+        PlayerGuid::new(guid),
+        &name,
+        operating_system,
+        otclient_v8,
+    )? {
         if let Some(p) = world.creatures.player_mut(cid) {
             p.lastip = peer_ip;
             if let Some(persist) = p.persist.as_mut() {
@@ -507,8 +511,10 @@ pub fn apply_loaded_player(
             .houses
             .name_to_guid
             .insert(name.to_ascii_lowercase(), guid);
-        world.houses.set_owner_name_for_guid(guid, &name);
-        world.deliver_pending_mail_live(cid, guid);
+        world
+            .houses
+            .set_owner_name_for_guid(PlayerGuid::new(guid), &name);
+        world.deliver_pending_mail_live(cid, PlayerGuid::new(guid));
         return Ok(ApplyPlayerOutcome::TakenOver { cid, old_conn });
     }
 
@@ -551,7 +557,7 @@ pub fn apply_loaded_player(
         crate::player::outfit_check::check_outfit(&mut player.base.outfit, sex, account_type);
     }
     // 772 `TPlayer::LoadData` restores the exhaust and mute timers (`crplayer.cc:504-510`).
-    world.restore_relog_timers(guid, &mut player);
+    world.restore_relog_timers(PlayerGuid::new(guid), &mut player);
     player.operating_system = operating_system;
     player.otclient_v8 = otclient_v8;
     player.lastip = peer_ip;
@@ -570,7 +576,7 @@ pub fn apply_loaded_player(
 
     // GAME THREAD ONLY
     world.player_by_name.insert(key.clone(), cid);
-    world.player_by_guid.insert(guid, cid);
+    world.player_by_guid.insert(PlayerGuid::new(guid), cid);
 
     // 772 `TCreature::SetOnMap` (`cract.cc:314-358`): saved pos, then hometown temple Create.
     let town_id = world
@@ -588,7 +594,7 @@ pub fn apply_loaded_player(
             // 772 `SetOnMap` `GetMapContainer == NONE`; TFS copy is "Temple position is wrong".
             world.creatures.remove(cid);
             world.player_by_name.remove(&key);
-            world.player_by_guid.remove(&guid);
+            world.player_by_guid.remove(&PlayerGuid::new(guid));
             return Err(TfsRustError::Database(format!(
                 "could not place player `{name}` at login position {pos:?} or town {town_id} temple"
             )));
@@ -608,11 +614,18 @@ pub fn apply_loaded_player(
         .houses
         .name_to_guid
         .insert(name.to_ascii_lowercase(), guid);
-    world.houses.set_owner_name_for_guid(guid, &name);
+    world
+        .houses
+        .set_owner_name_for_guid(PlayerGuid::new(guid), &name);
     world.house_relocate_if_uninvited(cid);
     world.apply_named_bed_login_regen(cid);
 
-    if let Some(bed) = world.houses.bed_sleepers.get(&guid).copied() {
+    if let Some(bed) = world
+        .houses
+        .bed_sleepers
+        .get(&tfs_rust_common::PlayerGuid::new(guid))
+        .copied()
+    {
         world.bed_wake_up(bed);
     }
 

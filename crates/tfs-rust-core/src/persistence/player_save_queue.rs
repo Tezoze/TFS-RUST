@@ -39,6 +39,7 @@ use tokio::task::JoinHandle;
 
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use tfs_rust_common::PlayerGuid;
 
 /// Seconds to wait before each retry of a failed job (audit H4). A database restart or
 /// failover lasts seconds to a few minutes; retrying at once and then dropping the job
@@ -175,11 +176,11 @@ pub(crate) struct PlayerSaveQueue {
     in_flight: Option<(SaveJob, Option<JoinHandle<()>>)>,
     next_job_id: u64,
     /// `guid` → number of queued or in-flight jobs holding a snapshot of it.
-    pending: HashMap<u32, usize>,
+    pending: HashMap<PlayerGuid, usize>,
     /// Bumped on every committed (or abandoned) job.
     ack_epoch: u64,
     /// `guid` → `ack_epoch` of the last finished job that held it.
-    last_ack: HashMap<u32, u64>,
+    last_ack: HashMap<PlayerGuid, u64>,
     /// `conn` → `ack_epoch` when its login load started.
     load_epoch: HashMap<ConnId, u64>,
     waiting_logins: HashMap<u32, Vec<LoginReload>>,
@@ -208,7 +209,7 @@ impl PlayerSaveQueue {
     }
 
     /// Decide what to do with a finished load for `guid` on `conn_id`.
-    pub(crate) fn login_gate(&mut self, guid: u32, conn_id: ConnId) -> LoginSaveGate {
+    pub(crate) fn login_gate(&mut self, guid: PlayerGuid, conn_id: ConnId) -> LoginSaveGate {
         let started = self.load_epoch.remove(&conn_id);
         if self.pending.contains_key(&guid) {
             return LoginSaveGate::WaitForSave;
@@ -219,12 +220,15 @@ impl PlayerSaveQueue {
         }
     }
 
-    pub(crate) fn wait_for_save(&mut self, guid: u32, login: LoginReload) {
-        self.waiting_logins.entry(guid).or_default().push(login);
+    pub(crate) fn wait_for_save(&mut self, guid: PlayerGuid, login: LoginReload) {
+        self.waiting_logins
+            .entry(guid.get())
+            .or_default()
+            .push(login);
     }
 
     /// A character is in the world again: its ack history no longer matters.
-    pub(crate) fn note_logged_in(&mut self, guid: u32) {
+    pub(crate) fn note_logged_in(&mut self, guid: PlayerGuid) {
         if !self.pending.contains_key(&guid) {
             self.last_ack.remove(&guid);
         }
@@ -309,7 +313,10 @@ impl PlayerSaveQueue {
             }
         }
         for d in &players {
-            *self.pending.entry(guid_of(d)).or_default() += 1;
+            *self
+                .pending
+                .entry(tfs_rust_common::PlayerGuid::new(guid_of(d)))
+                .or_default() += 1;
         }
         self.next_job_id += 1;
         self.waiting.push_back(SaveJob {
@@ -425,13 +432,17 @@ impl GameWorld {
         }
         q.ack_epoch += 1;
         for guid in job.guids() {
-            let left = q.pending.get_mut(&guid).map(|n| {
-                *n -= 1;
-                *n
-            });
+            let left = q
+                .pending
+                .get_mut(&tfs_rust_common::PlayerGuid::new(guid))
+                .map(|n| {
+                    *n -= 1;
+                    *n
+                });
             if left == Some(0) {
-                q.pending.remove(&guid);
-                q.last_ack.insert(guid, q.ack_epoch);
+                q.pending.remove(&tfs_rust_common::PlayerGuid::new(guid));
+                q.last_ack
+                    .insert(tfs_rust_common::PlayerGuid::new(guid), q.ack_epoch);
                 outcome
                     .reload
                     .extend(q.waiting_logins.remove(&guid).unwrap_or_default());
@@ -670,7 +681,7 @@ mod tests {
         let conn = ConnId(5);
         world.player_saves.note_load_started(conn);
         assert_eq!(
-            world.player_saves.login_gate(42, conn),
+            world.player_saves.login_gate(PlayerGuid::new(42), conn),
             LoginSaveGate::WaitForSave
         );
         for n in 1..=SAVE_RETRY_DELAYS_SECS.len() {
@@ -682,7 +693,10 @@ mod tests {
                 .expect("still retrying");
             assert_eq!(usize::from(job.retries), n);
             assert!(
-                world.player_saves.pending.contains_key(&42),
+                world
+                    .player_saves
+                    .pending
+                    .contains_key(&tfs_rust_common::PlayerGuid::new(42)),
                 "a relog keeps waiting while the save is retried"
             );
         }
@@ -738,11 +752,11 @@ mod tests {
         let conn = ConnId(5);
         world.player_saves.note_load_started(conn);
         assert_eq!(
-            world.player_saves.login_gate(42, conn),
+            world.player_saves.login_gate(PlayerGuid::new(42), conn),
             LoginSaveGate::WaitForSave
         );
         world.player_saves.wait_for_save(
-            42,
+            PlayerGuid::new(42),
             LoginReload {
                 conn_id: conn,
                 name: "Offline".into(),
@@ -788,7 +802,7 @@ mod tests {
         let conn = ConnId(9);
         world.player_saves.note_load_started(conn);
         assert_eq!(
-            world.player_saves.login_gate(2, conn),
+            world.player_saves.login_gate(PlayerGuid::new(2), conn),
             LoginSaveGate::WaitForSave
         );
 
@@ -806,15 +820,25 @@ mod tests {
         q.note_load_started(conn);
         // Save committed after the load started → reload.
         q.ack_epoch += 1;
-        q.last_ack.insert(42, q.ack_epoch);
-        assert_eq!(q.login_gate(42, conn), LoginSaveGate::Reload);
+        q.last_ack
+            .insert(tfs_rust_common::PlayerGuid::new(42), q.ack_epoch);
+        assert_eq!(
+            q.login_gate(PlayerGuid::new(42), conn),
+            LoginSaveGate::Reload
+        );
 
         // Load started after the commit → ready.
         q.note_load_started(conn);
-        assert_eq!(q.login_gate(42, conn), LoginSaveGate::Ready);
+        assert_eq!(
+            q.login_gate(PlayerGuid::new(42), conn),
+            LoginSaveGate::Ready
+        );
 
         // Unrelated character → ready.
         q.note_load_started(conn);
-        assert_eq!(q.login_gate(43, conn), LoginSaveGate::Ready);
+        assert_eq!(
+            q.login_gate(PlayerGuid::new(43), conn),
+            LoginSaveGate::Ready
+        );
     }
 }

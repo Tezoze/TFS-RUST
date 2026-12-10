@@ -8,6 +8,7 @@ use tfs_rust_lua::lua_mutation::{
 };
 
 use crate::game_world::GameWorld;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_lua::{ScriptError, ScriptResult};
 
 impl tfs_rust_lua::ScriptHost for GameWorld {
@@ -753,7 +754,7 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
     }
 
     fn house_set_owner(&mut self, house_id: u32, guid: u32) -> ScriptResult<()> {
-        self.lua_script_house_set_owner(house_id, guid);
+        self.lua_script_house_set_owner(house_id, PlayerGuid::new(guid));
         Ok(())
     }
 

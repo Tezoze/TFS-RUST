@@ -95,7 +95,7 @@ impl GameWorld {
         let mut online: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
         for (name, &oid) in &self.player_by_name {
             if let Some(p) = self.creatures.player(oid) {
-                online.insert(name.to_ascii_lowercase(), p.guid);
+                online.insert(name.to_ascii_lowercase(), p.guid.get());
             }
         }
         self.houses
@@ -272,7 +272,7 @@ impl GameWorld {
         let mut online: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
         for (name, &oid) in &self.player_by_name {
             if let Some(p) = self.creatures.player(oid) {
-                online.insert(name.to_ascii_lowercase(), p.guid);
+                online.insert(name.to_ascii_lowercase(), p.guid.get());
             }
         }
         self.houses
@@ -374,12 +374,14 @@ mod tests {
         use tfs_rust_common::Position;
         let mut world = beat_driven_test_world();
         let cid = insert_player(&mut world, test_player("Owner", Position::new(100, 100, 7)));
-        world.houses.set_owner(4, 1);
+        world
+            .houses
+            .set_owner(4, tfs_rust_common::PlayerGuid::new(1));
         world.houses.name_to_guid.insert("alice".into(), 42);
         assert!(world.player_update_house_window(cid, 1, 4, "alice".into()));
         let guests = &world.houses.houses.get(&4).unwrap().guests;
         assert!(
-            guests.contains(&42),
+            guests.contains(&tfs_rust_common::PlayerGuid::new(42)),
             "type 1 writes the guest list, got {guests:?}"
         );
     }

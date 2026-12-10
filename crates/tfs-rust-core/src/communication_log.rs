@@ -9,6 +9,7 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::player::flags::PLAYER_FLAG_LOG_COMMUNICATION;
+use tfs_rust_common::PlayerGuid;
 
 /// Corpus `Statement->TimeStamp + 1800` (`operate.cc:3199`).
 const STATEMENT_TTL_SECS: i64 = 1800;
@@ -104,7 +105,7 @@ impl GameWorld {
         text: &str,
     ) -> u32 {
         let Some(guid) = self.creatures.get(speaker).and_then(|k| match k {
-            CreatureKind::Player(p) if p.guid != 0 => Some(p.guid),
+            CreatureKind::Player(p) if p.guid != PlayerGuid::new(0) => Some(p.guid),
             _ => None,
         }) else {
             return 0;
@@ -115,7 +116,7 @@ impl GameWorld {
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
         self.communication_log
-            .push_statement(id, now, guid, mode, channel, text);
+            .push_statement(id, now, guid.get(), mode, channel, text);
         id
     }
 
@@ -127,12 +128,13 @@ impl GameWorld {
             return 0;
         }
         let Some(guid) = self.creatures.get(listener).and_then(|k| match k {
-            CreatureKind::Player(p) if p.guid != 0 => Some(p.guid),
+            CreatureKind::Player(p) if p.guid != PlayerGuid::new(0) => Some(p.guid),
             _ => None,
         }) else {
             return 0;
         };
-        self.communication_log.push_listener(statement_id, guid);
+        self.communication_log
+            .push_listener(statement_id, guid.get());
         statement_id
     }
 

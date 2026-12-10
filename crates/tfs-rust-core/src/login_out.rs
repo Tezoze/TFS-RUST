@@ -15,6 +15,7 @@ use crate::ids::CreatureId;
 use crate::walk::{WalkSpeedRole, wire_step_speed};
 use crate::{Monster, Npc, Outfit, Player};
 
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_net::codec::ItemTemplateArgs;
 use tfs_rust_net::creature_encode::{AddCreatureWire, OutfitWire};
 use tfs_rust_net::creature_known::KnownCreatureTable;
@@ -136,7 +137,7 @@ impl GameWorld {
 /// unassigned ids (test harness monsters that skip `assign_creature_wire_id`).
 pub(crate) fn creature_wire_id(cid: CreatureId, kind: &CreatureKind) -> u32 {
     match kind {
-        CreatureKind::Player(p) => p.guid,
+        CreatureKind::Player(p) => p.guid.get(),
         CreatureKind::Monster(m) => {
             if m.wire_id != 0 {
                 m.wire_id
@@ -225,7 +226,7 @@ pub(crate) fn fill_player_wire(
     } else {
         health_percent(p.base.health, p.base.max_health)
     };
-    out.id = p.guid;
+    out.id = p.guid.get();
     out.remove_known = 0;
     out.known = false;
     out.uptodate = false;
@@ -449,7 +450,7 @@ pub(crate) fn creature_hidden_from_map(
 /// so `self_wire` is not rebuilt for every viewport tile (`sending.cc` `SendMapPoint`).
 pub(crate) struct MapDescribeCtx {
     pub(crate) self_cid: CreatureId,
-    pub(crate) self_guid: u32,
+    pub(crate) self_guid: PlayerGuid,
     pub(crate) player_pos: Position,
     pub(crate) viewer_access: bool,
     pub(crate) cip_map_order: bool,
@@ -627,7 +628,7 @@ pub(crate) fn map_tile_content_into(
         }
     }
 
-    if on_self && !out.creatures.iter().any(|c| c.id == ctx.self_guid) {
+    if on_self && !out.creatures.iter().any(|c| c.id == ctx.self_guid.get()) {
         tracing::debug!(
             self_cid = ?ctx.self_cid,
             pos = ?pos,
@@ -734,9 +735,12 @@ fn enqueue_initial_login_packets_classic(
     let gamemaster_client = account_type >= 4 && world.codec.version().raw() >= 800;
     world.enqueue_encoded(
         conn_id,
-        world
-            .codec
-            .encode_self_appear_login(pid, server_beat, can_report_bugs, gamemaster_client),
+        world.codec.encode_self_appear_login(
+            pid.get(),
+            server_beat,
+            can_report_bugs,
+            gamemaster_client,
+        ),
     );
     if world.codec.version().raw() == 772 {
         let access = world
@@ -786,12 +790,14 @@ fn enqueue_initial_login_packets_classic(
         conn_id,
         world
             .codec
-            .encode_creature_light(pid, pl.level, pl.color, false),
+            .encode_creature_light(pid.get(), pl.level, pl.color, false),
     );
 
     // VIP entries, then status icons (`0xA2` + `u8` in 772 — `sendIcons(uint16_t)` truncates to a byte).
     for e in &vip_list {
-        let online = world.player_by_guid.contains_key(&e.player_id);
+        let online = world
+            .player_by_guid
+            .contains_key(&PlayerGuid::new(e.player_id));
         let status = u8::from(online);
         let pkt = world.codec.encode_vip_entry(
             e.player_id,
@@ -823,7 +829,7 @@ fn enqueue_initial_login_packets_classic(
     if map_0x64_len < 32 {
         warn!(
             conn_id = conn_id.0,
-            player_id = pid,
+            player_id = %pid,
             ?pos,
             map_0x64_len,
             "initial 772 0x64 map packet is very small — possible stub (creature/world not ready)"
@@ -923,7 +929,7 @@ fn enqueue_initial_login_packets_1098(
         conn_id,
         world
             .codec
-            .encode_self_appear_login(pid, 0x32, false, false),
+            .encode_self_appear_login(pid.get(), 0x32, false, false),
     );
     world.enqueue_outgoing(conn_id, send_pending_state_entered().into_bytes());
     world.enqueue_outgoing(conn_id, send_otc_features_raw().into_bytes());
@@ -997,10 +1003,12 @@ fn enqueue_initial_login_packets_1098(
         conn_id,
         world
             .codec
-            .encode_creature_light(pid, pl.level, pl.color, false),
+            .encode_creature_light(pid.get(), pl.level, pl.color, false),
     );
     for e in &vip_list {
-        let online = world.player_by_guid.contains_key(&e.player_id);
+        let online = world
+            .player_by_guid
+            .contains_key(&PlayerGuid::new(e.player_id));
         let status = u8::from(online);
         let pkt = world.codec.encode_vip_entry(
             e.player_id,
@@ -1028,7 +1036,7 @@ fn enqueue_initial_login_packets_1098(
     if map_0x64_len < 32 {
         warn!(
             conn_id = conn_id.0,
-            player_id = pid,
+            player_id = %pid,
             ?pos,
             map_0x64_len,
             "initial 0x64 map packet is very small — possible stub (creature/world not ready)"
@@ -1082,7 +1090,7 @@ mod map_creature_wire_tests {
         use crate::walk::{WalkSpeedRole, wire_step_speed};
 
         let mut p = test_player("LoginSpeed", Position::new(100, 100, 7));
-        p.guid = 42_001;
+        p.guid = PlayerGuid::new(42_001);
         p.base.speed = 220;
         p.base.base_speed = 220;
         p.base.var_speed = 0;
@@ -1097,7 +1105,7 @@ mod map_creature_wire_tests {
             0,
         );
 
-        assert_eq!(wire.id, p.guid);
+        assert_eq!(wire.id, p.guid.get());
         // Decompile `sending.cc` SendWord(GetSpeed()) = 2*220+80 = 520.
         assert_eq!(wire.step_speed, 520);
         assert_eq!(
