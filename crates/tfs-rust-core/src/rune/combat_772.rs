@@ -117,7 +117,7 @@ pub(crate) fn combat_rune(rune_id: u16) -> Option<CombatRune> {
 impl GameWorld {
     /// 7.72 `ComputeDamage` (`magic.cc:776`): one roll, then `* (2 * level + 3 *
     /// magic level) / 100`, the multiplier raised to 100 for `Flags & 8` spells.
-    fn rune_compute_damage(&mut self, cid: CreatureId, rune: CombatRune) -> i32 {
+    pub(crate) fn rune_compute_damage(&mut self, cid: CreatureId, rune: CombatRune) -> i32 {
         let mut damage = rune.base;
         if rune.variation != 0 {
             damage += self.parity_random(-rune.variation, rune.variation);
@@ -192,7 +192,7 @@ impl GameWorld {
 
     /// `CircleShapeSpell` with range `INT_MAX` (`magic.cc:512`) and `ExecuteCircleSpell`
     /// (`magic.cc:459`) for a `TDamageImpact`.
-    fn rune_circle_shape(
+    pub(crate) fn rune_circle_shape(
         &mut self,
         cid: CreatureId,
         actor: Position,

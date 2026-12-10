@@ -1,0 +1,17 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exevo con pox" (level 16, mana 130),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_poisoned_arrow
+seed 412
+beats 160
+arena 7
+player p1 0 0
+vocation p1 paladin
+level p1 21
+skill p1 magic 12
+mana p1 390 390
+learn p1 exevo con pox
+at 3 p1 say exevo con pox
+at 5 p1 say exevo con pox
+at 60 p1 say exevo con pox
+
+wire

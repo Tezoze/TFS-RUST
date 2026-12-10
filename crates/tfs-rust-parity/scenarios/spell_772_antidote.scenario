@@ -1,0 +1,21 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exana pox" (level 10, mana 30),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_antidote
+seed 418
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 20
+skill p1 magic 30
+mana p1 100 100
+learn p1 exana pox
+hp p1 300 300
+item 2121 1 0
+at 2 p1 go e
+at 3 p1 say exana pox
+at 40 p1 say exana pox
+at 42 p1 say exana pox
+at 100 p1 say exana pox
+
+wire

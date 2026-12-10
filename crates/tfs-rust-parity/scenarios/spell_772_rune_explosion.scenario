@@ -1,0 +1,21 @@
+# 7.72 magic.c RuneSpell: p1 makes "adevo mas hur" (level 31, magic level 6,
+# mana 720, soul 4) from blank runes in both hands, recasts while exhausted,
+# and once more when only one blank rune is left and when none is.
+name spell_772_rune_explosion
+seed 508
+beats 140
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 36
+skill p1 magic 10
+mana p1 2160 2160
+learn p1 adevo mas hur
+equip p1 right 3147
+equip p1 left 3147
+at 3 p1 say adevo mas hur
+at 5 p1 say adevo mas hur
+at 40 p1 say adevo mas hur
+at 80 p1 say adevo mas hur
+
+wire

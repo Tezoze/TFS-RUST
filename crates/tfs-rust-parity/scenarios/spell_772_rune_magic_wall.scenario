@@ -1,0 +1,22 @@
+# 7.72 magic.c RuneSpell: p1 makes "adevo grav tera" (level 32, magic level 9,
+# mana 750, soul 5) from blank runes in both hands, recasts while exhausted,
+# and once more when only one blank rune is left and when none is.
+name spell_772_rune_magic_wall
+seed 524
+beats 140
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+premium p1
+level p1 37
+skill p1 magic 11
+mana p1 2250 2250
+learn p1 adevo grav tera
+equip p1 right 3147
+equip p1 left 3147
+at 3 p1 say adevo grav tera
+at 5 p1 say adevo grav tera
+at 40 p1 say adevo grav tera
+at 80 p1 say adevo grav tera
+
+wire

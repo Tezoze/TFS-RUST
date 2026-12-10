@@ -1,0 +1,22 @@
+# 7.72 magic.c RuneSpell: p1 makes "adana ani" (level 54, magic level 18,
+# mana 1400, soul 3) from blank runes in both hands, recasts while exhausted,
+# and once more when only one blank rune is left and when none is.
+name spell_772_rune_paralyze
+seed 519
+beats 140
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+premium p1
+level p1 59
+skill p1 magic 20
+mana p1 4200 4200
+learn p1 adana ani
+equip p1 right 3147
+equip p1 left 3147
+at 3 p1 say adana ani
+at 5 p1 say adana ani
+at 40 p1 say adana ani
+at 80 p1 say adana ani
+
+wire

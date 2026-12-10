@@ -9,6 +9,7 @@ pub(crate) mod go_strength_772;
 pub(crate) mod heal_friend_772;
 pub(crate) mod learn;
 pub(crate) mod mana;
+pub(crate) mod support_772;
 
 use std::collections::HashMap;
 

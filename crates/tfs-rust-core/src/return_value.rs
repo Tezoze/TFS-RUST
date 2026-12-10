@@ -90,6 +90,8 @@ pub enum ReturnValue {
     NoMatch,
     /// 772 `TOOMANYOBJECTS` (`sending.cc:342`, `cract.cc:676-677`).
     TooManyTradeObjects,
+    /// 772 `CREATURENOTEXISTING` (`sending.c` `SendResult`): no race by that name.
+    CreatureNameDoesNotExist,
 }
 
 impl ReturnValue {
@@ -145,6 +147,7 @@ impl ReturnValue {
             }
             ReturnValue::PlayerIsNotInvited => "You are not invited.",
             ReturnValue::CreatureDoesNotExist => "Creature does not exist.",
+            ReturnValue::CreatureNameDoesNotExist => "A creature with this name does not exist.",
             ReturnValue::DepotIsFull => "You cannot put more items in this depot.",
             ReturnValue::CannotUseThisObject => "You cannot use this object.",
             ReturnValue::YouAreFull => "You are full.",

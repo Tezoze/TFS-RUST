@@ -9,6 +9,8 @@ local condition = Condition(CONDITION_POISON)
 
 local spell = Spell(SPELL_INSTANT)
 
+-- Casts run natively (core spell/support_772.rs, 7.72 MassCombat arm 56); this
+-- body only runs when the native arm is missing.
 function spell.onCastSpell(creature, variant)
 	-- Area effect on every disc tile (`EFFECT_POISON`, `magic.cc:496`). Damage stays 0;
 	-- the poison condition below is the hit. `execute` also refuses secure-mode casts.

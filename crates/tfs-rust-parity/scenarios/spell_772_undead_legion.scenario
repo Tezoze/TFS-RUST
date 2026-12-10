@@ -1,0 +1,22 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exana mas mort" (level 30, mana 500),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_undead_legion
+seed 424
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 35
+skill p1 magic 30
+mana p1 1500 1500
+learn p1 exana mas mort
+item 4001 1 0
+item 4001 -1 1
+item 3994 0 -2
+item 4001 4 4
+at 3 p1 say exana mas mort
+at 5 p1 say exana mas mort
+at 60 p1 say exana mas mort
+
+wire

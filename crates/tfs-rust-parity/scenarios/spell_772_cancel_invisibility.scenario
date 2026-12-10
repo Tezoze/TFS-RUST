@@ -1,0 +1,25 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exana ina" (level 26, mana 200),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_cancel_invisibility
+seed 422
+beats 160
+arena 7
+player p1 0 0
+vocation p1 paladin
+premium p1
+level p1 31
+skill p1 magic 12
+mana p1 600 600
+learn p1 exana ina
+player p2 2 0
+vocation p2 sorcerer
+level p2 40
+mana p2 900 900
+learn p2 utana vid
+monster m1 rat -3 0
+at 2 p2 say utana vid
+at 10 p1 say exana ina
+at 12 p1 say exana ina
+at 70 p1 say exana ina
+
+wire

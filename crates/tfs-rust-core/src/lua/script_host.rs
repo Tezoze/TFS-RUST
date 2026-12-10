@@ -226,6 +226,15 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         // `Combat::doCombat` (`combat.cpp:683,737`). The Lua side resolved
         // area offsets + formula min/max; the core iterates tiles, checks
         // `throw_possible`, and applies damage per creature.
+        // A Lua spell centred on its caster is a 7.72 circle spell:
+        // `ExecuteCircleSpell` (`magic.c`) visits the `Circle` rings from the
+        // centre outwards, so the tiles go out in ring order, not matrix order.
+        let mut request = request;
+        if (request.center_x, request.center_y, request.center_z)
+            == (request.caster_x, request.caster_y, request.caster_z)
+        {
+            crate::combat::spell_tile_order::order_spell_offsets(&mut request.area_offsets, None);
+        }
         self.combat_execute_from_lua(&request)
     }
 

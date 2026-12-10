@@ -1,0 +1,21 @@
+# 7.72 magic.c RuneSpell: p1 makes "adito grav" (level 17, magic level 3,
+# mana 120, soul 2) from blank runes in both hands, recasts while exhausted,
+# and once more when only one blank rune is left and when none is.
+name spell_772_rune_destroy_field
+seed 514
+beats 140
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 22
+skill p1 magic 10
+mana p1 360 360
+learn p1 adito grav
+equip p1 right 3147
+equip p1 left 3147
+at 3 p1 say adito grav
+at 5 p1 say adito grav
+at 40 p1 say adito grav
+at 80 p1 say adito grav
+
+wire

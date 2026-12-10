@@ -1,0 +1,21 @@
+# 7.72 magic.c RuneSpell: p1 makes "adori gran" (level 25, magic level 4,
+# mana 280, soul 2) from blank runes in both hands, recasts while exhausted,
+# and once more when only one blank rune is left and when none is.
+name spell_772_rune_heavy_magic_missile
+seed 502
+beats 140
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 30
+skill p1 magic 10
+mana p1 840 840
+learn p1 adori gran
+equip p1 right 3147
+equip p1 left 3147
+at 3 p1 say adori gran
+at 5 p1 say adori gran
+at 40 p1 say adori gran
+at 80 p1 say adori gran
+
+wire

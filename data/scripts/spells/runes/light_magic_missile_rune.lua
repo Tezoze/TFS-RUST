@@ -33,7 +33,7 @@ function rune.onCastSpell(creature, variant)
 	return combat:execute(creature, variant)
 end
 
-rune:runeMagicLevel(1)
+rune:runeMagicLevel(0)
 rune:runeId(3174)
 rune:charges(5)
 rune:allowFarUse(true)

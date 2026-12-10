@@ -209,15 +209,26 @@ impl SpellRegistry {
             None => (cleaned.as_str(), None),
         };
 
-        for spell in self.instant_by_words.values() {
-            let support_param = spell.has_param || spell.has_player_name_param;
-            if compare_spell_words(&spell.words, constructed_words, support_param) {
-                // Extract the parameter — C++ `playerSaySpell` `spells.cpp:44-68`.
-                let param = extract_param(&spell.words, &cleaned, quoted_param);
-                return Some((spell, param));
-            }
-        }
-        None
+        // 7.72 `FindSpell` (`magic.cc`) takes the matching spell with the fewest
+        // parameter syllables, so `utevo res ina "rat` is Creature Illusion, not Summon
+        // Creature with `ina "rat` as its parameter. The longest matching words win;
+        // a tie goes to the lower words string so the pick never depends on hash order.
+        let best = self
+            .instant_by_words
+            .values()
+            .filter(|spell| {
+                let support_param = spell.has_param || spell.has_player_name_param;
+                compare_spell_words(&spell.words, constructed_words, support_param)
+            })
+            .max_by(|a, b| {
+                a.words
+                    .len()
+                    .cmp(&b.words.len())
+                    .then_with(|| b.words.cmp(&a.words))
+            })?;
+        // Extract the parameter — C++ `playerSaySpell` `spells.cpp:44-68`.
+        let param = extract_param(&best.words, &cleaned, quoted_param);
+        Some((best, param))
     }
 
     /// Look up an instant spell by name.
@@ -460,6 +471,32 @@ mod tests {
             },
         );
         reg
+    }
+
+    /// 7.72 `FindSpell`: the spell with the fewest parameters wins, whatever the order.
+    #[test]
+    fn get_instant_spell_prefers_fewest_params() {
+        for _ in 0..20 {
+            let mut reg = SpellRegistry::default();
+            for (name, words) in [
+                ("Summon Creature", "ut,evo, res"),
+                ("Creature Illusion", "ut,evo, res, ina"),
+            ] {
+                reg.instant_by_words.insert(
+                    words.to_string(),
+                    InstantSpellDef {
+                        name: name.to_string(),
+                        words: words.to_string(),
+                        has_param: true,
+                        ..Default::default()
+                    },
+                );
+            }
+            let (spell, _) = reg.get_instant_spell("utevo res ina \"rat").expect("match");
+            assert_eq!(spell.name, "Creature Illusion");
+            let (spell, _) = reg.get_instant_spell("utevo res \"rat").expect("match");
+            assert_eq!(spell.name, "Summon Creature");
+        }
     }
 
     #[test]

@@ -1,0 +1,18 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exevo grav vita" (level 27, mana 220),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_wild_growth
+seed 417
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 32
+skill p1 magic 30
+mana p1 660 660
+learn p1 exevo grav vita
+at 3 p1 say exevo grav vita
+at 5 p1 say exevo grav vita
+at 60 p1 say exevo grav vita
+
+wire

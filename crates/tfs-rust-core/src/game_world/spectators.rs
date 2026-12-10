@@ -351,6 +351,19 @@ impl GameWorld {
         speak_type: u8,
         text: &str,
     ) {
+        self.broadcast_creature_say_from(speaker, speak_type, text, None);
+    }
+
+    /// [`Self::broadcast_creature_say_viewport`] from `at` instead of the speaker's tile.
+    /// 7.72 `Talk` reads the speaker's coordinates before `CheckForSpell`, so a spell that
+    /// moves its caster (rope, levitate) is still heard where it was cast (`operate.c`).
+    pub(crate) fn broadcast_creature_say_from(
+        &mut self,
+        speaker: CreatureId,
+        speak_type: u8,
+        text: &str,
+        at: Option<Position>,
+    ) {
         // C++ `Game::internalCreatureSay` — `game.cpp` / `gameserver/src/game.cpp`.
         // Era-aware wire: 1098 writes `name + u16 level + speakType + pos + text`;
         // 772 omits `level` (`gameserver/src/protocolgame.cpp:1422`).
@@ -369,6 +382,7 @@ impl GameWorld {
             Some(CreatureKind::Npc(n)) => (n.base.position, n.base.name.clone(), 0),
             _ => return,
         };
+        let pos = at.unwrap_or(pos);
         // 772 `Talk` SAY: TFindCreatures r=7 then `|dx|≤7 && |dy|≤5 && same Z`
         // (`operate.cc:2357-2374`). Coarse box is 7×7; post-filter drops dy>5.
         // A monster's `#y` line is `TALK_ANIMAL_LOUD`, heard like a yell: r=30, `|dx|,|dy|≤30`,

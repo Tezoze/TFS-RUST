@@ -10,6 +10,9 @@ use crate::login_out::creature_wire_id;
 use slotmap::Key;
 use tfs_rust_common::enums::{CombatType, ConditionType};
 
+/// `GraphicalEffect(GetCreatureObject(), 2)` when a mana shield takes a whole hit (`crmain.c`).
+const EFFECT_MANA_SHIELD_HIT: u8 = 2;
+
 impl GameWorld {
     /// Apply combat damage and fire 772 `DamageStimulus` when a monster loses HP.
     ///
@@ -594,12 +597,14 @@ impl GameWorld {
         let pos = p.base.position;
 
         if absorbed > 0 {
-            // C++ only emits FX/message on *full* absorb (`crmain.cc:666-680`); partial absorb
-            // drains mana silently and continues to the HP arm (whose messages overwrite).
+            // `crmain.c` `Damage`: a full absorb is `Mana->Change(-Damage)` (player data),
+            // `GraphicalEffect(2)`, the blue number, "You lose N mana blocking an attack by
+            // <Name>." (`Name` carries a monster's article) and `SendPlayerData`. A partial
+            // absorb is `Mana->Set(0)` (player data) and the rest goes to hit points.
+            self.send_player_stats(target);
             let fully_absorbed = absorbed == incoming;
             if fully_absorbed {
-                // C++ `EFFECT_MANA_HIT` — `crmain.cc:670`. TFS uses `CONST_ME_MAGIC_BLUE` (13).
-                self.broadcast_magic_effect(pos, 13u8);
+                self.broadcast_magic_effect(pos, EFFECT_MANA_SHIELD_HIT);
                 use tfs_rust_net::codec::wire::AnimatedTextWire;
                 let animated = self.codec.encode_animated_text(&AnimatedTextWire {
                     pos,
@@ -609,9 +614,7 @@ impl GameWorld {
                 if !animated.as_bytes().is_empty() {
                     self.broadcast_to_spectators(pos, animated.into_bytes());
                 }
-                let msg = match attacker
-                    .and_then(|aid| self.creatures.get(aid).map(|k| k.base().name.clone()))
-                {
+                let msg = match attacker.and_then(|aid| self.creature_talk_name(aid)) {
                     Some(name) => {
                         format!("You lose {absorbed} mana blocking an attack by {name}.")
                     }

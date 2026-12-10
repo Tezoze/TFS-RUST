@@ -2,7 +2,7 @@ local spell = Spell(SPELL_INSTANT)
 
 spell:mana(280)
 spell:level(25)
-spell:soul(4)
+spell:soul(2)
 spell:isAggressive(false)
 spell:name("Heavy Magic Missile")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin", "Royal Paladin")
@@ -33,7 +33,7 @@ function rune.onCastSpell(creature, variant)
 	return combat:execute(creature, variant)
 end
 
-rune:runeMagicLevel(3)
+rune:runeMagicLevel(4)
 rune:runeId(3198)
 rune:charges(5)
 rune:allowFarUse(true)

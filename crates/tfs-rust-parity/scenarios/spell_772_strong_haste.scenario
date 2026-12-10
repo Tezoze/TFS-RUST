@@ -1,0 +1,18 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "utani gran hur" (level 20, mana 100),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_strong_haste
+seed 407
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 25
+skill p1 magic 30
+mana p1 300 300
+learn p1 utani gran hur
+at 3 p1 say utani gran hur
+at 5 p1 say utani gran hur
+at 60 p1 say utani gran hur
+
+wire

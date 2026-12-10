@@ -5,7 +5,9 @@ combat:setParameter(COMBAT_PARAM_AGGRESSIVE, false)
 
 local spell = Spell(SPELL_INSTANT)
 
-function spell.onCastSpell(creature, variant)	
+-- Casts run natively (core spell/support_772.rs, 7.72 MassRaiseDead arm 85); this
+-- body only runs when the native arm is missing.
+function spell.onCastSpell(creature, variant)
 	local positions = combat:getPositions(creature, Variant(creature:getPosition()))
     for i = 1, #positions do
 		local position =  positions[i]
@@ -31,7 +33,7 @@ spell:needLearn(true)
 spell:mana(500)
 spell:level(30)
 spell:isPremium(true)
-spell:isAggressive(false)
+spell:isAggressive(true) -- 7.72 InitSpells Flags & 1
 spell:name("Undead Legion")
 spell:vocation("Druid", "Elder Druid")
 spell:words("ex,ana, mas, mort")

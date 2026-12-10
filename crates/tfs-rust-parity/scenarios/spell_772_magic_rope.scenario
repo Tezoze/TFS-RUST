@@ -1,0 +1,22 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exani tera" (level 9, mana 20),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_magic_rope
+seed 425
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 20
+skill p1 magic 30
+mana p1 100 100
+learn p1 exani tera
+floor -1
+hole 1 0
+item 386 1 0
+at 2 p1 go e
+at 3 p1 say exani tera
+at 5 p1 say exani tera
+at 60 p1 say exani tera
+
+wire

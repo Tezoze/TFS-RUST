@@ -7,6 +7,7 @@ end
 
 spell:mana(140)
 spell:level(17)
+spell:isPremium(true) -- 7.72 InitSpells Flags & 2
 spell:soul(2)
 spell:isAggressive(false)
 spell:name("Conjure Bolt")

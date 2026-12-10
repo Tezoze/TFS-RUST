@@ -1,7 +1,7 @@
 local spell = Spell(SPELL_INSTANT)
 
 spell:mana(720)
-spell:level(27)
+spell:level(31)
 spell:soul(4)
 spell:isAggressive(false)
 spell:name("Explosion")

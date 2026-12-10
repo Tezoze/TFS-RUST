@@ -1,0 +1,21 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "utevo res "rat" (level 25, mana 0),
+# recasts it inside the exhaustion window, and casts it again after it.
+# Third rat: too many summons; then an unknown and an unsummonable race.
+name spell_772_summon_creature
+seed 421
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 30
+skill p1 magic 30
+mana p1 450 450
+learn p1 utevo res "x
+at 140 p1 say utevo res "dragonx
+at 150 p1 say utevo res "demon
+at 3 p1 say utevo res "rat
+at 5 p1 say utevo res "rat
+at 60 p1 say utevo res "rat
+at 120 p1 say utevo res "rat
+
+wire

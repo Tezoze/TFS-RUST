@@ -2,7 +2,7 @@ local spell = Spell(SPELL_INSTANT)
 
 spell:mana(400)
 spell:level(24)
-spell:soul(4)
+spell:soul(3)
 spell:isAggressive(false)
 spell:name("Ultimate Healing Rune")
 spell:vocation("Druid", "Elder Druid")

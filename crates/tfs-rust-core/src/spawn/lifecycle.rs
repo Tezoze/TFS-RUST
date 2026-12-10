@@ -1024,6 +1024,26 @@ impl GameWorld {
         force: bool,
         place_at: Position,
     ) -> Option<CreatureId> {
+        let _ = force;
+        self.monster_create_summon_772(
+            effective_master,
+            master_is_player,
+            race_name,
+            true,
+            place_at,
+        )
+    }
+
+    /// `CreateMonster(Race, x, y, z, 0, Father, ShowEffect)` (`crnonpl.c`) at a field
+    /// already searched: `MassRaiseDead` passes `ShowEffect` false.
+    pub(crate) fn monster_create_summon_772(
+        &mut self,
+        effective_master: CreatureId,
+        master_is_player: bool,
+        race_name: &str,
+        show_effect: bool,
+        place_at: Position,
+    ) -> Option<CreatureId> {
         let mtype = self
             .monsters_db
             .get_by_name(race_name)
@@ -1099,7 +1119,6 @@ impl GameWorld {
             m.blood = mtype.blood;
         }
         // The `TMonster` ctor's `SetOnMap` (`crnonpl.cc:2042`).
-        let _ = force;
         if !self.place_created_creature_772(cid, place_at) {
             self.unindex_creature_wire(cid);
             self.creatures.remove(cid);
@@ -1115,7 +1134,9 @@ impl GameWorld {
         // Skipping `broadcast_creature_appear` left clients with Move/effect for an unknown id → crash.
         self.monster_on_creature_appear_self(cid);
         self.broadcast_creature_appear(cid, placed);
-        self.broadcast_magic_effect(placed, 11);
+        if show_effect {
+            self.broadcast_magic_effect(placed, 11);
+        }
         self.finish_monster_spawn(cid, &mtype.loot, false, true);
         self.note_summon_bound(effective_master);
         Some(cid)

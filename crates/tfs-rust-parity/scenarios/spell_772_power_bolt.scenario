@@ -1,0 +1,18 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exevo con vis" (level 59, mana 800),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_power_bolt
+seed 415
+beats 160
+arena 7
+player p1 0 0
+vocation p1 paladin
+premium p1
+level p1 64
+skill p1 magic 12
+mana p1 2400 2400
+learn p1 exevo con vis
+at 3 p1 say exevo con vis
+at 5 p1 say exevo con vis
+at 60 p1 say exevo con vis
+
+wire

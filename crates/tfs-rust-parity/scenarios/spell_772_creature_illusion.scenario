@@ -1,0 +1,17 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "utevo res ina "rat" (level 23, mana 100),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_creature_illusion
+seed 420
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+level p1 28
+skill p1 magic 30
+mana p1 300 300
+learn p1 utevo res ina "x
+at 3 p1 say utevo res ina "rat
+at 5 p1 say utevo res ina "rat
+at 60 p1 say utevo res ina "rat
+
+wire

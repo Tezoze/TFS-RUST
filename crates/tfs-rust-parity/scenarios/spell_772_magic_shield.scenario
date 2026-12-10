@@ -1,0 +1,19 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "utamo vita" (level 14, mana 50),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_magic_shield
+seed 410
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 20
+skill p1 magic 30
+mana p1 150 150
+learn p1 utamo vita
+hp p1 300 300
+monster m1 orc 0 2
+at 3 p1 say utamo vita
+at 5 p1 say utamo vita
+at 60 p1 say utamo vita
+
+wire

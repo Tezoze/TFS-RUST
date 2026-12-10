@@ -449,6 +449,23 @@ impl GameWorld {
             return true;
         }
 
+        // 7.72 support spells throw their own checks before `CheckMana`
+        // (`spell/support_772.rs`); a refused cast spends nothing and says nothing.
+        let support = match self.support_precheck_772(&spell.words, cid, &param) {
+            Some(Err(rv)) => {
+                // A handler that rolls `ComputeDamage` first draws it before throwing.
+                if let Some(v) = crate::combat::corpus_spells::roll_before_mana_check(&spell.words)
+                {
+                    let _ = self.parity_random(-v, v);
+                }
+                self.send_spell_fail(cid, rv);
+                return true;
+            }
+            Some(Ok(prep)) => Some(prep),
+            None => None,
+        };
+        let mana_cost = support.and_then(|p| p.mana).unwrap_or(mana_cost);
+
         // Mana / soul — 772 `CheckMana` (`magic.cc:731-774`) runs inside the spell's
         // handler, after the exhaustion and PZ checks and after the handler's
         // `ComputeDamage` roll (`magic.cc:3411-3600`): a refused cast still draws it.
@@ -496,14 +513,21 @@ impl GameWorld {
         // `call_on_cast_spell` → the spell's `onCastSpell(creature, variant)`
         // function, which in turn calls `combat:execute(creature, variant)`.
         let has_param = spell.has_param || spell.has_player_name_param;
-        let callback_success = crate::lua::scope::fire_on_cast_spell(
-            self,
-            &spell.words,
-            cid,
-            spell.need_direction,
-            has_param,
-            &param,
-        );
+        // 7.72 `Talk` takes the speaker's coordinates before the spell runs.
+        let talk_pos = self.creatures.get(cid).map(|k| k.position());
+        let native =
+            support.and_then(|prep| self.cast_support_spell_772(&spell.words, cid, &param, prep));
+        let callback_success = match native {
+            Some(ok) => ok,
+            None => crate::lua::scope::fire_on_cast_spell(
+                self,
+                &spell.words,
+                cid,
+                spell.need_direction,
+                has_param,
+                &param,
+            ),
+        };
         // Aggressive spoken spells — 772 `CastSpell` end `BlockLogout(60, false)`
         // (`magic.cc:3636-3638`), after the spell's own effects, so its `CheckState`
         // icons follow them. Logout / swords yes; PZ-entry lock only when damage hits a
@@ -527,7 +551,7 @@ impl GameWorld {
         // which uses `TALKTYPE_MONSTER_SAY` instead). We broadcast the original
         // `text` — not `spell.words` (which is comma-separated for matching) —
         // so the chat shows exactly what the player typed.
-        self.broadcast_creature_say_viewport(cid, TALKTYPE_SAY, text);
+        self.broadcast_creature_say_from(cid, TALKTYPE_SAY, text, talk_pos);
 
         true // Text consumed — chat broadcast already done above.
     }
