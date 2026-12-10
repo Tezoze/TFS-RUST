@@ -437,6 +437,9 @@ impl GameWorld {
                     } else {
                         // Full move — reset source tile flags (TFS `removeThing`/`resetTileFlags`).
                         self.detach_item_from_tile(from_pos, item_id)?;
+                        // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
+                        // `MoveObject` (`operate.c:943-946`).
+                        self.notify_trades(item_id);
                         self.internal_add_item_to_tile(to_pos, item_id, flags)
                     }
                 }
@@ -478,6 +481,9 @@ impl GameWorld {
                         return Err(ReturnValue::ContainerNotEnoughRoom);
                     }
                     self.detach_item_from_tile(from_pos, item_id)?;
+                    // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
+                    // `MoveObject` (`operate.c:943-946`).
+                    self.notify_trades(item_id);
                     if let Some(merge_id) = to_merge_item {
                         self.merge_check(item_id, merge_id, m_move)?;
                         self.merge_detached_stack_counts(merge_id, m_move);
@@ -529,6 +535,9 @@ impl GameWorld {
                         return Err(rv);
                     }
                     self.container_detach_item(from_cid, item_id)?;
+                    // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
+                    // `MoveObject` (`operate.c:943-946`).
+                    self.notify_trades(item_id);
                     self.internal_add_item_to_tile(to_pos, item_id, flags)
                 }
                 (Cylinder::Container { .. }, Cylinder::Container { .. }) => {
@@ -642,6 +651,9 @@ impl GameWorld {
                         return Err(rv);
                     }
                     self.container_detach_item(from_cid, item_id)?;
+                    // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
+                    // `MoveObject` (`operate.c:943-946`).
+                    self.notify_trades(item_id);
                     self.container_add_thing(dest_cid, dest_idx, item_id)?;
                     Ok(item_id)
                 }
@@ -922,6 +934,9 @@ impl GameWorld {
                         return Ok(item_id);
                     }
                     self.detach_item_from_tile(from_pos, item_id)?;
+                    // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
+                    // `MoveObject` (`operate.c:943-946`).
+                    self.notify_trades(item_id);
                     self.equip_item_to_inventory_slot(
                         cid,
                         slot,

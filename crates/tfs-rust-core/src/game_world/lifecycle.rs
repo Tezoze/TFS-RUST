@@ -95,7 +95,6 @@ impl GameWorld {
         if self.creatures.player(id).is_some() {
             // `~TPlayer`: `CloseProcessedRequests` and the own request (`crplayer.c:1115`).
             self.request_player_deleted_772(id);
-            self.cancel_trade_for_player(id);
             self.player_forced_leave_party(id);
             self.player_close_shop(id, true);
             // `~TPlayer` → `DelInList` → `NotifyBuddies(ID, Name, false)` (`crplayer.cc:1153`)
@@ -140,6 +139,9 @@ impl GameWorld {
             tracing::debug!(?id, at = ?p, "unregistering creature from map");
             self.map.unregister_creature_at(p, id);
         }
+        // `Delete` announces the body's removal, then `TCreature::NotifyDelete` runs
+        // `RejectTrade` (`operate.c:1174-1180`, `cract.c:661`).
+        self.cancel_trade_for_player(id);
 
         let player_cleanup_done = player_cleanup.is_some();
         if let Some((name, guid, in_guild, session_logout)) = player_cleanup {
