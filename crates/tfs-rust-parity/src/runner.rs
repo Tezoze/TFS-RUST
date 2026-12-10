@@ -1041,9 +1041,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             })
         }
         Action::Drop { item, slot, to } => GamePacket::Throw(ThrowPayload {
-            from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+            from_pos: Position::new(0xFFFF, slot.y, slot.z),
             sprite_id: *item,
-            from_stack_pos: 0,
+            from_stack_pos: slot.z,
             to_pos: offset(to.0, to.1),
             count: 1,
         }),

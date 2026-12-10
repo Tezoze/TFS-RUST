@@ -153,10 +153,11 @@ pub enum Action {
         from: (i32, i32),
         slot: u8,
     },
-    /// `drop <type> <slot> dx dy`: drag an inventory object onto the map.
+    /// `drop <type> <slot> dx dy`: drag a carried object (a body slot or
+    /// `win<W>.<S>`) onto the map.
     Drop {
         item: u16,
-        slot: u8,
+        slot: CarriedRef,
         to: (i32, i32),
     },
     /// `shift <type> <slot> <slot>`: drag an inventory object into another slot.
@@ -699,7 +700,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         },
         ("drop", 5) => Action::Drop {
             item: w[1].parse()?,
-            slot: slot_nr(w[2])?,
+            slot: carried_ref(w[2])?,
             to: (w[3].parse()?, w[4].parse()?),
         },
         ("shift", 4) => Action::Shift {
