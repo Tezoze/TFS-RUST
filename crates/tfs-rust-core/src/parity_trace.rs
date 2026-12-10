@@ -184,6 +184,17 @@ pub fn pin_world_light(world: &mut crate::game_world::GameWorld, level: u8, colo
     world.world_light_override = Some((level, color));
 }
 
+/// Runner-only: pin the real clock of the minute arm to `minutes` past midnight UTC at
+/// round 0, one second per round, as the oracle pins `GetRealTime`. The daily save
+/// is the oracle runtime's `RebootTime` 09:00 with `Reboot` false (no `main` start):
+/// "going down" wording and the 5-minute `CloseGame`.
+pub fn pin_real_clock(world: &mut crate::game_world::GameWorld, minutes: u32) {
+    let base = i64::from(minutes) * 60;
+    world.clock.lab_real_base_unix = Some(base);
+    let now = world.clock.real_unix();
+    world.server_save = crate::persistence::server_save::ServerSaveController::for_lab(9 * 60, now);
+}
+
 /// Runner-only: pin the game clock (`GetTime`) to `minutes` past midnight, as the oracle
 /// pins it to noon.
 pub fn pin_world_time(world: &mut crate::game_world::GameWorld, minutes: i16) {

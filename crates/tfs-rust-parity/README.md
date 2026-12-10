@@ -150,9 +150,10 @@ appears as `?<id>`, which is itself a divergence.
 - 7.72 reads at most one packet per connection per `ReceiveData` pass, and runs several
   passes per beat. The oracle runs all of a connection's packets for a beat together,
   with connections in login order.
-- The 772 minute arm (`RefreshCylinders`, the player list, saves, kill statistics and
-  the reboot warnings) runs on the wall clock in both servers. The oracle skips it, and
-  no scenario reaches it on the Rust side.
+- The 772 minute arm runs on a pinned real clock on both sides: 12:00 UTC at round 0
+  (or the scenario's `clock HH:MM`), one second a round. In the lab it runs only the
+  daily reboot warnings (`RebootTime` 09:00, `Reboot` false); `RefreshCylinders`, the
+  player list, saves, kill statistics and the reboot itself are skipped on both sides.
 - Two-object use while exhausted needs inventory setup, which the scenario format does
   not have yet.
 - The oracle has no sockets, so it runs the ping and idle arms of
@@ -171,6 +172,7 @@ appears as `?<id>`, which is itself a divergence.
 
 ## More scenario lines
 
+- `clock HH:MM` sets the real time at round 0 for the minute arm (default 12:00).
 - `at N world raid <race> dx dy <spread> <min> <max> <lifetime> <radius> [message]`
   queues an attack wave due this round; the next `ProcessMonsterRaids` runs it. The oracle
   drops the raids its runtime files scheduled at startup.
@@ -188,15 +190,15 @@ appears as `?<id>`, which is itself a divergence.
 
 ## Coverage (2026-12-10)
 
-1,308 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
+1,310 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
 behaviour (`monster_*`, one per race the lab can name), 58 player spells (every 7.72
 spell words), 53 teleports, 36 summons, 26 movement, 22 depots, 21 pushes, 19 NPCs,
 14 items, 11 runes, 9 PvP, and smaller sets for talk modes, containers, party, buddy
 list, outfits, turning objects, trade, conditions and gear, death, text and mail,
 weapons, keys and level doors, fishing, beds, fluids, chat channels, gamemaster requests,
-raid waves and idle logout.
+raid waves, reboot warnings and idle logout.
 
-Not covered yet: the minute arm, raid files and their scheduling (`LoadMonsterRaids`),
+Not covered yet: the rest of the minute arm, raid files and their scheduling (`LoadMonsterRaids`),
 raid inventory items, guilds, and the butterfly
 races (their names are ambiguous in the lab).
 

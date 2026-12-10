@@ -1663,6 +1663,7 @@ fn drive(
     install_house(world, scenario);
     let home_slots = install_homes(world, scenario)?;
     world.seed_parity_rng(scenario.seed);
+    parity_trace::pin_real_clock(world, scenario.clock_minutes);
     if let Some(world_type) = scenario.world {
         world.settings.pvp.world_type = world_type;
     }

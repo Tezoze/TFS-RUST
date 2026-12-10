@@ -55,7 +55,7 @@
 //! `usewith <type> <dx> <dy> <totype> <tx> <ty>` (map source), `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 /// Eight compass directions as used by client walk packets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -329,6 +329,9 @@ pub struct Command {
 pub struct Scenario {
     pub name: String,
     pub seed: u32,
+    /// `clock HH:MM`: the real time at round 0, in minutes past midnight (the minute
+    /// arm's `GetRealTime`). Default 12:00.
+    pub clock_minutes: u32,
     /// `world normal|nonpvp|enforced`: the 7.72 world type (`config.cc` `WorldType`).
     pub world: Option<tfs_rust_common::WorldType>,
     pub beats: u32,
@@ -465,6 +468,7 @@ impl Scenario {
         let mut s = Scenario {
             name: String::new(),
             seed: 42,
+            clock_minutes: 12 * 60,
             beats: 0,
             radius: 7,
             origin: None,
@@ -592,6 +596,16 @@ impl Scenario {
         match (w[0], w.len()) {
             ("name", 2) => self.name = w[1].to_string(),
             ("seed", 2) => self.seed = w[1].parse()?,
+            ("clock", 2) => {
+                let (h, m) = w[1]
+                    .split_once(':')
+                    .ok_or_else(|| anyhow!("clock wants HH:MM"))?;
+                let (h, m): (u32, u32) = (h.parse()?, m.parse()?);
+                if h > 23 || m > 59 {
+                    bail!("clock out of range: {}", w[1]);
+                }
+                self.clock_minutes = h * 60 + m;
+            }
             ("world", 2) => {
                 self.world = Some(match w[1] {
                     "normal" => tfs_rust_common::WorldType::Pvp,

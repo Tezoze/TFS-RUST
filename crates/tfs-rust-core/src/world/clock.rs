@@ -14,6 +14,36 @@ pub struct WorldClock {
     pub(crate) next_minute_round: u32,
     /// True when last beat advance skipped `MoveCreatures` due to lag (`main.cc:449`).
     pub(crate) lag: bool,
+    /// The parity lab's wall clock: the Unix time at round 0, one second per round
+    /// (the oracle pins `GetRealTime` the same way). `None` reads the host clock.
+    pub(crate) lab_real_base_unix: Option<i64>,
+}
+
+impl WorldClock {
+    /// `time(NULL)` for the minute arm.
+    pub(crate) fn real_unix(&self) -> i64 {
+        match self.lab_real_base_unix {
+            Some(base) => base + i64::from(self.round_nr),
+            None => chrono::Local::now().timestamp(),
+        }
+    }
+
+    /// `GetRealTime`: the hour and minute of [`Self::real_unix`] (UTC in the lab, whose
+    /// oracle runs with `TZ=UTC`).
+    pub(crate) fn real_hour_minute(&self) -> (u32, u32) {
+        use chrono::{TimeZone, Timelike};
+        let unix = self.real_unix();
+        match self.lab_real_base_unix {
+            Some(_) => chrono::Utc
+                .timestamp_opt(unix, 0)
+                .single()
+                .map_or((0, 0), |t| (t.hour(), t.minute())),
+            None => chrono::Local
+                .timestamp_opt(unix, 0)
+                .single()
+                .map_or((0, 0), |t| (t.hour(), t.minute())),
+        }
+    }
 }
 
 impl Default for WorldClock {
@@ -23,6 +53,7 @@ impl Default for WorldClock {
             round_nr: 0,
             next_minute_round: 60,
             lag: false,
+            lab_real_base_unix: None,
         }
     }
 }

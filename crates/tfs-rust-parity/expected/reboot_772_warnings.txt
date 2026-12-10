@@ -1,0 +1,5 @@
+scenario reboot_772_warnings
+heap: match (0 lines)
+rng: match (0 lines)
+state: match (2 lines)
+wire: match (12 lines)

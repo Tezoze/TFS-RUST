@@ -21,10 +21,6 @@ use tfs_rust_net::outgoing_extra::send_text_message_simple;
 /// `MESSAGE_STATUS_WARNING` (`const.h` / Lua `MESSAGE_STATUS_WARNING` = 0x12).
 const MESSAGE_STATUS_WARNING: u8 = 0x12;
 
-const WARN_5_SECS: i64 = 5 * 60;
-const WARN_3_SECS: i64 = 3 * 60;
-const WARN_1_SECS: i64 = 60;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerSaveConfig {
     pub hour: u32,
@@ -77,14 +73,6 @@ fn parse_hms(raw: &str) -> Result<(u32, u32, u32)> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SavePhase {
-    Idle,
-    Warned5,
-    Warned3,
-    Warned1,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServerSavePoll {
     Idle,
     /// Corpus +5 / +3 / +1 broadcasts (`main.cc:399-422`). `close` only on the 5-minute arm.
@@ -113,11 +101,10 @@ pub enum ServerSaveTick {
     FlushShutdown,
 }
 
-/// Next-fire math + phase machine. Lives on [`GameWorld`].
+/// Next-fire math and the reboot compares. Lives on [`GameWorld`].
 #[derive(Debug, Clone)]
 pub struct ServerSaveController {
     cfg: ServerSaveConfig,
-    phase: SavePhase,
     next_save_unix: i64,
     pending: ServerSaveTick,
 }
@@ -126,8 +113,30 @@ impl ServerSaveController {
     pub fn new(cfg: ServerSaveConfig, now_unix: i64) -> Self {
         Self {
             cfg,
-            phase: SavePhase::Idle,
             next_save_unix: next_save_unix(cfg, now_unix),
+            pending: ServerSaveTick::None,
+        }
+    }
+
+    /// The parity lab's controller: fires at `reboot_minute` past midnight UTC, closes
+    /// on the 5-minute warning and shuts down (`Reboot` false).
+    pub(crate) fn for_lab(reboot_minute: u32, now_unix: i64) -> Self {
+        let cfg = ServerSaveConfig {
+            hour: reboot_minute / 60,
+            minute: reboot_minute % 60,
+            second: 0,
+            notify_minutes: 5,
+            close: true,
+            shutdown: true,
+        };
+        let day = now_unix - now_unix.rem_euclid(86_400);
+        let mut next = day + i64::from(reboot_minute) * 60;
+        if next <= now_unix {
+            next += 86_400;
+        }
+        Self {
+            cfg,
+            next_save_unix: next,
             pending: ServerSaveTick::None,
         }
     }
@@ -149,60 +158,39 @@ impl ServerSaveController {
         Ok(Self::new(save_cfg, Local::now().timestamp()))
     }
 
+    /// The reboot compares of the minute arm (`main.c:132-154`): each warning goes out
+    /// only in the minute that is exactly 5, 3 or 1 minutes before `RebootTime`, so a
+    /// server started inside the window skips the warnings (and the 5-minute
+    /// `CloseGame`) it has already passed.
     pub fn poll(&mut self, now_unix: i64) -> ServerSavePoll {
         if now_unix >= self.next_save_unix {
             return self.take_fire(now_unix);
         }
-        let remaining = self.next_save_unix - now_unix;
+        let minutes_left = (self.next_save_unix - now_unix + 59) / 60;
         let reboot = !self.cfg.shutdown;
-        match self.phase {
-            SavePhase::Idle => {
-                if remaining <= WARN_5_SECS {
-                    self.phase = SavePhase::Warned5;
-                    return ServerSavePoll::Warning {
-                        minutes: 5,
-                        close: self.cfg.close,
-                        reboot,
-                    };
-                }
-                ServerSavePoll::Idle
-            }
-            SavePhase::Warned5 => {
-                if remaining <= WARN_3_SECS {
-                    self.phase = SavePhase::Warned3;
-                    return ServerSavePoll::Warning {
-                        minutes: 3,
-                        close: false,
-                        reboot,
-                    };
-                }
-                ServerSavePoll::Idle
-            }
-            SavePhase::Warned3 => {
-                if remaining <= WARN_1_SECS {
-                    self.phase = SavePhase::Warned1;
-                    return ServerSavePoll::Warning {
-                        minutes: 1,
-                        close: false,
-                        reboot,
-                    };
-                }
-                ServerSavePoll::Idle
-            }
-            SavePhase::Warned1 => ServerSavePoll::Idle,
+        match minutes_left {
+            5 => ServerSavePoll::Warning {
+                minutes: 5,
+                close: self.cfg.close,
+                reboot,
+            },
+            3 | 1 => ServerSavePoll::Warning {
+                minutes: minutes_left as u32,
+                close: false,
+                reboot,
+            },
+            _ => ServerSavePoll::Idle,
         }
     }
 
     /// SIGTERM: `RebootTime = now+6`, `CloseGame`, going-down (`main.cc:90-99`).
     pub fn schedule_in(&mut self, minutes: u32, now_unix: i64) {
         self.next_save_unix = now_unix.saturating_add(i64::from(minutes) * 60);
-        self.phase = SavePhase::Idle;
         self.cfg.close = true;
         self.cfg.shutdown = true;
     }
 
     fn take_fire(&mut self, now_unix: i64) -> ServerSavePoll {
-        self.phase = SavePhase::Idle;
         self.next_save_unix = next_save_unix(self.cfg, now_unix + 1);
         ServerSavePoll::Fire {
             shutdown: self.cfg.shutdown,
@@ -337,6 +325,36 @@ pub fn seconds_since_midnight_local(now_unix: i64) -> u32 {
 mod tests {
     use super::*;
 
+    const WARN_5_SECS: i64 = 5 * 60;
+    const WARN_3_SECS: i64 = 3 * 60;
+    const WARN_1_SECS: i64 = 60;
+
+    #[test]
+    fn only_the_exact_warning_minutes_broadcast() {
+        let save_at = 2_000_000_000;
+        let mut ctl = ServerSaveController {
+            cfg: cfg_at(4, 30, 5),
+            next_save_unix: save_at,
+            pending: ServerSaveTick::None,
+        };
+        // Minute arm samples land about 30 s into a minute.
+        for (minutes, expect) in [
+            (6, false),
+            (5, true),
+            (4, false),
+            (3, true),
+            (2, false),
+            (1, true),
+        ] {
+            let poll = ctl.poll(save_at - minutes * 60 + 30);
+            assert_eq!(
+                poll != ServerSavePoll::Idle,
+                expect,
+                "{minutes} minutes before"
+            );
+        }
+    }
+
     fn cfg_at(hour: u32, minute: u32, notify: u32) -> ServerSaveConfig {
         ServerSaveConfig {
             hour,
@@ -377,7 +395,6 @@ mod tests {
         let save_at = 2_000_000_000;
         let mut ctl = ServerSaveController {
             cfg,
-            phase: SavePhase::Idle,
             next_save_unix: save_at,
             pending: ServerSaveTick::None,
         };
@@ -423,13 +440,11 @@ mod tests {
         let save_at = 2_000_000_000;
         let mut ctl = ServerSaveController {
             cfg,
-            phase: SavePhase::Warned1,
             next_save_unix: save_at,
             pending: ServerSaveTick::None,
         };
         let poll = ctl.poll(save_at);
         assert_eq!(poll, ServerSavePoll::Fire { shutdown: true });
-        assert_eq!(ctl.phase, SavePhase::Idle);
         assert!(ctl.next_save_unix > save_at);
     }
 
@@ -439,7 +454,6 @@ mod tests {
         let now = 2_000_000_000;
         let mut ctl = ServerSaveController {
             cfg,
-            phase: SavePhase::Idle,
             next_save_unix: now + 50_000,
             pending: ServerSaveTick::None,
         };
@@ -448,7 +462,7 @@ mod tests {
         assert!(ctl.cfg.shutdown);
         assert_eq!(ctl.seconds_until_fire(now), 6 * 60);
         assert_eq!(
-            ctl.poll(now + 60),
+            ctl.poll(now + 30),
             ServerSavePoll::Warning {
                 minutes: 5,
                 close: true,
