@@ -5,9 +5,9 @@ use mlua::{Function, Lua, Table, Value};
 
 use tfs_rust_content::npc_import::XmlNpcMeta;
 use tfs_rust_content::npcs::{
-    DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProgram,
-    DialogueProperty, DialogueRule, DialogueSituation, ExprOp, NpcCallbackId, PendingNpcDefinition,
-    ServiceKind, ServiceOffer, ServicePurse, SessionVar, SourceSpan,
+    DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProgram, DialogueRule,
+    DialogueSituation, ExprOp, NpcCallbackId, PendingNpcDefinition, ServiceDiscount, ServiceKind,
+    ServiceOffer, ServicePurse, SessionVar, SourceSpan,
 };
 
 const SHIM: &str = include_str!("shim.lua");
@@ -19,14 +19,6 @@ pub struct Lines {
     pub last: usize,
 }
 
-/// One TFS-pack travel discount: `amount` off while quest value `quest` equals `value`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Discount {
-    pub quest: u32,
-    pub value: i32,
-    pub amount: u32,
-}
-
 #[derive(Debug, Clone)]
 pub enum KeyAction {
     Say {
@@ -34,7 +26,7 @@ pub enum KeyAction {
         reset: bool,
         /// `cost` / `discount` of the keyword, for `|TRAVELCOST|` / `|BLESSCOST|`.
         cost: Option<i64>,
-        discounts: Vec<Discount>,
+        discounts: Vec<ServiceDiscount>,
     },
     Travel {
         pos: Option<(i32, i32, i32)>,
@@ -42,7 +34,7 @@ pub enum KeyAction {
         premium: bool,
         level: u32,
         text: String,
-        discounts: Vec<Discount>,
+        discounts: Vec<ServiceDiscount>,
     },
     Bless {
         index: i32,
@@ -146,7 +138,7 @@ fn read_discounts(
     params: &Table,
     words: &[String],
     notes: &mut Vec<String>,
-) -> mlua::Result<Vec<Discount>> {
+) -> mlua::Result<Vec<ServiceDiscount>> {
     let raw = match params.get::<Value>("discount")? {
         Value::Nil => return Ok(Vec::new()),
         v => v,
@@ -168,7 +160,7 @@ fn read_discounts(
             ));
             return Ok(Vec::new());
         };
-        out.push(Discount {
+        out.push(ServiceDiscount {
             quest: quest.max(0) as u32,
             value: num_of(&row.get::<Value>("value")?).unwrap_or(1) as i32,
             amount: num_of(&row.get::<Value>("amount")?).unwrap_or(0).max(0) as u32,
@@ -482,27 +474,6 @@ fn word_patterns(words: &[String], todos: &mut Vec<String>) -> Vec<String> {
     out
 }
 
-/// `cost - amount * (QuestValue(quest) = value) - ...`, the 7.72 way to work a price out.
-fn discounted_price(cost: i32, discounts: &[Discount]) -> DialogueExpr {
-    discounts
-        .iter()
-        .fold(DialogueExpr::Lit(cost), |acc, d| DialogueExpr::Binary {
-            op: ExprOp::Sub,
-            lhs: Box::new(acc),
-            rhs: Box::new(DialogueExpr::Binary {
-                op: ExprOp::Mul,
-                lhs: Box::new(DialogueExpr::Lit(d.amount as i32)),
-                rhs: Box::new(DialogueExpr::Binary {
-                    op: ExprOp::Eq,
-                    lhs: Box::new(DialogueExpr::QuestValue {
-                        storage_id: d.quest,
-                    }),
-                    rhs: Box::new(DialogueExpr::Lit(d.value)),
-                }),
-            }),
-        })
-}
-
 struct RuleBuilder<'a> {
     file: &'a str,
     rules: Vec<DialogueRule>,
@@ -529,85 +500,20 @@ impl RuleBuilder<'_> {
         }
     }
 
-    /// A discounted trip in the 7.72 captain style (`captain1.npc`): a PZBlock refusal, then
-    /// `CountMoney>=Price -> DeleteMoney, Idle, EffectOpp(11), Teleport, EffectOpp(11)`, with
-    /// the price worked out from the quest values. The caller adds the "not enough money" rule.
-    fn discounted_travel(
-        &mut self,
-        base: &[DialoguePredicate],
-        (x, y, z): (i32, i32, i32),
-        price: DialogueExpr,
+    fn discounted_service(
+        &self,
+        discounts: &[ServiceDiscount],
+        kind: ServiceKind,
+        price: u32,
         premium: bool,
         level: u32,
         text: String,
-    ) {
-        let sp = || span(self.file);
-        let mut pz = base.to_vec();
-        pz.push(DialoguePredicate::Property {
-            name: DialogueProperty::PzBlock,
-            span: sp(),
-        });
-        self.rules.push(DialogueRule {
-            predicates: pz,
-            actions: vec![DialogueAction::Say {
-                text: "First get rid of those blood stains! You are not going to ruin my vehicle!"
-                    .into(),
-                span: sp(),
-            }],
-            span: sp(),
-        });
-        let mut pay = base.to_vec();
-        if premium {
-            pay.push(DialoguePredicate::Property {
-                name: DialogueProperty::Premium,
-                span: sp(),
-            });
+    ) -> DialogueAction {
+        let mut action = self.service(kind, price, premium, level, text);
+        if let DialogueAction::Service { offer } = &mut action {
+            offer.discounts = discounts.to_vec();
         }
-        if level > 0 {
-            pay.push(DialoguePredicate::Expression {
-                expr: DialogueExpr::Level,
-                op: ExprOp::Ge,
-                rhs: DialogueExpr::Lit(level as i32),
-                span: sp(),
-            });
-        }
-        pay.push(DialoguePredicate::Expression {
-            expr: DialogueExpr::CountMoney,
-            op: ExprOp::Ge,
-            rhs: price.clone(),
-            span: sp(),
-        });
-        let text = if text.is_empty() {
-            "Set the sails!".to_string()
-        } else {
-            text
-        };
-        self.rules.push(DialogueRule {
-            predicates: pay,
-            actions: vec![
-                DialogueAction::Say { text, span: sp() },
-                DialogueAction::DeleteMoney {
-                    amount: price,
-                    span: sp(),
-                },
-                DialogueAction::Idle { span: sp() },
-                DialogueAction::EffectOpp {
-                    effect_id: 11,
-                    span: sp(),
-                },
-                DialogueAction::Teleport {
-                    x,
-                    y,
-                    z,
-                    span: sp(),
-                },
-                DialogueAction::EffectOpp {
-                    effect_id: 11,
-                    span: sp(),
-                },
-            ],
-            span: sp(),
-        });
+        action
     }
 
     fn service(
@@ -627,6 +533,7 @@ impl RuleBuilder<'_> {
                 level,
                 purse: ServicePurse::Inventory,
                 text,
+                discounts: Vec::new(),
                 span: span(self.file),
             },
         }
@@ -676,7 +583,10 @@ impl RuleBuilder<'_> {
                             .replace("|BLESSCOST|", "%P");
                         actions.push(DialogueAction::SetSession {
                             var: SessionVar::Price,
-                            expr: discounted_price(*cost as i32, discounts),
+                            expr: DialogueExpr::Discounted {
+                                price: *cost as i32,
+                                discounts: discounts.clone(),
+                            },
                             span: span(self.file),
                         });
                     }
@@ -698,30 +608,10 @@ impl RuleBuilder<'_> {
                 text,
                 discounts,
             } => match pos {
-                Some((x, y, z)) if !discounts.is_empty() => {
-                    let text = reply_text(text, &mut self.todos);
-                    if discounts.iter().map(|d| d.amount).sum::<u32>() > *cost {
-                        self.todos.push(format!(
-                            "travel keyword {:?}: the discounts can add up to more than the cost",
-                            node.words
-                        ));
-                    }
-                    self.discounted_travel(
-                        &predicates,
-                        (*x, *y, *z),
-                        discounted_price(*cost as i32, discounts),
-                        *premium,
-                        *level,
-                        text,
-                    );
-                    actions.push(DialogueAction::Say {
-                        text: "You don't have enough money.".into(),
-                        span: span(self.file),
-                    });
-                }
                 Some((x, y, z)) => {
                     let text = reply_text(text, &mut self.todos);
-                    actions.push(self.service(
+                    actions.push(self.discounted_service(
+                        discounts,
                         ServiceKind::Travel {
                             x: *x,
                             y: *y,

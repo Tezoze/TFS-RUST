@@ -42,7 +42,8 @@ impl GameWorld {
         player: CreatureId,
         offer: &ServiceOffer,
     ) -> Result<(), String> {
-        let resolved = self.resolve_service(npc, offer)?;
+        let mut resolved = self.resolve_service(npc, offer)?;
+        resolved.price = self.service_discounted_price(player, &resolved);
         if resolved.premium && !self.player_is_premium(player) {
             return self.service_refuse(npc, "You need a premium account.");
         }
@@ -76,6 +77,17 @@ impl GameWorld {
             self.npc_say_line(npc, &resolved.text);
         }
         Ok(())
+    }
+
+    /// The offer's price less every discount whose quest value matches, never below 0.
+    pub(crate) fn service_discounted_price(&self, player: CreatureId, offer: &ServiceOffer) -> u32 {
+        let off: u32 = offer
+            .discounts
+            .iter()
+            .filter(|d| self.player_quest_value_772(player, d.quest) == d.value)
+            .map(|d| d.amount)
+            .fold(0, u32::saturating_add);
+        offer.price.saturating_sub(off)
     }
 
     fn resolve_service(
@@ -250,6 +262,7 @@ mod tests {
             pz_clear: false,
             purse,
             text: String::new(),
+            discounts: Vec::new(),
             span: SourceSpan::default(),
         }
     }
@@ -307,6 +320,48 @@ mod tests {
                 assert_ne!(p.blessings, 0);
                 assert_eq!(p.economy.balance, 0);
             }
+            _ => panic!("player"),
+        }
+    }
+
+    #[test]
+    fn discounts_take_matching_quest_values_off_the_price() {
+        let (mut world, player, npc) = fixture();
+        world
+            .player_set_storage(player, 80_000, 1)
+            .expect("storage");
+        world
+            .player_set_storage(player, 80_001, 2)
+            .expect("storage");
+        let mut travel = offer(ServiceKind::Bless { index: 1 }, 25, ServicePurse::Total);
+        travel.discounts = vec![
+            tfs_rust_content::npcs::ServiceDiscount {
+                quest: 80_000,
+                value: 1,
+                amount: 10,
+            },
+            tfs_rust_content::npcs::ServiceDiscount {
+                quest: 80_001,
+                value: 1,
+                amount: 10,
+            },
+        ];
+        assert_eq!(world.service_discounted_price(player, &travel), 15);
+        world
+            .player_set_storage(player, 80_001, 1)
+            .expect("storage");
+        assert_eq!(world.service_discounted_price(player, &travel), 5);
+        travel.price = 15;
+        assert_eq!(world.service_discounted_price(player, &travel), 0);
+        if let Some(p) = world.creatures.player_mut(player) {
+            p.economy.balance = 5;
+        }
+        travel.price = 25;
+        world
+            .apply_npc_service(npc, player, &travel)
+            .expect("discounted price is affordable");
+        match world.creatures.get(player) {
+            Some(CreatureKind::Player(p)) => assert_eq!(p.economy.balance, 0),
             _ => panic!("player"),
         }
     }
