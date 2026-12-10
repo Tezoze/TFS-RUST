@@ -49,6 +49,27 @@ impl GameWorld {
         self.codec.caps().hotkey_object_use
     }
 
+    /// A held 8.0 hotkey sends its use on every key repeat, faster than the 100 ms
+    /// `ToDoWait` that each use packet queues (`receiving.cc` `CUseOnCreature`). 7.72
+    /// clears and restarts the queue on every packet (`cract.cc` `ToDoAdd`), so held
+    /// repeats would hold the use back until the key is released. 7.72 has no hotkeys:
+    /// from protocol 780 a hotkey use is dropped while an earlier hotkey use is still
+    /// queued, so a held key fires as soon as the exhaust allows.
+    pub(crate) fn hotkey_use_already_queued(&self, cid: CreatureId, from: Position) -> bool {
+        if !self.hotkey_use_enabled() || !is_hotkey_use_position(from) {
+            return false;
+        }
+        self.creatures.get(cid).is_some_and(|k| {
+            k.base().todo.queue.iter().any(|a| {
+                matches!(
+                    a,
+                    crate::creature::todo::CreatureAction::Use { obj1, .. }
+                        if is_hotkey_use_position(obj1.pos)
+                )
+            })
+        })
+    }
+
     /// Silent drop, matching `receiving.cc` (no `SendResult`).
     pub(crate) fn drop_use_on_creature(&self, from: Position, target: CreatureId) -> bool {
         let target_is_player = self
