@@ -299,7 +299,9 @@ fn flush_pending_outgoing_inner(
             Err((OutboundSendError::Full, batch)) => {
                 // Soft backpressure: do not disconnect — dropping a floor-change `0x64`
                 // desyncs OTClient. Re-queue for the next flush; shed only on SlowClient.
-                warn!(
+                // Debug, not warn: this repeats every beat while a client is behind, and a
+                // client can cause it at will. `record_output_full` keeps the count.
+                debug!(
                     conn_id = conn.0,
                     queued_bytes = tx.queued_bytes(),
                     "output batch channel full — re-queuing (not shedding)"
