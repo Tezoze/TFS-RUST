@@ -154,6 +154,13 @@ impl GameWorld {
         n
     }
 
+    /// Build the `RefreshCylinders` sector list once at boot, so the first minute arm does not
+    /// scan every refreshable tile on the game thread. Same list and order as the lazy build.
+    pub fn index_refresh_cylinders(&mut self) {
+        self.refresh_cylinder_state
+            .ensure_index(&self.map.refresh_snapshots, &self.map.refresh_positions);
+    }
+
     /// Corpus `RefreshCylinders` — one ORIGMAP XY sector, all Z (`operate.cc:2964`).
     /// `RefreshedCylinders` default is 1 (`map.cc:351`).
     pub fn refresh_cylinders(&mut self) -> u32 {
@@ -309,6 +316,29 @@ mod tests {
         let n1 = world.refresh_cylinders();
         assert_eq!(n1, 1);
         assert!(!has_junk(&world, b, junk_b));
+    }
+
+    #[test]
+    fn boot_index_matches_lazy_index() {
+        let mut lazy = beat_driven_test_world();
+        let mut boot = beat_driven_test_world();
+        for w in [&mut lazy, &mut boot] {
+            snap_tile(w, Position::new(112, 80, 7));
+            snap_tile(w, Position::new(80, 80, 7));
+            w.map.refresh_positions.insert(Position::new(80, 112, 6));
+        }
+        boot.index_refresh_cylinders();
+        assert!(boot.refresh_cylinder_state.indexed, "boot builds the list");
+        lazy.refresh_cylinders();
+        boot.refresh_cylinders();
+        assert_eq!(
+            boot.refresh_cylinder_state.xys,
+            lazy.refresh_cylinder_state.xys
+        );
+        assert_eq!(
+            boot.refresh_cylinder_state.next,
+            lazy.refresh_cylinder_state.next
+        );
     }
 
     #[test]
