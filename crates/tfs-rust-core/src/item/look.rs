@@ -515,6 +515,24 @@ fn format_date_short(unix_secs: i64) -> String {
     dt.format("%d %b %Y").to_string()
 }
 
+/// 7.72 `Look` rune arm (`operate.cc:1406-1418`): `GetMagicItemDescription` gives the
+/// spell words and the spell's `RuneLevel`, then ` for magic level N` (left out at 0),
+/// `. It's an "<words>"-spell` and the `CHARGES` as ` (Nx)`. No vocation or level text.
+/// A rune's count mirrors its charges here.
+fn classic_rune_suffix(it: &ItemType, item: &Item) -> String {
+    use std::fmt::Write;
+    let mut s = String::new();
+    if it.rune_mag_level > 0 {
+        let _ = write!(s, " for magic level {}", it.rune_mag_level);
+    }
+    let _ = write!(
+        s,
+        ". It's an \"{}\"-spell ({}x)",
+        it.rune_spell_name, item.count
+    );
+    s
+}
+
 /// C++ `Item::getDescription` rune branch — `item.cpp` ~951–1003.
 /// Requires `it.rune_level` / `it.rune_mag_level` patched at rune `spell:register()`.
 fn rune_description_suffix(it: &ItemType, item: &Item, vocations: &[String]) -> Option<String> {
@@ -599,7 +617,10 @@ pub fn item_look_description(
     let mut s = item_get_name_description_cpp(item, it, true);
 
     let mut allow_dist_read_emitted = false;
-    if let Some(rune_sfx) = rune_description_suffix(it, item, rune_vocations.unwrap_or(&[])) {
+    if classic_look && it.is_rune() {
+        s.push_str(&classic_rune_suffix(it, item));
+    } else if let Some(rune_sfx) = rune_description_suffix(it, item, rune_vocations.unwrap_or(&[]))
+    {
         s.push_str(&rune_sfx);
     } else if it.weapon_type != WEAPON_NONE {
         if let Some(w) = weapon_suffix(item, it, classic_look) {

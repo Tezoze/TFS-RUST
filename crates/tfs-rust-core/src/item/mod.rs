@@ -70,7 +70,10 @@ impl Item {
             } else {
                 count
             };
-            let mut item = Self::new(type_id, 1);
+            // A rune's count mirrors its charges: the use path spends `count`, the look
+            // and later protocols show it (`UseMagicItem` `DeleteRune`, `magic.cc`).
+            let count = if it.is_rune() { charges.max(1) } else { 1 };
+            let mut item = Self::new(type_id, count);
             item.set_charges(charges);
             return item;
         }
