@@ -1,0 +1,5 @@
+scenario push_deathslicer_772
+heap: match (21 lines)
+rng: match (35 lines)
+state: match (12 lines)
+wire: match (10 lines)

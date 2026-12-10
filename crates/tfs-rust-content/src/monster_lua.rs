@@ -130,10 +130,10 @@ fn parse_monster_lua_with(
 
     let lookup_name = def.name.clone();
     let display_name = def.title.clone().unwrap_or_else(|| def.name.clone());
-    let mut flags = flags_from_def(&def);
-    if flags.can_push_creatures {
-        flags.pushable = false;
-    }
+    // `pushable` is the inverse of the 7.72 `Unpushable` race flag on its own. TFS makes every
+    // creature-pushing monster unpushable; 7.72 does not (`operate.cc` `CheckMoveObject` asks
+    // only `GetRaceUnpushable`; deathslicer.mon has `KickCreatures` without `Unpushable`).
+    let flags = flags_from_def(&def);
 
     let loot = loot_from_defs(def.loot.unwrap_or_default(), items, file)?;
 
@@ -740,9 +740,10 @@ fn loot_from_def(def: LootDef, items: &ItemDatabase, file: &str) -> Result<Optio
     }
 
     let countmax = def.count_max.unwrap_or(1).max(1);
-    let sub_type = def
-        .sub_type
-        .unwrap_or_else(|| items.charges_default(id_u16));
+    // No default from the item's charges: a 7.72 race `Inventory` row has no sub type, and
+    // a created wear-out item gets its uses from its type (`map.cc` `CreateObject`,
+    // `REMAININGUSES = TOTALUSES`), which `Item::from_item_type` already does.
+    let sub_type = def.sub_type.unwrap_or(0);
     let action_id = def.action_id.unwrap_or(0);
     let text = def.text.unwrap_or_default();
 
@@ -1215,14 +1216,8 @@ fn emit_loot_block(
         out.push_str(&block.countmax.to_string());
     }
     if block.sub_type != 0 {
-        // XML omitted subtype uses charges_default; 0 is the usual default.
-        if items
-            .map(|db| db.charges_default(block.id as u16) != block.sub_type)
-            .unwrap_or(true)
-        {
-            out.push_str(", sub_type = ");
-            out.push_str(&block.sub_type.to_string());
-        }
+        out.push_str(", sub_type = ");
+        out.push_str(&block.sub_type.to_string());
     }
     if block.action_id != 0 {
         out.push_str(", action_id = ");

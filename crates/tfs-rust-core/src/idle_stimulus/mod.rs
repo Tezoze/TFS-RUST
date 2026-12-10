@@ -1084,15 +1084,15 @@ impl GameWorld {
             return;
         };
 
-        // C++ `if (Text[0] == '#' && Text[1] != 0 && Text[2] == ' ')` yell marker (`crnonpl.cc:2450`).
-        // TVP equivalent: `<voice yell="1">` sets `voiceBlock.yellText` (`monster.cpp:851`).
-        // We support the decompile `#y `/`#Y ` prefix in the sentence text.
-        let (speak_type, text) = if raw.len() >= 3
-            && raw.as_bytes()[0] == b'#'
-            && (raw.as_bytes()[1] == b'y' || raw.as_bytes()[1] == b'Y')
-            && raw.as_bytes()[2] == b' '
-        {
-            (TALKTYPE_MONSTER_YELL, raw[3..].to_string())
+        // The original binary yells any line that starts with `#` and skips its first three
+        // characters (bin/game `TMonster::IdleStimulus`: `Text[0] == '#'` → `TALK_ANIMAL_LOUD`,
+        // `Text + 3`), so minotaur mage's `#W` line is yelled too. fusion32 yells only
+        // `#y`/`#Y` (`crnonpl.cc:2468`). The data pack writes `#y `.
+        let (speak_type, text) = if raw.starts_with('#') {
+            (
+                TALKTYPE_MONSTER_YELL,
+                raw.get(3..).unwrap_or("").to_string(),
+            )
         } else {
             (TALKTYPE_MONSTER_SAY, raw)
         };

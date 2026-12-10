@@ -95,6 +95,9 @@ Player actions are in `src/scenario.rs`; phase 1 added
 `move`, `use` and `say` (`say` takes several words, so spells can be cast). `home <label> <regen_s> <max>` declares a monster home, and
 `monster <label> <race> dx dy <home>` puts a monster in it.
 
+`look <type> dx dy <stack>` looks at a tile (`CLookAtPoint`); use type 99 and the
+creature's stack position (1 on bare grass) to look at a creature.
+
 `usewith <type> dx dy <totype> tx ty` uses an object lying on the map on a map object
 (`CUseTwoObjects` with a map source); the slot form `usewith <type> <slot> ...` uses one
 from the inventory.

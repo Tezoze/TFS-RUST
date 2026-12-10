@@ -312,3 +312,23 @@ fn load_dir_duplicate_name_fails() {
     assert!(msg.contains("duplicate"), "{msg}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn charged_loot_has_no_sub_type_and_kickers_stay_pushable() {
+    if !data_monster().join("demon.lua").is_file() {
+        return;
+    }
+    // A 7.72 `Inventory` row has no sub type: a might ring (20 charges) from demon loot must
+    // not carry its charges as a loot sub type (which the spawn roll wrote as a duration).
+    let demon = parse_file("demon");
+    let ring = demon
+        .loot
+        .iter()
+        .find(|b| b.id == 3048)
+        .expect("demon might ring");
+    assert_eq!(ring.sub_type, 0);
+    // deathslicer.mon: `KickCreatures` without `Unpushable` (`operate.cc` `CheckMoveObject`).
+    let slicer = parse_file("deathslicer");
+    assert!(slicer.flags.can_push_creatures);
+    assert!(slicer.flags.pushable);
+}

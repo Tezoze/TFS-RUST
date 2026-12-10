@@ -1,0 +1,12 @@
+# A minotaur mage's "#W" line is yelled: the original binary yells any talk line that starts
+# with '#' and drops its first three characters (bin/game TMonster::IdleStimulus; fusion32's
+# crnonpl.cc yells only '#y'/'#Y'). The mage speaks it at beat 1 with this seed.
+name monster_talk_whisper_772
+seed 14
+beats 40
+arena 7
+player p1 0 0
+level p1 100
+hp p1 60000 60000
+monster m minotaur_mage 4 0
+wire

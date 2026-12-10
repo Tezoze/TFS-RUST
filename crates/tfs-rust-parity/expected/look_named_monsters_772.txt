@@ -1,0 +1,5 @@
+scenario look_named_monsters_772
+heap: match (22 lines)
+rng: match (129 lines)
+state: match (14 lines)
+wire: match (7 lines)
