@@ -17,6 +17,7 @@ use crate::cylinder::CylinderFlags;
 use crate::event_dispatcher::TileMoveEventItem;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 
 const ITEM_MAGICWALL: u16 = 2128;
 const ITEM_WILDGROWTH: u16 = 2130;
@@ -204,7 +205,9 @@ fn apply_entry(
         && let (Some(cid), Some(town_id)) =
             (actor, world.aid_move_handlers.resolve_town_id(town_name))
     {
-        let _ = world.lua_script_player_set_town(cid.data().as_ffi(), town_id);
+        world
+            .lua_script_player_set_town(cid.data().as_ffi(), town_id)
+            .log_refused();
     }
 }
 
@@ -322,8 +325,7 @@ fn native_do_relocate(world: &mut GameWorld, from: Position, to: Position) -> bo
         if it.is_ground_tile() || !it.moveable() {
             continue;
         }
-        let _ = world.detach_item_from_tile(from, *iid);
-        let _ = world.internal_add_item_to_tile(to, *iid, CylinderFlags::NONE);
+        world.move_tile_item_or_restore(from, to, *iid, CylinderFlags::NONE);
     }
 
     // 7.72 `MoveTop` / `MoveAll` move each creature with `Move(0, Creature, MapCon, ..)`
@@ -361,7 +363,9 @@ fn strip_reloc_obstacles(world: &mut GameWorld, from: Position) {
             || it.is_magic_field();
         if remove {
             let count = item.count.max(1);
-            let _ = world.internal_remove_item_from_tile(from, iid, count);
+            world
+                .internal_remove_item_from_tile(from, iid, count)
+                .log_refused();
             poff = true;
         }
     }

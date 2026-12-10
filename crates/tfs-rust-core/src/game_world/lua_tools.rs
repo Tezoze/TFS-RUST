@@ -16,6 +16,7 @@ use crate::game_world::GameWorld;
 use crate::item::Item;
 use crate::player::combat::SkillNr;
 use crate::return_value::ReturnValue;
+use tfs_rust_lua::ScriptResult;
 
 impl GameWorld {
     /// `player:addSkillTries(skill, tries)` — `luaPlayerAddSkillTries` → `addSkillAdvance`.
@@ -28,7 +29,7 @@ impl GameWorld {
         creature_u64: u64,
         skill: i32,
         tries: u64,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(false);
         };
@@ -70,7 +71,7 @@ impl GameWorld {
         item_type: u16,
         count: u16,
         flags: u32,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         let pos = Position { x, y, z };
         if self.map.get_tile(pos).is_none() {
             return Ok(None);
@@ -98,7 +99,7 @@ impl GameWorld {
         item_type: u16,
         count: u16,
         position: Option<(u16, u16, u8)>,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         let Some(item) = self.lua_create_item_instance(item_type, count) else {
             return Ok(None);
         };
@@ -128,7 +129,7 @@ impl GameWorld {
         y: u16,
         z: u8,
         _is_dynamic: bool,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let pos = Position { x, y, z };
         if self.map.get_tile(pos).is_none() {
             self.map.insert_tile(pos, crate::tile::Tile::empty_normal());
@@ -146,7 +147,7 @@ impl GameWorld {
         damage_min: i32,
         damage_max: i32,
         effect: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(target_id) = self.resolve_creature_u64(target_u64) else {
             return Ok(false);
         };
@@ -222,7 +223,7 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         enabled: bool,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(());
         };
@@ -317,7 +318,7 @@ impl GameWorld {
     }
 
     /// `creature:remove()` — TFS `luaCreatureRemove`. Players: forced logout.
-    pub fn lua_script_creature_remove(&mut self, creature_u64: u64) -> Result<(), String> {
+    pub fn lua_script_creature_remove(&mut self, creature_u64: u64) -> ScriptResult<()> {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(());
         };

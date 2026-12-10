@@ -164,7 +164,7 @@ impl GameWorld {
         let access_player = false;
         let pkt = self
             .codec
-            .encode_creature_light(pid, light.level, light.color, access_player)
+            .encode_creature_light(pid.get(), light.level, light.color, access_player)
             .into_bytes();
         self.broadcast_to_spectators(pos, pkt);
     }
@@ -529,7 +529,7 @@ mod tests {
                 logout_allowed: false,
             },
             account_id: 0,
-            guid: 1,
+            guid: tfs_rust_common::PlayerGuid::new(1),
             account_type: 1,
             group_id: 1,
             set_max_speed: false,

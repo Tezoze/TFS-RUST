@@ -4,6 +4,7 @@ pub mod error;
 pub mod game_command;
 pub mod game_packet;
 pub mod owned_player_load;
+pub mod player_guid;
 pub mod position;
 pub mod propstream;
 pub mod protocol_constants;
@@ -20,6 +21,7 @@ pub use error::{Result, TfsRustError};
 pub use game_command::GameCommand;
 pub use game_packet::GamePacket;
 pub use owned_player_load::OwnedPlayerLoad;
+pub use player_guid::PlayerGuid;
 pub use position::Position;
 pub use propstream::{PropStream, PropWriteStream};
 pub use protocol_constants::{

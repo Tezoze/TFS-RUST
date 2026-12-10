@@ -6,8 +6,8 @@
 
 use sqlx::Row;
 
+use crate::error::Result;
 use crate::pool::DbPool;
-use tfs_rust_common::error::{Result, TfsRustError};
 
 /// Town row written into `towns` from in-memory OTBM data.
 #[derive(Debug, Clone)]
@@ -23,8 +23,7 @@ pub struct TownInsert {
 pub async fn truncate_players_online(pool: &DbPool) -> Result<()> {
     sqlx::query("TRUNCATE TABLE `players_online`")
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     Ok(())
 }
 
@@ -33,8 +32,7 @@ pub async fn insert_player_online(pool: &DbPool, player_id: u32) -> Result<()> {
     sqlx::query("INSERT IGNORE INTO `players_online` (`player_id`) VALUES (?)")
         .bind(player_id as i32)
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     Ok(())
 }
 
@@ -43,8 +41,7 @@ pub async fn delete_player_online(pool: &DbPool, player_id: u32) -> Result<()> {
     sqlx::query("DELETE FROM `players_online` WHERE `player_id` = ?")
         .bind(player_id as i32)
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     Ok(())
 }
 
@@ -54,20 +51,17 @@ pub async fn delete_player_online(pool: &DbPool, player_id: u32) -> Result<()> {
 pub async fn expire_ops_rows(pool: &DbPool, now_unix: i64) -> Result<()> {
     sqlx::query("DELETE FROM `guild_wars` WHERE `status` = 0")
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
 
     sqlx::query("DELETE FROM `players` WHERE `deletion` != 0 AND `deletion` < ?")
         .bind(now_unix)
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
 
     sqlx::query("DELETE FROM `ip_bans` WHERE `expires_at` != 0 AND `expires_at` <= ?")
         .bind(now_unix)
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
 
     let expired = sqlx::query(
         "SELECT `account_id`, `reason`, `banned_at`, `expires_at`, `banned_by` \
@@ -75,8 +69,7 @@ pub async fn expire_ops_rows(pool: &DbPool, now_unix: i64) -> Result<()> {
     )
     .bind(now_unix)
     .fetch_all(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
 
     for row in expired {
         let account_id: i32 = row.try_get("account_id").unwrap_or(0);
@@ -96,14 +89,12 @@ pub async fn expire_ops_rows(pool: &DbPool, now_unix: i64) -> Result<()> {
         .bind(expires_at)
         .bind(banned_by)
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
 
         sqlx::query("DELETE FROM `account_bans` WHERE `account_id` = ?")
             .bind(account_id)
             .execute(pool.inner())
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
     }
     Ok(())
 }
@@ -112,8 +103,7 @@ pub async fn expire_ops_rows(pool: &DbPool, now_unix: i64) -> Result<()> {
 pub async fn replace_towns(pool: &DbPool, towns: &[TownInsert]) -> Result<()> {
     sqlx::query("TRUNCATE TABLE `towns`")
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     for town in towns {
         sqlx::query(
             "INSERT INTO `towns` (`id`, `name`, `posx`, `posy`, `posz`) VALUES (?, ?, ?, ?, ?)",
@@ -124,8 +114,7 @@ pub async fn replace_towns(pool: &DbPool, towns: &[TownInsert]) -> Result<()> {
         .bind(town.posy)
         .bind(town.posz)
         .execute(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     }
     Ok(())
 }
@@ -134,8 +123,7 @@ pub async fn replace_towns(pool: &DbPool, towns: &[TownInsert]) -> Result<()> {
 pub async fn load_players_record(pool: &DbPool) -> Result<u32> {
     let row = sqlx::query("SELECT `value` FROM `server_config` WHERE `config` = 'players_record'")
         .fetch_optional(pool.inner())
-        .await
-        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        .await?;
     let Some(row) = row else {
         return Ok(0);
     };
@@ -151,8 +139,7 @@ pub async fn save_players_record(pool: &DbPool, record: u32) -> Result<()> {
     )
     .bind(record.to_string())
     .execute(pool.inner())
-    .await
-    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    .await?;
     Ok(())
 }
 

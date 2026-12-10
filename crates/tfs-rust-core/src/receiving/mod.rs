@@ -15,6 +15,7 @@ use tokio::sync::mpsc::Receiver;
 use tracing::trace;
 
 use crate::game_world::GameWorld;
+use tfs_rust_common::PlayerGuid;
 
 /// Game-thread pending commands with receive Instant (OBS-1 command age).
 pub(crate) type PendingQueue = VecDeque<(Instant, GameCommand)>;
@@ -349,7 +350,7 @@ pub(crate) fn handle_game_packet(
         }
         GamePacket::VipRemove { guid } => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
-                world.player_remove_vip(cid, guid);
+                world.player_remove_vip(cid, PlayerGuid::new(guid));
             }
         }
         GamePacket::VipEdit {
@@ -359,7 +360,7 @@ pub(crate) fn handle_game_packet(
             notify,
         } => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
-                world.player_edit_vip(cid, guid, description, icon, notify);
+                world.player_edit_vip(cid, PlayerGuid::new(guid), description, icon, notify);
             }
         }
         GamePacket::PartyInvite { target_id } => {

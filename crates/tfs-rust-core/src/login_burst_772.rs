@@ -14,6 +14,7 @@ use tfs_rust_net::outgoing_extra::send_world_light;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::login_out::{build_initial_map_packet, enqueue_inventory_item};
+use tfs_rust_common::PlayerGuid;
 
 /// `EFFECT_ENERGY` as the 7.72 client numbers it.
 const EFFECT_ENERGY: u8 = 11;
@@ -53,7 +54,7 @@ pub(crate) fn enqueue_login_burst_772(
         conn_id,
         world
             .codec
-            .encode_self_appear_login(pid, server_beat, can_report_bugs, false),
+            .encode_self_appear_login(pid.get(), server_beat, can_report_bugs, false),
     );
     let access = world
         .groups
@@ -110,7 +111,9 @@ pub(crate) fn enqueue_login_burst_772(
 
     // `SendBuddies`.
     for e in &vip_list {
-        let online = world.player_by_guid.contains_key(&e.player_id);
+        let online = world
+            .player_by_guid
+            .contains_key(&PlayerGuid::new(e.player_id));
         let pkt = world.codec.encode_vip_entry(
             e.player_id,
             &e.name,

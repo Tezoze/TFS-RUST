@@ -11,6 +11,8 @@ use tfs_rust_lua::LuaMoveDestination;
 
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
+use crate::refused::LogRefused;
+use tfs_rust_lua::ScriptResult;
 
 impl GameWorld {
     fn tile_item_by_type(&self, pos: Position, item_type: u16) -> Option<ItemId> {
@@ -26,7 +28,7 @@ impl GameWorld {
 
     /// `Game.isItemInPosition` — `game.lua`. A field with no tile holds nothing, as 7.72
     /// `IsObjectThere` finds nothing there (`moveuse.cc`), so the script's other branch runs.
-    pub fn game_is_item_in_position(&self, pos: Position, item_type: u16) -> Result<bool, String> {
+    pub fn game_is_item_in_position(&self, pos: Position, item_type: u16) -> ScriptResult<bool> {
         Ok(self.tile_item_by_type(pos, item_type).is_some())
     }
 
@@ -35,7 +37,7 @@ impl GameWorld {
         &self,
         pos: Position,
         item_type: u16,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(tile) = self.map.get_tile(pos) else {
             return Ok(false);
         };
@@ -58,7 +60,7 @@ impl GameWorld {
         &mut self,
         pos: Position,
         item_type: u16,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(iid) = self.tile_item_by_type(pos, item_type) else {
             return Ok(false);
         };
@@ -72,7 +74,7 @@ impl GameWorld {
         pos: Position,
         from_type: u16,
         to_type: u16,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(iid) = self.tile_item_by_type(pos, from_type) else {
             return Ok(false);
         };
@@ -85,9 +87,9 @@ impl GameWorld {
     }
 
     /// `Game.removeItemsInPosition` — `game.lua`.
-    pub fn game_remove_items_in_position(&mut self, pos: Position) -> Result<(), String> {
+    pub fn game_remove_items_in_position(&mut self, pos: Position) -> ScriptResult<()> {
         if self.map.get_tile(pos).is_none() {
-            return Err("Game.removeItemsInPosition - Tile not found".to_string());
+            return Err("Game.removeItemsInPosition - Tile not found".into());
         }
         let tile = self.map.get_tile(pos).expect("checked");
         let body = tile.body();
@@ -117,12 +119,12 @@ impl GameWorld {
         pos: Position,
         item_type: u16,
         action_id: u16,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         if self.map.get_tile(pos).is_none() {
-            return Err("Game.setMapItemActionId - Tile not found".to_string());
+            return Err("Game.setMapItemActionId - Tile not found".into());
         }
         let Some(iid) = self.tile_item_by_type(pos, item_type) else {
-            return Err("Game.setMapItemActionId - Item not found".to_string());
+            return Err("Game.setMapItemActionId - Item not found".into());
         };
         self.lua_script_set_action_id(iid.data().as_ffi(), action_id)?;
         Ok(true)
@@ -173,14 +175,14 @@ impl GameWorld {
                         })
                         .unwrap_or(item.fluid_type());
                     if fluid != 0 {
-                        let _ = self.lua_script_item_remove(id, -1);
+                        self.lua_script_item_remove(id, -1).log_refused();
                     } else if self
                         .items_db
                         .items
                         .get(&item_type)
                         .is_some_and(|t| t.moveable())
                     {
-                        let _ = self.lua_script_item_move_to(
+                        self.lua_script_item_move_to(
                             id,
                             LuaMoveDestination::Tile {
                                 x: to.x,
@@ -188,7 +190,8 @@ impl GameWorld {
                                 z: to.z,
                             },
                             0,
-                        );
+                        )
+                        .log_refused();
                     }
                 }
                 // 7.72 `MoveTop` / `MoveAll` move each creature with `Move(0, Creature,

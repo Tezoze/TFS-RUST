@@ -8,6 +8,7 @@ use crate::creature::PlayerInventory;
 use crate::creature::PlayerSkills;
 use crate::creature::PlayerSocial;
 use crate::creature::{CreatureBase, Outfit};
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, Direction, SkullType};
 
@@ -69,7 +70,7 @@ fn minimal_player(next_action_until: Option<u64>) -> Player {
             logout_allowed: false,
         },
         account_id: 1,
-        guid: 1,
+        guid: PlayerGuid::new(1),
         account_type: 1,
         group_id: 1,
         set_max_speed: false,

@@ -2333,6 +2333,7 @@ dependencies = [
  "sha1",
  "sqlx",
  "tfs-rust-common",
+ "thiserror",
  "tokio",
  "tracing",
 ]

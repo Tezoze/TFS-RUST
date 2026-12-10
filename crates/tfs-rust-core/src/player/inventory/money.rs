@@ -8,6 +8,7 @@ use slotmap::Key;
 
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use tfs_rust_lua::ScriptResult;
 
 /// Gold coin client id (former server 2148).
 pub const ITEM_GOLD_COIN: u16 = 3031;
@@ -30,7 +31,7 @@ impl GameWorld {
     }
 
     /// 772 `TNPC::GiveMoney` — split amount into crystal/platinum/gold and add stacks.
-    pub fn player_create_money(&mut self, cid: CreatureId, amount: i32) -> Result<(), String> {
+    pub fn player_create_money(&mut self, cid: CreatureId, amount: i32) -> ScriptResult<()> {
         if amount <= 0 {
             return Ok(());
         }
@@ -47,13 +48,13 @@ impl GameWorld {
     }
 
     /// 772 `TNPC::GetMoney` — remove coins via [`calculate_change`], giving change when needed.
-    pub fn player_delete_money(&mut self, cid: CreatureId, amount: i32) -> Result<(), String> {
+    pub fn player_delete_money(&mut self, cid: CreatureId, amount: i32) -> ScriptResult<()> {
         if amount <= 0 {
             return Ok(());
         }
         let amount = amount as u32;
         if self.player_count_money(cid) < u64::from(amount) {
-            return Err(format!("insufficient money for {amount}"));
+            return Err(format!("insufficient money for {amount}").into());
         }
         let mut gold = self.player_get_item_type_count(cid, ITEM_GOLD_COIN, -1) as i32;
         let mut platinum = self.player_get_item_type_count(cid, ITEM_PLATINUM_COIN, -1) as i32;
@@ -83,7 +84,7 @@ impl GameWorld {
         item_id: u16,
         count: u32,
         data: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         if count == 0 {
             return Ok(());
         }
@@ -105,7 +106,7 @@ fn give_coins(
     cid: CreatureId,
     item_id: u16,
     count: u32,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     let mut remaining = count;
     while remaining > 0 {
         let chunk = remaining.min(100);
@@ -122,12 +123,12 @@ fn apply_coin_delta(
     cid: CreatureId,
     item_id: u16,
     delta: i32,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     if delta > 0 {
         // `TNPC::GetMoney` takes coins through `GetFrom` = `DeleteAtCreature`
         // (`crnonpl.cc:1896-1901`, `operate.cc:2739-2761`).
         if !world.delete_at_creature(cid, item_id, delta as u32, -1) {
-            return Err(format!("failed to remove {delta} of item {item_id}"));
+            return Err(format!("failed to remove {delta} of item {item_id}").into());
         }
     } else if delta < 0 {
         // Change goes out as `TNPC::GiveTo` does: stacks of up to 100 through

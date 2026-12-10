@@ -36,6 +36,7 @@ use crate::inventory::SLOTP_BACKPACK;
 use crate::map::{Map, SparseGrid};
 use crate::spawn::SpawnManager;
 use crate::tile::{Tile, TileBody};
+use tfs_rust_common::PlayerGuid;
 
 #[cfg(test)]
 use crate::creature::Npc;
@@ -137,7 +138,7 @@ fn test_player_base(name: &str, pos: Position) -> Player {
             logout_allowed: false,
         },
         account_id: 1,
-        guid: 1,
+        guid: PlayerGuid::new(1),
         account_type: 1,
         group_id: 1,
         set_max_speed: false,

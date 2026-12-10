@@ -9,6 +9,7 @@ use crate::event_dispatcher::TalkActionResult;
 use crate::game_world::{GameWorld, TileMoveEventItem};
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::Position;
 use tfs_rust_lua::{self, MoveEventKind};
 
@@ -102,11 +103,11 @@ pub fn fire_on_record(world: &mut GameWorld, current: u32, old: u32) {
 }
 
 /// After a successful spawn: `players_online` row + `Game::checkPlayersRecord`.
-pub fn after_player_online(world: &mut GameWorld, guid: u32) {
+pub fn after_player_online(world: &mut GameWorld, guid: PlayerGuid) {
     let db = world.db.clone();
     crate::persistence::db_writer::submit(async move {
-        if let Err(e) = tfs_rust_db::insert_player_online(&db, guid).await {
-            tracing::warn!(error = %e, guid, "players_online insert failed");
+        if let Err(e) = tfs_rust_db::insert_player_online(&db, guid.get()).await {
+            tracing::warn!(error = %e, %guid, "players_online insert failed");
         }
     });
     let current = world.player_by_guid.len() as u32;

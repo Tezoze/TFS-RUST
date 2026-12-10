@@ -31,6 +31,7 @@ use crate::inventory::InventorySlot;
 use crate::lua::scope::fire_on_use_weapon;
 use crate::monster::ai::chebyshev;
 use crate::player_combat::CombatResult;
+use crate::refused::LogRefused;
 
 /// Fallback specials for distance ammo **without** `onUseWeapon`.
 ///
@@ -913,15 +914,16 @@ impl GameWorld {
         let merges = self.tile_merge_target(dropped, drop_pos, 1).is_some();
         if remove_entire || merges {
             if remove_entire {
-                let _ = self.internal_remove_item_from_inventory_slot(cid, slot, iid);
+                self.internal_remove_item_from_inventory_slot(cid, slot, iid)
+                    .log_refused();
                 self.items.remove(iid);
                 self.send_player_inventory_slot(cid, slot, None);
             } else {
                 self.send_player_inventory_slot(cid, slot, Some(iid));
             }
-            let _ = self.internal_add_item_to_tile(drop_pos, dropped, CylinderFlags::NO_LIMIT);
+            self.place_detached_item_or_destroy(drop_pos, dropped, CylinderFlags::NO_LIMIT);
         } else {
-            let _ = self.internal_add_item_to_tile(drop_pos, dropped, CylinderFlags::NO_LIMIT);
+            self.place_detached_item_or_destroy(drop_pos, dropped, CylinderFlags::NO_LIMIT);
             self.send_player_inventory_slot(cid, slot, Some(iid));
         }
         self.recompute_player_inventory_weight(cid);
@@ -945,7 +947,8 @@ impl GameWorld {
             false
         };
         if remove {
-            let _ = self.internal_remove_item_from_inventory_slot(cid, slot, iid);
+            self.internal_remove_item_from_inventory_slot(cid, slot, iid)
+                .log_refused();
             self.items.remove(iid);
         }
         // The player data carries the lighter load (`Delete`/`Change` then `NotifyCreature`).

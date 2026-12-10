@@ -15,6 +15,7 @@ use tfs_rust_lua::ConjureRequest;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::InventorySlot;
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use tfs_rust_common::ScriptContext;
 
@@ -197,8 +198,9 @@ fn maybe_start_duration_decay(world: &mut GameWorld, iid: ItemId) {
 }
 
 fn fail(world: &mut GameWorld, cid: CreatureId, rv: ReturnValue) -> bool {
-    let _ =
-        world.lua_script_player_send_cancel_message(cid.data().as_ffi(), rv.description().into());
+    world
+        .lua_script_player_send_cancel_message(cid.data().as_ffi(), rv.description().into())
+        .log_refused();
     if let Some(pos) = world.creatures.get(cid).map(|k| k.position()) {
         world.broadcast_magic_effect(pos, CONST_ME_POFF);
     }

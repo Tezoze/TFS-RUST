@@ -11,6 +11,7 @@ use tfs_rust_common::enums::Direction;
 use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
 
 /// Direction scan order — must match `ClearField` OffsetX/Y (`moveuse.cc:586-587`).
@@ -182,7 +183,8 @@ impl GameWorld {
         };
 
         for cid in creature_ids {
-            let _ = self.lua_script_creature_teleport(cid.data().as_ffi(), to.x, to.y, to.z, true);
+            self.lua_script_creature_teleport(cid.data().as_ffi(), to.x, to.y, to.z, true)
+                .log_refused();
         }
 
         for iid in item_ids {
@@ -195,12 +197,13 @@ impl GameWorld {
                 continue;
             };
             if it.is_magic_field() || it.is_splash() {
-                let _ = self.internal_remove_item_from_tile(from, iid, u16::MAX);
+                self.internal_remove_item_from_tile(from, iid, u16::MAX)
+                    .log_refused();
                 continue;
             }
             // MoveUnmovable=true — attempt move even for UNMOVE; failures are ignored
             // (decompile logs RESULT and continues).
-            let _ = self.internal_move_item(
+            self.internal_move_item(
                 None,
                 Cylinder::Tile { pos: from },
                 Cylinder::Tile { pos: to },
@@ -208,7 +211,8 @@ impl GameWorld {
                 count,
                 CylinderFlags::NO_LIMIT,
                 None,
-            );
+            )
+            .log_refused();
         }
     }
 }

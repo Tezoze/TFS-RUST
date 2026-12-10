@@ -1,6 +1,7 @@
 //! Regression tests for inventory / container parity gaps (Phase 1–2 audit).
 
 use slotmap::SlotMap;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
 use tfs_rust_core::house::HouseManager;
@@ -10,27 +11,35 @@ use tfs_rust_core::map::Map;
 #[test]
 fn house_manager_is_invited_owner() {
     let mut h = HouseManager::default();
-    h.set_owner(42, 1000);
-    assert!(h.is_invited(42, 1000));
-    assert!(!h.is_invited(42, 999));
+    h.set_owner(42, PlayerGuid::new(1000));
+    assert!(h.is_invited(42, PlayerGuid::new(1000)));
+    assert!(!h.is_invited(42, PlayerGuid::new(999)));
 }
 
 #[test]
 fn house_manager_guest_and_subowner() {
     let mut h = HouseManager::default();
-    h.set_owner(1, 10);
-    h.houses.entry(1).or_default().guests.insert(20);
-    h.houses.entry(1).or_default().subowners.insert(30);
-    assert!(h.is_invited(1, 10));
-    assert!(h.is_invited(1, 20));
-    assert!(h.is_invited(1, 30));
-    assert!(!h.is_invited(1, 40));
+    h.set_owner(1, PlayerGuid::new(10));
+    h.houses
+        .entry(1)
+        .or_default()
+        .guests
+        .insert(PlayerGuid::new(20));
+    h.houses
+        .entry(1)
+        .or_default()
+        .subowners
+        .insert(PlayerGuid::new(30));
+    assert!(h.is_invited(1, PlayerGuid::new(10)));
+    assert!(h.is_invited(1, PlayerGuid::new(20)));
+    assert!(h.is_invited(1, PlayerGuid::new(30)));
+    assert!(!h.is_invited(1, PlayerGuid::new(40)));
 }
 
 #[test]
 fn unknown_house_id_is_not_restricted() {
     let h = HouseManager::default();
-    assert!(h.is_invited(9999, 1));
+    assert!(h.is_invited(9999, PlayerGuid::new(1)));
 }
 
 #[test]

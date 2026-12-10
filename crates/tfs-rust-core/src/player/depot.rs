@@ -10,6 +10,7 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
 use crate::item::constants::{ITEM_DEPOT, ITEM_INBOX, ITEM_LOCKER1, ITEM_MARKET};
+use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
 
 const INBOX_CAPACITY: u32 = 30;
@@ -341,7 +342,7 @@ impl GameWorld {
         if let Some(parent) = reg.get_mut(parent_id)
             && !parent.contains(child_id)
         {
-            let _ = parent.add_item(child_id);
+            parent.add_item(child_id).log_refused();
         }
         if let Some(child) = reg.get_mut(child_id) {
             child.parent_container = Some(parent_id);
@@ -377,9 +378,9 @@ impl GameWorld {
         }
         if let Some(parent) = reg.get_mut(parent_id) {
             if slot == usize::MAX {
-                let _ = parent.add_item(child_id);
+                parent.add_item(child_id).log_refused();
             } else {
-                let _ = parent.insert_item(slot, child_id);
+                parent.insert_item(slot, child_id).log_refused();
             }
         }
         if let Some(child) = reg.get_mut(child_id) {

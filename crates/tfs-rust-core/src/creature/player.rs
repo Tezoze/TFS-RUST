@@ -16,6 +16,7 @@ use crate::creature::light::LightInfo;
 use crate::creature::vocation::{
     VocationProfile, base_walk_speed, experience_to_next_level, total_experience_for_level,
 };
+use tfs_rust_common::PlayerGuid;
 
 #[derive(Debug, Clone, Default)]
 pub struct PlayerInventory {
@@ -193,7 +194,7 @@ pub fn write_outfits_into_storage(storage: &mut Vec<(u32, i32)>, outfits: &[Outf
 pub struct Player {
     pub base: CreatureBase,
     pub account_id: u32,
-    pub guid: u32,
+    pub guid: PlayerGuid,
     /// `accounts.type` — account-level access tier (`enums.h:80-85`
     /// `ACCOUNT_TYPE_NORMAL=1` … `ACCOUNT_TYPE_GOD=6`). Distinct from `group_id`
     /// (which carries `groups.xml` per-character flags). Loaded at login from

@@ -10,6 +10,7 @@ use tfs_rust_common::Position;
 use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
+use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
 
 impl GameWorld {
@@ -83,7 +84,8 @@ impl GameWorld {
         }
         let effect = self.tile_special_magic_effect(pos, |t| t.is_trashholder());
         let count = item.count.max(1);
-        let _ = self.internal_remove_item_from_tile(pos, item_id, count);
+        self.internal_remove_item_from_tile(pos, item_id, count)
+            .log_refused();
         if effect != 0 {
             self.broadcast_magic_effect(pos, effect);
         }
@@ -108,9 +110,7 @@ impl GameWorld {
             return;
         }
         // `MoveTop` first, then the effects (`moveuse.dat` teleporter rules).
-        if self.detach_item_from_tile(pos, item_id).is_ok() {
-            let _ = self.internal_add_item_to_tile(dest, item_id, CylinderFlags::NO_LIMIT);
-        }
+        self.move_tile_item_or_restore(pos, dest, item_id, CylinderFlags::NO_LIMIT);
         if effect != 0 {
             self.broadcast_magic_effect(pos, effect);
             self.broadcast_magic_effect(dest, effect);

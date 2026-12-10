@@ -13,6 +13,7 @@ use crate::combat::{CombatDamage, CombatParams};
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 
 fn field_combat_params() -> CombatParams {
     CombatParams {
@@ -318,7 +319,8 @@ impl GameWorld {
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(true);
             if replaceable {
-                let _ = self.internal_remove_item_from_tile(pos, iid, u16::MAX);
+                self.internal_remove_item_from_tile(pos, iid, u16::MAX)
+                    .log_refused();
             }
         }
     }

@@ -22,10 +22,12 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::login_out::{build_add_creature_wire, creature_wire_id};
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use crate::spawn::{SpawnEntryKind, SpawnRequest};
 use crate::tile::client_creature_stack_pos;
 use crate::walk::{FLAG_IGNOREBLOCKITEM, tile_query_add_creature};
+use tfs_rust_lua::ScriptResult;
 
 /// Facing of every new monster: 7.72 `TCreature::TCreature` sets `Direction = 0`
 /// (north) and `TMonster::TMonster` (`crnonpl.c`) leaves it. NPCs differ: `TNPC::TNPC`
@@ -663,7 +665,7 @@ impl GameWorld {
         extended: bool,
         force: bool,
         effect: u8,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         let center = Position { x, y, z };
         let Some(mtype) = self.monsters_db.get_by_name(name).map(monster_spawn_fields) else {
             return Ok(None);
@@ -771,7 +773,7 @@ impl GameWorld {
         y: u16,
         z: u8,
         force: bool,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         let center = Position { x, y, z };
         let Some(def) = resolve_npc_definition(&self.npcs_db, name) else {
             return Ok(None);
@@ -877,7 +879,7 @@ impl GameWorld {
         &mut self,
         master_u64: u64,
         summon_u64: u64,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let master = self
             .resolve_creature_u64(master_u64)
             .ok_or_else(|| "addSummon: master not found".to_string())?;
@@ -1136,8 +1138,10 @@ impl GameWorld {
             let infinite =
                 self.player_has_flag(master, crate::player_flags::PLAYER_FLAG_HAS_INFINITE_MANA);
             if !infinite && cost > 0 {
-                let _ = self.lua_script_player_add_mana(master_u64, -(cost as i32));
-                let _ = self.lua_script_player_add_mana_spent(master_u64, u64::from(cost));
+                self.lua_script_player_add_mana(master_u64, -(cost as i32))
+                    .log_refused();
+                self.lua_script_player_add_mana_spent(master_u64, u64::from(cost))
+                    .log_refused();
             }
             let now = self.clock.server_ms;
             if let Some(k) = self.creatures.get_mut(master) {
@@ -1178,7 +1182,7 @@ impl GameWorld {
         y: u16,
         z: u8,
         flags: u32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         use crate::return_value::ReturnValue;
         use crate::walk::{internal_teleport_player, tile_query_add_creature};
         let cid = self
@@ -1220,7 +1224,7 @@ impl GameWorld {
         y: u16,
         z: u8,
         push_movement: bool,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         use crate::return_value::ReturnValue;
         use crate::walk::internal_teleport_player;
         let cid = self
@@ -1271,7 +1275,7 @@ impl GameWorld {
         creature_u64: u64,
         msg_class: u8,
         text: String,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "sendTextMessage: creature not found".to_string())?;
@@ -1288,7 +1292,7 @@ impl GameWorld {
         creature_u64: u64,
         name: String,
         register: bool,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "registerEvent: creature not found".to_string())?;
@@ -1311,7 +1315,7 @@ impl GameWorld {
         creature_u64: u64,
         item_type: u16,
         text: String,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "showTextDialog: creature not found".to_string())?;

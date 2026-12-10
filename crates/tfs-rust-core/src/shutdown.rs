@@ -65,7 +65,9 @@ mod tests {
         ensure_walkable_tile(&mut world.map, pos, 150);
         let cid = insert_player(&mut world, test_player("Saver", pos));
         world.register_conn_mapping(tfs_rust_common::ConnId(1), cid);
-        world.player_by_guid.insert(1, cid);
+        world
+            .player_by_guid
+            .insert(tfs_rust_common::PlayerGuid::new(1), cid);
         assert_eq!(world.player_by_guid.len(), 1);
         super::logout_all_players(&mut world);
         assert!(

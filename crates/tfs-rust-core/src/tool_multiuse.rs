@@ -15,6 +15,7 @@ use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::player::combat::SkillNr;
+use crate::refused::LogRefused;
 use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
@@ -301,8 +302,8 @@ impl GameWorld {
             }
             Act::CreateAtTarget(item_type) => {
                 if let Some(pos) = target_pos {
-                    let _ =
-                        self.lua_script_game_create_item(item_type, 1, Some((pos.x, pos.y, pos.z)));
+                    self.lua_script_game_create_item(item_type, 1, Some((pos.x, pos.y, pos.z)))
+                        .log_refused();
                 }
             }
             Act::CreateAtTool(item_type) => self.multiuse_create_at_tool(user, tool, item_type),
@@ -328,12 +329,13 @@ impl GameWorld {
                 if added.is_none()
                     && let Some(pos) = self.script_item_position(tool)
                 {
-                    let _ =
-                        self.lua_script_game_create_item(item_type, 1, Some((pos.x, pos.y, pos.z)));
+                    self.lua_script_game_create_item(item_type, 1, Some((pos.x, pos.y, pos.z)))
+                        .log_refused();
                 }
             }
             Some(Cylinder::Tile { pos }) => {
-                let _ = self.lua_script_game_create_item(item_type, 1, Some((pos.x, pos.y, pos.z)));
+                self.lua_script_game_create_item(item_type, 1, Some((pos.x, pos.y, pos.z)))
+                    .log_refused();
             }
             None => {}
         }

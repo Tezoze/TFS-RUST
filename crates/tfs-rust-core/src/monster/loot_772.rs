@@ -22,6 +22,7 @@ use crate::inventory::{
     SLOTP_TWO_HAND, WEAPON_AMMO, WEAPON_NONE, WEAPON_SHIELD, item_fits_equipment_slot,
 };
 use crate::item::Item;
+use crate::refused::LogRefused;
 
 /// `INVENTORY_BAG`: the container slot.
 const BAG_SLOT: u8 = 3;
@@ -220,8 +221,9 @@ impl GameWorld {
         }
         let ffi = slotmap::Key::data(&top).as_ffi();
         // `Change(Top, AMOUNT, Count)`, then `Delete(Item, -1)`.
-        let _ = self.lua_script_item_transform(ffi, type_id, count);
-        let _ = self.lua_script_item_remove(ffi, -1);
+        self.lua_script_item_transform(ffi, type_id, count)
+            .log_refused();
+        self.lua_script_item_remove(ffi, -1).log_refused();
     }
 
     fn monster_body_object(&self, cid: CreatureId, slot: u8) -> Option<ItemId> {

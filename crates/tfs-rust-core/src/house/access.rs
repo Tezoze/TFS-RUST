@@ -4,6 +4,7 @@
 //! Outcomes: door use gate matches TFS/TVP `Door::canUse` (owner/subowner or per-door list).
 
 use std::collections::HashSet;
+use tfs_rust_common::PlayerGuid;
 
 /// C++ `GUEST_LIST` — `house.h`.
 pub const GUEST_LIST: u32 = 0x100;
@@ -23,7 +24,7 @@ pub enum AccessHouseLevel {
 /// Guild ranks are ignored until guild house lists are wired (lines with `@` are skipped).
 #[derive(Debug, Clone, Default)]
 pub struct AccessList {
-    pub player_guids: HashSet<u32>,
+    pub player_guids: HashSet<PlayerGuid>,
     pub allow_everyone: bool,
     /// Original text for `getAccessList` / save round-trip.
     pub raw: String,
@@ -83,14 +84,14 @@ impl AccessList {
                 continue;
             }
             if let Some(guid) = resolve(&lower) {
-                list.player_guids.insert(guid);
+                list.player_guids.insert(PlayerGuid::new(guid));
             }
         }
         list
     }
 
     /// C++ `AccessList::isInList` (player GUID path; guild ranks omitted).
-    pub fn is_in_list(&self, player_guid: u32) -> bool {
+    pub fn is_in_list(&self, player_guid: PlayerGuid) -> bool {
         self.allow_everyone || self.player_guids.contains(&player_guid)
     }
 }
@@ -178,11 +179,11 @@ fn truncate_guest_line(line: &str) -> &str {
 
 #[derive(Debug, Clone, Default)]
 pub struct HouseAccess {
-    pub owner_guid: Option<u32>,
+    pub owner_guid: Option<PlayerGuid>,
     /// Cached `House::ownerName` / corpus `THouse::OwnerName` (look text, boot `getNameByGuid`).
     pub owner_name: String,
-    pub subowners: HashSet<u32>,
-    pub guests: HashSet<u32>,
+    pub subowners: HashSet<PlayerGuid>,
+    pub guests: HashSet<PlayerGuid>,
     /// Guest-list `*` — everyone is invited (`AccessList::allowEveryone` on guest list).
     pub guests_allow_everyone: bool,
     /// Guest list raw text (`House::getAccessList` / `house_lists` round-trip).
@@ -209,7 +210,7 @@ mod tests {
         let list = AccessList::parse_list("# comment\n@guild\nalice", |n| {
             if n == "alice" { Some(1) } else { None }
         });
-        assert!(list.is_in_list(1));
+        assert!(list.is_in_list(PlayerGuid::new(1)));
         assert_eq!(list.player_guids.len(), 1);
     }
 

@@ -28,6 +28,7 @@ use crate::lua::event_dispatcher::LuaEventDispatcher;
 use crate::lua::scope::register_lua_mutation_hooks;
 use crate::map::Map;
 use crate::spawn::SpawnManager;
+use tfs_rust_common::PlayerGuid;
 use tfs_rust_lua::{
     LuaRuntime, assert_required_data_globals, inject_door_tables_from_global, inject_era_formulas,
     load_action_scripts, load_all_talkaction_scripts, load_chat_channel_scripts, load_data_lib,
@@ -895,14 +896,14 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
         .await
     {
         Ok(owners) => {
-            let mut owner_names: HashMap<u32, String> = HashMap::new();
+            let mut owner_names: HashMap<PlayerGuid, String> = HashMap::new();
             for row in &owners {
                 world.houses.apply_owner_row(row);
                 if row.owner_u32() != 0
                     && let Some(name) = row.owner_player_name.as_ref()
                     && !name.is_empty()
                 {
-                    owner_names.insert(row.owner_u32(), name.clone());
+                    owner_names.insert(PlayerGuid::new(row.owner_u32()), name.clone());
                 }
             }
             world.houses.apply_owner_names(&owner_names);

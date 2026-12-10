@@ -26,6 +26,7 @@ use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
+use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
 
 /// 772 `TMonster::KickCreature` / `KickBoxes` shove order — `crnonpl.cc:3057-3058`, `:3014-3015`
@@ -452,7 +453,8 @@ impl GameWorld {
 
         // C++ KickBoxes: "Kein Platz zum Verschieben => löschen." Delete with the block-hit effect.
         self.broadcast_magic_effect(item_pos, EFFECT_BLOCK_HIT);
-        let _ = self.internal_remove_item_from_tile(item_pos, item_id, count);
+        self.internal_remove_item_from_tile(item_pos, item_id, count)
+            .log_refused();
     }
 
     /// 772 `CoordinateFlag(Dest, BANK) && !CoordinateFlag(Dest, UNPASS)` — a walkable terrain tile

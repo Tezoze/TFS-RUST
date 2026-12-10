@@ -18,6 +18,7 @@ use super::access::{GUEST_LIST, SUBOWNER_LIST};
 use super::auction::{AuctionOutcome, decide_auction};
 use super::depot_cash::{deduct_depot_records, depot_records_money};
 use super::rent::{RentAction, decide_rent};
+use tfs_rust_common::PlayerGuid;
 
 pub(crate) fn unix_now() -> u32 {
     SystemTime::now()
@@ -29,7 +30,7 @@ pub(crate) fn unix_now() -> u32 {
 impl HouseManager {
     pub fn apply_owner_row(&mut self, row: &HouseOwnerRow) {
         let id = row.id_u32();
-        self.set_owner(id, row.owner_u32());
+        self.set_owner(id, PlayerGuid::new(row.owner_u32()));
         let rec = self
             .records
             .entry(id)
@@ -88,10 +89,14 @@ impl HouseManager {
     pub fn house_info_upserts(&self) -> Vec<HouseInfoUpsert> {
         let mut rows = Vec::new();
         for (&id, rec) in &self.records {
-            let owner = self.houses.get(&id).and_then(|a| a.owner_guid).unwrap_or(0);
+            let owner = self
+                .houses
+                .get(&id)
+                .and_then(|a| a.owner_guid)
+                .unwrap_or(PlayerGuid::new(0));
             rows.push(HouseInfoUpsert {
                 id,
-                owner,
+                owner: owner.get(),
                 paid: rec.paid_until,
                 warnings: rec.warnings as i32,
                 name: rec.name.clone(),
@@ -173,13 +178,13 @@ impl GameWorld {
                 .houses
                 .get(&id)
                 .and_then(|a| a.owner_guid)
-                .unwrap_or(0);
+                .unwrap_or(PlayerGuid::new(0));
             (owner, rec.bid_end, rec.highest_bidder, rec.bid, rec.rent)
         };
-        if self.player_by_guid.contains_key(&bidder) {
+        if self.player_by_guid.contains_key(&PlayerGuid::new(bidder)) {
             return Ok(());
         }
-        match decide_auction(now, owner, bid_end, bidder, bid, rent, 0) {
+        match decide_auction(now, owner.get(), bid_end, bidder, bid, rent, 0) {
             AuctionOutcome::Skip => return Ok(()),
             AuctionOutcome::InsufficientFunds | AuctionOutcome::Award { .. } => {}
         }
@@ -190,14 +195,14 @@ impl GameWorld {
             .await
             .unwrap_or_default();
         let cash = depot_records_money(&rows);
-        match decide_auction(now, owner, bid_end, bidder, bid, rent, cash) {
+        match decide_auction(now, owner.get(), bid_end, bidder, bid, rent, cash) {
             AuctionOutcome::Skip => Ok(()),
             AuctionOutcome::Award { cost } => {
                 if deduct_depot_records(&mut rows, cost) {
                     store
                         .save_items(bidder as i32, ItemTable::Depot, &rows)
                         .await?;
-                    self.house_set_owner(id, bidder, now);
+                    self.house_set_owner(id, PlayerGuid::new(bidder), now);
                 } else if let Some(rec) = self.houses.records.get_mut(&id) {
                     rec.clear_bid();
                     self.houses.mark_persist();
@@ -225,8 +230,8 @@ impl GameWorld {
                 .houses
                 .get(&id)
                 .and_then(|a| a.owner_guid)
-                .unwrap_or(0);
-            if owner == 0 {
+                .unwrap_or(PlayerGuid::new(0));
+            if owner == PlayerGuid::new(0) {
                 return Ok(());
             }
             (
@@ -248,7 +253,7 @@ impl GameWorld {
         let db = self.db.clone();
         let store = ItemStore::new(&db);
         let mut rows = store
-            .load_items(owner as i32, ItemTable::Depot)
+            .load_items(owner.get() as i32, ItemTable::Depot)
             .await
             .unwrap_or_default();
         let cash = depot_records_money(&rows);
@@ -257,7 +262,7 @@ impl GameWorld {
             RentAction::Paid { new_paid_until } => {
                 if deduct_depot_records(&mut rows, u64::from(rent)) {
                     store
-                        .save_items(owner as i32, ItemTable::Depot, &rows)
+                        .save_items(owner.get() as i32, ItemTable::Depot, &rows)
                         .await?;
                     if let Some(rec) = self.houses.records.get_mut(&id) {
                         rec.paid_until = new_paid_until;
@@ -282,7 +287,7 @@ impl GameWorld {
                 Ok(())
             }
             RentAction::Evict => {
-                self.house_set_owner(id, 0, now);
+                self.house_set_owner(id, PlayerGuid::new(0), now);
                 Ok(())
             }
         }
@@ -298,8 +303,9 @@ impl GameWorld {
                 continue;
             }
             let town_id = towns.get(&guid).copied().unwrap_or(1);
-            if self.player_by_guid.contains_key(&guid) {
-                let _ = self.apply_house_depot_dump_if_online(guid, items, town_id);
+            if self.player_by_guid.contains_key(&PlayerGuid::new(guid)) {
+                let _ =
+                    self.apply_house_depot_dump_if_online(PlayerGuid::new(guid), items, town_id);
                 continue;
             }
             let mut rows = store
@@ -329,14 +335,14 @@ impl GameWorld {
     /// Live depot wins — skip the DB dump for an online guid (`player_by_guid`).
     pub(crate) fn apply_house_depot_dump_if_online(
         &mut self,
-        guid: u32,
+        guid: PlayerGuid,
         items: Vec<ItemId>,
         town_id: u32,
     ) -> bool {
         let Some(&cid) = self.player_by_guid.get(&guid) else {
             return false;
         };
-        tracing::info!(guid, "skipping house depot dump to DB — player online");
+        tracing::info!(%guid, "skipping house depot dump to DB — player online");
         for id in items {
             self.house_add_item_to_town_depot(cid, town_id, id);
         }

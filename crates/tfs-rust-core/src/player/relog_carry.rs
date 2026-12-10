@@ -21,6 +21,7 @@ use crate::chat::talk::PlayerTalkGuard;
 use crate::creature::Player;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use tfs_rust_common::PlayerGuid;
 
 /// `PlayerDataPool` size (`crplayer.cc:16`).
 const POOL_SLOTS: usize = 2000;
@@ -74,12 +75,12 @@ impl CarriedTimers {
 /// Timers of logged-out characters, keyed by guid, oldest logout first.
 #[derive(Debug, Default)]
 pub(crate) struct RelogCarry {
-    by_guid: FxHashMap<u32, CarriedTimers>,
-    order: VecDeque<u32>,
+    by_guid: FxHashMap<PlayerGuid, CarriedTimers>,
+    order: VecDeque<PlayerGuid>,
 }
 
 impl RelogCarry {
-    fn stash(&mut self, guid: u32, timers: CarriedTimers) {
+    fn stash(&mut self, guid: PlayerGuid, timers: CarriedTimers) {
         if self.by_guid.insert(guid, timers).is_some() {
             self.order.retain(|&g| g != guid);
         }
@@ -92,7 +93,7 @@ impl RelogCarry {
         }
     }
 
-    fn take(&mut self, guid: u32) -> Option<CarriedTimers> {
+    fn take(&mut self, guid: PlayerGuid) -> Option<CarriedTimers> {
         let timers = self.by_guid.remove(&guid)?;
         self.order.retain(|&g| g != guid);
         Some(timers)
@@ -122,7 +123,7 @@ impl GameWorld {
     /// `TPlayer::LoadData` timer half: put back what the last logout kept. The entry
     /// stays (as the 772 pool slot does), so a login that fails after this point loses
     /// nothing; the next logout overwrites or clears it.
-    pub(crate) fn restore_relog_timers(&mut self, guid: u32, player: &mut Player) {
+    pub(crate) fn restore_relog_timers(&mut self, guid: PlayerGuid, player: &mut Player) {
         if let Some(timers) = self.relog_carry.by_guid.get(&guid) {
             timers.apply_to(player);
         }
@@ -136,7 +137,7 @@ mod tests {
     use crate::test_support::{insert_player, minimal_world, test_player};
     use tfs_rust_common::Position;
 
-    fn muted_player(world: &mut GameWorld, guid: u32) -> CreatureId {
+    fn muted_player(world: &mut GameWorld, guid: PlayerGuid) -> CreatureId {
         let mut p = test_player("Spammer", Position::new(100, 100, 7));
         p.guid = guid;
         p.base.earliest_spell_server_ms = world.clock.server_ms + 2_000;
@@ -151,7 +152,7 @@ mod tests {
     #[test]
     fn relog_keeps_mute_exhaust_and_trade_channel_wait() {
         let mut world = minimal_world();
-        let cid = muted_player(&mut world, 42);
+        let cid = muted_player(&mut world, PlayerGuid::new(42));
         let before = match world.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => CarriedTimers::from_player(p),
             _ => unreachable!(),
@@ -160,14 +161,14 @@ mod tests {
         world.creatures.remove(cid);
 
         let mut fresh = test_player("Spammer", Position::new(100, 100, 7));
-        fresh.guid = 42;
-        world.restore_relog_timers(42, &mut fresh);
+        fresh.guid = PlayerGuid::new(42);
+        world.restore_relog_timers(PlayerGuid::new(42), &mut fresh);
         assert_eq!(CarriedTimers::from_player(&fresh), before);
 
         // A login that failed after restoring must not have used the timers up.
         let mut retry = test_player("Spammer", Position::new(100, 100, 7));
-        retry.guid = 42;
-        world.restore_relog_timers(42, &mut retry);
+        retry.guid = PlayerGuid::new(42);
+        world.restore_relog_timers(PlayerGuid::new(42), &mut retry);
         assert_eq!(CarriedTimers::from_player(&retry), before);
     }
 
@@ -175,7 +176,7 @@ mod tests {
     fn nothing_is_kept_for_a_player_with_no_pending_timer() {
         let mut world = minimal_world();
         let mut p = test_player("Quiet", Position::new(100, 100, 7));
-        p.guid = 7;
+        p.guid = PlayerGuid::new(7);
         let cid = insert_player(&mut world, p);
         world.stash_relog_timers(cid);
         assert_eq!(world.relog_carry.len(), 0);
@@ -193,10 +194,10 @@ mod tests {
             earliest_trade_channel_round: 0,
         };
         for guid in 0..(POOL_SLOTS as u32 + 5) {
-            carry.stash(guid, timers);
+            carry.stash(PlayerGuid::new(guid), timers);
         }
         assert_eq!(carry.len(), POOL_SLOTS);
-        assert!(carry.take(0).is_none());
-        assert!(carry.take(POOL_SLOTS as u32 + 4).is_some());
+        assert!(carry.take(PlayerGuid::new(0)).is_none());
+        assert!(carry.take(PlayerGuid::new(POOL_SLOTS as u32 + 4)).is_some());
     }
 }

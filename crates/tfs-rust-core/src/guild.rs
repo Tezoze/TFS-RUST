@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ids::CreatureId;
+use tfs_rust_common::PlayerGuid;
 
 #[derive(Debug, Clone)]
 pub struct GuildRank {
@@ -19,11 +20,11 @@ pub struct Guild {
     pub motd: String,
     pub ranks: Vec<GuildRank>,
     /// Player guid -> rank id
-    pub members: HashMap<u32, u32>,
+    pub members: HashMap<PlayerGuid, u32>,
 }
 
 impl Guild {
-    pub fn member_rank(&self, player_guid: u32) -> Option<u32> {
+    pub fn member_rank(&self, player_guid: PlayerGuid) -> Option<u32> {
         self.members.get(&player_guid).copied()
     }
 }

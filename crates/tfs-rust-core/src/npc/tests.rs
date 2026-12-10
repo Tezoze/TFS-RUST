@@ -1340,46 +1340,69 @@ fn custom_action_host_records_mutate() {
         called: bool,
     }
     impl NpcActionHost for StubHost {
-        fn create_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn create_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn delete_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn create_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn create_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn delete_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_hp(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_hp(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_me(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_me(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_opp(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_opp(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_quest_value(&mut self, _: CreatureId, _: u32, _: i32) -> Result<(), String> {
+        fn set_quest_value(
+            &mut self,
+            _: CreatureId,
+            _: u32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_profession(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_profession(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teach_spell(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn teach_spell(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn summon(&mut self, _: CreatureId, _: &str) -> Result<(), String> {
+        fn summon(&mut self, _: CreatureId, _: &str) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teleport(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn teleport(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
         fn set_start_position(
@@ -1387,7 +1410,7 @@ fn custom_action_host_records_mutate() {
             _: CreatureId,
             _: CreatureId,
             _: Option<(i32, i32, i32)>,
-        ) -> Result<(i32, i32, i32), String> {
+        ) -> tfs_rust_lua::ScriptResult<(i32, i32, i32)> {
             Ok((0, 0, 0))
         }
         fn invoke_custom_action(
@@ -1395,7 +1418,7 @@ fn custom_action_host_records_mutate() {
             _: CreatureId,
             _: CreatureId,
             _: NpcCallbackId,
-        ) -> Result<(), String> {
+        ) -> tfs_rust_lua::ScriptResult<()> {
             self.called = true;
             Ok(())
         }
@@ -1498,47 +1521,70 @@ fn teach_spell_resolves_session_string() {
         taught: i32,
     }
     impl NpcActionHost for TeachHost {
-        fn create_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn create_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn delete_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn create_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn create_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn delete_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_hp(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_hp(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_me(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_me(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_opp(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_opp(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_quest_value(&mut self, _: CreatureId, _: u32, _: i32) -> Result<(), String> {
+        fn set_quest_value(
+            &mut self,
+            _: CreatureId,
+            _: u32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_profession(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_profession(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teach_spell(&mut self, _: CreatureId, spell: i32) -> Result<(), String> {
+        fn teach_spell(&mut self, _: CreatureId, spell: i32) -> tfs_rust_lua::ScriptResult<()> {
             self.taught = spell;
             Ok(())
         }
-        fn summon(&mut self, _: CreatureId, _: &str) -> Result<(), String> {
+        fn summon(&mut self, _: CreatureId, _: &str) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teleport(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn teleport(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
         fn set_start_position(
@@ -1546,7 +1592,7 @@ fn teach_spell_resolves_session_string() {
             _: CreatureId,
             _: CreatureId,
             _: Option<(i32, i32, i32)>,
-        ) -> Result<(i32, i32, i32), String> {
+        ) -> tfs_rust_lua::ScriptResult<(i32, i32, i32)> {
             Ok((0, 0, 0))
         }
         fn invoke_custom_action(
@@ -1554,7 +1600,7 @@ fn teach_spell_resolves_session_string() {
             _: CreatureId,
             _: CreatureId,
             _: NpcCallbackId,
-        ) -> Result<(), String> {
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
     }
@@ -2153,46 +2199,69 @@ fn say_reply_over_255_bytes_dropped() {
 
     struct NullHost;
     impl NpcActionHost for NullHost {
-        fn create_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn create_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn delete_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn create_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn create_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn delete_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_hp(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_hp(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_me(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_me(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_opp(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_opp(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_quest_value(&mut self, _: CreatureId, _: u32, _: i32) -> Result<(), String> {
+        fn set_quest_value(
+            &mut self,
+            _: CreatureId,
+            _: u32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_profession(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_profession(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teach_spell(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn teach_spell(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn summon(&mut self, _: CreatureId, _: &str) -> Result<(), String> {
+        fn summon(&mut self, _: CreatureId, _: &str) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teleport(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn teleport(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
         fn set_start_position(
@@ -2200,7 +2269,7 @@ fn say_reply_over_255_bytes_dropped() {
             _: CreatureId,
             _: CreatureId,
             _: Option<(i32, i32, i32)>,
-        ) -> Result<(i32, i32, i32), String> {
+        ) -> tfs_rust_lua::ScriptResult<(i32, i32, i32)> {
             Ok((0, 0, 0))
         }
         fn invoke_custom_action(
@@ -2208,7 +2277,7 @@ fn say_reply_over_255_bytes_dropped() {
             _: CreatureId,
             _: CreatureId,
             _: tfs_rust_content::npcs::NpcCallbackId,
-        ) -> Result<(), String> {
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
     }
@@ -2395,46 +2464,69 @@ fn delete_failure_aborts_remaining_actions() {
 
     struct FailingHost;
     impl NpcActionHost for FailingHost {
-        fn create_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn create_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn delete_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Err("not enough items".into())
         }
-        fn create_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn create_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn delete_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_hp(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_hp(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_me(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_me(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_opp(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_opp(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_quest_value(&mut self, _: CreatureId, _: u32, _: i32) -> Result<(), String> {
+        fn set_quest_value(
+            &mut self,
+            _: CreatureId,
+            _: u32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_profession(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_profession(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teach_spell(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn teach_spell(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn summon(&mut self, _: CreatureId, _: &str) -> Result<(), String> {
+        fn summon(&mut self, _: CreatureId, _: &str) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teleport(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn teleport(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
         fn set_start_position(
@@ -2442,7 +2534,7 @@ fn delete_failure_aborts_remaining_actions() {
             _: CreatureId,
             _: CreatureId,
             _: Option<(i32, i32, i32)>,
-        ) -> Result<(i32, i32, i32), String> {
+        ) -> tfs_rust_lua::ScriptResult<(i32, i32, i32)> {
             Ok((0, 0, 0))
         }
         fn invoke_custom_action(
@@ -2450,7 +2542,7 @@ fn delete_failure_aborts_remaining_actions() {
             _: CreatureId,
             _: CreatureId,
             _: tfs_rust_content::npcs::NpcCallbackId,
-        ) -> Result<(), String> {
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
     }
@@ -2517,46 +2609,69 @@ fn idle_address_queue_no_trailing_starttodo() {
 
     struct NullHost;
     impl NpcActionHost for NullHost {
-        fn create_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn create_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn delete_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn create_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn create_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn delete_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_hp(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_hp(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_me(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_me(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_opp(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_opp(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_quest_value(&mut self, _: CreatureId, _: u32, _: i32) -> Result<(), String> {
+        fn set_quest_value(
+            &mut self,
+            _: CreatureId,
+            _: u32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_profession(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_profession(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teach_spell(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn teach_spell(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn summon(&mut self, _: CreatureId, _: &str) -> Result<(), String> {
+        fn summon(&mut self, _: CreatureId, _: &str) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teleport(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn teleport(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
         fn set_start_position(
@@ -2564,7 +2679,7 @@ fn idle_address_queue_no_trailing_starttodo() {
             _: CreatureId,
             _: CreatureId,
             _: Option<(i32, i32, i32)>,
-        ) -> Result<(i32, i32, i32), String> {
+        ) -> tfs_rust_lua::ScriptResult<(i32, i32, i32)> {
             Ok((0, 0, 0))
         }
         fn invoke_custom_action(
@@ -2572,7 +2687,7 @@ fn idle_address_queue_no_trailing_starttodo() {
             _: CreatureId,
             _: CreatureId,
             _: tfs_rust_content::npcs::NpcCallbackId,
-        ) -> Result<(), String> {
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
     }
@@ -2974,46 +3089,69 @@ fn custom_action_say_joins_replies_in_order() {
         lines: Vec<String>,
     }
     impl NpcActionHost for StubHost {
-        fn create_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn create_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_item(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn delete_item(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn create_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn create_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn delete_money(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn delete_money(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_hp(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_hp(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_poison(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> Result<(), String> {
+        fn set_burning(&mut self, _: CreatureId, _: i32, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_me(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_me(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn effect_opp(&mut self, _: CreatureId, _: u16) -> Result<(), String> {
+        fn effect_opp(&mut self, _: CreatureId, _: u16) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_quest_value(&mut self, _: CreatureId, _: u32, _: i32) -> Result<(), String> {
+        fn set_quest_value(
+            &mut self,
+            _: CreatureId,
+            _: u32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn set_profession(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn set_profession(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teach_spell(&mut self, _: CreatureId, _: i32) -> Result<(), String> {
+        fn teach_spell(&mut self, _: CreatureId, _: i32) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn summon(&mut self, _: CreatureId, _: &str) -> Result<(), String> {
+        fn summon(&mut self, _: CreatureId, _: &str) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
-        fn teleport(&mut self, _: CreatureId, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn teleport(
+            &mut self,
+            _: CreatureId,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> tfs_rust_lua::ScriptResult<()> {
             Ok(())
         }
         fn set_start_position(
@@ -3021,7 +3159,7 @@ fn custom_action_say_joins_replies_in_order() {
             _: CreatureId,
             _: CreatureId,
             _: Option<(i32, i32, i32)>,
-        ) -> Result<(i32, i32, i32), String> {
+        ) -> tfs_rust_lua::ScriptResult<(i32, i32, i32)> {
             Ok((0, 0, 0))
         }
         fn invoke_custom_action(
@@ -3029,7 +3167,7 @@ fn custom_action_say_joins_replies_in_order() {
             _: CreatureId,
             _: CreatureId,
             _: NpcCallbackId,
-        ) -> Result<(), String> {
+        ) -> tfs_rust_lua::ScriptResult<()> {
             self.called = true;
             if self.collecting {
                 self.lines.push("B".into());
@@ -3042,7 +3180,7 @@ fn custom_action_say_joins_replies_in_order() {
             player: CreatureId,
             id: NpcCallbackId,
             vars: &mut tfs_rust_content::npcs::NpcCustomVars,
-        ) -> Result<(), String> {
+        ) -> tfs_rust_lua::ScriptResult<()> {
             // Like a script doing `vars.topic = vars.number`.
             vars.topic = vars.numbers[0];
             self.invoke_custom_action(npc, player, id)
@@ -3148,7 +3286,7 @@ fn bless_service_refuses_a_blessing_already_owned() {
         .expect("first purchase");
     assert_eq!(world.player_get_storage(p, 102), 1);
     let again = world.apply_npc_service(p, p, &offer);
-    assert_eq!(again.unwrap_err(), "You already have this.");
+    assert_eq!(again.unwrap_err(), "You already have this.".into());
 }
 
 /// `npc:setFocus(player)` leaves the NPC in the state a greeting does: talking to that

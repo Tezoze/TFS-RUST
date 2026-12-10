@@ -13,6 +13,7 @@ use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::item::Item;
 use crate::item::attributes::DecayState;
+use crate::refused::LogRefused;
 
 /// Resolved fire action for an expired (or immediately decaying) item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -476,17 +477,20 @@ impl GameWorld {
     fn move_detached_item_to_parent_of(&mut self, container_id: ItemId, child: ItemId) {
         match self.resolve_item_parent_cylinder(container_id) {
             Some(Cylinder::Tile { pos }) => {
-                let _ = self.internal_add_item_to_tile(pos, child, CylinderFlags::NO_LIMIT);
+                self.place_detached_item_or_destroy(pos, child, CylinderFlags::NO_LIMIT);
             }
             Some(Cylinder::Container {
                 item_id: parent, ..
             }) => {
-                let _ = self.container_add_thing(parent, 0, child);
+                if let Err(reason) = self.container_add_thing(parent, 0, child) {
+                    tracing::warn!(?reason, "container refused a detached item; destroying it");
+                    self.destroy_item_tree(child);
+                }
             }
             Some(Cylinder::Inventory { player_id, slot }) => {
                 // Prefer tile under player if inventory add is awkward; try container-like fallback.
                 if let Some(pos) = self.creatures.get(player_id).map(|c| c.position()) {
-                    let _ = self.internal_add_item_to_tile(pos, child, CylinderFlags::NO_LIMIT);
+                    self.place_detached_item_or_destroy(pos, child, CylinderFlags::NO_LIMIT);
                 } else {
                     let _ = slot; // unused — destroy if no position
                     self.destroy_item_tree(child);
@@ -588,13 +592,15 @@ impl GameWorld {
                 self.unequip_decayed_item(player_id, slot, item_id);
             }
             Some(Cylinder::Tile { pos }) => {
-                let _ = self.internal_remove_item_from_tile(pos, item_id, u16::MAX);
+                self.internal_remove_item_from_tile(pos, item_id, u16::MAX)
+                    .log_refused();
             }
             Some(Cylinder::Container {
                 item_id: container_id,
                 ..
             }) => {
-                let _ = self.container_remove_thing(container_id, item_id, u32::MAX);
+                self.container_remove_thing(container_id, item_id, u32::MAX)
+                    .log_refused();
             }
             None => {
                 self.items.remove(item_id);
