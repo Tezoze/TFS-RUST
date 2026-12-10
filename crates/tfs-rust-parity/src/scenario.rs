@@ -168,6 +168,13 @@ pub enum Action {
         item: u16,
         at: (i32, i32),
     },
+    /// `look <type> dx dy <stack>`: look at a tile (`CLookAtPoint`). Type 99 with the
+    /// creature's stack position looks at a creature.
+    Look {
+        item: u16,
+        at: (i32, i32),
+        stack: u8,
+    },
     /// `trade <type> dx dy <label>`: offer a map object to another player (`CTradeObject`,
     /// receiving.cc:290; the oracle sends RNum 1 like `CMoveObject`).
     Trade {
@@ -706,6 +713,11 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         ("use", 4) => Action::Use {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
+        },
+        ("look", 5) => Action::Look {
+            item: w[1].parse()?,
+            at: (w[2].parse()?, w[3].parse()?),
+            stack: w[4].parse()?,
         },
         ("usewith", 6) => Action::UseWith {
             item: w[1].parse()?,

@@ -22,6 +22,7 @@ pub mod otbm_disguise;
 pub mod outfits;
 pub mod pipeline;
 pub mod quests;
+pub mod race_mon;
 pub mod raids;
 pub mod spawns;
 pub mod spells;

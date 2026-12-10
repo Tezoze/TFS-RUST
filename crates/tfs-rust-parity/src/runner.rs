@@ -1072,6 +1072,10 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
                 index: 0,
             })
         }
+        Action::Look { at, stack, .. } => GamePacket::LookAt {
+            pos: offset(at.0, at.1),
+            stack_pos: *stack,
+        },
         // Inventory objects go as the special coordinate (0xFFFF, slot, 0) with RNum 0,
         // as the 7.72 client sends them (`GetObject`, info.cc:398).
         Action::UseWith {

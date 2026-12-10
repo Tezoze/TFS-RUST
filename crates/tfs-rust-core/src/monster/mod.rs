@@ -13,3 +13,6 @@ pub(crate) mod spawn_hook;
 pub(crate) mod strength;
 pub(crate) mod targets;
 pub(crate) mod visibility;
+
+#[cfg(test)]
+mod race_mon_tests;
