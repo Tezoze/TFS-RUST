@@ -1,0 +1,27 @@
+# House guest lists are 7.72 rules (houses.c CheckAccessRight, IsGuest): lines are read
+# in order and the first that applies decides; `!` denies, `*` and `?` are wildcards,
+# and `@` lines match "Rank@Guild" (or "@Guild" without a rank). The owner, a named
+# guest, a rankless guild member and a ranked member of the second guild walk in; a
+# denied guild member and a ranked member of the rankless rule are refused.
+name house_772_guest_rules
+seed 774
+beats 120
+arena 7
+house 2 -3 4 3 p1 =!Parity_p3 =@Red_Rose =*@Blue_Moon =Parity_?4
+player p1 0 -3
+player p2 0 -2
+player p3 0 -1
+player p4 0 0
+player p5 0 1
+player p6 0 2
+guild p2 Red_Rose
+guild p3 Red_Rose
+guild p5 Blue_Moon Vice_Leader
+guild p6 Red_Rose Leader
+at 2 p1 path e e e
+at 2 p2 path e e e
+at 2 p3 path e e e
+at 2 p4 path e e e
+at 2 p5 path e e e
+at 2 p6 path e e e
+wire

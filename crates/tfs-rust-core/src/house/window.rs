@@ -36,7 +36,7 @@ impl GameWorld {
         };
         let guid = p.guid;
         let edit = has_player_flag(self.player_group_flags(cid), PLAYER_FLAG_CAN_EDIT_HOUSES);
-        if !self.houses.can_edit_list(house_id, list_id, guid, edit) {
+        if !self.house_can_edit_list_of(house_id, list_id, cid, edit) {
             return false;
         }
         let text = self
@@ -85,10 +85,7 @@ impl GameWorld {
         if !house_window_id_ok(&session, window_text_id) {
             return false;
         }
-        if !self
-            .houses
-            .can_edit_list(session.house_id, session.list_id, guid, edit)
-        {
+        if !self.house_can_edit_list_of(session.house_id, session.list_id, cid, edit) {
             return false;
         }
         let cache = self.houses.name_to_guid.clone();
@@ -159,7 +156,7 @@ impl GameWorld {
         };
         let guid = p.guid;
         let edit = has_player_flag(self.player_group_flags(cid), PLAYER_FLAG_CAN_EDIT_HOUSES);
-        if !self.houses.can_edit_list(house_id, list_id, guid, edit) {
+        if !self.house_can_edit_list_of(house_id, list_id, cid, edit) {
             return false;
         }
         self.script_env.next_window_text_id = self.script_env.next_window_text_id.wrapping_add(1);
@@ -258,7 +255,7 @@ impl GameWorld {
             }
             _ => return false,
         };
-        if !self.houses.can_edit_list(house_id, list_id, guid, edit) {
+        if !self.house_can_edit_list_of(house_id, list_id, cid, edit) {
             return false;
         }
         if list_type == 3

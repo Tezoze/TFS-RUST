@@ -119,11 +119,12 @@ impl GameWorld {
         self.houses.houses.get(&house_id).and_then(|a| a.owner_guid) == Some(guid)
     }
 
-    fn house_is_subowner_772(&self, house_id: u32, guid: PlayerGuid) -> bool {
-        self.houses
-            .houses
-            .get(&house_id)
-            .is_some_and(|a| a.subowners.contains(&guid))
+    /// `IsSubowner` (`houses.c:166`): the subowner lines as `CheckAccessRight` rules.
+    fn house_is_subowner_772(&self, house_id: u32, cid: CreatureId) -> bool {
+        self.creatures.player(cid).is_some_and(|p| {
+            self.houses
+                .is_subowner(house_id, &crate::house::HouseVisitor::of(p))
+        })
     }
 
     /// `EditGuests` / `EditSubowners`: the house under the caster, then `ShowGuestList`
@@ -140,7 +141,7 @@ impl GameWorld {
         let owner = self.house_is_owner_772(house_id, guid);
         let allowed = match list {
             GUESTLIST => {
-                owner || (self.house_is_subowner_772(house_id, guid) && self.player_is_premium(cid))
+                owner || (self.house_is_subowner_772(house_id, cid) && self.player_is_premium(cid))
             }
             _ => owner,
         };
@@ -279,7 +280,7 @@ impl GameWorld {
                 return Err(ReturnValue::NotPossible);
             }
             if !self.house_is_owner_772(house_id, host_guid)
-                && !self.house_is_subowner_772(house_id, host_guid)
+                && !self.house_is_subowner_772(house_id, cid)
             {
                 return Err(ReturnValue::NotPossible);
             }

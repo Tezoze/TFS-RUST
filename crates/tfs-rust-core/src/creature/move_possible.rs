@@ -64,11 +64,10 @@ impl GameWorld {
         }
 
         // `crplayer.cc:365-378` — `if(Result && Execute)`.
-        let (earliest_pz_round, round_nr, guid, group_flags) = match self.creatures.get(cid) {
+        let (earliest_pz_round, round_nr, group_flags) = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => (
                 p.earliest_protection_zone_round,
                 self.clock.round_nr,
-                p.guid,
                 self.player_group_flags(cid),
             ),
             _ => return Ok(false),
@@ -99,7 +98,10 @@ impl GameWorld {
             })
             .unwrap_or(0);
         if house_id != 0
-            && !self.houses.is_invited(house_id, guid)
+            && !self.creatures.player(cid).is_some_and(|p| {
+                self.houses
+                    .is_invited(house_id, &crate::house::HouseVisitor::of(p))
+            })
             && !crate::player_flags::has_player_flag(group_flags, PLAYER_FLAG_CAN_EDIT_HOUSES)
         {
             return Err(ReturnValue::PlayerIsNotInvited);

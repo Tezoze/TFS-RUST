@@ -4,42 +4,42 @@ use slotmap::SlotMap;
 use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
-use tfs_rust_core::house::HouseManager;
+use tfs_rust_core::house::{GUEST_LIST, HouseManager, HouseVisitor, SUBOWNER_LIST};
 use tfs_rust_core::ids::ItemId;
 use tfs_rust_core::map::Map;
+
+fn who(id: u32, name: &'static str) -> HouseVisitor<'static> {
+    HouseVisitor {
+        guid: PlayerGuid::new(id),
+        name,
+        guild: None,
+    }
+}
 
 #[test]
 fn house_manager_is_invited_owner() {
     let mut h = HouseManager::default();
     h.set_owner(42, PlayerGuid::new(1000));
-    assert!(h.is_invited(42, PlayerGuid::new(1000)));
-    assert!(!h.is_invited(42, PlayerGuid::new(999)));
+    assert!(h.is_invited(42, &who(1000, "Owner")));
+    assert!(!h.is_invited(42, &who(999, "Stranger")));
 }
 
 #[test]
 fn house_manager_guest_and_subowner() {
     let mut h = HouseManager::default();
     h.set_owner(1, PlayerGuid::new(10));
-    h.houses
-        .entry(1)
-        .or_default()
-        .guests
-        .insert(PlayerGuid::new(20));
-    h.houses
-        .entry(1)
-        .or_default()
-        .subowners
-        .insert(PlayerGuid::new(30));
-    assert!(h.is_invited(1, PlayerGuid::new(10)));
-    assert!(h.is_invited(1, PlayerGuid::new(20)));
-    assert!(h.is_invited(1, PlayerGuid::new(30)));
-    assert!(!h.is_invited(1, PlayerGuid::new(40)));
+    h.apply_list_row(1, GUEST_LIST, "Guest", |_| None);
+    h.apply_list_row(1, SUBOWNER_LIST, "Sub", |_| None);
+    assert!(h.is_invited(1, &who(10, "Owner")));
+    assert!(h.is_invited(1, &who(20, "Guest")));
+    assert!(h.is_invited(1, &who(30, "Sub")));
+    assert!(!h.is_invited(1, &who(40, "Stranger")));
 }
 
 #[test]
 fn unknown_house_id_is_not_restricted() {
     let h = HouseManager::default();
-    assert!(h.is_invited(9999, PlayerGuid::new(1)));
+    assert!(h.is_invited(9999, &who(1, "Anyone")));
 }
 
 #[test]

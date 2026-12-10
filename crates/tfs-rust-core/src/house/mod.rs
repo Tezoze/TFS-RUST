@@ -19,8 +19,8 @@ mod tick;
 mod window;
 
 pub use access::{
-    AccessHouseLevel, AccessList, GUEST_LIST, HouseAccess, SUBOWNER_LIST, can_edit_access_list,
-    door_text_allows,
+    AccessHouseLevel, AccessList, GUEST_LIST, HouseAccess, HouseVisitor, MAX_GUEST_LINES,
+    MAX_SUBOWNER_LINES, SUBOWNER_LIST, can_edit_access_list, door_text_allows, list_allows,
 };
 pub use auction::{AuctionOutcome, auction_paid_until, decide_auction};
 pub(crate) use ownership::add_to_container_front;
@@ -180,11 +180,13 @@ impl HouseManager {
         }
     }
 
-    /// C++ `House::getHouseAccessLevel` — `house.cpp` (~112).
+    /// The visitor's level in the house: owner (`IsOwner`, by character id), subowner
+    /// (`IsSubowner`), guest (`IsGuest`), each list read as 7.72 `CheckAccessRight`
+    /// rules (`houses.c:103-210`).
     pub fn access_level(
         &self,
         house_id: u32,
-        player_guid: PlayerGuid,
+        visitor: &HouseVisitor<'_>,
         can_edit_houses: bool,
     ) -> AccessHouseLevel {
         if can_edit_houses {
@@ -193,31 +195,32 @@ impl HouseManager {
         let Some(access) = self.houses.get(&house_id) else {
             return AccessHouseLevel::NotInvited;
         };
-        if access.owner_guid == Some(player_guid) {
+        if access.owner_guid == Some(visitor.guid) {
             return AccessHouseLevel::Owner;
         }
-        if access.subowners.contains(&player_guid) {
+        if list_allows(&access.subowner_list_raw, MAX_SUBOWNER_LINES, visitor) {
             return AccessHouseLevel::SubOwner;
         }
-        if access.guests_allow_everyone || access.guests.contains(&player_guid) {
+        if list_allows(&access.guest_list_raw, MAX_GUEST_LINES, visitor) {
             return AccessHouseLevel::Guest;
         }
         AccessHouseLevel::NotInvited
     }
 
-    /// TFS `House::isInvited` — `house.cpp` (owner, subowner, guest list).
+    /// `IsSubowner` (`houses.c:166`).
+    pub fn is_subowner(&self, house_id: u32, visitor: &HouseVisitor<'_>) -> bool {
+        self.houses
+            .get(&house_id)
+            .is_some_and(|a| list_allows(&a.subowner_list_raw, MAX_SUBOWNER_LINES, visitor))
+    }
+
+    /// `IsInvited` (`houses.c:212`): owner, subowner or guest.
     /// Unknown house id stays unrestricted for tile/item moves (existing contract).
-    pub fn is_invited(&self, house_id: u32, player_guid: PlayerGuid) -> bool {
-        let Some(access) = self.houses.get(&house_id) else {
-            return true;
-        };
-        if access.owner_guid == Some(player_guid) {
+    pub fn is_invited(&self, house_id: u32, visitor: &HouseVisitor<'_>) -> bool {
+        if !self.houses.contains_key(&house_id) {
             return true;
         }
-        if access.subowners.contains(&player_guid) {
-            return true;
-        }
-        access.guests_allow_everyone || access.guests.contains(&player_guid)
+        self.access_level(house_id, visitor, false) != AccessHouseLevel::NotInvited
     }
 
     /// C++ `Door::canUse` — `house.cpp` (~535) / TVP `house.cpp` (~600).
@@ -225,26 +228,26 @@ impl HouseManager {
         &self,
         house_id: u32,
         door_id: u8,
-        player_guid: PlayerGuid,
+        visitor: &HouseVisitor<'_>,
         can_edit_houses: bool,
     ) -> bool {
-        if self.access_level(house_id, player_guid, can_edit_houses) >= AccessHouseLevel::SubOwner {
+        if self.access_level(house_id, visitor, can_edit_houses) >= AccessHouseLevel::SubOwner {
             return true;
         }
         self.door_lists
             .get(&(house_id, door_id))
-            .is_some_and(|list| list.is_in_list(player_guid))
+            .is_some_and(|list| list.is_in_list(visitor.guid))
     }
 
     pub fn can_edit_list(
         &self,
         house_id: u32,
         list_id: u32,
-        player_guid: PlayerGuid,
+        visitor: &HouseVisitor<'_>,
         can_edit_houses: bool,
     ) -> bool {
         can_edit_access_list(
-            self.access_level(house_id, player_guid, can_edit_houses),
+            self.access_level(house_id, visitor, can_edit_houses),
             list_id,
         )
     }
@@ -328,24 +331,63 @@ impl HouseManager {
 mod tests {
     use super::*;
 
+    fn who(id: u32, name: &'static str) -> HouseVisitor<'static> {
+        HouseVisitor {
+            guid: PlayerGuid::new(id),
+            name,
+            guild: None,
+        }
+    }
+
+    #[test]
+    fn lists_read_as_772_rules_first_match_wins() {
+        let mut h = HouseManager::default();
+        h.set_owner(1, PlayerGuid::new(10));
+        h.apply_list_row(
+            1,
+            GUEST_LIST,
+            "# guests\n!Bad*\nB*\n@Red Rose\n!Leader@Blue Moon\n*@Blue Moon",
+            |_| None,
+        );
+        assert!(h.is_invited(1, &who(30, "Bob")));
+        assert!(!h.is_invited(1, &who(31, "Badger")));
+        assert!(!h.is_invited(1, &who(32, "Carl")));
+        let rose = HouseVisitor {
+            guild: Some(("", "Red Rose")),
+            ..who(33, "Carl")
+        };
+        assert!(h.is_invited(1, &rose));
+        let ranked_rose = HouseVisitor {
+            guild: Some(("Leader", "Red Rose")),
+            ..who(34, "Dan")
+        };
+        assert!(
+            !h.is_invited(1, &ranked_rose),
+            "@Red Rose matches only rankless members"
+        );
+        let moon_leader = HouseVisitor {
+            guild: Some(("Leader", "Blue Moon")),
+            ..who(35, "Eve")
+        };
+        assert!(!h.is_invited(1, &moon_leader));
+        let moon_member = HouseVisitor {
+            guild: Some(("Member", "Blue Moon")),
+            ..who(36, "Fay")
+        };
+        assert!(h.is_invited(1, &moon_member));
+        assert!(h.is_invited(1, &who(10, "Owner")));
+    }
+
     #[test]
     fn door_can_use_owner_and_subowner() {
         let mut h = HouseManager::default();
         h.set_owner(1, PlayerGuid::new(10));
-        h.houses
-            .entry(1)
-            .or_default()
-            .subowners
-            .insert(PlayerGuid::new(20));
-        h.houses
-            .entry(1)
-            .or_default()
-            .guests
-            .insert(PlayerGuid::new(30));
-        assert!(h.door_can_use(1, 1, PlayerGuid::new(10), false));
-        assert!(h.door_can_use(1, 1, PlayerGuid::new(20), false));
-        assert!(!h.door_can_use(1, 1, PlayerGuid::new(30), false));
-        assert!(!h.door_can_use(1, 1, PlayerGuid::new(99), false));
+        h.apply_list_row(1, SUBOWNER_LIST, "Sub", |_| None);
+        h.apply_list_row(1, GUEST_LIST, "Guest", |_| None);
+        assert!(h.door_can_use(1, 1, &who(10, "Owner"), false));
+        assert!(h.door_can_use(1, 1, &who(20, "Sub"), false));
+        assert!(!h.door_can_use(1, 1, &who(30, "Guest"), false));
+        assert!(!h.door_can_use(1, 1, &who(99, "Nobody"), false));
     }
 
     #[test]
@@ -357,10 +399,10 @@ mod tests {
             "bob" => Some(200),
             _ => None,
         });
-        assert!(h.door_can_use(1, 3, PlayerGuid::new(100), false));
-        assert!(h.door_can_use(1, 3, PlayerGuid::new(200), false));
-        assert!(!h.door_can_use(1, 3, PlayerGuid::new(300), false));
-        assert!(!h.door_can_use(1, 4, PlayerGuid::new(100), false));
+        assert!(h.door_can_use(1, 3, &who(100, "Nobody"), false));
+        assert!(h.door_can_use(1, 3, &who(200, "Nobody"), false));
+        assert!(!h.door_can_use(1, 3, &who(300, "Nobody"), false));
+        assert!(!h.door_can_use(1, 4, &who(100, "Nobody"), false));
     }
 
     #[test]
@@ -368,14 +410,14 @@ mod tests {
         let mut h = HouseManager::default();
         h.set_owner(1, PlayerGuid::new(10));
         h.apply_list_row(1, 2, "*", |_| None);
-        assert!(h.door_can_use(1, 2, PlayerGuid::new(999), false));
+        assert!(h.door_can_use(1, 2, &who(999, "Nobody"), false));
     }
 
     #[test]
     fn door_can_use_can_edit_houses() {
         let mut h = HouseManager::default();
         h.set_owner(1, PlayerGuid::new(10));
-        assert!(h.door_can_use(1, 1, PlayerGuid::new(999), true));
+        assert!(h.door_can_use(1, 1, &who(999, "Nobody"), true));
     }
 
     #[test]
@@ -388,9 +430,9 @@ mod tests {
         h.apply_list_row(1, SUBOWNER_LIST, "sub", |n| {
             if n == "sub" { Some(20) } else { None }
         });
-        assert!(h.is_invited(1, PlayerGuid::new(30)));
-        assert!(h.door_can_use(1, 1, PlayerGuid::new(20), false));
-        assert!(!h.door_can_use(1, 1, PlayerGuid::new(30), false));
+        assert!(h.is_invited(1, &who(30, "guest")));
+        assert!(h.door_can_use(1, 1, &who(20, "sub"), false));
+        assert!(!h.door_can_use(1, 1, &who(30, "guest"), false));
     }
 
     #[test]
@@ -398,8 +440,8 @@ mod tests {
         let mut h = HouseManager::default();
         h.set_owner(1, PlayerGuid::new(10));
         h.apply_list_row(1, GUEST_LIST, "*", |_| None);
-        assert!(h.is_invited(1, PlayerGuid::new(999)));
-        assert!(!h.door_can_use(1, 1, PlayerGuid::new(999), false));
+        assert!(h.is_invited(1, &who(999, "Nobody")));
+        assert!(!h.door_can_use(1, 1, &who(999, "Nobody"), false));
     }
 
     #[test]
