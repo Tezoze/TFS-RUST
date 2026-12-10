@@ -157,8 +157,9 @@ impl GameWorld {
         // Surface the hotspot when a beat (or coalesced burst) burns real time. `delay_ms` is
         // how far the wall clock already fell behind *before* this call; `wall_ms` is how long
         // *this* advance took (usually dominated by ToDo/IdleStimulus pathfinding).
-        if wall_ms >= 100 || delay_ms >= LAG_SKIP_MOVEMENT_MS {
-            tracing::debug!(
+        // Warn as soon as one advance overruns a beat: that is what makes the next wake lag.
+        if wall_ms as u64 > beat_ms || delay_ms >= LAG_SKIP_MOVEMENT_MS {
+            tracing::warn!(
                 delay_ms,
                 wall_ms,
                 creatures_us,

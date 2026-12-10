@@ -116,6 +116,11 @@ serverSaveShutdown = true
 -- full depots).
 onlinePlayerSaveInterval = 0
 
+-- Seconds Ctrl+C (SIGINT) waits for the shutdown save (live map, houses, every
+-- online character) before the process is forced to exit. A forced exit rolls
+-- everyone online back to their last save, so keep this well above your save time.
+shutdownSaveTimeout = 120
+
 -- Load testing only. true loads data/scripts load-test scripts such as
 -- hunt_pressure.lua, which kills random wild monsters every second to simulate
 -- hunting load. Keep false on any server players use.

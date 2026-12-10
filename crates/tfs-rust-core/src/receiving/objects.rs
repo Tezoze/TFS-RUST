@@ -57,6 +57,9 @@ pub(super) fn use_item(world: &mut GameWorld, conn_id: ConnId, payload: UseItemP
         // single-object use is ungated). `ToDoAdd` preamble clears any pending armed
         // action + snapback (`cract.cc:993-1000`). Phase 4: 1098 reactive
         // `player_use_item` path deleted — both eras use the ToDo `TDUse` builder.
+        if world.hotkey_use_already_queued(cid, payload.pos) {
+            return;
+        }
         let obj = ActionObjectRef {
             pos: payload.pos,
             stack_pos: payload.stack_pos,
@@ -89,6 +92,9 @@ pub(super) fn use_item_ex(world: &mut GameWorld, conn_id: ConnId, payload: UseIt
         // `ToDoUse(2,…)` + `ToDoStart`. Same ToDo routing as `UseItem`; the execute
         // arm gates two-object use on `EarliestMultiuseTime` (S3). `open_index` = 0
         // (`UseItemEx` has no index byte). Phase 4: 1098 reactive path deleted.
+        if world.hotkey_use_already_queued(cid, payload.from_pos) {
+            return;
+        }
         let obj1 = ActionObjectRef {
             pos: payload.from_pos,
             stack_pos: payload.from_stack_pos,
@@ -138,6 +144,9 @@ pub(super) fn use_with_creature(
             return;
         };
         if world.drop_use_on_creature(from_pos, target_cid) {
+            return;
+        }
+        if world.hotkey_use_already_queued(cid, from_pos) {
             return;
         }
         // TFS `Game::playerUseWithCreature` — silent drop outside `areInRange<7,5,0>`

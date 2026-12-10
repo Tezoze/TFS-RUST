@@ -46,7 +46,8 @@
 //! `pathraw <byte>...` (raw `CGoPath` direction bytes, parsed by the 772 parser),
 //! `stop`, `cancel`, `logout`, `attack <label>`, `follow <label>`, `tactics <fight> <chase> <secure>`,
 //! `move <type> <dx> <dy> <tx> <ty> [count]` (drag a map object), `movez <type> <dx> <dy> <tx> <ty> <tz>`
-//! (drag to another floor), `use <type> <dx> <dy>`, `usewith <type> <slot> <totype> <tx> <ty>`,
+//! (drag to another floor), `use <type> <dx> <dy>`, `usewith <type> <slot> <totype> <tx> <ty>`
+//! (`<slot>` may be `win<W>.<S>`, slot S of open container window W),
 //! `usewith <type> <dx> <dy> <totype> <tx> <ty>` (map source), `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
 
@@ -223,10 +224,11 @@ pub enum Action {
         from: (i32, i32),
         slot: u8,
     },
-    /// `drop <type> <slot> dx dy`: drag an inventory object onto the map.
+    /// `drop <type> <slot> dx dy`: drag a carried object (a body slot or
+    /// `win<W>.<S>`) onto the map.
     Drop {
         item: u16,
-        slot: u8,
+        slot: CarriedRef,
         to: (i32, i32),
     },
     /// `shift <type> <slot> <slot>`: drag an inventory object into another slot.
@@ -255,11 +257,12 @@ pub enum Action {
     },
     /// `accepttrade`: accept the open trade (`CAcceptTrade`, receiving.cc:360).
     AcceptTrade,
-    /// `usewith <type> <slot> <totype> dx dy`: use an inventory object on a map object
-    /// (`CUseTwoObjects`); `totype` 99 is a creature.
+    /// `usewith <type> <slot> <totype> dx dy`: use a carried object on a map object
+    /// (`CUseTwoObjects`); `totype` 99 is a creature. `slot` is a body slot name or
+    /// `win<W>.<S>`, slot S of open container window W.
     UseWith {
         item: u16,
-        slot: u8,
+        slot: CarriedRef,
         target: u16,
         at: (i32, i32),
     },
@@ -271,11 +274,11 @@ pub enum Action {
         target: u16,
         at: (i32, i32),
     },
-    /// `useon <type> <slot> <label>`: use an inventory object on a creature from the
-    /// battle list (`CUseOnCreature`).
+    /// `useon <type> <slot> <label>`: use a carried object (as for `usewith`) on a
+    /// creature from the battle list (`CUseOnCreature`).
     UseOn {
         item: u16,
-        slot: u8,
+        slot: CarriedRef,
         target: String,
     },
     /// `say <word>`: talk in the default channel.
@@ -792,7 +795,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         },
         ("drop", 5) => Action::Drop {
             item: w[1].parse()?,
-            slot: slot_nr(w[2])?,
+            slot: carried_ref(w[2])?,
             to: (w[3].parse()?, w[4].parse()?),
         },
         ("shift", 4) => Action::Shift {
@@ -816,7 +819,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         },
         ("usewith", 6) => Action::UseWith {
             item: w[1].parse()?,
-            slot: slot_nr(w[2])?,
+            slot: carried_ref(w[2])?,
             target: w[3].parse()?,
             at: (w[4].parse()?, w[5].parse()?),
         },
@@ -828,7 +831,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         },
         ("useon", 4) => Action::UseOn {
             item: w[1].parse()?,
-            slot: slot_nr(w[2])?,
+            slot: carried_ref(w[2])?,
             target: w[3].to_string(),
         },
         ("trade", 5) => Action::Trade {
@@ -847,6 +850,36 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[1].parse()?, w[2].parse()?),
         },
         _ => bail!("unknown command `{}`", w.join(" ")),
+    })
+}
+
+/// A carried object as the client addresses it: the special coordinate
+/// (0xFFFF, `y`, `z`) with `RNum` = `z`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CarriedRef {
+    pub y: u16,
+    pub z: u8,
+}
+
+/// A body slot name, or `win<W>.<S>` for slot S of open container window W
+/// (y = 0x40 + W, z = S; the oracle's `ParityCarriedRef`).
+fn carried_ref(name: &str) -> Result<CarriedRef> {
+    if let Some(rest) = name.strip_prefix("win") {
+        let (window, slot) = rest
+            .split_once('.')
+            .ok_or_else(|| anyhow::anyhow!("container ref `{name}` needs win<W>.<S>"))?;
+        let window: u16 = window.parse()?;
+        if window > 15 {
+            bail!("container window `{window}` is above 15");
+        }
+        return Ok(CarriedRef {
+            y: 0x40 + window,
+            z: slot.parse()?,
+        });
+    }
+    Ok(CarriedRef {
+        y: u16::from(slot_nr(name)?),
+        z: 0,
     })
 }
 

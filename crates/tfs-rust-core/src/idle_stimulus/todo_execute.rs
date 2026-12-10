@@ -749,17 +749,11 @@ impl GameWorld {
                     .open_container_entries(cid)
                     .into_iter()
                     .find(|(_, id)| *id == container_id)?;
-                // The parent link's index can be stale; the slot is where the object
-                // sits in the container now.
-                let slot = self
-                    .container_registry
-                    .get(container_id)
-                    .and_then(|c| c.items.iter().position(|&i| i == item_id))?;
-                Position::new(
-                    0xFFFF,
-                    0x40 | u16::from(client_cid),
-                    u8::try_from(slot).ok()?,
-                )
+                // The parent's stored index can be stale or `INDEX_WHEREEVER` (255), as a
+                // 7.72 container inserts at the front; the slot is where it sits now.
+                let index = self.get_thing_index_in_container(container_id, item_id)?;
+                let index = u8::try_from(index).ok()?;
+                Position::new(0xFFFF, 0x40 | u16::from(client_cid), index)
             }
             _ => return None,
         };

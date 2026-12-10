@@ -24,7 +24,7 @@ use crate::ids::CreatureId;
 use crate::login::{self, LoginIngest, MAX_CONCURRENT_LOGIN_LOADS, MAX_QUEUED_LOGIN_LOADS};
 use crate::receiving::{PendingQueue, handle_game_packet};
 use tfs_rust_db::death::DeathStore;
-use tfs_rust_db::player::{LoadedPlayerData, PlayerStore};
+use tfs_rust_db::player::LoadedPlayerData;
 use tfs_rust_net::{
     GameCmdTx, MAX_GAME_COMMANDS_PER_TURN, OutRegistry, OutboundSendError, OutboundTx,
 };
@@ -113,10 +113,11 @@ async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()>
             "shutdown: flushing online players to DB"
         );
         let db = world.db.clone();
+        let datas: Vec<_> = datas.into_iter().map(std::sync::Arc::new).collect();
         let fut = async move {
-            PlayerStore::new(&db)
-                .save_players_and_houses(&datas, &houses)
-                .await
+            // Retried with a short backoff: one deadlock or dropped connection here
+            // would otherwise roll everyone online back to their last save (audit H4).
+            crate::persistence::player_save_queue::save_on_flush(&db, &datas, &houses).await
         };
         let joined = match crate::io_runtime::io_handle() {
             Some(h) => h.spawn(fut).await,
@@ -298,7 +299,9 @@ fn flush_pending_outgoing_inner(
             Err((OutboundSendError::Full, batch)) => {
                 // Soft backpressure: do not disconnect — dropping a floor-change `0x64`
                 // desyncs OTClient. Re-queue for the next flush; shed only on SlowClient.
-                warn!(
+                // Debug, not warn: this repeats every beat while a client is behind, and a
+                // client can cause it at will. `record_output_full` keeps the count.
+                debug!(
                     conn_id = conn.0,
                     queued_bytes = tx.queued_bytes(),
                     "output batch channel full — re-queuing (not shedding)"

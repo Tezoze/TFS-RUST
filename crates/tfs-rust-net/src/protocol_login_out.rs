@@ -13,6 +13,8 @@ use crate::message::NetworkMessage;
 const LOGIN_ERR_772: u8 = 0x0A;
 const LOGIN_ERR_NEW: u8 = 0x0B;
 const LOGIN_MOTD: u8 = 0x14;
+/// 772 `SV_CMD_LOGIN_ERROR` on the game port.
+const GAME_LOGIN_ERROR: u8 = 0x14;
 const LOGIN_SESSION: u8 = 0x28;
 const LOGIN_CHAR_LIST: u8 = 0x64;
 
@@ -31,6 +33,16 @@ pub fn build_login_error(caps: &ProtocolCaps, message: &str) -> Vec<u8> {
     };
     let mut m = NetworkMessage::new();
     m.write_u8(opcode);
+    m.write_string(message);
+    m.into_bytes()
+}
+
+/// Game-port login refusal: `SendLoginMessage(Connection, LOGIN_MESSAGE_ERROR, text, -1)`
+/// (`communication.cc`, `SV_CMD_LOGIN_ERROR` = `0x14`). TFS `ProtocolGame::disconnectClient`
+/// writes the same `0x14` + string on every era.
+pub fn build_game_login_error(message: &str) -> Vec<u8> {
+    let mut m = NetworkMessage::new();
+    m.write_u8(GAME_LOGIN_ERROR);
     m.write_string(message);
     m.into_bytes()
 }
@@ -218,6 +230,15 @@ pub fn build_login_success_packet(
 mod tests {
     use super::*;
     use tfs_rust_common::ProtocolVersion;
+
+    #[test]
+    fn game_login_error_is_0x14_and_the_text() {
+        // `SendLoginMessage(.., LOGIN_MESSAGE_ERROR, "Your account is banished.", -1)`.
+        let bytes = build_game_login_error("Your account is banished.");
+        assert_eq!(bytes[0], 0x14);
+        assert_eq!(u16::from_le_bytes([bytes[1], bytes[2]]), 25);
+        assert_eq!(&bytes[3..], b"Your account is banished.");
+    }
 
     #[test]
     fn inet_addr_le_bytes() {

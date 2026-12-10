@@ -176,6 +176,29 @@ fn sudden_death_rune_look_includes_spell_words_and_maglevel() {
     assert!(s.contains("It weighs 1.20 oz."), "weight: {s}");
 }
 
+/// 7.72 `Look` rune arm (`operate.cc:1406-1418`): magic level, spell words, charges.
+#[test]
+fn classic_rune_look_shows_magic_level_words_and_charges() {
+    let it = ItemType {
+        id: 3198,
+        name: "spell rune".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        type_tag: 10, // ITEM_TYPE_RUNE
+        weight: 120,
+        rune_spell_name: "adori gran".into(),
+        rune_mag_level: 3,
+        charges: 5,
+        ..Default::default()
+    };
+    let item = Item::from_item_type(&it, 5);
+    let s = item_look_description(&item, &it, 120, 1, None, None, None, None, true);
+    assert_eq!(
+        s,
+        "a spell rune for magic level 3. It's an \"adori gran\"-spell (5x).\nIt weighs 1.20 oz."
+    );
+}
+
 /// C++ `item.cpp` ~1407–1413 / TVP `item.cpp` ~1026–1031 — vial of manafluid.
 #[test]
 fn fluid_container_look_shows_of_fluid_name() {

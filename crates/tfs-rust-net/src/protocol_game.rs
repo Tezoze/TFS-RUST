@@ -161,7 +161,22 @@ async fn forward_game_packets_xtea_inner<R: AsyncRead + Unpin>(
         // 772 reads the next packet only after the game thread took the last one
         // (`receiving.cc:1799-1801`); here a small per-connection cap (audit H4).
         slot.acquire().await;
-        let Some(mut body) = read_sized_payload_with_recv(read, Some(recv_bytes)).await? else {
+        // A live client is never silent this long: the game pings it after 30 and 60
+        // rounds without a command and logs it out at 90 (`connections.cc:21-38`).
+        let next = tokio::time::timeout(
+            READ_IDLE_TIMEOUT,
+            read_sized_payload_with_recv(read, Some(recv_bytes)),
+        )
+        .await;
+        let body = match next {
+            Ok(r) => r,
+            Err(_) => {
+                slot.release();
+                tracing::debug!(conn_id = conn_id.0, "game connection idle; closing");
+                break;
+            }
+        };
+        let Some(mut body) = body.inspect_err(|_| slot.release())? else {
             slot.release();
             break;
         };
@@ -201,6 +216,10 @@ async fn forward_game_packets_xtea_inner<R: AsyncRead + Unpin>(
     }
     Ok(())
 }
+
+/// A logged-in connection that sends nothing for this long is closed (backstop for a
+/// peer that vanished without closing; the game's own timeout is 90 rounds).
+pub const READ_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// Bad packets one connection may send inside [`BAD_PACKET_WINDOW`] before it is closed.
 pub const MAX_BAD_PACKETS: u32 = 50;

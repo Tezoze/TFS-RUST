@@ -240,3 +240,142 @@ pub async fn gameworld_authentication_by_number(
     };
     gameworld_result(pool, account_id, character_name).await
 }
+
+/// Why a login with correct credentials is still refused — 772 `PerformRegistration`
+/// login codes 10, 11 and 12 (`communication.cc:775-794`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoginRefusal {
+    /// Code 10: the account has a running banishment.
+    AccountBanished,
+    /// Code 11: the character is locked until it is renamed.
+    NameLocked,
+    /// Code 12: the peer's IP address is banished.
+    IpBanished,
+}
+
+impl LoginRefusal {
+    /// The text 772 sends with `LOGIN_MESSAGE_ERROR` (`communication.cc:777-793`).
+    pub fn message(self) -> &'static str {
+        match self {
+            LoginRefusal::AccountBanished => "Your account is banished.",
+            LoginRefusal::NameLocked => "Your character is banished because of his/her name.",
+            LoginRefusal::IpBanished => "Your IP address is banished.",
+        }
+    }
+}
+
+/// True while a ban row still applies: `expires_at == 0` never expires, as in TFS
+/// `IOBan::isAccountBanned` (`ban.cpp`). Expired rows are cleaned up at boot
+/// (`startup_ops::expire_ops_rows`).
+pub fn ban_active(expires_at: i64, now_unix: i64) -> bool {
+    expires_at == 0 || expires_at > now_unix
+}
+
+/// Whether `account_id` has a running row in `account_bans`.
+pub async fn account_banished(pool: &DbPool, account_id: u32, now_unix: i64) -> Result<bool> {
+    let Ok(account_id) = i32::try_from(account_id) else {
+        return Ok(false);
+    };
+    let expires: Option<i64> =
+        sqlx::query_scalar("SELECT expires_at FROM account_bans WHERE account_id = ?")
+            .bind(account_id)
+            .fetch_optional(pool.inner())
+            .await
+            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    Ok(expires.is_some_and(|e| ban_active(e, now_unix)))
+}
+
+/// Whether `ip` (packed as `players.lastip` / `Player:getIp()`) has a running row in
+/// `ip_bans`. `0` (unknown peer) is never banned.
+pub async fn ip_banished(pool: &DbPool, ip: u32, now_unix: i64) -> Result<bool> {
+    if ip == 0 {
+        return Ok(false);
+    }
+    let expires: Option<i64> = sqlx::query_scalar("SELECT expires_at FROM ip_bans WHERE ip = ?")
+        .bind(ip)
+        .fetch_optional(pool.inner())
+        .await
+        .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    Ok(expires.is_some_and(|e| ban_active(e, now_unix)))
+}
+
+/// Whether the character has a row in `player_namelocks`.
+pub async fn character_name_locked(pool: &DbPool, character_name: &str) -> Result<bool> {
+    let found: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM player_namelocks nl \
+         INNER JOIN players p ON p.id = nl.player_id \
+         WHERE p.name = ? AND p.deletion = 0 LIMIT 1",
+    )
+    .bind(character_name)
+    .fetch_optional(pool.inner())
+    .await
+    .map_err(|e| TfsRustError::Database(e.to_string()))?;
+    Ok(found.is_some())
+}
+
+/// The ban checks of a game login, in the order of the 772 login codes (10, 11, 12).
+/// `None` lets the login through.
+pub async fn game_login_refusal(
+    pool: &DbPool,
+    account_id: u32,
+    character_name: &str,
+    ip: u32,
+    now_unix: i64,
+) -> Result<Option<LoginRefusal>> {
+    if account_banished(pool, account_id, now_unix).await? {
+        return Ok(Some(LoginRefusal::AccountBanished));
+    }
+    if character_name_locked(pool, character_name).await? {
+        return Ok(Some(LoginRefusal::NameLocked));
+    }
+    if ip_banished(pool, ip, now_unix).await? {
+        return Ok(Some(LoginRefusal::IpBanished));
+    }
+    Ok(None)
+}
+
+/// The ban checks of a character-list login: account, then IP.
+pub async fn account_login_refusal(
+    pool: &DbPool,
+    account_id: u32,
+    ip: u32,
+    now_unix: i64,
+) -> Result<Option<LoginRefusal>> {
+    if account_banished(pool, account_id, now_unix).await? {
+        return Ok(Some(LoginRefusal::AccountBanished));
+    }
+    if ip_banished(pool, ip, now_unix).await? {
+        return Ok(Some(LoginRefusal::IpBanished));
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod ban_tests {
+    use super::*;
+
+    #[test]
+    fn a_ban_runs_until_it_expires_and_zero_never_expires() {
+        assert!(ban_active(0, 1_000), "expires_at 0 is permanent");
+        assert!(ban_active(1_001, 1_000));
+        assert!(!ban_active(1_000, 1_000), "expired at the stated second");
+        assert!(!ban_active(999, 1_000));
+    }
+
+    #[test]
+    fn refusal_texts_match_the_772_login_messages() {
+        // `communication.cc:777-793`.
+        assert_eq!(
+            LoginRefusal::AccountBanished.message(),
+            "Your account is banished."
+        );
+        assert_eq!(
+            LoginRefusal::NameLocked.message(),
+            "Your character is banished because of his/her name."
+        );
+        assert_eq!(
+            LoginRefusal::IpBanished.message(),
+            "Your IP address is banished."
+        );
+    }
+}

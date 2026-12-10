@@ -375,6 +375,9 @@ end"#,
     let spells = lua
         .load_spell_scripts(data_dir)
         .map_err(|e| anyhow!("spell scripts: {e}"))?;
+    // `run_server` patches each rune's item type from its spell (level, magic level,
+    // name, charges), as TFS `luaSpellRegister` does; the look text reads them.
+    Arc::make_mut(&mut world.items_db).apply_rune_spell_defs(&spells);
     world.weapons = Arc::new(weapons);
     world.spells = Arc::new(spells);
     if npcs {
@@ -1141,9 +1144,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             })
         }
         Action::Drop { item, slot, to } => GamePacket::Throw(ThrowPayload {
-            from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+            from_pos: Position::new(0xFFFF, slot.y, slot.z),
             sprite_id: *item,
-            from_stack_pos: 0,
+            from_stack_pos: slot.z,
             to_pos: offset(to.0, to.1),
             count: 1,
         }),
@@ -1189,9 +1192,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
         } => {
             let to_pos = offset(at.0, at.1);
             GamePacket::UseItemEx(UseItemExPayload {
-                from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+                from_pos: Position::new(0xFFFF, slot.y, slot.z),
                 from_sprite_id: *item,
-                from_stack_pos: 0,
+                from_stack_pos: slot.z,
                 to_pos,
                 to_sprite_id: *target,
                 // A target that is gone (dug, fished) still goes out, as the oracle's
@@ -1225,9 +1228,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             })
         }
         Action::UseOn { item, slot, target } => GamePacket::UseWithCreature {
-            from_pos: Position::new(0xFFFF, u16::from(*slot), 0),
+            from_pos: Position::new(0xFFFF, slot.y, slot.z),
             sprite_id: *item,
-            from_stack_pos: 0,
+            from_stack_pos: slot.z,
             creature_id: target_wire(target)?,
         },
         Action::Trade { item, at, partner } => {

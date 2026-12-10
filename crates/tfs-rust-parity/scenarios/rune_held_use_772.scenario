@@ -1,0 +1,72 @@
+# A use packet every beat (50 ms), as a held 8.0 hotkey sends: on 7.72 every packet
+# clears the ToDo list and queues a fresh ToDoWait(100) (receiving.cc CUseOnCreature,
+# cract.cc ToDoAdd), so the rune fires only after the last packet. The 8.0 hotkey
+# repeat drop (hotkey_use_already_queued) must leave this 7.72 path unchanged.
+name rune_held_use_772
+seed 223
+beats 100
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 2000 2000
+equip p1 right 3198 20
+monster m1 cyclops 3 3
+at 5 p1 useon 3198 right m1
+at 6 p1 useon 3198 right m1
+at 7 p1 useon 3198 right m1
+at 8 p1 useon 3198 right m1
+at 9 p1 useon 3198 right m1
+at 10 p1 useon 3198 right m1
+at 11 p1 useon 3198 right m1
+at 12 p1 useon 3198 right m1
+at 13 p1 useon 3198 right m1
+at 14 p1 useon 3198 right m1
+at 15 p1 useon 3198 right m1
+at 16 p1 useon 3198 right m1
+at 17 p1 useon 3198 right m1
+at 18 p1 useon 3198 right m1
+at 19 p1 useon 3198 right m1
+at 20 p1 useon 3198 right m1
+at 21 p1 useon 3198 right m1
+at 22 p1 useon 3198 right m1
+at 23 p1 useon 3198 right m1
+at 24 p1 useon 3198 right m1
+at 25 p1 useon 3198 right m1
+at 26 p1 useon 3198 right m1
+at 27 p1 useon 3198 right m1
+at 28 p1 useon 3198 right m1
+at 29 p1 useon 3198 right m1
+at 30 p1 useon 3198 right m1
+at 31 p1 useon 3198 right m1
+at 32 p1 useon 3198 right m1
+at 33 p1 useon 3198 right m1
+at 34 p1 useon 3198 right m1
+at 35 p1 useon 3198 right m1
+at 36 p1 useon 3198 right m1
+at 37 p1 useon 3198 right m1
+at 38 p1 useon 3198 right m1
+at 39 p1 useon 3198 right m1
+at 40 p1 useon 3198 right m1
+at 41 p1 useon 3198 right m1
+at 42 p1 useon 3198 right m1
+at 43 p1 useon 3198 right m1
+at 44 p1 useon 3198 right m1
+at 45 p1 useon 3198 right m1
+at 46 p1 useon 3198 right m1
+at 47 p1 useon 3198 right m1
+at 48 p1 useon 3198 right m1
+at 49 p1 useon 3198 right m1
+at 50 p1 useon 3198 right m1
+at 51 p1 useon 3198 right m1
+at 52 p1 useon 3198 right m1
+at 53 p1 useon 3198 right m1
+at 54 p1 useon 3198 right m1
+at 55 p1 useon 3198 right m1
+at 56 p1 useon 3198 right m1
+at 57 p1 useon 3198 right m1
+at 58 p1 useon 3198 right m1
+at 59 p1 useon 3198 right m1
+at 60 p1 useon 3198 right m1

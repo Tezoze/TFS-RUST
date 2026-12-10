@@ -1331,6 +1331,12 @@ impl GameWorld {
         let spent = if let Some(item) = self.items.get_mut(item_id) {
             if item.count > 1 {
                 item.count -= 1;
+                // `Change(Obj, CHARGES, n - 1)` (`magic.cc:4057`): keep the charges
+                // attribute in step with the count it mirrors.
+                if item.charges() != 0 {
+                    let left = item.count;
+                    item.set_charges(left);
+                }
                 false
             } else {
                 true

@@ -2059,3 +2059,44 @@ fn ranged_attack_builder_skips_wait_for_fist() {
     assert_eq!(todo.queue.len(), 1);
     assert!(matches!(todo.queue[0], CreatureAction::Attack));
 }
+
+/// From protocol 780 a held hotkey's repeat is dropped while its use is still queued;
+/// 7.72 (no hotkeys) and non-hotkey uses keep `ToDoAdd`'s clear-and-restart.
+#[test]
+fn hotkey_use_repeat_dropped_only_from_780_while_queued() {
+    let hotkey = Position::new(0xFFFF, 0, 0);
+    let held_use = CreatureAction::Use {
+        obj1: ActionObjectRef {
+            pos: hotkey,
+            stack_pos: 0,
+            sprite_id: 3198,
+            creature_id: None,
+        },
+        obj2: None,
+        open_index: 0,
+        bound: None,
+    };
+    for (version, dropped) in [
+        (tfs_rust_common::ProtocolVersion::V772, false),
+        (tfs_rust_common::ProtocolVersion::V800, true),
+    ] {
+        let mut world = beat_driven_test_world();
+        world.codec = tfs_rust_net::Codec::from_version(version).expect("codec");
+        let cid = insert_test_player(&mut world, Position::new(100, 100, 7));
+        assert!(
+            !world.hotkey_use_already_queued(cid, hotkey),
+            "nothing queued yet"
+        );
+        world
+            .creatures
+            .get_mut(cid)
+            .unwrap()
+            .base_mut()
+            .todo
+            .queue
+            .push_back(held_use.clone());
+        assert_eq!(world.hotkey_use_already_queued(cid, hotkey), dropped);
+        // A use from the backpack or a body slot is never dropped.
+        assert!(!world.hotkey_use_already_queued(cid, Position::new(0xFFFF, 5, 0)));
+    }
+}

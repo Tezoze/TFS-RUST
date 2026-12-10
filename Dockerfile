@@ -61,4 +61,8 @@ USER tfs
 EXPOSE 7171 7172
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
     CMD bash -c 'echo > /dev/tcp/127.0.0.1/7171' || exit 1
+# `docker stop` sends this signal. SIGINT saves and exits at once; the default SIGTERM
+# starts the 7.72 six-minute close (`main.cc:90-94`), which Docker would kill long
+# before anything is saved.
+STOPSIGNAL SIGINT
 ENTRYPOINT ["/usr/local/bin/tfs-rust-entrypoint.sh"]

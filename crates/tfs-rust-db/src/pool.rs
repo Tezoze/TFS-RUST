@@ -1,4 +1,4 @@
-use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
+use sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions};
 use std::time::Duration;
 use tfs_rust_common::error::{Result, TfsRustError};
 use tokio::time::sleep;
@@ -26,6 +26,30 @@ impl Default for DbPoolConnectOptions {
     }
 }
 
+/// The `config.lua` `mysql*` connection values.
+#[derive(Debug, Clone, Copy)]
+pub struct DbConnectParts<'a> {
+    pub host: &'a str,
+    pub port: u16,
+    pub user: &'a str,
+    pub password: &'a str,
+    pub database: &'a str,
+}
+
+impl DbConnectParts<'_> {
+    fn to_connect_options(self) -> MySqlConnectOptions {
+        let mut o = MySqlConnectOptions::new()
+            .host(self.host)
+            .port(self.port)
+            .username(self.user)
+            .database(self.database);
+        if !self.password.is_empty() {
+            o = o.password(self.password);
+        }
+        o
+    }
+}
+
 #[derive(Clone)]
 pub struct DbPool {
     pool: MySqlPool,
@@ -34,6 +58,25 @@ pub struct DbPool {
 impl DbPool {
     /// Connect using explicit pool tuning (e.g. from `config.lua` `mysqlConnectionPoolSize`, …).
     pub async fn connect(url: &str, options: &DbPoolConnectOptions) -> Result<Self> {
+        let connect: MySqlConnectOptions = url
+            .parse()
+            .map_err(|e: sqlx::Error| TfsRustError::Database(e.to_string()))?;
+        Self::connect_with(connect, options).await
+    }
+
+    /// Connect from the separate `config.lua` `mysql*` values. Nothing is spliced into a
+    /// URL, so a password may hold `@`, `:`, `/`, `#`, `%` or `?` (audit M6).
+    pub async fn connect_parts(
+        parts: &DbConnectParts<'_>,
+        options: &DbPoolConnectOptions,
+    ) -> Result<Self> {
+        Self::connect_with(parts.to_connect_options(), options).await
+    }
+
+    async fn connect_with(
+        connect: MySqlConnectOptions,
+        options: &DbPoolConnectOptions,
+    ) -> Result<Self> {
         let min_connections = options.min_connections.min(options.max_connections);
         let mut builder = MySqlPoolOptions::new()
             .min_connections(min_connections)
@@ -41,7 +84,7 @@ impl DbPool {
             .acquire_timeout(options.acquire_timeout);
         builder = builder.idle_timeout(options.idle_timeout);
         let pool = builder
-            .connect(url)
+            .connect_with(connect)
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
 
@@ -120,5 +163,38 @@ impl DbPool {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A password with URL metacharacters reaches the driver unchanged (audit M6): the
+    /// old `mysql://user:pass@host` string cut it at the first `@`, `/`, `#` or `?`.
+    #[test]
+    fn connect_parts_keep_a_password_with_url_characters() {
+        let parts = DbConnectParts {
+            host: "db.example",
+            port: 3307,
+            user: "forgottenserver",
+            password: "p@ss:w/rd#1%?",
+            database: "forgottenserver",
+        };
+        let o = parts.to_connect_options();
+        assert_eq!(o.get_host(), "db.example");
+        assert_eq!(o.get_port(), 3307);
+        assert_eq!(o.get_username(), "forgottenserver");
+        assert_eq!(o.get_database(), Some("forgottenserver"));
+        // The URL built by the old code does not even parse to the same host.
+        let spliced = format!(
+            "mysql://{}:{}@{}:{}/{}",
+            parts.user, parts.password, parts.host, parts.port, parts.database
+        );
+        let parsed = spliced.parse::<MySqlConnectOptions>();
+        assert!(
+            parsed.map(|p| p.get_host() != "db.example").unwrap_or(true),
+            "the spliced URL is broken by the password"
+        );
     }
 }
