@@ -33,6 +33,7 @@ use crate::player::flags::{
 };
 use crate::return_value::ReturnValue;
 use tfs_rust_content::spells::InstantSpellDef;
+use tfs_rust_lua::{ScriptError, ScriptResult};
 use tfs_rust_net::ChannelOpenWire;
 use tfs_rust_net::CreatePrivateChannelWire;
 use tfs_rust_net::outgoing_extra;
@@ -69,7 +70,7 @@ impl GameWorld {
         creature_u64: u64,
         text: String,
         speak_type: u8,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "say: creature not found".to_string())?;
@@ -1356,10 +1357,10 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         text: String,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         if let Some(conn) = self.conn_for_creature(cid) {
             let msg =
                 outgoing_extra::send_text_message_simple(self.codec.failure_message_type(), &text);
@@ -1378,10 +1379,10 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         spec: tfs_rust_lua::ConditionApplySpec,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let ctype = condition_type_from_lua(spec.ctype);
         if ctype == ConditionType::Drunk {
             // E8: beer/wine stack — ignore Lua ticks / drunkenness (`moveuse.cc:1776-1782`).
@@ -1427,10 +1428,10 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         in_fight: bool,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         if in_fight {
             self.player_block_logout_infight(cid, false);
         } else {
@@ -1467,10 +1468,10 @@ impl GameWorld {
         ctype: i32,
         _cond_id: i32,
         sub_id: u32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let rust_ctype = condition_type_from_lua(ctype);
         let removed = if let Some(kind) = self.creatures.get_mut(cid) {
             let base = kind.base_mut();
@@ -1501,7 +1502,7 @@ impl GameWorld {
         channel_id: u16,
         speak_type: u8,
         text: String,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         use tfs_rust_net::ChannelMessageWire;
         let Some(channel) = self.chat.get_channel(channel_id) else {
             return Err("channel not found".into());

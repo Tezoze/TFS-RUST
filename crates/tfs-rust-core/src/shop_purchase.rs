@@ -13,6 +13,7 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
 use crate::player::money_lib::player_remove_total_money;
+use tfs_rust_lua::ScriptResult;
 
 /// Shopping bag used when the client sets `inBackpacks` and the shop did not name one.
 pub const DEFAULT_SHOPPING_BAG: u16 = 1988;
@@ -239,7 +240,7 @@ impl GameWorld {
         sub_type: u8,
         count: u32,
         query: &PurchaseQuery,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         if count == 0 {
             return Ok(());
         }

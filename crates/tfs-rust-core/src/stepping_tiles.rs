@@ -16,6 +16,7 @@ use crate::refused::LogRefused;
 use mlua::{Lua, Value};
 use slotmap::Key;
 use tfs_rust_common::Position;
+use tfs_rust_lua::ScriptResult;
 
 /// `MESSAGE_STATUS_DEFAULT` / `MESSAGE_INFO_DESCR` text classes.
 const MESSAGE_STATUS_DEFAULT: u8 = 0x15;
@@ -52,7 +53,7 @@ pub fn load_from_data_dir(data_dir: &Path) -> SteppingTileMaps {
     }
 }
 
-fn load_from_file(path: &Path) -> Result<SteppingTileMaps, String> {
+fn load_from_file(path: &Path) -> ScriptResult<SteppingTileMaps> {
     let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lua = Lua::new();
     let value: Value = lua
@@ -69,7 +70,7 @@ fn load_from_file(path: &Path) -> Result<SteppingTileMaps, String> {
     })
 }
 
-fn parse_id_map(root: &mlua::Table, key: &str) -> Result<HashMap<u16, u16>, String> {
+fn parse_id_map(root: &mlua::Table, key: &str) -> ScriptResult<HashMap<u16, u16>> {
     let value: Value = root.get(key).map_err(|e| e.to_string())?;
     let Value::Table(table) = value else {
         return Ok(HashMap::new());

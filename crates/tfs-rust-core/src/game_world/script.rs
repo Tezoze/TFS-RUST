@@ -1954,7 +1954,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         z: u8,
         item_type: u16,
     ) -> Result<bool, String> {
-        self.game_is_item_in_position(tfs_rust_common::Position { x, y, z }, item_type)
+        Ok(self.game_is_item_in_position(tfs_rust_common::Position { x, y, z }, item_type)?)
     }
 
     fn game_is_decaying_item_in_position(
@@ -1964,7 +1964,8 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         z: u8,
         item_type: u16,
     ) -> Result<bool, String> {
-        self.game_is_decaying_item_in_position(tfs_rust_common::Position { x, y, z }, item_type)
+        Ok(self
+            .game_is_decaying_item_in_position(tfs_rust_common::Position { x, y, z }, item_type)?)
     }
 }
 

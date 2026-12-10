@@ -14,6 +14,7 @@ use crate::creature::Player;
 use crate::formulas::{FormulaHooks, MechanicsProfile};
 use crate::game_world::GameWorld;
 use crate::player::combat::SkillNr;
+use tfs_rust_lua::ScriptResult;
 
 /// TFS `SKILL_MAGLEVEL` (`enums.h:294`).
 const SKILL_MAGLEVEL: i32 = 7;
@@ -40,7 +41,7 @@ impl GameWorld {
         amount: u64,
         remove: bool,
         send_text: bool,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(false);
         };
@@ -89,7 +90,7 @@ impl GameWorld {
         creature_u64: u64,
         skill: i32,
         levels: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(false);
         };
@@ -154,7 +155,7 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         account_type: u8,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(false);
         };
@@ -183,7 +184,7 @@ impl GameWorld {
         speaker_u64: Option<u64>,
         text: String,
         talk_type: u8,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(false);
         };

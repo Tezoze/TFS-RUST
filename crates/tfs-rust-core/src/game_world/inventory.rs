@@ -40,6 +40,7 @@ use crate::player_inventory_util::{InventoryItemRef, ItemCylinder};
 use crate::return_value::ReturnValue;
 use crate::thing::LookTarget;
 use slotmap::Key;
+use tfs_rust_lua::{ScriptError, ScriptResult};
 
 impl GameWorld {
     /// O(1) reverse lookup via `creature_to_conn` (audit #4).
@@ -215,10 +216,10 @@ impl GameWorld {
         creature_u64: u64,
         item_type: u16,
         count: u16,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let count = count.max(1);
         let new_item = Item::new(item_type, count);
         let iid = self.items.insert(new_item);
@@ -258,10 +259,10 @@ impl GameWorld {
         count: u32,
         sub_type: i32,
         ignore_equipped: bool,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         Ok(self.player_remove_item_of_type(cid, item_type, count, sub_type, ignore_equipped))
     }
 
@@ -279,10 +280,10 @@ impl GameWorld {
         creature_u64: u64,
         depot_id: u32,
         auto_create: bool,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let chest = self.player_get_depot_chest(cid, depot_id, auto_create);
         if let Some(iid) = chest {
             self.player_set_last_depot_id(cid, depot_id);
@@ -298,20 +299,20 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         depot_id: u32,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         Ok(self
             .player_get_depot_locker(cid, depot_id)
             .map(|i| i.data().as_ffi()))
     }
 
     /// Lua `player:getInbox` — `luascript.cpp` `luaPlayerGetInbox`.
-    pub fn lua_script_get_inbox(&mut self, creature_u64: u64) -> Result<Option<u64>, String> {
+    pub fn lua_script_get_inbox(&mut self, creature_u64: u64) -> ScriptResult<Option<u64>> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         Ok(self.player_get_inbox(cid, true).map(|i| i.data().as_ffi()))
     }
 
@@ -321,11 +322,11 @@ impl GameWorld {
         item_u64: u64,
         dest: tfs_rust_lua::LuaMoveDestination,
         flags_bits: u32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         use tfs_rust_lua::LuaMoveDestination;
         let item_id = self
             .resolve_item_u64(item_u64)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         let from = self
             .resolve_or_repair_item_parent(item_id)
             .ok_or_else(|| "item has no parent".to_string())?;
@@ -344,7 +345,7 @@ impl GameWorld {
             LuaMoveDestination::Container { item_id: cid_u64 } => {
                 let cid = self
                     .resolve_item_u64(cid_u64)
-                    .ok_or_else(|| "container not found".to_string())?;
+                    .ok_or(ScriptError::ContainerNotFound)?;
                 Cylinder::Container {
                     item_id: cid,
                     index: INDEX_WHEREEVER,
@@ -353,7 +354,7 @@ impl GameWorld {
             LuaMoveDestination::Player { creature_id } => {
                 let pid = self
                     .resolve_creature_u64(creature_id)
-                    .ok_or_else(|| "player not found".to_string())?;
+                    .ok_or(ScriptError::PlayerNotFound)?;
                 Cylinder::Inventory {
                     player_id: pid,
                     slot: InventorySlot::Wherever as u8,
@@ -374,10 +375,10 @@ impl GameWorld {
     }
 
     /// Lua `item:remove` — `luascript.cpp` `luaItemRemove`.
-    pub fn lua_script_item_remove(&mut self, item_u64: u64, count: i32) -> Result<bool, String> {
+    pub fn lua_script_item_remove(&mut self, item_u64: u64, count: i32) -> ScriptResult<bool> {
         let item_id = self
             .resolve_item_u64(item_u64)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         let parent = self
             .resolve_or_repair_item_parent(item_id)
             .ok_or_else(|| "item has no parent".to_string())?;
@@ -419,10 +420,10 @@ impl GameWorld {
         count: u32,
         index: i32,
         flags_bits: u32,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         let container_id = self
             .resolve_item_u64(container_u64)
-            .ok_or_else(|| "container not found".to_string())?;
+            .ok_or(ScriptError::ContainerNotFound)?;
         self.hydrate_container_if_needed(container_id);
         let stackable = self
             .items_db
@@ -466,10 +467,10 @@ impl GameWorld {
         sub_type: i32,
         can_drop_on_map: bool,
         slot: u8,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let stackable = self
             .items_db
             .items
@@ -614,11 +615,11 @@ impl GameWorld {
         can_drop_on_map: bool,
         index: i32,
         flags_bits: u32,
-    ) -> Result<i32, String> {
+    ) -> ScriptResult<i32> {
         use tfs_rust_lua::LuaMoveDestination;
         let item_id = self
             .resolve_item_u64(item_u64)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         if self.items.get(item_id).and_then(|i| i.parent).is_some() {
             return Ok(ReturnValue::NotPossible as i32);
         }
@@ -662,49 +663,41 @@ impl GameWorld {
         Ok(rv as i32)
     }
 
-    pub fn lua_script_set_action_id(
-        &mut self,
-        item_u64: u64,
-        action_id: u16,
-    ) -> Result<(), String> {
+    pub fn lua_script_set_action_id(&mut self, item_u64: u64, action_id: u16) -> ScriptResult<()> {
         let iid = self
             .resolve_item_u64(item_u64)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         if let Some(item) = self.items.get_mut(iid) {
             item.set_action_id(action_id);
             Ok(())
         } else {
-            Err("item not found".into())
+            Err(ScriptError::ItemNotFound)
         }
     }
 
-    pub fn lua_script_set_unique_id(
-        &mut self,
-        item_u64: u64,
-        unique_id: u16,
-    ) -> Result<(), String> {
+    pub fn lua_script_set_unique_id(&mut self, item_u64: u64, unique_id: u16) -> ScriptResult<()> {
         let iid = self
             .resolve_item_u64(item_u64)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         if let Some(item) = self.items.get_mut(iid) {
             item.set_unique_id(unique_id);
             Ok(())
         } else {
-            Err("item not found".into())
+            Err(ScriptError::ItemNotFound)
         }
     }
 
-    pub fn lua_script_set_store_item(&mut self, item_u64: u64, store: bool) -> Result<(), String> {
+    pub fn lua_script_set_store_item(&mut self, item_u64: u64, store: bool) -> ScriptResult<()> {
         let iid = self
             .resolve_item_u64(item_u64)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         if let Some(item) = self.items.get_mut(iid) {
             item.attributes
                 .get_or_insert_with(|| Box::new(crate::item::attributes::ItemAttributes::new()))
                 .set_store_item(if store { 1 } else { 0 });
             Ok(())
         } else {
-            Err("item not found".into())
+            Err(ScriptError::ItemNotFound)
         }
     }
 
@@ -714,10 +707,10 @@ impl GameWorld {
         item_u64: u64,
         key: String,
         value: i64,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let iid = self
             .resolve_item_u64(item_u64)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         if let Some(item) = self.items.get_mut(iid) {
             item.attributes
                 .get_or_insert_with(|| Box::new(crate::item::attributes::ItemAttributes::new()))
@@ -727,7 +720,7 @@ impl GameWorld {
                 );
             Ok(())
         } else {
-            Err("item not found".into())
+            Err(ScriptError::ItemNotFound)
         }
     }
 
@@ -736,15 +729,15 @@ impl GameWorld {
     ///
     /// Capped at `MAX_FOOD` (1200) matching the `food.lua` "full" threshold.
     /// Eating does **not** arm Creatures-arm item regen (`SKILL_FED` Act stays 0).
-    pub fn lua_script_player_feed(&mut self, creature_u64: u64, amount: u32) -> Result<(), String> {
+    pub fn lua_script_player_feed(&mut self, creature_u64: u64, amount: u32) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         if let Some(p) = self.creatures.player_mut(cid) {
             p.food_remaining = (p.food_remaining.saturating_add(amount)).min(MAX_FOOD);
             Ok(())
         } else {
-            Err("not a player".into())
+            Err(ScriptError::NotAPlayer)
         }
     }
 
@@ -755,10 +748,10 @@ impl GameWorld {
         creature_u64: u64,
         key: u32,
         value: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         self.player_set_storage(cid, key, value)
     }
 
@@ -768,12 +761,12 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         town_id: u32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let Some(p) = self.creatures.player_mut(cid) else {
-            return Err("not a player".into());
+            return Err(ScriptError::NotAPlayer);
         };
         p.town_id = town_id as i32;
         Ok(())
@@ -784,7 +777,7 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         vocation_id: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "setVocation: creature not found".to_string())?;
@@ -815,7 +808,7 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         direction: u8,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "setDirection: creature not found".to_string())?;
@@ -844,12 +837,12 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         mana_change: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let Some(p) = self.creatures.player_mut(cid) else {
-            return Err("not a player".into());
+            return Err(ScriptError::NotAPlayer);
         };
         let new_mana = (p.mana + mana_change).clamp(0, p.max_mana);
         p.mana = new_mana;
@@ -867,21 +860,21 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         health_change: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let is_player = self.creatures.player(cid).is_some();
         let max_hp = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.effective_max_health(),
             Some(kind) => kind.base().max_health,
-            None => return Err("creature not found".into()),
+            None => return Err(ScriptError::CreatureNotFound),
         };
         let (before, after) = {
             let kind = self
                 .creatures
                 .get_mut(cid)
-                .ok_or_else(|| "creature not found".to_string())?;
+                .ok_or(ScriptError::CreatureNotFound)?;
             if kind.base().health <= 0 && health_change > 0 {
                 return Ok(());
             }
@@ -916,12 +909,12 @@ impl GameWorld {
         &mut self,
         creature_u64: u64,
         amount: u64,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         use crate::config::ConfigManager;
 
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let magic_tries =
             ConfigManager::scale_tries(amount, self.config.rate_magic().unwrap_or(1.0));
         let profile = self.mechanics.profile;
@@ -931,7 +924,7 @@ impl GameWorld {
                 let gained = p.magic_increase(magic_tries, &profile, hooks);
                 (gained, p.skills.maglevel)
             } else {
-                return Err("not a player".into());
+                return Err(ScriptError::NotAPlayer);
             }
         };
         self.notify_magic_tries_gained(cid, levels_gained, new_maglevel);
@@ -946,20 +939,17 @@ impl GameWorld {
         item_u64: u64,
         new_type: u16,
         sub_type: i32,
-    ) -> Result<bool, String> {
+    ) -> ScriptResult<bool> {
         let item_id = self
             .resolve_item_u64(item_u64)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         let old_type = self
             .items
             .get(item_id)
             .map(|i| i.item_type)
-            .ok_or_else(|| "item not found".to_string())?;
+            .ok_or(ScriptError::ItemNotFound)?;
         let old_sub = {
-            let item = self
-                .items
-                .get(item_id)
-                .ok_or_else(|| "item not found".to_string())?;
+            let item = self.items.get(item_id).ok_or(ScriptError::ItemNotFound)?;
             self.items_db
                 .items
                 .get(&item.item_type)

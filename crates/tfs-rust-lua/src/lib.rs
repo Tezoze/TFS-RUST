@@ -34,6 +34,7 @@ mod player_move_item;
 mod player_report_bug;
 pub mod runtime;
 mod script_depth;
+pub mod script_error;
 pub mod script_host;
 mod scripts_interface;
 mod spell_combat_compile;
@@ -97,6 +98,7 @@ pub use runtime::{
     PendingChatChannel, PendingMoveEvent, PendingTalkAction, RegisterLuaFunctions,
 };
 pub use script_depth::{MAX_SCRIPT_DEPTH, SCRIPT_DEPTH_EXCEEDED};
+pub use script_error::{ScriptError, ScriptResult};
 pub use script_host::ScriptHost;
 pub use scripts_interface::load_scripts_interface;
 pub use spell_combat_compile::{

@@ -20,6 +20,7 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::attributes::CustomAttrValue;
 use crate::refused::LogRefused;
+use tfs_rust_lua::ScriptResult;
 
 const MESSAGE_INFO_DESCR: u8 = 0x16;
 const MESSAGE_STATUS_SMALL: u8 = 0x17;
@@ -81,7 +82,7 @@ pub fn load_from_data_dir(data_dir: &Path) -> DoorIdTables {
     }
 }
 
-fn load_from_file(path: &Path) -> Result<DoorIdTables, String> {
+fn load_from_file(path: &Path) -> ScriptResult<DoorIdTables> {
     let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lua = Lua::new();
     let value: Value = lua
@@ -110,7 +111,7 @@ fn load_from_file(path: &Path) -> Result<DoorIdTables, String> {
     })
 }
 
-fn parse_id_set(root: &mlua::Table, key: &str) -> Result<HashSet<u16>, String> {
+fn parse_id_set(root: &mlua::Table, key: &str) -> ScriptResult<HashSet<u16>> {
     let value: Value = root.get(key).map_err(|e| e.to_string())?;
     let Value::Table(table) = value else {
         return Ok(HashSet::new());
@@ -125,7 +126,7 @@ fn parse_id_set(root: &mlua::Table, key: &str) -> Result<HashSet<u16>, String> {
     Ok(out)
 }
 
-fn parse_id_map(root: &mlua::Table, key: &str) -> Result<HashMap<u16, u16>, String> {
+fn parse_id_map(root: &mlua::Table, key: &str) -> ScriptResult<HashMap<u16, u16>> {
     let value: Value = root.get(key).map_err(|e| e.to_string())?;
     let Value::Table(table) = value else {
         return Ok(HashMap::new());

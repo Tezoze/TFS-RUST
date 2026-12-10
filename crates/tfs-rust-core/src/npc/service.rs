@@ -12,12 +12,13 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::player::money_lib::player_remove_total_money;
 use crate::spell::learn::persist_knows_spell_nr;
+use tfs_rust_lua::ScriptResult;
 
 const STORAGE_PROMOTION: u32 = 30018;
 const TRAVEL_EFFECT: u8 = 11;
 
 impl GameWorld {
-    pub(crate) fn npc_say_destinations(&mut self, npc: CreatureId) -> Result<(), String> {
+    pub(crate) fn npc_say_destinations(&mut self, npc: CreatureId) -> ScriptResult<()> {
         let def_id = match self.creatures.get(npc) {
             Some(CreatureKind::Npc(n)) => n.definition,
             _ => return Err("destinations: npc not found".into()),
@@ -41,7 +42,7 @@ impl GameWorld {
         npc: CreatureId,
         player: CreatureId,
         offer: &ServiceOffer,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let mut resolved = self.resolve_service(npc, offer)?;
         resolved.price = self.service_discounted_price(player, &resolved);
         if resolved.premium && !self.player_is_premium(player) {
@@ -90,11 +91,7 @@ impl GameWorld {
         offer.price.saturating_sub(off)
     }
 
-    fn resolve_service(
-        &self,
-        npc: CreatureId,
-        offer: &ServiceOffer,
-    ) -> Result<ServiceOffer, String> {
+    fn resolve_service(&self, npc: CreatureId, offer: &ServiceOffer) -> ScriptResult<ServiceOffer> {
         let ServiceKind::Travel {
             destination: Some(name),
             ..
@@ -187,7 +184,7 @@ impl GameWorld {
         player: CreatureId,
         price: u32,
         purse: ServicePurse,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         if price == 0 {
             return Ok(());
         }
@@ -210,7 +207,7 @@ impl GameWorld {
         npc: CreatureId,
         player: CreatureId,
         offer: &ServiceOffer,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         match &offer.kind {
             ServiceKind::Bless { index } => self.add_blessing(player, *index),
             ServiceKind::Promote => self.promote(player),
@@ -238,9 +235,9 @@ impl GameWorld {
         }
     }
 
-    fn service_refuse(&mut self, npc: CreatureId, text: &str) -> Result<(), String> {
+    fn service_refuse(&mut self, npc: CreatureId, text: &str) -> ScriptResult<()> {
         self.npc_say_line(npc, text);
-        Err(text.to_string())
+        Err(text.into())
     }
 }
 
@@ -294,7 +291,7 @@ mod tests {
                 ),
             )
             .expect_err("short gold");
-        assert!(err.contains("enough money"));
+        assert!(err.to_string().contains("enough money"));
         match world.creatures.get(player) {
             Some(CreatureKind::Player(p)) => assert_eq!(p.blessings, before),
             _ => panic!("player"),

@@ -23,6 +23,7 @@ use crate::item::attributes::CustomAttrValue;
 use crate::player_flags::PLAYER_FLAG_HAS_INFINITE_CAPACITY;
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
+use tfs_rust_lua::ScriptResult;
 
 const CONTAINER_POSITION: u16 = 0xFFFF; // TFS CONTAINER_POSITION
 const CONST_ME_POFF: u8 = 3; // const.h CONST_ME_POFF
@@ -119,7 +120,7 @@ pub fn load_from_data_dir(data_dir: &Path) -> ToolIdTables {
     tables
 }
 
-fn load_tools_file(path: &Path) -> Result<ToolIdTables, String> {
+fn load_tools_file(path: &Path) -> ScriptResult<ToolIdTables> {
     let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lua = Lua::new();
     let value: Value = lua
@@ -154,7 +155,7 @@ fn load_tools_file(path: &Path) -> Result<ToolIdTables, String> {
     })
 }
 
-fn parse_move_item_policy(root: &mlua::Table) -> Result<MoveItemPolicyTables, String> {
+fn parse_move_item_policy(root: &mlua::Table) -> ScriptResult<MoveItemPolicyTables> {
     let value: Value = root.get("moveItemPolicy").unwrap_or(Value::Nil);
     let Value::Table(table) = value else {
         return Ok(MoveItemPolicyTables::default());
@@ -172,7 +173,7 @@ fn table_optional_u16(table: &mlua::Table, key: &str) -> Option<u16> {
     table.get(key).ok().and_then(|v| value_as_u16(&v))
 }
 
-fn parse_u16_map_field(table: &mlua::Table, key: &str) -> Result<HashMap<u16, u16>, String> {
+fn parse_u16_map_field(table: &mlua::Table, key: &str) -> ScriptResult<HashMap<u16, u16>> {
     let value: Value = table.get(key).map_err(|e| e.to_string())?;
     let Value::Table(map) = value else {
         return Ok(HashMap::new());
@@ -191,7 +192,7 @@ fn parse_u16_map_field(table: &mlua::Table, key: &str) -> Result<HashMap<u16, u1
     Ok(out)
 }
 
-fn load_scarab_file(path: &Path) -> Result<HashSet<(u16, u16, u8)>, String> {
+fn load_scarab_file(path: &Path) -> ScriptResult<HashSet<(u16, u16, u8)>> {
     let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lua = Lua::new();
     let value: Value = lua
@@ -226,7 +227,7 @@ fn load_scarab_file(path: &Path) -> Result<HashSet<(u16, u16, u8)>, String> {
     Ok(out)
 }
 
-fn parse_named_u16(root: &mlua::Table, key: &str) -> Result<HashMap<String, u16>, String> {
+fn parse_named_u16(root: &mlua::Table, key: &str) -> ScriptResult<HashMap<String, u16>> {
     let value: Value = root.get(key).map_err(|e| e.to_string())?;
     let Value::Table(table) = value else {
         return Ok(HashMap::new());
@@ -245,7 +246,7 @@ fn parse_named_u16(root: &mlua::Table, key: &str) -> Result<HashMap<String, u16>
     Ok(out)
 }
 
-fn parse_id_set(root: &mlua::Table, key: &str) -> Result<HashSet<u16>, String> {
+fn parse_id_set(root: &mlua::Table, key: &str) -> ScriptResult<HashSet<u16>> {
     let value: Value = root.get(key).map_err(|e| e.to_string())?;
     let Value::Table(table) = value else {
         return Ok(HashSet::new());
@@ -260,7 +261,7 @@ fn parse_id_set(root: &mlua::Table, key: &str) -> Result<HashSet<u16>, String> {
     Ok(out)
 }
 
-fn parse_id_map(root: &mlua::Table, key: &str) -> Result<HashMap<u16, u16>, String> {
+fn parse_id_map(root: &mlua::Table, key: &str) -> ScriptResult<HashMap<u16, u16>> {
     let value: Value = root.get(key).map_err(|e| e.to_string())?;
     let Value::Table(table) = value else {
         return Ok(HashMap::new());
