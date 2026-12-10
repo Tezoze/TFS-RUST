@@ -1,0 +1,16 @@
+# Monster raids (crmain.c ProcessMonsterRaids): an attack wave due this round
+# broadcasts its message (TALK_EVENT_MESSAGE), draws its count, then for each monster a
+# spot within the spread (random x then y, also for a spread of 0), skips a spot
+# SearchFreeField cannot place or one in a protection zone, creates the monster with
+# its effect, and gives it the wave's lifetime and roam radius. The rats leave when
+# their lifetime ends.
+name raid_772_wave
+seed 7711
+beats 90
+arena 12
+player p1 0 0
+level p1 50
+at 3 world raid rat 4 0 2 3 5 30 2 Rats_are_attacking_the_city!
+at 10 world raid orc -4 0 0 1 1 0 2147483647
+at 20 world raid snake 0 4 1 2 2 0 1
+wire

@@ -1,0 +1,5 @@
+scenario raid_772_wave
+heap: match (60 lines)
+rng: match (76 lines)
+state: match (3 lines)
+wire: match (12 lines)

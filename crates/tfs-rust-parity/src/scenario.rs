@@ -301,6 +301,18 @@ pub enum Action {
     /// `world refresh`: `RefreshSector` (`operate.c`) for every sector holding a
     /// `refresh` field, as `RefreshCylinders` reaches it.
     Refresh,
+    /// `world raid <race> dx dy <spread> <min> <max> <lifetime> <radius> [message]`: an
+    /// attack wave due this round (`TAttackWave` in `AttackWaveQueue`), run by the next
+    /// `ProcessMonsterRaids`. `_` in the message is a space.
+    Raid {
+        race: String,
+        at: (i32, i32),
+        spread: u16,
+        count: (u16, u16),
+        lifetime: u32,
+        radius: i32,
+        message: Option<String>,
+    },
 }
 
 /// Label of the pseudo-actor that runs map edits.
@@ -526,7 +538,10 @@ impl Scenario {
         for c in &s.commands {
             let world_edit = matches!(
                 c.action,
-                Action::PlaceItem { .. } | Action::ClearTile { .. } | Action::Refresh
+                Action::PlaceItem { .. }
+                    | Action::ClearTile { .. }
+                    | Action::Refresh
+                    | Action::Raid { .. }
             );
             if world_edit != (c.label == WORLD) {
                 bail!(
@@ -872,6 +887,15 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[1].parse()?, w[2].parse()?),
         },
         ("refresh", 1) => Action::Refresh,
+        ("raid", 9 | 10) => Action::Raid {
+            race: w[1].to_string(),
+            at: (w[2].parse()?, w[3].parse()?),
+            spread: w[4].parse()?,
+            count: (w[5].parse()?, w[6].parse()?),
+            lifetime: w[7].parse()?,
+            radius: w[8].parse()?,
+            message: w.get(9).map(|m| m.replace('_', " ")),
+        },
         _ => bail!("unknown command `{}`", w.join(" ")),
     })
 }

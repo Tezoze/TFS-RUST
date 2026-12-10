@@ -893,6 +893,28 @@ fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
                 world.refresh_cylinder(sx, sy);
             }
         }
+        Action::Raid {
+            race,
+            at,
+            spread,
+            count,
+            lifetime,
+            radius,
+            message,
+        } => {
+            world.queue_attack_wave_now(tfs_rust_core::raid_waves::AttackWave {
+                execution_round: 0,
+                message: message.clone(),
+                message_class: 19,
+                center: offset(at.0, at.1),
+                spread: *spread,
+                monster_name: Some(race.replace('_', " ")),
+                min_count: count.0,
+                max_count: count.1,
+                lifetime_rounds: *lifetime,
+                radius: *radius,
+            });
+        }
         _ => bail!("not a map edit"),
     }
     Ok(())
@@ -1306,7 +1328,10 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
             receiver: String::new(),
             text: text.clone(),
         }),
-        Action::PlaceItem { .. } | Action::ClearTile { .. } | Action::Refresh => {
+        Action::PlaceItem { .. }
+        | Action::ClearTile { .. }
+        | Action::Refresh
+        | Action::Raid { .. } => {
             bail!("map edit is not a packet")
         }
     })

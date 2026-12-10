@@ -171,6 +171,9 @@ appears as `?<id>`, which is itself a divergence.
 
 ## More scenario lines
 
+- `at N world raid <race> dx dy <spread> <min> <max> <lifetime> <radius> [message]`
+  queues an attack wave due this round; the next `ProcessMonsterRaids` runs it. The oracle
+  drops the raids its runtime files scheduled at startup.
 - `send <token>...` sends any client packet: `u8:N`, `u16:N`, `u32:N`, `str:text`
   (`_` is a space, `\n` a line break), `name:<label>` (a player's name), `id:<label>`
   (a creature id), `pos:dx:dy[:dz]`, `inv:<slot>`, `cont:<window>:<slot>` and
@@ -185,15 +188,16 @@ appears as `?<id>`, which is itself a divergence.
 
 ## Coverage (2026-12-10)
 
-1,307 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
+1,308 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
 behaviour (`monster_*`, one per race the lab can name), 58 player spells (every 7.72
 spell words), 53 teleports, 36 summons, 26 movement, 22 depots, 21 pushes, 19 NPCs,
 14 items, 11 runes, 9 PvP, and smaller sets for talk modes, containers, party, buddy
 list, outfits, turning objects, trade, conditions and gear, death, text and mail,
-weapons, keys and level doors, fishing, beds, fluids, chat channels, gamemaster requests
-and idle logout.
+weapons, keys and level doors, fishing, beds, fluids, chat channels, gamemaster requests,
+raid waves and idle logout.
 
-Not covered yet: the minute arm, raids from start to end, guilds, and the butterfly
+Not covered yet: the minute arm, raid files and their scheduling (`LoadMonsterRaids`),
+raid inventory items, guilds, and the butterfly
 races (their names are ambiguous in the lab).
 
 The lab runs the chat channel scripts' `canJoin` and `onSpeak` hooks, as `run_server`
