@@ -154,7 +154,7 @@ thread_local! {
     static SEARCH_SPAWN_PHASES: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
 }
 
-/// C++ `SearchSpawnField` (`info.cc:911`).
+/// 7.72 `SearchSpawnField` (`info.c`).
 pub(crate) fn search_spawn_field(
     distance: i32,
     center: Position,
@@ -163,10 +163,8 @@ pub(crate) fn search_spawn_field(
 ) -> Option<Position> {
     let minimize = distance >= 0;
     let distance = distance.unsigned_abs().min(30) as i32;
-    if distance == 0 {
-        let probe = probe_at(center);
-        return probe.login_possible.then_some(center);
-    }
+    // No radius-0 shortcut: the original still draws the `random(0, 99)` tie-break for the
+    // centre tile, so a shortcut would skip one draw of the shared stream.
 
     SEARCH_SPAWN_PHASES.with(|cell| {
         let mut phases = cell.borrow_mut();
@@ -192,8 +190,10 @@ pub(crate) fn search_spawn_field(
             let mut found = false;
             let mut expanded = false;
 
-            for oy in -distance..=distance {
-                for ox in -distance..=distance {
+            // 7.72 `SearchSpawnField` (`info.c`) scans x columns outermost
+            // (`for dx ... for dy ...`); this fixes the order of the tie-break draws.
+            for ox in -distance..=distance {
+                for oy in -distance..=distance {
                     if phases[idx(ox, oy)] != expansion_phase {
                         continue;
                     }
@@ -202,8 +202,8 @@ pub(crate) fn search_spawn_field(
                     let probe = probe_at(pos);
 
                     if probe.expansion_ok || expansion_phase == 0 {
-                        for ny in -1..=1 {
-                            for nx in -1..=1 {
+                        for nx in -1..=1 {
+                            for ny in -1..=1 {
                                 if nx == 0 && ny == 0 {
                                     continue;
                                 }
@@ -216,9 +216,11 @@ pub(crate) fn search_spawn_field(
                                 {
                                     continue;
                                 }
+                                // The original overwrites any neighbour still above this
+                                // phase, even one an orthogonal step already set lower:
+                                // `if(Map(dx+ddx, dy+ddy) > Pass) Map(...) = Pass + |ddx| + |ddy|`.
                                 let step = (nox - ox).abs() + (noy - oy).abs();
-                                let neighbor = phases[idx(nox, noy)];
-                                if neighbor > expansion_phase + step {
+                                if phases[idx(nox, noy)] > expansion_phase {
                                     phases[idx(nox, noy)] = expansion_phase + step;
                                 }
                             }

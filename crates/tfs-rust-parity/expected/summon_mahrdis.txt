@@ -1,13 +1,7 @@
 scenario summon_mahrdis
-heap: diverges at line 22 (beat 122); decompile 107 lines, rust 117 lines
-  decompile: {"b":122,"c":"~1","k":"ins","t":8000}
-  rust:      {"b":122,"c":"~1","k":"ins","t":6900}
-rng: diverges at line 110 (beat 121); decompile 477 lines, rust 531 lines
-  decompile: {"b":121,"k":"rng","v":942288560}
-  rust:      {"b":160,"k":"rng","v":942288560}
-state: diverges at line 14 (beat 160); decompile 39 lines, rust 37 lines
-  decompile: {"b":160,"c":"p1","d":"s","hp":7955,"k":"st","mp":495,"spd":124,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":160,"c":"p1","d":"s","hp":8626,"k":"st","mp":495,"spd":124,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 7 (beat 80); decompile 38 lines, rust 40 lines
+heap: match (107 lines)
+rng: match (477 lines)
+state: match (39 lines)
+wire: diverges at line 7 (beat 80); decompile 38 lines, rust 38 lines
   decompile: p1 hex[459] (812 chars): ...0705830f7d107d0705830e7d0f7d0705830e7d107d0705830e7d117d0705830d7d0f7d0705830d7d...
   rust:      p1 hex[459] (812 chars): ...0705830f7d107d0705830e7d117d0705830e7d107d0705830e7d0f7d0705830d7d117d0705830d7d...

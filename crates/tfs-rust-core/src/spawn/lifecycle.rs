@@ -904,14 +904,16 @@ impl GameWorld {
         Ok(true)
     }
 
-    /// 772 `SearchSummonField` — `info.cc:1118`. Picks a nearby free tile for `TSummonImpact`.
+    /// 7.72 `SearchSummonField` (`info.c`). Picks a nearby free tile for a summon.
     ///
     /// Gates: BANK, !UNPASS, !AVOID, !PZ, !House, ThrowPossible from origin. Tie-break =
-    /// `random(0, 99)` keeping the highest roll (`info.cc:1124–1140`).
+    /// `random(0, 99)` keeping the highest roll. The original scans x columns outermost
+    /// (`for dx ... for dy ...`), which fixes the order of the tie-break draws; fusion32 scanned
+    /// rows first.
     pub(crate) fn search_summon_field(&self, origin: Position, distance: i32) -> Option<Position> {
         let mut best: Option<(Position, i32)> = None;
-        for dy in -distance..=distance {
-            for dx in -distance..=distance {
+        for dx in -distance..=distance {
+            for dy in -distance..=distance {
                 let tie = self.parity_random(0, 99);
                 if best.is_some_and(|(_, b)| tie <= b) {
                     continue;

@@ -1,13 +1,7 @@
 scenario summon_infernatil
-heap: diverges at line 14 (beat 120); decompile 79 lines, rust 114 lines
-  decompile: {"b":120,"c":"m","k":"ins","t":6001}
-  rust:      {"b":120,"c":"m","k":"ins","t":8000}
-rng: diverges at line 172 (beat 136); decompile 361 lines, rust 557 lines
-  decompile: {"b":136,"k":"rng","v":244710334}
-  rust:      {"b":121,"k":"rng","v":244710334}
-state: diverges at line 10 (beat 121); decompile 14 lines, rust 12 lines
-  decompile: {"b":121,"c":"m","d":"s","hp":110000,"k":"st","spd":500,"tgt":"p1","x":1,"y":1,"z":0}
-  rust:      {"b":160,"c":"p1","d":"s","hp":0,"k":"st","mp":475,"spd":410,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 7 (beat 80); decompile 15 lines, rust 13 lines
+heap: match (79 lines)
+rng: match (361 lines)
+state: match (14 lines)
+wire: diverges at line 7 (beat 80); decompile 15 lines, rust 15 lines
   decompile: p1 hex[1949] (2302 chars): ...0707830f7d107d0707830e7d0f7d0707830e7d107d0707830e7d117d0707830d7d0f7d0707830d7d...
   rust:      p1 hex[1949] (2302 chars): ...0707830f7d107d0707830e7d117d0707830e7d107d0707830e7d0f7d0707830d7d117d0707830d7d...

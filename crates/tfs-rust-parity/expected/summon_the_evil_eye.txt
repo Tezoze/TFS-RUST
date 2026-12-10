@@ -1,13 +1,7 @@
 scenario summon_the_evil_eye
-heap: diverges at line 52 (beat 207); decompile 237 lines, rust 315 lines
-  decompile: {"b":207,"c":"~1","k":"ins","t":11200}
-  rust:      {"b":207,"c":"~1","k":"ins","t":11400}
-rng: diverges at line 254 (beat 230); decompile 730 lines, rust 879 lines
-  decompile: {"b":230,"k":"rng","v":1636378517}
-  rust:      {"b":228,"k":"rng","v":1636378517}
-state: diverges at line 23 (beat 231); decompile 68 lines, rust 73 lines
-  decompile: {"b":231,"c":"m","d":"s","hp":1100,"k":"st","spd":190,"tgt":"p1","x":4,"y":-1,"z":0}
-  rust:      {"b":228,"c":"p1","d":"s","hp":7699,"k":"st","mp":261,"spd":40,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 2 (beat 1); decompile 86 lines, rust 113 lines
+heap: match (237 lines)
+rng: match (730 lines)
+state: match (68 lines)
+wire: diverges at line 2 (beat 1); decompile 86 lines, rust 86 lines
   decompile: p1 hex[78] (696 chars): ...070e83117d107d070e83107d0f7d070e86<m>00a280a0d6222823180bd07bef00640000ef01ef010...
   rust:      p1 hex[78] (696 chars): ...070e83117d107d070e83107d117d070e86<m>00a280a0d6222823180bd07bef00640000ef01ef010...

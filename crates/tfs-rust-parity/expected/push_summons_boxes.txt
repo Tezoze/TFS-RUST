@@ -1,11 +1,5 @@
 scenario push_summons_boxes
 heap: match (169 lines)
-rng: diverges at line 236 (beat 649); decompile 291 lines, rust 292 lines
-  decompile: {"b":649,"k":"rng","v":464764134}
-  rust:      {"b":668,"k":"rng","v":464764134}
-state: diverges at line 31 (beat 668); decompile 36 lines, rust 36 lines
-  decompile: {"b":668,"c":"p1","d":"s","hp":646,"k":"st","mp":295,"spd":518,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":668,"c":"p1","d":"s","hp":555,"k":"st","mp":295,"spd":518,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 24 (beat 468); decompile 71 lines, rust 71 lines
-  decompile: p1 hex[353] (487 chars): ...520706f69736f6e65642e6a107d0e7d07610000000000<~1>0d00706f69736f6e207370696465726...
-  rust:      p1 hex[353] (487 chars): ...520706f69736f6e65642e6a117d0e7d07610000000000<~1>0d00706f69736f6e207370696465726...
+rng: match (291 lines)
+state: match (36 lines)
+wire: match (71 lines)

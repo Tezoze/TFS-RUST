@@ -1,13 +1,5 @@
 scenario summon_marid
-heap: diverges at line 47 (beat 321); decompile 103 lines, rust 101 lines
-  decompile: {"b":321,"c":"~2","k":"ins","t":16051}
-  rust:      {"b":321,"c":"~2","k":"ins","t":18000}
-rng: diverges at line 274 (beat 360); decompile 544 lines, rust 551 lines
-  decompile: {"b":360,"k":"rng","v":198413714}
-  rust:      {"b":321,"k":"rng","v":198413714}
-state: diverges at line 21 (beat 360); decompile 29 lines, rust 29 lines
-  decompile: {"b":360,"c":"p1","d":"s","hp":7225,"k":"st","mp":495,"spd":176,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":360,"c":"p1","d":"s","hp":7256,"k":"st","mp":495,"spd":176,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 12 (beat 200); decompile 33 lines, rust 31 lines
-  decompile: p1 hex[1253] (1381 chars): ...2a4a2ac83107d107d070b6a0e7d0e7d07610000000000<~1>0a00626c756520646a696e6e6400500...
-  rust:      p1 hex[1253] (1381 chars): ...2a4a2ac83107d107d070b6a0f7d0d7d07610000000000<~1>0a00626c756520646a696e6e6400500...
+heap: match (103 lines)
+rng: match (544 lines)
+state: match (29 lines)
+wire: match (33 lines)

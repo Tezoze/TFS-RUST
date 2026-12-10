@@ -1,13 +1,7 @@
 scenario summon_thalas
-heap: diverges at line 53 (beat 480); decompile 157 lines, rust 187 lines
-  decompile: {"b":480,"c":"m","k":"ins","t":26000}
-  rust:      {"b":480,"c":"m","k":"ins","t":24001}
-rng: diverges at line 435 (beat 481); decompile 553 lines, rust 558 lines
-  decompile: {"b":481,"k":"rng","v":1820493232}
-  rust:      {"b":483,"k":"rng","v":1820493232}
-state: diverges at line 38 (beat 520); decompile 43 lines, rust 46 lines
-  decompile: {"b":520,"c":"p1","d":"s","hp":6791,"k":"st","mp":495,"spd":136,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":481,"c":"m","d":"n","hp":4100,"k":"st","spd":260,"tgt":"p1","x":1,"y":0,"z":0}
-wire: diverges at line 29 (beat 480); decompile 46 lines, rust 52 lines
-  decompile: p1 hex[341] (1560 chars): ...520706f69736f6e65642e6a117d137d07610000000000<~1>0500736c696d6564001300000000000...
-  rust:      p1 hex[341] (1546 chars): ...520706f69736f6e65642e6a137d117d07610000000000<~1>0500736c696d6564001300000000000...
+heap: match (157 lines)
+rng: match (553 lines)
+state: match (43 lines)
+wire: diverges at line 29 (beat 480); decompile 46 lines, rust 46 lines
+  decompile: p1 hex[1208] (1560 chars): ...704830f7d117d0715830e7d107d0715830e7d117d0715830e7d127d0715830d7d107d0715830d7d1...
+  rust:      p1 hex[1208] (1560 chars): ...704830f7d117d0715830e7d127d0715830e7d117d0715830e7d107d0715830d7d127d0715830d7d1...

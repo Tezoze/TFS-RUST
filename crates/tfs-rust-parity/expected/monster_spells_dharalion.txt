@@ -1,13 +1,5 @@
 scenario monster_spells_dharalion
-heap: diverges at line 66 (beat 295); decompile 156 lines, rust 154 lines
-  decompile: {"b":295,"c":"~1","k":"ins","t":15600}
-  rust:      {"b":295,"c":"~1","k":"ins","t":16650}
-rng: diverges at line 220 (beat 335); decompile 404 lines, rust 400 lines
-  decompile: {"b":335,"k":"rng","v":1131621370}
-  rust:      {"b":333,"k":"rng","v":1131621370}
-state: diverges at line 15 (beat 356); decompile 31 lines, rust 29 lines
-  decompile: {"b":356,"c":"p1","d":"s","hp":8648,"k":"st","mp":348,"spd":418,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":333,"c":"p1","d":"s","hp":8546,"k":"st","mp":405,"spd":418,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 19 (beat 293); decompile 51 lines, rust 52 lines
-  decompile: p1 hex[3] (139 chars): ...6a157d0e7d07610000000000<~1>0e0064656d6f6e20736b656c65746f6...
-  rust:      p1 hex[3] (139 chars): ...6a127d117d07610000000000<~1>0e0064656d6f6e20736b656c65746f6...
+heap: match (156 lines)
+rng: match (404 lines)
+state: match (31 lines)
+wire: match (51 lines)

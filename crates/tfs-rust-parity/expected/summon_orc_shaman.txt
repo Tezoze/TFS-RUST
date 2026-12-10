@@ -1,13 +1,5 @@
 scenario summon_orc_shaman
-heap: diverges at line 6 (beat 2); decompile 287 lines, rust 307 lines
-  decompile: {"b":2,"c":"~1","k":"ins","t":101}
-  rust:      {"b":2,"c":"~1","k":"ins","t":2050}
-rng: diverges at line 50 (beat 41); decompile 582 lines, rust 605 lines
-  decompile: {"b":41,"k":"rng","v":300644618}
-  rust:      {"b":2,"k":"rng","v":300644618}
-state: diverges at line 6 (beat 105); decompile 43 lines, rust 52 lines
-  decompile: {"b":105,"c":"m","d":"n","hp":115,"k":"st","spd":140,"tgt":"p1","x":4,"y":-1,"z":0}
-  rust:      {"b":84,"c":"m","d":"n","hp":115,"k":"st","spd":140,"tgt":"p1","x":4,"y":-1,"z":0}
-wire: diverges at line 2 (beat 1); decompile 115 lines, rust 106 lines
-  decompile: p1 hex[3] (125 chars): ...6a147d0e7d07610000000000<~1>0500736e616b6564001c00000000000...
-  rust:      p1 hex[3] (125 chars): ...6a117d117d07610000000000<~1>0500736e616b6564001c00000000000...
+heap: match (287 lines)
+rng: match (582 lines)
+state: match (43 lines)
+wire: match (115 lines)

@@ -1,13 +1,5 @@
 scenario summon_omruc
-heap: diverges at line 30 (beat 118); decompile 179 lines, rust 189 lines
-  decompile: {"b":118,"c":"~1","k":"ins","t":7200}
-  rust:      {"b":118,"c":"~1","k":"ins","t":6500}
-rng: diverges at line 127 (beat 144); decompile 505 lines, rust 502 lines
-  decompile: {"b":144,"k":"rng","v":1156945372}
-  rust:      {"b":145,"k":"rng","v":1156945372}
-state: diverges at line 12 (beat 189); decompile 41 lines, rust 46 lines
-  decompile: {"b":189,"c":"m","d":"s","hp":4300,"k":"st","spd":310,"tgt":"p1","x":4,"y":2,"z":0}
-  rust:      {"b":146,"c":"p1","d":"s","hp":7537,"k":"st","mp":495,"spd":92,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 8 (beat 104); decompile 63 lines, rust 63 lines
-  decompile: p1 hex[30] (152 chars): ...000000083147d107d070d6a137d117d07610000000000<~1>07007374616c6b65726400800061745...
-  rust:      p1 hex[30] (152 chars): ...000000083147d107d070d6a157d0f7d07610000000000<~1>07007374616c6b65726400800061745...
+heap: match (179 lines)
+rng: match (505 lines)
+state: match (41 lines)
+wire: match (63 lines)

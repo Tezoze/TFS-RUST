@@ -1,13 +1,5 @@
 scenario monster_spells_dipthrah
-heap: diverges at line 74 (beat 321); decompile 297 lines, rust 290 lines
-  decompile: {"b":321,"c":"~2","k":"ins","t":16051}
-  rust:      {"b":321,"c":"~2","k":"ins","t":17050}
-rng: diverges at line 312 (beat 321); decompile 739 lines, rust 702 lines
-  decompile: {"b":321,"k":"rng","v":1071856919}
-  rust:      {"b":325,"k":"rng","v":1071856919}
-state: diverges at line 24 (beat 345); decompile 44 lines, rust 54 lines
-  decompile: {"b":345,"c":"p1","d":"s","hp":6271,"k":"st","mp":0,"spd":418,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":325,"c":"p1","d":"s","hp":6238,"k":"st","mp":0,"spd":418,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 24 (beat 280); decompile 102 lines, rust 102 lines
-  decompile: p1 hex[669] (795 chars): ...86<m>0083107d107d070e6a117d117d07610000000000<~2>090070726965737465737364003a000...
-  rust:      p1 hex[669] (795 chars): ...86<m>0083107d107d070e6a137d0f7d07610000000000<~2>090070726965737465737364003a000...
+heap: match (297 lines)
+rng: match (739 lines)
+state: match (44 lines)
+wire: match (102 lines)

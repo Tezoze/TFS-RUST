@@ -1,13 +1,5 @@
 scenario summon_lizard_snakecharmer
-heap: diverges at line 90 (beat 257); decompile 247 lines, rust 310 lines
-  decompile: {"b":257,"c":"~3","k":"ins","t":14100}
-  rust:      {"b":257,"c":"~3","k":"ins","t":12851}
-rng: diverges at line 212 (beat 264); decompile 542 lines, rust 647 lines
-  decompile: {"b":264,"k":"rng","v":2119613849}
-  rust:      {"b":258,"k":"rng","v":2119613849}
-state: diverges at line 19 (beat 336); decompile 41 lines, rust 53 lines
-  decompile: {"b":336,"c":"m","d":"n","hp":325,"k":"st","spd":184,"tgt":"p1","x":4,"y":-3,"z":0}
-  rust:      {"b":273,"c":"m","d":"n","hp":325,"k":"st","spd":184,"tgt":"p1","x":4,"y":-3,"z":0}
-wire: diverges at line 22 (beat 209); decompile 91 lines, rust 117 lines
-  decompile: p1 hex[3] (121 chars): ...6a167d0f7d07610000000000<~2>0500636f62726164005100000000000...
-  rust:      p1 hex[3] (121 chars): ...6a147d117d07610000000000<~2>0500636f62726164005100000000000...
+heap: match (247 lines)
+rng: match (542 lines)
+state: match (41 lines)
+wire: match (91 lines)

@@ -1,13 +1,5 @@
 scenario summon_lich
-heap: diverges at line 16 (beat 81); decompile 140 lines, rust 84 lines
-  decompile: {"b":81,"c":"~1","k":"ins","t":6000}
-  rust:      {"b":81,"c":"~1","k":"ins","t":4051}
-rng: diverges at line 90 (beat 81); decompile 665 lines, rust 437 lines
-  decompile: {"b":81,"k":"rng","v":1615922095}
-  rust:      {"b":120,"k":"rng","v":1615922095}
-state: diverges at line 9 (beat 81); decompile 34 lines, rust 32 lines
-  decompile: {"b":81,"c":"p1","d":"s","hp":8965,"k":"st","mp":495,"spd":40,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":120,"c":"p1","d":"s","hp":8802,"k":"st","mp":495,"spd":40,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 8 (beat 80); decompile 45 lines, rust 34 lines
-  decompile: p1 hex[23] (299 chars): ...86<m>0083107d107d07036a0f7d0f7d07610000000000<~1>0900626f6e65626561737464006500...
-  rust:      p1 hex[23] (285 chars): ...86<m>0083107d107d07036a117d0d7d07610000000000<~1>0900626f6e65626561737464006500...
+heap: match (140 lines)
+rng: match (665 lines)
+state: match (34 lines)
+wire: match (45 lines)

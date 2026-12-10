@@ -1,13 +1,7 @@
 scenario summon_morgaroth
-heap: diverges at line 14 (beat 42); decompile 75 lines, rust 77 lines
-  decompile: {"b":42,"c":"~1","k":"ins","t":4000}
-  rust:      {"b":42,"c":"~1","k":"ins","t":2750}
-rng: diverges at line 315 (beat 301); decompile 433 lines, rust 433 lines
-  decompile: {"b":301,"k":"rng","v":1042080438}
-  rust:      {"b":281,"k":"rng","v":1042080438}
-state: diverges at line 12 (beat 200); decompile 15 lines, rust 15 lines
-  decompile: {"b":200,"c":"p1","d":"s","hp":315,"k":"st","mp":0,"spd":418,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":200,"c":"p1","d":"s","hp":687,"k":"st","mp":0,"spd":418,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 6 (beat 40); decompile 17 lines, rust 17 lines
-  decompile: p1 hex[279] (398 chars): ...ef01ef010000648c<p1>5b6a0f7d127d07610000000000<~1>050064656d6f6e6400230000000000...
-  rust:      p1 hex[279] (398 chars): ...ef01ef010000648c<p1>5b6a137d0e7d07610000000000<~1>050064656d6f6e6400230000000000...
+heap: match (75 lines)
+rng: match (433 lines)
+state: match (15 lines)
+wire: diverges at line 15 (beat 240); decompile 17 lines, rust 17 lines
+  decompile: p1 hex[361] (2664 chars): ...752061726520646561642e0aa10a000a0044590a000a0046000a00a10a000a0044590a000a004459...
+  rust:      p1 hex[361] (2664 chars): ...752061726520646561642e0ab4132f00596f75207765726520646f776e6772616465642066726f6d...
