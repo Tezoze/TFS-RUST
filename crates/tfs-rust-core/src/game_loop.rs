@@ -24,7 +24,7 @@ use crate::ids::CreatureId;
 use crate::login::{self, LoginIngest, MAX_CONCURRENT_LOGIN_LOADS, MAX_QUEUED_LOGIN_LOADS};
 use crate::receiving::{PendingQueue, handle_game_packet};
 use tfs_rust_db::death::DeathStore;
-use tfs_rust_db::player::{LoadedPlayerData, PlayerStore};
+use tfs_rust_db::player::LoadedPlayerData;
 use tfs_rust_net::{
     GameCmdTx, MAX_GAME_COMMANDS_PER_TURN, OutRegistry, OutboundSendError, OutboundTx,
 };
@@ -113,10 +113,11 @@ async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()>
             "shutdown: flushing online players to DB"
         );
         let db = world.db.clone();
+        let datas: Vec<_> = datas.into_iter().map(std::sync::Arc::new).collect();
         let fut = async move {
-            PlayerStore::new(&db)
-                .save_players_and_houses(&datas, &houses)
-                .await
+            // Retried with a short backoff: one deadlock or dropped connection here
+            // would otherwise roll everyone online back to their last save (audit H4).
+            crate::persistence::player_save_queue::save_on_flush(&db, &datas, &houses).await
         };
         let joined = match crate::io_runtime::io_handle() {
             Some(h) => h.spawn(fut).await,
