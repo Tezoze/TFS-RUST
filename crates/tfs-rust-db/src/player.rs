@@ -148,192 +148,18 @@ impl<'a> PlayerStore<'a> {
     }
 
     /// Full load — C++ `IOLoginData::loadPlayer` (DB segments only; no `Player` object).
+    ///
+    /// Every segment is read inside one transaction, so the row, items, storage and
+    /// spells come from the same snapshot (InnoDB `REPEATABLE READ`). Read one statement
+    /// at a time, a write that committed between two of them (a depot rent payment, a
+    /// balance update) gave a character that mixed old and new data (audit M3).
+    /// 772 reads the whole character from one file (`crplayer.cc` `LoadData`).
     pub async fn load_player_full(&self, name: &str) -> Result<Option<LoadedPlayerData>> {
-        const SQL: &str = r#"SELECT id, name, account_id, group_id, sex, vocation, experience, level, maglevel,
-            health, healthmax, blessings, mana, manamax, manaspent, soul,
-            lookbody, lookfeet, lookhead, looklegs, looktype, lookaddons,
-            posx, posy, posz, cap, lastlogin, lastlogout, lastip, conditions,
-            skulltime, COALESCE(murder_timestamps, '') AS murder_timestamps, skull, town_id, balance, offlinetraining_time, offlinetraining_skill, stamina,
-            skill_fist, skill_fist_tries, skill_club, skill_club_tries, skill_sword, skill_sword_tries,
-            skill_axe, skill_axe_tries, skill_dist, skill_dist_tries, skill_shielding, skill_shielding_tries,
-            skill_fishing, skill_fishing_tries, direction, save, onlinetime, deletion,
-            food_remaining, soul_cycle, soul_count, soul_max_count
-            FROM players WHERE name = ? AND deletion = 0"#;
-
-        let Some(player) = self
-            .pool
+        self.pool
             .execute_with_retry(|| {
                 let pool = self.pool.inner().clone();
                 let name = name.to_string();
-                async move {
-                    sqlx::query_as::<_, PlayerRecord>(SQL)
-                        .bind(&name)
-                        .fetch_optional(&pool)
-                        .await
-                }
-            })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?
-        else {
-            return Ok(None);
-        };
-
-        let pid = player.id;
-        let account_id = player.account_id;
-
-        let (premium_ends_at, account_type): (u32, u8) = self
-            .pool
-            .execute_with_retry(|| {
-                let pool = self.pool.inner().clone();
-                async move {
-                    // `accounts.premium_ends_at` is `INT UNSIGNED` in TFS 1.4.2 — not `BIGINT`.
-                    // `accounts.type` is the account-level access tier (`enums.h:80-85`).
-                    // C++ `iologindata.cpp` `gameworldAuthentication` selects both from the
-                    // same `accounts` row — fold into one query to avoid a second round-trip.
-                    let row: (Option<u32>, Option<i32>) =
-                        sqlx::query_as("SELECT premium_ends_at, type FROM accounts WHERE id = ?")
-                            .bind(account_id)
-                            .fetch_one(&pool)
-                            .await?;
-                    let prem = row.0.unwrap_or(0);
-                    // `accounts.type` defaults to `ACCOUNT_TYPE_NORMAL` (1) when NULL/absent
-                    // (matches C++ `account_type_t::ACCOUNT_TYPE_NORMAL` fallback).
-                    let atype = row.1.unwrap_or(1).clamp(0, i32::from(u8::MAX)) as u8;
-                    Ok((prem, atype))
-                }
-            })
-            .await?;
-
-        let spells = self.load_spells(pid).await?;
-        let storage = self.load_storage(pid).await?;
-        let vip_list = self.load_vip_entries(account_id).await?;
-        let guild = self.load_guild(pid).await?;
-
-        let items = PlayerItemPayload {
-            inventory: ItemStore::new(self.pool)
-                .load_items(pid, ItemTable::Inventory)
-                .await?,
-            depot: ItemStore::new(self.pool)
-                .load_items(pid, ItemTable::Depot)
-                .await?,
-            inbox: ItemStore::new(self.pool)
-                .load_items(pid, ItemTable::Inbox)
-                .await?,
-            store_inbox: ItemStore::new(self.pool)
-                .load_items(pid, ItemTable::StoreInbox)
-                .await?,
-        };
-
-        Ok(Some(LoadedPlayerData {
-            player,
-            premium_ends_at,
-            account_type,
-            spells,
-            storage,
-            vip_list,
-            guild,
-            items,
-        }))
-    }
-
-    async fn load_spells(&self, player_id: i32) -> Result<Vec<String>> {
-        self.pool
-            .execute_with_retry(|| {
-                let pool = self.pool.inner().clone();
-                async move {
-                    sqlx::query_scalar::<_, String>(
-                        "SELECT name FROM player_spells WHERE player_id = ?",
-                    )
-                    .bind(player_id)
-                    .fetch_all(&pool)
-                    .await
-                }
-            })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
-    }
-
-    async fn load_storage(&self, player_id: i32) -> Result<Vec<(u32, i32)>> {
-        #[derive(FromRow)]
-        struct Row {
-            key: u32,
-            value: i32,
-        }
-        let rows = self
-            .pool
-            .execute_with_retry(|| {
-                let pool = self.pool.inner().clone();
-                async move {
-                    sqlx::query_as::<_, Row>(
-                        "SELECT `key`, `value` FROM player_storage WHERE player_id = ?",
-                    )
-                    .bind(player_id)
-                    .fetch_all(&pool)
-                    .await
-                }
-            })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
-        Ok(rows.into_iter().map(|r| (r.key, r.value)).collect())
-    }
-
-    async fn load_vip_entries(&self, account_id: i32) -> Result<Vec<VipEntry>> {
-        #[derive(FromRow)]
-        struct Row {
-            player_id: i32,
-            name: Option<String>,
-            description: String,
-            /// `tinyint unsigned` — sqlx MySQL decode is `u8`, not `i32`.
-            icon: u8,
-            notify: i8,
-        }
-        let rows: Vec<Row> = self
-            .pool
-            .execute_with_retry(|| {
-                let pool = self.pool.inner().clone();
-                async move {
-                    sqlx::query_as::<_, Row>(
-                        r#"SELECT v.player_id, p.name, v.description, v.icon, v.notify
-                           FROM account_viplist v
-                           INNER JOIN players p ON p.id = v.player_id
-                           WHERE v.account_id = ?"#,
-                    )
-                    .bind(account_id)
-                    .fetch_all(&pool)
-                    .await
-                }
-            })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
-        Ok(rows
-            .into_iter()
-            .map(|r| VipEntry {
-                player_id: r.player_id as u32,
-                name: r.name.unwrap_or_default(),
-                description: r.description,
-                icon: u32::from(r.icon),
-                notify: r.notify != 0,
-            })
-            .collect())
-    }
-
-    async fn load_guild(&self, player_id: i32) -> Result<Option<GuildMembershipRow>> {
-        self.pool
-            .execute_with_retry(|| {
-                let pool = self.pool.inner().clone();
-                async move {
-                    sqlx::query_as::<_, GuildMembershipRow>(
-                        "SELECT gm.guild_id, gm.rank_id, gm.nick, g.name AS guild_name, \
-                         COALESCE(gr.name, '') AS rank_name \
-                         FROM guild_membership gm \
-                         INNER JOIN guilds g ON g.id = gm.guild_id \
-                         LEFT JOIN guild_ranks gr ON gr.id = gm.rank_id \
-                         WHERE gm.player_id = ?",
-                    )
-                    .bind(player_id)
-                    .fetch_optional(&pool)
-                    .await
-                }
+                async move { load_player_snapshot(&pool, &name).await }
             })
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))
@@ -494,10 +320,16 @@ impl<'a> PlayerStore<'a> {
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
 
-        for spell in &data.spells {
-            sqlx::query("INSERT INTO player_spells (player_id, name) VALUES (?, ?)")
-                .bind(p.id)
-                .bind(spell)
+        // Multi-row inserts like the items (`ItemStore::save_items_tx`): one round trip
+        // per chunk instead of one per row (audit M5).
+        for chunk in data.spells.chunks(INSERT_CHUNK_ROWS) {
+            let mut qb = sqlx::QueryBuilder::<sqlx::MySql>::new(
+                "INSERT INTO player_spells (player_id, name) ",
+            );
+            qb.push_values(chunk, |mut row, spell| {
+                row.push_bind(p.id).push_bind(spell);
+            });
+            qb.build()
                 .execute(&mut **tx)
                 .await
                 .map_err(|e| TfsRustError::Database(e.to_string()))?;
@@ -518,11 +350,14 @@ impl<'a> PlayerStore<'a> {
             .await
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
 
-        for (k, v) in &data.storage {
-            sqlx::query("INSERT INTO player_storage (player_id, `key`, `value`) VALUES (?, ?, ?)")
-                .bind(p.id)
-                .bind(k)
-                .bind(v)
+        for chunk in data.storage.chunks(INSERT_CHUNK_ROWS) {
+            let mut qb = sqlx::QueryBuilder::<sqlx::MySql>::new(
+                "INSERT INTO player_storage (player_id, `key`, `value`) ",
+            );
+            qb.push_values(chunk, |mut row, (k, v)| {
+                row.push_bind(p.id).push_bind(*k).push_bind(*v);
+            });
+            qb.build()
                 .execute(&mut **tx)
                 .await
                 .map_err(|e| TfsRustError::Database(e.to_string()))?;
@@ -698,4 +533,111 @@ impl<'a> PlayerStore<'a> {
             .map_err(|e| TfsRustError::Database(e.to_string()))?;
         Ok(())
     }
+}
+
+/// Rows per multi-row `INSERT` of spells and storage values.
+const INSERT_CHUNK_ROWS: usize = 500;
+
+const LOAD_PLAYER_SQL: &str = r#"SELECT id, name, account_id, group_id, sex, vocation, experience, level, maglevel,
+    health, healthmax, blessings, mana, manamax, manaspent, soul,
+    lookbody, lookfeet, lookhead, looklegs, looktype, lookaddons,
+    posx, posy, posz, cap, lastlogin, lastlogout, lastip, conditions,
+    skulltime, COALESCE(murder_timestamps, '') AS murder_timestamps, skull, town_id, balance, offlinetraining_time, offlinetraining_skill, stamina,
+    skill_fist, skill_fist_tries, skill_club, skill_club_tries, skill_sword, skill_sword_tries,
+    skill_axe, skill_axe_tries, skill_dist, skill_dist_tries, skill_shielding, skill_shielding_tries,
+    skill_fishing, skill_fishing_tries, direction, save, onlinetime, deletion,
+    food_remaining, soul_cycle, soul_count, soul_max_count
+    FROM players WHERE name = ? AND deletion = 0"#;
+
+/// One character, read inside one read transaction.
+async fn load_player_snapshot(
+    pool: &sqlx::MySqlPool,
+    name: &str,
+) -> std::result::Result<Option<LoadedPlayerData>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+
+    let Some(player) = sqlx::query_as::<_, PlayerRecord>(LOAD_PLAYER_SQL)
+        .bind(name)
+        .fetch_optional(&mut *tx)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let pid = player.id;
+    let account_id = player.account_id;
+
+    // `accounts.premium_ends_at` is `INT UNSIGNED` in TFS 1.4.2 — not `BIGINT`.
+    // `accounts.type` is the account-level access tier (`enums.h:80-85`); it defaults to
+    // `ACCOUNT_TYPE_NORMAL` (1) when NULL (C++ `iologindata.cpp` `gameworldAuthentication`).
+    let account: (Option<u32>, Option<i32>) =
+        sqlx::query_as("SELECT premium_ends_at, type FROM accounts WHERE id = ?")
+            .bind(account_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let premium_ends_at = account.0.unwrap_or(0);
+    let account_type = account.1.unwrap_or(1).clamp(0, i32::from(u8::MAX)) as u8;
+
+    let spells =
+        sqlx::query_scalar::<_, String>("SELECT name FROM player_spells WHERE player_id = ?")
+            .bind(pid)
+            .fetch_all(&mut *tx)
+            .await?;
+
+    let storage: Vec<(u32, i32)> =
+        sqlx::query_as("SELECT `key`, `value` FROM player_storage WHERE player_id = ?")
+            .bind(pid)
+            .fetch_all(&mut *tx)
+            .await?;
+
+    // `icon` is `tinyint unsigned` — sqlx MySQL decodes it as `u8`, not `i32`.
+    let vip_rows: Vec<(i32, Option<String>, String, u8, i8)> = sqlx::query_as(
+        r#"SELECT v.player_id, p.name, v.description, v.icon, v.notify
+           FROM account_viplist v
+           INNER JOIN players p ON p.id = v.player_id
+           WHERE v.account_id = ?"#,
+    )
+    .bind(account_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let vip_list = vip_rows
+        .into_iter()
+        .map(|(player_id, name, description, icon, notify)| VipEntry {
+            player_id: player_id as u32,
+            name: name.unwrap_or_default(),
+            description,
+            icon: u32::from(icon),
+            notify: notify != 0,
+        })
+        .collect();
+
+    let guild = sqlx::query_as::<_, GuildMembershipRow>(
+        "SELECT gm.guild_id, gm.rank_id, gm.nick, g.name AS guild_name, \
+         COALESCE(gr.name, '') AS rank_name \
+         FROM guild_membership gm \
+         INNER JOIN guilds g ON g.id = gm.guild_id \
+         LEFT JOIN guild_ranks gr ON gr.id = gm.rank_id \
+         WHERE gm.player_id = ?",
+    )
+    .bind(pid)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let items = PlayerItemPayload {
+        inventory: ItemStore::load_items_on(&mut *tx, pid, ItemTable::Inventory).await?,
+        depot: ItemStore::load_items_on(&mut *tx, pid, ItemTable::Depot).await?,
+        inbox: ItemStore::load_items_on(&mut *tx, pid, ItemTable::Inbox).await?,
+        store_inbox: ItemStore::load_items_on(&mut *tx, pid, ItemTable::StoreInbox).await?,
+    };
+    tx.commit().await?;
+
+    Ok(Some(LoadedPlayerData {
+        player,
+        premium_ends_at,
+        account_type,
+        spells,
+        storage,
+        vip_list,
+        guild,
+        items,
+    }))
 }

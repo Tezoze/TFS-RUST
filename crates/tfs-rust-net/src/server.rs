@@ -9,14 +9,16 @@ use tracing::{debug, error, info, trace};
 use tfs_rust_common::{ConnId, GameCommand, ProtocolCaps, ProtocolVersion};
 
 use crate::accept_guard::{AcceptGuard, HANDSHAKE_TIMEOUT, PreauthPermit};
-use crate::frame_coalesce::encode_coalesced_frames;
+use crate::conn_teardown::{CLOSE_LINGER, WRITE_TIMEOUT, forward_until_writer_ends, run_writer};
 use crate::game_challenge::{GameChallenge, send_game_challenge};
 use crate::game_cmd_bus::GameCmdTx;
 use crate::game_first_packet::{FirstClientPacket, LoginIdentity, parse_first_client_packet};
 use crate::game_frame::{read_sized_payload, read_sized_payload_with_recv};
 use crate::outbound::OutboundTx;
-use crate::protocol_game::{encrypt_xtea_game_frame, forward_game_packets_xtea};
-use crate::protocol_login_out::{LoginSuccess, build_login_error, build_login_success};
+use crate::protocol_game::encrypt_xtea_game_frame;
+use crate::protocol_login_out::{
+    LoginSuccess, build_game_login_error, build_login_error, build_login_success,
+};
 use crate::xtea_tfs::expand_key;
 
 /// Per-connection writer registry — I/O thread insert/remove only; game thread mirrors via commands (GL-3).
@@ -133,6 +135,27 @@ impl Server {
     }
 }
 
+/// Peer IPv4 packed like `players.lastip` / `Player:getIp()` (octets a.b.c.d as an LE `u32`).
+/// `0` when the peer is not IPv4 or unknown.
+fn packed_peer_ipv4(stream: &TcpStream) -> u32 {
+    match stream.peer_addr() {
+        Ok(std::net::SocketAddr::V4(v)) => u32::from_le_bytes(v.ip().octets()),
+        Ok(std::net::SocketAddr::V6(v)) => v
+            .ip()
+            .to_ipv4_mapped()
+            .map(|ip| u32::from_le_bytes(ip.octets()))
+            .unwrap_or(0),
+        Err(_) => 0,
+    }
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+
 async fn drain_connection(mut stream: TcpStream) -> anyhow::Result<()> {
     let mut buf = [0u8; 4096];
     loop {
@@ -221,20 +244,30 @@ async fn handle_login_connection(
     }
     drop(permit);
 
+    let now = unix_now();
+    // A banished account or IP gets no character list (772 login codes 10 and 12,
+    // `communication.cc:775-794`; TFS `ProtocolLogin::getCharacterList` / `onRecvFirstMessage`).
+    let refusal = match &auth {
+        Some((account_id, _, _)) => {
+            let ip = packed_peer_ipv4(&stream);
+            tfs_rust_db::account_login_refusal(&cfg.db, *account_id, ip, now)
+                .await
+                .map_err(|e| anyhow::anyhow!(e))?
+        }
+        None => None,
+    };
+
     let (read_half, mut write_half) = stream.into_split();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64;
     let ticks = (now / 30) as u32;
 
     let account_display = identity.as_display();
-    let plain = match auth {
-        None => build_login_error(
+    let plain = match (auth, refusal) {
+        (None, _) => build_login_error(
             &cfg.protocol_caps,
             "Account name or password is not correct.",
         ),
-        Some((_, chars, prem)) => build_login_success(
+        (Some(_), Some(refusal)) => build_login_error(&cfg.protocol_caps, refusal.message()),
+        (Some((_, chars, prem)), None) => build_login_success(
             &cfg.protocol_caps,
             &LoginSuccess {
                 motd_num: cfg.motd_num,
@@ -274,15 +307,7 @@ async fn handle_game_connection(
     // is why the decompile sets both. App coalesce (`frame_coalesce`) is the batcher; Nagle
     // is not. Walk smoothness needs the write to leave the host without a delayed-ACK stall.
     let _ = stream.set_nodelay(true);
-    let peer_ip = match stream.peer_addr() {
-        Ok(std::net::SocketAddr::V4(v)) => u32::from_le_bytes(v.ip().octets()),
-        Ok(std::net::SocketAddr::V6(v)) => v
-            .ip()
-            .to_ipv4_mapped()
-            .map(|ip| u32::from_le_bytes(ip.octets()))
-            .unwrap_or(0),
-        Err(_) => 0,
-    };
+    let peer_ip = packed_peer_ipv4(&stream);
     let conn_id = ConnId(NEXT_CONN_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     trace!(
         conn_id = conn_id.0,
@@ -372,45 +397,59 @@ async fn handle_game_connection(
         }
     }
     drop(permit);
-    if acc.is_none() {
-        return Err(anyhow::anyhow!(
-            "Account name or password is not correct (gameworld auth)."
-        ));
+    // 772 `PerformRegistration` answers a refused login with `LOGIN_MESSAGE_ERROR` and
+    // closes (`communication.cc:746-794`): code 6 wrong password, 10 account banished,
+    // 11 name lock, 12 IP banished.
+    let refusal_text = match acc {
+        None => Some("Accountnumber or password is not correct."),
+        Some(account_id) => tfs_rust_db::game_login_refusal(
+            &wire.db,
+            account_id,
+            &game.character_name,
+            peer_ip,
+            unix_now(),
+        )
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?
+        .map(|r| r.message()),
+    };
+    if let Some(text) = refusal_text {
+        let plain = build_game_login_error(text);
+        let frame =
+            encrypt_xtea_game_frame(&plain, &expand_key(&game.xtea_key), &wire.protocol_caps);
+        let _ = stream.write_all(&frame).await;
+        let _ = stream.shutdown().await;
+        return Err(anyhow::anyhow!("game login refused: {text}"));
     }
 
     let xtea_key = game.xtea_key;
     let character_name = game.character_name.clone();
 
-    let (read_half, mut write_half) = stream.into_split();
+    let (read_half, write_half) = stream.into_split();
     let round_keys = expand_key(&xtea_key);
     let caps = wire.protocol_caps;
 
-    let (batch_tx, mut batch_rx) = OutboundTx::pair();
+    let (batch_tx, batch_rx) = OutboundTx::pair();
     {
-        let mut g = wire.out_registry.lock().expect("out_registry lock");
+        let mut g = wire.out_registry.lock().unwrap_or_else(|e| e.into_inner());
         g.insert(conn_id, batch_tx);
     }
     wire.cmd_tx
         .send(GameCommand::RegisterOutputSink { conn_id })
         .map_err(|_| anyhow::anyhow!("game command channel closed"))?;
 
-    let send_bytes = wire.send_bytes.clone();
-    tokio::spawn(async move {
-        // One `send()` per beat-batch (`communication.cc` `SendData` write loop).
-        // Frames are XTEA'd in `send_buf` (no per-frame scratch copy).
-        let mut send_buf = Vec::with_capacity(64 * 1024);
-        while let Some(blobs) = batch_rx.recv().await {
-            encode_coalesced_frames(&blobs, &round_keys, &caps, &mut send_buf);
-            if send_buf.is_empty() {
-                continue;
-            }
-            send_bytes.fetch_add(send_buf.len() as u64, std::sync::atomic::Ordering::Relaxed);
-            if write_half.write_all(&send_buf).await.is_err() {
-                break;
-            }
-        }
-        let _ = write_half.shutdown().await;
-    });
+    // The writer ends when the game thread closes the connection; the reader below
+    // ends with it (`conn_teardown`).
+    let (writer_done_tx, writer_done_rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(run_writer(
+        batch_rx,
+        write_half,
+        round_keys,
+        caps,
+        wire.send_bytes.clone(),
+        WRITE_TIMEOUT,
+        writer_done_tx,
+    ));
 
     wire.cmd_tx
         .send(GameCommand::PlayerLogin {
@@ -422,14 +461,17 @@ async fn handle_game_connection(
         })
         .map_err(|_| anyhow::anyhow!("game command channel closed"))?;
 
-    match forward_game_packets_xtea(
-        read_half,
+    let mut read_half = read_half;
+    match forward_until_writer_ends(
+        &mut read_half,
         conn_id,
         wire.cmd_tx.clone(),
         &round_keys,
         wire.protocol_version,
         &caps,
         &wire.recv_bytes,
+        writer_done_rx,
+        CLOSE_LINGER,
     )
     .await
     {

@@ -40,8 +40,61 @@ use tokio::task::JoinHandle;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 
-/// How often a failed job is retried before giving up.
-const MAX_SAVE_RETRIES: u8 = 3;
+/// Seconds to wait before each retry of a failed job (audit H4). A database restart or
+/// failover lasts seconds to a few minutes; retrying at once and then dropping the job
+/// lost logout saves for good. After the last delay the job is given up, so one job the
+/// database can never accept does not block every later save.
+const SAVE_RETRY_DELAYS_SECS: [u64; 10] = [1, 5, 15, 30, 60, 60, 60, 60, 60, 60];
+/// Retry delays of the awaited shutdown, reboot and panic writes. Short, because the
+/// process is about to exit (`shutdownSaveTimeout`, `panic_save::PANIC_SAVE_WAIT`).
+const FLUSH_RETRY_DELAYS_SECS: [u64; 3] = [1, 5, 15];
+
+/// Delay before retry number `retries_done + 1`, or `None` when the job is given up.
+fn save_retry_delay(retries_done: u8) -> Option<std::time::Duration> {
+    SAVE_RETRY_DELAYS_SECS
+        .get(usize::from(retries_done))
+        .map(|&s| std::time::Duration::from_secs(s))
+}
+
+/// Write one job, retrying a failure after each of `delays_secs`.
+async fn save_with_retry(
+    db: &tfs_rust_db::DbPool,
+    players: &[Arc<PlayerSaveData>],
+    houses: &HouseTilesSave,
+    delays_secs: &[u64],
+) -> tfs_rust_common::error::Result<()> {
+    let mut attempt = 0usize;
+    loop {
+        match PlayerStore::new(db)
+            .save_players_and_houses(players, houses)
+            .await
+        {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let Some(&delay) = delays_secs.get(attempt) else {
+                    return Err(e);
+                };
+                tracing::warn!(
+                    ?e,
+                    players = players.len(),
+                    retry_in_secs = delay,
+                    "awaited player save failed; retrying"
+                );
+                tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
+                attempt += 1;
+            }
+        }
+    }
+}
+
+/// The shutdown flush's own write of everyone still online, with the flush retries.
+pub(crate) async fn save_on_flush(
+    db: &tfs_rust_db::DbPool,
+    players: &[Arc<PlayerSaveData>],
+    houses: &HouseTilesSave,
+) -> tfs_rust_common::error::Result<()> {
+    save_with_retry(db, players, houses, &FLUSH_RETRY_DELAYS_SECS).await
+}
 /// Config key for the optional timed save of online characters, in minutes; 0 is off.
 const ONLINE_SAVE_INTERVAL_KEY: &str = "onlinePlayerSaveInterval";
 
@@ -193,19 +246,31 @@ impl PlayerSaveQueue {
     /// A job queued inside a step never starts before the step ends (`in_step`), so the
     /// in-flight job is always older than the failing step; the abort is only a backstop.
     fn take_for_flush_up_to(&mut self, max_seq: u64) -> (Option<JoinHandle<()>>, Vec<FlushJob>) {
-        let handle = match self.in_flight.take() {
+        let (handle, retrying) = match self.in_flight.take() {
             Some((job, Some(h))) if job.seq > max_seq => {
                 h.abort();
-                None
+                (None, None)
             }
-            Some((_, h)) => h,
-            None => None,
+            // A job in retry may be sleeping out its backoff. Stop it and write its
+            // snapshot first in the flush instead: writing the same snapshot twice is
+            // harmless, waiting a minute at shutdown is not.
+            Some((job, h)) if job.retries > 0 => {
+                if let Some(h) = &h {
+                    h.abort();
+                }
+                (h, Some((job.players, job.houses)))
+            }
+            Some((_, h)) => (h, None),
+            None => (None, None),
         };
-        let queued = self
-            .waiting
-            .drain(..)
-            .filter(|j| j.seq <= max_seq)
-            .map(|j| (j.players, j.houses))
+        let queued = retrying
+            .into_iter()
+            .chain(
+                self.waiting
+                    .drain(..)
+                    .filter(|j| j.seq <= max_seq)
+                    .map(|j| (j.players, j.houses)),
+            )
             .collect();
         self.pending.clear();
         (handle, queued)
@@ -278,7 +343,7 @@ impl PlayerSaveQueue {
         let Some(job) = self.waiting.pop_front() else {
             return;
         };
-        let handle = spawn_save(db.clone(), tx.clone(), &job);
+        let handle = spawn_save(db.clone(), tx.clone(), &job, std::time::Duration::ZERO);
         self.in_flight = Some((job, handle));
     }
 }
@@ -335,15 +400,16 @@ impl GameWorld {
         if job.id != job_id {
             return outcome;
         }
-        if !ok && job.retries < MAX_SAVE_RETRIES {
+        if !ok && let Some(delay) = save_retry_delay(job.retries) {
             job.retries += 1;
             tracing::warn!(
                 job = job.id,
                 players = job.players.len(),
                 retry = job.retries,
+                retry_in_secs = delay.as_secs(),
                 "player save failed; retrying"
             );
-            *handle = spawn_save(db, tx, job);
+            *handle = spawn_save(db, tx, job, delay);
             return outcome;
         }
         let Some((job, _)) = q.in_flight.take() else {
@@ -435,12 +501,16 @@ fn spawn_save(
     db: tfs_rust_db::DbPool,
     tx: tokio::sync::mpsc::UnboundedSender<GameCommand>,
     job: &SaveJob,
+    delay: std::time::Duration,
 ) -> Option<JoinHandle<()>> {
     let job_id = job.id;
     let reason = job.reason;
     let players = job.players.clone();
     let houses = job.houses.clone();
     crate::io_runtime::spawn_io(async move {
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
         let started = std::time::Instant::now();
         let ok = match PlayerStore::new(&db)
             .save_players_and_houses(&players, &houses)
@@ -498,10 +568,7 @@ async fn write_flush(world: &mut GameWorld, flush: (Option<JoinHandle<()>>, Vec<
     }
     let db = world.db.clone();
     for (players, houses) in queued {
-        if let Err(e) = PlayerStore::new(&db)
-            .save_players_and_houses(&players, &houses)
-            .await
-        {
+        if let Err(e) = save_with_retry(&db, &players, &houses, &FLUSH_RETRY_DELAYS_SECS).await {
             tracing::error!(
                 ?e,
                 players = players.len(),
@@ -586,6 +653,60 @@ mod tests {
             world.player_saves.in_flight.is_some(),
             "starts once the step ends"
         );
+    }
+
+    /// A failed save backs off instead of retrying at once, and is given up only after
+    /// the whole schedule (several minutes), not after three instant attempts.
+    #[test]
+    fn failed_save_backs_off_and_is_given_up_only_after_the_whole_schedule() {
+        assert_eq!(save_retry_delay(0), Some(std::time::Duration::from_secs(1)));
+        assert_eq!(save_retry_delay(1), Some(std::time::Duration::from_secs(5)));
+        let total: u64 = SAVE_RETRY_DELAYS_SECS.iter().sum();
+        assert!(total >= 300, "covers a database restart of several minutes");
+
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+        world.queue_player_save(save_data(42, 10), "logout");
+        let conn = ConnId(5);
+        world.player_saves.note_load_started(conn);
+        assert_eq!(
+            world.player_saves.login_gate(42, conn),
+            LoginSaveGate::WaitForSave
+        );
+        for n in 1..=SAVE_RETRY_DELAYS_SECS.len() {
+            world.apply_player_save_finished(in_flight_id(&world), false);
+            let (job, _) = world
+                .player_saves
+                .in_flight
+                .as_ref()
+                .expect("still retrying");
+            assert_eq!(usize::from(job.retries), n);
+            assert!(
+                world.player_saves.pending.contains_key(&42),
+                "a relog keeps waiting while the save is retried"
+            );
+        }
+        // The schedule is used up: the next failure gives the job up.
+        world.apply_player_save_finished(in_flight_id(&world), false);
+        assert_eq!(world.player_saves.in_flight_count(), 0);
+    }
+
+    /// Shutdown must not wait out a retry backoff: the retrying job is stopped and its
+    /// snapshot is written first by the flush, ahead of the queued jobs.
+    #[test]
+    fn flush_takes_over_a_job_that_is_waiting_to_retry() {
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+        world.queue_player_save(save_data(1, 10), "logout");
+        world.queue_player_save(save_data(2, 20), "logout");
+        world.apply_player_save_finished(in_flight_id(&world), false);
+        assert_eq!(world.player_saves.in_flight.as_ref().unwrap().0.retries, 1);
+        let (_, queued) = world.player_saves.take_for_flush();
+        let levels: Vec<i32> = queued
+            .iter()
+            .map(|(players, _)| players[0].player.level)
+            .collect();
+        assert_eq!(levels, vec![10, 20], "the retrying job is written first");
     }
 
     #[test]

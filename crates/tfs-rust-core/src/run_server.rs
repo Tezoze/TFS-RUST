@@ -393,7 +393,10 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     // `GameWorld` holds `ConfigManager` → mlua `Lua` (not `Send`); this future
     // already runs on the named `game` OS thread's `LocalSet`.
     // SIGINT → `GameCommand::Shutdown`; SIGTERM → `ScheduleClose { minutes: 6 }` (`main.cc:90-94`).
-    const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
+    // The flush writes the live map, every house and every online character. It must be
+    // allowed to finish: killing it rolls everyone online back to their last save. The
+    // limit only guards a wedged game thread; a second Ctrl+C still exits at once.
+    let graceful_shutdown_timeout = shutdown_save_timeout(config.as_ref());
     let force_exit = io_handle.spawn(async move {
         match wait_for_shutdown_signal().await {
             Ok(ShutdownSignal::Interrupt) => {
@@ -431,9 +434,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
                 }
                 std::process::exit(1);
             }
-            _ = tokio::time::sleep(GRACEFUL_SHUTDOWN_TIMEOUT) => {
+            _ = tokio::time::sleep(graceful_shutdown_timeout) => {
                 tracing::error!(
-                    timeout_secs = GRACEFUL_SHUTDOWN_TIMEOUT.as_secs(),
+                    timeout_secs = graceful_shutdown_timeout.as_secs(),
                     "graceful shutdown timed out — forcing process exit"
                 );
                 std::process::exit(1);
@@ -467,16 +470,45 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     Ok(())
 }
 
+/// Default for `shutdownSaveTimeout`, in seconds.
+const DEFAULT_SHUTDOWN_SAVE_TIMEOUT_SECS: i64 = 120;
+
+/// How long Ctrl+C waits for the shutdown save before forcing the process to exit
+/// (`config.lua` `shutdownSaveTimeout`, seconds, at least 10).
+fn shutdown_save_timeout(config: &ConfigManager) -> Duration {
+    let secs = crate::config::get_i64_or(
+        config,
+        "shutdownSaveTimeout",
+        DEFAULT_SHUTDOWN_SAVE_TIMEOUT_SECS,
+    )
+    .unwrap_or(DEFAULT_SHUTDOWN_SAVE_TIMEOUT_SECS);
+    Duration::from_secs(shutdown_save_timeout_secs(secs))
+}
+
+fn shutdown_save_timeout_secs(configured: i64) -> u64 {
+    u64::try_from(configured).unwrap_or(0).max(10)
+}
+
 /// Connect the MySQL pool (`DATABASE_URL` or `config.lua` `mysql*` keys), lend it to Lua
 /// and run the migrations.
 async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db::DbPool> {
     // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
-    let database_url = match std::env::var("DATABASE_URL") {
+    let pool_cfg = MysqlPoolConfig::from_config(config)
+        .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
+    info!(
+        min = pool_cfg.min_connections,
+        max = pool_cfg.max_connections,
+        idle_secs = pool_cfg.idle_timeout_secs,
+        acquire_secs = pool_cfg.acquire_timeout_secs,
+        "database pool: mysqlConnection* from config.lua"
+    );
+    let pool_options = pool_cfg.to_db_pool_options();
+    let db = match std::env::var("DATABASE_URL") {
         Ok(url) => {
             info!(
                 "database: using DATABASE_URL from environment (overrides config.lua mysql* keys)"
             );
-            url
+            tfs_rust_db::DbPool::connect(&url, &pool_options).await
         }
         Err(_) => {
             let db_cfg = DbConfig::from_config(config)
@@ -488,24 +520,19 @@ async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db:
                 database = %db_cfg.database,
                 "database: using mysql* keys from config.lua (set DATABASE_URL to override)"
             );
-            format!(
-                "mysql://{}:{}@{}:{}/{}",
-                db_cfg.user, db_cfg.pass, db_cfg.host, db_cfg.port, db_cfg.database
-            )
+            // Passed as separate values, never spliced into a URL: a password may hold
+            // `@`, `:`, `/`, `#`, `%` or `?`.
+            let parts = tfs_rust_db::DbConnectParts {
+                host: &db_cfg.host,
+                port: db_cfg.port,
+                user: &db_cfg.user,
+                password: &db_cfg.pass,
+                database: &db_cfg.database,
+            };
+            tfs_rust_db::DbPool::connect_parts(&parts, &pool_options).await
         }
-    };
-    let pool_cfg = MysqlPoolConfig::from_config(config)
-        .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
-    info!(
-        min = pool_cfg.min_connections,
-        max = pool_cfg.max_connections,
-        idle_secs = pool_cfg.idle_timeout_secs,
-        acquire_secs = pool_cfg.acquire_timeout_secs,
-        "database pool: mysqlConnection* from config.lua"
-    );
-    let db = tfs_rust_db::DbPool::connect(&database_url, &pool_cfg.to_db_pool_options())
-        .await
-        .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
+    }
+    .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
     crate::lua::database::bind_lua_db_pool(db.clone());
     let migrations_dir =
         tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -955,5 +982,21 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
         .await
     {
         tracing::warn!(error = %e, "boot house process failed");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shutdown_save_timeout_defaults_to_two_minutes_and_never_drops_below_ten_seconds() {
+        assert_eq!(
+            shutdown_save_timeout_secs(DEFAULT_SHUTDOWN_SAVE_TIMEOUT_SECS),
+            120
+        );
+        assert_eq!(shutdown_save_timeout_secs(600), 600);
+        assert_eq!(shutdown_save_timeout_secs(3), 10);
+        assert_eq!(shutdown_save_timeout_secs(-1), 10);
     }
 }
