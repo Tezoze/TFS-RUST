@@ -75,6 +75,7 @@ impl PendingLogin {
             | GameCommand::UnregisterOutputSink { .. }
             | GameCommand::HouseNamesResolved { .. }
             | GameCommand::VipLookupFinished { .. }
+            | GameCommand::ChannelNameLookupFinished { .. }
             | GameCommand::MailLookupFinished { .. }
             | GameCommand::MailDeliveryFinished { .. }
             | GameCommand::PlayerSaveFinished { .. }

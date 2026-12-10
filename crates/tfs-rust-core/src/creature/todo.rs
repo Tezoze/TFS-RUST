@@ -300,6 +300,24 @@ impl GameWorld {
 
     /// Push `Wait` onto the action queue with an absolute deadline
     /// (`cract.cc:1033` `ToDoWait` → `TD.Wait.Time = ServerMilliseconds + Delay`).
+    /// The packet handler's own `ToDoWait(100)` ahead of a `ToDoUse`/`ToDoTurn` builder:
+    /// its deadline and the queue slot it goes in, inserted only once the builder has
+    /// not thrown (the catch's `ToDoClear` would drop it).
+    fn leading_packet_wait(&self, cid: CreatureId) -> (usize, u64) {
+        let len = self
+            .creatures
+            .get(cid)
+            .map_or(0, |k| k.base().todo.queue.len());
+        (len, self.clock.server_ms.saturating_add(100))
+    }
+
+    fn insert_leading_packet_wait(&mut self, cid: CreatureId, (slot, deadline_ms): (usize, u64)) {
+        if let Some(k) = self.creatures.get_mut(cid) {
+            let queue = &mut k.base_mut().todo.queue;
+            queue.insert(slot.min(queue.len()), CreatureAction::Wait { deadline_ms });
+        }
+    }
+
     pub(crate) fn enqueue_creature_wait(&mut self, cid: CreatureId, delay_ms: u64) -> bool {
         let deadline_ms = self.clock.server_ms.saturating_add(delay_ms);
         let Some(k) = self.creatures.get_mut(cid) else {
@@ -585,6 +603,10 @@ impl GameWorld {
         let obj2 = obj2.map(|o2| self.bind_use_target_creature(o2));
         // D2/D6 — `UPSTAIRS`/`DOWNSTAIRS` z-floor before walk/wait (`cract.cc:1272-1276`).
         self.validate_action_object_z_floor(cid, obj1)?;
+        // `CUseObject` / `CUseTwoObjects` wait first (`receiving.c:856/898`), so a walk
+        // to the object starts a round later; `ToDoUse` then waits again before the use.
+        // A throw below clears it again (`ToDoClear` in the catch).
+        let first_wait = self.leading_packet_wait(cid);
         // D6 — `ObjectInRange(1)` enqueue-time range check (`cract.cc:1281-1283`).
         // If the player isn't adjacent to the map-tile source, enqueue `Go` walk
         // steps BEFORE `Wait{100}` + `Use` — matching the C++ `ToDoUse` builder which
@@ -604,6 +626,7 @@ impl GameWorld {
                 k.base_mut().todo.queue.push_back(CreatureAction::Go);
             }
         }
+        self.insert_leading_packet_wait(cid, first_wait);
         // `ToDoWait(100)` then `ToDoUse(...)` — `receiving.cc:384/430`.
         self.enqueue_creature_wait(cid, 100);
         if let Some(k) = self.creatures.get_mut(cid) {
@@ -731,6 +754,9 @@ impl GameWorld {
         self.validate_action_object_ref(cid, obj)?;
         // D2/D6 — `UPSTAIRS`/`DOWNSTAIRS` z-floor before walk/wait (`cract.cc:1334-1338`).
         self.validate_action_object_z_floor(cid, obj)?;
+        // `CTurnObject` waits first (`receiving.cc:980`), so a walk to the object starts
+        // a round later; `ToDoTurn` then walks and waits again (`cract.c:1161-1176`).
+        let first_wait = self.leading_packet_wait(cid);
         // D6 — `ObjectInRange(1)` enqueue-time range check (`cract.cc:1340-1341`).
         if !self.object_in_range(cid, obj.pos, 1) {
             let now = Instant::now();
@@ -743,6 +769,7 @@ impl GameWorld {
                 k.base_mut().todo.queue.push_back(CreatureAction::Go);
             }
         }
+        self.insert_leading_packet_wait(cid, first_wait);
         // `ToDoWait(100)` then `ToDoTurn(...)` — `receiving.cc:549`.
         self.enqueue_creature_wait(cid, 100);
         if let Some(k) = self.creatures.get_mut(cid) {

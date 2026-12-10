@@ -1,0 +1,34 @@
+# Fishing (moveuse.dat "Fishing": MultiUse fishing rod 3483 onto water 4597-4602):
+# with worms 3492 in the inventory each cast tests the fishing skill (TestSkill 80,50),
+# a catch creates a fish 3578, empties the water (4609-4614) and eats a worm; without
+# worms, or on fished-out water, only the splash effect shows.
+name fish_772_rod
+seed 3483
+beats 240
+arena 7
+player p1 0 0
+level p1 20
+skill p1 fishing 40
+equip p1 right 3483
+equip p1 ammo 3492 6
+item 4597 2 0
+item 4598 2 1
+item 4599 -2 0
+item 4600 -2 1
+item 4601 0 2
+item 4602 1 2
+watch 2 0
+watch 0 2
+at 5 p1 usewith 3483 right 4597 2 0
+at 25 p1 usewith 3483 right 4598 2 1
+at 45 p1 usewith 3483 right 4599 -2 0
+at 65 p1 usewith 3483 right 4600 -2 1
+at 85 p1 usewith 3483 right 4601 0 2
+at 105 p1 usewith 3483 right 4602 1 2
+at 125 p1 usewith 3483 right 4597 2 0
+at 145 p1 usewith 3483 right 4598 2 1
+at 165 p1 usewith 3483 right 4599 -2 0
+at 185 p1 usewith 3483 right 4600 -2 1
+at 205 p1 usewith 3483 right 4601 0 2
+at 225 p1 usewith 3483 right 4602 1 2
+wire

@@ -1,0 +1,5 @@
+scenario monster_race_dwarf_guard
+heap: match (102 lines)
+rng: match (239 lines)
+state: match (61 lines)
+wire: match (32 lines)

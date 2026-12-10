@@ -241,9 +241,30 @@ fn weapon_suffix_non_ammo(item: &Item, it: &ItemType, classic_look: bool) -> Opt
     }
 }
 
+/// 7.72 `Look` (`operate.cc:1359-1370`): `WEAPON` (melee) and `THROW` objects show
+/// " (Atk:a Def:d)" with both values even when 0, a `SHIELD` " (Def:d)". Bows, wands and
+/// ammunition show nothing.
+fn weapon_suffix_classic(item: &Item, it: &ItemType) -> Option<String> {
+    use crate::inventory::{WEAPON_AXE, WEAPON_CLUB, WEAPON_SHIELD, WEAPON_SWORD};
+    let melee = matches!(it.weapon_type, WEAPON_SWORD | WEAPON_CLUB | WEAPON_AXE);
+    let throw = it.weapon_type == WEAPON_DISTANCE && it.ammo_type == 0;
+    if melee || throw {
+        let attack = eff_attack(item, it);
+        let defense = eff_defense(item, it);
+        Some(format!(" (Atk:{attack} Def:{defense})"))
+    } else if it.weapon_type == WEAPON_SHIELD {
+        Some(format!(" (Def:{})", eff_defense(item, it)))
+    } else {
+        None
+    }
+}
+
 fn weapon_suffix(item: &Item, it: &ItemType, classic_look: bool) -> Option<String> {
     if it.weapon_type == WEAPON_NONE {
         return None;
+    }
+    if classic_look {
+        return weapon_suffix_classic(item, it);
     }
     if it.weapon_type == WEAPON_AMMO {
         return None;
@@ -421,6 +442,49 @@ fn container_volume_suffix(
     }
 }
 
+/// 7.72 `Look` `RESTRICTLEVEL` / `RESTRICTPROFESSION` (`operate.cc:1395-1419`), at any
+/// distance: ".\nIt can only be wielded by sorcerers of level 7 or higher". Professions
+/// are listed from players without vocation down to knights, joined the way 7.72 joins
+/// them ("sorcerers and druids"); promoted names in the item data are not listed.
+fn classic_restrict_suffix(it: &ItemType) -> String {
+    const PROFESSIONS: [(&str, &str); 5] = [
+        ("knight", "knights"),
+        ("paladin", "paladins"),
+        ("sorcerer", "sorcerers"),
+        ("druid", "druids"),
+        ("none", "players without vocation"),
+    ];
+    if it.min_req_level == 0 && it.voc_equip_names.is_empty() {
+        return String::new();
+    }
+    let mut list = String::new();
+    let mut count = 0;
+    for (name, plural) in PROFESSIONS.iter().rev() {
+        if !it
+            .voc_equip_names
+            .iter()
+            .any(|v| v.eq_ignore_ascii_case(name))
+        {
+            continue;
+        }
+        let tail = match count {
+            0 => String::new(),
+            1 => format!(" and {list}"),
+            _ => format!(", {list}"),
+        };
+        list = format!("{plural}{tail}");
+        count += 1;
+    }
+    if count == 0 {
+        list = "players".to_string();
+    }
+    let mut out = format!(".\nIt can only be wielded by {list}");
+    if it.min_req_level > 0 {
+        out.push_str(&format!(" of level {} or higher", it.min_req_level));
+    }
+    out
+}
+
 fn append_equip_requirements(s: &mut String, it: &ItemType) {
     if it.min_req_level > 0 || !it.voc_equip_names.is_empty() {
         let voc_part = if it.voc_equip_names.is_empty() {
@@ -503,6 +567,33 @@ fn allow_dist_read_suffix(item: &Item, it: &ItemType, look_distance: i32) -> Opt
     }
     s.push_str(text);
     Some(s)
+}
+
+/// 7.72 `Look` TEXT arm (`operate.c`), after weight and description, for an object read
+/// from a distance (`FontSize > 1`, here `allowDistRead`): "Nothing is written on it.",
+/// "<Editor> has written: <text>", "You read: <text>", or "You are too far away to read
+/// it." beyond the font size (4 for the stock signs and blackboards).
+fn classic_text_suffix(item: &Item, it: &ItemType, look_distance: i32) -> String {
+    if !it.allow_dist_read() {
+        return String::new();
+    }
+    let text = item.text();
+    if text.is_empty() {
+        return "\nNothing is written on it.".to_string();
+    }
+    if look_distance > 4 {
+        return "\nYou are too far away to read it.".to_string();
+    }
+    let writer = item
+        .attributes
+        .as_deref()
+        .map(|a| a.get_writer())
+        .unwrap_or("");
+    if writer.is_empty() {
+        format!("\nYou read: {text}")
+    } else {
+        format!("\n{writer} has written: {text}")
+    }
 }
 
 /// C++ `formatDateShort` — `tools.cpp:362` (`strftime` `%d %b %Y`).
@@ -637,6 +728,8 @@ pub fn item_look_description(
     } else if it.is_splash() {
         let sub = item.get_sub_type(it);
         s.push_str(&splash_suffix(sub, fluid_type_name));
+    } else if classic_look {
+        // 7.72 reads the text after the weight and description (`classic_text_suffix`).
     } else if let Some(adr) = allow_dist_read_suffix(item, it, look_distance) {
         s.push_str(&adr);
         allow_dist_read_emitted = true;
@@ -667,6 +760,13 @@ pub fn item_look_description(
 
     // `item.cpp` ~1500–1509 — skip trailing '.' when allowDistRead already printed
     // `.\nYou read: …` with non-empty text (period was included in that branch).
+    if classic_look {
+        s.push_str(&classic_restrict_suffix(it));
+        // 7.72 `operate.c` look: `BED` with a `TEXTSTRING` names the sleeper.
+        if it.is_bed() && !item.text().is_empty() {
+            s.push_str(&format!(". {} is sleeping there", item.text()));
+        }
+    }
     let skip_period = allow_dist_read_emitted && !item.text().is_empty();
     if !skip_period {
         s.push('.');
@@ -689,7 +789,7 @@ pub fn item_look_description(
         ));
     }
 
-    if look_distance <= 1 {
+    if look_distance <= 1 && !classic_look {
         append_equip_requirements(&mut s, it);
     }
 
@@ -709,6 +809,10 @@ pub fn item_look_description(
     } else if look_distance <= 1 && !it.description.is_empty() {
         s.push('\n');
         s.push_str(&it.description);
+    }
+
+    if classic_look {
+        s.push_str(&classic_text_suffix(item, it, look_distance));
     }
 
     // C++ `item.cpp` ~1564–1571 — paper message text after description.

@@ -1,0 +1,5 @@
+scenario monster_race_skeleton
+heap: match (18 lines)
+rng: match (44 lines)
+state: match (13 lines)
+wire: match (10 lines)

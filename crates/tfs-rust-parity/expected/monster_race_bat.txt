@@ -1,0 +1,5 @@
+scenario monster_race_bat
+heap: match (18 lines)
+rng: match (29 lines)
+state: match (11 lines)
+wire: match (10 lines)

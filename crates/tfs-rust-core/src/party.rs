@@ -181,8 +181,8 @@ impl GameWorld {
                 format!("{host_name} invites you to {possessive} party."),
             );
             self.send_party_creature_updates(host, host);
-            self.send_party_creature_updates(host, guest);
-            self.send_party_creature_updates(guest, host);
+            self.send_party_shield(host, guest);
+            self.send_party_shield(guest, host);
             return;
         }
 
@@ -230,8 +230,8 @@ impl GameWorld {
             guest,
             format!("{host_name} invites you to {possessive} party."),
         );
-        self.send_party_creature_updates(host, guest);
-        self.send_party_creature_updates(guest, host);
+        self.send_party_shield(host, guest);
+        self.send_party_shield(guest, host);
     }
 
     /// Client `0xA5` — `RevokeInvitation` (`operate.cc:4003-4065`).
@@ -291,8 +291,8 @@ impl GameWorld {
                 guest_cid,
                 format!("{host_name} has revoked {possessive} invitation."),
             );
-            self.send_party_creature_updates(host, guest_cid);
-            self.send_party_creature_updates(guest_cid, host);
+            self.send_party_shield(host, guest_cid);
+            self.send_party_shield(guest_cid, host);
         }
 
         let should_disband = self
@@ -356,12 +356,13 @@ impl GameWorld {
             .get(&party_id)
             .map(|p| p.members.clone())
             .unwrap_or_default();
-        for member in &members {
-            self.send_party_creature_updates(guest, *member);
-            if *member != guest {
-                self.send_party_info(*member, format!("{guest_name} has joined the party."));
-                self.send_party_creature_updates(*member, guest);
-            }
+        // `JoinParty`: the guest sees itself first, then each other member in party
+        // order, and each member hears of the guest.
+        self.send_party_creature_updates(guest, guest);
+        for member in members.iter().copied().filter(|&m| m != guest) {
+            self.send_party_creature_updates(guest, member);
+            self.send_party_info(member, format!("{guest_name} has joined the party."));
+            self.send_party_creature_updates(member, guest);
         }
     }
 
@@ -421,12 +422,12 @@ impl GameWorld {
                     format!("{new_leader_name} is now leader of your party."),
                 );
             }
-            self.send_party_creature_updates(*member, old_leader);
-            self.send_party_creature_updates(*member, new_leader);
+            self.send_party_shield(*member, old_leader);
+            self.send_party_shield(*member, new_leader);
         }
         for guest in former_invites {
-            self.send_party_creature_updates(guest, old_leader);
-            self.send_party_creature_updates(old_leader, guest);
+            self.send_party_shield(guest, old_leader);
+            self.send_party_shield(old_leader, guest);
         }
     }
 
@@ -579,8 +580,8 @@ impl GameWorld {
         if self.creatures.get(leader).is_some() {
             for guest in &invited {
                 if self.creatures.get(*guest).is_some() {
-                    self.send_party_creature_updates(*guest, leader);
-                    self.send_party_creature_updates(leader, *guest);
+                    self.send_party_shield(*guest, leader);
+                    self.send_party_shield(leader, *guest);
                 }
             }
         }
@@ -702,6 +703,12 @@ impl GameWorld {
         );
     }
 
+    /// `SendCreatureParty(observer, subject)` alone.
+    fn send_party_shield(&mut self, observer: CreatureId, subject: CreatureId) {
+        self.send_creature_shield_to_conn(subject, observer);
+    }
+
+    /// `SendCreatureParty` then `SendCreatureSkull`.
     pub(crate) fn send_party_creature_updates(
         &mut self,
         observer: CreatureId,

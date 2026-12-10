@@ -1,0 +1,5 @@
+scenario spell_772_undead_legion
+heap: match (59 lines)
+rng: match (31 lines)
+state: match (3 lines)
+wire: match (5 lines)

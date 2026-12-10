@@ -209,7 +209,7 @@ impl GameWorld {
 
     /// 7.72 `CORPSETYPE`: 0 for the human corpses (`objects.srv` 4240-4248), 1 for every
     /// other corpse; `None` without the `CORPSE` flag.
-    fn corpse_type_772(&self, type_id: u16) -> Option<u8> {
+    pub(crate) fn corpse_type_772(&self, type_id: u16) -> Option<u8> {
         let t = self.items_db.items.get(&type_id)?;
         if !t.is_corpse() {
             return None;

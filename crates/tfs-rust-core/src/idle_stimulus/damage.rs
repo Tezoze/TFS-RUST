@@ -10,6 +10,9 @@ use crate::login_out::creature_wire_id;
 use slotmap::Key;
 use tfs_rust_common::enums::{CombatType, ConditionType};
 
+/// `GraphicalEffect(GetCreatureObject(), 2)` when a mana shield takes a whole hit (`crmain.c`).
+const EFFECT_MANA_SHIELD_HIT: u8 = 2;
+
 impl GameWorld {
     /// Apply combat damage and fire 772 `DamageStimulus` when a monster loses HP.
     ///
@@ -84,12 +87,7 @@ impl GameWorld {
             return 0;
         }
 
-        // M3 / M3′ — Typed immunities: C++ `Damage` checks `RaceData[Race].NoHit` (physical),
-        // `NoPoison`, `NoBurning`, `NoEnergy`, `NoLifeDrain` and emits `EFFECT_BLOCK_HIT` (4) +
-        // returns 0 for the matching `DamageType` (`crmain.cc:615-622`). Monster-only; players
-        // don't have race immunities. Skipped when a condition is being applied (DoT paths handle
-        // their own immunity check via `creature_immune_poison`). Periodic types handle immunity
-        // in their early-return arm (`crmain.cc:582-613`).
+        // Periodic types handle immunity in their early-return arm (`crmain.cc:582-613`).
         let is_periodic = matches!(
             damage.primary.0,
             CombatType::PoisonPeriodic | CombatType::FirePeriodic | CombatType::EnergyPeriodic
@@ -107,27 +105,6 @@ impl GameWorld {
             }
             return 0;
         }
-        if params.apply_condition.is_none() && !is_periodic {
-            let immune = self.creatures.get(target).is_some_and(|k| match k {
-                CreatureKind::Monster(m) => match damage.primary.0 {
-                    CombatType::Physical => m.immunity_physical,
-                    CombatType::Earth => m.immunity_poison,
-                    CombatType::Fire => m.immunity_fire,
-                    CombatType::Energy => m.immunity_energy,
-                    CombatType::LifeDrain => m.immunity_life_drain,
-                    _ => false,
-                },
-                _ => false,
-            });
-            if immune {
-                if let Some(pos) = self.creatures.get(target).map(|k| k.position()) {
-                    // C++ `EFFECT_BLOCK_HIT` (wire byte 4) — `crmain.cc:620`.
-                    self.broadcast_magic_effect(pos, 4u8);
-                }
-                return 0;
-            }
-        }
-
         // PvP half — 772 `TCreature::Damage` (`crmain.cc:497–501`): when both attacker and target
         // are players and damage is not periodic DoT, `Damage = (Damage + 1) / 2` before absorb.
         let mut reduced_damage = *damage;
@@ -198,6 +175,31 @@ impl GameWorld {
             if reduced_damage.primary.1 >= 0 {
                 if let Some(pos) = self.creatures.get(target).map(|k| k.position()) {
                     // C++ `EFFECT_BLOCK_HIT` (wire byte 4) — `crmain.cc:627`.
+                    self.broadcast_magic_effect(pos, 4u8);
+                }
+                return 0;
+            }
+        }
+
+        // M3 — Typed immunities (`NoHit`, `NoPoison`, `NoBurning`, `NoEnergy`, `NoLifeDrain`)
+        // play `EFFECT_BLOCK_HIT` (4) and return 0, after the armor roll (`crmain.cc:745-767`):
+        // a physical hit on a `NoHit` race still draws `GetArmorStrength` first. Monster-only;
+        // skipped when a condition is being applied.
+        if params.apply_condition.is_none() && !is_periodic {
+            let immune = self.creatures.get(target).is_some_and(|k| match k {
+                CreatureKind::Monster(m) => match damage.primary.0 {
+                    CombatType::Physical => m.immunity_physical,
+                    CombatType::Earth => m.immunity_poison,
+                    CombatType::Fire => m.immunity_fire,
+                    CombatType::Energy => m.immunity_energy,
+                    CombatType::LifeDrain => m.immunity_life_drain,
+                    _ => false,
+                },
+                _ => false,
+            });
+            if immune {
+                if let Some(pos) = self.creatures.get(target).map(|k| k.position()) {
+                    // C++ `EFFECT_BLOCK_HIT` (wire byte 4) — `crmain.cc:620`.
                     self.broadcast_magic_effect(pos, 4u8);
                 }
                 return 0;
@@ -593,13 +595,16 @@ impl GameWorld {
         p.mana -= absorbed;
         let pos = p.base.position;
 
+        // `crmain.c` `Damage`: a full absorb is `Mana->Change(-Damage)` (player data),
+        // `GraphicalEffect(2)`, the blue number, "You lose N mana blocking an attack by
+        // <Name>." (`Name` carries a monster's article) and `SendPlayerData`. A partial
+        // absorb is `Mana->Set(0)` (player data) and the rest goes to hit points; the
+        // `Set(0)` sends player data even when the mana was already 0.
+        self.send_player_stats(target);
         if absorbed > 0 {
-            // C++ only emits FX/message on *full* absorb (`crmain.cc:666-680`); partial absorb
-            // drains mana silently and continues to the HP arm (whose messages overwrite).
             let fully_absorbed = absorbed == incoming;
             if fully_absorbed {
-                // C++ `EFFECT_MANA_HIT` — `crmain.cc:670`. TFS uses `CONST_ME_MAGIC_BLUE` (13).
-                self.broadcast_magic_effect(pos, 13u8);
+                self.broadcast_magic_effect(pos, EFFECT_MANA_SHIELD_HIT);
                 use tfs_rust_net::codec::wire::AnimatedTextWire;
                 let animated = self.codec.encode_animated_text(&AnimatedTextWire {
                     pos,
@@ -609,9 +614,7 @@ impl GameWorld {
                 if !animated.as_bytes().is_empty() {
                     self.broadcast_to_spectators(pos, animated.into_bytes());
                 }
-                let msg = match attacker
-                    .and_then(|aid| self.creatures.get(aid).map(|k| k.base().name.clone()))
-                {
+                let msg = match attacker.and_then(|aid| self.creature_talk_name(aid)) {
                     Some(name) => {
                         format!("You lose {absorbed} mana blocking an attack by {name}.")
                     }

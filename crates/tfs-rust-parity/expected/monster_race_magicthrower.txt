@@ -1,0 +1,5 @@
+scenario monster_race_magicthrower
+heap: match (83 lines)
+rng: match (779 lines)
+state: match (22 lines)
+wire: match (22 lines)

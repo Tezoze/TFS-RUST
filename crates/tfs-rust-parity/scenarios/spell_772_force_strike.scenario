@@ -1,0 +1,21 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exori mort" (level 11, mana 20),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_force_strike
+seed 405
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+premium p1
+level p1 20
+skill p1 magic 30
+mana p1 100 100
+learn p1 exori mort
+monster m1 cyclops 0 1
+monster m2 cyclops 0 3
+monster m3 cyclops 1 4
+at 3 p1 say exori mort
+at 5 p1 say exori mort
+at 60 p1 say exori mort
+
+wire

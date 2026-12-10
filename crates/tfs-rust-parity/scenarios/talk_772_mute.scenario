@@ -1,0 +1,30 @@
+# 7.72 operate.c Talk/RecordTalk: lines said in quick succession add up until the
+# player is muted ("You are muted for N seconds."); a line in the first 7.5 s of uptime
+# also counts against the unsigned TFT-7500 wrap. While muted the player cannot
+# yell, send private messages or cast a spell.
+name talk_772_mute
+seed 4102
+beats 600
+arena 7
+player p1 0 0
+player p2 2 0
+level p1 10
+vocation p1 druid
+learn p1 exura
+mana p1 100 100
+at 20 p1 say one
+at 30 p1 say two
+at 200 p1 say a
+at 205 p1 say b
+at 210 p1 say c
+at 215 p1 say d
+at 220 p1 say e
+at 225 p1 say f
+at 230 p1 say g
+at 235 p1 say h
+at 240 p1 send u8:0x96 u8:4 name:p2 str:pm_while_muted
+at 245 p1 send u8:0x96 u8:3 str:yell_while_muted
+at 250 p1 say exura
+at 580 p1 say free again
+
+wire

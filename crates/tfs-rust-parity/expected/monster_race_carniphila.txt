@@ -1,0 +1,5 @@
+scenario monster_race_carniphila
+heap: match (100 lines)
+rng: match (324 lines)
+state: match (67 lines)
+wire: match (39 lines)

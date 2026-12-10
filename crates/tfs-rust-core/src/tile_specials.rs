@@ -18,7 +18,8 @@ impl GameWorld {
     pub(crate) fn apply_tile_item_specials(&mut self, pos: Position, item_id: ItemId) {
         let flags = self.map.get_tile(pos).map(|t| t.body().flags).unwrap_or(0);
         if flags & tilestate::MAILBOX != 0 {
-            self.apply_mailbox_send(pos, item_id);
+            // `SendMail` is a collision rule: it runs in `item_collision_772`, at the end of
+            // the `Move` (after the mover's inventory and stats are announced).
             return;
         }
         if flags & tilestate::TRASHHOLDER != 0 {

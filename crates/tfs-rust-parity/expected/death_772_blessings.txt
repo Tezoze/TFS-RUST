@@ -1,0 +1,5 @@
+scenario death_772_blessings
+heap: match (46 lines)
+rng: match (185 lines)
+state: match (22 lines)
+wire: match (19 lines)

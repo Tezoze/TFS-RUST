@@ -79,6 +79,17 @@ pub enum GameCommand {
         target_guid: Option<crate::PlayerGuid>,
         target_name: String,
     },
+    /// Offline `GetCharacterID` for a chat channel command (7.72 `InviteToChannel`,
+    /// `ExcludeFromChannel`, `CPrivateChannel`) finished off the game thread.
+    ChannelNameLookupFinished {
+        requester_guid: crate::PlayerGuid,
+        /// Which command asked (`chat::own_channel_772::ChannelNameRequest`).
+        request: u8,
+        /// The name as the client typed it.
+        typed_name: String,
+        /// Guid and stored name, `None` when no character has that name.
+        found: Option<(crate::PlayerGuid, String)>,
+    },
     /// Offline `GetCharacterID` for mailbox `SendMail` (`moveuse.cc:764-770`).
     MailLookupFinished {
         /// SlotMap ffi of the letter/parcel still on the mailbox (or already gone).

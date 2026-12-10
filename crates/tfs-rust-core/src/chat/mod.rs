@@ -35,7 +35,9 @@
 //! The stub is the **single integration point** — do not add duplicate spell-words
 //! call sites elsewhere. See `game_world_chat.rs:172-190` for the stub and TODO.
 pub(crate) mod hooks;
+pub(crate) mod own_channel_772;
 pub(crate) mod talk;
+pub(crate) mod talk_mode_772;
 
 // C++ reference: `chat.h` `ChatChannel`, `PrivateChatChannel`, `Chat`; `chat.cpp`.
 
@@ -125,7 +127,7 @@ impl ChatRegistry {
             private_channels: HashMap::new(),
             guild_channels: HashMap::new(),
             party_channels: HashMap::new(),
-            next_private_channel_id: CHANNEL_PRIVATE,
+            next_private_channel_id: own_channel_772::FIRST_OWN_CHANNEL,
         }
     }
 
@@ -282,12 +284,30 @@ impl ChatRegistry {
         channels
     }
 
+    /// 7.72 `OpenChannel` numbering: the last free id among those used so far from
+    /// `PUBLIC_CHANNELS` up, else a new one (`next_private_channel_id` is `Channels`).
+    /// Ids taken by the pack's own channels are skipped.
+    pub fn allocate_own_channel_id(&mut self) -> u16 {
+        let first = own_channel_772::FIRST_OWN_CHANNEL;
+        let free = |id: &u16| {
+            !self.private_channels.contains_key(id) && !self.normal_channels.contains_key(id)
+        };
+        if let Some(id) = (first..self.next_private_channel_id).rev().find(free) {
+            return id;
+        }
+        let mut id = self.next_private_channel_id.max(first);
+        while !free(&id) && id < CHANNEL_PRIVATE - 1 {
+            id += 1;
+        }
+        self.next_private_channel_id = id.saturating_add(1);
+        id
+    }
+
     /// Create a new private channel.
     ///
     /// C++ reference: `chat.cpp` `Chat::createChannel` — dynamic private channel allocation.
     pub fn create_private_channel(&mut self, name: String, owner: CreatureId) -> u16 {
-        let id = self.next_private_channel_id;
-        self.next_private_channel_id += 1;
+        let id = self.allocate_own_channel_id();
 
         let channel = PrivateChatChannel::new(id, name, owner);
         self.private_channels.insert(id, channel);
@@ -329,8 +349,7 @@ impl ChatRegistry {
                 }
             }
             CHANNEL_PRIVATE => {
-                let id = self.next_private_channel_id;
-                self.next_private_channel_id += 1;
+                let id = self.allocate_own_channel_id();
                 let channel =
                     PrivateChatChannel::new(id, format!("Private Channel {}", id), player_id);
                 self.private_channels.insert(id, channel);

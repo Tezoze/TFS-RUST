@@ -37,7 +37,7 @@ use tfs_rust_db::DbPool;
 use tfs_rust_db::items::ItemRecord;
 use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
 
-use crate::scenario::{Action, ActorKind, Dir, Scenario, SkillName, WORLD};
+use crate::scenario::{Action, ActorKind, Dir, Scenario, SendTok, SkillName, WORLD};
 
 /// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
 const ARENA_GROUND_TYPE: u16 = 102;
@@ -190,6 +190,27 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
             temple_position: center(),
         },
     );
+    // The 7.72 depot towns (`map.dat` `Depot = (N, ...)`) under the map's town ids, N + 1,
+    // so mail finds its town (`GetDepotNumber`). Town 1 (Thais) stays the arena's town.
+    for (id, name) in [
+        (2, "Carlin"),
+        (3, "Kazordoon"),
+        (4, "Ab'Dendriel"),
+        (5, "Edron"),
+        (6, "Darashia"),
+        (7, "Venore"),
+        (8, "Ankrahmun"),
+        (9, "Port Hope"),
+    ] {
+        map.towns.insert(
+            id,
+            TownData {
+                id,
+                name: name.into(),
+                temple_position: center(),
+            },
+        );
+    }
     let r = scenario.radius;
     for dy in -r..=r {
         for dx in -r..=r {
@@ -339,6 +360,19 @@ end"#,
     // message), as `run_server` loads them before the content scripts.
     tfs_rust_lua::load_scripts_interface(&lua, data_dir)
         .map_err(|e| anyhow!("scripts interface: {e}"))?;
+    // Chat channels from `data/scripts/chatchannels`, seeded as `run_server` seeds them.
+    let channels = tfs_rust_lua::load_chat_channel_scripts(&mut lua, data_dir)
+        .map_err(|e| anyhow!("chat channel scripts: {e}"))?;
+    for def in channels {
+        world
+            .chat
+            .add_normal_channel(tfs_rust_core::chat::ChatChannel {
+                id: def.id,
+                name: def.name,
+                public_channel: def.public,
+                users: std::collections::HashSet::new(),
+            });
+    }
     let action_defs = tfs_rust_lua::load_action_scripts(&mut lua, data_dir)
         .map_err(|e| anyhow!("action scripts: {e}"))?;
     let weapons = lua
@@ -525,6 +559,7 @@ fn apply_skills(
                 &mut record.skill_shielding,
                 &mut record.skill_shielding_tries,
             ),
+            SkillName::Fishing => (&mut record.skill_fishing, &mut record.skill_fishing_tries),
         };
         *level = k.value.into();
         *tries = k.progress;
@@ -548,7 +583,7 @@ fn learned_spells(world: &GameWorld, scenario: &Scenario, label: &str) -> Result
 }
 
 /// `equip` lines as `player_items` rows: `pid` is the slot, `sid` only orders them.
-fn gear_rows(scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
+fn gear_rows(world: &GameWorld, scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
     scenario
         .gear
         .iter()
@@ -558,7 +593,18 @@ fn gear_rows(scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
             pid: i32::from(g.slot),
             sid,
             itemtype: g.item,
-            count: i16::try_from(g.count.max(1)).unwrap_or(i16::MAX),
+            // The oracle stores the count as the liquid type of a liquid container, so 0
+            // (or no count) is an empty one there.
+            count: if world
+                .items_db
+                .items
+                .get(&g.item)
+                .is_some_and(|t| t.is_fluid_container())
+            {
+                i16::try_from(g.count).unwrap_or(i16::MAX)
+            } else {
+                i16::try_from(g.count.max(1)).unwrap_or(i16::MAX)
+            },
             attributes: Vec::new(),
         })
         .collect()
@@ -913,6 +959,7 @@ fn emit_wire(
         .map(|a| (a.wire, a.label.as_str()))
         .filter(|(id, _)| *id != 0)
         .collect();
+    let text_ids = world.script_env.next_window_text_id;
     for a in actors {
         let Some(conn) = a.conn else {
             continue;
@@ -936,7 +983,16 @@ fn emit_wire(
             let extra = v.filter(|v| {
                 hit.is_none() && *v >= 0x4000_0000 && EXTRAS.with(|e| e.borrow().1.contains(v))
             });
-            if let Some((_, label)) = hit {
+            // A text window (`0x96 id`) or list window (`0x97 type id`) id: the oracle's
+            // is an object id, ours a counter, so both trace the window's number.
+            let text = v.filter(|v| {
+                (1..=text_ids).contains(v)
+                    && (i >= 1 && bytes[i - 1] == 0x96 || i >= 2 && bytes[i - 2] == 0x97)
+            });
+            if let Some(n) = text {
+                hex.push_str(&format!("<t{n}>"));
+                i += 4;
+            } else if let Some((_, label)) = hit {
                 hex.push('<');
                 hex.push_str(label);
                 hex.push('>');
@@ -1024,6 +1080,51 @@ fn monster_info(world: &GameWorld, cid: CreatureId) -> Option<String> {
     ))
 }
 
+/// The bytes of a `send` packet (the oracle's `send` builds the same ones).
+fn send_bytes(tokens: &[SendTok], world: &GameWorld, actors: &[Actor]) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let push_str = |out: &mut Vec<u8>, text: &str| {
+        out.extend_from_slice(&(text.len() as u16).to_le_bytes());
+        out.extend_from_slice(text.as_bytes());
+    };
+    for tok in tokens {
+        match tok {
+            SendTok::U8(v) => out.push(*v),
+            SendTok::U16(v) => out.extend_from_slice(&v.to_le_bytes()),
+            SendTok::U32(v) => out.extend_from_slice(&v.to_le_bytes()),
+            SendTok::Str(t) => push_str(&mut out, t),
+            SendTok::Name(label) => push_str(&mut out, &format!("Parity {label}")),
+            SendTok::Id(label) => {
+                let cid = actors
+                    .iter()
+                    .find(|a| a.label == *label)
+                    .and_then(|a| a.cid)
+                    .ok_or_else(|| anyhow!("target `{label}` was not created"))?;
+                out.extend_from_slice(&wire_id(world, cid).to_le_bytes());
+            }
+            SendTok::Pos(dx, dy, dz) => {
+                let p = offset_z(*dx, *dy, *dz);
+                out.extend_from_slice(&p.x.to_le_bytes());
+                out.extend_from_slice(&p.y.to_le_bytes());
+                out.push(p.z);
+            }
+            SendTok::Inv(slot) => {
+                out.extend_from_slice(&0xFFFFu16.to_le_bytes());
+                out.extend_from_slice(&slot.to_le_bytes());
+                out.push(0);
+            }
+            SendTok::Cont(window, slot) => {
+                out.extend_from_slice(&0xFFFFu16.to_le_bytes());
+                out.extend_from_slice(&(0x40u16 | u16::from(*window)).to_le_bytes());
+                out.push(*slot);
+            }
+            // Window ids count up from 1 (`script_env.next_window_text_id`).
+            SendTok::Text(n) => out.extend_from_slice(&n.to_le_bytes()),
+        }
+    }
+    Ok(out)
+}
+
 fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<GamePacket> {
     let target_wire = |label: &str| -> Result<u32> {
         let cid = actors
@@ -1040,7 +1141,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
         Action::Path(steps) => GamePacket::AutoWalk {
             path: steps.iter().rev().map(|d| dir_to_direction(*d)).collect(),
         },
-        Action::PathRaw(_) => unreachable!("pathraw is parsed in the beat loop"),
+        Action::PathRaw(_) | Action::Send(_) => {
+            unreachable!("raw bytes are parsed in the beat loop")
+        }
         Action::Stop => GamePacket::StopAutoWalk,
         Action::Cancel => GamePacket::CancelAttackAndFollow,
         Action::Logout => GamePacket::Logout,
@@ -1498,6 +1601,33 @@ fn drive(
             item.set_depot_id(nr);
         }
     }
+    for (dx, dy, item_type, name, value) in &scenario.item_attrs {
+        let at = offset(*dx, *dy);
+        let tile = world.map.get_tile(at).context("attr: no field")?;
+        let body = tile.body();
+        let target = body
+            .ground_item
+            .into_iter()
+            .chain(body.top_items().iter().copied())
+            .chain(body.down_items().iter().copied())
+            .find(|&iid| {
+                world
+                    .items
+                    .get(iid)
+                    .is_some_and(|i| i.item_type == *item_type)
+            })
+            .context("attr: no such object on the field")?;
+        if let Some(item) = world.items.get_mut(target) {
+            item.attributes
+                .get_or_insert_with(|| {
+                    Box::new(tfs_rust_core::item::attributes::ItemAttributes::new())
+                })
+                .set_custom_attribute(
+                    name.as_str(),
+                    tfs_rust_core::item::attributes::CustomAttrValue::Integer(*value),
+                );
+        }
+    }
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();
     install_house(world, scenario);
@@ -1543,7 +1673,7 @@ fn drive(
                     vip_list: Vec::new(),
                     guild: None,
                     items: PlayerItemPayload {
-                        inventory: gear_rows(scenario, &a.label),
+                        inventory: gear_rows(world, scenario, &a.label),
                         ..PlayerItemPayload::default()
                     },
                 };
@@ -1643,6 +1773,17 @@ fn drive(
                 Action::PathRaw(bytes) => {
                     let mut payload = vec![0x64, bytes.len() as u8];
                     payload.extend_from_slice(bytes);
+                    let mut msg = tfs_rust_net::NetworkMessage::from_bytes(&payload);
+                    match tfs_rust_net::game_parse::parse_game_packet(
+                        &mut msg,
+                        tfs_rust_common::ProtocolVersion::V772,
+                    ) {
+                        Ok((_, packet)) => packet,
+                        Err(_) => continue,
+                    }
+                }
+                Action::Send(tokens) => {
+                    let payload = send_bytes(tokens, world, &actors)?;
                     let mut msg = tfs_rust_net::NetworkMessage::from_bytes(&payload);
                     match tfs_rust_net::game_parse::parse_game_packet(
                         &mut msg,

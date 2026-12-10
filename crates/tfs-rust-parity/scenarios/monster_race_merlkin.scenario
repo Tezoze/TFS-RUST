@@ -1,0 +1,17 @@
+# Race sweep: a knight fights a merlkin from 7.72 .mon data (crnonpl.cc TMonster::IdleStimulus /
+# Attack, magic.cc spell casts, crmain.cc death and loot). The race had no scenario before.
+name monster_race_merlkin
+seed 950
+beats 800
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 60
+hp p1 20000 20000
+skill p1 sword 60
+skill p1 shielding 60
+equip p1 right 3264
+monster m merlkin 3 0
+minfo
+wire
+at 2 p1 attack m

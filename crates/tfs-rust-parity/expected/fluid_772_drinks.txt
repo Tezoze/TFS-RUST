@@ -1,0 +1,5 @@
+scenario fluid_772_drinks
+heap: match (20 lines)
+rng: match (2 lines)
+state: match (5 lines)
+wire: match (14 lines)

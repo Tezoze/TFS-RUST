@@ -58,8 +58,9 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or(ScriptError::CreatureNotFound)?;
-        // Hardcoded 1000. `spell_exhaust_delay_ms(0)` is 2000 off PvP-enforced.
-        self.player_apply_spell_exhaust_ms(cid, 1000);
+        // `Heal` / `RefreshMana` run `CheckMana(cr, 0, 0, 1000)`: zero mana and soul still
+        // go through `Change`, one stats packet each, and the delay is a hardcoded 1000.
+        let _ = self.rune_check_mana_cost(cid, 0, 0, 1000);
         let (health_before, pos) = match self.creatures.get(cid) {
             Some(kind) => (kind.base().health, kind.position()),
             None => return Err(ScriptError::CreatureNotFound),

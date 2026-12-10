@@ -1,0 +1,5 @@
+scenario monster_race_badger
+heap: match (10 lines)
+rng: match (8 lines)
+state: match (10 lines)
+wire: match (8 lines)

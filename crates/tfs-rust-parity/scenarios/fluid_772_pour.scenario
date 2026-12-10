@@ -1,0 +1,26 @@
+# Pouring and filling (moveuse.c UseLiquidContainer): a full bottle poured on the ground
+# leaves a pool of its liquid; poured into an empty bucket on the floor it moves over;
+# an empty bottle used on shallow water (LiquidSource) fills with water; an empty bottle
+# on the bare ground is not usable; slime poured onto an existing pool adds a second one.
+name fluid_772_pour
+seed 2873
+beats 160
+arena 7
+player p1 0 0
+level p1 20
+equip p1 right 2875 1
+equip p1 left 2875 0
+equip p1 head 2875 6
+equip p1 ammo 2875 0
+item 2873 1 0
+item 4597 -2 0
+watch 0 1
+watch 1 0
+at 5 p1 send u8:0x83 inv:right u16:2875 u8:0 pos:0:1 u16:102 u8:0
+at 25 p1 send u8:0x83 inv:right u16:2875 u8:0 pos:-1:0 u16:102 u8:0
+at 45 p1 send u8:0x83 inv:left u16:2875 u8:0 pos:-2:0 u16:4597 u8:1
+at 65 p1 send u8:0x83 inv:left u16:2875 u8:0 pos:1:0 u16:2873 u8:1
+at 85 p1 send u8:0x83 inv:ammo u16:2875 u8:0 pos:0:-1 u16:102 u8:0
+at 105 p1 send u8:0x83 inv:head u16:2875 u8:0 pos:0:1 u16:2886 u8:1
+at 125 p1 look 2873 1 0 1
+wire

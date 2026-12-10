@@ -338,30 +338,41 @@ fn use_key(
     target_item: Option<ItemId>,
     to: Position,
 ) -> bool {
+    match use_key_772(world, key_id, target_item, to) {
+        None => false,
+        Some(Ok(())) => true,
+        Some(Err(rv)) => {
+            send_text(world, cid, MESSAGE_STATUS_SMALL, rv.description());
+            true
+        }
+    }
+}
+
+/// 7.72 `UseKeyDoor` (`moveuse.cc:1435-1459`) for a key used on a key door. `None` when
+/// `key_id` is no key or the target no key door. A missing or different number throws
+/// `NOKEYMATCH` ("The key does not match."), which the use's `RESULT` catch answers.
+pub(crate) fn use_key_772(
+    world: &mut GameWorld,
+    key_id: ItemId,
+    target_item: Option<ItemId>,
+    to: Position,
+) -> Option<Result<(), crate::return_value::ReturnValue>> {
+    let key_type = world.items.get(key_id).map(|i| i.item_type)?;
+    if !world.door_ids.keys.contains(&key_type) {
+        return None;
+    }
     let door_id = match target_item {
         Some(id) => id,
-        None => match top_item_at(world, to) {
-            Some(id) => id,
-            None => return false,
-        },
+        None => top_item_at(world, to)?,
     };
-    let Some(door_type) = world.items.get(door_id).map(|i| i.item_type) else {
-        return false;
-    };
-    if world.door_ids.keys.contains(&door_type) {
-        return false;
+    let door_type = world.items.get(door_id).map(|i| i.item_type)?;
+    if world.door_ids.keys.contains(&door_type) || !world.door_ids.is_key_door(door_type) {
+        return None;
     }
-    if !world.door_ids.is_key_door(door_type) {
-        return false;
-    }
-    let Some(hole) = custom_i32(world, door_id, remere_attr::KEYHOLENUMBER) else {
-        send_text(world, cid, MESSAGE_STATUS_SMALL, "The key does not match.");
-        return true;
-    };
+    let hole = custom_i32(world, door_id, remere_attr::KEYHOLENUMBER).unwrap_or(0);
     let key_n = custom_i32(world, key_id, remere_attr::KEYNUMBER).unwrap_or(0);
-    if key_n != hole {
-        send_text(world, cid, MESSAGE_STATUS_SMALL, "The key does not match.");
-        return true;
+    if hole == 0 || key_n == 0 || key_n != hole {
+        return Some(Err(crate::return_value::ReturnValue::KeyDoesNotMatch));
     }
     let mut transform_to = door_type.saturating_add(2);
     if world.door_ids.open.contains(&door_type) {
@@ -374,7 +385,7 @@ fn use_key(
         transform_to = to;
     }
     transform(world, door_id, transform_to);
-    true
+    Some(Ok(()))
 }
 
 /// 772 `SeparationEvent` (`moveuse.cc:2327`): a creature leaving a field with an open level

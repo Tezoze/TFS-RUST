@@ -26,7 +26,6 @@ end
 
 spell:mana(100)
 spell:level(23)
-spell:isPremium(true)
 spell:isAggressive(false)
 spell:hasParams(true)
 spell:name("Creature Illusion")

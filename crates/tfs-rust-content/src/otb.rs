@@ -98,6 +98,8 @@ pub struct ItemType {
     /// 772 `CHEST` flag — unlimited container capacity (`operate.cc:612`/`625`).
     pub is_chest: bool,
     pub can_write_text: bool,
+    /// 7.72 `WRITEONCE`: writable while no text is set (`operate.c` `EditText`).
+    pub write_once: bool,
     pub max_text_len: u16,
     /// C++ `ItemType::showCharges` — `src/items.h`.
     pub show_charges: bool,
@@ -219,6 +221,7 @@ impl Default for ItemType {
             store_item: false,
             is_chest: false,
             can_write_text: false,
+            write_once: false,
             max_text_len: 0,
             show_charges: false,
             show_attributes: false,

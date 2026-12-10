@@ -1,0 +1,22 @@
+# 7.72 magic.c RuneSpell: p1 makes "adevo mas vis" (level 37, magic level 10,
+# mana 880, soul 5) from blank runes in both hands, recasts while exhausted,
+# and once more when only one blank rune is left and when none is.
+name spell_772_rune_energybomb
+seed 520
+beats 140
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+premium p1
+level p1 42
+skill p1 magic 12
+mana p1 2640 2640
+learn p1 adevo mas vis
+equip p1 right 3147
+equip p1 left 3147
+at 3 p1 say adevo mas vis
+at 5 p1 say adevo mas vis
+at 40 p1 say adevo mas vis
+at 80 p1 say adevo mas vis
+
+wire

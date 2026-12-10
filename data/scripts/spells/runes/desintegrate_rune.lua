@@ -2,6 +2,7 @@ local spell = Spell(SPELL_INSTANT)
 
 spell:mana(200)
 spell:level(21)
+spell:isPremium(true) -- 7.72 InitSpells Flags & 2
 spell:soul(3)
 spell:isAggressive(false)
 spell:name("Desintegrate")

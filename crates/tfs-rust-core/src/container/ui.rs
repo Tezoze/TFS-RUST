@@ -929,7 +929,7 @@ impl GameWorld {
             .get(&item_type)
             .is_some_and(|t| t.is_bed())
         {
-            return self.player_use_bed(conn_id, cid, item_id);
+            return self.player_use_bed_772(conn_id, cid, item_id);
         }
         if self
             .items_db
@@ -978,7 +978,9 @@ impl GameWorld {
                 item.text().to_string(),
                 item.writer().to_string(),
                 item.written_date(),
-                it.can_write_text,
+                // 7.72 `SendEditText`: a `WRITEONCE` object opens as writable even when
+                // written; `EditText` refuses the second text.
+                it.can_write_text || it.write_once,
                 it.max_text_len,
             )
         };
@@ -1026,7 +1028,11 @@ impl GameWorld {
         Ok(())
     }
 
-    /// C++ `Game::playerWriteItem` — `game.cpp:2458-2516`.
+    /// 7.72 `CEditText` (`receiving.c`) and `EditText` (`operate.c`). The client names the
+    /// object by the id its text window carried; an unknown id, a written `WRITEONCE`
+    /// object or one out of reach is NOTACCESSIBLE ("Sorry, not possible."), a text of
+    /// `MaxLength` or more is NOROOM. A changed text sets `TEXTSTRING` then `EDITOR`;
+    /// each `Change` notifies a carrying player (`NotifyCreature`, player data).
     pub(crate) fn player_write_item(
         &mut self,
         cid: CreatureId,
@@ -1034,76 +1040,58 @@ impl GameWorld {
         new_text: String,
     ) -> Result<(), ReturnValue> {
         let Some(win) = self.script_env.write_windows.get(&cid).copied() else {
-            return Ok(());
+            return Err(ReturnValue::NotPossible);
         };
         if win.window_id != window_text_id {
-            return Ok(());
-        }
-        // 772 `EditText`: `TextLength >= MaxLength` → TOOLONG (`operate.cc:2654-2656`).
-        // `SendResult(TOOLONG)` has no string; the packet path cancels with NOROOM
-        // (`receiving.cc:664-669`) → `"There is not enough room."`.
-        if new_text.len() >= usize::from(win.max_len) {
-            return Err(ReturnValue::NotEnoughRoom);
+            return Err(ReturnValue::NotPossible);
         }
         let Some(item) = self.items.get(win.item_id) else {
             self.script_env.write_windows.remove(&cid);
             return Err(ReturnValue::NotPossible);
         };
-        if let Some(Cylinder::Inventory { player_id, .. }) = item.parent
-            && player_id != cid
-        {
-            self.script_env.write_windows.remove(&cid);
+        let (write, write_once) = self
+            .items_db
+            .items
+            .get(&item.item_type)
+            .map_or((false, false), |t| (t.can_write_text, t.write_once));
+        let old_text = item.text().to_string();
+        if !write && !(write_once && old_text.is_empty()) {
             return Err(ReturnValue::NotPossible);
         }
-        let Some(item_pos) = self.script_item_position(win.item_id) else {
-            self.script_env.write_windows.remove(&cid);
+        if new_text.len() >= usize::from(win.max_len) {
+            return Err(ReturnValue::NotEnoughRoom);
+        }
+        // `ObjectAccessible(CreatureID, Obj, 1)`: carried by this player or within 1 field.
+        let owner = self.item_owner(win.item_id);
+        if owner.is_some_and(|o| o != cid) {
             return Err(ReturnValue::NotPossible);
-        };
-        let Some(player_pos) = self.creatures.get(cid).map(|k| k.position()) else {
-            self.script_env.write_windows.remove(&cid);
-            return Err(ReturnValue::NotPossible);
-        };
-        if !are_in_range_1_1_0(player_pos, item_pos) && item_pos.x != 0xFFFF {
-            self.script_env.write_windows.remove(&cid);
-            return Err(ReturnValue::NotPossible);
+        }
+        if owner.is_none() {
+            let (Some(item_pos), Some(player_pos)) = (
+                self.script_item_position(win.item_id),
+                self.creatures.get(cid).map(|k| k.position()),
+            ) else {
+                return Err(ReturnValue::NotPossible);
+            };
+            if !are_in_range_1_1_0(player_pos, item_pos) {
+                return Err(ReturnValue::NotPossible);
+            }
+        }
+        if new_text == old_text {
+            return Ok(());
         }
         let writer_name = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.base.name.clone(),
-            _ => {
-                self.script_env.write_windows.remove(&cid);
-                return Err(ReturnValue::NotPossible);
-            }
+            _ => return Err(ReturnValue::NotPossible),
         };
-        let write_once = self
-            .items
-            .get(win.item_id)
-            .and_then(|i| self.items_db.items.get(&i.item_type))
-            .map(|t| t.write_once_item_id)
-            .unwrap_or(0);
-        let old_text = self
-            .items
-            .get(win.item_id)
-            .map(|i| i.text().to_string())
-            .unwrap_or_default();
         if let Some(item) = self.items.get_mut(win.item_id) {
-            if new_text.is_empty() {
-                item.reset_text();
-                item.reset_writer();
-                item.reset_written_date();
-            } else if old_text != new_text {
-                item.set_text(new_text);
-                item.set_writer(writer_name);
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs() as i64)
-                    .unwrap_or(0);
-                item.set_written_date(now);
-            }
+            item.set_text(new_text);
+            item.set_writer(writer_name);
         }
-        if write_once != 0 {
-            self.change_item_type(win.item_id, write_once);
+        if let Some(owner) = owner {
+            self.send_player_stats(owner);
+            self.send_player_stats(owner);
         }
-        self.script_env.write_windows.remove(&cid);
         Ok(())
     }
 
@@ -1161,6 +1149,14 @@ impl GameWorld {
         let to = target.pos;
         let target_item =
             self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
+        // 7.72 `Use` key arm (`operate.cc:1709` `UseKeyDoor`) before any script; a key
+        // that does not match throws into the use's `RESULT` catch.
+        // `TCreature::Use` sets `EarliestMultiuseTime` before `::Use` (`cract.c:513`), so
+        // a use that throws still exhausts.
+        if let Some(result) = crate::doors::use_key_772(self, item_id, target_item, to) {
+            self.player_apply_multiuse_exhaust(cid);
+            return result;
+        }
         // 7.72 tool `MultiUse` rules (`moveuse.cc:2234` `UseObjects`) run before Lua.
         if self.tool_multiuse_772(cid, item_id, target_item) {
             self.player_apply_multiuse_exhaust(cid);
@@ -1171,6 +1167,12 @@ impl GameWorld {
         } else {
             None
         };
+        if let Err(rv) =
+            self.liquid_container_not_usable_772(cid, item_id, target_item, target_creature, to)
+        {
+            self.player_apply_multiuse_exhaust(cid);
+            return Err(rv);
+        }
         if crate::lua::scope::fire_on_use_action(
             self,
             cid,
@@ -1512,6 +1514,12 @@ impl GameWorld {
                 self.send_cancel_message(conn_id, ReturnValue::NotPossible);
                 return;
             };
+            // 7.72 loads the depot into the map's own locker (`LoadDepotBox(Con)`,
+            // `moveuse.cc:509-534`), so the window shows the type that was used (3497-3500
+            // face different ways; all hold 30).
+            if let Some(locker) = self.items.get_mut(locker_id) {
+                locker.item_type = item_type;
+            }
             self.player_set_last_depot_id(cid, depot_id);
             if let Some(open_cid) = self
                 .container_registry
@@ -1568,13 +1576,10 @@ impl GameWorld {
         self.send_container_open_to_player(conn_id, cid, client_cid, item_id, 0);
     }
 
-    /// `Game::playerCloseContainer` (`game.cpp`).
+    /// 7.72 `CCloseContainer` (`receiving.c`): any window up to 15 is cleared and its
+    /// close packet sent, open or not.
     pub fn player_close_container(&mut self, conn_id: ConnId, cid: CreatureId, client_cid: u8) {
-        if self
-            .container_registry
-            .get_container_by_cid(cid, client_cid)
-            .is_none()
-        {
+        if client_cid > 15 {
             return;
         }
         let _ = self
@@ -1598,6 +1603,10 @@ impl GameWorld {
             item_id: parent_id, ..
         }) = parent_cyl
         else {
+            // `SetOpenContainer(Window, NONE)` then `SendCloseContainer`.
+            let _ = self
+                .container_registry
+                .close_container_for_player(cid, client_cid);
             self.send_close_container_packet(conn_id, client_cid);
             return;
         };
@@ -1871,7 +1880,8 @@ mod tests {
     }
 
     #[test]
-    fn write_once_transforms_on_save() {
+    /// 7.72 `CEditText` stores the text and the editor; it changes no object type.
+    fn edit_text_keeps_the_object_type() {
         use std::sync::Arc;
         use tfs_rust_content::otb::ItemType;
 
@@ -1919,7 +1929,7 @@ mod tests {
         world
             .player_write_item(cid, 1, "hello".into())
             .expect("write");
-        assert_eq!(world.items.get(paper).map(|i| i.item_type), Some(1954));
+        assert_eq!(world.items.get(paper).map(|i| i.item_type), Some(1947));
         assert_eq!(
             world.items.get(paper).map(|i| i.text().to_string()),
             Some("hello".into())

@@ -1,0 +1,5 @@
+scenario monster_race_merlkin
+heap: match (944 lines)
+rng: match (352 lines)
+state: match (60 lines)
+wire: match (62 lines)

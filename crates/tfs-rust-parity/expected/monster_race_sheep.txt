@@ -1,0 +1,5 @@
+scenario monster_race_sheep
+heap: match (848 lines)
+rng: match (284 lines)
+state: match (36 lines)
+wire: match (34 lines)

@@ -1,0 +1,28 @@
+# Beds (moveuse.dat "Beds"): a premium guest uses a free bed in a house: they are moved
+# onto it, the bed turns occupied with their name written on it and they log out; a free
+# account player's use does nothing; the house owner uses the occupied bed to clear it
+# (effect 3, both halves back to free); a guest using an occupied bed is refused.
+name bed_772_sleep
+seed 2487
+beats 200
+arena 7
+player p1 0 0
+premium p1
+player p2 -1 0
+premium p2
+player p3 0 2
+house -2 -2 3 3 p2 p1 p3
+item 2487 2 0
+item 2488 2 1
+item 2489 -1 2
+item 2490 0 2
+watch 2 0
+watch 2 1
+at 5 p3 use 2489 -1 2
+at 25 p1 use 2487 2 0
+at 60 p3 use 2495 2 0
+at 80 p2 use 2495 2 0
+at 100 p2 look 2495 2 0 1
+at 140 p2 look 2487 2 0 1
+at 160 p2 look 2488 2 1 1
+wire

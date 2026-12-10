@@ -27,6 +27,17 @@ impl GameWorld {
         let Some(Cylinder::Tile { pos }) = self.items.get(arrived).and_then(|i| i.parent) else {
             return;
         };
+        // `moveuse.dat` mailbox rule `Collision, IsType(Obj1, mailbox) -> SendMail(Obj2)`
+        // (`moveuse.cc:600-660` `SendMail`), run after `NotifyCreature` like every
+        // collision of a `Move` (`operate.cc:1448-1455`).
+        if self
+            .map
+            .get_tile(pos)
+            .is_some_and(|t| t.body().flags & crate::tile::flags::MAILBOX != 0)
+        {
+            self.apply_mailbox_send(pos, arrived);
+            return;
+        }
         let traps: Vec<(ItemId, u16)> = self
             .tile_move_event_items(pos)
             .into_iter()

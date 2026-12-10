@@ -1,0 +1,18 @@
+# Rotating an object (receiving.cc CTurnObject -> ToDoTurn, crplayer.cc / operate.cc Turn):
+# turn a statue next to the player twice, then one out of reach (walks there first) and a
+# fixed object that does not rotate.
+name turn_772_object
+seed 403
+beats 200
+arena 7
+player p1 0 0
+item 2025 1 0
+item 2025 4 0
+item 3031 0 1
+watch 1 0
+watch 4 0
+at 5 p1 send u8:0x85 pos:1:0:0 u16:2025 u8:1
+at 30 p1 send u8:0x85 pos:1:0:0 u16:2059 u8:1
+at 60 p1 send u8:0x85 pos:4:0:0 u16:2025 u8:1
+at 140 p1 send u8:0x85 pos:0:1:0 u16:3031 u8:1
+wire

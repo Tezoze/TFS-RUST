@@ -483,7 +483,13 @@ impl GameWorld {
 
         // 772 `ExecuteCircleSpell` (`magic.cc:468-500`) works one tile at a time:
         // the field, then each creature on the tile, then `GraphicalEffect`.
+        // `MassHeal` (`magic.c`) has its own loop that shows the effect on a tile before
+        // it heals the creatures there; a single-tile `Heal` shows it after.
+        let effect_first = combat_type == CombatType::Healing && iter.tiles.len() > 1;
         for &tile in &iter.tiles {
+            if effect_first && request.effect > 0 {
+                self.broadcast_magic_effect(tile, request.effect as u8);
+            }
             if request.create_item > 0
                 && let Some(&(tile_pos, zone)) = create_tiles.iter().find(|(p, _)| *p == tile)
             {
@@ -591,6 +597,15 @@ impl GameWorld {
                         .unwrap_or(0);
                     crate::creature::apply_spell_speed_mdact(&mut cond, go_act, spec.speed);
                     let ctype = cond.ctype;
+                    // 7.72 `Shielding` re-arms a running `SKILL_MANASHIELD` with `SetTimer`,
+                    // whose `DelTimer` first sends the state without it (`crskill.c`).
+                    if ctype == ConditionType::ManaShield
+                        && self.creatures.player(target_id).is_some_and(|p| {
+                            p.base.active_conditions.iter().any(|c| c.ctype == ctype)
+                        })
+                    {
+                        self.send_player_icons_timer_cleared(target_id, ctype);
+                    }
                     apply_condition(&mut self.creatures, target_id, cond);
                     self.on_condition_started(target_id, ctype);
                 }
@@ -628,7 +643,7 @@ impl GameWorld {
                 }
             }
 
-            if request.effect > 0 {
+            if !effect_first && request.effect > 0 {
                 self.broadcast_magic_effect(tile, request.effect as u8);
             }
         }

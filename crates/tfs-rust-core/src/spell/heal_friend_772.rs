@@ -40,7 +40,7 @@ pub(crate) fn is_heal_friend_words(words: &str) -> bool {
 
 impl GameWorld {
     /// `IdentifyPlayer(Name, ExactMatch = false, IgnoreGamemasters = true)`.
-    fn identify_player_772(&self, name: &str) -> Result<CreatureId, ReturnValue> {
+    pub(crate) fn identify_player_772(&self, name: &str) -> Result<CreatureId, ReturnValue> {
         let name = name.trim().trim_matches('"').trim();
         if name.is_empty() {
             return Err(ReturnValue::PlayerWithThisNameIsNotOnline);

@@ -1,0 +1,31 @@
+# 7.72 moveuse.dat Collision on a mailbox -> moveuse.c SendMail: a letter's first line
+# names the addressee, the second the town (GetDepotNumber). The addressee p2 is online
+# with that town's depot open, so the letter moves into the depot, becomes a stamped
+# letter and p2 reads "New mail has arrived.", and finds it in the opened locker. A letter
+# to a name nobody has stays on the mailbox.
+name mail_772_send
+seed 4602
+beats 160
+arena 10
+origin 32679 31683 3
+hole 0 0
+item 452 0 0
+item 3498 -1 0
+item 3501 2 2
+player p2 1 0
+premium p2
+hp p2 2000 2000
+depotid -1 0 4
+player p1 2 1
+equip p1 right 3505
+equip p1 left 3505
+at 2 p2 go w
+at 10 p1 send u8:0x82 inv:right u16:3505 u8:0 u8:0
+at 15 p1 send u8:0x89 text:1 str:Parity_p2\nAb'Dendriel
+at 20 p1 send u8:0x78 inv:right u16:3505 u8:0 pos:2:2 u8:1
+at 30 p1 send u8:0x82 inv:left u16:3505 u8:0 u8:1
+at 35 p1 send u8:0x89 text:2 str:Nobody_Here\nAb'Dendriel
+at 40 p1 send u8:0x78 inv:left u16:3505 u8:0 pos:2:2 u8:1
+at 100 p2 send u8:0x82 pos:-1:0 u16:3498 u8:1 u8:0
+
+wire

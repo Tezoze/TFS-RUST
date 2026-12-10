@@ -1,0 +1,19 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exiva "Parity p2" (level 8, mana 20),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_find_person
+seed 419
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 20
+skill p1 magic 30
+mana p1 100 100
+learn p1 exiva "x
+player p2 6 -3
+at 80 p1 say exiva "Nobody
+at 3 p1 say exiva "Parity p2
+at 5 p1 say exiva "Parity p2
+at 60 p1 say exiva "Parity p2
+
+wire

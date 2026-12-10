@@ -510,7 +510,16 @@ impl GameWorld {
         if delay == 0 {
             return false;
         }
-        let _ = self.enqueue_creature_attack(cid);
+        // `Execute` re-inserts the same `TDAttack` after `CalculateDelay` (`cract.cc:794-800`);
+        // the list is unchanged, so no second `ToDoWait(100)` goes in front of it.
+        if let Some(k) = self.creatures.get_mut(cid)
+            && !k.base().todo.has_attack()
+        {
+            k.base_mut()
+                .todo
+                .queue
+                .push_front(crate::creature::todo::CreatureAction::Attack);
+        }
         self.todo_start_from_action(cid, delay);
         trace_creature_todo(self, cid, "player_attack_exhausted");
         true

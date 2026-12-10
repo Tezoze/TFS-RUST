@@ -88,8 +88,12 @@ impl GameWorld {
                     .get(cid)
                     .is_some_and(|k| matches!(k, CreatureKind::Player(_)));
                 if is_player && check_spamming {
-                    if let Some(conn) = self.conn_for_creature(cid) {
-                        self.player_say(conn, cid, speak_class, channel_id, &addressee, &text);
+                    // A result `Talk` throws goes through the `Execute` catch.
+                    if let Some(conn) = self.conn_for_creature(cid)
+                        && let Some(rv) =
+                            self.player_talk(conn, cid, speak_class, channel_id, &addressee, &text)
+                    {
+                        self.apply_todo_result_catch(cid, rv);
                     }
                 } else {
                     let is_monster = self

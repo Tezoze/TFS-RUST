@@ -1,0 +1,5 @@
+scenario monster_race_winter_wolf
+heap: match (14 lines)
+rng: match (20 lines)
+state: match (11 lines)
+wire: match (8 lines)

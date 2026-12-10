@@ -12,6 +12,9 @@ pub const PLAYER_FLAG_CANNOT_USE_COMBAT: u64 = 1 << 0;
 pub const PLAYER_FLAG_CANNOT_ATTACK_PLAYER: u64 = 1 << 1;
 /// C++ `PlayerFlag_CannotAttackMonster` — `src/const.h` bit 2.
 pub const PLAYER_FLAG_CANNOT_ATTACK_MONSTER: u64 = 1 << 2;
+/// C++ `PlayerFlag_CanSummonAll` — `const.h` bit 5. 772 equivalent: `CREATE_MONSTERS`
+/// right in `SummonCreature` (`magic.cc`).
+pub const PLAYER_FLAG_CAN_SUMMON_ALL: u64 = 1 << 5;
 /// C++ `PlayerFlag_CanIllusionAll` — `const.h` bit 6.
 pub const PLAYER_FLAG_CAN_ILLUSION_ALL: u64 = 1 << 6;
 /// C++ `PlayerFlag_CannotBeAttacked` — `src/const.h`. 772 equivalent: `INVULNERABLE` right

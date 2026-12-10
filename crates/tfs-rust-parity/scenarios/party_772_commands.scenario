@@ -1,0 +1,30 @@
+# 7.72 receiving.c CInviteToParty, CJoinParty, CRevokeInvitation, CPassLeadership,
+# CLeaveParty: p1 invites p2 and p3, p2 joins, p1 revokes p3, a revoked p3 tries to
+# join, p1 passes the lead to p2 and leaves, p2 invites p1 back, p1 joins; also an
+# invitation to oneself, joining without one, and leaving when not in a party.
+name party_772_commands
+seed 4301
+beats 400
+arena 7
+player p1 0 0
+player p2 2 0
+player p3 0 2
+player p4 -6 -4
+at 20 p1 send u8:0xA3 id:p2
+at 30 p1 send u8:0xA3 id:p3
+at 40 p2 send u8:0xA4 id:p1
+at 60 p1 send u8:0xA5 id:p3
+at 70 p3 send u8:0xA4 id:p1
+at 80 p1 send u8:0xA3 id:p1
+at 90 p4 send u8:0xA4 id:p1
+at 100 p4 send u8:0xA7
+at 120 p1 send u8:0xA6 id:p2
+at 140 p1 send u8:0xA7
+at 160 p2 send u8:0xA3 id:p1
+at 180 p1 send u8:0xA4 id:p2
+at 200 p2 send u8:0xA3 id:p2
+at 220 p2 send u8:0xA6 id:p3
+at 240 p3 send u8:0xA5 id:p2
+at 260 p2 send u8:0xA7
+at 280 p1 send u8:0xA7
+wire

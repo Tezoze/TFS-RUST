@@ -1,0 +1,46 @@
+# Chat channels (receiving.c CGetChannels, CJoinChannel, CLeaveChannel, CPrivateChannel,
+# COpenChannel, CInviteToChannel, CExcludeFromChannel; operate.c channel talk): the channel
+# list, joining and talking in Game Chat, leaving it, channels a player may not hear,
+# private channel requests (another player, oneself, nobody), a premium player's own
+# channel with an invitation, talk, an exclusion and a bad invitation, and a gamemaster
+# request that the player cancels.
+name channel_772_chat
+seed 151
+beats 140
+arena 7
+player p1 0 0
+premium p1
+player p2 2 0
+player p3 -2 0
+at 5 p1 send u8:0x97
+at 6 p2 send u8:0x97
+at 10 p1 send u8:0x98 u16:4
+at 11 p2 send u8:0x98 u16:4
+at 15 p1 send u8:0x96 u8:5 u16:4 str:hello_all
+at 20 p2 send u8:0x96 u8:5 u16:4 str:hi_there
+at 25 p1 send u8:0x99 u16:4
+at 30 p2 send u8:0x96 u8:5 u16:4 str:anyone?
+at 35 p1 send u8:0x98 u16:7
+at 36 p1 send u8:0x98 u16:0
+at 37 p1 send u8:0x98 u16:1
+at 38 p1 send u8:0x98 u16:3
+at 39 p1 send u8:0x98 u16:40
+at 45 p1 send u8:0x9a str:Parity_p2
+at 50 p1 send u8:0x9a str:Parity_p1
+at 55 p1 send u8:0x9a str:Nobody_Here
+at 60 p1 send u8:0xaa
+at 62 p2 send u8:0xaa
+at 65 p1 send u8:0xab str:Parity_p2
+at 70 p2 send u8:0x98 u16:8
+at 72 p3 send u8:0x98 u16:8
+at 75 p1 send u8:0x96 u8:5 u16:8 str:welcome
+at 80 p2 send u8:0x96 u8:5 u16:8 str:thanks
+at 85 p1 send u8:0xac str:Parity_p2
+at 90 p2 send u8:0x96 u8:5 u16:8 str:still_here?
+at 95 p1 send u8:0xab str:Nobody_Here
+at 96 p1 send u8:0xac str:Parity_p1
+at 100 p3 send u8:0x96 u8:6 str:help_me_please
+at 110 p3 send u8:0x9d
+at 115 p3 send u8:0x96 u8:6 str:second_request
+at 125 p1 send u8:0x99 u16:8
+wire

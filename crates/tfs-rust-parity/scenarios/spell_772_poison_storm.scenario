@@ -1,0 +1,21 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exevo gran mas pox" (level 50, mana 600),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_poison_storm
+seed 404
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 55
+skill p1 magic 30
+mana p1 1800 1800
+learn p1 exevo gran mas pox
+monster m1 cyclops 1 1
+monster m2 cyclops -2 2
+monster m3 cyclops 3 -3
+at 3 p1 say exevo gran mas pox
+at 5 p1 say exevo gran mas pox
+at 60 p1 say exevo gran mas pox
+
+wire

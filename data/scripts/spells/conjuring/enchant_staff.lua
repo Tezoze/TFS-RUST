@@ -1,7 +1,8 @@
 local spell = Spell(SPELL_INSTANT)
 
 function spell.onCastSpell(creature, variant)
-	return creature:conjureItem(spell, 3289, 3321, 1)
+	-- 7.72 EnchantObject ends with GraphicalEffect(cr, 15).
+	return creature:conjureItem(spell, 3289, 3321, 1, CONST_ME_MAGIC_GREEN)
 end
 
 spell:mana(80)

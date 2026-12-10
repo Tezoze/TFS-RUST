@@ -2,7 +2,8 @@ local spell = Spell(SPELL_INSTANT)
 
 spell:mana(600)
 spell:level(27)
-spell:soul(4)
+spell:isPremium(true) -- 7.72 InitSpells Flags & 2
+spell:soul(5)
 spell:isAggressive(false)
 spell:name("Animate Dead")
 spell:vocation("Sorcerer", "Master Sorcerer")

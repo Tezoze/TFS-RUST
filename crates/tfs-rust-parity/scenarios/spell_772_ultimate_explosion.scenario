@@ -1,0 +1,21 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exevo gran mas vis" (level 60, mana 1200),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_ultimate_explosion
+seed 403
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+premium p1
+level p1 65
+skill p1 magic 30
+mana p1 3600 3600
+learn p1 exevo gran mas vis
+monster m1 cyclops 1 1
+monster m2 cyclops -2 2
+monster m3 cyclops 3 -3
+at 3 p1 say exevo gran mas vis
+at 5 p1 say exevo gran mas vis
+at 60 p1 say exevo gran mas vis
+
+wire

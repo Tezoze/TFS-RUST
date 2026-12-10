@@ -1,0 +1,5 @@
+scenario spell_772_energy_wave
+heap: match (52 lines)
+rng: match (101 lines)
+state: match (27 lines)
+wire: match (17 lines)

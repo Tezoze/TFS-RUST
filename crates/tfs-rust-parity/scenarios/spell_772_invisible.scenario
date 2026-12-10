@@ -1,0 +1,20 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "utana vid" (level 35, mana 440),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_invisible
+seed 411
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 40
+skill p1 magic 30
+mana p1 1320 1320
+learn p1 utana vid
+monster m1 orc 0 3
+monster m2 rat 3 0
+at 3 p1 say utana vid
+at 5 p1 say utana vid
+at 60 p1 say utana vid
+at 20 p1 go n
+
+wire

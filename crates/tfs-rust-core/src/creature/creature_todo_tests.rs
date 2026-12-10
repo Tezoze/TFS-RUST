@@ -275,12 +275,16 @@ fn enqueue_player_use_single_prepends_wait_then_use() {
         .expect("bag on tile resolves");
 
     let todo = &world.creatures.get(cid).unwrap().base().todo;
-    assert_eq!(todo.queue.len(), 2, "Use single → [Wait{{100}}, Use]");
+    assert_eq!(
+        todo.queue.len(),
+        3,
+        "Use single → [Wait{{100}}, Wait{{100}}, Use]"
+    );
     assert!(matches!(
-        todo.queue[0],
+        todo.queue[1],
         CreatureAction::Wait { deadline_ms: 100 }
     ));
-    match todo.queue[1] {
+    match todo.queue[2] {
         CreatureAction::Use {
             obj1: ref o1,
             obj2,
@@ -310,12 +314,16 @@ fn enqueue_player_use_two_object_prepends_wait_then_use_with_obj2() {
         .expect("both bags resolve");
 
     let todo = &world.creatures.get(cid).unwrap().base().todo;
-    assert_eq!(todo.queue.len(), 2, "Use two-object → [Wait{{100}}, Use]");
+    assert_eq!(
+        todo.queue.len(),
+        3,
+        "Use two-object → [Wait{{100}}, Wait{{100}}, Use]"
+    );
     assert!(matches!(
-        todo.queue[0],
+        todo.queue[1],
         CreatureAction::Wait { deadline_ms: 100 }
     ));
-    match todo.queue[1] {
+    match todo.queue[2] {
         CreatureAction::Use {
             obj1: _,
             obj2: Some(ref o2),
@@ -379,12 +387,18 @@ fn enqueue_player_turn_prepends_wait_then_turn() {
         .expect("bag on tile resolves");
 
     let todo = &world.creatures.get(cid).unwrap().base().todo;
-    assert_eq!(todo.queue.len(), 2, "Turn → [Wait{{100}}, Turn]");
-    assert!(matches!(
-        todo.queue[0],
-        CreatureAction::Wait { deadline_ms: 100 }
-    ));
-    match todo.queue[1] {
+    assert_eq!(
+        todo.queue.len(),
+        3,
+        "Turn → [Wait{{100}}, Wait{{100}}, Turn]"
+    );
+    for i in 0..2 {
+        assert!(matches!(
+            todo.queue[i],
+            CreatureAction::Wait { deadline_ms: 100 }
+        ));
+    }
+    match todo.queue[2] {
         CreatureAction::Turn { obj: ref o } => assert_eq!(*o, obj),
         ref other => panic!("expected Turn, got {other:?}"),
     }
@@ -536,7 +550,7 @@ fn player_rotate_item_transforms_rotatable_item() {
     );
 }
 
-/// `Turn` executor: non-rotatable item → `Err(NotPossible)` (C++ `NOTTURNABLE`).
+/// `Turn` executor: non-rotatable item → `Err(CannotTurnThisObject)` (C++ `NOTTURNABLE`).
 #[test]
 fn player_rotate_item_fails_on_non_rotatable() {
     let mut world = beat_driven_test_world();
@@ -549,8 +563,8 @@ fn player_rotate_item_fails_on_non_rotatable() {
     let result = world.player_rotate_item(cid, obj);
     assert_eq!(
         result,
-        Err(crate::return_value::ReturnValue::NotPossible),
-        "non-rotatable item → NOTTURNABLE → NotPossible"
+        Err(crate::return_value::ReturnValue::CannotTurnThisObject),
+        "non-rotatable item → NOTTURNABLE → You cannot turn this object."
     );
 }
 
@@ -944,22 +958,22 @@ fn s5_use_not_adjacent_prepends_go_and_re_enqueues_use() {
     let base = world.creatures.get(cid).unwrap().base();
     assert_eq!(
         base.todo.queue.len(),
-        3,
-        "not-adjacent Use → [Go, Wait{{100}}, Use]"
+        4,
+        "not-adjacent Use → [Wait{{100}}, Go, Wait{{100}}, Use]"
     );
     assert!(
-        matches!(base.todo.queue[0], CreatureAction::Go),
+        matches!(base.todo.queue[1], CreatureAction::Go),
         "front = Go (walk-to-reach)"
     );
     assert!(
         matches!(
-            base.todo.queue[1],
+            base.todo.queue[2],
             CreatureAction::Wait { deadline_ms: 100 }
         ),
         "second = Wait{{100}}"
     );
     assert!(
-        matches!(base.todo.queue[2], CreatureAction::Use { .. }),
+        matches!(base.todo.queue[3], CreatureAction::Use { .. }),
         "third = Use"
     );
     assert!(
@@ -992,22 +1006,22 @@ fn d6_use_two_tiles_away_enqueues_go_walk_to_reach() {
     // then Wait{100} fires, then Use executes from adjacency (distance 1).
     assert_eq!(
         base.todo.queue.len(),
-        3,
-        "2-tile-away Use → [Go, Wait{{100}}, Use]"
+        4,
+        "2-tile-away Use → [Wait{{100}}, Go, Wait{{100}}, Use]"
     );
     assert!(
-        matches!(base.todo.queue[0], CreatureAction::Go),
+        matches!(base.todo.queue[1], CreatureAction::Go),
         "front = Go (walk-to-reach)"
     );
     assert!(
         matches!(
-            base.todo.queue[1],
+            base.todo.queue[2],
             CreatureAction::Wait { deadline_ms: 100 }
         ),
         "second = Wait{{100}}"
     );
     assert!(
-        matches!(base.todo.queue[2], CreatureAction::Use { .. }),
+        matches!(base.todo.queue[3], CreatureAction::Use { .. }),
         "third = Use"
     );
     assert!(
@@ -1032,6 +1046,7 @@ fn s5_use_adjacent_does_not_go_prepend() {
         .expect("bag on tile resolves");
     // Pop the `Wait{100}`.
     if let Some(k) = world.creatures.get_mut(cid) {
+        k.base_mut().todo.queue.pop_front();
         k.base_mut().todo.queue.pop_front();
     }
 
@@ -1282,22 +1297,22 @@ fn s5_turn_not_adjacent_prepends_go_and_re_enqueues_turn() {
     let base = world.creatures.get(cid).unwrap().base();
     assert_eq!(
         base.todo.queue.len(),
-        3,
-        "not-adjacent Turn → [Go, Wait{{100}}, Turn]"
+        4,
+        "not-adjacent Turn → [Wait{{100}}, Go, Wait{{100}}, Turn]"
     );
     assert!(
-        matches!(base.todo.queue[0], CreatureAction::Go),
+        matches!(base.todo.queue[1], CreatureAction::Go),
         "front = Go (walk-to-reach)"
     );
     assert!(
         matches!(
-            base.todo.queue[1],
+            base.todo.queue[2],
             CreatureAction::Wait { deadline_ms: 100 }
         ),
         "second = Wait{{100}}"
     );
     assert!(
-        matches!(base.todo.queue[2], CreatureAction::Turn { .. }),
+        matches!(base.todo.queue[3], CreatureAction::Turn { .. }),
         "third = Turn"
     );
     assert!(
@@ -1327,6 +1342,7 @@ fn s5_turn_adjacent_does_not_go_prepend() {
         .expect("rotatable on tile resolves");
     // Drain the `Wait{100}`.
     if let Some(k) = world.creatures.get_mut(cid) {
+        k.base_mut().todo.queue.pop_front();
         k.base_mut().todo.queue.pop_front();
     }
 
@@ -1446,8 +1462,8 @@ fn enqueue_player_use_accepts_same_floor_map_tile() {
         .expect("same-z map tile passes the z-floor gate");
     assert_eq!(
         world.creatures.get(cid).unwrap().base().todo.queue.len(),
-        2,
-        "same-z → [Wait{{100}}, Use]"
+        3,
+        "same-z → [Wait{{100}}, Wait{{100}}, Use]"
     );
 }
 
@@ -1897,15 +1913,15 @@ fn enqueue_player_use_bare_ground_walks_when_not_adjacent() {
     let base = world.creatures.get(cid).unwrap().base();
     assert_eq!(
         base.todo.queue.len(),
-        3,
-        "not-adjacent bare-ground Use → [Go, Wait{{100}}, Use]"
+        4,
+        "not-adjacent bare-ground Use → [Wait{{100}}, Go, Wait{{100}}, Use]"
     );
-    assert!(matches!(base.todo.queue[0], CreatureAction::Go));
+    assert!(matches!(base.todo.queue[1], CreatureAction::Go));
     assert!(matches!(
-        base.todo.queue[1],
+        base.todo.queue[2],
         CreatureAction::Wait { deadline_ms: 100 }
     ));
-    assert!(matches!(base.todo.queue[2], CreatureAction::Use { .. }));
+    assert!(matches!(base.todo.queue[3], CreatureAction::Use { .. }));
     assert!(!base.walk_queue.is_empty());
 }
 
@@ -1950,6 +1966,7 @@ fn execute_player_use_plain_ground_cannot_use_this_object() {
         .expect("adjacent bare ground enqueues");
     // Drain Wait{100}; Use is next.
     if let Some(k) = world.creatures.get_mut(cid) {
+        k.base_mut().todo.queue.pop_front();
         k.base_mut().todo.queue.pop_front();
     }
     let use_action = world
@@ -2002,6 +2019,7 @@ fn execute_player_use_teleport_ground_moves_player_down() {
         .expect("teleport ground validates");
     if let Some(k) = world.creatures.get_mut(cid) {
         k.base_mut().todo.queue.pop_front(); // Wait
+        k.base_mut().todo.queue.pop_front();
     }
     let use_action = world
         .creatures

@@ -1,0 +1,24 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exura gran mas res" (level 36, mana 150),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_mass_healing
+seed 416
+beats 160
+arena 7
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 41
+skill p1 magic 30
+mana p1 450 450
+learn p1 exura gran mas res
+hp p1 40 400
+player p2 2 1
+hp p2 30 175
+player p3 6 0
+hp p3 30 175
+monster m1 rat -2 0
+at 3 p1 say exura gran mas res
+at 5 p1 say exura gran mas res
+at 60 p1 say exura gran mas res
+
+wire

@@ -1,0 +1,24 @@
+# 7.72 crplayer.c TPlayer::Death: a promoted premium player (GetActivePromotion) loses 7
+# percent, not 10, of each
+# skill's experience and of the level experience. An elite knight dies to black knights.
+name death_772_promoted
+seed 4501
+beats 300
+arena 7
+player p1 0 0
+premium p1
+vocation p1 elite_knight
+level p1 30
+hp p1 30 400
+mana p1 50 150
+skill p1 sword 50
+skill p1 shielding 40
+equip p1 torso 3357
+equip p1 right 3264
+equip p1 bag 2854
+monster m1 black_knight 1 0
+monster m2 black_knight -1 0
+player p2 0 2
+hp p2 20000 20000
+
+wire

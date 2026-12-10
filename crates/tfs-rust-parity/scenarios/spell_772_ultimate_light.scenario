@@ -1,0 +1,18 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "utevo vis lux" (level 26, mana 140),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_ultimate_light
+seed 409
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+premium p1
+level p1 31
+skill p1 magic 30
+mana p1 420 420
+learn p1 utevo vis lux
+at 3 p1 say utevo vis lux
+at 5 p1 say utevo vis lux
+at 60 p1 say utevo vis lux
+
+wire

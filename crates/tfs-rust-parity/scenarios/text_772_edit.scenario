@@ -1,0 +1,34 @@
+# 7.72 receiving.c CEditText / operate.c EditText: using a writable object opens the text
+# window (sending.c SendEditText, 0x96 with the object id, here <tN>); writing stores the
+# text and the editor. A rewriteable scroll takes a second text, a write-once document
+# refuses it (NOTACCESSIBLE), a label refuses text past MaxLength (NOROOM), and a
+# blackboard on the map is written from the next field. Look shows what was written.
+name text_772_edit
+seed 4601
+beats 200
+arena 7
+player p1 0 0
+equip p1 right 2815
+equip p1 left 2834
+item 3507 0 1
+item 2598 1 0
+player p2 -1 0
+at 5 p1 send u8:0x82 inv:right u16:2815 u8:0 u8:0
+at 10 p1 send u8:0x89 text:1 str:Hello_world
+at 20 p1 send u8:0x8c inv:right u16:2815 u8:0
+at 30 p1 send u8:0x89 text:1 str:Second_text
+at 40 p1 send u8:0x8c inv:right u16:2815 u8:0
+at 50 p1 send u8:0x82 inv:left u16:2834 u8:0 u8:1
+at 55 p1 send u8:0x89 text:2 str:Once
+at 60 p1 send u8:0x89 text:2 str:Twice
+at 65 p1 send u8:0x8c inv:left u16:2834 u8:0
+at 70 p1 send u8:0x82 pos:0:1 u16:3507 u8:1 u8:2
+at 75 p1 send u8:0x89 text:3 str:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+at 80 p1 send u8:0x89 text:3 str:Parity_p2
+at 85 p1 send u8:0x8c pos:0:1 u16:3507 u8:1
+at 90 p1 send u8:0x82 pos:1:0 u16:2598 u8:1 u8:3
+at 95 p1 send u8:0x89 text:4 str:On_the_board
+at 100 p2 send u8:0x8c pos:1:0 u16:2598 u8:1
+at 110 p1 send u8:0x89 u32:12345 str:Nothing
+
+wire

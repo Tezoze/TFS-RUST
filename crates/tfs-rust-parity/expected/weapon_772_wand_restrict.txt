@@ -1,0 +1,5 @@
+scenario weapon_772_wand_restrict
+heap: match (278 lines)
+rng: match (171 lines)
+state: match (55 lines)
+wire: match (56 lines)

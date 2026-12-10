@@ -1,0 +1,5 @@
+scenario monster_race_stone_golem
+heap: match (102 lines)
+rng: match (215 lines)
+state: match (58 lines)
+wire: match (32 lines)

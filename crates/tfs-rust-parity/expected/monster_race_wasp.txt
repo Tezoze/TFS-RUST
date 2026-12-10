@@ -1,0 +1,5 @@
+scenario monster_race_wasp
+heap: match (24 lines)
+rng: match (44 lines)
+state: match (13 lines)
+wire: match (12 lines)

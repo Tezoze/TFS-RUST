@@ -1,0 +1,46 @@
+# 7.72 magic.c CastSpell checks in order: CheckSpellbook (not learned), CheckAccount
+# (premium spell on a free account), CheckLevel, exhaustion, PROTECTIONZONE for an
+# aggressive spell; then CheckMana (mana, soul) and RuneSpell's CheckRuneLevel and
+# missing blank rune. Unknown words are plain talk.
+name spell_772_refusals
+seed 640
+beats 200
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 14
+skill p1 magic 2
+mana p1 40 300
+learn p1 exori vis
+learn p1 utani gran hur
+learn p1 exevo gran mas vis
+learn p1 adori gran
+learn p1 adori
+learn p1 utevo lux
+learn p1 exevo pan
+player p2 4 0
+vocation p2 druid
+premium p2
+level p2 30
+skill p2 magic 20
+mana p2 900 900
+learn p2 exori flam
+learn p2 exura
+pz 3 -2 6 2
+monster m1 rat 0 3
+at 3 p1 say exura
+at 13 p1 say utani gran hur
+at 23 p1 say exevo gran mas vis
+at 33 p1 say exori vis
+at 35 p1 say exori vis
+at 60 p1 say adori
+at 80 p1 say adori gran
+at 100 p1 say exevo pan
+at 120 p1 say utevo lux
+at 122 p1 say utevo lux
+at 140 p1 say exevo gran lux
+at 3 p2 say exori flam
+at 13 p2 say exura
+at 15 p2 say exura
+
+wire

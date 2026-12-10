@@ -114,6 +114,74 @@ pub struct Actor {
     pub dz: i32,
 }
 
+/// One `send` token. The oracle builds the same bytes from the same tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SendTok {
+    /// `u8:N` (decimal or `0x` hex).
+    U8(u8),
+    /// `u16:N`, little endian.
+    U16(u16),
+    /// `u32:N`, little endian.
+    U32(u32),
+    /// `str:TEXT`: a length-prefixed string, `_` read as a space and `\n` as a line break.
+    Str(String),
+    /// `name:<label>`: that actor's name ("Parity <label>") as a string.
+    Name(String),
+    /// `id:<label>`: that actor's creature id.
+    Id(String),
+    /// `pos:dx:dy[:dz]`: an arena field as x, y, z.
+    Pos(i32, i32, i32),
+    /// `inv:<slot>`: an inventory slot position (0xFFFF, slot, 0); a slot name or number.
+    Inv(u16),
+    /// `cont:<window>:<slot>`: a container slot position (0xFFFF, 0x40 | window, slot).
+    Cont(u8, u8),
+    /// `text:N`: the id of the N-th text or list window the server opened (`<tN>` in
+    /// the wire trace).
+    Text(u32),
+}
+
+impl SendTok {
+    fn parse(token: &str) -> Result<Self> {
+        let (kind, rest) = token
+            .split_once(':')
+            .ok_or_else(|| anyhow::anyhow!("send token `{token}` needs a kind"))?;
+        let num = |v: &str| -> Result<u64> {
+            Ok(match v.strip_prefix("0x") {
+                Some(h) => u64::from_str_radix(h, 16)?,
+                None => v.parse()?,
+            })
+        };
+        let ints = || -> Result<Vec<i32>> {
+            rest.split(':')
+                .map(|v| v.parse::<i32>().map_err(Into::into))
+                .collect()
+        };
+        Ok(match kind {
+            "u8" => Self::U8(u8::try_from(num(rest)?)?),
+            "u16" => Self::U16(u16::try_from(num(rest)?)?),
+            "u32" => Self::U32(u32::try_from(num(rest)?)?),
+            "str" => Self::Str(rest.replace('_', " ").replace("\\n", "\n")),
+            "name" => Self::Name(rest.to_string()),
+            "id" => Self::Id(rest.to_string()),
+            "pos" => match ints()?.as_slice() {
+                [x, y] => Self::Pos(*x, *y, 0),
+                [x, y, z] => Self::Pos(*x, *y, *z),
+                _ => bail!("send token `{token}`: pos:dx:dy[:dz]"),
+            },
+            "inv" => Self::Inv(match slot_nr(rest) {
+                Ok(n) => u16::from(n),
+                Err(_) => rest.parse()?,
+            }),
+            "cont" => match ints()?.as_slice() {
+                [w, s] => Self::Cont(u8::try_from(*w)?, u8::try_from(*s)?),
+                _ => bail!("send token `{token}`: cont:window:slot"),
+            },
+            "text" => Self::Text(u32::try_from(num(rest)?)?),
+            _ => bail!("unknown send token `{token}`"),
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Go(Dir),
@@ -122,6 +190,9 @@ pub enum Action {
     /// `pathraw <byte>...`: a `CGoPath` packet with these raw direction bytes (any 0-255,
     /// zero or more), sent through the 772 packet parser.
     PathRaw(Vec<u8>),
+    /// `send <token>...`: any client packet, built from typed tokens (the first is the
+    /// opcode) and sent through the 772 packet parser. See [`SendTok`].
+    Send(Vec<SendTok>),
     Stop,
     Cancel,
     /// Client logout request (`CQuitGame`).
@@ -296,6 +367,9 @@ pub struct Scenario {
     /// `depotid DX DY N`: the locker on arena field DX,DY gets map depot id N (an OTBM
     /// attribute). Rust only; 7.72 names the depot number in its rule.
     pub depot_ids: Vec<(i32, i32, u16)>,
+    /// `attr DX DY TYPE NAME VALUE`: the object of TYPE on arena field DX,DY gets the 7.72
+    /// attribute NAME (`keynumber`, `keyholenumber`, `doorlevel`), as a map editor sets it.
+    pub item_attrs: Vec<(i32, i32, u16, String, i64)>,
     /// `murder <player> <seconds_ago>`: saved murder timestamps (`MurderTimestamps`).
     pub murders: Vec<(String, i64)>,
     /// `radius <monster> <r>`: the monster's own `TCreature::Radius`, measured from the
@@ -331,6 +405,7 @@ pub enum SkillName {
     Axe,
     Distance,
     Shielding,
+    Fishing,
     Magic,
 }
 
@@ -402,6 +477,7 @@ impl Scenario {
             accounts: Vec::new(),
             tele_dests: Vec::new(),
             depot_ids: Vec::new(),
+            item_attrs: Vec::new(),
             murders: Vec::new(),
             radii: Vec::new(),
             world: None,
@@ -523,6 +599,14 @@ impl Scenario {
                 w[5].parse()?,
             )),
             ("depotid", 4) => self.depot_ids.push((int(1)?, int(2)?, w[3].parse()?)),
+            ("attr", 6) => {
+                let name = w[4].to_string();
+                if !matches!(name.as_str(), "keynumber" | "keyholenumber" | "doorlevel") {
+                    bail!("attr: unknown attribute `{name}`");
+                }
+                self.item_attrs
+                    .push((int(1)?, int(2)?, w[3].parse()?, name, w[5].parse()?));
+            }
             ("pad", 5) => self
                 .pads
                 .push((w[1].parse()?, w[2].parse()?, w[3].parse()?, int(4)?)),
@@ -612,6 +696,10 @@ impl Scenario {
                     "druid" => 2,
                     "paladin" => 3,
                     "knight" => 4,
+                    "master_sorcerer" => 5,
+                    "elder_druid" => 6,
+                    "royal_paladin" => 7,
+                    "elite_knight" => 8,
                     other => bail!("unknown vocation `{other}`"),
                 },
             )),
@@ -634,6 +722,7 @@ impl Scenario {
                     "axe" => SkillName::Axe,
                     "distance" => SkillName::Distance,
                     "shielding" => SkillName::Shielding,
+                    "fishing" => SkillName::Fishing,
                     "magic" => SkillName::Magic,
                     other => bail!("unknown skill `{other}`"),
                 },
@@ -671,6 +760,12 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             w[1..]
                 .iter()
                 .map(|d| Dir::parse(d))
+                .collect::<Result<_>>()?,
+        ),
+        ("send", n) if n >= 2 => Action::Send(
+            w[1..]
+                .iter()
+                .map(|t| SendTok::parse(t))
                 .collect::<Result<_>>()?,
         ),
         ("pathraw", _) => Action::PathRaw(

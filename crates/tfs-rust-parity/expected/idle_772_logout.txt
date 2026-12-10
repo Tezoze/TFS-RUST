@@ -1,0 +1,5 @@
+scenario idle_772_logout
+heap: match (4 lines)
+rng: match (0 lines)
+state: match (5 lines)
+wire: match (18 lines)

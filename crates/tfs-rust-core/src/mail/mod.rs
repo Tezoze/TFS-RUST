@@ -85,6 +85,7 @@ impl GameWorld {
         let Some((addressee, town_name)) = parse_mail_address(&text) else {
             return false;
         };
+
         let Some(town_id) = self.depot_number_for_town(&town_name) else {
             return false;
         };
@@ -212,9 +213,10 @@ impl GameWorld {
         if self.mail_destination_full(cid, town_id) {
             return false;
         }
-        // Corpus: `"New mail has arrived."` only when `Player->Depot` (locker) is open
-        // (`moveuse.cc:791-803`). Snapshot before auto-create.
-        let locker_open = self.mail_window_open(cid, town_id);
+        // `SendMail` (`moveuse.cc:630-645`): "New mail has arrived." only when the player has
+        // this town's depot loaded (`Player->DepotNr == DepotNumber && Player->Depot != NONE`,
+        // i.e. standing on its depot switch), not when the locker window happens to be open.
+        let locker_open = self.stepping_tiles.open_depot.get(&cid) == Some(&town_id);
         if !self.take_unstamped_mail(item_id) {
             return false;
         }
@@ -289,18 +291,6 @@ impl GameWorld {
                 .existing_depot_chest(cid, town_id)
                 .is_some_and(|id| self.container_is_slot_full(id)),
         }
-    }
-
-    fn mail_window_open(&self, cid: crate::ids::CreatureId, town_id: u32) -> bool {
-        let root = match self.mechanics.profile.depot_locker_structure {
-            DepotLockerStructure::ClassicDepotChest => self.existing_depot_locker(cid, town_id),
-            DepotLockerStructure::TfsMarketInbox => self.existing_depot_chest(cid, town_id),
-        };
-        root.is_some_and(|id| {
-            self.container_registry
-                .get_cid_for_container(cid, id)
-                .is_some()
-        })
     }
 
     /// 772: prepend into the locker. 1098: town chest (`queryAdd` rejects locker adds).

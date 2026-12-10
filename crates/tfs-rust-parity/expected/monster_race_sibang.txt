@@ -1,0 +1,5 @@
+scenario monster_race_sibang
+heap: match (950 lines)
+rng: match (280 lines)
+state: match (58 lines)
+wire: match (63 lines)

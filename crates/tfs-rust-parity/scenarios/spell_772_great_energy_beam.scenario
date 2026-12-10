@@ -1,0 +1,20 @@
+# 7.72 magic.c InitSpells/CastSpell: p1 casts "exevo gran vis lux" (level 29, mana 200),
+# recasts it inside the exhaustion window, and casts it again after it.
+name spell_772_great_energy_beam
+seed 402
+beats 160
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 34
+skill p1 magic 30
+mana p1 600 600
+learn p1 exevo gran vis lux
+monster m1 cyclops 0 1
+monster m2 cyclops 0 3
+monster m3 cyclops 1 4
+at 3 p1 say exevo gran vis lux
+at 5 p1 say exevo gran vis lux
+at 60 p1 say exevo gran vis lux
+
+wire

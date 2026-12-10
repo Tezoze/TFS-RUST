@@ -46,7 +46,7 @@ end
 
 spell:mana(0)
 spell:level(25)
-spell:isAggressive(false)
+spell:isAggressive(true) -- 7.72 InitSpells Flags & 1
 spell:hasParams(true)
 spell:name("Summon Creature")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid")

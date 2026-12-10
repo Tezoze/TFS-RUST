@@ -35,6 +35,10 @@ pub enum ReturnValue {
     CannotUseThisObject,
     /// 772 `FEDUP` (`sending.cc:323`).
     YouAreFull,
+    /// 772 `NOTTURNABLE` (`sending.cc:407`).
+    CannotTurnThisObject,
+    /// 772 `NOKEYMATCH` (`sending.cc:396`).
+    KeyDoesNotMatch,
     PlayerWithThisNameIsNotOnline,
     NotRequiredLevelToUseRune,
     YouAreAlreadyTrading,
@@ -90,6 +94,8 @@ pub enum ReturnValue {
     NoMatch,
     /// 772 `TOOMANYOBJECTS` (`sending.cc:342`, `cract.cc:676-677`).
     TooManyTradeObjects,
+    /// 772 `CREATURENOTEXISTING` (`sending.c` `SendResult`): no race by that name.
+    CreatureNameDoesNotExist,
 }
 
 impl ReturnValue {
@@ -145,9 +151,12 @@ impl ReturnValue {
             }
             ReturnValue::PlayerIsNotInvited => "You are not invited.",
             ReturnValue::CreatureDoesNotExist => "Creature does not exist.",
+            ReturnValue::CreatureNameDoesNotExist => "A creature with this name does not exist.",
             ReturnValue::DepotIsFull => "You cannot put more items in this depot.",
             ReturnValue::CannotUseThisObject => "You cannot use this object.",
             ReturnValue::YouAreFull => "You are full.",
+            ReturnValue::CannotTurnThisObject => "You cannot turn this object.",
+            ReturnValue::KeyDoesNotMatch => "The key does not match.",
             ReturnValue::PlayerWithThisNameIsNotOnline => "A player with this name is not online.",
             // 772 `LOWMAGICLEVEL` (`sending.cc:324` `CheckRuneLevel`).
             ReturnValue::NotRequiredLevelToUseRune => "Your magic level is too low.",

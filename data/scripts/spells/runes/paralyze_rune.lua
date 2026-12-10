@@ -1,6 +1,6 @@
 local spell = Spell(SPELL_INSTANT)
 
-spell:mana(900)
+spell:mana(1400)
 spell:level(54)
 spell:soul(3)
 spell:isPremium(true)
