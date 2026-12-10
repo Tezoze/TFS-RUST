@@ -1,13 +1,5 @@
 scenario npc_queue
-heap: diverges at line 15 (beat 40); decompile 77 lines, rust 109 lines
-  decompile: {"b":40,"c":"al","k":"pop","ran":false,"t":2000}
-  rust:      {"b":40,"c":"al","k":"ins","t":3000}
-rng: diverges at line 1 (beat 837); decompile 2 lines, rust 25 lines
-  decompile: {"b":837,"k":"rng","v":415587398}
-  rust:      {"b":304,"k":"rng","v":415587398}
-state: diverges at line 11 (beat 214); decompile 14 lines, rust 28 lines
-  decompile: {"b":214,"c":"p2","d":"s","hp":150,"k":"st","mp":0,"spd":220,"tgt":null,"x":0,"y":4,"z":0}
-  rust:      {"b":200,"c":"al","d":"s","hp":100,"k":"st","spd":96,"tgt":null,"x":2,"y":0,"z":0}
-wire: diverges at line 13 (beat 40); decompile 53 lines, rust 102 lines
-  decompile: p1 hex[0] (64 chars): ...b4171c00596f7520617265206d7574656420666f722035207365636f...
-  rust:      p1 hex[0] (56 chars): ...aa00000000090050617269747920703101107d107d0704006e616d65...
+heap: match (77 lines)
+rng: match (2 lines)
+state: match (14 lines)
+wire: match (53 lines)

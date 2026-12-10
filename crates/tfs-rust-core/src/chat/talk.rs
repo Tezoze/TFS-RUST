@@ -94,11 +94,19 @@ pub fn mute_duration_seconds(number_of_mutings: u32) -> u32 {
         .saturating_mul(5)
 }
 
-/// `TPlayer::RecordTalk` (`crplayer.cc:1741-1755`). Returns mute seconds when this
-/// talk trips mute (that talk is not broadcast); 0 otherwise.
+/// 7.72 `TPlayer::RecordTalk` (`crplayer.c`). Returns mute seconds when this talk trips
+/// mute (that talk is not broadcast); 0 otherwise.
+///
+/// The original tests `ServerMilliseconds < TalkBufferFullTime - 7500` on unsigned longs
+/// (binary: `lea -0x1d4c(%ecx)`, then `jae`), so while `TalkBufferFullTime` is below 7500
+/// (the first seconds after server start) the subtraction wraps and a second line within
+/// 2.5 s mutes. fusion32 rewrote it as `TalkBufferFullTime > ServerMilliseconds + 7500`,
+/// which never wraps. Kept as the original.
 pub fn record_talk(guard: &mut PlayerTalkGuard, server_ms: u64, round_nr: u32) -> u32 {
     if guard.talk_buffer_full_time > server_ms {
-        if guard.talk_buffer_full_time > server_ms.saturating_add(RECORD_TALK_OVERFLOW_MS) {
+        let threshold =
+            (guard.talk_buffer_full_time as u32).wrapping_sub(RECORD_TALK_OVERFLOW_MS as u32);
+        if (server_ms as u32) < threshold {
             guard.number_of_mutings = guard.number_of_mutings.saturating_add(1);
             let muting = mute_duration_seconds(guard.number_of_mutings);
             guard.muting_end_round = round_nr.saturating_add(muting);
@@ -241,15 +249,27 @@ mod tests {
     #[test]
     fn record_talk_trips_on_fifth_hot_talk() {
         let mut g = PlayerTalkGuard::default();
-        assert_eq!(record_talk(&mut g, 1000, 10), 0);
-        assert_eq!(record_talk(&mut g, 1001, 10), 0);
-        assert_eq!(record_talk(&mut g, 1002, 10), 0);
-        assert_eq!(record_talk(&mut g, 1003, 10), 0);
-        let mute = record_talk(&mut g, 1004, 10);
+        assert_eq!(record_talk(&mut g, 100_000, 10), 0);
+        assert_eq!(record_talk(&mut g, 100_001, 10), 0);
+        assert_eq!(record_talk(&mut g, 100_002, 10), 0);
+        assert_eq!(record_talk(&mut g, 100_003, 10), 0);
+        let mute = record_talk(&mut g, 100_004, 10);
         assert_eq!(mute, 5);
         assert_eq!(g.muting_end_round, 15);
         assert_eq!(check_for_muting(&g, 10), 5);
         assert_eq!(check_for_muting(&g, 15), 0);
+    }
+
+    #[test]
+    fn record_talk_mutes_second_hot_line_in_first_seconds_after_start() {
+        // `TalkBufferFullTime - 7500` wraps while the buffer time is below 7500.
+        let mut g = PlayerTalkGuard::default();
+        assert_eq!(record_talk(&mut g, 500, 10), 0);
+        assert_eq!(record_talk(&mut g, 2900, 10), 5);
+        // From 7500 on the threshold no longer wraps.
+        let mut g = PlayerTalkGuard::default();
+        assert_eq!(record_talk(&mut g, 5000, 10), 0);
+        assert_eq!(record_talk(&mut g, 6000, 10), 0);
     }
 
     #[test]

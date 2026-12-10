@@ -1,9 +1,5 @@
 scenario tick_npc_greet
-heap: diverges at line 19 (beat 80); decompile 37 lines, rust 39 lines
-  decompile: {"b":80,"c":"p2","k":"pop","ran":true,"t":3951}
-  rust:      {"b":80,"c":"al","k":"ins","t":5000}
+heap: match (37 lines)
 rng: match (0 lines)
 state: match (4 lines)
-wire: diverges at line 9 (beat 40); decompile 19 lines, rust 28 lines
-  decompile: p2 hex[0] (64 chars): ...b4171c00596f7520617265206d7574656420666f722035207365636f...
-  rust:      p2 hex[0] (54 chars): ...aa00000000090050617269747920703201107d127d070300627965...
+wire: match (19 lines)

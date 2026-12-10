@@ -1,13 +1,5 @@
 scenario npc_talk
-heap: diverges at line 10 (beat 60); decompile 21 lines, rust 39 lines
-  decompile: {"b":60,"c":"p1","k":"ins","t":2951}
-  rust:      {"b":30,"c":"al","k":"ins","t":2500}
-rng: diverges at line 1 (beat 180); decompile 0 lines, rust 4 lines
-  decompile: <end of trace>
-  rust:      {"b":180,"k":"rng","v":1633333913}
-state: diverges at line 4 (beat 181); decompile 3 lines, rust 6 lines
-  decompile: <end of trace>
-  rust:      {"b":181,"c":"al","d":"e","hp":100,"k":"st","spd":96,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 5 (beat 30); decompile 7 lines, rust 13 lines
-  decompile: p1 hex[0] (64 chars): ...b4171c00596f7520617265206d7574656420666f722035207365636f...
-  rust:      p1 hex[0] (56 chars): ...aa00000000090050617269747920703101107d107d0704006e616d65...
+heap: match (21 lines)
+rng: match (0 lines)
+state: match (3 lines)
+wire: match (7 lines)
