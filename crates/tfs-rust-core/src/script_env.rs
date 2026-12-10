@@ -33,6 +33,9 @@ pub struct ScriptEnv {
     pub(crate) write_windows: HashMap<CreatureId, WriteWindow>,
     /// TFS `Player::windowTextId` — incremented per `showTextDialog` / `sendTextWindow`.
     pub next_window_text_id: u32,
+    /// Set while a rune's `onCastSpell` runs, so `Combat` / `MassCombat` / `CreateField`
+    /// move `EarliestSpellTime` (`magic.cc:829`, `:882`, `:1079`).
+    pub(crate) rune_effect_exhaust: bool,
 }
 
 impl Default for ScriptEnv {
@@ -45,6 +48,7 @@ impl Default for ScriptEnv {
             last_uid: Cell::new(65536),
             write_windows: HashMap::new(),
             next_window_text_id: 0,
+            rune_effect_exhaust: false,
         }
     }
 }

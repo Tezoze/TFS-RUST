@@ -314,15 +314,10 @@ fn table_u32(v: &Value, key: &str) -> Option<u32> {
     table_i64(v, key).and_then(|i| u32::try_from(i).ok())
 }
 
-#[cfg(test)]
-thread_local! {
-    static FORCE_DICE_1_3: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
-}
-
 /// Pack `math.random(1, 3)`, drawn from the world's glibc stream (`utils.cc:78` `random`).
 fn dice_1_to_3(world: &GameWorld) -> u32 {
     #[cfg(test)]
-    if let Some(v) = FORCE_DICE_1_3.with(|c| c.get()) {
+    if let Some(v) = world.scratch.force_dice_1_3 {
         return v;
     }
     world.parity_random(1, 3) as u32

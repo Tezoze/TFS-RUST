@@ -1310,14 +1310,16 @@ impl GameWorld {
                 }
             }
         } else {
-            let _rune_exhaust = crate::combat::aoe::RuneEffectExhaustScope::enter();
-            crate::lua::scope::fire_on_cast_rune(
+            self.script_env.rune_effect_exhaust = true;
+            let ok = crate::lua::scope::fire_on_cast_rune(
                 self,
                 ItemTypeId(rune.rune_id),
                 cid,
                 target_creature,
                 target_pos,
-            )
+            );
+            self.script_env.rune_effect_exhaust = false;
+            ok
         };
         if !ok {
             if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {

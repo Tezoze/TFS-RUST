@@ -61,6 +61,7 @@ fn search_spawn_field_minimize_picks_closest() {
     walkable.insert((15, 15));
 
     let pos = search_spawn_field(
+        &mut Vec::new(),
         2,
         center,
         |p| {
@@ -83,6 +84,7 @@ fn search_spawn_field_extended_reaches_outer_ring() {
     let far = Position::new(13, 10, 7);
 
     let pos = search_spawn_field(
+        &mut Vec::new(),
         -3,
         center,
         |p| {
@@ -103,6 +105,7 @@ fn search_spawn_field_reuses_phase_buffer_across_radii() {
     let center = Position::new(10, 10, 7);
     let far = Position::new(14, 10, 7);
     let wide = search_spawn_field(
+        &mut Vec::new(),
         -4,
         center,
         |p| {
@@ -117,6 +120,7 @@ fn search_spawn_field_reuses_phase_buffer_across_radii() {
     );
     assert_eq!(wide, Some(far));
     let near = search_spawn_field(
+        &mut Vec::new(),
         1,
         center,
         |p| {

@@ -4,8 +4,6 @@
 //! `ProcessMonsterhomes`. Login temple Create: `cract.cc` `SetOnMap` /
 //! `operate.cc` `CheckMapPlace(0)`.
 
-use std::cell::RefCell;
-
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
 
@@ -148,14 +146,12 @@ pub(crate) fn search_login_field(
         .find(|&pos| login_possible(pos))
 }
 
-// Game-thread TLS for SearchSpawnField BFS phases. Placement is serial on the
-// sim thread (GameWorld is not Send); keep capacity across ~23k boot searches.
-thread_local! {
-    static SEARCH_SPAWN_PHASES: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
-}
-
 /// 7.72 `SearchSpawnField` (`info.c`).
+///
+/// `phases` is a reusable buffer (`WorldScratch::spawn_phases`); only its capacity carries
+/// over between the ~23k searches of a boot.
 pub(crate) fn search_spawn_field(
+    phases: &mut Vec<i32>,
     distance: i32,
     center: Position,
     mut probe_at: impl FnMut(Position) -> SpawnTileProbe,
@@ -166,89 +162,86 @@ pub(crate) fn search_spawn_field(
     // No radius-0 shortcut: the original still draws the `random(0, 99)` tie-break for the
     // centre tile, so a shortcut would skip one draw of the shared stream.
 
-    SEARCH_SPAWN_PHASES.with(|cell| {
-        let mut phases = cell.borrow_mut();
-        let grid = (2 * distance + 1) as usize;
-        let need = grid * grid;
-        if phases.len() < need {
-            phases.resize(need, i32::MAX);
-        }
-        phases[..need].fill(i32::MAX);
-        let idx = |ox: i32, oy: i32| -> usize {
-            let row = (oy + distance) as usize;
-            let col = (ox + distance) as usize;
-            row * grid + col
-        };
+    let grid = (2 * distance + 1) as usize;
+    let need = grid * grid;
+    if phases.len() < need {
+        phases.resize(need, i32::MAX);
+    }
+    phases[..need].fill(i32::MAX);
+    let idx = |ox: i32, oy: i32| -> usize {
+        let row = (oy + distance) as usize;
+        let col = (ox + distance) as usize;
+        row * grid + col
+    };
 
-        phases[idx(0, 0)] = 0;
+    phases[idx(0, 0)] = 0;
 
-        let mut best_pos: Option<Position> = None;
-        let mut best_tie = -1i32;
-        let mut expansion_phase = 0i32;
+    let mut best_pos: Option<Position> = None;
+    let mut best_tie = -1i32;
+    let mut expansion_phase = 0i32;
 
-        loop {
-            let mut found = false;
-            let mut expanded = false;
+    loop {
+        let mut found = false;
+        let mut expanded = false;
 
-            // 7.72 `SearchSpawnField` (`info.c`) scans x columns outermost
-            // (`for dx ... for dy ...`); this fixes the order of the tie-break draws.
-            for ox in -distance..=distance {
-                for oy in -distance..=distance {
-                    if phases[idx(ox, oy)] != expansion_phase {
-                        continue;
-                    }
+        // 7.72 `SearchSpawnField` (`info.c`) scans x columns outermost
+        // (`for dx ... for dy ...`); this fixes the order of the tie-break draws.
+        for ox in -distance..=distance {
+            for oy in -distance..=distance {
+                if phases[idx(ox, oy)] != expansion_phase {
+                    continue;
+                }
 
-                    let pos = offset_position(center, ox, oy);
-                    let probe = probe_at(pos);
+                let pos = offset_position(center, ox, oy);
+                let probe = probe_at(pos);
 
-                    if probe.expansion_ok || expansion_phase == 0 {
-                        for nx in -1..=1 {
-                            for ny in -1..=1 {
-                                if nx == 0 && ny == 0 {
-                                    continue;
-                                }
-                                let nox = ox + nx;
-                                let noy = oy + ny;
-                                if nox < -distance
-                                    || nox > distance
-                                    || noy < -distance
-                                    || noy > distance
-                                {
-                                    continue;
-                                }
-                                // The original overwrites any neighbour still above this
-                                // phase, even one an orthogonal step already set lower:
-                                // `if(Map(dx+ddx, dy+ddy) > Pass) Map(...) = Pass + |ddx| + |ddy|`.
-                                let step = (nox - ox).abs() + (noy - oy).abs();
-                                if phases[idx(nox, noy)] > expansion_phase {
-                                    phases[idx(nox, noy)] = expansion_phase + step;
-                                }
+                if probe.expansion_ok || expansion_phase == 0 {
+                    for nx in -1..=1 {
+                        for ny in -1..=1 {
+                            if nx == 0 && ny == 0 {
+                                continue;
+                            }
+                            let nox = ox + nx;
+                            let noy = oy + ny;
+                            if nox < -distance
+                                || nox > distance
+                                || noy < -distance
+                                || noy > distance
+                            {
+                                continue;
+                            }
+                            // The original overwrites any neighbour still above this
+                            // phase, even one an orthogonal step already set lower:
+                            // `if(Map(dx+ddx, dy+ddy) > Pass) Map(...) = Pass + |ddx| + |ddy|`.
+                            let step = (nox - ox).abs() + (noy - oy).abs();
+                            if phases[idx(nox, noy)] > expansion_phase {
+                                phases[idx(nox, noy)] = expansion_phase + step;
                             }
                         }
-                        expanded = true;
                     }
+                    expanded = true;
+                }
 
-                    if probe.login_possible {
-                        // C++ `SearchSpawnField` tie-break `random(0, 99)` (`info.cc`) — glibc parity
-                        // stream, not `thread_rng` (Finding 19).
-                        let tie = tie_roll() + if probe.login_clean { 100 } else { 0 };
-                        if tie > best_tie {
-                            best_tie = tie;
-                            best_pos = Some(pos);
-                        }
-                        found = true;
+                if probe.login_possible {
+                    // C++ `SearchSpawnField` tie-break `random(0, 99)` (`info.cc`) — glibc parity
+                    // stream, not `thread_rng` (Finding 19).
+                    let tie = tie_roll() + if probe.login_clean { 100 } else { 0 };
+                    if tie > best_tie {
+                        best_tie = tie;
+                        best_pos = Some(pos);
                     }
+                    found = true;
                 }
             }
-
-            if (found && minimize) || !expanded {
-                break;
-            }
-            expansion_phase += 1;
         }
 
-        best_pos
-    })
+        if (found && minimize) || !expanded {
+            break;
+        }
+        expansion_phase += 1;
+    }
+
+    best_pos
 }
 
 impl GameWorld {
@@ -457,12 +450,15 @@ impl GameWorld {
                     Some(Tile::House(h)) => h.house_id,
                     _ => 0,
                 };
+                let mut phases = std::mem::take(&mut self.scratch.spawn_phases);
                 let pos = search_spawn_field(
+                    &mut phases,
                     signed_dist,
                     home,
                     |try_pos| self.probe_spawn_tile(cid, try_pos, place_in_pz, home_house_id),
                     || self.parity_random(0, 99),
                 );
+                self.scratch.spawn_phases = phases;
                 let Some(pos) = pos else {
                     return false;
                 };

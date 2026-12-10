@@ -12,7 +12,6 @@
 //! - Tile item create — `Combat::combatTileEffects` — `combat.cpp:557`.
 //! - Distance FX — `Combat::postCombatEffects` — `combat.cpp:643`.
 
-use std::cell::Cell;
 use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::Position;
@@ -30,28 +29,6 @@ use crate::item::attributes::ItemAttributes;
 use crate::login_out::creature_wire_id;
 use crate::return_value::ReturnValue;
 use tfs_rust_lua::ScriptResult;
-
-thread_local! {
-    /// Set around `player_cast_rune`'s Lua callback so `Combat` / `MassCombat` /
-    /// `CreateField` can move `EarliestSpellTime` (`magic.cc:829`, `:882`, `:1079`).
-    static RUNE_EFFECT_EXHAUST: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Arms rune-effect spell exhaust for the duration of a rune `onCastSpell`.
-pub(crate) struct RuneEffectExhaustScope;
-
-impl RuneEffectExhaustScope {
-    pub(crate) fn enter() -> Self {
-        RUNE_EFFECT_EXHAUST.with(|flag| flag.set(true));
-        Self
-    }
-}
-
-impl Drop for RuneEffectExhaustScope {
-    fn drop(&mut self) {
-        RUNE_EFFECT_EXHAUST.with(|flag| flag.set(false));
-    }
-}
 
 /// Tile iteration result from 772 `ExecuteCircleSpell` filtering (`magic.cc:468-500`).
 ///
@@ -408,7 +385,7 @@ impl GameWorld {
         // `Combat` / `MassCombat` / the field spells pass their target (`magic.cc:823`,
         // `:876`, `:1073`, `:1138`, `:1204`), a self-centred spell its own field, and
         // `AngleCombat` (waves, beams) does not call it at all.
-        let directional = caster_pos != center && !RUNE_EFFECT_EXHAUST.with(|f| f.get());
+        let directional = caster_pos != center && !self.script_env.rune_effect_exhaust;
         if request.aggressive
             && !directional
             && let Some(caster) = caster_id
@@ -654,7 +631,7 @@ impl GameWorld {
         caster: Option<CreatureId>,
         request: &CombatExecuteRequest,
     ) {
-        let armed = RUNE_EFFECT_EXHAUST.with(|flag| flag.get());
+        let armed = self.script_env.rune_effect_exhaust;
         if !armed || !request.aggressive {
             return;
         }
@@ -827,10 +804,9 @@ mod tests {
             "a spoken combat must not take the rune CheckMana clock"
         );
 
-        {
-            let _scope = RuneEffectExhaustScope::enter();
-            world.combat_execute_from_lua(&req).expect("rune combat");
-        }
+        world.script_env.rune_effect_exhaust = true;
+        world.combat_execute_from_lua(&req).expect("rune combat");
+        world.script_env.rune_effect_exhaust = false;
         assert_eq!(
             world
                 .creatures

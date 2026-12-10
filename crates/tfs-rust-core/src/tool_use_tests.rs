@@ -123,12 +123,12 @@ fn destroy_item_unique_skip() {
     item.set_unique_id(1);
     let iid = world.items.insert(item);
     let cid = insert_player(&mut world, test_player("D", Position::new(50, 50, 7)));
-    FORCE_DICE_1_3.with(|c| c.set(Some(1)));
+    world.scratch.force_dice_1_3 = Some(1);
     let mut req = req_destroy(cid, iid, Position::new(50, 50, 7), true);
     req.target_itemid = Some(1442);
     assert!(!apply(&mut world, &req));
     assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(1442));
-    FORCE_DICE_1_3.with(|c| c.set(None));
+    world.scratch.force_dice_1_3 = None;
 }
 
 #[test]
@@ -142,12 +142,12 @@ fn destroy_item_container_position() {
     }
     let iid = world.items.insert(Item::new_single(1442));
     let cid = insert_player(&mut world, test_player("C", Position::new(50, 50, 7)));
-    FORCE_DICE_1_3.with(|c| c.set(Some(1)));
+    world.scratch.force_dice_1_3 = Some(1);
     let mut req = req_destroy(cid, iid, Position::new(CONTAINER_POSITION, 0, 0), true);
     req.target_itemid = Some(1442);
     assert!(apply(&mut world, &req));
     assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(1442));
-    FORCE_DICE_1_3.with(|c| c.set(None));
+    world.scratch.force_dice_1_3 = None;
 }
 
 #[test]
@@ -161,12 +161,12 @@ fn destroy_item_one_in_three_transforms() {
     }
     let iid = world.items.insert(Item::new_single(1442));
     let cid = insert_player(&mut world, test_player("T", Position::new(50, 50, 7)));
-    FORCE_DICE_1_3.with(|c| c.set(Some(1)));
+    world.scratch.force_dice_1_3 = Some(1);
     let mut req = req_destroy(cid, iid, Position::new(50, 50, 7), true);
     req.target_itemid = Some(1442);
     assert!(apply(&mut world, &req));
     assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(2256));
-    FORCE_DICE_1_3.with(|c| c.set(None));
+    world.scratch.force_dice_1_3 = None;
 }
 
 #[test]
