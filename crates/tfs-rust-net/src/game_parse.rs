@@ -433,7 +433,14 @@ enum SayField {
 ///   `TALKTYPE_CHANNEL_Y=7`, `TALKTYPE_CHANNEL_R1=14` → channel id.
 fn say_field(speak_class: u8, version: ProtocolVersion) -> SayField {
     match version.raw() {
-        772 | 800 => match speak_class {
+        // 7.72 `CTalk` (`receiving.c`) also reads an addressee for
+        // `TALK_ANONYMOUS_MESSAGE` (15).
+        772 => match speak_class {
+            4 | 11 | 7 | 15 => SayField::Receiver, // PRIVATE, PRIVATE_RED, RVR_ANSWER, ANONYMOUS
+            5 | 10 | 14 => SayField::Channel,      // CHANNEL_Y, CHANNEL_R1, CHANNEL_R2
+            _ => SayField::None,
+        },
+        800 => match speak_class {
             4 | 11 | 7 => SayField::Receiver, // PRIVATE, PRIVATE_RED, RVR_ANSWER
             5 | 10 | 14 => SayField::Channel, // CHANNEL_Y, CHANNEL_R1, CHANNEL_R2
             _ => SayField::None,

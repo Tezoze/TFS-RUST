@@ -1,0 +1,36 @@
+# 7.72 receiving.c CTalk -> operate.c Talk: whisper (adjacent players hear the words,
+# others in view "pspsps"), yell (upper case, heard from farther), say, private
+# messages (online, offline, self), the gamemaster and anonymous modes without their
+# rights, a mode the client may not send, a spell whispered, and yell exhaustion
+# (30 rounds) and the level 1 yell refusal.
+# Talking starts after 7.5 s of uptime (RecordTalk's mute window).
+name talk_772_modes
+seed 4101
+beats 1000
+arena 12
+player p1 0 0
+player p2 1 0
+player p3 5 2
+player p4 11 0
+level p1 10
+level p2 10
+level p4 10
+at 160 p1 send u8:0x96 u8:2 str:just_between_us
+at 180 p1 send u8:0x96 u8:3 str:Hello_there!
+at 200 p1 say can you hear me
+at 220 p1 send u8:0x96 u8:4 name:p4 str:private_hello
+at 240 p1 send u8:0x96 u8:4 str:Parity_nobody str:are_you_there
+at 260 p1 send u8:0x96 u8:4 name:p1 str:talking_to_myself
+at 280 p4 send u8:0x96 u8:4 name:p1 str:reply_back
+at 300 p1 send u8:0x96 u8:9 str:attention_everyone
+at 320 p3 send u8:0x96 u8:2 str:far_whisper
+at 340 p2 send u8:0x96 u8:3 str:second_yell
+at 345 p2 send u8:0x96 u8:3 str:too_soon
+at 360 p3 send u8:0x96 u8:3 str:level_one_yell
+at 370 p1 send u8:0x96 u8:13 str:anonymous_broadcast
+at 380 p1 send u8:0x96 u8:7 name:p2 str:gm_answer
+at 390 p1 send u8:0x96 u8:12 str:bad_mode
+at 400 p1 send u8:0x96 u8:2 str:exura
+at 960 p2 send u8:0x96 u8:3 str:after_thirty_seconds
+
+wire

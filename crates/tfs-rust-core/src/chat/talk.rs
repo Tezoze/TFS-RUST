@@ -33,6 +33,8 @@ pub struct PlayerTalkGuard {
     pub muting_end_round: u32,
     /// `EarliestTradeChannelRound`.
     pub earliest_trade_channel_round: u32,
+    /// `EarliestYellRound`.
+    pub earliest_yell_round: u32,
     /// `Addressees[20]` — recent PM targets (player guid).
     pub addressees: [u32; RECORD_MESSAGE_SLOTS],
     /// `AddresseesTimes[20]`.
@@ -46,6 +48,7 @@ impl Default for PlayerTalkGuard {
             number_of_mutings: 0,
             muting_end_round: 0,
             earliest_trade_channel_round: 0,
+            earliest_yell_round: 0,
             addressees: [0; RECORD_MESSAGE_SLOTS],
             addressees_times: [0; RECORD_MESSAGE_SLOTS],
         }

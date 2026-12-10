@@ -59,6 +59,8 @@ const TALKTYPE_PRIVATE_RED_TO: u8 = 11; // Incoming red private
 const TALKTYPE_PRIVATE_RED_FROM: u8 = 11; // Outgoing red private (to receiver)
 const TALKTYPE_CHANNEL_O: u8 = 12;
 const TALKTYPE_CHANNEL_R2: u8 = 14;
+/// 7.72 `Talk`: `EarliestYellRound = RoundNr + 30`.
+const YELL_DELAY_ROUNDS: u32 = 30;
 
 impl GameWorld {
     /// `creature:say(text[, type])` — E5. Viewport broadcast only.
@@ -93,6 +95,9 @@ impl GameWorld {
         if !self.creatures.player(cid).is_some() {
             return;
         }
+        let Some(speak_class) = self.ctalk_mode(cid, speak_class, receiver, text) else {
+            return;
+        };
         // 772 `TALK_GAMEMASTER_REQUEST` (`enums.hh:657`, `receiving.cc:888`).
         // 8.0 speak class 6 is the rule-violation channel (`800src/const.h`).
         if self.codec.version().raw() < 800 && speak_class == 6 {
@@ -114,6 +119,17 @@ impl GameWorld {
         self.todo_start_from_action(cid, 1);
     }
 
+    /// 7.72 `CTalk` mode checks (`chat/talk_mode_772.rs`) before the line is queued; the
+    /// yell level knob keeps its premium bypass.
+    fn ctalk_mode(&mut self, cid: CreatureId, mode: u8, receiver: &str, text: &str) -> Option<u8> {
+        let yell_level = if self.settings.chat.yell_allow_premium && self.player_is_premium(cid) {
+            0
+        } else {
+            self.settings.chat.yell_minimum_level as i32
+        };
+        self.talk_mode_772(cid, mode, receiver, text, yell_level)
+    }
+
     /// TFS `Game::playerSay` — `gameserver/src/game.cpp:3208-3281`.
     ///
     /// Top-level chat dispatch: idle reset → spell/talkaction check → mute check →
@@ -130,10 +146,32 @@ impl GameWorld {
         receiver: &str,
         text: &str,
     ) {
-        // C++ `Player* player = getPlayerByID(playerId); if (!player) return;`
+        let Some(speak_class) = self.ctalk_mode(cid, speak_class, receiver, text) else {
+            return;
+        };
+        if let Some(rv) = self.player_talk(conn_id, cid, speak_class, channel_id, receiver, text)
+            && let Some(conn) = self.conn_for_creature(cid)
+        {
+            self.send_cancel_message(conn, rv);
+        }
+    }
+
+    /// [`Self::player_say`] without the result: `Some` is what 7.72 `Talk` throws, which
+    /// the player's ToDo `Execute` catch handles (`cract.c`: yield, or wait 1000 ms when
+    /// exhausted, then `SendResult`).
+    pub(crate) fn player_talk(
+        &mut self,
+        conn_id: ConnId,
+        cid: CreatureId,
+        speak_class: u8,
+        channel_id: u16,
+        receiver: &str,
+        text: &str,
+    ) -> Option<ReturnValue> {
+        // C++ `Player* player = getPlayerByID(playerId); if (!player) return None;`
         let is_player = self.creatures.player(cid).is_some();
         if !is_player {
-            return;
+            return None;
         }
 
         // C++ `player->resetIdleTime();` — `player.cpp`. Mirrors `walk/mod.rs` inline reset.
@@ -141,36 +179,43 @@ impl GameWorld {
             p.last_activity = Instant::now();
         }
 
-        // C++ `if (playerSaySpell(player, type, text)) return;` — `game.cpp:3219`.
-        // CH-6 seam: word-based spell/talkaction dispatch is not wired yet (no Lua
-        // talkactions runtime, no spell-words table). Stub returns `false` = "not
-        // handled", matching current behavior (no spells triggered via say text today).
-        if self.player_say_spell(cid, speak_class, text) {
-            return;
+        // Pack talkactions run first (TFS `TalkActions::playerSaySpell`); `onSay` returning
+        // false consumes the line.
+        if matches!(
+            crate::lua::scope::fire_talkaction(self, cid, text),
+            crate::event_dispatcher::TalkActionResult::Break
+        ) {
+            return None;
         }
 
-        // 772 `CheckForMuting` only on muteable modes (`operate.cc:2220-2235`).
-        // Guild / private / party channels stay speakable while muted.
+        // 772 `Talk` (`operate.c`): `CheckForMuting` on muteable modes comes before
+        // `CheckForSpell`, so a muted player casts nothing. Guild / private / party
+        // channels stay speakable while muted.
         if self.speak_is_muteable(speak_class, channel_id) {
             let mute_seconds = self.player_is_muted(cid);
             if mute_seconds > 0 {
                 self.send_player_failure_text(cid, &muted_still_text(mute_seconds));
-                return;
+                return None;
             }
         }
 
-        // C++ `if (!text.empty() && text.front() == '/' && player->isAccessPlayer()) return;`
+        // C++ `if (playerSaySpell(player, type, text)) return None;` — `game.cpp:3219`.
+        if self.player_say_spell(cid, speak_class, text) {
+            return None;
+        }
+
+        // C++ `if (!text.empty() && text.front() == '/' && player->isAccessPlayer()) return None;`
         // — `game.cpp:3229-3231`. GM `/`-prefix commands are handled by the talkaction
         // layer (CH-6); for access players the line is consumed and never broadcast.
         if !text.is_empty() && text.as_bytes()[0] == b'/' && self.player_is_access_player(cid) {
-            return;
+            return None;
         }
 
         // C++ `switch (type)` — `game.cpp:3235-3280`.
         match speak_class {
             TALKTYPE_SAY => {
                 if self.player_record_talk_and_maybe_mute(cid) {
-                    return;
+                    return None;
                 }
                 self.broadcast_creature_say_viewport(cid, TALKTYPE_SAY, text);
                 crate::npc::deliver_npc_say_stimuli(self, cid, text);
@@ -181,7 +226,7 @@ impl GameWorld {
             }
             TALKTYPE_YELL => {
                 // C++ `playerYell(player, text)` — `game.cpp:3244-3245, 3424-3453`.
-                self.player_yell(cid, text);
+                return self.player_yell(cid, text);
             }
             TALKTYPE_PRIVATE | TALKTYPE_PRIVATE_RED | TALKTYPE_RVR_ANSWER => {
                 // C++ `playerSpeakTo(player, type, receiver, text)` — `game.cpp:3557`.
@@ -190,15 +235,14 @@ impl GameWorld {
                 // the RVR sign-off decision (§4.6).
                 if speak_class == TALKTYPE_RVR_ANSWER {
                     tracing::warn!(conn_id = conn_id.0, cid = ?cid, "player_say RVR_ANSWER — non-goal (§1)");
-                    return;
+                    return None;
                 }
-                self.player_speak_to(cid, speak_class, receiver, text);
+                return self.player_speak_to(cid, speak_class, receiver, text);
             }
             TALKTYPE_CHANNEL_O | TALKTYPE_CHANNEL_Y | TALKTYPE_CHANNEL_R1 | TALKTYPE_CHANNEL_R2 => {
                 // `800src/game.cpp` `playerSay`: speech on the rule channel is a local say.
                 if channel_id == crate::chat::CHANNEL_RULE_REP && self.rule_channel_era() {
-                    self.player_say(conn_id, cid, TALKTYPE_SAY, 0, receiver, text);
-                    return;
+                    return self.player_talk(conn_id, cid, TALKTYPE_SAY, 0, receiver, text);
                 }
                 self.player_talk_to_channel(cid, speak_class, channel_id, text);
             }
@@ -222,6 +266,7 @@ impl GameWorld {
                 tracing::warn!(conn_id = conn_id.0, cid = ?cid, speak_class = other, "player_say unknown speak class");
             }
         }
+        None
     }
 
     /// TFS `InstantSpell::canCast` learn/vocation arm (`spells.cpp:617-627`).
@@ -281,23 +326,7 @@ impl GameWorld {
     /// - 772 `SendResult` — `sending.cc:325-336` (status messages).
     /// - 1098 `InstantSpell::playerCastInstant` — `spells.cpp`.
     fn player_say_spell(&mut self, cid: CreatureId, _speak_class: u8, text: &str) -> bool {
-        // CH-6: Talkaction dispatch — `talkaction.cpp:84-134`
-        // `TalkActions::playerSaySpell`. Checked BEFORE spell words, matching
-        // C++ `Game::playerSaySpell` order (`game.cpp:3379` talkactions first,
-        // then `g_spells->playerSaySpell` at `:3385`).
-        //
-        // `TALKACTION_BREAK` (onSay returned false) → consumed, return true.
-        // `TALKACTION_CONTINUE` (onSay returned true) → fall through to spell
-        // check, matching C++ behavior.
-        let talkaction_result = crate::lua::scope::fire_talkaction(self, cid, text);
-        tracing::debug!(?cid, text, ?talkaction_result, "CH-6 talkaction dispatch");
-        if matches!(
-            talkaction_result,
-            crate::event_dispatcher::TalkActionResult::Break
-        ) {
-            return true;
-        }
-
+        // Talkactions ran in `player_say`, before the mute check.
         // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74): native first.
         if self.house_spell_772(cid, text) {
             return true;
@@ -1009,97 +1038,29 @@ impl GameWorld {
         self.broadcast_creature_whisper(cid, TALKTYPE_WHISPER, text);
     }
 
-    /// TFS `Game::playerYell` — `gameserver/src/game.cpp:3424-3453`.
-    ///
-    /// Gates (matching the reference):
-    /// 1. `CONDITION_YELLTICKS` active → `RETURNVALUE_YOUAREEXHAUSTED` cancel, return.
-    /// 2. Level < `yellMinimumLevel`:
-    ///    - If `yellAlwaysAllowPremium` && player is premium → allow (uppercase + broadcast).
-    ///    - Else → `MESSAGE_STATUS_SMALL` "You may not yell..." text, return.
-    /// 3. Non-GM players get `CONDITION_YELLTICKS` 30s applied after a successful yell.
-    /// 4. Text is ASCII-uppercased (`asUpperCaseString`, `tools.cpp:257`) then broadcast
-    ///    via the wide-range yell viewport (`broadcast_creature_yell`).
-    fn player_yell(&mut self, cid: CreatureId, text: &str) {
-        if text.is_empty() {
-            return;
-        }
-
-        // C++ `if (player->hasCondition(CONDITION_YELLTICKS))` — `game.cpp:3426-3429`.
-        let has_yell_ticks = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p
-                .base
-                .active_conditions
-                .iter()
-                .any(|c| c.ctype == ConditionType::YellTicks),
-            _ => return,
+    /// 7.72 `Talk` yell arm (`operate.c`): `RoundNr < EarliestYellRound` throws
+    /// `EXHAUSTED`, else the next yell waits 30 rounds and the text goes upper case; then
+    /// `RecordTalk` and the 30-field broadcast. The level gate ran in `talk_mode_772`.
+    fn player_yell(&mut self, cid: CreatureId, text: &str) -> Option<ReturnValue> {
+        let round_nr = self.clock.round_nr;
+        let no_exhaust = self.player_has_flag(cid, PLAYER_FLAG_HAS_NO_EXHAUSTION);
+        let exhausted = match self.creatures.player_mut(cid) {
+            Some(p) if !no_exhaust && round_nr < p.talk_guard.earliest_yell_round => true,
+            Some(p) => {
+                p.talk_guard.earliest_yell_round = round_nr.saturating_add(YELL_DELAY_ROUNDS);
+                false
+            }
+            None => return None,
         };
-        if has_yell_ticks {
-            if let Some(conn) = self.conn_for_creature(cid) {
-                self.send_cancel_message(conn, ReturnValue::YouAreExhausted);
-            }
-            return;
+        if exhausted {
+            return Some(ReturnValue::YouAreExhausted);
         }
-
-        // C++ level gate — `game.cpp:3431-3444`.
-        let is_premium = self.player_is_premium(cid);
-        let is_access = self.player_is_access_player(cid);
-        let level = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p.level,
-            _ => return,
-        };
-
-        let min_level = self.settings.chat.yell_minimum_level as i32;
-        if level < min_level {
-            if self.settings.chat.yell_allow_premium && is_premium {
-                // C++ premium bypass — `game.cpp:3433-3436`.
-                if self.player_record_talk_and_maybe_mute(cid) {
-                    return;
-                }
-                let upper = ascii_uppercase(text);
-                self.broadcast_creature_yell(cid, TALKTYPE_YELL, &upper);
-                return;
-            }
-            if let Some(conn) = self.conn_for_creature(cid) {
-                use tfs_rust_net::outgoing_extra::send_text_message_simple;
-                let msg = if self.settings.chat.yell_allow_premium {
-                    format!(
-                        "You may not yell unless you have reached level {min_level} or have a premium account."
-                    )
-                } else {
-                    format!("You may not yell unless you have reached level {min_level}.")
-                };
-                self.enqueue_outgoing(
-                    conn,
-                    send_text_message_simple(self.codec.failure_message_type(), &msg).into_bytes(),
-                );
-            }
-            return;
-        }
-
-        // C++ `if (player->getAccountType() < ACCOUNT_TYPE_GAMEMASTER)` — `game.cpp:3446-3449`.
-        // GM/access players bypass the 30s exhaust. `player_is_access_player` mirrors
-        // `Group::access` which maps to the same GM bypass semantics.
-        if !is_access {
-            apply_condition(
-                &mut self.creatures,
-                cid,
-                ActiveCondition::new(
-                    0,
-                    0,
-                    ConditionType::YellTicks,
-                    ConditionData::Generic { ticks: 30_000 },
-                    None,
-                ),
-            );
-        }
-
-        // C++ `internalCreatureSay(player, TALKTYPE_YELL, asUpperCaseString(text), false)`
-        // — `game.cpp:3451`.
         if self.player_record_talk_and_maybe_mute(cid) {
-            return;
+            return None;
         }
         let upper = ascii_uppercase(text);
         self.broadcast_creature_yell(cid, TALKTYPE_YELL, &upper);
+        None
     }
 
     /// TFS `Game::playerSpeakTo` — `src/game.cpp:3654-3678`.
@@ -1108,44 +1069,47 @@ impl GameWorld {
     /// `player_by_name`, downgrades `TALKTYPE_PRIVATE_RED_TO` to `TALKTYPE_PRIVATE_FROM`
     /// unless the sender has `PlayerFlag_CanTalkRedPrivate` or is a GM, checks ghost-mode
     /// visibility, and sends confirmation/failure via `MESSAGE_STATUS_SMALL`.
-    fn player_speak_to(&mut self, cid: CreatureId, speak_class: u8, receiver: &str, text: &str) {
+    fn player_speak_to(
+        &mut self,
+        cid: CreatureId,
+        speak_class: u8,
+        receiver: &str,
+        text: &str,
+    ) -> Option<ReturnValue> {
         let Some(speaker_conn) = self.conn_for_creature(cid) else {
-            return;
+            return None;
         };
 
         let receiver = receiver.trim();
         if receiver.is_empty() {
-            return;
+            return None;
         }
 
-        // C++ `Player* toPlayer = getPlayerByName(receiver);` — case-insensitive.
-        let Some(target_cid) = self.find_online_player_by_name(receiver) else {
-            use tfs_rust_net::outgoing_extra::send_text_message_simple;
-            self.enqueue_outgoing(
-                speaker_conn,
-                send_text_message_simple(
-                    self.codec.failure_message_type(),
-                    "A player with this name is not online.",
-                )
-                .into_bytes(),
-            );
-            return;
+        // 7.72 `Talk` (`operate.c`) runs `RecordTalk` before `IdentifyPlayer`, so a
+        // message to nobody still counts towards muting.
+        if self.player_record_talk_and_maybe_mute(cid) {
+            return None;
+        }
+
+        // 7.72 `IdentifyPlayer(Addressee, false, …)`: a trailing `~` matches a name prefix;
+        // no player throws `PLAYERNOTONLINE`, several `NAMEAMBIGUOUS`.
+        let target_cid = match self.identify_player_772(receiver) {
+            Ok(t) => t,
+            Err(rv) => return Some(rv),
         };
 
-        let (target_ghost_mode, speaker_name, speaker_level, target_guid) =
+        let (target_ghost_mode, speaker_name, speaker_level, target_guid, speaker_target_name) =
             match (self.creatures.get(target_cid), self.creatures.get(cid)) {
                 (Some(CreatureKind::Player(target)), Some(CreatureKind::Player(speaker))) => (
                     target.ghost_mode,
                     speaker.base.name.clone(),
                     speaker.level,
                     target.guid,
+                    target.base.name.clone(),
                 ),
-                _ => return,
+                _ => return None,
             };
 
-        if self.player_record_talk_and_maybe_mute(cid) {
-            return;
-        }
         if !self.player_has_flag(cid, PLAYER_FLAG_CANNOT_BE_MUTED) {
             let round_nr = self.clock.round_nr;
             let muting = match self.creatures.get_mut(cid) {
@@ -1156,7 +1120,7 @@ impl GameWorld {
             };
             if muting > 0 {
                 self.send_player_failure_text(cid, &addressed_too_many_text(muting));
-                return;
+                return None;
             }
         }
 
@@ -1211,11 +1175,12 @@ impl GameWorld {
                 speaker_conn,
                 send_text_message_simple(
                     self.codec.failure_message_type(),
-                    &format!("Message sent to {}.", receiver),
+                    &format!("Message sent to {}.", speaker_target_name),
                 )
                 .into_bytes(),
             );
         }
+        None
     }
 
     /// TFS `Game::playerBroadcastMessage` — `src/game.cpp:1898-1910`.
@@ -1312,7 +1277,7 @@ impl GameWorld {
         }
     }
 
-    fn send_player_failure_text(&mut self, cid: CreatureId, text: &str) {
+    pub(crate) fn send_player_failure_text(&mut self, cid: CreatureId, text: &str) {
         if let Some(conn) = self.conn_for_creature(cid) {
             let msg =
                 outgoing_extra::send_text_message_simple(self.codec.failure_message_type(), text);

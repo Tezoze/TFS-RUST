@@ -37,7 +37,7 @@ use tfs_rust_db::DbPool;
 use tfs_rust_db::items::ItemRecord;
 use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
 
-use crate::scenario::{Action, ActorKind, Dir, Scenario, SkillName, WORLD};
+use crate::scenario::{Action, ActorKind, Dir, Scenario, SendTok, SkillName, WORLD};
 
 /// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
 const ARENA_GROUND_TYPE: u16 = 102;
@@ -969,6 +969,49 @@ fn monster_info(world: &GameWorld, cid: CreatureId) -> Option<String> {
     ))
 }
 
+/// The bytes of a `send` packet (the oracle's `send` builds the same ones).
+fn send_bytes(tokens: &[SendTok], world: &GameWorld, actors: &[Actor]) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let push_str = |out: &mut Vec<u8>, text: &str| {
+        out.extend_from_slice(&(text.len() as u16).to_le_bytes());
+        out.extend_from_slice(text.as_bytes());
+    };
+    for tok in tokens {
+        match tok {
+            SendTok::U8(v) => out.push(*v),
+            SendTok::U16(v) => out.extend_from_slice(&v.to_le_bytes()),
+            SendTok::U32(v) => out.extend_from_slice(&v.to_le_bytes()),
+            SendTok::Str(t) => push_str(&mut out, t),
+            SendTok::Name(label) => push_str(&mut out, &format!("Parity {label}")),
+            SendTok::Id(label) => {
+                let cid = actors
+                    .iter()
+                    .find(|a| a.label == *label)
+                    .and_then(|a| a.cid)
+                    .ok_or_else(|| anyhow!("target `{label}` was not created"))?;
+                out.extend_from_slice(&wire_id(world, cid).to_le_bytes());
+            }
+            SendTok::Pos(dx, dy, dz) => {
+                let p = offset_z(*dx, *dy, *dz);
+                out.extend_from_slice(&p.x.to_le_bytes());
+                out.extend_from_slice(&p.y.to_le_bytes());
+                out.push(p.z);
+            }
+            SendTok::Inv(slot) => {
+                out.extend_from_slice(&0xFFFFu16.to_le_bytes());
+                out.extend_from_slice(&slot.to_le_bytes());
+                out.push(0);
+            }
+            SendTok::Cont(window, slot) => {
+                out.extend_from_slice(&0xFFFFu16.to_le_bytes());
+                out.extend_from_slice(&(0x40u16 | u16::from(*window)).to_le_bytes());
+                out.push(*slot);
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<GamePacket> {
     let target_wire = |label: &str| -> Result<u32> {
         let cid = actors
@@ -985,7 +1028,9 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
         Action::Path(steps) => GamePacket::AutoWalk {
             path: steps.iter().rev().map(|d| dir_to_direction(*d)).collect(),
         },
-        Action::PathRaw(_) => unreachable!("pathraw is parsed in the beat loop"),
+        Action::PathRaw(_) | Action::Send(_) => {
+            unreachable!("raw bytes are parsed in the beat loop")
+        }
         Action::Stop => GamePacket::StopAutoWalk,
         Action::Cancel => GamePacket::CancelAttackAndFollow,
         Action::Logout => GamePacket::Logout,
@@ -1585,6 +1630,17 @@ fn drive(
                 Action::PathRaw(bytes) => {
                     let mut payload = vec![0x64, bytes.len() as u8];
                     payload.extend_from_slice(bytes);
+                    let mut msg = tfs_rust_net::NetworkMessage::from_bytes(&payload);
+                    match tfs_rust_net::game_parse::parse_game_packet(
+                        &mut msg,
+                        tfs_rust_common::ProtocolVersion::V772,
+                    ) {
+                        Ok((_, packet)) => packet,
+                        Err(_) => continue,
+                    }
+                }
+                Action::Send(tokens) => {
+                    let payload = send_bytes(tokens, world, &actors)?;
                     let mut msg = tfs_rust_net::NetworkMessage::from_bytes(&payload);
                     match tfs_rust_net::game_parse::parse_game_packet(
                         &mut msg,

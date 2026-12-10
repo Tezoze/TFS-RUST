@@ -109,6 +109,70 @@ pub struct Actor {
     pub dz: i32,
 }
 
+/// One `send` token. The oracle builds the same bytes from the same tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SendTok {
+    /// `u8:N` (decimal or `0x` hex).
+    U8(u8),
+    /// `u16:N`, little endian.
+    U16(u16),
+    /// `u32:N`, little endian.
+    U32(u32),
+    /// `str:TEXT`: a length-prefixed string, `_` read as a space.
+    Str(String),
+    /// `name:<label>`: that actor's name ("Parity <label>") as a string.
+    Name(String),
+    /// `id:<label>`: that actor's creature id.
+    Id(String),
+    /// `pos:dx:dy[:dz]`: an arena field as x, y, z.
+    Pos(i32, i32, i32),
+    /// `inv:<slot>`: an inventory slot position (0xFFFF, slot, 0); a slot name or number.
+    Inv(u16),
+    /// `cont:<window>:<slot>`: a container slot position (0xFFFF, 0x40 | window, slot).
+    Cont(u8, u8),
+}
+
+impl SendTok {
+    fn parse(token: &str) -> Result<Self> {
+        let (kind, rest) = token
+            .split_once(':')
+            .ok_or_else(|| anyhow::anyhow!("send token `{token}` needs a kind"))?;
+        let num = |v: &str| -> Result<u64> {
+            Ok(match v.strip_prefix("0x") {
+                Some(h) => u64::from_str_radix(h, 16)?,
+                None => v.parse()?,
+            })
+        };
+        let ints = || -> Result<Vec<i32>> {
+            rest.split(':')
+                .map(|v| v.parse::<i32>().map_err(Into::into))
+                .collect()
+        };
+        Ok(match kind {
+            "u8" => Self::U8(u8::try_from(num(rest)?)?),
+            "u16" => Self::U16(u16::try_from(num(rest)?)?),
+            "u32" => Self::U32(u32::try_from(num(rest)?)?),
+            "str" => Self::Str(rest.replace('_', " ")),
+            "name" => Self::Name(rest.to_string()),
+            "id" => Self::Id(rest.to_string()),
+            "pos" => match ints()?.as_slice() {
+                [x, y] => Self::Pos(*x, *y, 0),
+                [x, y, z] => Self::Pos(*x, *y, *z),
+                _ => bail!("send token `{token}`: pos:dx:dy[:dz]"),
+            },
+            "inv" => Self::Inv(match slot_nr(rest) {
+                Ok(n) => u16::from(n),
+                Err(_) => rest.parse()?,
+            }),
+            "cont" => match ints()?.as_slice() {
+                [w, s] => Self::Cont(u8::try_from(*w)?, u8::try_from(*s)?),
+                _ => bail!("send token `{token}`: cont:window:slot"),
+            },
+            _ => bail!("unknown send token `{token}`"),
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Go(Dir),
@@ -117,6 +181,9 @@ pub enum Action {
     /// `pathraw <byte>...`: a `CGoPath` packet with these raw direction bytes (any 0-255,
     /// zero or more), sent through the 772 packet parser.
     PathRaw(Vec<u8>),
+    /// `send <token>...`: any client packet, built from typed tokens (the first is the
+    /// opcode) and sent through the 772 packet parser. See [`SendTok`].
+    Send(Vec<SendTok>),
     Stop,
     Cancel,
     /// Client logout request (`CQuitGame`).
@@ -646,6 +713,12 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             w[1..]
                 .iter()
                 .map(|d| Dir::parse(d))
+                .collect::<Result<_>>()?,
+        ),
+        ("send", n) if n >= 2 => Action::Send(
+            w[1..]
+                .iter()
+                .map(|t| SendTok::parse(t))
                 .collect::<Result<_>>()?,
         ),
         ("pathraw", _) => Action::PathRaw(
