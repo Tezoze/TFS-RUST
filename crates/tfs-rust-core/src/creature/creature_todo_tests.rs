@@ -379,12 +379,14 @@ fn enqueue_player_turn_prepends_wait_then_turn() {
         .expect("bag on tile resolves");
 
     let todo = &world.creatures.get(cid).unwrap().base().todo;
-    assert_eq!(todo.queue.len(), 2, "Turn → [Wait{{100}}, Turn]");
-    assert!(matches!(
-        todo.queue[0],
-        CreatureAction::Wait { deadline_ms: 100 }
-    ));
-    match todo.queue[1] {
+    assert_eq!(todo.queue.len(), 3, "Turn → [Wait{{100}}, Wait{{100}}, Turn]");
+    for i in 0..2 {
+        assert!(matches!(
+            todo.queue[i],
+            CreatureAction::Wait { deadline_ms: 100 }
+        ));
+    }
+    match todo.queue[2] {
         CreatureAction::Turn { obj: ref o } => assert_eq!(*o, obj),
         ref other => panic!("expected Turn, got {other:?}"),
     }

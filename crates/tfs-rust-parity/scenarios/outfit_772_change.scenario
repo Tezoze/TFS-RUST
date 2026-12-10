@@ -1,0 +1,19 @@
+# Outfit window and changes (receiving.cc CGetOutfit/CSetOutfit): the window, a valid
+# change that every spectator sees, then refused ones (another sex's outfit, a premium
+# outfit on a free account, a colour above 132) that change nothing. A premium player may
+# wear a premium outfit.
+name outfit_772_change
+seed 402
+beats 120
+arena 7
+player p1 0 0
+player p2 2 0
+premium p2
+at 5 p1 send u8:0xD2
+at 10 p1 send u8:0xD3 u16:129 u8:10 u8:20 u8:30 u8:40
+at 20 p1 send u8:0xD3 u16:137 u8:1 u8:2 u8:3 u8:4
+at 30 p1 send u8:0xD3 u16:133 u8:1 u8:2 u8:3 u8:4
+at 40 p1 send u8:0xD3 u16:130 u8:133 u8:2 u8:3 u8:4
+at 50 p2 send u8:0xD2
+at 55 p2 send u8:0xD3 u16:134 u8:5 u8:6 u8:7 u8:8
+wire

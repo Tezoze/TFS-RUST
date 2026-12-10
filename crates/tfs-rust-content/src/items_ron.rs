@@ -191,6 +191,9 @@ struct RonItem {
     #[serde(default)]
     write_once: Option<bool>,
     #[serde(default)]
+    /// 7.72 `Professions` with `RestrictProfession`, as vocation names (base and promoted).
+    vocations: Option<Vec<String>>,
+    #[serde(default)]
     chest: Option<bool>,
 }
 
@@ -690,6 +693,9 @@ impl RonItem {
         push_bool(&mut attrs, "unlay", self.unlay);
         push_bool(&mut attrs, "writeable", self.writeable);
         push_bool(&mut attrs, "writeonce", self.write_once);
+        for vocation in self.vocations.iter().flatten() {
+            attrs.push(("vocation", vocation.clone()));
+        }
         push_bool(&mut attrs, "chest", self.chest);
         push_bool(&mut attrs, "blockpathfind", self.block_path_find);
         for (key, value) in attrs {

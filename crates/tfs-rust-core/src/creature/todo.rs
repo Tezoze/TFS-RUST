@@ -731,6 +731,9 @@ impl GameWorld {
         self.validate_action_object_ref(cid, obj)?;
         // D2/D6 — `UPSTAIRS`/`DOWNSTAIRS` z-floor before walk/wait (`cract.cc:1334-1338`).
         self.validate_action_object_z_floor(cid, obj)?;
+        // `CTurnObject` waits first (`receiving.cc:980`), so a walk to the object starts
+        // a round later; `ToDoTurn` then walks and waits again (`cract.c:1161-1176`).
+        self.enqueue_creature_wait(cid, 100);
         // D6 — `ObjectInRange(1)` enqueue-time range check (`cract.cc:1340-1341`).
         if !self.object_in_range(cid, obj.pos, 1) {
             let now = Instant::now();

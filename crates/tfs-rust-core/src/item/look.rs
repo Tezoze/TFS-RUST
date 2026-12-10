@@ -241,9 +241,30 @@ fn weapon_suffix_non_ammo(item: &Item, it: &ItemType, classic_look: bool) -> Opt
     }
 }
 
+/// 7.72 `Look` (`operate.cc:1359-1370`): `WEAPON` (melee) and `THROW` objects show
+/// " (Atk:a Def:d)" with both values even when 0, a `SHIELD` " (Def:d)". Bows, wands and
+/// ammunition show nothing.
+fn weapon_suffix_classic(item: &Item, it: &ItemType) -> Option<String> {
+    use crate::inventory::{WEAPON_AXE, WEAPON_CLUB, WEAPON_SHIELD, WEAPON_SWORD};
+    let melee = matches!(it.weapon_type, WEAPON_SWORD | WEAPON_CLUB | WEAPON_AXE);
+    let throw = it.weapon_type == WEAPON_DISTANCE && it.ammo_type == 0;
+    if melee || throw {
+        let attack = eff_attack(item, it);
+        let defense = eff_defense(item, it);
+        Some(format!(" (Atk:{attack} Def:{defense})"))
+    } else if it.weapon_type == WEAPON_SHIELD {
+        Some(format!(" (Def:{})", eff_defense(item, it)))
+    } else {
+        None
+    }
+}
+
 fn weapon_suffix(item: &Item, it: &ItemType, classic_look: bool) -> Option<String> {
     if it.weapon_type == WEAPON_NONE {
         return None;
+    }
+    if classic_look {
+        return weapon_suffix_classic(item, it);
     }
     if it.weapon_type == WEAPON_AMMO {
         return None;
@@ -419,6 +440,45 @@ fn container_volume_suffix(
     } else {
         Some(format!(" (Vol:{volume})"))
     }
+}
+
+/// 7.72 `Look` `RESTRICTLEVEL` / `RESTRICTPROFESSION` (`operate.cc:1395-1419`), at any
+/// distance: ".\nIt can only be wielded by sorcerers of level 7 or higher". Professions
+/// are listed from players without vocation down to knights, joined the way 7.72 joins
+/// them ("sorcerers and druids"); promoted names in the item data are not listed.
+fn classic_restrict_suffix(it: &ItemType) -> String {
+    const PROFESSIONS: [(&str, &str); 5] = [
+        ("knight", "knights"),
+        ("paladin", "paladins"),
+        ("sorcerer", "sorcerers"),
+        ("druid", "druids"),
+        ("none", "players without vocation"),
+    ];
+    if it.min_req_level == 0 && it.voc_equip_names.is_empty() {
+        return String::new();
+    }
+    let mut list = String::new();
+    let mut count = 0;
+    for (name, plural) in PROFESSIONS.iter().rev() {
+        if !it.voc_equip_names.iter().any(|v| v.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        let tail = match count {
+            0 => String::new(),
+            1 => format!(" and {list}"),
+            _ => format!(", {list}"),
+        };
+        list = format!("{plural}{tail}");
+        count += 1;
+    }
+    if count == 0 {
+        list = "players".to_string();
+    }
+    let mut out = format!(".\nIt can only be wielded by {list}");
+    if it.min_req_level > 0 {
+        out.push_str(&format!(" of level {} or higher", it.min_req_level));
+    }
+    out
 }
 
 fn append_equip_requirements(s: &mut String, it: &ItemType) {
@@ -675,6 +735,9 @@ pub fn item_look_description(
 
     // `item.cpp` ~1500–1509 — skip trailing '.' when allowDistRead already printed
     // `.\nYou read: …` with non-empty text (period was included in that branch).
+    if classic_look {
+        s.push_str(&classic_restrict_suffix(it));
+    }
     let skip_period = allow_dist_read_emitted && !item.text().is_empty();
     if !skip_period {
         s.push('.');
@@ -697,7 +760,7 @@ pub fn item_look_description(
         ));
     }
 
-    if look_distance <= 1 {
+    if look_distance <= 1 && !classic_look {
         append_equip_requirements(&mut s, it);
     }
 

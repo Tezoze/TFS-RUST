@@ -39,19 +39,21 @@ impl GameWorld {
         }
     }
 
-    /// C++ `Game::playerAddVip` — `game.cpp`.
+    /// 772 `CAddBuddy` / `TPlayer::AddBuddy` (`receiving.cc:1416-1429`,
+    /// `crplayer.cc:1943-1991`): an empty name is ignored, the list limit is checked first
+    /// (20 free, 100 premium), then the name; adding yourself is allowed.
     pub fn player_add_vip(&mut self, cid: CreatureId, name: String) {
-        let name = name.trim().to_string();
         if name.is_empty() {
-            self.send_vip_fail(cid, "A player with this name does not exist.");
             return;
         }
         let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let requester_guid = p.guid;
-        if name.eq_ignore_ascii_case(&p.base.name) {
-            self.send_vip_fail(cid, "You cannot add yourself.");
+        let len = p.vip_list.len();
+        let cap = (self.player_get_max_vip_entries(cid) as usize).min(VIP_HARD_CAP);
+        if len >= cap {
+            self.send_vip_fail(cid, "You cannot add more buddies.");
             return;
         }
         if let Some(target) = self.find_online_player_by_name(&name) {
@@ -148,13 +150,12 @@ impl GameWorld {
         self.persist_vip_edit(account_id, guid, description, icon, notify);
     }
 
-    /// C++ `Player::notifyStatusChange` — login/logout fan-out to watchers.
+    /// 772 `NotifyBuddies` (`crplayer.cc:208-226`) — login/logout status to watchers.
     pub fn broadcast_vip_status(&mut self, subject: CreatureId, online: bool) {
         let Some(p) = self.creatures.player(subject) else {
             return;
         };
         let guid = p.guid;
-        let name = p.base.name.clone();
         let ghost = p.ghost_mode;
         let watchers: Vec<CreatureId> = self
             .player_by_guid
@@ -184,33 +185,19 @@ impl GameWorld {
             };
             let pkt = self.codec.encode_vip_status(guid, status);
             self.enqueue_encoded(conn, pkt);
-            if ghost {
-                continue;
-            }
-            let text = if online {
-                format!("{name} has logged in.")
-            } else {
-                format!("{name} has logged out.")
-            };
-            let ty = self.codec.failure_message_type();
-            self.enqueue_outgoing(conn, send_text_message_simple(ty, &text).into_bytes());
+            // 772 `NotifyBuddies` sends only the status (`crplayer.cc:208-226`); no text.
         }
     }
 
     fn finish_add_vip(&mut self, cid: CreatureId, vip_guid: u32, vip_name: String, status: u8) {
-        let (own_guid, account_id, already, len) = match self.creatures.get(cid) {
+        let (account_id, already, len) = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => (
-                p.guid,
                 p.account_id,
                 p.vip_list.iter().any(|e| e.player_id == vip_guid),
                 p.vip_list.len(),
             ),
             _ => return,
         };
-        if own_guid == vip_guid {
-            self.send_vip_fail(cid, "You cannot add yourself.");
-            return;
-        }
         if already {
             self.send_vip_fail(cid, "This player is already in your list.");
             return;

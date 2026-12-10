@@ -1,0 +1,19 @@
+# Buddy list (receiving.cc CAddBuddy/CRemoveBuddy, crplayer.cc TPlayer::AddBuddy/RemoveBuddy):
+# add an online player, add them again ("already in your list"), add an unknown name
+# (PLAYERNOTEXISTING), remove by id, add again, then the buddy logs out and back in.
+name buddy_772_list
+seed 401
+beats 260
+arena 7
+player p1 0 0
+player p2 2 0
+player p3 -2 0
+at 5 p1 send u8:0xDC str:Parity_p2
+at 15 p1 send u8:0xDC str:parity_p2
+at 25 p1 send u8:0xDC str:Nobody_Here
+at 35 p1 send u8:0xDC str:Parity_p3
+at 45 p1 send u8:0xDD id:p2
+at 55 p1 send u8:0xDC str:Parity_p2
+at 65 p1 send u8:0xDC str:
+at 80 p3 logout
+wire

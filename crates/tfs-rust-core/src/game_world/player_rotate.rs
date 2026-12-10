@@ -50,15 +50,14 @@ impl GameWorld {
             return Err(ReturnValue::NotPossible);
         }
 
-        // Check `rotatable()` flag — C++ `ObjType.getFlag(ROTATE)` (`operate.cc:2573`).
-        // `NOTTURNABLE` (772 RESULT 57, `enums.hh:449`) → `NotPossible` (no exact Rust
-        // variant; matches the existing convention).
+        // Check `rotatable()` flag — C++ `ObjType.getFlag(ROTATE)` (`operate.cc:1733`),
+        // `NOTTURNABLE` → "You cannot turn this object." (`sending.cc:407`).
         let item_type = self.items.get(item_id).map(|i| i.item_type).unwrap_or(0);
         let Some(it) = self.items_db.items.get(&item_type) else {
             return Err(ReturnValue::NotPossible);
         };
         if !it.rotatable() {
-            return Err(ReturnValue::NotPossible);
+            return Err(ReturnValue::CannotTurnThisObject);
         }
 
         // `RotateTarget = ObjType.getAttribute(ROTATETARGET)` (`operate.cc:2577`).

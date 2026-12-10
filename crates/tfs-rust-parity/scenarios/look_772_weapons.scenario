@@ -1,0 +1,22 @@
+# Weapon looks (operate.cc Look): melee and thrown weapons show "(Atk:a Def:d)" with both
+# values even when 0, a shield "(Def:d)", and bows, wands and arrows show no numbers.
+name look_772_weapons
+seed 405
+beats 40
+arena 7
+player p1 0 0
+item 3264 1 0
+item 3277 1 1
+item 3287 0 1
+item 3350 -1 1
+item 3074 -1 0
+item 3409 -1 -1
+item 3447 0 -1
+at 2 p1 look 3264 1 0 1
+at 4 p1 look 3277 1 1 1
+at 6 p1 look 3287 0 1 1
+at 8 p1 look 3350 -1 1 1
+at 10 p1 look 3074 -1 0 1
+at 12 p1 look 3409 -1 -1 1
+at 14 p1 look 3447 0 -1 1
+wire

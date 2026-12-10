@@ -94,6 +94,9 @@ impl GameWorld {
             self.cancel_trade_for_player(id);
             self.player_forced_leave_party(id);
             self.player_close_shop(id, true);
+            // `~TPlayer` → `DelInList` → `NotifyBuddies(ID, Name, false)` (`crplayer.cc:1153`)
+            // runs before `~TCreature` takes the body off the map.
+            self.broadcast_vip_status(id, false);
         }
         // NPC-7: fire onDisappear before teardown when registered.
         let disappear_cb = match self.creatures.get(id) {
@@ -143,7 +146,6 @@ impl GameWorld {
             }
             // 772 player teardown calls `ClearPlayerkillingMarks` (`crplayer.cc:315`).
             self.clear_playerkilling_marks(id);
-            self.broadcast_vip_status(id, false);
             self.player_by_name.remove(&name);
             self.player_by_guid.remove(&guid);
             let db = self.db.clone();

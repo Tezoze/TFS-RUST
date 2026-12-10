@@ -1,0 +1,26 @@
+# Trade inspect and reject (receiving.cc CInspectTrade/CRejectTrade, crplayer.cc
+# TPlayer::InspectTrade/RejectTrade): p1 offers a bag, p2 counters with a weapon, both
+# look at each side's objects (own and partner, and a slot past the
+# end), then p2 rejects and both windows close; a reject with no trade does nothing.
+name trade_772_inspect_reject
+seed 404
+beats 200
+arena 7
+player p1 0 0
+player p2 1 0
+item 2853 0 1
+item 3267 1 1
+watch 0 1
+watch 1 1
+at 1 p1 trade 2853 0 1 p2
+at 20 p2 trade 3267 1 1 p1
+at 40 p1 send u8:0x7E u8:0 u8:0
+at 45 p1 send u8:0x7E u8:1 u8:0
+at 50 p2 send u8:0x7E u8:1 u8:0
+at 55 p2 send u8:0x7E u8:0 u8:0
+at 60 p2 send u8:0x7E u8:0 u8:5
+at 70 p2 send u8:0x80
+at 90 p1 send u8:0x80
+at 100 p1 trade 2853 0 1 p2
+at 120 p1 send u8:0x80
+wire

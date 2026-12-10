@@ -132,7 +132,7 @@ impl GameWorld {
         // Mounts not wired yet — ignore client lookMount (same as missing mount entry).
         let _ = payload.look_mount;
 
-        if !self.player_can_wear(cid, payload.look_type, addons) {
+        if !self.player_outfit_allowed(cid, &payload, addons) {
             return;
         }
 
@@ -161,6 +161,28 @@ impl GameWorld {
         }
 
         self.internal_creature_change_outfit(cid, &new_outfit);
+    }
+
+    /// Whether `payload` may be worn. The 7.72 classic window (`CSetOutfit`,
+    /// `receiving.cc:1073-1096`) allows the sex's range only (premium for the upper ones)
+    /// and colours up to 132; OTClient and newer protocols use the outfit list.
+    fn player_outfit_allowed(&self, cid: CreatureId, payload: &SetOutfitPayload, addons: u8) -> bool {
+        let Some(p) = self.creatures.player(cid) else {
+            return false;
+        };
+        let otclient = p.operating_system >= CLIENTOS_OTCLIENT_LINUX || p.otclient_v8 != 0;
+        if matches!(self.codec, Codec::V772(_)) && !otclient {
+            let (first, last) = classic_772_looktype_range(p.sex, self.player_is_premium(cid));
+            let colours = [
+                payload.look_head,
+                payload.look_body,
+                payload.look_legs,
+                payload.look_feet,
+            ];
+            return (first..=last).contains(&payload.look_type)
+                && colours.iter().all(|&c| c <= 132);
+        }
+        self.player_can_wear(cid, payload.look_type, addons)
     }
 
     /// `Game::internalCreatureChangeOutfit` — set current look + spectator `0x8E`.
