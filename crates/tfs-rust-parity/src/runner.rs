@@ -354,6 +354,19 @@ end"#,
     // message), as `run_server` loads them before the content scripts.
     tfs_rust_lua::load_scripts_interface(&lua, data_dir)
         .map_err(|e| anyhow!("scripts interface: {e}"))?;
+    // Chat channels from `data/scripts/chatchannels`, seeded as `run_server` seeds them.
+    let channels = tfs_rust_lua::load_chat_channel_scripts(&mut lua, data_dir)
+        .map_err(|e| anyhow!("chat channel scripts: {e}"))?;
+    for def in channels {
+        world
+            .chat
+            .add_normal_channel(tfs_rust_core::chat::ChatChannel {
+                id: def.id,
+                name: def.name,
+                public_channel: def.public,
+                users: std::collections::HashSet::new(),
+            });
+    }
     let action_defs = tfs_rust_lua::load_action_scripts(&mut lua, data_dir)
         .map_err(|e| anyhow!("action scripts: {e}"))?;
     let weapons = lua

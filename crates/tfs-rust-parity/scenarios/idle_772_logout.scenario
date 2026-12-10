@@ -1,0 +1,15 @@
+# Idle logout (connections.c TConnection::Process, IDLETIME 900): a player who sends no
+# action for 15 minutes is warned, and logged out a minute later; turning resets the
+# idle clock of the other player, who stays. Lags of 900 s at beat 5 and 60 s at beat
+# 910 let the round counter catch up one round a beat.
+name idle_772_logout
+seed 900
+beats 1100
+arena 7
+player p1 0 0
+player p2 2 0
+lag 5 900000
+lag 910 60000
+at 400 p2 turn n
+at 800 p2 turn s
+wire

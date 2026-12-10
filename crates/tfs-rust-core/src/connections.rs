@@ -117,9 +117,9 @@ impl GameWorld {
                 self.enqueue_periodic_ping(conn_id, cid);
             }
 
-            if crate::parity_trace::lab_active() {
-                continue;
-            }
+            // The lab's clients never answer pings, so its connections run only the idle
+            // arms (the oracle's `ParityProcessConnections` does the same).
+            let lab = crate::parity_trace::lab_active();
             if !idle_exempt && last_action == idle_warn_rounds {
                 let msg = format!(
                     "You have been idle for {} minutes. You will be disconnected in one minute if you are still idle then.",
@@ -134,7 +134,7 @@ impl GameWorld {
                 // `Logout(0, true)` — StopFight now; TCP waits for the next Process
                 // (`connections.cc:35-36`, logout branch is not this call).
                 self.schedule_connection_logout(conn_id, 0, true, false);
-            } else if last_command >= COMMAND_TIMEOUT_ROUNDS {
+            } else if !lab && last_command >= COMMAND_TIMEOUT_ROUNDS {
                 // `Logout(0, false)` — keep fighting on map (`connections.cc:37-38`).
                 self.schedule_connection_logout(conn_id, 0, false, false);
             }

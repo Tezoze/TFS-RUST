@@ -1172,6 +1172,15 @@ fn dispatch_command(
             world.apply_vip_lookup_finished(requester_guid, target_guid, target_name);
             ControlFlow::Continue(())
         }
+        GameCommand::ChannelNameLookupFinished {
+            requester_guid,
+            request,
+            typed_name,
+            found,
+        } => {
+            world.apply_channel_name_lookup(requester_guid, request, typed_name, found);
+            ControlFlow::Continue(())
+        }
         GameCommand::MailLookupFinished {
             item_id,
             town_id,

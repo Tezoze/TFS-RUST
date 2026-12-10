@@ -34,7 +34,6 @@ use crate::player::flags::{
 use crate::return_value::ReturnValue;
 use tfs_rust_content::spells::InstantSpellDef;
 use tfs_rust_net::ChannelOpenWire;
-use tfs_rust_net::CreatePrivateChannelWire;
 use tfs_rust_net::outgoing_extra;
 use tfs_rust_net::{PrivateMessageWire, ToChannelWire};
 
@@ -617,9 +616,20 @@ impl GameWorld {
             .find(|p| p.leader == cid || p.members.contains(&cid))
             .map(|p| p.leader);
 
-        let channel_list =
+        let mut channel_list =
             self.chat
                 .get_channel_list(cid, Some(player_guid), guild_id, party_leader);
+        // 7.72 `SendChannels`: a premium player without an own channel is offered one
+        // first (`MayOpenChannel`, 0xFFFF "Private Chat Channel").
+        if self.may_open_own_channel_772(cid) {
+            channel_list.insert(
+                0,
+                (
+                    crate::chat::CHANNEL_PRIVATE,
+                    "Private Chat Channel".to_string(),
+                ),
+            );
+        }
         let msg = outgoing_extra::send_channels_dialog_full(&channel_list);
 
         self.sessions
@@ -665,6 +675,12 @@ impl GameWorld {
             }
         }
 
+        // 7.72 `CJoinChannel`: the moderator joining gets `SendOpenOwnChannel`.
+        if self.own_channel_of(cid) == Some(channel_id) {
+            self.chat.add_user_to_channel(channel_id, cid);
+            self.send_open_own_channel(conn_id, channel_id);
+            return;
+        }
         if !crate::lua::scope::fire_channel_can_join(self, channel_id, cid) {
             return;
         }
@@ -705,6 +721,10 @@ impl GameWorld {
     ///
     /// C++ reference: `src/game.cpp` `Game::playerCloseChannel`; `chat.cpp` `ChatChannel::executeOnLeaveEvent`.
     pub fn player_close_channel(&mut self, cid: CreatureId, channel_id: u16) {
+        // 7.72 `LeaveChannel(.., true)`: the moderator leaving closes their own channel.
+        if self.leave_own_channel_772(cid, channel_id) {
+            return;
+        }
         if self.chat.is_user_in_channel(channel_id, cid) {
             crate::lua::scope::fire_channel_on_leave(self, channel_id, cid);
         }
@@ -831,160 +851,19 @@ impl GameWorld {
         }
     }
 
-    /// TFS `Game::playerCreatePrivateChannel` — `game.cpp:2023`.
-    ///
-    /// Creates a new private channel (premium-only gate). The channel name is
-    /// server-generated as "Private Channel <id>".
-    ///
-    /// C++ reference: `src/game.cpp` `Game::playerCreatePrivateChannel`; `chat.cpp` `Chat::createChannel`.
+    /// 7.72 `COpenChannel` → `OpenChannel` (`chat/own_channel_772.rs`).
     pub fn player_create_private_channel(&mut self, conn_id: ConnId, cid: CreatureId) {
-        if !self.creatures.player(cid).is_some() {
-            return;
-        }
-
-        // Premium-only gate — 772 `NOPREMIUMACCOUNT` (`operate.cc:3543-3545`).
-        if !self.player_is_premium(cid) {
-            self.send_cancel_message(conn_id, ReturnValue::YouNeedPremiumAccount);
-            return;
-        }
-
-        // Generate channel name (server-generated)
-        let channel_id = self.chat.next_private_channel_id;
-        let channel_name = format!("Private Channel {}", channel_id);
-
-        // Create private channel
-        let channel_id = self.chat.create_private_channel(channel_name.clone(), cid);
-
-        // Add owner to channel
-        self.chat.add_user_to_channel(channel_id, cid);
-
-        // Send creation ack (use codec version - 772 omits owner/invited)
-        let wire = CreatePrivateChannelWire {
-            channel_id,
-            name: channel_name.clone(),
-            owner_name: String::new(), // 772 ignores this
-            invited: Vec::new(),       // 772 ignores this
-        };
-        let msg = self.codec.encode_create_private_channel(&wire);
-        self.sessions
-            .outgoing
-            .entry(conn_id)
-            .or_default()
-            .push(msg.into_bytes().into());
+        self.open_own_channel_772(conn_id, cid);
     }
 
     /// 772 `OpenChannel` invite (`operate.cc:3654-3669`).
     pub fn player_channel_invite(&mut self, cid: CreatureId, target_name: &str) {
-        let Some(owner) = self.creatures.player(cid) else {
-            return;
-        };
-        let owner_name = owner.base.name.clone();
-        let owner_sex = owner.sex;
-
-        let Some(channel_id) = self
-            .chat
-            .private_channels
-            .iter()
-            .find(|(_, pc)| pc.owner == cid)
-            .map(|(id, _)| *id)
-        else {
-            self.send_player_failure_text(cid, "You do not own a private channel.");
-            return;
-        };
-
-        let Some(target_id) = self.find_online_player_by_name(target_name) else {
-            self.send_player_failure_text(cid, "A player with this name is not online.");
-            return;
-        };
-
-        let Some(target_player) = self.creatures.player(target_id) else {
-            return;
-        };
-        let target_guid = target_player.guid;
-        let target_display = target_player.base.name.clone();
-
-        let already = self
-            .chat
-            .private_channels
-            .get(&channel_id)
-            .is_some_and(|pc| pc.invited.contains(&target_guid));
-        if already {
-            self.send_player_status_message(
-                cid,
-                &format!("{target_display} has already been invited."),
-            );
-            return;
-        }
-
-        self.chat.invite_to_private_channel(channel_id, target_guid);
-        self.send_player_status_message(cid, &format!("{target_display} has been invited."));
-        let poss = if owner_sex == crate::creature::PlayerSex::Female {
-            "her"
-        } else {
-            "his"
-        };
-        self.send_player_status_message(
-            target_id,
-            &format!("{owner_name} invites you to {poss} private chat channel."),
-        );
+        self.channel_invite_772(cid, target_name);
     }
 
     /// 772 `OpenChannel` exclude (`operate.cc:3743-3747`).
     pub fn player_channel_exclude(&mut self, cid: CreatureId, target_name: &str) {
-        if !self.creatures.player(cid).is_some() {
-            return;
-        }
-
-        let Some(channel_id) = self
-            .chat
-            .private_channels
-            .iter()
-            .find(|(_, pc)| pc.owner == cid)
-            .map(|(id, _)| *id)
-        else {
-            self.send_player_failure_text(cid, "You do not own a private channel.");
-            return;
-        };
-
-        let Some(target_id) = self.find_online_player_by_name(target_name) else {
-            self.send_player_failure_text(cid, "A player with this name is not online.");
-            return;
-        };
-
-        let Some(target_player) = self.creatures.player(target_id) else {
-            return;
-        };
-        let target_guid = target_player.guid;
-        let target_display = target_player.base.name.clone();
-
-        let was_invited = self
-            .chat
-            .private_channels
-            .get(&channel_id)
-            .is_some_and(|pc| pc.invited.contains(&target_guid));
-        if !was_invited {
-            self.send_player_status_message(
-                cid,
-                &format!("{target_display} has not been invited."),
-            );
-            return;
-        }
-
-        if self
-            .chat
-            .exclude_from_private_channel(channel_id, target_guid)
-        {
-            self.chat.remove_user_from_channel(channel_id, target_id);
-            if let Some(conn_id) = self.sessions.creature_to_conn.get(&target_id) {
-                let msg = outgoing_extra::send_close_private(channel_id);
-                self.sessions
-                    .outgoing
-                    .entry(*conn_id)
-                    .or_default()
-                    .push(msg.into_bytes().into());
-            }
-        }
-        self.send_player_status_message(cid, &format!("{target_display} has been excluded."));
+        self.channel_exclude_772(cid, target_name);
     }
 
     /// TFS `Game::playerOpenPrivateChannel` — `game.cpp` (~3490).
@@ -996,31 +875,7 @@ impl GameWorld {
         cid: CreatureId,
         receiver_name: &str,
     ) {
-        let own_name = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(player)) => player.base.name.clone(),
-            _ => return,
-        };
-        let receiver = receiver_name.trim();
-        if receiver.is_empty() {
-            return;
-        }
-        if receiver.eq_ignore_ascii_case(own_name.as_str()) {
-            let msg = outgoing_extra::send_text_message_simple(
-                self.codec.failure_message_type(),
-                "You cannot set up a private message channel with yourself.",
-            );
-            self.enqueue_outgoing(conn_id, msg.into_bytes());
-            return;
-        }
-        let display = self
-            .find_online_player_by_name(receiver)
-            .and_then(|tid| match self.creatures.get(tid) {
-                Some(CreatureKind::Player(p)) => Some(p.base.name.clone()),
-                _ => None,
-            })
-            .unwrap_or_else(|| receiver.to_string());
-        let msg = outgoing_extra::send_open_private_channel(&display);
-        self.enqueue_outgoing(conn_id, msg.into_bytes());
+        self.open_private_chat_772(conn_id, cid, receiver_name.trim());
     }
 
     /// TFS `Game::playerWhisper` — `gameserver/src/game.cpp:3400-3422`.

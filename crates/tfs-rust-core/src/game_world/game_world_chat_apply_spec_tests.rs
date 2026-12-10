@@ -653,7 +653,10 @@ fn open_private_channel_sends_tell_window_without_owned_channel() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let cid = insert_spectator_player(&mut world, ConnId(1), test_player("Sender", pos));
-    world.player_open_private_channel(ConnId(1), cid, "Alice");
+    // 7.72 `CPrivateChannel` needs an existing character (`GetCharacterID`).
+    let alice = insert_spectator_player(&mut world, ConnId(2), test_player("Alice", pos));
+    world.player_by_name.insert("Alice".into(), alice);
+    world.player_open_private_channel(ConnId(1), cid, "alice");
     let pkts = world.sessions.outgoing.get(&ConnId(1)).expect("outgoing");
     assert!(
         pkts.iter()
