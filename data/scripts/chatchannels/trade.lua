@@ -1,8 +1,8 @@
-local channel = Channel(6, "Trade")
+local channel = Channel(5, "Trade")
 channel:public(true)
 
 local muted = Condition(CONDITION_CHANNELMUTEDTICKS, CONDITIONID_DEFAULT)
-muted:setParameter(CONDITION_PARAM_SUBID, 6)
+muted:setParameter(CONDITION_PARAM_SUBID, 5)
 muted:setParameter(CONDITION_PARAM_TICKS, 120000)
 
 function channel.onSpeak(player, type, message)
@@ -18,7 +18,7 @@ function channel.onSpeak(player, type, message)
 		return false
 	end
 
-	if player:getCondition(CONDITION_CHANNELMUTEDTICKS, CONDITIONID_DEFAULT, 6) then
+	if player:getCondition(CONDITION_CHANNELMUTEDTICKS, CONDITIONID_DEFAULT, 5) then
 	    player:sendCancelMessage("You may only place one offer in two minutes.")
 	    return false
 	end

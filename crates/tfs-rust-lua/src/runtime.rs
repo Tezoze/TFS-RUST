@@ -2847,12 +2847,16 @@ mod tests {
         // without referencing a nil constant/method.
         let channels = crate::chat_channels::load_chat_channel_scripts(&mut runtime, &data_root)
             .expect("channel scripts load");
-        // 8 active channels (ruleviolations.lua is skipped by the loader).
-        assert_eq!(channels.len(), 8, "expected 8 registered channels");
+        // The 7.72 channels 1-7 (`operate.h` `enum CHANNEL`); ruleviolations.lua is
+        // skipped by the loader.
+        let mut ids: Vec<u16> = channels.iter().map(|c| c.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, vec![1, 2, 4, 5, 6, 7]);
         let help = channels.iter().find(|c| c.id == 7).expect("help");
         assert!(help.on_speak.is_some(), "help onSpeak must survive load");
-        let ads = channels.iter().find(|c| c.id == 9).expect("advertising");
-        assert!(ads.can_join.is_some() && ads.on_speak.is_some());
+        let trade = channels.iter().find(|c| c.id == 5).expect("trade");
+        assert_eq!(trade.name, "Trade");
+        assert!(trade.on_speak.is_some());
     }
 
     /// Gap 7 probe: does `data/global.lua` load via the native LuaJIT `dofile`

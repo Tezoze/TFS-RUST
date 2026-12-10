@@ -206,7 +206,6 @@ These scenarios are blessed as differing, so the golden test passes while they w
 | `mu_sep_1851` | the Edron demon scroll is Tezoze's own `createMonster` design |
 | `mu_use_308` | Mintwallin lever: the rule's map setup is probably outdated |
 | `npc_reply_latin1` | the prisoner's Latin-1 reply and its talk delay |
-| `channel_772_chat` | the pack's channel numbering differs from 7.72 (decision pending) |
 
 ## Results (2026-12-07)
 

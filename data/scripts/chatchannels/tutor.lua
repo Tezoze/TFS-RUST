@@ -1,4 +1,4 @@
-local channel = Channel(3, "Tutor")
+local channel = Channel(2, "Tutor")
 
 function channel.canJoin(player)
 	return player:getAccountType() >= ACCOUNT_TYPE_TUTOR

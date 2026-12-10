@@ -612,15 +612,7 @@ impl GameWorld {
 
         let player_guid = player.guid;
         let guild_id = self.guilds.player_guild.get(&cid).copied();
-        let party_leader = self
-            .parties
-            .values()
-            .find(|p| p.leader == cid || p.members.contains(&cid))
-            .map(|p| p.leader);
-
-        let mut channel_list =
-            self.chat
-                .get_channel_list(cid, Some(player_guid), guild_id, party_leader);
+        let mut channel_list = self.chat.get_channel_list(cid, Some(player_guid), guild_id);
         // 7.72 `SendChannels`: a premium player without an own channel is offered one
         // first (`MayOpenChannel`, 0xFFFF "Private Chat Channel").
         if self.may_open_own_channel_772(cid) {
@@ -778,7 +770,7 @@ impl GameWorld {
 
         let _ = speaker_guid;
 
-        // Pack Trade id 6 — corpus `EarliestTradeChannelRound + 120` (`operate.cc:2263-2270`).
+        // Trade id 5 — corpus `EarliestTradeChannelRound + 120` (`operate.cc:2263-2270`).
         if channel_id == CHANNEL_TRADE {
             let round_nr = self.clock.round_nr;
             let blocked = match self.creatures.get(cid) {

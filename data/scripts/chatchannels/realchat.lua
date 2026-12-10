@@ -1,4 +1,4 @@
-local channel = Channel(5, "RL-Chat")
+local channel = Channel(6, "RL-Chat")
 channel:public(true)
 
 function channel.onSpeak(player, type, message)
