@@ -493,12 +493,22 @@ fn shutdown_save_timeout_secs(configured: i64) -> u64 {
 /// and run the migrations.
 async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db::DbPool> {
     // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
-    let database_url = match std::env::var("DATABASE_URL") {
+    let pool_cfg = MysqlPoolConfig::from_config(config)
+        .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
+    info!(
+        min = pool_cfg.min_connections,
+        max = pool_cfg.max_connections,
+        idle_secs = pool_cfg.idle_timeout_secs,
+        acquire_secs = pool_cfg.acquire_timeout_secs,
+        "database pool: mysqlConnection* from config.lua"
+    );
+    let pool_options = pool_cfg.to_db_pool_options();
+    let db = match std::env::var("DATABASE_URL") {
         Ok(url) => {
             info!(
                 "database: using DATABASE_URL from environment (overrides config.lua mysql* keys)"
             );
-            url
+            tfs_rust_db::DbPool::connect(&url, &pool_options).await
         }
         Err(_) => {
             let db_cfg = DbConfig::from_config(config)
@@ -510,24 +520,19 @@ async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db:
                 database = %db_cfg.database,
                 "database: using mysql* keys from config.lua (set DATABASE_URL to override)"
             );
-            format!(
-                "mysql://{}:{}@{}:{}/{}",
-                db_cfg.user, db_cfg.pass, db_cfg.host, db_cfg.port, db_cfg.database
-            )
+            // Passed as separate values, never spliced into a URL: a password may hold
+            // `@`, `:`, `/`, `#`, `%` or `?`.
+            let parts = tfs_rust_db::DbConnectParts {
+                host: &db_cfg.host,
+                port: db_cfg.port,
+                user: &db_cfg.user,
+                password: &db_cfg.pass,
+                database: &db_cfg.database,
+            };
+            tfs_rust_db::DbPool::connect_parts(&parts, &pool_options).await
         }
-    };
-    let pool_cfg = MysqlPoolConfig::from_config(config)
-        .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
-    info!(
-        min = pool_cfg.min_connections,
-        max = pool_cfg.max_connections,
-        idle_secs = pool_cfg.idle_timeout_secs,
-        acquire_secs = pool_cfg.acquire_timeout_secs,
-        "database pool: mysqlConnection* from config.lua"
-    );
-    let db = tfs_rust_db::DbPool::connect(&database_url, &pool_cfg.to_db_pool_options())
-        .await
-        .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
+    }
+    .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
     crate::lua::database::bind_lua_db_pool(db.clone());
     let migrations_dir =
         tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;

@@ -32,7 +32,7 @@ pub use player::{
     GuildMembershipRow, LoadedPlayerData, PlayerItemPayload, PlayerRecord, PlayerSaveData,
     PlayerStore, VipEntry,
 };
-pub use pool::{DbPool, DbPoolConnectOptions};
+pub use pool::{DbConnectParts, DbPool, DbPoolConnectOptions};
 pub use startup_ops::{
     TownInsert, delete_player_online, insert_player_online, load_players_record, run_startup_ops,
     save_players_record,
