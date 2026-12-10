@@ -74,6 +74,11 @@ pub struct Recorded {
     pub messages: std::collections::HashMap<String, String>,
     pub greet_words: Option<Vec<String>>,
     pub farewell_words: Option<Vec<String>>,
+    /// `FocusModule:addGreetMessage` / `addFarewellMessage` words, added to the defaults.
+    pub extra_greet_words: Vec<String>,
+    pub extra_farewell_words: Vec<String>,
+    /// Keywords hung under the greet keyword: they answer right after the greeting.
+    pub greet_children: Vec<KeyNode>,
     pub keywords: Vec<KeyNode>,
     pub shop: Vec<ShopRow>,
     pub voices: Vec<(String, u32, u32)>,
@@ -140,10 +145,27 @@ fn read_node(node: &Table, notes: &mut Vec<String>) -> mlua::Result<KeyNode> {
     let action = match &callback {
         Value::Nil => KeyAction::Route,
         Value::String(s) => match s.to_string_lossy().as_str() {
-            "say" => KeyAction::Say {
-                text: text_of(&param("text")),
-                reset: bool_param("reset"),
-            },
+            "say" => {
+                let mut text = match param("text") {
+                    Value::Nil => text_of(&param("message")),
+                    v => text_of(&v),
+                };
+                // StdModule.say fills |TRAVELCOST| / |BLESSCOST| from the keyword's cost.
+                if let Some(cost) = num_of(&param("cost")) {
+                    text = text
+                        .replace("|TRAVELCOST|", &cost.to_string())
+                        .replace("|BLESSCOST|", &cost.to_string());
+                    if !matches!(param("discount"), Value::Nil) {
+                        notes.push(format!(
+                            "keyword {words:?}: the cost shown ignores the script's discount"
+                        ));
+                    }
+                }
+                KeyAction::Say {
+                    text,
+                    reset: bool_param("reset"),
+                }
+            }
             "travel" => {
                 let pos = match param("destination") {
                     Value::Table(t) => match (
@@ -161,7 +183,10 @@ fn read_node(node: &Table, notes: &mut Vec<String>) -> mlua::Result<KeyNode> {
                     cost: u32_param("cost"),
                     premium: bool_param("premium"),
                     level: u32_param("level"),
-                    text: text_of(&param("msg")),
+                    text: match param("msg") {
+                        Value::Nil => text_of(&param("text")),
+                        v => text_of(&v),
+                    },
                 }
             }
             "bless" => KeyAction::Bless {
@@ -175,10 +200,20 @@ fn read_node(node: &Table, notes: &mut Vec<String>) -> mlua::Result<KeyNode> {
                 premium: bool_param("premium"),
                 text: text_of(&param("text")),
             },
-            other => KeyAction::Manual {
-                what: format!("StdModule.{other}"),
-                lines: None,
-            },
+            other => {
+                // Keep the parameters (spell name, price, level, ...) in the TODO.
+                let mut keys: Vec<String> = params
+                    .pairs::<String, Value>()
+                    .filter_map(Result::ok)
+                    .filter(|(k, _)| k != "npcHandler")
+                    .map(|(k, v)| format!("{k}={}", text_of(&v)))
+                    .collect();
+                keys.sort();
+                KeyAction::Manual {
+                    what: format!("StdModule.{other} {{{}}}", keys.join(", ")),
+                    lines: None,
+                }
+            }
         },
         Value::Function(f) => KeyAction::Manual {
             what: "Lua function".into(),
@@ -251,6 +286,14 @@ pub fn record(source: &str, file_name: &str) -> Result<Recorded, String> {
         rec.farewell_words = conv
             .get::<Option<Table>>("farewellWords")?
             .map(|t| words_of(&t));
+        rec.extra_greet_words = words_of(&conv.get::<Table>("extraGreetWords")?);
+        rec.extra_farewell_words = words_of(&conv.get::<Table>("extraFarewellWords")?);
+        if let Some(greet) = conv.get::<Option<Table>>("greetNode")? {
+            let kids: Table = greet.get("children")?;
+            for kid in kids.sequence_values::<Table>() {
+                rec.greet_children.push(read_node(&kid?, &mut rec.notes)?);
+            }
+        }
         if let Some(root) = conv.get::<Option<Table>>("root")? {
             let kids: Table = root.get("children")?;
             for kid in kids.sequence_values::<Table>() {
@@ -460,10 +503,13 @@ impl RuleBuilder<'_> {
         let mut leaf_resets = parent_topic > 0;
         match &node.action {
             KeyAction::Say { text, reset } => {
-                actions.push(DialogueAction::Say {
-                    text: reply_text(text, &mut self.todos),
-                    span: span(self.file),
-                });
+                let text = reply_text(text, &mut self.todos);
+                if !text.is_empty() {
+                    actions.push(DialogueAction::Say {
+                        text,
+                        span: span(self.file),
+                    });
+                }
                 leaf_resets |= *reset;
             }
             KeyAction::Travel {
@@ -622,14 +668,22 @@ pub fn convert(
             .unwrap_or_else(|| default.to_string())
     };
     // TFS FocusModule: "hi"/"hello" greet, "bye"/"farewell" end; NpcHandler defaults.
-    let greet_words = rec
+    let mut greet_words = rec
         .greet_words
         .clone()
         .unwrap_or_else(|| vec!["hi".into(), "hello".into()]);
-    let farewell_words = rec
+    greet_words.extend(rec.extra_greet_words.iter().cloned());
+    let mut farewell_words = rec
         .farewell_words
         .clone()
         .unwrap_or_else(|| vec!["bye".into(), "farewell".into()]);
+    farewell_words.extend(rec.extra_farewell_words.iter().cloned());
+    let greet_topic = if rec.greet_children.is_empty() {
+        0
+    } else {
+        b.next_topic += 1;
+        b.next_topic
+    };
     for w in &greet_words {
         let greet = reply_text(&msg("greet", "Greetings, |PLAYERNAME|."), &mut b.todos);
         b.rules.push(DialogueRule {
@@ -644,10 +698,19 @@ pub fn convert(
                 },
                 DialoguePredicate::Select { span: span(file) },
             ],
-            actions: vec![DialogueAction::Say {
-                text: greet,
-                span: span(file),
-            }],
+            actions: {
+                let mut actions = Vec::new();
+                if !greet.is_empty() {
+                    actions.push(DialogueAction::Say {
+                        text: greet,
+                        span: span(file),
+                    });
+                }
+                if greet_topic > 0 {
+                    actions.push(b.set_topic(greet_topic));
+                }
+                actions
+            },
             span: span(file),
         });
     }
@@ -665,28 +728,38 @@ pub fn convert(
                 },
                 DialoguePredicate::Select { span: span(file) },
             ],
-            actions: vec![
-                DialogueAction::Say {
-                    text: bye,
-                    span: span(file),
-                },
-                DialogueAction::Idle { span: span(file) },
-            ],
+            actions: {
+                let mut actions = Vec::new();
+                if !bye.is_empty() {
+                    actions.push(DialogueAction::Say {
+                        text: bye,
+                        span: span(file),
+                    });
+                }
+                actions.push(DialogueAction::Idle { span: span(file) });
+                actions
+            },
             span: span(file),
         });
     }
     let walkaway = reply_text(&msg("walkaway", "Good bye."), &mut b.todos);
-    b.rules.push(DialogueRule {
-        predicates: vec![DialoguePredicate::Situation {
-            kind: DialogueSituation::Vanish,
+    // setMessage(MESSAGE_WALKAWAY, '') means the NPC says nothing.
+    if !walkaway.is_empty() {
+        b.rules.push(DialogueRule {
+            predicates: vec![DialoguePredicate::Situation {
+                kind: DialogueSituation::Vanish,
+                span: span(file),
+            }],
+            actions: vec![DialogueAction::Say {
+                text: walkaway,
+                span: span(file),
+            }],
             span: span(file),
-        }],
-        actions: vec![DialogueAction::Say {
-            text: walkaway,
-            span: span(file),
-        }],
-        span: span(file),
-    });
+        });
+    }
+    for node in &rec.greet_children {
+        b.add_node(node, greet_topic);
+    }
     for node in &rec.keywords {
         b.add_node(node, 0);
     }

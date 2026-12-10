@@ -106,3 +106,46 @@ npcType:register()
     let lua = emit::emit(&conv, src, "henricus.lua");
     assert!(lua.contains("I'm Henricus."), "{lua}");
 }
+
+#[test]
+fn reads_greet_keyword_children_focus_words_and_spell_keywords() {
+    let src = r#"
+local keywordHandler = KeywordHandler:new()
+local npcHandler = NpcHandler:new(keywordHandler)
+local hi = keywordHandler:addGreetKeyword({'hi'}, {npcHandler = npcHandler, text = 'Hello, |PLAYERNAME|. A {student}?'})
+hi:addChildKeyword({'student'}, StdModule.say, {npcHandler = npcHandler, text = 'Brilliant!', reset = true})
+keywordHandler:addSpellKeyword({'light'}, {npcHandler = npcHandler, spellName = 'Light', price = 100, level = 8})
+local title = ('lady luck'):titleCase()
+keywordHandler:addKeyword({'name'}, StdModule.say, {npcHandler = npcHandler, text = 'I am ' .. title .. '.'})
+local boat = keywordHandler:addKeyword({'thais'}, StdModule.say, {npcHandler = npcHandler, text = 'Thais for |TRAVELCOST|?', cost = 110})
+boat:addChildKeyword({'yes'}, StdModule.travel, {npcHandler = npcHandler, text = 'Full steam ahead!', cost = 110, destination = Position(1, 2, 7)})
+local later = KeywordNode:new({'maybe'}, StdModule.say, {npcHandler = npcHandler, text = 'Think it over.'})
+boat:addChildKeywordNode(later)
+local focus = FocusModule:new()
+focus:addGreetMessage('hey')
+focus:addFarewellMessage({'cya'})
+npcHandler:addModule(focus)
+npcHandler:setMessage(MESSAGE_WALKAWAY, '')
+"#;
+    let rec = convert::record(src, "ausera.lua").expect("record");
+    let conv = convert::convert(&rec, None, None, "ausera.lua");
+    let lua = emit::emit(&conv, src, "ausera.lua");
+    assert!(lua.contains("Brilliant!"), "{lua}");
+    assert!(lua.contains("I am Lady Luck."), "{lua}");
+    assert!(lua.contains("hey$") && lua.contains("cya$"), "{lua}");
+    assert!(lua.contains("spellName=Light"), "{lua}");
+    assert!(lua.contains("Thais for 110?"), "{lua}");
+    assert!(lua.contains("Full steam ahead!"), "{lua}");
+    assert!(lua.contains("Think it over."), "{lua}");
+    assert!(
+        !lua.contains("vanish"),
+        "an empty walk-away message adds no rule: {lua}"
+    );
+    // The greeting opens the topic its child keyword answers in.
+    let greet_sets_topic = conv.def.dialogue.as_ref().unwrap().rules.iter().any(|r| {
+        r.actions.iter().any(|a| {
+            matches!(a, tfs_rust_content::npcs::DialogueAction::SetSession { expr: tfs_rust_content::npcs::DialogueExpr::Lit(1), .. })
+        }) && r.actions.iter().any(|a| matches!(a, tfs_rust_content::npcs::DialogueAction::Say { text, .. } if text.starts_with("Hello")))
+    });
+    assert!(greet_sets_topic, "{lua}");
+}

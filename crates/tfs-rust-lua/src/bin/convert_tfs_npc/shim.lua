@@ -10,6 +10,9 @@ CONV = {
 	voices = {},
 	greetWords = nil,
 	farewellWords = nil,
+	extraGreetWords = {},
+	extraFarewellWords = {},
+	greetNode = nil,
 	root = nil,
 	notes = {},
 }
@@ -70,6 +73,13 @@ function Node:getParent()
 	return self
 end
 
+-- Scripts that build nodes first and hang them later (addChildKeywordNode).
+KeywordNode = {
+	new = function(_, words, callback, params)
+		return Node.new(words, callback, params)
+	end,
+}
+
 KeywordHandler = {}
 KeywordHandler.__index = KeywordHandler
 function KeywordHandler:new()
@@ -86,17 +96,25 @@ end
 function KeywordHandler:addAliasKeyword(words)
 	return self.root:addAliasKeyword(words)
 end
+-- Greet/farewell keywords. Children of the greet node answer right after the greeting.
 function KeywordHandler:addGreetKeyword(words, params)
 	CONV.greetWords = words
 	if params and params.text then
 		CONV.messages.greet = params.text
 	end
+	CONV.greetNode = CONV.greetNode or Node.new(words, nil, {})
+	return CONV.greetNode
 end
 function KeywordHandler:addFarewellKeyword(words, params)
 	CONV.farewellWords = words
 	if params and params.text then
 		CONV.messages.farewell = params.text
 	end
+	return Node.new(words, nil, {})
+end
+-- Spell teaching (compat helper): a keyword whose callback has to be ported by hand.
+function KeywordHandler:addSpellKeyword(words, params)
+	return self.root:addChildKeyword(words, "learnSpell", params)
 end
 
 MESSAGE_GREET = "greet"
@@ -154,7 +172,32 @@ StdModule = {
 	learnSpell = "learnSpell",
 	learnVocation = "learnVocation",
 }
-FocusModule = { new = function() return {} end }
+-- FocusModule: hi/hello and bye/farewell, plus any words added with addGreetMessage /
+-- addFarewellMessage.
+local Focus = {}
+Focus.__index = function(t, k)
+	local v = rawget(Focus, k)
+	if v ~= nil then
+		return v
+	end
+	return function() end
+end
+local function addWords(list, words)
+	if type(words) == "table" then
+		for _, w in ipairs(words) do
+			table.insert(list, w)
+		end
+	elseif words ~= nil then
+		table.insert(list, words)
+	end
+end
+function Focus:addGreetMessage(words)
+	addWords(CONV.extraGreetWords, words)
+end
+function Focus:addFarewellMessage(words)
+	addWords(CONV.extraFarewellWords, words)
+end
+FocusModule = { new = function() return setmetatable({}, Focus) end }
 VoiceModule = {
 	new = function(_, voices, interval, chance)
 		return { __voice = { voices = voices, interval = interval, chance = chance } }
@@ -208,3 +251,10 @@ function selfSay() end
 function doNpcSetCreatureFocus() end
 function setCurrentNpc() end
 function getNpcCid() return 0 end
+
+-- TFS data/lib string helpers that scripts call while loading.
+function string.titleCase(str)
+	return (str:gsub("(%a)([%w_']*)", function(first, rest)
+		return first:upper() .. rest:lower()
+	end))
+end

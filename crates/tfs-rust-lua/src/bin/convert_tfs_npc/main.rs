@@ -78,8 +78,12 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
 fn run(args: Vec<String>) -> Result<String, String> {
     let opts = parse_args(&args)?;
     let script = opts.script.ok_or("missing --script <file.lua>")?;
-    let source =
-        std::fs::read_to_string(&script).map_err(|e| format!("read {}: {e}", script.display()))?;
+    let bytes = std::fs::read(&script).map_err(|e| format!("read {}: {e}", script.display()))?;
+    // Old TFS packs are often Latin-1; read those bytes as Latin-1 characters.
+    let source = match String::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(e) => e.into_bytes().iter().map(|&b| char::from(b)).collect(),
+    };
     let xml = match &opts.xml {
         Some(path) => {
             Some(tfs_rust_content::npc_import::parse_npc_xml(path).map_err(|e| e.to_string())?)
