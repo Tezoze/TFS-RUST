@@ -1,0 +1,19 @@
+# Looking at a monster shows its 7.72 Name as written, with its article when it has one
+# (operate.cc "You see %s." with TCreature::Name, crnonpl.cc TMonster ctor): "a rat", but
+# "Ferumbras" and "General Murius" for races with no Article.
+name look_named_monsters_772
+seed 61
+beats 12
+arena 7
+player p1 0 0
+level p1 100
+hp p1 60000 60000
+monster f ferumbras 5 0
+monster g general_murius -5 0
+monster e the_evil_eye 0 5
+monster r rat 0 -5
+at 2 p1 look 99 5 0 1
+at 3 p1 look 99 -5 0 1
+at 4 p1 look 99 0 5 1
+at 5 p1 look 99 0 -5 1
+wire

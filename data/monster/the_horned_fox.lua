@@ -2,7 +2,7 @@
 return {
   schema = 1,
   name = "The Horned Fox",
-  description = "",
+  description = "The Horned Fox",
   race = "blood",
   experience = 200,
   carry_strength = 800,

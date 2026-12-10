@@ -1,0 +1,4 @@
+scenario monster_loot_human_772
+heap: match (42 lines)
+rng: match (82 lines)
+state: match (31 lines)

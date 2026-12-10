@@ -274,10 +274,8 @@ return {
         assert!(m.flags.can_push_creatures);
         assert!(m.flags.can_push_items);
         assert!(m.flags.is_hostile);
-        assert!(
-            !m.flags.pushable,
-            "can_push_creatures forces pushable false"
-        );
+        // 7.72 `KickCreatures` and `Unpushable` are separate race flags (deathslicer.mon).
+        assert!(m.flags.pushable, "can_push_creatures leaves pushable alone");
     }
 
     #[test]

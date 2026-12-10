@@ -2,7 +2,7 @@
 return {
   schema = 1,
   name = "Demodras",
-  description = "",
+  description = "Demodras",
   race = "blood",
   experience = 4000,
   carry_strength = 900,

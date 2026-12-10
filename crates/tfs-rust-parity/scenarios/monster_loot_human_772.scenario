@@ -1,0 +1,14 @@
+# Human spawn loot rolls in human.mon Inventory order (crnonpl.cc:2054), like every race:
+# the data pack lists it last-first.
+name monster_loot_human_772
+seed 404
+beats 20
+arena 7
+minfo
+player p1 0 0
+monster h1 human 5 5
+monster h2 human -5 5
+monster h3 human 5 -5
+monster h4 human -5 -5
+monster h5 human 6 0
+monster h6 human -6 0

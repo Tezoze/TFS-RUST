@@ -1,5 +1,5 @@
 -- Corpus race "human" (`runtime/mon/human.mon`).
--- Inventory chances are per-mille × 100, matching rat.mon → rat.lua.
+-- Inventory chances are per-mille × 100 and the rows run last-first, as in every race (loot_772).
 return {
   schema = 1,
   name = "human",
@@ -46,13 +46,13 @@ return {
     defense = 5,
   },
   loot = {
-    { id = 2854, chance = 50000 },
-    { id = 3600, chance = 50000, count_max = 3 },
-    { id = 3607, chance = 30000 },
-    { id = 3031, chance = 60000, count_max = 20 },
-    { id = 3361, chance = 60000 },
-    { id = 3355, chance = 10000 },
-    { id = 3577, chance = 40000, count_max = 3 },
     { id = 3264, chance = 80000 },
+    { id = 3577, chance = 40000, count_max = 3 },
+    { id = 3355, chance = 10000 },
+    { id = 3361, chance = 60000 },
+    { id = 3031, chance = 60000, count_max = 20 },
+    { id = 3607, chance = 30000 },
+    { id = 3600, chance = 50000, count_max = 3 },
+    { id = 2854, chance = 50000 },
   },
 }

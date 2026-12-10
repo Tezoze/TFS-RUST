@@ -1,0 +1,13 @@
+# A deathslicer kicks creatures (KickCreatures) but has no Unpushable flag, so a player can
+# push it (operate.cc:439 CheckMoveObject asks only GetRaceUnpushable; deathslicer.mon).
+name push_deathslicer_772
+seed 77
+beats 120
+arena 7
+player p1 0 0
+level p1 100
+hp p1 60000 60000
+monster d deathslicer 1 0
+at 2 p1 move 99 1 0 2 0
+at 40 p1 move 99 2 0 2 1
+wire

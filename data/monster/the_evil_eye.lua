@@ -2,7 +2,7 @@
 return {
   schema = 1,
   name = "The Evil Eye",
-  description = "",
+  description = "The Evil Eye",
   race = "blood",
   experience = 500,
   carry_strength = 500,
