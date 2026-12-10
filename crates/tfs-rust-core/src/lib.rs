@@ -101,6 +101,7 @@ pub mod receive_order;
 mod receiving;
 mod refused;
 pub mod return_value;
+mod rule_request_772;
 mod rule_violation;
 mod run_server;
 mod rune;

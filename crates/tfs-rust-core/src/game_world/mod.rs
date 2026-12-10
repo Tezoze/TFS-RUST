@@ -114,7 +114,7 @@ pub struct GameWorld {
     /// from `data/scripts/chatchannels/*.lua` and adds membership/lookup methods.
     pub chat: ChatRegistry,
     /// 772 gamemaster-request queue (`TPlayer::Request` / `RequestProcessingGamemaster`).
-    pub(crate) rule_requests: crate::rule_violation::RuleRequests,
+    pub(crate) rule_requests: crate::rule_request_772::RuleRequests,
     /// `800src/waitlist.cpp` — premium and normal queues when `maxPlayers` is set.
     pub(crate) waiting_list: crate::waiting_list::WaitingList,
     /// C++ `Player::muteCountMap` — flood protection escalation (player guid → mute count).
@@ -403,7 +403,7 @@ impl GameWorld {
             kill_stats: crate::persistence::kill_statistics::KillStatistics::default(),
             decay: DecayManager::default(),
             chat: ChatRegistry::new(),
-            rule_requests: crate::rule_violation::RuleRequests::default(),
+            rule_requests: crate::rule_request_772::RuleRequests::default(),
             waiting_list: crate::waiting_list::WaitingList::default(),
             mute_count_map: HashMap::new(),
             spawns,

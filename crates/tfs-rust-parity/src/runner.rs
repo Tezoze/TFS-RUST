@@ -363,6 +363,7 @@ end"#,
     // Chat channels from `data/scripts/chatchannels`, seeded as `run_server` seeds them.
     let channels = tfs_rust_lua::load_chat_channel_scripts(&mut lua, data_dir)
         .map_err(|e| anyhow!("chat channel scripts: {e}"))?;
+    let chat_hooks = tfs_rust_core::chat::ChatChannelHookRegistry::from_defs(&channels);
     for def in channels {
         world
             .chat
@@ -410,6 +411,7 @@ end"#,
     );
     let mut dispatcher =
         tfs_rust_core::lua::event_dispatcher::LuaEventDispatcher::new(lua, move_events);
+    dispatcher.set_chat_hooks(chat_hooks);
     dispatcher.set_talkactions(tfs_rust_core::talkactions::TalkActionRegistry::from_defs(
         talkaction_defs,
     ));
@@ -438,11 +440,14 @@ fn first_login_record(guid: u32, name: &str, pos: Position) -> PlayerRecord {
         manamax: 0,
         manaspent: 0,
         soul: 100,
-        lookbody: 0,
-        lookfeet: 0,
-        lookhead: 0,
-        looklegs: 0,
-        looktype: 0, // empty slot; login `CheckOutfit` picks the base outfit
+        // What 7.72 `CheckOutfit` gives a new male character (base outfit, default
+        // colours); a lab gamemaster has no `GAMEMASTER_OUTFIT` right, so it applies to
+        // gamemaster accounts too.
+        lookbody: 69,
+        lookfeet: 76,
+        lookhead: 78,
+        looklegs: 58,
+        looktype: 128,
         lookaddons: 0,
         posx: i32::from(pos.x),
         posy: i32::from(pos.y),

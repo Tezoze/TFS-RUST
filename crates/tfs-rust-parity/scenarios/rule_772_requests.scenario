@@ -1,0 +1,46 @@
+# Gamemaster requests (receiving.c CTalk modes 6 and 8, CJoinChannel(REQUEST_QUEUE),
+# CProcessRequest, CRemoveRequest, CCancelRequest; operate.c Talk modes 7 and 8;
+# crplayer.c ClearConnection, ~TPlayer CloseProcessedRequests): requests made before
+# the gamemaster opens the queue are listed oldest first with their age, a second
+# request is refused, a new one reaches the open queue, a player answer before
+# processing waits, processing twice and processing nobody fail, the gamemaster and the
+# player answer each other, a player may not cancel, a removed request closes, a
+# channel call into the queue is dropped, a logout drops a waiting request, and the
+# gamemaster's logout closes the request being processed.
+name rule_772_requests
+seed 3301
+beats 120
+arena 9
+player p1 0 0
+right p1 READ_GAMEMASTER_CHANNEL
+right p1 SEND_BUGREPORTS
+right p1 READ_TUTOR_CHANNEL
+right p1 ACCESS
+group p1 99
+account p1 4
+player p2 2 0
+player p3 -2 0
+player p4 0 2
+level p2 10
+level p3 10
+level p4 10
+at 5 p2 send u8:0x96 u8:6 str:help_me_please
+at 8 p3 send u8:0x96 u8:6 str:i_am_stuck
+at 10 p1 send u8:0x97
+at 11 p1 send u8:0x98 u16:3
+at 12 p2 send u8:0x96 u8:6 str:second_request
+at 15 p4 send u8:0x96 u8:6 str:lost_my_backpack
+at 20 p2 send u8:0x96 u8:8 str:hello?
+at 25 p1 send u8:0x9b name:p2
+at 27 p1 send u8:0x9b name:p2
+at 28 p1 send u8:0x9b str:Nobody_Here
+at 30 p1 send u8:0x96 u8:7 name:p2 str:how_can_i_help?
+at 35 p2 send u8:0x96 u8:8 str:my_house_door
+at 40 p3 send u8:0x9d
+at 45 p1 send u8:0x9c name:p3
+at 50 p1 send u8:0x96 u8:5 u16:3 str:queue_call
+at 55 p4 send u8:0x14
+at 70 p1 send u8:0x14
+at 80 p2 send u8:0x96 u8:8 str:are_you_there?
+at 90 p3 send u8:0x96 u8:6 str:new_request
+wire

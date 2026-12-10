@@ -956,6 +956,7 @@ fn disconnect_game_side(world: &mut GameWorld, conn_id: ConnId, stop_fight: bool
             }
         }
         // Clear connection first (772 `ClearConnection` before `StartLogout`).
+        world.request_clear_connection_772(cid);
         world.unregister_conn_mapping(conn_id);
         world.forget_known_creatures_for_conn(conn_id);
         // 772 `StartLogout(false, StopFight)`: the body stays on the map until the next

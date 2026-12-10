@@ -49,6 +49,7 @@ impl GameWorld {
                     self.broadcast_player_logout_poff(cid);
                 }
                 // ClearConnection, then StartLogout (`connections.cc:281-285`).
+                self.request_clear_connection_772(cid);
                 self.unregister_conn_mapping(conn);
                 self.forget_known_creatures_for_conn(conn);
                 self.creature_begin_logout(cid, false, stop_fight);

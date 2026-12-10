@@ -185,15 +185,20 @@ appears as `?<id>`, which is itself a divergence.
 
 ## Coverage (2026-12-10)
 
-1,306 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
+1,307 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
 behaviour (`monster_*`, one per race the lab can name), 58 player spells (every 7.72
 spell words), 53 teleports, 36 summons, 26 movement, 22 depots, 21 pushes, 19 NPCs,
 14 items, 11 runes, 9 PvP, and smaller sets for talk modes, containers, party, buddy
 list, outfits, turning objects, trade, conditions and gear, death, text and mail,
-weapons, keys and level doors, fishing, beds, fluids, chat channels and idle logout.
+weapons, keys and level doors, fishing, beds, fluids, chat channels, gamemaster requests
+and idle logout.
 
-Not covered yet: the minute arm, raids from start to end, guilds, rule-violation
-reports by gamemasters, and the butterfly races (their names are ambiguous in the lab).
+Not covered yet: the minute arm, raids from start to end, guilds, and the butterfly
+races (their names are ambiguous in the lab).
+
+The lab runs the chat channel scripts' `canJoin` and `onSpeak` hooks, as `run_server`
+does. A lab player starts in the base outfit 7.72 `CheckOutfit` gives, so a gamemaster
+account (which keeps its saved outfit in Rust) logs in looking the same on both sides.
 
 ## Blessed differences
 

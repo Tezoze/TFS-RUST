@@ -35,6 +35,7 @@
 //! call sites elsewhere. See `game_world_chat.rs:172-190` for the stub and TODO.
 pub(crate) mod hooks;
 pub(crate) mod own_channel_772;
+pub use hooks::ChatChannelHookRegistry;
 pub(crate) mod talk;
 pub(crate) mod talk_mode_772;
 

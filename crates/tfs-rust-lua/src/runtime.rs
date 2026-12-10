@@ -2810,9 +2810,6 @@ mod tests {
     /// LUA-1 smoke test: every chat-channel script loads without
     /// `nil`-method / `nil`-constant failures, and the constants the active
     /// hook bodies compare against resolve to their 772 reference values.
-    ///
-    /// `ruleviolations.lua` is skipped by `load_chat_channel_scripts` (RVR
-    /// non-goal), so we expect the remaining 8 channel scripts to register.
     #[test]
     fn channel_scripts_load_with_constants() {
         let data_root = workspace_data_root();
@@ -2847,11 +2844,10 @@ mod tests {
         // without referencing a nil constant/method.
         let channels = crate::chat_channels::load_chat_channel_scripts(&mut runtime, &data_root)
             .expect("channel scripts load");
-        // The 7.72 channels 1-7 (`operate.h` `enum CHANNEL`); ruleviolations.lua is
-        // skipped by the loader.
+        // The 7.72 channels 1-7 (`operate.h` `enum CHANNEL`).
         let mut ids: Vec<u16> = channels.iter().map(|c| c.id).collect();
         ids.sort_unstable();
-        assert_eq!(ids, vec![1, 2, 4, 5, 6, 7]);
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6, 7]);
         let help = channels.iter().find(|c| c.id == 7).expect("help");
         assert!(help.on_speak.is_some(), "help onSpeak must survive load");
         let trade = channels.iter().find(|c| c.id == 5).expect("trade");

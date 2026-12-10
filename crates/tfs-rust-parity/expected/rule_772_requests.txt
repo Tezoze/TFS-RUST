@@ -1,0 +1,5 @@
+scenario rule_772_requests
+heap: match (4 lines)
+rng: match (0 lines)
+state: match (6 lines)
+wire: match (27 lines)
