@@ -1,0 +1,27 @@
+# Runes used from an open backpack: a 7.72 container inserts at the front, so an
+# object's slot moves as others go in. TDUse acts on the object ToDoUse bound
+# (cract.cc:1317-1355) wherever it is now, and UseMagicItem takes one charge per use
+# (magic.cc DeleteRune). Also the 7.72 rune look text (operate.cc:1406-1418).
+name rune_from_backpack_772
+seed 223
+beats 230
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 2000 2000
+item 2854 0 1
+item 3198 -1 0 5
+item 3155 -1 -1 1
+item 3191 1 -1 2
+monster m1 cyclops 3 3
+wire
+at 3 p1 use 2854 0 1
+at 15 p1 moveinto 3198 -1 0 0
+at 30 p1 moveinto 3155 -1 -1 0
+at 45 p1 look 3191 1 -1 1
+at 60 p1 useon 3198 win0.1 m1
+at 110 p1 useon 3198 win0.1 m1
+at 160 p1 useon 3155 win0.0 m1
