@@ -1,0 +1,5 @@
+scenario monster_race_serpent_spawn
+heap: match (92 lines)
+rng: match (418 lines)
+state: match (54 lines)
+wire: match (29 lines)

@@ -1,0 +1,5 @@
+scenario spell_772_magic_shield
+heap: match (23 lines)
+rng: match (41 lines)
+state: match (13 lines)
+wire: match (13 lines)

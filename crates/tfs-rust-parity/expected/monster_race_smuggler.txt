@@ -1,0 +1,5 @@
+scenario monster_race_smuggler
+heap: match (270 lines)
+rng: match (323 lines)
+state: match (58 lines)
+wire: match (39 lines)

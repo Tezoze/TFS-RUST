@@ -1,0 +1,5 @@
+scenario gear_772_amulet_of_loss
+heap: match (104 lines)
+rng: match (268 lines)
+state: match (47 lines)
+wire: match (51 lines)

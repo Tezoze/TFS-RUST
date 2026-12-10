@@ -1,0 +1,5 @@
+scenario monster_race_polar_bear
+heap: match (468 lines)
+rng: match (296 lines)
+state: match (48 lines)
+wire: match (34 lines)

@@ -1,0 +1,5 @@
+scenario monster_race_war_wolf
+heap: match (92 lines)
+rng: match (212 lines)
+state: match (59 lines)
+wire: match (31 lines)

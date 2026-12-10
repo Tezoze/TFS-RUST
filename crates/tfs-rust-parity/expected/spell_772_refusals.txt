@@ -1,0 +1,5 @@
+scenario spell_772_refusals
+heap: match (53 lines)
+rng: match (38 lines)
+state: match (17 lines)
+wire: match (48 lines)

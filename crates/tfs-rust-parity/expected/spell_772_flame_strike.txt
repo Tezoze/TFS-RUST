@@ -1,0 +1,5 @@
+scenario spell_772_flame_strike
+heap: match (60 lines)
+rng: match (103 lines)
+state: match (28 lines)
+wire: match (18 lines)

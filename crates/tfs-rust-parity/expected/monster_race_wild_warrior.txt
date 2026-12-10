@@ -1,0 +1,5 @@
+scenario monster_race_wild_warrior
+heap: match (104 lines)
+rng: match (272 lines)
+state: match (56 lines)
+wire: match (34 lines)

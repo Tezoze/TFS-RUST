@@ -1,0 +1,5 @@
+scenario look_772_weapons
+heap: match (0 lines)
+rng: match (0 lines)
+state: match (1 lines)
+wire: match (9 lines)

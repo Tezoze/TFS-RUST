@@ -1,0 +1,5 @@
+scenario monster_race_scarab
+heap: match (108 lines)
+rng: match (292 lines)
+state: match (65 lines)
+wire: match (35 lines)

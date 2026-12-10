@@ -1,0 +1,5 @@
+scenario monster_race_stalker
+heap: match (69 lines)
+rng: match (182 lines)
+state: match (58 lines)
+wire: match (35 lines)

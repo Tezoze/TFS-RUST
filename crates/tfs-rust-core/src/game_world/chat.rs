@@ -931,9 +931,7 @@ impl GameWorld {
         receiver: &str,
         text: &str,
     ) -> Option<ReturnValue> {
-        let Some(speaker_conn) = self.conn_for_creature(cid) else {
-            return None;
-        };
+        let speaker_conn = self.conn_for_creature(cid)?;
 
         let receiver = receiver.trim();
         if receiver.is_empty() {

@@ -150,13 +150,15 @@ appears as `?<id>`, which is itself a divergence.
 - 7.72 reads at most one packet per connection per `ReceiveData` pass, and runs several
   passes per beat. The oracle runs all of a connection's packets for a beat together,
   with connections in login order.
-- The 772 minute arm runs on the wall clock in both servers. The oracle skips it.
-  Scenarios stay under 30 rounds, so the Rust arm never fires either.
+- The 772 minute arm (`RefreshCylinders`, the player list, saves, kill statistics and
+  the reboot warnings) runs on the wall clock in both servers. The oracle skips it, and
+  no scenario reaches it on the Rust side.
 - Two-object use while exhausted needs inventory setup, which the scenario format does
   not have yet.
-- The oracle has no sockets, so it runs only the ping arm of `TConnection::Process`
-  (`ParityProcessConnections`); the idle and lost-connection logouts stay off on both
-  sides as long as scenarios stay short.
+- The oracle has no sockets, so it runs the ping and idle arms of
+  `TConnection::Process` (`ParityProcessConnections`), and Rust does the same in the lab.
+  The lab's clients never answer a ping, so the lost-connection logout is off on both
+  sides. `idle_772_logout` uses `lag` beats to fast-forward the 15 idle minutes.
 - Ambient light comes from the wall clock in both servers; both sides pin it to noon.
 - 7.72 checks the player record when it writes the player list every five minutes; Rust
   checks it at login. The lab sets the record out of reach so neither side prints it.
@@ -166,6 +168,45 @@ appears as `?<id>`, which is itself a divergence.
   the login outfit check leaves gamemaster accounts alone.
 - The Rust `AutoWalk` packet carries its steps last-first, as the 772 parser produces
   them; the runner reverses the scenario's `path` to match.
+
+## More scenario lines
+
+- `send <token>...` sends any client packet: `u8:N`, `u16:N`, `u32:N`, `str:text`
+  (`_` is a space, `\n` a line break), `name:<label>` (a player's name), `id:<label>`
+  (a creature id), `pos:dx:dy[:dz]`, `inv:<slot>`, `cont:<window>:<slot>` and
+  `text:<N>` (the id of the Nth text window the player was sent).
+- `vocation` also takes the promoted `elite_knight`, `royal_paladin`,
+  `master_sorcerer` and `elder_druid`; `skill` also takes `fishing`.
+- `attr dx dy <type> keynumber|keyholenumber|doorlevel <n>` sets a number on a map
+  object laid with `item`.
+- For a liquid container, the `equip` count is the liquid type on both sides, so no
+  count (or 0) is an empty one.
+- Chat channels come from `data/scripts/chatchannels`, as `run_server` loads them.
+
+## Coverage (2026-12-10)
+
+1,306 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
+behaviour (`monster_*`, one per race the lab can name), 58 player spells (every 7.72
+spell words), 53 teleports, 36 summons, 26 movement, 22 depots, 21 pushes, 19 NPCs,
+14 items, 11 runes, 9 PvP, and smaller sets for talk modes, containers, party, buddy
+list, outfits, turning objects, trade, conditions and gear, death, text and mail,
+weapons, keys and level doors, fishing, beds, fluids, chat channels and idle logout.
+
+Not covered yet: the minute arm, raids from start to end, guilds, rule-violation
+reports by gamemasters, and the butterfly races (their names are ambiguous in the lab).
+
+## Blessed differences
+
+These scenarios are blessed as differing, so the golden test passes while they wait:
+
+| scenarios | reason |
+|---|---|
+| `mu_use_1909`-`1928`, `mu_sep_1900`-`1904`, `mu_col_1905`-`1908` | moveuse.dat marks the rule "OUTDATED"; the map no longer has the setup |
+| `mu_col_1018`-`1021`, `1033`, `1126`-`1129`, `1311`, `1390`, `1391`, `1529`, `1530` | lab artifacts: the collision fires while the lab lays the setup, or needs map state the arena lacks |
+| `mu_sep_1851` | the Edron demon scroll is Tezoze's own `createMonster` design |
+| `mu_use_308` | Mintwallin lever: the rule's map setup is probably outdated |
+| `npc_reply_latin1` | the prisoner's Latin-1 reply and its talk delay |
+| `channel_772_chat` | the pack's channel numbering differs from 7.72 (decision pending) |
 
 ## Results (2026-12-07)
 

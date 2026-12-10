@@ -247,7 +247,9 @@ fn pack_xml_wires_forceuse_effect_writeonce_and_beds() {
     assert_eq!(portal.magic_effect, 11);
 
     let paper = db.items.get(&2813).expect("2813");
-    assert_eq!(paper.write_once_item_id, 2820);
+    // 7.72 blank paper is rewriteable (`Write` flag) and never turns into another type.
+    assert!(paper.can_write_text);
+    assert_eq!(paper.write_once_item_id, 0);
 
     let parchment = db.items.get(&2814).expect("2814");
     assert_eq!(parchment.name, "parchment");

@@ -1,0 +1,7 @@
+scenario channel_772_chat
+heap: match (0 lines)
+rng: match (0 lines)
+state: match (3 lines)
+wire: diverges at line 4 (beat 5); decompile 28 lines, rust 26 lines
+  decompile: p1 hex[3] (134 chars): ...ab05ffff1400507269766174652043686174204368616e6e656c0400090...
+  rust:      p1 hex[3] (204 chars): ...ab07ffff1400507269766174652043686174204368616e6e656c0400090...

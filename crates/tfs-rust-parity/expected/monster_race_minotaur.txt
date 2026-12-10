@@ -1,0 +1,5 @@
+scenario monster_race_minotaur
+heap: match (54 lines)
+rng: match (142 lines)
+state: match (28 lines)
+wire: match (19 lines)

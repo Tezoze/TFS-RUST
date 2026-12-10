@@ -1,0 +1,5 @@
+scenario spell_772_rune_fire_field
+heap: match (8 lines)
+rng: match (0 lines)
+state: match (2 lines)
+wire: match (6 lines)

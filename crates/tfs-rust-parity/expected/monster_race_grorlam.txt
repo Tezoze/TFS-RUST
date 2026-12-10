@@ -1,0 +1,5 @@
+scenario monster_race_grorlam
+heap: match (104 lines)
+rng: match (294 lines)
+state: match (64 lines)
+wire: match (33 lines)

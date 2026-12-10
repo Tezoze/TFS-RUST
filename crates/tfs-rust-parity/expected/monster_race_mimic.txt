@@ -1,0 +1,5 @@
+scenario monster_race_mimic
+heap: match (24 lines)
+rng: match (42 lines)
+state: match (14 lines)
+wire: match (12 lines)

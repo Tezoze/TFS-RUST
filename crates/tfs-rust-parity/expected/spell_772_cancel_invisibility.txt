@@ -1,0 +1,5 @@
+scenario spell_772_cancel_invisibility
+heap: match (25 lines)
+rng: match (32 lines)
+state: match (12 lines)
+wire: match (26 lines)
