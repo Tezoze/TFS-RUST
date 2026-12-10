@@ -1560,13 +1560,10 @@ impl GameWorld {
         self.send_container_open_to_player(conn_id, cid, client_cid, item_id, 0);
     }
 
-    /// `Game::playerCloseContainer` (`game.cpp`).
+    /// 7.72 `CCloseContainer` (`receiving.c`): any window up to 15 is cleared and its
+    /// close packet sent, open or not.
     pub fn player_close_container(&mut self, conn_id: ConnId, cid: CreatureId, client_cid: u8) {
-        if self
-            .container_registry
-            .get_container_by_cid(cid, client_cid)
-            .is_none()
-        {
+        if client_cid > 15 {
             return;
         }
         let _ = self
@@ -1590,6 +1587,10 @@ impl GameWorld {
             item_id: parent_id, ..
         }) = parent_cyl
         else {
+            // `SetOpenContainer(Window, NONE)` then `SendCloseContainer`.
+            let _ = self
+                .container_registry
+                .close_container_for_player(cid, client_cid);
             self.send_close_container_packet(conn_id, client_cid);
             return;
         };

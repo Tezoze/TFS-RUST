@@ -742,14 +742,24 @@ impl GameWorld {
             }
             crate::cylinder::Cylinder::Container {
                 item_id: container_id,
-                index,
+                ..
             } => {
                 let (client_cid, _) = self
                     .container_registry
                     .open_container_entries(cid)
                     .into_iter()
                     .find(|(_, id)| *id == container_id)?;
-                Position::new(0xFFFF, 0x40 | u16::from(client_cid), index as u8)
+                // The parent link's index can be stale; the slot is where the object
+                // sits in the container now.
+                let slot = self
+                    .container_registry
+                    .get(container_id)
+                    .and_then(|c| c.items.iter().position(|&i| i == item_id))?;
+                Position::new(
+                    0xFFFF,
+                    0x40 | u16::from(client_cid),
+                    u8::try_from(slot).ok()?,
+                )
             }
             _ => return None,
         };

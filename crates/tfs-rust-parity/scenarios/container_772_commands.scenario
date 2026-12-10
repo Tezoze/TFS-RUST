@@ -1,0 +1,33 @@
+# 7.72 receiving.c CUseObject into a window, CUpContainer, CRefreshContainer and
+# CCloseContainer: a bag (holding a rope) inside a backpack on the floor is opened in the same window
+# and in a new one, the up arrow goes back to the backpack, refresh re-sends a window,
+# close shuts it (and a window that is not open is ignored); then the same with the
+# backpack in p1's bag slot, where the up arrow at the top does nothing.
+name container_772_commands
+seed 4201
+beats 320
+arena 7
+player p1 0 0
+item 2854 1 0
+item 2853 -1 0
+item 3003 -1 1
+watch 1 0
+at 1 p1 use 2854 1 0
+at 20 p1 moveinto 2853 -1 0 0
+at 40 p1 moveinto 3003 -1 1 0
+at 60 p1 send u8:0x82 cont:0:0 u16:2853 u8:0 u8:0
+at 80 p1 send u8:0x88 u8:0
+at 100 p1 send u8:0x82 cont:0:0 u16:2853 u8:0 u8:1
+at 120 p1 send u8:0xCA u8:1
+at 140 p1 send u8:0x87 u8:1
+at 150 p1 send u8:0x87 u8:5
+at 160 p1 send u8:0x88 u8:0
+at 170 p1 send u8:0xCA u8:0
+at 180 p1 send u8:0x87 u8:0
+at 190 p1 take 2854 1 0 bag
+at 210 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 230 p1 send u8:0x82 cont:0:0 u16:2853 u8:0 u8:0
+at 250 p1 send u8:0x88 u8:0
+at 270 p1 send u8:0x88 u8:0
+at 290 p1 send u8:0x88 u8:3
+wire
