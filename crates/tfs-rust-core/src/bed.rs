@@ -197,9 +197,7 @@ mod tests {
     use crate::test_support::{
         beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
     };
-    use crate::tile::{HouseTile, Tile, TileBody};
     use std::sync::Arc;
-    use tfs_rust_common::ConnId;
     use tfs_rust_content::otb::ItemType;
 
     fn register_bed_pair(world: &mut GameWorld) {
