@@ -1004,8 +1004,7 @@ fn dot_kill_credits_origin() {
     let map_dmg = world
         .creatures
         .get(victim)
-        .map(|k| k.base().damage_map.damage_by(attacker))
-        .unwrap_or(0);
+        .map_or(0, |k| k.base().damage_map.damage_by(attacker));
     if world.creatures.contains_key(victim) {
         assert!(map_dmg > 0, "poison Event must credit poison_damage_origin");
     }
@@ -1101,16 +1100,12 @@ fn poison_total_lifetime_damage_equals_initial_strength() {
     // Tick until the poison condition is removed (pool exhausted).
     for _ in 0..200 {
         world.process_skills();
-        let still_poisoned = world
-            .creatures
-            .get(player)
-            .map(|k| {
-                k.base()
-                    .active_conditions
-                    .iter()
-                    .any(|c| c.ctype == ConditionType::Poison)
-            })
-            .unwrap_or(false);
+        let still_poisoned = world.creatures.get(player).is_some_and(|k| {
+            k.base()
+                .active_conditions
+                .iter()
+                .any(|c| c.ctype == ConditionType::Poison)
+        });
         if !still_poisoned {
             break;
         }

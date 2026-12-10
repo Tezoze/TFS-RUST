@@ -308,8 +308,7 @@ pub fn next_save_unix(cfg: ServerSaveConfig, now_unix: i64) -> i64 {
         next.and_local_timezone(tz)
             .earliest()
             .or_else(|| next.and_local_timezone(tz).latest())
-            .map(|d| d.timestamp())
-            .unwrap_or(now_unix + 86_400)
+            .map_or(now_unix + 86_400, |d| d.timestamp())
     }
 }
 

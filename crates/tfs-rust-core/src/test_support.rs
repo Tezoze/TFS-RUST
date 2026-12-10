@@ -49,16 +49,15 @@ pub fn test_config() -> ConfigManager {
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
+            .map_or(0, |d| d.as_nanos()),
     ));
     std::fs::write(
         &path,
-        r#"
+        r"
 depotFreeLimit = 2000
 depotPremiumLimit = 10000
 freePremium = false
-"#,
+",
     )
     .expect("write temp config.lua");
     ConfigManager::load(&path).expect("load temp config.lua")
@@ -687,9 +686,9 @@ pub fn ensure_walkable_tile_if_absent(map: &mut Map, pos: Position) {
 
 /// Lay a square arena of walkable tiles centered at `(cx, cy)` with inclusive radius.
 pub fn lay_arena_tiles(map: &mut Map, cx: u16, cy: u16, radius: u16, z: u8, ground_type: u16) {
-    let r = radius as i32;
-    let cx = cx as i32;
-    let cy = cy as i32;
+    let r = i32::from(radius);
+    let cx = i32::from(cx);
+    let cy = i32::from(cy);
     for dx in -r..=r {
         for dy in -r..=r {
             let x = (cx + dx) as u16;

@@ -242,7 +242,7 @@ impl CombatDef {
             k if k == COMBAT_PARAM_BLOCKSHIELD => self.block_shield = value != 0,
             k if k == COMBAT_PARAM_BLOCKARMOR => self.block_armor = value != 0,
             k if k == COMBAT_PARAM_TARGETCASTERORTOPMOST => {
-                self.target_caster_or_topmost = value != 0
+                self.target_caster_or_topmost = value != 0;
             }
             k if k == COMBAT_PARAM_CREATEITEM => self.create_item = value,
             k if k == COMBAT_PARAM_AGGRESSIVE => self.aggressive = value != 0,
@@ -524,8 +524,8 @@ impl UserData for CombatRef {
                                     .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
                                     .and_then(|r| r)?;
                             let lf = lm * level + mm * magic;
-                            let lo = (lf as f64 * f.min_a + f.min_b) as i32;
-                            let hi = (lf as f64 * f.max_a + f.max_b) as i32;
+                            let lo = (f64::from(lf) * f.min_a + f.min_b) as i32;
+                            let hi = (f64::from(lf) * f.max_a + f.max_b) as i32;
                             (lo, hi)
                         }
                         // `COMBAT_FORMULA_SKILL` — TFS API shape (`combat.cpp:120-129`);
@@ -565,7 +565,7 @@ impl UserData for CombatRef {
                     conditions: combat
                         .conditions
                         .iter()
-                        .map(|c| c.to_apply_spec())
+                        .map(super::condition::ConditionBuilder::to_apply_spec)
                         .collect(),
                     dispel_type: if combat.dispel_type != 0 {
                         Some(combat.dispel_type)
@@ -633,8 +633,8 @@ impl UserData for CombatRef {
                     resolve_combat_area_context(&combat, &creature, &variant)?;
                 let table = lua.create_table()?;
                 for (i, &(dx, dy)) in area_offsets.iter().enumerate() {
-                    let tx = center_x as i32 + dx;
-                    let ty = center_y as i32 + dy;
+                    let tx = i32::from(center_x) + dx;
+                    let ty = i32::from(center_y) + dy;
                     if tx < 0 || ty < 0 {
                         continue;
                     }
@@ -679,8 +679,8 @@ fn resolve_combat_area_context(
     let area_offsets: Vec<(i32, i32)> = match &combat.area {
         Some(area_rc) => {
             let area = area_rc.borrow();
-            let dx = center_x as i32 - caster_x as i32;
-            let dy = center_y as i32 - caster_y as i32;
+            let dx = i32::from(center_x) - i32::from(caster_x);
+            let dy = i32::from(center_y) - i32::from(caster_y);
             resolve_oriented_offsets(&area, dx, dy)
         }
         None => vec![(0, 0)],
@@ -910,14 +910,11 @@ fn invoke_value_callback(
         return Ok((0, 0));
     };
 
-    let func = match resolve_callback_function(lua, callback) {
-        Some(f) => f,
-        None => {
-            return Err(mlua::Error::runtime(format!(
-                "combat:execute: callback function '{}' not found",
-                callback.function_name
-            )));
-        }
+    let Some(func) = resolve_callback_function(lua, callback) else {
+        return Err(mlua::Error::runtime(format!(
+            "combat:execute: callback function '{}' not found",
+            callback.function_name
+        )));
     };
 
     // Build the `player` CreatureRef userdata to pass as the first argument.
@@ -993,15 +990,12 @@ fn invoke_event_callbacks_inner(
     area_offsets: &[(i32, i32)],
 ) -> Result<(), mlua::Error> {
     if let Some(cb) = combat.callbacks.get(&CALLBACK_PARAM_TARGETCREATURE) {
-        let func = match resolve_callback_function(lua, cb) {
-            Some(f) => f,
-            None => {
-                tracing::warn!(
-                    name = %cb.function_name,
-                    "TARGETCREATURE callback not found"
-                );
-                return Ok(());
-            }
+        let Some(func) = resolve_callback_function(lua, cb) else {
+            tracing::warn!(
+                name = %cb.function_name,
+                "TARGETCREATURE callback not found"
+            );
+            return Ok(());
         };
         let target_ids = crate::context::current_ctx(|ctx| {
             Ok(ctx.get_creatures_on_area(center_x, center_y, center_z, area_offsets))
@@ -1016,19 +1010,16 @@ fn invoke_event_callbacks_inner(
     }
 
     if let Some(cb) = combat.callbacks.get(&CALLBACK_PARAM_TARGETTILE) {
-        let func = match resolve_callback_function(lua, cb) {
-            Some(f) => f,
-            None => {
-                tracing::warn!(
-                    name = %cb.function_name,
-                    "TARGETTILE callback not found"
-                );
-                return Ok(());
-            }
+        let Some(func) = resolve_callback_function(lua, cb) else {
+            tracing::warn!(
+                name = %cb.function_name,
+                "TARGETTILE callback not found"
+            );
+            return Ok(());
         };
         for &(dx, dy) in area_offsets {
-            let tx = center_x as i32 + dx;
-            let ty = center_y as i32 + dy;
+            let tx = i32::from(center_x) + dx;
+            let ty = i32::from(center_y) + dy;
             if tx < 0 || ty < 0 {
                 continue;
             }

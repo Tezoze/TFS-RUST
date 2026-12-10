@@ -45,7 +45,7 @@ pub fn import_legacy_root(
         .map_err(|e| ImportError::io(root, e.to_string()))?;
     let mut paths: Vec<PathBuf> = std::fs::read_dir(&root)
         .map_err(|e| ImportError::io(&root, e.to_string()))?
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .map(|e| e.path())
         .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("npc"))
         .collect();
@@ -155,7 +155,7 @@ fn import_behavior_with_xml_meta(
     let file = parse_npc_source(root, behavior_path, &synthetic)?;
     let mut pending = lower_npc(file, items)?;
     apply_xml_meta(&mut pending, meta);
-    pending.name = meta.name.clone();
+    pending.name.clone_from(&meta.name);
     Ok(pending)
 }
 

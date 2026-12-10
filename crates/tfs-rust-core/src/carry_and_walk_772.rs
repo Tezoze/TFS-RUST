@@ -123,8 +123,7 @@ impl GameWorld {
         let dir = self
             .creatures
             .get(cid)
-            .map(|k| k.base().direction as u8)
-            .unwrap_or(0);
+            .map_or(0, |k| k.base().direction as u8);
         self.enqueue_encoded(conn, self.codec.encode_cancel_walk(dir));
     }
 }

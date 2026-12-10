@@ -105,13 +105,11 @@ impl GameWorld {
                 todo_queue_len = self
                     .creatures
                     .get(cid)
-                    .map(|k| k.base().todo.queue.len())
-                    .unwrap_or(0),
+                    .map_or(0, |k| k.base().todo.queue.len()),
                 walk_queue_len = self
                     .creatures
                     .get(cid)
-                    .map(|k| k.base().walk_queue.len())
-                    .unwrap_or(0),
+                    .map_or(0, |k| k.base().walk_queue.len()),
             );
             trace_creature_todo(self, cid, "process_creature_todo");
             let mut ran_idle = false;
@@ -187,8 +185,7 @@ impl GameWorld {
         let earliest = self
             .creatures
             .get(cid)
-            .map(|k| k.base().earliest_walk_server_ms)
-            .unwrap_or(0);
+            .map_or(0, |k| k.base().earliest_walk_server_ms);
         // C++ `CalculateDelay(TDGo)`: `Delay = EarliestWalkTime - ServerMilliseconds` only when
         // the cooldown is still active; otherwise `Delay` stays `0` and `ToDoStart` clamps it to
         // `1` (`cract.cc:918–923`, `:1016–1018`). Arming a full step duration here added up to
@@ -272,8 +269,7 @@ impl GameWorld {
             let dir_byte = self
                 .creatures
                 .get(cid)
-                .map(|k| k.base().direction as u8)
-                .unwrap_or(0);
+                .map_or(0, |k| k.base().direction as u8);
             self.enqueue_encoded(conn_id, self.codec.encode_cancel_walk(dir_byte));
         }
     }

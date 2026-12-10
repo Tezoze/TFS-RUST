@@ -653,7 +653,7 @@ impl RonItem {
             attrs.push(("shoottype", shoot_token(shoot).to_string()));
         }
         if let Some(slot) = self.slot_type {
-            attrs.push(("slottype", slot.as_token().to_string()));
+            attrs.push(("slottype", slot.as_token()));
         }
         if let Some(dir) = self.partner_direction {
             attrs.push((
@@ -819,9 +819,8 @@ mod tests {
                 ],
             )
         "#;
-        let err = match ItemDatabase::from_ron_str(text, Path::new("items.ron")) {
-            Err(err) => err,
-            Ok(_) => panic!("duplicate id must be refused"),
+        let Err(err) = ItemDatabase::from_ron_str(text, Path::new("items.ron")) else {
+            panic!("duplicate id must be refused")
         };
         let msg = err.to_string();
         assert!(msg.contains("duplicate item id 1"), "{msg}");

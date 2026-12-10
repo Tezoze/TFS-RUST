@@ -187,8 +187,7 @@ pub(crate) fn register_class(
     if let Some(f) = ctor {
         let has_call = table
             .metatable()
-            .map(|mt| mt.get::<Function>("__call").is_ok())
-            .unwrap_or(false);
+            .is_some_and(|mt| mt.get::<Function>("__call").is_ok());
         if !has_call {
             // `__call` receives `(self, ...)`; drop `self` so the ctor closure
             // can keep its original `(args...)` signature.
@@ -213,8 +212,7 @@ pub(crate) fn register_class(
     }
     let callable = table
         .metatable()
-        .map(|mt| mt.get::<Function>("__call").is_ok())
-        .unwrap_or(false);
+        .is_some_and(|mt| mt.get::<Function>("__call").is_ok());
     record_registered_class(lua, name, callable)?;
     Ok(table)
 }
@@ -585,7 +583,7 @@ mod tests {
         let ctor = lua.create_function(|_, n: i32| Ok(n * 2)).expect("ctor");
         let t = register_class(&lua, "Widget", Some(ctor)).expect("register");
         // Extensible: a Lua method can be attached.
-        t.set("greet", lua.create_function(|_, _: ()| Ok("hi")).unwrap())
+        t.set("greet", lua.create_function(|_, (): ()| Ok("hi")).unwrap())
             .expect("set method");
         let (kind, call_result, greet): (String, i32, String) = lua
             .load(
@@ -720,7 +718,7 @@ mod tests {
         // A bare-function global (the Gap 7a pre-migration state) is skipped,
         // not erroring — the chain is best-effort.
         lua.globals()
-            .set("Player", lua.create_function(|_, _: ()| Ok(())).unwrap())
+            .set("Player", lua.create_function(|_, (): ()| Ok(())).unwrap())
             .unwrap();
         let key = lua.create_string("anything").expect("key");
         let v = class_index_lookup(&lua, CREATURE_INDEX_CHAIN, key).expect("lookup");

@@ -143,7 +143,7 @@ pub fn is_in_spawn_range(
     if despawn_z_range == 0 {
         return true;
     }
-    let z_dist = (pos.z as i32 - master_pos.z as i32).unsigned_abs() as i32;
+    let z_dist = (i32::from(pos.z) - i32::from(master_pos.z)).unsigned_abs() as i32;
     z_dist <= despawn_z_range
 }
 
@@ -153,7 +153,7 @@ pub fn monsterhome_in_range(pos: Position, home: Position, home_radius: i32) -> 
     if home_radius <= 0 {
         return true;
     }
-    let dz = (pos.z as i32 - home.z as i32).unsigned_abs() as i32;
+    let dz = (i32::from(pos.z) - i32::from(home.z)).unsigned_abs() as i32;
     if dz > 2 {
         return false;
     }
@@ -550,8 +550,7 @@ impl GameWorld {
         let _hp_after = self
             .creatures
             .get(target_id)
-            .map(|k| k.base().health)
-            .unwrap_or(hp_before);
+            .map_or(hp_before, |k| k.base().health);
 
         // A2 — `if (DamageDone > 0) ActivateLearning()` (`crcombat.cc:664-666`). Mirrors the
         // player strike path; monsters rarely live long enough to level, but the C++ `CloseAttack`
@@ -674,9 +673,8 @@ impl GameWorld {
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().force_update_follow_path = false;
         }
-        let follow_id = match self.creatures.get(cid).and_then(|k| k.base().follow_target) {
-            Some(id) => id,
-            None => return MonsterIdleChaseRepathOutcome::AtGoal,
+        let Some(follow_id) = self.creatures.get(cid).and_then(|k| k.base().follow_target) else {
+            return MonsterIdleChaseRepathOutcome::AtGoal;
         };
         let target_pos = match self.creatures.get(follow_id) {
             Some(k) => k.position(),
@@ -1392,8 +1390,7 @@ impl GameWorld {
                         self.map
                             .get_tile(p)
                             .filter(|_| self.map.is_walkable(p))
-                            .map(|t| self.tile_ground_speed(t.body()))
-                            .unwrap_or(0)
+                            .map_or(0, |t| self.tile_ground_speed(t.body()))
                     });
                 let steps_json: String = path_positions
                     .iter()
@@ -1472,8 +1469,7 @@ impl GameWorld {
                     self.map
                         .get_tile(p)
                         .filter(|_| self.map.is_walkable(p))
-                        .map(|t| self.tile_ground_speed(t.body()))
-                        .unwrap_or(0)
+                        .map_or(0, |t| self.tile_ground_speed(t.body()))
                 }),
                 must = false,
                 max = CHASE_PATH_MAX_STEPS as i32,
@@ -1496,8 +1492,7 @@ impl GameWorld {
         let pos = self
             .creatures
             .get(cid)
-            .map(|k| k.position())
-            .unwrap_or(Position::new(0, 0, 7));
+            .map_or_else(|| Position::new(0, 0, 7), |k| k.position());
         let target_pos = self.creatures.get(follow_id).map(|k| k.position());
         let mut fpp = FindPathParams {
             min_target_dist: 1,
@@ -1593,7 +1588,7 @@ impl GameWorld {
                         return 0;
                     };
                     let mut cost = 0u32;
-                    for &c in tile.body().creatures().iter() {
+                    for &c in tile.body().creatures() {
                         if c != ctx.cid {
                             cost += CREATURE_ON_TILE_PATH_COST;
                         }
@@ -1862,7 +1857,7 @@ impl GameWorld {
         if wp == 0 {
             return -1;
         }
-        wp as i32
+        i32::from(wp)
     }
 
     /// 772 `TShortway::FillMap` per-tile weight after `MovePossible(Execute=false)` (`cract.cc:89-103`).
@@ -1892,16 +1887,12 @@ impl GameWorld {
                 _ => None,
             })
             .unwrap_or(MonsterState::Idle);
-        let origin = self
-            .creatures
-            .get(cid)
-            .map(|k| k.position())
-            .unwrap_or(target);
+        let origin = self.creatures.get(cid).map_or(target, |k| k.position());
         let mut tiles = Vec::new();
         for dy in -radius..=radius {
             for dx in -radius..=radius {
-                let x = origin.x as i32 + dx;
-                let y = origin.y as i32 + dy;
+                let x = i32::from(origin.x) + dx;
+                let y = i32::from(origin.y) + dy;
                 if x < 0 || y < 0 || x > i32::from(u16::MAX) || y > i32::from(u16::MAX) {
                     continue;
                 }

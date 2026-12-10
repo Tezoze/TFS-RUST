@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 #[derive(Debug, Default)]
 struct Node {
-    children: HashMap<char, Node>,
+    children: HashMap<char, Self>,
     terminal: bool,
 }
 

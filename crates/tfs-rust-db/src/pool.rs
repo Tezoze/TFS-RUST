@@ -86,8 +86,7 @@ impl DbPool {
 
         let idle_label = options
             .idle_timeout
-            .map(|d| d.as_secs().to_string())
-            .unwrap_or_else(|| "none".to_string());
+            .map_or_else(|| "none".to_string(), |d| d.as_secs().to_string());
         info!(
             min = min_connections,
             max = options.max_connections,
@@ -188,7 +187,7 @@ mod tests {
         );
         let parsed = spliced.parse::<MySqlConnectOptions>();
         assert!(
-            parsed.map(|p| p.get_host() != "db.example").unwrap_or(true),
+            parsed.map_or(true, |p| p.get_host() != "db.example"),
             "the spliced URL is broken by the password"
         );
     }

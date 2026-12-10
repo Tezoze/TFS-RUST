@@ -168,13 +168,10 @@ async fn forward_game_packets_xtea_inner<R: AsyncRead + Unpin>(
             read_sized_payload_with_recv(read, Some(recv_bytes)),
         )
         .await;
-        let body = match next {
-            Ok(r) => r,
-            Err(_) => {
-                slot.release();
-                tracing::debug!(conn_id = conn_id.0, "game connection idle; closing");
-                break;
-            }
+        let Ok(body) = next else {
+            slot.release();
+            tracing::debug!(conn_id = conn_id.0, "game connection idle; closing");
+            break;
         };
         let Some(mut body) = body.inspect_err(|_| slot.release())? else {
             slot.release();

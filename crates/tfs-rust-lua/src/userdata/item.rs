@@ -143,23 +143,22 @@ impl UserData for ItemRef {
             with_ctx(|ctx| {
                 Ok(ctx
                     .get_item_data(this.0)
-                    .map(|d: ItemData| d.item_type)
-                    .unwrap_or(0))
+                    .map_or(0, |d: ItemData| d.item_type))
             })
         });
         // TFS compat `item.actionid` → `Item:getActionId()` (`compat.lua` ItemIndex).
         // Gap 3: `functions.lua` reads `ground.actionid` / `target.actionid`.
         fields.add_field_method_get("actionid", |_, this| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.action_id).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.action_id)))
         });
         // TFS compat `item.uid` → `Item:getUniqueId()` (`compat.lua` ItemIndex).
         fields.add_field_method_get("uid", |_, this| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.unique_id).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.unique_id)))
         });
         // TFS compat `item.type` → `Item:getSubType()` (`compat.lua` ItemIndex).
         // Distinct from `getType()` which returns ItemType userdata.
         fields.add_field_method_get("type", |_, this| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.sub_type).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.sub_type)))
         });
     }
 
@@ -171,8 +170,7 @@ impl UserData for ItemRef {
             with_ctx(|ctx| {
                 Ok(ctx
                     .get_item_data(this.0)
-                    .map(|d: ItemData| d.item_type)
-                    .unwrap_or(0))
+                    .map_or(0, |d: ItemData| d.item_type))
             })
         });
 
@@ -181,29 +179,18 @@ impl UserData for ItemRef {
             let typ = with_ctx(|ctx| {
                 Ok(ctx
                     .get_item_data(this.0)
-                    .map(|d: ItemData| d.item_type)
-                    .unwrap_or(0))
+                    .map_or(0, |d: ItemData| d.item_type))
             })?;
             let ud = lua.create_userdata(ItemTypeRef(typ))?;
             Ok(Value::UserData(ud))
         });
 
         methods.add_method("getCount", |_, this, ()| {
-            with_ctx(|ctx| {
-                Ok(ctx
-                    .get_item_data(this.0)
-                    .map(|d: ItemData| d.count)
-                    .unwrap_or(0))
-            })
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d: ItemData| d.count)))
         });
 
         methods.add_method("getWeight", |_, this, ()| {
-            with_ctx(|ctx| {
-                Ok(ctx
-                    .get_item_data(this.0)
-                    .map(|d: ItemData| d.weight)
-                    .unwrap_or(0))
-            })
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d: ItemData| d.weight)))
         });
 
         methods.add_method("getName", |_, this, ()| {
@@ -239,19 +226,19 @@ impl UserData for ItemRef {
         );
 
         methods.add_method("getActionId", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.action_id).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.action_id)))
         });
 
         // `item:getFluidType()` — `luascript.cpp` `luaItemGetFluidType`.
         // `Tile.relocateTo` (`lib/core/tile.lua`) skips splash/fluid items via this.
         methods.add_method("getFluidType", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.fluid_type).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.fluid_type)))
         });
 
         // `item:getSubType()` — `luascript.cpp` `luaItemGetSubType` (`gameserver` ~6008–6017).
         // Fluid/splash → fluid type, stackable → count, charges/rune → charges, else count.
         methods.add_method("getSubType", |_, this, ()| {
-            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map(|d| d.sub_type).unwrap_or(0)))
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).map_or(0, |d| d.sub_type)))
         });
 
         methods.add_method("setActionId", |_, this, action_id: u16| {
@@ -262,7 +249,7 @@ impl UserData for ItemRef {
             // TFS `luaItemGetUniqueId` (`luascript.cpp:6495`): returns ATTR_UNIQUE_ID
             // if set, otherwise registers via `addThing` and returns a local UID > 65535.
             with_ctx(|ctx| {
-                let uid = ctx.get_item_data(this.0).map(|d| d.unique_id).unwrap_or(0);
+                let uid = ctx.get_item_data(this.0).map_or(0, |d| d.unique_id);
                 if uid != 0 {
                     return Ok(uid);
                 }
@@ -275,12 +262,7 @@ impl UserData for ItemRef {
         });
 
         methods.add_method("isStoreItem", |_, this, ()| {
-            with_ctx(|ctx| {
-                Ok(ctx
-                    .get_item_data(this.0)
-                    .map(|d| d.is_store_item)
-                    .unwrap_or(false))
-            })
+            with_ctx(|ctx| Ok(ctx.get_item_data(this.0).is_some_and(|d| d.is_store_item)))
         });
 
         methods.add_method("setStoreItem", |_, this, store: bool| {

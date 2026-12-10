@@ -269,7 +269,7 @@ impl GameWorld {
                     });
                 }
             } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self.items.get(parent_id).map(|i| i.item_type).unwrap_or(0);
+                let parent_type = self.items.get(parent_id).map_or(0, |i| i.item_type);
                 if self.items_db.is_container(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
@@ -289,7 +289,7 @@ impl GameWorld {
                     }
                     if self
                         .items_db
-                        .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                        .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
                     {
                         self.ensure_container_registered(
                             &mut registry,
@@ -362,7 +362,7 @@ impl GameWorld {
                     }
                     if self
                         .items_db
-                        .is_container(self.items.get(root).map(|i| i.item_type).unwrap_or(0))
+                        .is_container(self.items.get(root).map_or(0, |i| i.item_type))
                     {
                         self.ensure_container_registered(
                             &mut registry,
@@ -376,7 +376,7 @@ impl GameWorld {
                         }
                         if self
                             .items_db
-                            .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                            .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
                         {
                             self.ensure_container_registered(
                                 &mut registry,
@@ -392,7 +392,7 @@ impl GameWorld {
                     }
                 }
             } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self.items.get(parent_id).map(|i| i.item_type).unwrap_or(0);
+                let parent_type = self.items.get(parent_id).map_or(0, |i| i.item_type);
                 if self.items_db.is_container(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
@@ -406,7 +406,7 @@ impl GameWorld {
                     }
                     if self
                         .items_db
-                        .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                        .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
                     {
                         self.ensure_container_registered(
                             &mut registry,
@@ -460,12 +460,9 @@ impl GameWorld {
             if pid >= 0x10000 {
                 let town_id = (pid - 0x10000) as u32;
                 self.container_registry = registry;
-                let locker_id = match self.player_get_depot_locker(cid, town_id) {
-                    Some(id) => id,
-                    None => {
-                        registry = std::mem::take(&mut self.container_registry);
-                        continue;
-                    }
+                let Some(locker_id) = self.player_get_depot_locker(cid, town_id) else {
+                    registry = std::mem::take(&mut self.container_registry);
+                    continue;
                 };
                 registry = std::mem::take(&mut self.container_registry);
                 if let Some(cont) = registry.get_mut(locker_id) {
@@ -473,7 +470,7 @@ impl GameWorld {
                 }
                 if self
                     .items_db
-                    .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                    .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
                 {
                     self.ensure_container_registered(
                         &mut registry,
@@ -489,12 +486,9 @@ impl GameWorld {
             } else if (0..100).contains(&pid) {
                 let town_id = pid as u32;
                 self.container_registry = registry;
-                let chest_id = match self.player_get_depot_chest(cid, town_id, true) {
-                    Some(id) => id,
-                    None => {
-                        registry = std::mem::take(&mut self.container_registry);
-                        continue;
-                    }
+                let Some(chest_id) = self.player_get_depot_chest(cid, town_id, true) else {
+                    registry = std::mem::take(&mut self.container_registry);
+                    continue;
                 };
                 registry = std::mem::take(&mut self.container_registry);
                 if item_id == chest_id {
@@ -505,7 +499,7 @@ impl GameWorld {
                 }
                 if self
                     .items_db
-                    .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                    .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
                 {
                     self.ensure_container_registered(
                         &mut registry,
@@ -519,7 +513,7 @@ impl GameWorld {
                     }
                 }
             } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self.items.get(parent_id).map(|i| i.item_type).unwrap_or(0);
+                let parent_type = self.items.get(parent_id).map_or(0, |i| i.item_type);
                 if self.items_db.is_openable_container(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
@@ -533,7 +527,7 @@ impl GameWorld {
                     }
                     if self
                         .items_db
-                        .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                        .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
                     {
                         self.ensure_container_registered(
                             &mut registry,
@@ -575,9 +569,8 @@ impl GameWorld {
             sid_map.insert(rec.sid, iid);
         }
 
-        let inbox_root = match self.player_get_inbox(cid, true) {
-            Some(id) => id,
-            None => return,
+        let Some(inbox_root) = self.player_get_inbox(cid, true) else {
+            return;
         };
 
         let mut registry = std::mem::take(&mut self.container_registry);
@@ -596,7 +589,7 @@ impl GameWorld {
                 }
                 if self
                     .items_db
-                    .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                    .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
                 {
                     self.ensure_container_registered(
                         &mut registry,
@@ -610,7 +603,7 @@ impl GameWorld {
                     }
                 }
             } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self.items.get(parent_id).map(|i| i.item_type).unwrap_or(0);
+                let parent_type = self.items.get(parent_id).map_or(0, |i| i.item_type);
                 if self.items_db.is_openable_container(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
@@ -624,7 +617,7 @@ impl GameWorld {
                     }
                     if self
                         .items_db
-                        .is_container(self.items.get(item_id).map(|i| i.item_type).unwrap_or(0))
+                        .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
                     {
                         self.ensure_container_registered(
                             &mut registry,
@@ -667,8 +660,8 @@ impl GameWorld {
             return 0;
         };
         let it = self.items_db.items.get(&item.item_type);
-        let tw = it.map(|t| t.weight).unwrap_or(0);
-        let stack = it.map(|t| t.stackable()).unwrap_or(false);
+        let tw = it.map_or(0, |t| t.weight);
+        let stack = it.is_some_and(|t| t.stackable());
         let mut w = item.total_weight_oz(tw, stack);
         // C++ `Container::getWeight` — only container item types aggregate child weight (`item.cpp` / `container.cpp`).
         if !self.items_db.is_container(item.item_type) {

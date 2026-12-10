@@ -64,9 +64,8 @@ fn walk_lua(
     replacements: &mut usize,
     puzzle: &mut usize,
 ) {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(_) => return,
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
     };
     for entry in entries.flatten() {
         let path = entry.path();

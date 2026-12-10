@@ -50,7 +50,7 @@ mod tests {
     fn ids_survive_a_lua_number_after_heavy_slot_reuse() {
         let lua = mlua::Lua::new();
         // Version 2^21 + 1 (odd = occupied) is where the raw key stops being exact.
-        for version in [1u64, 3, (1 << 21) + 1, (1 << 31) + 7, u32::MAX as u64] {
+        for version in [1u64, 3, (1 << 21) + 1, (1 << 31) + 7, u64::from(u32::MAX)] {
             for index in [0u64, 1, 4_000, INDEX_MASK] {
                 let key = (version << 32) | index;
                 let packed = to_lua(key);

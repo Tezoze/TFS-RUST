@@ -193,7 +193,7 @@ pub fn parse_raid_file_xml(xml: &str, path: &Path) -> Result<Vec<RaidWave>> {
     };
 
     let mut waves = Vec::new();
-    for node in raid_el.children().filter(|n| n.is_element()) {
+    for node in raid_el.children().filter(roxmltree::Node::is_element) {
         if node.has_tag_name("announce") {
             let delay_ms = parse_u32_attr(node, "delay").unwrap_or(0);
             let announce_type = node.attribute("type").unwrap_or("event").to_string();

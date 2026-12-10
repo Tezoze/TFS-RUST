@@ -12,20 +12,20 @@ use tfs_rust_common::enums::Direction;
 
 /// TFS `Position::getDistanceX/Y` — absolute axis delta (symmetric in argument order).
 pub(crate) fn distance_x(a: Position, b: Position) -> i32 {
-    (a.x as i32 - b.x as i32).unsigned_abs() as i32
+    (i32::from(a.x) - i32::from(b.x)).unsigned_abs() as i32
 }
 
 pub(crate) fn distance_y(a: Position, b: Position) -> i32 {
-    (a.y as i32 - b.y as i32).unsigned_abs() as i32
+    (i32::from(a.y) - i32::from(b.y)).unsigned_abs() as i32
 }
 
 /// C++ `Position::getOffsetX/Y(creaturePos, targetPos)` — `creature − target`.
 pub(crate) fn offset_x(creature: Position, target: Position) -> i32 {
-    creature.x as i32 - target.x as i32
+    i32::from(creature.x) - i32::from(target.x)
 }
 
 pub(crate) fn offset_y(creature: Position, target: Position) -> i32 {
-    creature.y as i32 - target.y as i32
+    i32::from(creature.y) - i32::from(target.y)
 }
 
 /// 772 `SearchFlightField` — `info.cc` ~1030.
@@ -44,8 +44,8 @@ where
     F: Fn(Direction) -> bool,
     S: FnMut(&mut [Option<Direction>]),
 {
-    let ox = creature_pos.x as i32 - pursuer_pos.x as i32;
-    let oy = creature_pos.y as i32 - pursuer_pos.y as i32;
+    let ox = i32::from(creature_pos.x) - i32::from(pursuer_pos.x);
+    let oy = i32::from(creature_pos.y) - i32::from(pursuer_pos.y);
     let dx = ox.abs();
     let dy = oy.abs();
 

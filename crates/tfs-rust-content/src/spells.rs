@@ -146,13 +146,13 @@ pub enum SpellDef {
 impl SpellDef {
     pub fn name(&self) -> &str {
         match self {
-            SpellDef::Instant(s) => &s.name,
-            SpellDef::Rune(s) => &s.name,
+            Self::Instant(s) => &s.name,
+            Self::Rune(s) => &s.name,
         }
     }
 
     pub fn is_instant(&self) -> bool {
-        matches!(self, SpellDef::Instant(_))
+        matches!(self, Self::Instant(_))
     }
 }
 

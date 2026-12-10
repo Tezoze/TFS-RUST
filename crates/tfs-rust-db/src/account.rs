@@ -96,7 +96,7 @@ async fn load_account_premium(pool: &DbPool, account_id: i32) -> Result<i64> {
         .map(|r| {
             r.try_get::<Option<u32>, _>("premium_ends_at")
                 .map_err(DbError::from)
-                .map(|v| v.map(i64::from).unwrap_or(0))
+                .map(|v| v.map_or(0, i64::from))
         })
         .transpose()?
         .unwrap_or(0))
@@ -242,9 +242,9 @@ impl LoginRefusal {
     /// The text 772 sends with `LOGIN_MESSAGE_ERROR` (`communication.cc:777-793`).
     pub fn message(self) -> &'static str {
         match self {
-            LoginRefusal::AccountBanished => "Your account is banished.",
-            LoginRefusal::NameLocked => "Your character is banished because of his/her name.",
-            LoginRefusal::IpBanished => "Your IP address is banished.",
+            Self::AccountBanished => "Your account is banished.",
+            Self::NameLocked => "Your character is banished because of his/her name.",
+            Self::IpBanished => "Your IP address is banished.",
         }
     }
 }

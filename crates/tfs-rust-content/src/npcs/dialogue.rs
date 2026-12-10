@@ -86,7 +86,7 @@ pub enum DialogueExpr {
     Poison,
     /// `Count(item)` — item may be a literal id or session `Type`.
     Count {
-        item: Box<DialogueExpr>,
+        item: Box<Self>,
     },
     CountMoney,
     Level,
@@ -100,18 +100,18 @@ pub enum DialogueExpr {
     },
     /// `SpellKnown(spell)` — spell may be a literal id or session `Type`.
     SpellKnown {
-        spell: Box<DialogueExpr>,
+        spell: Box<Self>,
     },
     /// `SpellLevel(spell)` — spell may be a literal id or session `Type`.
     SpellLevel {
-        spell: Box<DialogueExpr>,
+        spell: Box<Self>,
     },
     /// Session string register (TVP `string`) — `TeachSpell(String)` / `SpellKnown(String)`.
     SessionString,
     Binary {
         op: ExprOp,
-        lhs: Box<DialogueExpr>,
-        rhs: Box<DialogueExpr>,
+        lhs: Box<Self>,
+        rhs: Box<Self>,
     },
     /// `price` less every discount whose quest value matches, never below 0 (the price a
     /// discounted service will charge, for `%P`).

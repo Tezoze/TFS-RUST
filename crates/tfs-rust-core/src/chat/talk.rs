@@ -57,7 +57,7 @@ impl Default for PlayerTalkGuard {
 
 #[inline]
 pub fn axis_distance(a: u16, b: u16) -> u16 {
-    (a as i32 - b as i32).unsigned_abs() as u16
+    (i32::from(a) - i32::from(b)).unsigned_abs() as u16
 }
 
 /// SAY / WHISPER hear box: `|dx|≤7 && |dy|≤5 && same Z` (`operate.cc:2372-2380`).

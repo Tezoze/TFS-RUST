@@ -78,7 +78,7 @@ impl HouseManager {
         for e in entries {
             self.houses.entry(e.id).or_default();
             let rec = self.records.entry(e.id).or_insert_with(|| House::new(e.id));
-            rec.name = e.name.clone();
+            rec.name.clone_from(&e.name);
             rec.rent = e.rent;
             rec.town_id = e.town_id;
             rec.size = e.size;
@@ -175,7 +175,7 @@ impl HouseManager {
             if let Some(g) = access.owner_guid
                 && let Some(n) = guid_to_name.get(&g)
             {
-                access.owner_name = n.clone();
+                access.owner_name.clone_from(n);
             }
         }
     }
@@ -279,7 +279,7 @@ impl HouseManager {
             GUEST_LIST => {
                 let access = self.houses.entry(house_id).or_default();
                 access.guests_allow_everyone = parsed.allow_everyone;
-                access.guest_list_raw = parsed.raw.clone();
+                access.guest_list_raw.clone_from(&parsed.raw);
                 access.guests = if parsed.allow_everyone {
                     HashSet::new()
                 } else {
@@ -288,7 +288,7 @@ impl HouseManager {
             }
             SUBOWNER_LIST => {
                 let access = self.houses.entry(house_id).or_default();
-                access.subowner_list_raw = parsed.raw.clone();
+                access.subowner_list_raw.clone_from(&parsed.raw);
                 access.subowners = parsed.player_guids;
             }
             door => {

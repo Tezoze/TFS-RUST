@@ -227,8 +227,7 @@ fn parse_target(v: &Value) -> (Option<u64>, Option<u64>, bool, Option<u16>, u16)
                 let id = item.0;
                 let (itemid, aid) = crate::context::current_ctx(|ctx| {
                     ctx.get_item_data(id)
-                        .map(|d| (Some(d.item_type), d.action_id))
-                        .unwrap_or((None, 0))
+                        .map_or((None, 0), |d| (Some(d.item_type), d.action_id))
                 })
                 .unwrap_or((None, 0));
                 return (Some(id), None, true, itemid, aid);
@@ -237,8 +236,7 @@ fn parse_target(v: &Value) -> (Option<u64>, Option<u64>, bool, Option<u16>, u16)
                 let id = cont.0;
                 let (itemid, aid) = crate::context::current_ctx(|ctx| {
                     ctx.get_item_data(id)
-                        .map(|d| (Some(d.item_type), d.action_id))
-                        .unwrap_or((None, 0))
+                        .map_or((None, 0), |d| (Some(d.item_type), d.action_id))
                 })
                 .unwrap_or((None, 0));
                 return (Some(id), None, true, itemid, aid);

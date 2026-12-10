@@ -74,7 +74,7 @@ struct Parser<'a> {
     stack: IncludeStack,
 }
 
-impl<'a> Parser<'a> {
+impl Parser<'_> {
     fn peek(&self) -> &Token {
         self.tokens
             .get(self.i)

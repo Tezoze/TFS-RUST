@@ -356,7 +356,7 @@ impl UserData for TileRef {
                 Value::UserData(ud) => {
                     if let Ok(pos) = ud.borrow::<PositionRef>() {
                         (pos.x, pos.y, pos.z)
-                    } else if let Ok(tile) = ud.borrow::<TileRef>() {
+                    } else if let Ok(tile) = ud.borrow::<Self>() {
                         (tile.x, tile.y, tile.z)
                     } else {
                         return Err(mlua::Error::runtime(

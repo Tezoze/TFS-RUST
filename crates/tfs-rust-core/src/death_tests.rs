@@ -71,8 +71,7 @@ fn zero_exp_loss_still_queues_victim_stats_grant() {
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
+            .map_or(0, |d| d.as_nanos()),
     ));
     std::fs::write(&path, "depotFreeLimit = 2000\ndeathLosePercent = 0\n").expect("write config");
     world.config = std::rc::Rc::new(ConfigManager::load(&path).expect("load config"));
@@ -149,8 +148,7 @@ fn pvp_kill_exp_enforced_scales_by_max_level() {
     let got = grants
         .iter()
         .find(|g| g.cid == killer)
-        .map(|g| g.amount)
-        .unwrap_or(0);
+        .map_or(0, |g| g.amount);
     assert_eq!(got, 100);
 }
 

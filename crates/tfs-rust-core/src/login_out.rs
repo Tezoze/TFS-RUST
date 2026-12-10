@@ -509,9 +509,9 @@ pub(crate) fn map_tile_content_into(
         return false;
     }
 
-    let px = ctx.player_pos.x as i32;
-    let py = ctx.player_pos.y as i32;
-    let pz = ctx.player_pos.z as i32;
+    let px = i32::from(ctx.player_pos.x);
+    let py = i32::from(ctx.player_pos.y);
+    let pz = i32::from(ctx.player_pos.z);
     let pos = Position::new(tx as u16, ty as u16, tz as u8);
     let on_self = tx == px && ty == py && tz == pz;
     // Real 772 client stores tiles in Cip map-container order
@@ -680,13 +680,13 @@ pub fn enqueue_initial_login_packets(
     match world.codec {
         // 800 uses the same login burst as 772. Icons width follows caps.
         tfs_rust_net::Codec::V772(_) => {
-            crate::login_burst_772::enqueue_login_burst_772(world, conn_id, creature_id)
+            crate::login_burst_772::enqueue_login_burst_772(world, conn_id, creature_id);
         }
         tfs_rust_net::Codec::V800(_) => {
-            enqueue_initial_login_packets_classic(world, conn_id, creature_id)
+            enqueue_initial_login_packets_classic(world, conn_id, creature_id);
         }
         tfs_rust_net::Codec::V1098(_) => {
-            enqueue_initial_login_packets_1098(world, conn_id, creature_id)
+            enqueue_initial_login_packets_1098(world, conn_id, creature_id);
         }
     }
 }
@@ -728,7 +728,7 @@ fn enqueue_initial_login_packets_classic(
 
     // Self-appear (`0x0A` in 772 via the codec) then the full map description (`0x64`).
     // Beat advertised to the client is `MechanicsProfile::beat_ms` (50 ms), the same clock the game loop ticks.
-    let server_beat = world.mechanics.profile.beat_ms.min(u16::MAX as u32) as u16;
+    let server_beat = world.mechanics.profile.beat_ms.min(u32::from(u16::MAX)) as u16;
     // `ACCOUNT_TYPE_TUTOR` = 2, `ACCOUNT_TYPE_GAMEMASTER` = 4 (`800src/enums.h`).
     // 800 appends `0x0B` and 32 `0xFF` bytes on this message. 772 sends opcode 11
     // as the next packet, and only when a banishment bit is set.

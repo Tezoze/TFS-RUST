@@ -29,7 +29,6 @@ impl StabilityManager {
     pub fn get(&self, cat: ErrorCategory) -> u64 {
         self.counts
             .get(&cat)
-            .map(|a| a.load(Ordering::Relaxed))
-            .unwrap_or(0)
+            .map_or(0, |a| a.load(Ordering::Relaxed))
     }
 }

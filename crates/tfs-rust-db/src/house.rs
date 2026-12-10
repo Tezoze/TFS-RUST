@@ -443,8 +443,7 @@ impl<'a> HouseStore<'a> {
     pub async fn policy_eviction_rows(&self) -> Result<Vec<(u32, u32)>> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as u32)
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs() as u32);
         let rows: Vec<(i32, i32)> = sqlx::query_as(
             "SELECT h.id, h.owner FROM houses h \
              LEFT JOIN players p ON p.id = h.owner \

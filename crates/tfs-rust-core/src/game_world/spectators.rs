@@ -45,18 +45,13 @@ impl GameWorld {
     ///
     /// Cip classifies `down_items` as BOTTOM (before creatures) vs LOW (after).
     pub(crate) fn item_stack_pos_pair(&self, pos: Position, item_id: ItemId) -> (u8, u8) {
-        self.map
-            .get_tile(pos)
-            .map(|t| {
-                let tvp = t.get_item_stack_pos_ordered(item_id, false).unwrap_or(0);
-                let cip = t
-                    .get_item_stack_pos_cip(item_id, true, |id| {
-                        self.item_is_cip_priority_bottom(id)
-                    })
-                    .unwrap_or(0);
-                (tvp, cip)
-            })
-            .unwrap_or((0, 0))
+        self.map.get_tile(pos).map_or((0, 0), |t| {
+            let tvp = t.get_item_stack_pos_ordered(item_id, false).unwrap_or(0);
+            let cip = t
+                .get_item_stack_pos_cip(item_id, true, |id| self.item_is_cip_priority_bottom(id))
+                .unwrap_or(0);
+            (tvp, cip)
+        })
     }
 }
 
@@ -634,11 +629,9 @@ impl GameWorld {
             max_hp,
         } = snapshot;
         let max_hp = max_hp.max(1);
-        let hp_pct = self
-            .creatures
-            .get(target_id)
-            .map(|k| ((k.base().health.max(0) as u64 * 100) / max_hp as u64).min(100) as u8)
-            .unwrap_or(0);
+        let hp_pct = self.creatures.get(target_id).map_or(0, |k| {
+            ((k.base().health.max(0) as u64 * 100) / max_hp as u64).min(100) as u8
+        });
 
         if is_player {
             self.send_player_stats(target_id);
@@ -819,20 +812,17 @@ impl GameWorld {
                 Some(item) => {
                     let it = self.items_db.items.get(&item.item_type);
                     (
-                        it.map(|t| t.client_id).unwrap_or(0),
-                        it.map(|t| item.wire_count_byte(t))
-                            .unwrap_or_else(|| item.client_count()),
-                        it.map(|t| {
+                        it.map_or(0, |t| t.client_id),
+                        it.map_or_else(|| item.client_count(), |t| item.wire_count_byte(t)),
+                        it.is_some_and(|t| {
                             crate::game_world::inventory::wire_item_has_count(
                                 rune_count,
                                 t.stackable(),
                                 t.is_rune() || t.name == "spell rune",
                             )
-                        })
-                        .unwrap_or(false),
-                        it.map(|t| t.is_splash() || t.is_fluid_container())
-                            .unwrap_or(false),
-                        it.map(|t| t.is_animation()).unwrap_or(false),
+                        }),
+                        it.is_some_and(|t| t.is_splash() || t.is_fluid_container()),
+                        it.is_some_and(|t| t.is_animation()),
                     )
                 }
                 None => return,
@@ -869,20 +859,17 @@ impl GameWorld {
                 Some(item) => {
                     let it = self.items_db.items.get(&item.item_type);
                     (
-                        it.map(|t| t.client_id).unwrap_or(0),
-                        it.map(|t| item.wire_count_byte(t))
-                            .unwrap_or_else(|| item.client_count()),
-                        it.map(|t| {
+                        it.map_or(0, |t| t.client_id),
+                        it.map_or_else(|| item.client_count(), |t| item.wire_count_byte(t)),
+                        it.is_some_and(|t| {
                             crate::game_world::inventory::wire_item_has_count(
                                 rune_count,
                                 t.stackable(),
                                 t.is_rune() || t.name == "spell rune",
                             )
-                        })
-                        .unwrap_or(false),
-                        it.map(|t| t.is_splash() || t.is_fluid_container())
-                            .unwrap_or(false),
-                        it.map(|t| t.is_animation()).unwrap_or(false),
+                        }),
+                        it.is_some_and(|t| t.is_splash() || t.is_fluid_container()),
+                        it.is_some_and(|t| t.is_animation()),
                     )
                 }
                 None => return,

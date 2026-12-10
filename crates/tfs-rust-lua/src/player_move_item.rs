@@ -66,7 +66,7 @@ impl LuaRuntime {
                 to_c,
             ]))
         })?;
-        Ok(ret.map(multivalue_to_return_int).unwrap_or(0))
+        Ok(ret.map_or(0, multivalue_to_return_int))
     }
 
     /// `EventCallback(ONITEMMOVED, …)` — void; errors are logged by the caller.
@@ -160,7 +160,7 @@ mod tests {
         runtime
             .exec_chunk(
                 "test_moveitem_policy",
-                r#"
+                r"
 local ec = EventCallback
 ec.onMoveItem = function(player, item, count, fromPosition, toPosition, fromCylinder, toCylinder)
 	if item:getActionId() >= 1000 and item:getActionId() <= 2000 then
@@ -185,7 +185,7 @@ ec.onItemMoved = function(player, item, count, fromPosition, toPosition, fromCyl
 	end
 end
 ec:register()
-"#,
+",
             )
             .expect("register test moveitem policy");
         runtime
@@ -354,7 +354,7 @@ ec:register()
         };
         let rv = with_lua_mutation_scope(&mut (), || call_move(&runtime, &ctx));
         assert_eq!(rv, 0);
-        assert_eq!(TRANSFORMED.with(|c| c.get()), Some((ITEM, 2042)));
+        assert_eq!(TRANSFORMED.with(std::cell::Cell::get), Some((ITEM, 2042)));
     }
 
     #[test]
@@ -394,10 +394,10 @@ ec:register()
             with_lua_context(&ctx, || {
                 runtime
                     .call_player_on_item_moved(1, ITEM, 1, 100, 100, 7, 101, 100, 7, from, to)
-                    .expect("onItemMoved")
-            })
+                    .expect("onItemMoved");
+            });
         });
-        assert_eq!(TRANSFORMED.with(|c| c.get()), Some((ITEM, 2578)));
+        assert_eq!(TRANSFORMED.with(std::cell::Cell::get), Some((ITEM, 2578)));
     }
 
     #[test]

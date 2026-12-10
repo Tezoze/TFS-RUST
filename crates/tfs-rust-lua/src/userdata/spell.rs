@@ -186,7 +186,7 @@ impl UserData for SpellBuilder {
             let mut args = args.into_vec();
             if args.is_empty() {
                 // Getter — return current mana.
-                return Ok(mlua::Value::Integer(this.spell.borrow().mana as i64));
+                return Ok(mlua::Value::Integer(i64::from(this.spell.borrow().mana)));
             }
             // Setter — coerce first arg to u32.
             let mana = match args.remove(0) {
@@ -379,10 +379,10 @@ impl UserData for SpellBuilder {
         methods.add_method_mut("isBlocking", |_, this, args: mlua::MultiValue| {
             let args = args.into_vec();
             let mut b = this.spell.borrow_mut();
-            if let Some(Some(v)) = args.first().map(|v| v.as_boolean()) {
+            if let Some(Some(v)) = args.first().map(mlua::Value::as_boolean) {
                 b.is_blocking_solid = v;
             }
-            if let Some(Some(v)) = args.get(1).map(|v| v.as_boolean()) {
+            if let Some(Some(v)) = args.get(1).map(mlua::Value::as_boolean) {
                 b.is_blocking_creature = v;
             }
             Ok(true)
@@ -611,13 +611,13 @@ mod tests {
 
         let result: mlua::AnyUserData = lua
             .load(
-                r#"
+                r"
                 local rune = Spell(SPELL_RUNE)
                 assert(rune:range() == -1)
                 assert(rune:range(1) == true)
                 assert(rune:range() == 1)
                 return rune
-            "#,
+            ",
             )
             .eval()
             .expect("rune:range must succeed");

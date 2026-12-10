@@ -57,18 +57,12 @@ impl GameWorld {
             }
         }
         if new_guid != PlayerGuid::new(0) && old == PlayerGuid::new(0) {
-            let town_id = self
-                .houses
-                .records
-                .get(&house_id)
-                .map(|r| r.town_id)
-                .unwrap_or(0);
+            let town_id = self.houses.records.get(&house_id).map_or(0, |r| r.town_id);
             let name = self
                 .houses
                 .records
                 .get(&house_id)
-                .map(|r| r.name.clone())
-                .unwrap_or_default();
+                .map_or_default(|r| r.name.clone());
             self.house_deliver_letter(new_guid, town_id, format!("Welcome!\nYou now own {name}."));
         }
     }
@@ -80,14 +74,8 @@ impl GameWorld {
             .houses
             .records
             .get(&house_id)
-            .map(|r| r.tiles.clone())
-            .unwrap_or_default();
-        let town_id = self
-            .houses
-            .records
-            .get(&house_id)
-            .map(|r| r.town_id)
-            .unwrap_or(0);
+            .map_or_default(|r| r.tiles.clone());
+        let town_id = self.houses.records.get(&house_id).map_or(0, |r| r.town_id);
         let mut move_ids: Vec<ItemId> = Vec::new();
         let mut delete_ids: Vec<(Position, ItemId)> = Vec::new();
         let mut from_container: Vec<(ItemId, ItemId)> = Vec::new();
@@ -149,11 +137,7 @@ impl GameWorld {
                 let Some(item) = self.items.get(iid) else {
                     continue;
                 };
-                let door = item
-                    .attributes
-                    .as_deref()
-                    .map(|a| a.get_door_id())
-                    .unwrap_or(0);
+                let door = item.attributes.as_deref().map_or(0, |a| a.get_door_id());
                 if door != 0 {
                     self.houses.attach_door(house_id, door, iid);
                 }
@@ -174,14 +158,12 @@ impl GameWorld {
             .houses
             .records
             .get(&house_id)
-            .map(|r| r.entry_pos)
-            .unwrap_or_default();
+            .map_or_default(|r| r.entry_pos);
         let tiles = self
             .houses
             .records
             .get(&house_id)
-            .map(|r| r.tiles.clone())
-            .unwrap_or_default();
+            .map_or_default(|r| r.tiles.clone());
         let mut cids = Vec::new();
         for pos in tiles {
             if let Some(tile) = self.map.get_tile(pos) {
@@ -205,8 +187,7 @@ impl GameWorld {
             .houses
             .records
             .get(&house_id)
-            .map(|r| r.beds.clone())
-            .unwrap_or_default();
+            .map_or_default(|r| r.beds.clone());
         for bed in beds {
             self.bed_wake_up(bed);
         }
@@ -253,8 +234,7 @@ impl GameWorld {
             .houses
             .records
             .get(&house_id)
-            .map(|r| r.entry_pos)
-            .unwrap_or_default();
+            .map_or_default(|r| r.entry_pos);
         self.lua_script_creature_teleport(target.data().as_ffi(), entry.x, entry.y, entry.z, false)
             .unwrap_or(false)
     }

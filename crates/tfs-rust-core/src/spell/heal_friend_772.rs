@@ -155,11 +155,7 @@ impl GameWorld {
             false,
             true,
         );
-        let health_before = self
-            .creatures
-            .get(target)
-            .map(|k| k.base().health)
-            .unwrap_or(0);
+        let health_before = self.creatures.get(target).map_or(0, |k| k.base().health);
         let target_u64 = slotmap::Key::data(&target).as_ffi();
         if self
             .lua_script_player_add_health(target_u64, amount)

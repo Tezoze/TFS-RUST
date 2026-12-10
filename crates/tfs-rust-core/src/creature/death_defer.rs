@@ -206,8 +206,7 @@ impl GameWorld {
                     self.clock.round_nr,
                     self.mechanics.profile.exp_attribution_rounds,
                 )
-                .map(|id| id.data().as_ffi())
-                .unwrap_or(0);
+                .map_or(0, |id| id.data().as_ffi());
             tracing::trace!(
                 target: "chase",
                 event = "creature_death",
@@ -230,7 +229,7 @@ impl GameWorld {
                 Ok(mut data) => {
                     let temple = self
                         .player_temple_position(victim)
-                        .unwrap_or(Position::new(0, 0, 0));
+                        .unwrap_or_else(|| Position::new(0, 0, 0));
                     data.player.posx = i32::from(temple.x);
                     data.player.posy = i32::from(temple.y);
                     data.player.posz = i32::from(temple.z);

@@ -120,7 +120,7 @@ fn escape_mysql_quoted(s: &str) -> String {
 
 fn call_db_bridge(req: LuaDbRequest) -> LuaDbOutcome {
     #[cfg(test)]
-    if let Some(bridge) = TEST_BRIDGE.with(|c| c.get()) {
+    if let Some(bridge) = TEST_BRIDGE.with(std::cell::Cell::get) {
         return bridge(req);
     }
     match DB_BRIDGE.get() {

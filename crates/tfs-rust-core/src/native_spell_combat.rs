@@ -137,11 +137,7 @@ fn execute_compiled(
     center: Position,
     directional: bool,
 ) -> bool {
-    let caster_pos = world
-        .creatures
-        .get(cid)
-        .map(|k| k.position())
-        .unwrap_or(center);
+    let caster_pos = world.creatures.get(cid).map_or(center, |k| k.position());
     let dx = i32::from(center.x) - i32::from(caster_pos.x);
     let dy = i32::from(center.y) - i32::from(caster_pos.y);
     let mut area_offsets = match &compiled.area {

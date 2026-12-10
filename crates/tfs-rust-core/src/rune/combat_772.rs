@@ -223,8 +223,7 @@ impl GameWorld {
             let victims: Vec<CreatureId> = self
                 .map
                 .get_tile(field)
-                .map(|t| t.body().creatures().to_vec())
-                .unwrap_or_default();
+                .map_or_default(|t| t.body().creatures().to_vec());
             for victim in victims {
                 self.rune_damage_impact(cid, victim, field, rune.damage_type, damage);
             }

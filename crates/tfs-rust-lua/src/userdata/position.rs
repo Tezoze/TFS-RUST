@@ -67,10 +67,10 @@ impl UserData for PositionRef {
         methods.add_method_mut(
             "getNextPosition",
             |_, this, (direction, steps): (u8, Option<u16>)| {
-                let steps = steps.unwrap_or(1) as i32;
+                let steps = i32::from(steps.unwrap_or(1));
                 let (dx, dy) = direction_offset(direction);
-                this.x = (this.x as i32 + dx * steps) as u16;
-                this.y = (this.y as i32 + dy * steps) as u16;
+                this.x = (i32::from(this.x) + dx * steps) as u16;
+                this.y = (i32::from(this.y) + dy * steps) as u16;
                 Ok(())
             },
         );
@@ -100,16 +100,16 @@ impl UserData for PositionRef {
 
             let pick = crate::context::current_ctx(|ctx| {
                 for (dx, dy) in candidates {
-                    let x = (base_x as i32 + dx as i32) as u16;
-                    let y = (base_y as i32 + dy as i32) as u16;
+                    let x = (i32::from(base_x) + i32::from(dx)) as u16;
+                    let y = (i32::from(base_y) + i32::from(dy)) as u16;
                     if ctx.tile_is_walkable(x, y, z) {
                         return Some((x, y));
                     }
                 }
                 // Fallback: south even if not walkable (matches lib swap).
-                Some((base_x, (base_y as i32 + 1) as u16))
+                Some((base_x, (i32::from(base_y) + 1) as u16))
             })
-            .unwrap_or(Some((base_x, (base_y as i32 + 1) as u16)));
+            .unwrap_or_else(|| Some((base_x, (i32::from(base_y) + 1) as u16)));
 
             if let Some((x, y)) = pick {
                 this.x = x;
@@ -143,8 +143,12 @@ impl UserData for PositionRef {
         methods.add_meta_method(MetaMethod::Add, |lua, this, other: Value| {
             let (ox, oy, oz) = match other {
                 Value::UserData(ud) => {
-                    let o = ud.borrow::<PositionRef>()?;
-                    (o.x as i16 as i32, o.y as i16 as i32, o.z as i8 as i32)
+                    let o = ud.borrow::<Self>()?;
+                    (
+                        i32::from(o.x as i16),
+                        i32::from(o.y as i16),
+                        i32::from(o.z as i8),
+                    )
                 }
                 Value::Table(t) => {
                     let x: i64 = t.get("x").or_else(|_| t.get(1)).unwrap_or(0);
@@ -158,10 +162,10 @@ impl UserData for PositionRef {
                     ));
                 }
             };
-            let ud = lua.create_userdata(PositionRef {
-                x: (this.x as i32 + ox) as u16,
-                y: (this.y as i32 + oy) as u16,
-                z: (this.z as i32 + oz) as u8,
+            let ud = lua.create_userdata(Self {
+                x: (i32::from(this.x) + ox) as u16,
+                y: (i32::from(this.y) + oy) as u16,
+                z: (i32::from(this.z) + oz) as u8,
             })?;
             Ok(Value::UserData(ud))
         });
@@ -336,12 +340,12 @@ mod tests {
         register_position_metatable(&lua).expect("Position register");
         let (ax, ay, az, bx, by, bz): (u16, u16, u8, u16, u16, u8) = lua
             .load(
-                r#"
+                r"
                 local base = Position(100, 200, 7)
                 local a = base + Position(-1, 0, 0)
                 local b = base + Position(1, 0, 0)
                 return a.x, a.y, a.z, b.x, b.y, b.z
-                "#,
+                ",
             )
             .eval()
             .expect("eval");

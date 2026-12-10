@@ -35,7 +35,7 @@ impl OutfitDatabase {
 
         loop {
             match reader.read_event_into(&mut buf) {
-                Ok(Event::Start(e)) | Ok(Event::Empty(e)) if e.name().as_ref() == b"outfit" => {
+                Ok(Event::Start(e) | Event::Empty(e)) if e.name().as_ref() == b"outfit" => {
                     let mut looktype = None;
                     let mut outfit_type = 0u8;
                     let mut name = String::new();
@@ -56,7 +56,7 @@ impl OutfitDatabase {
                                     value.parse::<u8>().map_err(|err| TfsRustError::Content {
                                         file: path.to_string_lossy().into_owned(),
                                         message: format!("invalid outfit type '{value}': {err}"),
-                                    })?
+                                    })?;
                             }
                             b"looktype" => {
                                 looktype = Some(value.parse::<u16>().map_err(|err| {
@@ -64,7 +64,7 @@ impl OutfitDatabase {
                                         file: path.to_string_lossy().into_owned(),
                                         message: format!("invalid looktype '{value}': {err}"),
                                     }
-                                })?)
+                                })?);
                             }
                             b"name" => name = value,
                             b"premium" => premium = parse_xml_bool(&value),

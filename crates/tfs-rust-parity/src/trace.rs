@@ -33,23 +33,23 @@ pub enum Stream {
 }
 
 impl Stream {
-    pub const ALL: [Stream; 4] = [Stream::Heap, Stream::Rng, Stream::State, Stream::Wire];
+    pub const ALL: [Self; 4] = [Self::Heap, Self::Rng, Self::State, Self::Wire];
 
     pub fn name(self) -> &'static str {
         match self {
-            Stream::Heap => "heap",
-            Stream::Rng => "rng",
-            Stream::State => "state",
-            Stream::Wire => "wire",
+            Self::Heap => "heap",
+            Self::Rng => "rng",
+            Self::State => "state",
+            Self::Wire => "wire",
         }
     }
 
     fn of(kind: &str) -> Option<Self> {
         match kind {
-            "ins" | "pop" => Some(Stream::Heap),
-            "rng" => Some(Stream::Rng),
-            "st" | "tile" | "mi" => Some(Stream::State),
-            "wire" => Some(Stream::Wire),
+            "ins" | "pop" => Some(Self::Heap),
+            "rng" => Some(Self::Rng),
+            "st" | "tile" | "mi" => Some(Self::State),
+            "wire" => Some(Self::Wire),
             _ => None,
         }
     }

@@ -82,13 +82,13 @@ pub enum RawExpr {
     Capture(u8, SourceSpan),
     Call {
         name: String,
-        args: Vec<RawExpr>,
+        args: Vec<Self>,
         span: SourceSpan,
     },
     Binary {
         op: RawOp,
-        lhs: Box<RawExpr>,
-        rhs: Box<RawExpr>,
+        lhs: Box<Self>,
+        rhs: Box<Self>,
         span: SourceSpan,
     },
     /// Quoted string (`String="Find Person"`).

@@ -152,7 +152,7 @@ fn path_total_cost(map: &Map, start: Position, dirs: &[Direction]) -> u32 {
     for &d in dirs {
         let wp = effective_terrain_waypoints(
             map.get_tile(pos)
-                .and_then(|t| t.body().ground.map(|g| g as u32))
+                .and_then(|t| t.body().ground.map(u32::from))
                 .unwrap_or(0),
         );
         let step = if is_diagonal(d) { wp * 3 } else { wp };
@@ -198,7 +198,7 @@ fn run() -> Result<(), String> {
         }
         effective_terrain_waypoints(
             map.get_tile(pos)
-                .and_then(|t| t.body().ground.map(|g| g as u32))
+                .and_then(|t| t.body().ground.map(u32::from))
                 .unwrap_or(0),
         )
     };

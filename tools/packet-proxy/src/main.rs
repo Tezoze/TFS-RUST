@@ -59,9 +59,7 @@ async fn main() -> anyhow::Result<()> {
         format!(
             "read RSA PEM `{}` (ENOENT: file missing or wrong cwd — use absolute path, e.g. `{}/key.pem` from the repo root)",
             args.key.display(),
-            std::env::current_dir()
-                .map(|p| p.display().to_string())
-                .unwrap_or_else(|_| ".".to_string())
+            std::env::current_dir().map_or_else(|_| ".".to_string(), |p| p.display().to_string())
         )
     })?;
     let rsa: Arc<PrivateKey> = Arc::new(

@@ -34,8 +34,7 @@ impl TempDataPack {
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
+                .map_or(0, |d| d.as_nanos())
         ));
         std::fs::create_dir_all(dir.join("lib/core")).expect("temp lib/core");
         std::fs::create_dir_all(dir.join("scripts/lib")).expect("temp scripts/lib");
@@ -798,11 +797,11 @@ fn e2_no_target_is_zero_thing_table_and_is_hotkey_boolean() {
     let probe_false: mlua::Function = runtime
         .lua
         .load(
-            r#"
+            r"
                 function(player, item, fromPosition, target, toPosition, isHotkey)
                     return target.itemid == 0 and isHotkey == false
                 end
-                "#,
+                ",
         )
         .eval()
         .expect("probe false");
@@ -919,8 +918,7 @@ fn action_allow_far_use_drains_onto_pending() {
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
+            .map_or(0, |d| d.as_nanos())
     ));
     std::fs::create_dir_all(&dir).expect("temp dir");
     struct Cleanup(PathBuf);
@@ -933,7 +931,7 @@ fn action_allow_far_use_drains_onto_pending() {
     let path = dir.join("allow_far_use.lua");
     std::fs::write(
         &path,
-        r#"
+        r"
             local far = Action()
             function far.onUse() return true end
             far:id(2580)
@@ -944,7 +942,7 @@ fn action_allow_far_use_drains_onto_pending() {
             function near.onUse() return true end
             near:id(2553)
             near:register()
-            "#,
+            ",
     )
     .expect("write probe");
 

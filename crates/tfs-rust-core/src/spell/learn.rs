@@ -166,9 +166,7 @@ pub fn teach_spell_persist_key_for_registry(nr: i32, registry: &SpellRegistry) -
 
 #[cfg(test)]
 pub fn teach_spell_persist_key(nr: i32) -> String {
-    spell_name_for_nr(nr)
-        .map(str::to_string)
-        .unwrap_or_else(|| nr.to_string())
+    spell_name_for_nr(nr).map_or_else(|| nr.to_string(), str::to_string)
 }
 
 /// `CheckSpellbook` only wraps `CastSpell`/`RuneSpell` (ex/ut/ad).

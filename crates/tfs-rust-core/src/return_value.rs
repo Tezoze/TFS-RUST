@@ -101,7 +101,7 @@ pub enum ReturnValue {
 impl ReturnValue {
     /// Check if the return value indicates success
     pub fn is_success(self) -> bool {
-        matches!(self, ReturnValue::NoError)
+        matches!(self, Self::NoError)
     }
 
     /// Check if the return value indicates failure
@@ -125,130 +125,122 @@ impl ReturnValue {
     /// Player-visible text — C++ `getReturnMessage` (`src/tools.cpp` ~1015–1234).
     pub fn description(self) -> &'static str {
         match self {
-            ReturnValue::NoError => "No error.",
-            ReturnValue::DestinationOutOfReach => "Destination is out of range.",
-            ReturnValue::NotMoveable => "You cannot move this object.",
-            ReturnValue::DropTwoHandedItem => "Drop the double-handed object first.",
+            Self::NoError => "No error.",
+            Self::DestinationOutOfReach => "Destination is out of range.",
+            Self::NotMoveable => "You cannot move this object.",
+            Self::DropTwoHandedItem => "Drop the double-handed object first.",
             // L8 — 772 `sending.cc:304-308` uses "have to be" not "need to be".
-            ReturnValue::BothHandsNeedToBeFree => "Both hands have to be free.",
-            ReturnValue::CannotBeDressed => "You cannot dress this object there.",
-            ReturnValue::PutThisObjectInYourHand => "Put this object in your hand.",
-            ReturnValue::PutThisObjectInBothHands => "Put this object in both hands.",
-            ReturnValue::CanOnlyUseOneWeapon => "You may only use one weapon.",
-            ReturnValue::TooFarAway => "You are too far away.",
-            ReturnValue::FirstGoDownStairs => "First go downstairs.",
-            ReturnValue::FirstGoUpStairs => "First go upstairs.",
-            ReturnValue::NotEnoughCapacity => "This object is too heavy for you to carry.",
-            ReturnValue::ContainerNotEnoughRoom => "You cannot put more objects in this container.",
-            ReturnValue::NeedExchange | ReturnValue::NotEnoughRoom => "There is not enough room.",
-            ReturnValue::CannotPickup => "You cannot take this object.",
-            ReturnValue::CannotThrow => "You cannot throw there.",
-            ReturnValue::ThereIsNoWay => "There is no way.",
-            ReturnValue::ThisIsImpossible => "This is impossible.",
+            Self::BothHandsNeedToBeFree => "Both hands have to be free.",
+            Self::CannotBeDressed => "You cannot dress this object there.",
+            Self::PutThisObjectInYourHand => "Put this object in your hand.",
+            Self::PutThisObjectInBothHands => "Put this object in both hands.",
+            Self::CanOnlyUseOneWeapon => "You may only use one weapon.",
+            Self::TooFarAway => "You are too far away.",
+            Self::FirstGoDownStairs => "First go downstairs.",
+            Self::FirstGoUpStairs => "First go upstairs.",
+            Self::NotEnoughCapacity => "This object is too heavy for you to carry.",
+            Self::ContainerNotEnoughRoom => "You cannot put more objects in this container.",
+            Self::NeedExchange | Self::NotEnoughRoom => "There is not enough room.",
+            Self::CannotPickup => "You cannot take this object.",
+            Self::CannotThrow => "You cannot throw there.",
+            Self::ThereIsNoWay => "There is no way.",
+            Self::ThisIsImpossible => "This is impossible.",
             // 772 `ENTERPROTECTIONZONE` (`sending.cc:336`).
-            ReturnValue::PlayerIsPzLocked => {
+            Self::PlayerIsPzLocked => {
                 "Characters who attacked other players may not enter a protection zone."
             }
-            ReturnValue::PlayerIsNotInvited => "You are not invited.",
-            ReturnValue::CreatureDoesNotExist => "Creature does not exist.",
-            ReturnValue::CreatureNameDoesNotExist => "A creature with this name does not exist.",
-            ReturnValue::DepotIsFull => "You cannot put more items in this depot.",
-            ReturnValue::CannotUseThisObject => "You cannot use this object.",
-            ReturnValue::YouAreFull => "You are full.",
-            ReturnValue::CannotTurnThisObject => "You cannot turn this object.",
-            ReturnValue::KeyDoesNotMatch => "The key does not match.",
-            ReturnValue::PlayerWithThisNameIsNotOnline => "A player with this name is not online.",
+            Self::PlayerIsNotInvited => "You are not invited.",
+            Self::CreatureDoesNotExist => "Creature does not exist.",
+            Self::CreatureNameDoesNotExist => "A creature with this name does not exist.",
+            Self::DepotIsFull => "You cannot put more items in this depot.",
+            Self::CannotUseThisObject => "You cannot use this object.",
+            Self::YouAreFull => "You are full.",
+            Self::CannotTurnThisObject => "You cannot turn this object.",
+            Self::KeyDoesNotMatch => "The key does not match.",
+            Self::PlayerWithThisNameIsNotOnline => "A player with this name is not online.",
             // 772 `LOWMAGICLEVEL` (`sending.cc:324` `CheckRuneLevel`).
-            ReturnValue::NotRequiredLevelToUseRune => "Your magic level is too low.",
-            ReturnValue::YouAreAlreadyTrading => {
-                "You are already trading. Finish this trade first."
-            }
+            Self::NotRequiredLevelToUseRune => "Your magic level is too low.",
+            Self::YouAreAlreadyTrading => "You are already trading. Finish this trade first.",
             // 772 `PARTNERTRADING` (`sending.cc:341`).
-            ReturnValue::ThisPlayerIsAlreadyTrading => "This person is already trading.",
-            ReturnValue::YouMayNotLogoutDuringAFight => {
+            Self::ThisPlayerIsAlreadyTrading => "This person is already trading.",
+            Self::YouMayNotLogoutDuringAFight => {
                 "You may not logout during or immediately after a fight!"
             }
-            ReturnValue::DirectPlayerShoot => "You are not allowed to shoot directly on players.",
-            ReturnValue::NotEnoughLevel => "Your level is too low.",
-            ReturnValue::NotEnoughMagicLevel => "You do not have enough magic level.",
-            ReturnValue::NotEnoughMana => "You do not have enough mana.",
+            Self::DirectPlayerShoot => "You are not allowed to shoot directly on players.",
+            Self::NotEnoughLevel => "Your level is too low.",
+            Self::NotEnoughMagicLevel => "You do not have enough magic level.",
+            Self::NotEnoughMana => "You do not have enough mana.",
             // 772 `sending.cc:346` NOTENOUGHSOULPOINTS; TFS 1.4.2 omits "points".
-            ReturnValue::NotEnoughSoul => "You do not have enough soulpoints.",
-            ReturnValue::YouAreExhausted => "You are exhausted.",
-            ReturnValue::YouCannotUseObjectsThatFast => "You cannot use objects that fast.",
+            Self::NotEnoughSoul => "You do not have enough soulpoints.",
+            Self::YouAreExhausted => "You are exhausted.",
+            Self::YouCannotUseObjectsThatFast => "You cannot use objects that fast.",
             // 772 `sending.cc:330` NOCREATURE.
-            ReturnValue::CannotControlMoreCreatures => "You cannot control more creatures.",
-            ReturnValue::CanOnlyUseThisRuneOnCreatures => {
-                "You can only use this rune on creatures."
-            }
-            ReturnValue::PlayerIsNotReachable => "Player is not reachable.",
-            ReturnValue::CreatureIsNotReachable => "Creature is not reachable.",
-            ReturnValue::ActionNotPermittedInProtectionZone => {
+            Self::CannotControlMoreCreatures => "You cannot control more creatures.",
+            Self::CanOnlyUseThisRuneOnCreatures => "You can only use this rune on creatures.",
+            Self::PlayerIsNotReachable => "Player is not reachable.",
+            Self::CreatureIsNotReachable => "Creature is not reachable.",
+            Self::ActionNotPermittedInProtectionZone => {
                 "This action is not permitted in a protection zone."
             }
-            ReturnValue::YouMayNotAttackThisPlayer => "You may not attack this person.",
-            ReturnValue::YouMayNotAttackThisCreature => "You may not attack this creature.",
-            ReturnValue::YouMayNotAttackAPersonInProtectionZone => {
+            Self::YouMayNotAttackThisPlayer => "You may not attack this person.",
+            Self::YouMayNotAttackThisCreature => "You may not attack this creature.",
+            Self::YouMayNotAttackAPersonInProtectionZone => {
                 "You may not attack a person in a protection zone."
             }
-            ReturnValue::YouMayNotAttackAPersonWhileInProtectionZone => {
+            Self::YouMayNotAttackAPersonWhileInProtectionZone => {
                 "You may not attack a person while you are in a protection zone."
             }
-            ReturnValue::YouCanOnlyUseItOnCreatures => "You can only use it on creatures.",
-            ReturnValue::TurnSecureModeToAttackUnmarkedPlayers => {
+            Self::YouCanOnlyUseItOnCreatures => "You can only use it on creatures.",
+            Self::TurnSecureModeToAttackUnmarkedPlayers => {
                 "Turn secure mode off if you really want to attack unmarked players."
             }
-            ReturnValue::YouNeedPremiumAccount => "You need a premium account.",
-            ReturnValue::YouNeedToLearnThisSpell => "You must learn this spell first.",
-            ReturnValue::YourVocationCannotUseThisSpell => {
+            Self::YouNeedPremiumAccount => "You need a premium account.",
+            Self::YouNeedToLearnThisSpell => "You must learn this spell first.",
+            Self::YourVocationCannotUseThisSpell => {
                 "You have the wrong vocation to cast this spell."
             }
-            ReturnValue::YouNeedAWeaponToUseThisSpell => {
-                "You need to equip a weapon to use this spell."
-            }
-            ReturnValue::PlayerIsPzLockedLeavePvpZone => {
+            Self::YouNeedAWeaponToUseThisSpell => "You need to equip a weapon to use this spell.",
+            Self::PlayerIsPzLockedLeavePvpZone => {
                 "You can not leave a pvp zone after attacking another player."
             }
-            ReturnValue::PlayerIsPzLockedEnterPvpZone => {
+            Self::PlayerIsPzLockedEnterPvpZone => {
                 "You can not enter a pvp zone after attacking another player."
             }
-            ReturnValue::ActionNotPermittedInANoPvpZone => {
+            Self::ActionNotPermittedInANoPvpZone => {
                 "This action is not permitted in a non pvp zone."
             }
-            ReturnValue::YouCannotLogoutHere => "You can not logout here.",
+            Self::YouCannotLogoutHere => "You can not logout here.",
             // 7.72 `MAGICITEM` (`sending.cc:324`).
-            ReturnValue::YouNeedAMagicItemToCastSpell => {
-                "A magic item is necessary to cast this spell."
-            }
-            ReturnValue::CannotConjureItemHere => "You cannot conjure items here.",
-            ReturnValue::YouNeedToSplitYourSpears => "You need to split your spears first.",
-            ReturnValue::NameIsTooAmbiguous => "Playername is ambiguous.",
-            ReturnValue::CanOnlyUseOneShield => "You may use only one shield.",
-            ReturnValue::NoPartyMembersInRange => "No party members in range.",
-            ReturnValue::YouAreNotTheOwner => "You are not the owner.",
-            ReturnValue::NoSuchRaidExists => "No such raid exists.",
-            ReturnValue::AnotherRaidIsAlreadyExecuting => "Another raid is already executing.",
-            ReturnValue::TradePlayerFarAway => "Trade player is too far away.",
-            ReturnValue::YouDontOwnThisHouse => "You don't own this house.",
-            ReturnValue::TradePlayerAlreadyOwnsAHouse => "Trade player already owns a house.",
-            ReturnValue::TradePlayerHighestBidder => {
+            Self::YouNeedAMagicItemToCastSpell => "A magic item is necessary to cast this spell.",
+            Self::CannotConjureItemHere => "You cannot conjure items here.",
+            Self::YouNeedToSplitYourSpears => "You need to split your spears first.",
+            Self::NameIsTooAmbiguous => "Playername is ambiguous.",
+            Self::CanOnlyUseOneShield => "You may use only one shield.",
+            Self::NoPartyMembersInRange => "No party members in range.",
+            Self::YouAreNotTheOwner => "You are not the owner.",
+            Self::NoSuchRaidExists => "No such raid exists.",
+            Self::AnotherRaidIsAlreadyExecuting => "Another raid is already executing.",
+            Self::TradePlayerFarAway => "Trade player is too far away.",
+            Self::YouDontOwnThisHouse => "You don't own this house.",
+            Self::TradePlayerAlreadyOwnsAHouse => "Trade player already owns a house.",
+            Self::TradePlayerHighestBidder => {
                 "Trade player is currently the highest bidder of an auctioned house."
             }
-            ReturnValue::YouCannotTradeThisHouse => "You can not trade this house.",
-            ReturnValue::YouDontHaveRequiredProfession => "You don't have the required profession.",
-            ReturnValue::CannotMoveItemIsNotStoreItem => {
+            Self::YouCannotTradeThisHouse => "You can not trade this house.",
+            Self::YouDontHaveRequiredProfession => "You don't have the required profession.",
+            Self::CannotMoveItemIsNotStoreItem => {
                 "You cannot move this item into your Store inbox as it was not bought in the Store."
             }
-            ReturnValue::ItemCannotBeMovedThere => "This item cannot be moved there.",
-            ReturnValue::YouCannotUseThisBed => {
+            Self::ItemCannotBeMovedThere => "This item cannot be moved there.",
+            Self::YouCannotUseThisBed => {
                 "This bed can't be used, but Premium Account players can rent houses and sleep in beds there to regain health and mana."
             }
-            ReturnValue::TooManyParts => "There are too many parts.",
-            ReturnValue::NotCumulable => "This object is not stackable.",
-            ReturnValue::NoMatch => "This object does not match.",
-            ReturnValue::TooManyTradeObjects => "You can only trade up to 100 objects at one time.",
+            Self::TooManyParts => "There are too many parts.",
+            Self::NotCumulable => "This object is not stackable.",
+            Self::NoMatch => "This object does not match.",
+            Self::TooManyTradeObjects => "You can only trade up to 100 objects at one time.",
             // `RETURNVALUE_NOTPOSSIBLE`, `RETURNVALUE_CREATUREBLOCK`, etc. — `tools.cpp` default.
-            ReturnValue::NotPossible | ReturnValue::CreatureBlock => "Sorry, not possible.",
+            Self::NotPossible | Self::CreatureBlock => "Sorry, not possible.",
         }
     }
 }

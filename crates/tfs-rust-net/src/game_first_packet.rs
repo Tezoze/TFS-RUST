@@ -29,8 +29,8 @@ impl LoginIdentity {
     /// Display form for logs (name as-is, number rendered decimal).
     pub fn as_display(&self) -> String {
         match self {
-            LoginIdentity::AccountName(n) => n.clone(),
-            LoginIdentity::AccountNumber(n) => n.to_string(),
+            Self::AccountName(n) => n.clone(),
+            Self::AccountNumber(n) => n.to_string(),
         }
     }
 }

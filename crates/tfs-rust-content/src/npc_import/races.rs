@@ -17,7 +17,7 @@ pub fn load_race_names(mon_dir: &Path) -> ImportResult<HashMap<i32, String>> {
     let mut out = HashMap::new();
     let entries =
         std::fs::read_dir(mon_dir).map_err(|e| ImportError::io(mon_dir, e.to_string()))?;
-    for entry in entries.filter_map(|e| e.ok()) {
+    for entry in entries.filter_map(std::result::Result::ok) {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("mon") {
             continue;
@@ -72,7 +72,7 @@ pub fn resolve_summon_races(
                             def.name
                         ))
                     })?;
-                    *monster = name.clone();
+                    monster.clone_from(name);
                 }
             }
         }

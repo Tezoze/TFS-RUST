@@ -17,8 +17,7 @@ fn main() {
     let sec_dir = PathBuf::from(args.next().expect("7.72 map dir"));
     let otbm = args
         .next()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("data/world/forgotten.otbm"));
+        .map_or_else(|| root.join("data/world/forgotten.otbm"), PathBuf::from);
 
     let db = ItemDatabase::load_ron(&root.join("data/items/772/items.ron")).expect("items.ron");
     let disguise: HashMap<u16, u16> = db

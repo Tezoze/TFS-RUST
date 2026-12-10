@@ -95,8 +95,7 @@ impl GameWorld {
         let target_name = self
             .creatures
             .get(target)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_else(|| name.to_string());
+            .map_or_else(|| name.to_string(), |k| k.base().name.clone());
         tracing::info!(
             ?cid,
             target = %target_name,
@@ -182,8 +181,7 @@ impl GameWorld {
         let name = self
             .creatures
             .get(cid)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_default();
+            .map_or_default(|k| k.base().name.clone());
         let pos = self.creatures.get(cid).map(|k| k.position());
         tracing::info!(
             player = %name,
@@ -291,8 +289,7 @@ impl GameWorld {
         let name = self
             .creatures
             .get(reporter)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_default();
+            .map_or_default(|k| k.base().name.clone());
         if let Some(conn) = self.conn_for_creature(reporter) {
             self.enqueue_outgoing(conn, encode_lock_rule_report());
         }
@@ -307,8 +304,7 @@ impl GameWorld {
         let name = self
             .creatures
             .get(reporter)
-            .map(|k| k.base().name.clone())
-            .unwrap_or_default();
+            .map_or_default(|k| k.base().name.clone());
         if !report.pending
             && let Some(gm) = report.gamemaster
             && let Some(conn) = self.conn_for_creature(gm)
@@ -345,8 +341,7 @@ impl GameWorld {
         let users: Vec<CreatureId> = self
             .chat
             .get_channel(crate::chat::CHANNEL_RULE_REP)
-            .map(|ch| ch.users.iter().copied().collect())
-            .unwrap_or_default();
+            .map_or_default(|ch| ch.users.iter().copied().collect());
         // Mode 6 carries a `u32` request age, not a channel id
         // (772 `SendTalk` `sending.cc:1358`, `CreateGamemasterRequest` `sending.cc:1746`).
         let msg = encode_rvr_talk_800(&name, level, TALK_GAMEMASTER_REQUEST, text);
@@ -360,8 +355,7 @@ impl GameWorld {
         let users: Vec<CreatureId> = self
             .chat
             .get_channel(crate::chat::CHANNEL_RULE_REP)
-            .map(|ch| ch.users.iter().copied().collect())
-            .unwrap_or_default();
+            .map_or_default(|ch| ch.users.iter().copied().collect());
         for member in users {
             if let Some(conn) = self.conn_for_creature(member) {
                 self.enqueue_outgoing(conn, packet.clone());

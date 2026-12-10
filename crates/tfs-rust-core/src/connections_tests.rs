@@ -326,9 +326,8 @@ fn dead_connection_map_presence_until_logout_possible() {
     world.unregister_conn_mapping(conn);
     world.creature_begin_logout(player, false, false);
 
-    let p = match world.creatures.get(player) {
-        Some(CreatureKind::Player(p)) => p,
-        _ => panic!("body must remain on map"),
+    let Some(CreatureKind::Player(p)) = world.creatures.get(player) else {
+        panic!("body must remain on map")
     };
     assert!(p.base.logging_out);
     assert_eq!(
@@ -422,9 +421,8 @@ fn relog_takeover_while_combat_locked_logging_out() {
     assert_eq!(cid, player);
     assert!(old_conn.is_none(), "no prior TCP on deferred body");
 
-    let p = match world.creatures.get(player) {
-        Some(CreatureKind::Player(p)) => p,
-        _ => panic!("same body must remain"),
+    let Some(CreatureKind::Player(p)) = world.creatures.get(player) else {
+        panic!("same body must remain")
     };
     assert!(!p.base.logging_out);
     assert!(!p.base.logout_allowed);

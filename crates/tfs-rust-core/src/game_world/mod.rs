@@ -376,8 +376,7 @@ impl GameWorld {
             game_state: crate::game_state::GameState::Normal,
             started_at_unix: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0),
+                .map_or(0, |d| d.as_secs() as i64),
             players_record: 0,
             server_save: crate::persistence::server_save::ServerSaveController::from_world_config(
                 config.as_ref(),

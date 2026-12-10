@@ -168,12 +168,7 @@ fn accumulate_coin_stacks(
 
 /// TFS `ItemType::getWeight(count)` — `weight * max(1, count)`.
 fn item_type_weight(world: &GameWorld, item_type: u16, count: u16) -> u32 {
-    let unit = world
-        .items_db
-        .items
-        .get(&item_type)
-        .map(|t| t.weight)
-        .unwrap_or(0);
+    let unit = world.items_db.items.get(&item_type).map_or(0, |t| t.weight);
     unit.saturating_mul(u32::from(count.max(1)))
 }
 

@@ -482,8 +482,7 @@ impl GameWorld {
             name = self
                 .creatures
                 .get(monster_id)
-                .map(|k| k.base().name.as_str())
-                .unwrap_or("?"),
+                .map_or("?", |k| k.base().name.as_str()),
             mover_id = target_id.data().as_ffi(),
             kind = "combat_move_rearm",
             cheb = chebyshev(pos, target_pos),

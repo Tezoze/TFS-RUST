@@ -8,9 +8,11 @@ fn data_monster() -> PathBuf {
 
 fn repo_items() -> ItemDatabase {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    ItemDatabase::load_ron(&root.join("data/items/772/items.ron")).unwrap_or(ItemDatabase {
-        items: HashMap::new(),
-        client_to_server: HashMap::new(),
+    ItemDatabase::load_ron(&root.join("data/items/772/items.ron")).unwrap_or_else(|_| {
+        ItemDatabase {
+            items: HashMap::new(),
+            client_to_server: HashMap::new(),
+        }
     })
 }
 
@@ -196,7 +198,7 @@ fn all_lua_monsters_emit_parse_round_trip() {
     let mut n = 0usize;
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .expect("read dir")
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .map(|e| e.path())
         .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("lua"))
         .filter(|p| {
@@ -296,17 +298,15 @@ fn load_dir_lua_keys_by_name_skips_hash_prefix() {
 fn load_dir_duplicate_name_fails() {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_nanos());
     let dir = std::env::temp_dir().join(format!("tfs-mon-lua-dup-{nanos}"));
     std::fs::create_dir_all(&dir).unwrap();
     let src = "return { schema = 1, name = \"Rat\" }\n";
     std::fs::write(dir.join("a.lua"), src).unwrap();
     std::fs::write(dir.join("b.lua"), src).unwrap();
     let items = empty_items();
-    let err = match load_monster_dir(&dir, &items) {
-        Err(e) => e,
-        Ok(_) => panic!("duplicate name should fail"),
+    let Err(err) = load_monster_dir(&dir, &items) else {
+        panic!("duplicate name should fail")
     };
     let msg = err.to_string();
     assert!(msg.contains("duplicate"), "{msg}");

@@ -70,8 +70,7 @@ fn profile_for_active_vocation(
     let active_id = active_vocation_id(vocations, stored_id, premium, premium_promotion);
     vocations
         .get(active_id)
-        .map(VocationProfile::from_def)
-        .unwrap_or_else(VocationProfile::none_vocation)
+        .map_or_else(VocationProfile::none_vocation, VocationProfile::from_def)
 }
 
 impl GameWorld {
@@ -153,8 +152,7 @@ mod tests {
         let mut path = std::env::temp_dir();
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         path.push(format!(
             "tfs-premium-promotion-{}-{nanos}.lua",
             std::process::id()

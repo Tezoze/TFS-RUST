@@ -16,7 +16,7 @@ use crate::tile::flags as tilestate;
 impl GameWorld {
     /// After an item is on a tile — trash consume or teleport dest (`Tile::addThing` specials).
     pub(crate) fn apply_tile_item_specials(&mut self, pos: Position, item_id: ItemId) {
-        let flags = self.map.get_tile(pos).map(|t| t.body().flags).unwrap_or(0);
+        let flags = self.map.get_tile(pos).map_or(0, |t| t.body().flags);
         if flags & tilestate::MAILBOX != 0 {
             // `SendMail` is a collision rule: it runs in `item_collision_772`, at the end of
             // the `Move` (after the mover's inventory and stats are announced).
@@ -37,7 +37,7 @@ impl GameWorld {
         cid: crate::ids::CreatureId,
         pos: Position,
     ) {
-        let flags = self.map.get_tile(pos).map(|t| t.body().flags).unwrap_or(0);
+        let flags = self.map.get_tile(pos).map_or(0, |t| t.body().flags);
         if flags & tilestate::TELEPORT == 0 {
             return;
         }
@@ -128,8 +128,7 @@ impl GameWorld {
             .items
             .get(tele_id)
             .and_then(|i| self.items_db.items.get(&i.item_type))
-            .map(|t| t.magic_effect)
-            .unwrap_or(0);
+            .map_or(0, |t| t.magic_effect);
         Some((dest, effect))
     }
 
@@ -141,8 +140,7 @@ impl GameWorld {
         self.tile_special_item(pos, pred)
             .and_then(|id| self.items.get(id))
             .and_then(|i| self.items_db.items.get(&i.item_type))
-            .map(|t| t.magic_effect)
-            .unwrap_or(0)
+            .map_or(0, |t| t.magic_effect)
     }
 
     fn tile_special_item(
@@ -445,9 +443,7 @@ mod tests {
         );
         assert!(
             first_6d.unwrap() < first_64.unwrap(),
-            "walk NotifyGo must precede teleport 0x64 (got 0x6D at {:?}, 0x64 at {:?})",
-            first_6d,
-            first_64
+            "walk NotifyGo must precede teleport 0x64 (got 0x6D at {first_6d:?}, 0x64 at {first_64:?})"
         );
         let first_6c = packets.iter().position(|p| !p.is_empty() && p[0] == 0x6C);
         if let (Some(c), Some(d)) = (first_6c, first_6d) {

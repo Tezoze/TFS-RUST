@@ -308,11 +308,7 @@ impl GameWorld {
         // `Damage(Master, Damage, DamageType)` — `crcombat.cc:732`. The shared path handles
         // typed immunities (M3′), mana shield (M5), and death.
         let damage_type = wand_def.element;
-        let hp_before = self
-            .creatures
-            .get(target_id)
-            .map(|k| k.base().health)
-            .unwrap_or(0);
+        let hp_before = self.creatures.get(target_id).map_or(0, |k| k.base().health);
         let damage_scalar = self.combat_execute_with_stimulus(
             Some(cid),
             target_id,
@@ -328,8 +324,7 @@ impl GameWorld {
         let _hp_after = if target_alive {
             self.creatures
                 .get(target_id)
-                .map(|k| k.base().health)
-                .unwrap_or(hp_before)
+                .map_or(hp_before, |k| k.base().health)
         } else {
             0
         };
@@ -467,8 +462,8 @@ impl GameWorld {
                 (Some(a), Some(b)) => (a.base().position, b.base().position),
                 _ => return RangedAttackResult::Rearm,
             };
-        let dist_x = (master_pos.x as i32 - target_pos.x as i32).abs();
-        let dist_y = (master_pos.y as i32 - target_pos.y as i32).abs();
+        let dist_x = (i32::from(master_pos.x) - i32::from(target_pos.x)).abs();
+        let dist_y = (i32::from(master_pos.y) - i32::from(target_pos.y)).abs();
         let cheb = dist_x.max(dist_y);
 
         // Range check — `BOWRANGE` / `THROWRANGE` via `player_weapon_max_range`
@@ -502,7 +497,7 @@ impl GameWorld {
                         self.mechanics.profile.damage_formula,
                         crate::formulas::DamageFormula::Modern
                     ) {
-                        p.vocation_profile.formula.dist_damage as f64
+                        f64::from(p.vocation_profile.formula.dist_damage)
                     } else {
                         1.0
                     },
@@ -581,7 +576,7 @@ impl GameWorld {
                     level,
                     &self.parity_rng,
                 );
-                let attack_roll = ((attack_roll as f64) * dist_mult).floor() as i32;
+                let attack_roll = (f64::from(attack_roll) * dist_mult).floor() as i32;
 
                 // H1/H3 — Armor moves into the shared path (`combat_execute_with_stimulus`),
                 // after PvP-half/absorb. Defense roll stays here (before the shared call),
@@ -628,11 +623,7 @@ impl GameWorld {
                     self.broadcast_magic_effect(target_pos, 4u8);
                 }
 
-                let hp_before = self
-                    .creatures
-                    .get(target_id)
-                    .map(|k| k.base().health)
-                    .unwrap_or(0);
+                let hp_before = self.creatures.get(target_id).map_or(0, |k| k.base().health);
                 let damage_scalar = self.combat_execute_with_stimulus(
                     Some(cid),
                     target_id,
@@ -652,8 +643,7 @@ impl GameWorld {
                 let _hp_after = if target_alive {
                     self.creatures
                         .get(target_id)
-                        .map(|k| k.base().health)
-                        .unwrap_or(hp_before)
+                        .map_or(hp_before, |k| k.base().health)
                 } else {
                     0
                 };
@@ -679,8 +669,8 @@ impl GameWorld {
                 dy = self.parity_rng.random(-1, 1);
             }
             let mut drop = Position::new(
-                (target_pos.x as i32 + dx).max(0) as u16,
-                (target_pos.y as i32 + dy).max(0) as u16,
+                (i32::from(target_pos.x) + dx).max(0) as u16,
+                (i32::from(target_pos.y) + dy).max(0) as u16,
                 target_pos.z,
             );
             // 772 `!BANK || UNLAY || !ThrowPossible` → revert (`crcombat.cc:822-827`).
@@ -800,8 +790,8 @@ impl GameWorld {
         let mut hit_ids: Vec<CreatureId> = Vec::new();
         for (dx, dy) in offsets {
             let pos = Position::new(
-                (center.x as i32 + dx).max(0) as u16,
-                (center.y as i32 + dy).max(0) as u16,
+                (i32::from(center.x) + dx).max(0) as u16,
+                (i32::from(center.y) + dy).max(0) as u16,
                 center.z,
             );
             self.broadcast_magic_effect(pos, 7u8); // EFFECT_FIRE_BURST

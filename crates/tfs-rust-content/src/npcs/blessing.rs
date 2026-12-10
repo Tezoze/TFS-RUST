@@ -16,32 +16,32 @@ pub enum Blessing {
 }
 
 impl Blessing {
-    pub const ALL: [Blessing; 6] = [
-        Blessing::Shielding,
-        Blessing::Embrace,
-        Blessing::Suns,
-        Blessing::Spark,
-        Blessing::Solitude,
-        Blessing::Twist,
+    pub const ALL: [Self; 6] = [
+        Self::Shielding,
+        Self::Embrace,
+        Self::Suns,
+        Self::Spark,
+        Self::Solitude,
+        Self::Twist,
     ];
 
     /// The five blessings death loss counts. Twist is not one of them.
-    pub const COUNTED: [Blessing; 5] = [
-        Blessing::Shielding,
-        Blessing::Embrace,
-        Blessing::Suns,
-        Blessing::Spark,
-        Blessing::Solitude,
+    pub const COUNTED: [Self; 5] = [
+        Self::Shielding,
+        Self::Embrace,
+        Self::Suns,
+        Self::Spark,
+        Self::Solitude,
     ];
 
     pub fn word(self) -> &'static str {
         match self {
-            Blessing::Shielding => "shielding",
-            Blessing::Embrace => "embrace",
-            Blessing::Suns => "suns",
-            Blessing::Spark => "spark",
-            Blessing::Solitude => "solitude",
-            Blessing::Twist => "twist",
+            Self::Shielding => "shielding",
+            Self::Embrace => "embrace",
+            Self::Suns => "suns",
+            Self::Spark => "spark",
+            Self::Solitude => "solitude",
+            Self::Twist => "twist",
         }
     }
 
@@ -52,12 +52,12 @@ impl Blessing {
 
     pub fn bit(self) -> u32 {
         match self {
-            Blessing::Shielding => 0,
-            Blessing::Embrace => 1,
-            Blessing::Suns => 2,
-            Blessing::Spark => 3,
-            Blessing::Solitude => 4,
-            Blessing::Twist => 5,
+            Self::Shielding => 0,
+            Self::Embrace => 1,
+            Self::Suns => 2,
+            Self::Spark => 3,
+            Self::Solitude => 4,
+            Self::Twist => 5,
         }
     }
 
@@ -68,12 +68,12 @@ impl Blessing {
     /// 772 quest id. Twist has none. Quest 199 is not a blessing.
     pub fn quest_id(self) -> Option<u32> {
         match self {
-            Blessing::Solitude => Some(101),
-            Blessing::Spark => Some(102),
-            Blessing::Suns => Some(103),
-            Blessing::Shielding => Some(104),
-            Blessing::Embrace => Some(105),
-            Blessing::Twist => None,
+            Self::Solitude => Some(101),
+            Self::Spark => Some(102),
+            Self::Suns => Some(103),
+            Self::Shielding => Some(104),
+            Self::Embrace => Some(105),
+            Self::Twist => None,
         }
     }
 

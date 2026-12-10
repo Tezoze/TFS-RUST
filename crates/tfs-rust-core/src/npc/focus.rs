@@ -301,7 +301,9 @@ impl GameWorld {
             return false;
         }
         let r = i32::from(radius);
-        if (dest.x as i32 - home.x as i32).abs() > r || (dest.y as i32 - home.y as i32).abs() > r {
+        if (i32::from(dest.x) - i32::from(home.x)).abs() > r
+            || (i32::from(dest.y) - i32::from(home.y)).abs() > r
+        {
             return false;
         }
         let Some(tile) = self.map.get_tile(dest) else {
@@ -363,9 +365,9 @@ impl GameWorld {
                 Some(k) => {
                     let p = k.position();
                     p.z == npc_pos.z
-                        && (p.x as i32 - npc_pos.x as i32).unsigned_abs()
+                        && (i32::from(p.x) - i32::from(npc_pos.x)).unsigned_abs()
                             < tuning.focus_range_x as u32
-                        && (p.y as i32 - npc_pos.y as i32).unsigned_abs()
+                        && (i32::from(p.y) - i32::from(npc_pos.y)).unsigned_abs()
                             < tuning.focus_range_y as u32
                 }
                 None => false,
@@ -703,15 +705,13 @@ impl GameWorld {
                         .active_conditions
                         .iter()
                         .find(|c| c.ctype == ConditionType::Poison)
-                        .map(|c| c.timer_rounds_left.unwrap_or(1).max(0))
-                        .unwrap_or(0);
+                        .map_or(0, |c| c.timer_rounds_left.unwrap_or(1).max(0));
                     let burning = p
                         .base
                         .active_conditions
                         .iter()
                         .find(|c| c.ctype == ConditionType::Fire)
-                        .map(|c| c.timer_rounds_left.unwrap_or(1).max(0))
-                        .unwrap_or(0);
+                        .map_or(0, |c| c.timer_rounds_left.unwrap_or(1).max(0));
                     (
                         p.base.name.clone(),
                         match p.sex {
@@ -763,28 +763,21 @@ impl GameWorld {
                     crate::creature::CreatureKind::Npc(n) => Some(n),
                     _ => None,
                 })
-                .map(|n| {
+                .map_or(0, |n| {
                     if program.policy == DialoguePolicy::PerPlayer {
-                        n.runtime
-                            .player_sessions
-                            .get(&player)
-                            .map(|s| s.data)
-                            .unwrap_or(0)
+                        n.runtime.player_sessions.get(&player).map_or(0, |s| s.data)
                     } else {
                         n.runtime.data
                     }
-                })
-                .unwrap_or(0);
+                });
             world.player_get_item_type_count_npc(player, item_id, data) as i32
         };
         let quest = |id: u32| -> i32 { shared.borrow().player_quest_value_772(player, id) };
         let spell_k = |id: i32| -> i32 {
             match shared.borrow().creatures.get(player) {
-                Some(CreatureKind::Player(p)) => p
-                    .persist
-                    .as_ref()
-                    .map(|b| i32::from(crate::spell::learn::persist_knows_spell_nr(&b.spells, id)))
-                    .unwrap_or(0),
+                Some(CreatureKind::Player(p)) => p.persist.as_ref().map_or(0, |b| {
+                    i32::from(crate::spell::learn::persist_knows_spell_nr(&b.spells, id))
+                }),
                 _ => 0,
             }
         };
@@ -937,7 +930,7 @@ impl GameWorld {
                     s.data = v;
                 }
                 if let Some(ref v) = plan.session_string {
-                    s.session_string = v.clone();
+                    s.session_string.clone_from(v);
                 }
             } else {
                 if let Some(v) = plan.topic {
@@ -956,7 +949,7 @@ impl GameWorld {
                     npc.runtime.data = v;
                 }
                 if let Some(ref v) = plan.session_string {
-                    npc.runtime.session_string = v.clone();
+                    npc.runtime.session_string.clone_from(v);
                 }
             }
 
@@ -1099,8 +1092,8 @@ impl GameWorld {
             None => return false,
         };
         p.z == npc_pos.z
-            && (p.x as i32 - npc_pos.x as i32).unsigned_abs() < tuning.focus_range_x as u32
-            && (p.y as i32 - npc_pos.y as i32).unsigned_abs() < tuning.focus_range_y as u32
+            && (i32::from(p.x) - i32::from(npc_pos.x)).unsigned_abs() < tuning.focus_range_x as u32
+            && (i32::from(p.y) - i32::from(npc_pos.y)).unsigned_abs() < tuning.focus_range_y as u32
     }
 }
 

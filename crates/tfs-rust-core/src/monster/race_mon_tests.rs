@@ -57,8 +57,7 @@ fn race_stem(lua_stem: &str) -> String {
 fn file_stem(path: &str) -> String {
     std::path::Path::new(path)
         .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default()
+        .map_or_default(|s| s.to_string_lossy().into_owned())
 }
 
 struct Races {
@@ -214,8 +213,7 @@ fn runtime_spell_row(
                 && (o.look_head, o.look_body, o.look_legs, o.look_feet) != (0, 0, 0, 0)
             {
                 notes.push(format!(
-                    "outfit spell copies colors of {:?}; 7.72 keeps only the look type",
-                    monster
+                    "outfit spell copies colors of {monster:?}; 7.72 keeps only the look type"
                 ));
             }
             let id = look.map_or(0, |o| o.look_type);

@@ -383,8 +383,7 @@ impl GameWorld {
             let master_pos = self
                 .creatures
                 .get(master_id)
-                .map(|k| k.position())
-                .unwrap_or(summon_pos);
+                .map_or(summon_pos, |k| k.position());
             // C++ non-player master on a different floor → despawn (`crnonpl.cc:2373`).
             if !master_is_player && master_pos.z != summon_pos.z {
                 tracing::debug!(
@@ -410,9 +409,9 @@ impl GameWorld {
                 true
             } else {
                 // C++ `|Δz| > 1 || |Δx| > 30 || |Δy| > 30` → despawn (`crnonpl.cc:2376`).
-                let dz = (master_pos.z as i32 - summon_pos.z as i32).unsigned_abs();
-                let dx = (master_pos.x as i32 - summon_pos.x as i32).unsigned_abs();
-                let dy = (master_pos.y as i32 - summon_pos.y as i32).unsigned_abs();
+                let dz = (i32::from(master_pos.z) - i32::from(summon_pos.z)).unsigned_abs();
+                let dx = (i32::from(master_pos.x) - i32::from(summon_pos.x)).unsigned_abs();
+                let dy = (i32::from(master_pos.y) - i32::from(summon_pos.y)).unsigned_abs();
                 if dz > 1 || dx > 30 || dy > 30 {
                     tracing::debug!(
                         ?cid,
@@ -531,8 +530,8 @@ impl GameWorld {
         if tp.z != pos.z {
             return true;
         }
-        if (pos.x as i32 - tp.x as i32).unsigned_abs() > 10
-            || (pos.y as i32 - tp.y as i32).unsigned_abs() > 10
+        if (i32::from(pos.x) - i32::from(tp.x)).unsigned_abs() > 10
+            || (i32::from(pos.y) - i32::from(tp.y)).unsigned_abs() > 10
         {
             return true;
         }
@@ -698,8 +697,8 @@ impl GameWorld {
             if tp.z != pos.z {
                 continue;
             }
-            let dx = (tp.x as i32 - pos.x as i32).abs();
-            let dy = (tp.y as i32 - pos.y as i32).abs();
+            let dx = (i32::from(tp.x) - i32::from(pos.x)).abs();
+            let dy = (i32::from(tp.y) - i32::from(pos.y)).abs();
             if dx > 10 || dy > 10 {
                 continue;
             }
@@ -722,8 +721,7 @@ impl GameWorld {
                 2 => self
                     .creatures
                     .get(cid)
-                    .map(|k| k.base().damage_map.damage_by(target_id) as i32)
-                    .unwrap_or(0),
+                    .map_or(0, |k| k.base().damage_map.damage_by(target_id) as i32),
                 _ => 0,
             };
             let tie = self.parity_random(0, 99);
@@ -956,11 +954,7 @@ impl GameWorld {
             return;
         };
         if tracing::enabled!(target: "chase", tracing::Level::TRACE) {
-            let target_pos = self
-                .creatures
-                .get(chase_id)
-                .map(|k| k.position())
-                .unwrap_or(pos);
+            let target_pos = self.creatures.get(chase_id).map_or(pos, |k| k.position());
             let cheb = chebyshev(pos, target_pos);
             let los_clear = self.monster_sight_clear(pos, target_pos);
             let state_str = format!("{state:?}");

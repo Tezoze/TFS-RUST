@@ -97,7 +97,7 @@ pub fn load_spawn_xml(path: &Path) -> Result<Vec<SpawnZone>> {
             .unwrap_or(-1);
 
         let mut entries = Vec::new();
-        for child in spawn.children().filter(|n| n.is_element()) {
+        for child in spawn.children().filter(roxmltree::Node::is_element) {
             let tag = child.tag_name().name();
             if tag.eq_ignore_ascii_case("monster") {
                 let name = child.attribute("name").unwrap_or("").to_string();
@@ -115,8 +115,8 @@ pub fn load_spawn_xml(path: &Path) -> Result<Vec<SpawnZone>> {
                     .unwrap_or(60i32);
                 let dir = child.attribute("direction").and_then(|a| a.parse().ok());
                 let pos = Position::new(
-                    (center.x as i32 + ox).max(0) as u16,
-                    (center.y as i32 + oy).max(0) as u16,
+                    (i32::from(center.x) + ox).max(0) as u16,
+                    (i32::from(center.y) + oy).max(0) as u16,
                     center.z,
                 );
                 entries.push(SpawnEntry::Monster {
@@ -139,8 +139,8 @@ pub fn load_spawn_xml(path: &Path) -> Result<Vec<SpawnZone>> {
                     .and_then(|a| a.parse().ok())
                     .unwrap_or(60i32);
                 let pos = Position::new(
-                    (center.x as i32 + ox).max(0) as u16,
-                    (center.y as i32 + oy).max(0) as u16,
+                    (i32::from(center.x) + ox).max(0) as u16,
+                    (i32::from(center.y) + oy).max(0) as u16,
                     center.z,
                 );
                 let mut monsters = Vec::new();
@@ -176,8 +176,8 @@ pub fn load_spawn_xml(path: &Path) -> Result<Vec<SpawnZone>> {
                     .unwrap_or(60i32);
                 let dir = child.attribute("direction").and_then(|a| a.parse().ok());
                 let pos = Position::new(
-                    (center.x as i32 + ox).max(0) as u16,
-                    (center.y as i32 + oy).max(0) as u16,
+                    (i32::from(center.x) + ox).max(0) as u16,
+                    (i32::from(center.y) + oy).max(0) as u16,
                     center.z,
                 );
                 entries.push(SpawnEntry::Npc {

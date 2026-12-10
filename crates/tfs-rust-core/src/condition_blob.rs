@@ -145,7 +145,7 @@ fn write_one(w: &mut PropWriteStream, cond: &ActiveCondition) {
         } => {
             w.write_u8(CONDITIONATTR_OUTFIT);
             // `Outfit_t` — `enums.h:500-509` (raw struct write).
-            w.write_u16((*look_type).clamp(0, u16::MAX as i32) as u16);
+            w.write_u16((*look_type).clamp(0, i32::from(u16::MAX)) as u16);
             w.write_u16(*look_type_ex);
             w.write_u16(0); // lookMount
             w.write_u8(0); // head

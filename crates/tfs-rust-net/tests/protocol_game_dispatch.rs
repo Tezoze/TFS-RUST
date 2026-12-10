@@ -27,7 +27,7 @@ fn parses_move_north() {
             assert_eq!(conn_id, ConnId(1));
             match packet {
                 GamePacket::Move(Direction::North) => {}
-                p => panic!("expected Move North, got {:?}", p),
+                p => panic!("expected Move North, got {p:?}"),
             }
         }
         _ => panic!("expected Game"),
@@ -53,8 +53,7 @@ fn accepts_772_rule_violation_opcode() {
     // recognized as supported (not the "not valid for protocol" rejection).
     let err = game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V772)
         .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
+        .map_or_default(|e| e.to_string());
     assert!(
         !err.contains("not valid for protocol"),
         "0x9B should be a supported 772 opcode, got: {err}"
@@ -75,7 +74,7 @@ fn parse_auto_walk_valid() {
                         vec![Direction::West, Direction::North, Direction::East]
                     );
                 }
-                p => panic!("expected AutoWalk, got {:?}", p),
+                p => panic!("expected AutoWalk, got {p:?}"),
             },
             _ => panic!("expected Game command"),
         }
@@ -140,8 +139,7 @@ fn rejects_market_opcode_on_800() {
     assert!(game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V800).is_err());
     let err = game_command_from_payload(ConnId(1), &[0x9Bu8], ProtocolVersion::V800)
         .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
+        .map_or_default(|e| e.to_string());
     assert!(
         !err.contains("not valid for protocol"),
         "0x9B should be a supported 800 opcode, got: {err}"
@@ -156,7 +154,7 @@ fn parse_auto_walk_800_allows_over_128() {
     match cmd {
         GameCommand::Game { packet, .. } => match packet {
             GamePacket::AutoWalk { path } => assert_eq!(path.len(), 129),
-            p => panic!("expected AutoWalk, got {:?}", p),
+            p => panic!("expected AutoWalk, got {p:?}"),
         },
         _ => panic!("expected Game command"),
     }
@@ -174,7 +172,7 @@ fn parse_set_outfit_800_reads_addons_not_mount() {
                 assert_eq!(o.look_addons, 3);
                 assert_eq!(o.look_mount, 0);
             }
-            p => panic!("expected SetOutfit, got {:?}", p),
+            p => panic!("expected SetOutfit, got {p:?}"),
         },
         _ => panic!("expected Game command"),
     }
@@ -192,7 +190,7 @@ fn parse_say_800_anonymous_channel_is_mode_14() {
                 assert_eq!(s.channel_id, 1);
                 assert_eq!(s.text, "hi");
             }
-            p => panic!("expected Say, got {:?}", p),
+            p => panic!("expected Say, got {p:?}"),
         },
         _ => panic!("expected Game command"),
     }

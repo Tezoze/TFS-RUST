@@ -170,7 +170,7 @@ impl GameWorld {
             && let Some(item) = self.items.get_mut(item_id)
             && !item.attributes.as_deref().is_some_and(|a| a.has_charges())
         {
-            item.set_charges(charges.min(u16::MAX as u32) as u16);
+            item.set_charges(charges.min(u32::from(u16::MAX)) as u16);
         }
 
         // 7.72 `NotifyChangeInventory` (`cract.cc`) counts a `SKILLBOOST` only when the
@@ -186,8 +186,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&ability_type)
-            .map(|it| it.abilities.clone())
-            .unwrap_or_default();
+            .map_or_default(|it| it.abilities.clone());
 
         if let Some(p) = self.creatures.player_mut(cid) {
             p.set_item_ability(slot, true);
@@ -222,8 +221,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item_type)
-            .map(|it| it.abilities.clone())
-            .unwrap_or_default();
+            .map_or_default(|it| it.abilities.clone());
 
         if let Some(p) = self.creatures.player_mut(cid) {
             p.set_item_ability(slot, false);
@@ -247,8 +245,7 @@ impl GameWorld {
                 .items_db
                 .items
                 .get(&ty)
-                .map(|it| it.abilities.clone())
-                .unwrap_or_default()
+                .map_or_default(|it| it.abilities.clone())
         };
         let old = abilities_of(self, old_type);
         let new = abilities_of(self, new_type);
@@ -299,8 +296,8 @@ impl GameWorld {
                     add_condition_merge(
                         &mut kind.base_mut().active_conditions,
                         ActiveCondition::new(
-                            slot as u32,
-                            slot as u32,
+                            u32::from(slot),
+                            u32::from(slot),
                             ConditionType::Invisible,
                             ConditionData::Generic { ticks: -1 },
                             None,
@@ -311,9 +308,9 @@ impl GameWorld {
                 self.announce_player_change_visible(cid, false);
             } else {
                 let still_invisible = if let Some(kind) = self.creatures.get_mut(cid) {
-                    kind.base_mut()
-                        .active_conditions
-                        .retain(|c| !(c.ctype == ConditionType::Invisible && c.id == slot as u32));
+                    kind.base_mut().active_conditions.retain(|c| {
+                        !(c.ctype == ConditionType::Invisible && c.id == u32::from(slot))
+                    });
                     kind.base().is_invisible()
                 } else {
                     false
@@ -332,8 +329,8 @@ impl GameWorld {
                     add_condition_merge(
                         &mut kind.base_mut().active_conditions,
                         ActiveCondition::new(
-                            slot as u32,
-                            slot as u32,
+                            u32::from(slot),
+                            u32::from(slot),
                             ConditionType::ManaShield,
                             ConditionData::Generic { ticks: -1 },
                             None,
@@ -343,7 +340,7 @@ impl GameWorld {
             } else if let Some(kind) = self.creatures.get_mut(cid) {
                 kind.base_mut()
                     .active_conditions
-                    .retain(|c| !(c.ctype == ConditionType::ManaShield && c.id == slot as u32));
+                    .retain(|c| !(c.ctype == ConditionType::ManaShield && c.id == u32::from(slot)));
             }
         }
 
@@ -494,8 +491,7 @@ impl GameWorld {
             .items_db
             .items
             .get(&item_type)
-            .map(|it| it.abilities.clone())
-            .unwrap_or_default();
+            .map_or_default(|it| it.abilities.clone());
         if let Some(p) = self.creatures.player_mut(cid) {
             p.set_item_ability(slot, false);
         }
@@ -643,9 +639,8 @@ mod tests {
         let mut abl = ItemAbilities::default();
         abl.skills[tfs_rust_common::enums::Skill::Sword as usize] = 4;
         let _iid = equip_with_abilities(&mut world, cid, slot, 2210, abl);
-        let p = match world.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p,
-            _ => panic!(),
+        let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+            panic!()
         };
         assert_eq!(p.skill_level(crate::player::combat::SkillNr::Sword), 14);
     }
@@ -741,9 +736,8 @@ mod tests {
         abl.mana_gain = 4;
         abl.mana_ticks = 3000;
         let iid = equip_with_abilities(&mut world, cid, slot, 2205, abl);
-        let p = match world.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p,
-            _ => panic!(),
+        let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+            panic!()
         };
         assert_eq!(
             p.item_regen_interval, 3,
@@ -757,9 +751,8 @@ mod tests {
             "pack items must not arm ConditionType::Regeneration"
         );
         world.remove_equip_item_abilities(cid, iid, slot);
-        let p = match world.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p,
-            _ => panic!(),
+        let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
+            panic!()
         };
         assert_eq!(p.item_regen_interval, 0);
     }

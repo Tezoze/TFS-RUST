@@ -62,7 +62,7 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
             "--out" => opts.out = Some(PathBuf::from(value("--out")?)),
             "--storages" => opts.storages = Some(PathBuf::from(value("--storages")?)),
             "--validate-data-dir" => {
-                opts.validate_data_dir = Some(PathBuf::from(value("--validate-data-dir")?))
+                opts.validate_data_dir = Some(PathBuf::from(value("--validate-data-dir")?));
             }
             "-h" | "--help" => {
                 return Err(

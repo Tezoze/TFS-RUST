@@ -599,7 +599,7 @@ fn gear_rows(world: &GameWorld, scenario: &Scenario, label: &str) -> Vec<ItemRec
                 .items_db
                 .items
                 .get(&g.item)
-                .is_some_and(|t| t.is_fluid_container())
+                .is_some_and(tfs_rust_content::otb::ItemType::is_fluid_container)
             {
                 i16::try_from(g.count).unwrap_or(i16::MAX)
             } else {
@@ -1047,7 +1047,7 @@ fn monster_info(world: &GameWorld, cid: CreatureId) -> Option<String> {
             .items_db
             .items
             .get(&item.item_type)
-            .is_some_and(|t| t.stackable());
+            .is_some_and(tfs_rust_content::otb::ItemType::stackable);
         let count = if stackable { u32::from(item.count) } else { 1 };
         Some((item.item_type, count))
     };
@@ -1528,7 +1528,7 @@ fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<
                     .items_db
                     .items
                     .get(&i.item_type)
-                    .is_some_and(|t| t.is_teleport())
+                    .is_some_and(tfs_rust_content::otb::ItemType::is_teleport)
             })
         })
         .context("teledest: no teleport on the field")?;

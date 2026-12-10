@@ -186,7 +186,7 @@ fn premium_days_left(free_premium: bool, premium_ends_at: i64, now_unix: i64) ->
     if premium_ends_at > now_unix {
         let days = (premium_ends_at - now_unix).max(0) / SECONDS_PER_DAY;
         let with_lead = days.saturating_add(1);
-        with_lead.min(u16::MAX as i64) as u16
+        with_lead.min(i64::from(u16::MAX)) as u16
     } else {
         0
     }

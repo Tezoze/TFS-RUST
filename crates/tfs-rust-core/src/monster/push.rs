@@ -185,18 +185,14 @@ impl GameWorld {
         let mut creature_hard_block = false;
         if creature_kicker {
             for _attempt in 0..100 {
-                let blockers: Vec<CreatureId> = self
-                    .map
-                    .get_tile(dest)
-                    .map(|t| {
-                        t.body()
-                            .creatures()
-                            .iter()
-                            .copied()
-                            .filter(|&c| c != mover)
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let blockers: Vec<CreatureId> = self.map.get_tile(dest).map_or_default(|t| {
+                    t.body()
+                        .creatures()
+                        .iter()
+                        .copied()
+                        .filter(|&c| c != mover)
+                        .collect()
+                });
                 if blockers.is_empty() {
                     break; // destination clear — proceed with the step
                 }
@@ -303,27 +299,23 @@ impl GameWorld {
         };
 
         // Snapshot the blocking items first — kicking mutates the tile chain.
-        let to_kick: Vec<ItemId> = self
-            .map
-            .get_tile(dest)
-            .map(|t| {
-                t.body()
-                    .down_items()
-                    .iter()
-                    .chain(t.body().top_items().iter())
-                    .copied()
-                    .filter(|&iid| {
-                        self.item_is_kickable_box(
-                            iid,
-                            state,
-                            immunity_poison,
-                            immunity_fire,
-                            immunity_energy,
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let to_kick: Vec<ItemId> = self.map.get_tile(dest).map_or_default(|t| {
+            t.body()
+                .down_items()
+                .iter()
+                .chain(t.body().top_items().iter())
+                .copied()
+                .filter(|&iid| {
+                    self.item_is_kickable_box(
+                        iid,
+                        state,
+                        immunity_poison,
+                        immunity_fire,
+                        immunity_energy,
+                    )
+                })
+                .collect()
+        });
 
         for item_id in to_kick {
             self.monster_kick_single_box(mover, item_id, dest, mover_pos);
@@ -425,7 +417,7 @@ impl GameWorld {
         item_pos: Position,
         mover_pos: Position,
     ) {
-        let count = self.items.get(item_id).map(|i| i.count).unwrap_or(1);
+        let count = self.items.get(item_id).map_or(1, |i| i.count);
         for dir in KICK_DIRS {
             let target = item_pos.offset(dir);
             // C++: skip the tile the mover itself stands on.
@@ -602,8 +594,7 @@ impl GameWorld {
             let final_pos = self
                 .creatures
                 .get(blocker)
-                .map(|k| k.position())
-                .unwrap_or(try_pos);
+                .map_or(try_pos, |k| k.position());
             self.broadcast_spectator_move(blocker, blocker_pos, final_pos, &old_snap);
             // C++ `KickCreature` → `::Move` relocates the creature but does NOT clear its
             // ToDoList (`operate.cc:1403-1446`). The displacement is detected on the next
@@ -635,11 +626,7 @@ impl GameWorld {
         blocker_pos: Position,
     ) {
         self.broadcast_magic_effect(blocker_pos, EFFECT_BLOCK_HIT);
-        let victim_hp = self
-            .creatures
-            .get(blocker)
-            .map(|k| k.base().health)
-            .unwrap_or(0);
+        let victim_hp = self.creatures.get(blocker).map_or(0, |k| k.base().health);
         if victim_hp > 0 {
             crate::combat::execute(
                 &mut self.creatures,

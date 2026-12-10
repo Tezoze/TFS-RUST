@@ -64,8 +64,8 @@ pub(crate) fn shrink_spawn_radius_near_players(
         if !can_see_floor(pos.z, home.z) {
             return true;
         }
-        let dx = (pos.x as i32 - home.x as i32).abs();
-        let dy = (pos.y as i32 - home.y as i32).abs();
+        let dx = (i32::from(pos.x) - i32::from(home.x)).abs();
+        let dy = (i32::from(pos.y) - i32::from(home.y)).abs();
         let radius = (dx - 9).max(dy - 7);
         if radius < max_radius {
             max_radius = radius;
@@ -78,8 +78,8 @@ pub(crate) fn shrink_spawn_radius_near_players(
 
 fn offset_position(center: Position, dx: i32, dy: i32) -> Position {
     Position::new(
-        (center.x as i32 + dx).max(0) as u16,
-        (center.y as i32 + dy).max(0) as u16,
+        (i32::from(center.x) + dx).max(0) as u16,
+        (i32::from(center.y) + dy).max(0) as u16,
         center.z,
     )
 }
@@ -87,8 +87,8 @@ fn offset_position(center: Position, dx: i32, dy: i32) -> Position {
 /// C++ `SearchFreeField` / `SearchLoginField` east-first spiral (`info.cc:761`, `info.cc:868`).
 pub(crate) fn spiral_free_field_positions(center: Position, distance: i32) -> Vec<Position> {
     let mut out = Vec::new();
-    let base_x = center.x as i32;
-    let base_y = center.y as i32;
+    let base_x = i32::from(center.x);
+    let base_y = i32::from(center.y);
     let z = center.z;
 
     let mut offset_x = 0i32;
@@ -440,8 +440,7 @@ impl GameWorld {
                 let home = self.spawns.zone_center(slot.zone_index).unwrap_or(center);
                 let act = slot
                     .home_index
-                    .map(|hi| self.spawns.count_occupied_in_home(hi))
-                    .unwrap_or(0);
+                    .map_or(0, |hi| self.spawns.count_occupied_in_home(hi));
                 let mut effective_radius = home_radius;
                 if !startup
                     && self.mechanics.profile.spawn_near_player == SpawnNearPlayer::RadiusShrink
@@ -453,9 +452,7 @@ impl GameWorld {
                 }
                 let signed_dist = classic772_signed_search_distance(effective_radius, act);
                 let home_tile = self.map.get_tile(home);
-                let place_in_pz = home_tile
-                    .map(|t| t.body().zone == ZoneType::Protection)
-                    .unwrap_or(false);
+                let place_in_pz = home_tile.is_some_and(|t| t.body().zone == ZoneType::Protection);
                 let home_house_id = match home_tile {
                     Some(Tile::House(h)) => h.house_id,
                     _ => 0,

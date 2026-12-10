@@ -336,8 +336,7 @@ fn dice_1_to_100(world: &GameWorld) -> u32 {
 fn unix_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 /// Apply a native tool-use helper. Returns the Lua boolean.
@@ -392,8 +391,7 @@ fn destroy_item(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         .items_db
         .items
         .get(&item_type)
-        .map(|t| t.destroy_to)
-        .unwrap_or(0);
+        .map_or(0, |t| t.destroy_to);
     if destroy_id == 0 {
         return false;
     }
@@ -416,16 +414,12 @@ fn dump_container_to_tile(world: &mut GameWorld, iid: ItemId, dest: Position) {
         return;
     }
     world.hydrate_container_if_needed(iid);
-    let kids: Vec<u64> = world
-        .container_registry
-        .get(iid)
-        .map(|c| {
-            (0..c.size())
-                .rev()
-                .filter_map(|i| c.get_item(i).map(|id| id.data().as_ffi()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let kids: Vec<u64> = world.container_registry.get(iid).map_or_default(|c| {
+        (0..c.size())
+            .rev()
+            .filter_map(|i| c.get_item(i).map(|id| id.data().as_ffi()))
+            .collect()
+    });
     for child in kids {
         world
             .lua_script_item_move_to(
@@ -809,8 +803,7 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
                     .items_db
                     .items
                     .get(&item.item_type)
-                    .map(|t| t.weight)
-                    .unwrap_or(0);
+                    .map_or(0, |t| t.weight);
                 let stack = world
                     .items_db
                     .items
@@ -936,7 +929,7 @@ fn move_upstairs(world: &GameWorld, pos: Position) -> Position {
 }
 
 fn offset(x: u16, y: u16, dx: i32, dy: i32) -> (u16, u16) {
-    ((x as i32 + dx) as u16, (y as i32 + dy) as u16)
+    ((i32::from(x) + dx) as u16, (i32::from(y) + dy) as u16)
 }
 
 /// `Tile.isWalkable` — `data/lib/core/tile.lua`.

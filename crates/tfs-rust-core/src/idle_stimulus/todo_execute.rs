@@ -54,8 +54,7 @@ impl GameWorld {
                 let earliest = self
                     .creatures
                     .get(cid)
-                    .map(|k| k.base().earliest_walk_server_ms)
-                    .unwrap_or(0);
+                    .map_or(0, |k| k.base().earliest_walk_server_ms);
                 let wait_time = deadline_ms.max(earliest);
                 if wait_time > self.clock.server_ms {
                     if let Some(k) = self.creatures.get_mut(cid) {
@@ -271,8 +270,8 @@ impl GameWorld {
                     let needs_walk = obj1.pos.x != 0xFFFF
                         && self.creatures.get(cid).is_some_and(|k| {
                             let pp = k.position();
-                            let dx = (pp.x as i32 - obj1.pos.x as i32).unsigned_abs();
-                            let dy = (pp.y as i32 - obj1.pos.y as i32).unsigned_abs();
+                            let dx = (i32::from(pp.x) - i32::from(obj1.pos.x)).unsigned_abs();
+                            let dy = (i32::from(pp.y) - i32::from(obj1.pos.y)).unsigned_abs();
                             dx > 1 || dy > 1
                         });
                     if needs_walk {
@@ -314,8 +313,8 @@ impl GameWorld {
                             let obj2_far = o2.pos.x != 0xFFFF
                                 && self.creatures.get(cid).is_some_and(|k| {
                                     let pp = k.position();
-                                    let dx = (pp.x as i32 - o2.pos.x as i32).unsigned_abs();
-                                    let dy = (pp.y as i32 - o2.pos.y as i32).unsigned_abs();
+                                    let dx = (i32::from(pp.x) - i32::from(o2.pos.x)).unsigned_abs();
+                                    let dy = (i32::from(pp.y) - i32::from(o2.pos.y)).unsigned_abs();
                                     dx > 1 || dy > 1
                                 });
                             if obj2_far {
@@ -363,16 +362,16 @@ impl GameWorld {
                                                     };
                                                     return (false, Some(rv));
                                                 }
-                                                let dx =
-                                                    (pp.x as i32 - o2.pos.x as i32).unsigned_abs();
-                                                let dy =
-                                                    (pp.y as i32 - o2.pos.y as i32).unsigned_abs();
+                                                let dx = (i32::from(pp.x) - i32::from(o2.pos.x))
+                                                    .unsigned_abs();
+                                                let dy = (i32::from(pp.y) - i32::from(o2.pos.y))
+                                                    .unsigned_abs();
                                                 (dx > 7 || dy > 5, None)
                                             } else {
-                                                let dx =
-                                                    (pp.x as i32 - o2.pos.x as i32).unsigned_abs();
-                                                let dy =
-                                                    (pp.y as i32 - o2.pos.y as i32).unsigned_abs();
+                                                let dx = (i32::from(pp.x) - i32::from(o2.pos.x))
+                                                    .unsigned_abs();
+                                                let dy = (i32::from(pp.y) - i32::from(o2.pos.y))
+                                                    .unsigned_abs();
                                                 (dx > 7 || dy > 7, None)
                                             }
                                         });
@@ -486,8 +485,8 @@ impl GameWorld {
                     let needs_walk = obj.pos.x != 0xFFFF
                         && self.creatures.get(cid).is_some_and(|k| {
                             let pp = k.position();
-                            let dx = (pp.x as i32 - obj.pos.x as i32).unsigned_abs();
-                            let dy = (pp.y as i32 - obj.pos.y as i32).unsigned_abs();
+                            let dx = (i32::from(pp.x) - i32::from(obj.pos.x)).unsigned_abs();
+                            let dy = (i32::from(pp.y) - i32::from(obj.pos.y)).unsigned_abs();
                             dx > 1 || dy > 1
                         });
                     if needs_walk {
@@ -548,8 +547,8 @@ impl GameWorld {
                 let needs_walk = obj.pos.x != 0xFFFF
                     && self.creatures.get(cid).is_some_and(|k| {
                         let pp = k.position();
-                        let dx = (pp.x as i32 - obj.pos.x as i32).unsigned_abs();
-                        let dy = (pp.y as i32 - obj.pos.y as i32).unsigned_abs();
+                        let dx = (i32::from(pp.x) - i32::from(obj.pos.x)).unsigned_abs();
+                        let dy = (i32::from(pp.y) - i32::from(obj.pos.y)).unsigned_abs();
                         dx > 1 || dy > 1
                     });
                 if needs_walk {
@@ -651,7 +650,7 @@ impl GameWorld {
                 // skips both `CheckTopMultiuseObject` and the Obj2 reach gate, which falls
                 // through to `ThrowPossible` in the ToDo arm (`operate.cc:2500-2527`).
                 let item_type = self.items.get(item_id).map(|i| i.item_type);
-                let action_id = self.items.get(item_id).map(|i| i.action_id()).unwrap_or(0);
+                let action_id = self.items.get(item_id).map_or(0, |i| i.action_id());
                 let far_obj2 = item_type.is_some_and(|t| {
                     self.items_db.is_distuse(t)
                         || self
@@ -818,8 +817,7 @@ impl GameWorld {
             let dir_byte = self
                 .creatures
                 .get(cid)
-                .map(|k| k.base().direction as u8)
-                .unwrap_or(0);
+                .map_or(0, |k| k.base().direction as u8);
             self.enqueue_encoded(conn, self.codec.encode_cancel_walk(dir_byte));
         }
         self.creature_todo_clear(cid);
@@ -927,8 +925,7 @@ impl GameWorld {
                 let queue_len = self
                     .creatures
                     .get(cid)
-                    .map(|k| k.base().todo.queue.len())
-                    .unwrap_or(0);
+                    .map_or(0, |k| k.base().todo.queue.len());
                 tracing::warn!(
                     creature = ?cid,
                     queue_len,
@@ -946,9 +943,8 @@ impl GameWorld {
                 break;
             }
 
-            let kind = match self.execute_creature_todo_action(cid) {
-                Some(k) => k,
-                None => break,
+            let Some(kind) = self.execute_creature_todo_action(cid) else {
+                break;
             };
 
             let caught = self

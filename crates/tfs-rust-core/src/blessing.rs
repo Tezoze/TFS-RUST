@@ -41,7 +41,7 @@ pub fn consume_counted_blessings(player: &mut Player) {
     }
     if let Some(persist) = player.persist.as_mut() {
         persist.player_row.blessings = player.blessings;
-        for slot in persist.storage.iter_mut() {
+        for slot in &mut persist.storage {
             if Blessing::from_quest(slot.0).is_some() {
                 slot.1 = 0;
             }

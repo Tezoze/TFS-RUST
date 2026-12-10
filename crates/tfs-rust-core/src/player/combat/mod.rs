@@ -73,21 +73,17 @@ impl CombatResult {
     /// 772 `SendResult` text (`sending.cc:290-350`).
     fn message(self) -> &'static str {
         match self {
-            CombatResult::NoError => ReturnValue::NoError.description(),
-            CombatResult::TargetLost => "Target lost.",
-            CombatResult::ProtectionZone => {
-                ReturnValue::ActionNotPermittedInProtectionZone.description()
-            }
-            CombatResult::AttackNotAllowed => ReturnValue::YouMayNotAttackThisPlayer.description(),
-            CombatResult::SecureMode => {
-                ReturnValue::TurnSecureModeToAttackUnmarkedPlayers.description()
-            }
-            CombatResult::OutOfAmmo => ReturnValue::NotEnoughMana.description(),
+            Self::NoError => ReturnValue::NoError.description(),
+            Self::TargetLost => "Target lost.",
+            Self::ProtectionZone => ReturnValue::ActionNotPermittedInProtectionZone.description(),
+            Self::AttackNotAllowed => ReturnValue::YouMayNotAttackThisPlayer.description(),
+            Self::SecureMode => ReturnValue::TurnSecureModeToAttackUnmarkedPlayers.description(),
+            Self::OutOfAmmo => ReturnValue::NotEnoughMana.description(),
         }
     }
 
     fn is_noerror_or_noway(self) -> bool {
-        matches!(self, CombatResult::NoError)
+        matches!(self, Self::NoError)
     }
 }
 
@@ -485,8 +481,8 @@ impl GameWorld {
             // item `BOWRANGE`/`THROWRANGE`/`WANDRANGE` is checked inside the strike (audit B2).
             let weapon_distance = self.player_weapon_distance(cid);
             if weapon_distance >= 2 {
-                let dx = (pos.x as i32 - target_pos.x as i32).abs();
-                let dy = (pos.y as i32 - target_pos.y as i32).abs();
+                let dx = (i32::from(pos.x) - i32::from(target_pos.x)).abs();
+                let dy = (i32::from(pos.y) - i32::from(target_pos.y)).abs();
                 if dx > 7 || dy > 5 {
                     PlayerChaseOutcome::OutOfRange
                 } else {
@@ -642,19 +638,16 @@ impl GameWorld {
             }
 
             // PZ on attacker or target — `Attack()` always (`crcombat.cc:595-599`).
-            let (master_pos, target_pos) = match (
+            let (Some(master_pos), Some(target_pos)) = (
                 self.creatures.get(cid).map(|k| k.position()),
                 self.creatures.get(target_id).map(|k| k.position()),
-            ) {
-                (Some(a), Some(b)) => (a, b),
-                _ => {
-                    return self.player_attack_abort_with_result(
-                        cid,
-                        conn_id,
-                        CombatResult::TargetLost,
-                        "player_attack_target_lost",
-                    );
-                }
+            ) else {
+                return self.player_attack_abort_with_result(
+                    cid,
+                    conn_id,
+                    CombatResult::TargetLost,
+                    "player_attack_target_lost",
+                );
             };
             if self.tile_in_protection_zone(master_pos) || self.tile_in_protection_zone(target_pos)
             {
@@ -872,11 +865,7 @@ impl GameWorld {
                 return CombatResult::SecureMode;
             }
 
-            let master_pos = self
-                .creatures
-                .get(cid)
-                .map(|k| k.position())
-                .unwrap_or(target_pos);
+            let master_pos = self.creatures.get(cid).map_or(target_pos, |k| k.position());
             // PZ, right after the secure-mode gate — skipped when `ATTACK_EVERYWHERE` / `IgnoreProtectionZone` (`crcombat.cc:383-388`).
             if !self.player_has_flag(cid, PLAYER_FLAG_IGNORE_PROTECTION_ZONE) {
                 let in_pz = self.tile_in_protection_zone(master_pos)
@@ -911,11 +900,7 @@ impl GameWorld {
             }
         }
 
-        let master_pos = self
-            .creatures
-            .get(cid)
-            .map(|k| k.position())
-            .unwrap_or(target_pos);
+        let master_pos = self.creatures.get(cid).map_or(target_pos, |k| k.position());
         // Cross-floor / distance > 8 → TARGETLOST (`ObjectDistance` is INT_MAX across Z).
         if master_pos.z != target_pos.z || chebyshev(master_pos, target_pos) > 8 {
             return CombatResult::TargetLost;
@@ -939,7 +924,7 @@ impl GameWorld {
                 .base
                 .master
                 .is_some_and(|mid| self.creatures.player(mid).is_some()),
-            Some(CreatureKind::Player(_)) | Some(CreatureKind::Npc(_)) => true,
+            Some(CreatureKind::Player(_) | CreatureKind::Npc(_)) => true,
             None => true,
         }
     }
@@ -1079,15 +1064,11 @@ impl GameWorld {
                 self.send_to_do_attack_throw(conn, thrown);
             }
             let _ = self.creature_todo_clear(player_id);
-            let until = self
-                .creatures
-                .get(player_id)
-                .map(|k| {
-                    k.base()
-                        .earliest_attack_ms
-                        .saturating_sub(self.clock.server_ms)
-                })
-                .unwrap_or(0);
+            let until = self.creatures.get(player_id).map_or(0, |k| {
+                k.base()
+                    .earliest_attack_ms
+                    .saturating_sub(self.clock.server_ms)
+            });
             if !self.enqueue_creature_wait(player_id, until) {
                 return;
             }

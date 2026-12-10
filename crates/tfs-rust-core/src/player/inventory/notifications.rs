@@ -104,11 +104,10 @@ impl GameWorld {
         self.items_db
             .items
             .get(&server_type)
-            .map(|t| LightInfo {
+            .map_or_default(|t| LightInfo {
                 level: t.light_level,
                 color: t.light_color,
             })
-            .unwrap_or_default()
     }
 
     /// TFS `Player::updateItemsLight` — `player.cpp` ~3411.
@@ -230,8 +229,7 @@ impl GameWorld {
         let player_pos = self
             .creatures
             .get(cid)
-            .map(|k| k.position())
-            .unwrap_or(Position::new(0, 0, 0));
+            .map_or_else(|| Position::new(0, 0, 0), |k| k.position());
         let top = self.top_container_item_id(item_id);
         if self.player_holds_container_tree(cid, top) {
             self.refresh_container_ui_for_all_viewers(item_id);

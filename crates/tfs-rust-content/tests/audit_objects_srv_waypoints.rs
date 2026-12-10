@@ -67,8 +67,7 @@ fn parse_objects_srv(path: &Path) -> HashMap<u16, SrvType> {
         let flags: Vec<&str> = flags_line
             .and_then(|l| l.split('{').nth(1))
             .and_then(|s| s.split('}').next())
-            .map(|s| s.split(',').map(str::trim).collect())
-            .unwrap_or_default();
+            .map_or_default(|s| s.split(',').map(str::trim).collect());
         out.insert(
             type_id,
             SrvType {
@@ -135,7 +134,7 @@ fn audit_objects_srv_waypoints_vs_otb() {
         }
         let walkable = !t.unpass && t.waypoints > 0;
         if walkable {
-            if it.speed as i32 == t.waypoints {
+            if i32::from(it.speed) == t.waypoints {
                 walkable_match += 1;
             } else {
                 walkable_mismatch += 1;

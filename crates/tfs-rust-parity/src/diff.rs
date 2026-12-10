@@ -148,7 +148,7 @@ fn wire_excerpts(a: &serde_json::Value, b: &serde_json::Value) -> (Option<String
         .bytes()
         .zip(hb.bytes())
         .position(|(p, q)| p != q)
-        .unwrap_or(ha.len().min(hb.len()));
+        .unwrap_or_else(|| ha.len().min(hb.len()));
     let window = |h: &str| {
         let from = at.saturating_sub(24);
         let to = (at + 56).min(h.len());
