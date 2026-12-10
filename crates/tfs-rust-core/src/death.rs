@@ -116,6 +116,26 @@ pub struct XpShareGrant {
     pub amount: u64,
     pub old_level: i32,
     pub new_level: i32,
+    /// Experience the player victim still has to lose. 7.72 `TPlayer::Death` (`crplayer.c`)
+    /// decreases the level last, after every skill, so the caller applies it with
+    /// [`apply_victim_experience_loss`] at that point. Zero for killers.
+    pub victim_exp_loss: u64,
+}
+
+/// Applies a player victim's pending experience loss (`Skills[0]->Decrease`, the last loss in
+/// 7.72 `TPlayer::Death`). Returns true when the level changed.
+pub fn apply_victim_experience_loss(
+    world: &mut GameWorld,
+    grant: &mut XpShareGrant,
+    step_speed_model: StepSpeedModel,
+) -> bool {
+    let lose = std::mem::take(&mut grant.victim_exp_loss);
+    let Some(v) = world.creatures.player_mut(grant.cid) else {
+        return false;
+    };
+    let leveled = lose > 0 && v.remove_experience(lose, step_speed_model);
+    grant.new_level = v.level;
+    leveled
 }
 
 /// Apply death for a creature: distribute XP, fire events, schedule corpse decay item.
@@ -205,18 +225,17 @@ pub fn handle_creature_death(
             .clamp(0.0, 1.0);
             let lose = ((v.experience as f64) * frac).floor() as u64;
             let old_level = v.level;
-            if lose > 0 && v.remove_experience(lose, step_speed_model) {
-                leveled_killers.push(victim);
-            }
             // Always refresh victim stats after death — TFS `Player::death` calls `sendStats()`
             // after blessing clear even when `deathLosePercent` yields zero exp loss
             // (`player.cpp:2153`). Skipping this when `lose == 0` left blessings cleared
             // server-side with no client `0xA0` until next login.
+            // The loss itself is deferred: see `XpShareGrant::victim_exp_loss`.
             xp_grants.push(XpShareGrant {
                 cid: victim,
                 amount: 0, // loss path — no floating “+exp” popup
                 old_level,
-                new_level: v.level,
+                new_level: old_level,
+                victim_exp_loss: lose,
             });
             if matches!(
                 world.mechanics.profile.damage_formula,
@@ -322,6 +341,7 @@ pub fn handle_creature_death(
                         amount: share,
                         old_level,
                         new_level: k.level,
+                        victim_exp_loss: 0,
                     });
                 }
             } else if share > 0 {
@@ -335,6 +355,7 @@ pub fn handle_creature_death(
                     amount: share,
                     old_level: 0,
                     new_level: 0,
+                    victim_exp_loss: 0,
                 });
             }
             let names = player_script_event_names(&world.creatures, *killer_id);

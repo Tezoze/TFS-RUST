@@ -2,6 +2,4 @@ scenario monster_spells_orshabaal
 heap: match (126 lines)
 rng: match (575 lines)
 state: match (23 lines)
-wire: diverges at line 22 (beat 240); decompile 27 lines, rust 27 lines
-  decompile: p1 hex[737] (1092 chars): ...752061726520646561642e0aa10a000a0044590a000e0046000a00a10a000a0044590a000d414600...
-  rust:      p1 hex[737] (1092 chars): ...752061726520646561642e0ab4132f00596f75207765726520646f776e6772616465642066726f6d...
+wire: match (27 lines)

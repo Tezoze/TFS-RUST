@@ -2,6 +2,4 @@ scenario player_death
 heap: match (56 lines)
 rng: match (129 lines)
 state: match (27 lines)
-wire: diverges at line 11 (beat 80); decompile 25 lines, rust 25 lines
-  decompile: p1 hex[652] (874 chars): ...752061726520646561642e0aa10a000a000b510a000a000b000a00a10a000a000b510a000a000a5a...
-  rust:      p1 hex[652] (874 chars): ...752061726520646561642e0ab4132c00596f75207765726520646f776e6772616465642066726f6d...
+wire: match (25 lines)

@@ -2,6 +2,4 @@ scenario dist_cornered_hunter
 heap: match (122 lines)
 rng: match (184 lines)
 state: match (49 lines)
-wire: diverges at line 41 (beat 474); decompile 42 lines, rust 42 lines
-  decompile: p1 hex[402] (597 chars): ...752061726520646561642e0aa10a000a002b5d0a000a000a000a00b4132e00596f75207765726520...
-  rust:      p1 hex[402] (597 chars): ...752061726520646561642e0ab4132e00596f75207765726520646f776e6772616465642066726f6d...
+wire: match (42 lines)

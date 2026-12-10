@@ -2,6 +2,4 @@ scenario monster_spells_morgaroth
 heap: match (71 lines)
 rng: match (397 lines)
 state: match (19 lines)
-wire: diverges at line 17 (beat 280); decompile 19 lines, rust 19 lines
-  decompile: p1 hex[744] (1002 chars): ...752061726520646561642e0aa10a000a0044590a00040046000a00a10a000a0044590a0003414600...
-  rust:      p1 hex[744] (1002 chars): ...752061726520646561642e0ab4132f00596f75207765726520646f776e6772616465642066726f6d...
+wire: match (19 lines)

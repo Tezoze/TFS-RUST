@@ -38,7 +38,7 @@ fn death_call(
 ) -> (Vec<CreatureId>, Vec<XpShareGrant>) {
     let victim_active_promotion = world.player_active_promotion(victim);
     let round_nr = world.clock.round_nr;
-    handle_creature_death(
+    let (mut leveled, mut grants) = handle_creature_death(
         world,
         victim,
         0,
@@ -51,7 +51,13 @@ fn death_call(
         victim_active_promotion,
         true,
         true,
-    )
+    );
+    for grant in &mut grants {
+        if apply_victim_experience_loss(world, grant, StepSpeedModel::LinearGo) {
+            leveled.push(grant.cid);
+        }
+    }
+    (leveled, grants)
 }
 
 #[test]

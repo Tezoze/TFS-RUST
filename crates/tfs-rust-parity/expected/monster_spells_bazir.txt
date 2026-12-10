@@ -2,6 +2,4 @@ scenario monster_spells_bazir
 heap: match (24 lines)
 rng: match (249 lines)
 state: match (18 lines)
-wire: diverges at line 13 (beat 240); decompile 15 lines, rust 15 lines
-  decompile: p1 hex[353] (624 chars): ...752061726520646561642e0aa10a000a0044590a00280046000a00a10a000a0044590a0027414600...
-  rust:      p1 hex[353] (624 chars): ...752061726520646561642e0ab4132f00596f75207765726520646f776e6772616465642066726f6d...
+wire: match (15 lines)

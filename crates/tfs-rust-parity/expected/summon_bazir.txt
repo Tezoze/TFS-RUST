@@ -2,6 +2,4 @@ scenario summon_bazir
 heap: match (24 lines)
 rng: match (257 lines)
 state: match (14 lines)
-wire: diverges at line 13 (beat 240); decompile 14 lines, rust 14 lines
-  decompile: p1 hex[353] (580 chars): ...752061726520646561642e0aa10a000a0044590a00030046000a00a10a000a0044590a0003004459...
-  rust:      p1 hex[353] (580 chars): ...752061726520646561642e0ab4132f00596f75207765726520646f776e6772616465642066726f6d...
+wire: match (14 lines)
