@@ -1656,6 +1656,11 @@ impl GameWorld {
                     // `ToDoTalk("Hicks!")` + `ToDoStart()` — `cract.cc:409-411`.
                     let _ = self.enqueue_creature_talk(cid, "Hicks!");
                     self.todo_start_from_action(cid, 1);
+                    // The list was re-armed, so `Execute` stops here and the talk runs at
+                    // the new wakeup (`cract.cc:784` `NextWakeup > ServerMilliseconds`).
+                    if let Some(k) = self.creatures.get_mut(cid) {
+                        k.base_mut().todo.catch_break = true;
+                    }
                 }
                 let old_pos = match self.creatures.get(cid) {
                     Some(k) => k.position(),
@@ -1772,35 +1777,15 @@ impl GameWorld {
                                 }
                             }
                         }
-                        // 772 `operate.cc` Move: CollisionEvent fires AFTER NotifyCreature (self
-                        // move packet, emitted above) and BEFORE NotifyAllCreatures (spectator
-                        // broadcast below).  This matches the decompile's synchronous collision
-                        // rule execution: `MoveTopRel` (teleport) + `Change` (transform) execute
-                        // back-to-back inside the same `Move` call, so the transform tile-update
-                        // packet lands in the same batch as the move packets — no visible gap.
-                        //
-                        // The previous deferral (after spectator broadcast) caused a perceptible
-                        // delay on grass-hole (293): the Lua StepIn overhead (scope setup +
-                        // callback + `item:transform` + `item:decay` + `doRelocate`) sat between
-                        // the move batch and the transform batch.  Firing here — after the self
-                        // move packet but before the spectator broadcast — preserves the 772
-                        // ordering while keeping the 0x6B-after-NotifyGo safety invariant.
-                        // Field collisions ("Trap Damage") wait for the spectator move
-                        // packets: 7.72 `Move` sends every spectator's move in
-                        // `AnnounceMovingCreature` before `CollisionEvent` (`operate.cc:1418-1456`).
+                        // 7.72 `Move` (`operate.c`): `AnnounceMovingCreature` sends every
+                        // spectator the move before `MoveObject`, `NotifyGo`, `MovementEvent`
+                        // and `CollisionEvent`, so a collision rule's changes (a depot switch
+                        // lighting up, a hole relocating the walker) reach spectators after
+                        // the step, as they reach the walker. Field collisions ("Trap
+                        // Damage") follow the other step events.
+                        self.broadcast_spectator_move(cid, old_pos, new_pos, &old_snap);
                         let field_landings = self.take_field_landings();
                         let npc_stimuli = self.flush_step_events_keep_npc_stimuli();
-
-                        // Spectators must see the live tile after StepIn (`doRelocate` on
-                        // grass 293 has no items.xml floorchange, so the chain may not have
-                        // moved them). Broadcasting pre-flush `new_pos` (the hole) 0x6Ds
-                        // them back onto the pitfall.
-                        let spectate_to = self
-                            .creatures
-                            .get(cid)
-                            .map(|k| k.position())
-                            .unwrap_or(new_pos);
-                        self.broadcast_spectator_move(cid, old_pos, spectate_to, &old_snap);
                         self.apply_field_landings(field_landings);
                         for (moved, from, to) in npc_stimuli {
                             self.npc_dispatch_creature_move(moved, from, to, false);

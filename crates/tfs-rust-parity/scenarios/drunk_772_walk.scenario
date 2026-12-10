@@ -1,0 +1,65 @@
+# 7.72 moveuse.c UseLiquidContainer: wine and beer raise SKILL_DRUNKEN by one level
+# (120 rounds, at most 5); cract.c TCreature::Go: a drunk player's step goes a random
+# way one time in (7 - level), clearing the queue and saying "Hicks!".
+name drunk_772_walk
+seed 4402
+beats 720
+arena 7
+player p1 0 0
+equip p1 right 2875 2
+equip p1 left 2875 3
+equip p1 ammo 2875 2
+at 10 p1 send u8:0x83 inv:right u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 30 p1 send u8:0x83 inv:left u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 50 p1 send u8:0x83 inv:ammo u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 80 p1 go e
+at 92 p1 go w
+at 104 p1 go e
+at 116 p1 go w
+at 128 p1 go e
+at 140 p1 go w
+at 152 p1 go e
+at 164 p1 go w
+at 176 p1 go e
+at 188 p1 go w
+at 200 p1 go e
+at 212 p1 go w
+at 224 p1 go e
+at 236 p1 go w
+at 248 p1 go e
+at 260 p1 go w
+at 272 p1 go e
+at 284 p1 go w
+at 296 p1 go e
+at 308 p1 go w
+at 320 p1 go e
+at 332 p1 go w
+at 344 p1 go e
+at 356 p1 go w
+at 368 p1 go e
+at 380 p1 go w
+at 392 p1 go e
+at 404 p1 go w
+at 416 p1 go e
+at 428 p1 go w
+at 440 p1 go e
+at 452 p1 go w
+at 464 p1 go e
+at 476 p1 go w
+at 488 p1 go e
+at 500 p1 go w
+at 512 p1 go e
+at 524 p1 go w
+at 536 p1 go e
+at 548 p1 go w
+at 560 p1 go e
+at 572 p1 go w
+at 584 p1 go e
+at 596 p1 go w
+at 608 p1 go e
+at 620 p1 go w
+at 632 p1 go e
+at 644 p1 go w
+at 656 p1 go e
+
+wire

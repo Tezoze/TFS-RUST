@@ -1,0 +1,36 @@
+# 7.72 crcombat.c TCreature::Damage / TPlayer::CheckDamage: Protection clothes reduce the
+# damage types in ProtectionDamageTypes by DamageReduction percent and use one charge per
+# hit (WearOut, TotalUses; the item vanishes at 0). p1 wears a stone skin amulet (5 uses,
+# physical 80%) and a might ring (20 uses) next to orcs; p2 wears a dragon necklace and
+# a strange talisman sits in p3's neck while both walk over fire and energy fields.
+name gear_772_protection
+seed 4411
+beats 500
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 400 400
+equip p1 neck 3081
+equip p1 finger 3048
+monster m1 orc 1 0
+monster m2 orc -1 0
+player p2 0 3
+hp p2 400 400
+equip p2 neck 3085
+player p3 0 -3
+hp p3 400 400
+equip p3 neck 3045
+item 2126 1 3
+item 2123 1 -3
+item 2126 2 -3
+at 2 p1 attack m1
+at 10 p2 go e
+at 40 p2 go e
+at 70 p2 go w
+at 10 p3 go e
+at 40 p3 go e
+at 70 p3 go w
+at 100 p3 go w
+
+wire

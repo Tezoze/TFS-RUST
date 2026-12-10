@@ -596,12 +596,13 @@ impl GameWorld {
         p.mana -= absorbed;
         let pos = p.base.position;
 
+        // `crmain.c` `Damage`: a full absorb is `Mana->Change(-Damage)` (player data),
+        // `GraphicalEffect(2)`, the blue number, "You lose N mana blocking an attack by
+        // <Name>." (`Name` carries a monster's article) and `SendPlayerData`. A partial
+        // absorb is `Mana->Set(0)` (player data) and the rest goes to hit points; the
+        // `Set(0)` sends player data even when the mana was already 0.
+        self.send_player_stats(target);
         if absorbed > 0 {
-            // `crmain.c` `Damage`: a full absorb is `Mana->Change(-Damage)` (player data),
-            // `GraphicalEffect(2)`, the blue number, "You lose N mana blocking an attack by
-            // <Name>." (`Name` carries a monster's article) and `SendPlayerData`. A partial
-            // absorb is `Mana->Set(0)` (player data) and the rest goes to hit points.
-            self.send_player_stats(target);
             let fully_absorbed = absorbed == incoming;
             if fully_absorbed {
                 self.broadcast_magic_effect(pos, EFFECT_MANA_SHIELD_HIT);

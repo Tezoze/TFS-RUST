@@ -1,0 +1,35 @@
+# 7.72 moveuse.c UseLiquidContainer on oneself (CUseTwoObjects onto the player's field, client type 99;
+# CUseOnCreature drops a player target): every liquid a bottle can hold is drunk
+# (water, mud, blood, slime, oil, urine, milk, mana fluid, life fluid, lemonade): the
+# sound each makes, slime's 200 poison damage, the fluids' DrinkPotion healing, and the
+# emptied bottle.
+name fluid_772_drinks
+seed 4401
+beats 260
+arena 7
+player p1 0 0
+level p1 20
+hp p1 60 400
+mana p1 10 300
+equip p1 head 2875 1
+equip p1 neck 2875 4
+equip p1 bag 2875 5
+equip p1 torso 2875 6
+equip p1 right 2875 7
+equip p1 left 2875 8
+equip p1 legs 2875 9
+equip p1 feet 2875 10
+equip p1 finger 2875 11
+equip p1 ammo 2875 12
+at 20 p1 send u8:0x83 inv:head u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 40 p1 send u8:0x83 inv:neck u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 60 p1 send u8:0x83 inv:bag u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 80 p1 send u8:0x83 inv:torso u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 100 p1 send u8:0x83 inv:right u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 120 p1 send u8:0x83 inv:left u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 140 p1 send u8:0x83 inv:legs u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 160 p1 send u8:0x83 inv:feet u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 180 p1 send u8:0x83 inv:finger u16:2875 u8:0 pos:0:0 u16:99 u8:1
+at 200 p1 send u8:0x83 inv:ammo u16:2875 u8:0 pos:0:0 u16:99 u8:1
+
+wire

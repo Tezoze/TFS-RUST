@@ -1,0 +1,21 @@
+# 7.72 crcombat.c TCreature::Damage: with SKILL_MANASHIELD active the damage comes out of
+# mana first ("blue" text, effect 2) and only the rest out of hit points once mana is gone.
+# p1 casts utamo vita next to two orcs with little mana; p2 watches.
+name gear_772_mana_shield
+seed 4410
+beats 400
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 20
+skill p1 magic 30
+mana p1 120 120
+learn p1 utamo vita
+hp p1 400 400
+monster m1 orc 1 0
+monster m2 orc -1 0
+player p2 0 -3
+at 2 p1 say utamo vita
+at 3 p1 attack m1
+
+wire

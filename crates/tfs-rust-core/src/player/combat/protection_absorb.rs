@@ -25,6 +25,15 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => p.equipment_slots,
             _ => return (primary, secondary),
         };
+        // No 7.72 `ProtectionDamageTypes` mask has the periodic bits (32 poison, 64 fire,
+        // 128 energy; `objects.srv`), so a field's timer `Damage` never reduces or wears
+        // jewelry (`crmain.c` `TCreature::Damage` checks `PROTECTIONDAMAGETYPES & type`).
+        if matches!(
+            combat_type,
+            CombatType::PoisonPeriodic | CombatType::FirePeriodic | CombatType::EnergyPeriodic
+        ) {
+            return (primary, secondary);
+        }
         let absorb_idx = combat_absorb_index(combat_type);
         let mut wear: Vec<ItemId> = Vec::new();
         for slot_iid in slots.iter().flatten().copied() {
@@ -75,9 +84,14 @@ impl GameWorld {
         if destroy {
             let _ = self.internal_remove_item_from_inventory_slot(cid, slot, iid);
             self.items.remove(iid);
+            self.recompute_player_inventory_weight(cid);
             self.broadcast_player_inventory_slot(cid, slot, None);
         } else {
-            self.broadcast_player_inventory_slot(cid, slot, Some(iid));
+            // `Change(Obj, REMAININGUSES, n)` announces nothing about the object itself
+            // (only AMOUNT/liquid changes are announced) but `NotifyCreature` still sends
+            // the player data (`operate.c` `Change`).
+            let _ = (slot, iid);
+            self.send_player_stats(cid);
         }
     }
 }

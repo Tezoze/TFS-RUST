@@ -1374,6 +1374,14 @@ impl GameWorld {
         let ctype = condition_type_from_lua(spec.ctype);
         if ctype == ConditionType::Drunk {
             // E8: beer/wine stack — ignore Lua ticks / drunkenness (`moveuse.cc:1776-1782`).
+            // `SetTimer` first `DelTimer`s, so a running drunk timer sends the icons
+            // without it before the re-armed ones (`crskill.c` `TSkillBase::SetTimer`).
+            let was_drunk = self.creatures.get(cid).is_some_and(|k| {
+                k.base()
+                    .active_conditions
+                    .iter()
+                    .any(|c| c.ctype == ConditionType::Drunk)
+            });
             let changed = if let Some(kind) = self.creatures.get_mut(cid) {
                 let base = kind.base_mut();
                 crate::condition::apply_drink_drunk_stack(
@@ -1384,6 +1392,9 @@ impl GameWorld {
                 false
             };
             if changed {
+                if was_drunk {
+                    self.send_player_icons_timer_cleared(cid, ConditionType::Drunk);
+                }
                 self.on_condition_started(cid, ConditionType::Drunk);
             }
             return Ok(());

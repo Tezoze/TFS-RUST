@@ -398,12 +398,12 @@ pub(crate) fn item_stack_from_server_id(
     })
 }
 
-/// Ghosts, invisible players, and (from 8.0) invisible monsters are left off
+/// Ghosts and (from 8.0) invisible creatures are left off
 /// other clients' tiles (`map_tile_content_into` / [`creature_hidden_from_map`]).
 /// The spectator stack byte must skip them the same way, or `0x6D`/`0x6C`/`0x6B`
 /// hits the next object.
 ///
-/// 772 monsters stay on the tile with an empty outfit (`TOutfit::Invisible`,
+/// 772 creatures, players too, stay on the tile with an empty outfit (`TOutfit::Invisible`,
 /// `crmain.cc` `IsInvisible`). `omit_invisible_monsters` is the protocol cap
 /// `monster_invis_removes_from_tile`.
 pub(crate) fn creature_omitted_from_other_clients(
@@ -422,10 +422,11 @@ pub(crate) fn creature_omitted_from_other_clients(
     if !invisible {
         return false;
     }
-    match kind {
-        CreatureKind::Monster(_) => omit_invisible_monsters,
-        _ => true,
-    }
+    // 7.72 keeps every invisible creature on its tile with an empty outfit, players
+    // included (`magic.c` Invisibility only changes `Outfit`; moves still go out via
+    // `sending.c` `SendMoveCreature`). Newer clients take invisible creatures off it.
+    let _ = kind;
+    omit_invisible_monsters
 }
 
 pub(crate) fn creature_hidden_from_map(

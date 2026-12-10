@@ -155,10 +155,38 @@ pub fn add_condition_merge(list: &mut Vec<ActiveCondition>, incoming: ActiveCond
         .iter()
         .position(|c| c.ctype == incoming.ctype && c.sub_id == incoming.sub_id);
     if let Some(i) = pos {
-        merge_into(&mut list[i], &incoming);
+        if in_772_timer_list(incoming.ctype) {
+            // 7.72 `TSkillBase::SetTimer` is `DelTimer` (the last timer takes the freed
+            // slot) then an append (`crskill.c`), so a re-armed timer moves to the end of
+            // the list and `ProcessSkills` runs it after the others.
+            let mut merged = list.swap_remove(i);
+            merge_into(&mut merged, &incoming);
+            list.push(merged);
+        } else {
+            merge_into(&mut list[i], &incoming);
+        }
     } else {
         list.push(incoming);
     }
+}
+
+/// Conditions that mirror a 7.72 skill timer (`TSkillBase::TimerList`, `crskill.c`).
+/// Logout block, mutes, exhaustion and the like are rounds counters outside that list.
+fn in_772_timer_list(ctype: ConditionType) -> bool {
+    matches!(
+        ctype,
+        ConditionType::Poison
+            | ConditionType::Fire
+            | ConditionType::Energy
+            | ConditionType::Haste
+            | ConditionType::Paralyze
+            | ConditionType::Outfit
+            | ConditionType::Invisible
+            | ConditionType::Light
+            | ConditionType::ManaShield
+            | ConditionType::Drunk
+            | ConditionType::Attributes
+    )
 }
 
 fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {

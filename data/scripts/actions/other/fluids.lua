@@ -1,6 +1,6 @@
 -- 772 UseLiquidContainer (`moveuse.cc:1692-1818`).
 -- Fill LIQUIDSOURCE → pour empty dest container → drink iff dest is self → else spill 2886.
--- Drink: beer/wine stack drunk; slime POISON_PERIODIC 200/3/3.
+-- Drink: beer/wine stack drunk; slime Damage(NULL, 200, DAMAGE_POISON_PERIODIC).
 -- Mana and life amounts are `DrinkPotion` (`magic.cc:4327`): 100±50 and 50±25 on the glibc stream.
 
 local items = {
@@ -11,11 +11,6 @@ local items = {
 }
 
 local drunk = Condition(CONDITION_DRUNK)
-
-local poison = Condition(CONDITION_POISON)
-poison:setParameter(CONDITION_PARAM_CYCLE, 200)
-poison:setParameter(CONDITION_PARAM_COUNT, 3)
-poison:setParameter(CONDITION_PARAM_MAX_COUNT, 3)
 
 local function destIsSelf(player, target, toPosition)
 	if type(target.isCreature) == "function" and target:isCreature() then
@@ -51,26 +46,35 @@ function action.onUse(player, item, fromPosition, target, toPosition, isHotkey)
 		if fluidType == FLUID_NONE then
 			return true
 		end
+		-- 7.72 `UseLiquidContainer`: the bottle is emptied first (`Change`), then the
+		-- liquid acts, then `Talk` says the sound. Mana and life fluid go through
+		-- `DrinkPotion`, which heals before it empties the bottle.
+		local potion = fluidType == FLUID_MANAFLUID or fluidType == FLUID_LIFEFLUID
+		if not potion then
+			item:transform(item:getId(), FLUID_NONE)
+		end
+		local sound = "Gulp."
 		if fluidType == FLUID_BEER or fluidType == FLUID_WINE then
 			player:addCondition(drunk)
-			player:say("Aah...", TALKTYPE_SAY)
+			sound = "Aah..."
 		elseif fluidType == FLUID_SLIME then
-			player:addCondition(poison)
-			player:say("Urgh!", TALKTYPE_SAY)
+			-- `pl->Damage(NULL, 200, DAMAGE_POISON_PERIODIC)`.
+			Game.damage(nil, player, DAMAGE_POISON_PERIODIC, 200)
+			sound = "Urgh!"
 		elseif fluidType == FLUID_URINE then
-			player:say("Urgh!", TALKTYPE_SAY)
+			sound = "Urgh!"
 		elseif fluidType == FLUID_MANAFLUID then
 			player:drinkManaFluid()
-			player:say("Aaaah...", TALKTYPE_SAY)
+			item:transform(item:getId(), FLUID_NONE)
+			sound = "Aaaah..."
 		elseif fluidType == FLUID_LIFEFLUID then
 			player:drinkLifeFluid()
-			player:say("Aaaah...", TALKTYPE_SAY)
+			item:transform(item:getId(), FLUID_NONE)
+			sound = "Aaaah..."
 		elseif fluidType == FLUID_LEMONADE then
-			player:say("Mmmh.", TALKTYPE_SAY)
-		else
-			player:say("Gulp.", TALKTYPE_SAY)
+			sound = "Mmmh."
 		end
-		item:transform(item:getId(), FLUID_NONE)
+		player:say(sound, TALKTYPE_SAY)
 		return true
 	end
 
