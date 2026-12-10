@@ -1,9 +1,5 @@
 scenario tick_spell_race
 heap: match (24 lines)
 rng: match (22 lines)
-state: diverges at line 3 (beat 0); decompile 11 lines, rust 11 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":70,"k":"st","spd":150,"tgt":null,"x":0,"y":2,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":70,"k":"st","spd":150,"tgt":null,"x":0,"y":2,"z":0}
-wire: diverges at line 1 (beat 0); decompile 23 lines, rust 23 lines
-  decompile: s1 hex[2163] (2188 chars): ...0000000<m1>03006f72636400050000000000000096000000...
-  rust:      s1 hex[2163] (2188 chars): ...0000000<m1>03006f72636402050000000000000096000000...
+state: match (11 lines)
+wire: match (23 lines)

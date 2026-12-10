@@ -1,9 +1,5 @@
 scenario bow_arrows
 heap: match (12 lines)
 rng: match (12 lines)
-state: diverges at line 2 (beat 0); decompile 9 lines, rust 9 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":4,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":4,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 7 lines, rust 7 lines
-  decompile: p1 hex[2070] (2095 chars): ...00000000<m>03007261746400150000000000000086000000...
-  rust:      p1 hex[2070] (2095 chars): ...00000000<m>03007261746402150000000000000086000000...
+state: match (9 lines)
+wire: match (7 lines)

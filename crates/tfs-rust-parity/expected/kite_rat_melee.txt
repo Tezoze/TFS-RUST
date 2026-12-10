@@ -1,9 +1,5 @@
 scenario kite_rat_melee
 heap: match (103 lines)
 rng: match (51 lines)
-state: diverges at line 2 (beat 0); decompile 44 lines, rust 44 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":0,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 48 lines, rust 48 lines
-  decompile: p1 hex[1821] (1846 chars): ...0000000<m1>03007261746400150000000000000086000000...
-  rust:      p1 hex[1821] (1846 chars): ...0000000<m1>03007261746402150000000000000086000000...
+state: match (44 lines)
+wire: match (48 lines)

@@ -1,9 +1,5 @@
 scenario chase_target_unreachable
 heap: match (300 lines)
 rng: match (45 lines)
-state: diverges at line 3 (beat 0); decompile 17 lines, rust 17 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":6,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":6,"z":0}
-wire: diverges at line 1 (beat 0); decompile 34 lines, rust 34 lines
-  decompile: p1 hex[2079] (2104 chars): ...0000000<m1>03007261746400150000000000000086000000...
-  rust:      p1 hex[2079] (2104 chars): ...0000000<m1>03007261746402150000000000000086000000...
+state: match (17 lines)
+wire: match (34 lines)

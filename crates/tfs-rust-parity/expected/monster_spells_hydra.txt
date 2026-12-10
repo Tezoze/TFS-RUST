@@ -1,9 +1,7 @@
 scenario monster_spells_hydra
 heap: match (30 lines)
 rng: match (130 lines)
-state: diverges at line 2 (beat 0); decompile 19 lines, rust 19 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":2250,"k":"st","spd":200,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":2250,"k":"st","spd":200,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 16 lines, rust 16 lines
-  decompile: p1 hex[2056] (2081 chars): ...0000<m>0500687964726164007900000000000000c8000000...
-  rust:      p1 hex[2056] (2081 chars): ...0000<m>0500687964726164027900000000000000c8000000...
+state: match (19 lines)
+wire: diverges at line 9 (beat 120); decompile 16 lines, rust 16 lines
+  decompile: p1 hex[695] (1048 chars): ...0702830f7d0f7d0702830e7d0e7d0702830e7d0f7d0702830e7d107d0702830d7d0e7d0702830d7d...
+  rust:      p1 hex[695] (1048 chars): ...0702830f7d0f7d0702830e7d107d0702830e7d0f7d0702830e7d0e7d0702830d7d107d0702830d7d...

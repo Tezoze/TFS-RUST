@@ -1,9 +1,5 @@
 scenario floor_monster_other_floor
 heap: match (96 lines)
 rng: match (115 lines)
-state: diverges at line 2 (beat 0); decompile 35 lines, rust 35 lines
-  decompile: {"b":0,"c":"d","d":"n","hp":400,"k":"st","spd":180,"tgt":null,"x":2,"y":2,"z":1}
-  rust:      {"b":0,"c":"d","d":"s","hp":400,"k":"st","spd":180,"tgt":null,"x":2,"y":2,"z":1}
-wire: diverges at line 1 (beat 0); decompile 31 lines, rust 31 lines
-  decompile: p1 hex[2968] (3058 chars): ...0000<t>050074726f6c6c64000f000000000000007e0000006a157d157d07610000000000<o>0300...
-  rust:      p1 hex[2968] (3058 chars): ...0000<t>050074726f6c6c64020f000000000000007e0000006a157d157d07610000000000<o>0300...
+state: match (35 lines)
+wire: match (31 lines)

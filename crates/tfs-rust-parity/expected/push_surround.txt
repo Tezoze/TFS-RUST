@@ -1,9 +1,5 @@
 scenario push_surround
 heap: match (208 lines)
 rng: match (430 lines)
-state: diverges at line 2 (beat 0); decompile 57 lines, rust 57 lines
-  decompile: {"b":0,"c":"r0","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":1,"y":0,"z":0}
-  rust:      {"b":0,"c":"r0","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":1,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 36 lines, rust 36 lines
-  decompile: p1 hex[2381] (2955 chars): ...0000000<r0>030072617464001500000000000000860000006a117d117d07610000000000<r1>030...
-  rust:      p1 hex[2381] (2955 chars): ...0000000<r0>030072617464021500000000000000860000006a117d117d07610000000000<r1>030...
+state: match (57 lines)
+wire: match (36 lines)

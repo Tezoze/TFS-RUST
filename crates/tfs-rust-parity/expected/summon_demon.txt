@@ -1,9 +1,5 @@
 scenario summon_demon
 heap: match (53 lines)
 rng: match (250 lines)
-state: diverges at line 2 (beat 0); decompile 38 lines, rust 38 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":8200,"k":"st","spd":240,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":8200,"k":"st","spd":240,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 29 lines, rust 29 lines
-  decompile: p1 hex[2064] (2089 chars): ...0000<m>050064656d6f6e64002300000000000000f0000000...
-  rust:      p1 hex[2064] (2089 chars): ...0000<m>050064656d6f6e64022300000000000000f0000000...
+state: match (38 lines)
+wire: match (29 lines)

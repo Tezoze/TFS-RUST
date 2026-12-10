@@ -1,9 +1,5 @@
 scenario monster_spells_dwarf_geomancer
 heap: match (127 lines)
 rng: match (269 lines)
-state: diverges at line 2 (beat 0); decompile 32 lines, rust 32 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":380,"k":"st","spd":200,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":380,"k":"st","spd":200,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 39 lines, rust 39 lines
-  decompile: p1 hex[2076] (2101 chars): ...62067656f6d616e63657264004200000000000000c8000000...
-  rust:      p1 hex[2076] (2101 chars): ...62067656f6d616e63657264024200000000000000c8000000...
+state: match (32 lines)
+wire: match (39 lines)

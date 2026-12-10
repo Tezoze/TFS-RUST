@@ -2,6 +2,4 @@ scenario npc_orc_king_summon
 heap: match (96 lines)
 rng: match (185 lines)
 state: match (5 lines)
-wire: diverges at line 2 (beat 5); decompile 17 lines, rust 17 lines
-  decompile: p1 hex[103] (784 chars): ...000<~1>0500736c696d65640013000000000000007800000083137d107d070b6a137d0f7d0761000...
-  rust:      p1 hex[103] (784 chars): ...000<~1>0500736c696d65640213000000000000007800000083137d107d070b6a137d0f7d0761000...
+wire: match (17 lines)

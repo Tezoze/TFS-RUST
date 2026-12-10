@@ -1,9 +1,7 @@
 scenario monster_spells_dragon
 heap: match (42 lines)
 rng: match (145 lines)
-state: diverges at line 2 (beat 0); decompile 28 lines, rust 28 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":1000,"k":"st","spd":170,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":1000,"k":"st","spd":170,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 21 lines, rust 21 lines
-  decompile: p1 hex[2058] (2083 chars): ...00<m>0600647261676f6e64002200000000000000aa000000...
-  rust:      p1 hex[2058] (2083 chars): ...00<m>0600647261676f6e64022200000000000000aa000000...
+state: match (28 lines)
+wire: diverges at line 2 (beat 1); decompile 21 lines, rust 21 lines
+  decompile: p1 hex[57] (671 chars): ...070783117d107d070783107d0f7d070786<m>00a280a08a030b045307e0b131003c0000270127010...
+  rust:      p1 hex[57] (671 chars): ...070783117d107d070783107d117d070786<m>00a280a08a030b045307e0b131003c0000270127010...

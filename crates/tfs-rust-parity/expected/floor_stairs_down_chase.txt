@@ -1,9 +1,5 @@
 scenario floor_stairs_down_chase
 heap: match (87 lines)
 rng: match (74 lines)
-state: diverges at line 2 (beat 0); decompile 35 lines, rust 35 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":70,"k":"st","spd":150,"tgt":null,"x":4,"y":-4,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":70,"k":"st","spd":150,"tgt":null,"x":4,"y":-4,"z":0}
-wire: diverges at line 1 (beat 0); decompile 32 lines, rust 32 lines
-  decompile: p1 hex[2048] (2073 chars): ...00000000<m>03006f72636400050000000000000096000000...
-  rust:      p1 hex[2048] (2073 chars): ...00000000<m>03006f72636402050000000000000096000000...
+state: match (35 lines)
+wire: match (32 lines)

@@ -1,9 +1,5 @@
 scenario home_death_timer_running
 heap: match (52 lines)
 rng: match (98 lines)
-state: diverges at line 2 (beat 0); decompile 21 lines, rust 21 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":1,"y":0,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":1,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 17 lines, rust 17 lines
-  decompile: p1 hex[2049] (2140 chars): ...0000000<m1>030072617464001500000000000000860000006a107d117d07610000000000<m2>030...
-  rust:      p1 hex[2049] (2140 chars): ...0000000<m1>030072617464021500000000000000860000006a107d117d07610000000000<m2>030...
+state: match (21 lines)
+wire: match (17 lines)

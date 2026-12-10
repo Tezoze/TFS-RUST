@@ -2,6 +2,4 @@ scenario npc_summon_guards
 heap: match (64 lines)
 rng: match (163 lines)
 state: match (4 lines)
-wire: diverges at line 2 (beat 5); decompile 7 lines, rust 7 lines
-  decompile: p1 hex[123] (778 chars): ...46175722061726368657264001800000000000000a000000083147d107d070b6a147d0f7d0761000...
-  rust:      p1 hex[123] (778 chars): ...46175722061726368657264021800000000000000a000000083147d107d070b6a147d0f7d0761000...
+wire: match (7 lines)

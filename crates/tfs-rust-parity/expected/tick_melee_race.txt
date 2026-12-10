@@ -1,9 +1,5 @@
 scenario tick_melee_race
 heap: match (603 lines)
 rng: match (391 lines)
-state: diverges at line 3 (beat 0); decompile 83 lines, rust 83 lines
-  decompile: {"b":0,"c":"r1","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":-4,"z":0}
-  rust:      {"b":0,"c":"r1","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":-4,"z":0}
-wire: diverges at line 1 (beat 0); decompile 114 lines, rust 114 lines
-  decompile: k1 hex[2247] (2674 chars): ...0000000<r1>030072617464001500000000000000860000006a107d0b7d07610000000000<r2>030...
-  rust:      k1 hex[2247] (2674 chars): ...0000000<r1>030072617464021500000000000000860000006a107d0b7d07610000000000<r2>030...
+state: match (83 lines)
+wire: match (114 lines)

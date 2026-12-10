@@ -1,9 +1,5 @@
 scenario follow_target
 heap: match (398 lines)
 rng: match (147 lines)
-state: diverges at line 2 (beat 0); decompile 38 lines, rust 38 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":25,"k":"st","spd":196,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":25,"k":"st","spd":196,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 36 lines, rust 36 lines
-  decompile: p1 hex[2051] (2076 chars): ...00000<m1>04006465657264001f00000000000000c4000000...
-  rust:      p1 hex[2051] (2076 chars): ...00000<m1>04006465657264021f00000000000000c4000000...
+state: match (38 lines)
+wire: match (36 lines)

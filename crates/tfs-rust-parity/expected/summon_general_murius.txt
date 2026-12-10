@@ -5,9 +5,9 @@ heap: diverges at line 16 (beat 42); decompile 199 lines, rust 123 lines
 rng: diverges at line 56 (beat 41); decompile 435 lines, rust 389 lines
   decompile: {"b":41,"k":"rng","v":348117997}
   rust:      {"b":80,"k":"rng","v":348117997}
-state: diverges at line 2 (beat 0); decompile 35 lines, rust 26 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":550,"k":"st","spd":250,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":550,"k":"st","spd":250,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 60 lines, rust 31 lines
-  decompile: p1 hex[2066] (2091 chars): ...00<m>06004d75726975736400cf00000000000000fa000000...
-  rust:      p1 hex[2066] (2091 chars): ...00<m>06004d75726975736402cf00000000000000fa000000...
+state: diverges at line 8 (beat 80); decompile 35 lines, rust 26 lines
+  decompile: {"b":80,"c":"p1","d":"s","hp":8705,"k":"st","mp":495,"spd":418,"tgt":null,"x":0,"y":0,"z":0}
+  rust:      {"b":80,"c":"p1","d":"s","hp":8722,"k":"st","mp":495,"spd":418,"tgt":null,"x":0,"y":0,"z":0}
+wire: diverges at line 6 (beat 40); decompile 60 lines, rust 31 lines
+  decompile: p1 hex[285] (422 chars): ...ef01ef010000648c<p1>636a0f7d117d07610000000000<~1>0e006d696e6f746175722067756172...
+  rust:      p1 hex[285] (422 chars): ...ef01ef010000648c<p1>636a127d0e7d07610000000000<~1>0e006d696e6f746175722067756172...

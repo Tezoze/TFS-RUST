@@ -1,9 +1,7 @@
 scenario spell_attack
 heap: match (66 lines)
 rng: match (141 lines)
-state: diverges at line 3 (beat 0); decompile 32 lines, rust 32 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":70,"k":"st","spd":150,"tgt":null,"x":0,"y":2,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":70,"k":"st","spd":150,"tgt":null,"x":0,"y":2,"z":0}
-wire: diverges at line 1 (beat 0); decompile 44 lines, rust 44 lines
-  decompile: p1 hex[2155] (2312 chars): ...0000000<m1>03006f726364000500000000000000960000006a0f7d0b7d07610000000000<m2>030...
-  rust:      p1 hex[2155] (2312 chars): ...0000000<m1>03006f726364020500000000000000960000006a0f7d0b7d07610000000000<m2>030...
+state: match (32 lines)
+wire: diverges at line 23 (beat 70); decompile 44 lines, rust 44 lines
+  decompile: p1 hex[142] (420 chars): ...0319016483107d117d0707830f7d127d070783107d127d070783117d127d0707830f7d137d07078c...
+  rust:      p1 hex[142] (420 chars): ...0319016483107d117d070783117d127d070783107d127d0707830f7d127d070783117d137d07078c...

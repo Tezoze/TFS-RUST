@@ -1,9 +1,7 @@
 scenario monster_spells_apocalypse
 heap: match (28 lines)
 rng: match (223 lines)
-state: diverges at line 2 (beat 0); decompile 21 lines, rust 21 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":125000,"k":"st","spd":540,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":125000,"k":"st","spd":540,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 17 lines, rust 17 lines
-  decompile: p1 hex[2074] (2099 chars): ...041706f63616c79707365640023000000000000001c020000...
-  rust:      p1 hex[2074] (2099 chars): ...041706f63616c79707365640223000000000000001c020000...
+state: match (21 lines)
+wire: diverges at line 15 (beat 240); decompile 17 lines, rust 17 lines
+  decompile: p1 hex[367] (1870 chars): ...752061726520646561642e0aa10a000a0044590a00280046000a00a10a000a0044590a0027414600...
+  rust:      p1 hex[367] (1870 chars): ...752061726520646561642e0ab4132f00596f75207765726520646f776e6772616465642066726f6d...

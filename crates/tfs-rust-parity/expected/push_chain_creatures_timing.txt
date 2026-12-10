@@ -1,9 +1,5 @@
 scenario push_chain_creatures_timing
 heap: match (108 lines)
 rng: match (109 lines)
-state: diverges at line 3 (beat 0); decompile 40 lines, rust 40 lines
-  decompile: {"b":0,"c":"r1","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":1,"y":-4,"z":0}
-  rust:      {"b":0,"c":"r1","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":1,"y":-4,"z":0}
-wire: diverges at line 1 (beat 0); decompile 93 lines, rust 93 lines
-  decompile: p1 hex[2313] (2674 chars): ...0000000<r1>030072617464001500000000000000860000006a127d0d7d07610000000000<p2>090...
-  rust:      p1 hex[2313] (2674 chars): ...0000000<r1>030072617464021500000000000000860000006a127d0d7d07610000000000<p2>090...
+state: match (40 lines)
+wire: match (93 lines)

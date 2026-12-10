@@ -1,9 +1,5 @@
 scenario push_npc_blocker
 heap: match (122 lines)
 rng: match (135 lines)
-state: diverges at line 3 (beat 0); decompile 43 lines, rust 43 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":185,"k":"st","spd":190,"tgt":null,"x":6,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":185,"k":"st","spd":190,"tgt":null,"x":6,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 42 lines, rust 42 lines
-  decompile: p1 hex[2542] (2567 chars): ...f7461757220677561726464001d00000000000000be000000...
-  rust:      p1 hex[2542] (2567 chars): ...f7461757220677561726464021d00000000000000be000000...
+state: match (43 lines)
+wire: match (42 lines)

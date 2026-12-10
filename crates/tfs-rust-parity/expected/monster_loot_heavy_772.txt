@@ -1,6 +1,4 @@
 scenario monster_loot_heavy_772
 heap: match (60 lines)
 rng: match (303 lines)
-state: diverges at line 2 (beat 0); decompile 50 lines, rust 50 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":1800,"k":"st","spd":390,"tgt":null,"x":5,"y":5,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":1800,"k":"st","spd":390,"tgt":null,"x":5,"y":5,"z":0}
+state: match (50 lines)

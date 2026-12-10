@@ -1,9 +1,5 @@
 scenario tick_rune_race
 heap: match (49 lines)
 rng: match (58 lines)
-state: diverges at line 3 (beat 0); decompile 23 lines, rust 23 lines
-  decompile: {"b":0,"c":"r1","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":-6,"z":0}
-  rust:      {"b":0,"c":"r1","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":-6,"z":0}
-wire: diverges at line 1 (beat 0); decompile 100 lines, rust 100 lines
-  decompile: s1 hex[2255] (2652 chars): ...0000000<r1>030072617464001500000000000000860000006a107d0e7d07610000000000<r2>030...
-  rust:      s1 hex[2255] (2652 chars): ...0000000<r1>030072617464021500000000000000860000006a107d0e7d07610000000000<r2>030...
+state: match (23 lines)
+wire: match (100 lines)

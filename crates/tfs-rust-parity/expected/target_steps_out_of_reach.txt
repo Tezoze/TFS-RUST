@@ -1,9 +1,5 @@
 scenario target_steps_out_of_reach
 heap: match (41 lines)
 rng: match (42 lines)
-state: diverges at line 3 (beat 0); decompile 22 lines, rust 22 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":3,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":20,"k":"st","spd":134,"tgt":null,"x":0,"y":3,"z":0}
-wire: diverges at line 1 (beat 0); decompile 21 lines, rust 21 lines
-  decompile: p1 hex[1993] (2018 chars): ...0000000<m1>03007261746400150000000000000086000000...
-  rust:      p1 hex[1993] (2018 chars): ...0000000<m1>03007261746402150000000000000086000000...
+state: match (22 lines)
+wire: match (21 lines)

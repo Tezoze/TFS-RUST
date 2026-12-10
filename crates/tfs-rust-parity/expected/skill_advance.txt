@@ -1,9 +1,5 @@
 scenario skill_advance
 heap: match (48 lines)
 rng: match (93 lines)
-state: diverges at line 2 (beat 0); decompile 23 lines, rust 23 lines
-  decompile: {"b":0,"c":"m1","d":"n","hp":70,"k":"st","spd":150,"tgt":null,"x":1,"y":0,"z":0}
-  rust:      {"b":0,"c":"m1","d":"s","hp":70,"k":"st","spd":150,"tgt":null,"x":1,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 32 lines, rust 32 lines
-  decompile: p1 hex[2073] (2200 chars): ...0000000<m1>03006f726364000500000000000000960000006a0d7d0d7d07610000000000<p2>090...
-  rust:      p1 hex[2073] (2200 chars): ...0000000<m1>03006f726364020500000000000000960000006a0d7d0d7d07610000000000<p2>090...
+state: match (23 lines)
+wire: match (32 lines)

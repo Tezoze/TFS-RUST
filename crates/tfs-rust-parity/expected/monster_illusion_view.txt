@@ -1,9 +1,5 @@
 scenario monster_illusion_view
 heap: match (124 lines)
 rng: match (909 lines)
-state: diverges at line 2 (beat 0); decompile 61 lines, rust 61 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":110000,"k":"st","spd":530,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":110000,"k":"st","spd":530,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 93 lines, rust 93 lines
-  decompile: p1 hex[2392] (2417 chars): ...0000<m>050042617a69726400230000000000000012020000...
-  rust:      p1 hex[2392] (2417 chars): ...0000<m>050042617a69726402230000000000000012020000...
+state: match (61 lines)
+wire: match (93 lines)

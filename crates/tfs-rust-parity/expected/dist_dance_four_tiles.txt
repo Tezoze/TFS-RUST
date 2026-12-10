@@ -1,9 +1,5 @@
 scenario dist_dance_four_tiles
 heap: match (137 lines)
 rng: match (161 lines)
-state: diverges at line 2 (beat 0); decompile 30 lines, rust 30 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":105,"k":"st","spd":176,"tgt":null,"x":4,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":105,"k":"st","spd":176,"tgt":null,"x":4,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 43 lines, rust 43 lines
-  decompile: p1 hex[2406] (2431 chars): ...2632073706561726d616e64003200000000000000b0000000...
-  rust:      p1 hex[2406] (2431 chars): ...2632073706561726d616e64023200000000000000b0000000...
+state: match (30 lines)
+wire: match (43 lines)

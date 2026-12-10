@@ -1,9 +1,5 @@
 scenario summon_rahemos
 heap: match (82 lines)
 rng: match (467 lines)
-state: diverges at line 2 (beat 0); decompile 39 lines, rust 39 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":3700,"k":"st","spd":280,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":3700,"k":"st","spd":280,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 37 lines, rust 37 lines
-  decompile: p1 hex[2068] (2093 chars): ...<m>0700526168656d6f736400580000000000000018010000...
-  rust:      p1 hex[2068] (2093 chars): ...<m>0700526168656d6f736402580000000000000018010000...
+state: match (39 lines)
+wire: match (37 lines)

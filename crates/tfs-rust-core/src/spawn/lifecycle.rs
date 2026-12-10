@@ -27,6 +27,11 @@ use crate::spawn::{SpawnEntryKind, SpawnRequest};
 use crate::tile::client_creature_stack_pos;
 use crate::walk::{FLAG_IGNOREBLOCKITEM, tile_query_add_creature};
 
+/// Facing of every new monster: 7.72 `TCreature::TCreature` sets `Direction = 0`
+/// (north) and `TMonster::TMonster` (`crnonpl.c`) leaves it. NPCs differ: `TNPC::TNPC`
+/// sets `Direction = 2` (south).
+pub(crate) const MONSTER_SPAWN_DIRECTION: Direction = Direction::North;
+
 fn direction_from_spawn(dir: Option<u16>) -> Direction {
     match dir.unwrap_or(2) {
         0 => Direction::North,
@@ -224,10 +229,13 @@ impl GameWorld {
                 let Some(name) = req.monster_name else {
                     return;
                 };
+                // 7.72 monster homes carry no direction: a new `TMonster` keeps the
+                // `TCreature` constructor's `Direction = 0` (north), `crmain.c`
+                // `TCreature::TCreature`; `crnonpl.c` `TMonster::TMonster` sets none.
                 let _ = self.spawn_monster(
                     &name,
                     slot.position,
-                    direction_from_spawn(slot.direction),
+                    MONSTER_SPAWN_DIRECTION,
                     slot.position,
                     req.slot_index,
                     radius,
@@ -663,7 +671,7 @@ impl GameWorld {
         let base = CreatureBase {
             name: mtype.name.clone(),
             position: center,
-            direction: Direction::South,
+            direction: MONSTER_SPAWN_DIRECTION,
             health: mtype.now_hp,
             max_health: mtype.max_hp,
             outfit: monster_outfit_to_base(&mtype.outfit),
@@ -1021,7 +1029,7 @@ impl GameWorld {
         let base = CreatureBase {
             name: mtype.name.clone(),
             position: place_at,
-            direction: Direction::South,
+            direction: MONSTER_SPAWN_DIRECTION,
             health: mtype.now_hp,
             max_health: mtype.max_hp,
             outfit: monster_outfit_to_base(&mtype.outfit),

@@ -1,9 +1,5 @@
 scenario monster_spells_monk
 heap: match (45 lines)
 rng: match (158 lines)
-state: diverges at line 2 (beat 0); decompile 32 lines, rust 32 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":240,"k":"st","spd":240,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":240,"k":"st","spd":240,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 26 lines, rust 26 lines
-  decompile: p1 hex[2054] (2079 chars): ...000000<m>04006d6f6e6b64003900000000000000f0000000...
-  rust:      p1 hex[2054] (2079 chars): ...000000<m>04006d6f6e6b64023900000000000000f0000000...
+state: match (32 lines)
+wire: match (26 lines)

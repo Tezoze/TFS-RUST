@@ -1,9 +1,5 @@
 scenario summon_necropharus
 heap: match (209 lines)
 rng: match (546 lines)
-state: diverges at line 2 (beat 0); decompile 43 lines, rust 43 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":750,"k":"st","spd":200,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":750,"k":"st","spd":200,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 75 lines, rust 75 lines
-  decompile: p1 hex[2076] (2101 chars): ...e6563726f7068617275736400d100000000000000c8000000...
-  rust:      p1 hex[2076] (2101 chars): ...e6563726f7068617275736402d100000000000000c8000000...
+state: match (43 lines)
+wire: match (75 lines)

@@ -1,9 +1,5 @@
 scenario monster_spells_elf_arcanist
 heap: match (139 lines)
 rng: match (277 lines)
-state: diverges at line 2 (beat 0); decompile 39 lines, rust 39 lines
-  decompile: {"b":0,"c":"m","d":"n","hp":220,"k":"st","spd":220,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"m","d":"s","hp":220,"k":"st","spd":220,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 45 lines, rust 45 lines
-  decompile: p1 hex[2070] (2095 chars): ...c6620617263616e69737464003f00000000000000dc000000...
-  rust:      p1 hex[2070] (2095 chars): ...c6620617263616e69737464023f00000000000000dc000000...
+state: match (39 lines)
+wire: match (45 lines)

@@ -1,9 +1,5 @@
 scenario push_unpushable
 heap: match (108 lines)
 rng: match (206 lines)
-state: diverges at line 2 (beat 0); decompile 47 lines, rust 47 lines
-  decompile: {"b":0,"c":"c","d":"n","hp":260,"k":"st","spd":190,"tgt":null,"x":3,"y":0,"z":0}
-  rust:      {"b":0,"c":"c","d":"s","hp":260,"k":"st","spd":190,"tgt":null,"x":3,"y":0,"z":0}
-wire: diverges at line 1 (beat 0); decompile 53 lines, rust 53 lines
-  decompile: p1 hex[2456] (2568 chars): ...<c>07006379636c6f707364001600000000000000be0000006a167d107d07610000000000<m>0e00...
-  rust:      p1 hex[2456] (2568 chars): ...<c>07006379636c6f707364021600000000000000be0000006a167d107d07610000000000<m>0e00...
+state: match (47 lines)
+wire: match (53 lines)
