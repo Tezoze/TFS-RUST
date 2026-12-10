@@ -460,7 +460,11 @@ fn classic_restrict_suffix(it: &ItemType) -> String {
     let mut list = String::new();
     let mut count = 0;
     for (name, plural) in PROFESSIONS.iter().rev() {
-        if !it.voc_equip_names.iter().any(|v| v.eq_ignore_ascii_case(name)) {
+        if !it
+            .voc_equip_names
+            .iter()
+            .any(|v| v.eq_ignore_ascii_case(name))
+        {
             continue;
         }
         let tail = match count {
@@ -737,6 +741,10 @@ pub fn item_look_description(
     // `.\nYou read: …` with non-empty text (period was included in that branch).
     if classic_look {
         s.push_str(&classic_restrict_suffix(it));
+        // 7.72 `operate.c` look: `BED` with a `TEXTSTRING` names the sleeper.
+        if it.is_bed() && !item.text().is_empty() {
+            s.push_str(&format!(". {} is sleeping there", item.text()));
+        }
     }
     let skip_period = allow_dist_read_emitted && !item.text().is_empty();
     if !skip_period {

@@ -17,6 +17,7 @@
 mod actions;
 mod aid_move_events;
 mod bed;
+mod bed_use_772;
 mod blessing;
 mod carry_and_walk_772;
 pub mod chat;
@@ -45,6 +46,7 @@ mod doors;
 pub mod event_dispatcher;
 mod exhaust;
 mod floor_change_use;
+mod fluid_use_772;
 mod food_772;
 pub mod formulas;
 pub mod game_loop;

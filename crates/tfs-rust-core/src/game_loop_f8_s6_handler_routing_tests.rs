@@ -104,12 +104,16 @@ fn use_item_routes_through_todo_builder_when_beat_driven() {
     );
 
     let base = world.creatures.get(cid).unwrap().base();
-    assert_eq!(base.todo.queue.len(), 2, "Use single → [Wait{{100}}, Use]");
+    assert_eq!(
+        base.todo.queue.len(),
+        3,
+        "Use single → [Wait{{100}}, Wait{{100}}, Use]"
+    );
     assert!(matches!(
-        base.todo.queue[0],
+        base.todo.queue[1],
         CreatureAction::Wait { deadline_ms: 100 }
     ));
-    match base.todo.queue[1] {
+    match base.todo.queue[2] {
         CreatureAction::Use {
             obj2, open_index, ..
         } => {
@@ -148,14 +152,14 @@ fn use_item_ex_routes_through_todo_builder_with_obj2() {
     let base = world.creatures.get(cid).unwrap().base();
     assert_eq!(
         base.todo.queue.len(),
-        2,
-        "Use two-object → [Wait{{100}}, Use]"
+        3,
+        "Use two-object → [Wait{{100}}, Wait{{100}}, Use]"
     );
     assert!(matches!(
-        base.todo.queue[0],
+        base.todo.queue[1],
         CreatureAction::Wait { deadline_ms: 100 }
     ));
-    match base.todo.queue[1] {
+    match base.todo.queue[2] {
         CreatureAction::Use {
             obj2, open_index, ..
         } => {
@@ -235,12 +239,16 @@ fn rotate_item_routes_through_todo_builder() {
     );
 
     let base = world.creatures.get(cid).unwrap().base();
-    assert_eq!(base.todo.queue.len(), 2, "Turn → [Wait{{100}}, Turn]");
+    assert_eq!(
+        base.todo.queue.len(),
+        3,
+        "Turn → [Wait{{100}}, Wait{{100}}, Turn]"
+    );
     assert!(matches!(
-        base.todo.queue[0],
+        base.todo.queue[1],
         CreatureAction::Wait { deadline_ms: 100 }
     ));
-    assert!(matches!(base.todo.queue[1], CreatureAction::Turn { .. }));
+    assert!(matches!(base.todo.queue[2], CreatureAction::Turn { .. }));
     assert!(base.next_wakeup.is_some(), "ToDoStart armed a wakeup");
 }
 
@@ -266,12 +274,16 @@ fn rotate_item_enqueues_on_beat_engine() {
     );
 
     let base = world.creatures.get(cid).unwrap().base();
-    assert_eq!(base.todo.queue.len(), 2, "Turn → [Wait{{100}}, Turn]");
+    assert_eq!(
+        base.todo.queue.len(),
+        3,
+        "Turn → [Wait{{100}}, Wait{{100}}, Turn]"
+    );
     assert!(matches!(
-        base.todo.queue[0],
+        base.todo.queue[1],
         CreatureAction::Wait { deadline_ms: 100 }
     ));
-    assert!(matches!(base.todo.queue[1], CreatureAction::Turn { .. }));
+    assert!(matches!(base.todo.queue[2], CreatureAction::Turn { .. }));
 }
 
 /// Builder failure (absent object) → `send_cancel_message`, no `Use` entry; the

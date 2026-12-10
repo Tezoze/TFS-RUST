@@ -414,7 +414,7 @@ fn classic_look_keeps_armor_and_weapon_stats() {
     let sword_item = Item::new_single(sword.id);
     let sword_look =
         item_look_description(&sword_item, &sword, 3500, 1, None, None, None, None, true);
-    assert_eq!(sword_look, "a sword (Atk:14, Def:12).\nIt weighs 35.00 oz.");
+    assert_eq!(sword_look, "a sword (Atk:14 Def:12).\nIt weighs 35.00 oz.");
     assert!(!sword_look.contains("Hit%"), "classic: {sword_look}");
     assert!(!sword_look.contains("Atk Spd"), "classic: {sword_look}");
 }

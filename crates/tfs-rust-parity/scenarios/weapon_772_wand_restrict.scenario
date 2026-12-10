@@ -1,0 +1,38 @@
+# Wand and rod restrictions (crcombat.cc TCombat::GetWeapon skips a RESTRICTLEVEL object
+# below MinimumLevel and a RESTRICTPROFESSION object for another profession): a level 5
+# sorcerer and a knight hold a wand of vortex, a master sorcerer one, a druid a snakebite
+# rod with too little mana; each attacks a rat three fields away.
+name weapon_772_wand_restrict
+seed 406
+beats 160
+arena 9
+player p1 0 0
+vocation p1 sorcerer
+level p1 5
+mana p1 100 100
+equip p1 right 3074
+player p2 0 3
+vocation p2 knight
+level p2 20
+mana p2 100 100
+equip p2 right 3074
+player p3 0 -3
+vocation p3 master_sorcerer
+premium p3
+level p3 20
+mana p3 100 100
+equip p3 right 3074
+player p4 -4 0
+vocation p4 druid
+level p4 20
+mana p4 1 1
+equip p4 right 3066
+monster m1 rat 3 0
+monster m2 rat 3 3
+monster m3 rat 3 -3
+monster m4 rat -7 0
+at 2 p1 attack m1
+at 2 p2 attack m2
+at 2 p3 attack m3
+at 2 p4 attack m4
+wire

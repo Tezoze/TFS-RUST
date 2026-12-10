@@ -928,7 +928,7 @@ impl GameWorld {
             .get(&item_type)
             .is_some_and(|t| t.is_bed())
         {
-            return self.player_use_bed(conn_id, cid, item_id);
+            return self.player_use_bed_772(conn_id, cid, item_id);
         }
         if self
             .items_db
@@ -1148,6 +1148,14 @@ impl GameWorld {
         let to = target.pos;
         let target_item =
             self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
+        // 7.72 `Use` key arm (`operate.cc:1709` `UseKeyDoor`) before any script; a key
+        // that does not match throws into the use's `RESULT` catch.
+        // `TCreature::Use` sets `EarliestMultiuseTime` before `::Use` (`cract.c:513`), so
+        // a use that throws still exhausts.
+        if let Some(result) = crate::doors::use_key_772(self, item_id, target_item, to) {
+            self.player_apply_multiuse_exhaust(cid);
+            return result;
+        }
         // 7.72 tool `MultiUse` rules (`moveuse.cc:2234` `UseObjects`) run before Lua.
         if self.tool_multiuse_772(cid, item_id, target_item) {
             self.player_apply_multiuse_exhaust(cid);
@@ -1158,6 +1166,12 @@ impl GameWorld {
         } else {
             None
         };
+        if let Err(rv) =
+            self.liquid_container_not_usable_772(cid, item_id, target_item, target_creature, to)
+        {
+            self.player_apply_multiuse_exhaust(cid);
+            return Err(rv);
+        }
         if crate::lua::scope::fire_on_use_action(
             self,
             cid,
@@ -1858,7 +1872,8 @@ mod tests {
     }
 
     #[test]
-    fn write_once_transforms_on_save() {
+    /// 7.72 `CEditText` stores the text and the editor; it changes no object type.
+    fn edit_text_keeps_the_object_type() {
         use std::sync::Arc;
         use tfs_rust_content::otb::ItemType;
 
@@ -1906,7 +1921,7 @@ mod tests {
         world
             .player_write_item(cid, 1, "hello".into())
             .expect("write");
-        assert_eq!(world.items.get(paper).map(|i| i.item_type), Some(1954));
+        assert_eq!(world.items.get(paper).map(|i| i.item_type), Some(1947));
         assert_eq!(
             world.items.get(paper).map(|i| i.text().to_string()),
             Some("hello".into())

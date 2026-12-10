@@ -389,12 +389,13 @@ mod tests {
     }
 
     #[test]
-    fn add_self_is_rejected() {
+    /// 7.72 `CAddBuddy` has no self check: a player can list themself.
+    fn add_self_is_allowed() {
         let (mut world, alice, _) = vip_fixture();
         world.player_add_vip(alice, "Alice".into());
-        assert!(vip_list(&world, alice).is_empty());
-        let last = packets(&world, ConnId(1)).last().expect("fail text");
-        assert_eq!(last[0], 0xB4);
+        assert_eq!(vip_list(&world, alice).len(), 1);
+        let last = packets(&world, ConnId(1)).last().expect("0xD2");
+        assert_eq!(last[0], server::VIP_ENTRY);
     }
 
     #[test]
@@ -454,7 +455,8 @@ mod tests {
         world.broadcast_vip_status(bob, true);
         let out = packets(&world, ConnId(1));
         assert!(out.iter().any(|p| p.first() == Some(&server::VIP_STATUS)));
-        assert!(out.iter().any(|p| p.first() == Some(&0xB4)));
+        // 7.72 sends only the status change, no "has logged in." text.
+        assert!(!out.iter().any(|p| p.first() == Some(&0xB4)));
     }
 
     #[test]

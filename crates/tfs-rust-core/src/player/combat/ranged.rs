@@ -272,7 +272,8 @@ impl GameWorld {
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().delay_attack_ms(server_ms, 200);
             }
-            return RangedAttackResult::Rearm;
+            // A thrown `OUTOFAMMO` reaches the `Execute` catch: `ToDoYield` (`cract.cc:830`).
+            return RangedAttackResult::SilentYield;
         }
         // `CheckMana(Master, ManaConsumption, 0, 0)`: mana `Change` and soul `Change(0)` each
         // send player data, then the magic-level tries and the spell clock (`magic.cc:731`).
@@ -428,7 +429,8 @@ impl GameWorld {
                 if let Some(k) = self.creatures.get_mut(cid) {
                     k.base_mut().delay_attack_ms(server_ms, 200);
                 }
-                return RangedAttackResult::Rearm;
+                // Thrown `OUTOFAMMO` → `Execute` catch → `ToDoYield` (`cract.cc:830`).
+                return RangedAttackResult::SilentYield;
             }
         };
 

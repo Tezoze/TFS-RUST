@@ -1,0 +1,35 @@
+# Key and level doors (moveuse.cc UseKeyDoor/UseLevelDoor, operate.cc Use): a wrong key, a
+# key with no number and the matching key on a locked door, then using the unlocked door
+# twice and locking it again; a gate of expertise for level 30 refuses a level 20 player
+# (its description) and lets a level 40 player in, closing behind them as they leave.
+name door_772_keys_levels
+seed 407
+beats 260
+arena 7
+player p1 0 0
+level p1 20
+player p2 -3 2
+level p2 20
+player p3 -3 4
+level p3 40
+item 1628 1 0
+attr 1 0 1628 keyholenumber 1001
+item 2970 0 1
+attr 0 1 2970 keynumber 1001
+item 2969 -1 0
+attr -1 0 2969 keynumber 1002
+item 2968 0 -1
+item 1646 -3 3
+attr -3 3 1646 doorlevel 30
+watch 1 0
+watch -3 3
+at 5 p1 send u8:0x83 pos:-1:0 u16:2969 u8:1 pos:1:0 u16:1628 u8:1
+at 25 p1 send u8:0x83 pos:0:-1 u16:2968 u8:1 pos:1:0 u16:1628 u8:1
+at 45 p1 send u8:0x83 pos:0:1 u16:2970 u8:1 pos:1:0 u16:1628 u8:1
+at 65 p1 use 1630 1 0
+at 85 p1 use 1629 1 0
+at 105 p1 send u8:0x83 pos:0:1 u16:2970 u8:1 pos:1:0 u16:1630 u8:1
+at 125 p2 use 1646 -3 3
+at 145 p3 use 1646 -3 3
+at 185 p3 go s
+wire

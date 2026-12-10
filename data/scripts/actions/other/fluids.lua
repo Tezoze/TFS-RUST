@@ -86,11 +86,12 @@ function action.onUse(player, item, fromPosition, target, toPosition, isHotkey)
 	if spillPos.x == 0xFFFF then
 		spillPos = player:getPosition()
 	end
+	-- `Change(Obj, CONTAINERLIQUIDTYPE, 0)` before `CreatePool`.
+	item:transform(item:getId(), FLUID_NONE)
 	local splash = Game.createItem(2886, fluidType, spillPos)
 	if splash then
 		splash:decay()
 	end
-	item:transform(item:getId(), FLUID_NONE)
 	return true
 end
 

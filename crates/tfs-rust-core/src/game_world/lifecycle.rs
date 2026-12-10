@@ -589,7 +589,8 @@ impl GameWorld {
                 return;
             };
             let before = (v.magic_level(), v.magic_percent(&profile, hooks));
-            let lose = crate::death::death_loss_amount(v.magic_total_tries(&profile, hooks), fraction);
+            let lose =
+                crate::death::death_loss_amount(v.magic_total_tries(&profile, hooks), fraction);
             let _ = v.magic_decrease(lose, &profile, hooks);
             before != (v.magic_level(), v.magic_percent(&profile, hooks))
         };

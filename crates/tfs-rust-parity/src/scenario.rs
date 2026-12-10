@@ -352,6 +352,9 @@ pub struct Scenario {
     /// `depotid DX DY N`: the locker on arena field DX,DY gets map depot id N (an OTBM
     /// attribute). Rust only; 7.72 names the depot number in its rule.
     pub depot_ids: Vec<(i32, i32, u16)>,
+    /// `attr DX DY TYPE NAME VALUE`: the object of TYPE on arena field DX,DY gets the 7.72
+    /// attribute NAME (`keynumber`, `keyholenumber`, `doorlevel`), as a map editor sets it.
+    pub item_attrs: Vec<(i32, i32, u16, String, i64)>,
     /// `murder <player> <seconds_ago>`: saved murder timestamps (`MurderTimestamps`).
     pub murders: Vec<(String, i64)>,
     /// `radius <monster> <r>`: the monster's own `TCreature::Radius`, measured from the
@@ -387,6 +390,7 @@ pub enum SkillName {
     Axe,
     Distance,
     Shielding,
+    Fishing,
     Magic,
 }
 
@@ -456,6 +460,7 @@ impl Scenario {
             accounts: Vec::new(),
             tele_dests: Vec::new(),
             depot_ids: Vec::new(),
+            item_attrs: Vec::new(),
             murders: Vec::new(),
             radii: Vec::new(),
             world: None,
@@ -577,6 +582,14 @@ impl Scenario {
                 w[5].parse()?,
             )),
             ("depotid", 4) => self.depot_ids.push((int(1)?, int(2)?, w[3].parse()?)),
+            ("attr", 6) => {
+                let name = w[4].to_string();
+                if !matches!(name.as_str(), "keynumber" | "keyholenumber" | "doorlevel") {
+                    bail!("attr: unknown attribute `{name}`");
+                }
+                self.item_attrs
+                    .push((int(1)?, int(2)?, w[3].parse()?, name, w[5].parse()?));
+            }
             ("pad", 5) => self
                 .pads
                 .push((w[1].parse()?, w[2].parse()?, w[3].parse()?, int(4)?)),
@@ -684,6 +697,7 @@ impl Scenario {
                     "axe" => SkillName::Axe,
                     "distance" => SkillName::Distance,
                     "shielding" => SkillName::Shielding,
+                    "fishing" => SkillName::Fishing,
                     "magic" => SkillName::Magic,
                     other => bail!("unknown skill `{other}`"),
                 },

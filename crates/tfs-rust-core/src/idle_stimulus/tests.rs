@@ -5726,7 +5726,10 @@ fn test_phase1_drunk_stagger_clears_todo_and_enqueues_talk() {
     // Execute the Go action — `on_walk` runs the drunk stagger inside `Go`.
     // `drunkenness = 10` → `stagger_chance = 1` → `rand() % 1 == 0` always true.
     // The stagger enqueues `Talk("Hicks!")`, which `run_monster_todo_execute` then drains,
-    // broadcasting the 0xAA speech packet.
+    // broadcasting the 0xAA speech packet. The stagger re-arms the list, so the talk
+    // runs at the next wakeup (`cract.c` `ToDoStart` after `ToDoTalk`).
+    world.run_monster_todo_execute(player);
+    world.clock.server_ms += 1;
     world.run_monster_todo_execute(player);
 
     // The 0xAA speech packet for "Hicks!" should be in the outgoing buffer.
@@ -7165,7 +7168,7 @@ fn two_object_use_within_multiuse_gate_defers() {
     );
     assert_eq!(
         world.creatures.get(player).unwrap().base().todo.queue.len(),
-        2,
+        3,
         "future Wait stays in front of the Use"
     );
 
@@ -7182,6 +7185,8 @@ fn two_object_use_within_multiuse_gate_defers() {
         matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Wait)),
         "due Wait drains before the Use"
     );
+    // The packet handler's own leading Wait{100} (`receiving.c:856/898`), due too.
+    let _ = world.execute_creature_todo_action(player);
     let kind = world.execute_creature_todo_action(player);
     assert!(
         matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Deferred)),
@@ -7246,6 +7251,8 @@ fn single_object_use_does_not_defer() {
         matches!(kind, Some(crate::idle_stimulus::TodoExecuteKind::Wait)),
         "due Wait drains before the Use"
     );
+    // The packet handler's own leading Wait{100} (`receiving.c:856/898`), due too.
+    let _ = world.execute_creature_todo_action(player);
     let kind = world.execute_creature_todo_action(player);
     // Single-object Use is ungated → stub fires (S4 replaces with real executor).
     assert!(

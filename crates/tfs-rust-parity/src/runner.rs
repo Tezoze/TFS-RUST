@@ -537,6 +537,7 @@ fn apply_skills(
                 &mut record.skill_shielding,
                 &mut record.skill_shielding_tries,
             ),
+            SkillName::Fishing => (&mut record.skill_fishing, &mut record.skill_fishing_tries),
         };
         *level = k.value.into();
         *tries = k.progress;
@@ -560,7 +561,7 @@ fn learned_spells(world: &GameWorld, scenario: &Scenario, label: &str) -> Result
 }
 
 /// `equip` lines as `player_items` rows: `pid` is the slot, `sid` only orders them.
-fn gear_rows(scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
+fn gear_rows(world: &GameWorld, scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
     scenario
         .gear
         .iter()
@@ -570,7 +571,18 @@ fn gear_rows(scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
             pid: i32::from(g.slot),
             sid,
             itemtype: g.item,
-            count: i16::try_from(g.count.max(1)).unwrap_or(i16::MAX),
+            // The oracle stores the count as the liquid type of a liquid container, so 0
+            // (or no count) is an empty one there.
+            count: if world
+                .items_db
+                .items
+                .get(&g.item)
+                .is_some_and(|t| t.is_fluid_container())
+            {
+                i16::try_from(g.count).unwrap_or(i16::MAX)
+            } else {
+                i16::try_from(g.count.max(1)).unwrap_or(i16::MAX)
+            },
             attributes: Vec::new(),
         })
         .collect()
@@ -1518,6 +1530,33 @@ fn drive(
             item.set_depot_id(nr);
         }
     }
+    for (dx, dy, item_type, name, value) in &scenario.item_attrs {
+        let at = offset(*dx, *dy);
+        let tile = world.map.get_tile(at).context("attr: no field")?;
+        let body = tile.body();
+        let target = body
+            .ground_item
+            .into_iter()
+            .chain(body.top_items().iter().copied())
+            .chain(body.down_items().iter().copied())
+            .find(|&iid| {
+                world
+                    .items
+                    .get(iid)
+                    .is_some_and(|i| i.item_type == *item_type)
+            })
+            .context("attr: no such object on the field")?;
+        if let Some(item) = world.items.get_mut(target) {
+            item.attributes
+                .get_or_insert_with(|| {
+                    Box::new(tfs_rust_core::item::attributes::ItemAttributes::new())
+                })
+                .set_custom_attribute(
+                    name.as_str(),
+                    tfs_rust_core::item::attributes::CustomAttrValue::Integer(*value),
+                );
+        }
+    }
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();
     install_house(world, scenario);
@@ -1563,7 +1602,7 @@ fn drive(
                     vip_list: Vec::new(),
                     guild: None,
                     items: PlayerItemPayload {
-                        inventory: gear_rows(scenario, &a.label),
+                        inventory: gear_rows(world, scenario, &a.label),
                         ..PlayerItemPayload::default()
                     },
                 };

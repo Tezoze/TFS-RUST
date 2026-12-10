@@ -424,8 +424,9 @@ impl CreatureBase {
     pub fn is_invisible(&self) -> bool {
         (self.outfit.look_type == 0 && self.outfit.look_type_ex == 0)
             || self.active_conditions.iter().any(|c| {
-            c.ctype == tfs_rust_common::enums::ConditionType::Invisible && c.skill_effect_active()
-        })
+                c.ctype == tfs_rust_common::enums::ConditionType::Invisible
+                    && c.skill_effect_active()
+            })
     }
 }
 

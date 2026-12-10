@@ -166,7 +166,12 @@ impl GameWorld {
     /// Whether `payload` may be worn. The 7.72 classic window (`CSetOutfit`,
     /// `receiving.cc:1073-1096`) allows the sex's range only (premium for the upper ones)
     /// and colours up to 132; OTClient and newer protocols use the outfit list.
-    fn player_outfit_allowed(&self, cid: CreatureId, payload: &SetOutfitPayload, addons: u8) -> bool {
+    fn player_outfit_allowed(
+        &self,
+        cid: CreatureId,
+        payload: &SetOutfitPayload,
+        addons: u8,
+    ) -> bool {
         let Some(p) = self.creatures.player(cid) else {
             return false;
         };
