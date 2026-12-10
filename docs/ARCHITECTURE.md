@@ -59,7 +59,9 @@ Mechanics are the same for every client version. Two seams keep the versions apa
 
 Players are saved on logout and on server save, as on the 7.72 server. Saves go
 through an ordered queue on the I/O runtime into MariaDB. Changed map tiles outside
-houses are kept in `data/world/forgotten-live.bin` and restored on boot. Schema
+houses are kept in `data/world/forgotten-live.bin` (with `persistMapItems` on) and
+restored on boot. That file is runtime state, not tracked in git; each save keeps the
+previous one as `.bak`, and an unreadable one is moved aside at boot. Schema
 changes are SQLx migrations in `crates/tfs-rust-db/migrations`.
 
 ## Parity

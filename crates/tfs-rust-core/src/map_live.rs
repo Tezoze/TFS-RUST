@@ -154,7 +154,8 @@ impl GameWorld {
                     tracing::info!(path = %path.display(), tiles = n, "loaded live map");
                 }
                 Err(e) => {
-                    tracing::warn!(path = %path.display(), error = %e, "live map parse failed");
+                    tracing::error!(path = %path.display(), error = %e, "live map parse failed");
+                    set_aside_corrupt(&path);
                 }
             }
             return;
@@ -503,7 +504,16 @@ fn write_live_bin(path: &Path, doc: &LiveMapDocument) -> anyhow::Result<()> {
     }
     let body = encode_live_bytes(doc)?;
     let tmp = temp_path(path);
-    fs::write(&tmp, body)?;
+    {
+        use std::io::Write;
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(&body)?;
+        file.sync_all()?;
+    }
+    // Keep the previous save: a bad write or a later bad load still has a good copy.
+    if path.exists() {
+        fs::copy(path, backup_path(path))?;
+    }
     fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -549,13 +559,16 @@ fn write_live_item(w: &mut PropWriteStream, item: &LiveItemDocument) {
 }
 
 fn decode_live_bytes(bytes: &[u8]) -> anyhow::Result<LiveMapDocument> {
+    // Every record takes at least one byte, so no count can exceed the file length: a
+    // corrupt count fails on EOF instead of asking for a huge allocation.
+    let limit = bytes.len();
     let mut stream = PropStream::new(bytes);
-    let magic = read_exact(&mut stream, LIVE_MAGIC.len())?;
+    let magic = read_exact(&mut stream, LIVE_MAGIC.len(), limit)?;
     if magic.as_slice() != LIVE_MAGIC {
         anyhow::bail!("live map magic mismatch");
     }
     let n = stream.read_u32()?;
-    let mut tiles = Vec::with_capacity(n as usize);
+    let mut tiles = Vec::with_capacity((n as usize).min(limit));
     for _ in 0..n {
         let x = stream.read_u16()?;
         let y = stream.read_u16()?;
@@ -563,7 +576,7 @@ fn decode_live_bytes(bytes: &[u8]) -> anyhow::Result<LiveMapDocument> {
         let tag = stream.read_u8()?;
         let (ground, clear_ground) = match tag {
             GROUND_KEEP => (None, false),
-            GROUND_REPLACE => (Some(read_live_item(&mut stream)?), false),
+            GROUND_REPLACE => (Some(read_live_item(&mut stream, limit)?), false),
             GROUND_CLEAR => (None, true),
             other => anyhow::bail!("live map ground tag {other}"),
         };
@@ -573,31 +586,34 @@ fn decode_live_bytes(bytes: &[u8]) -> anyhow::Result<LiveMapDocument> {
             z,
             ground,
             clear_ground,
-            down: read_live_list(&mut stream)?,
-            top: read_live_list(&mut stream)?,
+            down: read_live_list(&mut stream, limit)?,
+            top: read_live_list(&mut stream, limit)?,
         });
     }
     Ok(LiveMapDocument { tiles })
 }
 
-fn read_live_list(stream: &mut PropStream<'_>) -> anyhow::Result<Vec<LiveItemDocument>> {
+fn read_live_list(
+    stream: &mut PropStream<'_>,
+    limit: usize,
+) -> anyhow::Result<Vec<LiveItemDocument>> {
     let n = stream.read_u32()?;
-    let mut items = Vec::with_capacity(n as usize);
+    let mut items = Vec::with_capacity((n as usize).min(limit));
     for _ in 0..n {
-        items.push(read_live_item(stream)?);
+        items.push(read_live_item(stream, limit)?);
     }
     Ok(items)
 }
 
-fn read_live_item(stream: &mut PropStream<'_>) -> anyhow::Result<LiveItemDocument> {
+fn read_live_item(stream: &mut PropStream<'_>, limit: usize) -> anyhow::Result<LiveItemDocument> {
     let server_id = stream.read_u16()?;
     let count = stream.read_u16()?;
     let attr_len = stream.read_u32()? as usize;
-    let attrs = read_exact(stream, attr_len)?;
+    let attrs = read_exact(stream, attr_len, limit)?;
     let n = stream.read_u32()?;
-    let mut children = Vec::with_capacity(n as usize);
+    let mut children = Vec::with_capacity((n as usize).min(limit));
     for _ in 0..n {
-        children.push(read_live_item(stream)?);
+        children.push(read_live_item(stream, limit)?);
     }
     Ok(LiveItemDocument {
         server_id,
@@ -613,12 +629,44 @@ fn write_raw(w: &mut PropWriteStream, bytes: &[u8]) {
     }
 }
 
-fn read_exact(stream: &mut PropStream<'_>, len: usize) -> anyhow::Result<Vec<u8>> {
-    let mut out = Vec::with_capacity(len);
+fn read_exact(stream: &mut PropStream<'_>, len: usize, limit: usize) -> anyhow::Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(len.min(limit));
     for _ in 0..len {
         out.push(stream.read_u8()?);
     }
     Ok(out)
+}
+
+fn backup_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("live.bin");
+    path.with_file_name(format!("{name}.bak"))
+}
+
+/// Move an unreadable live map aside, so the next save cannot overwrite it with only this
+/// session's changes.
+fn set_aside_corrupt(path: &Path) {
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("live.bin");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let aside = path.with_file_name(format!("{name}.corrupt-{stamp}"));
+    match fs::rename(path, &aside) {
+        Ok(()) => tracing::error!(
+            path = %path.display(),
+            aside = %aside.display(),
+            "live map unreadable: moved aside; restore it or its .bak copy by hand"
+        ),
+        Err(e) => {
+            tracing::error!(path = %path.display(), error = %e, "live map unreadable and could not be moved aside")
+        }
+    }
 }
 
 fn temp_path(path: &Path) -> PathBuf {
@@ -696,6 +744,18 @@ mod tests {
                 top: Vec::new(),
             }],
         }
+    }
+
+    #[test]
+    fn corrupt_counts_fail_without_a_huge_allocation() {
+        let mut bytes = LIVE_MAGIC.to_vec();
+        bytes.extend(u32::MAX.to_le_bytes());
+        assert!(decode_live_bytes(&bytes).is_err());
+        let mut one_tile = LIVE_MAGIC.to_vec();
+        one_tile.extend(1u32.to_le_bytes());
+        one_tile.extend([1, 0, 2, 0, 7, GROUND_KEEP]);
+        one_tile.extend(u32::MAX.to_le_bytes());
+        assert!(decode_live_bytes(&one_tile).is_err());
     }
 
     /// A map bag's contents change in place, never through the tile stack. The boot pass
@@ -798,6 +858,28 @@ mod tests {
         });
         assert!(ids_of_type(&world, SWORD).is_empty());
         assert!(world.map.get_tile(pos()).unwrap().body().ground.is_some());
+    }
+
+    #[test]
+    fn save_keeps_the_previous_file_and_a_bad_file_is_set_aside() {
+        let dir = std::env::temp_dir().join(format!("tfs-live-map-bak-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("forgotten-live.bin");
+        write_live_bin(&path, &doc_sword_and_drop()).unwrap();
+        let first = fs::read(&path).unwrap();
+        write_live_bin(&path, &LiveMapDocument { tiles: Vec::new() }).unwrap();
+        assert_eq!(fs::read(backup_path(&path)).unwrap(), first);
+
+        fs::write(&path, b"garbage").unwrap();
+        set_aside_corrupt(&path);
+        assert!(!path.exists(), "the next save cannot overwrite it");
+        let aside = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().contains(".corrupt-"));
+        assert!(aside);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
