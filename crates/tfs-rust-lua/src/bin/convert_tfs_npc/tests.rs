@@ -149,3 +149,50 @@ npcHandler:setMessage(MESSAGE_WALKAWAY, '')
     });
     assert!(greet_sets_topic, "{lua}");
 }
+
+#[test]
+fn travel_discounts_and_time_become_native() {
+    let storages = "Storage = { postman = { Mission01 = 80000, Mission02 = 80001, Mission03 = 80002, Mission04 = 80003, Mission05 = 80004, Mission06 = 80005, Mission07 = 80006, Mission08 = 80007, Mission09 = 80008, Mission10 = 80009 } }";
+    let src = r#"
+local npcType = Game.createNpcType("Captain Discount")
+local keywordHandler = KeywordHandler:new()
+local npcHandler = NpcHandler:new(keywordHandler)
+local boat = keywordHandler:addKeyword({'venore'}, StdModule.say, {npcHandler = npcHandler, text = 'Venore for |TRAVELCOST| gold?', cost = 170, discount = 'postman'})
+boat:addChildKeyword({'yes'}, StdModule.travel, {npcHandler = npcHandler, cost = 170, discount = 'postman', destination = Position(100, 100, 7)})
+keywordHandler:addKeyword({'time'}, StdModule.say, {npcHandler = npcHandler, text = 'It is |TIME|.'})
+"#;
+    let rec = convert::record_with(src, "discount.lua", Some(storages)).expect("record");
+    let conv = convert::convert(&rec, None, None, "discount.lua");
+    assert!(conv.todos.is_empty(), "{:?}", conv.todos);
+    let lua = emit::emit(&conv, src, "discount.lua");
+    assert!(lua.contains("It is %T."), "{lua}");
+    assert!(lua.contains("Venore for %P gold?"), "{lua}");
+    assert!(
+        lua.contains("quest = 80009, value = 1, amount = 10"),
+        "{lua}"
+    );
+    let offer = conv
+        .def
+        .dialogue
+        .as_ref()
+        .unwrap()
+        .rules
+        .iter()
+        .flat_map(|r| r.actions.iter())
+        .find_map(|a| match a {
+            tfs_rust_content::npcs::DialogueAction::Service { offer } => Some(offer),
+            _ => None,
+        })
+        .expect("travel service");
+    assert_eq!(offer.discounts.len(), 10);
+    assert_eq!(offer.price, 170);
+
+    // Without the storages file the discount is reported, not guessed.
+    let rec = convert::record(src, "discount.lua").expect("record");
+    let conv = convert::convert(&rec, None, None, "discount.lua");
+    assert!(
+        conv.todos.iter().any(|t| t.contains("--storages")),
+        "{:?}",
+        conv.todos
+    );
+}

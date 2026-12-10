@@ -43,6 +43,7 @@ struct Opts {
     name: Option<String>,
     out: Option<PathBuf>,
     validate_data_dir: Option<PathBuf>,
+    storages: Option<PathBuf>,
 }
 
 fn parse_args(args: &[String]) -> Result<Opts, String> {
@@ -59,13 +60,15 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
             "--xml" => opts.xml = Some(PathBuf::from(value("--xml")?)),
             "--name" => opts.name = Some(value("--name")?),
             "--out" => opts.out = Some(PathBuf::from(value("--out")?)),
+            "--storages" => opts.storages = Some(PathBuf::from(value("--storages")?)),
             "--validate-data-dir" => {
                 opts.validate_data_dir = Some(PathBuf::from(value("--validate-data-dir")?))
             }
             "-h" | "--help" => {
                 return Err(
                     "usage: convert-tfs-npc --script <file.lua> [--xml <file.xml>] \
-                            [--name <name>] [--out <file.lua>] [--validate-data-dir <data>]"
+                            [--name <name>] [--out <file.lua>] [--storages <storages.lua>] \
+                            [--validate-data-dir <data>]"
                         .into(),
                 );
             }
@@ -95,7 +98,13 @@ fn run(args: Vec<String>) -> Result<String, String> {
         .and_then(|s| s.to_str())
         .unwrap_or("npc.lua")
         .to_string();
-    let recorded = convert::record(&source, &file_name)?;
+    let storages = match &opts.storages {
+        Some(path) => Some(
+            std::fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?,
+        ),
+        None => None,
+    };
+    let recorded = convert::record_with(&source, &file_name, storages.as_deref())?;
     let converted = convert::convert(&recorded, xml.as_ref(), opts.name.as_deref(), &file_name);
     let lua = emit::emit(&converted, &source, &file_name);
 

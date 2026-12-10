@@ -6,8 +6,8 @@ use mlua::{Function, Lua, Table, Value};
 use tfs_rust_content::npc_import::XmlNpcMeta;
 use tfs_rust_content::npcs::{
     DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProgram, DialogueRule,
-    DialogueSituation, ExprOp, NpcCallbackId, PendingNpcDefinition, ServiceKind, ServiceOffer,
-    ServicePurse, SessionVar, SourceSpan,
+    DialogueSituation, ExprOp, NpcCallbackId, PendingNpcDefinition, ServiceDiscount, ServiceKind,
+    ServiceOffer, ServicePurse, SessionVar, SourceSpan,
 };
 
 const SHIM: &str = include_str!("shim.lua");
@@ -24,6 +24,9 @@ pub enum KeyAction {
     Say {
         text: String,
         reset: bool,
+        /// `cost` / `discount` of the keyword, for `|TRAVELCOST|` / `|BLESSCOST|`.
+        cost: Option<i64>,
+        discounts: Vec<ServiceDiscount>,
     },
     Travel {
         pos: Option<(i32, i32, i32)>,
@@ -31,6 +34,7 @@ pub enum KeyAction {
         premium: bool,
         level: u32,
         text: String,
+        discounts: Vec<ServiceDiscount>,
     },
     Bless {
         index: i32,
@@ -44,10 +48,7 @@ pub enum KeyAction {
         text: String,
     },
     /// A Lua function or a StdModule handler the converter does not know.
-    Manual {
-        what: String,
-        lines: Option<Lines>,
-    },
+    Manual { what: String, lines: Option<Lines> },
     /// No callback: only routes to its children.
     Route,
 }
@@ -132,6 +133,42 @@ fn words_of(t: &Table) -> Vec<String> {
         .collect()
 }
 
+/// The keyword's resolved `discount` (see `DISCOUNTS` in the shim).
+fn read_discounts(
+    params: &Table,
+    words: &[String],
+    notes: &mut Vec<String>,
+) -> mlua::Result<Vec<ServiceDiscount>> {
+    let raw = match params.get::<Value>("discount")? {
+        Value::Nil => return Ok(Vec::new()),
+        v => v,
+    };
+    let Value::Table(list) = params.get::<Value>("__discounts")? else {
+        notes.push(format!(
+            "keyword {words:?}: discount {} is not one the converter knows; no discount applied",
+            text_of(&raw)
+        ));
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for row in list.sequence_values::<Table>() {
+        let row = row?;
+        let Some(quest) = num_of(&row.get::<Value>("quest")?) else {
+            let name: String = row.get("name")?;
+            notes.push(format!(
+                "keyword {words:?}: {name} is not a number; pass --storages <data/lib/core/storages.lua> to apply the discount"
+            ));
+            return Ok(Vec::new());
+        };
+        out.push(ServiceDiscount {
+            quest: quest.max(0) as u32,
+            value: num_of(&row.get::<Value>("value")?).unwrap_or(1) as i32,
+            amount: num_of(&row.get::<Value>("amount")?).unwrap_or(0).max(0) as u32,
+        });
+    }
+    Ok(out)
+}
+
 fn read_node(node: &Table, notes: &mut Vec<String>) -> mlua::Result<KeyNode> {
     let words = node
         .get::<Option<Table>>("words")?
@@ -145,27 +182,15 @@ fn read_node(node: &Table, notes: &mut Vec<String>) -> mlua::Result<KeyNode> {
     let action = match &callback {
         Value::Nil => KeyAction::Route,
         Value::String(s) => match s.to_string_lossy().as_str() {
-            "say" => {
-                let mut text = match param("text") {
+            "say" => KeyAction::Say {
+                text: match param("text") {
                     Value::Nil => text_of(&param("message")),
                     v => text_of(&v),
-                };
-                // StdModule.say fills |TRAVELCOST| / |BLESSCOST| from the keyword's cost.
-                if let Some(cost) = num_of(&param("cost")) {
-                    text = text
-                        .replace("|TRAVELCOST|", &cost.to_string())
-                        .replace("|BLESSCOST|", &cost.to_string());
-                    if !matches!(param("discount"), Value::Nil) {
-                        notes.push(format!(
-                            "keyword {words:?}: the cost shown ignores the script's discount"
-                        ));
-                    }
-                }
-                KeyAction::Say {
-                    text,
-                    reset: bool_param("reset"),
-                }
-            }
+                },
+                reset: bool_param("reset"),
+                cost: num_of(&param("cost")),
+                discounts: read_discounts(&params, &words, notes)?,
+            },
             "travel" => {
                 let pos = match param("destination") {
                     Value::Table(t) => match (
@@ -187,6 +212,7 @@ fn read_node(node: &Table, notes: &mut Vec<String>) -> mlua::Result<KeyNode> {
                         Value::Nil => text_of(&param("text")),
                         v => text_of(&v),
                     },
+                    discounts: read_discounts(&params, &words, notes)?,
                 }
             }
             "bless" => KeyAction::Bless {
@@ -240,12 +266,29 @@ fn read_node(node: &Table, notes: &mut Vec<String>) -> mlua::Result<KeyNode> {
 }
 
 /// Run `source` against the shim and read back what it declared.
+#[cfg(test)]
 pub fn record(source: &str, file_name: &str) -> Result<Recorded, String> {
+    record_with(source, file_name, None)
+}
+
+/// Like [`record`], first running `storages` (a pack's `Storage = {...}` file) so storage
+/// names resolve to numbers.
+pub fn record_with(
+    source: &str,
+    file_name: &str,
+    storages: Option<&str>,
+) -> Result<Recorded, String> {
     let lua = Lua::new();
     lua.load(SHIM)
         .set_name("shim.lua")
         .exec()
         .map_err(|e| format!("shim: {e}"))?;
+    if let Some(src) = storages {
+        lua.load(src)
+            .set_name("@storages.lua")
+            .exec()
+            .map_err(|e| format!("running the storages file: {e}"))?;
+    }
     lua.load(source)
         .set_name(format!("@{file_name}"))
         .exec()
@@ -406,7 +449,8 @@ fn span(file: &str) -> SourceSpan {
 /// TFS message text → native reply text: `|PLAYERNAME|` → `%N`; `{keyword}` braces (a
 /// client highlight the 7.72 client does not have) are dropped.
 fn reply_text(text: &str, todos: &mut Vec<String>) -> String {
-    let mut out = text.replace("|PLAYERNAME|", "%N");
+    // |TIME| is the game clock, which is the native %T (7.72 FormatNpcResponse).
+    let mut out = text.replace("|PLAYERNAME|", "%N").replace("|TIME|", "%T");
     out = out.replace(['{', '}'], "");
     if out.contains('|') {
         todos.push(format!("reply still has a TFS placeholder: {out:?}"));
@@ -456,6 +500,22 @@ impl RuleBuilder<'_> {
         }
     }
 
+    fn discounted_service(
+        &self,
+        discounts: &[ServiceDiscount],
+        kind: ServiceKind,
+        price: u32,
+        premium: bool,
+        level: u32,
+        text: String,
+    ) -> DialogueAction {
+        let mut action = self.service(kind, price, premium, level, text);
+        if let DialogueAction::Service { offer } = &mut action {
+            offer.discounts = discounts.to_vec();
+        }
+        action
+    }
+
     fn service(
         &self,
         kind: ServiceKind,
@@ -473,6 +533,7 @@ impl RuleBuilder<'_> {
                 level,
                 purse: ServicePurse::Inventory,
                 text,
+                discounts: Vec::new(),
                 span: span(self.file),
             },
         }
@@ -502,8 +563,35 @@ impl RuleBuilder<'_> {
         let mut actions = Vec::new();
         let mut leaf_resets = parent_topic > 0;
         match &node.action {
-            KeyAction::Say { text, reset } => {
-                let text = reply_text(text, &mut self.todos);
+            KeyAction::Say {
+                text,
+                reset,
+                cost,
+                discounts,
+            } => {
+                // StdModule.say fills |TRAVELCOST| / |BLESSCOST| from the keyword's cost. With a
+                // discount the rule works the price out first and says it as %P.
+                let mut text = text.clone();
+                if let Some(cost) = cost {
+                    if discounts.is_empty() {
+                        text = text
+                            .replace("|TRAVELCOST|", &cost.to_string())
+                            .replace("|BLESSCOST|", &cost.to_string());
+                    } else {
+                        text = text
+                            .replace("|TRAVELCOST|", "%P")
+                            .replace("|BLESSCOST|", "%P");
+                        actions.push(DialogueAction::SetSession {
+                            var: SessionVar::Price,
+                            expr: DialogueExpr::Discounted {
+                                price: *cost as i32,
+                                discounts: discounts.clone(),
+                            },
+                            span: span(self.file),
+                        });
+                    }
+                }
+                let text = reply_text(&text, &mut self.todos);
                 if !text.is_empty() {
                     actions.push(DialogueAction::Say {
                         text,
@@ -518,10 +606,12 @@ impl RuleBuilder<'_> {
                 premium,
                 level,
                 text,
+                discounts,
             } => match pos {
                 Some((x, y, z)) => {
                     let text = reply_text(text, &mut self.todos);
-                    actions.push(self.service(
+                    actions.push(self.discounted_service(
+                        discounts,
                         ServiceKind::Travel {
                             x: *x,
                             y: *y,

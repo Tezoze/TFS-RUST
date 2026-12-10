@@ -42,11 +42,44 @@ setmetatable(_G, {
 	end,
 })
 
+-- TFS-pack StdModule travel discounts. `discount = 'postman'` takes 10 gold off for each
+-- postman mission whose storage is 1 (Storage.postman.Mission01..Mission10).
+DISCOUNTS = { postman = {} }
+for i = 1, 10 do
+	table.insert(DISCOUNTS.postman, { path = { "postman", string.format("Mission%02d", i) }, value = 1, amount = 10 })
+end
+-- A list of { quest, name, value, amount } (quest is nil while Storage is not loaded),
+-- or false for a discount the converter does not know.
+local function resolveDiscount(name)
+	local def = type(name) == "string" and DISCOUNTS[name]
+	if not def then
+		return false
+	end
+	local out = {}
+	for _, d in ipairs(def) do
+		local q = rawget(_G, "Storage")
+		for _, k in ipairs(d.path) do
+			q = type(q) == "table" and rawget(q, k) or nil
+		end
+		table.insert(out, {
+			quest = type(q) == "number" and q or nil,
+			name = "Storage." .. table.concat(d.path, "."),
+			value = d.value,
+			amount = d.amount,
+		})
+	end
+	return out
+end
+
 -- Keyword tree.
 local Node = {}
 Node.__index = Node
 function Node.new(words, callback, params)
-	return setmetatable({ words = words, callback = callback, params = params or {}, children = {} }, Node)
+	params = params or {}
+	if type(params) == "table" and params.discount ~= nil then
+		params.__discounts = resolveDiscount(params.discount)
+	end
+	return setmetatable({ words = words, callback = callback, params = params, children = {} }, Node)
 end
 function Node:addChildKeyword(words, callback, params)
 	local child = Node.new(words, callback, params)
