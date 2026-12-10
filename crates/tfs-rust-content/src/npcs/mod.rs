@@ -16,7 +16,7 @@ pub use blessing::Blessing;
 pub use dialogue::{
     DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProgram,
     DialogueProperty, DialogueRule, DialogueSituation, ExprOp, NpcCallbackId, NpcCustomVars,
-    ServiceKind, ServiceOffer, ServicePurse, SessionVar,
+    ServiceDiscount, ServiceKind, ServiceOffer, ServicePurse, SessionVar,
 };
 pub use shop::{NpcDestination, NpcShopDefinition, NpcShopItem, NpcShopMessages};
 pub use span::SourceSpan;
