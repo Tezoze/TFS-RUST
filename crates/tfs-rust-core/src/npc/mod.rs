@@ -15,6 +15,7 @@ mod host;
 mod match_rule;
 mod profession_772;
 mod react;
+mod script_api;
 mod service;
 mod shared_world;
 mod skill_timer_772;

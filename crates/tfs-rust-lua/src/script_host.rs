@@ -338,6 +338,18 @@ pub trait ScriptHost {
     /// NPC-7: `npc:setFocus(player|nil)`.
     fn npc_set_focus(&mut self, npc_id: u64, player_id: Option<u64>) -> Result<(), String>;
 
+    /// `npc:setSpeechBubble(type)`.
+    fn npc_set_speech_bubble(&mut self, npc_id: u64, bubble: u8) -> Result<(), String> {
+        let _ = (npc_id, bubble);
+        Err("npc_set_speech_bubble: not supported by this host".into())
+    }
+
+    /// `npc:endConversation([player])`: end the conversation quietly (no farewell).
+    fn npc_end_conversation(&mut self, npc_id: u64, player_id: Option<u64>) -> Result<(), String> {
+        let _ = (npc_id, player_id);
+        Err("npc_end_conversation: not supported by this host".into())
+    }
+
     /// NPC-7: deposit gold into `PlayerEconomy.balance` (removes coins first).
     fn player_bank_deposit(&mut self, creature_id: u64, amount: u64) -> Result<(), String>;
 

@@ -3,10 +3,13 @@
 //! Domain: TFS-style `Npc` methods (`luascript.cpp` / `NpcScriptInterface`).
 //! Callbacks receive [`NpcRef`]; no implicit global current-NPC state.
 
-use mlua::{UserData, UserDataMethods};
+use mlua::{ObjectLike, UserData, UserDataMethods};
 
 use crate::context::{CreatureData, CreatureRef, LuaContext};
-use crate::lua_mutation::{call_lua_npc_say, call_lua_npc_set_focus, call_npc_set_master_pos};
+use crate::lua_mutation::{
+    call_creature_move_to_tile, call_lua_npc_end_conversation, call_lua_npc_say,
+    call_lua_npc_set_focus, call_lua_npc_set_speech_bubble, call_npc_set_master_pos,
+};
 use crate::userdata::position::PositionRef;
 
 /// Typed NPC handle passed into custom / lifecycle callbacks.
@@ -20,6 +23,17 @@ where
     crate::context::current_ctx(|ctx| f(ctx))
         .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
         .and_then(|r| r)
+}
+
+/// Run a `Creature` method on this NPC, so `npc` shares the creature methods' code.
+fn creature_method(
+    lua: &mlua::Lua,
+    id: crate::context::CreatureId,
+    name: &str,
+    args: mlua::MultiValue,
+) -> mlua::Result<mlua::MultiValue> {
+    lua.create_userdata(CreatureRef(id))?
+        .call_method(name, args)
 }
 
 /// Register `NpcRef` userdata type (methods attached via `UserData`).
@@ -113,6 +127,83 @@ impl UserData for NpcRef {
             call_lua_npc_set_focus(this.0, player_id).map_err(mlua::Error::runtime)?;
             Ok(())
         });
+
+        // Creature methods TFS scripts expect on an NPC, shared with `Creature`.
+        for name in [
+            "getOutfit",
+            "setOutfit",
+            "getDirection",
+            "setDirection",
+            "teleportTo",
+            "getMaxHealth",
+            "getSpeed",
+        ] {
+            methods.add_method(name, move |lua, this, args: mlua::MultiValue| {
+                creature_method(lua, this.0, name, args)
+            });
+        }
+
+        methods.add_method("getHealth", |_, this, ()| {
+            with_ctx(|ctx| {
+                ctx.get_creature_health(this.0)
+                    .ok_or_else(|| mlua::Error::runtime("npc not found"))
+            })
+        });
+
+        // `npc:move(direction)`: one step (0 north, 1 east, 2 south, 3 west, 4-7
+        // diagonals). Returns whether the step was made.
+        methods.add_method_mut("move", |_, this, dir: u8| {
+            let (dx, dy): (i32, i32) = match dir {
+                0 => (0, -1),
+                1 => (1, 0),
+                2 => (0, 1),
+                3 => (-1, 0),
+                4 => (-1, 1),
+                5 => (1, 1),
+                6 => (-1, -1),
+                7 => (1, -1),
+                _ => return Err(mlua::Error::runtime("move: direction must be 0-7")),
+            };
+            let pos = with_ctx(|ctx| {
+                ctx.get_player_position(this.0)
+                    .ok_or_else(|| mlua::Error::runtime("npc not found"))
+            })?;
+            let x = i32::from(pos.x) + dx;
+            let y = i32::from(pos.y) + dy;
+            let (Ok(x), Ok(y)) = (u16::try_from(x), u16::try_from(y)) else {
+                return Ok(false);
+            };
+            call_creature_move_to_tile(this.0, x, y, pos.z, 0).map_err(mlua::Error::runtime)
+        });
+
+        methods.add_method("getSpeechBubble", |_, this, ()| {
+            with_ctx(|ctx| {
+                ctx.get_npc_speech_bubble(this.0)
+                    .ok_or_else(|| mlua::Error::runtime("npc not found"))
+            })
+        });
+
+        methods.add_method_mut("setSpeechBubble", |_, this, bubble: u8| {
+            call_lua_npc_set_speech_bubble(this.0, bubble).map_err(mlua::Error::runtime)
+        });
+
+        // `npc:endConversation([player])`: end it quietly, without a farewell.
+        methods.add_method_mut(
+            "endConversation",
+            |_, this, player: Option<mlua::AnyUserData>| {
+                let player_id = match player {
+                    None => None,
+                    Some(ud) => Some(
+                        ud.borrow::<CreatureRef>()
+                            .map_err(|_| {
+                                mlua::Error::runtime("endConversation: expected Player or nil")
+                            })?
+                            .0,
+                    ),
+                };
+                call_lua_npc_end_conversation(this.0, player_id).map_err(mlua::Error::runtime)
+            },
+        );
 
         methods.add_method("getFocus", |lua, this, ()| {
             with_ctx(|ctx| match ctx.get_npc_focus(this.0) {

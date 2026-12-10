@@ -360,9 +360,10 @@ impl GameWorld {
             look_addons,
             look_type_ex: 0,
         };
-        let Some(_) = self.creatures.player(cid) else {
-            return Err("setOutfit: not a player".into());
-        };
+        // Players, and NPCs through `npc:setOutfit` (TFS `luaCreatureSetOutfit`).
+        if self.creatures.player(cid).is_none() && self.creatures.npc(cid).is_none() {
+            return Err("setOutfit: not a player or npc".into());
+        }
         self.internal_creature_change_outfit(cid, &new_outfit);
         Ok(())
     }
