@@ -325,6 +325,15 @@ pub struct Command {
     pub action: Action,
 }
 
+/// One `guild` line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuildLine {
+    pub label: String,
+    pub guild: String,
+    pub rank: String,
+    pub title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scenario {
     pub name: String,
@@ -376,6 +385,9 @@ pub struct Scenario {
     pub groups: Vec<(String, i32)>,
     /// `account <player> <type>`: the TFS Rust account type (1 normal .. 5 god). Rust only.
     pub accounts: Vec<(String, u8)>,
+    /// `guild <label> <guild> [rank] [title]`: the player's guild membership (`_` is a
+    /// space, `-` an empty field).
+    pub guilds: Vec<GuildLine>,
     /// `teledest DX DY X Y Z`: the teleport on arena field DX,DY gets map destination
     /// X,Y,Z (an OTBM teleport attribute). Rust only; 7.72 has the rule instead.
     pub tele_dests: Vec<(i32, i32, u16, u16, u8)>,
@@ -491,6 +503,7 @@ impl Scenario {
             quests: Vec::new(),
             groups: Vec::new(),
             accounts: Vec::new(),
+            guilds: Vec::new(),
             tele_dests: Vec::new(),
             depot_ids: Vec::new(),
             item_attrs: Vec::new(),
@@ -711,6 +724,20 @@ impl Scenario {
             ("premium", 2) => self.premium.push(w[1].to_string()),
             ("group", 3) => self.groups.push((w[1].to_string(), w[2].parse()?)),
             ("account", 3) => self.accounts.push((w[1].to_string(), w[2].parse()?)),
+            ("guild", 3..=5) => {
+                let field = |i: usize| {
+                    w.get(i)
+                        .filter(|f| **f != "-")
+                        .map(|f| f.replace('_', " "))
+                        .unwrap_or_default()
+                };
+                self.guilds.push(GuildLine {
+                    label: w[1].to_string(),
+                    guild: field(2),
+                    rank: field(3),
+                    title: field(4),
+                });
+            }
             // A 7.72 right (`enums.hh` RIGHT) for the oracle; Rust takes `group`.
             ("right", 3) => {}
             ("quest", 4) => self

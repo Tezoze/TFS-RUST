@@ -607,8 +607,10 @@ impl GameWorld {
         };
 
         let player_guid = player.guid;
-        let guild_id = self.guilds.player_guild.get(&cid).copied();
-        let mut channel_list = self.chat.get_channel_list(cid, Some(player_guid), guild_id);
+        let guild_name = player.social.guild_name.clone();
+        let mut channel_list =
+            self.chat
+                .get_channel_list(cid, Some(player_guid), Some(guild_name.as_str()));
         // 7.72 `SendChannels` lists every `ChannelAvailable` channel: the restricted ones
         // (Gamemaster, Tutor, Rule Violations) when their `canJoin` lets the player in.
         let restricted: Vec<(u16, String)> = self
@@ -655,12 +657,19 @@ impl GameWorld {
             return;
         };
 
-        let channel_name = channel.name.clone();
+        let mut channel_name = channel.name.clone();
         let is_public = channel.public_channel;
-        let player_guid = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(player)) => player.guid,
+        let (player_guid, guild_name) = match self.creatures.get(cid) {
+            Some(CreatureKind::Player(player)) => (player.guid, player.social.guild_name.clone()),
             _ => return,
         };
+        // 7.72 `ChannelAvailable(GUILD_CHANNEL)` needs a guild; `GetChannelName` is its name.
+        if channel_id == crate::chat::CHANNEL_GUILD {
+            if guild_name.is_empty() {
+                return;
+            }
+            channel_name = guild_name;
+        }
 
         // Private channel: owner or invite. Other channels fall through to canJoin.
         if !is_public && self.chat.get_private_channel(channel_id).is_some() {
@@ -751,7 +760,6 @@ impl GameWorld {
         let speaker_level = player.level;
         let speaker_name = player.base.name.clone();
         let speaker_guild_name = player.social.guild_name.clone();
-        let speaker_guild_id = player.social.guild_id;
 
         if self.chat.get_channel(channel_id).is_none() {
             return;
@@ -760,18 +768,11 @@ impl GameWorld {
             return;
         }
 
-        let channel_users: Vec<CreatureId> = if channel_id == CHANNEL_GUILD {
-            speaker_guild_id
-                .and_then(|gid| self.chat.guild_channels.get(&gid))
-                .or_else(|| self.chat.get_channel(channel_id))
-                .map(|ch| ch.users.iter().copied().collect())
-                .unwrap_or_default()
-        } else {
-            self.chat
-                .get_channel(channel_id)
-                .map(|ch| ch.users.iter().copied().collect())
-                .unwrap_or_default()
-        };
+        let channel_users: Vec<CreatureId> = self
+            .chat
+            .get_channel(channel_id)
+            .map(|ch| ch.users.iter().copied().collect())
+            .unwrap_or_default();
 
         let _ = speaker_guid;
 

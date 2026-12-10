@@ -695,12 +695,15 @@ fn install_house(world: &mut GameWorld, scenario: &Scenario) {
             .houses
             .set_owner_name(LAB_HOUSE_ID, format!("Parity {owner}"));
     }
-    // The oracle's lab house writes its guest list as one "Parity pN" line each;
-    // `parse_list` hands the resolver lowercase names.
+    // The oracle's lab house writes its guest list as one "Parity pN" line each, or the
+    // rule after `=` (`_` a space); `parse_list` hands the resolver lowercase names.
     let guest_text: String = house
         .guests
         .iter()
-        .map(|g| format!("Parity {g}\n"))
+        .map(|g| match g.strip_prefix('=') {
+            Some(rule) => format!("{}\n", rule.replace('_', " ")),
+            None => format!("Parity {g}\n"),
+        })
         .collect();
     world.houses.apply_list_row(
         LAB_HOUSE_ID,
@@ -1544,6 +1547,26 @@ fn copy_map_ids(
 }
 
 /// The map editor's teleport destination on the teleport lying on `at`.
+/// The `guild` line of `label` as the database row: guild ids number the scenario's
+/// guild names in order of first mention, rank ids the rank names.
+fn guild_row(scenario: &Scenario, label: &str) -> Option<tfs_rust_db::player::GuildMembershipRow> {
+    let line = scenario.guilds.iter().find(|g| g.label == label)?;
+    let mut names: Vec<&str> = Vec::new();
+    for g in &scenario.guilds {
+        if !names.contains(&g.guild.as_str()) {
+            names.push(&g.guild);
+        }
+    }
+    let guild_id = names.iter().position(|n| *n == line.guild).unwrap_or(0) as i32 + 1;
+    Some(tfs_rust_db::player::GuildMembershipRow {
+        guild_id,
+        rank_id: 1,
+        nick: line.title.clone(),
+        guild_name: line.guild.clone(),
+        rank_name: line.rank.clone(),
+    })
+}
+
 fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<()> {
     let tile = world.map.get_tile(at).context("teledest: no field")?;
     let body = tile.body();
@@ -1702,7 +1725,7 @@ fn drive(
                         .map(|&(_, nr, value)| (nr, value))
                         .collect(),
                     vip_list: Vec::new(),
-                    guild: None,
+                    guild: guild_row(scenario, &a.label),
                     items: PlayerItemPayload {
                         inventory: gear_rows(world, scenario, &a.label),
                         ..PlayerItemPayload::default()

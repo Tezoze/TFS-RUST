@@ -1,0 +1,32 @@
+# Guilds (operate.c look text and channel talk, ChannelAvailable, GetChannelName): the
+# look membership clause with a rank and title, with neither ("a member"), and on
+# oneself; the channel list names channel 0 after the player's guild and leaves it out
+# for players without one; channel 0 talk reaches only the speaker's own guild.
+name guild_772_look_channel
+seed 172
+beats 70
+arena 7
+player p1 0 0
+player p2 1 0
+player p3 -1 0
+player p4 0 1
+guild p1 Red_Rose Leader The_Thorn
+guild p2 Red_Rose
+guild p3 Blue_Moon Vice_Leader
+at 5 p2 look 99 0 0 1
+at 6 p1 look 99 1 0 1
+at 7 p4 look 99 -1 0 1
+at 8 p1 look 99 0 0 1
+at 9 p1 look 99 0 1 1
+at 15 p1 send u8:0x97
+at 16 p4 send u8:0x97
+at 20 p1 send u8:0x98 u16:0
+at 21 p2 send u8:0x98 u16:0
+at 22 p3 send u8:0x98 u16:0
+at 23 p4 send u8:0x98 u16:0
+at 30 p1 send u8:0x96 u8:5 u16:0 str:roses_only
+at 35 p3 send u8:0x96 u8:5 u16:0 str:moon_call
+at 40 p4 send u8:0x96 u8:5 u16:0 str:let_me_in
+at 45 p2 send u8:0x99 u16:0
+at 50 p1 send u8:0x96 u8:5 u16:0 str:after_leave
+wire

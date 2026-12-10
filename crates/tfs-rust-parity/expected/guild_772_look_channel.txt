@@ -1,0 +1,5 @@
+scenario guild_772_look_channel
+heap: match (0 lines)
+rng: match (0 lines)
+state: match (4 lines)
+wire: match (21 lines)
