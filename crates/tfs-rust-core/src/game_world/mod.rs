@@ -361,7 +361,7 @@ impl GameWorld {
         let items_decay_inside_depots =
             crate::config::get_bool_or(config.as_ref(), "itemsDecayInsideDepots", false)
                 .unwrap_or(false);
-        Self {
+        let mut world = Self {
             creatures: crate::creature::store::CreatureStore::new(),
             items,
             map,
@@ -463,7 +463,9 @@ impl GameWorld {
             scratch: crate::world::scratch::WorldScratch::default(),
             player_saves: Default::default(),
             relog_carry: Default::default(),
-        }
+        };
+        world.register_loaded_map_containers();
+        world
     }
 
     /// IDLE-3: bump spectator-seen generation; clear map on wrap to avoid stale hits.

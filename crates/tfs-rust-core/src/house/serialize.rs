@@ -293,6 +293,22 @@ fn place_loaded_item(
             }
             // TFS `g_game.transformItem(item, id)` after unserializeAttr — open/closed door.
             world.change_item_type(existing, new_type);
+            // The saved contents are the whole contents: drop what the OTBM put in this
+            // stationary container at boot, or both copies would stand.
+            let map_contents: Vec<ItemId> = world
+                .container_registry
+                .get(existing)
+                .map(|c| c.items.clone())
+                .unwrap_or_default();
+            if !map_contents.is_empty() {
+                if let Some(c) = world.container_registry.get_mut(existing) {
+                    c.items.clear();
+                }
+                for id in map_contents {
+                    world.delete_item_tree(id);
+                }
+                world.refresh_container_chain(existing);
+            }
             for child in loaded.children {
                 let Some(cid) = place_loaded_item(world, pos, child) else {
                     continue;

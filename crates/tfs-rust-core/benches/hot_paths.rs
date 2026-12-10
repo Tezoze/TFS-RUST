@@ -36,6 +36,7 @@ fn empty_map() -> Map {
         refresh_snapshots: HashMap::new(),
         live_dirty: rustc_hash::FxHashSet::default(),
         live_baselines: HashMap::new(),
+        loaded_container_contents: Vec::new(),
     }
 }
 

@@ -45,6 +45,10 @@ pub struct Map {
     /// Full item tree at the moment a tile first became dirty — the OTBM original.
     /// A later save omits the tile when the live tree matches this clone.
     pub live_baselines: HashMap<Position, LiveTileBaseline>,
+    /// Contents of OTBM containers, `(container, items in slot order)`, outermost first.
+    /// The map has no container registry, so `GameWorld::register_loaded_map_containers`
+    /// drains this at boot (7.72 `LoadObjects` puts a map object's contents in it too).
+    pub loaded_container_contents: Vec<(ItemId, Vec<ItemId>)>,
 }
 
 /// One item in a live-map baseline, including nested container contents.

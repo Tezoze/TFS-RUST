@@ -22,8 +22,10 @@ pub fn map_item_ids(otbm: &OtbmFile) -> Result<HashMap<Position, Vec<MapItemIds>
     let mut out: HashMap<Position, Vec<MapItemIds>> = HashMap::new();
     otbm.visit_tiles(|pos, _, _, things| {
         for thing in things {
-            let TileThing::ItemNodeProps(props) = thing else {
-                continue;
+            let props = match thing {
+                TileThing::ItemNodeProps(props) => props,
+                TileThing::ItemNodeWithContents(node) => &node.props,
+                TileThing::EmbeddedItemId(_) => continue,
             };
             let Some((id, blob)) = props.split_first_chunk::<2>() else {
                 continue;

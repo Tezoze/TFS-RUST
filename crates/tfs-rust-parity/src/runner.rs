@@ -180,6 +180,7 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         refresh_snapshots: HashMap::new(),
         live_dirty: Default::default(),
         live_baselines: HashMap::new(),
+        loaded_container_contents: Vec::new(),
     };
     map.towns.insert(
         1,

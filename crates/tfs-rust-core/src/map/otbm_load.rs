@@ -10,7 +10,7 @@ use slotmap::SlotMap;
 use tfs_rust_common::Position;
 use tfs_rust_common::error::Result;
 use tfs_rust_content::items::ItemDatabase;
-use tfs_rust_content::otbm::{MapData, OtbmFile, TileData, TileThing};
+use tfs_rust_content::otbm::{MapData, OtbmFile, OtbmItemNode, TileData, TileThing};
 
 use super::{SparseGrid, apply_item_tile_flags};
 use crate::ids::ItemId;
@@ -36,11 +36,13 @@ impl Map {
         let mut grid = SparseGrid::new();
         let mut house_tiles = Vec::new();
         let mut refresh_positions = FxHashSet::default();
+        let mut contents = Vec::new();
         otbm.visit_tiles(|pos, house_id, tile_flags, things| {
             ingest_tile(
                 &mut grid,
                 &mut house_tiles,
                 &mut refresh_positions,
+                &mut contents,
                 pos,
                 house_id,
                 tile_flags,
@@ -62,6 +64,7 @@ impl Map {
             refresh_snapshots: HashMap::new(),
             live_dirty: FxHashSet::default(),
             live_baselines: HashMap::new(),
+            loaded_container_contents: contents,
         })
     }
 
@@ -75,11 +78,13 @@ impl Map {
         let mut grid = SparseGrid::new();
         let mut house_tiles = Vec::new();
         let mut refresh_positions = FxHashSet::default();
+        let mut contents = Vec::new();
         for td in tiles {
             ingest_tile(
                 &mut grid,
                 &mut house_tiles,
                 &mut refresh_positions,
+                &mut contents,
                 td.position,
                 td.house_id,
                 td.tile_flags,
@@ -100,6 +105,7 @@ impl Map {
             refresh_snapshots: HashMap::new(),
             live_dirty: FxHashSet::default(),
             live_baselines: HashMap::new(),
+            loaded_container_contents: contents,
         }
     }
 }
@@ -108,6 +114,7 @@ fn ingest_tile(
     grid: &mut SparseGrid,
     house_tiles: &mut Vec<(u32, Position, Vec<ItemId>)>,
     refresh_positions: &mut FxHashSet<Position>,
+    contents: &mut Vec<(ItemId, Vec<ItemId>)>,
     pos: Position,
     house_id: Option<u32>,
     tile_flags: u32,
@@ -115,7 +122,7 @@ fn ingest_tile(
     items_db: &ItemDatabase,
     items: &mut SlotMap<ItemId, Item>,
 ) {
-    let tile = tile_from_data(pos, house_id, tile_flags, things, items_db, items);
+    let tile = tile_from_data(pos, house_id, tile_flags, things, items_db, items, contents);
     if let Tile::House(h) = &tile {
         let body = tile.body();
         let item_ids: Vec<ItemId> = body
@@ -191,7 +198,7 @@ fn internal_add_item_id(
     body: &mut TileBody,
     items: &mut SlotMap<ItemId, Item>,
     otbm_attr_blob: Option<&[u8]>,
-) {
+) -> ItemId {
     let it = items_db.items.get(&id);
     let is_ground = it.map(|t| t.is_ground_tile()).unwrap_or(false);
 
@@ -205,7 +212,7 @@ fn internal_add_item_id(
         let gid = items.insert(item);
         body.ground = Some(id);
         body.ground_item = Some(gid);
-        return;
+        return gid;
     }
 
     let item_id = items.insert(item);
@@ -215,6 +222,40 @@ fn internal_add_item_id(
         body.top_items_mut().push(item_id);
     } else {
         body.down_items_mut().insert(0, item_id);
+    }
+    item_id
+}
+
+/// Create the items inside an OTBM container node, recursively, and record each
+/// container's slot list for `GameWorld::register_loaded_map_containers`.
+/// `Container::unserializeItemNode` appends children in file order (`addItemBack`), so
+/// the first child is slot 0, as in 7.72 `LoadObjects`.
+fn create_container_contents(
+    pos: Position,
+    container: ItemId,
+    children: &[OtbmItemNode],
+    items_db: &ItemDatabase,
+    items: &mut SlotMap<ItemId, Item>,
+    contents: &mut Vec<(ItemId, Vec<ItemId>)>,
+) {
+    let at = contents.len();
+    contents.push((container, Vec::with_capacity(children.len())));
+    for node in children {
+        let Some(id) = node.item_id() else {
+            continue;
+        };
+        let it = items_db.items.get(&id);
+        let mut item = Item::new_single(id);
+        apply_otbm_item_node_attrs(&mut item, it, Some(&node.props[2..]), pos, id);
+        item.parent = Some(crate::cylinder::Cylinder::Container {
+            item_id: container,
+            index: crate::cylinder::INDEX_WHEREEVER,
+        });
+        let child = items.insert(item);
+        contents[at].1.push(child);
+        if !node.children.is_empty() {
+            create_container_contents(pos, child, &node.children, items_db, items, contents);
+        }
     }
 }
 
@@ -258,6 +299,7 @@ fn tile_from_data(
     things: &[TileThing],
     items_db: &ItemDatabase,
     items: &mut SlotMap<ItemId, Item>,
+    contents: &mut Vec<(ItemId, Vec<ItemId>)>,
 ) -> Tile {
     let (converted_flags, zone) = convert_otbm_flags(tile_flags);
 
@@ -291,6 +333,25 @@ fn tile_from_data(
                 // Bytes after the item id — C++ `unserializeItemNode` (`item.cpp:754`).
                 let attr_blob = &raw[2..];
                 internal_add_item_id(pos, stream_id, items_db, &mut body, items, Some(attr_blob));
+            }
+            TileThing::ItemNodeWithContents(node) => {
+                let Some(id) = node.item_id() else {
+                    continue;
+                };
+                if let Some(item_type) = items_db.items.get(&id) {
+                    apply_item_tile_flags(&mut body, item_type, items_db);
+                }
+                let attr_blob = &node.props[2..];
+                let container =
+                    internal_add_item_id(pos, id, items_db, &mut body, items, Some(attr_blob));
+                create_container_contents(
+                    pos,
+                    container,
+                    &node.children,
+                    items_db,
+                    items,
+                    contents,
+                );
             }
         }
     }
@@ -381,5 +442,76 @@ mod from_otbm_tests {
         let tile = map.get_tile(Position::new(100, 100, 7)).expect("tile");
         assert!(matches!(tile, Tile::House(_)));
         assert_eq!(tile.body().ground, Some(100));
+    }
+
+    #[test]
+    fn from_otbm_creates_container_contents() {
+        const START: u8 = 0xFE;
+        const END: u8 = 0xFF;
+        let mut f = b"OTBM".to_vec();
+        f.extend([START, 0]);
+        f.extend(2u32.to_le_bytes());
+        f.extend(256u16.to_le_bytes());
+        f.extend(256u16.to_le_bytes());
+        f.extend(3u32.to_le_bytes());
+        f.extend(57u32.to_le_bytes());
+        f.extend([START, 2, START, 4]);
+        f.extend(100u16.to_le_bytes());
+        f.extend(100u16.to_le_bytes());
+        f.push(7);
+        f.extend([START, 5, 0, 0]);
+        // Chest 2472 holding a bag 2853 (with 7 coins 3031) and then a book 2834.
+        f.extend([START, 6]);
+        f.extend(2472u16.to_le_bytes());
+        f.extend([START, 6]);
+        f.extend(2853u16.to_le_bytes());
+        f.extend([START, 6]);
+        f.extend(3031u16.to_le_bytes());
+        f.extend([15, 7]); // OTBM ATTR_COUNT 7
+        f.extend([END, END]);
+        f.extend([START, 6]);
+        f.extend(2834u16.to_le_bytes());
+        f.push(END);
+        f.push(END); // chest
+        f.extend([END, END, END, END]);
+        let otbm = OtbmLoader::from_bytes(Path::new("nested.otbm"), f).expect("otbm");
+        let ty = |id: u16, group: u8, stackable: bool| {
+            let mut t = ItemType {
+                id,
+                server_id: id,
+                group,
+                ..ItemType::default()
+            };
+            if stackable {
+                t.flags |= 1 << 7; // FLAG_STACKABLE
+            }
+            (id, t)
+        };
+        let db = ItemDatabase {
+            items: HashMap::from([
+                ty(2472, ItemType::GROUP_CONTAINER, false),
+                ty(2853, ItemType::GROUP_CONTAINER, false),
+                ty(3031, 0, true),
+                ty(2834, 0, false),
+            ]),
+            client_to_server: HashMap::new(),
+        };
+        let mut items: SlotMap<ItemId, crate::item::Item> = SlotMap::with_key();
+        let map = super::Map::from_otbm(otbm, &db, &mut items).expect("from_otbm");
+        assert_eq!(items.len(), 4, "chest, bag, coins and book are all created");
+        let [(chest, chest_slots), (bag, bag_slots)] = map.loaded_container_contents.as_slice()
+        else {
+            panic!(
+                "expected chest + bag contents: {:?}",
+                map.loaded_container_contents
+            );
+        };
+        let tile = map.get_tile(Position::new(100, 100, 7)).expect("tile");
+        assert_eq!(tile.body().down_items(), &[*chest]);
+        let types: Vec<u16> = chest_slots.iter().map(|&i| items[i].item_type).collect();
+        assert_eq!(types, vec![2853, 2834]);
+        assert_eq!(chest_slots[0], *bag);
+        assert_eq!(items[bag_slots[0]].item_type, 3031);
+        assert_eq!(items[bag_slots[0]].count, 7);
     }
 }

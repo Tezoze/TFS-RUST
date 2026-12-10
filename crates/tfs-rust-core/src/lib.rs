@@ -68,6 +68,7 @@ pub mod lua;
 mod magic_field;
 mod mail;
 pub mod map;
+mod map_containers;
 mod map_live;
 mod map_point;
 pub mod matrix_area;

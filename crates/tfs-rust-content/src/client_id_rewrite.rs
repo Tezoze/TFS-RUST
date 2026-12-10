@@ -693,6 +693,9 @@ mod tests {
                         crate::otbm::TileThing::ItemNodeProps(props) => {
                             ids.push(u16::from_le_bytes([props[0], props[1]]));
                         }
+                        crate::otbm::TileThing::ItemNodeWithContents(node) => {
+                            ids.extend(node.item_id());
+                        }
                     }
                 }
                 Ok(())
