@@ -87,12 +87,7 @@ impl GameWorld {
             return 0;
         }
 
-        // M3 / M3′ — Typed immunities: C++ `Damage` checks `RaceData[Race].NoHit` (physical),
-        // `NoPoison`, `NoBurning`, `NoEnergy`, `NoLifeDrain` and emits `EFFECT_BLOCK_HIT` (4) +
-        // returns 0 for the matching `DamageType` (`crmain.cc:615-622`). Monster-only; players
-        // don't have race immunities. Skipped when a condition is being applied (DoT paths handle
-        // their own immunity check via `creature_immune_poison`). Periodic types handle immunity
-        // in their early-return arm (`crmain.cc:582-613`).
+        // Periodic types handle immunity in their early-return arm (`crmain.cc:582-613`).
         let is_periodic = matches!(
             damage.primary.0,
             CombatType::PoisonPeriodic | CombatType::FirePeriodic | CombatType::EnergyPeriodic
@@ -110,27 +105,6 @@ impl GameWorld {
             }
             return 0;
         }
-        if params.apply_condition.is_none() && !is_periodic {
-            let immune = self.creatures.get(target).is_some_and(|k| match k {
-                CreatureKind::Monster(m) => match damage.primary.0 {
-                    CombatType::Physical => m.immunity_physical,
-                    CombatType::Earth => m.immunity_poison,
-                    CombatType::Fire => m.immunity_fire,
-                    CombatType::Energy => m.immunity_energy,
-                    CombatType::LifeDrain => m.immunity_life_drain,
-                    _ => false,
-                },
-                _ => false,
-            });
-            if immune {
-                if let Some(pos) = self.creatures.get(target).map(|k| k.position()) {
-                    // C++ `EFFECT_BLOCK_HIT` (wire byte 4) — `crmain.cc:620`.
-                    self.broadcast_magic_effect(pos, 4u8);
-                }
-                return 0;
-            }
-        }
-
         // PvP half — 772 `TCreature::Damage` (`crmain.cc:497–501`): when both attacker and target
         // are players and damage is not periodic DoT, `Damage = (Damage + 1) / 2` before absorb.
         let mut reduced_damage = *damage;
@@ -201,6 +175,31 @@ impl GameWorld {
             if reduced_damage.primary.1 >= 0 {
                 if let Some(pos) = self.creatures.get(target).map(|k| k.position()) {
                     // C++ `EFFECT_BLOCK_HIT` (wire byte 4) — `crmain.cc:627`.
+                    self.broadcast_magic_effect(pos, 4u8);
+                }
+                return 0;
+            }
+        }
+
+        // M3 — Typed immunities (`NoHit`, `NoPoison`, `NoBurning`, `NoEnergy`, `NoLifeDrain`)
+        // play `EFFECT_BLOCK_HIT` (4) and return 0, after the armor roll (`crmain.cc:745-767`):
+        // a physical hit on a `NoHit` race still draws `GetArmorStrength` first. Monster-only;
+        // skipped when a condition is being applied.
+        if params.apply_condition.is_none() && !is_periodic {
+            let immune = self.creatures.get(target).is_some_and(|k| match k {
+                CreatureKind::Monster(m) => match damage.primary.0 {
+                    CombatType::Physical => m.immunity_physical,
+                    CombatType::Earth => m.immunity_poison,
+                    CombatType::Fire => m.immunity_fire,
+                    CombatType::Energy => m.immunity_energy,
+                    CombatType::LifeDrain => m.immunity_life_drain,
+                    _ => false,
+                },
+                _ => false,
+            });
+            if immune {
+                if let Some(pos) = self.creatures.get(target).map(|k| k.position()) {
+                    // C++ `EFFECT_BLOCK_HIT` (wire byte 4) — `crmain.cc:620`.
                     self.broadcast_magic_effect(pos, 4u8);
                 }
                 return 0;

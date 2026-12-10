@@ -1033,6 +1033,14 @@ impl GameWorld {
         // C++ logs `combat_state` after PANIC melee-dance promotion (`crnonpl.cc:2830`).
         self.monster_idle_emit_combat_state(cid);
 
+        // 7.72 runs one `ToDoStart` at the end of the arm (`crnonpl.cc:1895`); the queue
+        // helpers below already start it, so the non-attacking wait must not start it again.
+        let started = !matches!(
+            outcome,
+            MonsterIdleWalkOutcome::Hold
+                | MonsterIdleWalkOutcome::FallthroughRoam
+                | MonsterIdleWalkOutcome::Noway
+        );
         match outcome {
             MonsterIdleWalkOutcome::QueuedGo { via, wait_after } => {
                 self.idle_enqueue_paced_go(
@@ -1058,7 +1066,7 @@ impl GameWorld {
         if stayed_on_combat_arm {
             // `crnonpl.cc:2886` — after melee/dist arms, a non-attacking monster waits
             // another second. Distance standoff already waited once inside the arm.
-            self.monster_idle_enqueue_non_attacking_wait(cid, branch);
+            self.monster_idle_enqueue_non_attacking_wait(cid, branch, started);
         }
     }
 
@@ -1074,6 +1082,7 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
         branch: MonsterIdleWalkBranch,
+        started: bool,
     ) {
         let combat_walk = matches!(
             branch,
@@ -1096,6 +1105,10 @@ impl GameWorld {
         if attacking {
             return;
         }
-        self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
+        if started {
+            self.enqueue_creature_wait(cid, MONSTER_IDLE_WAIT_MS);
+        } else {
+            self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
+        }
     }
 }

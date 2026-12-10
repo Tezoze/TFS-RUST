@@ -416,11 +416,14 @@ impl CreatureBase {
         self.learning_points = 30;
     }
 
-    /// C++ `TCreature::IsInvisible()` — true while an `Invisible` condition is active
-    /// (`crnonpl.cc:2221`, `crnonpl.cc:2429`). Checked by `MovePossible` and `IdleStimulus`
+    /// C++ `TCreature::IsInvisible()` (`cr.h:353`): `Outfit.OutfitID == 0 &&
+    /// Outfit.ObjectType == 0`. The 7.72 invisibility timer sets that outfit; races such as
+    /// the throwers have it from their `.mon` file, so players cannot target them
+    /// (`crcombat.cc:243` `TARGETLOST`). Checked by `MovePossible` and `IdleStimulus`
     /// lose-target against the mover's `RaceData[Race].SeeInvisible` flag.
     pub fn is_invisible(&self) -> bool {
-        self.active_conditions.iter().any(|c| {
+        (self.outfit.look_type == 0 && self.outfit.look_type_ex == 0)
+            || self.active_conditions.iter().any(|c| {
             c.ctype == tfs_rust_common::enums::ConditionType::Invisible && c.skill_effect_active()
         })
     }

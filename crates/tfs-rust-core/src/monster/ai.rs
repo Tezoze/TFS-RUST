@@ -269,7 +269,9 @@ impl GameWorld {
         true
     }
 
-    /// 772 idle distance-fighting branch — `DistanceFighting && ThrowPossible` (`crnonpl.cc:2795-2834`).
+    /// 772 idle distance-fighting branch — `DistanceFighting && Target != Master &&
+    /// ThrowPossible(..., 0)` (`crnonpl.cc:1840`): line of sight only, whatever spells the
+    /// race has (the Halloween Hare keeps its distance with nothing but outfit spells).
     pub(crate) fn monster_idle_uses_dist_branch(
         &self,
         cid: CreatureId,
@@ -277,7 +279,16 @@ impl GameWorld {
         follow_id: CreatureId,
         target_distance: i32,
     ) -> bool {
-        target_distance > 1 && self.monster_throw_possible(cid, pos, follow_id)
+        if target_distance <= 1 {
+            return false;
+        }
+        let master = self.creatures.monster(cid).and_then(|m| m.base.master);
+        if master == Some(follow_id) {
+            return false;
+        }
+        self.creatures
+            .get(follow_id)
+            .is_some_and(|k| self.monster_sight_clear(pos, k.position()))
     }
 
     /// True when a **non-empty** `walk_queue` no longer reaches the follow band or sight is blocked.
@@ -1153,7 +1164,7 @@ impl GameWorld {
     ///
     /// Returns true when a single lateral step was queued.
     pub(crate) fn monster_idle_dance_step(&mut self, cid: CreatureId) -> bool {
-        let (pos, follow_id, target_distance, attack_matches) = match self.creatures.get(cid) {
+        let (pos, follow_id, target_distance) = match self.creatures.get(cid) {
             Some(CreatureKind::Monster(m)) => {
                 let Some(follow_id) = m.base.follow_target else {
                     return false;
@@ -1162,7 +1173,6 @@ impl GameWorld {
                     m.base.position,
                     follow_id,
                     self.monster_effective_target_distance(m.target_distance),
-                    m.base.attack_target == Some(follow_id),
                 )
             }
             _ => return false,
@@ -1179,18 +1189,15 @@ impl GameWorld {
         if chebyshev(pos, target_pos) != band {
             return false;
         }
-        // Dist dance still requires attack == follow. Melee promotion does not
-        // (`crnonpl.cc:2834` is only in the melee else-branch).
-        if band != 1 && !attack_matches {
-            return false;
-        }
+        // The dance roll and sidestep go by `Target` alone, attacking or not
+        // (`crnonpl.cc:1846-1874`): a race with no attack (the Halloween Hare) still dances.
         let choice = self.dance_choice();
         let dir = crate::sim_glibc_rand::DANCE_DIR_ORDER[choice as usize];
         // Hold (`rand()%5` case 4) stays on the tile and never calls `MovePossible`. A
         // sidestep runs `MovePossible(Execute=true)` first (it may kick boxes or creatures)
         // and only then checks the band: `<= 1` in melee, `== 4` at range (original binary
         // `TMonster::IdleStimulus`; fusion32 checks the band first, `crnonpl.cc:2826-2832`).
-        let stepped = if attack_matches {
+        let stepped = {
             match dir {
                 Some(step) => {
                     let dest = pos.offset(step);
@@ -1215,8 +1222,6 @@ impl GameWorld {
                 }
                 None => None,
             }
-        } else {
-            None
         };
         // `crnonpl.cc:2834` — PANIC → ATTACKING after the melee roll, including hold
         // and a failed `MovePossible`. Dist dance does not promote.
