@@ -1,0 +1,27 @@
+# House name doors (moveuse.c UseNameDoor, houses.c MayOpenDoor and CheckAccessRight):
+# the door's text lines are read in order and the first that applies decides; `!`
+# denies, `@` lines match a guild. A denied player and a stranger are refused, a named
+# player and a guild member open and close it, and the owner needs no line.
+name house_772_name_door
+seed 776
+beats 160
+arena 7
+house 1 0 3 0 p1
+item 1638 1 0
+text 1 0 1638 !Parity_p3|Parity_p2|@Red_Rose
+player p1 0 -1
+player p2 0 0
+player p3 0 1
+player p4 1 -1
+player p5 1 1
+guild p3 Red_Rose
+guild p4 Red_Rose
+watch 1 0
+at 5 p3 use 1638 1 0
+at 15 p5 use 1638 1 0
+at 25 p2 use 1638 1 0
+at 45 p2 use 1639 1 0
+at 65 p4 use 1638 1 0
+at 85 p1 use 1639 1 0
+at 105 p1 use 1638 1 0
+wire

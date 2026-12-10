@@ -1,0 +1,5 @@
+scenario house_772_name_door
+heap: match (18 lines)
+rng: match (0 lines)
+state: match (11 lines)
+wire: match (37 lines)

@@ -397,6 +397,9 @@ pub struct Scenario {
     /// `attr DX DY TYPE NAME VALUE`: the object of TYPE on arena field DX,DY gets the 7.72
     /// attribute NAME (`keynumber`, `keyholenumber`, `doorlevel`), as a map editor sets it.
     pub item_attrs: Vec<(i32, i32, u16, String, i64)>,
+    /// `text DX DY TYPE TEXT`: the object of TYPE on arena field DX,DY carries TEXT
+    /// (`_` is a space, `|` a line break), as a name door's list.
+    pub item_texts: Vec<(i32, i32, u16, String)>,
     /// `murder <player> <seconds_ago>`: saved murder timestamps (`MurderTimestamps`).
     pub murders: Vec<(String, i64)>,
     /// `radius <monster> <r>`: the monster's own `TCreature::Radius`, measured from the
@@ -507,6 +510,7 @@ impl Scenario {
             tele_dests: Vec::new(),
             depot_ids: Vec::new(),
             item_attrs: Vec::new(),
+            item_texts: Vec::new(),
             murders: Vec::new(),
             radii: Vec::new(),
             world: None,
@@ -649,6 +653,12 @@ impl Scenario {
                 self.item_attrs
                     .push((int(1)?, int(2)?, w[3].parse()?, name, w[5].parse()?));
             }
+            ("text", 5) => self.item_texts.push((
+                int(1)?,
+                int(2)?,
+                w[3].parse()?,
+                w[4].replace('_', " ").replace('|', "\n"),
+            )),
             ("pad", 5) => self
                 .pads
                 .push((w[1].parse()?, w[2].parse()?, w[3].parse()?, int(4)?)),
