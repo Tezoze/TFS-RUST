@@ -2,6 +2,4 @@ scenario summon_the_evil_eye
 heap: match (237 lines)
 rng: match (730 lines)
 state: match (68 lines)
-wire: diverges at line 2 (beat 1); decompile 86 lines, rust 86 lines
-  decompile: p1 hex[78] (696 chars): ...070e83117d107d070e83107d0f7d070e86<m>00a280a0d6222823180bd07bef00640000ef01ef010...
-  rust:      p1 hex[78] (696 chars): ...070e83117d107d070e83107d117d070e86<m>00a280a0d6222823180bd07bef00640000ef01ef010...
+wire: match (86 lines)

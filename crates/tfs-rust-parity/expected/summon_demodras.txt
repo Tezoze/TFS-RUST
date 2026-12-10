@@ -2,6 +2,4 @@ scenario summon_demodras
 heap: match (82 lines)
 rng: match (435 lines)
 state: match (41 lines)
-wire: diverges at line 9 (beat 80); decompile 39 lines, rust 39 lines
-  decompile: p1 hex[603] (956 chars): ...0707830f7d107d0707830e7d0f7d0707830e7d107d0707830e7d117d0707830d7d0f7d0707830d7d...
-  rust:      p1 hex[603] (956 chars): ...0707830f7d107d0707830e7d117d0707830e7d107d0707830e7d0f7d0707830d7d117d0707830d7d...
+wire: match (39 lines)

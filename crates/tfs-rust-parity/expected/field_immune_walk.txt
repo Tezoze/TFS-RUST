@@ -2,6 +2,4 @@ scenario field_immune_walk
 heap: match (33 lines)
 rng: match (127 lines)
 state: match (18 lines)
-wire: diverges at line 2 (beat 1); decompile 16 lines, rust 16 lines
-  decompile: p1 hex[57] (671 chars): ...070783147d107d070783137d0f7d070783137d107d070783137d117d070783127d0f7d070783127d...
-  rust:      p1 hex[57] (671 chars): ...070783147d107d070783137d117d070783137d107d070783137d0f7d070783127d117d070783127d...
+wire: match (16 lines)

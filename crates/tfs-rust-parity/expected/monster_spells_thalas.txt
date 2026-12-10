@@ -2,6 +2,4 @@ scenario monster_spells_thalas
 heap: match (385 lines)
 rng: match (854 lines)
 state: match (53 lines)
-wire: diverges at line 41 (beat 240); decompile 106 lines, rust 106 lines
-  decompile: p1 hex[1475] (1856 chars): ...0704830f7d0f7d0715830e7d0e7d0704830e7d0e7d0715830e7d0f7d0715830e7d107d0704830e7d...
-  rust:      p1 hex[1475] (1856 chars): ...0704830f7d0f7d0715830e7d107d0704830e7d107d0715830e7d0f7d0715830e7d0e7d0704830e7d...
+wire: match (106 lines)

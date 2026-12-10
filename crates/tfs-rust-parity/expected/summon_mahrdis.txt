@@ -2,6 +2,4 @@ scenario summon_mahrdis
 heap: match (107 lines)
 rng: match (477 lines)
 state: match (39 lines)
-wire: diverges at line 7 (beat 80); decompile 38 lines, rust 38 lines
-  decompile: p1 hex[459] (812 chars): ...0705830f7d107d0705830e7d0f7d0705830e7d107d0705830e7d117d0705830d7d0f7d0705830d7d...
-  rust:      p1 hex[459] (812 chars): ...0705830f7d107d0705830e7d117d0705830e7d107d0705830e7d0f7d0705830d7d117d0705830d7d...
+wire: match (38 lines)

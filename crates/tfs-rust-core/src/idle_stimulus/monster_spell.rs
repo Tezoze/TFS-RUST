@@ -79,7 +79,13 @@ impl GameWorld {
                     Direction::SouthWest => (-1, 1),
                     Direction::NorthWest => (-1, -1),
                 };
-                let (ax, ay) = (-fy, fx); // across-axis (perpendicular to forward)
+                // Across axis: 7.72 `AngleShapeSpell` (`magic.c`) adds `j` to x when facing
+                // north or south and to y when facing east or west.
+                let (ax, ay) = if fx == 0 || fy == 0 {
+                    if fx == 0 { (1, 0) } else { (0, 1) }
+                } else {
+                    (-fy, fx)
+                };
                 for forward in 1..=range {
                     let half = (forward * angle) / 90;
                     for across in -half..=half {

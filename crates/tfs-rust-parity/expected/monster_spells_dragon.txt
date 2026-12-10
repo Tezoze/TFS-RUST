@@ -2,6 +2,4 @@ scenario monster_spells_dragon
 heap: match (42 lines)
 rng: match (145 lines)
 state: match (28 lines)
-wire: diverges at line 2 (beat 1); decompile 21 lines, rust 21 lines
-  decompile: p1 hex[57] (671 chars): ...070783117d107d070783107d0f7d070786<m>00a280a08a030b045307e0b131003c0000270127010...
-  rust:      p1 hex[57] (671 chars): ...070783117d107d070783107d117d070786<m>00a280a08a030b045307e0b131003c0000270127010...
+wire: match (21 lines)

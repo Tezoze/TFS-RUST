@@ -2,6 +2,4 @@ scenario monster_spells_hydra
 heap: match (30 lines)
 rng: match (130 lines)
 state: match (19 lines)
-wire: diverges at line 9 (beat 120); decompile 16 lines, rust 16 lines
-  decompile: p1 hex[695] (1048 chars): ...0702830f7d0f7d0702830e7d0e7d0702830e7d0f7d0702830e7d107d0702830d7d0e7d0702830d7d...
-  rust:      p1 hex[695] (1048 chars): ...0702830f7d0f7d0702830e7d107d0702830e7d0f7d0702830e7d0e7d0702830d7d107d0702830d7d...
+wire: match (16 lines)

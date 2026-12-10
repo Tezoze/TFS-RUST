@@ -2,6 +2,4 @@ scenario spell_attack
 heap: match (66 lines)
 rng: match (141 lines)
 state: match (32 lines)
-wire: diverges at line 23 (beat 70); decompile 44 lines, rust 44 lines
-  decompile: p1 hex[142] (420 chars): ...0319016483107d117d0707830f7d127d070783107d127d070783117d127d0707830f7d137d07078c...
-  rust:      p1 hex[142] (420 chars): ...0319016483107d117d070783117d127d070783107d127d0707830f7d127d070783117d137d07078c...
+wire: match (44 lines)

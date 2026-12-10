@@ -2,6 +2,4 @@ scenario monster_exp_aoe_772
 heap: match (55 lines)
 rng: match (198 lines)
 state: match (58 lines)
-wire: diverges at line 2 (beat 1); decompile 24 lines, rust 24 lines
-  decompile: p1 hex[106] (924 chars): ...070783137d107d070783127d0f7d070783127d107d070783127d117d070783117d0f7d07078c<r1>...
-  rust:      p1 hex[106] (924 chars): ...070783137d107d070783127d117d070783127d107d070783127d0f7d070783117d117d07078c<r1>...
+wire: match (24 lines)
