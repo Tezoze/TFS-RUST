@@ -85,6 +85,19 @@ pub fn death_loss_fraction(
     (base * (1.0 - reduction).max(0.0)).clamp(0.0, 1.0)
 }
 
+/// Points lost at death. A whole-percent fraction (7.72's `Percent`) uses the integer
+/// form of `TPlayer::Death` (`crplayer.c`: `Exp * Percent / 100`), which a float product
+/// can miss by one; other fractions (the 10.98 curve) keep the float floor.
+pub fn death_loss_amount(total: u64, fraction: f64) -> u64 {
+    let percent = (fraction * 100.0).round();
+    if (percent / 100.0 - fraction).abs() < 1e-12 && percent >= 0.0 {
+        let p = percent as u128;
+        u64::try_from(u128::from(total) * p / 100).unwrap_or(u64::MAX)
+    } else {
+        ((total as f64) * fraction).floor() as u64
+    }
+}
+
 /// Era-aware death loss fraction — M6.
 ///
 /// 772 (`ClassicProbe`): flat `(promoted ? 7 : 10) - blessings` percent from
@@ -223,7 +236,7 @@ pub fn handle_creature_death(
                 promoted,
             )
             .clamp(0.0, 1.0);
-            let lose = ((v.experience as f64) * frac).floor() as u64;
+            let lose = death_loss_amount(v.experience, frac);
             let old_level = v.level;
             // Always refresh victim stats after death — TFS `Player::death` calls `sendStats()`
             // after blessing clear even when `deathLosePercent` yields zero exp loss

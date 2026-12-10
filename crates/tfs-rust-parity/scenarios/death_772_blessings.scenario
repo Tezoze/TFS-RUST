@@ -1,0 +1,25 @@
+# 7.72 crplayer.c TPlayer::Death: each of quest values 101-105 that is set lowers the
+# loss percent by one and is cleared. A knight with three set dies to black knights.
+name death_772_blessings
+seed 4502
+beats 300
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 30
+hp p1 30 400
+mana p1 50 150
+skill p1 sword 50
+skill p1 shielding 40
+quest p1 101 1
+quest p1 102 1
+quest p1 103 1
+equip p1 torso 3357
+equip p1 right 3264
+equip p1 bag 2854
+monster m1 black_knight 1 0
+monster m2 black_knight -1 0
+player p2 0 2
+hp p2 20000 20000
+
+wire

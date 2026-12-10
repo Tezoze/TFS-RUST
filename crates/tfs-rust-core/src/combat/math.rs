@@ -578,8 +578,8 @@ pub fn pvp_kill_experience_amount(
 
 /// Tries for one skill level. Callers subtract this and increment the level.
 ///
-/// Geometric curve: `skill_base * multiplier^(level - (min_level + 1))`, the one-level
-/// step of `Delta * (Base^(Level-Min) - 1) / (Base - 1)` (`crskill.cc:490-493`).
+/// Geometric curve: the one-level step of `floor(Delta * (FP^(Level-Min) - 1) / (FP - 1))`
+/// with `FP = FactorPercent / 1000.0` (`crskill.c` `TSkillProbe::GetExpForLevel`).
 /// `multiplier < 1.05` is `FactorPercent < 1050`. That branch's cumulative total is
 /// `(Level - Min) * Delta` (`crskill.cc:487`), so each level costs `skill_base`.
 /// Tier-2 `getReqSkillTries(skill, level)` overrides the whole curve.
@@ -598,8 +598,18 @@ pub fn req_skill_tries(
     if multiplier < 1.05 {
         return if level > min_level { skill_base } else { 0 };
     }
-    let exp = level - (min_level + 1);
-    (skill_base as f64 * multiplier.powi(exp)).floor() as u64
+    if level <= min_level {
+        return 0;
+    }
+    // One level is the step between two floored cumulative totals, so the per-level
+    // costs add up to exactly 7.72's `GetExpForLevel` and the progress percent
+    // `(Exp - Last) * 100 / (Next - Last)` (`crskill.c` `TSkill::GetProgress`) matches.
+    let factor_percent = (multiplier * 1000.0).round();
+    let total = |l: i32| -> u64 {
+        let fp = factor_percent / 1000.0;
+        ((fp.powi(l - min_level) - 1.0) / (fp - 1.0) * skill_base as f64).floor() as u64
+    };
+    total(level).saturating_sub(total(level - 1))
 }
 
 // ---------------------------------------------------------------------------

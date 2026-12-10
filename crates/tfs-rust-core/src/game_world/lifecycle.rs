@@ -540,9 +540,10 @@ impl GameWorld {
                 v.blessings = crate::blessing::fold_quest_blessings(v.blessings, &storage);
             }
         }
+        // `GetActivePromotion` (`crplayer.c`): a promotion counts only on a premium
+        // account, the same test as the level loss.
+        let promoted = self.player_active_promotion(victim);
         let v = self.creatures.player(victim)?;
-        let promoted = v.vocation_profile.from_vocation != v.vocation_profile.id
-            && v.vocation_profile.from_vocation != 0;
         Some(
             crate::death::death_loss_fraction_for_profile(
                 &profile,
@@ -586,7 +587,7 @@ impl GameWorld {
                 return;
             };
             let before = (v.magic_level(), v.magic_percent(&profile, hooks));
-            let lose = ((v.magic_total_tries(&profile, hooks) as f64) * fraction).floor() as u64;
+            let lose = crate::death::death_loss_amount(v.magic_total_tries(&profile, hooks), fraction);
             let _ = v.magic_decrease(lose, &profile, hooks);
             before != (v.magic_level(), v.magic_percent(&profile, hooks))
         };
@@ -610,7 +611,8 @@ impl GameWorld {
             v.skill_level(skill),
             v.skill_percent(skill, &profile, hooks),
         );
-        let lose = ((v.skill_total_tries(skill, &profile, hooks) as f64) * fraction).floor() as u64;
+        let lose =
+            crate::death::death_loss_amount(v.skill_total_tries(skill, &profile, hooks), fraction);
         let _ = v.skill_decrease(skill, lose, &profile, hooks);
         let after = (
             v.skill_level(skill),
@@ -688,22 +690,28 @@ impl GameWorld {
         // reads `self.creatures`.
         let keep_inventory =
             self.player_has_flag(victim, crate::player_flags::PLAYER_FLAG_KEEP_INVENTORY);
-        let (pos, aol_saved, playerkiller_end, victim_name, sex) = match self.creatures.get(victim)
-        {
-            Some(CreatureKind::Player(p)) => (
-                p.base.position,
-                p.amulet_of_loss_saved,
-                p.playerkiller_end,
-                p.base.name.clone(),
-                p.sex,
-            ),
-            _ => return,
-        };
+        let (pos, aol_saved, playerkiller_end, victim_name, sex, reset) =
+            match self.creatures.get(victim) {
+                Some(CreatureKind::Player(p)) => (
+                    p.base.position,
+                    p.amulet_of_loss_saved,
+                    p.playerkiller_end,
+                    p.base.name.clone(),
+                    p.sex,
+                    // `~TPlayer` (`crplayer.c`): a player with a profession at level 5 or
+                    // lower (after the death loss), or with no hit points left in the
+                    // maximum, is reset and drops everything.
+                    (self.player_stored_vocation_id(victim).unwrap_or(0) != 0 && p.level <= 5)
+                        || p.base.max_health <= 0,
+                ),
+                _ => return,
+            };
 
-        // M7 — Determine LoseInventory mode (`crplayer.cc:292,296-300`).
-        // KEEP_INVENTORY right / AoL → NONE; red skull (PlayerkillerEnd != 0) → ALL; else SOME.
-        let lose_none = keep_inventory || aol_saved;
-        let lose_all = !lose_none && playerkiller_end != 0;
+        // LoseInventory (`crplayer.c` `~TPlayer`, then `crmain.c` `~TCreature`): an amulet
+        // of loss sets 0 in `Damage`; the reset and a red skull (PlayerkillerEnd != 0) set 2
+        // over it; the KEEP_INVENTORY right sets 0 last. Otherwise 1 (some items).
+        let lose_all = !keep_inventory && (reset || playerkiller_end != 0);
+        let lose_none = keep_inventory || (aol_saved && !lose_all);
 
         // C++ `~TCreature` blood pool before corpse (`crmain.cc:216-226`).
         let blood = self.creature_blood_type(victim);
