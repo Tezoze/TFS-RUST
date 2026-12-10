@@ -189,6 +189,27 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
             temple_position: center(),
         },
     );
+    // The 7.72 depot towns (`map.dat` `Depot = (N, ...)`) under the map's town ids, N + 1,
+    // so mail finds its town (`GetDepotNumber`). Town 1 (Thais) stays the arena's town.
+    for (id, name) in [
+        (2, "Carlin"),
+        (3, "Kazordoon"),
+        (4, "Ab'Dendriel"),
+        (5, "Edron"),
+        (6, "Darashia"),
+        (7, "Venore"),
+        (8, "Ankrahmun"),
+        (9, "Port Hope"),
+    ] {
+        map.towns.insert(
+            id,
+            TownData {
+                id,
+                name: name.into(),
+                temple_position: center(),
+            },
+        );
+    }
     let r = scenario.radius;
     for dy in -r..=r {
         for dx in -r..=r {
@@ -858,6 +879,7 @@ fn emit_wire(
         .map(|a| (a.wire, a.label.as_str()))
         .filter(|(id, _)| *id != 0)
         .collect();
+    let text_ids = world.script_env.next_window_text_id;
     for a in actors {
         let Some(conn) = a.conn else {
             continue;
@@ -881,7 +903,16 @@ fn emit_wire(
             let extra = v.filter(|v| {
                 hit.is_none() && *v >= 0x4000_0000 && EXTRAS.with(|e| e.borrow().1.contains(v))
             });
-            if let Some((_, label)) = hit {
+            // A text window (`0x96 id`) or list window (`0x97 type id`) id: the oracle's
+            // is an object id, ours a counter, so both trace the window's number.
+            let text = v.filter(|v| {
+                (1..=text_ids).contains(v)
+                    && (i >= 1 && bytes[i - 1] == 0x96 || i >= 2 && bytes[i - 2] == 0x97)
+            });
+            if let Some(n) = text {
+                hex.push_str(&format!("<t{n}>"));
+                i += 4;
+            } else if let Some((_, label)) = hit {
                 hex.push('<');
                 hex.push_str(label);
                 hex.push('>');
@@ -1007,6 +1038,8 @@ fn send_bytes(tokens: &[SendTok], world: &GameWorld, actors: &[Actor]) -> Result
                 out.extend_from_slice(&(0x40u16 | u16::from(*window)).to_le_bytes());
                 out.push(*slot);
             }
+            // Window ids count up from 1 (`script_env.next_window_text_id`).
+            SendTok::Text(n) => out.extend_from_slice(&n.to_le_bytes()),
         }
     }
     Ok(out)

@@ -118,7 +118,7 @@ pub enum SendTok {
     U16(u16),
     /// `u32:N`, little endian.
     U32(u32),
-    /// `str:TEXT`: a length-prefixed string, `_` read as a space.
+    /// `str:TEXT`: a length-prefixed string, `_` read as a space and `\n` as a line break.
     Str(String),
     /// `name:<label>`: that actor's name ("Parity <label>") as a string.
     Name(String),
@@ -130,6 +130,9 @@ pub enum SendTok {
     Inv(u16),
     /// `cont:<window>:<slot>`: a container slot position (0xFFFF, 0x40 | window, slot).
     Cont(u8, u8),
+    /// `text:N`: the id of the N-th text or list window the server opened (`<tN>` in
+    /// the wire trace).
+    Text(u32),
 }
 
 impl SendTok {
@@ -152,7 +155,7 @@ impl SendTok {
             "u8" => Self::U8(u8::try_from(num(rest)?)?),
             "u16" => Self::U16(u16::try_from(num(rest)?)?),
             "u32" => Self::U32(u32::try_from(num(rest)?)?),
-            "str" => Self::Str(rest.replace('_', " ")),
+            "str" => Self::Str(rest.replace('_', " ").replace("\\n", "\n")),
             "name" => Self::Name(rest.to_string()),
             "id" => Self::Id(rest.to_string()),
             "pos" => match ints()?.as_slice() {
@@ -168,6 +171,7 @@ impl SendTok {
                 [w, s] => Self::Cont(u8::try_from(*w)?, u8::try_from(*s)?),
                 _ => bail!("send token `{token}`: cont:window:slot"),
             },
+            "text" => Self::Text(u32::try_from(num(rest)?)?),
             _ => bail!("unknown send token `{token}`"),
         })
     }
@@ -654,6 +658,10 @@ impl Scenario {
                     "druid" => 2,
                     "paladin" => 3,
                     "knight" => 4,
+                    "master_sorcerer" => 5,
+                    "elder_druid" => 6,
+                    "royal_paladin" => 7,
+                    "elite_knight" => 8,
                     other => bail!("unknown vocation `{other}`"),
                 },
             )),
