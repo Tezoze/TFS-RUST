@@ -2,6 +2,4 @@ scenario gm_alani_speed
 heap: match (12 lines)
 rng: match (0 lines)
 state: match (6 lines)
-wire: diverges at line 7 (beat 32); decompile 7 lines, rust 6 lines
-  decompile: {"b":32,"c":"p1","hex":"8f<p1>dc0083107d107d070d","k":"wire"}
-  rust:      <end of trace>
+wire: match (7 lines)

@@ -182,13 +182,13 @@ impl GameWorld {
             i32::from(origin.z),
         );
         let mut house_id = ANY_HOUSE;
-        let mut md = current_md;
+        let mut md = None;
         match param.to_ascii_lowercase().as_str() {
             "up" => dz -= 1,
             "down" => dz += 1,
-            "fast" => md = 100,
-            "fastest" => md = 200,
-            "slow" | "normal" => md = 0,
+            "fast" => md = Some(100),
+            "fastest" => md = Some(200),
+            "slow" | "normal" => md = Some(0),
             _ => {
                 if let Some((px, py, pz)) = parse_coordinates(param) {
                     if self.gm_is_on_map(px, py, pz) {
@@ -219,7 +219,10 @@ impl GameWorld {
                 .ok_or(GmFail::Result(ReturnValue::NotEnoughRoom))?;
             self.move_creature_772(cid, dest);
             self.broadcast_magic_effect(dest, EFFECT_ENERGY);
-        } else if md != current_md {
+        } else if let Some(md) = md {
+            // 7.72 `Teleport` (`magic.c`) runs `SetMDAct`, `AnnounceChangedCreature` and
+            // `GraphicalEffect(Obj, 13)` for every speed form, even when the speed does not
+            // change (`alani normal` twice). fusion32 skipped an unchanged speed.
             self.gm_set_go_strength_md(cid, md);
             // `SetMDAct` runs `CheckState` (`crskill.cc:3-8`): the icons change when the
             // go-strength state flips between none and haste/paralysis.
