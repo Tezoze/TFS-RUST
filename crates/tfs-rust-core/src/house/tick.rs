@@ -11,9 +11,17 @@ use super::rent::{RentAction, decide_rent};
 use tfs_rust_common::PlayerGuid;
 
 impl GameWorld {
-    /// Settle due MyAAC bids then collect rent for online owners.
-    /// Offline depot cash is handled by the async boot/save path.
-    pub fn process_houses_online(
+    /// `FinishAuctions` for online bidders (`houses.c:1584`).
+    pub(crate) fn process_house_auctions_online(&mut self, now_unix: u32, period: HouseRentPeriod) {
+        if period == HouseRentPeriod::Never {
+            return;
+        }
+        self.settle_auctions_online(now_unix);
+    }
+
+    /// The rent pass of `CollectRents` for online owners (`houses.c:1046-1094`), which
+    /// runs after the transfers and evictions.
+    pub(crate) fn process_house_rents_online(
         &mut self,
         now_unix: u32,
         period: HouseRentPeriod,
@@ -22,7 +30,6 @@ impl GameWorld {
         if period == HouseRentPeriod::Never {
             return;
         }
-        self.settle_auctions_online(now_unix);
         self.collect_rent_online(now_unix, grace_secs);
         self.houses.last_process_unix = i64::from(now_unix);
     }

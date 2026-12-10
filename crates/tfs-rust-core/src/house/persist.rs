@@ -143,9 +143,14 @@ impl GameWorld {
         let now = unix_now();
         let period = self.house_rent_period_from_config();
         let grace = self.house_grace_secs_from_config();
-        self.process_houses_online(now, period, grace);
-        self.process_houses_offline(now, grace).await?;
+        // 7.72 `ProcessHouses` (`houses.c:1584-1586`): `FinishAuctions`, then
+        // `CollectRents`, which evicts (free accounts, deleted characters, ex-guild
+        // leaders) before it collects any rent (`houses.c:973-1045`).
+        self.process_house_auctions_online(now, period);
+        self.settle_offline_auctions(now).await?;
         self.run_house_policy_scan().await;
+        self.process_house_rents_online(now, period, grace);
+        self.collect_offline_rents(now, grace).await?;
         self.flush_pending_depot_dumps().await?;
         if force_save || self.houses.persist_needed {
             // Linked houses ride in queued player saves; let those land first so an
@@ -157,10 +162,15 @@ impl GameWorld {
         Ok(())
     }
 
-    async fn process_houses_offline(&mut self, now: u32, grace_secs: u32) -> Result<()> {
-        let ids: Vec<u32> = self.houses.list_ids();
-        for id in ids {
+    async fn settle_offline_auctions(&mut self, now: u32) -> Result<()> {
+        for id in self.houses.list_ids() {
             self.settle_one_offline_auction(id, now).await?;
+        }
+        Ok(())
+    }
+
+    async fn collect_offline_rents(&mut self, now: u32, grace_secs: u32) -> Result<()> {
+        for id in self.houses.list_ids() {
             self.collect_one_offline_rent(id, now, grace_secs).await?;
         }
         Ok(())
