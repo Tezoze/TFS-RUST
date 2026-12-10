@@ -40,6 +40,32 @@ impl LuaRuntime {
         self.load_npc_definitions_dir(&defs_dir, Some(&catalogs_dir), items)
     }
 
+    /// `/reload npcs`, step 1: load `data_dir/npc/scripts` again next to the running set.
+    /// The callbacks of both loads stay registered until [`Self::finish_npc_reload`].
+    /// Returns the new database and the ids of the previous load's callbacks.
+    pub fn reload_npc_definitions(
+        &mut self,
+        data_dir: &Path,
+        items: &ItemDatabase,
+    ) -> (
+        Result<NpcDatabase, String>,
+        std::collections::HashSet<NpcCallbackId>,
+    ) {
+        let old = self.npc_callbacks.keys().copied().collect();
+        (self.load_npc_definitions(data_dir, items), old)
+    }
+
+    /// `/reload npcs`, step 2: keep the new load's callbacks (`commit`) and drop the old
+    /// ones, or drop the new ones and keep the old load working.
+    pub fn finish_npc_reload(
+        &mut self,
+        old: &std::collections::HashSet<NpcCallbackId>,
+        commit: bool,
+    ) {
+        self.npc_callbacks
+            .retain(|id, _| old.contains(id) != commit);
+    }
+
     /// Load NPC definition scripts from an explicit scripts directory.
     ///
     /// `catalogs_dir` is `data/npc/catalogs` (or a staging copy). Catalog
@@ -154,7 +180,9 @@ impl LuaRuntime {
             .get::<mlua::Table>("_pending_npc_lifecycle_callbacks")
             .map_err(|e| e.to_string())?;
 
-        let mut next_callback_id = 1u32;
+        // Ids continue after the ones in use, so a reload that fails part-way never
+        // overwrites a callback that live NPCs still point at.
+        let mut next_callback_id = self.npc_callbacks.keys().map(|k| k.0).max().unwrap_or(0) + 1;
         let mut defs: Vec<PendingNpcDefinition> = Vec::new();
 
         for pair in pending.pairs::<i64, mlua::AnyUserData>() {

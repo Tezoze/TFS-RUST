@@ -75,5 +75,12 @@ fn apply_pending_reloads(world: &mut GameWorld) {
                 "Game.reload skipped: event dispatcher is still in use"
             ),
         }
+        if reload_type == crate::npc::RELOAD_TYPE_NPCS || reload_type == crate::npc::RELOAD_TYPE_ALL
+        {
+            match world.npc_reload() {
+                Ok(count) => tracing::info!(count, "Game.reload: NPC types reloaded"),
+                Err(e) => tracing::warn!(error = %e, "Game.reload: NPC reload refused"),
+            }
+        }
     }
 }

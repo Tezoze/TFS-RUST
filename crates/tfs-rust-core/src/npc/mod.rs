@@ -15,6 +15,7 @@ mod host;
 mod match_rule;
 mod profession_772;
 mod react;
+mod reload;
 mod script_api;
 mod service;
 mod shared_world;
@@ -42,3 +43,5 @@ pub use react::{DialoguePlan, PlannedReply, ReactMeta, apply_dialogue_plan};
 pub use stimulus::collect_npc_speech_candidates;
 #[allow(unused_imports)]
 pub use words::{search_for_number, search_for_word};
+
+pub(crate) use reload::{RELOAD_TYPE_ALL, RELOAD_TYPE_NPCS};

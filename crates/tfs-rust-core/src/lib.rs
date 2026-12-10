@@ -80,6 +80,8 @@ mod net_load;
 mod npc;
 #[cfg(test)]
 mod npc_creature_events_lua_tests;
+#[cfg(test)]
+mod npc_reload_tests;
 pub mod obs;
 pub mod output_queue;
 mod packet_visibility_772;
