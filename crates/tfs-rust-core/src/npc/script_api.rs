@@ -4,19 +4,16 @@
 
 use crate::creature::NpcActivity;
 use crate::game_world::GameWorld;
+use tfs_rust_lua::{ScriptError, ScriptResult};
 
 impl GameWorld {
     /// `npc:setSpeechBubble(type)`. Spectators see it the next time the NPC appears on
     /// their screen (the 7.72 protocol has no speech-bubble update packet).
-    pub fn npc_lua_set_speech_bubble_u64(
-        &mut self,
-        npc_u64: u64,
-        bubble: u8,
-    ) -> Result<(), String> {
+    pub fn npc_lua_set_speech_bubble_u64(&mut self, npc_u64: u64, bubble: u8) -> ScriptResult<()> {
         let npc = self
             .resolve_creature_u64(npc_u64)
-            .ok_or_else(|| "npc not found".to_string())?;
-        let n = self.creatures.npc_mut(npc).ok_or("not an npc")?;
+            .ok_or(ScriptError::NpcNotFound)?;
+        let n = self.creatures.npc_mut(npc).ok_or(ScriptError::NotAnNpc)?;
         n.speech_bubble = bubble;
         Ok(())
     }
@@ -28,18 +25,18 @@ impl GameWorld {
         &mut self,
         npc_u64: u64,
         player_u64: Option<u64>,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let npc = self
             .resolve_creature_u64(npc_u64)
-            .ok_or_else(|| "npc not found".to_string())?;
+            .ok_or(ScriptError::NpcNotFound)?;
         let player = match player_u64 {
             None => None,
             Some(id) => Some(
                 self.resolve_creature_u64(id)
-                    .ok_or_else(|| "player not found".to_string())?,
+                    .ok_or(ScriptError::PlayerNotFound)?,
             ),
         };
-        let n = self.creatures.npc_mut(npc).ok_or("not an npc")?;
+        let n = self.creatures.npc_mut(npc).ok_or(ScriptError::NotAnNpc)?;
         let Some(player) = player.or(n.runtime.focus) else {
             return Ok(());
         };

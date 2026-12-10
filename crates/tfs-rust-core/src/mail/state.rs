@@ -6,13 +6,14 @@ use std::collections::{HashMap, HashSet};
 use tfs_rust_common::Position;
 
 use crate::ids::ItemId;
+use tfs_rust_common::PlayerGuid;
 
 /// Mail state owned by [`crate::game_world::GameWorld`]. Game-thread only.
 #[derive(Default)]
 pub struct MailState {
     /// Offline mailbox items waiting for DB ack / login splice (`mail/delivery.rs`).
-    pub(crate) outbox: HashMap<u32, crate::mail::delivery::MailOutbox>,
-    pub(crate) deferred_login: HashMap<u32, crate::mail::delivery::DeferredLogin>,
+    pub(crate) outbox: HashMap<PlayerGuid, crate::mail::delivery::MailOutbox>,
+    pub(crate) deferred_login: HashMap<PlayerGuid, crate::mail::delivery::DeferredLogin>,
     /// Detached unstamped mail waiting for `MailLookupFinished` (item already off the tile).
     pub(crate) lookup_holds: HashMap<u64, Position>,
     /// Skip one mailbox specials pass after a failed lookup restore.

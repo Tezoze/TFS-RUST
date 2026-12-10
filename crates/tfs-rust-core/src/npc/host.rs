@@ -9,7 +9,9 @@ use crate::creature::CreatureKind;
 use crate::creature::vocation::VocationProfile;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use crate::refused::LogRefused;
 use tfs_rust_content::otb::ItemType;
+use tfs_rust_lua::{ScriptError, ScriptResult};
 
 /// C++ `Create` applies `Npc->Data` as object `Value` for subtype-bearing types
 /// (`operate.cc:1178-1187` — fluid, key, rune charges).
@@ -24,7 +26,7 @@ impl NpcActionHost for GameWorld {
         item_id: i32,
         count: i32,
         data: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         if item_id <= 0 || count <= 0 {
             return Ok(());
         }
@@ -38,7 +40,7 @@ impl NpcActionHost for GameWorld {
         item_id: i32,
         count: i32,
         data: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         if item_id <= 0 || count <= 0 {
             return Ok(());
         }
@@ -46,15 +48,15 @@ impl NpcActionHost for GameWorld {
         self.npc_get_from(player, id, count as u32, data)
     }
 
-    fn create_money(&mut self, player: CreatureId, amount: i32) -> Result<(), String> {
+    fn create_money(&mut self, player: CreatureId, amount: i32) -> ScriptResult<()> {
         self.player_create_money(player, amount)
     }
 
-    fn delete_money(&mut self, player: CreatureId, amount: i32) -> Result<(), String> {
+    fn delete_money(&mut self, player: CreatureId, amount: i32) -> ScriptResult<()> {
         self.player_delete_money(player, amount)
     }
 
-    fn set_hp(&mut self, player: CreatureId, value: i32) -> Result<(), String> {
+    fn set_hp(&mut self, player: CreatureId, value: i32) -> ScriptResult<()> {
         let Some(p) = self.creatures.player_mut(player) else {
             return Err("set_hp: player not found".into());
         };
@@ -66,7 +68,7 @@ impl NpcActionHost for GameWorld {
         Ok(())
     }
 
-    fn set_poison(&mut self, player: CreatureId, cycles: i32, param: i32) -> Result<(), String> {
+    fn set_poison(&mut self, player: CreatureId, cycles: i32, param: i32) -> ScriptResult<()> {
         super::skill_timer_772::npc_set_skill_timer_772(
             self,
             player,
@@ -79,7 +81,7 @@ impl NpcActionHost for GameWorld {
     /// 772 `Burning(Cycle, MaxCount)` (`crnonpl.cc:1227-1240`): only when `Cycle` is 0 or the
     /// player's burning timer is below it, `SetTimer(SKILL_BURNING, Cycle, MaxCount, MaxCount)`
     /// and `FireDamageOrigin = 0`. Each Event deals 10 fire damage (`crskill.cc:1054`).
-    fn set_burning(&mut self, player: CreatureId, cycles: i32, param: i32) -> Result<(), String> {
+    fn set_burning(&mut self, player: CreatureId, cycles: i32, param: i32) -> ScriptResult<()> {
         super::skill_timer_772::npc_set_skill_timer_772(
             self,
             player,
@@ -89,7 +91,7 @@ impl NpcActionHost for GameWorld {
         )
     }
 
-    fn effect_me(&mut self, npc: CreatureId, effect_id: u16) -> Result<(), String> {
+    fn effect_me(&mut self, npc: CreatureId, effect_id: u16) -> ScriptResult<()> {
         let pos = self
             .creatures
             .get(npc)
@@ -99,7 +101,7 @@ impl NpcActionHost for GameWorld {
         Ok(())
     }
 
-    fn effect_opp(&mut self, player: CreatureId, effect_id: u16) -> Result<(), String> {
+    fn effect_opp(&mut self, player: CreatureId, effect_id: u16) -> ScriptResult<()> {
         let pos = self
             .creatures
             .get(player)
@@ -109,11 +111,11 @@ impl NpcActionHost for GameWorld {
         Ok(())
     }
 
-    fn set_quest_value(&mut self, player: CreatureId, id: u32, value: i32) -> Result<(), String> {
+    fn set_quest_value(&mut self, player: CreatureId, id: u32, value: i32) -> ScriptResult<()> {
         self.player_set_storage(player, id, value)
     }
 
-    fn set_profession(&mut self, player: CreatureId, profession: i32) -> Result<(), String> {
+    fn set_profession(&mut self, player: CreatureId, profession: i32) -> ScriptResult<()> {
         // 772 `TPlayer::SetProfession` (`crplayer.cc:1012-1101`): the argument is a 7.72
         // profession number; a refused change (already chosen, already promoted) is a no-op.
         let current = match self.creatures.get(player) {
@@ -130,7 +132,7 @@ impl NpcActionHost for GameWorld {
         self.set_vocation_id(player, vocation)
     }
 
-    fn teach_spell(&mut self, player: CreatureId, spell: i32) -> Result<(), String> {
+    fn teach_spell(&mut self, player: CreatureId, spell: i32) -> ScriptResult<()> {
         let name = crate::spell::learn::teach_spell_persist_key_for_registry(spell, &self.spells);
         let Some(p) = self.creatures.player_mut(player) else {
             return Err("teach_spell: player not found".into());
@@ -145,7 +147,7 @@ impl NpcActionHost for GameWorld {
         Ok(())
     }
 
-    fn add_blessing(&mut self, player: CreatureId, index: i32) -> Result<(), String> {
+    fn add_blessing(&mut self, player: CreatureId, index: i32) -> ScriptResult<()> {
         let Some(blessing) = tfs_rust_content::npcs::Blessing::from_index(index) else {
             return Ok(());
         };
@@ -163,7 +165,7 @@ impl NpcActionHost for GameWorld {
         Ok(())
     }
 
-    fn set_town(&mut self, player: CreatureId, town_id: i32) -> Result<(), String> {
+    fn set_town(&mut self, player: CreatureId, town_id: i32) -> ScriptResult<()> {
         if town_id < 0 {
             return Ok(());
         }
@@ -171,7 +173,7 @@ impl NpcActionHost for GameWorld {
         self.lua_script_player_set_town(ffi, town_id as u32)
     }
 
-    fn promote(&mut self, player: CreatureId) -> Result<(), String> {
+    fn promote(&mut self, player: CreatureId) -> ScriptResult<()> {
         const STORAGE_PROMOTION: u32 = 30018;
         let current = match self.creatures.get(player) {
             Some(CreatureKind::Player(p)) => p.vocation_id,
@@ -186,7 +188,7 @@ impl NpcActionHost for GameWorld {
         self.player_set_storage(player, STORAGE_PROMOTION, 1)
     }
 
-    fn summon(&mut self, npc: CreatureId, monster: &str) -> Result<(), String> {
+    fn summon(&mut self, npc: CreatureId, monster: &str) -> ScriptResult<()> {
         // `Summon(Race)` = `CreateMonster(Race, Npc->posx, Npc->posy, Npc->posz, 0, 0, true)`
         // (`crnonpl.cc:1175`, `:3190-3207`): a wild monster with no home and no master,
         // `SearchFreeField(2)` from the NPC, `EFFECT_ENERGY` where it lands.
@@ -206,11 +208,11 @@ impl NpcActionHost for GameWorld {
             EFFECT_ENERGY,
         )? {
             Some(_) => Ok(()),
-            None => Err(format!("summon: unknown monster {monster:?}")),
+            None => Err(format!("summon: unknown monster {monster:?}").into()),
         }
     }
 
-    fn teleport(&mut self, player: CreatureId, x: i32, y: i32, z: i32) -> Result<(), String> {
+    fn teleport(&mut self, player: CreatureId, x: i32, y: i32, z: i32) -> ScriptResult<()> {
         let dest = Position {
             x: u16::try_from(x).map_err(|_| format!("teleport: bad x {x}"))?,
             y: u16::try_from(y).map_err(|_| format!("teleport: bad y {y}"))?,
@@ -229,7 +231,7 @@ impl NpcActionHost for GameWorld {
         player: CreatureId,
         npc: CreatureId,
         pos: Option<(i32, i32, i32)>,
-    ) -> Result<(i32, i32, i32), String> {
+    ) -> ScriptResult<(i32, i32, i32)> {
         let (x, y, z) = match pos {
             Some(p) => p,
             None => {
@@ -258,12 +260,12 @@ impl NpcActionHost for GameWorld {
         Ok((x, y, z))
     }
 
-    fn open_defined_shop(&mut self, npc: CreatureId, player: CreatureId) -> Result<(), String> {
+    fn open_defined_shop(&mut self, npc: CreatureId, player: CreatureId) -> ScriptResult<()> {
         self.player_open_npc_shop(player, npc);
         Ok(())
     }
 
-    fn list_destinations(&mut self, npc: CreatureId, _player: CreatureId) -> Result<(), String> {
+    fn list_destinations(&mut self, npc: CreatureId, _player: CreatureId) -> ScriptResult<()> {
         self.npc_say_destinations(npc)
     }
 
@@ -272,7 +274,7 @@ impl NpcActionHost for GameWorld {
         npc: CreatureId,
         player: CreatureId,
         offer: &tfs_rust_content::npcs::ServiceOffer,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         self.apply_npc_service(npc, player, offer)
     }
 
@@ -295,7 +297,7 @@ impl NpcActionHost for GameWorld {
         npc: CreatureId,
         player: CreatureId,
         callback_id: tfs_rust_content::npcs::NpcCallbackId,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let mut vars = tfs_rust_content::npcs::NpcCustomVars::default();
         self.invoke_custom_action_with_vars(npc, player, callback_id, &mut vars)
     }
@@ -306,7 +308,7 @@ impl NpcActionHost for GameWorld {
         player: CreatureId,
         callback_id: tfs_rust_content::npcs::NpcCallbackId,
         vars: &mut tfs_rust_content::npcs::NpcCustomVars,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         if crate::lua::scope::fire_npc_custom_action(self, npc, player, callback_id, vars) {
             Ok(())
         } else {
@@ -327,7 +329,7 @@ impl GameWorld {
         item_id: u16,
         amount: u32,
         data: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         if amount == 0 {
             return Ok(());
         }
@@ -398,7 +400,7 @@ impl GameWorld {
         item_id: u16,
         amount: u32,
         data: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         if amount == 0 {
             return Ok(());
         }
@@ -423,7 +425,7 @@ impl GameWorld {
         // `player_remove_item_of_type` already branches on CUMULATIVE internally, mirroring
         // `DeleteAtCreature`; the split is explicit here for parity with `npc_give_to`.
         if !self.delete_at_creature(player, item_id, amount, effective_data) {
-            return Err(format!("failed to delete item {item_id} x{amount}"));
+            return Err(format!("failed to delete item {item_id} x{amount}").into());
         }
         Ok(())
     }
@@ -471,7 +473,7 @@ impl GameWorld {
         cid: CreatureId,
         storage_id: u32,
         value: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         // `getStorageValue` reports a missing key as 0 (`800src/player.cpp`).
         let old_value = {
             let Some(p) = self.creatures.player(cid) else {
@@ -529,11 +531,12 @@ impl GameWorld {
         }
         self.questlog_toasted_round.insert(cid, self.clock.round_nr);
         let id = cid.data().as_ffi();
-        let _ = self.lua_script_player_send_text_message(
+        self.lua_script_player_send_text_message(
             id,
             0x13,
             "Your questlog has been updated.".to_string(),
-        );
+        )
+        .log_refused();
     }
 
     /// Condition timer rounds for poison/fire (0 when absent).
@@ -583,7 +586,7 @@ impl GameWorld {
         &mut self,
         player: CreatureId,
         vocation: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let profile = self
             .vocations
             .get(vocation)
@@ -609,10 +612,10 @@ impl GameWorld {
     }
 
     /// NPC-7: Lua `npc:say`.
-    pub fn npc_lua_say_u64(&mut self, npc_u64: u64, text: &str) -> Result<(), String> {
+    pub fn npc_lua_say_u64(&mut self, npc_u64: u64, text: &str) -> ScriptResult<()> {
         let npc = self
             .resolve_creature_u64(npc_u64)
-            .ok_or_else(|| "npc not found".to_string())?;
+            .ok_or(ScriptError::NpcNotFound)?;
         self.npc_say_line(npc, text);
         Ok(())
     }
@@ -649,15 +652,15 @@ impl GameWorld {
         &mut self,
         npc_u64: u64,
         player_u64: Option<u64>,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         let npc = self
             .resolve_creature_u64(npc_u64)
-            .ok_or_else(|| "npc not found".to_string())?;
+            .ok_or(ScriptError::NpcNotFound)?;
         let player = match player_u64 {
             None => None,
             Some(id) => Some(
                 self.resolve_creature_u64(id)
-                    .ok_or_else(|| "player not found".to_string())?,
+                    .ok_or(ScriptError::PlayerNotFound)?,
             ),
         };
         if let Some(p) = player
@@ -667,7 +670,7 @@ impl GameWorld {
         }
         let round = self.clock.round_nr;
         let Some(n) = self.creatures.npc_mut(npc) else {
-            return Err("not an npc".into());
+            return Err(ScriptError::NotAnNpc);
         };
         // Same state a greeting leaves (`TNPC::TalkStimulus`, `crnonpl.cc:1702-1710`):
         // talking to that player from this round, turned towards them. `nil` ends the
@@ -686,36 +689,36 @@ impl GameWorld {
     }
 
     /// NPC-7: deposit inventory gold into bank balance.
-    pub fn player_bank_deposit_u64(&mut self, player_u64: u64, amount: u64) -> Result<(), String> {
+    pub fn player_bank_deposit_u64(&mut self, player_u64: u64, amount: u64) -> ScriptResult<()> {
         if amount == 0 {
             return Ok(());
         }
         let cid = self
             .resolve_creature_u64(player_u64)
-            .ok_or_else(|| "player not found".to_string())?;
+            .ok_or(ScriptError::PlayerNotFound)?;
         let amount_i = i32::try_from(amount).map_err(|_| "deposit amount too large".to_string())?;
         self.player_delete_money(cid, amount_i)?;
         if let Some(p) = self.creatures.player_mut(cid) {
             p.economy.balance = p.economy.balance.saturating_add(amount);
             Ok(())
         } else {
-            Err("not a player".into())
+            Err(ScriptError::NotAPlayer)
         }
     }
 
     /// NPC-7: withdraw bank balance into inventory gold.
-    pub fn player_bank_withdraw_u64(&mut self, player_u64: u64, amount: u64) -> Result<(), String> {
+    pub fn player_bank_withdraw_u64(&mut self, player_u64: u64, amount: u64) -> ScriptResult<()> {
         if amount == 0 {
             return Ok(());
         }
         let cid = self
             .resolve_creature_u64(player_u64)
-            .ok_or_else(|| "player not found".to_string())?;
+            .ok_or(ScriptError::PlayerNotFound)?;
         let amount_i =
             i32::try_from(amount).map_err(|_| "withdraw amount too large".to_string())?;
         {
             let Some(p) = self.creatures.player_mut(cid) else {
-                return Err("not a player".into());
+                return Err(ScriptError::NotAPlayer);
             };
             if p.economy.balance < amount {
                 return Err("insufficient bank balance".into());

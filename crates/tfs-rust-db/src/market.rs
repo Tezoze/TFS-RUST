@@ -1,6 +1,6 @@
+use crate::error::{DbError, Result};
 use crate::pool::DbPool;
 use sqlx::FromRow;
-use tfs_rust_common::error::{Result, TfsRustError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarketOfferType {
@@ -76,7 +76,6 @@ impl<'a> MarketStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     // C++ reference: src/iomarket.cpp IOMarket::getActiveOffers
@@ -109,8 +108,7 @@ impl<'a> MarketStore<'a> {
                         .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         Ok(rows
             .into_iter()
@@ -158,8 +156,7 @@ impl<'a> MarketStore<'a> {
                         .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         Ok(rows
             .into_iter()
@@ -185,7 +182,7 @@ impl<'a> MarketStore<'a> {
         let sql = "INSERT INTO market_offers (player_id, sale, itemtype, amount, created, anonymous, price) VALUES (?, ?, ?, ?, ?, ?, ?)";
         let created = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| TfsRustError::Database(e.to_string()))?
+            .map_err(|e| DbError::Invalid(e.to_string()))?
             .as_secs();
         self.pool
             .execute_with_retry(|| {
@@ -203,8 +200,7 @@ impl<'a> MarketStore<'a> {
                         .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -222,8 +218,7 @@ impl<'a> MarketStore<'a> {
                         .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -235,8 +230,7 @@ impl<'a> MarketStore<'a> {
                 let pool = self.pool.inner().clone();
                 async move { sqlx::query(sql).bind(offer_id).execute(&pool).await }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -244,7 +238,7 @@ impl<'a> MarketStore<'a> {
     pub async fn append_history(&self, input: HistoryInsert) -> Result<()> {
         let inserted = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| TfsRustError::Database(e.to_string()))?
+            .map_err(|e| DbError::Invalid(e.to_string()))?
             .as_secs();
         let sql = "INSERT INTO market_history (player_id, sale, itemtype, amount, price, expires_at, inserted, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         self.pool
@@ -264,8 +258,7 @@ impl<'a> MarketStore<'a> {
                         .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
         Ok(())
     }
 
@@ -298,8 +291,7 @@ impl<'a> MarketStore<'a> {
                         .await
                 }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         let Some(offer) = maybe_offer else {
             return Ok(false);
@@ -311,8 +303,7 @@ impl<'a> MarketStore<'a> {
                 let pool = self.pool.inner().clone();
                 async move { sqlx::query(delete_sql).bind(offer_id).execute(&pool).await }
             })
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         let sale = if offer.sale == MarketOfferType::Buy as i8 {
             MarketOfferType::Buy
@@ -347,7 +338,6 @@ impl<'a> MarketStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     pub async fn browse_own_offers(&self, player_id: u32) -> Result<Vec<MarketOfferRecord>> {
@@ -363,7 +353,6 @@ impl<'a> MarketStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     pub async fn browse_history(&self, player_id: u32) -> Result<Vec<MarketHistoryRecord>> {
@@ -379,6 +368,5 @@ impl<'a> MarketStore<'a> {
                 }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 }

@@ -18,6 +18,7 @@ use crate::ids::CreatureId;
 use tfs_rust_common::enums::ConditionType;
 
 use super::spell_damage;
+use tfs_rust_lua::{ScriptError, ScriptResult};
 
 impl GameWorld {
     /// Drop paralyze after a healing spell lands on a living creature.
@@ -48,7 +49,7 @@ impl GameWorld {
     ///
     /// Both call `CheckMana` with a 1000 ms delay (`magic.cc:2099`, `:2246`) and play
     /// `EFFECT_MAGIC_BLUE` (13). `Heal` also clears paralyze when hit points were above 0.
-    pub(crate) fn drink_potion(&mut self, creature_u64: u64, life: bool) -> Result<(), String> {
+    pub(crate) fn drink_potion(&mut self, creature_u64: u64, life: bool) -> ScriptResult<()> {
         let amount = if life {
             50 + self.parity_random(-25, 25)
         } else {
@@ -56,12 +57,12 @@ impl GameWorld {
         };
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         // Hardcoded 1000. `spell_exhaust_delay_ms(0)` is 2000 off PvP-enforced.
         self.player_apply_spell_exhaust_ms(cid, 1000);
         let (health_before, pos) = match self.creatures.get(cid) {
             Some(kind) => (kind.base().health, kind.position()),
-            None => return Err("creature not found".into()),
+            None => return Err(ScriptError::CreatureNotFound),
         };
         if life {
             if health_before > 0 {
@@ -86,10 +87,10 @@ const CONJURED_FOOD: [u16; 7] = [3600, 3577, 3607, 3582, 3585, 3592, 3601];
 impl GameWorld {
     /// `CreateFood` (`magic.cc`) after its `CheckMana`: `rand() % 2 + 1` foods, each kind
     /// `rand() % 7`, created at the caster (`CreateAtCreature`: inventory, else the floor).
-    pub(crate) fn conjure_food(&mut self, creature_u64: u64) -> Result<(), String> {
+    pub(crate) fn conjure_food(&mut self, creature_u64: u64) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
-            .ok_or_else(|| "creature not found".to_string())?;
+            .ok_or(ScriptError::CreatureNotFound)?;
         let count = self.parity_random(0, 1) + 1;
         for _ in 0..count {
             let kind = usize::try_from(self.parity_random(0, 6)).unwrap_or(0);

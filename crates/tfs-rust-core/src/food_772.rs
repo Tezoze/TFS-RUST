@@ -8,6 +8,7 @@
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
 /// `Nutrition` of every 7.72 FOOD type (objects.srv `Flags` has `Food`).
@@ -82,7 +83,7 @@ impl GameWorld {
         }
         // `Delete(Obj, 1)`.
         let ffi = slotmap::Key::data(&item_id).as_ffi();
-        let _ = self.lua_script_item_remove(ffi, 1);
+        self.lua_script_item_remove(ffi, 1).log_refused();
         Ok(())
     }
 }

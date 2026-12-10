@@ -21,6 +21,7 @@ use crate::combat::{CombatDamage, CombatParams};
 use crate::creature::{CreatureKind, roll_target_defense};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 
 impl GameWorld {
     /// 772 `TCombat::CloseAttack` — `crcombat.cc:647-664`. Melee strike at `GetDistance()==1`.
@@ -268,7 +269,8 @@ impl GameWorld {
             return;
         };
         if destroy {
-            let _ = self.internal_remove_item_from_inventory_slot(cid, slot, iid);
+            self.internal_remove_item_from_inventory_slot(cid, slot, iid)
+                .log_refused();
             self.items.remove(iid);
             self.broadcast_player_inventory_slot(cid, slot, None);
             // M1 — 772 `CheckCombatValues()` on wearout-destroy → `DelayAttack(2000)`

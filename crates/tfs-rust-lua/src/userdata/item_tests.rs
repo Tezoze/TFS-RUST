@@ -194,7 +194,7 @@ impl ScriptContext for R2CreateItemCtx {
 fn r2_create_item_applier(
     _: &mut dyn std::any::Any,
     mutation: crate::lua_mutation::LuaMutation,
-) -> Result<(), String> {
+) -> crate::ScriptResult<()> {
     match mutation {
         crate::lua_mutation::LuaMutation::GameCreateItem { item_type, .. } => {
             let id = match item_type {

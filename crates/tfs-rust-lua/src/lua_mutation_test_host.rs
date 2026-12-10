@@ -6,6 +6,7 @@ use std::cell::Cell;
 use std::sync::OnceLock;
 
 use super::*;
+use crate::script_error::ScriptResult;
 
 /// Game-state mutation requested from Lua userdata methods.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -610,7 +611,7 @@ pub enum LuaMutation {
 }
 
 /// Applies one [`LuaMutation`] in a test (the world arrives as `&mut ()`).
-pub type LuaMutationApplier = fn(&mut dyn Any, LuaMutation) -> Result<(), String>;
+pub type LuaMutationApplier = fn(&mut dyn Any, LuaMutation) -> ScriptResult<()>;
 
 static MUTATION_APPLIER: OnceLock<LuaMutationApplier> = OnceLock::new();
 
@@ -627,7 +628,7 @@ pub fn register_lua_mutation_applier(applier: LuaMutationApplier) {
     let _ = MUTATION_APPLIER.set(applier);
 }
 
-fn apply_test_mutation(mutation: LuaMutation) -> Result<(), String> {
+fn apply_test_mutation(mutation: LuaMutation) -> ScriptResult<()> {
     let applier = TEST_APPLIER
         .with(|c| c.get())
         .or_else(|| MUTATION_APPLIER.get().copied())
@@ -682,7 +683,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         item_type: u16,
         count: u16,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerAddItem {
             creature_id,
             item_type,
@@ -697,7 +698,7 @@ impl crate::script_host::ScriptHost for () {
         sub_type: i32,
         can_drop_on_map: bool,
         slot: u8,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::PlayerAddItemFull {
             creature_id,
             item_type,
@@ -715,7 +716,7 @@ impl crate::script_host::ScriptHost for () {
         count: u32,
         sub_type: i32,
         ignore_equipped: bool,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerRemoveItem {
             creature_id,
             item_type,
@@ -730,7 +731,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         depot_id: u32,
         auto_create: bool,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::PlayerGetDepotChest {
             creature_id,
             depot_id,
@@ -742,14 +743,14 @@ impl crate::script_host::ScriptHost for () {
         &mut self,
         creature_id: u64,
         depot_id: u32,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::PlayerGetDepotLocker {
             creature_id,
             depot_id,
         })?;
         Ok(take_mutation_item_result())
     }
-    fn player_get_inbox(&mut self, creature_id: u64) -> Result<Option<u64>, String> {
+    fn player_get_inbox(&mut self, creature_id: u64) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::PlayerGetInbox { creature_id })?;
         Ok(take_mutation_item_result())
     }
@@ -758,7 +759,7 @@ impl crate::script_host::ScriptHost for () {
         item_id: u64,
         dest: LuaMoveDestination,
         flags: u32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::ItemMoveTo {
             item_id,
             dest,
@@ -766,7 +767,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn item_remove(&mut self, item_id: u64, count: i32) -> Result<Option<bool>, String> {
+    fn item_remove(&mut self, item_id: u64, count: i32) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::ItemRemove { item_id, count })?;
         Ok(take_mutation_bool_result())
     }
@@ -777,7 +778,7 @@ impl crate::script_host::ScriptHost for () {
         count: u32,
         index: i32,
         flags: u32,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::ContainerAddItem {
             container_id,
             item_type,
@@ -787,13 +788,13 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_item_result())
     }
-    fn item_set_action_id(&mut self, item_id: u64, action_id: u16) -> Result<(), String> {
+    fn item_set_action_id(&mut self, item_id: u64, action_id: u16) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::ItemSetActionId { item_id, action_id })
     }
-    fn item_set_unique_id(&mut self, item_id: u64, unique_id: u16) -> Result<(), String> {
+    fn item_set_unique_id(&mut self, item_id: u64, unique_id: u16) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::ItemSetUniqueId { item_id, unique_id })
     }
-    fn item_set_store_item(&mut self, item_id: u64, store: bool) -> Result<(), String> {
+    fn item_set_store_item(&mut self, item_id: u64, store: bool) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::ItemSetStoreItem { item_id, store })
     }
     fn item_set_custom_attribute(
@@ -801,27 +802,27 @@ impl crate::script_host::ScriptHost for () {
         item_id: u64,
         key: String,
         value: i64,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::ItemSetCustomAttribute {
             item_id,
             key,
             value,
         })
     }
-    fn player_feed(&mut self, creature_id: u64, amount: u32) -> Result<(), String> {
+    fn player_feed(&mut self, creature_id: u64, amount: u32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerFeed {
             creature_id,
             amount,
         })
     }
-    fn player_send_cancel_message(&mut self, creature_id: u64, text: String) -> Result<(), String> {
+    fn player_send_cancel_message(&mut self, creature_id: u64, text: String) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSendCancelMessage { creature_id, text })
     }
     fn player_add_condition(
         &mut self,
         creature_id: u64,
         spec: ConditionApplySpec,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerAddCondition { creature_id, spec })
     }
     fn player_remove_condition(
@@ -830,7 +831,7 @@ impl crate::script_host::ScriptHost for () {
         ctype: i32,
         cond_id: i32,
         sub_id: u32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerRemoveCondition {
             creature_id,
             ctype,
@@ -838,7 +839,7 @@ impl crate::script_host::ScriptHost for () {
             sub_id,
         })
     }
-    fn player_set_in_fight(&mut self, creature_id: u64, in_fight: bool) -> Result<(), String> {
+    fn player_set_in_fight(&mut self, creature_id: u64, in_fight: bool) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSetInFight {
             creature_id,
             in_fight,
@@ -849,7 +850,7 @@ impl crate::script_host::ScriptHost for () {
         channel_id: u16,
         speak_type: u8,
         text: String,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::SendChannelMessage {
             channel_id,
             speak_type,
@@ -862,10 +863,10 @@ impl crate::script_host::ScriptHost for () {
         y: u16,
         z: u8,
         effect: u8,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PositionSendMagicEffect { x, y, z, effect })
     }
-    fn item_decay(&mut self, item_id: u64) -> Result<(), String> {
+    fn item_decay(&mut self, item_id: u64) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::ItemDecay { item_id })
     }
     fn item_set_decay(
@@ -873,7 +874,7 @@ impl crate::script_host::ScriptHost for () {
         item_id: u64,
         seconds: u32,
         decay_to: u16,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::ItemSetDecay {
             item_id,
             seconds,
@@ -881,28 +882,28 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn player_add_mana(&mut self, creature_id: u64, mana_change: i32) -> Result<(), String> {
+    fn player_add_mana(&mut self, creature_id: u64, mana_change: i32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerAddMana {
             creature_id,
             mana_change,
         })
     }
-    fn player_add_health(&mut self, creature_id: u64, health_change: i32) -> Result<(), String> {
+    fn player_add_health(&mut self, creature_id: u64, health_change: i32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerAddHealth {
             creature_id,
             health_change,
         })
     }
-    fn player_add_mana_spent(&mut self, creature_id: u64, amount: u64) -> Result<(), String> {
+    fn player_add_mana_spent(&mut self, creature_id: u64, amount: u64) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerAddManaSpent {
             creature_id,
             amount,
         })
     }
-    fn player_drink_fluid(&mut self, creature_id: u64, life: bool) -> Result<(), String> {
+    fn player_drink_fluid(&mut self, creature_id: u64, life: bool) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerDrinkFluid { creature_id, life })
     }
-    fn player_conjure_food(&mut self, creature_id: u64) -> Result<(), String> {
+    fn player_conjure_food(&mut self, creature_id: u64) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerConjureFood { creature_id })
     }
     fn item_transform(
@@ -910,7 +911,7 @@ impl crate::script_host::ScriptHost for () {
         item_id: u64,
         new_type: u16,
         sub_type: i32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::ItemTransform {
             item_id,
             new_type,
@@ -918,14 +919,14 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn combat_execute(&mut self, request: CombatExecuteRequest) -> Result<(), String> {
+    fn combat_execute(&mut self, request: CombatExecuteRequest) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::CombatExecute { request })
     }
     fn challenge_creature(
         &mut self,
         challenger_id: u64,
         target_id: u64,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::ChallengeCreature {
             challenger_id,
             target_id,
@@ -941,7 +942,7 @@ impl crate::script_host::ScriptHost for () {
         extended: bool,
         force: bool,
         _effect: u8,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::CreateMonster {
             name,
             x,
@@ -952,15 +953,15 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_item_result())
     }
-    fn summon_creature(&mut self, master_id: u64, name: String) -> Result<Option<u64>, String> {
+    fn summon_creature(&mut self, master_id: u64, name: String) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::SummonCreature { master_id, name })?;
         Ok(take_mutation_item_result())
     }
-    fn try_break_illusion_item(&mut self, creature_id: u64) -> Result<Option<bool>, String> {
+    fn try_break_illusion_item(&mut self, creature_id: u64) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::TryBreakIllusionItem { creature_id })?;
         Ok(take_mutation_bool_result())
     }
-    fn start_raid(&mut self, name: String) -> Result<Option<i32>, String> {
+    fn start_raid(&mut self, name: String) -> ScriptResult<Option<i32>> {
         apply_test_mutation(LuaMutation::StartRaid { name })?;
         Ok(take_mutation_i32_result())
     }
@@ -971,7 +972,7 @@ impl crate::script_host::ScriptHost for () {
         y: u16,
         z: u8,
         force: bool,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::CreateNpc {
             name,
             x,
@@ -988,7 +989,7 @@ impl crate::script_host::ScriptHost for () {
         y: u16,
         z: u8,
         radius: Option<u16>,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::NpcSetMasterPos {
             npc_id,
             x,
@@ -998,13 +999,13 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn set_game_state(&mut self, state: i32) -> Result<(), String> {
+    fn set_game_state(&mut self, state: i32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::SetGameState { state })
     }
-    fn game_reload(&mut self, reload_type: i32) -> Result<(), String> {
+    fn game_reload(&mut self, reload_type: i32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::GameReload { reload_type })
     }
-    fn player_set_sex(&mut self, creature_id: u64, sex: u8) -> Result<Option<bool>, String> {
+    fn player_set_sex(&mut self, creature_id: u64, sex: u8) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerSetSex { creature_id, sex })?;
         Ok(take_mutation_bool_result())
     }
@@ -1012,18 +1013,18 @@ impl crate::script_host::ScriptHost for () {
         &mut self,
         party_id: u32,
         enabled: bool,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PartySetSharedExperience { party_id, enabled })?;
         Ok(take_mutation_bool_result())
     }
-    fn add_summon(&mut self, master_id: u64, summon_id: u64) -> Result<Option<bool>, String> {
+    fn add_summon(&mut self, master_id: u64, summon_id: u64) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::AddSummon {
             master_id,
             summon_id,
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn remove_summon(&mut self, master_id: u64, summon_id: u64) -> Result<Option<bool>, String> {
+    fn remove_summon(&mut self, master_id: u64, summon_id: u64) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::RemoveSummon {
             master_id,
             summon_id,
@@ -1035,7 +1036,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         monster_name: String,
         ticks_ms: i32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::SetMonsterOutfit {
             creature_id,
             monster_name,
@@ -1048,7 +1049,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         item_type: u16,
         ticks_ms: i32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::SetItemOutfit {
             creature_id,
             item_type,
@@ -1065,7 +1066,7 @@ impl crate::script_host::ScriptHost for () {
         damage: i32,
         period: i32,
         rounds: i32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::AddDamageCondition {
             attacker_id,
             target_id,
@@ -1084,7 +1085,7 @@ impl crate::script_host::ScriptHost for () {
         y: u16,
         z: u8,
         flags: u32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::CreatureMoveToTile {
             creature_id,
             x,
@@ -1101,7 +1102,7 @@ impl crate::script_host::ScriptHost for () {
         y: u16,
         z: u8,
         push_movement: bool,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::CreatureTeleport {
             creature_id,
             x,
@@ -1116,36 +1117,32 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         msg_class: u8,
         text: String,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSendTextMessage {
             creature_id,
             msg_class,
             text,
         })
     }
-    fn npc_say(&mut self, npc_id: u64, text: String) -> Result<(), String> {
+    fn npc_say(&mut self, npc_id: u64, text: String) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::NpcSay { npc_id, text })
     }
-    fn npc_set_focus(&mut self, npc_id: u64, player_id: Option<u64>) -> Result<(), String> {
+    fn npc_set_focus(&mut self, npc_id: u64, player_id: Option<u64>) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::NpcSetFocus { npc_id, player_id })
     }
-    fn player_bank_deposit(&mut self, creature_id: u64, amount: u64) -> Result<(), String> {
+    fn player_bank_deposit(&mut self, creature_id: u64, amount: u64) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerBankDeposit {
             creature_id,
             amount,
         })
     }
-    fn player_bank_withdraw(&mut self, creature_id: u64, amount: u64) -> Result<(), String> {
+    fn player_bank_withdraw(&mut self, creature_id: u64, amount: u64) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerBankWithdraw {
             creature_id,
             amount,
         })
     }
-    fn player_remove_money(
-        &mut self,
-        creature_id: u64,
-        amount: u64,
-    ) -> Result<Option<bool>, String> {
+    fn player_remove_money(&mut self, creature_id: u64, amount: u64) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerRemoveMoney {
             creature_id,
             amount,
@@ -1156,7 +1153,7 @@ impl crate::script_host::ScriptHost for () {
         &mut self,
         creature_id: u64,
         amount: u64,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerRemoveTotalMoney {
             creature_id,
             amount,
@@ -1167,20 +1164,20 @@ impl crate::script_host::ScriptHost for () {
         &mut self,
         creature_id: u64,
         amount: u64,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerCanCarryMoney {
             creature_id,
             amount,
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn player_set_bank_balance(&mut self, creature_id: u64, balance: u64) -> Result<(), String> {
+    fn player_set_bank_balance(&mut self, creature_id: u64, balance: u64) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSetBankBalance {
             creature_id,
             balance,
         })
     }
-    fn player_set_stamina(&mut self, creature_id: u64, minutes: u16) -> Result<(), String> {
+    fn player_set_stamina(&mut self, creature_id: u64, minutes: u16) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSetStamina {
             creature_id,
             minutes,
@@ -1191,7 +1188,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         look_type: u16,
         addons: u8,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerAddOutfit {
             creature_id,
             look_type,
@@ -1202,7 +1199,7 @@ impl crate::script_host::ScriptHost for () {
         &mut self,
         creature_id: u64,
         look_type: u16,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerRemoveOutfit {
             creature_id,
             look_type,
@@ -1214,7 +1211,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         look_type: u16,
         addons: u8,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerRemoveOutfitAddon {
             creature_id,
             look_type,
@@ -1222,7 +1219,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn player_set_premium_ends_at(&mut self, creature_id: u64, ends_at: u32) -> Result<(), String> {
+    fn player_set_premium_ends_at(&mut self, creature_id: u64, ends_at: u32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSetPremiumEndsAt {
             creature_id,
             ends_at,
@@ -1233,20 +1230,20 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         key: u32,
         value: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSetStorageValue {
             creature_id,
             key,
             value,
         })
     }
-    fn player_set_town(&mut self, creature_id: u64, town_id: u32) -> Result<(), String> {
+    fn player_set_town(&mut self, creature_id: u64, town_id: u32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSetTown {
             creature_id,
             town_id,
         })
     }
-    fn set_world_light(&mut self, level: u8, color: u8) -> Result<Option<bool>, String> {
+    fn set_world_light(&mut self, level: u8, color: u8) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::SetWorldLight { level, color })?;
         Ok(take_mutation_bool_result())
     }
@@ -1254,7 +1251,7 @@ impl crate::script_host::ScriptHost for () {
         &mut self,
         exclude_item_id: u64,
         exclude_creature_id: Option<u64>,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::ClearField {
             exclude_item_id,
             exclude_creature_id,
@@ -1265,7 +1262,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         skill: i32,
         tries: u64,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerAddSkillTries {
             creature_id,
             skill,
@@ -1281,7 +1278,7 @@ impl crate::script_host::ScriptHost for () {
         item_type: u16,
         count: u16,
         flags: u32,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::TileAddItem {
             x,
             y,
@@ -1297,7 +1294,7 @@ impl crate::script_host::ScriptHost for () {
         item_type: u16,
         count: u16,
         position: Option<(u16, u16, u8)>,
-    ) -> Result<Option<u64>, String> {
+    ) -> ScriptResult<Option<u64>> {
         apply_test_mutation(LuaMutation::GameCreateItem {
             item_type,
             count,
@@ -1313,7 +1310,7 @@ impl crate::script_host::ScriptHost for () {
         damage_min: i32,
         damage_max: i32,
         effect: i32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::TargetCombatHealth {
             attacker_id,
             target_id,
@@ -1324,7 +1321,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn player_say(&mut self, creature_id: u64, text: String, speak_type: u8) -> Result<(), String> {
+    fn player_say(&mut self, creature_id: u64, text: String, speak_type: u8) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSay {
             creature_id,
             text,
@@ -1336,7 +1333,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         item_type: u16,
         text: String,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerShowTextDialog {
             creature_id,
             item_type,
@@ -1350,7 +1347,7 @@ impl crate::script_host::ScriptHost for () {
         can_drop_on_map: bool,
         index: i32,
         flags: u32,
-    ) -> Result<Option<i32>, String> {
+    ) -> ScriptResult<Option<i32>> {
         apply_test_mutation(LuaMutation::AddItemEx {
             item_id,
             dest,
@@ -1360,7 +1357,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_i32_result())
     }
-    fn game_create_tile(&mut self, x: u16, y: u16, z: u8, is_dynamic: bool) -> Result<(), String> {
+    fn game_create_tile(&mut self, x: u16, y: u16, z: u8, is_dynamic: bool) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::GameCreateTile {
             x,
             y,
@@ -1373,7 +1370,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         name: String,
         register: bool,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerRegisterCreatureEvent {
             creature_id,
             name,
@@ -1381,7 +1378,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn player_send_outfit_window(&mut self, creature_id: u64) -> Result<(), String> {
+    fn player_send_outfit_window(&mut self, creature_id: u64) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSendOutfitWindow { creature_id })
     }
     fn player_set_outfit(
@@ -1393,7 +1390,7 @@ impl crate::script_host::ScriptHost for () {
         look_legs: i32,
         look_feet: i32,
         look_addons: i32,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSetOutfit {
             creature_id,
             look_type,
@@ -1408,7 +1405,7 @@ impl crate::script_host::ScriptHost for () {
         &mut self,
         creature_id: u64,
         vocation_id: i32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerSetVocation {
             creature_id,
             vocation_id,
@@ -1419,26 +1416,26 @@ impl crate::script_host::ScriptHost for () {
         &mut self,
         creature_id: u64,
         direction: u8,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerSetDirection {
             creature_id,
             direction,
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn save_server(&mut self) -> Result<(), String> {
+    fn save_server(&mut self) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::SaveServer)
     }
-    fn player_set_ghost_mode(&mut self, creature_id: u64, enabled: bool) -> Result<(), String> {
+    fn player_set_ghost_mode(&mut self, creature_id: u64, enabled: bool) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSetGhostMode {
             creature_id,
             enabled,
         })
     }
-    fn creature_remove(&mut self, creature_id: u64) -> Result<(), String> {
+    fn creature_remove(&mut self, creature_id: u64) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::CreatureRemove { creature_id })
     }
-    fn house_set_owner(&mut self, house_id: u32, guid: u32) -> Result<(), String> {
+    fn house_set_owner(&mut self, house_id: u32, guid: u32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::HouseSetOwner { house_id, guid })
     }
     fn house_set_access_list(
@@ -1446,7 +1443,7 @@ impl crate::script_host::ScriptHost for () {
         house_id: u32,
         list_id: u32,
         text: String,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::HouseSetAccessList {
             house_id,
             list_id,
@@ -1458,7 +1455,7 @@ impl crate::script_host::ScriptHost for () {
         house_id: u32,
         kicker_id: u64,
         target_id: u64,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::HouseKickPlayer {
             house_id,
             kicker_id,
@@ -1466,7 +1463,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn house_save(&mut self, house_id: u32) -> Result<(), String> {
+    fn house_save(&mut self, house_id: u32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::HouseSave { house_id })
     }
     fn house_start_trade(
@@ -1474,7 +1471,7 @@ impl crate::script_host::ScriptHost for () {
         house_id: u32,
         player_id: u64,
         partner_id: u64,
-    ) -> Result<Option<i32>, String> {
+    ) -> ScriptResult<Option<i32>> {
         apply_test_mutation(LuaMutation::HouseStartTrade {
             house_id,
             player_id,
@@ -1487,7 +1484,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         house_id: u32,
         list_id: u32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerSetEditHouse {
             creature_id,
             house_id,
@@ -1500,7 +1497,7 @@ impl crate::script_host::ScriptHost for () {
         creature_id: u64,
         house_id: u32,
         list_id: u32,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::PlayerSendHouseWindow {
             creature_id,
             house_id,
@@ -1513,7 +1510,7 @@ impl crate::script_host::ScriptHost for () {
         player_id: u64,
         npc_id: u64,
         items: Vec<ShopItemSpec>,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::OpenShopWindow {
             player_id,
             npc_id,
@@ -1525,18 +1522,18 @@ impl crate::script_host::ScriptHost for () {
         player_id: u64,
         npc_id: Option<u64>,
         send_wire: bool,
-    ) -> Result<(), String> {
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::CloseShopWindow {
             player_id,
             npc_id,
             send_wire,
         })
     }
-    fn tool_use(&mut self, request: ToolUseRequest) -> Result<Option<bool>, String> {
+    fn tool_use(&mut self, request: ToolUseRequest) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::ToolUse { request })?;
         Ok(take_mutation_bool_result())
     }
-    fn conjure_item(&mut self, request: ConjureRequest) -> Result<Option<bool>, String> {
+    fn conjure_item(&mut self, request: ConjureRequest) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::ConjureItem { request })?;
         Ok(take_mutation_bool_result())
     }
@@ -1546,7 +1543,7 @@ impl crate::script_host::ScriptHost for () {
         y: u16,
         z: u8,
         item_type: u16,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::GameMapRemoveItem { x, y, z, item_type })?;
         Ok(take_mutation_bool_result())
     }
@@ -1557,7 +1554,7 @@ impl crate::script_host::ScriptHost for () {
         z: u8,
         from_type: u16,
         to_type: u16,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::GameMapTransformItem {
             x,
             y,
@@ -1567,7 +1564,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn game_map_remove_movable_items(&mut self, x: u16, y: u16, z: u8) -> Result<(), String> {
+    fn game_map_remove_movable_items(&mut self, x: u16, y: u16, z: u8) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::GameMapRemoveMovableItems { x, y, z })
     }
     fn game_map_set_item_action_id(
@@ -1577,7 +1574,7 @@ impl crate::script_host::ScriptHost for () {
         z: u8,
         item_type: u16,
         action_id: u16,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::GameMapSetItemActionId {
             x,
             y,
@@ -1587,7 +1584,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn game_set_global_storage(&mut self, key: u32, value: i32) -> Result<(), String> {
+    fn game_set_global_storage(&mut self, key: u32, value: i32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::GameSetGlobalStorage { key, value })
     }
     fn tile_relocate_to(
@@ -1598,7 +1595,7 @@ impl crate::script_host::ScriptHost for () {
         to_x: u16,
         to_y: u16,
         to_z: u8,
-    ) -> Result<Option<bool>, String> {
+    ) -> ScriptResult<Option<bool>> {
         apply_test_mutation(LuaMutation::TileRelocateTo {
             from_x,
             from_y,
@@ -1609,7 +1606,7 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn refresh_map(&mut self) -> Result<Option<i32>, String> {
+    fn refresh_map(&mut self) -> ScriptResult<Option<i32>> {
         apply_test_mutation(LuaMutation::RefreshMap)?;
         Ok(take_mutation_i32_result())
     }

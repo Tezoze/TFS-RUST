@@ -5,6 +5,7 @@
 //!
 //! C++ reference: `LuaScriptInterface` methods that mutate game state (`luascript.cpp`).
 
+use crate::script_error::ScriptResult;
 use crate::world_scope::with_script_host;
 
 /// Quest chest reward row — `functions.lua` `chest.item` / `chest.content[]`.
@@ -177,7 +178,7 @@ pub enum LuaMoveDestination {
     Tile { x: u16, y: u16, z: u8 },
 }
 
-pub fn call_lua_add_item(creature_id: u64, item_type: u16, count: u16) -> Result<(), String> {
+pub fn call_lua_add_item(creature_id: u64, item_type: u16, count: u16) -> ScriptResult<()> {
     with_script_host(|host| host.player_add_item(creature_id, item_type, count))
 }
 
@@ -188,7 +189,7 @@ pub fn call_lua_add_item_full(
     sub_type: i32,
     can_drop_on_map: bool,
     slot: u8,
-) -> Result<Option<u64>, String> {
+) -> ScriptResult<Option<u64>> {
     with_script_host(|host| {
         host.player_add_item_full(
             creature_id,
@@ -207,7 +208,7 @@ pub fn call_lua_remove_item(
     count: u32,
     sub_type: i32,
     ignore_equipped: bool,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result = with_script_host(|host| {
         host.player_remove_item(creature_id, item_type, count, sub_type, ignore_equipped)
     })?;
@@ -218,16 +219,16 @@ pub fn call_lua_get_depot_chest(
     creature_id: u64,
     depot_id: u32,
     auto_create: bool,
-) -> Result<Option<u64>, String> {
+) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.player_get_depot_chest(creature_id, depot_id, auto_create))
 }
 
 /// `player:getDepotLocker(depotId)` — TFS `Player::getDepotLocker` (`player.cpp:826`).
-pub fn call_lua_get_depot_locker(creature_id: u64, depot_id: u32) -> Result<Option<u64>, String> {
+pub fn call_lua_get_depot_locker(creature_id: u64, depot_id: u32) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.player_get_depot_locker(creature_id, depot_id))
 }
 
-pub fn call_lua_get_inbox(creature_id: u64) -> Result<Option<u64>, String> {
+pub fn call_lua_get_inbox(creature_id: u64) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.player_get_inbox(creature_id))
 }
 
@@ -235,12 +236,12 @@ pub fn call_lua_item_move_to(
     item_id: u64,
     dest: LuaMoveDestination,
     flags: u32,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.item_move_to(item_id, dest, flags))?;
     Ok(result.unwrap_or(false))
 }
 
-pub fn call_lua_item_remove(item_id: u64, count: i32) -> Result<bool, String> {
+pub fn call_lua_item_remove(item_id: u64, count: i32) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.item_remove(item_id, count))?;
     Ok(result.unwrap_or(false))
 }
@@ -251,46 +252,46 @@ pub fn call_lua_container_add_item(
     count: u32,
     index: i32,
     flags: u32,
-) -> Result<Option<u64>, String> {
+) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.container_add_item(container_id, item_type, count, index, flags))
 }
 
-pub fn call_lua_set_action_id(item_id: u64, action_id: u16) -> Result<(), String> {
+pub fn call_lua_set_action_id(item_id: u64, action_id: u16) -> ScriptResult<()> {
     with_script_host(|host| host.item_set_action_id(item_id, action_id))
 }
 
-pub fn call_lua_set_unique_id(item_id: u64, unique_id: u16) -> Result<(), String> {
+pub fn call_lua_set_unique_id(item_id: u64, unique_id: u16) -> ScriptResult<()> {
     with_script_host(|host| host.item_set_unique_id(item_id, unique_id))
 }
 
-pub fn call_lua_set_store_item(item_id: u64, store: bool) -> Result<(), String> {
+pub fn call_lua_set_store_item(item_id: u64, store: bool) -> ScriptResult<()> {
     with_script_host(|host| host.item_set_store_item(item_id, store))
 }
 
-pub fn call_lua_set_custom_attribute(item_id: u64, key: String, value: i64) -> Result<(), String> {
+pub fn call_lua_set_custom_attribute(item_id: u64, key: String, value: i64) -> ScriptResult<()> {
     with_script_host(|host| host.item_set_custom_attribute(item_id, key, value))
 }
 
 /// 772 `player:feed(amount)` — refill `food_remaining` (`moveuse.cc:1846`).
-pub fn call_lua_feed(creature_id: u64, amount: u32) -> Result<(), String> {
+pub fn call_lua_feed(creature_id: u64, amount: u32) -> ScriptResult<()> {
     with_script_host(|host| host.player_feed(creature_id, amount))
 }
 
 /// `player:sendCancelMessage(text)` — LUA-3. Enqueues a
 /// `MESSAGE_STATUS_SMALL` text message to the player's connection.
 /// `text` is the already-resolved player-visible message.
-pub fn call_lua_send_cancel_message(creature_id: u64, text: String) -> Result<(), String> {
+pub fn call_lua_send_cancel_message(creature_id: u64, text: String) -> ScriptResult<()> {
     with_script_host(|host| host.player_send_cancel_message(creature_id, text))
 }
 
 /// `player:addCondition(condition)` — LUA-4 / PC-3a Phase 3. Immediate-apply
 /// condition add with full [`ConditionApplySpec`] fields.
-pub fn call_lua_add_condition(creature_id: u64, spec: ConditionApplySpec) -> Result<(), String> {
+pub fn call_lua_add_condition(creature_id: u64, spec: ConditionApplySpec) -> ScriptResult<()> {
     with_script_host(|host| host.player_add_condition(creature_id, spec))
 }
 
 /// `player:setInFight(bool)` — PC-3a Phase 3 (`poison_storm.lua`).
-pub fn call_lua_set_in_fight(creature_id: u64, in_fight: bool) -> Result<(), String> {
+pub fn call_lua_set_in_fight(creature_id: u64, in_fight: bool) -> ScriptResult<()> {
     with_script_host(|host| host.player_set_in_fight(creature_id, in_fight))
 }
 
@@ -301,7 +302,7 @@ pub fn call_lua_remove_condition(
     ctype: i32,
     cond_id: i32,
     sub_id: u32,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     with_script_host(|host| host.player_remove_condition(creature_id, ctype, cond_id, sub_id))
 }
 
@@ -311,58 +312,58 @@ pub fn call_lua_send_channel_message(
     channel_id: u16,
     speak_type: u8,
     text: String,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     with_script_host(|host| host.send_channel_message(channel_id, speak_type, text))
 }
 
 /// `Position:sendMagicEffect(effect)` — CH-6. Broadcasts a magic effect to
 /// all spectators at `(x, y, z)`. C++ `Game::addMagicEffect`.
-pub fn call_lua_send_magic_effect(x: u16, y: u16, z: u8, effect: u8) -> Result<(), String> {
+pub fn call_lua_send_magic_effect(x: u16, y: u16, z: u8, effect: u8) -> ScriptResult<()> {
     with_script_host(|host| host.position_send_magic_effect(x, y, z, effect))
 }
 
 /// `item:decay()` — schedules via core `GameWorld::start_decay`.
-pub fn call_lua_item_decay(item_id: u64) -> Result<(), String> {
+pub fn call_lua_item_decay(item_id: u64) -> ScriptResult<()> {
     with_script_host(|host| host.item_decay(item_id))
 }
 
 /// `item:setDecay(seconds, decayToId)` — instance decay on a type with no duration.
-pub fn call_lua_item_set_decay(item_id: u64, seconds: u32, decay_to: u16) -> Result<bool, String> {
+pub fn call_lua_item_set_decay(item_id: u64, seconds: u32, decay_to: u16) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.item_set_decay(item_id, seconds, decay_to))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `player:addMana(manaChange)` — PC-3a Phase 5. Clamps mana to `[0, max_mana]`.
 /// C++ `luascript.cpp` `luaPlayerAddMana` → `Player::changeMana`.
-pub fn call_lua_add_mana(creature_id: u64, mana_change: i32) -> Result<(), String> {
+pub fn call_lua_add_mana(creature_id: u64, mana_change: i32) -> ScriptResult<()> {
     with_script_host(|host| host.player_add_mana(creature_id, mana_change))
 }
 
 /// `creature:addHealth(healthChange)` — E4. Clamps HP to `[0, max]`.
 /// Domain: TFS `luaCreatureAddHealth`. Outcomes: 772 `Heal` (`magic.cc:2086`).
-pub fn call_lua_add_health(creature_id: u64, health_change: i32) -> Result<(), String> {
+pub fn call_lua_add_health(creature_id: u64, health_change: i32) -> ScriptResult<()> {
     with_script_host(|host| host.player_add_health(creature_id, health_change))
 }
 
 /// `player:addManaSpent(amount)` — PC-3a Phase 5. Advances magic level.
 /// C++ `luascript.cpp` `luaPlayerAddManaSpent` → `Player::addManaSpent`.
-pub fn call_lua_add_mana_spent(creature_id: u64, amount: u64) -> Result<(), String> {
+pub fn call_lua_add_mana_spent(creature_id: u64, amount: u64) -> ScriptResult<()> {
     with_script_host(|host| host.player_add_mana_spent(creature_id, amount))
 }
 
 /// `player:drinkManaFluid` / `drinkLifeFluid` — `DrinkPotion` (`magic.cc:4327`).
-pub fn call_lua_drink_fluid(creature_id: u64, life: bool) -> Result<(), String> {
+pub fn call_lua_drink_fluid(creature_id: u64, life: bool) -> ScriptResult<()> {
     with_script_host(|host| host.player_drink_fluid(creature_id, life))
 }
 
 /// `player:conjureFood()` — `CreateFood` (`magic.cc`).
-pub fn call_lua_conjure_food(creature_id: u64) -> Result<(), String> {
+pub fn call_lua_conjure_food(creature_id: u64) -> ScriptResult<()> {
     with_script_host(|host| host.player_conjure_food(creature_id))
 }
 
 /// `item:transform(itemId[, count/subType])` — PC-3a Phase 5.
 /// C++ `luascript.cpp` `luaItemTransform` → `Game::transformItem`.
-pub fn call_lua_item_transform(item_id: u64, new_type: u16, sub_type: i32) -> Result<bool, String> {
+pub fn call_lua_item_transform(item_id: u64, new_type: u16, sub_type: i32) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.item_transform(item_id, new_type, sub_type))?;
     Ok(result.unwrap_or(false))
 }
@@ -371,24 +372,24 @@ pub fn call_lua_item_transform(item_id: u64, new_type: u16, sub_type: i32) -> Re
 /// execution. C++ reference: `luascript.cpp:13198` `luaCombatExecute` →
 /// `Combat::doCombat` (`combat.cpp:683,737`). The core applier iterates
 /// `area_offsets`, checks `throw_possible` per tile, and applies damage.
-pub fn call_combat_execute(request: CombatExecuteRequest) -> Result<(), String> {
+pub fn call_combat_execute(request: CombatExecuteRequest) -> ScriptResult<()> {
     with_script_host(|host| host.combat_execute(request))
 }
 
 /// `doChallengeCreature(creature, target)` — PC-3a Phase 6.
 /// C++ `luascript.cpp` `luaDoChallengeCreature` → `Monster::challengeCreature`.
-pub fn call_do_challenge_creature(challenger_id: u64, target_id: u64) -> Result<bool, String> {
+pub fn call_do_challenge_creature(challenger_id: u64, target_id: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.challenge_creature(challenger_id, target_id))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `Game.summonCreature(master, name)` — search-summon-field placement.
-pub fn call_summon_creature(master_id: u64, name: String) -> Result<Option<u64>, String> {
+pub fn call_summon_creature(master_id: u64, name: String) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.summon_creature(master_id, name))
 }
 
 /// `Game.tryBreakIllusionItem(creature)` — PVP-enforced illusion item break.
-pub fn call_try_break_illusion_item(creature_id: u64) -> Result<bool, String> {
+pub fn call_try_break_illusion_item(creature_id: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.try_break_illusion_item(creature_id))?;
     Ok(result.unwrap_or(false))
 }
@@ -402,12 +403,12 @@ pub fn call_create_monster(
     extended: bool,
     force: bool,
     effect: u8,
-) -> Result<Option<u64>, String> {
+) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.create_monster(name, x, y, z, extended, force, effect))
 }
 
 /// `Game.startRaid(name)` — TFS `luaGameStartRaid`. Returns `RETURNVALUE_*` integer.
-pub fn call_start_raid(name: String) -> Result<i32, String> {
+pub fn call_start_raid(name: String) -> ScriptResult<i32> {
     let result = with_script_host(|host| host.start_raid(name))?;
     Ok(result.unwrap_or(61))
 }
@@ -418,7 +419,7 @@ pub fn call_create_npc(
     y: u16,
     z: u8,
     force: bool,
-) -> Result<Option<u64>, String> {
+) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.create_npc(name, x, y, z, force))
 }
 
@@ -428,35 +429,35 @@ pub fn call_npc_set_master_pos(
     y: u16,
     z: u8,
     radius: Option<u16>,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.npc_set_master_pos(npc_id, x, y, z, radius))?;
     Ok(result.unwrap_or(false))
 }
 
-pub fn call_set_game_state(state: i32) -> Result<(), String> {
+pub fn call_set_game_state(state: i32) -> ScriptResult<()> {
     with_script_host(|host| host.set_game_state(state))
 }
 
-pub fn call_game_reload(reload_type: i32) -> Result<(), String> {
+pub fn call_game_reload(reload_type: i32) -> ScriptResult<()> {
     with_script_host(|host| host.game_reload(reload_type))
 }
 
-pub fn call_lua_set_sex(creature_id: u64, sex: u8) -> Result<bool, String> {
+pub fn call_lua_set_sex(creature_id: u64, sex: u8) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_set_sex(creature_id, sex))?;
     Ok(result.unwrap_or(false))
 }
 
-pub fn call_party_set_shared_experience(party_id: u32, enabled: bool) -> Result<bool, String> {
+pub fn call_party_set_shared_experience(party_id: u32, enabled: bool) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.party_set_shared_experience(party_id, enabled))?;
     Ok(result.unwrap_or(false))
 }
 
-pub fn call_add_summon(master_id: u64, summon_id: u64) -> Result<bool, String> {
+pub fn call_add_summon(master_id: u64, summon_id: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.add_summon(master_id, summon_id))?;
     Ok(result.unwrap_or(false))
 }
 
-pub fn call_remove_summon(master_id: u64, summon_id: u64) -> Result<bool, String> {
+pub fn call_remove_summon(master_id: u64, summon_id: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.remove_summon(master_id, summon_id))?;
     Ok(result.unwrap_or(false))
 }
@@ -465,18 +466,14 @@ pub fn call_set_monster_outfit(
     creature_id: u64,
     monster_name: &str,
     ticks_ms: i32,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result = with_script_host(|host| {
         host.set_monster_outfit(creature_id, monster_name.to_string(), ticks_ms)
     })?;
     Ok(result.unwrap_or(false))
 }
 
-pub fn call_set_item_outfit(
-    creature_id: u64,
-    item_type: u16,
-    ticks_ms: i32,
-) -> Result<bool, String> {
+pub fn call_set_item_outfit(creature_id: u64, item_type: u16, ticks_ms: i32) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.set_item_outfit(creature_id, item_type, ticks_ms))?;
     Ok(result.unwrap_or(false))
 }
@@ -489,7 +486,7 @@ pub fn call_add_damage_condition(
     damage: i32,
     period: i32,
     rounds: i32,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result = with_script_host(|host| {
         host.add_damage_condition(attacker_id, target_id, ctype, list, damage, period, rounds)
     })?;
@@ -502,7 +499,7 @@ pub fn call_creature_move_to_tile(
     y: u16,
     z: u8,
     flags: u32,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.creature_move_to_tile(creature_id, x, y, z, flags))?;
     Ok(result.unwrap_or(false))
 }
@@ -513,75 +510,75 @@ pub fn call_creature_teleport(
     y: u16,
     z: u8,
     push_movement: bool,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result =
         with_script_host(|host| host.creature_teleport(creature_id, x, y, z, push_movement))?;
     Ok(result.unwrap_or(false))
 }
 
-pub fn call_send_text_message(creature_id: u64, msg_class: u8, text: String) -> Result<(), String> {
+pub fn call_send_text_message(creature_id: u64, msg_class: u8, text: String) -> ScriptResult<()> {
     with_script_host(|host| host.player_send_text_message(creature_id, msg_class, text))
 }
 
-pub fn call_lua_npc_say(npc_id: u64, text: &str) -> Result<(), String> {
+pub fn call_lua_npc_say(npc_id: u64, text: &str) -> ScriptResult<()> {
     with_script_host(|host| host.npc_say(npc_id, text.to_string()))
 }
 
-pub fn call_lua_npc_set_focus(npc_id: u64, player_id: Option<u64>) -> Result<(), String> {
+pub fn call_lua_npc_set_focus(npc_id: u64, player_id: Option<u64>) -> ScriptResult<()> {
     with_script_host(|host| host.npc_set_focus(npc_id, player_id))
 }
 
-pub fn call_lua_npc_set_speech_bubble(npc_id: u64, bubble: u8) -> Result<(), String> {
+pub fn call_lua_npc_set_speech_bubble(npc_id: u64, bubble: u8) -> ScriptResult<()> {
     with_script_host(|host| host.npc_set_speech_bubble(npc_id, bubble))
 }
 
-pub fn call_lua_npc_end_conversation(npc_id: u64, player_id: Option<u64>) -> Result<(), String> {
+pub fn call_lua_npc_end_conversation(npc_id: u64, player_id: Option<u64>) -> ScriptResult<()> {
     with_script_host(|host| host.npc_end_conversation(npc_id, player_id))
 }
 
-pub fn call_lua_bank_deposit(creature_id: u64, amount: u64) -> Result<(), String> {
+pub fn call_lua_bank_deposit(creature_id: u64, amount: u64) -> ScriptResult<()> {
     with_script_host(|host| host.player_bank_deposit(creature_id, amount))
 }
 
-pub fn call_lua_bank_withdraw(creature_id: u64, amount: u64) -> Result<(), String> {
+pub fn call_lua_bank_withdraw(creature_id: u64, amount: u64) -> ScriptResult<()> {
     with_script_host(|host| host.player_bank_withdraw(creature_id, amount))
 }
 
 /// `player:removeMoney(amount)` — returns whether inventory coins covered `amount`.
-pub fn call_lua_remove_money(creature_id: u64, amount: u64) -> Result<bool, String> {
+pub fn call_lua_remove_money(creature_id: u64, amount: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_remove_money(creature_id, amount))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `player:removeTotalMoney(amount)` — inventory then bank.
-pub fn call_lua_remove_total_money(creature_id: u64, amount: u64) -> Result<bool, String> {
+pub fn call_lua_remove_total_money(creature_id: u64, amount: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_remove_total_money(creature_id, amount))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `player:canCarryMoney(amount)` — weight + recursive backpack slots.
-pub fn call_lua_can_carry_money(creature_id: u64, amount: u64) -> Result<bool, String> {
+pub fn call_lua_can_carry_money(creature_id: u64, amount: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_can_carry_money(creature_id, amount))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `player:setBankBalance(balance)`.
-pub fn call_lua_set_bank_balance(creature_id: u64, balance: u64) -> Result<(), String> {
+pub fn call_lua_set_bank_balance(creature_id: u64, balance: u64) -> ScriptResult<()> {
     with_script_host(|host| host.player_set_bank_balance(creature_id, balance))
 }
 
 /// `player:setStamina(minutes)` — clamped to the formula max.
-pub fn call_lua_set_stamina(creature_id: u64, minutes: u16) -> Result<(), String> {
+pub fn call_lua_set_stamina(creature_id: u64, minutes: u16) -> ScriptResult<()> {
     with_script_host(|host| host.player_set_stamina(creature_id, minutes))
 }
 
 /// `player:addOutfit(lookType)` / `addOutfitAddon(lookType, addon)`.
-pub fn call_lua_add_outfit(creature_id: u64, look_type: u16, addons: u8) -> Result<(), String> {
+pub fn call_lua_add_outfit(creature_id: u64, look_type: u16, addons: u8) -> ScriptResult<()> {
     with_script_host(|host| host.player_add_outfit(creature_id, look_type, addons))
 }
 
 /// `player:removeOutfit(lookType)`.
-pub fn call_lua_remove_outfit(creature_id: u64, look_type: u16) -> Result<bool, String> {
+pub fn call_lua_remove_outfit(creature_id: u64, look_type: u16) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_remove_outfit(creature_id, look_type))?;
     Ok(result.unwrap_or(false))
 }
@@ -591,28 +588,28 @@ pub fn call_lua_remove_outfit_addon(
     creature_id: u64,
     look_type: u16,
     addons: u8,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result =
         with_script_host(|host| host.player_remove_outfit_addon(creature_id, look_type, addons))?;
     Ok(result.unwrap_or(false))
 }
 
-pub fn call_lua_set_premium_ends_at(creature_id: u64, ends_at: u32) -> Result<(), String> {
+pub fn call_lua_set_premium_ends_at(creature_id: u64, ends_at: u32) -> ScriptResult<()> {
     with_script_host(|host| host.player_set_premium_ends_at(creature_id, ends_at))
 }
 
-pub fn call_lua_set_storage_value(creature_id: u64, key: u32, value: i32) -> Result<(), String> {
+pub fn call_lua_set_storage_value(creature_id: u64, key: u32, value: i32) -> ScriptResult<()> {
     with_script_host(|host| host.player_set_storage_value(creature_id, key, value))
 }
 
 /// `player:setTown(town)` — `luaPlayerSetTown`. Assigns `town_id` only.
-pub fn call_lua_set_town(creature_id: u64, town_id: u32) -> Result<(), String> {
+pub fn call_lua_set_town(creature_id: u64, town_id: u32) -> ScriptResult<()> {
     with_script_host(|host| host.player_set_town(creature_id, town_id))
 }
 
 /// `setWorldLight(level, color)` — TFS `LuaScriptInterface::luaSetWorldLight`.
 /// C++ ref: `gameserver/src/luascript.cpp:3132-3145`.
-pub fn call_lua_set_world_light(level: u8, color: u8) -> Result<bool, String> {
+pub fn call_lua_set_world_light(level: u8, color: u8) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.set_world_light(level, color))?;
     Ok(result.unwrap_or(false))
 }
@@ -621,7 +618,7 @@ pub fn call_lua_set_world_light(level: u8, color: u8) -> Result<bool, String> {
 pub fn call_clear_field(
     exclude_item_id: u64,
     exclude_creature_id: Option<u64>,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     with_script_host(|host| host.clear_field(exclude_item_id, exclude_creature_id))
 }
 
@@ -631,12 +628,12 @@ pub fn call_lua_add_skill_tries(
     creature_id: u64,
     skill: i32,
     tries: u64,
-) -> Result<Option<bool>, String> {
+) -> ScriptResult<Option<bool>> {
     with_script_host(|host| host.player_add_skill_tries(creature_id, skill, tries))
 }
 
 /// `creature:say(text[, type])` — E5. Viewport say; no spell parser.
-pub fn call_lua_player_say(creature_id: u64, text: String, speak_type: u8) -> Result<(), String> {
+pub fn call_lua_player_say(creature_id: u64, text: String, speak_type: u8) -> ScriptResult<()> {
     with_script_host(|host| host.player_say(creature_id, text, speak_type))
 }
 
@@ -645,7 +642,7 @@ pub fn call_lua_show_text_dialog(
     creature_id: u64,
     item_type: u16,
     text: String,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     with_script_host(|host| host.player_show_text_dialog(creature_id, item_type, text))
 }
 
@@ -657,7 +654,7 @@ pub fn call_lua_tile_add_item(
     item_type: u16,
     count: u16,
     flags: u32,
-) -> Result<Option<u64>, String> {
+) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.tile_add_item(x, y, z, item_type, count, flags))
 }
 
@@ -666,7 +663,7 @@ pub fn call_lua_game_create_item(
     item_type: u16,
     count: u16,
     position: Option<(u16, u16, u8)>,
-) -> Result<Option<u64>, String> {
+) -> ScriptResult<Option<u64>> {
     with_script_host(|host| host.game_create_item(item_type, count, position))
 }
 
@@ -678,14 +675,14 @@ pub fn call_lua_add_item_ex(
     can_drop_on_map: bool,
     index: i32,
     flags: u32,
-) -> Result<i32, String> {
+) -> ScriptResult<i32> {
     let result =
         with_script_host(|host| host.add_item_ex(item_id, dest, can_drop_on_map, index, flags))?;
     Ok(result.unwrap_or(1))
 }
 
 /// `Game.createTile(position[, isDynamic])` — `luaGameCreateTile`.
-pub fn call_lua_game_create_tile(x: u16, y: u16, z: u8, is_dynamic: bool) -> Result<(), String> {
+pub fn call_lua_game_create_tile(x: u16, y: u16, z: u8, is_dynamic: bool) -> ScriptResult<()> {
     with_script_host(|host| host.game_create_tile(x, y, z, is_dynamic))
 }
 
@@ -697,7 +694,7 @@ pub fn call_do_target_combat_health(
     damage_min: i32,
     damage_max: i32,
     effect: i32,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result = with_script_host(|host| {
         host.target_combat_health(
             attacker_id,
@@ -716,14 +713,14 @@ pub fn call_player_register_creature_event(
     creature_id: u64,
     name: String,
     register: bool,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result =
         with_script_host(|host| host.player_register_creature_event(creature_id, name, register))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `player:sendOutfitWindow()` — TFS `luaPlayerSendOutfitWindow`.
-pub fn call_lua_send_outfit_window(creature_id: u64) -> Result<(), String> {
+pub fn call_lua_send_outfit_window(creature_id: u64) -> ScriptResult<()> {
     with_script_host(|host| host.player_send_outfit_window(creature_id))
 }
 
@@ -736,7 +733,7 @@ pub fn call_lua_set_outfit(
     look_legs: i32,
     look_feet: i32,
     look_addons: i32,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     with_script_host(|host| {
         host.player_set_outfit(
             creature_id,
@@ -751,63 +748,55 @@ pub fn call_lua_set_outfit(
 }
 
 /// `player:setVocation(id)` — TFS `luaPlayerSetVocation`.
-pub fn call_lua_set_vocation(creature_id: u64, vocation_id: i32) -> Result<bool, String> {
+pub fn call_lua_set_vocation(creature_id: u64, vocation_id: i32) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_set_vocation(creature_id, vocation_id))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `creature:setDirection(dir)` — TFS `luaCreatureSetDirection`.
-pub fn call_lua_set_direction(creature_id: u64, direction: u8) -> Result<bool, String> {
+pub fn call_lua_set_direction(creature_id: u64, direction: u8) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_set_direction(creature_id, direction))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `saveServer()` / `Game.saveServer()` — TFS `luaSaveServer` → `Game::saveGameState`.
-pub fn call_lua_save_server() -> Result<(), String> {
+pub fn call_lua_save_server() -> ScriptResult<()> {
     with_script_host(|host| host.save_server())
 }
 
 /// `player:setGhostMode(enabled)` — TFS `luaPlayerSetGhostMode`.
-pub fn call_lua_set_ghost_mode(creature_id: u64, enabled: bool) -> Result<(), String> {
+pub fn call_lua_set_ghost_mode(creature_id: u64, enabled: bool) -> ScriptResult<()> {
     with_script_host(|host| host.player_set_ghost_mode(creature_id, enabled))
 }
 
 /// `creature:remove()` — TFS `luaCreatureRemove`.
-pub fn call_lua_creature_remove(creature_id: u64) -> Result<(), String> {
+pub fn call_lua_creature_remove(creature_id: u64) -> ScriptResult<()> {
     with_script_host(|host| host.creature_remove(creature_id))
 }
 
 /// `house:setOwnerGuid(guid)`.
-pub fn call_house_set_owner(house_id: u32, guid: u32) -> Result<(), String> {
+pub fn call_house_set_owner(house_id: u32, guid: u32) -> ScriptResult<()> {
     with_script_host(|host| host.house_set_owner(house_id, guid))
 }
 
 /// `house:setAccessList(listId, text)`.
-pub fn call_house_set_access_list(house_id: u32, list_id: u32, text: String) -> Result<(), String> {
+pub fn call_house_set_access_list(house_id: u32, list_id: u32, text: String) -> ScriptResult<()> {
     with_script_host(|host| host.house_set_access_list(house_id, list_id, text))
 }
 
 /// `house:kickPlayer(player, target)`.
-pub fn call_house_kick_player(
-    house_id: u32,
-    kicker_id: u64,
-    target_id: u64,
-) -> Result<bool, String> {
+pub fn call_house_kick_player(house_id: u32, kicker_id: u64, target_id: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.house_kick_player(house_id, kicker_id, target_id))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `house:save()`.
-pub fn call_house_save(house_id: u32) -> Result<(), String> {
+pub fn call_house_save(house_id: u32) -> ScriptResult<()> {
     with_script_host(|host| host.house_save(house_id))
 }
 
 /// `house:startTrade` native P2P trade start.
-pub fn call_house_start_trade(
-    house_id: u32,
-    player_id: u64,
-    partner_id: u64,
-) -> Result<i32, String> {
+pub fn call_house_start_trade(house_id: u32, player_id: u64, partner_id: u64) -> ScriptResult<i32> {
     let result = with_script_host(|host| host.house_start_trade(house_id, player_id, partner_id))?;
     Ok(result.unwrap_or(1))
 }
@@ -817,7 +806,7 @@ pub fn call_player_set_edit_house(
     creature_id: u64,
     house_id: u32,
     list_id: u32,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result =
         with_script_host(|host| host.player_set_edit_house(creature_id, house_id, list_id))?;
     Ok(result.unwrap_or(false))
@@ -828,20 +817,20 @@ pub fn call_player_send_house_window(
     creature_id: u64,
     house_id: u32,
     list_id: u32,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result =
         with_script_host(|host| host.player_send_house_window(creature_id, house_id, list_id))?;
     Ok(result.unwrap_or(false))
 }
 
 /// Native `onUse*` / `destroyItem` / `onUseQuest` / `checkScarabTile`.
-pub fn call_lua_tool_use(request: ToolUseRequest) -> Result<bool, String> {
+pub fn call_lua_tool_use(request: ToolUseRequest) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.tool_use(request))?;
     Ok(result.unwrap_or(false))
 }
 
 /// Native `Player:conjureItem`.
-pub fn call_lua_conjure_item(request: ConjureRequest) -> Result<bool, String> {
+pub fn call_lua_conjure_item(request: ConjureRequest) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.conjure_item(request))?;
     Ok(result.unwrap_or(false))
 }
@@ -859,17 +848,17 @@ pub fn call_moveuse_damage(
     victim: u64,
     damage_type: i32,
     damage: i32,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     with_script_host(|host| host.moveuse_damage(attacker, victim, damage_type, damage))
 }
 
 /// `Game.sendTextEffect(position, text[, radius])`.
-pub fn call_game_text_effect(x: u16, y: u16, z: u8, text: &str, radius: i32) -> Result<(), String> {
+pub fn call_game_text_effect(x: u16, y: u16, z: u8, text: &str, radius: i32) -> ScriptResult<()> {
     with_script_host(|host| host.game_text_effect(x, y, z, text, radius))
 }
 
 /// `Game.removeItemInPosition` — `data/lib/core/game.lua`.
-pub fn call_game_map_remove_item(x: u16, y: u16, z: u8, item_type: u16) -> Result<bool, String> {
+pub fn call_game_map_remove_item(x: u16, y: u16, z: u8, item_type: u16) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.game_map_remove_item(x, y, z, item_type))?;
     Ok(result.unwrap_or(false))
 }
@@ -881,14 +870,14 @@ pub fn call_game_map_transform_item(
     z: u8,
     from_type: u16,
     to_type: u16,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result =
         with_script_host(|host| host.game_map_transform_item(x, y, z, from_type, to_type))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `Game.removeItemsInPosition` — `data/lib/core/game.lua`.
-pub fn call_game_map_remove_movable_items(x: u16, y: u16, z: u8) -> Result<(), String> {
+pub fn call_game_map_remove_movable_items(x: u16, y: u16, z: u8) -> ScriptResult<()> {
     with_script_host(|host| host.game_map_remove_movable_items(x, y, z))
 }
 
@@ -899,7 +888,7 @@ pub fn call_game_map_set_item_action_id(
     z: u8,
     item_type: u16,
     action_id: u16,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result =
         with_script_host(|host| host.game_map_set_item_action_id(x, y, z, item_type, action_id))?;
     Ok(result.unwrap_or(false))
@@ -913,20 +902,20 @@ pub fn call_tile_relocate_to(
     to_x: u16,
     to_y: u16,
     to_z: u8,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     let result =
         with_script_host(|host| host.tile_relocate_to(from_x, from_y, from_z, to_x, to_y, to_z))?;
     Ok(result.unwrap_or(false))
 }
 
 /// `refreshMap()` — restore OTBM refresh tiles; returns tile count.
-pub fn call_refresh_map() -> Result<u32, String> {
+pub fn call_refresh_map() -> ScriptResult<u32> {
     let result = with_script_host(|host| host.refresh_map())?;
     Ok(result.unwrap_or(0) as u32)
 }
 
 /// `Game.setStorageValue` — ephemeral quest globals.
-pub fn call_game_set_global_storage(key: u32, value: i32) -> Result<(), String> {
+pub fn call_game_set_global_storage(key: u32, value: i32) -> ScriptResult<()> {
     with_script_host(|host| host.game_set_global_storage(key, value))
 }
 
@@ -935,7 +924,7 @@ pub fn call_lua_open_shop_window(
     player_id: u64,
     npc_id: u64,
     items: Vec<ShopItemSpec>,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     with_script_host(|host| host.open_shop_window(player_id, npc_id, items))
 }
 
@@ -944,7 +933,7 @@ pub fn call_lua_close_shop_window(
     player_id: u64,
     npc_id: Option<u64>,
     send_wire: bool,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     with_script_host(|host| host.close_shop_window(player_id, npc_id, send_wire))
 }
 
@@ -960,7 +949,7 @@ pub fn call_lua_change_experience(
     amount: u64,
     remove: bool,
     send_text: bool,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     with_script_host(|host| host.player_change_experience(creature_id, amount, remove, send_text))
 }
 
@@ -970,21 +959,17 @@ pub fn call_lua_gm_spell(
     spell: u8,
     param: &str,
     mark: Option<(u16, u16, u8)>,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     with_script_host(|host| host.player_gm_spell(creature_id, spell, param, mark))
 }
 
 /// `player:addSkillLevel(skill, levels)` / `player:addMagicLevel(levels)`.
-pub fn call_lua_add_skill_levels(
-    creature_id: u64,
-    skill: i32,
-    levels: i32,
-) -> Result<bool, String> {
+pub fn call_lua_add_skill_levels(creature_id: u64, skill: i32, levels: i32) -> ScriptResult<bool> {
     with_script_host(|host| host.player_add_skill_levels(creature_id, skill, levels))
 }
 
 /// `player:setAccountType(type)`.
-pub fn call_lua_set_account_type(creature_id: u64, account_type: u8) -> Result<bool, String> {
+pub fn call_lua_set_account_type(creature_id: u64, account_type: u8) -> ScriptResult<bool> {
     with_script_host(|host| host.player_set_account_type(creature_id, account_type))
 }
 
@@ -994,7 +979,7 @@ pub fn call_lua_send_private_message(
     speaker: Option<u64>,
     text: String,
     talk_type: u8,
-) -> Result<bool, String> {
+) -> ScriptResult<bool> {
     with_script_host(|host| host.player_send_private_message(creature_id, speaker, text, talk_type))
 }
 
@@ -1003,6 +988,6 @@ pub fn call_lua_send_distance_effect(
     from: (u16, u16, u8),
     to: (u16, u16, u8),
     effect: u8,
-) -> Result<(), String> {
+) -> ScriptResult<()> {
     with_script_host(|host| host.position_send_distance_effect(from, to, effect))
 }

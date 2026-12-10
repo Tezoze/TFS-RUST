@@ -22,6 +22,7 @@ use crate::ids::ItemId;
 use crate::item::Item;
 use crate::item::blob::{parse_item_blob, write_item_blob};
 use crate::map::{LiveItemBaseline, LiveTileBaseline};
+use crate::refused::LogRefused;
 use crate::tile::Tile;
 
 const LIVE_MAGIC: &[u8; 4] = b"LM01";
@@ -345,7 +346,8 @@ impl GameWorld {
             .unwrap_or_default();
         for id in ids {
             let tree = self.live_container_tree(id);
-            let _ = self.internal_remove_item_from_tile(pos, id, u16::MAX);
+            self.internal_remove_item_from_tile(pos, id, u16::MAX)
+                .log_refused();
             for tid in tree {
                 self.container_registry.remove(tid);
                 self.items.remove(tid);

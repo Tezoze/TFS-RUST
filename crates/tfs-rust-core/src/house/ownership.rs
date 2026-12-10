@@ -19,29 +19,31 @@ use crate::tile::Tile;
 
 use super::access::AccessHouseLevel;
 use super::rent::HOUSE_MONTH_SECS;
+use crate::refused::LogRefused;
+use tfs_rust_common::PlayerGuid;
 
 impl GameWorld {
     /// C++ `House::setOwner` — eviction, kick, wake beds, clear lists, then assign.
-    pub fn house_set_owner(&mut self, house_id: u32, new_guid: u32, now_unix: u32) {
+    pub fn house_set_owner(&mut self, house_id: u32, new_guid: PlayerGuid, now_unix: u32) {
         let old = self
             .houses
             .houses
             .get(&house_id)
             .and_then(|a| a.owner_guid)
-            .unwrap_or(0);
+            .unwrap_or(PlayerGuid::new(0));
         if old == new_guid && self.houses.records.contains_key(&house_id) {
             self.houses.set_owner(house_id, new_guid);
             return;
         }
         self.houses.mark_persist();
-        if old != 0 {
+        if old != PlayerGuid::new(0) {
             self.house_transfer_to_depot(house_id, old);
             self.house_kick_occupants(house_id);
             self.house_wake_beds(house_id);
             self.houses.clear_lists(house_id);
         }
         self.houses.set_owner(house_id, new_guid);
-        if new_guid != 0
+        if new_guid != PlayerGuid::new(0)
             && let Some(&cid) = self.player_by_guid.get(&new_guid)
             && let Some(k) = self.creatures.get(cid)
         {
@@ -50,11 +52,11 @@ impl GameWorld {
         if let Some(rec) = self.houses.records.get_mut(&house_id) {
             rec.clear_bid();
             rec.warnings = 0;
-            if new_guid != 0 {
+            if new_guid != PlayerGuid::new(0) {
                 rec.paid_until = now_unix.saturating_add(HOUSE_MONTH_SECS);
             }
         }
-        if new_guid != 0 && old == 0 {
+        if new_guid != PlayerGuid::new(0) && old == PlayerGuid::new(0) {
             let town_id = self
                 .houses
                 .records
@@ -73,7 +75,7 @@ impl GameWorld {
 
     /// Corpus `CleanHouse` / `CleanField` (`houses.cc` ~812): TAKE + not UNMOVE → locker.
     /// Unmoveable house furniture (tables with XML `allowpickupable`) stays.
-    pub fn house_transfer_to_depot(&mut self, house_id: u32, owner_guid: u32) {
+    pub fn house_transfer_to_depot(&mut self, house_id: u32, owner_guid: PlayerGuid) {
         let tiles = self
             .houses
             .records
@@ -104,7 +106,8 @@ impl GameWorld {
             );
         }
         for (parent, child) in &from_container {
-            let _ = self.internal_remove_item_from_container(*parent, *child);
+            self.internal_remove_item_from_container(*parent, *child)
+                .log_refused();
             move_ids.push(*child);
         }
         for (pos, iid) in from_tile {
@@ -116,7 +119,8 @@ impl GameWorld {
             }
         }
         for (pos, iid) in delete_ids {
-            let _ = self.internal_remove_item_from_tile(pos, iid, u16::MAX);
+            self.internal_remove_item_from_tile(pos, iid, u16::MAX)
+                .log_refused();
         }
         if let Some(&cid) = self.player_by_guid.get(&owner_guid)
             && self.town_depot_insert_root(cid, town_id).is_some()
@@ -128,10 +132,12 @@ impl GameWorld {
         }
         self.houses
             .pending_depot_dumps
-            .entry(owner_guid)
+            .entry(owner_guid.get())
             .or_default()
             .extend(move_ids);
-        self.houses.pending_depot_town.insert(owner_guid, town_id);
+        self.houses
+            .pending_depot_town
+            .insert(owner_guid.get(), town_id);
     }
 
     /// Attach house tiles, doors, and beds from the OTBM index (TFS `House::addTile`).
@@ -183,13 +189,14 @@ impl GameWorld {
             }
         }
         for cid in cids {
-            let _ = self.lua_script_creature_teleport(
+            self.lua_script_creature_teleport(
                 cid.data().as_ffi(),
                 entry.x,
                 entry.y,
                 entry.z,
                 false,
-            );
+            )
+            .log_refused();
         }
     }
 
@@ -270,16 +277,11 @@ impl GameWorld {
         let Some(entry) = self.houses.records.get(&house_id).map(|r| r.entry_pos) else {
             return;
         };
-        let _ = self.lua_script_creature_teleport(
-            cid.data().as_ffi(),
-            entry.x,
-            entry.y,
-            entry.z,
-            false,
-        );
+        self.lua_script_creature_teleport(cid.data().as_ffi(), entry.x, entry.y, entry.z, false)
+            .log_refused();
     }
 
-    pub fn house_deliver_letter(&mut self, owner_guid: u32, town_id: u32, text: String) {
+    pub fn house_deliver_letter(&mut self, owner_guid: PlayerGuid, town_id: u32, text: String) {
         let mut letter = Item::new_single(ITEM_LETTER_STAMPED);
         letter.set_text(text);
         let iid = self.items.insert(letter);
@@ -291,13 +293,15 @@ impl GameWorld {
         }
         self.houses
             .pending_depot_dumps
-            .entry(owner_guid)
+            .entry(owner_guid.get())
             .or_default()
             .push(iid);
-        self.houses.pending_depot_town.insert(owner_guid, town_id);
+        self.houses
+            .pending_depot_town
+            .insert(owner_guid.get(), town_id);
     }
 
-    pub fn lua_script_house_set_owner(&mut self, house_id: u32, guid: u32) {
+    pub fn lua_script_house_set_owner(&mut self, house_id: u32, guid: PlayerGuid) {
         let now = super::persist::unix_now();
         self.house_set_owner(house_id, guid, now);
     }
@@ -430,16 +434,16 @@ mod tests {
             rec.tiles.push(pos);
             rec.town_id = 1;
         }
-        world.houses.set_owner(1, 10);
+        world.houses.set_owner(1, PlayerGuid::new(10));
         world
             .houses
             .apply_list_row(1, crate::house::GUEST_LIST, "guest", |_| Some(30));
         let cid = insert_player(&mut world, test_player("Owner", pos));
         if let crate::creature::CreatureKind::Player(p) = world.creatures.get_mut(cid).unwrap() {
-            p.guid = 10;
+            p.guid = PlayerGuid::new(10);
         }
-        world.player_by_guid.insert(10, cid);
-        world.house_set_owner(1, 0, 1_000);
+        world.player_by_guid.insert(PlayerGuid::new(10), cid);
+        world.house_set_owner(1, PlayerGuid::new(0), 1_000);
         assert!(world.houses.houses.get(&1).unwrap().owner_guid.is_none());
         assert!(world.houses.houses.get(&1).unwrap().guests.is_empty());
         let _ = HouseManager::default();
@@ -513,7 +517,7 @@ mod tests {
             rec.tiles.push(pos);
             rec.town_id = 1;
         }
-        world.houses.set_owner(1, 10);
+        world.houses.set_owner(1, PlayerGuid::new(10));
 
         let table = world.items.insert(Item::new_single(1632));
         let gold = world.items.insert(Item::new_single(2148));
@@ -522,7 +526,7 @@ mod tests {
         let _ =
             world.internal_add_item_to_tile(pos, gold, crate::cylinder::CylinderFlags::NO_LIMIT);
 
-        world.house_set_owner(1, 0, 1_000);
+        world.house_set_owner(1, PlayerGuid::new(0), 1_000);
 
         let tile = world.map.get_tile(pos).expect("tile");
         let on_tile: Vec<_> = tile
@@ -583,18 +587,18 @@ mod tests {
             rec.tiles.push(pos);
             rec.town_id = 1;
         }
-        world.houses.set_owner(1, 10);
+        world.houses.set_owner(1, PlayerGuid::new(10));
         let cid = insert_player(&mut world, test_player("Owner", pos));
         if let crate::creature::CreatureKind::Player(p) = world.creatures.get_mut(cid).unwrap() {
-            p.guid = 10;
+            p.guid = PlayerGuid::new(10);
         }
-        world.player_by_guid.insert(10, cid);
+        world.player_by_guid.insert(PlayerGuid::new(10), cid);
 
         let gold = world.items.insert(Item::new_single(2148));
         let _ =
             world.internal_add_item_to_tile(pos, gold, crate::cylinder::CylinderFlags::NO_LIMIT);
 
-        world.house_set_owner(1, 0, 1_000);
+        world.house_set_owner(1, PlayerGuid::new(0), 1_000);
 
         let locker = world.player_get_depot_locker(cid, 1).expect("locker");
         let chest = world.player_get_depot_chest(cid, 1, false).expect("chest");

@@ -7,6 +7,7 @@ use crate::test_support::{
 };
 
 use super::*;
+use tfs_rust_common::PlayerGuid;
 
 #[test]
 fn set_attack_dest_retarget_preserves_attack_exhaust() {
@@ -267,7 +268,7 @@ fn vocation_without_allow_pvp_cannot_attack_player() {
     ensure_walkable_tile(&mut world.map, bpos, TEST_SYNTHETIC_GROUND_WP);
     let a = insert_player(&mut world, test_player("Rookie", apos));
     let mut bob = test_player("Bob", bpos);
-    bob.guid = 2;
+    bob.guid = PlayerGuid::new(2);
     let b = insert_player(&mut world, bob);
     world.map.register_creature_at(apos, a);
     world.map.register_creature_at(bpos, b);
@@ -297,10 +298,10 @@ fn nopvp_peaceful_blocks_player_vs_player() {
     ensure_walkable_tile(&mut world.map, bpos, TEST_SYNTHETIC_GROUND_WP);
     let mut alice = test_player("Alice", apos);
     alice.vocation_profile.allow_pvp = true;
-    alice.guid = 1;
+    alice.guid = PlayerGuid::new(1);
     let mut bob = test_player("Bob", bpos);
     bob.vocation_profile.allow_pvp = true;
-    bob.guid = 2;
+    bob.guid = PlayerGuid::new(2);
     let a = insert_player(&mut world, alice);
     let b = insert_player(&mut world, bob);
     world.map.register_creature_at(apos, a);
@@ -329,10 +330,10 @@ fn vocation_with_allow_pvp_can_attack_player() {
     ensure_walkable_tile(&mut world.map, bpos, TEST_SYNTHETIC_GROUND_WP);
     let mut alice = test_player("Alice", apos);
     alice.vocation_profile.allow_pvp = true;
-    alice.guid = 1;
+    alice.guid = PlayerGuid::new(1);
     let mut bob = test_player("Bob", bpos);
     bob.vocation_profile.allow_pvp = true;
-    bob.guid = 2;
+    bob.guid = PlayerGuid::new(2);
     let a = insert_player(&mut world, alice);
     let b = insert_player(&mut world, bob);
     world.map.register_creature_at(apos, a);
@@ -370,10 +371,10 @@ fn gm_cannot_attack_player_flag_blocks_pvp() {
     ensure_walkable_tile(&mut world.map, bpos, TEST_SYNTHETIC_GROUND_WP);
     let mut gm = test_player("GM", apos);
     gm.group_id = 4;
-    gm.guid = 1;
+    gm.guid = PlayerGuid::new(1);
     let mut bob = test_player("Bob", bpos);
     bob.vocation_profile.allow_pvp = true;
-    bob.guid = 2;
+    bob.guid = PlayerGuid::new(2);
     let a = insert_player(&mut world, gm);
     let b = insert_player(&mut world, bob);
     world.map.register_creature_at(apos, a);

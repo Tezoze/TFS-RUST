@@ -17,6 +17,7 @@ use crate::creature::CreatureKind;
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use crate::walk::are_in_range_1_1_0;
 
@@ -1343,7 +1344,8 @@ impl GameWorld {
             false
         };
         if spent {
-            let _ = self.lua_script_item_remove(item_id.data().as_ffi(), 1);
+            self.lua_script_item_remove(item_id.data().as_ffi(), 1)
+                .log_refused();
         } else {
             self.rune_charges_changed(cid, item_id);
         }

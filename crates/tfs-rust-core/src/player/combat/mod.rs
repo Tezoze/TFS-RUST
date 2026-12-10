@@ -43,6 +43,7 @@ use crate::ids::CreatureId;
 use crate::monster::ai::chebyshev;
 use crate::player_flags::PLAYER_FLAG_IGNORE_PROTECTION_ZONE;
 use crate::return_value::ReturnValue;
+use tfs_rust_common::PlayerGuid;
 
 /// C++ `RESULT` codes thrown by `SetAttackDest` / `CanToDoAttack` (`crcombat.cc`, `sending.cc:285`).
 ///
@@ -1088,7 +1089,7 @@ impl GameWorld {
     /// Reverse wire-id → `CreatureId` lookup. Players use `guid`; monsters/NPCs use
     /// the auto-incrementing `wire_id` assigned at spawn (C++ `Monster::setID`).
     pub(crate) fn creature_by_wire_id(&self, wire_id: u32) -> Option<CreatureId> {
-        if let Some(cid) = self.player_by_guid.get(&wire_id) {
+        if let Some(cid) = self.player_by_guid.get(&PlayerGuid::new(wire_id)) {
             return Some(*cid);
         }
         if let Some(&cid) = self.creature_by_wire.get(&wire_id) {
@@ -1102,7 +1103,7 @@ impl GameWorld {
             return None;
         }
         self.creatures.iter().find_map(|(cid, k)| match k {
-            CreatureKind::Player(p) => (p.guid == wire_id).then_some(cid),
+            CreatureKind::Player(p) => (p.guid == PlayerGuid::new(wire_id)).then_some(cid),
             CreatureKind::Monster(m) => {
                 let native = if m.wire_id != 0 {
                     m.wire_id

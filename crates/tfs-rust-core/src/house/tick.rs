@@ -8,6 +8,7 @@ use super::auction::{AuctionOutcome, auction_paid_until, decide_auction};
 use super::depot_cash::{container_tree_delete_money, player_town_depot_money};
 use super::registry::HouseRentPeriod;
 use super::rent::{RentAction, decide_rent};
+use tfs_rust_common::PlayerGuid;
 
 impl GameWorld {
     /// Settle due MyAAC bids then collect rent for online owners.
@@ -39,7 +40,7 @@ impl GameWorld {
                     .houses
                     .get(&id)
                     .and_then(|a| a.owner_guid)
-                    .unwrap_or(0);
+                    .unwrap_or(PlayerGuid::new(0));
                 (
                     owner,
                     rec.bid_end,
@@ -50,24 +51,24 @@ impl GameWorld {
                     rec.name.clone(),
                 )
             };
-            let Some(&cid) = self.player_by_guid.get(&bidder) else {
+            let Some(&cid) = self.player_by_guid.get(&PlayerGuid::new(bidder)) else {
                 continue;
             };
             let cash = player_town_depot_money(self, cid, town_id);
-            match decide_auction(now, owner, bid_end, bidder, bid, rent, cash) {
+            match decide_auction(now, owner.get(), bid_end, bidder, bid, rent, cash) {
                 AuctionOutcome::Skip => {}
                 AuctionOutcome::Award { cost } => {
                     if let Some(chest) = self.player_get_depot_chest(cid, town_id, true)
                         && container_tree_delete_money(self, chest, cost)
                     {
-                        self.house_set_owner(id, bidder, now);
+                        self.house_set_owner(id, PlayerGuid::new(bidder), now);
                         if let Some(rec) = self.houses.records.get_mut(&id) {
                             rec.paid_until = auction_paid_until(now);
                             rec.clear_bid();
                         }
                         self.houses.mark_persist();
                         self.house_deliver_letter(
-                            bidder,
+                            PlayerGuid::new(bidder),
                             town_id,
                             format!("You won the auction for {name}."),
                         );
@@ -96,8 +97,8 @@ impl GameWorld {
                     .houses
                     .get(&id)
                     .and_then(|a| a.owner_guid)
-                    .unwrap_or(0);
-                if owner == 0 {
+                    .unwrap_or(PlayerGuid::new(0));
+                if owner == PlayerGuid::new(0) {
                     continue;
                 }
                 (
@@ -139,7 +140,7 @@ impl GameWorld {
                     self.houses.mark_persist();
                 }
                 RentAction::Evict => {
-                    self.house_set_owner(id, 0, now);
+                    self.house_set_owner(id, PlayerGuid::new(0), now);
                 }
             }
         }

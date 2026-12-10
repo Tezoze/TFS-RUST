@@ -6,6 +6,7 @@ use tfs_rust_db::ItemRecord;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
+use crate::refused::LogRefused;
 
 const GOLD_WORTH: u64 = 1;
 const PLATINUM_WORTH: u64 = 100;
@@ -80,7 +81,9 @@ pub fn container_tree_delete_money(world: &mut GameWorld, root: ItemId, amount: 
         };
         if worth <= remaining {
             remaining -= worth;
-            let _ = world.internal_remove_item_from_container(parent, id);
+            world
+                .internal_remove_item_from_container(parent, id)
+                .log_refused();
         } else {
             let unit = match item_type {
                 ITEM_GOLD_COIN => GOLD_WORTH,
@@ -96,7 +99,9 @@ pub fn container_tree_delete_money(world: &mut GameWorld, root: ItemId, amount: 
                 empty = item_mut.count == 0;
             }
             if empty {
-                let _ = world.internal_remove_item_from_container(parent, id);
+                world
+                    .internal_remove_item_from_container(parent, id)
+                    .log_refused();
             }
         }
     }

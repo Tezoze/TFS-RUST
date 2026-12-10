@@ -7,6 +7,7 @@
 use tfs_rust_db::house::HouseStore;
 
 use crate::game_world::GameWorld;
+use tfs_rust_common::PlayerGuid;
 
 impl GameWorld {
     /// Apply eviction list — skip if owner already changed.
@@ -18,11 +19,11 @@ impl GameWorld {
                 .houses
                 .get(&house_id)
                 .and_then(|a| a.owner_guid)
-                .unwrap_or(0);
-            if current != owner_guid || owner_guid == 0 {
+                .unwrap_or(PlayerGuid::new(0));
+            if current != PlayerGuid::new(owner_guid) || owner_guid == 0 {
                 continue;
             }
-            self.house_set_owner(house_id, 0, now);
+            self.house_set_owner(house_id, PlayerGuid::new(0), now);
         }
     }
 
@@ -40,7 +41,7 @@ impl GameWorld {
                     .houses
                     .get(&id)
                     .and_then(|a| a.owner_guid)
-                    .unwrap_or(0);
+                    .map_or(0, PlayerGuid::get);
                 (owner != 0).then_some((id, owner))
             })
             .collect();

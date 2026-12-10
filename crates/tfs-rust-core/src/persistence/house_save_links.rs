@@ -26,17 +26,18 @@ use crate::creature::CreatureKind;
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use tfs_rust_common::PlayerGuid;
 
 /// Unsaved item exchanges between houses and players since their last save.
 #[derive(Debug, Default)]
 pub struct HouseSaveLinks {
-    house_players: FxHashMap<u32, FxHashSet<u32>>,
-    player_houses: FxHashMap<u32, FxHashSet<u32>>,
+    house_players: FxHashMap<u32, FxHashSet<PlayerGuid>>,
+    player_houses: FxHashMap<PlayerGuid, FxHashSet<u32>>,
     house_houses: FxHashMap<u32, FxHashSet<u32>>,
 }
 
 impl HouseSaveLinks {
-    fn link_house_player(&mut self, house: u32, guid: u32) {
+    fn link_house_player(&mut self, house: u32, guid: PlayerGuid) {
         self.house_players.entry(house).or_default().insert(guid);
         self.player_houses.entry(guid).or_default().insert(house);
     }
@@ -53,9 +54,9 @@ impl HouseSaveLinks {
 
     /// Remove and return everything linked to `guids`, followed transitively:
     /// (houses, players). The seed players are not in the returned players.
-    fn take_component(&mut self, guids: &[u32]) -> (Vec<u32>, Vec<u32>) {
-        let seeds: FxHashSet<u32> = guids.iter().copied().collect();
-        let mut players: Vec<u32> = guids.to_vec();
+    fn take_component(&mut self, guids: &[PlayerGuid]) -> (Vec<u32>, Vec<PlayerGuid>) {
+        let seeds: FxHashSet<PlayerGuid> = guids.iter().copied().collect();
+        let mut players: Vec<PlayerGuid> = guids.to_vec();
         let mut houses: Vec<u32> = Vec::new();
         let mut seen_players = seeds.clone();
         let mut seen_houses = FxHashSet::default();
@@ -96,7 +97,7 @@ impl HouseSaveLinks {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SaveHolder {
     House(u32),
-    Player(u32),
+    Player(PlayerGuid),
     Other,
 }
 
@@ -108,7 +109,7 @@ impl GameWorld {
         }
     }
 
-    fn player_guid_of(&self, cid: CreatureId) -> Option<u32> {
+    fn player_guid_of(&self, cid: CreatureId) -> Option<PlayerGuid> {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.guid),
             _ => None,
@@ -158,7 +159,7 @@ impl GameWorld {
         if houses.is_empty() {
             return;
         }
-        let mut guids: Vec<u32> = sides
+        let mut guids: Vec<PlayerGuid> = sides
             .iter()
             .filter_map(|s| match s {
                 SaveHolder::Player(g) => Some(*g),
@@ -187,9 +188,10 @@ impl GameWorld {
         &mut self,
         datas: &mut Vec<PlayerSaveData>,
     ) -> HouseTilesSave {
-        let guids: Vec<u32> = datas
+        let guids: Vec<PlayerGuid> = datas
             .iter()
             .filter_map(|d| u32::try_from(d.player.id).ok())
+            .map(PlayerGuid::new)
             .collect();
         let (house_ids, players) = self.houses.save_links.take_component(&guids);
         if house_ids.is_empty() {
@@ -202,7 +204,7 @@ impl GameWorld {
             };
             match self.build_player_save_data(cid) {
                 Ok(data) => datas.push(data),
-                Err(e) => tracing::warn!(?e, guid, "linked player save snapshot failed"),
+                Err(e) => tracing::warn!(?e, %guid, "linked player save snapshot failed"),
             }
         }
         let rows = house_ids
@@ -258,12 +260,17 @@ mod tests {
         world
     }
 
-    fn online_player(world: &mut GameWorld, name: &str, guid: u32, pos: Position) -> CreatureId {
+    fn online_player(
+        world: &mut GameWorld,
+        name: &str,
+        guid: PlayerGuid,
+        pos: Position,
+    ) -> CreatureId {
         ensure_walkable_tile(&mut world.map, pos, 100);
         let mut p = test_player(name, pos);
         p.guid = guid;
         if let Some(b) = p.persist.as_mut() {
-            b.player_row.id = guid as i32;
+            b.player_row.id = guid.get() as i32;
         }
         let cid = insert_player(world, p);
         world.map.register_creature_at(pos, cid);
@@ -291,9 +298,24 @@ mod tests {
     fn logout_save_carries_the_house_and_every_player_linked_to_it() {
         let house_pos = Position::new(100, 100, 7);
         let mut world = world_with_house(house_pos);
-        let a = online_player(&mut world, "Dropper", 1, Position::new(99, 100, 7));
-        let b = online_player(&mut world, "Taker", 2, Position::new(101, 100, 7));
-        let c = online_player(&mut world, "Bystander", 3, Position::new(110, 100, 7));
+        let a = online_player(
+            &mut world,
+            "Dropper",
+            PlayerGuid::new(1),
+            Position::new(99, 100, 7),
+        );
+        let b = online_player(
+            &mut world,
+            "Taker",
+            PlayerGuid::new(2),
+            Position::new(101, 100, 7),
+        );
+        let c = online_player(
+            &mut world,
+            "Bystander",
+            PlayerGuid::new(3),
+            Position::new(110, 100, 7),
+        );
 
         let sword = world.items.insert(Item::new_single(SWORD));
         world
@@ -343,7 +365,12 @@ mod tests {
     fn house_rows_are_the_tiles_current_items() {
         let house_pos = Position::new(100, 100, 7);
         let mut world = world_with_house(house_pos);
-        let b = online_player(&mut world, "Taker", 2, Position::new(101, 100, 7));
+        let b = online_player(
+            &mut world,
+            "Taker",
+            PlayerGuid::new(2),
+            Position::new(101, 100, 7),
+        );
         let kept = world.items.insert(Item::new_single(SWORD));
         let taken = world.items.insert(Item::new_single(SWORD));
         for id in [kept, taken] {
@@ -377,22 +404,22 @@ mod tests {
         let mut links = HouseSaveLinks::default();
         // Player 1 took from house 10; player 2 put into house 10 and took from house 11;
         // house 11 and house 12 swapped an item; player 3 touched only house 13.
-        links.link_house_player(10, 1);
-        links.link_house_player(10, 2);
-        links.link_house_player(11, 2);
+        links.link_house_player(10, PlayerGuid::new(1));
+        links.link_house_player(10, PlayerGuid::new(2));
+        links.link_house_player(11, PlayerGuid::new(2));
         links.link_houses(11, 12);
-        links.link_house_player(13, 3);
+        links.link_house_player(13, PlayerGuid::new(3));
 
-        let (houses, players) = links.take_component(&[1]);
+        let (houses, players) = links.take_component(&[PlayerGuid::new(1)]);
         assert_eq!(houses, vec![10, 11, 12]);
-        assert_eq!(players, vec![2]);
+        assert_eq!(players, vec![PlayerGuid::new(2)]);
         assert!(!links.house_is_linked(10));
         assert!(!links.house_is_linked(12));
         assert!(links.house_is_linked(13));
 
-        let (houses, players) = links.take_component(&[2]);
+        let (houses, players) = links.take_component(&[PlayerGuid::new(2)]);
         assert!(houses.is_empty() && players.is_empty());
-        let (houses, players) = links.take_component(&[3]);
+        let (houses, players) = links.take_component(&[PlayerGuid::new(3)]);
         assert_eq!((houses, players), (vec![13], vec![]));
     }
 }

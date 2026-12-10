@@ -9,6 +9,7 @@ use crate::creature::CreatureKind;
 use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use crate::thing::{LookTarget, Thing};
 
@@ -751,7 +752,8 @@ impl GameWorld {
             })
             .unwrap_or_default();
         for iid in existing {
-            let _ = self.internal_remove_item_from_tile(pos, iid, u16::MAX);
+            self.internal_remove_item_from_tile(pos, iid, u16::MAX)
+                .log_refused();
         }
     }
 
