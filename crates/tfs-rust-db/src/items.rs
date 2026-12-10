@@ -1,10 +1,10 @@
 //! Item rows for `player_items`, `player_depotitems`, `player_inboxitems`, `player_storeinboxitems`.
 // C++ reference: src/iologindata.cpp IOLoginData::loadItems / saveItems
 
+use crate::error::Result;
 use crate::pool::DbPool;
 use sqlx::MySql;
 use sqlx::Transaction;
-use tfs_rust_common::error::{Result, TfsRustError};
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ItemRecord {
@@ -74,7 +74,6 @@ impl<'a> ItemStore<'a> {
                 async move { Self::load_items_on(&pool, player_id, table).await }
             })
             .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))
     }
 
     /// `load_items` on a caller's connection or transaction (one snapshot for a whole
@@ -109,16 +108,9 @@ impl<'a> ItemStore<'a> {
         table: ItemTable,
         items: &[ItemRecord],
     ) -> Result<()> {
-        let mut tx = self
-            .pool
-            .inner()
-            .begin()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        let mut tx = self.pool.inner().begin().await?;
         Self::save_items_tx(&mut tx, player_id, table, items).await?;
-        tx.commit()
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -132,8 +124,7 @@ impl<'a> ItemStore<'a> {
         sqlx::query(table.delete_sql())
             .bind(player_id)
             .execute(&mut **tx)
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .await?;
 
         // Multi-row inserts, like TFS `DBInsert` (`database.cpp`): one round trip per
         // chunk instead of per item. 500 rows × 6 binds stays far below the 65535 limit.
@@ -147,10 +138,7 @@ impl<'a> ItemStore<'a> {
                     .push_bind(item.count)
                     .push_bind(&item.attributes);
             });
-            qb.build()
-                .execute(&mut **tx)
-                .await
-                .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            qb.build().execute(&mut **tx).await?;
         }
         Ok(())
     }

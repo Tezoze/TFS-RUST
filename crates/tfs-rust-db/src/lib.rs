@@ -1,5 +1,6 @@
 pub mod account;
 pub mod death;
+pub mod error;
 pub mod house;
 pub mod items;
 pub mod lua_sql;
@@ -18,6 +19,7 @@ pub use account::{
     loginserver_authentication_by_number, update_account_type, update_premium_ends_at,
 };
 pub use death::{DeathStore, KillStatisticDelta, PlayerDeathRow};
+pub use error::DbError;
 pub use house::{
     HouseInfoUpsert, HouseListRow, HouseOwnerRow, HouseStore, HouseTilesSave, TileStoreRow,
 };

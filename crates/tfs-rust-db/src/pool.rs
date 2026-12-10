@@ -1,6 +1,6 @@
+use crate::error::{DbError, Result};
 use sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions};
 use std::time::Duration;
-use tfs_rust_common::error::{Result, TfsRustError};
 use tokio::time::sleep;
 use tracing::{info, warn};
 
@@ -58,9 +58,8 @@ pub struct DbPool {
 impl DbPool {
     /// Connect using explicit pool tuning (e.g. from `config.lua` `mysqlConnectionPoolSize`, …).
     pub async fn connect(url: &str, options: &DbPoolConnectOptions) -> Result<Self> {
-        let connect: MySqlConnectOptions = url
-            .parse()
-            .map_err(|e: sqlx::Error| TfsRustError::Database(e.to_string()))?;
+        let connect: MySqlConnectOptions =
+            url.parse().map_err(|e: sqlx::Error| DbError::from(e))?;
         Self::connect_with(connect, options).await
     }
 
@@ -83,10 +82,7 @@ impl DbPool {
             .max_connections(options.max_connections)
             .acquire_timeout(options.acquire_timeout);
         builder = builder.idle_timeout(options.idle_timeout);
-        let pool = builder
-            .connect_with(connect)
-            .await
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+        let pool = builder.connect_with(connect).await?;
 
         let idle_label = options
             .idle_timeout
@@ -110,8 +106,7 @@ impl DbPool {
     #[doc(hidden)]
     pub fn lazy_for_tests() -> Result<Self> {
         let pool = MySqlPoolOptions::new()
-            .connect_lazy("mysql://127.0.0.1:3306/tfs_rust_unit_test_unused")
-            .map_err(|e| TfsRustError::Database(e.to_string()))?;
+            .connect_lazy("mysql://127.0.0.1:3306/tfs_rust_unit_test_unused")?;
         Ok(Self { pool })
     }
 
@@ -129,7 +124,7 @@ impl DbPool {
                 Ok(result) => return Ok(result),
                 Err(e) => {
                     if attempts >= backoffs.len() {
-                        return Err(TfsRustError::Database(e.to_string()));
+                        return Err(DbError::from(e));
                     }
 
                     let is_transient = if let sqlx::Error::Database(ref db_err) = e {
@@ -147,7 +142,7 @@ impl DbPool {
                     };
 
                     if !is_transient {
-                        return Err(TfsRustError::Database(e.to_string()));
+                        return Err(DbError::from(e));
                     }
 
                     let delay = backoffs[attempts];

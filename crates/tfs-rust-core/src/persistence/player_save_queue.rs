@@ -72,7 +72,7 @@ async fn save_with_retry(
             Ok(()) => return Ok(()),
             Err(e) => {
                 let Some(&delay) = delays_secs.get(attempt) else {
-                    return Err(e);
+                    return Err(e.into());
                 };
                 tracing::warn!(
                     ?e,
