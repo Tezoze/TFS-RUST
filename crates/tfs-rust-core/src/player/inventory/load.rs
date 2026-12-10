@@ -193,7 +193,9 @@ impl GameWorld {
                 Container::new_depot(container_item_id, town, cap, max)
             }
             ContainerType::Inbox => Container::new_inbox(container_item_id, cap),
-            _ => Container::new(container_item_id, cap),
+            ContainerType::Normal | ContainerType::BrowseField => {
+                Container::new(container_item_id, cap)
+            }
         };
         registry.register(c);
     }
@@ -352,7 +354,7 @@ impl GameWorld {
 
         let store_root = self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => p.equipment_slots[10],
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         });
 
         for rec in sorted.iter().copied() {

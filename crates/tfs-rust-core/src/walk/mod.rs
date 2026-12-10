@@ -1893,7 +1893,7 @@ impl GameWorld {
         {
             let dir_byte = self.creatures.get(cid).and_then(|k| match k {
                 CreatureKind::Player(p) => Some(p.base.direction as u8),
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             });
             let conn = self.conn_for_creature(cid);
             if let Some(p) = self.creatures.player_mut(cid) {

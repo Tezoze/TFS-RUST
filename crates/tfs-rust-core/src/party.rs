@@ -431,7 +431,7 @@ impl GameWorld {
                 .get(member)
                 .and_then(|k| match k {
                     CreatureKind::Player(p) => Some(p.earliest_logout_round > self.clock.round_nr),
-                    _ => None,
+                    CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
                 })
                 .unwrap_or(false);
             if in_fight {

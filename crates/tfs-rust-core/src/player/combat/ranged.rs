@@ -712,7 +712,7 @@ impl GameWorld {
                 AmmoSpecialEffect::Burst if effect_strength > 0 => {
                     self.native_burst_arrow_impact(cid, drop_pos, effect_strength);
                 }
-                _ => {}
+                AmmoSpecialEffect::None | AmmoSpecialEffect::Poison | AmmoSpecialEffect::Burst => {}
             }
         }
 

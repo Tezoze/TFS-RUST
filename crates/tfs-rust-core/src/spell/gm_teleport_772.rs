@@ -360,7 +360,10 @@ impl GameWorld {
             Direction::East => fx += 1,
             Direction::South => fy += 1,
             Direction::West => fx -= 1,
-            _ => {}
+            Direction::SouthWest
+            | Direction::SouthEast
+            | Direction::NorthWest
+            | Direction::NorthEast => {}
         }
         let oz = i32::from(orig.z);
         let mut dz = oz;

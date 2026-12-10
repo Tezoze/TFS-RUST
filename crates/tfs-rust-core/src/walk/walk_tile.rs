@@ -389,7 +389,7 @@ pub(crate) fn tile_query_add_monster(
                 };
                 let other_monster_pushable = match other {
                     CreatureKind::Monster(m) => m.is_pushable(),
-                    _ => false,
+                    CreatureKind::Player(_) | CreatureKind::Npc(_) => false,
                 };
                 let other_summon_with_player_master = matches!(other, CreatureKind::Monster(_))
                     && other.is_summon()

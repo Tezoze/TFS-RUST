@@ -351,7 +351,10 @@ fn parse_reloc_spec(body: &str, gate: &AidMoveGate) -> Option<AidMoveRelocSpec> 
                 else_to,
             })
         }
-        _ => {
+        AidMoveGate::None
+        | AidMoveGate::IsPlayer
+        | AidMoveGate::PlayerLevelBelow { .. }
+        | AidMoveGate::PlayerNotPremium => {
             let (from, to) = parse_do_relocate(calls.first()?)?;
             Some(AidMoveRelocSpec::Single { from, to })
         }

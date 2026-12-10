@@ -143,7 +143,7 @@ fn apply_mana_change(
             p.mana = (p.mana + delta).clamp(0, p.max_mana);
             true
         }
-        _ => false,
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => false,
     }
 }
 

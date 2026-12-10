@@ -312,7 +312,9 @@ impl GameWorld {
                 let base = k.base();
                 let role = match k {
                     CreatureKind::Player(_) => crate::walk::WalkSpeedRole::Player,
-                    _ => crate::walk::WalkSpeedRole::MonsterOrNpc,
+                    CreatureKind::Monster(_) | CreatureKind::Npc(_) => {
+                        crate::walk::WalkSpeedRole::MonsterOrNpc
+                    }
                 };
                 let wire = crate::walk::wire_step_speed(role, base, &self.mechanics);
                 // Must use protocol wire id (player guid / monster wire_id), not SlotMap ffi —

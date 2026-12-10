@@ -101,7 +101,10 @@ fn step(pos: Position, dir: Direction) -> Option<Position> {
         Direction::South => (0, 1),
         Direction::West => (-1, 0),
         // `MagicClimbing` and `CreateField` switch on the four main directions only.
-        _ => (0, 0),
+        Direction::SouthWest
+        | Direction::SouthEast
+        | Direction::NorthWest
+        | Direction::NorthEast => (0, 0),
     };
     let x = u16::try_from(i32::from(pos.x) + dx).ok()?;
     let y = u16::try_from(i32::from(pos.y) + dy).ok()?;

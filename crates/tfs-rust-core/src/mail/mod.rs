@@ -268,14 +268,14 @@ impl GameWorld {
     fn existing_depot_locker(&self, cid: crate::ids::CreatureId, town_id: u32) -> Option<ItemId> {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => p.depot_lockers.get(&town_id).copied(),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
     fn existing_depot_chest(&self, cid: crate::ids::CreatureId, town_id: u32) -> Option<ItemId> {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => p.depot_chests.get(&town_id).copied(),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 

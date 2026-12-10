@@ -552,7 +552,7 @@ impl GameWorld {
             Cylinder::Inventory { player_id, slot } => {
                 self.get_player_inventory_item(player_id, slot)
             }
-            _ => None,
+            Cylinder::Tile { .. } | Cylinder::Container { .. } => None,
         };
 
         // Snapshot source count to detect partial merges (772 `cract.cc:578-599`).

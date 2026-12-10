@@ -148,7 +148,7 @@ impl GameWorld {
             .get(cid)
             .and_then(|k| match k {
                 CreatureKind::Player(p) => Some(LightInfo::max_of(p.internal_light, p.items_light)),
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .unwrap_or_default()
     }

@@ -694,7 +694,7 @@ impl GameWorld {
 
         let last_hit = self.creatures.get(victim).and_then(|k| match k {
             CreatureKind::Player(p) => p.base.last_hit_by,
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         });
         let killer_name =
             last_hit.and_then(|kid| self.creatures.get(kid).map(|k| k.base().name.clone()));

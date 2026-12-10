@@ -248,7 +248,7 @@ impl GameWorld {
                     m.base.has_follow_path,
                     m.target_distance,
                 )),
-                _ => None,
+                CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
             })
         else {
             return false;
@@ -466,7 +466,7 @@ impl GameWorld {
             .and_then(|k| match k {
                 // `Skills[SKILL_FIST]->Get()` includes `MDAct` (`crskill.cc:19-25`).
                 CreatureKind::Monster(m) => Some(m.melee_skill + m.fist_mdact),
-                _ => None,
+                CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
             })
             .unwrap_or(melee_skill);
 
@@ -1884,7 +1884,7 @@ impl GameWorld {
             .get(cid)
             .and_then(|k| match k {
                 CreatureKind::Monster(m) => Some(m.state),
-                _ => None,
+                CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
             })
             .unwrap_or(MonsterState::Idle);
         let origin = self.creatures.get(cid).map_or(target, |k| k.position());

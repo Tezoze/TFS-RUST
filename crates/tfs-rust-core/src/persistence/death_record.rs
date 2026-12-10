@@ -89,7 +89,7 @@ impl GameWorld {
         )) = self.creatures.get(victim).map(|kind| {
             let (old_level, guid) = match kind {
                 CreatureKind::Player(p) => (p.level, p.guid),
-                _ => (0, PlayerGuid::new(0)),
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => (0, PlayerGuid::new(0)),
             };
             (
                 kind.base().last_hit_by,

@@ -254,7 +254,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.food_remaining),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -263,7 +263,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.level),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -279,7 +279,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             CreatureKind::Player(p) => {
                 Some(p.skill_level_profile(skill_nr, &self.mechanics.profile))
             }
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -306,7 +306,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.earliest_protection_zone_round > self.clock.round_nr),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -332,7 +332,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.playerkiller_end),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -356,7 +356,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.account_type),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -368,7 +368,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.vocation_id),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -408,7 +408,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 }
                 None
             }
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -444,7 +444,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.town_id),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -477,7 +477,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.group_id),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -530,7 +530,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                     .as_ref()
                     .map_or(0, |b| b.player_row.lastlogin as i64),
             ),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -545,7 +545,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                     .as_ref()
                     .map_or(0, |b| b.player_row.lastlogout as i64),
             ),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -553,7 +553,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.sex as u8),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -825,7 +825,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.mana),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -839,7 +839,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Player(p) => Some(p.skills.maglevel),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
 
@@ -898,7 +898,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             .and_then(|cid| self.creatures.get(cid))
             .map_or_default(|k| match k {
                 CreatureKind::Player(p) => p.attack_mode,
-                _ => FightMode::Balanced,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => FightMode::Balanced,
             });
 
         match self.mechanics.profile.damage_formula {
@@ -1524,7 +1524,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_u64(creature_id)?;
         match self.creatures.get(cid)? {
             CreatureKind::Monster(m) => Some(m.base.name.clone()),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -1640,7 +1640,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_u64(creature_id)?;
         let def_id = match self.creatures.get(cid)? {
             CreatureKind::Npc(n) => n.definition,
-            _ => return None,
+            CreatureKind::Player(_) | CreatureKind::Monster(_) => return None,
         };
         self.npcs_db
             .get(def_id)
@@ -1670,7 +1670,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_u64(npc_id)?;
         match self.creatures.get(cid)? {
             CreatureKind::Npc(n) => n.runtime.focus.map(|f| f.data().as_ffi()),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Monster(_) => None,
         }
     }
 
@@ -1683,7 +1683,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_u64(creature_id)?;
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.economy.balance),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -1691,7 +1691,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_u64(creature_id)?;
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.stamina_minutes),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -1720,7 +1720,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_u64(creature_id)?;
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.premium_ends_at),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -1739,7 +1739,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             .get(cid)
             .and_then(|k| match k {
                 CreatureKind::Player(p) => p.persist.as_ref(),
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .is_some_and(|b| crate::spell::learn::persist_knows_spell_name(&b.spells, name))
     }
@@ -1777,7 +1777,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let pos = tfs_rust_common::Position { x, y, z };
         match self.map.get_tile(pos)? {
             crate::tile::Tile::House(h) if h.house_id != 0 => Some(h.house_id),
-            _ => None,
+            crate::tile::Tile::Normal(_) | crate::tile::Tile::House(_) => None,
         }
     }
 
@@ -1894,7 +1894,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_u64(creature_id)?;
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.account_id),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -1902,7 +1902,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         let cid = self.resolve_creature_u64(creature_id)?;
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => p.social.party_id,
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 

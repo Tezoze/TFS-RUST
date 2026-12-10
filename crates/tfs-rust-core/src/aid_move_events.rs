@@ -236,7 +236,10 @@ fn resolve_reloc_to(
                 AidMoveGate::VocationBranch { vocation_ids, .. } => {
                     vocation_matches(world, actor, vocation_ids)
                 }
-                _ => false,
+                AidMoveGate::None
+                | AidMoveGate::IsPlayer
+                | AidMoveGate::PlayerLevelBelow { .. }
+                | AidMoveGate::PlayerNotPremium => false,
             };
             if voc_match {
                 resolve_reloc_to_pos(then_to, item_pos)
