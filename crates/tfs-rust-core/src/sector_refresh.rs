@@ -111,6 +111,8 @@ impl RefreshItemSnap {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TileRefreshSnap {
     pub ground: Option<RefreshItemSnap>,
+    /// The ground type when the tile has no ground object (a bare type id).
+    pub ground_type: Option<u16>,
     pub down: Vec<RefreshItemSnap>,
     pub top: Vec<RefreshItemSnap>,
 }
@@ -124,6 +126,7 @@ impl TileRefreshSnap {
         let snap = |id: &ItemId| RefreshItemSnap::from_item(*id, items, reg);
         Self {
             ground: body.ground_item.as_ref().and_then(snap),
+            ground_type: body.ground,
             down: body.down_items().iter().filter_map(snap).collect(),
             top: body.top_items().iter().filter_map(snap).collect(),
         }
@@ -171,7 +174,7 @@ impl GameWorld {
 
     /// Boot: snapshot refresh fields whose objects change in place — container contents and
     /// written text never pass through the tile stack, so a lazy snapshot would come late.
-    pub(crate) fn snapshot_in_place_refresh_tiles(&mut self) {
+    pub fn snapshot_in_place_refresh_tiles(&mut self) {
         let mut positions: Vec<Position> = self.map.refresh_positions.iter().copied().collect();
         positions.sort_unstable_by_key(|p| (p.z, p.y, p.x));
         for pos in positions {
@@ -202,7 +205,8 @@ impl GameWorld {
     }
 
     /// `RefreshMap` (`operate.c`): every sector of the box that `SectorRefreshable` allows.
-    /// Reboot, shutdown and Lua `Game.refreshMap()`.
+    /// Reboot, shutdown and Lua `Game.refreshMap()`. It calls the `map.c` `RefreshSector`
+    /// directly, so no creature is moved off a restored field.
     pub fn refresh_map(&mut self) -> u32 {
         let Some((min, max)) = self.map.grid.sector_bounds() else {
             return 0;
@@ -213,7 +217,7 @@ impl GameWorld {
             for sy in min.1..=max.1 {
                 for z in min.2..=max.2 {
                     if sector_refreshable(sx, sy, z, &players) {
-                        n += self.refresh_sector(sx, sy, z);
+                        n += self.refresh_sector(sx, sy, z, false);
                     }
                 }
             }
@@ -230,11 +234,21 @@ impl GameWorld {
         let (sx, sy) = self
             .refresh_cylinder_state
             .advance((min.0, min.1), (max.0, max.1));
+        self.refresh_cylinder(sx, sy)
+    }
+
+    /// One cylinder of `RefreshCylinders`: every floor of sector column `sx`, `sy` that
+    /// `SectorRefreshable` allows, through the `operate.c` `RefreshSector` (restore, then
+    /// move creatures off blocking fields). Returns the fields restored.
+    pub fn refresh_cylinder(&mut self, sx: i32, sy: i32) -> u32 {
+        let Some((min, max)) = self.map.grid.sector_bounds() else {
+            return 0;
+        };
         let players = self.player_body_positions();
         let mut n = 0;
         for z in min.2..=max.2 {
             if sector_refreshable(sx, sy, z, &players) {
-                n += self.refresh_sector(sx, sy, z);
+                n += self.refresh_sector(sx, sy, z, true);
             }
         }
         n
@@ -249,13 +263,16 @@ impl GameWorld {
             .collect()
     }
 
-    /// `RefreshSector` for one sector floor: restore its changed refresh fields, then move
-    /// creatures off fields that now block them. Returns the fields restored.
-    fn refresh_sector(&mut self, sx: i32, sy: i32, z: i32) -> u32 {
+    /// `RefreshSector` for one sector floor: restore its changed refresh fields, then (the
+    /// `operate.c` overload, `displace`) move creatures off fields that now block them. The
+    /// reader thread hands over only sectors that hold a refresh field, so a sector without
+    /// one is left alone. Returns the fields restored.
+    fn refresh_sector(&mut self, sx: i32, sy: i32, z: i32, displace: bool) -> u32 {
         let Ok(z) = u8::try_from(z) else {
             return 0;
         };
         let mut restored = 0;
+        let mut has_refresh_field = false;
         for xx in 0..SECTOR {
             for yy in 0..SECTOR {
                 let (Ok(x), Ok(y)) = (
@@ -265,13 +282,14 @@ impl GameWorld {
                     continue;
                 };
                 let pos = Position::new(x, y, z);
+                has_refresh_field |= self.map.refresh_positions.contains(&pos);
                 if self.map.refresh_snapshots.contains_key(&pos) {
                     self.refresh_one_tile(pos);
                     restored += 1;
                 }
             }
         }
-        if restored > 0 {
+        if displace && has_refresh_field {
             self.refresh_displace_creatures(sx, sy, z);
         }
         restored
@@ -327,6 +345,8 @@ impl GameWorld {
             if let Some(g) = ground {
                 body.ground_item = Some(g);
                 body.ground = self.items.get(g).map(|i| i.item_type);
+            } else {
+                body.ground = snap.ground_type;
             }
             *body.down_items_mut() = down;
             *body.top_items_mut() = top;

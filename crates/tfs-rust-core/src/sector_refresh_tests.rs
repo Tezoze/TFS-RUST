@@ -296,7 +296,7 @@ fn refresh_moves_a_monster_off_a_restored_blocking_field() {
         .internal_remove_item_from_tile(pos, rock, 1)
         .expect("remove the rock");
     let mon = insert_monster(&mut world, "Rat", pos, 100);
-    assert_eq!(world.refresh_map(), 1);
+    assert_eq!(world.refresh_cylinder(2, 2), 1);
     let now = world.creatures.get(mon).expect("monster kept").position();
     assert_ne!(now, pos);
     assert!(now.x.abs_diff(pos.x) <= 1 && now.y.abs_diff(pos.y) <= 1);
@@ -314,6 +314,21 @@ fn refresh_deletes_a_boxed_in_monster() {
         .internal_remove_item_from_tile(pos, rock, 1)
         .expect("remove the rock");
     let mon = insert_monster(&mut world, "Rat", pos, 100);
-    world.refresh_map();
+    world.refresh_cylinder(2, 2);
     assert!(world.creatures.get(mon).is_none());
+}
+
+/// `RefreshMap` calls the `map.c` `RefreshSector`, which moves no creature.
+#[test]
+fn refresh_map_leaves_creatures_where_they_stand() {
+    let mut world = world();
+    let pos = Position::new(80, 80, 7);
+    lay_field(&mut world, pos, true);
+    let rock = place_original(&mut world, pos, Item::new_single(MOUNTAIN));
+    world
+        .internal_remove_item_from_tile(pos, rock, 1)
+        .expect("remove the rock");
+    let mon = insert_monster(&mut world, "Rat", pos, 100);
+    assert_eq!(world.refresh_map(), 1);
+    assert_eq!(world.creatures.get(mon).map(|c| c.position()), Some(pos));
 }
