@@ -17,6 +17,24 @@ pub enum TileThing {
     EmbeddedItemId(u16),
     /// Full unescaped OTBM props for an `OTBM_ITEM` child node (`Item::CreateItem` + `unserializeItemNode`).
     ItemNodeProps(Vec<u8>),
+    /// An `OTBM_ITEM` node that holds its own `OTBM_ITEM` children: a container and its
+    /// contents (`Container::unserializeItemNode`). 7.72 `LoadObjects` loads them too.
+    ItemNodeWithContents(OtbmItemNode),
+}
+
+/// One `OTBM_ITEM` node: unescaped props (`u16` type id first) and the items inside it,
+/// in file order (first child = first slot).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtbmItemNode {
+    pub props: Vec<u8>,
+    pub children: Vec<OtbmItemNode>,
+}
+
+impl OtbmItemNode {
+    /// The `u16` item type id at the start of the props.
+    pub fn item_id(&self) -> Option<u16> {
+        item_id_from_otbm_item_props(&self.props)
+    }
 }
 
 /// Item-id counts from an OTBM walk (`all` includes house tiles).
@@ -542,12 +560,44 @@ where
                 });
             }
             let raw = unescaped_props(data, item_node, path)?;
-            things.push(TileThing::ItemNodeProps(raw));
+            if item_node.children.is_empty() {
+                things.push(TileThing::ItemNodeProps(raw));
+            } else {
+                let children = item_node_children(data, item_node, (x, y, z), path)?;
+                things.push(TileThing::ItemNodeWithContents(OtbmItemNode {
+                    props: raw,
+                    children,
+                }));
+            }
         }
 
         on_tile(Position::new(x, y, z), house_id, tile_flags, things)?;
     }
     Ok(())
+}
+
+/// The `OTBM_ITEM` children of an item node, recursively (container contents).
+fn item_node_children(
+    data: &[u8],
+    node: &Node,
+    at: (u16, u16, u8),
+    path: &Path,
+) -> Result<Vec<OtbmItemNode>> {
+    let mut out = Vec::with_capacity(node.children.len());
+    for child in &node.children {
+        if child.node_type != OTBM_ITEM {
+            let (x, y, z) = at;
+            return Err(TfsRustError::Content {
+                file: path.to_string_lossy().into_owned(),
+                message: format!("expected OTBM_ITEM inside an item at ({x},{y},{z})"),
+            });
+        }
+        out.push(OtbmItemNode {
+            props: unescaped_props(data, child, path)?,
+            children: item_node_children(data, child, at, path)?,
+        });
+    }
+    Ok(out)
 }
 
 fn parse_towns(
@@ -798,5 +848,52 @@ mod tests {
         })
         .expect("second visit");
         assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn visit_tiles_keeps_container_contents_in_file_order() {
+        let mut body = Vec::new();
+        let mut root_props = Vec::new();
+        root_props.extend_from_slice(&2u32.to_le_bytes());
+        root_props.extend_from_slice(&256u16.to_le_bytes());
+        root_props.extend_from_slice(&256u16.to_le_bytes());
+        root_props.extend_from_slice(&3u32.to_le_bytes());
+        root_props.extend_from_slice(&57u32.to_le_bytes());
+        emit_node(&mut body, 0, &root_props, |root| {
+            emit_node(root, OTBM_MAP_DATA, &[], |map| {
+                let mut area = Vec::new();
+                area.extend_from_slice(&100u16.to_le_bytes());
+                area.extend_from_slice(&100u16.to_le_bytes());
+                area.push(7);
+                emit_node(map, OTBM_TILE_AREA, &area, |tiles| {
+                    emit_node(tiles, OTBM_TILE, &[0, 0], |tile| {
+                        // A chest (2472) holding a bag (2853) with a coin, then a book.
+                        emit_node(tile, OTBM_ITEM, &2472u16.to_le_bytes(), |chest| {
+                            emit_node(chest, OTBM_ITEM, &2853u16.to_le_bytes(), |bag| {
+                                emit_node(bag, OTBM_ITEM, &3031u16.to_le_bytes(), |_| {});
+                            });
+                            emit_node(chest, OTBM_ITEM, &2834u16.to_le_bytes(), |_| {});
+                        });
+                    });
+                });
+            });
+        });
+        let mut file = b"OTBM".to_vec();
+        file.extend_from_slice(&body);
+        let otbm = OtbmLoader::from_bytes(Path::new("nested.otbm"), file).expect("parse");
+        let mut seen = Vec::new();
+        otbm.visit_tiles(|_, _, _, things| {
+            seen.extend_from_slice(things);
+            Ok(())
+        })
+        .expect("visit");
+        let [TileThing::ItemNodeWithContents(chest)] = seen.as_slice() else {
+            panic!("expected one container node, got {seen:?}");
+        };
+        assert_eq!(chest.item_id(), Some(2472));
+        let ids: Vec<_> = chest.children.iter().map(|c| c.item_id()).collect();
+        assert_eq!(ids, vec![Some(2853), Some(2834)]);
+        assert_eq!(chest.children[0].children[0].item_id(), Some(3031));
+        assert!(chest.children[1].children.is_empty());
     }
 }

@@ -32,6 +32,10 @@ data/npc/backup/
 *.backup
 *.tmp
 .tmp/
+# Live map saves (persistMapItems): runtime state, rewritten by every save.
+/data/world/*-live.bin
+/data/world/*-live.bin.corrupt-*
+/data/world/.*-live.bin.tmp
 
 # ---------------------------------------------------------------------------
 # Local reference material (decompile, other TFS trees, client builds).

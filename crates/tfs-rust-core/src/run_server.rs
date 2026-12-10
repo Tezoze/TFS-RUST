@@ -277,8 +277,6 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     }
 
     world.startup_spawns();
-    // Whole-map scan; keep it off the first minute arm (a ~100 ms stall at round 60).
-    world.index_refresh_cylinders();
     let towns: Vec<tfs_rust_db::TownInsert> = world
         .map
         .towns

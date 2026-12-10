@@ -1,0 +1,14 @@
+# SectorRefreshable (operate.c): a player within 31 fields of the sector centre on a floor
+# that can see it stops the refresh, so the changed field keeps its new objects.
+name refresh_blocked_by_player
+seed 42
+beats 20
+arena 7
+player p1 3 0
+refresh -1 -1 1 1
+item 2853 0 0
+watch 0 0
+at 2 world clear 0 0
+at 3 world item 3031 0 0 7
+at 5 world refresh
+wire

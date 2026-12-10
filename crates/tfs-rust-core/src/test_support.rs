@@ -442,6 +442,7 @@ pub fn minimal_world() -> GameWorld {
         refresh_snapshots: HashMap::new(),
         live_dirty: rustc_hash::FxHashSet::default(),
         live_baselines: HashMap::new(),
+        loaded_container_contents: Vec::new(),
     };
     map.towns.insert(
         1,
@@ -592,6 +593,7 @@ pub fn beat_driven_world_with_synthetic_ground_data(
         refresh_snapshots: HashMap::new(),
         live_dirty: rustc_hash::FxHashSet::default(),
         live_baselines: HashMap::new(),
+        loaded_container_contents: Vec::new(),
     };
     map.towns.insert(
         1,

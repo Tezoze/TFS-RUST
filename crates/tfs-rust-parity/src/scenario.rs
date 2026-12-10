@@ -18,6 +18,10 @@
 //! watch 1 0                    # trace this tile's objects ("k":"tile")
 //! house 2 -1 4 1 p1 p2         # house id 1 on that rectangle: owner (or `-`), guests
 //! pz -1 -1 1 1                 # protection zone on that rectangle
+//! refresh -1 -1 1 1            # refresh fields on that rectangle (their setup objects
+//!                              # are the original map)
+//! content 2472 0 0 3031 10     # an object created in the first 2472 on that field
+//! at 40 world refresh          # refresh every sector holding a refresh field
 //! at 5 world item 1112 0 1     # place an object before beat 5's packets
 //! at 9 world clear 0 1         # remove the tile's top object
 //! premium p1                 # premium account (PREMIUM_ACCOUNT right)
@@ -223,6 +227,9 @@ pub enum Action {
     ClearTile {
         at: (i32, i32),
     },
+    /// `world refresh`: `RefreshSector` (`operate.c`) for every sector holding a
+    /// `refresh` field, as `RefreshCylinders` reaches it.
+    Refresh,
 }
 
 /// Label of the pseudo-actor that runs map edits.
@@ -267,6 +274,11 @@ pub struct Scenario {
     pub house: Option<HouseSpec>,
     /// `pz dx0 dy0 dx1 dy1`: protection-zone rectangles.
     pub pz: Vec<(i32, i32, i32, i32)>,
+    /// `refresh dx0 dy0 dx1 dy1`: refresh fields on that rectangle.
+    pub refresh: Vec<(i32, i32, i32, i32)>,
+    /// `content <type> dx dy <inner> [value]`: an object created in the first `type`
+    /// object on the field, at setup.
+    pub contents: Vec<(u16, i32, i32, u16, u16)>,
     /// `home <label> <regen_seconds> <max>`: a monster home centred on its first monster.
     pub homes: Vec<Home>,
     /// `premium <player>`: the account is premium (7.72 `PREMIUM_ACCOUNT` right).
@@ -381,6 +393,8 @@ impl Scenario {
             watches: Vec::new(),
             house: None,
             pz: Vec::new(),
+            refresh: Vec::new(),
+            contents: Vec::new(),
             homes: Vec::new(),
             premium: Vec::new(),
             quests: Vec::new(),
@@ -436,7 +450,7 @@ impl Scenario {
         for c in &s.commands {
             let world_edit = matches!(
                 c.action,
-                Action::PlaceItem { .. } | Action::ClearTile { .. }
+                Action::PlaceItem { .. } | Action::ClearTile { .. } | Action::Refresh
             );
             if world_edit != (c.label == WORLD) {
                 bail!(
@@ -566,6 +580,14 @@ impl Scenario {
             )),
             ("watch", 3) => self.watches.push((int(1)?, int(2)?)),
             ("pz", 5) => self.pz.push((int(1)?, int(2)?, int(3)?, int(4)?)),
+            ("refresh", 5) => self.refresh.push((int(1)?, int(2)?, int(3)?, int(4)?)),
+            ("content", 5 | 6) => self.contents.push((
+                w[1].parse()?,
+                int(2)?,
+                int(3)?,
+                w[4].parse()?,
+                w.get(5).map_or(Ok(0), |v| v.parse())?,
+            )),
             ("house", n) if n >= 6 => {
                 self.house = Some(HouseSpec {
                     rect: (int(1)?, int(2)?, int(3)?, int(4)?),
@@ -754,6 +776,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         ("clear", 3) => Action::ClearTile {
             at: (w[1].parse()?, w[2].parse()?),
         },
+        ("refresh", 1) => Action::Refresh,
         _ => bail!("unknown command `{}`", w.join(" ")),
     })
 }

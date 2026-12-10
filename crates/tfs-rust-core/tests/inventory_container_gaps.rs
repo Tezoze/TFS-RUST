@@ -66,6 +66,7 @@ fn map_find_item_position_finds_down_item() {
         refresh_snapshots: std::collections::HashMap::new(),
         live_dirty: rustc_hash::FxHashSet::default(),
         live_baselines: std::collections::HashMap::new(),
+        loaded_container_contents: Vec::new(),
     };
     m.insert_tile(pos, tfs_rust_core::tile::Tile::Normal(body));
     assert_eq!(m.find_item_position(iid), Some(pos));

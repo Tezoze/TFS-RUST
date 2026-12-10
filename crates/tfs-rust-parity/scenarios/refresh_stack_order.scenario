@@ -1,0 +1,26 @@
+# A refresh field gets its original objects back, in their original order, with no
+# merge: objects taken away come back, objects laid on it go (map.c RefreshSector deletes
+# every non-creature object, then LoadObjects appends the original ones; the sector is
+# refreshed only while SectorRefreshable finds no player within 31 fields, operate.c).
+# p1 stands 34 fields east, then walks back and sees the restored stack.
+name refresh_stack_order
+seed 42
+beats 360
+arena 40
+player p1 34 0
+level p1 100
+refresh -1 -1 1 1
+item 2853 0 0
+item 3031 0 0 25
+item 2834 0 0
+item 3031 1 0 10
+watch 0 0
+watch 1 0
+at 2 world clear 0 0
+at 3 world clear 0 0
+at 4 world item 3031 0 0 5
+at 5 world item 2853 1 0
+at 6 world clear 1 0
+at 10 world refresh
+at 12 p1 path w w w w w w w w w w w w w w w w w w w w w w w w w w
+wire

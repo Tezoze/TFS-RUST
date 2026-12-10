@@ -92,6 +92,36 @@ impl GameWorld {
         self.map.live_dirty.insert(pos);
     }
 
+    /// Boot: mark every non-house field that holds a container or a text object dirty, with
+    /// its OTBM tree as the baseline. Their contents and text change in place, never through
+    /// the tile stack, so only a save-time compare sees those changes.
+    fn note_in_place_live_tiles(&mut self) {
+        let mut found = Vec::new();
+        let (items, registry, items_db) = (&self.items, &self.container_registry, &self.items_db);
+        self.map.for_each_tile(|pos, tile| {
+            if matches!(tile, Tile::House(_)) {
+                return;
+            }
+            let body = tile.body();
+            let in_place = body.down_items().iter().chain(body.top_items()).any(|&id| {
+                registry.get(id).is_some()
+                    || items.get(id).is_some_and(|item| {
+                        items_db.is_container(item.item_type)
+                            || items_db
+                                .items
+                                .get(&item.item_type)
+                                .is_some_and(|t| t.can_write_text)
+                    })
+            });
+            if in_place {
+                found.push(pos);
+            }
+        });
+        for pos in found {
+            self.note_live_tile(pos);
+        }
+    }
+
     /// Replace saved tiles onto the OTBM. Refresh tiles are snapshotted first.
     pub(crate) fn apply_live_document(&mut self, doc: &LiveMapDocument) {
         let tiles = doc.tiles.clone();
@@ -106,6 +136,7 @@ impl GameWorld {
         if !self.persist_map_items_enabled() {
             return;
         }
+        self.note_in_place_live_tiles();
         let Some(path) = self.live_map_path.clone() else {
             return;
         };
@@ -124,7 +155,8 @@ impl GameWorld {
                     tracing::info!(path = %path.display(), tiles = n, "loaded live map");
                 }
                 Err(e) => {
-                    tracing::warn!(path = %path.display(), error = %e, "live map parse failed");
+                    tracing::error!(path = %path.display(), error = %e, "live map parse failed");
+                    set_aside_corrupt(&path);
                 }
             }
             return;
@@ -194,6 +226,10 @@ impl GameWorld {
                 continue;
             };
             if self.map.live_baselines.get(&pos) == Some(&current) {
+                // Containers and text can still change in place: keep watching the field.
+                if self.tile_holds_in_place_objects(pos) {
+                    still.insert(pos);
+                }
                 continue;
             }
             let stored = self.map.live_baselines.get(&pos).cloned();
@@ -214,7 +250,7 @@ impl GameWorld {
         if matches!(tile, Tile::House(_)) {
             return;
         }
-        self.map.snapshot_refresh_if_needed(pos, &self.items);
+        self.snapshot_refresh_tile(pos);
         if !self.map.live_baselines.contains_key(&pos)
             && let Some(base) = self.tile_baseline(pos)
         {
@@ -470,7 +506,16 @@ fn write_live_bin(path: &Path, doc: &LiveMapDocument) -> anyhow::Result<()> {
     }
     let body = encode_live_bytes(doc)?;
     let tmp = temp_path(path);
-    fs::write(&tmp, body)?;
+    {
+        use std::io::Write;
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(&body)?;
+        file.sync_all()?;
+    }
+    // Keep the previous save: a bad write or a later bad load still has a good copy.
+    if path.exists() {
+        fs::copy(path, backup_path(path))?;
+    }
     fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -516,13 +561,16 @@ fn write_live_item(w: &mut PropWriteStream, item: &LiveItemDocument) {
 }
 
 fn decode_live_bytes(bytes: &[u8]) -> anyhow::Result<LiveMapDocument> {
+    // Every record takes at least one byte, so no count can exceed the file length: a
+    // corrupt count fails on EOF instead of asking for a huge allocation.
+    let limit = bytes.len();
     let mut stream = PropStream::new(bytes);
-    let magic = read_exact(&mut stream, LIVE_MAGIC.len())?;
+    let magic = read_exact(&mut stream, LIVE_MAGIC.len(), limit)?;
     if magic.as_slice() != LIVE_MAGIC {
         anyhow::bail!("live map magic mismatch");
     }
     let n = stream.read_u32()?;
-    let mut tiles = Vec::with_capacity(n as usize);
+    let mut tiles = Vec::with_capacity((n as usize).min(limit));
     for _ in 0..n {
         let x = stream.read_u16()?;
         let y = stream.read_u16()?;
@@ -530,7 +578,7 @@ fn decode_live_bytes(bytes: &[u8]) -> anyhow::Result<LiveMapDocument> {
         let tag = stream.read_u8()?;
         let (ground, clear_ground) = match tag {
             GROUND_KEEP => (None, false),
-            GROUND_REPLACE => (Some(read_live_item(&mut stream)?), false),
+            GROUND_REPLACE => (Some(read_live_item(&mut stream, limit)?), false),
             GROUND_CLEAR => (None, true),
             other => anyhow::bail!("live map ground tag {other}"),
         };
@@ -540,31 +588,34 @@ fn decode_live_bytes(bytes: &[u8]) -> anyhow::Result<LiveMapDocument> {
             z,
             ground,
             clear_ground,
-            down: read_live_list(&mut stream)?,
-            top: read_live_list(&mut stream)?,
+            down: read_live_list(&mut stream, limit)?,
+            top: read_live_list(&mut stream, limit)?,
         });
     }
     Ok(LiveMapDocument { tiles })
 }
 
-fn read_live_list(stream: &mut PropStream<'_>) -> anyhow::Result<Vec<LiveItemDocument>> {
+fn read_live_list(
+    stream: &mut PropStream<'_>,
+    limit: usize,
+) -> anyhow::Result<Vec<LiveItemDocument>> {
     let n = stream.read_u32()?;
-    let mut items = Vec::with_capacity(n as usize);
+    let mut items = Vec::with_capacity((n as usize).min(limit));
     for _ in 0..n {
-        items.push(read_live_item(stream)?);
+        items.push(read_live_item(stream, limit)?);
     }
     Ok(items)
 }
 
-fn read_live_item(stream: &mut PropStream<'_>) -> anyhow::Result<LiveItemDocument> {
+fn read_live_item(stream: &mut PropStream<'_>, limit: usize) -> anyhow::Result<LiveItemDocument> {
     let server_id = stream.read_u16()?;
     let count = stream.read_u16()?;
     let attr_len = stream.read_u32()? as usize;
-    let attrs = read_exact(stream, attr_len)?;
+    let attrs = read_exact(stream, attr_len, limit)?;
     let n = stream.read_u32()?;
-    let mut children = Vec::with_capacity(n as usize);
+    let mut children = Vec::with_capacity((n as usize).min(limit));
     for _ in 0..n {
-        children.push(read_live_item(stream)?);
+        children.push(read_live_item(stream, limit)?);
     }
     Ok(LiveItemDocument {
         server_id,
@@ -580,12 +631,44 @@ fn write_raw(w: &mut PropWriteStream, bytes: &[u8]) {
     }
 }
 
-fn read_exact(stream: &mut PropStream<'_>, len: usize) -> anyhow::Result<Vec<u8>> {
-    let mut out = Vec::with_capacity(len);
+fn read_exact(stream: &mut PropStream<'_>, len: usize, limit: usize) -> anyhow::Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(len.min(limit));
     for _ in 0..len {
         out.push(stream.read_u8()?);
     }
     Ok(out)
+}
+
+fn backup_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("live.bin");
+    path.with_file_name(format!("{name}.bak"))
+}
+
+/// Move an unreadable live map aside, so the next save cannot overwrite it with only this
+/// session's changes.
+fn set_aside_corrupt(path: &Path) {
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("live.bin");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let aside = path.with_file_name(format!("{name}.corrupt-{stamp}"));
+    match fs::rename(path, &aside) {
+        Ok(()) => tracing::error!(
+            path = %path.display(),
+            aside = %aside.display(),
+            "live map unreadable: moved aside; restore it or its .bak copy by hand"
+        ),
+        Err(e) => {
+            tracing::error!(path = %path.display(), error = %e, "live map unreadable and could not be moved aside")
+        }
+    }
 }
 
 fn temp_path(path: &Path) -> PathBuf {
@@ -666,6 +749,48 @@ mod tests {
     }
 
     #[test]
+    fn corrupt_counts_fail_without_a_huge_allocation() {
+        let mut bytes = LIVE_MAGIC.to_vec();
+        bytes.extend(u32::MAX.to_le_bytes());
+        assert!(decode_live_bytes(&bytes).is_err());
+        let mut one_tile = LIVE_MAGIC.to_vec();
+        one_tile.extend(1u32.to_le_bytes());
+        one_tile.extend([1, 0, 2, 0, 7, GROUND_KEEP]);
+        one_tile.extend(u32::MAX.to_le_bytes());
+        assert!(decode_live_bytes(&one_tile).is_err());
+    }
+
+    /// A map bag's contents change in place, never through the tile stack. The boot pass
+    /// marks the field so the save still sees the change.
+    #[test]
+    fn change_inside_a_map_container_is_saved() {
+        let mut world = minimal_world();
+        ensure_walkable_tile(&mut world.map, pos(), 100);
+        let bag = world.items.insert(Item::new_single(DROP));
+        let sword = world.items.insert(Item::new_single(SWORD));
+        world
+            .internal_add_item_to_tile(pos(), bag, CylinderFlags::NO_LIMIT)
+            .expect("bag");
+        world.map.loaded_container_contents = vec![(bag, vec![sword])];
+        world.register_loaded_map_containers();
+        world.map.live_baselines.clear();
+        world.map.live_dirty.clear();
+
+        world.note_in_place_live_tiles();
+        assert!(
+            world.encode_live_document().tiles.is_empty(),
+            "unchanged: nothing saved"
+        );
+
+        world.container_registry.get_mut(bag).unwrap().items.clear();
+        world.delete_item_tree(sword);
+        let doc = world.encode_live_document();
+        assert_eq!(doc.tiles.len(), 1, "the emptied bag's field is saved");
+        assert_eq!(doc.tiles[0].down[0].server_id, DROP);
+        assert!(doc.tiles[0].down[0].children.is_empty());
+    }
+
+    #[test]
     fn picked_up_item_stays_gone_after_replace() {
         let mut world = minimal_world();
         tile_with_sword(&mut world);
@@ -714,7 +839,8 @@ mod tests {
         assert_eq!(world.refresh_map(), 1);
         assert!(ids_of_type(&world, DROP).is_empty());
         assert_eq!(ids_of_type(&world, SWORD).len(), 1);
-        assert!(!world.map.live_dirty.contains(&pos()));
+        // The field may stay marked; it matches its baseline, so a save leaves it out.
+        assert!(world.encode_live_document().tiles.is_empty());
     }
 
     #[test]
@@ -734,6 +860,28 @@ mod tests {
         });
         assert!(ids_of_type(&world, SWORD).is_empty());
         assert!(world.map.get_tile(pos()).unwrap().body().ground.is_some());
+    }
+
+    #[test]
+    fn save_keeps_the_previous_file_and_a_bad_file_is_set_aside() {
+        let dir = std::env::temp_dir().join(format!("tfs-live-map-bak-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("forgotten-live.bin");
+        write_live_bin(&path, &doc_sword_and_drop()).unwrap();
+        let first = fs::read(&path).unwrap();
+        write_live_bin(&path, &LiveMapDocument { tiles: Vec::new() }).unwrap();
+        assert_eq!(fs::read(backup_path(&path)).unwrap(), first);
+
+        fs::write(&path, b"garbage").unwrap();
+        set_aside_corrupt(&path);
+        assert!(!path.exists(), "the next save cannot overwrite it");
+        let aside = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().contains(".corrupt-"));
+        assert!(aside);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -45,6 +45,10 @@ pub struct Map {
     /// Full item tree at the moment a tile first became dirty — the OTBM original.
     /// A later save omits the tile when the live tree matches this clone.
     pub live_baselines: HashMap<Position, LiveTileBaseline>,
+    /// Contents of OTBM containers, `(container, items in slot order)`, outermost first.
+    /// The map has no container registry, so `GameWorld::register_loaded_map_containers`
+    /// drains this at boot (7.72 `LoadObjects` puts a map object's contents in it too).
+    pub loaded_container_contents: Vec<(ItemId, Vec<ItemId>)>,
 }
 
 /// One item in a live-map baseline, including nested container contents.
@@ -75,30 +79,6 @@ impl Map {
 
     pub fn get_tile_mut(&mut self, pos: Position) -> Option<&mut Tile> {
         self.grid.get_tile_mut(pos.x, pos.y, pos.z)
-    }
-
-    /// Clone the load-time stack on first mutation of a REFRESH tile.
-    ///
-    /// No-op when a snap already exists, the tile is a house, or `pos` is not in
-    /// [`Self::refresh_positions`]. Restore uses this clone, not live ItemIds.
-    pub fn snapshot_refresh_if_needed(&mut self, pos: Position, items: &SlotMap<ItemId, Item>) {
-        if self.refresh_snapshots.contains_key(&pos) {
-            return;
-        }
-        if !self.refresh_positions.contains(&pos) {
-            return;
-        }
-        let Some(tile) = self.get_tile(pos) else {
-            return;
-        };
-        if matches!(tile, Tile::House(_)) {
-            return;
-        }
-        if tile.body().flags & flags::REFRESH == 0 {
-            return;
-        }
-        let snap = crate::sector_refresh::TileRefreshSnap::from_tile(tile.body(), items);
-        self.refresh_snapshots.insert(pos, snap);
     }
 
     /// Find a tile that holds `item_id` (down or top stack). Used for house / auto-close checks.
