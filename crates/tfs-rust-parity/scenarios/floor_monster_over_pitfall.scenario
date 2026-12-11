@@ -1,0 +1,11 @@
+# A rat chases a player in a straight line across a covered pitfall (grass 293, not Avoid). The rat's path takes the pitfall like any other field, it falls a floor and the grass becomes a hole (moveuse.dat: Collision 293, IsCreature -> MoveTopRel [0,0,1], Change 294).
+name floor_monster_over_pitfall
+seed 181
+beats 300
+arena 7
+floor 1
+player p1 -3 0
+monster m rat 3 0
+hole 0 0
+item 293 0 0
+wire
