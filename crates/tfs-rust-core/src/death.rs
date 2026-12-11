@@ -345,6 +345,7 @@ pub fn handle_creature_death(
                     if k.add_experience(share, step_speed_model) {
                         leveled_killers.push(*killer_id);
                     }
+                    world.analytics.note_experience(*killer_id, share);
                     // 772 soul regen on exp (`crcombat.cc:938-955`): Amount >= AttackerLevel.
                     if share >= old_level as u64 {
                         k.arm_soul_regen_timer();

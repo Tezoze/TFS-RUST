@@ -258,6 +258,8 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
                 sumsq_ms: 9_000_000_000_000,
                 min_ms: 400,
             },
+            exp_gained: 12_500,
+            level: 41,
         }],
     )
     .await
@@ -266,7 +268,7 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
         "SELECT time, account_id, walk_packets, use_packets, talk_packets, other_packets, \
                 refusals, hotkey_uses_772, pos_x, pos_y, pos_z, use_gaps, use_gap_sum_ms, \
                 use_gap_sumsq_ms, use_gap_min_ms, talk_gaps, talk_gap_sum_ms, talk_gap_sumsq_ms, \
-                talk_gap_min_ms FROM an_player_activity WHERE player_id = 9201",
+                talk_gap_min_ms, exp_gained, level FROM an_player_activity WHERE player_id = 9201",
     )
     .fetch_one(pool.inner())
     .await
@@ -290,6 +292,8 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
     assert_eq!(row.get::<u64, _>("talk_gap_sum_ms"), 5_000_000_000);
     assert_eq!(row.get::<u64, _>("talk_gap_sumsq_ms"), 9_000_000_000_000);
     assert_eq!(row.get::<u32, _>("talk_gap_min_ms"), 400);
+    assert_eq!(row.get::<u64, _>("exp_gained"), 12_500);
+    assert_eq!(row.get::<i32, _>("level"), 41);
 
     insert_gm_commands(&pool, &[]).await.expect("empty");
     insert_gm_commands(
