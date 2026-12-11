@@ -63,39 +63,24 @@ pub async fn expire_ops_rows(pool: &DbPool, now_unix: i64) -> Result<()> {
         .execute(pool.inner())
         .await?;
 
-    let expired = sqlx::query(
-        "SELECT `account_id`, `reason`, `banned_at`, `expires_at`, `banned_by` \
+    // History row and removal commit together: a failure in between used to leave the
+    // ban in both tables (and write the history row again on the next boot), or after
+    // the delete alone would have lost the history.
+    let mut tx = pool.inner().begin().await?;
+    sqlx::query(
+        "INSERT INTO `account_ban_history` \
+         (`account_id`, `reason`, `banned_at`, `expired_at`, `banned_by`) \
+         SELECT `account_id`, `reason`, `banned_at`, `expires_at`, `banned_by` \
          FROM `account_bans` WHERE `expires_at` != 0 AND `expires_at` <= ?",
     )
     .bind(now_unix)
-    .fetch_all(pool.inner())
+    .execute(&mut *tx)
     .await?;
-
-    for row in expired {
-        let account_id: i32 = row.try_get("account_id").unwrap_or(0);
-        let reason: String = row.try_get("reason").unwrap_or_default();
-        let banned_at: i64 = row.try_get("banned_at").unwrap_or(0);
-        let expires_at: i64 = row.try_get("expires_at").unwrap_or(0);
-        let banned_by: i32 = row.try_get("banned_by").unwrap_or(0);
-
-        sqlx::query(
-            "INSERT INTO `account_ban_history` \
-             (`account_id`, `reason`, `banned_at`, `expired_at`, `banned_by`) \
-             VALUES (?, ?, ?, ?, ?)",
-        )
-        .bind(account_id)
-        .bind(&reason)
-        .bind(banned_at)
-        .bind(expires_at)
-        .bind(banned_by)
-        .execute(pool.inner())
+    sqlx::query("DELETE FROM `account_bans` WHERE `expires_at` != 0 AND `expires_at` <= ?")
+        .bind(now_unix)
+        .execute(&mut *tx)
         .await?;
-
-        sqlx::query("DELETE FROM `account_bans` WHERE `account_id` = ?")
-            .bind(account_id)
-            .execute(pool.inner())
-            .await?;
-    }
+    tx.commit().await?;
     Ok(())
 }
 

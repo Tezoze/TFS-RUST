@@ -967,7 +967,11 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
     if world.config.persist_map_items().unwrap_or(false)
         && let Ok(rel) = world.config.live_map_relative()
     {
-        world.live_map_path = Some(data_path.join(rel));
+        world.live_map_path = Some(crate::map_live::live_map_file(
+            data_path,
+            &rel,
+            std::env::var("TFS_LIVE_MAP_DIR").ok().as_deref(),
+        ));
         world.load_live_map();
     }
     match house_store
