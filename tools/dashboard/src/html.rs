@@ -154,9 +154,11 @@ pub fn range_links(path: &str, current: &str, options: &[(&str, &str)]) -> Strin
     out
 }
 
-const NAV: [(&str, &str); 11] = [
+const NAV: [(&str, &str); 13] = [
     ("/", "Overview"),
     ("/population", "Population"),
+    ("/world", "World"),
+    ("/progress", "Progress"),
     ("/economy", "Economy"),
     ("/items", "Items"),
     ("/trades", "Trades"),
@@ -219,7 +221,7 @@ form.filter button{padding:7px 14px;border:1px solid var(--grid);border-radius:6
 .chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
 .chart .grid{stroke:var(--grid);stroke-width:1}
 .chart .axis-text{fill:var(--text-secondary);font-size:17px}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:0 16px}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:0 16px}
 main a{color:var(--series-1)}
 .chart .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .chart .s1{stroke:var(--series-1)}.chart .s2{stroke:var(--series-2)}
@@ -234,6 +236,8 @@ main a{color:var(--series-1)}
 ul.signals{margin:4px 0 0;padding-left:18px;font-size:14px}ul.signals li{margin:2px 0}
 .suspect{padding:10px 0;border-top:1px solid var(--grid)}.suspect .who{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.suspect .sub{margin:0}
 .score{display:inline-block;min-width:2.2em;text-align:center;font-weight:700;border:1px solid var(--grid);border-radius:6px;padding:0 6px}
+.heat{overflow-x:auto}.heat svg{max-width:100%;height:auto;border:1px solid var(--grid);border-radius:6px}
+.ramp{display:inline-flex;vertical-align:middle;margin:0 4px}.ramp i{display:inline-block;width:14px;height:10px;background:var(--series-1)}
 details{margin-top:6px}summary{color:var(--text-secondary);font-size:13px;cursor:pointer}
 .empty-chart{color:var(--text-secondary);padding:28px 0;text-align:center}
 ";

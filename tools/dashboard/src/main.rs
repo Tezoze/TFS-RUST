@@ -17,15 +17,18 @@ mod auth;
 mod census;
 mod chart;
 mod detect;
+mod heatmap;
 mod html;
 mod pages;
 mod pages_economy;
 mod pages_security;
 mod pages_suspects;
+mod pages_world;
 mod queries;
 mod queries_economy;
 mod queries_security;
 mod queries_suspects;
+mod queries_world;
 
 use std::time::Duration;
 
@@ -60,6 +63,8 @@ fn router(state: AppState) -> Router {
         .route("/economy", get(pages_economy::economy))
         .route("/items", get(pages_economy::items))
         .route("/trades", get(pages_economy::trades))
+        .route("/world", get(pages_world::world))
+        .route("/progress", get(pages_world::progress))
         .route("/suspects", get(pages_suspects::suspects))
         .route("/security", get(pages_security::security))
         .route("/activity", get(pages_security::activity))
@@ -88,8 +93,15 @@ async fn upkeep_loop(db: MySqlPool, retention_days: i64) {
             Ok(_) => {}
             Err(e) => tracing::warn!(error = %e, "reading the last census failed"),
         }
+        match queries_world::take_kill_census(&db, now).await {
+            Ok(_) => {}
+            Err(e) => tracing::warn!(error = %e, "kill census failed"),
+        }
         if retention_days <= 0 {
             continue;
+        }
+        if let Err(e) = queries_world::prune_kill_census(&db, now - retention_days * 86_400).await {
+            tracing::warn!(error = %e, "pruning the kill census failed");
         }
         match queries::prune_health_samples(&db, now - retention_days * 86_400).await {
             Ok(0) => {}
