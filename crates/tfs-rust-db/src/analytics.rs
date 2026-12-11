@@ -125,6 +125,134 @@ pub struct EconomySampleRow {
     pub loot_gold: u64,
 }
 
+/// One `an_login_failures` row: a refused login on the login or game port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoginFailureRow {
+    /// Unix seconds.
+    pub time: i64,
+    /// IPv4 packed like `players.lastip`; 0 when the peer is not IPv4.
+    pub ip: u32,
+    /// 0 when the client sent an account name.
+    pub account_number: u32,
+}
+
+/// One `an_player_activity` row: what one character's client sent in one minute.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlayerActivityRow {
+    /// Unix seconds at the end of the minute.
+    pub time: i64,
+    pub account_id: u32,
+    pub player_id: u32,
+    pub walk_packets: u32,
+    pub use_packets: u32,
+    pub talk_packets: u32,
+    pub other_packets: u32,
+    /// Requests the server answered with a cancel message.
+    pub refusals: u32,
+    /// Hotkey-style item uses from a client version that has no hotkeys.
+    pub hotkey_uses_772: u32,
+}
+
+/// Longest command text an `an_gm_commands` row keeps.
+pub const GM_COMMAND_MAX: usize = 96;
+
+/// One `an_gm_commands` row. The text is a fixed buffer so the row stays `Copy`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GmCommandRow {
+    /// Unix seconds.
+    pub time: i64,
+    pub account_id: u32,
+    pub player_id: u32,
+    pub group_id: u16,
+    text: [u8; GM_COMMAND_MAX],
+    len: u8,
+}
+
+impl GmCommandRow {
+    /// `command` is cut at [`GM_COMMAND_MAX`] bytes, on a character boundary.
+    pub fn new(time: i64, account_id: u32, player_id: u32, group_id: u16, command: &str) -> Self {
+        let mut end = command.len().min(GM_COMMAND_MAX);
+        while !command.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut text = [0u8; GM_COMMAND_MAX];
+        text[..end].copy_from_slice(&command.as_bytes()[..end]);
+        Self {
+            time,
+            account_id,
+            player_id,
+            group_id,
+            text,
+            len: end as u8,
+        }
+    }
+
+    pub fn command(&self) -> &str {
+        std::str::from_utf8(&self.text[..usize::from(self.len)]).unwrap_or("")
+    }
+}
+
+/// Insert failed login rows in one statement. Empty input does nothing.
+pub async fn insert_login_failures(pool: &DbPool, rows: &[LoginFailureRow]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut qb = QueryBuilder::<MySql>::new(
+        "INSERT INTO `an_login_failures` (`time`, `ip`, `account_number`) ",
+    );
+    qb.push_values(rows, |mut b, r| {
+        b.push_bind(r.time)
+            .push_bind(r.ip)
+            .push_bind(r.account_number);
+    });
+    qb.build().execute(pool.inner()).await?;
+    Ok(())
+}
+
+/// Insert per-minute player activity rows in one statement. Empty input does nothing.
+pub async fn insert_player_activity(pool: &DbPool, rows: &[PlayerActivityRow]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut qb = QueryBuilder::<MySql>::new(
+        "INSERT INTO `an_player_activity` \
+         (`time`, `account_id`, `player_id`, `walk_packets`, `use_packets`, `talk_packets`, \
+          `other_packets`, `refusals`, `hotkey_uses_772`) ",
+    );
+    qb.push_values(rows, |mut b, r| {
+        b.push_bind(r.time)
+            .push_bind(r.account_id)
+            .push_bind(r.player_id)
+            .push_bind(r.walk_packets)
+            .push_bind(r.use_packets)
+            .push_bind(r.talk_packets)
+            .push_bind(r.other_packets)
+            .push_bind(r.refusals)
+            .push_bind(r.hotkey_uses_772);
+    });
+    qb.build().execute(pool.inner()).await?;
+    Ok(())
+}
+
+/// Insert gamemaster command rows in one statement. Empty input does nothing.
+pub async fn insert_gm_commands(pool: &DbPool, rows: &[GmCommandRow]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut qb = QueryBuilder::<MySql>::new(
+        "INSERT INTO `an_gm_commands` (`time`, `account_id`, `player_id`, `group_id`, `command`) ",
+    );
+    qb.push_values(rows, |mut b, r| {
+        b.push_bind(r.time)
+            .push_bind(r.account_id)
+            .push_bind(r.player_id)
+            .push_bind(r.group_id)
+            .push_bind(r.command().to_string());
+    });
+    qb.build().execute(pool.inner()).await?;
+    Ok(())
+}
+
 /// Insert gold given and taken rows in one statement. Empty input does nothing.
 pub async fn insert_gold_flows(pool: &DbPool, rows: &[GoldFlowRow]) -> Result<()> {
     if rows.is_empty() {
@@ -252,4 +380,21 @@ pub async fn insert_health_samples(pool: &DbPool, rows: &[HealthSampleRow]) -> R
     });
     qb.build().execute(pool.inner()).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gm_command_is_kept_whole_or_cut_on_a_character_boundary() {
+        let short = GmCommandRow::new(1, 2, 3, 4, "/i 3031, 100");
+        assert_eq!(short.command(), "/i 3031, 100");
+        let long = "é".repeat(60);
+        let cut = GmCommandRow::new(1, 2, 3, 4, &long);
+        assert_eq!(cut.command().len(), GM_COMMAND_MAX);
+        assert_eq!(cut.command(), "é".repeat(48));
+        let odd = format!("x{long}");
+        assert_eq!(GmCommandRow::new(1, 2, 3, 4, &odd).command().len(), 95);
+    }
 }

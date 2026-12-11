@@ -5,9 +5,11 @@
 
 use sqlx::Row;
 use tfs_rust_db::analytics::{
-    EconomySampleRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginHistoryRow,
-    OnlineSampleRow, SessionKind, TransferKind, insert_economy_samples, insert_gold_flows,
-    insert_health_samples, insert_item_transfers, insert_login_history, insert_online_samples,
+    EconomySampleRow, GmCommandRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginFailureRow,
+    LoginHistoryRow, OnlineSampleRow, PlayerActivityRow, SessionKind, TransferKind,
+    insert_economy_samples, insert_gm_commands, insert_gold_flows, insert_health_samples,
+    insert_item_transfers, insert_login_failures, insert_login_history, insert_online_samples,
+    insert_player_activity,
 };
 use tfs_rust_db::pool::{DbPool, DbPoolConnectOptions};
 
@@ -31,6 +33,9 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
         "DELETE FROM an_gold_flows WHERE player_id = 9201",
         "DELETE FROM an_item_transfers WHERE from_player = 9201",
         "DELETE FROM an_economy_samples WHERE time = 77",
+        "DELETE FROM an_login_failures WHERE time = 77",
+        "DELETE FROM an_player_activity WHERE player_id = 9201",
+        "DELETE FROM an_gm_commands WHERE player_id = 9201",
     ] {
         sqlx::query(sql).execute(pool.inner()).await.expect(sql);
     }
@@ -206,4 +211,73 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
         .expect("economy select")
         .get("loot_gold");
     assert_eq!(loot, 9_000);
+
+    insert_login_failures(&pool, &[]).await.expect("empty");
+    insert_login_failures(
+        &pool,
+        &[LoginFailureRow {
+            time: 77,
+            ip: 0x0100_007f,
+            account_number: 123_456,
+        }],
+    )
+    .await
+    .expect("failures");
+    let row = sqlx::query("SELECT ip, account_number FROM an_login_failures WHERE time = 77")
+        .fetch_one(pool.inner())
+        .await
+        .expect("failure select");
+    assert_eq!(row.get::<u32, _>("ip"), 0x0100_007f);
+    assert_eq!(row.get::<u32, _>("account_number"), 123_456);
+
+    insert_player_activity(&pool, &[]).await.expect("empty");
+    insert_player_activity(
+        &pool,
+        &[PlayerActivityRow {
+            time: 120,
+            account_id: 55,
+            player_id: PLAYER,
+            walk_packets: 90,
+            use_packets: 12,
+            talk_packets: 3,
+            other_packets: 40,
+            refusals: 7,
+            hotkey_uses_772: 2,
+        }],
+    )
+    .await
+    .expect("activity");
+    let row = sqlx::query(
+        "SELECT time, account_id, walk_packets, use_packets, talk_packets, other_packets, \
+                refusals, hotkey_uses_772 FROM an_player_activity WHERE player_id = 9201",
+    )
+    .fetch_one(pool.inner())
+    .await
+    .expect("activity select");
+    assert_eq!(row.get::<i64, _>("time"), 120);
+    assert_eq!(row.get::<u32, _>("account_id"), 55);
+    assert_eq!(row.get::<u32, _>("walk_packets"), 90);
+    assert_eq!(row.get::<u32, _>("use_packets"), 12);
+    assert_eq!(row.get::<u32, _>("talk_packets"), 3);
+    assert_eq!(row.get::<u32, _>("other_packets"), 40);
+    assert_eq!(row.get::<u32, _>("refusals"), 7);
+    assert_eq!(row.get::<u32, _>("hotkey_uses_772"), 2);
+
+    insert_gm_commands(&pool, &[]).await.expect("empty");
+    insert_gm_commands(
+        &pool,
+        &[GmCommandRow::new(130, 55, PLAYER, 6, "/i 3031, 100")],
+    )
+    .await
+    .expect("gm commands");
+    let row = sqlx::query(
+        "SELECT time, account_id, group_id, command FROM an_gm_commands WHERE player_id = 9201",
+    )
+    .fetch_one(pool.inner())
+    .await
+    .expect("gm select");
+    assert_eq!(row.get::<i64, _>("time"), 130);
+    assert_eq!(row.get::<u32, _>("account_id"), 55);
+    assert_eq!(row.get::<u16, _>("group_id"), 6);
+    assert_eq!(row.get::<String, _>("command"), "/i 3031, 100");
 }

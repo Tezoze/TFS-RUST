@@ -130,6 +130,8 @@ impl LoginLockout {
 
     /// Record a refused attempt (`InsertLoginAttempt(.., Failed = true)`).
     pub fn note_failure(&self, ip: Option<IpAddr>, account: &str, now: Instant) {
+        // Operator analytics sees every refused attempt, even with the limits disabled.
+        crate::login_failure_log::report(ip, account);
         if self.disabled {
             return;
         }

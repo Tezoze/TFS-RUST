@@ -616,7 +616,12 @@ fn start_analytics(
         return (crate::analytics::Analytics::disabled(), None);
     };
     let (analytics, rx) = crate::analytics::Analytics::channel(crate::analytics::QUEUE_CAPACITY);
-    let writer = io_handle.spawn(crate::analytics::writer::run_writer(rx, pool));
+    let login_failures = tfs_rust_net::login_failure_log::start();
+    let writer = io_handle.spawn(crate::analytics::writer::run_writer(
+        rx,
+        login_failures,
+        pool,
+    ));
     info!("analytics: on");
     (analytics, Some(writer))
 }

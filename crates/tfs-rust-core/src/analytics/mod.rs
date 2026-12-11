@@ -11,6 +11,7 @@
 //! every 5 minutes), `Log("lag")` and `Log("netload")`.
 
 pub(crate) mod economy;
+pub(crate) mod security;
 pub(crate) mod writer;
 
 use std::time::{Duration, Instant};
@@ -18,8 +19,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 use tfs_rust_db::analytics::{
-    EconomySampleRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginHistoryRow,
-    OnlineSampleRow, SessionKind,
+    EconomySampleRow, GmCommandRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginHistoryRow,
+    OnlineSampleRow, PlayerActivityRow, SessionKind,
 };
 
 use crate::game_world::GameWorld;
@@ -40,6 +41,8 @@ pub enum AnalyticsEvent {
     Gold(GoldFlowRow),
     Transfer(ItemTransferRow),
     Economy(EconomySampleRow),
+    Activity(PlayerActivityRow),
+    GmCommand(GmCommandRow),
 }
 
 /// Game-thread end of the analytics queue.
@@ -54,6 +57,8 @@ pub struct Analytics {
     next_online_sample: Instant,
     /// Gold rolled into monster loot since the last window sample.
     pub(crate) loot_gold: u64,
+    /// Per-character packet and refusal counters.
+    pub(crate) activity: security::ActivityCounters,
 }
 
 impl Default for Analytics {
@@ -73,6 +78,7 @@ impl Analytics {
             last_send_bytes: 0,
             next_online_sample: Instant::now(),
             loot_gold: 0,
+            activity: security::ActivityCounters::default(),
         }
     }
 
@@ -119,6 +125,9 @@ pub(crate) fn unix_now() -> i64 {
 pub(crate) fn record_session(world: &mut GameWorld, cid: CreatureId, kind: SessionKind) {
     if !world.analytics.is_enabled() {
         return;
+    }
+    if kind == SessionKind::Logout {
+        security::flush_creature(world, cid);
     }
     let Some(player) = world.creatures.player(cid) else {
         return;
@@ -179,6 +188,8 @@ pub(crate) fn record_window(world: &mut GameWorld, now: Instant) {
         events_dropped,
     };
     world.analytics.emit(AnalyticsEvent::Health(row));
+
+    security::flush_if_due(world, now);
 
     let loot_gold = std::mem::take(&mut world.analytics.loot_gold);
     if loot_gold > 0 {
