@@ -4,6 +4,7 @@
 //! - `Map::canThrowObjectTo` — `map.cpp`.
 
 use std::time::Instant;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::{ConnId, Position, WorldType};
 
@@ -97,7 +98,10 @@ impl GameWorld {
             Thing::Item(item_id) => {
                 // 772 `receiving.cc:258` silently rejects `CUMULATIVE && Count == 0`.
                 if count == 0 {
-                    let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+                    let item_type = self
+                        .items
+                        .get(item_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type);
                     let is_stackable = self
                         .items_db
                         .items
@@ -531,10 +535,12 @@ impl GameWorld {
         {
             let body = tile.body();
             if (body.flags & (tilestate::HOOKEAST | tilestate::HOOKSOUTH)) != 0
-                && let Some(it) = self
-                    .items_db
-                    .items
-                    .get(&self.items.get(item_id).map_or(0, |i| i.item_type))
+                && let Some(it) = self.items_db.items.get(
+                    &self
+                        .items
+                        .get(item_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type),
+                )
                 && it.is_hangable()
                 && !self.object_in_range(cid, map_to_pos, 1)
             {
@@ -546,7 +552,7 @@ impl GameWorld {
             Cylinder::Inventory { player_id, slot } => {
                 self.get_player_inventory_item(player_id, slot)
             }
-            _ => None,
+            Cylinder::Tile { .. } | Cylinder::Container { .. } => None,
         };
 
         // Snapshot source count to detect partial merges (772 `cract.cc:578-599`).
@@ -659,12 +665,12 @@ mod push_gate_a_tests {
         to: Position,
         mover_cfg: MonsterAiConfig,
     ) -> (CreatureId, CreatureId) {
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         // Actor player — adjacent to `from` for P12's `ObjectAccessible(…, 1)`.
         // Place on the opposite side of `to` to avoid overlapping the destination.
         let actor_pos = Position::new(from.x, from.y.saturating_sub(1), from.z);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(world, test_player("Actor", actor_pos));
         let mover = insert_monster_with_config(world, "Mover", from, 200, mover_cfg);
         (actor, mover)
@@ -772,10 +778,10 @@ mod push_gate_a_tests {
         world.settings.pvp.world_type = WorldType::NoPvp;
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         let actor_pos = Position::new(100, 99, 7); // P12: adjacent to `from` (dy=1)
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(&mut world, test_player("Actor", actor_pos));
 
         // Build a minimal NPC at `from` (no definition DB entry — `Npc::placeholder`).
@@ -872,11 +878,11 @@ mod push_phase_b_tests {
         to: Position,
     ) -> (CreatureId, CreatureId, ActionObjectRef) {
         world.clock.server_ms = server_ms;
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         // Actor adjacent to `from` (dy=1) for P12's `ObjectAccessible(…, 1)`.
         let actor_pos = Position::new(from.x, from.y.saturating_sub(1), from.z);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(world, test_player("Actor", actor_pos));
         let mover = insert_monster_with_config(world, "Mover", from, 200, Default::default());
         let obj = ActionObjectRef {
@@ -957,9 +963,9 @@ mod push_phase_b_tests {
         let to = Position::new(101, 100, 7);
         // Only set up `from` tile + actor; leave `to` without a tile (no ground).
         world.clock.server_ms = 5000;
-        ensure_walkable_tile(&mut world.map, from, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
         let actor_pos = Position::new(100, 99, 7);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(&mut world, test_player("Actor", actor_pos));
         insert_monster_with_config(&mut world, "Mover", from, 200, Default::default());
         let obj = ActionObjectRef {
@@ -982,11 +988,11 @@ mod push_phase_b_tests {
         let mut world = beat_driven_world();
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         // Actor 2 tiles away (dy=2) — NOT within range 1.
         let actor_pos = Position::new(100, 98, 7);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(&mut world, test_player("Actor", actor_pos));
         let mover = insert_monster_with_config(&mut world, "Mover", from, 200, Default::default());
 
@@ -1001,11 +1007,11 @@ mod push_phase_b_tests {
         let mut world = beat_driven_world();
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         // Actor adjacent (dy=1) — within range 1.
         let actor_pos = Position::new(100, 99, 7);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(&mut world, test_player("Actor", actor_pos));
         let mover = insert_monster_with_config(&mut world, "Mover", from, 200, Default::default());
 
@@ -1057,14 +1063,14 @@ mod push_phase_c_tests {
     use tfs_rust_content::otb::ItemType;
 
     /// Item type ID for test height items (avoids collision with 1987/2148).
-    const HEIGHT_ITEM_TYPE: u16 = 500;
+    const HEIGHT_ITEM_TYPE: ItemTypeId = ItemTypeId(500);
 
     /// Create an `ItemType` with `has_height` flag and the given `elevation` value.
     /// 772 `HEIGHT` flag + `ELEVATION` attribute (`enums.hh:760`, `info.cc:689`).
     /// `FLAG_HAS_HEIGHT` = `1 << 3` (private in `ItemType` — use raw value).
     fn height_item_type(elevation: i32) -> ItemType {
         ItemType {
-            server_id: HEIGHT_ITEM_TYPE,
+            server_id: HEIGHT_ITEM_TYPE.get(),
             flags: 1 << 3, // FLAG_HAS_HEIGHT
             elevation,
             ..Default::default()
@@ -1079,10 +1085,10 @@ mod push_phase_c_tests {
         to: Position,
         height_elevation: Option<i32>,
     ) -> (CreatureId, CreatureId) {
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         let actor_pos = Position::new(from.x, from.y.saturating_sub(1), from.z);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(world, test_player("Actor", actor_pos));
         let mover = insert_monster_with_config(world, "Mover", from, 200, Default::default());
         if let Some(elev) = height_elevation {
@@ -1162,7 +1168,7 @@ mod push_phase_c_tests {
         // Place a height item with elevation 23 on the origin tile → sum = 23 < 24.
         place_height_item(&mut world, from);
         // Dest tile at z=6 must exist.
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
 
         let rv = world.player_push_creature(actor, mover, from, to);
         assert_eq!(rv, Err(ReturnValue::NotPossible));
@@ -1177,7 +1183,7 @@ mod push_phase_c_tests {
         let to = Position::new(100, 100, 6);
         let (actor, mover) = setup_push_arena_pc(&mut world, from, to, Some(24));
         place_height_item(&mut world, from); // sum = 24 ≥ 24
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
 
         let rv = world.player_push_creature(actor, mover, from, to);
         // Should NOT be NotEnoughRoom (elevation gate passed). May fail at ThrowPossible
@@ -1195,7 +1201,7 @@ mod push_phase_c_tests {
         place_height_item(&mut world, from);
         place_height_item(&mut world, from);
         place_height_item(&mut world, from);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
 
         let rv = world.player_push_creature(actor, mover, from, to);
         assert_ne!(rv, Err(ReturnValue::NotEnoughRoom));
@@ -1211,7 +1217,7 @@ mod push_phase_c_tests {
         let (actor, mover) = setup_push_arena_pc(&mut world, from, to, Some(23));
         // Place a height item with elevation 23 on the DEST tile → sum = 23 < 24.
         place_height_item(&mut world, to);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
 
         let rv = world.player_push_creature(actor, mover, from, to);
         assert_eq!(rv, Err(ReturnValue::ThereIsNoWay)); // NOWAY
@@ -1268,7 +1274,7 @@ mod push_phase_c_tests {
         let to = Position::new(101, 100, 7);
         let (actor, mover) = setup_push_arena_pc(&mut world, from, to, None);
         // Place a ground tile at z=6 below the origin so `ThrowPossible` checks z=7.
-        ensure_walkable_tile(&mut world.map, Position::new(100, 100, 6), 1);
+        ensure_walkable_tile(&mut world.map, Position::new(100, 100, 6), ItemTypeId(1));
         set_unthrow_tile(&mut world, to);
 
         let rv = world.player_push_creature(actor, mover, from, to);
@@ -1287,7 +1293,7 @@ mod push_phase_c_tests {
         let (actor, mover) = setup_push_arena_pc(&mut world, from, to, Some(24));
         // Place height item on dest with elevation 24 → passes elevation gate.
         place_height_item(&mut world, to);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         set_avoid_tile(&mut world, to); // AVOID on dest — should be skipped for monster floor-change
 
         let rv = world.player_push_creature(actor, mover, from, to);
@@ -1353,7 +1359,7 @@ mod push_gm_bypass_tests {
             pos,
             Tile::House(HouseTile {
                 inner: TileBody {
-                    ground: Some(1),
+                    ground: Some(ItemTypeId(1)),
                     ground_item: None,
                     stacks: None,
                     flags: 0,
@@ -1370,10 +1376,10 @@ mod push_gm_bypass_tests {
         from: Position,
         to: Position,
     ) -> (CreatureId, CreatureId) {
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         let actor_pos = Position::new(from.x, from.y.saturating_sub(1), from.z);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(world, test_player("Actor", actor_pos));
         let mover =
             insert_monster_with_config(world, "Mover", from, 200, MonsterAiConfig::default());
@@ -1465,10 +1471,10 @@ mod push_gm_bypass_tests {
         let mut world = beat_driven_world();
         let from = Position::new(100, 100, 7);
         let to = Position::new(102, 100, 7); // 2 tiles away
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, to, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(1));
         let actor_pos = Position::new(100, 99, 7);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
         let actor = insert_player(&mut world, test_player("Actor", actor_pos));
         let mover =
             insert_monster_with_config(&mut world, "Mover", from, 200, MonsterAiConfig::default());
@@ -1569,7 +1575,7 @@ mod push_followup_d4_d8_tests {
         let escape = Position::new(101, 102, 7);
         let tpos = Position::new(105, 105, 7);
         for &p in &[actor_pos, mpos, bpos, cpos, escape, tpos] {
-            ensure_walkable_tile(&mut world.map, p, 1);
+            ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
         }
 
         let actor = insert_player(&mut world, test_player("Actor", actor_pos));
@@ -1623,7 +1629,7 @@ mod push_followup_d4_d8_tests {
         let bpos = Position::new(101, 100, 7);
         let escape = Position::new(101, 99, 7); // free escape for the blocker (not used)
         for &p in &[actor_pos, mpos, bpos, escape] {
-            ensure_walkable_tile(&mut world.map, p, 1);
+            ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
         }
 
         let actor = insert_player(&mut world, test_player("Actor", actor_pos));
@@ -1682,7 +1688,7 @@ mod push_followup_d4_d8_tests {
         // Actor adjacent to live position for `object_in_range`.
         let actor_pos = Position::new(101, 104, 7);
         for &p in &[live_pos, stale_from, to, actor_pos] {
-            ensure_walkable_tile(&mut world.map, p, 1);
+            ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
         }
         // Set AVOID (MAGICFIELD) on dest so the push fails there (not at range cap).
         if let Some(tile) = world.map.get_tile_mut(to) {
@@ -1729,13 +1735,13 @@ mod push_followup_d1_d2_d3_tests {
 
     /// Item type ID for test height items (avoids collision with 1987/2148).
     /// Mirrors `push_phase_c_tests::HEIGHT_ITEM_TYPE`.
-    const HEIGHT_ITEM_TYPE: u16 = 500;
+    const HEIGHT_ITEM_TYPE: ItemTypeId = ItemTypeId(500);
 
     /// `ItemType` with `has_height` flag and the given `elevation` value.
     /// 772 `HEIGHT` flag + `ELEVATION` attribute (`enums.hh:760`, `info.cc:689`).
     fn height_item_type(elevation: i32) -> ItemType {
         ItemType {
-            server_id: HEIGHT_ITEM_TYPE,
+            server_id: HEIGHT_ITEM_TYPE.get(),
             flags: 1 << 3, // FLAG_HAS_HEIGHT
             elevation,
             ..Default::default()
@@ -1746,7 +1752,10 @@ mod push_followup_d1_d2_d3_tests {
     /// Needed for `tile_is_bank_and_passable` (772 `BANK` flag) in player `MovePossible`.
     fn register_ground_bank(world: &mut GameWorld) {
         let mut new_db = (*world.items_db).clone();
-        new_db.items.insert(1, synthetic_ground_item_type(1, 150));
+        new_db.items.insert(
+            ItemTypeId(1),
+            synthetic_ground_item_type(ItemTypeId(1), 150),
+        );
         world.items_db = std::sync::Arc::new(new_db);
     }
 
@@ -1790,7 +1799,7 @@ mod push_followup_d1_d2_d3_tests {
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
         for &p in &[actor_pos, from, to] {
-            ensure_walkable_tile(&mut world.map, p, 1);
+            ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
         }
 
         let actor = insert_player(&mut world, test_player("Actor", actor_pos));
@@ -1835,7 +1844,7 @@ mod push_followup_d1_d2_d3_tests {
         // above the destination must be open.
         let to = Position::new(101, 100, 8);
         for &p in &[actor_pos, from, to] {
-            ensure_walkable_tile(&mut world.map, p, 1);
+            ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
         }
         // Place a height item on the dest tile → elevation sum = 24 ≥ 24 (passes gate).
         place_height_item(&mut world, to);
@@ -1895,7 +1904,10 @@ mod push_hole_spectator_tests {
 
     fn register_ground_bank(world: &mut GameWorld) {
         let mut new_db = (*world.items_db).clone();
-        new_db.items.insert(1, synthetic_ground_item_type(1, 150));
+        new_db.items.insert(
+            ItemTypeId(1),
+            synthetic_ground_item_type(ItemTypeId(1), 150),
+        );
         world.items_db = std::sync::Arc::new(new_db);
     }
 
@@ -1913,13 +1925,13 @@ mod push_hole_spectator_tests {
         let actor_pos = Position::new(100, 99, 7);
         let conn = ConnId(1);
 
-        ensure_walkable_tile(&mut world.map, from, 1);
-        ensure_walkable_tile(&mut world.map, actor_pos, 1);
-        ensure_walkable_tile(&mut world.map, below, 1);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, actor_pos, ItemTypeId(1));
+        ensure_walkable_tile(&mut world.map, below, ItemTypeId(1));
         world.map.insert_tile(
             hole,
             Tile::Normal(TileBody {
-                ground: Some(1),
+                ground: Some(ItemTypeId(1)),
                 ground_item: None,
                 stacks: None,
                 flags: tilestate::FLOORCHANGE_DOWN,

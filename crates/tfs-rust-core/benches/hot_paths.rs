@@ -44,7 +44,9 @@ fn insert_walkable(map: &mut Map, pos: Position) {
     map.insert_tile(
         pos,
         Tile::Normal(TileBody {
-            ground: Some(DEFAULT_TERRAIN_WAYPOINTS as u16),
+            ground: Some(tfs_rust_common::ItemTypeId(
+                DEFAULT_TERRAIN_WAYPOINTS as u16,
+            )),
             ground_item: None,
             stacks: None,
             flags: 0,

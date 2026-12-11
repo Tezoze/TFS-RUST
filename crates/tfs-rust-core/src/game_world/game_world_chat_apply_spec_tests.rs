@@ -176,7 +176,7 @@ fn e8_lua_add_condition_drunk_stacks_cycle() {
 
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, tfs_rust_common::ItemTypeId(150));
     let cid = insert_player(&mut world, test_player("Wine", pos));
     let id = cid.data().as_ffi();
     let spec = ConditionApplySpec {

@@ -215,7 +215,7 @@ impl GameWorld {
                 name = m.base.name.as_str(),
                 killer_id,
                 experience = m.experience,
-                corpse_id = m.corpse_id,
+                corpse_id = %m.corpse_id,
             );
         }
 

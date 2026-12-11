@@ -1,5 +1,6 @@
 use super::*;
 use crate::item::Item;
+use tfs_rust_common::ItemTypeId;
 
 const FLAG_STACKABLE: u32 = 1 << 7;
 const FLAG_PICKUPABLE: u32 = 1 << 5;
@@ -28,11 +29,11 @@ fn spear_stack_description_like_tfs_item_cpp() {
 fn gm_look_suffix_includes_action_and_unique_id() {
     let pos = Position::new(32098, 32203, 8);
     assert_eq!(
-        format_gm_item_look_suffix(4798, 0, 0, pos),
+        format_gm_item_look_suffix(ItemTypeId(4798), 0, 0, pos),
         "ItemID: 4798 | ActionID: 0 | UniqueID: 0 | XYZ: 32098 32203 8"
     );
     assert_eq!(
-        format_gm_item_look_suffix(1945, 1001, 2001, pos),
+        format_gm_item_look_suffix(ItemTypeId(1945), 1001, 2001, pos),
         "ItemID: 1945 | ActionID: 1001 | UniqueID: 2001 | XYZ: 32098 32203 8"
     );
 }

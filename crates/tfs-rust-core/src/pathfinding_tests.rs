@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use tfs_rust_common::ItemTypeId;
 
 use super::*;
 use crate::test_world::support::ensure_walkable_tile;
@@ -110,13 +111,13 @@ fn scan_min_terrain_waypoints_ignores_blocked_tiles() {
     let origin = Position::new(2, 2, 7);
     for x in 0..5u16 {
         for y in 0..5u16 {
-            ensure_walkable_tile(&mut map, Position::new(x, y, 7), 150);
+            ensure_walkable_tile(&mut map, Position::new(x, y, 7), ItemTypeId(150));
         }
     }
     map.insert_tile(
         Position::new(2, 1, 7),
         Tile::Normal(TileBody {
-            ground: Some(50),
+            ground: Some(ItemTypeId(50)),
 
             ground_item: None,
             stacks: None,
@@ -126,14 +127,14 @@ fn scan_min_terrain_waypoints_ignores_blocked_tiles() {
     );
     let ground_from_map = |m: &Map, pos: Position| {
         m.get_tile(pos)
-            .and_then(|t| t.body().ground.map(u32::from))
+            .and_then(|t| t.body().ground.map(|g| u32::from(g.get())))
             .unwrap_or(150)
     };
     assert_eq!(
         scan_min_terrain_waypoints(&map, origin, 2, |p| ground_from_map(&map, p)),
         150
     );
-    ensure_walkable_tile(&mut map, Position::new(2, 1, 7), 100);
+    ensure_walkable_tile(&mut map, Position::new(2, 1, 7), ItemTypeId(100));
     assert_eq!(
         scan_min_terrain_waypoints(&map, origin, 2, |p| ground_from_map(&map, p)),
         100
@@ -155,7 +156,7 @@ fn uniform_walkable_map(width: u16, ground: u16) -> Map {
         loaded_container_contents: Vec::new(),
     };
     for x in 0..width {
-        ensure_walkable_tile(&mut map, Position::new(x, 0, 7), ground);
+        ensure_walkable_tile(&mut map, Position::new(x, 0, 7), ItemTypeId(ground));
     }
     map
 }
@@ -236,7 +237,7 @@ fn reverse_with_allow_diagonal_still_uses_reverse_expansion() {
     };
     for x in 0..15u16 {
         for y in 0..15u16 {
-            ensure_walkable_tile(&mut map, Position::new(x, y, 7), 150);
+            ensure_walkable_tile(&mut map, Position::new(x, y, 7), ItemTypeId(150));
         }
     }
     let start = Position::new(7, 7, 7);
@@ -298,14 +299,14 @@ fn reverse_falls_back_to_forward_around_obstacle() {
     };
     for x in 0..7u16 {
         for y in 9..=11u16 {
-            ensure_walkable_tile(&mut map, Position::new(x, y, 7), 100);
+            ensure_walkable_tile(&mut map, Position::new(x, y, 7), ItemTypeId(100));
         }
     }
     // Tree / wall tile blocking the direct row between monster and player.
     map.insert_tile(
         Position::new(3, 10, 7),
         Tile::Normal(TileBody {
-            ground: Some(100),
+            ground: Some(ItemTypeId(100)),
 
             ground_item: None,
             stacks: None,
@@ -385,7 +386,7 @@ fn reverse_prefers_fast_tile_on_asymmetric_terrain() {
     for y in 0..3u16 {
         for x in 0..5u16 {
             let ground = if y == 1 { 50 } else { 200 };
-            ensure_walkable_tile(&mut map, Position::new(x, y, 7), ground);
+            ensure_walkable_tile(&mut map, Position::new(x, y, 7), ItemTypeId(ground));
         }
     }
     let start = Position::new(0, 1, 7);
@@ -438,7 +439,7 @@ fn reverse_obeys_allow_diagonal_false() {
     };
     for x in 0..7u16 {
         for y in 0..7u16 {
-            ensure_walkable_tile(&mut map, Position::new(x, y, 7), 100);
+            ensure_walkable_tile(&mut map, Position::new(x, y, 7), ItemTypeId(100));
         }
     }
     // Block (1, 1), (2, 2) etc., forcing detours
@@ -453,7 +454,7 @@ fn reverse_obeys_allow_diagonal_false() {
         map.insert_tile(
             bp,
             Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
 
                 ground_item: None,
                 stacks: None,
@@ -519,7 +520,7 @@ fn reverse_noway_without_fallback() {
     };
     for x in 0..7u16 {
         for y in 9..=11u16 {
-            ensure_walkable_tile(&mut map, Position::new(x, y, 7), 100);
+            ensure_walkable_tile(&mut map, Position::new(x, y, 7), ItemTypeId(100));
         }
     }
     // Block entire column x=4, completely separating start (1, 10) from target (5, 10).
@@ -529,7 +530,7 @@ fn reverse_noway_without_fallback() {
         map.insert_tile(
             Position::new(4, y, 7),
             Tile::Normal(TileBody {
-                ground: Some(100),
+                ground: Some(ItemTypeId(100)),
 
                 ground_item: None,
                 stacks: None,
@@ -880,7 +881,7 @@ fn cyclops_quad_uniform_map_excluding(
             if exclude.contains(&pos) {
                 continue;
             }
-            ensure_walkable_tile(&mut map, pos, 102);
+            ensure_walkable_tile(&mut map, pos, ItemTypeId(102));
         }
     }
     map

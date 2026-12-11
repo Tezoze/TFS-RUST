@@ -129,7 +129,7 @@ impl Cylinder {
     pub fn as_tile(&self) -> Option<Position> {
         match self {
             Self::Tile { pos } => Some(*pos),
-            _ => None,
+            Self::Container { .. } | Self::Inventory { .. } => None,
         }
     }
 
@@ -137,7 +137,7 @@ impl Cylinder {
     pub fn as_container(&self) -> Option<ItemId> {
         match self {
             Self::Container { item_id, .. } => Some(*item_id),
-            _ => None,
+            Self::Tile { .. } | Self::Inventory { .. } => None,
         }
     }
 
@@ -145,7 +145,7 @@ impl Cylinder {
     pub fn as_inventory(&self) -> Option<(CreatureId, u8)> {
         match self {
             Self::Inventory { player_id, slot } => Some((*player_id, *slot)),
-            _ => None,
+            Self::Tile { .. } | Self::Container { .. } => None,
         }
     }
 
@@ -194,12 +194,17 @@ impl VirtualCylinder {
         _thing: Thing,
         _count: u32,
         _flags: CylinderFlags,
-    ) -> ReturnValue {
-        ReturnValue::NotPossible
+    ) -> Result<(), ReturnValue> {
+        Err(ReturnValue::NotPossible)
     }
 
-    pub fn query_remove(&self, _thing: Thing, _count: u32, _flags: CylinderFlags) -> ReturnValue {
-        ReturnValue::NotPossible
+    pub fn query_remove(
+        &self,
+        _thing: Thing,
+        _count: u32,
+        _flags: CylinderFlags,
+    ) -> Result<(), ReturnValue> {
+        Err(ReturnValue::NotPossible)
     }
 }
 
@@ -253,7 +258,7 @@ mod tests {
         let virt = VirtualCylinder::instance();
         assert_eq!(
             virt.query_add(0, Thing::Item(ItemId::default()), 1, CylinderFlags::NONE),
-            ReturnValue::NotPossible
+            Err(ReturnValue::NotPossible)
         );
     }
 

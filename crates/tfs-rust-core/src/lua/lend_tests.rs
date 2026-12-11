@@ -7,6 +7,7 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
+use tfs_rust_common::ItemTypeId;
 
 use crate::cylinder::CylinderFlags;
 use crate::event_dispatcher::{EventDispatcher, TileMoveEventItem};
@@ -18,7 +19,7 @@ use crate::tile::Tile;
 use tfs_rust_common::Position;
 use tfs_rust_content::otb::ItemType;
 
-const TILE_AID_TYPE: u16 = 9202;
+const TILE_AID_TYPE: ItemTypeId = ItemTypeId(9202);
 const DROP_TYPE: u16 = 2148;
 /// `premium_bridge.lua` action id: AddItem on a tile holding it fires `onItemMove`.
 const BRIDGE_AID: u16 = 3052;
@@ -70,7 +71,7 @@ impl EventDispatcher for Recorder {
     fn on_item_move(
         &self,
         _item: ItemId,
-        _item_type: u16,
+        _item_type: ItemTypeId,
         _action_id: u16,
         _unique_id: u16,
         pos: Position,
@@ -108,8 +109,8 @@ fn world_with_recorder() -> (GameWorld, Rc<RefCell<Log>>) {
     items.insert(
         TILE_AID_TYPE,
         ItemType {
-            id: TILE_AID_TYPE,
-            server_id: TILE_AID_TYPE,
+            id: TILE_AID_TYPE.get(),
+            server_id: TILE_AID_TYPE.get(),
             moveable_override: Some(true),
             ..Default::default()
         },
@@ -121,7 +122,7 @@ fn world_with_recorder() -> (GameWorld, Rc<RefCell<Log>>) {
     });
     world.map.insert_tile(DEST, Tile::empty_normal());
     if let Some(tile) = world.map.get_tile_mut(DEST) {
-        tile.body_mut().ground = Some(100);
+        tile.body_mut().ground = Some(ItemTypeId(100));
     }
     let mut sibling = Item::new_single(TILE_AID_TYPE);
     sibling.set_action_id(BRIDGE_AID);

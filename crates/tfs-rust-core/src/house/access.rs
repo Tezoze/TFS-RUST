@@ -252,7 +252,7 @@ pub fn can_edit_access_list(level: AccessHouseLevel, list_id: u32) -> bool {
     match level {
         AccessHouseLevel::Owner => true,
         AccessHouseLevel::SubOwner => list_id == GUEST_LIST,
-        _ => false,
+        AccessHouseLevel::NotInvited | AccessHouseLevel::Guest => false,
     }
 }
 

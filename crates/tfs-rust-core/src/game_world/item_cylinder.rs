@@ -3,6 +3,7 @@
 //! - `Game::internalGetCylinder`, `internalGetThing`, `internalAddItem`, `internalRemoveItem` — `game.cpp`.
 //! - `Tile::queryAdd` / `Tile::addThing` (ground, splash replace, always-on-top insert) — `tile.cpp`.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::creature::CreatureKind;
@@ -263,24 +264,24 @@ impl GameWorld {
         pos: Position,
         item_id: ItemId,
         flags: CylinderFlags,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let Some(tile) = self.map.get_tile(pos) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         // Max items check
         if tile.total_item_count() >= 0xFFFF {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
         if flags.contains(CylinderFlags::NO_LIMIT) {
-            return ReturnValue::NoError;
+            return Ok(());
         }
         // C++ ref: `operate.cc:451` `IsMapBlocked` — BANK/UNPASS/UNLAY/HANG hooks;
         // `CheckMapDestination` / `CheckMapPlace` throw `NOROOM` (`operate.cc:486`, `:601`).
         if self.is_map_blocked(pos, item_id) {
-            return ReturnValue::NotEnoughRoom;
+            return Err(ReturnValue::NotEnoughRoom);
         }
         let Some(item) = self.items.get(item_id) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         let it = self.items_db.items.get(&item.item_type);
         // Blocking item can't be placed where non-ghost creatures are
@@ -288,10 +289,10 @@ impl GameWorld {
         if is_blocking && !flags.contains(CylinderFlags::IGNORE_BLOCK_CREATURE) {
             let body = tile.body();
             if !body.creatures().is_empty() {
-                return ReturnValue::NotEnoughRoom;
+                return Err(ReturnValue::NotEnoughRoom);
             }
         }
-        ReturnValue::NoError
+        Ok(())
     }
 
     /// 772 `IsMapBlocked` — destination tile validity for thrown/placed items (`operate.cc:451`).
@@ -443,7 +444,10 @@ impl GameWorld {
         for slot in crate::inventory::PLAYER_INVENTORY_SLOT_FIRST
             ..=crate::inventory::PLAYER_INVENTORY_SLOT_LAST
         {
-            if self.player_query_add(cid, slot, item_id, count, flags) != ReturnValue::NoError {
+            if self
+                .player_query_add(cid, slot, item_id, count, flags)
+                .is_err()
+            {
                 continue;
             }
             // For same-type stackable destinations, ensure there is room to merge.
@@ -481,9 +485,11 @@ impl GameWorld {
                 continue;
             };
             if container_id == item_id
-                || !self
-                    .items_db
-                    .is_container(self.items.get(container_id).map_or(0, |i| i.item_type))
+                || !self.items_db.is_container(
+                    self.items
+                        .get(container_id)
+                        .map_or(ItemTypeId(0), |i| i.item_type),
+                )
             {
                 continue;
             }
@@ -498,14 +504,16 @@ impl GameWorld {
                     }
                     if self.items_stack_mergeable(item_id, child)
                         && self.items.get(child).is_some_and(|c| c.count < 100)
-                        && self.container_query_add(
-                            container_id,
-                            idx as i32,
-                            item_id,
-                            count,
-                            flags,
-                            Some(cid),
-                        ) == ReturnValue::NoError
+                        && self
+                            .container_query_add(
+                                container_id,
+                                idx as i32,
+                                item_id,
+                                count,
+                                flags,
+                                Some(cid),
+                            )
+                            .is_ok()
                     {
                         accepted = Some(idx as i32);
                         break;
@@ -513,14 +521,16 @@ impl GameWorld {
                 }
             }
             if accepted.is_none()
-                && self.container_query_add(
-                    container_id,
-                    crate::cylinder::INDEX_WHEREEVER,
-                    item_id,
-                    count,
-                    flags,
-                    Some(cid),
-                ) == ReturnValue::NoError
+                && self
+                    .container_query_add(
+                        container_id,
+                        crate::cylinder::INDEX_WHEREEVER,
+                        item_id,
+                        count,
+                        flags,
+                        Some(cid),
+                    )
+                    .is_ok()
             {
                 accepted = Some(crate::cylinder::INDEX_WHEREEVER);
             }
@@ -750,7 +760,7 @@ impl GameWorld {
         &mut self,
         pos: Position,
         item_id: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
     ) -> Result<ItemId, ReturnValue> {
         let old_ground = self
             .map
@@ -898,9 +908,9 @@ mod detach_tile_flag_tests {
     use tfs_rust_common::Position;
     use tfs_rust_content::otb::ItemType;
 
-    fn register_type(world: &mut GameWorld, item_type_id: u16, mut it: ItemType) {
-        it.id = item_type_id;
-        it.server_id = item_type_id;
+    fn register_type(world: &mut GameWorld, item_type_id: ItemTypeId, mut it: ItemType) {
+        it.id = item_type_id.get();
+        it.server_id = item_type_id.get();
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         items.insert(item_type_id, it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -915,7 +925,7 @@ mod detach_tile_flag_tests {
     #[test]
     fn tile_to_tile_move_clears_source_blocksolid() {
         let mut world = minimal_world();
-        const TABLE: u16 = 9201;
+        const TABLE: ItemTypeId = ItemTypeId(9201);
         let mut table = ItemType::default();
         table.block_solid_override = Some(true);
         table.moveable_override = Some(true);
@@ -926,7 +936,7 @@ mod detach_tile_flag_tests {
         for pos in [from, to] {
             world.map.insert_tile(pos, Tile::empty_normal());
             if let Some(tile) = world.map.get_tile_mut(pos) {
-                tile.body_mut().ground = Some(100);
+                tile.body_mut().ground = Some(ItemTypeId(100));
             }
         }
 
@@ -991,14 +1001,14 @@ mod item_move_event_tests {
     use tfs_rust_common::Position;
     use tfs_rust_content::otb::ItemType;
 
-    const TILE_AID_TYPE: u16 = 9202;
-    const DROP_TYPE: u16 = 2148;
+    const TILE_AID_TYPE: ItemTypeId = ItemTypeId(9202);
+    const DROP_TYPE: ItemTypeId = ItemTypeId(2148);
     const BRIDGE_AID: u16 = 3052;
 
     #[derive(Clone, Debug)]
     struct ItemMoveCall {
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         pos: Position,
         is_add: bool,
@@ -1017,7 +1027,7 @@ mod item_move_event_tests {
         fn on_item_move(
             &self,
             item: ItemId,
-            item_type: u16,
+            item_type: ItemTypeId,
             action_id: u16,
             _unique_id: u16,
             pos: Position,
@@ -1043,9 +1053,9 @@ mod item_move_event_tests {
         }
     }
 
-    fn register_type(world: &mut GameWorld, item_type_id: u16, mut it: ItemType) {
-        it.id = item_type_id;
-        it.server_id = item_type_id;
+    fn register_type(world: &mut GameWorld, item_type_id: ItemTypeId, mut it: ItemType) {
+        it.id = item_type_id.get();
+        it.server_id = item_type_id.get();
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         items.insert(item_type_id, it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -1058,7 +1068,7 @@ mod item_move_event_tests {
     fn insert_walkable(world: &mut GameWorld, pos: Position) {
         world.map.insert_tile(pos, Tile::empty_normal());
         if let Some(tile) = world.map.get_tile_mut(pos) {
-            tile.body_mut().ground = Some(100);
+            tile.body_mut().ground = Some(ItemTypeId(100));
         }
     }
 

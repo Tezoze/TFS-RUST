@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_support::{insert_player, minimal_world, test_player};
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_content::vocations::{VocationDef, VocationFormula, VocationRegistry};
 
@@ -260,7 +261,6 @@ fn npc_look_uses_name_as_is() {
 fn lua_item_remove_repairs_missing_container_parent() {
     use crate::container::Container;
     use crate::item::Item;
-    use slotmap::Key;
     use std::sync::Arc;
     use tfs_rust_content::otb::ItemType;
 
@@ -272,7 +272,7 @@ fn lua_item_remove_repairs_missing_container_parent() {
     meat_ty.flags = 1 << 7; // FLAG_STACKABLE — otb.rs
     {
         let mut db = (*world.items_db).clone();
-        db.items.insert(2666, meat_ty);
+        db.items.insert(ItemTypeId(2666), meat_ty);
         world.items_db = Arc::new(db);
     }
 
@@ -301,9 +301,7 @@ fn lua_item_remove_repairs_missing_container_parent() {
     }
     assert!(world.items.get(meat).unwrap().parent.is_none());
 
-    let ok = world
-        .lua_script_item_remove(meat.data().as_ffi(), 1)
-        .expect("remove");
+    let ok = world.remove_item_count(meat, 1).expect("remove");
     assert!(ok);
     assert_eq!(world.items.get(meat).map(|i| i.count), Some(4));
     assert!(world.items.get(meat).unwrap().parent.is_some());
@@ -319,7 +317,7 @@ fn lua_player_remove_item_returns_false_when_short() {
     let pos = Position::new(50, 50, 7);
     let cid = insert_player(&mut world, test_player("Fisher", pos));
     let ok = world
-        .lua_script_remove_item(cid.data().as_ffi(), 3976, 1, -1, false)
+        .lua_script_remove_item(cid.data().as_ffi(), ItemTypeId(3976), 1, -1, false)
         .expect("player exists");
     assert!(!ok, "missing worms must be false, not an error");
 }
@@ -343,7 +341,7 @@ fn lua_transform_empty_fluid_is_not_water() {
     };
     {
         let mut db = (*world.items_db).clone();
-        db.items.insert(2006, vial);
+        db.items.insert(ItemTypeId(2006), vial);
         world.items_db = Arc::new(db);
     }
 
@@ -351,10 +349,14 @@ fn lua_transform_empty_fluid_is_not_water() {
     item.set_fluid_type(10);
     let iid = world.items.insert(item);
     world
-        .lua_script_item_transform(iid.data().as_ffi(), 2006, 0)
+        .transform_item(iid, ItemTypeId(2006), 0)
         .expect("transform");
 
-    let it = world.items_db.items.get(&2006).expect("vial type");
+    let it = world
+        .items_db
+        .items
+        .get(&ItemTypeId(2006))
+        .expect("vial type");
     let item = world.items.get(iid).expect("vial");
     assert_eq!(item.get_sub_type(it), 0, "empty fluid subtype");
     assert_eq!(item.wire_count_byte(it), 0, "wire must not send water=1");
@@ -374,17 +376,16 @@ fn lua_transform_empty_fluid_is_not_water() {
 fn add_item_full_backpack_hydrates_container_registry() {
     use crate::inventory::InventorySlot;
     use crate::test_support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
-    use slotmap::Key;
     use tfs_rust_common::{Position, ScriptContext};
 
     let mut world = minimal_world();
     let pos = Position::new(50, 50, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, test_player("Newbie", pos));
     let bag = world
-        .lua_script_player_add_item_full(
-            cid.data().as_ffi(),
-            1987,
+        .add_item_to_player(
+            cid,
+            ItemTypeId(1987),
             1,
             1,
             false,
@@ -397,7 +398,7 @@ fn add_item_full_backpack_hydrates_container_registry() {
         "backpack must be a registered Container"
     );
     let ham = world
-        .lua_script_container_add_item(bag, 2674, 1, -1, 0)
+        .lua_script_container_add_item(bag, ItemTypeId(2674), 1, -1, 0)
         .expect("addItem into backpack");
     assert!(ham.is_some(), "hydrated backpack accepts addItem");
 }

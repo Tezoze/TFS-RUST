@@ -5,7 +5,7 @@
 //! IDs / aid bands: `data/defs/tools.lua` `moveItemPolicy` + `actionIds.blockingTile`.
 //! Corpus: 772 `operate.cc` `CheckMoveObject` (moveability, pickup, range) runs before this.
 
-use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::cylinder::Cylinder;
@@ -15,18 +15,22 @@ use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
 /// TFS `eventPlayerOnMoveItem` — after native `queryAdd`, before transfer.
-pub fn on_player_move_item(world: &mut GameWorld, item: ItemId, to: &Cylinder) -> ReturnValue {
+pub fn on_player_move_item(
+    world: &mut GameWorld,
+    item: ItemId,
+    to: &Cylinder,
+) -> Result<(), ReturnValue> {
     let policy = &world.tool_ids.move_item_policy;
     let Some(item_ref) = world.items.get(item) else {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     };
     if policy.is_quest_object_aid(item_ref.action_id()) {
-        return ReturnValue::NotMoveable;
+        return Err(ReturnValue::NotMoveable);
     }
     let item_type = item_ref.item_type;
-    if let Some(&new_type) = policy.pre_move_transforms.get(&item_type) {
+    if let Some(&new_type) = policy.pre_move_transforms.get(&item_type.get()) {
         world
-            .lua_script_item_transform(item.data().as_ffi(), new_type, -1)
+            .transform_item(item, ItemTypeId(new_type), -1)
             .log_refused();
     }
     if let Cylinder::Tile { pos } = to
@@ -35,9 +39,9 @@ pub fn on_player_move_item(world: &mut GameWorld, item: ItemId, to: &Cylinder) -
         && let Some(ground) = world.items.get(ground_id)
         && ground.action_id() == blocking_aid
     {
-        return ReturnValue::NotEnoughRoom;
+        return Err(ReturnValue::NotEnoughRoom);
     }
-    ReturnValue::NoError
+    Ok(())
 }
 
 /// TFS `eventPlayerOnItemMoved` — after successful transfer.
@@ -46,12 +50,12 @@ pub fn on_player_item_moved(world: &mut GameWorld, item: ItemId, to: &Cylinder) 
     let Some(item_ref) = world.items.get(item) else {
         return;
     };
-    let Some(&new_type) = policy.post_move_transforms.get(&item_ref.item_type) else {
+    let Some(&new_type) = policy.post_move_transforms.get(&item_ref.item_type.get()) else {
         return;
     };
     let effect_id = policy.post_move_effect_id;
     world
-        .lua_script_item_transform(item.data().as_ffi(), new_type, -1)
+        .transform_item(item, ItemTypeId(new_type), -1)
         .log_refused();
     if let (Some(effect_id), Some(pos)) = (effect_id, cylinder_effect_position(world, to)) {
         world.broadcast_magic_effect(pos, effect_id);
@@ -97,11 +101,11 @@ mod tests {
     fn register_item_types(world: &mut GameWorld, type_ids: &[u16]) {
         let db = Arc::make_mut(&mut world.items_db);
         for &id in type_ids {
-            db.items.entry(id).or_default();
+            db.items.entry(ItemTypeId(id)).or_default();
         }
     }
 
-    fn place_ground(world: &mut GameWorld, pos: Position, type_id: u16, aid: u16) {
+    fn place_ground(world: &mut GameWorld, pos: Position, type_id: ItemTypeId, aid: u16) {
         let mut item = Item::new_single(type_id);
         if aid != 0 {
             item.set_action_id(aid);
@@ -120,7 +124,12 @@ mod tests {
         );
     }
 
-    fn insert_item_on_tile(world: &mut GameWorld, pos: Position, type_id: u16, aid: u16) -> ItemId {
+    fn insert_item_on_tile(
+        world: &mut GameWorld,
+        pos: Position,
+        type_id: ItemTypeId,
+        aid: u16,
+    ) -> ItemId {
         let mut item = Item::new_single(type_id);
         if aid != 0 {
             item.set_action_id(aid);
@@ -141,13 +150,13 @@ mod tests {
         }
         let mut world = load_policy_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
-        let iid = insert_item_on_tile(&mut world, pos, 2148, 1500);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+        let iid = insert_item_on_tile(&mut world, pos, ItemTypeId(2148), 1500);
         let to = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, to, 100);
+        ensure_walkable_tile(&mut world.map, to, ItemTypeId(100));
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos: to }),
-            ReturnValue::NotMoveable
+            Err(ReturnValue::NotMoveable)
         );
     }
 
@@ -169,15 +178,18 @@ mod tests {
         let to_id = world.tool_ids.move_item_policy.pre_move_transforms[&from_id];
         register_item_types(&mut world, &[from_id, to_id]);
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
-        let iid = insert_item_on_tile(&mut world, pos, from_id, 0);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+        let iid = insert_item_on_tile(&mut world, pos, ItemTypeId(from_id), 0);
         let dest = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, dest, 100);
+        ensure_walkable_tile(&mut world.map, dest, ItemTypeId(100));
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos: dest }),
-            ReturnValue::NoError
+            Ok(())
         );
-        assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(to_id));
+        assert_eq!(
+            world.items.get(iid).map(|i| i.item_type),
+            Some(ItemTypeId(to_id))
+        );
     }
 
     #[test]
@@ -196,12 +208,12 @@ mod tests {
             .expect("blockingTile in tools.lua");
         let from = Position::new(100, 100, 7);
         let to = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, from, 100);
-        place_ground(&mut world, to, 100, blocking_aid);
-        let iid = insert_item_on_tile(&mut world, from, 2148, 0);
+        ensure_walkable_tile(&mut world.map, from, ItemTypeId(100));
+        place_ground(&mut world, to, ItemTypeId(100), blocking_aid);
+        let iid = insert_item_on_tile(&mut world, from, ItemTypeId(2148), 0);
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos: to }),
-            ReturnValue::NotEnoughRoom
+            Err(ReturnValue::NotEnoughRoom)
         );
     }
 
@@ -223,10 +235,13 @@ mod tests {
         let closed_id = world.tool_ids.move_item_policy.post_move_transforms[&open_id];
         register_item_types(&mut world, &[open_id, closed_id]);
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
-        let iid = insert_item_on_tile(&mut world, pos, open_id, 0);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+        let iid = insert_item_on_tile(&mut world, pos, ItemTypeId(open_id), 0);
         on_player_item_moved(&mut world, iid, &Cylinder::Tile { pos });
-        assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(closed_id));
+        assert_eq!(
+            world.items.get(iid).map(|i| i.item_type),
+            Some(ItemTypeId(closed_id))
+        );
     }
 
     #[test]
@@ -234,11 +249,11 @@ mod tests {
         let mut world = minimal_world();
         world.tool_ids.move_item_policy = MoveItemPolicyTables::default();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
-        let iid = insert_item_on_tile(&mut world, pos, 2148, 1500);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+        let iid = insert_item_on_tile(&mut world, pos, ItemTypeId(2148), 1500);
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos }),
-            ReturnValue::NoError
+            Ok(())
         );
     }
 }

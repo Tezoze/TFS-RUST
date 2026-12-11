@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_lua::ActionDef;
 
@@ -72,7 +73,12 @@ impl ActionRegistry {
     }
 
     /// C++ `Actions::getAction` — `uniqueItemMap` → `actionItemMap` → `useItemMap`.
-    pub fn get(&self, item_type: u16, action_id: u16, unique_id: u16) -> Option<&ActionEntry> {
+    pub fn get(
+        &self,
+        item_type: ItemTypeId,
+        action_id: u16,
+        unique_id: u16,
+    ) -> Option<&ActionEntry> {
         if unique_id != 0
             && let Some(entry) = self.by_unique_id.get(&unique_id)
         {
@@ -83,15 +89,15 @@ impl ActionRegistry {
         {
             return Some(entry);
         }
-        self.by_item_id.get(&item_type)
+        self.by_item_id.get(&item_type.get())
     }
 
     /// O(1) membership matching [`Self::get`] (no Lua, no userdata).
     #[inline]
-    pub fn has_event(&self, item_type: u16, action_id: u16, unique_id: u16) -> bool {
+    pub fn has_event(&self, item_type: ItemTypeId, action_id: u16, unique_id: u16) -> bool {
         (unique_id != 0 && self.by_unique_id.contains_key(&unique_id))
             || (action_id != 0 && self.by_action_id.contains_key(&action_id))
-            || self.by_item_id.contains_key(&item_type)
+            || self.by_item_id.contains_key(&item_type.get())
     }
 
     pub fn len(&self) -> usize {

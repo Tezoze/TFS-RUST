@@ -104,13 +104,14 @@ mod tests {
     use crate::combat::{CombatDamage, CombatParams};
     use crate::inventory::InventorySlot;
     use crate::test_support::{insert_player, minimal_world, test_player};
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_common::Position;
     use tfs_rust_content::item_abilities::combat_absorb_index;
     use tfs_rust_content::otb::ItemType;
 
-    fn register_type(world: &mut GameWorld, item_type_id: u16, mut it: ItemType) {
-        it.id = item_type_id;
-        it.server_id = item_type_id;
+    fn register_type(world: &mut GameWorld, item_type_id: ItemTypeId, mut it: ItemType) {
+        it.id = item_type_id.get();
+        it.server_id = item_type_id.get();
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         items.insert(item_type_id, it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -130,8 +131,8 @@ mod tests {
             ..Default::default()
         };
         it.abilities.absorb_percent[combat_absorb_index(CombatType::Physical)] = 20;
-        register_type(&mut world, 2164, it);
-        let typed = world.items_db.items.get(&2164).expect("type");
+        register_type(&mut world, ItemTypeId(2164), it);
+        let typed = world.items_db.items.get(&ItemTypeId(2164)).expect("type");
         let iid = world
             .items
             .insert(crate::item::Item::from_item_type(typed, 1));
@@ -172,7 +173,7 @@ mod tests {
             ..Default::default()
         };
         it.abilities.absorb_percent[combat_absorb_index(CombatType::Physical)] = 80;
-        register_type(&mut world, 2197, it);
+        register_type(&mut world, ItemTypeId(2197), it);
         let mut item = crate::item::Item::new_single(2197);
         item.set_charges(1);
         let iid = world.items.insert(item);
@@ -227,8 +228,8 @@ mod tests {
             ..Default::default()
         };
         it.abilities.absorb_percent[combat_absorb_index(CombatType::Physical)] = 100;
-        register_type(&mut world, 2164, it);
-        let typed = world.items_db.items.get(&2164).expect("type");
+        register_type(&mut world, ItemTypeId(2164), it);
+        let typed = world.items_db.items.get(&ItemTypeId(2164)).expect("type");
         let iid = world
             .items
             .insert(crate::item::Item::from_item_type(typed, 1));
@@ -293,8 +294,8 @@ mod tests {
             ..Default::default()
         };
         it.abilities.absorb_percent[combat_absorb_index(CombatType::Physical)] = 20;
-        register_type(&mut world, 2164, it);
-        let typed = world.items_db.items.get(&2164).expect("type");
+        register_type(&mut world, ItemTypeId(2164), it);
+        let typed = world.items_db.items.get(&ItemTypeId(2164)).expect("type");
         let iid = world
             .items
             .insert(crate::item::Item::from_item_type(typed, 1));

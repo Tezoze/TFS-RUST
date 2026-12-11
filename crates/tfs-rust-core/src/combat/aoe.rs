@@ -12,7 +12,7 @@
 //! - Tile item create — `Combat::combatTileEffects` — `combat.cpp:557`.
 //! - Distance FX — `Combat::postCombatEffects` — `combat.cpp:643`.
 
-use std::cell::Cell;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, ConditionType, WorldType, ZoneType};
@@ -29,28 +29,6 @@ use crate::item::attributes::ItemAttributes;
 use crate::login_out::creature_wire_id;
 use crate::return_value::ReturnValue;
 use tfs_rust_lua::ScriptResult;
-
-thread_local! {
-    /// Set around `player_cast_rune`'s Lua callback so `Combat` / `MassCombat` /
-    /// `CreateField` can move `EarliestSpellTime` (`magic.cc:829`, `:882`, `:1079`).
-    static RUNE_EFFECT_EXHAUST: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Arms rune-effect spell exhaust for the duration of a rune `onCastSpell`.
-pub(crate) struct RuneEffectExhaustScope;
-
-impl RuneEffectExhaustScope {
-    pub(crate) fn enter() -> Self {
-        RUNE_EFFECT_EXHAUST.with(|flag| flag.set(true));
-        Self
-    }
-}
-
-impl Drop for RuneEffectExhaustScope {
-    fn drop(&mut self) {
-        RUNE_EFFECT_EXHAUST.with(|flag| flag.set(false));
-    }
-}
 
 /// Tile iteration result from 772 `ExecuteCircleSpell` filtering (`magic.cc:468-500`).
 ///
@@ -232,33 +210,33 @@ pub(crate) fn combat_type_from_lua(value: i32) -> CombatType {
 }
 
 /// TFS `const.h` / `combatTileEffects` field & wall item ids.
-const ITEM_FIREFIELD_PVP_FULL: u16 = 2118;
-const ITEM_FIREFIELD_PVP_MEDIUM: u16 = 2119;
-const ITEM_FIREFIELD_PVP_SMALL: u16 = 2120;
-const ITEM_FIREFIELD_PERSISTENT_FULL: u16 = 2123;
-const ITEM_FIREFIELD_PERSISTENT_MEDIUM: u16 = 2124;
-const ITEM_FIREFIELD_PERSISTENT_SMALL: u16 = 2125;
-const ITEM_FIREFIELD_NOPVP: u16 = 2131;
-const ITEM_POISONFIELD_PVP: u16 = 2121;
-const ITEM_POISONFIELD_PERSISTENT: u16 = 2127;
-const ITEM_POISONFIELD_NOPVP: u16 = 2134;
-const ITEM_ENERGYFIELD_PVP: u16 = 2122;
-const ITEM_ENERGYFIELD_PERSISTENT: u16 = 2126;
-const ITEM_ENERGYFIELD_NOPVP: u16 = 2135;
-const ITEM_MAGICWALL: u16 = 2128;
-const ITEM_MAGICWALL_PERSISTENT: u16 = 2129;
-const ITEM_MAGICWALL_NOPVP: u16 = 20669;
-const ITEM_WILDGROWTH: u16 = 2130;
-const ITEM_WILDGROWTH_PERSISTENT: u16 = 3635;
-const ITEM_WILDGROWTH_NOPVP: u16 = 20670;
+const ITEM_FIREFIELD_PVP_FULL: ItemTypeId = ItemTypeId(2118);
+const ITEM_FIREFIELD_PVP_MEDIUM: ItemTypeId = ItemTypeId(2119);
+const ITEM_FIREFIELD_PVP_SMALL: ItemTypeId = ItemTypeId(2120);
+const ITEM_FIREFIELD_PERSISTENT_FULL: ItemTypeId = ItemTypeId(2123);
+const ITEM_FIREFIELD_PERSISTENT_MEDIUM: ItemTypeId = ItemTypeId(2124);
+const ITEM_FIREFIELD_PERSISTENT_SMALL: ItemTypeId = ItemTypeId(2125);
+const ITEM_FIREFIELD_NOPVP: ItemTypeId = ItemTypeId(2131);
+const ITEM_POISONFIELD_PVP: ItemTypeId = ItemTypeId(2121);
+const ITEM_POISONFIELD_PERSISTENT: ItemTypeId = ItemTypeId(2127);
+const ITEM_POISONFIELD_NOPVP: ItemTypeId = ItemTypeId(2134);
+const ITEM_ENERGYFIELD_PVP: ItemTypeId = ItemTypeId(2122);
+const ITEM_ENERGYFIELD_PERSISTENT: ItemTypeId = ItemTypeId(2126);
+const ITEM_ENERGYFIELD_NOPVP: ItemTypeId = ItemTypeId(2135);
+const ITEM_MAGICWALL: ItemTypeId = ItemTypeId(2128);
+const ITEM_MAGICWALL_PERSISTENT: ItemTypeId = ItemTypeId(2129);
+const ITEM_MAGICWALL_NOPVP: ItemTypeId = ItemTypeId(20669);
+const ITEM_WILDGROWTH: ItemTypeId = ItemTypeId(2130);
+const ITEM_WILDGROWTH_PERSISTENT: ItemTypeId = ItemTypeId(3635);
+const ITEM_WILDGROWTH_NOPVP: ItemTypeId = ItemTypeId(20670);
 
 /// Remap CREATEITEM id — TFS `Combat::combatTileEffects` (`combat.cpp:560-614`).
 fn remap_create_item_id(
-    raw: u16,
+    raw: ItemTypeId,
     world_type: WorldType,
     tile_zone: ZoneType,
     caster_is_player_or_summon: bool,
-) -> u16 {
+) -> ItemTypeId {
     let mut item_id = match raw {
         ITEM_FIREFIELD_PERSISTENT_FULL => ITEM_FIREFIELD_PVP_FULL,
         ITEM_FIREFIELD_PERSISTENT_MEDIUM => ITEM_FIREFIELD_PVP_MEDIUM,
@@ -286,7 +264,7 @@ fn remap_create_item_id(
     item_id
 }
 
-fn create_item_applies_infight(item_id: u16) -> bool {
+fn create_item_applies_infight(item_id: ItemTypeId) -> bool {
     matches!(
         item_id,
         ITEM_FIREFIELD_PVP_FULL | ITEM_POISONFIELD_PVP | ITEM_ENERGYFIELD_PVP
@@ -407,7 +385,7 @@ impl GameWorld {
         // `Combat` / `MassCombat` / the field spells pass their target (`magic.cc:823`,
         // `:876`, `:1073`, `:1138`, `:1204`), a self-centred spell its own field, and
         // `AngleCombat` (waves, beams) does not call it at all.
-        let directional = caster_pos != center && !RUNE_EFFECT_EXHAUST.with(|f| f.get());
+        let directional = caster_pos != center && !self.script_env.rune_effect_exhaust;
         if request.aggressive
             && !directional
             && let Some(caster) = caster_id
@@ -489,7 +467,7 @@ impl GameWorld {
                 && let Some(&(tile_pos, zone)) = create_tiles.iter().find(|(p, _)| *p == tile)
             {
                 let item_type = remap_create_item_id(
-                    request.create_item as u16,
+                    ItemTypeId(request.create_item as u16),
                     world_type,
                     zone,
                     caster_is_player_or_summon,
@@ -653,7 +631,7 @@ impl GameWorld {
         caster: Option<CreatureId>,
         request: &CombatExecuteRequest,
     ) {
-        let armed = RUNE_EFFECT_EXHAUST.with(|flag| flag.get());
+        let armed = self.script_env.rune_effect_exhaust;
         if !armed || !request.aggressive {
             return;
         }
@@ -826,10 +804,9 @@ mod tests {
             "a spoken combat must not take the rune CheckMana clock"
         );
 
-        {
-            let _scope = RuneEffectExhaustScope::enter();
-            world.combat_execute_from_lua(&req).expect("rune combat");
-        }
+        world.script_env.rune_effect_exhaust = true;
+        world.combat_execute_from_lua(&req).expect("rune combat");
+        world.script_env.rune_effect_exhaust = false;
         assert_eq!(
             world
                 .creatures

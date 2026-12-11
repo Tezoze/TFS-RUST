@@ -173,7 +173,10 @@ fn resolve_log_path(kind: &str) -> Result<PathBuf, &'static str> {
                 }
                 relative.push(part);
             }
-            _ => return Err("log kind must be a relative path"),
+            Component::Prefix(_)
+            | Component::RootDir
+            | Component::CurDir
+            | Component::ParentDir => return Err("log kind must be a relative path"),
         }
     }
     if relative.as_os_str().is_empty() {

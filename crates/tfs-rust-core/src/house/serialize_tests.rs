@@ -1,6 +1,7 @@
 use super::*;
 use crate::item::Item;
 use std::collections::HashMap;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::PropWriteStream;
 use tfs_rust_content::items::ItemDatabase;
 use tfs_rust_content::otb::ItemType;
@@ -26,7 +27,7 @@ fn tile_blob_roundtrip_nested_container() {
         items.insert(bag, bag_ty);
         items.insert(gold, gold_ty);
         ItemDatabase {
-            items,
+            items: tfs_rust_content::items::key_by_item_type_id(items),
             client_to_server: HashMap::new(),
         }
     };
@@ -61,15 +62,15 @@ fn tile_blob_roundtrip_nested_container() {
     assert_eq!(tiles.len(), 1);
     assert_eq!(tiles[0].0, Position::new(100, 200, 7));
     assert_eq!(tiles[0].1.len(), 1);
-    assert_eq!(tiles[0].1[0].server_id, bag);
+    assert_eq!(tiles[0].1[0].server_id, ItemTypeId(bag));
     assert_eq!(tiles[0].1[0].children.len(), 1);
-    assert_eq!(tiles[0].1[0].children[0].server_id, gold);
+    assert_eq!(tiles[0].1[0].children[0].server_id, ItemTypeId(gold));
     assert_eq!(tiles[0].1[0].children[0].item.count, 5);
 }
 
-fn door_item_type(server_id: u16) -> ItemType {
+fn door_item_type(server_id: ItemTypeId) -> ItemType {
     ItemType {
-        server_id,
+        server_id: server_id.get(),
         type_tag: tfs_rust_content::items::ITEM_TYPE_DOOR,
         // Not moveable — stationary house door.
         ..Default::default()
@@ -80,8 +81,10 @@ fn world_with_doors(closed: u16, open: u16) -> crate::game_world::GameWorld {
     use std::sync::Arc;
     let mut world = crate::test_support::minimal_world();
     let mut db = (*world.items_db).clone();
-    db.items.insert(closed, door_item_type(closed));
-    db.items.insert(open, door_item_type(open));
+    db.items
+        .insert(ItemTypeId(closed), door_item_type(ItemTypeId(closed)));
+    db.items
+        .insert(ItemTypeId(open), door_item_type(ItemTypeId(open)));
     world.items_db = Arc::new(db);
     world
 }
@@ -126,8 +129,11 @@ fn open_door_tile_store_transforms_closed_map_door() {
     world.houses.attach_door(1, 3, door_iid);
 
     // Simulate save after player opened the door (type transform keeps door_id).
-    world.change_item_type(door_iid, open);
-    assert_eq!(world.items.get(door_iid).unwrap().item_type, open);
+    world.change_item_type(door_iid, ItemTypeId(open));
+    assert_eq!(
+        world.items.get(door_iid).unwrap().item_type,
+        ItemTypeId(open)
+    );
 
     let rows = encode_house_tile_store(&world);
     assert_eq!(rows.len(), 1);
@@ -168,10 +174,9 @@ fn open_door_tile_store_transforms_closed_map_door() {
         .chain(body.top_items().iter())
         .copied()
         .filter(|&id| {
-            world2
-                .items
-                .get(id)
-                .is_some_and(|i| i.item_type == closed || i.item_type == open)
+            world2.items.get(id).is_some_and(|i| {
+                i.item_type == ItemTypeId(closed) || i.item_type == ItemTypeId(open)
+            })
         })
         .collect();
     assert_eq!(
@@ -180,7 +185,7 @@ fn open_door_tile_store_transforms_closed_map_door() {
         "must not spawn a second door under the open one"
     );
     let only = world2.items.get(door_ids[0]).unwrap();
-    assert_eq!(only.item_type, open);
+    assert_eq!(only.item_type, ItemTypeId(open));
     assert_eq!(item_door_id(only), 3);
 }
 
@@ -240,7 +245,7 @@ fn old_passthrough_save_does_not_become_closed_door() {
         .down_items()
         .iter()
         .chain(tile.body().top_items().iter())
-        .filter_map(|&id| world.items.get(id).map(|item| item.item_type))
+        .filter_map(|&id| world.items.get(id).map(|item| item.item_type.get()))
         .collect();
     assert_eq!(types, vec![passthrough]);
 }
@@ -275,7 +280,7 @@ fn stationary_door_without_map_match_is_discarded() {
         &mut world,
         pos,
         LoadedHouseItem {
-            server_id: open,
+            server_id: ItemTypeId(open),
             item: loaded,
             children: Vec::new(),
         },
@@ -286,9 +291,9 @@ fn stationary_door_without_map_match_is_discarded() {
     assert!(tile.body().top_items().is_empty());
 }
 
-fn chair_type(server_id: u16) -> ItemType {
+fn chair_type(server_id: ItemTypeId) -> ItemType {
     let mut it = ItemType {
-        server_id,
+        server_id: server_id.get(),
         ..Default::default()
     };
     it.flags |= 1 << 6; // FLAG_MOVEABLE — stock house chairs
@@ -302,7 +307,8 @@ fn house_tile_world(house_id: u32, pos: Position, chair: u16) -> crate::game_wor
 
     let mut world = crate::test_support::minimal_world();
     let mut db = (*world.items_db).clone();
-    db.items.insert(chair, chair_type(chair));
+    db.items
+        .insert(ItemTypeId(chair), chair_type(ItemTypeId(chair)));
     world.items_db = Arc::new(db);
     world.map.insert_tile(
         pos,
@@ -353,7 +359,12 @@ fn moveable_chair_tile_store_does_not_stack_on_otbm() {
         .iter()
         .chain(body.top_items().iter())
         .copied()
-        .filter(|&id| world2.items.get(id).is_some_and(|i| i.item_type == chair))
+        .filter(|&id| {
+            world2
+                .items
+                .get(id)
+                .is_some_and(|i| i.item_type == ItemTypeId(chair))
+        })
         .collect();
     assert_eq!(chairs.len(), 1, "OTBM chair must be replaced, not stacked");
 }

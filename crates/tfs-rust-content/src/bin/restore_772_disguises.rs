@@ -23,8 +23,8 @@ fn main() {
     let disguise: HashMap<u16, u16> = db
         .items
         .iter()
-        .filter(|(id, t)| t.client_id != **id)
-        .map(|(id, t)| (*id, t.client_id))
+        .filter(|(id, t)| t.client_id != id.get())
+        .map(|(id, t)| (id.get(), t.client_id))
         .collect();
     let spots = sec_disguise_spots(&sec_dir, &disguise).expect("sec files");
     let data = std::fs::read(&otbm).expect("read otbm");

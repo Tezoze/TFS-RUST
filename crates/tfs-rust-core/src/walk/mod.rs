@@ -28,6 +28,7 @@
 
 use std::sync::Arc;
 use std::time::Instant;
+use tfs_rust_common::ItemTypeId;
 
 use slotmap::Key;
 use tfs_rust_common::Position;
@@ -378,7 +379,7 @@ pub(crate) fn player_can_stand_at(world: &GameWorld, cid: CreatureId, pos: Posit
     let Some(tile) = world.map.get_tile(pos) else {
         return false;
     };
-    tile_query_add_player(world, tile, cid, 0) == ReturnValue::NoError
+    tile_query_add_player(world, tile, cid, 0).is_ok()
 }
 
 /// TFS `Game::internalTeleport` for players — `game.cpp` ~1784–1804.
@@ -393,19 +394,19 @@ pub(crate) fn internal_teleport_player(
     cid: CreatureId,
     new_pos: Position,
     push_movement: bool,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     let old_pos = match world.creatures.get(cid) {
         Some(k) => k.position(),
-        None => return ReturnValue::NotPossible,
+        None => return Err(ReturnValue::NotPossible),
     };
     if old_pos == new_pos {
-        return ReturnValue::NoError;
+        return Ok(());
     }
     let Some(to_tile) = world.map.get_tile(new_pos) else {
-        return ReturnValue::NotPossible;
+        return Err(ReturnValue::NotPossible);
     };
-    if tile_query_add_player(world, to_tile, cid, FLAG_NOLIMIT) != ReturnValue::NoError {
-        return ReturnValue::NotPossible;
+    if tile_query_add_player(world, to_tile, cid, FLAG_NOLIMIT).is_err() {
+        return Err(ReturnValue::NotPossible);
     }
 
     let old_stack = world
@@ -453,7 +454,7 @@ pub(crate) fn internal_teleport_player(
     if !teleport {
         world.broadcast_spectator_move(cid, old_pos, new_pos, &old_snap);
     }
-    ReturnValue::NoError
+    Ok(())
 }
 
 /// TFS `Tile::queryAdd` dispatch for creatures (`tile.cpp` ~484–628).
@@ -462,12 +463,12 @@ pub(crate) fn tile_query_add_creature(
     tile: &crate::tile::Tile,
     mover: CreatureId,
     flags: u32,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     match world.creatures.get(mover) {
         Some(CreatureKind::Player(_)) => tile_query_add_player(world, tile, mover, flags),
         Some(CreatureKind::Monster(_)) => tile_query_add_monster(world, tile, mover, flags),
         Some(CreatureKind::Npc(_)) => tile_query_add_npc(world, tile, mover, flags),
-        None => ReturnValue::NotPossible,
+        None => Err(ReturnValue::NotPossible),
     }
 }
 
@@ -1824,13 +1825,13 @@ impl GameWorld {
                                 .map
                                 .get_tile(new_pos)
                                 .and_then(|t| t.body().ground)
-                                .unwrap_or(0);
+                                .unwrap_or(ItemTypeId(0));
                             tracing::debug!(
                                 cid = ?cid,
                                 from = ?old_pos,
                                 to = ?new_pos,
                                 ?dir,
-                                ground_item_id = ground_id,
+                                ground_item_id = %ground_id,
                                 ground_speed = gs_dest,
                                 go_strength = go_dbg,
                                 effective_speed = eff_dbg,
@@ -1892,7 +1893,7 @@ impl GameWorld {
         {
             let dir_byte = self.creatures.get(cid).and_then(|k| match k {
                 CreatureKind::Player(p) => Some(p.base.direction as u8),
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             });
             let conn = self.conn_for_creature(cid);
             if let Some(p) = self.creatures.player_mut(cid) {
@@ -1992,7 +1993,7 @@ impl GameWorld {
         };
 
         let ret = tile_query_add_creature(self, to_tile, cid, flags);
-        if ret != ReturnValue::NoError {
+        if let Err(ret) = ret {
             return Err(remap_walk_step_err(ret));
         }
 
@@ -2438,10 +2439,10 @@ impl GameWorld {
         &self,
         item_id: ItemId,
     ) -> crate::game_world::TileMoveEventItem {
-        let (item_type, action_id, unique_id) = self
-            .items
-            .get(item_id)
-            .map_or((0, 0, 0), |i| (i.item_type, i.action_id(), i.unique_id()));
+        let (item_type, action_id, unique_id) =
+            self.items.get(item_id).map_or((ItemTypeId(0), 0, 0), |i| {
+                (i.item_type, i.action_id(), i.unique_id())
+            });
         crate::game_world::TileMoveEventItem {
             item_id,
             item_type,
@@ -2504,8 +2505,7 @@ impl GameWorld {
                 let Some(tile) = ctx.world.map.get_tile(pos) else {
                     return false;
                 };
-                tile_query_add_creature(ctx.world, tile, ctx.cid, PATHFIND_WALK_FLAGS)
-                    == ReturnValue::NoError
+                tile_query_add_creature(ctx.world, tile, ctx.cid, PATHFIND_WALK_FLAGS).is_ok()
             },
             |pos| {
                 let Some(tile) = ctx.world.map.get_tile(pos) else {

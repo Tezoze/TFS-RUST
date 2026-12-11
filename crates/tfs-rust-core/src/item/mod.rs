@@ -8,6 +8,7 @@ pub(crate) mod delete;
 pub(crate) mod look;
 pub(crate) mod regen;
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_content::items::ItemDatabase;
 use tfs_rust_content::otb::ItemType;
 use tfs_rust_db::ItemRecord;
@@ -21,7 +22,7 @@ use crate::item::attributes::{DecayState, ItemAttributes};
 #[derive(Debug, Clone)]
 pub struct Item {
     /// Item type ID (from items.xml/OTB - the client-visible sprite ID)
-    pub item_type: u16,
+    pub item_type: ItemTypeId,
     /// Stack count (for stackable items like gold coins, runes)
     pub count: u16,
     /// Full attribute system (actionId, uniqueId, text, duration, etc.)
@@ -34,9 +35,9 @@ pub struct Item {
 
 impl Item {
     /// Create a new item with the given type and count
-    pub fn new(item_type: u16, count: u16) -> Self {
+    pub fn new(item_type: impl Into<ItemTypeId>, count: u16) -> Self {
         Self {
-            item_type,
+            item_type: item_type.into(),
             count,
             attributes: None,
             parent: None,
@@ -44,7 +45,7 @@ impl Item {
     }
 
     /// Create a new item with default count of 1
-    pub fn new_single(item_type: u16) -> Self {
+    pub fn new_single(item_type: impl Into<ItemTypeId>) -> Self {
         Self::new(item_type, 1)
     }
 
@@ -351,7 +352,7 @@ impl Item {
     ) -> tfs_rust_common::Result<Self> {
         let count = rec.count.clamp(0, 10000) as u16;
         let mut item = Self::new(rec.itemtype, count);
-        let is_container = items_db.is_container(rec.itemtype);
+        let is_container = items_db.is_container(ItemTypeId(rec.itemtype));
         if !rec.attributes.is_empty() {
             match crate::item::blob::parse_item_blob(&rec.attributes, is_container) {
                 Ok(p) => {
@@ -359,7 +360,7 @@ impl Item {
                     if let Some(st) = p.subtype_override {
                         let is_fluid = items_db
                             .items
-                            .get(&rec.itemtype)
+                            .get(&ItemTypeId(rec.itemtype))
                             .is_some_and(|t| t.is_fluid_container() || t.is_splash());
                         if is_fluid {
                             item.count = u16::from(st);
@@ -374,7 +375,7 @@ impl Item {
                 }
             }
         }
-        if let Some(it) = items_db.items.get(&rec.itemtype) {
+        if let Some(it) = items_db.items.get(&ItemTypeId(rec.itemtype)) {
             item.seed_charges_from_type_if_missing(it);
         }
         Ok(item)
@@ -434,7 +435,7 @@ mod tests {
     #[test]
     fn test_item_creation() {
         let item = Item::new_single(100);
-        assert_eq!(item.item_type, 100);
+        assert_eq!(item.item_type, ItemTypeId(100));
         assert_eq!(item.count, 1);
     }
 

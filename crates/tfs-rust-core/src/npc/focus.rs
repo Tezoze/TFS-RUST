@@ -761,7 +761,8 @@ impl GameWorld {
                 .get(npc_id)
                 .and_then(|k| match k {
                     crate::creature::CreatureKind::Npc(n) => Some(n),
-                    _ => None,
+                    crate::creature::CreatureKind::Player(_)
+                    | crate::creature::CreatureKind::Monster(_) => None,
                 })
                 .map_or(0, |n| {
                     if program.policy == DialoguePolicy::PerPlayer {
@@ -770,7 +771,8 @@ impl GameWorld {
                         n.runtime.data
                     }
                 });
-            world.player_get_item_type_count_npc(player, item_id, data) as i32
+            world.player_get_item_type_count_npc(player, tfs_rust_common::ItemTypeId(item_id), data)
+                as i32
         };
         let quest = |id: u32| -> i32 { shared.borrow().player_quest_value_772(player, id) };
         let spell_k = |id: i32| -> i32 {
@@ -1232,7 +1234,7 @@ impl GameWorld {
                 {
                     Some(id)
                 }
-                _ => None,
+                CreatureKind::Player(_) | CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .collect();
         let mut sink = DialogueTrace::default();

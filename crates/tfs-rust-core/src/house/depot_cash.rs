@@ -1,6 +1,7 @@
 //! Depot cash helpers for house rent / auctions.
 //! Corpus `GetMoney` / `DeleteMoney` on the house town depot (`houses.cc`).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_db::ItemRecord;
 
 use crate::game_world::GameWorld;
@@ -12,7 +13,7 @@ const GOLD_WORTH: u64 = 1;
 const PLATINUM_WORTH: u64 = 100;
 const CRYSTAL_WORTH: u64 = 10_000;
 
-fn coin_worth(item_type: u16, count: u16) -> u64 {
+fn coin_worth(item_type: ItemTypeId, count: u16) -> u64 {
     let unit = match item_type {
         ITEM_GOLD_COIN => GOLD_WORTH,
         ITEM_PLATINUM_COIN => PLATINUM_WORTH,
@@ -113,7 +114,7 @@ pub fn container_tree_delete_money(world: &mut GameWorld, root: ItemId, amount: 
 /// Gold-equivalent of coin rows in `player_depotitems` (offline owners).
 pub fn depot_records_money(rows: &[ItemRecord]) -> u64 {
     rows.iter()
-        .map(|r| coin_worth(r.itemtype, r.count.max(0) as u16))
+        .map(|r| coin_worth(ItemTypeId(r.itemtype), r.count.max(0) as u16))
         .sum()
 }
 
@@ -127,7 +128,7 @@ pub fn deduct_depot_records(rows: &mut Vec<ItemRecord>, amount: u64) -> bool {
         if remaining == 0 {
             break;
         }
-        let unit = match row.itemtype {
+        let unit = match ItemTypeId(row.itemtype) {
             ITEM_GOLD_COIN => GOLD_WORTH,
             ITEM_PLATINUM_COIN => PLATINUM_WORTH,
             ITEM_CRYSTAL_COIN => CRYSTAL_WORTH,
@@ -147,7 +148,7 @@ pub fn deduct_depot_records(rows: &mut Vec<ItemRecord>, amount: u64) -> bool {
             row.count = (count - take) as i16;
         }
     }
-    rows.retain(|r| r.count > 0 || coin_worth(r.itemtype, 1) == 0);
+    rows.retain(|r| r.count > 0 || coin_worth(ItemTypeId(r.itemtype), 1) == 0);
     remaining == 0
 }
 
@@ -161,14 +162,14 @@ mod tests {
             ItemRecord {
                 pid: 1,
                 sid: 1,
-                itemtype: ITEM_GOLD_COIN,
+                itemtype: ITEM_GOLD_COIN.get(),
                 count: 50,
                 attributes: Vec::new(),
             },
             ItemRecord {
                 pid: 1,
                 sid: 2,
-                itemtype: ITEM_PLATINUM_COIN,
+                itemtype: ITEM_PLATINUM_COIN.get(),
                 count: 2,
                 attributes: Vec::new(),
             },

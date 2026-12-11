@@ -81,7 +81,7 @@ impl GameWorld {
     pub(crate) fn player_stored_vocation_id(&self, cid: CreatureId) -> Option<i32> {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.vocation_id),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 

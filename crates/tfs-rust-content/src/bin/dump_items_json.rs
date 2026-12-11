@@ -103,11 +103,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let db = ItemDatabase::load_ron(&ron)?;
 
-    let mut ids: Vec<u16> = db.items.keys().copied().collect();
+    let mut ids: Vec<u16> = db.items.keys().map(|id| id.get()).collect();
     ids.sort();
 
     for id in ids {
-        let item = &db.items[&id];
+        let item = &db.items[&tfs_rust_common::ItemTypeId(id)];
         println!("{}", dump_item(item));
     }
 

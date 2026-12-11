@@ -3,6 +3,7 @@ pub mod enums;
 pub mod error;
 pub mod game_command;
 pub mod game_packet;
+pub mod item_type_id;
 pub mod owned_player_load;
 pub mod player_guid;
 pub mod position;
@@ -10,6 +11,7 @@ pub mod propstream;
 pub mod protocol_constants;
 pub mod protocol_opcodes;
 pub mod protocol_version;
+pub mod saturate;
 pub mod script_context;
 
 pub use conn_id::ConnId;
@@ -20,6 +22,7 @@ pub use enums::{
 pub use error::{Result, TfsRustError};
 pub use game_command::GameCommand;
 pub use game_packet::GamePacket;
+pub use item_type_id::ItemTypeId;
 pub use owned_player_load::OwnedPlayerLoad;
 pub use player_guid::PlayerGuid;
 pub use position::Position;
@@ -31,6 +34,7 @@ pub use protocol_constants::{
 pub use protocol_version::{
     ProtocolCaps, ProtocolVersion, protocol_version_from_i64, protocol_version_from_raw,
 };
+pub use saturate::saturate;
 pub use script_context::{
     ScriptAttrValue, ScriptContainerData, ScriptContext, ScriptCreatureData, ScriptCreatureId,
     ScriptCreatureRef, ScriptCylinder, ScriptHouseData, ScriptInstantSpell, ScriptItemData,

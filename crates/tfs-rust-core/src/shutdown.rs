@@ -52,6 +52,7 @@ pub fn run_interrupt(world: &mut GameWorld) {
 
 #[cfg(test)]
 mod tests {
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_common::Position;
 
     use crate::test_world::support::{
@@ -62,7 +63,7 @@ mod tests {
     fn shutdown_removes_players_online_rows() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
         let cid = insert_player(&mut world, test_player("Saver", pos));
         world.register_conn_mapping(tfs_rust_common::ConnId(1), cid);
         world
@@ -87,7 +88,7 @@ mod tests {
             tokio::runtime::Handle::current(),
         )));
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
         let cid = insert_player(&mut world, test_player("Saver", pos));
         world.register_conn_mapping(tfs_rust_common::ConnId(1), cid);
         super::logout_all_players(&mut world);
@@ -108,7 +109,7 @@ mod tests {
 
         let mut world = beat_driven_test_world();
         let pos = Position::new(80, 80, 7);
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         if let Some(t) = world.map.get_tile_mut(pos) {
             t.body_mut().flags |= tile_flags::REFRESH;
         }

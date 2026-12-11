@@ -9,6 +9,7 @@ use quick_xml::events::{BytesStart, Event};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::error::{Result, TfsRustError};
 use tracing::{info, warn};
 
@@ -46,9 +47,17 @@ pub const ITEM_TYPE_KEY: u8 = 9;
 /// C++ `ItemTypes_t::ITEM_TYPE_RUNE` — `src/items.h`.
 pub const ITEM_TYPE_RUNE: u8 = 10;
 
+/// Key a freshly loaded item table by [`ItemTypeId`].
+pub fn key_by_item_type_id(items: HashMap<u16, ItemType>) -> HashMap<ItemTypeId, ItemType> {
+    items
+        .into_iter()
+        .map(|(id, item)| (ItemTypeId(id), item))
+        .collect()
+}
+
 #[derive(Clone)]
 pub struct ItemDatabase {
-    pub items: HashMap<u16, ItemType>,
+    pub items: HashMap<ItemTypeId, ItemType>,
     /// C++ `clientIdToServerIdMap` — first server id wins for duplicate client ids (`src/items.cpp` `loadFromOtb`).
     pub client_to_server: HashMap<u16, u16>,
 }
@@ -87,7 +96,7 @@ impl ItemDatabase {
         if mag == 0 && rune.level == 0 {
             return;
         }
-        let Some(it) = self.items.get_mut(&rune.rune_id) else {
+        let Some(it) = self.items.get_mut(&ItemTypeId(rune.rune_id)) else {
             return;
         };
         // C++ always assigns `iType.name = rune->getName()`; skip empty so XML
@@ -138,7 +147,7 @@ impl ItemDatabase {
 
     /// OTB `FLAG_ANIMATION` — extra `0xFE` before duration in `addItem` (`src/networkmessage.cpp`).
     #[inline]
-    pub fn is_animation_for_server(&self, server_id: u16) -> bool {
+    pub fn is_animation_for_server(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_animation)
@@ -148,16 +157,16 @@ impl ItemDatabase {
     /// (`objects.srv`), otherwise the type itself. Unknown types and rows without a
     /// client id pass through.
     #[inline]
-    pub fn wire_id_for_server(&self, server_id: u16) -> u16 {
+    pub fn wire_id_for_server(&self, server_id: ItemTypeId) -> u16 {
         match self.items.get(&server_id) {
             Some(t) if t.client_id != 0 => t.client_id,
-            _ => server_id,
+            _ => server_id.get(),
         }
     }
 
     /// OTB `FLAG_STACKABLE` — `ItemType::stackable` (`src/items.cpp`).
     #[inline]
-    pub fn stackable_for_server(&self, server_id: u16) -> bool {
+    pub fn stackable_for_server(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::stackable)
@@ -165,7 +174,7 @@ impl ItemDatabase {
 
     /// Splash / fluid container group — `NetworkMessage::addItem` fluid byte (`src/networkmessage.cpp`).
     #[inline]
-    pub fn is_splash_or_fluid_for_server(&self, server_id: u16) -> bool {
+    pub fn is_splash_or_fluid_for_server(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(|t| t.is_splash() || t.is_fluid_container())
@@ -173,7 +182,7 @@ impl ItemDatabase {
 
     /// 772 `CHEST` flag — unlimited container capacity (`operate.cc:612`/`625`).
     #[inline]
-    pub fn is_chest_for_server(&self, server_id: u16) -> bool {
+    pub fn is_chest_for_server(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_chest)
@@ -181,7 +190,7 @@ impl ItemDatabase {
 
     /// Whether this item behaves as a container for loot nesting (`loadLootContainer` in TFS).
     /// C++ source of truth: `ItemType::isContainer()` => `group == ITEM_GROUP_CONTAINER` (`src/items.h`).
-    pub fn is_container(&self, id: u16) -> bool {
+    pub fn is_container(&self, id: ItemTypeId) -> bool {
         self.items
             .get(&id)
             .is_some_and(super::otb::ItemType::is_container)
@@ -189,7 +198,7 @@ impl ItemDatabase {
 
     /// C++ `ItemType::isDepot()` — `src/items.h` (`type == ITEM_TYPE_DEPOT`).
     #[inline]
-    pub fn is_depot(&self, id: u16) -> bool {
+    pub fn is_depot(&self, id: ItemTypeId) -> bool {
         self.items
             .get(&id)
             .is_some_and(|t| t.type_tag == ITEM_TYPE_DEPOT)
@@ -199,7 +208,7 @@ impl ItemDatabase {
     ///
     /// OTB has no DistUse bit. Must be set by offline content prep — **not** runtime `objects.srv`.
     #[inline]
-    pub fn is_distuse(&self, server_id: u16) -> bool {
+    pub fn is_distuse(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_distuse)
@@ -207,12 +216,12 @@ impl ItemDatabase {
 
     /// Openable as a container window — normal bags or map depot lockers (`actions.cpp`).
     #[inline]
-    pub fn is_openable_container(&self, id: u16) -> bool {
+    pub fn is_openable_container(&self, id: ItemTypeId) -> bool {
         self.is_container(id) || self.is_depot(id)
     }
 
     /// Default `subType` for loot when omitted: C++ uses `ItemType::charges` (`src/items.h`).
-    pub fn charges_default(&self, id: u16) -> i32 {
+    pub fn charges_default(&self, id: ItemTypeId) -> i32 {
         self.items.get(&id).map_or(0, |t| t.charges as i32)
     }
 
@@ -222,28 +231,28 @@ impl ItemDatabase {
     /// `objects.srv` overlay — 772 `Waypoints` (`cract.cc` pathfinding + `NotifyGo`).
     /// NOT `items.xml` `"speed"` (equipment bonus = `abilities.speed`).
     #[inline]
-    pub fn ground_speed_for_item(&self, server_id: u16) -> u32 {
+    pub fn ground_speed_for_item(&self, server_id: ItemTypeId) -> u32 {
         let raw = self.items.get(&server_id).map_or(0, |t| t.speed);
         if raw == 0 { 150 } else { u32::from(raw) }
     }
 
     /// 772 `WAYPOINTS` for `TShortway::FillMap` — raw OTB speed; `0` is invalid (`cract.cc:95-98`).
     #[inline]
-    pub fn waypoints_raw_for_item(&self, server_id: u16) -> Option<u16> {
+    pub fn waypoints_raw_for_item(&self, server_id: ItemTypeId) -> Option<u16> {
         self.items
             .get(&server_id)
             .map(super::otb::ItemType::waypoints_raw)
     }
 
     #[inline]
-    pub fn is_terrain_bank(&self, server_id: u16) -> bool {
+    pub fn is_terrain_bank(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_terrain_bank)
     }
 
     #[inline]
-    pub fn is_unpassable(&self, server_id: u16) -> bool {
+    pub fn is_unpassable(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_unpassable)
@@ -251,21 +260,21 @@ impl ItemDatabase {
 
     /// 772 field Unpass including Bank+wp0 after cliff clear-solid (lesson 171 / 255).
     #[inline]
-    pub fn is_unpassable_for_field(&self, server_id: u16) -> bool {
+    pub fn is_unpassable_for_field(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_unpassable_for_field)
     }
 
     #[inline]
-    pub fn is_immovable(&self, server_id: u16) -> bool {
+    pub fn is_immovable(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_immovable)
     }
 
     #[inline]
-    pub fn is_avoid_hazard(&self, server_id: u16) -> bool {
+    pub fn is_avoid_hazard(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_avoid_hazard)
@@ -277,7 +286,7 @@ impl ItemDatabase {
     /// `MovePossible` (`crnonpl.cc:1672-1679`, `:2141-2293`) and the push AVOID gate
     /// (`operate.cc:525`).
     #[inline]
-    pub fn is_avoid(&self, server_id: u16) -> bool {
+    pub fn is_avoid(&self, server_id: ItemTypeId) -> bool {
         self.items
             .get(&server_id)
             .is_some_and(super::otb::ItemType::is_avoid)
@@ -290,7 +299,7 @@ impl ItemDatabase {
     /// C++ `DamageType` values: `DAMAGE_POISON=0x2`, `DAMAGE_FIRE=0x4`, `DAMAGE_ENERGY=0x8`
     /// (`enums.hh:147`).
     #[inline]
-    pub fn avoid_damage_type(&self, server_id: u16) -> Option<FieldDamageType> {
+    pub fn avoid_damage_type(&self, server_id: ItemTypeId) -> Option<FieldDamageType> {
         let t = self.items.get(&server_id)?;
         if !t.is_avoid_hazard() {
             return None;
@@ -306,7 +315,7 @@ impl ItemDatabase {
     /// Resolve `name="..."` loot references; errors if unknown or ambiguous (see `monsters.cpp` `loadLootItem`).
     pub fn item_id_by_exact_name(&self, name: &str, file: &str) -> Result<u16> {
         let lower = name.to_ascii_lowercase();
-        let mut matches: Vec<u16> = self
+        let mut matches: Vec<ItemTypeId> = self
             .items
             .iter()
             .filter(|(_, it)| !it.name.is_empty() && it.name.to_ascii_lowercase() == lower)
@@ -318,7 +327,7 @@ impl ItemDatabase {
                 file: file.to_string(),
                 message: format!("unknown loot item name \"{name}\""),
             }),
-            1 => Ok(matches[0]),
+            1 => Ok(matches[0].get()),
             _ => Err(TfsRustError::Content {
                 file: file.to_string(),
                 message: format!("non-unique loot item name \"{name}\""),
@@ -335,7 +344,7 @@ impl ItemDatabase {
 
         let client_to_server = Self::build_client_to_server_map(&items);
         Ok(Self {
-            items,
+            items: key_by_item_type_id(items),
             client_to_server,
         })
     }

@@ -109,6 +109,16 @@ impl ReturnValue {
         !self.is_success()
     }
 
+    /// A status code a script returned, as a `Result`: `NoError` is `Ok`.
+    pub fn into_result(self) -> Result<(), Self> {
+        if self.is_success() { Ok(()) } else { Err(self) }
+    }
+
+    /// The status code scripts see for a `Result`: `Ok` is `NoError`.
+    pub fn from_result(result: Result<(), Self>) -> Self {
+        result.err().unwrap_or(Self::NoError)
+    }
+
     /// Map a Lua EventCallback ReturnValue integer onto [`ReturnValue`].
     ///
     /// TFS `lua_tointeger` of `nil`/`true`/`false` is 0 (`RETURNVALUE_NOERROR`).

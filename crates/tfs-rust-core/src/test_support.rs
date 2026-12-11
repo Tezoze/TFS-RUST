@@ -7,6 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
+use tfs_rust_common::ItemTypeId;
 
 use slotmap::SlotMap;
 use tfs_rust_common::Position;
@@ -367,14 +368,14 @@ fn minimal_player_record(name: &str) -> PlayerRecord {
     }
 }
 
-pub fn bag_item_type(server_id: u16) -> ItemType {
+pub fn bag_item_type(server_id: ItemTypeId) -> ItemType {
     let mut it = ItemType {
-        id: server_id,
+        id: server_id.get(),
         group: ItemType::GROUP_CONTAINER,
         flags: 1 << 5, // ItemType::FLAG_PICKUPABLE (7.72 TAKE)
         allow_pickupable: true,
-        server_id,
-        client_id: server_id,
+        server_id: server_id.get(),
+        client_id: server_id.get(),
         slot_position: SLOTP_BACKPACK,
         ..Default::default()
     };
@@ -383,14 +384,14 @@ pub fn bag_item_type(server_id: u16) -> ItemType {
     it
 }
 
-pub fn pickup_item_type(server_id: u16) -> ItemType {
+pub fn pickup_item_type(server_id: ItemTypeId) -> ItemType {
     ItemType {
-        id: server_id,
+        id: server_id.get(),
         flags: 1 << 5, // ItemType::FLAG_PICKUPABLE (7.72 TAKE)
         allow_pickupable: true,
         moveable_override: Some(true),
-        server_id,
-        client_id: server_id,
+        server_id: server_id.get(),
+        client_id: server_id.get(),
         ..Default::default()
     }
 }
@@ -398,20 +399,23 @@ pub fn pickup_item_type(server_id: u16) -> ItemType {
 /// Walkable synthetic ground for chase parity — OTB `ITEM_ATTR_SPEED` / 772 `WAYPOINTS`.
 ///
 /// C++ mirror: `objects.srv` TypeID 102 (`grass`, `Waypoints=150`).
-pub fn synthetic_ground_item_type(server_id: u16, waypoint: u16) -> ItemType {
+pub fn synthetic_ground_item_type(server_id: ItemTypeId, waypoint: u16) -> ItemType {
     ItemType {
-        id: server_id,
+        id: server_id.get(),
         group: ItemType::GROUP_GROUND,
         allow_pickupable: false,
-        server_id,
-        client_id: server_id,
+        server_id: server_id.get(),
+        client_id: server_id.get(),
         speed: waypoint,
         ..Default::default()
     }
 }
 
-fn register_synthetic_ground(items: &mut HashMap<u16, ItemType>, waypoint: u16) {
-    items.insert(waypoint, synthetic_ground_item_type(waypoint, waypoint));
+fn register_synthetic_ground(items: &mut HashMap<ItemTypeId, ItemType>, waypoint: u16) {
+    items.insert(
+        ItemTypeId(waypoint),
+        synthetic_ground_item_type(ItemTypeId(waypoint), waypoint),
+    );
 }
 
 pub(crate) fn test_runtime() -> &'static tokio::runtime::Runtime {
@@ -423,10 +427,10 @@ pub(crate) fn test_runtime() -> &'static tokio::runtime::Runtime {
 pub fn minimal_world() -> GameWorld {
     let _guard = test_runtime().enter();
     let mut items_map = HashMap::new();
-    items_map.insert(1987u16, bag_item_type(1987));
-    items_map.insert(2148u16, pickup_item_type(2148));
+    items_map.insert(1987u16, bag_item_type(ItemTypeId(1987)));
+    items_map.insert(2148u16, pickup_item_type(ItemTypeId(2148)));
     let items_db = Arc::new(ItemDatabase {
-        items: items_map,
+        items: tfs_rust_content::items::key_by_item_type_id(items_map),
         client_to_server: HashMap::new(),
     });
 
@@ -478,13 +482,13 @@ pub fn minimal_world() -> GameWorld {
 
 fn beat_driven_items_db(synthetic_waypoint: Option<u16>) -> ItemDatabase {
     let mut items_map = HashMap::new();
-    items_map.insert(1987u16, bag_item_type(1987));
-    items_map.insert(2148u16, pickup_item_type(2148));
+    items_map.insert(1987u16, bag_item_type(ItemTypeId(1987)));
+    items_map.insert(2148u16, pickup_item_type(ItemTypeId(2148)));
     if let Some(wp) = synthetic_waypoint {
-        register_synthetic_ground(&mut items_map, wp);
+        items_map.insert(wp, synthetic_ground_item_type(ItemTypeId(wp), wp));
     }
     ItemDatabase {
-        items: items_map,
+        items: tfs_rust_content::items::key_by_item_type_id(items_map),
         client_to_server: HashMap::new(),
     }
 }
@@ -504,12 +508,12 @@ pub fn beat_driven_world_with_synthetic_ground(waypoint: Option<u16>) -> GameWor
 
 /// Pinned waypoint for unit-test arenas — matches kite sim synthetic grass (`chase_kite_scenario.cc`).
 #[cfg(test)]
-pub const TEST_SYNTHETIC_GROUND_WP: u16 = 150;
+pub const TEST_SYNTHETIC_GROUND_WP: ItemTypeId = ItemTypeId(150);
 
 /// 772 beat-driven world with synthetic terrain registered for `TShortway::FillMap`.
 #[cfg(test)]
 pub fn beat_driven_test_world() -> GameWorld {
-    let mut world = beat_driven_world_with_synthetic_ground(Some(TEST_SYNTHETIC_GROUND_WP));
+    let mut world = beat_driven_world_with_synthetic_ground(Some(TEST_SYNTHETIC_GROUND_WP.get()));
     world.clock.server_ms = 0;
     world.seed_parity_rng(42);
     world
@@ -640,7 +644,7 @@ pub fn lay_synthetic_arena(
     waypoint: u16,
 ) -> u32 {
     let ground_type = synthetic_ground_type_for_waypoints(waypoint);
-    lay_arena_tiles(map, cx, cy, radius, z, ground_type);
+    lay_arena_tiles(map, cx, cy, radius, z, ItemTypeId(ground_type));
     // Uniform synthetic grass — pinned to scenario `default_wp` (`chase_kite_scenario.cc`).
     u32::from(waypoint)
 }
@@ -658,7 +662,7 @@ pub fn insert_player(world: &mut GameWorld, player: Player) -> CreatureId {
 }
 
 /// Walkable ground tile for walk / pathfinding tests.
-pub fn ensure_walkable_tile(map: &mut Map, pos: Position, ground_type: u16) {
+pub fn ensure_walkable_tile(map: &mut Map, pos: Position, ground_type: ItemTypeId) {
     map.insert_tile(
         pos,
         Tile::Normal(TileBody {
@@ -680,12 +684,19 @@ pub fn ensure_walkable_tile(map: &mut Map, pos: Position, ground_type: u16) {
 /// overwrite intentionally-placed tiles.
 pub fn ensure_walkable_tile_if_absent(map: &mut Map, pos: Position) {
     if map.get_tile(pos).is_none() {
-        ensure_walkable_tile(map, pos, 100);
+        ensure_walkable_tile(map, pos, ItemTypeId(100));
     }
 }
 
 /// Lay a square arena of walkable tiles centered at `(cx, cy)` with inclusive radius.
-pub fn lay_arena_tiles(map: &mut Map, cx: u16, cy: u16, radius: u16, z: u8, ground_type: u16) {
+pub fn lay_arena_tiles(
+    map: &mut Map,
+    cx: u16,
+    cy: u16,
+    radius: u16,
+    z: u8,
+    ground_type: ItemTypeId,
+) {
     let r = i32::from(radius);
     let cx = i32::from(cx);
     let cy = i32::from(cy);
@@ -884,7 +895,10 @@ mod tests {
         assert_eq!(min_wp, 150);
         let pos = Position::new(100, 100, 7);
         assert!(world.map.is_walkable(pos));
-        assert_eq!(world.map.get_tile(pos).unwrap().body().ground, Some(102));
+        assert_eq!(
+            world.map.get_tile(pos).unwrap().body().ground,
+            Some(ItemTypeId(102))
+        );
         assert_eq!(
             world.tile_ground_speed(world.map.get_tile(pos).unwrap().body()),
             150

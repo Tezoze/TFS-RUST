@@ -67,7 +67,7 @@ impl CreatureStore {
     pub fn player(&self, id: CreatureId) -> Option<&Player> {
         match self.map.get(id)? {
             CreatureKind::Player(p) => Some(p),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -75,7 +75,7 @@ impl CreatureStore {
     pub fn player_mut(&mut self, id: CreatureId) -> Option<&mut Player> {
         match self.map.get_mut(id)? {
             CreatureKind::Player(p) => Some(p),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -83,7 +83,7 @@ impl CreatureStore {
     pub fn monster(&self, id: CreatureId) -> Option<&Monster> {
         match self.map.get(id)? {
             CreatureKind::Monster(m) => Some(m),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -91,7 +91,7 @@ impl CreatureStore {
     pub fn monster_mut(&mut self, id: CreatureId) -> Option<&mut Monster> {
         match self.map.get_mut(id)? {
             CreatureKind::Monster(m) => Some(m),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -99,7 +99,7 @@ impl CreatureStore {
     pub fn npc(&self, id: CreatureId) -> Option<&Npc> {
         match self.map.get(id)? {
             CreatureKind::Npc(n) => Some(n),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Monster(_) => None,
         }
     }
 
@@ -107,7 +107,7 @@ impl CreatureStore {
     pub fn npc_mut(&mut self, id: CreatureId) -> Option<&mut Npc> {
         match self.map.get_mut(id)? {
             CreatureKind::Npc(n) => Some(n),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Monster(_) => None,
         }
     }
 }

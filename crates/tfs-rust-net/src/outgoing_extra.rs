@@ -671,12 +671,14 @@ pub fn send_text_window_simple_item(
     m.write_u32(window_text_id);
     crate::item_encode::write_item_template(
         &mut m,
-        client_id,
-        count,
-        stackable,
-        is_splash_or_fluid,
-        is_animation,
-        with_description,
+        ItemTemplateArgs {
+            client_id,
+            count,
+            stackable,
+            is_splash_or_fluid,
+            is_animation,
+            with_description,
+        },
     );
     m.write_u16(crate::message::wire_string_len(text));
     m.write_string(text);

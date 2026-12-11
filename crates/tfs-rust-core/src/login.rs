@@ -565,7 +565,7 @@ pub fn apply_loaded_player(
     // 772 `TCreature::SetOnMap` (`cract.cc:314-358`): saved pos, then hometown temple Create.
     let town_id = world.creatures.get(cid).map_or(0, |k| match k {
         CreatureKind::Player(p) => p.town_id,
-        _ => 0,
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => 0,
     });
     let Some(placed_pos) = world.place_player_on_login(cid, pos, town_id) else {
         // Temple map container missing / no BANK — disconnect, don't crash.
@@ -608,7 +608,7 @@ pub fn apply_loaded_player(
 
     let guild_opt = world.creatures.get(cid).and_then(|k| match k {
         CreatureKind::Player(p) => p.social.guild_id,
-        _ => None,
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
     });
     if let Some(gid) = guild_opt {
         world.guilds.register_online(cid, gid);
@@ -625,7 +625,7 @@ pub fn apply_loaded_player(
 pub(crate) fn finalize_player_login(world: &mut GameWorld, cid: CreatureId) {
     let session = world.creatures.get(cid).and_then(|k| match k {
         CreatureKind::Player(p) => Some((p.guid, p.base.name.clone())),
-        _ => None,
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
     });
     if let Some((_, name)) = session.as_ref() {
         world.console_player_session(name, true);

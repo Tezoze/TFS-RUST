@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use tfs_rust_common::ItemTypeId;
 
 use mlua::{Lua, LuaSerdeExt, Table, Value};
 use serde::Deserialize;
@@ -713,7 +714,11 @@ fn loot_from_def(def: LootDef, items: &ItemDatabase, file: &str) -> Result<Optio
         return Ok(None);
     }
     let id_u16 = def.id as u16;
-    if items.items.get(&id_u16).is_none_or(|t| t.name.is_empty()) {
+    if items
+        .items
+        .get(&ItemTypeId(id_u16))
+        .is_none_or(|t| t.name.is_empty())
+    {
         warn!(
             target: "tfs_rust_content",
             file = %file,
@@ -743,7 +748,7 @@ fn loot_from_def(def: LootDef, items: &ItemDatabase, file: &str) -> Result<Optio
     let text = def.text.unwrap_or_default();
 
     let mut child_loot = Vec::new();
-    if items.is_container(id_u16)
+    if items.is_container(ItemTypeId(id_u16))
         && let Some(children) = def.child
     {
         for c in children {
@@ -1228,7 +1233,7 @@ fn emit_loot_block(
     }
     out.push_str(" },");
     if let Some(db) = items
-        && let Some(it) = db.items.get(&(block.id as u16))
+        && let Some(it) = db.items.get(&ItemTypeId(block.id as u16))
         && !it.name.is_empty()
     {
         out.push_str(" -- ");

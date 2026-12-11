@@ -4,18 +4,18 @@
 //! C++: `TNPC::GiveMoney` / `GetMoney` (`crnonpl.cc:1904-1934`),
 //! `CalculateChange` (`info.cc:634-687`).
 
-use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use tfs_rust_lua::ScriptResult;
 
 /// Gold coin client id (former server 2148).
-pub const ITEM_GOLD_COIN: u16 = 3031;
+pub const ITEM_GOLD_COIN: ItemTypeId = ItemTypeId(3031);
 /// Platinum coin client id (former server 2152).
-pub const ITEM_PLATINUM_COIN: u16 = 3035;
+pub const ITEM_PLATINUM_COIN: ItemTypeId = ItemTypeId(3035);
 /// Crystal coin client id (former server 2160).
-pub const ITEM_CRYSTAL_COIN: u16 = 3043;
+pub const ITEM_CRYSTAL_COIN: ItemTypeId = ItemTypeId(3043);
 
 const GOLD_WORTH: u64 = 1;
 const PLATINUM_WORTH: u64 = 100;
@@ -81,19 +81,18 @@ impl GameWorld {
     pub fn player_add_item_count(
         &mut self,
         cid: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         count: u32,
         data: i32,
     ) -> ScriptResult<()> {
         if count == 0 {
             return Ok(());
         }
-        let ffi = cid.data().as_ffi();
         // Stackable coins come in stacks of up to 100; loop for large amounts.
         let mut remaining = count;
         while remaining > 0 {
             let chunk = remaining.min(100);
-            self.lua_script_player_add_item_full(ffi, item_id, chunk, data, true, 0)?
+            self.add_item_to_player(cid, item_id, chunk, data, true, 0)?
                 .ok_or_else(|| format!("failed to add item {item_id} x{chunk}"))?;
             remaining -= chunk;
         }
@@ -104,7 +103,7 @@ impl GameWorld {
 fn give_coins(
     world: &mut GameWorld,
     cid: CreatureId,
-    item_id: u16,
+    item_id: ItemTypeId,
     count: u32,
 ) -> ScriptResult<()> {
     let mut remaining = count;
@@ -121,7 +120,7 @@ fn give_coins(
 fn apply_coin_delta(
     world: &mut GameWorld,
     cid: CreatureId,
-    item_id: u16,
+    item_id: ItemTypeId,
     delta: i32,
 ) -> ScriptResult<()> {
     if delta > 0 {

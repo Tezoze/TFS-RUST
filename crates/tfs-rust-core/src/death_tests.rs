@@ -363,7 +363,12 @@ fn monster_xp_grant_does_not_insert_generic_corpse() {
     let before = world.items.len();
     death_call(&mut world, victim, WorldType::Pvp);
     assert_eq!(world.items.len(), before, "item 3058 must not be inserted");
-    assert!(world.items.iter().all(|(_, item)| item.item_type != 3058));
+    assert!(
+        world
+            .items
+            .iter()
+            .all(|(_, item)| item.item_type != tfs_rust_common::ItemTypeId(3058))
+    );
 }
 
 #[test]

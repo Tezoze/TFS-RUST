@@ -10,6 +10,7 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
+use tfs_rust_common::ItemTypeId;
 
 /// `Nutrition` of every 7.72 FOOD type (objects.srv `Flags` has `Food`).
 const NUTRITION_772: &[(u16, u32)] = &[
@@ -55,10 +56,10 @@ const NUTRITION_772: &[(u16, u32)] = &[
 ];
 
 /// `Nutrition` of a 7.72 food type, `None` for anything else.
-pub(crate) fn nutrition_772(type_id: u16) -> Option<u32> {
+pub(crate) fn nutrition_772(type_id: ItemTypeId) -> Option<u32> {
     NUTRITION_772
         .iter()
-        .find(|(t, _)| *t == type_id)
+        .find(|(t, _)| *t == type_id.get())
         .map(|(_, n)| *n)
 }
 
@@ -82,8 +83,7 @@ impl GameWorld {
             p.food_remaining = current + food_time;
         }
         // `Delete(Obj, 1)`.
-        let ffi = slotmap::Key::data(&item_id).as_ffi();
-        self.lua_script_item_remove(ffi, 1).log_refused();
+        self.remove_item_count(item_id, 1).log_refused();
         Ok(())
     }
 }
@@ -91,11 +91,12 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::nutrition_772;
+    use tfs_rust_common::ItemTypeId;
 
     #[test]
     fn nutrition_table_matches_objects_srv_samples() {
-        assert_eq!(nutrition_772(3582), Some(30));
-        assert_eq!(nutrition_772(3583), Some(60));
-        assert_eq!(nutrition_772(3031), None);
+        assert_eq!(nutrition_772(ItemTypeId(3582)), Some(30));
+        assert_eq!(nutrition_772(ItemTypeId(3583)), Some(60));
+        assert_eq!(nutrition_772(ItemTypeId(3031)), None);
     }
 }

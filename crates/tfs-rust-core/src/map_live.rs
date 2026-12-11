@@ -10,6 +10,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use tfs_rust_common::ItemTypeId;
 
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
@@ -347,7 +348,7 @@ impl GameWorld {
             parent: None,
         };
         LiveItemDocument {
-            server_id: item.item_type,
+            server_id: item.item_type.get(),
             count: item.count,
             attrs: write_item_blob(&runtime, &self.items_db),
             children: item
@@ -401,7 +402,11 @@ impl GameWorld {
         saved: LiveItemDocument,
         on_tile: bool,
     ) -> Option<ItemId> {
-        if !self.items_db.items.contains_key(&saved.server_id) {
+        if !self
+            .items_db
+            .items
+            .contains_key(&ItemTypeId(saved.server_id))
+        {
             tracing::warn!(
                 itemtype = saved.server_id,
                 x = pos.x,
@@ -415,7 +420,7 @@ impl GameWorld {
         let fluid = self
             .items_db
             .items
-            .get(&saved.server_id)
+            .get(&ItemTypeId(saved.server_id))
             .is_some_and(|t| t.is_fluid_container() || t.is_splash());
         let count = if fluid {
             saved.count
@@ -424,7 +429,7 @@ impl GameWorld {
         };
         let mut item = Item::new(saved.server_id, count);
         if !saved.attrs.is_empty() {
-            let is_container = self.items_db.is_container(saved.server_id);
+            let is_container = self.items_db.is_container(ItemTypeId(saved.server_id));
             match parse_item_blob(&saved.attrs, is_container) {
                 Ok(parsed) => {
                     item.attributes = Some(Box::new(parsed.attrs));
@@ -446,9 +451,9 @@ impl GameWorld {
             }
         }
         let iid = self.items.insert(item);
-        let is_container = self.items_db.is_container(saved.server_id);
+        let is_container = self.items_db.is_container(ItemTypeId(saved.server_id));
         if is_container || !saved.children.is_empty() {
-            let cap = self.container_capacity(saved.server_id);
+            let cap = self.container_capacity(ItemTypeId(saved.server_id));
             let mut reg = std::mem::take(&mut self.container_registry);
             reg.register(Container::new(iid, cap));
             self.container_registry = reg;
@@ -679,15 +684,15 @@ mod tests {
     use crate::tile::flags as tile_flags;
     use tfs_rust_common::Position;
 
-    const SWORD: u16 = 2148;
-    const DROP: u16 = 1987;
+    const SWORD: ItemTypeId = ItemTypeId(2148);
+    const DROP: ItemTypeId = ItemTypeId(1987);
 
     fn pos() -> Position {
         Position::new(100, 100, 7)
     }
 
     fn tile_with_sword(world: &mut GameWorld) {
-        ensure_walkable_tile(&mut world.map, pos(), 100);
+        ensure_walkable_tile(&mut world.map, pos(), ItemTypeId(100));
         let sword = world.items.insert(Item::new_single(SWORD));
         world
             .internal_add_item_to_tile(pos(), sword, CylinderFlags::NO_LIMIT)
@@ -697,7 +702,7 @@ mod tests {
         world.map.refresh_snapshots.clear();
     }
 
-    fn ids_of_type(world: &GameWorld, item_type: u16) -> Vec<ItemId> {
+    fn ids_of_type(world: &GameWorld, item_type: ItemTypeId) -> Vec<ItemId> {
         let body = world.map.get_tile(pos()).unwrap().body();
         body.down_items()
             .iter()
@@ -722,13 +727,13 @@ mod tests {
                 clear_ground: false,
                 down: vec![
                     LiveItemDocument {
-                        server_id: SWORD,
+                        server_id: SWORD.get(),
                         count: 1,
                         attrs: Vec::new(),
                         children: Vec::new(),
                     },
                     LiveItemDocument {
-                        server_id: DROP,
+                        server_id: DROP.get(),
                         count: 1,
                         attrs: Vec::new(),
                         children: Vec::new(),
@@ -756,7 +761,7 @@ mod tests {
     #[test]
     fn change_inside_a_map_container_is_saved() {
         let mut world = minimal_world();
-        ensure_walkable_tile(&mut world.map, pos(), 100);
+        ensure_walkable_tile(&mut world.map, pos(), ItemTypeId(100));
         let bag = world.items.insert(Item::new_single(DROP));
         let sword = world.items.insert(Item::new_single(SWORD));
         world
@@ -777,7 +782,7 @@ mod tests {
         world.delete_item_tree(sword);
         let doc = world.encode_live_document();
         assert_eq!(doc.tiles.len(), 1, "the emptied bag's field is saved");
-        assert_eq!(doc.tiles[0].down[0].server_id, DROP);
+        assert_eq!(doc.tiles[0].down[0].server_id, DROP.get());
         assert!(doc.tiles[0].down[0].children.is_empty());
     }
 
@@ -824,9 +829,9 @@ mod tests {
             .down
             .iter()
             .chain(snap.top.iter())
-            .map(|it| it.item_type)
+            .map(|it| it.item_type.get())
             .collect();
-        assert_eq!(types, vec![SWORD]);
+        assert_eq!(types, vec![SWORD.get()]);
         assert_eq!(world.refresh_map(), 1);
         assert!(ids_of_type(&world, DROP).is_empty());
         assert_eq!(ids_of_type(&world, SWORD).len(), 1);
@@ -913,13 +918,13 @@ mod tests {
     #[test]
     fn empty_vial_count_zero_stays_empty() {
         let mut world = minimal_world();
-        ensure_walkable_tile(&mut world.map, pos(), 100);
+        ensure_walkable_tile(&mut world.map, pos(), ItemTypeId(100));
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         let mut vial = tfs_rust_content::otb::ItemType::default();
         vial.id = 2874;
         vial.server_id = 2874;
         vial.group = tfs_rust_content::otb::ItemType::GROUP_FLUID;
-        items.insert(2874, vial);
+        items.insert(ItemTypeId(2874), vial);
         world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
             items,
             client_to_server: std::collections::HashMap::new(),
@@ -940,7 +945,7 @@ mod tests {
                 top: Vec::new(),
             }],
         });
-        let placed = ids_of_type(&world, 2874);
+        let placed = ids_of_type(&world, ItemTypeId(2874));
         assert_eq!(placed.len(), 1);
         assert_eq!(world.items.get(placed[0]).unwrap().count, 0);
     }

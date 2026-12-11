@@ -9,6 +9,7 @@ use crate::event_dispatcher::TalkActionResult;
 use crate::game_world::{GameWorld, TileMoveEventItem};
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::PlayerGuid;
 use tfs_rust_common::Position;
 use tfs_rust_lua::{self, MoveEventKind};
@@ -41,7 +42,7 @@ pub fn fire_on_player_move_item(
     _count: u16,
     _from: Cylinder,
     to: Cylinder,
-) -> ReturnValue {
+) -> Result<(), ReturnValue> {
     crate::player::move_policy::on_player_move_item(world, item, &to)
 }
 
@@ -221,7 +222,7 @@ pub fn fire_on_cast_spell(
 /// PC-3a Gap 6: Fire a rune script callback (`rune:{id}`).
 pub fn fire_on_cast_rune(
     world: &mut GameWorld,
-    rune_id: u16,
+    rune_id: ItemTypeId,
     cid: CreatureId,
     target_creature: Option<CreatureId>,
     target_pos: Option<(u16, u16, u8)>,
@@ -236,7 +237,7 @@ pub fn fire_on_cast_rune(
         return ok;
     }
     crate::lua::lend::with_script_world(world, |events| {
-        events.dispatch_on_cast_rune(rune_id, cid, target_creature, target_pos)
+        events.dispatch_on_cast_rune(rune_id.get(), cid, target_creature, target_pos)
     })
 }
 
@@ -264,10 +265,10 @@ pub fn fire_on_use_action(
     if crate::doors::try_use(world, player, item, target_item, to) {
         return true;
     }
-    let (item_type, action_id, unique_id) = world
-        .items
-        .get(item)
-        .map_or((0, 0, 0), |i| (i.item_type, i.action_id(), i.unique_id()));
+    let (item_type, action_id, unique_id) =
+        world.items.get(item).map_or((ItemTypeId(0), 0, 0), |i| {
+            (i.item_type, i.action_id(), i.unique_id())
+        });
     if !world.events.has_use_action(item_type, action_id, unique_id) {
         return false;
     }
@@ -386,10 +387,10 @@ pub(crate) fn fire_item_move_events(
     pos: tfs_rust_common::Position,
     is_add: bool,
 ) {
-    let (item_type, action_id, unique_id) = world
-        .items
-        .get(item)
-        .map_or((0, 0, 0), |i| (i.item_type, i.action_id(), i.unique_id()));
+    let (item_type, action_id, unique_id) =
+        world.items.get(item).map_or((ItemTypeId(0), 0, 0), |i| {
+            (i.item_type, i.action_id(), i.unique_id())
+        });
     let tile_items = world.tile_move_event_items(pos);
     if is_add {
         crate::aid_move_events::on_item_move_add(world, item, pos, &tile_items);
@@ -437,7 +438,7 @@ pub(crate) fn fire_item_move_events(
 /// TFS `Weapon::executeUseWeapon` — fire `onUseWeapon(player, variant[, hit])`.
 pub fn fire_on_use_weapon(
     world: &mut GameWorld,
-    item_id: u16,
+    item_id: ItemTypeId,
     cid: CreatureId,
     target_creature: Option<CreatureId>,
     target_pos: Option<(u16, u16, u8)>,
@@ -467,8 +468,8 @@ pub fn fire_on_player_equip_check(
     player: CreatureId,
     item: ItemId,
     slot: u8,
-) -> ReturnValue {
-    let item_type = world.items.get(item).map_or(0, |i| i.item_type);
+) -> Result<(), ReturnValue> {
+    let item_type = world.items.get(item).map_or(ItemTypeId(0), |i| i.item_type);
     let player_level = player_level_u32(world, player);
     crate::lua::lend::with_script_world(world, |events| {
         events.on_player_equip_check(player, item, item_type, slot, player_level)
@@ -477,7 +478,7 @@ pub fn fire_on_player_equip_check(
 
 /// TFS `MoveEvents::onPlayerEquip` (Lua only) — `postAddNotification`.
 pub fn fire_on_player_equip(world: &mut GameWorld, player: CreatureId, item: ItemId, slot: u8) {
-    let item_type = world.items.get(item).map_or(0, |i| i.item_type);
+    let item_type = world.items.get(item).map_or(ItemTypeId(0), |i| i.item_type);
     let player_level = player_level_u32(world, player);
     // The native abilities (`apply_equip_item_abilities`) ran before this, inside
     // 7.72 `NotifyCreature` (`player_post_add_notification_with`).
@@ -488,7 +489,7 @@ pub fn fire_on_player_equip(world: &mut GameWorld, player: CreatureId, item: Ite
 
 /// TFS `MoveEvents::onPlayerDeEquip` (Lua only) — `postRemoveNotification`.
 pub fn fire_on_player_deequip(world: &mut GameWorld, player: CreatureId, item: ItemId, slot: u8) {
-    let item_type = world.items.get(item).map_or(0, |i| i.item_type);
+    let item_type = world.items.get(item).map_or(ItemTypeId(0), |i| i.item_type);
     let player_level = player_level_u32(world, player);
     // The native abilities (`remove_equip_item_abilities`) were removed before this,
     // inside 7.72 `NotifyCreature` (`player_post_remove_notification`).
@@ -503,7 +504,9 @@ fn player_level_u32(world: &GameWorld, player: CreatureId) -> u32 {
         .get(player)
         .and_then(|c| match c {
             crate::creature::CreatureKind::Player(p) => Some(p.level.max(0) as u32),
-            _ => None,
+            crate::creature::CreatureKind::Monster(_) | crate::creature::CreatureKind::Npc(_) => {
+                None
+            }
         })
         .unwrap_or(0)
 }

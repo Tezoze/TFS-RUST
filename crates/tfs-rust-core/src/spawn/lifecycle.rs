@@ -7,6 +7,7 @@
 use slotmap::Key;
 use std::sync::Arc;
 use tfs_rust_common::ConnId;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{BloodType, CombatType, Direction, SkullType, ZoneType};
 use tfs_rust_content::monsters::{LootBlock, MonsterOutfit, MonsterType};
@@ -67,7 +68,7 @@ struct MonsterSpawnFields {
     outfit: MonsterOutfit,
     ai_config: MonsterAiConfig,
     experience: u32,
-    corpse_id: u16,
+    corpse_id: ItemTypeId,
     blood: BloodType,
     loot: Vec<LootBlock>,
 }
@@ -88,7 +89,7 @@ fn monster_spawn_fields(t: &MonsterType) -> MonsterSpawnFields {
         outfit: t.outfit.clone(),
         ai_config: MonsterAiConfig::from_monster_type(t),
         experience: t.experience,
-        corpse_id: t.outfit.corpse_id,
+        corpse_id: ItemTypeId(t.outfit.corpse_id),
         blood: t.blood_type(),
         loot: t.loot.clone(),
     }
@@ -1126,8 +1127,7 @@ impl GameWorld {
             let infinite =
                 self.player_has_flag(master, crate::player_flags::PLAYER_FLAG_HAS_INFINITE_MANA);
             if !infinite && cost > 0 {
-                self.lua_script_player_add_mana(master_u64, -(cost as i32))
-                    .log_refused();
+                self.add_mana(master, -(cost as i32)).log_refused();
                 self.lua_script_player_add_mana_spent(master_u64, u64::from(cost))
                     .log_refused();
             }
@@ -1171,7 +1171,6 @@ impl GameWorld {
         z: u8,
         flags: u32,
     ) -> ScriptResult<bool> {
-        use crate::return_value::ReturnValue;
         use crate::walk::{internal_teleport_player, tile_query_add_creature};
         let cid = self
             .resolve_creature_u64(creature_u64)
@@ -1180,13 +1179,13 @@ impl GameWorld {
         let Some(tile) = self.map.get_tile(dest) else {
             return Ok(false);
         };
-        if tile_query_add_creature(self, tile, cid, flags) != ReturnValue::NoError {
+        if tile_query_add_creature(self, tile, cid, flags).is_err() {
             return Ok(false);
         }
         // Prefer teleport semantics for floor change / levitate (ignore walk path).
         if let Some(conn) = self.conn_for_creature(cid) {
             let ret = internal_teleport_player(self, conn, cid, dest, false);
-            return Ok(ret == ReturnValue::NoError);
+            return Ok(ret.is_ok());
         }
         // Non-player: move on map directly.
         let old = self
@@ -1205,18 +1204,18 @@ impl GameWorld {
     /// (`game.cpp` ~1784) with `Map::moveCreature(..., !pushMovement)`. When
     /// `push_movement` and destination is adjacent, clients get a walk animation
     /// (doors.lua quest/level doors); otherwise the teleport blink path.
-    pub fn lua_script_creature_teleport(
+    pub(crate) fn teleport_creature(
         &mut self,
-        creature_u64: u64,
+        cid: CreatureId,
         x: u16,
         y: u16,
         z: u8,
         push_movement: bool,
     ) -> ScriptResult<bool> {
-        use crate::return_value::ReturnValue;
         use crate::walk::internal_teleport_player;
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or_else(|| "teleportTo: creature not found".to_string())?;
         let dest = Position { x, y, z };
         let old = self
@@ -1240,7 +1239,7 @@ impl GameWorld {
 
         if let Some(conn) = self.conn_for_creature(cid) {
             let ret = internal_teleport_player(self, conn, cid, dest, false);
-            if ret != ReturnValue::NoError {
+            if ret.is_err() {
                 return Ok(false);
             }
         } else {
@@ -1258,14 +1257,15 @@ impl GameWorld {
     }
 
     /// `creature:sendTextMessage(type, text)`.
-    pub fn lua_script_player_send_text_message(
+    pub(crate) fn send_text_message_to(
         &mut self,
-        creature_u64: u64,
+        cid: CreatureId,
         msg_class: u8,
         text: String,
     ) -> ScriptResult<()> {
-        let cid = self
-            .resolve_creature_u64(creature_u64)
+        self.creatures
+            .get(cid)
+            .map(|_| ())
             .ok_or_else(|| "sendTextMessage: creature not found".to_string())?;
         if let Some(conn) = self.conn_for_creature(cid) {
             let msg = tfs_rust_net::outgoing_extra::send_text_message_simple(msg_class, &text);
@@ -1301,7 +1301,7 @@ impl GameWorld {
     pub fn lua_script_show_text_dialog(
         &mut self,
         creature_u64: u64,
-        item_type: u16,
+        item_type: ItemTypeId,
         text: String,
     ) -> ScriptResult<()> {
         let cid = self
@@ -1423,7 +1423,7 @@ impl GameWorld {
         // treat a failed `queryAdd` as success — that placed creatures on UNPASS walls.
         let flags = if forced { FLAG_IGNOREBLOCKITEM } else { 0 };
         let ret = tile_query_add_creature(self, tile, cid, flags);
-        if ret == ReturnValue::NoError || ret == ReturnValue::PlayerIsNotInvited {
+        if ret.is_ok() || ret == Err(ReturnValue::PlayerIsNotInvited) {
             Some(pos)
         } else {
             None

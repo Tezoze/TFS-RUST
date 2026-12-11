@@ -45,12 +45,12 @@ impl GameWorld {
             .filter_map(|t| {
                 SPRING
                     .iter()
-                    .find(|(armed, _)| *armed == t.item_type)
+                    .find(|(armed, _)| *armed == t.item_type.get())
                     .map(|&(_, sprung)| (t.item_id, sprung))
             })
             .collect();
         for (trap, sprung) in traps {
-            self.change_item_type(trap, sprung);
+            self.change_item_type(trap, tfs_rust_common::ItemTypeId(sprung));
             self.broadcast_magic_effect(pos, CONST_ME_POFF);
         }
     }

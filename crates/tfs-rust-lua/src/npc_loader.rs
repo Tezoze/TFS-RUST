@@ -630,6 +630,7 @@ fn collect_lua_files(dir: &Path, out: &mut Vec<PathBuf>) {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use tfs_rust_common::ItemTypeId;
 
     fn workspace_data_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
@@ -1161,11 +1162,11 @@ npc:register()
         let mut gold = tfs_rust_content::otb::ItemType::default();
         gold.id = 2148;
         gold.server_id = 2148;
-        items.items.insert(2148, gold);
+        items.items.insert(ItemTypeId(2148), gold);
         let mut bag = tfs_rust_content::otb::ItemType::default();
         bag.id = 1988;
         bag.server_id = 1988;
-        items.items.insert(1988, bag);
+        items.items.insert(ItemTypeId(1988), bag);
         let db = runtime.drain_pending_npcs(Some(&items)).expect("drain");
         let def = db.get_by_name("Trader").expect("Trader");
         let shop = def.shop.as_ref().expect("shop");

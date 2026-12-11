@@ -5,6 +5,7 @@
 //! - 772 `TConnection` login TakeOver — `connections.cc:224-253`; `TPlayer::TakeOver` —
 //!   `crplayer.cc:721-775`.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::{ConditionType, PlayerSex, SkullType, ZoneType};
 use tfs_rust_common::{ConnId, Position};
 
@@ -639,7 +640,7 @@ impl GameWorld {
     /// not at `~TCreature`. Sets `Player::amulet_of_loss_saved` for the destructor drop mode.
     /// Catalog id 3057 stands in for 772 `GetNewObjectType(77,12)` (old server id 2173).
     pub(crate) fn consume_amulet_of_loss_on_death(&mut self, victim: CreatureId) {
-        const AMULET_OF_LOSS: u16 = 3057;
+        const AMULET_OF_LOSS: ItemTypeId = ItemTypeId(3057);
         let keep_inventory =
             self.player_has_flag(victim, crate::player_flags::PLAYER_FLAG_KEEP_INVENTORY);
         let exact_lethal = match self.creatures.get(victim) {
@@ -693,7 +694,7 @@ impl GameWorld {
 
         let last_hit = self.creatures.get(victim).and_then(|k| match k {
             CreatureKind::Player(p) => p.base.last_hit_by,
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         });
         let killer_name =
             last_hit.and_then(|kid| self.creatures.get(kid).map(|k| k.base().name.clone()));
@@ -742,8 +743,11 @@ impl GameWorld {
         }
         self.hydrate_container_if_needed(corpse_id);
         // The corpse decays on its own type's duration, like a monster corpse.
-        let (decay_deadline, decay_to) =
-            crate::creature::item_decay_schedule(&self.items_db, corpse_type, self.now_ms());
+        let (decay_deadline, decay_to) = crate::creature::item_decay_schedule(
+            &self.items_db,
+            ItemTypeId(corpse_type),
+            self.now_ms(),
+        );
         self.decay.schedule(corpse_id, decay_deadline, decay_to);
         if self
             .internal_add_item_to_tile(pos, corpse_id, crate::cylinder::CylinderFlags::NO_LIMIT)
@@ -798,7 +802,7 @@ impl GameWorld {
     }
 
     fn grant_empty_backpack_bag(&mut self, victim: CreatureId) {
-        const ITEM_BAG: u16 = 2853; // `800src/const.h` `ITEM_BAG`
+        const ITEM_BAG: ItemTypeId = ItemTypeId(2853); // `800src/const.h` `ITEM_BAG`
         const SLOT_BACKPACK: u8 = 3; // `CONST_SLOT_BACKPACK`
         if self.codec.version().raw() < 790 {
             return;
@@ -836,7 +840,12 @@ mod tests {
     use tfs_rust_common::Position;
 
     /// Place a non-container item in a player's inventory slot.
-    fn place_item(world: &mut GameWorld, cid: CreatureId, slot: u8, item_type: u16) -> ItemId {
+    fn place_item(
+        world: &mut GameWorld,
+        cid: CreatureId,
+        slot: u8,
+        item_type: ItemTypeId,
+    ) -> ItemId {
         let iid = world.items.insert(crate::item::Item::new(item_type, 1));
         world
             .internal_add_item_to_inventory_slot(cid, slot, iid)
@@ -854,9 +863,9 @@ mod tests {
             p.exact_lethal_blow = false; // no AoL scan
             p
         });
-        let iid1 = place_item(&mut world, cid, 1, 2148); // gold
-        let iid2 = place_item(&mut world, cid, 2, 2148); // gold
-        let iid3 = place_item(&mut world, cid, 5, 2148); // gold
+        let iid1 = place_item(&mut world, cid, 1, ItemTypeId(2148)); // gold
+        let iid2 = place_item(&mut world, cid, 2, ItemTypeId(2148)); // gold
+        let iid3 = place_item(&mut world, cid, 5, ItemTypeId(2148)); // gold
 
         world.player_death_drop_inventory(cid);
 
@@ -899,8 +908,8 @@ mod tests {
             p.exact_lethal_blow = false;
             p
         });
-        let iid1 = place_item(&mut world, cid, 1, 2148);
-        let iid2 = place_item(&mut world, cid, 5, 2148);
+        let iid1 = place_item(&mut world, cid, 1, ItemTypeId(2148));
+        let iid2 = place_item(&mut world, cid, 5, ItemTypeId(2148));
 
         world.player_death_drop_inventory(cid);
 
@@ -924,7 +933,7 @@ mod tests {
             p.exact_lethal_blow = false;
             p
         });
-        let _iid = place_item(&mut world, cid, 1, 2148);
+        let _iid = place_item(&mut world, cid, 1, ItemTypeId(2148));
 
         world.player_death_drop_inventory(cid);
 
@@ -932,7 +941,7 @@ mod tests {
         let corpse = world
             .items
             .iter()
-            .find(|(_, i)| i.item_type == 4240)
+            .find(|(_, i)| i.item_type == ItemTypeId(4240))
             .map(|(_, i)| i);
         assert!(corpse.is_some(), "corpse 4240 always created on death");
         assert_eq!(
@@ -953,10 +962,9 @@ mod tests {
             p
         });
         world.player_death_drop_inventory(victim);
-        let desc = world
-            .items
-            .iter()
-            .find_map(|(_, i)| (i.item_type == 4240).then(|| i.description().to_string()));
+        let desc = world.items.iter().find_map(|(_, i)| {
+            (i.item_type == ItemTypeId(4240)).then(|| i.description().to_string())
+        });
         assert_eq!(
             desc.as_deref(),
             Some("You recognize Alice. He was killed by Bob.")
@@ -977,8 +985,8 @@ mod tests {
         let mut world = minimal_world();
         let spectator_pos = Position::new(100, 100, 7);
         let leaver_pos = Position::new(101, 100, 7);
-        ensure_walkable_tile(&mut world.map, spectator_pos, 100);
-        ensure_walkable_tile(&mut world.map, leaver_pos, 100);
+        ensure_walkable_tile(&mut world.map, spectator_pos, ItemTypeId(100));
+        ensure_walkable_tile(&mut world.map, leaver_pos, ItemTypeId(100));
 
         let spectator_conn = ConnId(1);
         let _spectator = insert_spectator_player(
@@ -1064,8 +1072,10 @@ mod tests {
 
     fn enable_death_bag(world: &mut GameWorld, version: tfs_rust_common::ProtocolVersion) {
         let mut db = (*world.items_db).clone();
-        db.items
-            .insert(2853, crate::test_support::bag_item_type(2853));
+        db.items.insert(
+            ItemTypeId(2853),
+            crate::test_support::bag_item_type(ItemTypeId(2853)),
+        );
         world.items_db = std::sync::Arc::new(db);
         world.codec = tfs_rust_net::Codec::from_version(version).expect("codec");
     }
@@ -1086,7 +1096,7 @@ mod tests {
         let iid = world
             .get_player_inventory_item(cid, 3)
             .expect("backpack bag");
-        assert_eq!(world.items.get(iid).unwrap().item_type, 2853);
+        assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(2853));
     }
 
     #[test]
@@ -1129,7 +1139,7 @@ mod tests {
             p.exact_lethal_blow = false;
             p
         });
-        let backpack = place_item(&mut world, cid, 3, 2853);
+        let backpack = place_item(&mut world, cid, 3, ItemTypeId(2853));
 
         world.player_death_drop_inventory(cid);
 

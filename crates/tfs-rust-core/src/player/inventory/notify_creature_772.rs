@@ -10,10 +10,11 @@
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use tfs_rust_common::ItemTypeId;
 
 impl GameWorld {
     /// Whether `item_type` has the 7.72 `LIGHT` flag (`objects.srv`).
-    pub(crate) fn item_type_has_light_flag(&self, item_type: u16) -> bool {
+    pub(crate) fn item_type_has_light_flag(&self, item_type: ItemTypeId) -> bool {
         self.items_db
             .items
             .get(&item_type)
@@ -23,7 +24,7 @@ impl GameWorld {
     /// Whether an object of `item_type` in body slot `slot` gets its boosts: 7.72 checks
     /// `BODYPOSITION == Position` (`cract.cc` `NotifyChangeInventory`). Every object fits
     /// a hand, so a hand only counts for objects that have no other body position.
-    pub(crate) fn item_boosts_in_slot(&self, item_type: u16, slot: u8) -> bool {
+    pub(crate) fn item_boosts_in_slot(&self, item_type: ItemTypeId, slot: u8) -> bool {
         const HANDS: u32 = (1 << 4) | (1 << 5) | (1 << 11);
         let Some(it) = self.items_db.items.get(&item_type) else {
             return false;
@@ -40,7 +41,7 @@ impl GameWorld {
     /// The light part of `NotifyCreature` with `Inventory` true (`operate.cc`): the
     /// creature light is recomputed and, for a `LIGHT` object, announced to everyone
     /// who knows the creature even when it did not change.
-    pub(crate) fn notify_body_light_772(&mut self, cid: CreatureId, item_type: u16) {
+    pub(crate) fn notify_body_light_772(&mut self, cid: CreatureId, item_type: ItemTypeId) {
         self.update_player_items_light(cid, true);
         if self.item_type_has_light_flag(item_type) {
             self.change_creature_light(cid);
@@ -55,7 +56,7 @@ impl GameWorld {
         cid: CreatureId,
         slot: u8,
         item_id: ItemId,
-        old_type: u16,
+        old_type: ItemTypeId,
     ) {
         let new_type = self.items.get(item_id).map_or(old_type, |i| i.item_type);
         self.send_player_inventory_slot(cid, slot, Some(item_id));

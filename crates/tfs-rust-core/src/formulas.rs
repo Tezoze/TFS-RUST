@@ -26,6 +26,7 @@
 //! `TShortway`, not TFS `getPathMatching`.
 
 use std::path::Path;
+use tfs_rust_common::saturate;
 
 use mlua::{Lua, Value};
 use tfs_rust_common::ProtocolVersion;
@@ -1060,34 +1061,42 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
 
     let mut p = defaults;
     // Scheduler beat and walk quantization stay at the era default (50 ms). Not formula knobs.
-    p.attack_speed_ms = num_or(
-        lua,
-        &formulas,
-        "attackSpeedMs",
-        i64::from(p.attack_speed_ms),
-    )
-    .max(0) as u32;
-    p.defense_gate_ms = num_or(
-        lua,
-        &formulas,
-        "defenseGateMs",
-        i64::from(p.defense_gate_ms),
-    )
-    .max(0) as u32;
-    p.exp_attribution_rounds = num_or(
-        lua,
-        &formulas,
-        "expAttributionRounds",
-        i64::from(p.exp_attribution_rounds),
-    )
-    .max(1) as u32;
-    p.combat_list_slots = num_or(
-        lua,
-        &formulas,
-        "combatListSlots",
-        i64::from(p.combat_list_slots),
-    )
-    .max(1) as u32;
+    p.attack_speed_ms = saturate(
+        num_or(
+            lua,
+            &formulas,
+            "attackSpeedMs",
+            i64::from(p.attack_speed_ms),
+        )
+        .max(0),
+    );
+    p.defense_gate_ms = saturate(
+        num_or(
+            lua,
+            &formulas,
+            "defenseGateMs",
+            i64::from(p.defense_gate_ms),
+        )
+        .max(0),
+    );
+    p.exp_attribution_rounds = saturate(
+        num_or(
+            lua,
+            &formulas,
+            "expAttributionRounds",
+            i64::from(p.exp_attribution_rounds),
+        )
+        .max(1),
+    );
+    p.combat_list_slots = saturate(
+        num_or(
+            lua,
+            &formulas,
+            "combatListSlots",
+            i64::from(p.combat_list_slots),
+        )
+        .max(1),
+    );
 
     p.armor = match str_or(&formulas, "armor", "").as_str() {
         "randomized" => ArmorReduction::Randomized,
@@ -1118,13 +1127,15 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         _ => p.level_exp,
     };
     p.level_exp_delta = num_or(lua, &formulas, "levelExpDelta", p.level_exp_delta).max(1);
-    p.corpse_decay_offset_ms = num_or(
-        lua,
-        &formulas,
-        "corpseDecayOffsetMs",
-        p.corpse_decay_offset_ms as i64,
-    )
-    .max(0) as u64;
+    p.corpse_decay_offset_ms = saturate(
+        num_or(
+            lua,
+            &formulas,
+            "corpseDecayOffsetMs",
+            p.corpse_decay_offset_ms as i64,
+        )
+        .max(0),
+    );
     p.decay_clock = match str_or(&formulas, "decayClock", "").as_str() {
         "round" | "roundNumber" | "roundNr" => DecayClockModel::RoundNumber,
         "serverMs" | "serverMilliseconds" | "movement" => DecayClockModel::ServerMilliseconds,
@@ -1150,7 +1161,7 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
 
     // distanceKeep: integer = Fixed(n); "perType" string keeps per-type.
     match formulas.get::<Value>("distanceKeep") {
-        Ok(Value::Integer(i)) => p.distance_keep = DistanceKeep::Fixed(i as i32),
+        Ok(Value::Integer(i)) => p.distance_keep = DistanceKeep::Fixed(saturate(i)),
         Ok(Value::Number(n)) => p.distance_keep = DistanceKeep::Fixed(n as i32),
         Ok(Value::String(s)) if s.to_string_lossy() == "perType" => {
             p.distance_keep = DistanceKeep::PerType;
@@ -1170,22 +1181,37 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     if let Ok(Value::Table(conds)) = formulas.get::<Value>("conditions") {
         if let Ok(Value::Table(fire)) = conds.get::<Value>("fire") {
             p.conditions.fire = TickSpec {
-                dmg: num_or(lua, &fire, "dmg", i64::from(p.conditions.fire.dmg)) as i32,
-                ticks: num_or(lua, &fire, "ticks", i64::from(p.conditions.fire.ticks)) as i32,
+                dmg: saturate(num_or(lua, &fire, "dmg", i64::from(p.conditions.fire.dmg))),
+                ticks: saturate(num_or(
+                    lua,
+                    &fire,
+                    "ticks",
+                    i64::from(p.conditions.fire.ticks),
+                )),
             };
         }
         if let Ok(Value::Table(energy)) = conds.get::<Value>("energy") {
             p.conditions.energy = TickSpec {
-                dmg: num_or(lua, &energy, "dmg", i64::from(p.conditions.energy.dmg)) as i32,
-                ticks: num_or(lua, &energy, "ticks", i64::from(p.conditions.energy.ticks)) as i32,
+                dmg: saturate(num_or(
+                    lua,
+                    &energy,
+                    "dmg",
+                    i64::from(p.conditions.energy.dmg),
+                )),
+                ticks: saturate(num_or(
+                    lua,
+                    &energy,
+                    "ticks",
+                    i64::from(p.conditions.energy.ticks),
+                )),
             };
         }
-        p.conditions.poison_start = num_or(
+        p.conditions.poison_start = saturate(num_or(
             lua,
             &conds,
             "poisonStart",
             i64::from(p.conditions.poison_start),
-        ) as i32;
+        ));
     }
 
     if let Ok(Value::Table(sp)) = formulas.get::<Value>("spell") {
@@ -1196,33 +1222,52 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         };
         p.spell_coeff = SpellCoeff {
             mode,
-            level_mult: num_or(lua, &sp, "levelMult", i64::from(p.spell_coeff.level_mult)) as i32,
-            magic_mult: num_or(lua, &sp, "magicMult", i64::from(p.spell_coeff.magic_mult)) as i32,
-            level_div: num_or(lua, &sp, "levelDiv", i64::from(p.spell_coeff.level_div)).max(1)
-                as i32,
+            level_mult: saturate(num_or(
+                lua,
+                &sp,
+                "levelMult",
+                i64::from(p.spell_coeff.level_mult),
+            )),
+            magic_mult: saturate(num_or(
+                lua,
+                &sp,
+                "magicMult",
+                i64::from(p.spell_coeff.magic_mult),
+            )),
+            level_div: saturate(
+                num_or(lua, &sp, "levelDiv", i64::from(p.spell_coeff.level_div)).max(1),
+            ),
         };
     }
 
     if let Ok(Value::Table(dmg)) = formulas.get::<Value>("damageTuning") {
         p.damage_probe = DamageProbeTuning {
-            skill_mult: num_or(lua, &dmg, "skillMult", i64::from(p.damage_probe.skill_mult)).max(0)
-                as i32,
-            skill_base: num_or(lua, &dmg, "skillBase", i64::from(p.damage_probe.skill_base)).max(0)
-                as i32,
-            random_max: num_or(lua, &dmg, "randomMax", i64::from(p.damage_probe.random_max))
-                .clamp(1, i64::from(i32::MAX)) as i32,
+            skill_mult: saturate(
+                num_or(lua, &dmg, "skillMult", i64::from(p.damage_probe.skill_mult)).max(0),
+            ),
+            skill_base: saturate(
+                num_or(lua, &dmg, "skillBase", i64::from(p.damage_probe.skill_base)).max(0),
+            ),
+            random_max: saturate(
+                num_or(lua, &dmg, "randomMax", i64::from(p.damage_probe.random_max))
+                    .clamp(1, i64::from(i32::MAX)),
+            ),
         };
     }
     if let Ok(Value::Table(ar)) = formulas.get::<Value>("armorTuning") {
         p.armor_random = ArmorRandomTuning {
-            min_armor_for_random: num_or(
-                lua,
-                &ar,
-                "minArmorForRandom",
-                i64::from(p.armor_random.min_armor_for_random),
-            )
-            .max(0) as i32,
-            divisor: num_or(lua, &ar, "divisor", i64::from(p.armor_random.divisor)).max(1) as i32,
+            min_armor_for_random: saturate(
+                num_or(
+                    lua,
+                    &ar,
+                    "minArmorForRandom",
+                    i64::from(p.armor_random.min_armor_for_random),
+                )
+                .max(0),
+            ),
+            divisor: saturate(
+                num_or(lua, &ar, "divisor", i64::from(p.armor_random.divisor)).max(1),
+            ),
         };
     }
 
@@ -1239,129 +1284,158 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         if let Ok(Value::Table(mins)) = st.get::<Value>("minLevel") {
             for (i, slot) in p.skill_tries.min_level.iter_mut().enumerate().take(7) {
                 if let Ok(Value::Integer(v)) = mins.get::<Value>(i + 1) {
-                    *slot = v as i32;
+                    *slot = saturate(v);
                 } else if let Ok(Value::Number(v)) = mins.get::<Value>(i + 1) {
                     *slot = v as i32;
                 }
             }
         }
-        p.skill_tries.magic_skill_base = num_or(
-            lua,
-            &st,
-            "magicSkillBase",
-            p.skill_tries.magic_skill_base as i64,
-        )
-        .max(1) as u64;
-        p.skill_tries.magic_min_level = num_or(
-            lua,
-            &st,
-            "magicMinLevel",
-            i64::from(p.skill_tries.magic_min_level),
-        )
-        .max(0) as i32;
+        p.skill_tries.magic_skill_base = saturate(
+            num_or(
+                lua,
+                &st,
+                "magicSkillBase",
+                p.skill_tries.magic_skill_base as i64,
+            )
+            .max(1),
+        );
+        p.skill_tries.magic_min_level = saturate(
+            num_or(
+                lua,
+                &st,
+                "magicMinLevel",
+                i64::from(p.skill_tries.magic_min_level),
+            )
+            .max(0),
+        );
     }
 
     if let Ok(Value::Table(pvp)) = formulas.get::<Value>("pvpExpCap") {
-        p.pvp_exp_cap_num = num_or(lua, &pvp, "num", i64::from(p.pvp_exp_cap_num)).max(0) as u32;
-        p.pvp_exp_cap_den = num_or(lua, &pvp, "den", i64::from(p.pvp_exp_cap_den)).max(1) as u32;
+        p.pvp_exp_cap_num = saturate(num_or(lua, &pvp, "num", i64::from(p.pvp_exp_cap_num)).max(0));
+        p.pvp_exp_cap_den = saturate(num_or(lua, &pvp, "den", i64::from(p.pvp_exp_cap_den)).max(1));
     }
 
     if let Ok(Value::Table(npc)) = formulas.get::<Value>("npc") {
         p.npc.speech_range_x =
-            num_or(lua, &npc, "speechRangeX", i64::from(p.npc.speech_range_x)).max(0) as u16;
+            saturate(num_or(lua, &npc, "speechRangeX", i64::from(p.npc.speech_range_x)).max(0));
         p.npc.speech_range_y =
-            num_or(lua, &npc, "speechRangeY", i64::from(p.npc.speech_range_y)).max(0) as u16;
+            saturate(num_or(lua, &npc, "speechRangeY", i64::from(p.npc.speech_range_y)).max(0));
         p.npc.focus_range_x =
-            num_or(lua, &npc, "focusRangeX", i64::from(p.npc.focus_range_x)).max(1) as i32;
+            saturate(num_or(lua, &npc, "focusRangeX", i64::from(p.npc.focus_range_x)).max(1));
         p.npc.focus_range_y =
-            num_or(lua, &npc, "focusRangeY", i64::from(p.npc.focus_range_y)).max(1) as i32;
-        p.npc.conversation_timeout_rounds = num_or(
-            lua,
-            &npc,
-            "conversationTimeoutRounds",
-            i64::from(p.npc.conversation_timeout_rounds),
-        )
-        .max(1) as u32;
-        p.npc.numeric_capture_cap = num_or(
-            lua,
-            &npc,
-            "numericCaptureCap",
-            i64::from(p.npc.numeric_capture_cap),
-        )
-        .max(0) as i32;
-        p.npc.reply_initial_delay_ms = num_or(
-            lua,
-            &npc,
-            "replyInitialDelayMs",
-            i64::from(p.npc.reply_initial_delay_ms),
-        )
-        .max(0) as u32;
-        p.npc.reply_base_delay_ms = num_or(
-            lua,
-            &npc,
-            "replyBaseDelayMs",
-            i64::from(p.npc.reply_base_delay_ms),
-        )
-        .max(0) as u32;
-        p.npc.reply_byte_factor_ms = num_or(
-            lua,
-            &npc,
-            "replyByteFactorMs",
-            i64::from(p.npc.reply_byte_factor_ms),
-        )
-        .max(0) as u32;
-        p.npc.talking_keepalive_ms = num_or(
-            lua,
-            &npc,
-            "talkingKeepaliveMs",
-            i64::from(p.npc.talking_keepalive_ms),
-        )
-        .max(0) as u32;
-        p.npc.idle_roam_attempts = num_or(
-            lua,
-            &npc,
-            "idleRoamAttempts",
-            i64::from(p.npc.idle_roam_attempts),
-        )
-        .max(0) as u32;
-        p.npc.idle_roam_delay_ms = num_or(
-            lua,
-            &npc,
-            "idleRoamDelayMs",
-            i64::from(p.npc.idle_roam_delay_ms),
-        )
-        .max(0) as u32;
-        p.npc.sleep_search_range_x = num_or(
-            lua,
-            &npc,
-            "sleepSearchRangeX",
-            i64::from(p.npc.sleep_search_range_x),
-        )
-        .max(0) as u16;
-        p.npc.sleep_search_range_y = num_or(
-            lua,
-            &npc,
-            "sleepSearchRangeY",
-            i64::from(p.npc.sleep_search_range_y),
-        )
-        .max(0) as u16;
+            saturate(num_or(lua, &npc, "focusRangeY", i64::from(p.npc.focus_range_y)).max(1));
+        p.npc.conversation_timeout_rounds = saturate(
+            num_or(
+                lua,
+                &npc,
+                "conversationTimeoutRounds",
+                i64::from(p.npc.conversation_timeout_rounds),
+            )
+            .max(1),
+        );
+        p.npc.numeric_capture_cap = saturate(
+            num_or(
+                lua,
+                &npc,
+                "numericCaptureCap",
+                i64::from(p.npc.numeric_capture_cap),
+            )
+            .max(0),
+        );
+        p.npc.reply_initial_delay_ms = saturate(
+            num_or(
+                lua,
+                &npc,
+                "replyInitialDelayMs",
+                i64::from(p.npc.reply_initial_delay_ms),
+            )
+            .max(0),
+        );
+        p.npc.reply_base_delay_ms = saturate(
+            num_or(
+                lua,
+                &npc,
+                "replyBaseDelayMs",
+                i64::from(p.npc.reply_base_delay_ms),
+            )
+            .max(0),
+        );
+        p.npc.reply_byte_factor_ms = saturate(
+            num_or(
+                lua,
+                &npc,
+                "replyByteFactorMs",
+                i64::from(p.npc.reply_byte_factor_ms),
+            )
+            .max(0),
+        );
+        p.npc.talking_keepalive_ms = saturate(
+            num_or(
+                lua,
+                &npc,
+                "talkingKeepaliveMs",
+                i64::from(p.npc.talking_keepalive_ms),
+            )
+            .max(0),
+        );
+        p.npc.idle_roam_attempts = saturate(
+            num_or(
+                lua,
+                &npc,
+                "idleRoamAttempts",
+                i64::from(p.npc.idle_roam_attempts),
+            )
+            .max(0),
+        );
+        p.npc.idle_roam_delay_ms = saturate(
+            num_or(
+                lua,
+                &npc,
+                "idleRoamDelayMs",
+                i64::from(p.npc.idle_roam_delay_ms),
+            )
+            .max(0),
+        );
+        p.npc.sleep_search_range_x = saturate(
+            num_or(
+                lua,
+                &npc,
+                "sleepSearchRangeX",
+                i64::from(p.npc.sleep_search_range_x),
+            )
+            .max(0),
+        );
+        p.npc.sleep_search_range_y = saturate(
+            num_or(
+                lua,
+                &npc,
+                "sleepSearchRangeY",
+                i64::from(p.npc.sleep_search_range_y),
+            )
+            .max(0),
+        );
     }
 
     if let Ok(Value::Table(dp)) = formulas.get::<Value>("deathLossPercent") {
         p.death_penalty = DeathPenalty {
-            base_percent: num_or(lua, &dp, "base", i64::from(p.death_penalty.base_percent)) as i32,
-            promoted_percent: num_or(
+            base_percent: saturate(num_or(
+                lua,
+                &dp,
+                "base",
+                i64::from(p.death_penalty.base_percent),
+            )),
+            promoted_percent: saturate(num_or(
                 lua,
                 &dp,
                 "promoted",
                 i64::from(p.death_penalty.promoted_percent),
-            ) as i32,
-            per_blessing: num_or(
+            )),
+            per_blessing: saturate(num_or(
                 lua,
                 &dp,
                 "perBlessing",
                 i64::from(p.death_penalty.per_blessing),
-            ) as i32,
+            )),
         };
     }
 
@@ -1372,12 +1446,17 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             _ => p.fishing.model,
         };
         p.fishing.probe_diff =
-            num_or(lua, &fish, "diff", i64::from(p.fishing.probe_diff)).max(0) as i32;
-        p.fishing.probe_prob = num_or(lua, &fish, "prob", i64::from(p.fishing.probe_prob)) as i32;
+            saturate(num_or(lua, &fish, "diff", i64::from(p.fishing.probe_diff)).max(0));
+        p.fishing.probe_prob =
+            saturate(num_or(lua, &fish, "prob", i64::from(p.fishing.probe_prob)));
         p.fishing.min_chance = float_or(&fish, "minChance", p.fishing.min_chance);
         p.fishing.max_chance = float_or(&fish, "maxChance", p.fishing.max_chance);
-        p.fishing.skill_base =
-            num_or(lua, &fish, "skillBase", i64::from(p.fishing.skill_base)) as i32;
+        p.fishing.skill_base = saturate(num_or(
+            lua,
+            &fish,
+            "skillBase",
+            i64::from(p.fishing.skill_base),
+        ));
         p.fishing.skill_coeff = float_or(&fish, "skillCoeff", p.fishing.skill_coeff);
     }
 
@@ -1389,12 +1468,12 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             i64::from(p.destroyable_stone.chance_percent),
         )
         .clamp(0, 100) as i32;
-        p.destroyable_stone.self_damage = num_or(
+        p.destroyable_stone.self_damage = saturate(num_or(
             lua,
             &stone,
             "selfDamage",
             i64::from(p.destroyable_stone.self_damage),
-        ) as i32;
+        ));
     }
 
     if let Ok(Value::Table(stamina)) = formulas.get::<Value>("stamina") {
@@ -1405,31 +1484,40 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             i64::from(p.stamina_max_minutes) / 60,
         )
         .max(0);
-        p.stamina_max_minutes = hours.saturating_mul(60).min(i64::from(u16::MAX)) as u16;
-        p.stamina_regen_seconds = num_or(
-            lua,
-            &stamina,
-            "regenSeconds",
-            i64::from(p.stamina_regen_seconds),
-        )
-        .max(0) as u32;
-        p.stamina_drain_seconds = num_or(
-            lua,
-            &stamina,
-            "drainSeconds",
-            i64::from(p.stamina_drain_seconds),
-        )
-        .max(0) as u32;
+        p.stamina_max_minutes = saturate(hours.saturating_mul(60).min(i64::from(u16::MAX)));
+        p.stamina_regen_seconds = saturate(
+            num_or(
+                lua,
+                &stamina,
+                "regenSeconds",
+                i64::from(p.stamina_regen_seconds),
+            )
+            .max(0),
+        );
+        p.stamina_drain_seconds = saturate(
+            num_or(
+                lua,
+                &stamina,
+                "drainSeconds",
+                i64::from(p.stamina_drain_seconds),
+            )
+            .max(0),
+        );
     }
 
     if let Ok(Value::Table(creatures)) = formulas.get::<Value>("creatures") {
-        p.item_regen_hp = num_or(lua, &creatures, "itemRegenHp", i64::from(p.item_regen_hp)) as i32;
-        p.item_regen_mana = num_or(
+        p.item_regen_hp = saturate(num_or(
+            lua,
+            &creatures,
+            "itemRegenHp",
+            i64::from(p.item_regen_hp),
+        ));
+        p.item_regen_mana = saturate(num_or(
             lua,
             &creatures,
             "itemRegenMana",
             i64::from(p.item_regen_mana),
-        ) as i32;
+        ));
     }
 
     if let Ok(Value::Table(spells)) = formulas.get::<Value>("monsterSpells") {
@@ -1440,13 +1528,15 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         };
     }
 
-    p.raid_wave_max_count = num_or(
-        lua,
-        &formulas,
-        "raidWaveMaxCount",
-        i64::from(p.raid_wave_max_count),
-    )
-    .clamp(1, 256) as u32;
+    p.raid_wave_max_count = saturate(
+        num_or(
+            lua,
+            &formulas,
+            "raidWaveMaxCount",
+            i64::from(p.raid_wave_max_count),
+        )
+        .clamp(1, 256),
+    );
 
     p.pin_corpus_path_spawn_target();
     p

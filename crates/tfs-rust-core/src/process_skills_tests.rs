@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use super::poison_factor_percent;
 
@@ -24,7 +25,7 @@ use crate::tile::{Tile, TileBody};
 fn fire_condition_ticks_damage_and_expires() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Pyro", pos));
 
     apply_condition(
@@ -70,7 +71,7 @@ fn fire_condition_ticks_damage_and_expires() {
 fn fire_condition_respects_skill_max_count_interval() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Smolder", pos));
 
     apply_condition(
@@ -113,7 +114,7 @@ fn fire_condition_respects_skill_max_count_interval() {
 fn fire_icon_clears_one_tick_after_last_hit() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Ember", pos));
 
     apply_condition(
@@ -156,7 +157,7 @@ fn fire_icon_clears_one_tick_after_last_hit() {
 fn manashield_icon_off_at_202() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Shield", pos));
     apply_condition(
         &mut world.creatures,
@@ -195,7 +196,7 @@ fn manashield_icon_off_at_202() {
 fn utevo_lux_radius_drops_at_tick_84() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Lux", pos));
     let t = crate::skill_timer::light_timer(6, &world.mechanics.profile.skill_timers);
     apply_condition(
@@ -233,7 +234,7 @@ fn utevo_lux_radius_drops_at_tick_84() {
 fn poison_drains_pool_by_factor_percent_per_event() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Snake", pos));
 
     let mut conds = vec![ActiveCondition {
@@ -438,7 +439,7 @@ fn knight_and_elite_db() -> Arc<VocationRegistry> {
 
 /// Insert a protection-zone ground tile at `pos` (mirrors `ensure_walkable_tile`
 /// but with `ZoneType::Protection` — `crskill.cc:819` PZ gate).
-fn ensure_pz_tile(map: &mut Map, pos: Position, ground_type: u16) {
+fn ensure_pz_tile(map: &mut Map, pos: Position, ground_type: ItemTypeId) {
     map.insert_tile(
         pos,
         Tile::Normal(TileBody {
@@ -461,7 +462,7 @@ fn fed_regen_uses_vocation_xml_params_and_food_counter() {
     world.vocations = knight_vocation_db();
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("Knight", pos);
     player.vocation_id = 4;
@@ -504,7 +505,7 @@ fn fed_regen_free_promoted_uses_base_vocation() {
     world.vocations = knight_and_elite_db();
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("Elite", pos);
     player.vocation_id = 8;
@@ -524,7 +525,7 @@ fn fed_regen_free_promoted_uses_base_vocation() {
     let mut premium = beat_driven_test_world();
     premium.vocations = knight_and_elite_db();
     let prem_pos = Position::new(110, 100, 7);
-    ensure_walkable_tile(&mut premium.map, prem_pos, 150);
+    ensure_walkable_tile(&mut premium.map, prem_pos, ItemTypeId(150));
     let mut player = test_player("Prem", prem_pos);
     player.vocation_id = 8;
     player.premium_ends_at = u32::MAX;
@@ -549,7 +550,7 @@ fn fed_regen_no_profession_grants_two_mana() {
     world.vocations = none_vocation_db();
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut player = test_player("Rook", pos);
     player.vocation_id = 0;
     player.base.health = 90;
@@ -574,7 +575,7 @@ fn fed_regen_skipped_in_protection_zone() {
     world.vocations = knight_vocation_db();
 
     let pos = Position::new(100, 100, 7);
-    ensure_pz_tile(&mut world.map, pos, 150);
+    ensure_pz_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("PzKnight", pos);
     player.vocation_id = 4;
@@ -607,7 +608,7 @@ fn fed_timer_drains_in_pz_without_regen() {
     world.vocations = knight_vocation_db();
 
     let pos = Position::new(100, 100, 7);
-    ensure_pz_tile(&mut world.map, pos, 150);
+    ensure_pz_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("PzDrain", pos);
     player.vocation_id = 4;
@@ -634,7 +635,7 @@ fn fed_regen_enqueues_stats_packet() {
     world.vocations = knight_vocation_db();
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("StatsKnight", pos);
     player.vocation_id = 4;
@@ -669,7 +670,7 @@ fn fed_regen_enqueues_stats_at_cap() {
     world.vocations = knight_vocation_db();
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("FullKnight", pos);
     player.vocation_id = 4;
@@ -701,7 +702,7 @@ fn fed_regen_runs_before_dot_tick() {
     world.mechanics.profile.conditions.fire.dmg = 1;
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("FedFirst", pos);
     player.vocation_id = 4;
@@ -747,7 +748,7 @@ fn fed_regen_skipped_when_food_exhausted() {
     world.vocations = knight_vocation_db();
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("Hungry", pos);
     player.vocation_id = 4;
@@ -774,7 +775,7 @@ fn fed_regen_skipped_when_food_exhausted() {
 fn soul_regen_armed_when_exp_at_least_level() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut player = test_player("Soulful", pos);
     player.level = 8;
     player.vocation_profile.gain_soul_ticks = 120;
@@ -804,13 +805,13 @@ fn weaker_poison_does_not_override_stronger() {
 
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let victim = insert_player(&mut world, test_player("Poisoned", pos));
     let attacker = insert_player(
         &mut world,
         test_player("Spider", Position::new(101, 100, 7)),
     );
-    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), 150);
+    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), ItemTypeId(150));
 
     let _ = world.combat_execute_with_stimulus(
         Some(attacker),
@@ -867,7 +868,7 @@ fn fire_periodic_rearms_unconditionally() {
 
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let victim = insert_player(&mut world, test_player("Burning", pos));
 
     let _ = world.combat_execute_with_stimulus(
@@ -922,8 +923,8 @@ fn pvp_periodic_damage_not_halved() {
     let mut world = beat_driven_test_world();
     let a_pos = Position::new(100, 100, 7);
     let b_pos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, a_pos, 150);
-    ensure_walkable_tile(&mut world.map, b_pos, 150);
+    ensure_walkable_tile(&mut world.map, a_pos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, b_pos, ItemTypeId(150));
     let attacker = insert_player(&mut world, test_player("A", a_pos));
     let victim = insert_player(&mut world, test_player("B", b_pos));
 
@@ -959,7 +960,7 @@ fn dot_kill_credits_origin() {
 
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut victim_p = test_player("Victim", pos);
     victim_p.base.health = 1;
     victim_p.base.max_health = 1;
@@ -968,7 +969,7 @@ fn dot_kill_credits_origin() {
         &mut world,
         test_player("Origin", Position::new(101, 100, 7)),
     );
-    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), 150);
+    ensure_walkable_tile(&mut world.map, Position::new(101, 100, 7), ItemTypeId(150));
 
     let _ = world.combat_execute_with_stimulus(
         Some(attacker),
@@ -1016,7 +1017,7 @@ fn dot_kill_credits_origin() {
 fn poison_event_deals_five_percent_of_pool() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut p = test_player("Pool", pos);
     p.base.health = 1000;
     p.base.max_health = 1000;
@@ -1075,7 +1076,7 @@ fn poison_event_deals_five_percent_of_pool() {
 fn poison_total_lifetime_damage_equals_initial_strength() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut p = test_player("Lifetime", pos);
     p.base.health = 10000;
     p.base.max_health = 10000;
@@ -1143,11 +1144,11 @@ fn standing_on_fire_field_extends_burning_cycle() {
     it.xml_attributes.insert("field.cycles".into(), "20".into());
     it.xml_attributes
         .insert("replacemagicfields".into(), "true".into());
-    db.items.insert(1487, it);
+    db.items.insert(ItemTypeId(1487), it);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut p = test_player("Pyro", pos);
     p.base.health = 10000;
     p.base.max_health = 10000;
@@ -1227,13 +1228,13 @@ fn fire_dot_expires_after_leaving_field() {
     it.xml_attributes.insert("field.cycles".into(), "20".into());
     it.xml_attributes
         .insert("replacemagicfields".into(), "true".into());
-    db.items.insert(1487, it);
+    db.items.insert(ItemTypeId(1487), it);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(100, 100, 7);
     let away = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
-    ensure_walkable_tile(&mut world.map, away, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, away, ItemTypeId(150));
     let mut p = test_player("Pyro", pos);
     p.base.health = 10000;
     p.base.max_health = 10000;
@@ -1301,11 +1302,11 @@ fn energy_field_cycles_25_is_one_event_not_twenty_five() {
     it.xml_attributes.insert("field.cycles".into(), "25".into());
     it.xml_attributes
         .insert("replacemagicfields".into(), "true".into());
-    db.items.insert(1491, it);
+    db.items.insert(ItemTypeId(1491), it);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut p = test_player("Volt", pos);
     p.base.health = 10000;
     p.base.max_health = 10000;
@@ -1351,11 +1352,11 @@ fn energy_dot_expires_after_leaving_field() {
     it.xml_attributes.insert("field.cycles".into(), "25".into());
     it.xml_attributes
         .insert("replacemagicfields".into(), "true".into());
-    db.items.insert(1491, it);
+    db.items.insert(ItemTypeId(1491), it);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut p = test_player("Volt", pos);
     p.base.health = 10000;
     p.base.max_health = 10000;
@@ -1411,11 +1412,11 @@ fn standing_on_poison_field_extends_damage_pool() {
     it.xml_attributes.insert("field.cycles".into(), "5".into());
     it.xml_attributes
         .insert("replacemagicfields".into(), "true".into());
-    db.items.insert(1490, it);
+    db.items.insert(ItemTypeId(1490), it);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let mut p = test_player("Venom", pos);
     p.base.health = 10000;
     p.base.max_health = 10000;
@@ -1511,11 +1512,11 @@ fn stepping_on_poison_field_applies_infight() {
         .insert("field.initdamage".into(), "0".into());
     it.xml_attributes
         .insert("field.cycles".into(), "100".into());
-    db.items.insert(1490, it);
+    db.items.insert(ItemTypeId(1490), it);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Walker", pos));
     world.register_conn_mapping(tfs_rust_common::ConnId(1), player);
     world.map.register_creature_at(pos, player);
@@ -1543,7 +1544,7 @@ fn stepping_on_poison_field_applies_infight() {
 fn e8_drink_drunk_stack_and_process_skills_interval() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Beer", pos));
 
     let drunk_state = |world: &crate::game_world::GameWorld| {

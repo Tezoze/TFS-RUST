@@ -26,6 +26,7 @@
 //! Storm and Undead Legion then
 //! run natively in [`GameWorld::cast_support_spell_772`]; the others keep their scripts.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, Direction, ZoneType};
 
@@ -37,7 +38,7 @@ use crate::return_value::ReturnValue;
 use crate::rune::combat_772::CombatRune;
 
 /// `GetNewObjectType(90, 25)`, the staff Enchant Staff changes.
-const STAFF: u16 = 3289;
+const STAFF: ItemTypeId = ItemTypeId(3289);
 /// `EFFECT_TELEPORT`: `GraphicalEffect(x, y, z, 11)` after a rope or levitate move.
 const EFFECT_TELEPORT: u8 = 11;
 /// `CreatureIllusion(cr, …, 200)`: the illusion lasts 200 rounds.
@@ -100,7 +101,10 @@ fn step(pos: Position, dir: Direction) -> Option<Position> {
         Direction::South => (0, 1),
         Direction::West => (-1, 0),
         // `MagicClimbing` and `CreateField` switch on the four main directions only.
-        _ => (0, 0),
+        Direction::SouthWest
+        | Direction::SouthEast
+        | Direction::NorthWest
+        | Direction::NorthEast => (0, 0),
     };
     let x = u16::try_from(i32::from(pos.x) + dx).ok()?;
     let y = u16::try_from(i32::from(pos.y) + dy).ok()?;
@@ -370,7 +374,7 @@ impl GameWorld {
                         Some(p) if !self.tile_in_protection_zone(p) => p,
                         _ => continue,
                     };
-                    let _ = self.lua_script_item_remove(slotmap::Key::data(&corpse).as_ffi(), -1);
+                    let _ = self.remove_item_count(corpse, -1);
                     // `CreateMonster(33, …, false)`: its own `SearchFreeField(…, 2)`.
                     let place_at = self.search_free_field(spot, 2).unwrap_or(spot);
                     let _ = self.monster_create_summon_772(
@@ -431,7 +435,7 @@ impl GameWorld {
             return false;
         };
         let body = tile.body();
-        let rope = |type_id: u16| self.tool_ids.rope_spots.contains(&type_id);
+        let rope = |type_id: ItemTypeId| self.tool_ids.rope_spots.contains(&type_id.get());
         body.ground.is_some_and(rope)
             || body
                 .down_items()

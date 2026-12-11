@@ -52,7 +52,7 @@ impl GameWorld {
 
         let combat_state = self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Monster(m) => Some(m.state),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
         });
         if !matches!(
             combat_state,
@@ -273,7 +273,7 @@ impl GameWorld {
                     });
                     (weapon_distance, needs_close_step)
                 }
-                _ => (1, false),
+                CreatureKind::Player(_) | CreatureKind::Npc(_) => (1, false),
             });
         let skip_idle_melee_chase = self.monster_idle_skip_idle_melee_chase(cid);
         let already_has_close_go = self.monster_close_chase_go_already_armed(cid);
@@ -894,7 +894,7 @@ impl GameWorld {
                     CreatureKind::Monster(m) => {
                         self.monster_effective_target_distance(m.target_distance)
                     }
-                    _ => 1,
+                    CreatureKind::Player(_) | CreatureKind::Npc(_) => 1,
                 });
                 let (max_steps, must_reach) = monster_idle_chase_step_budget(
                     is_melee_chase,

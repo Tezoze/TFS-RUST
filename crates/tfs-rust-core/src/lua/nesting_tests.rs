@@ -4,6 +4,7 @@
 //! C++ reference: `LuaScriptInterface::reserveScriptEnv` (`luascript.h`), 16 `scriptEnv` slots.
 
 use std::rc::Rc;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::Position;
 use tfs_rust_lua::{LuaRuntime, MoveEventEntry, MoveEventKind, MoveEventsRegistry};
@@ -14,7 +15,7 @@ use crate::item::Item;
 use crate::lua::event_dispatcher::LuaEventDispatcher;
 
 const BACKPACK: u16 = 1987;
-const GOLD_COIN: u16 = 3031;
+const GOLD_COIN: ItemTypeId = ItemTypeId(3031);
 /// Global storage key the script counts its calls in (`CALLS_KEY` in the script).
 const CALLS_KEY: u32 = 4242;
 

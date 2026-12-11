@@ -4,6 +4,7 @@
 //! Outcomes: transform-on-equip, speed / skill / stat / regen / suppress / mana shield /
 //! invisible — matching TFS `changeSpeed` + `setVarSkill` / `setVarStats` + conditions.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_content::item_abilities::{
     CONDITION_DRUNK, ItemAbilities, STAT_MAGICPOINTS, STAT_MAXHITPOINTS, STAT_MAXMANAPOINTS,
@@ -237,18 +238,18 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
         slot: u8,
-        old_type: u16,
-        new_type: u16,
+        old_type: ItemTypeId,
+        new_type: ItemTypeId,
     ) {
         let abilities_of = |world: &Self, ty: u16| {
             world
                 .items_db
                 .items
-                .get(&ty)
+                .get(&ItemTypeId(ty))
                 .map_or_default(|it| it.abilities.clone())
         };
-        let old = abilities_of(self, old_type);
-        let new = abilities_of(self, new_type);
+        let old = abilities_of(self, old_type.get());
+        let new = abilities_of(self, new_type.get());
         let a = self.apply_item_abilities_delta_quiet(cid, slot, &old, -1);
         let b = self.apply_item_abilities_delta_quiet(cid, slot, &new, 1);
         self.send_ability_updates(cid, a.merge(b));
@@ -562,9 +563,9 @@ mod tests {
     use tfs_rust_common::Position;
     use tfs_rust_content::otb::ItemType;
 
-    fn register_type(world: &mut GameWorld, item_type_id: u16, mut it: ItemType) {
-        it.id = item_type_id;
-        it.server_id = item_type_id;
+    fn register_type(world: &mut GameWorld, item_type_id: ItemTypeId, mut it: ItemType) {
+        it.id = item_type_id.get();
+        it.server_id = item_type_id.get();
         let mut items = std::collections::HashMap::clone(&world.items_db.items);
         items.insert(item_type_id, it);
         let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -578,7 +579,7 @@ mod tests {
         world: &mut GameWorld,
         cid: CreatureId,
         slot: u8,
-        item_type_id: u16,
+        item_type_id: ItemTypeId,
         abilities: ItemAbilities,
     ) -> ItemId {
         let mut it = ItemType::default();
@@ -607,7 +608,7 @@ mod tests {
         let slot = InventorySlot::Feet as u8;
         let mut abl = ItemAbilities::default();
         abl.speed = 20;
-        let iid = equip_with_abilities(&mut world, cid, slot, 2195, abl);
+        let iid = equip_with_abilities(&mut world, cid, slot, ItemTypeId(2195), abl);
         assert_eq!(
             match world.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => p.base.var_speed,
@@ -638,7 +639,7 @@ mod tests {
         let slot = InventorySlot::Ring as u8;
         let mut abl = ItemAbilities::default();
         abl.skills[tfs_rust_common::enums::Skill::Sword as usize] = 4;
-        let _iid = equip_with_abilities(&mut world, cid, slot, 2210, abl);
+        let _iid = equip_with_abilities(&mut world, cid, slot, ItemTypeId(2210), abl);
         let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
             panic!()
         };
@@ -659,7 +660,7 @@ mod tests {
         inactive
             .xml_attributes
             .insert("transformequipto".into(), "2206".into());
-        register_type(&mut world, 2169, inactive);
+        register_type(&mut world, ItemTypeId(2169), inactive);
 
         let mut active = ItemType::default();
         active.slot_position = 1 << (slot - 1);
@@ -673,7 +674,7 @@ mod tests {
         active
             .xml_attributes
             .insert("transformdeequipto".into(), "2169".into());
-        register_type(&mut world, 2206, active);
+        register_type(&mut world, ItemTypeId(2206), active);
 
         let iid = world.items.insert(crate::item::Item::new_single(2169));
         if let Some(p) = world.creatures.player_mut(cid) {
@@ -690,7 +691,10 @@ mod tests {
         world.apply_equip_item_abilities(cid, iid, slot);
         world.fire_movement_event(iid);
 
-        assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2206));
+        assert_eq!(
+            world.items.get(iid).map(|i| i.item_type),
+            Some(ItemTypeId(2206))
+        );
         assert_eq!(
             match world.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => p.base.var_speed,
@@ -711,7 +715,10 @@ mod tests {
             item.parent = None;
         }
         world.fire_movement_event(iid);
-        assert_eq!(world.items.get(iid).map(|i| i.item_type), Some(2169));
+        assert_eq!(
+            world.items.get(iid).map(|i| i.item_type),
+            Some(ItemTypeId(2169))
+        );
         assert_eq!(
             match world.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => p.base.var_speed,
@@ -735,7 +742,7 @@ mod tests {
         abl.health_ticks = 3000;
         abl.mana_gain = 4;
         abl.mana_ticks = 3000;
-        let iid = equip_with_abilities(&mut world, cid, slot, 2205, abl);
+        let iid = equip_with_abilities(&mut world, cid, slot, ItemTypeId(2205), abl);
         let Some(CreatureKind::Player(p)) = world.creatures.get(cid) else {
             panic!()
         };
@@ -770,7 +777,7 @@ mod tests {
         let slot = InventorySlot::Ring as u8;
         let mut abl = ItemAbilities::default();
         abl.condition_suppressions = CONDITION_DRUNK;
-        let _iid = equip_with_abilities(&mut world, cid, slot, 2215, abl);
+        let _iid = equip_with_abilities(&mut world, cid, slot, ItemTypeId(2215), abl);
         let (suppress, drunk) = match world.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => (p.condition_suppressions, p.base.drunkenness),
             _ => panic!(),
@@ -789,7 +796,7 @@ mod tests {
         let slot = InventorySlot::Ring as u8;
         let mut abl = ItemAbilities::default();
         abl.mana_shield = true;
-        let _iid = equip_with_abilities(&mut world, cid, slot, 2204, abl);
+        let _iid = equip_with_abilities(&mut world, cid, slot, ItemTypeId(2204), abl);
         let has = match world.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p
                 .base
@@ -811,7 +818,7 @@ mod tests {
         let slot = InventorySlot::Ring as u8;
         let mut abl = ItemAbilities::default();
         abl.invisible = true;
-        let iid = equip_with_abilities(&mut world, cid, slot, 2202, abl);
+        let iid = equip_with_abilities(&mut world, cid, slot, ItemTypeId(2202), abl);
         let has = match world.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.base.is_invisible(),
             _ => false,

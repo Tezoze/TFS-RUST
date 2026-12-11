@@ -14,7 +14,7 @@ use tfs_rust_core::tile::{Tile, TileBody};
 
 fn ground_tile() -> Tile {
     Tile::Normal(TileBody {
-        ground: Some(100),
+        ground: Some(tfs_rust_common::ItemTypeId(100)),
 
         ground_item: None,
         stacks: None,

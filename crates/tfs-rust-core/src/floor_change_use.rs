@@ -3,6 +3,7 @@
 //! C++ reference: `data/actions/scripts/other/teleport.lua` via `Actions::useItem`;
 //! `Position:moveUpstairs` — `data/lib/core/position.lua`; `Game::internalTeleport` — `game.cpp` ~1784.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::Direction;
 
@@ -17,18 +18,18 @@ const UP_FLOOR_USE_TYPES: &[u16] = &[1386, 3678, 5543, 22845, 22846];
 const TELEPORT_ACTION_USE_TYPES: &[u16] = &[430, 1369, 1386, 3678, 5543, 22845, 22846];
 
 /// Whether `UseItem` should run the native teleport action for this item type.
-pub(crate) fn is_teleport_floor_use_item(item_type: u16) -> bool {
-    TELEPORT_ACTION_USE_TYPES.contains(&item_type)
+pub(crate) fn is_teleport_floor_use_item(item_type: ItemTypeId) -> bool {
+    TELEPORT_ACTION_USE_TYPES.contains(&item_type.get())
 }
 
 /// Resolve destination for `teleport.lua` — `moveUpstairs()` or same (x,y) one floor down.
 pub(crate) fn resolve_teleport_use_destination(
     world: &GameWorld,
     cid: CreatureId,
-    item_type: u16,
+    item_type: ItemTypeId,
     from: Position,
 ) -> Position {
-    if UP_FLOOR_USE_TYPES.contains(&item_type) {
+    if UP_FLOOR_USE_TYPES.contains(&item_type.get()) {
         position_move_upstairs(world, cid, from)
     } else {
         Position {
@@ -85,8 +86,8 @@ mod tests {
 
     #[test]
     fn ladder_and_grate_are_teleport_use_items() {
-        assert!(is_teleport_floor_use_item(1386));
-        assert!(is_teleport_floor_use_item(430));
-        assert!(!is_teleport_floor_use_item(2160));
+        assert!(is_teleport_floor_use_item(ItemTypeId(1386)));
+        assert!(is_teleport_floor_use_item(ItemTypeId(430)));
+        assert!(!is_teleport_floor_use_item(ItemTypeId(2160)));
     }
 }

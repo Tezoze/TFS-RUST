@@ -6,6 +6,7 @@
 
 use crate::ids::{CreatureId, ItemId};
 use crate::thing::LookTarget;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::ZoneType;
 
 pub use crate::tile_stacks::TileStacks;
@@ -76,7 +77,7 @@ pub mod flags {
 
 #[derive(Debug, Clone)]
 pub struct TileBody {
-    pub ground: Option<u16>,
+    pub ground: Option<ItemTypeId>,
     /// Item instance for the ground — TFS `Tile::getGround()` returns a full `Item*`.
     /// Needed so StepIn/transform/decay can mutate the ground (e.g. pitfall 293↔294).
     pub ground_item: Option<ItemId>,
@@ -203,7 +204,7 @@ impl TileBody {
 /// One step in the 772 tile object linked list (`map.cc` `GetFirstObject` walk).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapStackEntry {
-    Ground(u16),
+    Ground(ItemTypeId),
     Item(crate::ids::ItemId),
     Creature(CreatureId),
 }
@@ -267,7 +268,7 @@ impl Tile {
     }
 
     /// TFS `Tile::setGround` — bank type id + SlotMap item (`tile.cpp` `addThing` ground arm).
-    pub fn set_ground(&mut self, item_id: ItemId, type_id: u16) {
+    pub fn set_ground(&mut self, item_id: ItemId, type_id: ItemTypeId) {
         let body = self.body_mut();
         body.ground = Some(type_id);
         body.ground_item = Some(item_id);
@@ -721,7 +722,7 @@ mod look_tests {
         creatures: Vec<CreatureId>,
     ) -> TileBody {
         let mut body = TileBody::with_stacks(down, top, creatures);
-        body.ground = ground;
+        body.ground = ground.map(ItemTypeId);
         body
     }
 
@@ -731,7 +732,7 @@ mod look_tests {
         let bottom = items.insert(());
         let top = items.insert(());
         let body = TileBody {
-            ground: Some(102),
+            ground: Some(ItemTypeId(102)),
 
             ground_item: None,
             stacks: TileBody::stacks_from(vec![top, bottom], vec![], vec![]),
@@ -742,7 +743,7 @@ mod look_tests {
         assert_eq!(
             chain,
             vec![
-                MapStackEntry::Ground(102),
+                MapStackEntry::Ground(ItemTypeId(102)),
                 MapStackEntry::Item(bottom),
                 MapStackEntry::Item(top),
             ]
@@ -753,7 +754,7 @@ mod look_tests {
     fn get_top_visible_ground_only() {
         let body = tile_body(Some(106), vec![], vec![], vec![]);
         let got = top_visible_look_target_from_body(&body, |_| true, |_| true);
-        assert_eq!(got, Some(LookTarget::Ground(106)));
+        assert_eq!(got, Some(LookTarget::Ground(ItemTypeId(106))));
     }
 
     #[test]
@@ -772,7 +773,7 @@ mod look_tests {
         let opaque = |id: ItemId| id != transparent;
         let body = tile_body(Some(1), vec![transparent], vec![], vec![]);
         let got = top_visible_look_target_from_body(&body, |_| true, opaque);
-        assert_eq!(got, Some(LookTarget::Ground(1)));
+        assert_eq!(got, Some(LookTarget::Ground(ItemTypeId(1))));
     }
 
     #[test]
@@ -986,7 +987,7 @@ mod look_tests {
         let mut tile = Tile::Normal(body);
         let mut items: SlotMap<ItemId, _> = SlotMap::with_key();
         let ground = items.insert(());
-        tile.set_ground(ground, 100);
+        tile.set_ground(ground, ItemTypeId(100));
         assert!(
             tile.body().stacks.is_none(),
             "set_ground must not allocate down/top/creature stacks"

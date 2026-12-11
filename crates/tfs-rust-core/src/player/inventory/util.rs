@@ -5,6 +5,7 @@
 //! 772 outcomes: `TCombat::GetWeapon` / `GetAmmo` — `crcombat.cc:36-126` (`CombatWeapons` snapshot).
 
 use std::collections::HashMap;
+use tfs_rust_common::ItemTypeId;
 
 use crate::container::ContainerIterator;
 use crate::creature::CreatureKind;
@@ -43,7 +44,12 @@ impl GameWorld {
     }
 
     /// TFS `Player::getItemTypeCount` — `player.cpp` ~2974–2996.
-    pub fn player_get_item_type_count(&self, cid: CreatureId, item_id: u16, sub_type: i32) -> u32 {
+    pub fn player_get_item_type_count(
+        &self,
+        cid: CreatureId,
+        item_id: ItemTypeId,
+        sub_type: i32,
+    ) -> u32 {
         let Some(p) = self.creatures.player(cid) else {
             return 0;
         };
@@ -78,7 +84,7 @@ impl GameWorld {
     pub fn player_get_item_type_count_npc(
         &self,
         cid: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: i32,
     ) -> u32 {
         let Some(p) = self.creatures.player(cid) else {
@@ -106,7 +112,7 @@ impl GameWorld {
         count
     }
 
-    fn item_count_for_type_npc(&self, iid: ItemId, item_id: u16, sub_type: i32) -> u32 {
+    fn item_count_for_type_npc(&self, iid: ItemId, item_id: ItemTypeId, sub_type: i32) -> u32 {
         let Some(item) = self.items.get(iid) else {
             return 0;
         };
@@ -169,8 +175,8 @@ impl GameWorld {
             return;
         };
         let n = item.count_by_type(it, -1);
-        *count_map.entry(item.item_type).or_insert(0) = count_map
-            .get(&item.item_type)
+        *count_map.entry(item.item_type.get()).or_insert(0) = count_map
+            .get(&item.item_type.get())
             .copied()
             .unwrap_or(0)
             .saturating_add(n);
@@ -180,7 +186,7 @@ impl GameWorld {
     pub(crate) fn collect_items_of_type(
         &self,
         cid: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: i32,
         ignore_equipped: bool,
     ) -> Vec<InventoryItemRef> {
@@ -228,7 +234,7 @@ impl GameWorld {
     pub fn find_item_of_type(
         &self,
         cid: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         depth_search: bool,
         sub_type: i32,
     ) -> Option<ItemId> {
@@ -275,7 +281,7 @@ impl GameWorld {
         None
     }
 
-    fn item_matches_find_type(&self, iid: ItemId, item_id: u16, sub_type: i32) -> bool {
+    fn item_matches_find_type(&self, iid: ItemId, item_id: ItemTypeId, sub_type: i32) -> bool {
         let Some(item) = self.items.get(iid) else {
             return false;
         };
@@ -291,7 +297,7 @@ impl GameWorld {
         i32::from(item.get_sub_type(it)) == sub_type
     }
 
-    fn item_count_for_type(&self, iid: ItemId, item_id: u16, sub_type: i32) -> u32 {
+    fn item_count_for_type(&self, iid: ItemId, item_id: ItemTypeId, sub_type: i32) -> u32 {
         let Some(item) = self.items.get(iid) else {
             return 0;
         };
@@ -308,7 +314,7 @@ impl GameWorld {
     pub(crate) fn sum_collected_item_counts(
         &self,
         entries: &[InventoryItemRef],
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: i32,
     ) -> u32 {
         entries
@@ -320,7 +326,7 @@ impl GameWorld {
     fn push_container_matches(
         &self,
         container_root: ItemId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: i32,
         out: &mut Vec<InventoryItemRef>,
     ) {
@@ -572,7 +578,15 @@ mod find_item_of_type_tests {
     fn find_item_in_backpack() {
         let mut world = minimal_world();
         let cid = insert_player_with_backpack(&mut world, 2148);
-        assert!(world.find_item_of_type(cid, 2148, true, -1).is_some());
-        assert!(world.find_item_of_type(cid, 2148, false, -1).is_none());
+        assert!(
+            world
+                .find_item_of_type(cid, ItemTypeId(2148), true, -1)
+                .is_some()
+        );
+        assert!(
+            world
+                .find_item_of_type(cid, ItemTypeId(2148), false, -1)
+                .is_none()
+        );
     }
 }

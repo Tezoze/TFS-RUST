@@ -105,14 +105,14 @@ impl GameWorld {
     fn house_id_at_pos(&self, pos: Position) -> Option<u32> {
         match self.map.get_tile(pos)? {
             crate::tile::Tile::House(h) if h.house_id != 0 => Some(h.house_id),
-            _ => None,
+            crate::tile::Tile::Normal(_) | crate::tile::Tile::House(_) => None,
         }
     }
 
     fn player_guid_of(&self, cid: CreatureId) -> Option<PlayerGuid> {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.guid),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -128,7 +128,7 @@ impl GameWorld {
                     None => return SaveHolder::Other,
                 }
             }
-            other => other,
+            other @ (Cylinder::Tile { .. } | Cylinder::Inventory { .. }) => other,
         };
         match root_parent {
             Cylinder::Tile { pos } => self
@@ -153,7 +153,7 @@ impl GameWorld {
             .iter()
             .filter_map(|s| match s {
                 SaveHolder::House(h) => Some(*h),
-                _ => None,
+                SaveHolder::Player(_) | SaveHolder::Other => None,
             })
             .collect();
         if houses.is_empty() {
@@ -163,7 +163,7 @@ impl GameWorld {
             .iter()
             .filter_map(|s| match s {
                 SaveHolder::Player(g) => Some(*g),
-                _ => None,
+                SaveHolder::House(_) | SaveHolder::Other => None,
             })
             .collect();
         if let Some(g) = acting_player.and_then(|a| self.player_guid_of(a)) {
@@ -223,10 +223,11 @@ mod tests {
     use crate::item::Item;
     use crate::test_support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
     use crate::tile::{HouseTile, Tile, TileBody};
+    use tfs_rust_common::ItemTypeId;
     use tfs_rust_common::enums::ZoneType;
 
     const HOUSE: u32 = 7;
-    const SWORD: u16 = 3264;
+    const SWORD: ItemTypeId = ItemTypeId(3264);
 
     fn world_with_house(house_pos: Position) -> GameWorld {
         let mut world = minimal_world();
@@ -234,7 +235,7 @@ mod tests {
             house_pos,
             Tile::House(HouseTile {
                 inner: TileBody {
-                    ground: Some(100),
+                    ground: Some(ItemTypeId(100)),
                     ground_item: None,
                     stacks: None,
                     flags: 0,
@@ -245,9 +246,9 @@ mod tests {
         );
         world.houses.attach_tile(HOUSE, house_pos);
         let mut it = tfs_rust_content::otb::ItemType {
-            id: SWORD,
-            server_id: SWORD,
-            client_id: SWORD,
+            id: SWORD.get(),
+            server_id: SWORD.get(),
+            client_id: SWORD.get(),
             flags: 1 << 5,
             slot_position: crate::inventory::SLOTP_AMMO,
             weight: 0,
@@ -266,7 +267,7 @@ mod tests {
         guid: PlayerGuid,
         pos: Position,
     ) -> CreatureId {
-        ensure_walkable_tile(&mut world.map, pos, 100);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
         let mut p = test_player(name, pos);
         p.guid = guid;
         if let Some(b) = p.persist.as_mut() {

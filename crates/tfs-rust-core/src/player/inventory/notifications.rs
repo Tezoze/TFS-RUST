@@ -1,6 +1,7 @@
 //! `Player::postAddNotification` / `postRemoveNotification` side effects.
 // C++ reference: `src/player.cpp` ~3076–3191, `src/container.cpp` ~697–725.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::creature::CreatureKind;
@@ -100,7 +101,7 @@ impl GameWorld {
     }
 
     /// C++ `Item::getLightInfo` — `item.cpp` ~1707.
-    pub(crate) fn item_light_info(&self, server_type: u16) -> LightInfo {
+    pub(crate) fn item_light_info(&self, server_type: ItemTypeId) -> LightInfo {
         self.items_db
             .items
             .get(&server_type)
@@ -147,7 +148,7 @@ impl GameWorld {
             .get(cid)
             .and_then(|k| match k {
                 CreatureKind::Player(p) => Some(LightInfo::max_of(p.internal_light, p.items_light)),
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .unwrap_or_default()
     }
@@ -289,7 +290,10 @@ impl GameWorld {
             // the light for a `LIGHT` object in a body slot, then `NotifyChangeInventory`
             // (`cract.cc`): skills, then the player data.
             if link == CylinderLink::Owner {
-                let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+                let item_type = self
+                    .items
+                    .get(item_id)
+                    .map_or(ItemTypeId(0), |i| i.item_type);
                 self.notify_body_light_772(cid, item_type);
                 self.apply_equip_item_abilities(cid, item_id, slot);
             }
@@ -330,7 +334,10 @@ impl GameWorld {
             // 7.72 `NotifyCreature(ObjOwnerID, Obj, OldCon is a body container)`
             // (`operate.cc`): light for a `LIGHT` object, skills, player data.
             if link == CylinderLink::Owner {
-                let item_type = self.items.get(item_id).map_or(0, |i| i.item_type);
+                let item_type = self
+                    .items
+                    .get(item_id)
+                    .map_or(ItemTypeId(0), |i| i.item_type);
                 self.notify_body_light_772(cid, item_type);
                 self.remove_equip_item_abilities(cid, item_id, slot);
                 self.clear_inventory_ability_on_deequip(cid, slot);

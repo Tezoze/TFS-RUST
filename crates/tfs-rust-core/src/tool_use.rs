@@ -9,6 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tfs_rust_common::ItemTypeId;
 
 use mlua::{Lua, Value};
 use slotmap::Key;
@@ -313,15 +314,10 @@ fn table_u32(v: &Value, key: &str) -> Option<u32> {
     table_i64(v, key).and_then(|i| u32::try_from(i).ok())
 }
 
-#[cfg(test)]
-thread_local! {
-    static FORCE_DICE_1_3: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
-}
-
 /// Pack `math.random(1, 3)`, drawn from the world's glibc stream (`utils.cc:78` `random`).
 fn dice_1_to_3(world: &GameWorld) -> u32 {
     #[cfg(test)]
-    if let Some(v) = FORCE_DICE_1_3.with(|c| c.get()) {
+    if let Some(v) = world.scratch.force_dice_1_3 {
         return v;
     }
     world.parity_random(1, 3) as u32
@@ -399,7 +395,7 @@ fn destroy_item(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     if dice_1_to_3(world) == 1 {
         dump_container_to_tile(world, iid, to_pos(req));
         world
-            .lua_script_item_transform(tid, destroy_id, -1)
+            .lua_script_item_transform(tid, ItemTypeId(destroy_id), -1)
             .log_refused();
     }
     true
@@ -450,7 +446,7 @@ fn on_use_machete(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         && let Some(tid) = req.target_item
     {
         world
-            .lua_script_item_transform(tid, grass, -1)
+            .lua_script_item_transform(tid, ItemTypeId(grass), -1)
             .log_refused();
         if let Some(iid) = world.resolve_item_u64(tid) {
             world.start_decay(iid);
@@ -473,13 +469,13 @@ fn on_use_pick(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     };
     let gtype = ground.item_type;
     let aid = ground.action_id();
-    if (world.tool_ids.pick_hole_grounds.contains(&gtype)
-        || (world.tool_ids.pick_grounds.contains(&gtype)
+    if (world.tool_ids.pick_hole_grounds.contains(&gtype.get())
+        || (world.tool_ids.pick_grounds.contains(&gtype.get())
             && world.tool_ids.pick_hole_aid() == Some(aid)))
         && let Some(open_id) = world.tool_ids.named("pickHoleOpen")
     {
         world
-            .lua_script_item_transform(ground_id.data().as_ffi(), open_id, -1)
+            .transform_item(ground_id, ItemTypeId(open_id), -1)
             .log_refused();
         world.start_decay(ground_id);
         let dest = Position::new(pos.x, pos.y, pos.z.saturating_add(1));
@@ -504,7 +500,9 @@ fn on_use_knife(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     let Some(head) = head else {
         return false;
     };
-    world.lua_script_item_transform(tid, head, 1).log_refused();
+    world
+        .lua_script_item_transform(tid, ItemTypeId(head), 1)
+        .log_refused();
     if let Some(iid) = world.resolve_item_u64(tid) {
         world.start_decay(iid);
     }
@@ -530,8 +528,8 @@ fn on_use_rope(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     };
     let ground_type = tile.body().ground;
     if let Some(gt) = ground_type
-        && world.tool_ids.rope_spots.contains(&gt)
-        && rope_target_is_spot(req, gt)
+        && world.tool_ids.rope_spots.contains(&gt.get())
+        && rope_target_is_spot(req, gt.get())
     {
         let dest = move_upstairs(world, pos);
         if world.map.get_tile(dest).is_none() {
@@ -610,23 +608,23 @@ fn on_use_shovel(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         return false;
     };
     let ground_type = ground.item_type;
-    if world.tool_ids.holes.contains(&ground_type) {
+    if world.tool_ids.holes.contains(&ground_type.get()) {
         world
-            .lua_script_item_transform(ground_id.data().as_ffi(), ground_type.saturating_add(1), -1)
+            .transform_item(ground_id, ground_type.saturating_add(1), -1)
             .log_refused();
         world.start_decay(ground_id);
         let dest = Position::new(pos.x, pos.y, pos.z.saturating_add(1));
         let _ = world.tile_relocate_to(pos, dest);
         return true;
     }
-    if world.tool_ids.sand_ids.contains(&ground_type) {
+    if world.tool_ids.sand_ids.contains(&ground_type.get()) {
         let roll = dice_1_to_100(world);
         if world.tool_ids.sand_hole_aid() == Some(req.target_actionid)
             && roll <= world.tool_ids.sand_hole_chance
             && let Some(open_id) = world.tool_ids.named("sandHoleOpen")
         {
             world
-                .lua_script_item_transform(ground_id.data().as_ffi(), open_id, -1)
+                .transform_item(ground_id, ItemTypeId(open_id), -1)
                 .log_refused();
             world.start_decay(ground_id);
         } else {
@@ -647,7 +645,9 @@ fn on_use_scythe(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         if let Some(tid) = req.target_item
             && let Some(cut) = cut
         {
-            world.lua_script_item_transform(tid, cut, -1).log_refused();
+            world
+                .lua_script_item_transform(tid, ItemTypeId(cut), -1)
+                .log_refused();
             if let Some(iid) = world.resolve_item_u64(tid) {
                 world.start_decay(iid);
             }
@@ -655,7 +655,7 @@ fn on_use_scythe(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         if let Some(bunch) = bunch {
             let pos = to_pos(req);
             world
-                .lua_script_game_create_item(bunch, 1, Some((pos.x, pos.y, pos.z)))
+                .lua_script_game_create_item(ItemTypeId(bunch), 1, Some((pos.x, pos.y, pos.z)))
                 .log_refused();
         }
         return true;
@@ -686,7 +686,10 @@ fn check_scarab_tile(world: &mut GameWorld, pos: Position) {
         .and_then(|a| a.get_custom_attribute("scarabtiletimer"))
         .and_then(|v| match v {
             CustomAttrValue::Integer(n) => Some(*n),
-            _ => None,
+            CustomAttrValue::None
+            | CustomAttrValue::String(_)
+            | CustomAttrValue::Float(_)
+            | CustomAttrValue::Boolean(_) => None,
         })
         .unwrap_or(0);
     let now = unix_secs();
@@ -702,7 +705,7 @@ fn check_scarab_tile(world: &mut GameWorld, pos: Position) {
         }
     } else if let Some(coin) = world.tool_ids.named("scarabCoin") {
         world
-            .lua_script_game_create_item(coin, 1, Some((pos.x, pos.y, pos.z)))
+            .lua_script_game_create_item(ItemTypeId(coin), 1, Some((pos.x, pos.y, pos.z)))
             .log_refused();
     }
     let timer_secs = world.tool_ids.scarab_timer_secs;
@@ -735,7 +738,7 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         return true;
     }
     let main_id = chest.item.id;
-    let Some(main_ty) = world.items_db.items.get(&main_id).cloned() else {
+    let Some(main_ty) = world.items_db.items.get(&ItemTypeId(main_id)).cloned() else {
         return false;
     };
     let count_for_name = chest.item.count.unwrap_or(0);
@@ -749,7 +752,7 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     }
     let mut reward_weight = type_weight(&main_ty, chest.item.count);
     for extra in &chest.content {
-        if let Some(ty) = world.items_db.items.get(&extra.id) {
+        if let Some(ty) = world.items_db.items.get(&ItemTypeId(extra.id)) {
             reward_weight = reward_weight.saturating_add(type_weight(ty, extra.count));
         }
     }
@@ -778,7 +781,7 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         .or(chest.item.charges)
         .unwrap_or(1);
     let Some(reward_u64) = world
-        .lua_script_game_create_item(main_id, create_count, None)
+        .lua_script_game_create_item(ItemTypeId(main_id), create_count, None)
         .ok()
         .flatten()
     else {
@@ -788,9 +791,13 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     if !chest.content.is_empty() && main_ty.is_container() {
         for extra in &chest.content {
             let n = extra.count.or(extra.subtype).or(extra.charges).unwrap_or(1);
-            if let Ok(Some(child)) =
-                world.lua_script_container_add_item(reward_u64, extra.id, u32::from(n), -1, 0)
-            {
+            if let Ok(Some(child)) = world.lua_script_container_add_item(
+                reward_u64,
+                ItemTypeId(extra.id),
+                u32::from(n),
+                -1,
+                0,
+            ) {
                 apply_reward_attrs(world, child, extra);
             }
         }

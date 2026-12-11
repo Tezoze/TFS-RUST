@@ -6,10 +6,11 @@ use crate::test_support::{
     insert_player, synthetic_ground_type_for_waypoints, test_player,
 };
 use crate::tile::flags as tile_flags;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
-const CHEST: u16 = 2472;
-const BAG: u16 = 2853;
+const CHEST: ItemTypeId = ItemTypeId(2472);
+const BAG: ItemTypeId = ItemTypeId(2853);
 const DOCUMENT: u16 = 2834;
 const GOLD: u16 = 3031;
 const MOUNTAIN: u16 = 1112;
@@ -18,20 +19,20 @@ const MOUNTAIN: u16 = 1112;
 fn world() -> GameWorld {
     let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let mut world =
-        beat_driven_world_with_synthetic_ground_data(&data, Some(TEST_SYNTHETIC_GROUND_WP))
+        beat_driven_world_with_synthetic_ground_data(&data, Some(TEST_SYNTHETIC_GROUND_WP.get()))
             .expect("data-pack world");
     world.seed_parity_rng(42);
     world
 }
 
 fn ground_type() -> u16 {
-    synthetic_ground_type_for_waypoints(TEST_SYNTHETIC_GROUND_WP)
+    synthetic_ground_type_for_waypoints(TEST_SYNTHETIC_GROUND_WP.get())
 }
 
 /// A walkable field with a ground item instance, like an OTBM field.
 fn lay_field(world: &mut GameWorld, pos: Position, refresh: bool) {
     let g = ground_type();
-    crate::test_support::ensure_walkable_tile(&mut world.map, pos, g);
+    crate::test_support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(g));
     let gid = world.items.insert(Item::new_single(g));
     if let Some(item) = world.items.get_mut(gid) {
         item.parent = Some(crate::cylinder::Cylinder::Tile { pos });
@@ -85,7 +86,11 @@ fn place_original(world: &mut GameWorld, pos: Position, item: Item) -> ItemId {
 
 fn stack_types(world: &GameWorld, pos: Position) -> (Vec<u16>, Vec<u16>) {
     let body = world.map.get_tile(pos).expect("tile").body();
-    let types = |ids: &[ItemId]| ids.iter().map(|&i| world.items[i].item_type).collect();
+    let types = |ids: &[ItemId]| {
+        ids.iter()
+            .map(|&i| world.items[i].item_type.get())
+            .collect()
+    };
     (types(body.down_items()), types(body.top_items()))
 }
 

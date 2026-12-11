@@ -5,6 +5,7 @@
 //! Outcomes: 772 skill tries via `skill_increase`; PZ-lock is a read (`earliest_protection_zone_round`).
 
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::CombatType;
 
@@ -49,7 +50,7 @@ impl GameWorld {
         Ok(true)
     }
 
-    fn lua_create_item_instance(&self, item_type: u16, count: u16) -> Option<Item> {
+    fn lua_create_item_instance(&self, item_type: ItemTypeId, count: u16) -> Option<Item> {
         let it = self.items_db.items.get(&item_type)?;
         Some(Item::from_item_type(it, count))
     }
@@ -68,7 +69,7 @@ impl GameWorld {
         x: u16,
         y: u16,
         z: u8,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u16,
         flags: u32,
     ) -> ScriptResult<Option<u64>> {
@@ -96,7 +97,7 @@ impl GameWorld {
     /// Container types are hydrated (TFS `Item::CreateItem` → `Container`).
     pub fn lua_script_game_create_item(
         &mut self,
-        item_type: u16,
+        item_type: ItemTypeId,
         count: u16,
         position: Option<(u16, u16, u8)>,
     ) -> ScriptResult<Option<u64>> {

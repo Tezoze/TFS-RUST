@@ -2,6 +2,7 @@
 //! `UseMagicItem` arms call them (`magic.cc:4157-4300`), with `ComputeDamage`
 //! (`magic.cc:776`) and `TDamageImpact` (`magic.cc:136`).
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::CombatType;
 use tfs_rust_common::{Position, WorldType};
 
@@ -39,7 +40,7 @@ const EFFECT_POISON_HIT: u8 = 17;
 const EFFECT_DEATH: u8 = 18;
 
 /// The damage runes' arms (`magic.cc:4157-4300`): spells 7, 8, 15, 16, 18, 21, 50, 77.
-pub(crate) fn combat_rune(rune_id: u16) -> Option<CombatRune> {
+pub(crate) fn combat_rune(rune_id: ItemTypeId) -> Option<CombatRune> {
     let single = |base, variation, min_multiplier, effect, animation, damage_type| CombatRune {
         base,
         variation,
@@ -60,7 +61,7 @@ pub(crate) fn combat_rune(rune_id: u16) -> Option<CombatRune> {
     };
     Some(match rune_id {
         // Light magic missile (7, Flags 9).
-        3174 => single(
+        ItemTypeId(3174) => single(
             15,
             5,
             true,
@@ -69,7 +70,7 @@ pub(crate) fn combat_rune(rune_id: u16) -> Option<CombatRune> {
             CombatType::Energy,
         ),
         // Heavy magic missile (8, Flags 9).
-        3198 => single(
+        ItemTypeId(3198) => single(
             30,
             10,
             true,
@@ -78,7 +79,7 @@ pub(crate) fn combat_rune(rune_id: u16) -> Option<CombatRune> {
             CombatType::Energy,
         ),
         // Sudden death (21, Flags 1).
-        3155 => single(
+        ItemTypeId(3155) => single(
             150,
             20,
             false,
@@ -87,7 +88,7 @@ pub(crate) fn combat_rune(rune_id: u16) -> Option<CombatRune> {
             CombatType::Physical,
         ),
         // Soulfire (50, Flags 3).
-        3195 => single(
+        ItemTypeId(3195) => single(
             120,
             20,
             false,
@@ -96,7 +97,7 @@ pub(crate) fn combat_rune(rune_id: u16) -> Option<CombatRune> {
             CombatType::FirePeriodic,
         ),
         // Envenom (77, Flags 3).
-        3179 => single(
+        ItemTypeId(3179) => single(
             70,
             20,
             false,
@@ -105,11 +106,11 @@ pub(crate) fn combat_rune(rune_id: u16) -> Option<CombatRune> {
             CombatType::PoisonPeriodic,
         ),
         // Fireball (15, Flags 9).
-        3189 => mass(20, 5, true, EFFECT_FIRE_BURST, 3, CombatType::Fire),
+        ItemTypeId(3189) => mass(20, 5, true, EFFECT_FIRE_BURST, 3, CombatType::Fire),
         // Great fireball (16, Flags 9).
-        3191 => mass(50, 15, true, EFFECT_FIRE_BURST, 4, CombatType::Fire),
+        ItemTypeId(3191) => mass(50, 15, true, EFFECT_FIRE_BURST, 4, CombatType::Fire),
         // Explosion (18, Flags 1).
-        3200 => mass(60, 40, false, EFFECT_EXPLOSION, 1, CombatType::Physical),
+        ItemTypeId(3200) => mass(60, 40, false, EFFECT_EXPLOSION, 1, CombatType::Physical),
         _ => return None,
     })
 }
@@ -183,7 +184,7 @@ impl GameWorld {
         }
         let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
-            _ => 2000,
+            WorldType::NoPvp | WorldType::Pvp => 2000,
         };
         self.rune_check_mana(cid, delay);
         self.rune_circle_shape(cid, actor, dest, rune, damage);

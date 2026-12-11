@@ -4,6 +4,7 @@
 
 use slotmap::Key;
 use tfs_rust_common::ConnId;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, SkullType};
 use tracing::warn;
@@ -181,7 +182,7 @@ pub(crate) fn build_add_creature_wire(
                 .get(viewer)
                 .and_then(|k| match k {
                     CreatureKind::Player(vp) => Some(vp.guid == subject_guid),
-                    _ => None,
+                    CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
                 })
                 .unwrap_or(false);
             let Some(p) = world.creatures.player(cid) else {
@@ -384,18 +385,20 @@ pub(crate) fn item_stack_from_server_id(
     if iid == 0 {
         return None;
     }
-    if !world.items_db.items.contains_key(&iid) {
+    if !world.items_db.items.contains_key(&ItemTypeId(iid)) {
         return None;
     }
-    let cid = world.items_db.wire_id_for_server(iid);
-    let stackable = world.item_wire_has_count(iid);
-    let splash_fluid = world.items_db.is_splash_or_fluid_for_server(iid);
+    let cid = world.items_db.wire_id_for_server(ItemTypeId(iid));
+    let stackable = world.item_wire_has_count(ItemTypeId(iid));
+    let splash_fluid = world
+        .items_db
+        .is_splash_or_fluid_for_server(ItemTypeId(iid));
     Some(ItemStack {
         client_id: cid,
         count,
         stackable,
         is_splash_or_fluid: splash_fluid && !stackable,
-        is_animation: world.items_db.is_animation_for_server(iid),
+        is_animation: world.items_db.is_animation_for_server(ItemTypeId(iid)),
     })
 }
 
@@ -523,15 +526,16 @@ pub(crate) fn map_tile_content_into(
     if let Some(tile) = world.map.get_tile(pos) {
         let body = tile.body();
         if let Some(gid) = body.ground
-            && gid != 0
+            && gid != ItemTypeId(0)
         {
-            out.ground = item_stack_from_server_id(world, gid, 1);
+            out.ground = item_stack_from_server_id(world, gid.get(), 1);
         }
         for &item_id in body.top_items() {
             let Some(item) = world.items.get(item_id) else {
                 continue;
             };
-            let Some(stack) = item_stack_from_server_id(world, item.item_type, item.client_count())
+            let Some(stack) =
+                item_stack_from_server_id(world, item.item_type.get(), item.client_count())
             else {
                 continue;
             };
@@ -598,7 +602,7 @@ pub(crate) fn map_tile_content_into(
                 continue;
             };
             let iid = item.item_type;
-            if iid == 0 {
+            if iid == ItemTypeId(0) {
                 continue;
             }
             let Some(itype) = world.items_db.items.get(&iid) else {
@@ -851,7 +855,7 @@ pub(crate) fn enqueue_inventory_item(
         return false;
     };
     let sid = item.item_type;
-    if sid == 0 || !world.items_db.items.contains_key(&sid) {
+    if sid == ItemTypeId(0) || !world.items_db.items.contains_key(&sid) {
         return false;
     }
     let count = world.item_wire_count(item);

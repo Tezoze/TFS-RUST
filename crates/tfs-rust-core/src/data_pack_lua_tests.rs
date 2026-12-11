@@ -7,6 +7,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::Position;
 use tfs_rust_common::ProtocolVersion;
@@ -31,13 +32,13 @@ use crate::test_support::{
 use crate::test_world::support::{ensure_walkable_tile, minimal_world};
 
 // `DEFAULT_CONTAINER`: the spawn bag (`crnonpl.cc:2051`).
-const BAG: u16 = 2853;
-const GOLD: u16 = 2148;
-const RAT_CORPSE: u16 = 2813;
-const SPLASH: u16 = 2016;
-const AOL: u16 = 3057;
+const BAG: ItemTypeId = ItemTypeId(2853);
+const GOLD: ItemTypeId = ItemTypeId(2148);
+const RAT_CORPSE: ItemTypeId = ItemTypeId(2813);
+const SPLASH: ItemTypeId = ItemTypeId(2016);
+const AOL: ItemTypeId = ItemTypeId(3057);
 // Male human corpse (`human.mon` `Corpses = 4240, 4247`).
-const DEAD_HUMAN: u16 = 4240;
+const DEAD_HUMAN: ItemTypeId = ItemTypeId(4240);
 const RARITY_AID: u16 = 4242;
 
 fn data_root() -> PathBuf {
@@ -90,7 +91,7 @@ fn rat_with_loot() -> MonsterType {
         health_now: 20,
         health_max: 20,
         outfit: MonsterOutfit {
-            corpse_id: RAT_CORPSE,
+            corpse_id: RAT_CORPSE.get(),
             ..MonsterOutfit::default()
         },
         flags: MonsterTypeFlags::default(),
@@ -137,7 +138,7 @@ fn inventory_item_ids(inv: &MonsterInventory) -> BTreeSet<ItemId> {
 fn corpse_container_ids(
     world: &mut GameWorld,
     pos: Position,
-    corpse_type: u16,
+    corpse_type: ItemTypeId,
 ) -> (ItemId, BTreeSet<ItemId>) {
     let tile = world.map.get_tile(pos).expect("tile");
     let corpse_id = tile
@@ -165,7 +166,7 @@ fn corpse_container_ids(
 }
 
 fn insert_rat(world: &mut GameWorld, pos: Position) -> CreatureId {
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_monster(world, "Rat", pos, 200);
     if let Some(m) = world.creatures.monster_mut(cid) {
         m.corpse_id = RAT_CORPSE;
@@ -218,7 +219,7 @@ fn native_loot_without_lua_v772() {
 fn summons_drop_nothing(version: ProtocolVersion) {
     let mut world = loot_world(version);
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let master = insert_player(&mut world, test_player("Hero", pos));
     let cid = insert_rat(&mut world, pos);
     if let Some(m) = world.creatures.monster_mut(cid) {
@@ -379,7 +380,7 @@ fn place_inventory_item(
     world: &mut GameWorld,
     cid: CreatureId,
     slot: u8,
-    item_type: u16,
+    item_type: ItemTypeId,
 ) -> ItemId {
     let iid = world.items.insert(Item::new(item_type, 1));
     world
@@ -388,7 +389,7 @@ fn place_inventory_item(
     iid
 }
 
-fn tile_has_corpse_type(world: &GameWorld, pos: Position, corpse_type: u16) -> bool {
+fn tile_has_corpse_type(world: &GameWorld, pos: Position, corpse_type: ItemTypeId) -> bool {
     world.map.get_tile(pos).is_some_and(|tile| {
         tile.body().down_items().iter().any(|&id| {
             world
@@ -431,7 +432,7 @@ fn attach_playerdeath_lua(world: &mut GameWorld) -> bool {
 fn player_death_aol_consumed_at_mark_dead() {
     let mut world = loot_world(ProtocolVersion::V772);
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, {
         let mut p = test_player("AolLinger", pos);
         p.exact_lethal_blow = true;
@@ -472,7 +473,7 @@ fn player_death_aol(version: ProtocolVersion, with_lua: bool) {
         return;
     }
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, {
         let mut p = test_player("AolVictim", pos);
         p.exact_lethal_blow = true;
@@ -506,7 +507,7 @@ fn player_death_red_skull_lua(version: ProtocolVersion) {
         return;
     }
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, {
         let mut p = test_player("RedSkull", pos);
         p.playerkiller_end = 1_000_000;
@@ -536,7 +537,7 @@ fn player_death_some_lua(version: ProtocolVersion) {
         return;
     }
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let cid = insert_player(&mut world, {
         let mut p = test_player("SomeVictim", pos);
         p.registered_creature_events.insert("PlayerDeath".into());

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::ConnId;
 use tfs_rust_common::Position;
@@ -1041,7 +1042,7 @@ fn test_772_melee_chase_cheb2_must_false_max_three() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(102, 100, 7);
     for x in 100..=102u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
 
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
@@ -1088,7 +1089,7 @@ fn test_772_melee_chase_cheb4_three_steps() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(104, 100, 7);
     for x in 100..=104u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
 
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
@@ -1132,7 +1133,7 @@ fn test_772_dist_chase_step_budget_from_target_distance() {
     let ppos_band4 = Position::new(106, 100, 7);
     let ppos_band3 = Position::new(106, 110, 7);
     for x in 100..=106u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
 
     let dist_monster =
@@ -1172,7 +1173,7 @@ fn test_772_dist_chase_step_budget_from_target_distance() {
 
     let mpos_band3 = Position::new(100, 110, 7);
     for x in 100..=106u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 110, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 110, 7), ItemTypeId(150));
     }
     let band3_monster = insert_monster_with_config(
         &mut world,
@@ -1218,13 +1219,13 @@ fn test_772_idle_hold_no_dance_poll() {
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
-    ensure_walkable_tile(&mut world.map, ppos, 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
     for (x, y) in [(99, 100), (101, 100), (100, 99), (100, 101)] {
         world.map.insert_tile(
             Position::new(x, y, 7),
             Tile::Normal(TileBody {
-                ground: Some(150),
+                ground: Some(ItemTypeId(150)),
 
                 ground_item: None,
                 stacks: None,
@@ -1294,7 +1295,7 @@ fn test_772_chase_noway_clears_target_and_roams() {
             );
         }
     }
-    ensure_walkable_tile(&mut world.map, ppos, 150);
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
 
     let monster = insert_monster_with_config(
         &mut world,
@@ -1661,7 +1662,7 @@ fn test_772_multi_step_chase_continues_after_first_go() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(104, 100, 7);
     for x in 100..=104u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
 
     let monster = insert_monster(&mut world, "Rat", mpos, 200);
@@ -2002,7 +2003,7 @@ fn test_772_change_target_only_on_process_creatures() {
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(105, 100, 7);
     for x in 100..=105u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
 
     let config = MonsterAiConfig {
@@ -2698,7 +2699,7 @@ fn e3_melee_target_at_cheb2(world: &mut GameWorld, melee_skill: i32) -> (Creatur
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(102, 100, 7);
     for x in 100..=102u16 {
-        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), 150);
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
     }
     let player = insert_player(world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
@@ -3683,9 +3684,9 @@ fn test_chase_freeze_attack_path_noway_clears_target() {
     let mpos = Position::new(100, 100, 7);
     let mid = Position::new(101, 100, 7);
     let ppos = Position::new(102, 100, 7);
-    ensure_walkable_tile(&mut world.map, mpos, 150);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(150));
     sight_open_unwalkable(&mut world.map, mid);
-    ensure_walkable_tile(&mut world.map, ppos, 150);
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(150));
 
     let monster =
         insert_monster_with_config(&mut world, "Rat", mpos, 200, MonsterAiConfig::default());
@@ -4658,7 +4659,7 @@ fn test_phase9_772_loses_target_entering_house() {
         tpos,
         Tile::House(HouseTile {
             inner: TileBody {
-                ground: Some(1),
+                ground: Some(ItemTypeId(1)),
 
                 ground_item: None,
                 stacks: None,
@@ -7248,7 +7249,7 @@ fn single_object_use_does_not_defer() {
 struct AllowFarUseDispatcher;
 
 impl EventDispatcher for AllowFarUseDispatcher {
-    fn action_allows_far_use(&self, _item_type: u16, _action_id: u16) -> bool {
+    fn action_allows_far_use(&self, _item_type: ItemTypeId, _action_id: u16) -> bool {
         true
     }
     fn as_any(&self) -> &dyn std::any::Any {
@@ -7413,7 +7414,7 @@ fn two_object_use_picks_up_map_item_then_walks() {
             TEST_SYNTHETIC_GROUND_WP,
         );
     }
-    const TOOL: u16 = 2148;
+    const TOOL: ItemTypeId = ItemTypeId(2148);
     {
         let db = std::sync::Arc::get_mut(&mut world.items_db).expect("unique items_db");
         let it = db.items.get_mut(&TOOL).expect("2148");
@@ -7438,7 +7439,7 @@ fn two_object_use_picks_up_map_item_then_walks() {
     let obj1 = ActionObjectRef {
         pos: player_pos,
         stack_pos,
-        sprite_id: TOOL,
+        sprite_id: TOOL.get(),
         creature_id: None,
     };
     let obj2 = ActionObjectRef {
@@ -7912,7 +7913,7 @@ fn two_same_type_monsters_do_not_share_todo_schedule() {
 }
 
 /// Register a synthetic MAGICFIELD item type for CASTING field tests.
-fn register_magic_field_type(world: &mut GameWorld, server_id: u16) {
+fn register_magic_field_type(world: &mut GameWorld, server_id: ItemTypeId) {
     use std::sync::Arc;
     use tfs_rust_content::otb::ItemType;
 
@@ -7920,7 +7921,7 @@ fn register_magic_field_type(world: &mut GameWorld, server_id: u16) {
     db.items.insert(
         server_id,
         ItemType {
-            server_id,
+            server_id: server_id.get(),
             type_tag: 6, // ITEM_TYPE_MAGICFIELD
             ..Default::default()
         },
@@ -7928,7 +7929,7 @@ fn register_magic_field_type(world: &mut GameWorld, server_id: u16) {
     world.items_db = Arc::new(db);
 }
 
-fn ensure_pz_tile(map: &mut crate::map::Map, pos: Position, ground_type: u16) {
+fn ensure_pz_tile(map: &mut crate::map::Map, pos: Position, ground_type: ItemTypeId) {
     use crate::tile::{Tile, TileBody};
     use tfs_rust_common::enums::ZoneType;
     map.insert_tile(
@@ -7944,7 +7945,7 @@ fn ensure_pz_tile(map: &mut crate::map::Map, pos: Position, ground_type: u16) {
     );
 }
 
-fn tile_has_item_type(world: &GameWorld, pos: Position, item_type: u16) -> bool {
+fn tile_has_item_type(world: &GameWorld, pos: Position, item_type: ItemTypeId) -> bool {
     let Some(tile) = world.map.get_tile(pos) else {
         return false;
     };
@@ -7967,7 +7968,7 @@ fn test_772_poisonfield_places_item_on_destination() {
 
     let mut world = beat_driven_test_world();
     world.clock.server_ms = 1000;
-    register_magic_field_type(&mut world, 2121);
+    register_magic_field_type(&mut world, ItemTypeId(2121));
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(103, 100, 7);
@@ -8009,7 +8010,7 @@ fn test_772_poisonfield_places_item_on_destination() {
 
     world.monster_idle_stimulus(monster);
     assert!(
-        tile_has_item_type(&world, ppos, 2121),
+        tile_has_item_type(&world, ppos, ItemTypeId(2121)),
         "Destination poisonfield must place ITEM_POISONFIELD_PVP (2121) on target tile"
     );
 }
@@ -8022,8 +8023,8 @@ fn test_772_create_field_replaces_existing_magic_field() {
     use crate::item::Item;
 
     let mut world = beat_driven_test_world();
-    register_magic_field_type(&mut world, 2121);
-    register_magic_field_type(&mut world, 2118);
+    register_magic_field_type(&mut world, ItemTypeId(2121));
+    register_magic_field_type(&mut world, ItemTypeId(2118));
 
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
@@ -8034,15 +8035,15 @@ fn test_772_create_field_replaces_existing_magic_field() {
     world
         .internal_add_item_to_tile(pos, old, CylinderFlags::NONE)
         .expect("place fire field");
-    assert!(tile_has_item_type(&world, pos, 2118));
+    assert!(tile_has_item_type(&world, pos, ItemTypeId(2118)));
 
     world.monster_create_field(caster, pos, MonsterFieldType::Poison);
     assert!(
-        tile_has_item_type(&world, pos, 2121),
+        tile_has_item_type(&world, pos, ItemTypeId(2121)),
         "CreateField must place poison field"
     );
     assert!(
-        !tile_has_item_type(&world, pos, 2118),
+        !tile_has_item_type(&world, pos, ItemTypeId(2118)),
         "CreateField must remove prior MAGICFIELD"
     );
 }
@@ -8069,7 +8070,7 @@ fn magic_field_place_damages_creature_on_tile() {
     it.xml_attributes.insert("field.cycles".into(), "70".into());
     it.xml_attributes
         .insert("replacemagicfields".into(), "true".into());
-    db.items.insert(1487, it);
+    db.items.insert(ItemTypeId(1487), it);
     world.items_db = Arc::new(db);
 
     let pos = Position::new(100, 100, 7);
@@ -8111,7 +8112,7 @@ fn test_772_aggressive_destination_skips_pz_tiles() {
 
     let mut world = beat_driven_test_world();
     world.clock.server_ms = 1000;
-    register_magic_field_type(&mut world, 2121);
+    register_magic_field_type(&mut world, ItemTypeId(2121));
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(102, 100, 7);
@@ -8166,11 +8167,11 @@ fn test_772_aggressive_destination_skips_pz_tiles() {
 
     world.monster_idle_stimulus(monster);
     assert!(
-        !tile_has_item_type(&world, pz, 2121),
+        !tile_has_item_type(&world, pz, ItemTypeId(2121)),
         "PZ tile in Destination disc must not receive aggressive field"
     );
     assert!(
-        tile_has_item_type(&world, ppos, 2121),
+        tile_has_item_type(&world, ppos, ItemTypeId(2121)),
         "non-PZ Destination center must still receive field"
     );
 }

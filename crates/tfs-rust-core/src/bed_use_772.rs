@@ -8,6 +8,7 @@
 //! (`IsHouseOwner`): both halves back to free and effect 3. Any other use matches no rule:
 //! "You cannot use this object.".
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{ConnId, Position};
 
 use crate::creature::CreatureKind;
@@ -96,7 +97,7 @@ impl GameWorld {
             Some(Tile::House(h)) => Some(h.house_id),
             _ => None,
         };
-        if let Some(rule) = BEDS.iter().find(|r| r.free == item_type) {
+        if let Some(rule) = BEDS.iter().find(|r| r.free == item_type.get()) {
             // `IsHouse (Obj1), HasRight (User,PREMIUM_ACCOUNT), MayLogout (User)`.
             if house_id.is_none()
                 || !self.player_is_premium(cid)
@@ -111,7 +112,7 @@ impl GameWorld {
             // `MoveRel(User,Obj1,[0,0,0])`.
             self.move_creature_772(cid, pos);
             // `Change(Obj1,occupied,0)`, then `WriteName(User,"%N",Obj1)`.
-            self.change_item_type(item_id, rule.occupied);
+            self.change_item_type(item_id, ItemTypeId(rule.occupied));
             if let Some(bed) = self.items.get_mut(item_id) {
                 bed.set_text(name);
             }
@@ -126,7 +127,7 @@ impl GameWorld {
             self.schedule_connection_logout(conn_id, 0, true, false);
             return Ok(());
         }
-        if let Some(rule) = BEDS.iter().find(|r| r.occupied == item_type) {
+        if let Some(rule) = BEDS.iter().find(|r| r.occupied == item_type.get()) {
             // `IsHouse (Obj1), IsHouseOwner (Obj1,User)` (`IsOwner`, `houses.c`).
             let guid = self.creatures.player(cid).map(|p| p.guid);
             let owner = house_id
@@ -135,7 +136,7 @@ impl GameWorld {
             if guid.is_none() || owner != guid {
                 return Err(ReturnValue::CannotUseThisObject);
             }
-            self.change_item_type(item_id, rule.free);
+            self.change_item_type(item_id, ItemTypeId(rule.free));
             // `ChangeObject` drops `TEXTSTRING` when the new type has no `TEXT` flag
             // (`map.c`); free beds have none, so the sleeper's name goes.
             if let Some(bed) = self.items.get_mut(item_id) {
@@ -165,9 +166,13 @@ impl GameWorld {
             .into_iter()
             .chain(body.top_items().iter().copied())
             .chain(body.down_items().iter().copied())
-            .find(|&id| self.items.get(id).is_some_and(|i| i.item_type == from));
+            .find(|&id| {
+                self.items
+                    .get(id)
+                    .is_some_and(|i| i.item_type == ItemTypeId(from))
+            });
         if let Some(part) = found {
-            self.change_item_type(part, to);
+            self.change_item_type(part, ItemTypeId(to));
         }
     }
 }

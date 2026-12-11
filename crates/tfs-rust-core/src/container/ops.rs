@@ -210,12 +210,12 @@ impl GameWorld {
         count: u32,
         flags: CylinderFlags,
         actor: Option<CreatureId>,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         if flags.contains(CylinderFlags::CHILD_IS_OWNER) {
-            return ReturnValue::NoError;
+            return Ok(());
         }
         let Some(cont) = self.container_registry.get(container_item_id) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         let chest = self.container_is_chest(container_item_id);
         // TFS 1098 `DepotLocker::queryAdd` blocks direct adds (`depotlocker.cpp:22-30`).
@@ -228,13 +228,13 @@ impl GameWorld {
                 crate::formulas::DepotLockerStructure::TfsMarketInbox
             )
         {
-            return ReturnValue::ContainerNotEnoughRoom;
+            return Err(ReturnValue::ContainerNotEnoughRoom);
         }
         if cont.container_type == ContainerType::Inbox && !flags.contains(CylinderFlags::NO_LIMIT) {
-            return ReturnValue::ContainerNotEnoughRoom;
+            return Err(ReturnValue::ContainerNotEnoughRoom);
         }
         if !cont.unlocked {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
 
         // 772 `CheckDepotSpace` only rejects moving **into** the depot (T26).
@@ -245,16 +245,16 @@ impl GameWorld {
             .and_then(|i| i.parent.as_ref().copied())
             .and_then(|p| match p {
                 Cylinder::Container { item_id: id, .. } => Some(id),
-                _ => None,
+                Cylinder::Tile { .. } | Cylinder::Inventory { .. } => None,
             });
         let source_top = source_cid.map(|id| self.top_container_item_id(id));
         let same_depot = source_top == Some(dest_top);
 
         let Some(item) = self.items.get(item_id) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         if container_item_id == item_id {
-            return ReturnValue::ThisIsImpossible;
+            return Err(ReturnValue::ThisIsImpossible);
         }
 
         if !same_depot && !flags.contains(CylinderFlags::NO_LIMIT) {
@@ -278,7 +278,7 @@ impl GameWorld {
                     }
                 });
                 if holder_count.saturating_add(add_count) > max_items {
-                    return ReturnValue::DepotIsFull;
+                    return Err(ReturnValue::DepotIsFull);
                 }
             }
             // 772 locker direct-add: check depot-wide item count limit
@@ -299,7 +299,7 @@ impl GameWorld {
                     .get(container_item_id)
                     .map_or(0, |c| c.total_item_count.saturating_sub(1));
                 if holder_count.saturating_add(add_count) > max_items {
-                    return ReturnValue::DepotIsFull;
+                    return Err(ReturnValue::DepotIsFull);
                 }
             }
         }
@@ -310,7 +310,7 @@ impl GameWorld {
                 ContainerType::Depot | ContainerType::StoreInbox
             )
         {
-            return ReturnValue::ItemCannotBeMovedThere;
+            return Err(ReturnValue::ItemCannotBeMovedThere);
         }
 
         let cylinder = cont
@@ -323,9 +323,9 @@ impl GameWorld {
             && cylinder.is_some_and(|p| p.container_type == ContainerType::StoreInbox)
         {
             return if item.is_store_item() {
-                ReturnValue::ItemCannotBeMovedThere
+                Err(ReturnValue::ItemCannotBeMovedThere)
             } else {
-                ReturnValue::CannotMoveItemIsNotStoreItem
+                Err(ReturnValue::CannotMoveItemIsNotStoreItem)
             };
         }
 
@@ -333,12 +333,12 @@ impl GameWorld {
         if !flags.contains(CylinderFlags::NO_LIMIT) {
             while let Some(pid) = cyl {
                 if pid == item_id {
-                    return ReturnValue::ThisIsImpossible;
+                    return Err(ReturnValue::ThisIsImpossible);
                 }
                 if let Some(pc) = self.container_registry.get(pid)
                     && pc.container_type == ContainerType::Inbox
                 {
-                    return ReturnValue::ContainerNotEnoughRoom;
+                    return Err(ReturnValue::ContainerNotEnoughRoom);
                 }
                 cyl = self
                     .container_registry
@@ -346,13 +346,13 @@ impl GameWorld {
                     .and_then(|c| c.parent_container);
             }
             if index == INDEX_WHEREEVER && !chest && cont.size() >= cont.capacity as usize {
-                return ReturnValue::ContainerNotEnoughRoom;
+                return Err(ReturnValue::ContainerNotEnoughRoom);
             }
         } else {
             let mut cyl = cont.parent_container;
             while let Some(pid) = cyl {
                 if pid == item_id {
-                    return ReturnValue::ThisIsImpossible;
+                    return Err(ReturnValue::ThisIsImpossible);
                 }
                 cyl = self
                     .container_registry
@@ -364,7 +364,7 @@ impl GameWorld {
         if let Some(actor) = actor
             && let Some(rv) = self.house_invite_blocks_container_add(container_item_id, actor)
         {
-            return rv;
+            return Err(rv);
         }
 
         // 772 `CheckWeight(ConOwnerID, Obj, Count)` (`operate.cc:806` / `Move:1367-1369`):
@@ -373,10 +373,10 @@ impl GameWorld {
             && let Some(owner) = self.get_container_owner(container_item_id)
             && !self.player_has_capacity(owner, item_id, count, flags)
         {
-            return ReturnValue::NotEnoughCapacity;
+            return Err(ReturnValue::NotEnoughCapacity);
         }
 
-        ReturnValue::NoError
+        Ok(())
     }
 
     /// TFS `Container::queryRemove` — `container.cpp` ~331–365.
@@ -387,25 +387,25 @@ impl GameWorld {
         count: u32,
         flags: CylinderFlags,
         _actor: Option<CreatureId>,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         let Some(cont) = self.container_registry.get(container_item_id) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         if !cont.contains(item_id) {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
         let Some(item) = self.items.get(item_id) else {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         };
         let it = self.items_db.items.get(&item.item_type);
         if it.is_some_and(|t| t.stackable()) && (count == 0 || count > u32::from(item.count)) {
-            return ReturnValue::NotPossible;
+            return Err(ReturnValue::NotPossible);
         }
         if !it.is_some_and(|t| t.moveable()) && !flags.contains(CylinderFlags::IGNORE_NOT_MOVEABLE)
         {
-            return ReturnValue::NotMoveable;
+            return Err(ReturnValue::NotMoveable);
         }
-        ReturnValue::NoError
+        Ok(())
     }
 
     /// TFS `Container::queryMaxCount` — `container.cpp` ~311–329.
@@ -445,14 +445,16 @@ impl GameWorld {
                             .items
                             .get(container_item)
                             .is_some_and(|ci| ci.count < 100)
-                        && self.container_query_add(
-                            container_item_id,
-                            slot_index,
-                            item_id,
-                            count,
-                            flags,
-                            None,
-                        ) == ReturnValue::NoError
+                        && self
+                            .container_query_add(
+                                container_item_id,
+                                slot_index,
+                                item_id,
+                                count,
+                                flags,
+                                None,
+                            )
+                            .is_ok()
                     {
                         let room = 100u32.saturating_sub(u32::from(
                             self.items.get(container_item).map_or(0, |i| i.count),
@@ -465,14 +467,9 @@ impl GameWorld {
                 if let Some(dest_id) = container_items.get(idx).copied()
                     && self.items_stack_mergeable(item_id, dest_id)
                     && self.items.get(dest_id).is_some_and(|d| d.count < 100)
-                    && self.container_query_add(
-                        container_item_id,
-                        index,
-                        item_id,
-                        count,
-                        flags,
-                        None,
-                    ) == ReturnValue::NoError
+                    && self
+                        .container_query_add(container_item_id, index, item_id, count, flags, None)
+                        .is_ok()
                 {
                     n = 100u32
                         .saturating_sub(u32::from(self.items.get(dest_id).map_or(0, |i| i.count)));
@@ -803,10 +800,11 @@ impl GameWorld {
             }
             cont.items.insert(0, item_id);
         }
-        if self
-            .items_db
-            .is_container(self.items.get(item_id).map_or(0, |i| i.item_type))
-        {
+        if self.items_db.is_container(
+            self.items
+                .get(item_id)
+                .map_or(tfs_rust_common::ItemTypeId(0), |i| i.item_type),
+        ) {
             let mut reg = std::mem::take(&mut self.container_registry);
             self.ensure_container_registered(
                 &mut reg,
@@ -859,7 +857,7 @@ mod depot_query_tests {
         let inbox_id = world.player_get_inbox(cid, true).expect("inbox");
         let coin = world.items.insert(Item::new_single(2148));
         let ret = world.container_query_add(inbox_id, -1, coin, 1, CylinderFlags::NONE, Some(cid));
-        assert_eq!(ret, ReturnValue::ContainerNotEnoughRoom);
+        assert_eq!(ret, Err(ReturnValue::ContainerNotEnoughRoom));
     }
 
     #[test]
@@ -888,7 +886,7 @@ mod depot_query_tests {
 
         let coin = world.items.insert(Item::new_single(2148));
         let ret = world.container_query_add(chest, -1, coin, 1, CylinderFlags::NONE, Some(cid));
-        assert_eq!(ret, ReturnValue::DepotIsFull);
+        assert_eq!(ret, Err(ReturnValue::DepotIsFull));
     }
 
     /// 772: depot count excludes the chest itself (`CountObjects(locker) - 1`).
@@ -921,11 +919,7 @@ mod depot_query_tests {
         // because count (0) + 1 <= max (1).
         let coin = world.items.insert(Item::new_single(2148));
         let ret = world.container_query_add(chest, -1, coin, 1, CylinderFlags::NONE, Some(cid));
-        assert_eq!(
-            ret,
-            ReturnValue::NoError,
-            "should succeed — chest excluded from count"
-        );
+        assert_eq!(ret, Ok(()), "should succeed — chest excluded from count");
     }
 
     /// 772: `getItemHoldingCount` on a depot locker excludes the chest itself.

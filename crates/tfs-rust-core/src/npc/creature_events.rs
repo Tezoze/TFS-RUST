@@ -109,7 +109,8 @@ impl GameWorld {
                     .get(n.definition)
                     .and_then(|d| d.on_think)
                     .map(|cb| (id, cb)),
-                _ => None,
+                crate::creature::CreatureKind::Player(_)
+                | crate::creature::CreatureKind::Monster(_) => None,
             })
             .collect();
         for (npc_id, cb) in due {

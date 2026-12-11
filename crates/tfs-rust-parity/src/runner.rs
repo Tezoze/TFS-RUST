@@ -12,6 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
+use tfs_rust_common::ItemTypeId;
 
 use anyhow::{Context, Result, anyhow, bail};
 use slotmap::{Key, SlotMap};
@@ -40,7 +41,7 @@ use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
 use crate::scenario::{Action, ActorKind, Dir, Scenario, SendTok, SkillName, WORLD};
 
 /// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
-const ARENA_GROUND_TYPE: u16 = 102;
+const ARENA_GROUND_TYPE: ItemTypeId = ItemTypeId(102);
 // A multiple of 16 like the oracle's [32016,32016], so both arenas cut 16×16 blocks at the same
 // relative tiles (block order decides spectator order, `crmain.cc:101`).
 const DEFAULT_ARENA_CENTER: (u16, u16, u8) = (32016, 32016, 7);
@@ -603,7 +604,7 @@ fn gear_rows(world: &GameWorld, scenario: &Scenario, label: &str) -> Vec<ItemRec
             count: if world
                 .items_db
                 .items
-                .get(&g.item)
+                .get(&ItemTypeId(g.item))
                 .is_some_and(tfs_rust_content::otb::ItemType::is_fluid_container)
             {
                 i16::try_from(g.count).unwrap_or(i16::MAX)
@@ -634,7 +635,10 @@ fn dir_letter(d: Direction) -> &'static str {
         Direction::East => "e",
         Direction::South => "s",
         Direction::West => "w",
-        _ => "?",
+        Direction::SouthWest
+        | Direction::SouthEast
+        | Direction::NorthWest
+        | Direction::NorthEast => "?",
     }
 }
 
@@ -783,7 +787,7 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
     // `monster_cast_target_id`) and `AttackDest` in `attack_target`.
     let target_id = match kind {
         CreatureKind::Monster(_) => base.follow_target,
-        _ => base.attack_target,
+        CreatureKind::Player(_) | CreatureKind::Npc(_) => base.attack_target,
     };
     let target = target_id.map_or_else(
         || "null".to_string(),
@@ -799,14 +803,14 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
         // NPC scripts do not carry; NPCs trace the health percent the wire shows.
         match kind {
             CreatureKind::Npc(_) => base.health * 100 / base.max_health.max(1),
-            _ => base.health,
+            CreatureKind::Player(_) | CreatureKind::Monster(_) => base.health,
         },
         cid.and_then(|c| parity_trace::wire_speed(world, c))
             .unwrap_or(0),
         target,
     ) + &match kind {
         CreatureKind::Player(p) => format!(",\"mp\":{}", p.mana),
-        _ => String::new(),
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => String::new(),
     }
 }
 
@@ -817,7 +821,7 @@ fn loose_items(world: &GameWorld, pos: Position) -> Vec<(ItemId, u16)> {
     };
     tile.body()
         .script_stack_item_ids()
-        .filter_map(|id| world.items.get(id).map(|it| (id, it.item_type)))
+        .filter_map(|id| world.items.get(id).map(|it| (id, it.item_type.get())))
         .collect()
 }
 
@@ -832,7 +836,7 @@ fn emit_tiles(
         let mut types: Vec<u16> = loose_items(world, offset(at.0, at.1))
             .into_iter()
             .map(|(_, t)| t)
-            .filter(|t| !world.items_db.is_terrain_bank(*t))
+            .filter(|t| !world.items_db.is_terrain_bank(ItemTypeId(*t)))
             .collect();
         types.sort_unstable();
         let list = types
@@ -873,7 +877,7 @@ fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
             // The oracle lays objects with `Create(Con, Type, Value)`: Value 0 by default,
             // so an empty fluid container.
             world
-                .lua_script_game_create_item(*item, *value, Some((p.x, p.y, p.z)))
+                .lua_script_game_create_item(ItemTypeId(*item), *value, Some((p.x, p.y, p.z)))
                 .map_err(|e| anyhow!("place {item}: {e}"))?
                 .with_context(|| format!("place {item} at {at:?} failed"))?;
         }
@@ -935,7 +939,13 @@ fn lay_contents_and_refresh(world: &mut GameWorld, scenario: &Scenario) -> Resul
             bail!("content: no object {outer} at {dx},{dy}");
         };
         world
-            .lua_script_container_add_item(con.data().as_ffi(), inner, u32::from(value), -1, 0)
+            .lua_script_container_add_item(
+                con.data().as_ffi(),
+                ItemTypeId(inner),
+                u32::from(value),
+                -1,
+                0,
+            )
             .map_err(|e| anyhow!("content {inner}: {e}"))?
             .with_context(|| format!("content {inner} in {outer} at {dx},{dy} failed"))?;
     }
@@ -963,7 +973,7 @@ fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
         .with_context(|| format!("no tile at {pos:?}"))?;
     let id = loose_items(world, pos)
         .into_iter()
-        .find(|(_, t)| *t == item || world.items_db.wire_id_for_server(*t) == item)
+        .find(|(_, t)| *t == item || world.items_db.wire_id_for_server(ItemTypeId(*t)) == item)
         .map(|(id, _)| id)
         .with_context(|| format!("no item {item} at {pos:?}"))?;
     tile.get_item_stack_pos(id)
@@ -1079,7 +1089,7 @@ fn monster_info(world: &GameWorld, cid: CreatureId) -> Option<String> {
             .get(&item.item_type)
             .is_some_and(tfs_rust_content::otb::ItemType::stackable);
         let count = if stackable { u32::from(item.count) } else { 1 };
-        Some((item.item_type, count))
+        Some((item.item_type.get(), count))
     };
     let mut eq = Vec::new();
     let mut bag = Vec::new();
@@ -1507,7 +1517,13 @@ fn copy_map_ids(
             let (type_id, aid, uid) = (ids.item_type, ids.action_id, ids.unique_id);
             // The same type, else one of the same name: a lever or switch may lie in its
             // other state on the map.
-            let name = |t: u16| world.items_db.items.get(&t).map(|it| it.name.clone());
+            let name = |t: u16| {
+                world
+                    .items_db
+                    .items
+                    .get(&ItemTypeId(t))
+                    .map(|it| it.name.clone())
+            };
             let free = |iid: &ItemId| {
                 world
                     .items
@@ -1520,12 +1536,12 @@ fn copy_map_ids(
                 .filter(free)
                 .find(|&iid| world.items.get(iid).is_some_and(|i| i.item_type == type_id))
                 .or_else(|| {
-                    let want = name(type_id).filter(|n| !n.is_empty())?;
+                    let want = name(type_id.get()).filter(|n| !n.is_empty())?;
                     here.iter().copied().filter(free).find(|&iid| {
                         world
                             .items
                             .get(iid)
-                            .is_some_and(|i| name(i.item_type).as_ref() == Some(&want))
+                            .is_some_and(|i| name(i.item_type.get()).as_ref() == Some(&want))
                     })
                 });
             if let Some(item) = found.and_then(|iid| world.items.get_mut(iid)) {
@@ -1565,6 +1581,21 @@ fn guild_row(scenario: &Scenario, label: &str) -> Option<tfs_rust_db::player::Gu
         guild_name: line.guild.clone(),
         rank_name: line.rank.clone(),
     })
+}
+
+/// The first object of `item_type` on the field at `at` (ground, top, then bottom items).
+fn find_map_object(world: &GameWorld, at: Position, item_type: u16) -> Option<ItemId> {
+    let body = world.map.get_tile(at)?.body();
+    body.ground_item
+        .into_iter()
+        .chain(body.top_items().iter().copied())
+        .chain(body.down_items().iter().copied())
+        .find(|&iid| {
+            world
+                .items
+                .get(iid)
+                .is_some_and(|i| i.item_type.get() == item_type)
+        })
 }
 
 fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<()> {
@@ -1623,7 +1654,7 @@ fn drive(
         let p = offset_z(dx, dy, dz);
         ensure_tile(world, p);
         world
-            .lua_script_game_create_item(item, value, Some((p.x, p.y, p.z)))
+            .lua_script_game_create_item(ItemTypeId(item), value, Some((p.x, p.y, p.z)))
             .map_err(|e| anyhow!("place {item}: {e}"))?
             .with_context(|| format!("place {item} at {dx},{dy},{dz} failed"))?;
     }
@@ -1654,6 +1685,13 @@ fn drive(
             item.set_depot_id(nr);
         }
     }
+    for (dx, dy, item_type, text) in &scenario.item_texts {
+        let target = find_map_object(world, offset(*dx, *dy), *item_type)
+            .context("text: no such object on the field")?;
+        if let Some(item) = world.items.get_mut(target) {
+            item.set_text(text.clone());
+        }
+    }
     for (dx, dy, item_type, name, value) in &scenario.item_attrs {
         let at = offset(*dx, *dy);
         let tile = world.map.get_tile(at).context("attr: no field")?;
@@ -1667,7 +1705,7 @@ fn drive(
                 world
                     .items
                     .get(iid)
-                    .is_some_and(|i| i.item_type == *item_type)
+                    .is_some_and(|i| i.item_type == ItemTypeId(*item_type))
             })
             .context("attr: no such object on the field")?;
         if let Some(item) = world.items.get_mut(target) {

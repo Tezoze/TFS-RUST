@@ -29,6 +29,11 @@ pub struct WorldScratch {
     pub(crate) grid_players: Vec<CreatureId>,
     /// Old+new viewport connection ids for one move broadcast.
     pub(crate) conn_ids: Vec<ConnId>,
+    /// Phase grid of one `search_spawn_field` call (up to 61 x 61 cells).
+    pub(crate) spawn_phases: Vec<i32>,
+    /// Tests fix the pack `math.random(1, 3)` roll of a tool use.
+    #[cfg(test)]
+    pub(crate) force_dice_1_3: Option<u32>,
 }
 
 impl Default for WorldScratch {
@@ -45,6 +50,9 @@ impl Default for WorldScratch {
             spectator_gen: 0,
             grid_players: Vec::new(),
             conn_ids: Vec::new(),
+            spawn_phases: Vec::new(),
+            #[cfg(test)]
+            force_dice_1_3: None,
         }
     }
 }

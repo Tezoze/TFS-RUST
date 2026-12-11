@@ -337,7 +337,7 @@ impl GameWorld {
                                 let distuse =
                                     item_type.is_some_and(|t| self.items_db.is_distuse(t));
                                 let rune_far = item_type
-                                    .and_then(|t| self.spells.runes_by_id.get(&t))
+                                    .and_then(|t| self.spells.runes_by_id.get(&t.get()))
                                     .is_some_and(|r| r.allow_far_use);
                                 let action_far = item_type.is_some_and(|t| {
                                     self.events.action_allows_far_use(t, action_id)
@@ -350,8 +350,9 @@ impl GameWorld {
                                         self.creatures.get(cid).map_or((true, None), |k| {
                                             let pp = k.position();
                                             if rune_far || action_far {
-                                                let rune = item_type
-                                                    .and_then(|t| self.spells.runes_by_id.get(&t));
+                                                let rune = item_type.and_then(|t| {
+                                                    self.spells.runes_by_id.get(&t.get())
+                                                });
                                                 let check_floor =
                                                     rune.is_none_or(|r| r.check_floor);
                                                 if check_floor && pp.z != o2.pos.z {
@@ -656,7 +657,7 @@ impl GameWorld {
                         || self
                             .spells
                             .runes_by_id
-                            .get(&t)
+                            .get(&t.get())
                             .is_some_and(|r| r.allow_far_use)
                         || self.events.action_allows_far_use(t, action_id)
                 });
@@ -714,7 +715,12 @@ impl GameWorld {
             tracing::debug!(?cid, "execute_player_use: no conn — skipping");
             return Ok(());
         };
-        self.player_use_ground_core(conn_id, cid, ground_type, obj1.pos)
+        self.player_use_ground_core(
+            conn_id,
+            cid,
+            tfs_rust_common::ItemTypeId(ground_type),
+            obj1.pos,
+        )
     }
 
     /// F8 S4 — `TDMove` execute dispatch. Re-validates the source object, reconstructs
@@ -754,7 +760,8 @@ impl GameWorld {
                 let index = u8::try_from(index).ok()?;
                 Position::new(0xFFFF, 0x40 | u16::from(client_cid), index)
             }
-            _ => return None,
+            crate::cylinder::Cylinder::Tile { .. }
+            | crate::cylinder::Cylinder::Inventory { .. } => return None,
         };
         Some(ActionObjectRef {
             pos,

@@ -3,6 +3,7 @@
 //! C++ reference: `luascript.cpp` item/container/player read accessors; `Item::getParent` / `getTopParent` — `item.cpp`.
 
 use slotmap::Key;
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{ScriptContainerData, ScriptCylinder, ScriptItemId};
 
 use crate::container::ContainerIterator;
@@ -138,7 +139,7 @@ impl GameWorld {
     pub fn script_container_item_count_by_id(
         &self,
         container_id: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         sub_type: i32,
     ) -> u32 {
         let mut count = 0u32;
@@ -149,7 +150,7 @@ impl GameWorld {
         count
     }
 
-    fn item_count_for_type_script(&self, iid: ItemId, item_type: u16, sub_type: i32) -> u32 {
+    fn item_count_for_type_script(&self, iid: ItemId, item_type: ItemTypeId, sub_type: i32) -> u32 {
         let Some(item) = self.items.get(iid) else {
             return 0;
         };

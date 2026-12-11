@@ -80,7 +80,7 @@ mod tests {
     fn logout_frees_inventory_and_depot_trees() {
         let mut world = beat_driven_test_world();
         let pos = Position::new(100, 100, 7);
-        ensure_walkable_tile(&mut world.map, pos, 150);
+        ensure_walkable_tile(&mut world.map, pos, tfs_rust_common::ItemTypeId(150));
         let baseline_items = world.items.len();
         let baseline_containers = world.container_registry.registered_container_ids().count();
 

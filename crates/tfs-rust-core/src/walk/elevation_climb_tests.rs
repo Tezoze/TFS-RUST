@@ -4,6 +4,7 @@
 //! `JumpPossible` (`info.cc:702`). Part A (7.4 step-up limit) is not in scope.
 
 use std::time::Instant;
+use tfs_rust_common::ItemTypeId;
 
 use super::remap_walk_step_err;
 use super::walk_tile::{tile_elevation_sum, try_player_elevation_climb};
@@ -20,11 +21,11 @@ use tfs_rust_common::enums::Direction;
 use tfs_rust_content::otb::ItemType;
 
 /// Avoids collision with synthetic ground 150 / bag 1987 / gold 2148.
-const HEIGHT_ITEM_TYPE: u16 = 500;
+const HEIGHT_ITEM_TYPE: ItemTypeId = ItemTypeId(500);
 
 fn height_item_type(elevation: i32) -> ItemType {
     ItemType {
-        server_id: HEIGHT_ITEM_TYPE,
+        server_id: HEIGHT_ITEM_TYPE.get(),
         flags: 1 << 3, // FLAG_HAS_HEIGHT
         elevation,
         ..Default::default()

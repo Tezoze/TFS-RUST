@@ -658,6 +658,7 @@ mod tests {
     use crate::items::ItemDatabase;
     use crate::npc_import::parse::parse_npc_source;
     use std::path::PathBuf;
+    use tfs_rust_common::ItemTypeId;
 
     fn repo_items() -> Option<ItemDatabase> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -675,7 +676,10 @@ mod tests {
             eprintln!("skip: data/items missing");
             return;
         };
-        assert!(items.items.contains_key(&3587), "banana client id");
+        assert!(
+            items.items.contains_key(&ItemTypeId(3587)),
+            "banana client id"
+        );
 
         let src = r#"
 Name = "Shop"
@@ -728,7 +732,7 @@ Topic=1,"yes" -> "ok", Create(3587)
             eprintln!("skip: data/items missing");
             return;
         };
-        assert!(!items.items.contains_key(&20));
+        assert!(!items.items.contains_key(&ItemTypeId(20)));
 
         let src = r#"
 Name = "Teacher"

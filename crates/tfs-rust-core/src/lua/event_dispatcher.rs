@@ -5,6 +5,7 @@
 
 use std::any::Any;
 use std::path::PathBuf;
+use tfs_rust_common::ItemTypeId;
 
 use crate::actions::ActionRegistry;
 use crate::chat::hooks::{ChannelSpeakResult, ChatChannelHookRegistry};
@@ -114,25 +115,25 @@ impl LuaEventDispatcher {
         kind: MoveEventKind,
         player: CreatureId,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         slot: u8,
         player_level: u32,
         is_check: bool,
-    ) -> ReturnValue {
-        let Some(entry) = self.move_events.get(kind, item_type) else {
-            return ReturnValue::NoError;
+    ) -> Result<(), ReturnValue> {
+        let Some(entry) = self.move_events.get(kind, item_type.get()) else {
+            return Ok(());
         };
         if entry.req_level > 0 && player_level < entry.req_level {
             return if is_check {
-                ReturnValue::NotEnoughLevel
+                Err(ReturnValue::NotEnoughLevel)
             } else {
-                ReturnValue::NoError
+                Ok(())
             };
         }
         if entry.slot_mask != 0 {
             let slot_mask = Self::slot_mask_for_slot(slot);
             if entry.slot_mask & slot_mask == 0 {
-                return ReturnValue::NoError;
+                return Ok(());
             }
         }
         match self.runtime.call_move_equip(
@@ -142,25 +143,25 @@ impl LuaEventDispatcher {
             slot,
             is_check,
         ) {
-            Ok(true) => ReturnValue::NoError,
+            Ok(true) => Ok(()),
             Ok(false) => {
                 if is_check {
-                    ReturnValue::CannotBeDressed
+                    Err(ReturnValue::CannotBeDressed)
                 } else {
-                    ReturnValue::NoError
+                    Ok(())
                 }
             }
             Err(e) => {
                 tracing::error!(
                     ?player,
                     ?item,
-                    item_type,
+                    %item_type,
                     slot,
                     ?kind,
                     is_check,
                     "MoveEvent equip Lua failed: {e}"
                 );
-                ReturnValue::NoError
+                Ok(())
             }
         }
     }
@@ -172,7 +173,7 @@ impl LuaEventDispatcher {
     fn dispatch_item_move(
         &self,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         unique_id: u16,
         pos: Position,
@@ -185,9 +186,9 @@ impl LuaEventDispatcher {
             (MoveEventKind::RemoveItem, MoveEventKind::RemoveItemItemTile)
         };
 
-        if let Some(callback) = self
-            .move_events
-            .get_event(kind, item_type, action_id, unique_id)
+        if let Some(callback) =
+            self.move_events
+                .get_event(kind, item_type.get(), action_id, unique_id)
         {
             self.fire_add_rem_item(callback, item, None, pos, kind);
         }
@@ -198,7 +199,7 @@ impl LuaEventDispatcher {
             }
             let Some(callback) = self.move_events.get_event(
                 tile_kind,
-                sibling.item_type,
+                sibling.item_type.get(),
                 sibling.action_id,
                 sibling.unique_id,
             ) else {
@@ -231,7 +232,7 @@ impl LuaEventDispatcher {
         kind: MoveEventKind,
         actor: Option<CreatureId>,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         unique_id: u16,
         pos: Position,
@@ -240,9 +241,9 @@ impl LuaEventDispatcher {
         let Some(actor) = actor else {
             return true;
         };
-        let Some(callback) = self
-            .move_events
-            .get_event(kind, item_type, action_id, unique_id)
+        let Some(callback) =
+            self.move_events
+                .get_event(kind, item_type.get(), action_id, unique_id)
         else {
             return true;
         };
@@ -258,7 +259,7 @@ impl LuaEventDispatcher {
                 tracing::error!(
                     ?actor,
                     ?item,
-                    item_type,
+                    %item_type,
                     action_id,
                     ?kind,
                     "Lua move step event failed: {e}"
@@ -273,10 +274,10 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         player: CreatureId,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         slot: u8,
         player_level: u32,
-    ) -> ReturnValue {
+    ) -> Result<(), ReturnValue> {
         self.dispatch_move_equip(
             MoveEventKind::Equip,
             player,
@@ -292,7 +293,7 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         player: CreatureId,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         slot: u8,
         player_level: u32,
     ) {
@@ -311,7 +312,7 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         player: CreatureId,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         slot: u8,
         player_level: u32,
     ) {
@@ -339,7 +340,7 @@ impl EventDispatcher for LuaEventDispatcher {
     fn on_item_move(
         &self,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         unique_id: u16,
         pos: Position,
@@ -355,7 +356,7 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         actor: Option<CreatureId>,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         unique_id: u16,
         pos: Position,
@@ -377,7 +378,7 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         actor: Option<CreatureId>,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         unique_id: u16,
         pos: Position,
@@ -398,7 +399,7 @@ impl EventDispatcher for LuaEventDispatcher {
     fn has_creature_move_event(
         &self,
         step_in: bool,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         unique_id: u16,
     ) -> bool {
@@ -408,14 +409,14 @@ impl EventDispatcher for LuaEventDispatcher {
             MoveEventKind::StepOut
         };
         self.move_events
-            .has_event(kind, item_type, action_id, unique_id)
+            .has_event(kind, item_type.get(), action_id, unique_id)
     }
 
     fn has_item_id_move_event(
         &self,
         is_add: bool,
         tile_item: bool,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         unique_id: u16,
     ) -> bool {
@@ -426,7 +427,7 @@ impl EventDispatcher for LuaEventDispatcher {
             (false, true) => MoveEventKind::RemoveItemItemTile,
         };
         self.move_events
-            .resolves_to_item_id(kind, item_type, action_id, unique_id)
+            .resolves_to_item_id(kind, item_type.get(), action_id, unique_id)
     }
 
     fn move_event_registration_count(&self) -> usize {
@@ -598,6 +599,7 @@ impl EventDispatcher for LuaEventDispatcher {
         target_creature: Option<CreatureId>,
         target_pos: Option<(u16, u16, u8)>,
     ) -> bool {
+        let rune_id = ItemTypeId(rune_id);
         let key = format!("rune:{rune_id}");
         let target_num = target_creature.map(|c| c.data().as_ffi());
         match self.runtime.call_on_cast_spell_keyed(
@@ -608,7 +610,7 @@ impl EventDispatcher for LuaEventDispatcher {
         ) {
             Ok(success) => success,
             Err(e) => {
-                tracing::error!(?creature, rune_id, "Lua rune onCastSpell failed: {e}");
+                tracing::error!(?creature, %rune_id, "Lua rune onCastSpell failed: {e}");
                 false
             }
         }
@@ -619,7 +621,7 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         player: CreatureId,
         item: ItemId,
-        item_type: u16,
+        item_type: ItemTypeId,
         action_id: u16,
         unique_id: u16,
         from: Position,
@@ -645,7 +647,7 @@ impl EventDispatcher for LuaEventDispatcher {
             Err(e) => {
                 tracing::error!(
                     ?player,
-                    item_type,
+                    %item_type,
                     action_id,
                     "Lua action onUse failed: {e}"
                 );
@@ -654,11 +656,11 @@ impl EventDispatcher for LuaEventDispatcher {
         }
     }
 
-    fn has_use_action(&self, item_type: u16, action_id: u16, unique_id: u16) -> bool {
+    fn has_use_action(&self, item_type: ItemTypeId, action_id: u16, unique_id: u16) -> bool {
         self.actions.has_event(item_type, action_id, unique_id)
     }
 
-    fn action_allows_far_use(&self, item_type: u16, action_id: u16) -> bool {
+    fn action_allows_far_use(&self, item_type: ItemTypeId, action_id: u16) -> bool {
         self.actions
             .get(item_type, action_id, 0)
             .is_some_and(|e| e.allow_far_use)
@@ -666,7 +668,7 @@ impl EventDispatcher for LuaEventDispatcher {
 
     fn dispatch_on_use_weapon(
         &self,
-        item_id: u16,
+        item_id: ItemTypeId,
         creature: CreatureId,
         target_creature: Option<CreatureId>,
         target_pos: Option<(u16, u16, u8)>,
@@ -674,7 +676,7 @@ impl EventDispatcher for LuaEventDispatcher {
     ) -> bool {
         let target_num = target_creature.map(|c| c.data().as_ffi());
         match self.runtime.call_on_use_weapon(
-            item_id,
+            item_id.get(),
             creature.data().as_ffi(),
             target_num,
             target_pos,
@@ -682,14 +684,14 @@ impl EventDispatcher for LuaEventDispatcher {
         ) {
             Ok(success) => success,
             Err(e) => {
-                tracing::error!(?creature, item_id, "Lua onUseWeapon callback failed: {e}");
+                tracing::error!(?creature, %item_id, "Lua onUseWeapon callback failed: {e}");
                 false
             }
         }
     }
 
-    fn has_weapon_on_use(&self, item_id: u16) -> bool {
-        self.runtime.has_weapon_callback(item_id)
+    fn has_weapon_on_use(&self, item_id: ItemTypeId) -> bool {
+        self.runtime.has_weapon_callback(item_id.get())
     }
 
     fn on_npc_appear(&self, npc: CreatureId, callback: tfs_rust_content::npcs::NpcCallbackId) {
@@ -821,7 +823,7 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         _npc: CreatureId,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: u8,
         amount: u8,
         ignore_cap: bool,
@@ -833,7 +835,7 @@ impl EventDispatcher for LuaEventDispatcher {
         }
         match self.runtime.call_shop_buy(
             player.data().as_ffi(),
-            item_id,
+            item_id.get(),
             sub_type,
             amount,
             ignore_cap,
@@ -851,7 +853,7 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         _npc: CreatureId,
         player: CreatureId,
-        item_id: u16,
+        item_id: ItemTypeId,
         sub_type: u8,
         amount: u8,
         ignore_equipped: bool,
@@ -862,7 +864,7 @@ impl EventDispatcher for LuaEventDispatcher {
         }
         match self.runtime.call_shop_sell(
             player.data().as_ffi(),
-            item_id,
+            item_id.get(),
             sub_type,
             amount,
             ignore_equipped,
@@ -916,8 +918,8 @@ impl EventDispatcher for LuaEventDispatcher {
         to_pos: Position,
         from_cylinder: EventCylinder,
         to_cylinder: EventCylinder,
-    ) -> ReturnValue {
-        let mut rv = ReturnValue::NoError;
+    ) -> Result<(), ReturnValue> {
+        let mut rv = Ok(());
         match self.runtime.call_player_on_move_item(
             player.data().as_ffi(),
             item.data().as_ffi(),
@@ -931,7 +933,7 @@ impl EventDispatcher for LuaEventDispatcher {
             event_cyl_to_lua(from_cylinder),
             event_cyl_to_lua(to_cylinder),
         ) {
-            Ok(n) => rv = ReturnValue::from_script_int(n),
+            Ok(n) => rv = ReturnValue::from_script_int(n).into_result(),
             Err(e) => {
                 tracing::error!(?player, ?item, "Lua EventCallback onMoveItem failed: {e}");
             }

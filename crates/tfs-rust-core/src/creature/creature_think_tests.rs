@@ -1,3 +1,4 @@
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{Position, ZoneType};
 
 use crate::test_world::support::{
@@ -34,7 +35,7 @@ fn process_creatures_does_not_call_on_think() {
     };
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let _npc = crate::test_world::support::insert_npc(&mut world, "Tom", pos, 100);
 
     const BEAT_MS: u64 = 200;
@@ -68,7 +69,7 @@ fn process_creatures_applies_death_safety() {
     let mut world = beat_driven_world();
 
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 100);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
     let monster = crate::test_world::support::insert_monster(&mut world, "Rat", pos, 200);
 
     // Simulate a creature that has HP <= 0 but wasn't killed through the normal path.
@@ -96,8 +97,8 @@ fn process_creatures_does_not_clear_targets() {
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(115, 100, 7); // beyond 10-tile targeting range
-    ensure_walkable_tile(&mut world.map, mpos, 100);
-    ensure_walkable_tile(&mut world.map, ppos, 100);
+    ensure_walkable_tile(&mut world.map, mpos, ItemTypeId(100));
+    ensure_walkable_tile(&mut world.map, ppos, ItemTypeId(100));
     let player = insert_player(&mut world, test_player("Hero", ppos));
     world.map.register_creature_at(ppos, player);
     let monster = crate::test_world::support::insert_monster(&mut world, "Rat", mpos, 200);
@@ -151,11 +152,11 @@ use tfs_rust_content::otb::ItemType;
 
 fn register_item_type(
     world: &mut crate::game_world::GameWorld,
-    item_type_id: u16,
+    item_type_id: ItemTypeId,
     mut it: ItemType,
 ) {
-    it.id = item_type_id;
-    it.server_id = item_type_id;
+    it.id = item_type_id.get();
+    it.server_id = item_type_id.get();
     let mut items = std::collections::HashMap::clone(&world.items_db.items);
     items.insert(item_type_id, it);
     let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
@@ -168,7 +169,7 @@ fn register_item_type(
 fn equip_regen_ring(
     world: &mut crate::game_world::GameWorld,
     cid: crate::ids::CreatureId,
-    item_type_id: u16,
+    item_type_id: ItemTypeId,
     health_ticks: u32,
 ) -> crate::ids::ItemId {
     let mut abl = ItemAbilities::default();
@@ -195,7 +196,7 @@ fn equip_regen_ring(
 
 /// Insert a protection-zone ground tile at `pos` (mirrors `ensure_walkable_tile`
 /// but with `ZoneType::Protection` — `crmain.cc:1093` PZ gate).
-fn ensure_pz_tile(map: &mut crate::map::Map, pos: Position, ground_type: u16) {
+fn ensure_pz_tile(map: &mut crate::map::Map, pos: Position, ground_type: ItemTypeId) {
     map.insert_tile(
         pos,
         Tile::Normal(TileBody {
@@ -214,7 +215,7 @@ fn ensure_pz_tile(map: &mut crate::map::Map, pos: Position, ground_type: u16) {
 fn eating_does_not_arm_item_regen() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("Eater", pos);
     player.base.health = 90;
@@ -245,7 +246,7 @@ fn eating_does_not_arm_item_regen() {
 fn life_ring_regens_every_3_rounds() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("LifeRing", pos);
     player.base.health = 90;
@@ -255,7 +256,7 @@ fn life_ring_regens_every_3_rounds() {
     let pid = insert_player(&mut world, player);
     let conn = ConnId(1);
     world.register_conn_mapping(conn, pid);
-    let _ = equip_regen_ring(&mut world, pid, 2205, 3000);
+    let _ = equip_regen_ring(&mut world, pid, ItemTypeId(2205), 3000);
 
     for round in 1..=9 {
         world.sessions.outgoing.clear();
@@ -287,7 +288,7 @@ fn life_ring_regens_every_3_rounds() {
 fn ring_of_healing_regens_every_round() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("HealRing", pos);
     player.base.health = 90;
@@ -295,7 +296,7 @@ fn ring_of_healing_regens_every_round() {
     player.mana = 40;
     player.max_mana = 200;
     let pid = insert_player(&mut world, player);
-    let _ = equip_regen_ring(&mut world, pid, 2216, 1000);
+    let _ = equip_regen_ring(&mut world, pid, ItemTypeId(2216), 1000);
 
     for round in 1..=4 {
         world.clock.round_nr = round;
@@ -315,7 +316,7 @@ fn ring_of_healing_regens_every_round() {
 fn item_regen_blocked_in_pz() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_pz_tile(&mut world.map, pos, 150);
+    ensure_pz_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("PZ", pos);
     player.base.health = 90;
@@ -323,7 +324,7 @@ fn item_regen_blocked_in_pz() {
     player.mana = 40;
     player.max_mana = 50;
     let pid = insert_player(&mut world, player);
-    let _ = equip_regen_ring(&mut world, pid, 2216, 1000);
+    let _ = equip_regen_ring(&mut world, pid, ItemTypeId(2216), 1000);
 
     world.clock.round_nr = 1;
     world.process_creatures();
@@ -340,7 +341,7 @@ fn item_regen_blocked_in_pz() {
 fn item_regen_skips_dead() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("Dead", pos);
     player.base.health = 0;
@@ -371,7 +372,7 @@ fn item_regen_skips_dead() {
 fn item_regen_stops_on_unequip() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("Unequip", pos);
     player.base.health = 90;
@@ -379,7 +380,7 @@ fn item_regen_stops_on_unequip() {
     player.mana = 40;
     player.max_mana = 50;
     let pid = insert_player(&mut world, player);
-    let iid = equip_regen_ring(&mut world, pid, 2216, 1000);
+    let iid = equip_regen_ring(&mut world, pid, ItemTypeId(2216), 1000);
     world.clock.round_nr = 1;
     world.process_creatures();
     world.remove_equip_item_abilities(pid, iid, InventorySlot::Ring as u8);
@@ -400,7 +401,7 @@ fn item_regen_stops_on_unequip() {
 fn earliest_logout_round_expiry_clears_pk_marks() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let victim = insert_player(&mut world, test_player("Victim", pos));
     let mut player = test_player("PK", pos);
@@ -432,7 +433,7 @@ fn earliest_logout_round_expiry_clears_pk_marks() {
 fn earliest_logout_round_not_expired_before_round() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("PK2", pos);
     player.earliest_logout_round = 10;
@@ -457,7 +458,7 @@ fn earliest_logout_round_not_expired_before_round() {
 fn lua_feed_refills_food_remaining_capped() {
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
 
     let mut player = test_player("Eater", pos);
     player.food_remaining = 100;
@@ -490,7 +491,7 @@ fn process_creatures_sends_icons_when_round_crosses_logout() {
 
     let mut world = beat_driven_test_world();
     let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, 150);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Icons", pos));
     let conn = ConnId(1);
     world.register_conn_mapping(conn, player);

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use tfs_rust_common::ItemTypeId;
 
 use crate::login_out::creature_wire_id;
 use crate::test_world::support;
@@ -103,9 +104,9 @@ fn monster_walk_step_broadcasts_spectator_move() {
     let monster_start = Position::new(100, 101, 7);
     let monster_end = Position::new(101, 101, 7);
 
-    support::ensure_walkable_tile(&mut world.map, spectator_pos, 2148);
-    support::ensure_walkable_tile(&mut world.map, monster_start, 2148);
-    support::ensure_walkable_tile(&mut world.map, monster_end, 2148);
+    support::ensure_walkable_tile(&mut world.map, spectator_pos, ItemTypeId(2148));
+    support::ensure_walkable_tile(&mut world.map, monster_start, ItemTypeId(2148));
+    support::ensure_walkable_tile(&mut world.map, monster_end, ItemTypeId(2148));
 
     let conn = ConnId(42);
     support::insert_spectator_player(
@@ -162,7 +163,7 @@ fn same_stack_spectators_share_one_move_packet() {
     let dest = Position::new(101, 101, 7);
     let viewer_pos = Position::new(100, 100, 7);
     for pos in [origin, dest, viewer_pos] {
-        support::ensure_walkable_tile(&mut world.map, pos, 2148);
+        support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
     }
 
     let conn_a = ConnId(1);
@@ -233,9 +234,9 @@ fn spectator_move_both_visible_always_uses_0x6d() {
     let monster_start = Position::new(100, 101, 7);
     let monster_end = Position::new(101, 101, 7);
 
-    support::ensure_walkable_tile(&mut world.map, spectator_pos, 2148);
-    support::ensure_walkable_tile(&mut world.map, monster_start, 2148);
-    support::ensure_walkable_tile(&mut world.map, monster_end, 2148);
+    support::ensure_walkable_tile(&mut world.map, spectator_pos, ItemTypeId(2148));
+    support::ensure_walkable_tile(&mut world.map, monster_start, ItemTypeId(2148));
+    support::ensure_walkable_tile(&mut world.map, monster_end, ItemTypeId(2148));
 
     let conn = ConnId(43);
     support::insert_spectator_player(
@@ -286,7 +287,7 @@ fn spectator_move_without_client_body_is_appear() {
     let monster_start = Position::new(100, 101, 7);
     let monster_end = Position::new(101, 101, 7);
     for pos in [spectator_pos, monster_start, monster_end] {
-        support::ensure_walkable_tile(&mut world.map, pos, 2148);
+        support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
     }
     let conn = ConnId(45);
     support::insert_spectator_player(
@@ -359,7 +360,7 @@ fn spectator_stepin_relocate_skips_0x6d_from_land_tile() {
     let prev = world.flushing_step_creature.replace(walker);
     let ret = internal_teleport_player(&mut world, walker_conn, walker, dest, true);
     world.flushing_step_creature = prev;
-    assert_eq!(ret, crate::return_value::ReturnValue::NoError);
+    assert_eq!(ret, Ok(()));
     world.flush_pending_creature_step_events();
 
     let live = world.creatures.get(walker).map(|k| k.position()).unwrap();
@@ -475,7 +476,7 @@ fn monster_wire_ids_never_reuse_after_slot_recycle() {
     use crate::login_out::creature_wire_id;
     let mut world = support::minimal_world();
     let pos = Position::new(100, 100, 7);
-    support::ensure_walkable_tile(&mut world.map, pos, 2148);
+    support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
 
     let dragon = support::insert_monster(&mut world, "Dragon", pos, 200);
     let dragon_wire = creature_wire_id(dragon, world.creatures.get(dragon).unwrap());
@@ -507,7 +508,7 @@ fn beat_driven_walk_schedules_todo_queue_not_tokio() {
     let mut world = support::beat_driven_world();
     world.clock.server_ms = 0;
     let pos = Position::new(100, 100, 7);
-    support::ensure_walkable_tile(&mut world.map, pos, 2148);
+    support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
     let cid = support::insert_monster(&mut world, "Rat", pos, 200);
     world.creature_queue_walk_step(cid, Direction::North);
     let entry = world.todo_queue.peek().expect("todo entry");
@@ -532,7 +533,7 @@ fn beat_driven_walk_schedules_todo_queue_not_tokio() {
 fn beat_driven_stale_todo_entry_is_skipped() {
     let mut world = support::beat_driven_world();
     let pos = Position::new(100, 100, 7);
-    support::ensure_walkable_tile(&mut world.map, pos, 2148);
+    support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
     let cid = support::insert_monster(&mut world, "Rat", pos, 200);
     world.todo_queue.insert(200, cid);
     world.stop_event_walk(cid);
@@ -560,7 +561,7 @@ fn hard_block_reruns_idle_next_beat() {
     let pos = Position::new(100, 100, 7);
     // Destination tile (100, 99, 7) is intentionally NOT created → `internal_move_creature_step`
     // returns `Err(NotPossible)` (`walk/mod.rs` ~1588-1590) → hard-block Err arm.
-    support::ensure_walkable_tile(&mut world.map, pos, 2148);
+    support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
     let cid = support::insert_monster(&mut world, "Rat", pos, 200);
 
     // Mirror the state `execute_creature_todo_action` leaves for `on_walk`: the chase `Go` is
@@ -625,7 +626,7 @@ fn hard_block_player_stops_cleanly() {
 
     let pos = Position::new(100, 100, 7);
     // Destination tile (100, 99, 7) is intentionally missing → Err(NotPossible).
-    support::ensure_walkable_tile(&mut world.map, pos, 2148);
+    support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
     let cid = support::insert_player(&mut world, support::test_player("Hero", pos));
 
     {
