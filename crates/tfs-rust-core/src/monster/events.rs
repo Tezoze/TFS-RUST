@@ -481,7 +481,9 @@ impl GameWorld {
         }) {
             return;
         }
-        if chebyshev(pos, target_pos) <= 1 {
+        // `ObjectDistance` is `INT_MAX` across floors (info.c), so a target that left by
+        // stairs is never "still adjacent".
+        if pos.z == target_pos.z && chebyshev(pos, target_pos) <= 1 {
             return;
         }
         if let Some(k) = self.creatures.get_mut(monster_id) {
@@ -507,6 +509,20 @@ impl GameWorld {
             kind = "combat_move_rearm",
             cheb = chebyshev(pos, target_pos),
         );
+        // `ToDoAttack` starts with `Combat.CanToDoAttack()` (cract.c, crcombat.c): a target
+        // more than 8 away, or on another floor (`ObjectDistance` is `INT_MAX` there),
+        // is dropped with `StopAttack(0)` and `TARGETLOST` is thrown into this function's
+        // catch.
+        if pos.z != target_pos.z || chebyshev(pos, target_pos) > 8 {
+            if let Some(k) = self.creatures.get_mut(monster_id) {
+                k.base_mut().attack_target = None;
+            }
+            if let Some(m) = self.creatures.monster_mut(monster_id) {
+                m.base.chase_mode = ChaseMode::None;
+            }
+            self.monster_combat_move_rearm_catch(monster_id);
+            return;
+        }
         match self.monster_enqueue_todo_attack_actions_unstarted(monster_id) {
             MonsterEnqueueAttackResult::Enqueued => {
                 // `ToDoStart` takes `CalculateDelay` for the head entry, here the

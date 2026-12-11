@@ -1046,7 +1046,8 @@ impl GameWorld {
             if base.earliest_attack_ms <= server_ms.saturating_add(200) {
                 return false;
             }
-            chebyshev(base.position, target_pos) > 1
+            // `ObjectDistance` is `INT_MAX` across floors (info.c).
+            base.position.z != target_pos.z || chebyshev(base.position, target_pos) > 1
         });
         if !rearm {
             return;

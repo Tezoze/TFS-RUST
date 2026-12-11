@@ -240,20 +240,26 @@ impl GameWorld {
             crate::walk::set_direction_from_step_for_kick(from_pos, to_pos, k);
         }
 
-        // Walk order: land, `queryDestination` chain, CollisionEvent (Lua StepIn /
-        // `doRelocate`), then packets `from → live`. Item 293 has no items.xml
-        // `floorchange` — the drop is `transform.lua` `doRelocate`. Broadcasting the
-        // chained hole after flush would 0x6D them back onto the pitfall.
-        // C++ ref: `game.cpp` ~863–880; 772 `operate.cc` CollisionEvent after NotifyCreature.
-        self.move_creature_on_map(moving_creature, from_pos, to_pos);
-        let _ = self.apply_query_destination_chain(moving_creature, to_pos);
-        self.flush_pending_creature_step_events();
+        if !self.codec.caps().move_creature_self_packet {
+            self.push_moves_announced_one_by_one(moving_creature, from_pos, to_pos);
+        } else {
+            // Walk order: land, `queryDestination` chain, CollisionEvent (Lua StepIn /
+            // `doRelocate`), then packets `from → live`.
+            // C++ ref: `game.cpp` ~863–880.
+            self.move_creature_on_map(moving_creature, from_pos, to_pos);
+            let _ = self.apply_query_destination_chain(moving_creature, to_pos);
+            self.flush_pending_creature_step_events();
+            let live = self
+                .creatures
+                .get(moving_creature)
+                .map_or(to_pos, |k| k.position());
+            self.emit_player_relocate_self_packets(moving_creature, from_pos, live, old_stack);
+            self.broadcast_spectator_move(moving_creature, from_pos, live, &old_snap);
+        }
         let final_pos = self
             .creatures
             .get(moving_creature)
             .map_or(to_pos, |k| k.position());
-        self.emit_player_relocate_self_packets(moving_creature, from_pos, final_pos, old_stack);
-        self.broadcast_spectator_move(moving_creature, from_pos, final_pos, &old_snap);
 
         // 772 `NotifyGo` after `MoveObject` (destination = live tile after chain/Lua).
         // `NotifyGo` only moves the pushed creature's `EarliestWalkTime`; its pending
@@ -261,6 +267,44 @@ impl GameWorld {
         self.apply_notify_go_after_relocate(moving_creature, from_pos, final_pos, kick_dir, false);
 
         Ok(())
+    }
+
+    /// The map moves and packets of a 7.72 push. A trapdoor, pitfall or quest tile under
+    /// the destination moves the creature on with a second `Move`, and every `Move`
+    /// announces itself before its collision runs (operate.c `Move`:
+    /// `AnnounceMovingCreature`, `MoveObject`, `NotifyGo`, `CollisionEvent`,
+    /// `NotifyAllCreatures`). So a spectator sees the creature pushed onto the trapdoor
+    /// and then leave it, and nearby creatures are told once it has landed.
+    fn push_moves_announced_one_by_one(&mut self, cid: CreatureId, from: Position, to: Position) {
+        let mut moves: Vec<(Position, Position, i32, crate::tile::CreatureStackSnapshot)> =
+            Vec::new();
+        let mut at = from;
+        let mut next = Some(to);
+        // `MAP_MAX_LAYERS` hops at most, as in `apply_query_destination_chain`.
+        for _ in 0..16 {
+            let Some(dest) = next else { break };
+            if dest == at {
+                break;
+            }
+            let snap = crate::walk::capture_creature_stack_snapshot(self, at);
+            let stack = self.creature_self_stack_at(cid, at);
+            if !self.move_creature_on_map_untold(cid, at, dest) {
+                break;
+            }
+            moves.push((at, dest, stack, snap));
+            at = dest;
+            next = self.floor_change_step(at, true).map(|(pos, _)| pos);
+        }
+        for (seg_from, seg_to, stack, snap) in &moves {
+            self.emit_player_relocate_self_packets(cid, *seg_from, *seg_to, *stack);
+            self.broadcast_spectator_move(cid, *seg_from, *seg_to, snap);
+        }
+        for (seg_from, _, _, _) in moves.iter().rev() {
+            self.tell_creatures_of_move(cid, *seg_from, at);
+        }
+        for (moved, npc_from, npc_to) in self.flush_step_events_after_announce(Some(cid)) {
+            self.npc_dispatch_creature_move(moved, npc_from, npc_to, false);
+        }
     }
 
     /// 772 `CoordinateFlag(x,y,z, AVOID)` (`operate.cc:525`, `enums.hh:240`).
