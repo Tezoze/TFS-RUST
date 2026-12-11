@@ -154,7 +154,7 @@ pub fn range_links(path: &str, current: &str, options: &[(&str, &str)]) -> Strin
     out
 }
 
-const NAV: [(&str, &str); 13] = [
+const NAV: [(&str, &str); 14] = [
     ("/", "Overview"),
     ("/population", "Population"),
     ("/world", "World"),
@@ -162,6 +162,7 @@ const NAV: [(&str, &str); 13] = [
     ("/economy", "Economy"),
     ("/items", "Items"),
     ("/trades", "Trades"),
+    ("/alerts", "Alerts"),
     ("/suspects", "Suspects"),
     ("/security", "Security"),
     ("/activity", "Client activity"),
@@ -235,6 +236,7 @@ main a{color:var(--series-1)}
 .tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 ul.signals{margin:4px 0 0;padding-left:18px;font-size:14px}ul.signals li{margin:2px 0}
 .suspect{padding:10px 0;border-top:1px solid var(--grid)}.suspect .who{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.suspect .sub{margin:0}
+.alert-text{margin:4px 0 0;font-size:14px}
 .score{display:inline-block;min-width:2.2em;text-align:center;font-weight:700;border:1px solid var(--grid);border-radius:6px;padding:0 6px}
 .heat{overflow-x:auto}.heat svg{max-width:100%;height:auto;border:1px solid var(--grid);border-radius:6px}
 .ramp{display:inline-flex;vertical-align:middle;margin:0 4px}.ramp i{display:inline-block;width:14px;height:10px;background:var(--series-1)}

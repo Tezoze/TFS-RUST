@@ -194,13 +194,13 @@ fn names_html(names: Option<&Vec<String>>) -> String {
     parts.join(", ")
 }
 
-pub async fn suspects(State(state): State<AppState>, Query(rq): Query<RangeQuery>) -> PageResult {
-    let db = &state.db;
-    let now = unix_now();
-    let range = pick_range(&SUSPECT_RANGES, rq.range.as_deref(), 1);
-    let since = now - range.secs;
-    let active_min = active_minutes_threshold(range.secs);
-
+/// Every signal raised for the time since `since`, for a range `range_secs` long.
+pub async fn collect_signals(
+    db: &crate::queries::Db,
+    since: i64,
+    range_secs: i64,
+) -> Result<Vec<Signal>, sqlx::Error> {
+    let active_min = active_minutes_threshold(range_secs);
     let mut signals = Vec::new();
     for facts in q::activity_facts(db, since, active_min).await? {
         signals.extend(activity_signals(&facts, active_min));
@@ -218,6 +218,15 @@ pub async fn suspects(State(state): State<AppState>, Query(rq): Query<RangeQuery
     for row in q::logins_after_failures(db, since).await? {
         signals.push(login_signal(&row));
     }
+    Ok(signals)
+}
+
+pub async fn suspects(State(state): State<AppState>, Query(rq): Query<RangeQuery>) -> PageResult {
+    let db = &state.db;
+    let now = unix_now();
+    let range = pick_range(&SUSPECT_RANGES, rq.range.as_deref(), 1);
+    let since = now - range.secs;
+    let signals = collect_signals(db, since, range.secs).await?;
 
     let mut ranked = rank(signals);
     let total = ranked.len();
