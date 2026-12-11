@@ -29,6 +29,7 @@ pub(crate) struct Counts {
     other: u32,
     refusals: u32,
     hotkey_uses_772: u32,
+    exp_gained: u64,
 }
 
 impl Counts {
@@ -108,6 +109,17 @@ pub(crate) fn note_hotkey_use_without_hotkeys(world: &mut GameWorld, conn_id: Co
     }
 }
 
+impl super::Analytics {
+    /// Add experience a character gained from a kill to its minute.
+    pub(crate) fn note_experience(&mut self, cid: CreatureId, amount: u64) {
+        if !self.is_enabled() {
+            return;
+        }
+        let counts = self.activity.by_creature.entry(cid).or_default();
+        counts.exp_gained = counts.exp_gained.saturating_add(amount);
+    }
+}
+
 fn emit_counts(world: &mut GameWorld, cid: CreatureId, counts: Counts, time: i64) {
     if counts.is_empty() {
         return;
@@ -137,6 +149,8 @@ fn emit_counts(world: &mut GameWorld, cid: CreatureId, counts: Counts, time: i64
         pos_z: position.map_or(0, |p| p.z),
         use_gaps,
         talk_gaps,
+        exp_gained: counts.exp_gained,
+        level: player.level,
     };
     world.analytics.emit(AnalyticsEvent::Activity(row));
 }
@@ -337,5 +351,20 @@ mod tests {
             t0 + FLUSH_INTERVAL * 2 + crate::analytics::timing::MAX_GAP,
         );
         assert!(world.analytics.activity.timing.is_empty());
+    }
+
+    #[test]
+    fn experience_from_kills_adds_up_in_the_minute_row_with_the_level() {
+        let (mut world, mut rx, cid, _conn) = world_with_player();
+        world.analytics.note_experience(cid, 300);
+        world.analytics.note_experience(cid, 45);
+        let level = world.creatures.player(cid).map_or(0, |p| p.level);
+        flush_creature(&mut world, cid);
+        let Ok(AnalyticsEvent::Activity(row)) = rx.try_recv() else {
+            panic!("expected an activity row");
+        };
+        assert_eq!(row.exp_gained, 345);
+        assert_eq!(row.level, level);
+        assert_eq!(row.walk_packets, 0);
     }
 }

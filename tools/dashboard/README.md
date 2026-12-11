@@ -27,7 +27,8 @@ Sign-in is HTTP Basic, which is readable on plain HTTP. Keep the default localho
 address and reach it through an SSH tunnel or a reverse proxy with TLS.
 
 The database user needs `SELECT` on the game database, `DELETE` on `an_health_samples`,
-`an_login_failures` and `an_player_activity`,
+`an_login_failures`, `an_player_activity` and `an_kill_census`, `INSERT` on
+`an_kill_census`,
 and `INSERT` and `DELETE` on `an_gold_census` and `an_item_census` (the daily count the
 dashboard takes itself, so the game thread never has to count items). Login history, the
 5-minute online samples and the gamemaster command log are never deleted.
@@ -37,6 +38,11 @@ dashboard takes itself, so the game thread never has to count items). Login hist
 - **Overview**: online now, today's peak, logins today, worst tick lateness, events dropped.
 - **Population**: players online over time, session lengths, logins per day and hour,
   active characters by vocation and level.
+- **World**: monsters killed and characters killed per creature (from hourly snapshots
+  of the game's `kill_statistics`), character deaths and player kills (from
+  `player_deaths`), and a map of where characters spend their time, per floor.
+- **Progress**: experience from kills over time, and the characters with the most
+  experience, the best rate per hunting hour and the most levels gained.
 - **Economy**: gold held and banked, gold through NPCs, gold rolled into monster loot,
   the gold ledger (flags growth that loot cannot explain), richest characters.
 - **Items**: count of every item type in saved inventories and depots, taken once a day,

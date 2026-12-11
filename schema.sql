@@ -499,9 +499,19 @@ CREATE TABLE IF NOT EXISTS `an_player_activity` (
   `talk_gap_sum_ms` bigint unsigned NOT NULL DEFAULT 0,
   `talk_gap_sumsq_ms` bigint unsigned NOT NULL DEFAULT 0,
   `talk_gap_min_ms` int unsigned NOT NULL DEFAULT 0,
+  `exp_gained` bigint unsigned NOT NULL DEFAULT 0 COMMENT 'experience from kills in this minute',
+  `level` int NOT NULL DEFAULT 0 COMMENT 'level when the minute ended',
   PRIMARY KEY (`id`),
   KEY `time` (`time`),
   KEY `player_time` (`player_id`, `time`)
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
+
+CREATE TABLE IF NOT EXISTS `an_kill_census` (
+  `time` bigint NOT NULL,
+  `name` varchar(35) NOT NULL,
+  `killed` int unsigned NOT NULL COMMENT 'times this race was killed, running total',
+  `killed_by` int unsigned NOT NULL COMMENT 'players this race killed, running total',
+  PRIMARY KEY (`time`, `name`)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
 
 CREATE TABLE IF NOT EXISTS `an_gm_commands` (

@@ -159,6 +159,10 @@ pub struct PlayerActivityRow {
     pub use_gaps: GapSummary,
     /// Spacing between talk packets (spells are talk).
     pub talk_gaps: GapSummary,
+    /// Experience from kills in this minute.
+    pub exp_gained: u64,
+    /// Level when the minute ended.
+    pub level: i32,
 }
 
 /// The gaps between one kind of packet from one client in one minute, in milliseconds.
@@ -238,7 +242,8 @@ pub async fn insert_player_activity(pool: &DbPool, rows: &[PlayerActivityRow]) -
          (`time`, `account_id`, `player_id`, `walk_packets`, `use_packets`, `talk_packets`, \
           `other_packets`, `refusals`, `hotkey_uses_772`, `pos_x`, `pos_y`, `pos_z`, \
           `use_gaps`, `use_gap_sum_ms`, `use_gap_sumsq_ms`, `use_gap_min_ms`, \
-          `talk_gaps`, `talk_gap_sum_ms`, `talk_gap_sumsq_ms`, `talk_gap_min_ms`) ",
+          `talk_gaps`, `talk_gap_sum_ms`, `talk_gap_sumsq_ms`, `talk_gap_min_ms`, \
+          `exp_gained`, `level`) ",
     );
     qb.push_values(rows, |mut b, r| {
         b.push_bind(r.time)
@@ -260,7 +265,9 @@ pub async fn insert_player_activity(pool: &DbPool, rows: &[PlayerActivityRow]) -
             .push_bind(r.talk_gaps.count)
             .push_bind(r.talk_gaps.sum_ms)
             .push_bind(r.talk_gaps.sumsq_ms)
-            .push_bind(r.talk_gaps.min_ms);
+            .push_bind(r.talk_gaps.min_ms)
+            .push_bind(r.exp_gained)
+            .push_bind(r.level);
     });
     qb.build().execute(pool.inner()).await?;
     Ok(())

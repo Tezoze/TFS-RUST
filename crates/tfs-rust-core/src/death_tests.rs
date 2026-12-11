@@ -416,3 +416,29 @@ fn dead_monster_killer_is_skipped() {
     };
     assert_eq!(got, 0, "IsDead attackers are skipped (`crcombat.cc:917`)");
 }
+
+#[test]
+fn a_kill_adds_its_experience_to_the_killers_analytics_minute() {
+    let mut world = minimal_world();
+    let (analytics, mut rx) = crate::analytics::Analytics::channel(16);
+    world.analytics = analytics;
+    let pos = Position::new(100, 100, 7);
+    let hunter = insert_player(&mut world, test_player("Hunter", pos));
+    let victim = insert_monster(&mut world, "Rat", pos, 200);
+    if let Some(m) = world.creatures.monster_mut(victim) {
+        m.experience = 5;
+        m.base.damage_map.insert(hunter, 100);
+    }
+    let (_, grants) = death_call(&mut world, victim, WorldType::Pvp);
+    let granted: u64 = grants
+        .iter()
+        .filter(|g| g.cid == hunter)
+        .map(|g| g.amount)
+        .sum();
+    assert!(granted > 0, "the hunter gets the rat's experience");
+    crate::analytics::security::flush_creature(&mut world, hunter);
+    let Ok(crate::analytics::AnalyticsEvent::Activity(row)) = rx.try_recv() else {
+        panic!("expected an activity row");
+    };
+    assert_eq!(row.exp_gained, granted);
+}
