@@ -1,0 +1,115 @@
+//! Operator analytics dashboard for TFS Rust.
+//!
+//! A separate program: it only reads the `an_*` tables the game server's analytics writer
+//! fills, so a slow page or a crash here cannot touch the game. It never bans, kicks or
+//! changes game data. The one write it does is deleting old health samples.
+//!
+//! Environment:
+//! - `DATABASE_URL` (required): the game database, e.g. `mysql://user:pass@127.0.0.1/tfs`.
+//! - `TFS_DASH_PASSWORD` (required): the sign-in password (any user name).
+//! - `TFS_DASH_ADDR` (default `127.0.0.1:8088`): where to listen. Keep it on localhost
+//!   behind a tunnel or a TLS reverse proxy; Basic sign-in over plain HTTP is readable.
+//! - `TFS_DASH_UTC_OFFSET_MINUTES` (default `0`): time zone for "today" and per-day tables.
+//! - `TFS_DASH_HEALTH_RETENTION_DAYS` (default `30`, `0` keeps everything).
+
+mod auth;
+mod chart;
+mod html;
+mod pages;
+mod queries;
+
+use std::time::Duration;
+
+use anyhow::Context;
+use axum::Router;
+use axum::routing::get;
+use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub db: MySqlPool,
+    pub password: std::sync::Arc<str>,
+    pub utc_offset_secs: i64,
+}
+
+fn env_i64(key: &str, default: i64) -> anyhow::Result<i64> {
+    match std::env::var(key) {
+        Ok(text) => text
+            .trim()
+            .parse()
+            .with_context(|| format!("{key} must be a whole number")),
+        Err(_) => Ok(default),
+    }
+}
+
+fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/", get(pages::overview))
+        .route("/population", get(pages::population))
+        .route("/health", get(pages::health))
+        .route("/logins", get(pages::logins))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_password,
+        ))
+        .with_state(state)
+}
+
+/// Delete health samples older than the retention once an hour.
+async fn prune_loop(db: MySqlPool, retention_days: i64) {
+    let mut tick = tokio::time::interval(Duration::from_secs(3_600));
+    loop {
+        tick.tick().await;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+        match queries::prune_health_samples(&db, now - retention_days * 86_400).await {
+            Ok(0) => {}
+            Ok(rows) => tracing::info!(rows, "pruned old health samples"),
+            Err(e) => tracing::warn!(error = %e, "pruning health samples failed"),
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .init();
+
+    let database_url = std::env::var("DATABASE_URL").context("DATABASE_URL is not set")?;
+    let password = std::env::var("TFS_DASH_PASSWORD").unwrap_or_default();
+    anyhow::ensure!(
+        password.len() >= 8,
+        "TFS_DASH_PASSWORD must be set and at least 8 characters"
+    );
+    let addr = std::env::var("TFS_DASH_ADDR").unwrap_or_else(|_| "127.0.0.1:8088".into());
+    let utc_offset_secs = env_i64("TFS_DASH_UTC_OFFSET_MINUTES", 0)? * 60;
+    let retention_days = env_i64("TFS_DASH_HEALTH_RETENTION_DAYS", 30)?;
+
+    let db = MySqlPoolOptions::new()
+        .max_connections(3)
+        .acquire_timeout(Duration::from_secs(10))
+        .connect(&database_url)
+        .await
+        .context("connect to the database")?;
+    if retention_days > 0 {
+        tokio::spawn(prune_loop(db.clone(), retention_days));
+    }
+
+    let state = AppState {
+        db,
+        password: password.into(),
+        utc_offset_secs,
+    };
+    let listener = tokio::net::TcpListener::bind(&addr)
+        .await
+        .with_context(|| format!("listen on {addr}"))?;
+    tracing::info!(%addr, "dashboard listening");
+    axum::serve(listener, router(state))
+        .await
+        .context("serve")?;
+    Ok(())
+}

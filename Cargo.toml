@@ -25,6 +25,7 @@ members = [
     "crates/tfs-rust-parity",
     "tools/packet-proxy",
     "tools/loadgen",
+    "tools/dashboard",
 ]
 resolver = "2"
 
