@@ -444,7 +444,7 @@ impl<'a> PlayerStore<'a> {
         let icon = u8::try_from(icon.min(u32::from(u8::MAX))).unwrap_or(0);
         let notify = i8::from(notify);
         self.pool
-            .execute_with_retry(|| {
+            .execute_unless_applied(|| {
                 let pool = self.pool.inner().clone();
                 let description = description.clone();
                 async move {
