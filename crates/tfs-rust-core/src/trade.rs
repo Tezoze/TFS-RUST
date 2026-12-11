@@ -383,6 +383,13 @@ impl GameWorld {
             } else {
                 cid
             };
+            let seller = if buyer == a { b } else { a };
+            if !self.house_trade_still_allowed(house_id, seller, buyer) {
+                self.items.remove(item_a);
+                self.items.remove(item_b);
+                self.close_trade_pair(a, b, true);
+                return;
+            }
             let buyer_guid = match self.creatures.get(buyer) {
                 Some(CreatureKind::Player(p)) => p.guid,
                 _ => {
@@ -955,6 +962,49 @@ mod tests {
         assert_eq!(
             world.houses.houses.get(&1).and_then(|h| h.owner_guid),
             Some(tfs_rust_common::PlayerGuid::new(11))
+        );
+        assert!(world.trades.sides.is_empty());
+    }
+
+    fn open_house_trade(world: &mut GameWorld, a: CreatureId, b: CreatureId) {
+        world.houses.ensure_houses([1, 2]);
+        world
+            .houses
+            .set_owner(1, tfs_rust_common::PlayerGuid::new(10));
+        let seller = a.data().as_ffi();
+        let buyer = b.data().as_ffi();
+        assert_eq!(world.lua_house_start_trade(1, seller, buyer), 0);
+    }
+
+    #[test]
+    fn house_trade_is_void_when_the_seller_gave_the_house_up_meanwhile() {
+        let (mut world, a, b, _, _) = two_traders();
+        open_house_trade(&mut world, a, b);
+        // The seller left the house and somebody else bought it before the accepts.
+        world
+            .houses
+            .set_owner(1, tfs_rust_common::PlayerGuid::new(99));
+        world.player_accept_trade(a);
+        world.player_accept_trade(b);
+        assert_eq!(
+            world.houses.houses.get(&1).and_then(|h| h.owner_guid),
+            Some(tfs_rust_common::PlayerGuid::new(99))
+        );
+        assert!(world.trades.sides.is_empty());
+    }
+
+    #[test]
+    fn house_trade_is_void_when_the_buyer_got_a_house_meanwhile() {
+        let (mut world, a, b, _, _) = two_traders();
+        open_house_trade(&mut world, a, b);
+        world
+            .houses
+            .set_owner(2, tfs_rust_common::PlayerGuid::new(11));
+        world.player_accept_trade(a);
+        world.player_accept_trade(b);
+        assert_eq!(
+            world.houses.houses.get(&1).and_then(|h| h.owner_guid),
+            Some(tfs_rust_common::PlayerGuid::new(10))
         );
         assert!(world.trades.sides.is_empty());
     }

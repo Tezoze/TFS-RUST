@@ -1254,6 +1254,7 @@ fn dispatch_command(
         }
         GameCommand::PlayerSaveFinished { job, ok } => {
             let outcome = world.apply_player_save_finished(job, ok);
+            world.resume_mail_appends();
             restart_login_loads(
                 world,
                 cmd_tx,

@@ -58,6 +58,7 @@ pub mod game_world;
 pub mod guild;
 mod hotkey_use;
 pub mod house;
+mod house_trade_check;
 mod idle_stimulus;
 pub mod ids;
 pub mod inventory;

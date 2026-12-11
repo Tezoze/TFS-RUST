@@ -5,6 +5,7 @@
 //! (`Player->Depot` / `LoadDepotBox`) beside the chest, not inside it.
 //! 1098 locker `queryAdd` blocks that; gated path still uses the town chest.
 
+pub(crate) mod append_gate;
 pub(crate) mod delivery;
 pub(crate) mod state;
 
