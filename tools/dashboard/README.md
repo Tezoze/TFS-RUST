@@ -42,6 +42,11 @@ dashboard takes itself, so the game thread never has to count items). Login hist
 - **Items**: count of every item type in saved inventories and depots, taken once a day,
   with the biggest changes since the previous count.
 - **Trades**: player trades, and which accounts hand the most to which.
+- **Suspects**: accounts ranked by a score built from the recorded signals (hotkey use on
+  a client without hotkeys, a login after many failed tries, very busy or round-the-clock
+  clients, one-way gold, trades between accounts on one address, long sessions, many
+  refused requests). Each line shows its numbers; the rules and thresholds are in
+  `src/detect.rs`. It is a reading order only.
 - **Security**: failed logins over time and by address and account, addresses used by
   more than one account, accounts seen on many addresses.
 - **Client activity**: packets per minute, refused requests and hotkey item uses on a
