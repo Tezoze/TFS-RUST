@@ -603,6 +603,13 @@ fn spawn_save(
     let houses = job.houses.clone();
     let world_houses = job.world_houses.clone();
     crate::io_runtime::spawn_io(async move {
+        // Reports a failure if this task ends without reporting, so a panic in the
+        // write can never leave the queue waiting for an ack that will not come.
+        let mut ack = SaveAck {
+            tx,
+            job: job_id,
+            sent: false,
+        };
         if !delay.is_zero() {
             tokio::time::sleep(delay).await;
         }
@@ -634,8 +641,33 @@ fn spawn_save(
                 false
             }
         };
-        let _ = tx.send(GameCommand::PlayerSaveFinished { job: job_id, ok });
+        ack.send(ok);
     })
+}
+
+/// The ack of one save attempt. Dropped unsent (the task panicked or was cancelled), it
+/// reports the attempt as failed; an ack for a job no longer in flight is ignored.
+struct SaveAck {
+    tx: tokio::sync::mpsc::UnboundedSender<GameCommand>,
+    job: u64,
+    sent: bool,
+}
+
+impl SaveAck {
+    fn send(&mut self, ok: bool) {
+        self.sent = true;
+        let _ = self
+            .tx
+            .send(GameCommand::PlayerSaveFinished { job: self.job, ok });
+    }
+}
+
+impl Drop for SaveAck {
+    fn drop(&mut self) {
+        if !self.sent {
+            self.send(false);
+        }
+    }
 }
 
 /// Await the job in flight, then write the queued jobs in order.
@@ -814,6 +846,34 @@ mod tests {
         assert_eq!(queued.len(), 1);
         assert!(queued[0].players.is_empty());
         assert!(queued[0].world_houses.is_some());
+    }
+
+    /// A save task that dies without reporting still acks, as a failure, so the queue
+    /// retries instead of waiting for ever.
+    #[test]
+    fn a_save_task_that_dies_reports_a_failed_attempt() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        drop(SaveAck {
+            tx: tx.clone(),
+            job: 7,
+            sent: false,
+        });
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(GameCommand::PlayerSaveFinished { job: 7, ok: false })
+        ));
+        let mut ack = SaveAck {
+            tx,
+            job: 8,
+            sent: false,
+        };
+        ack.send(true);
+        drop(ack);
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(GameCommand::PlayerSaveFinished { job: 8, ok: true })
+        ));
+        assert!(rx.try_recv().is_err(), "one ack per attempt");
     }
 
     /// A save queued inside a step does not start writing until the step ends, so a

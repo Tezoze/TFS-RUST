@@ -698,3 +698,29 @@ fn open_locker_gets_mail_at_front_slot() {
         .map_or_default(|c| c.items.clone());
     assert_eq!(items.first().copied(), Some(letter_id));
 }
+
+/// A second login of a character whose first login is still held for its mail takes
+/// the place of the first, and the first connection is handed back to be closed.
+#[test]
+fn a_second_held_login_hands_back_the_first_connection() {
+    use crate::mail::delivery::DeferredLogin;
+    use tfs_rust_common::{ConnId, PlayerGuid};
+    let mut world = crate::test_support::minimal_world();
+    let held = |conn: u32| DeferredLogin {
+        conn_id: ConnId(conn),
+        name: "Offline".into(),
+        operating_system: 0,
+        otclient_v8: 0,
+        peer_ip: 0,
+        loaded: stub_loaded(99),
+    };
+    let guid = PlayerGuid::new(99);
+    assert_eq!(world.defer_login_for_mail(guid, held(1)), None);
+    assert_eq!(world.defer_login_for_mail(guid, held(2)), Some(ConnId(1)));
+    assert_eq!(
+        world.defer_login_for_mail(guid, held(2)),
+        None,
+        "the same connection again is not closed"
+    );
+    assert_eq!(world.mail.deferred_login[&guid].conn_id, ConnId(2));
+}

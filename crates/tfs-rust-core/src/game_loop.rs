@@ -747,7 +747,7 @@ fn handle_player_loaded(
         world.player_saves.forget_load(conn_id);
     }
     if world.mail_login_should_defer(guid) {
-        world.mail.deferred_login.insert(
+        let superseded = world.defer_login_for_mail(
             guid,
             crate::mail::delivery::DeferredLogin {
                 conn_id,
@@ -758,6 +758,17 @@ fn handle_player_loaded(
                 loaded,
             },
         );
+        if let Some(old_conn) = superseded {
+            // A second login of the same character arrived while the first was held.
+            handle_player_disconnect(
+                world,
+                pending_login_conns,
+                old_conn,
+                true,
+                output_sinks,
+                out_registry,
+            );
+        }
         pump_login_wait_queue(
             world,
             cmd_tx,
