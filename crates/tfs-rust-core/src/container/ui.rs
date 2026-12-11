@@ -479,6 +479,7 @@ impl GameWorld {
                 }
             }
         }
+        self.notify_trades_container_changed(container_item_id, change);
         self.notify_container_owner_carry_weight(container_item_id);
     }
 

@@ -1,0 +1,16 @@
+# Part of a stack moved out of a hand (operate.c Move: SplitObject, MoveObject, then
+# the part and the remainder are announced; Merge when the target holds the same
+# type): to the empty other hand, onto the stack now in that hand, onto the map, and
+# onto the stack now lying there.
+name move_part_stack_from_hand
+seed 778
+beats 100
+arena 7
+player p1 0 0
+equip p1 left 3031 8
+watch 1 1
+at 10 p1 send u8:0x78 inv:left u16:3031 u8:0 inv:right u8:2
+at 30 p1 send u8:0x78 inv:left u16:3031 u8:0 inv:right u8:1
+at 50 p1 send u8:0x78 inv:left u16:3031 u8:0 pos:1:1 u8:1
+at 70 p1 send u8:0x78 inv:left u16:3031 u8:0 pos:1:1 u8:2
+wire

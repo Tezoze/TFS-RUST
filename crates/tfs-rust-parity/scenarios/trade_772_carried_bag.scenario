@@ -1,0 +1,24 @@
+# An offered backpack that its owner carries (operate.c NotifyTrades from Delete): the
+# owner eats one of two pieces of meat inside it, then, in a new trade, the last one.
+# Each time both trade windows close with "Trade cancelled.".
+name trade_772_carried_bag
+seed 779
+beats 150
+arena 7
+player p1 0 0
+player p2 1 0
+equip p1 bag 2854
+item 3577 0 1
+item 3577 -1 1
+item 3267 1 1
+at 1 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 10 p1 moveinto 3577 0 1 0
+at 15 p1 moveinto 3577 -1 1 0
+at 25 p1 send u8:0x7D inv:bag u16:2854 u8:0 id:p2
+at 40 p2 trade 3267 1 1 p1
+at 55 p1 send u8:0x82 cont:0:0 u16:3577 u8:0 u8:1
+at 75 p1 send u8:0x7D inv:bag u16:2854 u8:0 id:p2
+at 90 p2 trade 3267 1 1 p1
+at 105 p1 send u8:0x82 cont:0:0 u16:3577 u8:0 u8:1
+at 125 p2 accepttrade
+wire

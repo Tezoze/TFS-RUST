@@ -749,6 +749,8 @@ impl GameWorld {
             );
             return Ok(());
         } else {
+            // 7.72 `Delete` of a whole object: `NotifyTrades(Obj)` before it is announced.
+            self.notify_trades(item_id);
             {
                 let cont = self
                     .container_registry

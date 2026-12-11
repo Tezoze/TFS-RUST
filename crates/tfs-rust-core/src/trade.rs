@@ -666,7 +666,7 @@ impl GameWorld {
             .map_or_default(|c| c.items.clone())
     }
 
-    fn trade_contains(&self, inner: ItemId, outer: ItemId) -> bool {
+    pub(crate) fn trade_contains(&self, inner: ItemId, outer: ItemId) -> bool {
         if inner == outer {
             return true;
         }

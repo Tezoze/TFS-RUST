@@ -462,7 +462,9 @@ impl GameWorld {
                             self.notify_container_stack_merge(dest_cid, merge_id);
                             return Ok(merge_id);
                         }
-                        return Err(ReturnValue::NotPossible);
+                        return self.move_stack_part_from_tile_into_container(
+                            from_pos, item_id, m_move, dest_cid, dest_idx,
+                        );
                     }
                     let dest_has_room = self
                         .container_registry
@@ -926,6 +928,11 @@ impl GameWorld {
                     let slot = *slot;
                     let to_pos = *to_pos;
 
+                    if is_stackable && m_move < item_count {
+                        return self.move_stack_part_from_hand_to_tile(
+                            cid, slot, item_id, m_move, to_pos, flags,
+                        );
+                    }
                     // 7.72 `Move` (`operate.cc:1404-1458`): the emptied slot is announced,
                     // the object lands on the map, and only then does `NotifyCreature` send
                     // the player data with the new weight.
@@ -960,8 +967,10 @@ impl GameWorld {
                     if *from_slot == *to_slot {
                         return Ok(item_id);
                     }
-                    if is_stackable && m < item_count {
-                        return Err(ReturnValue::NotPossible);
+                    if is_stackable && m_move < item_count {
+                        return self.move_stack_part_between_slots(
+                            cid, *from_slot, *to_slot, item_id, m_move,
+                        );
                     }
                     let dest_id = self.get_player_inventory_item(cid, *to_slot);
                     if let Some(did) = dest_id {
