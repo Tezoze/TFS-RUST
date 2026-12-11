@@ -3,8 +3,9 @@
 use sqlx::Row;
 
 use crate::detect::{
-    FAILURES_BEFORE_LOGIN_MIN, LONG_SESSION_SECS, PACKET_PEAK_MIN, REFUSALS_MIN_MINUTES,
-    REFUSALS_PER_MINUTE_MIN,
+    EVEN_SPREAD_PERCENT_MAX, EVEN_TALK_GAPS_MIN, EVEN_USE_GAPS_PER_MINUTE_MIN,
+    EVEN_USE_MINUTES_MIN, FAILURES_BEFORE_LOGIN_MIN, LONG_SESSION_SECS, PACKET_PEAK_MIN,
+    REFUSALS_MIN_MINUTES, REFUSALS_PER_MINUTE_MIN,
 };
 use crate::queries::Db;
 
@@ -17,33 +18,56 @@ pub struct ActivityFacts {
     pub peak_minute: i64,
     pub refusals: i64,
     pub hotkey_uses_772: i64,
+    /// Minutes whose item uses were evenly spaced.
+    pub even_use_minutes: i64,
+    pub talk_gaps: i64,
+    pub talk_gap_sum_ms: f64,
+    pub talk_gap_sumsq_ms: f64,
 }
 
-/// Accounts that cross any activity rule. `active_minutes_min` is the "around the clock" bar.
+/// Accounts that cross any activity rule. A minute's item uses count as evenly spaced
+/// when it has enough gaps and n * sumsq <= (1 + c^2) * sum^2, which says their spread
+/// is at most the share c of their mean.
+const ACTIVITY_FACTS_SQL: &str = "SELECT CAST(account_id AS SIGNED) AS account_id, \
+        CAST(COUNT(DISTINCT time DIV 60) AS SIGNED) AS minutes, \
+        CAST(MAX(walk_packets + use_packets + talk_packets + other_packets) AS SIGNED) AS peak, \
+        CAST(SUM(refusals) AS SIGNED) AS refusals, \
+        CAST(SUM(hotkey_uses_772) AS SIGNED) AS hotkeys, \
+        CAST(COALESCE(SUM(use_gaps >= ? AND use_gap_sum_ms > 0 \
+            AND use_gaps * CAST(use_gap_sumsq_ms AS DOUBLE) \
+                <= ? * POW(CAST(use_gap_sum_ms AS DOUBLE), 2)), 0) AS SIGNED) AS even_minutes, \
+        CAST(SUM(talk_gaps) AS SIGNED) AS talk_gaps, \
+        CAST(SUM(talk_gap_sum_ms) AS DOUBLE) AS talk_sum, \
+        CAST(SUM(talk_gap_sumsq_ms) AS DOUBLE) AS talk_sumsq \
+     FROM an_player_activity WHERE time >= ? GROUP BY account_id \
+     HAVING hotkeys > 0 OR peak >= ? OR minutes >= ? \
+         OR (minutes >= ? AND refusals >= ? * minutes) \
+         OR even_minutes >= ? OR talk_gaps >= ? \
+     LIMIT 5000";
+
+/// `1 + c^2` for the evenly-spaced test, with c the allowed spread as a share of the mean.
+pub fn even_spread_factor() -> f64 {
+    1.0 + (EVEN_SPREAD_PERCENT_MAX / 100.0).powi(2)
+}
+
+/// `active_minutes_min` is the "around the clock" bar.
 pub async fn activity_facts(
     db: &Db,
     since: i64,
     active_minutes_min: i64,
 ) -> Result<Vec<ActivityFacts>> {
-    let rows = sqlx::query(
-        "SELECT CAST(account_id AS SIGNED) AS account_id, \
-                CAST(COUNT(DISTINCT time DIV 60) AS SIGNED) AS minutes, \
-                CAST(MAX(walk_packets + use_packets + talk_packets + other_packets) AS SIGNED) \
-                    AS peak, \
-                CAST(SUM(refusals) AS SIGNED) AS refusals, \
-                CAST(SUM(hotkey_uses_772) AS SIGNED) AS hotkeys \
-         FROM an_player_activity WHERE time >= ? GROUP BY account_id \
-         HAVING hotkeys > 0 OR peak >= ? OR minutes >= ? \
-             OR (minutes >= ? AND refusals >= ? * minutes) \
-         LIMIT 2000",
-    )
-    .bind(since)
-    .bind(PACKET_PEAK_MIN)
-    .bind(active_minutes_min)
-    .bind(REFUSALS_MIN_MINUTES)
-    .bind(REFUSALS_PER_MINUTE_MIN)
-    .fetch_all(db)
-    .await?;
+    let rows = sqlx::query(ACTIVITY_FACTS_SQL)
+        .bind(EVEN_USE_GAPS_PER_MINUTE_MIN)
+        .bind(even_spread_factor())
+        .bind(since)
+        .bind(PACKET_PEAK_MIN)
+        .bind(active_minutes_min)
+        .bind(REFUSALS_MIN_MINUTES)
+        .bind(REFUSALS_PER_MINUTE_MIN)
+        .bind(EVEN_USE_MINUTES_MIN)
+        .bind(EVEN_TALK_GAPS_MIN)
+        .fetch_all(db)
+        .await?;
     Ok(rows
         .iter()
         .map(|r| ActivityFacts {
@@ -52,6 +76,10 @@ pub async fn activity_facts(
             peak_minute: r.get("peak"),
             refusals: r.get("refusals"),
             hotkey_uses_772: r.get("hotkeys"),
+            even_use_minutes: r.get("even_minutes"),
+            talk_gaps: r.get("talk_gaps"),
+            talk_gap_sum_ms: r.get("talk_sum"),
+            talk_gap_sumsq_ms: r.get("talk_sumsq"),
         })
         .collect())
 }

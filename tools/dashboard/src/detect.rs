@@ -23,10 +23,41 @@ pub const ONE_WAY_BACK_PERCENT_MAX: i64 = 10;
 /// 24 hours before it is flagged.
 pub const FAILURES_BEFORE_LOGIN_MIN: i64 = 10;
 
+/// Gaps whose spread is at most this share of their mean count as evenly spaced, in percent.
+pub const EVEN_SPREAD_PERCENT_MAX: f64 = 5.0;
+/// A minute needs at least this many item-use gaps to be judged...
+pub const EVEN_USE_GAPS_PER_MINUTE_MIN: i64 = 15;
+/// ...and this many evenly spaced minutes in the range are flagged.
+pub const EVEN_USE_MINUTES_MIN: i64 = 10;
+/// Talk gaps over the range needed before their spread is judged.
+pub const EVEN_TALK_GAPS_MIN: i64 = 50;
+
+/// Spread of a set of gaps as a percentage of their mean (the coefficient of variation),
+/// from their count, sum and sum of squares. `None` without at least two gaps or with a
+/// zero mean.
+pub fn spread_percent(count: i64, sum: f64, sumsq: f64) -> Option<f64> {
+    if count < 2 || sum <= 0.0 {
+        return None;
+    }
+    #[expect(clippy::cast_precision_loss, reason = "gap counts are far below 2^52")]
+    let n = count as f64;
+    let mean = sum / n;
+    let variance = (sumsq / n - mean * mean).max(0.0);
+    Some(variance.sqrt() / mean * 100.0)
+}
+
+/// Whether talk gaps over a range are numerous and even enough to flag.
+pub fn is_even_talk(count: i64, sum: f64, sumsq: f64) -> bool {
+    count >= EVEN_TALK_GAPS_MIN
+        && spread_percent(count, sum, sumsq).is_some_and(|p| p <= EVEN_SPREAD_PERCENT_MAX)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SignalKind {
     HotkeyWithoutHotkeys,
     LoginAfterFailures,
+    EvenUseTiming,
+    EvenTalkTiming,
     PacketRate,
     ActiveTime,
     OneWayGoldSent,
@@ -37,9 +68,11 @@ pub enum SignalKind {
 }
 
 impl SignalKind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::HotkeyWithoutHotkeys,
         Self::LoginAfterFailures,
+        Self::EvenUseTiming,
+        Self::EvenTalkTiming,
         Self::PacketRate,
         Self::ActiveTime,
         Self::OneWayGoldSent,
@@ -54,6 +87,7 @@ impl SignalKind {
         match self {
             Self::HotkeyWithoutHotkeys => 50,
             Self::LoginAfterFailures => 40,
+            Self::EvenUseTiming | Self::EvenTalkTiming => 30,
             Self::PacketRate
             | Self::ActiveTime
             | Self::OneWayGoldSent
@@ -67,6 +101,8 @@ impl SignalKind {
         match self {
             Self::HotkeyWithoutHotkeys => "Hotkey item use on a client without hotkeys",
             Self::LoginAfterFailures => "Login after many failed tries from the same address",
+            Self::EvenUseTiming => "Item uses spaced like a machine",
+            Self::EvenTalkTiming => "Spells or talk spaced like a machine",
             Self::SameAddressTrade => "Traded with an account on the same address",
             Self::PacketRate => "Very busy client",
             Self::ActiveTime => "Active almost around the clock",
@@ -85,6 +121,12 @@ impl SignalKind {
             }
             Self::LoginAfterFailures => format!(
                 "A login from an address that had {FAILURES_BEFORE_LOGIN_MIN} or more failed tries on that account in the 24 hours before. A guessed password looks like this; so does an owner who forgot theirs."
+            ),
+            Self::EvenUseTiming => format!(
+                "{EVEN_USE_MINUTES_MIN} or more minutes in which {EVEN_USE_GAPS_PER_MINUTE_MIN} or more item uses were spaced within {EVEN_SPREAD_PERCENT_MAX}% of each other. A hand is far less even; a held 8.0 hotkey is this even too."
+            ),
+            Self::EvenTalkTiming => format!(
+                "{EVEN_TALK_GAPS_MIN} or more gaps between talk packets (spells are talk) in the range, spaced within {EVEN_SPREAD_PERCENT_MAX}% of each other. A rune-making macro looks like this."
             ),
             Self::SameAddressTrade => {
                 "Two accounts that logged in from the same address traded with each other. Mule accounts look like this; so do two people in one household.".into()
@@ -223,6 +265,30 @@ mod tests {
         assert_eq!(active_minutes_threshold(86_400), 18 * 60);
         assert_eq!(active_minutes_threshold(7 * 86_400), 7 * 18 * 60);
         assert_eq!(active_minutes_threshold(3_600), 18 * 60);
+    }
+
+    #[test]
+    fn spread_is_zero_for_equal_gaps_and_large_for_a_hand() {
+        // Five gaps of exactly 2,000 ms.
+        let even = spread_percent(5, 10_000.0, 5.0 * 2_000.0 * 2_000.0);
+        assert!(even.is_some_and(|p| p < 0.001));
+        // Gaps of 1,000 and 3,000 ms: mean 2,000, deviation 1,000, so 50%.
+        let hand = spread_percent(2, 4_000.0, 1_000.0 * 1_000.0 + 3_000.0 * 3_000.0);
+        assert!(hand.is_some_and(|p| (p - 50.0).abs() < 0.001));
+        assert_eq!(spread_percent(1, 2_000.0, 4_000_000.0), None);
+        assert_eq!(spread_percent(5, 0.0, 0.0), None);
+    }
+
+    #[test]
+    fn even_talk_needs_enough_gaps() {
+        let (sum, sumsq) = (60.0 * 20_000.0, 60.0 * 20_000.0 * 20_000.0);
+        assert!(is_even_talk(60, sum, sumsq));
+        assert!(!is_even_talk(
+            49,
+            49.0 * 20_000.0,
+            49.0 * 20_000.0 * 20_000.0
+        ));
+        assert!(!is_even_talk(60, sum, sumsq * 1.5));
     }
 
     #[test]

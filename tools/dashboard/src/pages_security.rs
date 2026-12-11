@@ -7,9 +7,13 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::chart::{LineChart, Series};
+use crate::detect::{
+    EVEN_SPREAD_PERCENT_MAX, EVEN_TALK_GAPS_MIN, EVEN_USE_GAPS_PER_MINUTE_MIN, spread_percent,
+};
 use crate::html::{escape, format_count, format_ip, page, range_links, stat_tile, table, time_tag};
 use crate::pages::{PageResult, Range, RangeQuery, pick_range, query_encode, unix_now};
-use crate::queries_security::{self as q, ActivityOrder, ActivityRow};
+use crate::queries_security::{self as q, ActivityOrder, ActivityRow, TimingRow};
+use crate::queries_suspects::even_spread_factor;
 
 const DAY: i64 = 86_400;
 
@@ -208,6 +212,55 @@ fn activity_cells(r: &ActivityRow) -> Vec<String> {
     ]
 }
 
+/// Characters are listed for their talk timing only under this spread, in percent.
+const TALK_SPREAD_SHOWN_MAX: f64 = 15.0;
+
+fn format_ms(ms: f64) -> String {
+    if ms >= 10_000.0 {
+        format!("{:.0} s", ms / 1_000.0)
+    } else if ms >= 1_000.0 {
+        format!("{:.1} s", ms / 1_000.0)
+    } else {
+        format!("{ms:.0} ms")
+    }
+}
+
+/// The table row for one character, or `None` when neither its item uses nor its talk
+/// were even enough to list.
+pub fn timing_cells(r: &TimingRow) -> Option<Vec<String>> {
+    let talk_spread = spread_percent(r.talk_gaps, r.talk_gap_sum_ms, r.talk_gap_sumsq_ms)
+        .filter(|_| r.talk_gaps >= EVEN_TALK_GAPS_MIN);
+    let talk_listed = talk_spread.is_some_and(|p| p <= TALK_SPREAD_SHOWN_MAX);
+    if r.even_use_minutes == 0 && !talk_listed {
+        return None;
+    }
+    #[expect(clippy::cast_precision_loss, reason = "gap counts are far below 2^52")]
+    let mean = |sum: f64, n: i64| {
+        if n > 0 {
+            format_ms(sum / n as f64)
+        } else {
+            String::new()
+        }
+    };
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a gap is at most ten minutes in ms"
+    )]
+    let shortest = r
+        .use_gap_min_ms
+        .map_or_else(String::new, |ms| format_ms(ms as f64));
+    Some(vec![
+        character_link(r.player_name.as_deref(), r.player_id),
+        account_link(r.account_id),
+        format_count(r.even_use_minutes),
+        mean(r.use_gap_sum_ms, r.use_gaps),
+        shortest,
+        format_count(r.talk_gaps),
+        mean(r.talk_gap_sum_ms, r.talk_gaps),
+        talk_spread.map_or_else(String::new, |p| format!("{p:.1}%")),
+    ])
+}
+
 const ACTIVITY_HEADERS: [&str; 10] = [
     "Character",
     "Account",
@@ -255,6 +308,33 @@ pub async fn activity(State(state): State<AppState>, Query(rq): Query<RangeQuery
         body.push_str(&table(&ACTIVITY_HEADERS, &cells));
         body.push_str("</section>");
     }
+    let timing = q::timing_rows(
+        db,
+        since,
+        EVEN_USE_GAPS_PER_MINUTE_MIN,
+        even_spread_factor(),
+        EVEN_TALK_GAPS_MIN,
+        200,
+    )
+    .await?;
+    let cells: Vec<Vec<String>> = timing.iter().filter_map(timing_cells).take(50).collect();
+    body.push_str(&format!(
+        r#"<section class="card"><h2>Timing that looks like a machine</h2><p class="sub">A hand never clicks or casts at exactly the same interval; a macro does. An even minute is one with {EVEN_USE_GAPS_PER_MINUTE_MIN} or more item uses spaced within {EVEN_SPREAD_PERCENT_MAX}% of each other. Talk spread is how much the gaps between talk packets (spells are talk) vary around their average over the whole range; under {EVEN_SPREAD_PERCENT_MAX}% is suspicious, and only characters under {TALK_SPREAD_SHOWN_MAX}% are listed for it.</p>"#
+    ));
+    body.push_str(&table(
+        &[
+            "Character",
+            "Account",
+            "Even use minutes",
+            "Average use gap",
+            "Shortest use gap",
+            "Talk gaps",
+            "Average talk gap",
+            "Talk spread",
+        ],
+        &cells,
+    ));
+    body.push_str("</section>");
     Ok(Html(page("Client activity", "/activity", &body)))
 }
 
@@ -328,5 +408,38 @@ mod tests {
             r#"<a href="/logins?q=account:3">3</a>, <a href="/logins?q=account:7">7</a>, and 1 more"#
         );
         assert_eq!(account_list_links("", 5), "");
+    }
+
+    fn timing(even_use_minutes: i64, talk_gaps: i64, talk_factor: f64) -> TimingRow {
+        #[expect(clippy::cast_precision_loss, reason = "small test numbers")]
+        let n = talk_gaps as f64;
+        TimingRow {
+            player_id: 4,
+            player_name: Some("Runner".into()),
+            account_id: 9,
+            even_use_minutes,
+            use_gaps: 40,
+            use_gap_sum_ms: 80_000.0,
+            use_gap_min_ms: Some(1_900),
+            talk_gaps,
+            talk_gap_sum_ms: n * 20_000.0,
+            talk_gap_sumsq_ms: n * 20_000.0 * 20_000.0 * talk_factor,
+        }
+    }
+
+    #[test]
+    fn a_character_is_listed_for_even_uses_or_for_even_talk_only() {
+        // Uneven talk and no even minute: not listed.
+        assert!(timing_cells(&timing(0, 200, 1.5)).is_none());
+        // Even talk but too few gaps to judge: not listed.
+        assert!(timing_cells(&timing(0, 10, 1.0)).is_none());
+        let by_talk = timing_cells(&timing(0, 200, 1.0)).expect("even talk is listed");
+        assert_eq!(by_talk[6], "20 s");
+        assert_eq!(by_talk[7], "0.0%");
+        let by_use = timing_cells(&timing(3, 10, 1.5)).expect("an even minute is listed");
+        assert_eq!(by_use[2], "3");
+        assert_eq!(by_use[3], "2.0 s");
+        assert_eq!(by_use[4], "1.9 s");
+        assert_eq!(by_use[7], "", "too few talk gaps to give a spread");
     }
 }

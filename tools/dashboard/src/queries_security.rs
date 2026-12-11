@@ -340,3 +340,72 @@ pub async fn prune_security_rows(db: &Db, before: i64) -> Result<u64> {
     }
     Ok(total)
 }
+
+/// How evenly one character's item uses and talk packets were spaced in the range.
+pub struct TimingRow {
+    pub player_id: i64,
+    pub player_name: Option<String>,
+    pub account_id: i64,
+    /// Minutes whose item uses were evenly spaced.
+    pub even_use_minutes: i64,
+    pub use_gaps: i64,
+    pub use_gap_sum_ms: f64,
+    /// Shortest gap between two item uses, in milliseconds.
+    pub use_gap_min_ms: Option<i64>,
+    pub talk_gaps: i64,
+    pub talk_gap_sum_ms: f64,
+    pub talk_gap_sumsq_ms: f64,
+}
+
+/// Characters with evenly spaced item-use minutes or enough talk gaps to judge, most even
+/// minutes first. `min_gaps` and `spread_factor` are the evenly-spaced test's two numbers
+/// (see `queries_suspects`).
+pub async fn timing_rows(
+    db: &Db,
+    since: i64,
+    min_gaps: i64,
+    spread_factor: f64,
+    talk_gaps_min: i64,
+    limit: i64,
+) -> Result<Vec<TimingRow>> {
+    let rows = sqlx::query(
+        "SELECT CAST(a.player_id AS SIGNED) AS player_id, p.name AS name, \
+                CAST(MAX(a.account_id) AS SIGNED) AS account_id, \
+                CAST(COALESCE(SUM(a.use_gaps >= ? AND a.use_gap_sum_ms > 0 \
+                    AND a.use_gaps * CAST(a.use_gap_sumsq_ms AS DOUBLE) \
+                        <= ? * POW(CAST(a.use_gap_sum_ms AS DOUBLE), 2)), 0) AS SIGNED) \
+                    AS even_minutes, \
+                CAST(SUM(a.use_gaps) AS SIGNED) AS use_gaps, \
+                CAST(SUM(a.use_gap_sum_ms) AS DOUBLE) AS use_sum, \
+                CAST(MIN(IF(a.use_gaps > 0, a.use_gap_min_ms, NULL)) AS SIGNED) AS use_min, \
+                CAST(SUM(a.talk_gaps) AS SIGNED) AS talk_gaps, \
+                CAST(SUM(a.talk_gap_sum_ms) AS DOUBLE) AS talk_sum, \
+                CAST(SUM(a.talk_gap_sumsq_ms) AS DOUBLE) AS talk_sumsq \
+         FROM an_player_activity a LEFT JOIN players p ON p.id = a.player_id \
+         WHERE a.time >= ? GROUP BY a.player_id, p.name \
+         HAVING even_minutes > 0 OR talk_gaps >= ? \
+         ORDER BY even_minutes DESC, talk_gaps DESC LIMIT ?",
+    )
+    .bind(min_gaps)
+    .bind(spread_factor)
+    .bind(since)
+    .bind(talk_gaps_min)
+    .bind(limit)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|r| TimingRow {
+            player_id: r.get("player_id"),
+            player_name: r.get("name"),
+            account_id: r.get("account_id"),
+            even_use_minutes: r.get("even_minutes"),
+            use_gaps: r.get("use_gaps"),
+            use_gap_sum_ms: r.get("use_sum"),
+            use_gap_min_ms: r.get("use_min"),
+            talk_gaps: r.get("talk_gaps"),
+            talk_gap_sum_ms: r.get("talk_sum"),
+            talk_gap_sumsq_ms: r.get("talk_sumsq"),
+        })
+        .collect())
+}
