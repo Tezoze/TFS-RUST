@@ -11,6 +11,7 @@ pub mod propstream;
 pub mod protocol_constants;
 pub mod protocol_opcodes;
 pub mod protocol_version;
+pub mod saturate;
 pub mod script_context;
 
 pub use conn_id::ConnId;
@@ -33,6 +34,7 @@ pub use protocol_constants::{
 pub use protocol_version::{
     ProtocolCaps, ProtocolVersion, protocol_version_from_i64, protocol_version_from_raw,
 };
+pub use saturate::saturate;
 pub use script_context::{
     ScriptAttrValue, ScriptContainerData, ScriptContext, ScriptCreatureData, ScriptCreatureId,
     ScriptCreatureRef, ScriptCylinder, ScriptHouseData, ScriptInstantSpell, ScriptItemData,

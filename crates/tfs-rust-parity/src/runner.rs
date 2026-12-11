@@ -635,7 +635,10 @@ fn dir_letter(d: Direction) -> &'static str {
         Direction::East => "e",
         Direction::South => "s",
         Direction::West => "w",
-        _ => "?",
+        Direction::SouthWest
+        | Direction::SouthEast
+        | Direction::NorthWest
+        | Direction::NorthEast => "?",
     }
 }
 
@@ -784,7 +787,7 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
     // `monster_cast_target_id`) and `AttackDest` in `attack_target`.
     let target_id = match kind {
         CreatureKind::Monster(_) => base.follow_target,
-        _ => base.attack_target,
+        CreatureKind::Player(_) | CreatureKind::Npc(_) => base.attack_target,
     };
     let target = target_id.map_or_else(
         || "null".to_string(),
@@ -800,14 +803,14 @@ fn state_body(world: &GameWorld, actors: &[Actor], cid: Option<CreatureId>) -> S
         // NPC scripts do not carry; NPCs trace the health percent the wire shows.
         match kind {
             CreatureKind::Npc(_) => base.health * 100 / base.max_health.max(1),
-            _ => base.health,
+            CreatureKind::Player(_) | CreatureKind::Monster(_) => base.health,
         },
         cid.and_then(|c| parity_trace::wire_speed(world, c))
             .unwrap_or(0),
         target,
     ) + &match kind {
         CreatureKind::Player(p) => format!(",\"mp\":{}", p.mana),
-        _ => String::new(),
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => String::new(),
     }
 }
 
@@ -1591,7 +1594,7 @@ fn find_map_object(world: &GameWorld, at: Position, item_type: u16) -> Option<It
             world
                 .items
                 .get(iid)
-                .is_some_and(|i| i.item_type == item_type)
+                .is_some_and(|i| i.item_type.get() == item_type)
         })
 }
 

@@ -54,16 +54,14 @@ impl Codec772 {
     /// 7.72 `NetworkMessage::addItem` template field list: `u16 clientId` + (stackable → `u8 count`)
     /// / (splash|fluid → `u8 getLiquidColor`). No MARK, animation, description, or duration.
     #[allow(clippy::too_many_arguments)] // mirrors C++ `NetworkMessage::addItem` field list (parity)
-    pub fn write_item_template(
-        &self,
-        msg: &mut NetworkMessage,
-        client_id: u16,
-        count: u8,
-        stackable: bool,
-        is_splash_or_fluid: bool,
-        _is_animation: bool,
-        _with_description: bool,
-    ) {
+    pub fn write_item_template(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
+        let ItemTemplateArgs {
+            client_id,
+            count,
+            stackable,
+            is_splash_or_fluid,
+            ..
+        } = args;
         msg.write_u16(client_id);
         if stackable {
             msg.write_u8(count);
@@ -73,27 +71,16 @@ impl Codec772 {
     }
 
     fn write_item_template_args(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
-        self.write_item_template(
-            msg,
-            args.client_id,
-            args.count,
-            args.stackable,
-            args.is_splash_or_fluid,
-            args.is_animation,
-            args.with_description,
-        );
+        self.write_item_template(msg, args);
     }
 
     /// Byte length of [`Codec772::write_item_template`] for the same arguments.
-    pub fn item_template_wire_len(
-        &self,
-        _client_id: u16,
-        _count: u8,
-        stackable: bool,
-        is_splash_or_fluid: bool,
-        _is_animation: bool,
-        _with_description: bool,
-    ) -> usize {
+    pub fn item_template_wire_len(&self, args: ItemTemplateArgs) -> usize {
+        let ItemTemplateArgs {
+            stackable,
+            is_splash_or_fluid,
+            ..
+        } = args;
         // client id (2) + optional count/liquid byte (1).
         2 + usize::from(stackable || is_splash_or_fluid)
     }

@@ -110,7 +110,7 @@ impl GameWorld {
             .get(viewer)
             .and_then(|k| match k {
                 CreatureKind::Player(p) => Some(p.item_with_description()),
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .unwrap_or(false)
     }
@@ -351,7 +351,7 @@ impl GameWorld {
             .get(viewer)
             .and_then(|k| match k {
                 CreatureKind::Player(p) => Some(p.item_with_description()),
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .unwrap_or(false);
 
@@ -1511,7 +1511,7 @@ impl GameWorld {
                 .get(cid)
                 .and_then(|k| match k {
                     CreatureKind::Player(p) => Some(p.town_id),
-                    _ => None,
+                    CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
                 })
                 .unwrap_or(0);
             let depot_id = self.depot_id_from_locker_item(item_id, fallback_town);

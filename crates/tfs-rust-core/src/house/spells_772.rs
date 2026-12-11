@@ -212,7 +212,10 @@ impl GameWorld {
                 Direction::East => x += 1,
                 Direction::South => y += 1,
                 Direction::West => x -= 1,
-                _ => {}
+                Direction::SouthWest
+                | Direction::SouthEast
+                | Direction::NorthWest
+                | Direction::NorthEast => {}
             }
             u16::try_from(x)
                 .ok()

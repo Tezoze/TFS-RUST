@@ -86,16 +86,14 @@ impl Codec800 {
     /// 8.0 `NetworkMessage::addItem`: same fields as 7.72, `getLiquidColor` from
     /// `800src/tools.cpp`.
     #[allow(clippy::too_many_arguments)]
-    pub fn write_item_template(
-        &self,
-        msg: &mut NetworkMessage,
-        client_id: u16,
-        count: u8,
-        stackable: bool,
-        is_splash_or_fluid: bool,
-        _is_animation: bool,
-        _with_description: bool,
-    ) {
+    pub fn write_item_template(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
+        let ItemTemplateArgs {
+            client_id,
+            count,
+            stackable,
+            is_splash_or_fluid,
+            ..
+        } = args;
         msg.write_u16(client_id);
         if stackable {
             msg.write_u8(count);
@@ -105,15 +103,7 @@ impl Codec800 {
     }
 
     fn write_item_template_args(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
-        self.write_item_template(
-            msg,
-            args.client_id,
-            args.count,
-            args.stackable,
-            args.is_splash_or_fluid,
-            args.is_animation,
-            args.with_description,
-        );
+        self.write_item_template(msg, args);
     }
 
     /// 7.72 framing (`v772.rs`) with this codec's liquid color.
@@ -395,15 +385,7 @@ impl Codec800 {
         let mut m = NetworkMessage::new();
         m.write_u8(server::TEXT_WINDOW);
         m.write_u32(w.window_text_id);
-        self.write_item_template(
-            &mut m,
-            w.item.client_id,
-            w.item.count,
-            w.item.stackable,
-            w.item.is_splash_or_fluid,
-            w.item.is_animation,
-            w.item.with_description,
-        );
+        self.write_item_template(&mut m, w.item);
         let maxlen = if w.can_write {
             w.max_text_len
         } else {
@@ -437,46 +419,12 @@ impl ProtocolCodec for Codec800 {
         ProtocolCodec::tile_description_caps_creatures(&Codec772)
     }
 
-    fn write_item_template(
-        &self,
-        msg: &mut NetworkMessage,
-        client_id: u16,
-        count: u8,
-        stackable: bool,
-        is_splash_or_fluid: bool,
-        is_animation: bool,
-        with_description: bool,
-    ) {
-        Self::write_item_template(
-            self,
-            msg,
-            client_id,
-            count,
-            stackable,
-            is_splash_or_fluid,
-            is_animation,
-            with_description,
-        );
+    fn write_item_template(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
+        Self::write_item_template(self, msg, args);
     }
 
-    fn item_template_wire_len(
-        &self,
-        client_id: u16,
-        count: u8,
-        stackable: bool,
-        is_splash_or_fluid: bool,
-        is_animation: bool,
-        with_description: bool,
-    ) -> usize {
-        ProtocolCodec::item_template_wire_len(
-            &Codec772,
-            client_id,
-            count,
-            stackable,
-            is_splash_or_fluid,
-            is_animation,
-            with_description,
-        )
+    fn item_template_wire_len(&self, args: ItemTemplateArgs) -> usize {
+        ProtocolCodec::item_template_wire_len(&Codec772, args)
     }
 
     fn write_add_creature(&self, msg: &mut NetworkMessage, c: &AddCreatureWire) {

@@ -411,7 +411,7 @@ pub fn defend_fight_mode_for_target(kind: &CreatureKind, server_ms: u64) -> Figh
     // Player fight-mode from `0xA7` packet; monsters default to BALANCED (`crcombat.cc:13`).
     match kind {
         CreatureKind::Player(p) => p.attack_mode,
-        _ => FightMode::Balanced,
+        CreatureKind::Monster(_) | CreatureKind::Npc(_) => FightMode::Balanced,
     }
 }
 
@@ -419,7 +419,7 @@ pub fn defend_fight_mode_for_target(kind: &CreatureKind, server_ms: u64) -> Figh
 pub fn creature_immune_poison(kind: &CreatureKind) -> bool {
     match kind {
         CreatureKind::Monster(m) => m.immunity_poison,
-        _ => false,
+        CreatureKind::Player(_) | CreatureKind::Npc(_) => false,
     }
 }
 
@@ -427,7 +427,7 @@ pub fn creature_immune_poison(kind: &CreatureKind) -> bool {
 pub fn creature_immune_paralyze(kind: &CreatureKind) -> bool {
     match kind {
         CreatureKind::Monster(m) => m.immunity_paralyze,
-        _ => false,
+        CreatureKind::Player(_) | CreatureKind::Npc(_) => false,
     }
 }
 

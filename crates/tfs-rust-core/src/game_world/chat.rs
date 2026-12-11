@@ -282,7 +282,7 @@ impl GameWorld {
                 .get(cid)
                 .and_then(|k| match k {
                     CreatureKind::Player(p) => p.persist.as_ref(),
-                    _ => None,
+                    CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
                 })
                 .is_some_and(|b| crate::spell::learn::persist_knows_spell(&b.spells, spell));
         }

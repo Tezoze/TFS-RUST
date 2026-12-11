@@ -195,7 +195,7 @@ impl GameWorld {
                     CombatType::LifeDrain => m.immunity_life_drain,
                     _ => false,
                 },
-                _ => false,
+                CreatureKind::Player(_) | CreatureKind::Npc(_) => false,
             });
             if immune {
                 if let Some(pos) = self.creatures.get(target).map(|k| k.position()) {
@@ -576,7 +576,7 @@ impl GameWorld {
                 .active_conditions
                 .iter()
                 .any(|c| c.ctype == ConditionType::ManaShield && c.skill_effect_active()),
-            _ => false,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => false,
         });
         if !has_shield {
             return 0;

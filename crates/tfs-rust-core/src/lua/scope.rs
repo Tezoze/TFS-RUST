@@ -504,7 +504,9 @@ fn player_level_u32(world: &GameWorld, player: CreatureId) -> u32 {
         .get(player)
         .and_then(|c| match c {
             crate::creature::CreatureKind::Player(p) => Some(p.level.max(0) as u32),
-            _ => None,
+            crate::creature::CreatureKind::Monster(_) | crate::creature::CreatureKind::Npc(_) => {
+                None
+            }
         })
         .unwrap_or(0)
 }

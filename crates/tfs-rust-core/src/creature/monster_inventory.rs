@@ -62,7 +62,7 @@ pub(crate) fn splash_fluid(blood: BloodType) -> Option<u16> {
     match blood {
         BloodType::Blood => Some(5),
         BloodType::Slime => Some(6),
-        _ => None,
+        BloodType::Bones | BloodType::Fire | BloodType::Energy => None,
     }
 }
 

@@ -400,12 +400,14 @@ impl GameWorld {
 fn write_stack(codec: &tfs_rust_net::Codec, msg: &mut NetworkMessage, it: &ItemStack) {
     codec.write_item_template(
         msg,
-        it.client_id,
-        it.count,
-        it.stackable,
-        it.is_splash_or_fluid,
-        it.is_animation,
-        false,
+        tfs_rust_net::codec::ItemTemplateArgs {
+            client_id: it.client_id,
+            count: it.count,
+            stackable: it.stackable,
+            is_splash_or_fluid: it.is_splash_or_fluid,
+            is_animation: it.is_animation,
+            with_description: false,
+        },
     );
 }
 

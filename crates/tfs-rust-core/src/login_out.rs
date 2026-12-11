@@ -182,7 +182,7 @@ pub(crate) fn build_add_creature_wire(
                 .get(viewer)
                 .and_then(|k| match k {
                     CreatureKind::Player(vp) => Some(vp.guid == subject_guid),
-                    _ => None,
+                    CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
                 })
                 .unwrap_or(false);
             let Some(p) = world.creatures.player(cid) else {

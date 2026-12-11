@@ -70,7 +70,7 @@ impl GameWorld {
         let new_attack_mode = FightMode::from_wire(raw_fight_mode);
         let attack_mode_changed = self.creatures.get(cid).is_some_and(|k| match k {
             CreatureKind::Player(p) => p.attack_mode != new_attack_mode,
-            _ => false,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => false,
         });
         if attack_mode_changed {
             // `DelayAttack(2000)` before writing the new mode (`crcombat.cc:334`).

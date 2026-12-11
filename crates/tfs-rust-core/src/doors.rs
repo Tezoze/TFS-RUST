@@ -263,7 +263,7 @@ fn item_tile(world: &GameWorld, item_id: ItemId) -> Option<Position> {
 fn house_id_at(world: &GameWorld, pos: Position) -> Option<u32> {
     match world.map.get_tile(pos)? {
         crate::tile::Tile::House(h) if h.house_id != 0 => Some(h.house_id),
-        _ => None,
+        crate::tile::Tile::Normal(_) | crate::tile::Tile::House(_) => None,
     }
 }
 
@@ -461,7 +461,7 @@ fn custom_i32(world: &GameWorld, item_id: ItemId, key: &str) -> Option<i32> {
     match val {
         CustomAttrValue::Integer(i) => i32::try_from(*i).ok(),
         CustomAttrValue::Float(f) => Some(*f as i32),
-        _ => None,
+        CustomAttrValue::None | CustomAttrValue::String(_) | CustomAttrValue::Boolean(_) => None,
     }
 }
 

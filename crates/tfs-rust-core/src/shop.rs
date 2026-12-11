@@ -112,7 +112,7 @@ impl GameWorld {
             .get(player)
             .and_then(|k| match k {
                 CreatureKind::Player(p) => p.shop_owner,
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .is_some();
         if !had_shop {

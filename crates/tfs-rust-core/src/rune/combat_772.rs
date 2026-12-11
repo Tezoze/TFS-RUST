@@ -184,7 +184,7 @@ impl GameWorld {
         }
         let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
-            _ => 2000,
+            WorldType::NoPvp | WorldType::Pvp => 2000,
         };
         self.rune_check_mana(cid, delay);
         self.rune_circle_shape(cid, actor, dest, rune, damage);

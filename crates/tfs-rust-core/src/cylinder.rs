@@ -129,7 +129,7 @@ impl Cylinder {
     pub fn as_tile(&self) -> Option<Position> {
         match self {
             Self::Tile { pos } => Some(*pos),
-            _ => None,
+            Self::Container { .. } | Self::Inventory { .. } => None,
         }
     }
 
@@ -137,7 +137,7 @@ impl Cylinder {
     pub fn as_container(&self) -> Option<ItemId> {
         match self {
             Self::Container { item_id, .. } => Some(*item_id),
-            _ => None,
+            Self::Tile { .. } | Self::Inventory { .. } => None,
         }
     }
 
@@ -145,7 +145,7 @@ impl Cylinder {
     pub fn as_inventory(&self) -> Option<(CreatureId, u8)> {
         match self {
             Self::Inventory { player_id, slot } => Some((*player_id, *slot)),
-            _ => None,
+            Self::Tile { .. } | Self::Container { .. } => None,
         }
     }
 

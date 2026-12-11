@@ -761,7 +761,8 @@ impl GameWorld {
                 .get(npc_id)
                 .and_then(|k| match k {
                     crate::creature::CreatureKind::Npc(n) => Some(n),
-                    _ => None,
+                    crate::creature::CreatureKind::Player(_)
+                    | crate::creature::CreatureKind::Monster(_) => None,
                 })
                 .map_or(0, |n| {
                     if program.policy == DialoguePolicy::PerPlayer {
@@ -1233,7 +1234,7 @@ impl GameWorld {
                 {
                     Some(id)
                 }
-                _ => None,
+                CreatureKind::Player(_) | CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .collect();
         let mut sink = DialogueTrace::default();

@@ -686,7 +686,10 @@ fn check_scarab_tile(world: &mut GameWorld, pos: Position) {
         .and_then(|a| a.get_custom_attribute("scarabtiletimer"))
         .and_then(|v| match v {
             CustomAttrValue::Integer(n) => Some(*n),
-            _ => None,
+            CustomAttrValue::None
+            | CustomAttrValue::String(_)
+            | CustomAttrValue::Float(_)
+            | CustomAttrValue::Boolean(_) => None,
         })
         .unwrap_or(0);
     let now = unix_secs();

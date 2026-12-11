@@ -245,7 +245,7 @@ impl GameWorld {
             .and_then(|i| i.parent.as_ref().copied())
             .and_then(|p| match p {
                 Cylinder::Container { item_id: id, .. } => Some(id),
-                _ => None,
+                Cylinder::Tile { .. } | Cylinder::Inventory { .. } => None,
             });
         let source_top = source_cid.map(|id| self.top_container_item_id(id));
         let same_depot = source_top == Some(dest_top);

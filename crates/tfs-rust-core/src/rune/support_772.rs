@@ -172,7 +172,7 @@ impl GameWorld {
         }
         let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
-            _ => 2000,
+            WorldType::NoPvp | WorldType::Pvp => 2000,
         };
         self.rune_check_mana_cost(cid, cost, 0, delay)?;
         self.convince_monster_772(cid, target);
@@ -263,7 +263,7 @@ impl GameWorld {
         };
         let delay = match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
-            _ => 2000,
+            WorldType::NoPvp | WorldType::Pvp => 2000,
         };
         self.rune_check_mana_cost(cid, 0, 0, delay)?;
         self.remove_item_count(corpse, -1).log_refused();

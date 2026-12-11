@@ -105,14 +105,14 @@ impl GameWorld {
     fn house_id_at_pos(&self, pos: Position) -> Option<u32> {
         match self.map.get_tile(pos)? {
             crate::tile::Tile::House(h) if h.house_id != 0 => Some(h.house_id),
-            _ => None,
+            crate::tile::Tile::Normal(_) | crate::tile::Tile::House(_) => None,
         }
     }
 
     fn player_guid_of(&self, cid: CreatureId) -> Option<PlayerGuid> {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.guid),
-            _ => None,
+            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
@@ -128,7 +128,7 @@ impl GameWorld {
                     None => return SaveHolder::Other,
                 }
             }
-            other => other,
+            other @ (Cylinder::Tile { .. } | Cylinder::Inventory { .. }) => other,
         };
         match root_parent {
             Cylinder::Tile { pos } => self
@@ -153,7 +153,7 @@ impl GameWorld {
             .iter()
             .filter_map(|s| match s {
                 SaveHolder::House(h) => Some(*h),
-                _ => None,
+                SaveHolder::Player(_) | SaveHolder::Other => None,
             })
             .collect();
         if houses.is_empty() {
@@ -163,7 +163,7 @@ impl GameWorld {
             .iter()
             .filter_map(|s| match s {
                 SaveHolder::Player(g) => Some(*g),
-                _ => None,
+                SaveHolder::House(_) | SaveHolder::Other => None,
             })
             .collect();
         if let Some(g) = acting_player.and_then(|a| self.player_guid_of(a)) {
