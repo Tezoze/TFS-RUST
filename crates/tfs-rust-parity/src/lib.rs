@@ -6,6 +6,7 @@
 //! reports the first divergence per stream. Oracle traces are committed under `golden/`,
 //! so CI replays the Rust side and compares without the decompile.
 
+pub mod client_model;
 pub mod diff;
 pub mod runner;
 pub mod scenario;

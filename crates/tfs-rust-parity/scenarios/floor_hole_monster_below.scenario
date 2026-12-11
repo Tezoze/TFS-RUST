@@ -1,0 +1,15 @@
+# The player steps onto a hole (385, MoveTopRel [0,0,1]) and falls straight down onto a floor where two rats stand; their next steps reach the client as moves (0x6D) of the bodies the floor description drew (SendFloors, sending.cc:517-578).
+name floor_hole_monster_below
+seed 165
+beats 200
+arena 7
+floor 1
+player p1 0 0
+monster r1 rat 5 3
+on r1 1
+monster r2 rat -4 -4
+on r2 1
+hole 1 0
+item 385 1 0
+at 30 p1 go e
+wire

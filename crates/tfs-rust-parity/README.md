@@ -17,6 +17,7 @@ tools/regen-golden.sh  rebuild golden/ with a local oracle build
 cargo run -p tfs-rust-parity --bin parity -- run scenarios/lag_burst.scenario /tmp/rust.jsonl
 cargo run -p tfs-rust-parity --bin parity -- diff golden/lag_burst.jsonl /tmp/rust.jsonl
 cargo run -p tfs-rust-parity --bin parity -- check            # all scenarios, rewrites expected/
+cargo run -p tfs-rust-parity --bin parity -- client /tmp/rust.jsonl   # replay the wire through the client model
 cargo test -p tfs-rust-parity                                  # CI replay
 PARITY_BLESS=1 cargo test -p tfs-rust-parity --test golden     # accept new reports
 ```
@@ -119,6 +120,26 @@ vocation can reach overflows `GetExpForLevel` in 7.72; give a vocation first.
 A `wire` line turns on the wire stream for that scenario. A `minfo` line adds `mi`
 lines for monsters to the state stream.
 
+## The client model
+
+Matching bytes are only as good as the scenarios that produce them, and one server-side
+note can be wrong without changing a byte until much later. `src/client_model.rs` is a
+second check that needs no decompile trace: it replays each player's `wire` stream the
+way the 7.72 client applies it (an 18x14x8 map of object stacks, the creatures on it, map
+scrolls and floor changes) and reports what a real client would show wrongly or log as
+an error:
+
+- a creature added or drawn while it already stands somewhere on the map (a second,
+  frozen body),
+- a change, delete or move for a stack position that holds nothing, or a move onto a
+  field without ground,
+- a known-creature entry (0x62, 0x63) for a creature the client was never told about,
+- a forgotten creature id that is still on the map, more than ten objects on a field, a
+  position outside the map, an unknown object type, an unknown packet.
+
+The `golden` test runs it over the Rust side of every scenario and over every committed
+decompile trace, which also keeps the model honest against the original server.
+
 ## Trace schema
 
 Each line is a flat JSON object with `b` (the beat; 0 is setup) and `k` (the kind). The
@@ -196,7 +217,7 @@ appears as `?<id>`, which is itself a divergence.
 
 ## Coverage (2026-12-10)
 
-1,357 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
+1,361 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
 behaviour (`monster_*`, one per race the lab can name), 58 player spells (every 7.72
 spell words), 53 teleports, 36 summons, 31 stack moves (`stack_*`, one per way a stack is merged or split), 26 movement, 22 depots, 21 pushes, 19 NPCs,
 14 items, 11 runes, 9 PvP, and smaller sets for talk modes, containers, party, buddy
