@@ -820,6 +820,11 @@ fn finish_loaded_player(
     // 772 `PerformRegistration` code 13 comes from the query manager, before the
     // waiting list (`HandleLogin`).
     if let Some(refusal) = crate::one_account_772::deny_login(world, &loaded) {
+        tracing::info!(
+            target: "session",
+            "{} refused: another character of the account is online",
+            loaded.player.name
+        );
         world.enqueue_outgoing(conn_id, refusal);
         handle_player_disconnect(
             world,
