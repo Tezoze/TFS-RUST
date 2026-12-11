@@ -299,19 +299,25 @@ impl GameWorld {
     /// If the open container chain is carried by a player, refresh weight/light/stats via TopParent notify.
     pub(crate) fn notify_container_owner_carry_weight(&mut self, container_item_id: ItemId) {
         let top = self.top_container_item_id(container_item_id);
-        let holders: Vec<(CreatureId, ItemId)> = self
-            .creatures
-            .iter()
-            .filter_map(|(cid, k)| {
-                if matches!(k, CreatureKind::Player(_))
-                    && self.player_holds_container_tree(cid, top)
-                {
-                    Some((cid, top))
+        // The top container's parent link names its carrier. Only a top container with no
+        // link at all is looked for, and then among the online players, not every creature
+        // in the world: this runs on each item put into or taken out of a container.
+        let holders: Vec<(CreatureId, ItemId)> = match self.items.get(top).and_then(|i| i.parent) {
+            Some(Cylinder::Inventory { player_id, .. }) => {
+                if self.player_holds_container_tree(player_id, top) {
+                    vec![(player_id, top)]
                 } else {
-                    None
+                    Vec::new()
                 }
-            })
-            .collect();
+            }
+            Some(_) => Vec::new(),
+            None => self
+                .player_by_guid
+                .values()
+                .filter(|&&cid| self.player_holds_container_tree(cid, top))
+                .map(|&cid| (cid, top))
+                .collect(),
+        };
         for (cid, root) in holders {
             self.notify_player_container_tree_changed(
                 cid,
