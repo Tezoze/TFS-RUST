@@ -1,0 +1,15 @@
+# Part of a stack dragged from the map into a container (operate.c Move: SplitObject,
+# then MoveObject of the split part): one of three coins goes into an empty bag and
+# one more joins it there.
+name move_part_stack_into_bag
+seed 777
+beats 70
+arena 7
+player p1 0 0
+item 2853 0 1
+item 3031 0 -1 3
+watch 0 -1
+at 1 p1 use 2853 0 1
+at 20 p1 moveinto 3031 0 -1 0
+at 40 p1 moveinto 3031 0 -1 0
+wire

@@ -252,13 +252,16 @@ impl GameWorld {
         self.mail.deferred_login.remove(&guid)
     }
 
-    fn spawn_mail_append(&mut self, guid: PlayerGuid) {
+    pub(super) fn spawn_mail_append(&mut self, guid: PlayerGuid) {
         let Some(sched) = self.scheduler.as_ref() else {
             return;
         };
         let Some(handle) = crate::io_runtime::io_handle() else {
             return;
         };
+        if !self.mail_append_may_start(guid) {
+            return;
+        }
         let Some(outbox) = self.mail.outbox.get_mut(&guid) else {
             return;
         };
@@ -281,21 +284,18 @@ impl GameWorld {
         let db = self.db.clone();
         handle.spawn(async move {
             let store = ItemStore::new(&db);
-            let mut rows = store
-                .load_items(guid.get() as i32, ItemTable::Depot)
-                .await
-                .unwrap_or_default();
-            let added = batch.len();
-            crate::depot_append::prepend_offset_records(&mut rows, batch);
-            let appended: Vec<(i32, i32, u16)> = rows[..added]
-                .iter()
-                .map(|r| (r.pid, r.sid, r.itemtype))
-                .collect();
-            let ok = store
-                .save_items(guid.get() as i32, ItemTable::Depot, &rows)
-                .await
-                .is_ok();
-            let appended = if ok { appended } else { Vec::new() };
+            let loaded = store.load_items(guid.get() as i32, ItemTable::Depot).await;
+            let mut appended = Vec::new();
+            let mut ok = false;
+            if let Some((rows, added)) = super::append_gate::rows_with_mail(loaded, batch) {
+                ok = store
+                    .save_items(guid.get() as i32, ItemTable::Depot, &rows)
+                    .await
+                    .is_ok();
+                if ok {
+                    appended = added;
+                }
+            }
             let _ = tx.send(GameCommand::MailDeliveryFinished { guid, ok, appended });
         });
     }

@@ -448,6 +448,19 @@ impl GameWorld {
         container_item_id: ItemId,
         change: ContainerContentChange,
     ) {
+        self.announce_container_content_changed(container_item_id, change);
+        self.notify_container_owner_carry_weight(container_item_id);
+    }
+
+    /// The container packets and the trade check of
+    /// [`Self::notify_container_content_changed`], without the carrier's player data.
+    /// For a caller that sends the player data itself, after its other announcements
+    /// (7.72 `NotifyCreature` runs at the end of `Move` and `Merge`).
+    pub(crate) fn announce_container_content_changed(
+        &mut self,
+        container_item_id: ItemId,
+        change: ContainerContentChange,
+    ) {
         match change {
             ContainerContentChange::FullRefresh => {
                 self.refresh_container_ui_for_all_viewers(container_item_id);
@@ -479,7 +492,7 @@ impl GameWorld {
                 }
             }
         }
-        self.notify_container_owner_carry_weight(container_item_id);
+        self.notify_trades_container_changed(container_item_id, change);
     }
 
     /// Batch front-slot removals for expiry `Empty` — one viewer clone, one carry-weight notify.

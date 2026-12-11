@@ -1,0 +1,35 @@
+# Trade cancels when the offered object changes (operate.c NotifyTrades, called from
+# Delete, Change, Move and Merge): eating one piece of an offered stack, lighting an
+# offered torch, taking an object out of an offered bag and putting one into it each
+# close both windows with "Trade cancelled.". Opening the offered bag does not.
+name trade_772_object_changes
+seed 776
+beats 270
+arena 7
+player p1 0 0
+player p2 1 0
+item 3577 -1 1 5
+item 2920 -1 0
+item 2853 0 1
+content 2853 0 1 3003
+item 3031 0 -1 3
+item 3267 1 1
+watch -1 1
+watch -1 0
+watch 0 1
+watch 0 -1
+at 1 p1 trade 3577 -1 1 p2
+at 20 p2 trade 3267 1 1 p1
+at 40 p1 use 3577 -1 1
+at 60 p1 trade 2920 -1 0 p2
+at 80 p2 trade 3267 1 1 p1
+at 100 p1 use 2920 -1 0
+at 120 p1 trade 2853 0 1 p2
+at 140 p2 trade 3267 1 1 p1
+at 150 p1 use 2853 0 1
+at 165 p1 drop 3003 win0.0 -1 -1
+at 185 p1 trade 2853 0 1 p2
+at 205 p2 trade 3267 1 1 p1
+at 225 p1 moveinto 3031 0 -1 0
+at 250 p2 accepttrade
+wire

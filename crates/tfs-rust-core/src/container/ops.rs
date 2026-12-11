@@ -696,6 +696,17 @@ impl GameWorld {
         container_item_id: ItemId,
         item_id: ItemId,
     ) -> Result<(), ReturnValue> {
+        self.container_detach_item_quiet(container_item_id, item_id)?;
+        self.notify_container_owner_carry_weight(container_item_id);
+        Ok(())
+    }
+
+    /// [`Self::container_detach_item`] without the carrier's player data.
+    pub(crate) fn container_detach_item_quiet(
+        &mut self,
+        container_item_id: ItemId,
+        item_id: ItemId,
+    ) -> Result<(), ReturnValue> {
         let slot_idx = self
             .get_thing_index_in_container(container_item_id, item_id)
             .ok_or(ReturnValue::NotPossible)? as u16;
@@ -714,7 +725,7 @@ impl GameWorld {
             item.parent = None;
         }
         self.refresh_container_chain(container_item_id);
-        self.notify_container_content_changed(
+        self.announce_container_content_changed(
             container_item_id,
             ContainerContentChange::Remove { slot: slot_idx },
         );
@@ -749,6 +760,8 @@ impl GameWorld {
             );
             return Ok(());
         } else {
+            // 7.72 `Delete` of a whole object: `NotifyTrades(Obj)` before it is announced.
+            self.notify_trades(item_id);
             {
                 let cont = self
                     .container_registry
@@ -776,6 +789,20 @@ impl GameWorld {
 
     /// TFS `Container::addThing` — `container.cpp` ~414–433 (`push_front`).
     pub(crate) fn container_add_thing(
+        &mut self,
+        container_item_id: ItemId,
+        index: i32,
+        item_id: ItemId,
+    ) -> Result<(), ReturnValue> {
+        self.container_add_thing_quiet(container_item_id, index, item_id)?;
+        self.notify_container_owner_carry_weight(container_item_id);
+        self.start_decay(item_id);
+        Ok(())
+    }
+
+    /// [`Self::container_add_thing`] without the carrier's player data and without
+    /// starting the object's decay.
+    pub(crate) fn container_add_thing_quiet(
         &mut self,
         container_item_id: ItemId,
         index: i32,
@@ -825,11 +852,10 @@ impl GameWorld {
             });
         }
         self.refresh_container_chain(container_item_id);
-        self.notify_container_content_changed(
+        self.announce_container_content_changed(
             container_item_id,
             ContainerContentChange::Add { slot: 0 },
         );
-        self.start_decay(item_id);
         Ok(())
     }
 

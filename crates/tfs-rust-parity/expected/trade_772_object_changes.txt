@@ -1,0 +1,5 @@
+scenario trade_772_object_changes
+heap: match (26 lines)
+rng: match (0 lines)
+state: match (7 lines)
+wire: match (31 lines)

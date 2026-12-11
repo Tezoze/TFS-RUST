@@ -1,0 +1,5 @@
+scenario stack_floor_bag_to_hand_merge
+heap: match (8 lines)
+rng: match (0 lines)
+state: match (1 lines)
+wire: match (6 lines)

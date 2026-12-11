@@ -893,6 +893,8 @@ impl GameWorld {
                 .into_bytes();
             self.enqueue_outgoing(conn, pkt);
         }
+        // 7.72 `Change` / `Delete`: `NotifyTrades` after `AnnounceChangedObject(Obj, 2)`.
+        self.notify_trades(item_id);
     }
 
     /// Broadcast `sendRemoveTileThing` (0x6C) to all spectators.

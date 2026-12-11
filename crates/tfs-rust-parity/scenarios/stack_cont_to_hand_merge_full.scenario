@@ -1,0 +1,15 @@
+# Stack move `cont_to_hand_merge_full` (cract.c TCreature::Move, operate.c Merge and Move): count 9 of a
+# stack goes from cont:0:0 to inv:right; the packets and their order are the original's.
+name stack_cont_to_hand_merge_full
+seed 780
+beats 60
+arena 7
+player p1 0 0
+equip p1 bag 2854
+item 2853 -1 0
+equip p1 right 3031 5
+item 3031 0 1 9
+wire
+at 1 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 10 p1 send u8:0x78 pos:0:1 u16:3031 u8:1 cont:0:0 u8:9
+at 30 p1 send u8:0x78 cont:0:0 u16:3031 u8:0 inv:right u8:9

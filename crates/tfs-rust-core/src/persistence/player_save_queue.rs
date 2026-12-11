@@ -223,6 +223,11 @@ impl PlayerSaveQueue {
         self.waiting.len() + usize::from(self.in_flight.is_some())
     }
 
+    /// Whether a save holding `guid` is queued, being written or waiting to retry.
+    pub(crate) fn has_pending_save(&self, guid: PlayerGuid) -> bool {
+        self.pending.contains_key(&guid)
+    }
+
     pub(crate) fn note_load_started(&mut self, conn_id: ConnId) {
         self.load_epoch.insert(conn_id, self.ack_epoch);
     }

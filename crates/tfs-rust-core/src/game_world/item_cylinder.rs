@@ -890,6 +890,8 @@ impl GameWorld {
             self.broadcast_tile_item_update(pos, item_id, tvp_stack, cip_stack);
             crate::lua::scope::fire_item_move_events(self, item_id, pos, false);
         } else {
+            // 7.72 `Delete` of a whole object: `NotifyTrades(Obj)` before it is announced.
+            self.notify_trades(item_id);
             self.detach_item_from_tile(pos, item_id)?;
             // 772 `Delete` closes windows and deletes the contents (`operate.cc:1685`).
             self.delete_item_tree(item_id);
