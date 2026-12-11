@@ -15,6 +15,11 @@ use crate::ids::CreatureId;
 use crate::login_out::creature_wire_id;
 use crate::tile::{client_creature_stack_pos, client_creature_stack_pos_cip};
 
+/// Widest X and Y distance at which `protocol_can_see` accepts a body: the viewport half
+/// (8 and 6), its extra far column and row, and the floor offset of up to 7 on the surface.
+const VISIBLE_BODY_RANGE_X: u16 = (MAX_CLIENT_VIEWPORT_X + 1 + 7) as u16;
+const VISIBLE_BODY_RANGE_Y: u16 = (MAX_CLIENT_VIEWPORT_Y + 1 + 7) as u16;
+
 impl GameWorld {
     /// Drop reverse index entries for `conn` (call before removing the forward table).
     pub(crate) fn unindex_known_conn(&mut self, conn: ConnId) {
@@ -157,14 +162,26 @@ impl GameWorld {
         viewer: CreatureId,
         include: impl Fn(Position) -> bool,
     ) {
-        let bodies: Vec<(CreatureId, u32, Position)> = self
-            .creatures
+        let Some(viewer_pos) = self.creatures.get(viewer).map(|k| k.position()) else {
+            return;
+        };
+        // Only bodies near the viewer can pass `can_see_position`, so ask the sector index
+        // for those instead of walking every creature in the world on each player step.
+        let mut nearby = std::mem::take(&mut self.scratch.creature_ids);
+        nearby.clear();
+        self.map.grid.collect_spectators(
+            viewer_pos.x,
+            viewer_pos.y,
+            viewer_pos.z,
+            VISIBLE_BODY_RANGE_X,
+            VISIBLE_BODY_RANGE_Y,
+            &mut nearby,
+        );
+        let wires: Vec<u32> = nearby
             .iter()
-            .map(|(cid, kind)| (cid, creature_wire_id(cid, kind), kind.position()))
-            .collect();
-        let wires: Vec<u32> = bodies
-            .into_iter()
-            .filter_map(|(cid, wire, pos)| {
+            .filter_map(|&cid| {
+                let kind = self.creatures.get(cid)?;
+                let (wire, pos) = (creature_wire_id(cid, kind), kind.position());
                 if !include(pos) || !self.can_see_position(viewer, pos) {
                     return None;
                 }
@@ -177,6 +194,8 @@ impl GameWorld {
                 Some(wire)
             })
             .collect();
+        nearby.clear();
+        self.scratch.creature_ids = nearby;
         for wire in wires {
             self.note_creature_on_client(conn, wire);
         }
