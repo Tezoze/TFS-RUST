@@ -90,7 +90,10 @@ fn schema_sql_holds_no_column_a_later_migration_adds() {
             );
         }
     }
-    assert!(checked > 10, "the ADD COLUMN scan found only {checked} columns");
+    assert!(
+        checked > 10,
+        "the ADD COLUMN scan found only {checked} columns"
+    );
 }
 
 /// Run on an empty scratch database:

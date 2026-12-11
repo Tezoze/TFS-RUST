@@ -11,6 +11,7 @@
 //! every 5 minutes), `Log("lag")` and `Log("netload")`.
 
 pub(crate) mod economy;
+pub(crate) mod retention;
 pub(crate) mod security;
 pub(crate) mod timing;
 pub(crate) mod writer;

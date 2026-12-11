@@ -204,7 +204,11 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     );
     world.save_db = save_db;
     world.net_load = crate::net_load::NetLoad::new(net_recv_bytes.clone(), net_send_bytes.clone());
-    let (analytics, analytics_writer) = start_analytics(analytics_db, &io_handle);
+    let (analytics, analytics_writer) = start_analytics(
+        analytics_db,
+        &io_handle,
+        crate::analytics::retention::Retention::from_config(&config),
+    );
     world.analytics = analytics;
     world.outfits_db = outfits_db;
     world.quests = content.quests;
@@ -603,11 +607,12 @@ async fn connect_database(
 /// How long the analytics writer may take to write what is still queued at exit.
 const ANALYTICS_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Start operator analytics when its pool was opened: a queue for the game thread and a
-/// writer task on the I/O pool.
+/// Start operator analytics when its pool was opened: a queue for the game thread, a
+/// writer task and a retention task on the I/O pool.
 fn start_analytics(
     pool: Option<tfs_rust_db::DbPool>,
     io_handle: &tokio::runtime::Handle,
+    retention: crate::analytics::retention::Retention,
 ) -> (
     crate::analytics::Analytics,
     Option<tokio::task::JoinHandle<()>>,
@@ -617,6 +622,11 @@ fn start_analytics(
     };
     let (analytics, rx) = crate::analytics::Analytics::channel(crate::analytics::QUEUE_CAPACITY);
     let login_failures = tfs_rust_net::login_failure_log::start();
+    // Old rows are deleted here, so the tables stay bounded without the dashboard.
+    io_handle.spawn(crate::analytics::retention::run_retention(
+        pool.clone(),
+        retention,
+    ));
     let writer = io_handle.spawn(crate::analytics::writer::run_writer(
         rx,
         login_failures,

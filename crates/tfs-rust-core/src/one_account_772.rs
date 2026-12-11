@@ -46,15 +46,17 @@ pub(crate) fn deny_login(world: &GameWorld, loaded: &LoadedPlayerData) -> Option
     let enabled = get_bool_or(&world.config, "onePlayerOnlinePerAccount", true).unwrap_or(true);
     let account_id = u32::try_from(loaded.player.account_id).unwrap_or(0);
     let guid = u32::try_from(loaded.player.id).unwrap_or(0);
-    let online = world.creatures.player_ids().iter().filter_map(|cid| {
-        match world.creatures.get(*cid) {
-            Some(CreatureKind::Player(p)) => Some((p.account_id, p.guid.get())),
-            _ => None,
-        }
-    });
-    second_character_online(enabled, loaded.account_type, account_id, guid, online).then(|| {
-        tfs_rust_net::protocol_login_out::build_game_login_error(ONE_CHARACTER_TEXT)
-    })
+    let online =
+        world
+            .creatures
+            .player_ids()
+            .iter()
+            .filter_map(|cid| match world.creatures.get(*cid) {
+                Some(CreatureKind::Player(p)) => Some((p.account_id, p.guid.get())),
+                _ => None,
+            });
+    second_character_online(enabled, loaded.account_type, account_id, guid, online)
+        .then(|| tfs_rust_net::protocol_login_out::build_game_login_error(ONE_CHARACTER_TEXT))
 }
 
 #[cfg(test)]
