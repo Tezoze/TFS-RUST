@@ -1,0 +1,17 @@
+# The player walks down stairs to a rat and a troll, then back up and leaves them below. The stairs move the player on before anyone is told of the step (operate.c Move: CollisionEvent, then NotifyAllCreatures), so both monsters see the target already on the other floor, cannot attack (TCreature::CreatureMoveStimulus catch) and wait for their next swing; neither steps onto the tile the player left.
+name floor_stairs_leave_two_monsters
+seed 164
+beats 400
+arena 7
+floor 1
+player p1 0 0
+monster r rat 4 5
+on r 1
+monster t troll -5 -1
+on t 1
+hole 0 2
+item 413 0 2
+itemz 1947 0 2 1
+at 40 p1 path s s
+wire
+at 250 p1 path n

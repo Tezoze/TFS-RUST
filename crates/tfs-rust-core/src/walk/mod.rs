@@ -2024,8 +2024,16 @@ impl GameWorld {
             .is_some_and(|t| t.body().ground.is_some());
         let initial_teleport =
             !has_ground || !is_adjacent_move(&self.codec, otclient, old_pos, dest_pos);
-        // Move creature to initial destination.
-        self.move_creature_on_map(cid, old_pos, dest_pos);
+        // Move creature to initial destination. 7.72 `Move` runs `CollisionEvent` before
+        // `NotifyAllCreatures` (operate.c), so a stair or hole on the destination moves the
+        // creature on first, and that inner `Move` tells its neighbours before this one
+        // does. Each `Move` reads the creature's position when it tells them, which by
+        // then is the final tile: the inner step is told as (stairs, final), then the
+        // outer as (start, final).
+        let mut told_from: Vec<Position> = Vec::new();
+        if self.move_creature_on_map_untold(cid, old_pos, dest_pos) {
+            told_from.push(old_pos);
+        }
 
         segments.push(MoveSegment {
             from: old_pos,
@@ -2061,7 +2069,9 @@ impl GameWorld {
                 !chain_has_ground || !is_adjacent_move(&self.codec, otclient, final_pos, new_pos);
 
             // Move creature to the chained destination.
-            self.move_creature_on_map(cid, final_pos, new_pos);
+            if self.move_creature_on_map_untold(cid, final_pos, new_pos) {
+                told_from.push(final_pos);
+            }
 
             segments.push(MoveSegment {
                 from: final_pos,
@@ -2072,6 +2082,11 @@ impl GameWorld {
 
             from_pos = Some(final_pos);
             final_pos = new_pos;
+        }
+        if let Some(landed) = self.creatures.get(cid).map(|k| k.position()) {
+            for from in told_from.into_iter().rev() {
+                self.tell_creatures_of_move(cid, from, landed);
+            }
         }
 
         // ── Direction setting (must match C++ order) ──
@@ -2262,8 +2277,28 @@ impl GameWorld {
     /// Also fires TFS `MoveEvents::onCreatureMove` StepOut (old tile) / StepIn (new tile)
     /// — `tile.cpp` postRemove/postAddNotification (`movement.cpp` `onCreatureMove`).
     pub(crate) fn move_creature_on_map(&mut self, cid: CreatureId, from: Position, to: Position) {
+        if self.move_creature_on_map_untold(cid, from, to) {
+            self.tell_creatures_of_move(cid, from, to);
+        }
+    }
+
+    /// `NotifyAllCreatures(Obj, 3, OldCon)` at the end of `Move` (operate.c): every creature
+    /// near the step gets `CreatureMoveStimulus`.
+    fn tell_creatures_of_move(&mut self, cid: CreatureId, from: Position, to: Position) {
+        self.monster_dispatch_creature_move(cid, from, to);
+        self.player_dispatch_combat_move_stimulus(cid, from, to);
+    }
+
+    /// [`Self::move_creature_on_map`] without the `CreatureMoveStimulus` fan-out, for a
+    /// caller that sends it later. Returns whether the creature moved.
+    fn move_creature_on_map_untold(
+        &mut self,
+        cid: CreatureId,
+        from: Position,
+        to: Position,
+    ) -> bool {
         if from == to {
-            return;
+            return false;
         }
         // Ghost diagnostic: verify the creature is actually on the `from` tile.
         // If not, unregister is a silent no-op and the creature stays on its real
@@ -2298,7 +2333,7 @@ impl GameWorld {
             .get(cid)
             .is_some_and(|k| k.position() == from && !k.base().is_dead)
         {
-            return;
+            return false;
         }
 
         // Step-off scripts are 7.72 `Separation` rules: they run before the creature
@@ -2310,7 +2345,7 @@ impl GameWorld {
             .get(cid)
             .is_some_and(|k| k.position() == from && !k.base().is_dead)
         {
-            return;
+            return false;
         }
         let step_out_items = Vec::new();
         let is_player = self.creatures.player(cid).is_some();
@@ -2335,8 +2370,7 @@ impl GameWorld {
                 npc_stimulus: true,
             });
 
-        self.monster_dispatch_creature_move(cid, from, to);
-        self.player_dispatch_combat_move_stimulus(cid, from, to);
+        true
     }
 
     /// Takes the field collisions of the pending step events, for a caller that runs
