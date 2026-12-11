@@ -23,7 +23,7 @@ Other client versions share the same mechanics and differ only in their network 
 - **Decompile parity.** Walking, pathing, monster AI, combat, spells, runes, items,
   NPCs, houses, death and logout follow the 7.72 decompile. Ported code cites the C++
   file and function it comes from.
-- **Differential parity lab.** 675 scenarios run on both the decompile and this server
+- **Differential parity lab.** More than 1,300 scenarios run on both the decompile and this server
   and must produce the same trace. They run in CI on every pull request
   ([crates/tfs-rust-parity](crates/tfs-rust-parity/README.md)).
 - **Single-threaded simulation.** Tokio handles sockets and the database. All world
@@ -78,6 +78,7 @@ and Windows are in [docs/COMPILING.md](docs/COMPILING.md).
 | `crates/tfs-rust-parity` | Differential parity lab against the 7.72 decompile |
 | `tools/loadgen` | Headless bot load generator |
 | `tools/packet-proxy` | Packet capture proxy for protocol work |
+| `tools/dashboard` | Operator dashboard for the analytics tables ([README](tools/dashboard/README.md)) |
 | `data/` | Data pack: Lua scripts, monsters, NPCs, items, world map |
 | `lua-defs/` | LuaLS type stubs for script authors |
 

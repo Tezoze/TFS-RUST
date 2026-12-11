@@ -196,7 +196,7 @@ appears as `?<id>`, which is itself a divergence.
 
 ## Coverage (2026-12-10)
 
-1,315 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
+1,321 scenarios. By area: 773 moveuse rules (`mu_*`), 121 monster races and monster
 behaviour (`monster_*`, one per race the lab can name), 58 player spells (every 7.72
 spell words), 53 teleports, 36 summons, 26 movement, 22 depots, 21 pushes, 19 NPCs,
 14 items, 11 runes, 9 PvP, and smaller sets for talk modes, containers, party, buddy

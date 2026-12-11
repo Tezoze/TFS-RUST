@@ -98,4 +98,6 @@ The `Dockerfile` has two stages:
 ## Not for production as-is
 
 The default passwords, the public `key.pem` and account 1/1 are for local play. Change
-them before exposing a server to the internet.
+them before exposing a server to the internet. The Compose file also runs
+`docker/seed_dev_account.sql` on every start, so remove the `seed` service as well. The
+full list is in [COMPILING.md](COMPILING.md#before-opening-the-server-to-the-public).

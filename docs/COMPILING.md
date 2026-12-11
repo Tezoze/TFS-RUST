@@ -63,6 +63,9 @@ The server creates and upgrades the schema itself: it runs the migrations in
 `crates/tfs-rust-db/migrations` on every start. An existing TFS 1.x database is detected
 and upgraded in place.
 
+`schema.sql` in the repository root is the TFS baseline and is optional. If you import
+it first, the server adopts it and runs the later migrations on top.
+
 ## Configure
 
 ```bash
@@ -117,6 +120,39 @@ mysql -u forgottenserver -p forgottenserver < docker/seed_dev_account.sql
 
 That adds account `1`, password `1`, with a God character and one level 100 character
 per vocation.
+
+### The daily save stops the server
+
+With `serverSaveShutdown = true` (the default, like the 7.72 daily reboot) the server
+saves and exits at `serverSaveTime`. Docker Compose restarts it. When you run the binary
+yourself, run it under something that starts it again, for example a systemd unit:
+
+```ini
+[Service]
+WorkingDirectory=/srv/tfs-rust
+ExecStart=/srv/tfs-rust/target/release/tfs-rust
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=180
+```
+
+`KillSignal=SIGINT` makes a stop save everyone first; keep `TimeoutStopSec` above
+`shutdownSaveTimeout`. Set `serverSaveShutdown = false` to save without exiting.
+
+## Before opening the server to the public
+
+- Do not load `docker/seed_dev_account.sql`, or delete account `1` afterwards: it is a
+  God account with the password `1`.
+- Give the database user a real password and keep port 3306 closed to the internet.
+- Generate your own `key.pem` if your players use a client patched with your key.
+- Set `ip` to the address clients reach, and review `rateExp`, `rateSkill`, `rateLoot`
+  and `rateMagic`: `config.lua.dist` ships them above 1, and 7.72 is 1 for all four.
+- Leave `onePlayerOnlinePerAccount = true` unless you want several characters of one
+  account online together.
+- Analytics rows are deleted after `analyticsRetentionDays` and
+  `analyticsHistoryRetentionDays`; the dashboard in `tools/dashboard` is optional.
+- Run the server under a supervisor (see above) so it comes back after the daily save.
 
 ## Test
 
