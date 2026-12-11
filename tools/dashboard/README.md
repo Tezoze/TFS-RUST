@@ -21,6 +21,7 @@ Then open `http://127.0.0.1:8088` and sign in with any user name and that passwo
 | `TFS_DASH_PASSWORD` | required | Sign-in password, at least 8 characters. |
 | `TFS_DASH_ADDR` | `127.0.0.1:8088` | Where it listens. |
 | `TFS_DASH_UTC_OFFSET_MINUTES` | `0` | Time zone for "today" and per-day tables (660 = UTC+11). Clock times on the pages follow the browser. |
+| `TFS_DASH_ALERT_WEBHOOK` | unset | Discord webhook URL. When set, every alert is also posted there. Treat it as a secret; it is never logged. |
 | `TFS_DASH_HEALTH_RETENTION_DAYS` | `30` | Health samples, failed logins and per-minute client activity older than this are deleted hourly. `0` keeps everything. |
 
 Sign-in is HTTP Basic, which is readable on plain HTTP. Keep the default localhost
@@ -28,7 +29,7 @@ address and reach it through an SSH tunnel or a reverse proxy with TLS.
 
 The database user needs `SELECT` on the game database, `DELETE` on `an_health_samples`,
 `an_login_failures`, `an_player_activity` and `an_kill_census`, `INSERT` on
-`an_kill_census`,
+`an_kill_census` and `an_alerts`,
 and `INSERT` and `DELETE` on `an_gold_census` and `an_item_census` (the daily count the
 dashboard takes itself, so the game thread never has to count items). Login history, the
 5-minute online samples and the gamemaster command log are never deleted.
@@ -48,6 +49,11 @@ dashboard takes itself, so the game thread never has to count items). Login hist
 - **Items**: count of every item type in saved inventories and depots, taken once a day,
   with the biggest changes since the previous count.
 - **Trades**: player trades, and which accounts hand the most to which.
+- **Alerts**: what the dashboard raised and whether the webhook took it. Every 5 minutes
+  it checks for late ticks (99th percentile at or above one tick), a silent server,
+  dropped analytics events, a burst of failed logins, an account reaching 50 points on
+  the Suspects page, and gold growth that loot cannot explain. The same alert is not
+  repeated while it cools down (1 to 24 hours by kind). An alert is only a message.
 - **Suspects**: accounts ranked by a score built from the recorded signals (hotkey use on
   a client without hotkeys, a login after many failed tries, very busy or round-the-clock
   clients, machine-even item use or spell timing, one-way gold, trades between accounts on one address, long sessions, many
@@ -67,3 +73,6 @@ The game server fills the tables when `analyticsEnabled = true` in `config.lua`
 
 Nothing here bans, kicks or changes a character. The pages show numbers for a person to
 judge.
+
+Posting to a webhook is an outbound HTTPS request from the dashboard host, so that host
+needs CA certificates installed (`ca-certificates` on Debian and Ubuntu).

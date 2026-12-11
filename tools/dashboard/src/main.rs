@@ -13,6 +13,7 @@
 //! - `TFS_DASH_UTC_OFFSET_MINUTES` (default `0`): time zone for "today" and per-day tables.
 //! - `TFS_DASH_HEALTH_RETENTION_DAYS` (default `30`, `0` keeps everything).
 
+mod alerts;
 mod auth;
 mod census;
 mod chart;
@@ -20,11 +21,13 @@ mod detect;
 mod heatmap;
 mod html;
 mod pages;
+mod pages_alerts;
 mod pages_economy;
 mod pages_security;
 mod pages_suspects;
 mod pages_world;
 mod queries;
+mod queries_alerts;
 mod queries_economy;
 mod queries_security;
 mod queries_suspects;
@@ -42,6 +45,8 @@ pub struct AppState {
     pub db: MySqlPool,
     pub password: std::sync::Arc<str>,
     pub utc_offset_secs: i64,
+    /// Whether alerts are also posted to a webhook (the URL itself stays out of the state).
+    pub alert_webhook_set: bool,
 }
 
 fn env_i64(key: &str, default: i64) -> anyhow::Result<i64> {
@@ -65,6 +70,7 @@ fn router(state: AppState) -> Router {
         .route("/trades", get(pages_economy::trades))
         .route("/world", get(pages_world::world))
         .route("/progress", get(pages_world::progress))
+        .route("/alerts", get(pages_alerts::alerts))
         .route("/suspects", get(pages_suspects::suspects))
         .route("/security", get(pages_security::security))
         .route("/activity", get(pages_security::activity))
@@ -140,12 +146,19 @@ async fn main() -> anyhow::Result<()> {
         .connect(&database_url)
         .await
         .context("connect to the database")?;
+    let webhook = match std::env::var("TFS_DASH_ALERT_WEBHOOK") {
+        Ok(url) if !url.trim().is_empty() => Some(alerts::Webhook::new(url.trim())?),
+        _ => None,
+    };
+    let alert_webhook_set = webhook.is_some();
     tokio::spawn(upkeep_loop(db.clone(), retention_days));
+    tokio::spawn(alerts::alert_loop(db.clone(), webhook));
 
     let state = AppState {
         db,
         password: password.into(),
         utc_offset_secs,
+        alert_webhook_set,
     };
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
