@@ -50,6 +50,8 @@ fn account_link(id: i64) -> String {
 pub struct WorldQuery {
     range: Option<String>,
     floor: Option<i64>,
+    /// `all` shows the whole floor instead of the busy area (only with map pictures).
+    view: Option<String>,
 }
 
 /// The floor to draw: the one asked for if it has data, else the ground floor if it has
@@ -134,15 +136,29 @@ pub async fn world(State(state): State<AppState>, Query(wq): Query<WorldQuery>) 
         for (z, _) in &sorted {
             let class = if *z == floor { "on" } else { "" };
             body.push_str(&format!(
-                r#"<a class="{class}" href="/world?range={}&amp;floor={z}">Floor {z}</a>"#,
-                range.key
+                r#"<a class="{class}" href="/world?range={}&amp;floor={z}{view}">Floor {z}</a>"#,
+                range.key,
+                view = if wq.view.as_deref() == Some("all") {
+                    "&amp;view=all"
+                } else {
+                    ""
+                }
             ));
         }
         body.push_str("</nav>");
         let cells = q::heat_cells(db, since, floor).await?;
-        body.push_str(&heatmap::render(&cells));
+        let backdrop = state.map_pictures.as_ref().and_then(|p| p.backdrop(floor));
+        let whole = wq.view.as_deref() == Some("all");
+        if backdrop.is_some() {
+            let (busy, all) = if whole { ("", "on") } else { ("on", "") };
+            body.push_str(&format!(
+                r#"<nav class="ranges"><a class="{busy}" href="/world?range={key}&amp;floor={floor}">Busy area</a><a class="{all}" href="/world?range={key}&amp;floor={floor}&amp;view=all">Whole floor</a></nav>"#,
+                key = range.key
+            ));
+        }
+        body.push_str(&heatmap::render(&cells, backdrop.as_ref(), whole));
     } else {
-        body.push_str(&heatmap::render(&[]));
+        body.push_str(&heatmap::render(&[], None, false));
     }
     body.push_str("</section>");
 
