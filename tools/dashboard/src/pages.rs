@@ -40,9 +40,9 @@ impl IntoResponse for PageError {
     }
 }
 
-type PageResult = Result<Html<String>, PageError>;
+pub type PageResult = Result<Html<String>, PageError>;
 
-fn unix_now() -> i64 {
+pub fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
@@ -55,7 +55,7 @@ pub fn day_start(now: i64, offset_secs: i64) -> i64 {
 
 #[derive(Deserialize, Default)]
 pub struct RangeQuery {
-    range: Option<String>,
+    pub range: Option<String>,
 }
 
 /// A page's time range: key, seconds back, and bucket width.

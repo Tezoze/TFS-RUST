@@ -10,13 +10,17 @@
 //! writer thread: `writer.c` `Log("game")` (logins with IP), `Log("load")` (players online
 //! every 5 minutes), `Log("lag")` and `Log("netload")`.
 
+pub(crate) mod economy;
 pub(crate) mod writer;
 
 use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 
-use tfs_rust_db::analytics::{HealthSampleRow, LoginHistoryRow, OnlineSampleRow, SessionKind};
+use tfs_rust_db::analytics::{
+    EconomySampleRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginHistoryRow,
+    OnlineSampleRow, SessionKind,
+};
 
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -33,6 +37,9 @@ pub enum AnalyticsEvent {
     Session(LoginHistoryRow),
     Online(OnlineSampleRow),
     Health(HealthSampleRow),
+    Gold(GoldFlowRow),
+    Transfer(ItemTransferRow),
+    Economy(EconomySampleRow),
 }
 
 /// Game-thread end of the analytics queue.
@@ -45,6 +52,8 @@ pub struct Analytics {
     last_recv_bytes: u64,
     last_send_bytes: u64,
     next_online_sample: Instant,
+    /// Gold rolled into monster loot since the last window sample.
+    pub(crate) loot_gold: u64,
 }
 
 impl Default for Analytics {
@@ -63,6 +72,7 @@ impl Analytics {
             last_recv_bytes: 0,
             last_send_bytes: 0,
             next_online_sample: Instant::now(),
+            loot_gold: 0,
         }
     }
 
@@ -101,7 +111,7 @@ pub(crate) fn clamp_u32<T: TryInto<u32>>(value: T) -> u32 {
     value.try_into().unwrap_or(u32::MAX)
 }
 
-fn unix_now() -> i64 {
+pub(crate) fn unix_now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
@@ -169,6 +179,16 @@ pub(crate) fn record_window(world: &mut GameWorld, now: Instant) {
         events_dropped,
     };
     world.analytics.emit(AnalyticsEvent::Health(row));
+
+    let loot_gold = std::mem::take(&mut world.analytics.loot_gold);
+    if loot_gold > 0 {
+        world
+            .analytics
+            .emit(AnalyticsEvent::Economy(EconomySampleRow {
+                time,
+                loot_gold,
+            }));
+    }
 
     if now >= world.analytics.next_online_sample {
         world.analytics.next_online_sample = now + ONLINE_SAMPLE_INTERVAL;

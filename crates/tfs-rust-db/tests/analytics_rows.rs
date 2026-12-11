@@ -5,8 +5,9 @@
 
 use sqlx::Row;
 use tfs_rust_db::analytics::{
-    HealthSampleRow, LoginHistoryRow, OnlineSampleRow, SessionKind, insert_health_samples,
-    insert_login_history, insert_online_samples,
+    EconomySampleRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginHistoryRow,
+    OnlineSampleRow, SessionKind, TransferKind, insert_economy_samples, insert_gold_flows,
+    insert_health_samples, insert_item_transfers, insert_login_history, insert_online_samples,
 };
 use tfs_rust_db::pool::{DbPool, DbPoolConnectOptions};
 
@@ -27,6 +28,9 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
         "DELETE FROM an_login_history WHERE player_id = 9201",
         "DELETE FROM an_online_samples WHERE time = 77",
         "DELETE FROM an_health_samples WHERE time = 77",
+        "DELETE FROM an_gold_flows WHERE player_id = 9201",
+        "DELETE FROM an_item_transfers WHERE from_player = 9201",
+        "DELETE FROM an_economy_samples WHERE time = 77",
     ] {
         sqlx::query(sql).execute(pool.inner()).await.expect(sql);
     }
@@ -128,4 +132,78 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
     assert_eq!(row.get::<u32, _>("beat_lateness_ms_max"), 8);
     assert_eq!(row.get::<u64, _>("recv_bytes"), 5_000_000_000);
     assert_eq!(row.get::<u64, _>("events_dropped"), 2);
+
+    insert_gold_flows(
+        &pool,
+        &[
+            GoldFlowRow {
+                time: 80,
+                account_id: 55,
+                player_id: PLAYER,
+                amount: 1_250,
+            },
+            GoldFlowRow {
+                time: 81,
+                account_id: 55,
+                player_id: PLAYER,
+                amount: -3_000_000_000,
+            },
+        ],
+    )
+    .await
+    .expect("gold flows");
+    let net: i64 = sqlx::query(
+        "SELECT CAST(SUM(amount) AS SIGNED) AS net FROM an_gold_flows WHERE player_id = 9201",
+    )
+    .fetch_one(pool.inner())
+    .await
+    .expect("gold select")
+    .get("net");
+    assert_eq!(net, 1_250 - 3_000_000_000);
+
+    insert_item_transfers(
+        &pool,
+        &[ItemTransferRow {
+            time: 82,
+            kind: TransferKind::PlayerTrade,
+            from_account: 55,
+            from_player: PLAYER,
+            to_account: 56,
+            to_player: 9_202,
+            item_type: 2_854,
+            count: 1,
+            contained_items: 20,
+            coin_value: 12_345,
+        }],
+    )
+    .await
+    .expect("transfers");
+    let row = sqlx::query(
+        "SELECT kind, to_account, item_type, contained_items, coin_value \
+         FROM an_item_transfers WHERE from_player = 9201",
+    )
+    .fetch_one(pool.inner())
+    .await
+    .expect("transfer select");
+    assert_eq!(row.get::<u8, _>("kind"), 0);
+    assert_eq!(row.get::<u32, _>("to_account"), 56);
+    assert_eq!(row.get::<u16, _>("item_type"), 2_854);
+    assert_eq!(row.get::<u32, _>("contained_items"), 20);
+    assert_eq!(row.get::<u64, _>("coin_value"), 12_345);
+
+    insert_economy_samples(
+        &pool,
+        &[EconomySampleRow {
+            time: 77,
+            loot_gold: 9_000,
+        }],
+    )
+    .await
+    .expect("economy");
+    let loot: u64 = sqlx::query("SELECT loot_gold FROM an_economy_samples WHERE time = 77")
+        .fetch_one(pool.inner())
+        .await
+        .expect("economy select")
+        .get("loot_gold");
+    assert_eq!(loot, 9_000);
 }

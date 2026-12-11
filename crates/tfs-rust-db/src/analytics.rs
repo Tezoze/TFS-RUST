@@ -74,6 +74,115 @@ pub struct HealthSampleRow {
     pub events_dropped: u64,
 }
 
+/// One `an_gold_flows` row: gold an NPC or script gave to (+) or took from (-) a character.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GoldFlowRow {
+    /// Unix seconds.
+    pub time: i64,
+    pub account_id: u32,
+    pub player_id: u32,
+    pub amount: i64,
+}
+
+/// `an_item_transfers.kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferKind {
+    PlayerTrade,
+}
+
+impl TransferKind {
+    fn code(self) -> u8 {
+        match self {
+            Self::PlayerTrade => 0,
+        }
+    }
+}
+
+/// One `an_item_transfers` row: one item (with what is inside it) changing owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ItemTransferRow {
+    /// Unix seconds.
+    pub time: i64,
+    pub kind: TransferKind,
+    pub from_account: u32,
+    pub from_player: u32,
+    pub to_account: u32,
+    pub to_player: u32,
+    pub item_type: u16,
+    pub count: u32,
+    /// Items inside, at any depth.
+    pub contained_items: u32,
+    /// Gold value of all coins in the item and inside it.
+    pub coin_value: u64,
+}
+
+/// One `an_economy_samples` row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EconomySampleRow {
+    /// Unix seconds at the end of the window.
+    pub time: i64,
+    /// Gold rolled into monster loot in the window.
+    pub loot_gold: u64,
+}
+
+/// Insert gold given and taken rows in one statement. Empty input does nothing.
+pub async fn insert_gold_flows(pool: &DbPool, rows: &[GoldFlowRow]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut qb = QueryBuilder::<MySql>::new(
+        "INSERT INTO `an_gold_flows` (`time`, `account_id`, `player_id`, `amount`) ",
+    );
+    qb.push_values(rows, |mut b, r| {
+        b.push_bind(r.time)
+            .push_bind(r.account_id)
+            .push_bind(r.player_id)
+            .push_bind(r.amount);
+    });
+    qb.build().execute(pool.inner()).await?;
+    Ok(())
+}
+
+/// Insert item transfer rows in one statement. Empty input does nothing.
+pub async fn insert_item_transfers(pool: &DbPool, rows: &[ItemTransferRow]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut qb = QueryBuilder::<MySql>::new(
+        "INSERT INTO `an_item_transfers` \
+         (`time`, `kind`, `from_account`, `from_player`, `to_account`, `to_player`, \
+          `item_type`, `count`, `contained_items`, `coin_value`) ",
+    );
+    qb.push_values(rows, |mut b, r| {
+        b.push_bind(r.time)
+            .push_bind(r.kind.code())
+            .push_bind(r.from_account)
+            .push_bind(r.from_player)
+            .push_bind(r.to_account)
+            .push_bind(r.to_player)
+            .push_bind(r.item_type)
+            .push_bind(r.count)
+            .push_bind(r.contained_items)
+            .push_bind(r.coin_value);
+    });
+    qb.build().execute(pool.inner()).await?;
+    Ok(())
+}
+
+/// Insert economy samples. A second sample in the same second replaces the first.
+pub async fn insert_economy_samples(pool: &DbPool, rows: &[EconomySampleRow]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut qb =
+        QueryBuilder::<MySql>::new("REPLACE INTO `an_economy_samples` (`time`, `loot_gold`) ");
+    qb.push_values(rows, |mut b, r| {
+        b.push_bind(r.time).push_bind(r.loot_gold);
+    });
+    qb.build().execute(pool.inner()).await?;
+    Ok(())
+}
+
 /// Insert login and logout rows in one statement. Empty input does nothing.
 pub async fn insert_login_history(pool: &DbPool, rows: &[LoginHistoryRow]) -> Result<()> {
     if rows.is_empty() {

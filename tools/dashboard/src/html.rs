@@ -154,9 +154,12 @@ pub fn range_links(path: &str, current: &str, options: &[(&str, &str)]) -> Strin
     out
 }
 
-const NAV: [(&str, &str); 4] = [
+const NAV: [(&str, &str); 7] = [
     ("/", "Overview"),
     ("/population", "Population"),
+    ("/economy", "Economy"),
+    ("/items", "Items"),
+    ("/trades", "Trades"),
     ("/health", "Server health"),
     ("/logins", "Logins"),
 ];

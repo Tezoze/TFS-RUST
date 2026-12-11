@@ -105,7 +105,15 @@ impl GameWorld {
                     self.monster_create_at_creature(monster_id, ItemTypeId(type_id), value)
                 };
                 match created {
-                    Ok(Some(iid)) => self.apply_loot_block_attributes(iid, block),
+                    Ok(Some(iid)) => {
+                        self.apply_loot_block_attributes(iid, block);
+                        let coins = if into_bag { 1 } else { value.max(1) };
+                        crate::analytics::economy::note_loot_coins(
+                            self,
+                            ItemTypeId(type_id),
+                            crate::analytics::clamp_u32(coins),
+                        );
+                    }
                     // The item fell onto the map and was deleted at once.
                     Ok(None) => {}
                     // `catch(RESULT)`: stop creating this entry.

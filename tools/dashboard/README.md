@@ -26,14 +26,21 @@ Then open `http://127.0.0.1:8088` and sign in with any user name and that passwo
 Sign-in is HTTP Basic, which is readable on plain HTTP. Keep the default localhost
 address and reach it through an SSH tunnel or a reverse proxy with TLS.
 
-The database user needs `SELECT` on the game database and `DELETE` on
-`an_health_samples`. Login history and the 5-minute online samples are never deleted.
+The database user needs `SELECT` on the game database, `DELETE` on `an_health_samples`,
+and `INSERT` and `DELETE` on `an_gold_census` and `an_item_census` (the daily count the
+dashboard takes itself, so the game thread never has to count items). Login history and
+the 5-minute online samples are never deleted.
 
 ## Pages
 
 - **Overview**: online now, today's peak, logins today, worst tick lateness, events dropped.
 - **Population**: players online over time, session lengths, logins per day and hour,
   active characters by vocation and level.
+- **Economy**: gold held and banked, gold through NPCs, gold rolled into monster loot,
+  the gold ledger (flags growth that loot cannot explain), richest characters.
+- **Items**: count of every item type in saved inventories and depots, taken once a day,
+  with the biggest changes since the previous count.
+- **Trades**: player trades, and which accounts hand the most to which.
 - **Server health**: tick lateness and duration, command queue, Lua time, traffic.
 - **Logins**: login and logout history with IP; filter by character, IP or `account:<id>`.
 

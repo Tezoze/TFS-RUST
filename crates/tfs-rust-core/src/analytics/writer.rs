@@ -12,8 +12,9 @@ use tokio::sync::mpsc;
 
 use tfs_rust_db::DbPool;
 use tfs_rust_db::analytics::{
-    HealthSampleRow, LoginHistoryRow, OnlineSampleRow, SessionKind, insert_health_samples,
-    insert_login_history, insert_online_samples,
+    EconomySampleRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginHistoryRow,
+    OnlineSampleRow, SessionKind, insert_economy_samples, insert_gold_flows, insert_health_samples,
+    insert_item_transfers, insert_login_history, insert_online_samples,
 };
 
 use super::AnalyticsEvent;
@@ -31,11 +32,19 @@ pub(crate) struct Batch {
     pub sessions: Vec<LoginHistoryRow>,
     pub online: Vec<OnlineSampleRow>,
     pub health: Vec<HealthSampleRow>,
+    pub gold: Vec<GoldFlowRow>,
+    pub transfers: Vec<ItemTransferRow>,
+    pub economy: Vec<EconomySampleRow>,
 }
 
 impl Batch {
     fn len(&self) -> usize {
-        self.sessions.len() + self.online.len() + self.health.len()
+        self.sessions.len()
+            + self.online.len()
+            + self.health.len()
+            + self.gold.len()
+            + self.transfers.len()
+            + self.economy.len()
     }
 }
 
@@ -63,6 +72,9 @@ pub(crate) fn split_batch(events: &[AnalyticsEvent], open: &mut OpenSessions) ->
             }
             AnalyticsEvent::Online(row) => batch.online.push(row),
             AnalyticsEvent::Health(row) => batch.health.push(row),
+            AnalyticsEvent::Gold(row) => batch.gold.push(row),
+            AnalyticsEvent::Transfer(row) => batch.transfers.push(row),
+            AnalyticsEvent::Economy(row) => batch.economy.push(row),
         }
     }
     batch
@@ -72,6 +84,9 @@ async fn write_batch(db: &DbPool, batch: &Batch) -> tfs_rust_db::error::Result<(
     insert_login_history(db, &batch.sessions).await?;
     insert_online_samples(db, &batch.online).await?;
     insert_health_samples(db, &batch.health).await?;
+    insert_gold_flows(db, &batch.gold).await?;
+    insert_item_transfers(db, &batch.transfers).await?;
+    insert_economy_samples(db, &batch.economy).await?;
     Ok(())
 }
 

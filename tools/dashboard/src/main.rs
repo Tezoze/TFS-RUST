@@ -2,7 +2,8 @@
 //!
 //! A separate program: it only reads the `an_*` tables the game server's analytics writer
 //! fills, so a slow page or a crash here cannot touch the game. It never bans, kicks or
-//! changes game data. The one write it does is deleting old health samples.
+//! changes game data. Its only writes are its own daily gold and item census and deleting
+//! old health samples.
 //!
 //! Environment:
 //! - `DATABASE_URL` (required): the game database, e.g. `mysql://user:pass@127.0.0.1/tfs`.
@@ -13,10 +14,13 @@
 //! - `TFS_DASH_HEALTH_RETENTION_DAYS` (default `30`, `0` keeps everything).
 
 mod auth;
+mod census;
 mod chart;
 mod html;
 mod pages;
+mod pages_economy;
 mod queries;
+mod queries_economy;
 
 use std::time::Duration;
 
@@ -48,6 +52,9 @@ fn router(state: AppState) -> Router {
         .route("/population", get(pages::population))
         .route("/health", get(pages::health))
         .route("/logins", get(pages::logins))
+        .route("/economy", get(pages_economy::economy))
+        .route("/items", get(pages_economy::items))
+        .route("/trades", get(pages_economy::trades))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth::require_password,
@@ -55,14 +62,26 @@ fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Delete health samples older than the retention once an hour.
-async fn prune_loop(db: MySqlPool, retention_days: i64) {
+/// Hourly upkeep: take the daily gold and item census when it is due, and delete health
+/// samples older than the retention (`retention_days` 0 keeps them).
+async fn upkeep_loop(db: MySqlPool, retention_days: i64) {
     let mut tick = tokio::time::interval(Duration::from_secs(3_600));
     loop {
         tick.tick().await;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+        let now = pages::unix_now();
+        match census::last_census_time(&db).await {
+            Ok(last) if last.is_none_or(|t| now - t >= census::CENSUS_INTERVAL_SECS) => {
+                match census::take_census(&db, now).await {
+                    Ok(()) => tracing::info!("gold and item census taken"),
+                    Err(e) => tracing::warn!(error = %e, "census failed"),
+                }
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(error = %e, "reading the last census failed"),
+        }
+        if retention_days <= 0 {
+            continue;
+        }
         match queries::prune_health_samples(&db, now - retention_days * 86_400).await {
             Ok(0) => {}
             Ok(rows) => tracing::info!(rows, "pruned old health samples"),
@@ -95,9 +114,7 @@ async fn main() -> anyhow::Result<()> {
         .connect(&database_url)
         .await
         .context("connect to the database")?;
-    if retention_days > 0 {
-        tokio::spawn(prune_loop(db.clone(), retention_days));
-    }
+    tokio::spawn(upkeep_loop(db.clone(), retention_days));
 
     let state = AppState {
         db,
