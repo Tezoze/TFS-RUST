@@ -11,6 +11,7 @@ use rustc_hash::FxHashMap;
 use tfs_rust_common::ConnId;
 use tfs_rust_db::analytics::{GmCommandRow, PlayerActivityRow};
 
+use super::timing::ActionTiming;
 use super::{AnalyticsEvent, unix_now};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -40,6 +41,8 @@ impl Counts {
 #[derive(Debug)]
 pub(crate) struct ActivityCounters {
     by_creature: FxHashMap<CreatureId, Counts>,
+    /// Item-use and talk timing; kept across flushes until the character leaves or idles.
+    timing: FxHashMap<CreatureId, ActionTiming>,
     next_flush: Instant,
 }
 
@@ -47,6 +50,7 @@ impl Default for ActivityCounters {
     fn default() -> Self {
         Self {
             by_creature: FxHashMap::default(),
+            timing: FxHashMap::default(),
             next_flush: Instant::now() + FLUSH_INTERVAL,
         }
     }
@@ -60,11 +64,21 @@ fn counts_for(world: &mut GameWorld, conn_id: ConnId) -> Option<&mut Counts> {
     Some(world.analytics.activity.by_creature.entry(cid).or_default())
 }
 
-/// Count one game packet from `conn_id`'s client.
-pub(crate) fn note_packet(world: &mut GameWorld, conn_id: ConnId, class: CmdObsClass) {
-    let Some(counts) = counts_for(world, conn_id) else {
+/// Count one game packet from `conn_id`'s client, taken by the game thread at `now`.
+pub(crate) fn note_packet(
+    world: &mut GameWorld,
+    conn_id: ConnId,
+    class: CmdObsClass,
+    now: Instant,
+) {
+    if !world.analytics.is_enabled() {
+        return;
+    }
+    let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() else {
         return;
     };
+    let activity = &mut world.analytics.activity;
+    let counts = activity.by_creature.entry(cid).or_default();
     let slot = match class {
         CmdObsClass::Walk => &mut counts.walk,
         CmdObsClass::Use => &mut counts.use_,
@@ -72,6 +86,11 @@ pub(crate) fn note_packet(world: &mut GameWorld, conn_id: ConnId, class: CmdObsC
         CmdObsClass::Other => &mut counts.other,
     };
     *slot = slot.saturating_add(1);
+    match class {
+        CmdObsClass::Use => activity.timing.entry(cid).or_default().use_.note(now),
+        CmdObsClass::Talk => activity.timing.entry(cid).or_default().talk.note(now),
+        CmdObsClass::Walk | CmdObsClass::Other => {}
+    }
 }
 
 /// Count one request the server answered with a cancel message.
@@ -93,6 +112,13 @@ fn emit_counts(world: &mut GameWorld, cid: CreatureId, counts: Counts, time: i64
     if counts.is_empty() {
         return;
     }
+    let (use_gaps, talk_gaps) = world
+        .analytics
+        .activity
+        .timing
+        .get_mut(&cid)
+        .map_or_else(Default::default, |t| (t.use_.take(), t.talk.take()));
+    let position = world.creatures.get(cid).map(|k| k.position());
     let Some(player) = world.creatures.player(cid) else {
         return;
     };
@@ -106,6 +132,11 @@ fn emit_counts(world: &mut GameWorld, cid: CreatureId, counts: Counts, time: i64
         other_packets: counts.other,
         refusals: counts.refusals,
         hotkey_uses_772: counts.hotkey_uses_772,
+        pos_x: position.map_or(0, |p| p.x),
+        pos_y: position.map_or(0, |p| p.y),
+        pos_z: position.map_or(0, |p| p.z),
+        use_gaps,
+        talk_gaps,
     };
     world.analytics.emit(AnalyticsEvent::Activity(row));
 }
@@ -115,6 +146,7 @@ pub(crate) fn flush_creature(world: &mut GameWorld, cid: CreatureId) {
     if let Some(counts) = world.analytics.activity.by_creature.remove(&cid) {
         emit_counts(world, cid, counts, unix_now());
     }
+    world.analytics.activity.timing.remove(&cid);
 }
 
 /// Write out every character's counters when a minute has passed.
@@ -130,6 +162,11 @@ pub(crate) fn flush_if_due(world: &mut GameWorld, now: Instant) {
     }
     // Keep the allocation for the next minute.
     world.analytics.activity.by_creature = drained;
+    world
+        .analytics
+        .activity
+        .timing
+        .retain(|_, timing| !timing.is_stale(now));
 }
 
 /// Record a talkaction a character with gamemaster access ran.
@@ -186,15 +223,15 @@ mod tests {
     #[test]
     fn packets_and_refusals_add_up_per_character_until_the_minute_flush() {
         let (mut world, mut rx, _cid, conn) = world_with_player();
-        note_packet(&mut world, conn, CmdObsClass::Walk);
-        note_packet(&mut world, conn, CmdObsClass::Walk);
-        note_packet(&mut world, conn, CmdObsClass::Use);
-        note_packet(&mut world, conn, CmdObsClass::Talk);
-        note_packet(&mut world, conn, CmdObsClass::Other);
+        note_packet(&mut world, conn, CmdObsClass::Walk, Instant::now());
+        note_packet(&mut world, conn, CmdObsClass::Walk, Instant::now());
+        note_packet(&mut world, conn, CmdObsClass::Use, Instant::now());
+        note_packet(&mut world, conn, CmdObsClass::Talk, Instant::now());
+        note_packet(&mut world, conn, CmdObsClass::Other, Instant::now());
         note_refusal(&mut world, conn);
         note_hotkey_use_without_hotkeys(&mut world, conn);
         // A connection with no character counts nothing.
-        note_packet(&mut world, ConnId(99), CmdObsClass::Walk);
+        note_packet(&mut world, ConnId(99), CmdObsClass::Walk, Instant::now());
 
         let start = Instant::now();
         flush_if_due(&mut world, start);
@@ -222,7 +259,7 @@ mod tests {
     #[test]
     fn a_logout_writes_the_counters_out_before_the_character_is_gone() {
         let (mut world, mut rx, cid, conn) = world_with_player();
-        note_packet(&mut world, conn, CmdObsClass::Use);
+        note_packet(&mut world, conn, CmdObsClass::Use, Instant::now());
         flush_creature(&mut world, cid);
         assert!(matches!(rx.try_recv(), Ok(AnalyticsEvent::Activity(r)) if r.use_packets == 1));
         flush_creature(&mut world, cid);
@@ -266,5 +303,39 @@ mod tests {
         world.send_cancel_message(conn, crate::return_value::ReturnValue::NotPossible);
         world.send_player_failure_text(cid, "You are exhausted.");
         assert_eq!(world.analytics.activity.by_creature[&cid].refusals, 2);
+    }
+
+    #[test]
+    fn the_minute_row_carries_the_position_and_the_spacing_of_uses_and_talk() {
+        let (mut world, mut rx, _cid, conn) = world_with_player();
+        let t0 = Instant::now();
+        for ms in [0, 2_000, 4_000, 6_000] {
+            note_packet(
+                &mut world,
+                conn,
+                CmdObsClass::Use,
+                t0 + Duration::from_millis(ms),
+            );
+        }
+        note_packet(&mut world, conn, CmdObsClass::Talk, t0);
+        note_packet(&mut world, conn, CmdObsClass::Walk, t0);
+        flush_if_due(&mut world, t0 + FLUSH_INTERVAL + Duration::from_secs(1));
+        let Ok(AnalyticsEvent::Activity(row)) = rx.try_recv() else {
+            panic!("expected an activity row");
+        };
+        assert_eq!((row.pos_x, row.pos_y, row.pos_z), (100, 100, 7));
+        assert_eq!(row.use_gaps.count, 3);
+        assert_eq!(row.use_gaps.sum_ms, 6_000);
+        assert_eq!(row.use_gaps.sumsq_ms, 3 * 2_000 * 2_000);
+        assert_eq!(row.use_gaps.min_ms, 2_000);
+        assert_eq!(row.talk_gaps.count, 0, "one talk packet has no gap yet");
+        assert_eq!(world.analytics.activity.timing.len(), 1);
+
+        // Idle past the longest gap: the timing entry is dropped at the next flush.
+        flush_if_due(
+            &mut world,
+            t0 + FLUSH_INTERVAL * 2 + crate::analytics::timing::MAX_GAP,
+        );
+        assert!(world.analytics.activity.timing.is_empty());
     }
 }

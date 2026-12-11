@@ -151,6 +151,25 @@ pub struct PlayerActivityRow {
     pub refusals: u32,
     /// Hotkey-style item uses from a client version that has no hotkeys.
     pub hotkey_uses_772: u32,
+    /// Where the character stood when the minute ended.
+    pub pos_x: u16,
+    pub pos_y: u16,
+    pub pos_z: u8,
+    /// Spacing between item-use packets.
+    pub use_gaps: GapSummary,
+    /// Spacing between talk packets (spells are talk).
+    pub talk_gaps: GapSummary,
+}
+
+/// The gaps between one kind of packet from one client in one minute, in milliseconds.
+/// Count, sum and sum of squares are enough to work out the mean and the spread later.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GapSummary {
+    pub count: u32,
+    pub sum_ms: u64,
+    pub sumsq_ms: u64,
+    /// Shortest gap; 0 when `count` is 0.
+    pub min_ms: u32,
 }
 
 /// Longest command text an `an_gm_commands` row keeps.
@@ -217,7 +236,9 @@ pub async fn insert_player_activity(pool: &DbPool, rows: &[PlayerActivityRow]) -
     let mut qb = QueryBuilder::<MySql>::new(
         "INSERT INTO `an_player_activity` \
          (`time`, `account_id`, `player_id`, `walk_packets`, `use_packets`, `talk_packets`, \
-          `other_packets`, `refusals`, `hotkey_uses_772`) ",
+          `other_packets`, `refusals`, `hotkey_uses_772`, `pos_x`, `pos_y`, `pos_z`, \
+          `use_gaps`, `use_gap_sum_ms`, `use_gap_sumsq_ms`, `use_gap_min_ms`, \
+          `talk_gaps`, `talk_gap_sum_ms`, `talk_gap_sumsq_ms`, `talk_gap_min_ms`) ",
     );
     qb.push_values(rows, |mut b, r| {
         b.push_bind(r.time)
@@ -228,7 +249,18 @@ pub async fn insert_player_activity(pool: &DbPool, rows: &[PlayerActivityRow]) -
             .push_bind(r.talk_packets)
             .push_bind(r.other_packets)
             .push_bind(r.refusals)
-            .push_bind(r.hotkey_uses_772);
+            .push_bind(r.hotkey_uses_772)
+            .push_bind(r.pos_x)
+            .push_bind(r.pos_y)
+            .push_bind(r.pos_z)
+            .push_bind(r.use_gaps.count)
+            .push_bind(r.use_gaps.sum_ms)
+            .push_bind(r.use_gaps.sumsq_ms)
+            .push_bind(r.use_gaps.min_ms)
+            .push_bind(r.talk_gaps.count)
+            .push_bind(r.talk_gaps.sum_ms)
+            .push_bind(r.talk_gaps.sumsq_ms)
+            .push_bind(r.talk_gaps.min_ms);
     });
     qb.build().execute(pool.inner()).await?;
     Ok(())

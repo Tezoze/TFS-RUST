@@ -12,6 +12,7 @@
 
 pub(crate) mod economy;
 pub(crate) mod security;
+pub(crate) mod timing;
 pub(crate) mod writer;
 
 use std::time::{Duration, Instant};
