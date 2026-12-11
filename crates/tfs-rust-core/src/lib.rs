@@ -123,7 +123,7 @@ mod skill_timer;
 pub mod spawn;
 pub mod spell;
 pub mod stability;
-mod stack_part_move_772;
+mod stack_move_772;
 mod stamina;
 mod stepping_tiles;
 mod subsystem_counters;

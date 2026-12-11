@@ -292,6 +292,20 @@ impl GameWorld {
             self.check_map_destination(actor, item_id, &from_cylinder, &to_cylinder)?;
         }
 
+        // Stacks merged or moved by part into a slot or a container: 7.72 `TCreature::Move`.
+        if let Some(done) = self.try_stack_move_772(
+            acting_player,
+            &from_cylinder,
+            &to_cylinder,
+            item_id,
+            count,
+            flags,
+        ) {
+            let moved = done?;
+            self.notify_trades(moved);
+            return Ok(moved);
+        }
+
         let (to_work, mut to_merge_item, flags) =
             self.resolve_move_destination(to_cylinder, item_id, source_parent, flags)?;
 
@@ -462,9 +476,7 @@ impl GameWorld {
                             self.notify_container_stack_merge(dest_cid, merge_id);
                             return Ok(merge_id);
                         }
-                        return self.move_stack_part_from_tile_into_container(
-                            from_pos, item_id, m_move, dest_cid, dest_idx,
-                        );
+                        return Err(ReturnValue::NotPossible);
                     }
                     let dest_has_room = self
                         .container_registry
@@ -498,23 +510,28 @@ impl GameWorld {
                     let to_pos = *to_pos;
 
                     if is_stackable && m_move < item_count {
-                        let rv = self.container_query_remove(
+                        self.container_query_remove(
                             from_cid,
                             item_id,
                             u32::from(m_move),
                             flags,
                             acting_player,
-                        );
-                        rv?;
-                        self.container_remove_thing(from_cid, item_id, u32::from(m_move))?;
-                        let new_item = self
-                            .items
-                            .get(item_id)
-                            .ok_or(ReturnValue::NotPossible)?
-                            .clone_for_split(m_move);
-                        let new_id = self.items.insert(new_item);
-                        self.internal_add_item_to_tile(to_pos, new_id, flags)?;
-                        return Ok(new_id);
+                        )?;
+                        return self.move_stack_part_to_tile(item_id, m_move, to_pos, flags);
+                    }
+                    if is_stackable
+                        && let Some(merge_id) =
+                            self.stack_merge_target_on_tile(item_id, to_pos, m_move, flags)
+                    {
+                        self.container_query_remove(
+                            from_cid,
+                            item_id,
+                            u32::from(m_move),
+                            flags,
+                            acting_player,
+                        )?;
+                        self.stack_merge_772(item_id, merge_id, m_move, flags)?;
+                        return Ok(merge_id);
                     }
                     let rv = self.container_query_remove(
                         from_cid,
@@ -929,9 +946,7 @@ impl GameWorld {
                     let to_pos = *to_pos;
 
                     if is_stackable && m_move < item_count {
-                        return self.move_stack_part_from_hand_to_tile(
-                            cid, slot, item_id, m_move, to_pos, flags,
-                        );
+                        return self.move_stack_part_to_tile(item_id, m_move, to_pos, flags);
                     }
                     // 7.72 `Move` (`operate.cc:1404-1458`): the emptied slot is announced,
                     // the object lands on the map, and only then does `NotifyCreature` send
@@ -967,10 +982,8 @@ impl GameWorld {
                     if *from_slot == *to_slot {
                         return Ok(item_id);
                     }
-                    if is_stackable && m_move < item_count {
-                        return self.move_stack_part_between_slots(
-                            cid, *from_slot, *to_slot, item_id, m_move,
-                        );
+                    if is_stackable && m < item_count {
+                        return Err(ReturnValue::NotPossible);
                     }
                     let dest_id = self.get_player_inventory_item(cid, *to_slot);
                     if let Some(did) = dest_id {

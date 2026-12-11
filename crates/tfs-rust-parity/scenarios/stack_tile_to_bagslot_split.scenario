@@ -1,0 +1,14 @@
+# Stack move `tile_to_bagslot_split` (cract.c TCreature::Move, operate.c Merge and Move): count 4 of a
+# stack goes from pos:0:1 to inv:bag; the packets and their order are the original's.
+name stack_tile_to_bagslot_split
+seed 780
+beats 60
+arena 7
+player p1 0 0
+equip p1 bag 2854
+item 2853 -1 0
+item 3031 0 1 9
+wire
+at 1 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+
+at 30 p1 send u8:0x78 pos:0:1 u16:3031 u8:1 inv:bag u8:4

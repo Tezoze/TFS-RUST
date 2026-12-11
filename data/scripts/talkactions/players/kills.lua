@@ -74,7 +74,7 @@ function talkaction.onSay(player, words, param)
 	message = message .. "Players you may kill for a banishment:\n"
 	message = message .. "- Within 24 hours " .. killsDayBanishment - lastDay .. " murders.\n"
 	message = message .. "- Within a week " .. killsWeekBanishment - lastWeek .. " murders.\n"
-	message = message .. "- Within a month " .. killsMonthBanishment - lastDay .. " murders.\n"
+	message = message .. "- Within a month " .. killsMonthBanishment - lastMonth .. " murders.\n"
 			
 	player:showTextDialog(3506, message, false)
 	return false

@@ -397,7 +397,7 @@ impl GameWorld {
                     return;
                 }
             };
-            self.lua_script_house_set_owner(house_id, buyer_guid);
+            self.house_change_owner_by_trade(house_id, buyer_guid);
             self.items.remove(item_a);
             self.items.remove(item_b);
             self.close_trade_pair(a, b, false);
@@ -1007,5 +1007,23 @@ mod tests {
             Some(tfs_rust_common::PlayerGuid::new(10))
         );
         assert!(world.trades.sides.is_empty());
+    }
+
+    /// Two characters handing a house back and forth would otherwise never pay rent.
+    #[test]
+    fn house_sold_by_trade_keeps_the_date_its_rent_is_paid_until() {
+        let (mut world, a, b, _, _) = two_traders();
+        open_house_trade(&mut world, a, b);
+        world.houses.records.get_mut(&1).unwrap().paid_until = 1_234;
+        world.player_accept_trade(a);
+        world.player_accept_trade(b);
+        assert_eq!(
+            world.houses.houses.get(&1).and_then(|h| h.owner_guid),
+            Some(tfs_rust_common::PlayerGuid::new(11))
+        );
+        assert_eq!(
+            world.houses.records.get(&1).map(|r| r.paid_until),
+            Some(1_234)
+        );
     }
 }

@@ -571,8 +571,15 @@ impl GameWorld {
         let result = match result {
             Ok(r) => Ok(r),
             Err(rv) => match dest_id {
+                // 7.72 `TCreature::Move`: after a merge took part of the stack, `DestObj`
+                // is `NONE` and the failure of the rest is thrown, with no swap.
                 Some(dest_id)
-                    if Self::is_inventory_move_catch(rv) && Some(dest_id) != Some(item_id) =>
+                    if Self::is_inventory_move_catch(rv)
+                        && Some(dest_id) != Some(item_id)
+                        && self
+                            .items
+                            .get(item_id)
+                            .is_some_and(|i| u32::from(i.count) == source_before) =>
                 {
                     // 772 catch-and-swap (cract.cc:607-623): move the occupying dest item
                     // back to the source cylinder, then retry the original move while

@@ -8,6 +8,7 @@
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use tfs_rust_common::PlayerGuid;
 
 impl GameWorld {
     /// Whether the seller still owns `house_id` and the buyer still owns no house.
@@ -26,5 +27,17 @@ impl GameWorld {
         };
         let owner = self.houses.houses.get(&house_id).and_then(|h| h.owner_guid);
         owner == Some(seller_guid) && self.houses.house_id_for_owner(buyer_guid).is_none()
+    }
+
+    /// Hand the house to the buyer. The rent stays paid until the date the seller had
+    /// paid it to: a fresh month on every sale would let two characters pass a house
+    /// back and forth and never pay rent.
+    pub(crate) fn house_change_owner_by_trade(&mut self, house_id: u32, buyer: PlayerGuid) {
+        let paid_until = self.houses.records.get(&house_id).map(|r| r.paid_until);
+        self.lua_script_house_set_owner(house_id, buyer);
+        if let (Some(paid_until), Some(rec)) = (paid_until, self.houses.records.get_mut(&house_id))
+        {
+            rec.paid_until = paid_until;
+        }
     }
 }
