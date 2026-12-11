@@ -76,6 +76,26 @@ impl LiveTileDocument {
     }
 }
 
+/// Where the live map file is kept: `rel` under the data dir, or, when
+/// `TFS_LIVE_MAP_DIR` names a directory, the same file name inside it. The Docker image
+/// sets it to a volume, since the data dir there is part of the image and a new
+/// container would start without the file.
+pub(crate) fn live_map_file(
+    data_path: &std::path::Path,
+    rel: &str,
+    override_dir: Option<&str>,
+) -> std::path::PathBuf {
+    match override_dir.filter(|d| !d.trim().is_empty()) {
+        Some(dir) => {
+            let name = std::path::Path::new(rel)
+                .file_name()
+                .map_or_else(|| rel.into(), std::ffi::OsStr::to_os_string);
+            std::path::Path::new(dir).join(name)
+        }
+        None => data_path.join(rel),
+    }
+}
+
 impl GameWorld {
     /// Record the pre-mutation tree and mark the tile dirty. House tiles are skipped.
     pub(crate) fn note_live_tile(&mut self, pos: Position) {
@@ -683,6 +703,22 @@ mod tests {
     use crate::test_support::{ensure_walkable_tile, minimal_world};
     use crate::tile::flags as tile_flags;
     use tfs_rust_common::Position;
+
+    /// The live map sits beside the map unless a directory is named for it (Docker).
+    #[test]
+    fn the_live_map_file_follows_the_override_directory() {
+        let data = std::path::Path::new("/srv/data");
+        let rel = "world/forgotten-live.bin";
+        assert_eq!(
+            live_map_file(data, rel, None),
+            std::path::Path::new("/srv/data/world/forgotten-live.bin")
+        );
+        assert_eq!(live_map_file(data, rel, Some(" ")), data.join(rel));
+        assert_eq!(
+            live_map_file(data, rel, Some("/srv/state")),
+            std::path::Path::new("/srv/state/forgotten-live.bin")
+        );
+    }
 
     const SWORD: ItemTypeId = ItemTypeId(2148);
     const DROP: ItemTypeId = ItemTypeId(1987);

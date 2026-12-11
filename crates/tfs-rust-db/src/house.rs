@@ -72,6 +72,85 @@ impl HouseTilesSave {
     }
 }
 
+/// Every house as of one game round: tile rows, `houses` rows and access lists. Written
+/// in one transaction (`HouseStore::save_world`, or with the players of a server save),
+/// so a crash can never leave tiles from one moment beside owners from another.
+#[derive(Debug, Clone, Default)]
+pub struct HouseWorldSave {
+    pub tiles: Vec<TileStoreRow>,
+    pub info: Vec<HouseInfoUpsert>,
+    pub lists: Vec<HouseListRow>,
+}
+
+/// `IOMapSerialize::saveHouseInfo` + `saveHouseItems` inside `tx`. The `houses` rows go
+/// first: `tile_store` and `house_lists` reference them.
+pub(crate) async fn replace_world_houses_tx(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    save: &HouseWorldSave,
+) -> Result<()> {
+    for chunk in save.info.chunks(UPSERT_CHUNK) {
+        house_info_upsert_query(chunk)
+            .build()
+            .execute(&mut **tx)
+            .await?;
+    }
+    sqlx::query("DELETE FROM tile_store")
+        .execute(&mut **tx)
+        .await?;
+    for chunk in save.tiles.chunks(TILE_STORE_INSERT_CHUNK) {
+        let mut qb = QueryBuilder::<MySql>::new("INSERT INTO tile_store (house_id, data) VALUES ");
+        push_insert_values(&mut qb, chunk, |mut b, row| {
+            b.push_bind(row.house_id).push_bind(&row.data);
+        });
+        qb.build().execute(&mut **tx).await?;
+    }
+    sqlx::query("DELETE FROM house_lists")
+        .execute(&mut **tx)
+        .await?;
+    for chunk in save.lists.chunks(UPSERT_CHUNK) {
+        let mut qb =
+            QueryBuilder::<MySql>::new("INSERT INTO house_lists (house_id, listid, list) VALUES ");
+        push_insert_values(&mut qb, chunk, |mut b, row| {
+            b.push_bind(row.house_id)
+                .push_bind(row.listid)
+                .push_bind(&row.list);
+        });
+        qb.build().execute(&mut **tx).await?;
+    }
+    Ok(())
+}
+
+/// The `houses` upsert of `saveHouseInfo` for one chunk of rows.
+fn house_info_upsert_query(chunk: &[HouseInfoUpsert]) -> QueryBuilder<MySql> {
+    let mut qb = QueryBuilder::<MySql>::new(
+        "INSERT INTO houses (id, owner, paid, warnings, name, rent, town_id, \
+         bid, bid_end, last_bid, highest_bidder, size, beds) VALUES ",
+    );
+    push_insert_values(&mut qb, chunk, |mut b, row| {
+        b.push_bind(as_i32(row.id))
+            .push_bind(as_i32(row.owner))
+            .push_bind(row.paid)
+            .push_bind(row.warnings)
+            .push_bind(&row.name)
+            .push_bind(row.rent)
+            .push_bind(row.town_id)
+            .push_bind(row.bid)
+            .push_bind(row.bid_end)
+            .push_bind(row.last_bid)
+            .push_bind(row.highest_bidder)
+            .push_bind(row.size)
+            .push_bind(row.beds);
+    });
+    qb.push(
+        " ON DUPLICATE KEY UPDATE \
+         owner = VALUES(owner), paid = VALUES(paid), warnings = VALUES(warnings), \
+         name = VALUES(name), rent = VALUES(rent), town_id = VALUES(town_id), \
+         bid = VALUES(bid), bid_end = VALUES(bid_end), last_bid = VALUES(last_bid), \
+         highest_bidder = VALUES(highest_bidder), size = VALUES(size), beds = VALUES(beds)",
+    );
+    qb
+}
+
 /// Replace the `tile_store` rows of `save.house_ids` with `save.rows` inside `tx`.
 pub(crate) async fn replace_house_tiles_tx(
     tx: &mut sqlx::Transaction<'_, MySql>,
@@ -155,7 +234,7 @@ impl HouseOwnerRow {
 }
 
 /// Values written by `saveHouseInfo` / boot XML sync.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HouseInfoUpsert {
     pub id: u32,
     pub owner: u32,
@@ -357,37 +436,61 @@ impl<'a> HouseStore<'a> {
                     let pool = self.pool.inner().clone();
                     let chunk = chunk.clone();
                     async move {
-                        let mut qb = QueryBuilder::<MySql>::new(
-                            "INSERT INTO houses (id, owner, paid, warnings, name, rent, town_id, \
-                             bid, bid_end, last_bid, highest_bidder, size, beds) VALUES ",
-                        );
-                        push_insert_values(&mut qb, &chunk, |mut b, row| {
-                            b.push_bind(as_i32(row.id))
-                                .push_bind(as_i32(row.owner))
-                                .push_bind(row.paid)
-                                .push_bind(row.warnings)
-                                .push_bind(&row.name)
-                                .push_bind(row.rent)
-                                .push_bind(row.town_id)
-                                .push_bind(row.bid)
-                                .push_bind(row.bid_end)
-                                .push_bind(row.last_bid)
-                                .push_bind(row.highest_bidder)
-                                .push_bind(row.size)
-                                .push_bind(row.beds);
-                        });
-                        qb.push(
-                            " ON DUPLICATE KEY UPDATE \
-                             owner = VALUES(owner), paid = VALUES(paid), warnings = VALUES(warnings), \
-                             name = VALUES(name), rent = VALUES(rent), town_id = VALUES(town_id), \
-                             bid = VALUES(bid), bid_end = VALUES(bid_end), last_bid = VALUES(last_bid), \
-                             highest_bidder = VALUES(highest_bidder), size = VALUES(size), beds = VALUES(beds)",
-                        );
+                        let mut qb = house_info_upsert_query(&chunk);
                         qb.build().execute(&pool).await
                     }
                 })
                 .await?;
         }
+        Ok(())
+    }
+
+    /// Every house in one transaction (`HouseWorldSave`), together with the depots of
+    /// offline characters that received the movable items of a house they lost
+    /// (`depots`: character id and the depot's new rows). Committing both at once is
+    /// what keeps such an item from existing in the house and in the depot after a crash.
+    pub async fn save_world(
+        &self,
+        save: &HouseWorldSave,
+        depots: &[(u32, Vec<crate::items::ItemRecord>)],
+    ) -> Result<()> {
+        let mut tx = self.pool.inner().begin().await?;
+        for (guid, rows) in depots {
+            crate::items::ItemStore::save_items_tx(
+                &mut tx,
+                as_i32(*guid),
+                crate::items::ItemTable::Depot,
+                rows,
+            )
+            .await?;
+        }
+        replace_world_houses_tx(&mut tx, save).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// An offline rent or auction payment: the payer's depot after the deduction and
+    /// the house row it paid for, in one transaction. A crash can then never keep the
+    /// money and forget the payment, or the other way round.
+    pub async fn pay_from_depot(
+        &self,
+        payer_guid: u32,
+        depot: &[crate::items::ItemRecord],
+        house: &HouseInfoUpsert,
+    ) -> Result<()> {
+        let mut tx = self.pool.inner().begin().await?;
+        crate::items::ItemStore::save_items_tx(
+            &mut tx,
+            as_i32(payer_guid),
+            crate::items::ItemTable::Depot,
+            depot,
+        )
+        .await?;
+        house_info_upsert_query(std::slice::from_ref(house))
+            .build()
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
         Ok(())
     }
 

@@ -147,3 +147,60 @@ async fn banished_accounts_names_and_ips_are_refused_until_the_ban_expires() {
     exec(&pool, "DELETE FROM ip_bans WHERE ip = 16777343").await;
     exec(&pool, "DELETE FROM accounts WHERE id IN (9101, 9102)").await;
 }
+
+/// An expired account ban moves to the history in one step: gone from the bans, in the
+/// history exactly once, also when the expiry runs again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs an empty scratch MariaDB"]
+async fn an_expired_account_ban_moves_to_the_history_once() {
+    let url = std::env::var("TFS_TEST_DATABASE_URL").expect("TFS_TEST_DATABASE_URL");
+    let pool = DbPool::connect(&url, &DbPoolConnectOptions::default())
+        .await
+        .expect("connect");
+    let dir = tfs_rust_db::resolve_migrations_dir().expect("migrations dir");
+    tfs_rust_db::run_migrations(&pool, &dir)
+        .await
+        .expect("migrations");
+    exec(&pool, "DELETE FROM accounts WHERE id = 9111").await;
+    exec(
+        &pool,
+        "INSERT INTO accounts (id, name, password) VALUES (9111, 'expired', 'x')",
+    )
+    .await;
+    exec(
+        &pool,
+        "INSERT INTO players (id, name, account_id, conditions) VALUES (9111, 'Expired Ban', 9111, '')",
+    )
+    .await;
+    exec(
+        &pool,
+        "INSERT INTO account_bans (account_id, reason, banned_at, expires_at, banned_by) \
+         VALUES (9111, 'old', 1, 500, 9111)",
+    )
+    .await;
+
+    let count = async |sql: &'static str| {
+        sqlx::query_scalar::<_, i64>(sql)
+            .fetch_one(pool.inner())
+            .await
+            .expect("count")
+    };
+    tfs_rust_db::startup_ops::expire_ops_rows(&pool, 1_000)
+        .await
+        .expect("expire");
+    tfs_rust_db::startup_ops::expire_ops_rows(&pool, 1_000)
+        .await
+        .expect("expire again");
+    assert_eq!(
+        count("SELECT COUNT(*) FROM account_bans WHERE account_id = 9111").await,
+        0
+    );
+    assert_eq!(
+        count(
+            "SELECT COUNT(*) FROM account_ban_history WHERE account_id = 9111 AND expired_at = 500"
+        )
+        .await,
+        1
+    );
+    exec(&pool, "DELETE FROM accounts WHERE id = 9111").await;
+}

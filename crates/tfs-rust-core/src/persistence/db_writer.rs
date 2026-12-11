@@ -18,10 +18,35 @@
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::sync::{mpsc, oneshot};
 
 type Job = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// Writes queued and not yet finished. The queue has no upper bound, so a database that
+/// stops answering shows up here first.
+static PENDING: AtomicUsize = AtomicUsize::new(0);
+/// Queue length at which the next warning is logged; doubles each time, resets when empty.
+static WARN_AT: AtomicUsize = AtomicUsize::new(BACKLOG_WARN_FLOOR);
+const BACKLOG_WARN_FLOOR: usize = 1024;
+
+/// Count one more queued write; `Some(n)` when the backlog `n` has just passed a warning step.
+fn note_queued() -> Option<usize> {
+    let pending = PENDING.fetch_add(1, Ordering::Relaxed) + 1;
+    let warn_at = WARN_AT.load(Ordering::Relaxed);
+    if pending >= warn_at {
+        WARN_AT.store(warn_at.saturating_mul(2), Ordering::Relaxed);
+        return Some(pending);
+    }
+    None
+}
+
+fn note_finished() {
+    if PENDING.fetch_sub(1, Ordering::Relaxed) == 1 {
+        WARN_AT.store(BACKLOG_WARN_FLOOR, Ordering::Relaxed);
+    }
+}
 
 thread_local! {
     static WRITER: RefCell<Option<mpsc::UnboundedSender<Job>>> = const { RefCell::new(None) };
@@ -32,6 +57,7 @@ fn start_writer() -> Option<mpsc::UnboundedSender<Job>> {
     crate::io_runtime::spawn_io(async move {
         while let Some(job) = rx.recv().await {
             job.await;
+            note_finished();
         }
     })?;
     Some(tx)
@@ -56,9 +82,20 @@ where
             let Some(tx) = slot.as_ref() else {
                 return;
             };
+            // Counted before the send: the writer may finish the job before `send` returns.
+            let backlog = note_queued();
             match tx.send(job) {
-                Ok(()) => return,
+                Ok(()) => {
+                    if let Some(backlog) = backlog {
+                        tracing::warn!(
+                            backlog,
+                            "database write queue is backing up; is the database answering?"
+                        );
+                    }
+                    return;
+                }
                 Err(mpsc::error::SendError(back)) => {
+                    note_finished();
                     job = back;
                     *slot = None;
                 }

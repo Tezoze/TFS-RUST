@@ -15,6 +15,11 @@ use crate::ids::CreatureId;
 use crate::login_out::creature_wire_id;
 use crate::tile::{client_creature_stack_pos, client_creature_stack_pos_cip};
 
+/// Widest X and Y distance at which `protocol_can_see` accepts a body: the viewport half
+/// (8 and 6), its extra far column and row, and the floor offset of up to 7 on the surface.
+const VISIBLE_BODY_RANGE_X: u16 = (MAX_CLIENT_VIEWPORT_X + 1 + 7) as u16;
+const VISIBLE_BODY_RANGE_Y: u16 = (MAX_CLIENT_VIEWPORT_Y + 1 + 7) as u16;
+
 impl GameWorld {
     /// Drop reverse index entries for `conn` (call before removing the forward table).
     pub(crate) fn unindex_known_conn(&mut self, conn: ConnId) {
@@ -157,14 +162,26 @@ impl GameWorld {
         viewer: CreatureId,
         include: impl Fn(Position) -> bool,
     ) {
-        let bodies: Vec<(CreatureId, u32, Position)> = self
-            .creatures
+        let Some(viewer_pos) = self.creatures.get(viewer).map(|k| k.position()) else {
+            return;
+        };
+        // Only bodies near the viewer can pass `can_see_position`, so ask the sector index
+        // for those instead of walking every creature in the world on each player step.
+        let mut nearby = std::mem::take(&mut self.scratch.creature_ids);
+        nearby.clear();
+        self.map.grid.collect_spectators(
+            viewer_pos.x,
+            viewer_pos.y,
+            viewer_pos.z,
+            VISIBLE_BODY_RANGE_X,
+            VISIBLE_BODY_RANGE_Y,
+            &mut nearby,
+        );
+        let wires: Vec<u32> = nearby
             .iter()
-            .map(|(cid, kind)| (cid, creature_wire_id(cid, kind), kind.position()))
-            .collect();
-        let wires: Vec<u32> = bodies
-            .into_iter()
-            .filter_map(|(cid, wire, pos)| {
+            .filter_map(|&cid| {
+                let kind = self.creatures.get(cid)?;
+                let (wire, pos) = (creature_wire_id(cid, kind), kind.position());
                 if !include(pos) || !self.can_see_position(viewer, pos) {
                     return None;
                 }
@@ -177,6 +194,8 @@ impl GameWorld {
                 Some(wire)
             })
             .collect();
+        nearby.clear();
+        self.scratch.creature_ids = nearby;
         for wire in wires {
             self.note_creature_on_client(conn, wire);
         }
@@ -263,6 +282,76 @@ impl GameWorld {
                 continue;
             }
             self.enqueue_outgoing(conn, packet.clone());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use tfs_rust_common::{ConnId, Position};
+
+    use crate::login_out::creature_wire_id;
+    use crate::test_world::support;
+
+    /// The sector lookup must mark exactly the bodies a walk over every creature marks:
+    /// near and far, at the viewport edges, on other floors and far outside the screen.
+    #[test]
+    fn drawn_bodies_match_a_walk_over_every_creature() {
+        for viewer_z in [7u8, 8] {
+            let mut world = support::minimal_world();
+            let viewer_pos = Position::new(200, 200, viewer_z);
+            support::ensure_walkable_tile(
+                &mut world.map,
+                viewer_pos,
+                support::TEST_SYNTHETIC_GROUND_WP,
+            );
+            let conn = ConnId(7);
+            let viewer = support::insert_spectator_player(
+                &mut world,
+                conn,
+                support::test_player("Viewer", viewer_pos),
+            );
+            let mut n = 0;
+            for z in viewer_z.saturating_sub(7)..=viewer_z + 3 {
+                for dx in [
+                    -40i32, -18, -17, -16, -10, -9, -8, 0, 1, 8, 9, 10, 16, 17, 18, 40,
+                ] {
+                    for dy in [
+                        -40i32, -16, -15, -14, -8, -7, -6, 0, 1, 6, 7, 8, 14, 15, 16, 40,
+                    ] {
+                        if dx == 0 && dy == 0 && z == viewer_z {
+                            continue;
+                        }
+                        let pos = Position::new((200 + dx) as u16, (200 + dy) as u16, z);
+                        support::ensure_walkable_tile(
+                            &mut world.map,
+                            pos,
+                            support::TEST_SYNTHETIC_GROUND_WP,
+                        );
+                        n += 1;
+                        support::insert_monster(&mut world, &format!("Rat{n}"), pos, 200);
+                    }
+                }
+            }
+
+            let expected: BTreeSet<u32> = world
+                .creatures
+                .iter()
+                .filter(|(cid, kind)| {
+                    let pos = kind.position();
+                    world.can_see_position(viewer, pos)
+                        && world.viewer_has_creature_on_client(viewer, *cid)
+                        && (0..10).contains(&world.client_stack_index(viewer, pos, *cid))
+                })
+                .map(|(cid, kind)| creature_wire_id(cid, kind))
+                .collect();
+            assert!(expected.len() > 50, "the fixture puts bodies on screen");
+
+            world.replace_client_bodies_with_viewport(conn, viewer);
+            let got: BTreeSet<u32> = world.sessions.on_client[&conn].iter().copied().collect();
+            assert_eq!(got, expected, "viewer floor {viewer_z}");
         }
     }
 }

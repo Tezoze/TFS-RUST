@@ -124,7 +124,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         "protocol version"
     );
 
-    let db = connect_database(config.as_ref()).await?;
+    let (db, save_db, analytics_db) = connect_database(config.as_ref()).await?;
 
     let data_dir = std::env::var("TFS_DATA_DIR").unwrap_or_else(|_| "data".to_string());
     let data_path = PathBuf::from(&data_dir);
@@ -202,8 +202,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         codec,
         mechanics,
     );
+    world.save_db = save_db;
     world.net_load = crate::net_load::NetLoad::new(net_recv_bytes.clone(), net_send_bytes.clone());
-    let (analytics, analytics_writer) = start_analytics(config.as_ref(), &io_handle).await;
+    let (analytics, analytics_writer) = start_analytics(analytics_db, &io_handle);
     world.analytics = analytics;
     world.outfits_db = outfits_db;
     world.quests = content.quests;
@@ -502,7 +503,15 @@ fn shutdown_save_timeout_secs(configured: i64) -> u64 {
 
 /// Connect the MySQL pool (`DATABASE_URL` or `config.lua` `mysql*` keys), lend it to Lua
 /// and run the migrations.
-async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db::DbPool> {
+/// Connect the main pool and the save pool (the same pool twice when
+/// `mysqlSaveConnectionPoolSize` is 0).
+async fn connect_database(
+    config: &ConfigManager,
+) -> anyhow::Result<(
+    tfs_rust_db::DbPool,
+    tfs_rust_db::DbPool,
+    Option<tfs_rust_db::DbPool>,
+)> {
     // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
     let pool_cfg = MysqlPoolConfig::from_config(config)
         .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
@@ -514,27 +523,16 @@ async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db:
         "database pool: mysqlConnection* from config.lua"
     );
     let pool_options = pool_cfg.to_db_pool_options();
-    let db = connect_pool(config, &pool_options).await?;
-    crate::lua::database::bind_lua_db_pool(db.clone());
-    let migrations_dir =
-        tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
-    tfs_rust_db::run_migrations(&db, &migrations_dir)
-        .await
-        .map_err(|e| anyhow::anyhow!("database migrations: {e}"))?;
-    Ok(db)
-}
-
-/// Open a pool on the game database (`DATABASE_URL`, else the `config.lua` `mysql*` keys).
-async fn connect_pool(
-    config: &ConfigManager,
-    pool_options: &tfs_rust_db::DbPoolConnectOptions,
-) -> anyhow::Result<tfs_rust_db::DbPool> {
-    match std::env::var("DATABASE_URL") {
+    enum Target {
+        Url(String),
+        Keys(DbConfig),
+    }
+    let target = match std::env::var("DATABASE_URL") {
         Ok(url) => {
             info!(
                 "database: using DATABASE_URL from environment (overrides config.lua mysql* keys)"
             );
-            tfs_rust_db::DbPool::connect(&url, pool_options).await
+            Target::Url(url)
         }
         Err(_) => {
             let db_cfg = DbConfig::from_config(config)
@@ -546,6 +544,12 @@ async fn connect_pool(
                 database = %db_cfg.database,
                 "database: using mysql* keys from config.lua (set DATABASE_URL to override)"
             );
+            Target::Keys(db_cfg)
+        }
+    };
+    let connect = async |options: &tfs_rust_db::DbPoolConnectOptions| match &target {
+        Target::Url(url) => tfs_rust_db::DbPool::connect(url, options).await,
+        Target::Keys(db_cfg) => {
             // Passed as separate values, never spliced into a URL: a password may hold
             // `@`, `:`, `/`, `#`, `%` or `?`.
             let parts = tfs_rust_db::DbConnectParts {
@@ -555,42 +559,61 @@ async fn connect_pool(
                 password: &db_cfg.pass,
                 database: &db_cfg.database,
             };
-            tfs_rust_db::DbPool::connect_parts(&parts, pool_options).await
+            tfs_rust_db::DbPool::connect_parts(&parts, options).await
         }
-    }
-    .map_err(|e| anyhow::anyhow!("database connect: {e}"))
+    };
+    let db = connect(&pool_options)
+        .await
+        .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
+    // Saves get their own few connections so logins and Lua queries cannot starve them.
+    let save_db = match pool_cfg.to_save_pool_options() {
+        Some(save_options) => connect(&save_options)
+            .await
+            .map_err(|e| anyhow::anyhow!("database connect (save pool): {e}"))?,
+        None => db.clone(),
+    };
+    // Analytics gets its own two connections so it never competes with logins or saves.
+    // A failure here only turns analytics off.
+    let analytics_db = if config.get_bool("analyticsEnabled").unwrap_or(true) {
+        let analytics_options = tfs_rust_db::DbPoolConnectOptions {
+            min_connections: 0,
+            max_connections: 2,
+            ..tfs_rust_db::DbPoolConnectOptions::default()
+        };
+        match connect(&analytics_options).await {
+            Ok(pool) => Some(pool),
+            Err(e) => {
+                tracing::warn!(error = %e, "analytics: off (could not open its database pool)");
+                None
+            }
+        }
+    } else {
+        info!("analytics: off (analyticsEnabled = false)");
+        None
+    };
+    crate::lua::database::bind_lua_db_pool(db.clone());
+    let migrations_dir =
+        tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
+    tfs_rust_db::run_migrations(&db, &migrations_dir)
+        .await
+        .map_err(|e| anyhow::anyhow!("database migrations: {e}"))?;
+    Ok((db, save_db, analytics_db))
 }
 
 /// How long the analytics writer may take to write what is still queued at exit.
 const ANALYTICS_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Start operator analytics unless `analyticsEnabled = false`: a queue for the game
-/// thread and a writer task on the I/O pool with its own two database connections, so
-/// analytics never competes with logins or saves for a connection. A failure here only
-/// turns analytics off.
-async fn start_analytics(
-    config: &ConfigManager,
+/// Start operator analytics when its pool was opened: a queue for the game thread and a
+/// writer task on the I/O pool.
+fn start_analytics(
+    pool: Option<tfs_rust_db::DbPool>,
     io_handle: &tokio::runtime::Handle,
 ) -> (
     crate::analytics::Analytics,
     Option<tokio::task::JoinHandle<()>>,
 ) {
-    let off = || (crate::analytics::Analytics::disabled(), None);
-    if !config.get_bool("analyticsEnabled").unwrap_or(true) {
-        info!("analytics: off (analyticsEnabled = false)");
-        return off();
-    }
-    let pool_options = tfs_rust_db::DbPoolConnectOptions {
-        min_connections: 0,
-        max_connections: 2,
-        ..tfs_rust_db::DbPoolConnectOptions::default()
-    };
-    let pool = match connect_pool(config, &pool_options).await {
-        Ok(pool) => pool,
-        Err(e) => {
-            tracing::warn!(error = %e, "analytics: off (could not open its database pool)");
-            return off();
-        }
+    let Some(pool) = pool else {
+        return (crate::analytics::Analytics::disabled(), None);
     };
     let (analytics, rx) = crate::analytics::Analytics::channel(crate::analytics::QUEUE_CAPACITY);
     let writer = io_handle.spawn(crate::analytics::writer::run_writer(rx, pool));
@@ -999,7 +1022,11 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
     if world.config.persist_map_items().unwrap_or(false)
         && let Ok(rel) = world.config.live_map_relative()
     {
-        world.live_map_path = Some(data_path.join(rel));
+        world.live_map_path = Some(crate::map_live::live_map_file(
+            data_path,
+            &rel,
+            std::env::var("TFS_LIVE_MAP_DIR").ok().as_deref(),
+        ));
         world.load_live_map();
     }
     match house_store

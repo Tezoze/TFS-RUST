@@ -14,6 +14,7 @@ pub mod game_frame;
 pub mod game_parse;
 pub mod ingress_gate;
 pub mod item_encode;
+pub mod login_lockout;
 pub mod map_description;
 pub mod map_skip;
 pub mod message;

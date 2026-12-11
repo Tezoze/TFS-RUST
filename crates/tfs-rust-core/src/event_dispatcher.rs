@@ -133,8 +133,6 @@ pub trait EventDispatcher {
         _category: u8,
     ) {
     }
-    /// Spread LuaJIT GC across ticks (Phase 4 game loop). No-op without Lua.
-    fn lua_gc_step(&self) {}
     /// TFS `MoveEvents::onPlayerEquip` with `isCheck == true` — `player.cpp` `queryAdd`.
     fn on_player_equip_check(
         &self,

@@ -528,16 +528,13 @@ impl GameWorld {
             }
         }
 
+        // Players only, in the order a walk over every creature met them.
         let others: Vec<CreatureId> = self
             .creatures
+            .player_ids()
             .iter()
-            .filter_map(|(id, k)| {
-                if id != cid && matches!(k, CreatureKind::Player(_)) {
-                    Some(id)
-                } else {
-                    None
-                }
-            })
+            .copied()
+            .filter(|&id| id != cid)
             .collect();
         for other in others {
             self.player_clear_attacker(other, cid);

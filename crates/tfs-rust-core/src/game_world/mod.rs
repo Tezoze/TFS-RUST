@@ -91,6 +91,9 @@ pub struct GameWorld {
     /// Game-thread-only: holds an `mlua::Lua` (`!Send`), so `Rc` not `Arc`.
     pub config: Rc<ConfigManager>,
     pub db: DbPool,
+    /// Pool for the ordered player and house saves (`player_save_queue`). Its own few
+    /// connections, so logins and Lua queries on `db` cannot delay a save.
+    pub save_db: DbPool,
     /// GAME THREAD ONLY — insert/remove from IO threads must not be added without review.
     pub player_by_name: HashMap<String, CreatureId>,
     /// GAME THREAD ONLY — paired with `player_by_name`.
@@ -371,6 +374,7 @@ impl GameWorld {
             live_map_path: None,
             events: Rc::from(events),
             config: config.clone(),
+            save_db: db.clone(),
             db,
             player_by_name: HashMap::new(),
             player_by_guid: Default::default(),

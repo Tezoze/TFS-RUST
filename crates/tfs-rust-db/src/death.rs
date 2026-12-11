@@ -50,7 +50,7 @@ impl<'a> DeathStore<'a> {
         let unjustified = row.unjustified;
         let mostdamage_unjustified = row.mostdamage_unjustified;
         self.pool
-            .execute_with_retry(|| {
+            .execute_unless_applied(|| {
                 let pool = self.pool.inner().clone();
                 let killed_by = killed_by.clone();
                 let mostdamage_by = mostdamage_by.clone();
@@ -89,7 +89,7 @@ impl<'a> DeathStore<'a> {
             let killed_by = row.killed_by;
             let killed = row.killed;
             self.pool
-                .execute_with_retry(|| {
+                .execute_unless_applied(|| {
                     let pool = self.pool.inner().clone();
                     let name = name.clone();
                     async move {

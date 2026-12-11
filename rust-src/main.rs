@@ -17,7 +17,12 @@ fn io_worker_threads() -> usize {
 }
 
 fn main() -> anyhow::Result<()> {
+    // Log lines go to a queue that a writer thread drains, so a slow terminal, pipe or
+    // container log driver cannot hold up the game thread. If the queue ever fills, new
+    // lines are dropped rather than waited for. The guard flushes the queue on exit.
+    let (log_writer, _log_guard) = tracing_appender::non_blocking(std::io::stdout());
     tracing_subscriber::fmt()
+        .with_writer(log_writer)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
                 // tfs_obs=off: mute 10s game_obs_summary; opt-in with RUST_LOG=…,tfs_obs=info

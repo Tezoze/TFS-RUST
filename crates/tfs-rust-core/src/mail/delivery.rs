@@ -225,6 +225,22 @@ impl GameWorld {
         self.spawn_mail_append(guid);
     }
 
+    /// Hold a finished login load until this character's mail is written. Returns the
+    /// connection of an earlier held login of the same character, which this one
+    /// replaces: the caller must close it, or it would wait for ever.
+    pub(crate) fn defer_login_for_mail(
+        &mut self,
+        guid: PlayerGuid,
+        login: DeferredLogin,
+    ) -> Option<tfs_rust_common::ConnId> {
+        let conn_id = login.conn_id;
+        self.mail
+            .deferred_login
+            .insert(guid, login)
+            .map(|old| old.conn_id)
+            .filter(|&old| old != conn_id)
+    }
+
     /// After an ack, finish a deferred login if nothing is still in flight.
     pub(crate) fn take_deferred_login_if_mail_ready(
         &mut self,

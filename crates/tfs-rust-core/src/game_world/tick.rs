@@ -13,7 +13,7 @@ const LAG_SKIP_MOVEMENT_MS: u64 = 1000;
 
 impl GameWorld {
     /// 772 Other arm — `main.cc:347–437`. Order: RoundNr++ → connections → homes → raids.
-    pub(crate) fn run_other_subsystems(&mut self, delay_ms: u64) {
+    pub(crate) fn run_other_subsystems(&mut self) {
         self.clock.round_nr = self.clock.round_nr.saturating_add(1);
         let kick = self.process_connections();
         self.process_communication_control();
@@ -26,10 +26,6 @@ impl GameWorld {
             self.net_load_check();
         }
         self.tick_other_minute_jobs();
-        // N1: Lua GC stays off the movement path; skip when this AdvanceGame is already lagging.
-        if delay_ms < LAG_SKIP_MOVEMENT_MS {
-            self.events.lua_gc_step();
-        }
         for kick in kick {
             self.sessions.idle_kicks.push(kick);
         }
@@ -113,7 +109,7 @@ impl GameWorld {
 
         let t0 = Instant::now();
         if fired.other {
-            self.run_other_subsystems(delay_ms);
+            self.run_other_subsystems();
         }
         let other_us = t0.elapsed().as_micros();
 
@@ -345,7 +341,7 @@ mod tests {
         }
         world.clock.round_nr = 0;
         world.sessions.outgoing.clear();
-        world.run_other_subsystems(200);
+        world.run_other_subsystems();
         assert_eq!(world.clock.round_nr, 1);
         let has_keepalive_ping = world
             .sessions
@@ -362,7 +358,7 @@ mod tests {
     fn spawn_poll_sees_round_nr_after_increment() {
         let mut world = beat_driven_test_world();
         world.clock.round_nr = 0;
-        world.run_other_subsystems(200);
+        world.run_other_subsystems();
         assert_eq!(world.clock.round_nr, 1);
         assert_eq!(world.spawns.last_check, Some(1));
     }

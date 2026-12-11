@@ -46,8 +46,10 @@ services:
       TFS_DB_WAIT_HOST: db
       TFS_PUBLIC_IP: ${TFS_PUBLIC_IP:-127.0.0.1}
       RUST_LOG: ${RUST_LOG:-info,tfs_rust_core=info,tfs_rust_net=info,tfs_obs=off}
+    # Keeps the live map file (`persistMapItems`) when the container is replaced.
+    volumes:
+      - tfs-state:/srv/state
     # Optional live datapack / config (uncomment after `cp config.lua.dist config.lua`):
-    # volumes:
     #   - ./config.lua:/srv/config.lua:ro
     #   - ./data:/srv/data:ro
 
@@ -72,3 +74,4 @@ services:
 
 volumes:
   tfs-mariadb:
+  tfs-state:

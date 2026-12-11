@@ -54,14 +54,19 @@ Copy `.env.example` to `.env` to change any of these:
 | `MYSQL_ROOT_PASSWORD` | `forgottenserver` | MariaDB root password |
 | `RUST_LOG` | `info` (`tfs_obs` off) | Log filter |
 
-To use your own config or data pack without rebuilding, uncomment the `volumes` block
-of the `tfs` service in `docker-compose.yml`:
+To use your own config or data pack without rebuilding, uncomment the two lines under
+`volumes` of the `tfs` service in `docker-compose.yml`:
 
 ```yaml
 volumes:
+  - tfs-state:/srv/state
   - ./config.lua:/srv/config.lua:ro
   - ./data:/srv/data:ro
 ```
+
+The `tfs-state` volume holds the live map file (`persistMapItems = true`), so items on
+the ground survive a new container. The image points `TFS_LIVE_MAP_DIR` at it; without
+that variable the file sits beside the map in the data pack.
 
 MariaDB is not published on the host, so it cannot clash with a local database. To
 reach it from a host binary, add `ports: ["3306:3306"]` to the `db` service.

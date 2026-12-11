@@ -29,6 +29,32 @@ pub fn bind_lua_db_pool(pool: DbPool) {
 /// false / no rows). TFS blocks without limit; the cap only guards a dead database.
 const LUA_DB_WAIT: Duration = Duration::from_secs(5);
 
+/// After a pack SQL call timed out, later waiting calls fail at once for this long.
+/// One dead database then costs the game thread a single `LUA_DB_WAIT`, not one per
+/// call of every script that runs meanwhile.
+const LUA_DB_COOLDOWN: Duration = Duration::from_secs(30);
+
+/// Fails waiting calls fast for a while after one of them timed out.
+#[derive(Debug, Default)]
+struct TimeoutBreaker {
+    open_until: Option<std::time::Instant>,
+}
+
+impl TimeoutBreaker {
+    fn is_open(&self, now: std::time::Instant) -> bool {
+        self.open_until.is_some_and(|until| now < until)
+    }
+
+    fn note_timeout(&mut self, now: std::time::Instant) {
+        self.open_until = Some(now + LUA_DB_COOLDOWN);
+    }
+}
+
+thread_local! {
+    static LUA_DB_BREAKER: std::cell::RefCell<TimeoutBreaker> =
+        std::cell::RefCell::new(TimeoutBreaker::default());
+}
+
 fn empty_outcome(req: &LuaDbRequest) -> LuaDbOutcome {
     match req {
         LuaDbRequest::Execute(_) | LuaDbRequest::AsyncExecute(_) => LuaDbOutcome::Execute(false),
@@ -66,6 +92,10 @@ pub fn apply_lua_db(req: LuaDbRequest) -> LuaDbOutcome {
     }
 
     let fallback = empty_outcome(&req);
+    if LUA_DB_BREAKER.with(|b| b.borrow().is_open(std::time::Instant::now())) {
+        tracing::warn!("lua db call skipped: the database did not answer a moment ago");
+        return fallback;
+    }
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     let spawned = match req {
         LuaDbRequest::Execute(sql) => spawn_io(async move {
@@ -98,6 +128,7 @@ pub fn apply_lua_db(req: LuaDbRequest) -> LuaDbOutcome {
         Ok(outcome) => outcome,
         Err(e) => {
             tracing::error!(error = %e, "lua db call did not finish in time");
+            LUA_DB_BREAKER.with(|b| b.borrow_mut().note_timeout(std::time::Instant::now()));
             fallback
         }
     }
@@ -164,6 +195,17 @@ mod tests {
         // must come back instead of hanging the thread.
         assert!(matches!(out, LuaDbOutcome::Execute(_)));
         drop(io);
+    }
+
+    /// A timed-out call opens the breaker for the cooldown and no longer.
+    #[test]
+    fn a_timeout_makes_later_calls_fail_fast_for_the_cooldown() {
+        let mut b = TimeoutBreaker::default();
+        let t0 = Instant::now();
+        assert!(!b.is_open(t0));
+        b.note_timeout(t0);
+        assert!(b.is_open(t0 + Duration::from_secs(1)));
+        assert!(!b.is_open(t0 + LUA_DB_COOLDOWN));
     }
 
     #[test]

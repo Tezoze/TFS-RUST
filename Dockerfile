@@ -48,13 +48,17 @@ COPY docker/entrypoint.sh /usr/local/bin/tfs-rust-entrypoint.sh
 # checkout of entrypoint.sh is CRLF.
 RUN sed -i 's/\r$//' /usr/local/bin/tfs-rust-entrypoint.sh \
     && chmod +x /usr/local/bin/tfs-rust-entrypoint.sh \
-    && mkdir -p /srv/data/logs \
+    && mkdir -p /srv/data/logs /srv/state \
     && chown -R tfs:tfs /srv
 
 ENV TFS_CONFIG=/srv/config.lua \
     TFS_DATA_DIR=/srv/data \
     TFS_RSA_PEM=/srv/key.pem \
-    TFS_MIGRATIONS_DIR=/srv/migrations
+    TFS_MIGRATIONS_DIR=/srv/migrations \
+    TFS_LIVE_MAP_DIR=/srv/state
+
+# The live map file (`persistMapItems`) is written here; mount a volume to keep it.
+VOLUME /srv/state
 
 WORKDIR /srv
 USER tfs
