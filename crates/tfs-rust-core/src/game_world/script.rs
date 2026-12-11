@@ -1078,6 +1078,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         if let Some(&existing) = self.script_env.item_to_uid.borrow().get(&iid) {
             return existing;
         }
+        self.prune_script_item_uids();
         let local_uid = self.script_env.last_uid.get();
         self.script_env.last_uid.set(local_uid + 1);
         self.script_env

@@ -65,6 +65,9 @@ pub struct LoginWireConfig {
     pub protocol_caps: ProtocolCaps,
 }
 
+/// Wait after a failed `accept` before trying again.
+const ACCEPT_ERROR_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
+
 static NEXT_CONN_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
 impl Server {
@@ -129,6 +132,9 @@ impl Server {
                 }
                 Err(e) => {
                     error!("Error accepting connection: {}", e);
+                    // Out of file descriptors fails again at once: pause so the loop
+                    // does not spin an I/O thread and flood the log until sockets free up.
+                    tokio::time::sleep(ACCEPT_ERROR_PAUSE).await;
                 }
             }
         }

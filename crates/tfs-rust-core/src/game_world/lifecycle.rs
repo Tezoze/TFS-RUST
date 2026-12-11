@@ -68,7 +68,7 @@ impl GameWorld {
         }
     }
 
-    /// Session line on the server console. Green login, red logout.
+    /// Session line in the server log.
     /// `config.lua` `showPlayerLogInConsole` (default true).
     pub(crate) fn console_player_session(&self, name: &str, logged_in: bool) {
         if !self
@@ -78,12 +78,10 @@ impl GameWorld {
         {
             return;
         }
-        let (color, verb) = if logged_in {
-            ("32", "in")
-        } else {
-            ("31", "out")
-        };
-        eprintln!("\x1b[{color}m{name} has logged {verb}\x1b[0m");
+        // Through the logger, not `eprintln!`: a direct console write blocks the game
+        // thread for as long as the console takes.
+        let verb = if logged_in { "in" } else { "out" };
+        tracing::info!(target: "session", "{name} has logged {verb}");
     }
 
     /// Remove creature from map index, player lookups, guild online.

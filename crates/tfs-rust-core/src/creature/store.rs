@@ -14,11 +14,33 @@ use slotmap::SlotMap;
 use crate::creature::{CreatureKind, Monster, Npc, Player};
 use crate::ids::CreatureId;
 
+fn insert_sorted(ids: &mut Vec<CreatureId>, id: CreatureId) {
+    let at = ids.partition_point(|&n| slot_index(n) < slot_index(id));
+    ids.insert(at, id);
+}
+
+fn remove_sorted(ids: &mut Vec<CreatureId>, id: CreatureId) {
+    if let Ok(i) = ids.binary_search_by_key(&slot_index(id), |&n| slot_index(n)) {
+        ids.remove(i);
+    }
+}
+
 /// Creature slot map that also tracks 7.72 `CreatureList` order.
 #[derive(Default)]
 pub struct CreatureStore {
     map: SlotMap<CreatureId, CreatureKind>,
     list: Vec<CreatureId>,
+    /// NPC ids in slot-map order, so the once-a-second NPC passes need not walk every
+    /// monster to find them.
+    npcs: Vec<CreatureId>,
+    /// Player ids in slot-map order, for passes that concern players only.
+    players: Vec<CreatureId>,
+}
+
+/// Slot index of an id: the order the slot map itself iterates in.
+fn slot_index(id: CreatureId) -> u32 {
+    use slotmap::Key;
+    id.data().as_ffi() as u32
 }
 
 impl CreatureStore {
@@ -26,13 +48,24 @@ impl CreatureStore {
         Self {
             map: SlotMap::with_key(),
             list: Vec::new(),
+            npcs: Vec::new(),
+            players: Vec::new(),
         }
     }
 
     /// Add a creature at the end of the list (`SetInCrList`).
     pub fn insert(&mut self, kind: CreatureKind) -> CreatureId {
+        let (is_npc, is_player) = (
+            matches!(kind, CreatureKind::Npc(_)),
+            matches!(kind, CreatureKind::Player(_)),
+        );
         let id = self.map.insert(kind);
         self.list.push(id);
+        if is_npc {
+            insert_sorted(&mut self.npcs, id);
+        } else if is_player {
+            insert_sorted(&mut self.players, id);
+        }
         id
     }
 
@@ -44,12 +77,27 @@ impl CreatureStore {
         {
             self.list.swap_remove(i);
         }
+        match removed {
+            Some(CreatureKind::Npc(_)) => remove_sorted(&mut self.npcs, id),
+            Some(CreatureKind::Player(_)) => remove_sorted(&mut self.players, id),
+            _ => {}
+        }
         removed
     }
 
     /// Creature ids in 7.72 `CreatureList` order.
     pub fn list_order(&self) -> &[CreatureId] {
         &self.list
+    }
+
+    /// NPC ids in the order [`Self::iter`] would meet them.
+    pub fn npc_ids(&self) -> &[CreatureId] {
+        &self.npcs
+    }
+
+    /// Player ids in the order [`Self::iter`] would meet them.
+    pub fn player_ids(&self) -> &[CreatureId] {
+        &self.players
     }
 
     /// Mutable access to one creature. Insert and remove go through [`Self::insert`] and
@@ -150,5 +198,59 @@ mod tests {
         assert_eq!(s.list_order(), &[c, b]);
         let d = s.insert(CreatureKind::Player(minimal_player()));
         assert_eq!(s.list_order(), &[c, b, d]);
+    }
+}
+
+#[cfg(test)]
+mod npc_list_tests {
+    use crate::creature::CreatureKind;
+    use crate::test_world::support;
+    use tfs_rust_common::Position;
+
+    /// The NPC and player lists hold exactly those creatures, in the slot map's own order, through inserts,
+    /// removals and reused slots.
+    #[test]
+    fn npc_and_player_ids_follow_the_slot_map() {
+        let mut world = support::minimal_world();
+        let pos = Position::new(100, 100, 7);
+        let mut ids = Vec::new();
+        for i in 0..12 {
+            if i % 3 == 0 {
+                ids.push(support::insert_monster(&mut world, "Rat", pos, 200));
+            } else {
+                ids.push(support::insert_npc(
+                    &mut world,
+                    &format!("Npc{i}"),
+                    pos,
+                    200,
+                ));
+            }
+        }
+        for &id in &[ids[1], ids[4], ids[3], ids[8]] {
+            world.remove_creature(id);
+        }
+        for i in 0..3 {
+            support::insert_npc(&mut world, &format!("Late{i}"), pos, 200);
+        }
+        let expected: Vec<_> = world
+            .creatures
+            .iter()
+            .filter(|(_, k)| matches!(k, CreatureKind::Npc(_)))
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(world.creatures.npc_ids(), expected.as_slice());
+        let gone = support::insert_player(&mut world, support::test_player("Gone", pos));
+        support::insert_player(&mut world, support::test_player("Stays", pos));
+        world.creatures.remove(gone);
+        support::insert_player(&mut world, support::test_player("Late", pos));
+        let players: Vec<_> = world
+            .creatures
+            .iter()
+            .filter(|(_, k)| matches!(k, CreatureKind::Player(_)))
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(world.creatures.player_ids(), players.as_slice());
+        assert_eq!(players.len(), 2);
+        assert!(expected.len() >= 6);
     }
 }
