@@ -1,0 +1,5 @@
+scenario floor_deep_stairs_monsters
+heap: match (98 lines)
+rng: match (84 lines)
+state: match (36 lines)
+wire: match (32 lines)

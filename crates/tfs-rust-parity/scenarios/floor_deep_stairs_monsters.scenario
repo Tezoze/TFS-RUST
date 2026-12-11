@@ -1,0 +1,22 @@
+# The player starts one floor underground and walks down two more flights of stairs (413 MoveTopRel [0,1,1]). A troll two floors below the second landing is drawn when the single new floor is sent (SendFloors below ground, sending.cc:517-578) and a rat on the second landing was on screen from the start; both then step as moves (0x6D).
+name floor_deep_stairs_monsters
+seed 166
+beats 300
+arena 7
+floor 1
+floor 2
+floor 3
+floor 4
+player p1 0 0
+on p1 1
+monster r rat 5 4
+on r 3
+monster t troll -4 5
+on t 4
+hole 0 2 1
+itemz 413 0 2 1
+hole 0 5 2
+itemz 413 0 5 2
+at 20 p1 path s s
+at 80 p1 path s s
+wire
