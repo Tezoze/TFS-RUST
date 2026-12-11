@@ -141,6 +141,9 @@ loadTestScripts = false
 -- (forgotten-houses.xml / map-houses.xml). TFS_MAP_OTBM overrides mapName.
 mapName = "forgotten"
 mapAuthor = ""
+-- Sector columns put back to their original map state each minute (7.72 map.dat
+-- RefreshedCylinders = 8: the whole map in 4.8 hours). 0 turns the minute refresh off.
+refreshedCylinders = 8
 
 -- House talkactions (`!buyhouse` / `!leavehouse`). AAC auction settlement is
 -- unchanged; these keys only gate in-game purchase scripts.

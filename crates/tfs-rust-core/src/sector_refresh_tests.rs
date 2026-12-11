@@ -245,10 +245,31 @@ fn refresh_cylinders_reach_a_field_only_on_its_column() {
     let pos = Position::new(100, 70, 7);
     lay_field(&mut world, pos, true);
     let junk = drop_on(&mut world, pos, Item::new(GOLD, 1));
-    assert_eq!(world.refresh_cylinders(), 0, "column (2, 2) first");
+    assert_eq!(world.refresh_next_cylinder(), 0, "column (2, 2) first");
     assert!(world.items.get(junk).is_some());
-    assert_eq!(world.refresh_cylinders(), 1, "then column (3, 2)");
+    assert_eq!(world.refresh_next_cylinder(), 1, "then column (3, 2)");
     assert!(world.items.get(junk).is_none());
+}
+
+/// `RefreshCylinders` (`operate.c`) does `RefreshedCylinders` columns a minute, 8 in the
+/// original `map.dat`: the eighth column is reached in the first minute, the ninth in the
+/// second.
+#[test]
+fn refresh_cylinders_do_eight_columns_a_minute() {
+    let mut world = world();
+    // Box sectors x 2..=10, y 2..=2: nine columns.
+    lay_field(&mut world, Position::new(70, 70, 7), false);
+    let eighth = Position::new(9 * 32 + 6, 70, 7);
+    let ninth = Position::new(10 * 32 + 6, 70, 7);
+    lay_field(&mut world, eighth, true);
+    lay_field(&mut world, ninth, true);
+    let junk8 = drop_on(&mut world, eighth, Item::new(GOLD, 1));
+    let junk9 = drop_on(&mut world, ninth, Item::new(GOLD, 1));
+    assert_eq!(world.refresh_cylinders(), 1, "columns 2..=9 in minute one");
+    assert!(world.items.get(junk8).is_none());
+    assert!(world.items.get(junk9).is_some());
+    assert_eq!(world.refresh_cylinders(), 1, "column 10, then 2..=8 again");
+    assert!(world.items.get(junk9).is_none());
 }
 
 #[test]

@@ -268,6 +268,13 @@ impl ConfigManager {
         get_bool_or(self, "persistMapItems", false)
     }
 
+    /// 7.72 `map.dat` `RefreshedCylinders`: sector columns refreshed each minute
+    /// (`operate.c` `RefreshCylinders`). The original file sets 8. 0 turns the job off.
+    pub fn refreshed_cylinders(&self) -> Result<u32> {
+        let n = get_i64_or(self, "refreshedCylinders", 8)?;
+        Ok(u32::try_from(n.clamp(0, 4096)).unwrap_or(8))
+    }
+
     /// `world/{mapName}-live.bin` under the data dir.
     pub fn live_map_relative(&self) -> Result<String> {
         Ok(live_map_relative_for_map_name(&self.map_name()?))
