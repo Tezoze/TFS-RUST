@@ -437,3 +437,61 @@ mod tests {
         assert_eq!(GmCommandRow::new(1, 2, 3, 4, &odd).command().len(), 95);
     }
 }
+
+/// A raw analytics table the game server prunes by age. Each has an indexed `time`
+/// column in unix seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrunedTable {
+    PlayerActivity,
+    HealthSamples,
+    LoginFailures,
+    LoginHistory,
+    OnlineSamples,
+    GoldFlows,
+    ItemTransfers,
+    EconomySamples,
+}
+
+impl PrunedTable {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::PlayerActivity => "an_player_activity",
+            Self::HealthSamples => "an_health_samples",
+            Self::LoginFailures => "an_login_failures",
+            Self::LoginHistory => "an_login_history",
+            Self::OnlineSamples => "an_online_samples",
+            Self::GoldFlows => "an_gold_flows",
+            Self::ItemTransfers => "an_item_transfers",
+            Self::EconomySamples => "an_economy_samples",
+        }
+    }
+
+    const fn delete_sql(self) -> &'static str {
+        match self {
+            Self::PlayerActivity => "DELETE FROM `an_player_activity` WHERE `time` < ? LIMIT ?",
+            Self::HealthSamples => "DELETE FROM `an_health_samples` WHERE `time` < ? LIMIT ?",
+            Self::LoginFailures => "DELETE FROM `an_login_failures` WHERE `time` < ? LIMIT ?",
+            Self::LoginHistory => "DELETE FROM `an_login_history` WHERE `time` < ? LIMIT ?",
+            Self::OnlineSamples => "DELETE FROM `an_online_samples` WHERE `time` < ? LIMIT ?",
+            Self::GoldFlows => "DELETE FROM `an_gold_flows` WHERE `time` < ? LIMIT ?",
+            Self::ItemTransfers => "DELETE FROM `an_item_transfers` WHERE `time` < ? LIMIT ?",
+            Self::EconomySamples => "DELETE FROM `an_economy_samples` WHERE `time` < ? LIMIT ?",
+        }
+    }
+}
+
+/// Delete at most `limit` rows of `table` older than `cutoff` (unix seconds) and return
+/// how many went. Callers loop in small chunks so no delete holds locks for long.
+pub async fn prune_older_than(
+    pool: &DbPool,
+    table: PrunedTable,
+    cutoff: i64,
+    limit: u32,
+) -> Result<u64> {
+    let done = sqlx::query(table.delete_sql())
+        .bind(cutoff)
+        .bind(limit)
+        .execute(pool.inner())
+        .await?;
+    Ok(done.rows_affected())
+}

@@ -22,7 +22,7 @@ Then open `http://127.0.0.1:8088` and sign in with any user name and that passwo
 | `TFS_DASH_ADDR` | `127.0.0.1:8088` | Where it listens. |
 | `TFS_DASH_UTC_OFFSET_MINUTES` | `0` | Time zone for "today" and per-day tables (660 = UTC+11). Clock times on the pages follow the browser. |
 | `TFS_DASH_ALERT_WEBHOOK` | unset | Discord webhook URL. When set, every alert is also posted there. Treat it as a secret; it is never logged. |
-| `TFS_DASH_HEALTH_RETENTION_DAYS` | `30` | Health samples, failed logins and per-minute client activity older than this are deleted hourly. `0` keeps everything. |
+| `TFS_DASH_HEALTH_RETENTION_DAYS` | `30` | Health samples, failed logins and per-minute client activity older than this are deleted hourly. `0` keeps everything. The game server deletes old rows too (`analyticsRetentionDays` in `config.lua`), so the shorter of the two applies. |
 | `TFS_DASH_MAP_DIR` | not set | Folder of map pictures from `tfs-map-render`, drawn under the heat map on the World page. Without it the heat map has a plain background. |
 
 Sign-in is HTTP Basic, which is readable on plain HTTP. Keep the default localhost

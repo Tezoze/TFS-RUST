@@ -312,4 +312,44 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
     assert_eq!(row.get::<u32, _>("account_id"), 55);
     assert_eq!(row.get::<u16, _>("group_id"), 6);
     assert_eq!(row.get::<String, _>("command"), "/i 3031, 100");
+    pruning_deletes_only_rows_older_than_the_cutoff_in_chunks(&pool).await;
+}
+
+/// Part of the test above, so both share one migrated database.
+async fn pruning_deletes_only_rows_older_than_the_cutoff_in_chunks(pool: &DbPool) {
+    use tfs_rust_db::analytics::{PrunedTable, prune_older_than};
+
+    sqlx::query("DELETE FROM an_login_failures WHERE account_number = 9202")
+        .execute(pool.inner())
+        .await
+        .expect("clean");
+    let rows: Vec<LoginFailureRow> = (0..5)
+        .map(|i| LoginFailureRow {
+            time: 10 + i,
+            ip: 1,
+            account_number: 9202,
+        })
+        .collect();
+    insert_login_failures(pool, &rows).await.expect("insert");
+
+    // Rows at 10, 11 and 12 are older than 13; two go first, then the last one.
+    let table = PrunedTable::LoginFailures;
+    assert_eq!(
+        prune_older_than(pool, table, 13, 2).await.expect("prune"),
+        2
+    );
+    assert_eq!(
+        prune_older_than(pool, table, 13, 2).await.expect("prune"),
+        1
+    );
+    assert_eq!(
+        prune_older_than(pool, table, 13, 2).await.expect("prune"),
+        0
+    );
+    let left: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM an_login_failures WHERE account_number = 9202")
+            .fetch_one(pool.inner())
+            .await
+            .expect("count");
+    assert_eq!(left, 2);
 }

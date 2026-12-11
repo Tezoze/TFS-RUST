@@ -1,6 +1,4 @@
 scenario refresh_displaces_monster
-heap: diverges at line 85 (beat 400); decompile 85 lines, rust 87 lines
-  decompile: {"b":400,"c":"r","k":"ins","t":23350}
-  rust:      {"b":400,"c":"r","k":"ins","t":19951}
+heap: match (85 lines)
 rng: match (75 lines)
 state: match (42 lines)
