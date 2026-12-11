@@ -1,0 +1,13 @@
+# A player walks into a hole while a second player watches from the upper floor and a rat fights the walker. The watcher gets the step onto the hole (0x6D) and then the removal from the hole (0x6C), one announce per Move (operate.c Move, moveuse.dat Collision 385: MoveTopRel [0,0,1]). The rat drops its target (crcombat.c CanToDoAttack) and waits (crmain.c TCreature::CreatureMoveStimulus catch).
+name floor_walk_hole_watched
+seed 171
+beats 300
+arena 6
+floor 1
+player p1 0 0
+player p2 1 0
+monster m rat 1 2
+hole 2 0
+item 385 2 0
+at 130 p2 go e
+wire

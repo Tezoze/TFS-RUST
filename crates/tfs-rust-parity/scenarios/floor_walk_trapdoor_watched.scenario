@@ -1,0 +1,13 @@
+# A player walks onto a trapdoor (476 placed open, closed again to 475 after its 2 s expiry) while a second player watches from the upper floor and a rat fights the walker. The watcher gets the step onto the trapdoor and then the removal (operate.c Move: each Move announces itself before its CollisionEvent; moveuse.dat Collision 475: MoveTopRel [0,0,1], Change 476), not a body left standing on the trapdoor. The rat drops a target that is now on another floor (crcombat.c CanToDoAttack: ObjectDistance INT_MAX, StopAttack, TARGETLOST) and waits for its next swing (crmain.c TCreature::CreatureMoveStimulus catch).
+name floor_walk_trapdoor_watched
+seed 171
+beats 300
+arena 6
+floor 1
+player p1 0 0
+player p2 1 0
+monster m rat 1 2
+hole 2 0
+item 476 2 0
+at 130 p2 go e
+wire

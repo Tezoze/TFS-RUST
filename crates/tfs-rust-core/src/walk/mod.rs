@@ -202,6 +202,8 @@ struct MoveSegment {
     old_stack: i32,
     /// C++ `Map::moveCreature`: `teleport = forceTeleport || !ground || !areInRange<1,1,0>`
     teleport: bool,
+    /// The `from` field's stack before this move, for the spectators' packets.
+    snap: CreatureStackSnapshot,
 }
 
 /// Pending chain turn deferred from `internal_move_creature_step` — the direction
@@ -1764,9 +1766,21 @@ impl GameWorld {
                         // lighting up, a hole relocating the walker) reach spectators after
                         // the step, as they reach the walker. Field collisions ("Trap
                         // Damage") follow the other step events.
-                        self.broadcast_spectator_move(cid, old_pos, new_pos, &old_snap);
+                        // A step onto stairs or a hole is two `Move`s and each announces
+                        // itself: a spectator sees the walker step onto the hole and then
+                        // leave it, not vanish from the tile before.
+                        let per_move = is_772
+                            && segments.len() > 1
+                            && segments.iter().all(|s| are_in_range_1_1_1(s.from, s.to));
+                        if per_move {
+                            for seg in &segments {
+                                self.broadcast_spectator_move(cid, seg.from, seg.to, &seg.snap);
+                            }
+                        } else {
+                            self.broadcast_spectator_move(cid, old_pos, new_pos, &old_snap);
+                        }
                         let field_landings = self.take_field_landings();
-                        let npc_stimuli = self.flush_step_events_keep_npc_stimuli();
+                        let npc_stimuli = self.flush_step_events_after_announce(Some(cid));
                         self.apply_field_landings(field_landings);
                         for (moved, from, to) in npc_stimuli {
                             self.npc_dispatch_creature_move(moved, from, to, false);
@@ -2024,6 +2038,7 @@ impl GameWorld {
             .is_some_and(|t| t.body().ground.is_some());
         let initial_teleport =
             !has_ground || !is_adjacent_move(&self.codec, otclient, old_pos, dest_pos);
+        let initial_snap = capture_creature_stack_snapshot(self, old_pos);
         // Move creature to initial destination. 7.72 `Move` runs `CollisionEvent` before
         // `NotifyAllCreatures` (operate.c), so a stair or hole on the destination moves the
         // creature on first, and that inner `Move` tells its neighbours before this one
@@ -2040,6 +2055,7 @@ impl GameWorld {
             to: dest_pos,
             old_stack: initial_old_stack,
             teleport: initial_teleport,
+            snap: initial_snap,
         });
 
         // Phase 2: queryDestination while-loop (game.cpp ~863-880).
@@ -2068,6 +2084,7 @@ impl GameWorld {
             let chain_teleport =
                 !chain_has_ground || !is_adjacent_move(&self.codec, otclient, final_pos, new_pos);
 
+            let chain_snap = capture_creature_stack_snapshot(self, final_pos);
             // Move creature to the chained destination.
             if self.move_creature_on_map_untold(cid, final_pos, new_pos) {
                 told_from.push(final_pos);
@@ -2078,6 +2095,7 @@ impl GameWorld {
                 to: new_pos,
                 old_stack: chain_old_stack,
                 teleport: chain_teleport,
+                snap: chain_snap,
             });
 
             from_pos = Some(final_pos);
@@ -2284,14 +2302,14 @@ impl GameWorld {
 
     /// `NotifyAllCreatures(Obj, 3, OldCon)` at the end of `Move` (operate.c): every creature
     /// near the step gets `CreatureMoveStimulus`.
-    fn tell_creatures_of_move(&mut self, cid: CreatureId, from: Position, to: Position) {
+    pub(crate) fn tell_creatures_of_move(&mut self, cid: CreatureId, from: Position, to: Position) {
         self.monster_dispatch_creature_move(cid, from, to);
         self.player_dispatch_combat_move_stimulus(cid, from, to);
     }
 
     /// [`Self::move_creature_on_map`] without the `CreatureMoveStimulus` fan-out, for a
     /// caller that sends it later. Returns whether the creature moved.
-    fn move_creature_on_map_untold(
+    pub(crate) fn move_creature_on_map_untold(
         &mut self,
         cid: CreatureId,
         from: Position,
@@ -2415,6 +2433,18 @@ impl GameWorld {
     pub(crate) fn flush_step_events_keep_npc_stimuli(
         &mut self,
     ) -> Vec<(CreatureId, Position, Position)> {
+        self.flush_step_events_after_announce(None)
+    }
+
+    /// The flush for a caller that has already sent `announced`'s step to the spectators,
+    /// as 7.72 `Move` does (`AnnounceMovingCreature` before `CollisionEvent`, operate.c). A
+    /// script that moves that creature on (a closed trapdoor or pitfall dropping it a
+    /// floor) is then a second `Move`, and its own announce must go out: without it a
+    /// spectator who cannot see the landing floor keeps the body on the trapdoor.
+    pub(crate) fn flush_step_events_after_announce(
+        &mut self,
+        announced: Option<CreatureId>,
+    ) -> Vec<(CreatureId, Position, Position)> {
         let mut npc_stimuli = Vec::new();
         while !self.pending_creature_step_events.is_empty() {
             let pending = std::mem::take(&mut self.pending_creature_step_events);
@@ -2427,7 +2457,11 @@ impl GameWorld {
                 {
                     self.apply_magic_fields_under_creature(ev.cid, ev.to);
                 }
-                let prev = self.flushing_step_creature.replace(ev.cid);
+                let prev = if announced == Some(ev.cid) {
+                    self.flushing_step_creature.take()
+                } else {
+                    self.flushing_step_creature.replace(ev.cid)
+                };
                 crate::lua::scope::fire_creature_step_events(
                     self,
                     ev.cid,

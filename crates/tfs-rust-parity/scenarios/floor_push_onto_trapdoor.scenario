@@ -1,0 +1,13 @@
+# One player pushes another onto a trapdoor (476 placed open, closed again to 475 after its 2 s expiry) while a rat fights the pushed player. A trapdoor is not Avoid, so the push is allowed (operate.c CheckMapDestination) and the player falls (moveuse.dat Collision 475: MoveTopRel [0,0,1], Change 476). The pusher sees the push onto the trapdoor, then the removal, then the trapdoor opening (operate.c Move: announce, CollisionEvent). The rat drops its target (crcombat.c CanToDoAttack) and waits (crmain.c TCreature::CreatureMoveStimulus catch).
+name floor_push_onto_trapdoor
+seed 171
+beats 300
+arena 6
+floor 1
+player p1 0 0
+player p2 1 0
+monster m rat 1 2
+hole 2 0
+item 476 2 0
+at 130 p1 move 99 1 0 2 0
+wire

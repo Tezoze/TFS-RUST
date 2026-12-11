@@ -1,0 +1,5 @@
+scenario floor_walk_trapdoor_watched
+heap: match (27 lines)
+rng: match (53 lines)
+state: match (11 lines)
+wire: match (32 lines)
