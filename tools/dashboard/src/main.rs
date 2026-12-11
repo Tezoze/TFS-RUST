@@ -19,8 +19,10 @@ mod chart;
 mod html;
 mod pages;
 mod pages_economy;
+mod pages_security;
 mod queries;
 mod queries_economy;
+mod queries_security;
 
 use std::time::Duration;
 
@@ -55,6 +57,9 @@ fn router(state: AppState) -> Router {
         .route("/economy", get(pages_economy::economy))
         .route("/items", get(pages_economy::items))
         .route("/trades", get(pages_economy::trades))
+        .route("/security", get(pages_security::security))
+        .route("/activity", get(pages_security::activity))
+        .route("/gm", get(pages_security::gm_log))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth::require_password,
@@ -86,6 +91,11 @@ async fn upkeep_loop(db: MySqlPool, retention_days: i64) {
             Ok(0) => {}
             Ok(rows) => tracing::info!(rows, "pruned old health samples"),
             Err(e) => tracing::warn!(error = %e, "pruning health samples failed"),
+        }
+        match queries_security::prune_security_rows(&db, now - retention_days * 86_400).await {
+            Ok(0) => {}
+            Ok(rows) => tracing::info!(rows, "pruned old login failures and activity rows"),
+            Err(e) => tracing::warn!(error = %e, "pruning security rows failed"),
         }
     }
 }

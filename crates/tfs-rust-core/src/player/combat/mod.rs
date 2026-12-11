@@ -372,6 +372,7 @@ impl GameWorld {
             ToDoAttackThrow::TargetLost => self.send_combat_result(conn, CombatResult::TargetLost),
             ToDoAttackThrow::NoWay => {
                 let msg = ReturnValue::ThereIsNoWay.description();
+                crate::analytics::security::note_refusal(self, conn);
                 self.enqueue_outgoing(
                     conn,
                     send_text_message_simple(self.codec.failure_message_type(), msg).into_bytes(),
@@ -983,6 +984,7 @@ impl GameWorld {
             return;
         }
         let msg = result.message();
+        crate::analytics::security::note_refusal(self, conn_id);
         self.enqueue_outgoing(
             conn_id,
             send_text_message_simple(self.codec.failure_message_type(), msg).into_bytes(),

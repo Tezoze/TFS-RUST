@@ -1435,6 +1435,7 @@ impl GameWorld {
                 .get(cid)
                 .map_or(Direction::North, |k| k.base().direction);
             let msg = ret.description();
+            crate::analytics::security::note_refusal(self, conn);
             self.enqueue_outgoing(
                 conn,
                 send_text_message_simple(self.codec.failure_message_type(), msg).into_bytes(),

@@ -197,10 +197,14 @@ impl GameWorld {
 
         // Pack talkactions run first (TFS `TalkActions::playerSaySpell`); `onSay` returning
         // false consumes the line.
-        if matches!(
-            crate::lua::scope::fire_talkaction(self, cid, text),
-            crate::event_dispatcher::TalkActionResult::Break
+        let talkaction = crate::lua::scope::fire_talkaction(self, cid, text);
+        if !matches!(
+            talkaction,
+            crate::event_dispatcher::TalkActionResult::NotMatched
         ) {
+            crate::analytics::security::record_gm_command(self, cid, text);
+        }
+        if matches!(talkaction, crate::event_dispatcher::TalkActionResult::Break) {
             return None;
         }
 
@@ -1123,6 +1127,7 @@ impl GameWorld {
 
     pub(crate) fn send_player_failure_text(&mut self, cid: CreatureId, text: &str) {
         if let Some(conn) = self.conn_for_creature(cid) {
+            crate::analytics::security::note_refusal(self, conn);
             let msg =
                 outgoing_extra::send_text_message_simple(self.codec.failure_message_type(), text);
             self.enqueue_outgoing(conn, msg.into_bytes());

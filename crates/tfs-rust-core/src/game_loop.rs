@@ -1152,6 +1152,7 @@ fn dispatch_command(
             // The game thread took this packet: its reader may queue another (audit H4).
             cmd_tx.release_game_slot(conn_id);
             let class = cmd_obs_class(&packet);
+            crate::analytics::security::note_packet(world, conn_id, class);
             let t0 = Instant::now();
             let mut immediate_logout = None;
             handle_game_packet(

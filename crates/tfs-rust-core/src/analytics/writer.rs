@@ -12,9 +12,10 @@ use tokio::sync::mpsc;
 
 use tfs_rust_db::DbPool;
 use tfs_rust_db::analytics::{
-    EconomySampleRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginHistoryRow,
-    OnlineSampleRow, SessionKind, insert_economy_samples, insert_gold_flows, insert_health_samples,
-    insert_item_transfers, insert_login_history, insert_online_samples,
+    EconomySampleRow, GmCommandRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginFailureRow,
+    LoginHistoryRow, OnlineSampleRow, PlayerActivityRow, SessionKind, insert_economy_samples,
+    insert_gm_commands, insert_gold_flows, insert_health_samples, insert_item_transfers,
+    insert_login_failures, insert_login_history, insert_online_samples, insert_player_activity,
 };
 
 use super::AnalyticsEvent;
@@ -35,6 +36,9 @@ pub(crate) struct Batch {
     pub gold: Vec<GoldFlowRow>,
     pub transfers: Vec<ItemTransferRow>,
     pub economy: Vec<EconomySampleRow>,
+    pub activity: Vec<PlayerActivityRow>,
+    pub gm_commands: Vec<GmCommandRow>,
+    pub login_failures: Vec<LoginFailureRow>,
 }
 
 impl Batch {
@@ -45,6 +49,9 @@ impl Batch {
             + self.gold.len()
             + self.transfers.len()
             + self.economy.len()
+            + self.activity.len()
+            + self.gm_commands.len()
+            + self.login_failures.len()
     }
 }
 
@@ -75,6 +82,8 @@ pub(crate) fn split_batch(events: &[AnalyticsEvent], open: &mut OpenSessions) ->
             AnalyticsEvent::Gold(row) => batch.gold.push(row),
             AnalyticsEvent::Transfer(row) => batch.transfers.push(row),
             AnalyticsEvent::Economy(row) => batch.economy.push(row),
+            AnalyticsEvent::Activity(row) => batch.activity.push(row),
+            AnalyticsEvent::GmCommand(row) => batch.gm_commands.push(row),
         }
     }
     batch
@@ -87,11 +96,20 @@ async fn write_batch(db: &DbPool, batch: &Batch) -> tfs_rust_db::error::Result<(
     insert_gold_flows(db, &batch.gold).await?;
     insert_item_transfers(db, &batch.transfers).await?;
     insert_economy_samples(db, &batch.economy).await?;
+    insert_player_activity(db, &batch.activity).await?;
+    insert_gm_commands(db, &batch.gm_commands).await?;
+    insert_login_failures(db, &batch.login_failures).await?;
     Ok(())
 }
 
 /// Drain `rx` until the game side closes it, writing what arrives about once a second.
-pub async fn run_writer(mut rx: mpsc::Receiver<AnalyticsEvent>, db: DbPool) {
+/// Failed logins come from the listeners on their own queue and ride along with each
+/// write; the game side wakes this loop at least every 10 seconds with a health sample.
+pub async fn run_writer(
+    mut rx: mpsc::Receiver<AnalyticsEvent>,
+    mut login_failures: Option<mpsc::Receiver<LoginFailureRow>>,
+    db: DbPool,
+) {
     let mut open = OpenSessions::new();
     let mut events = Vec::with_capacity(MAX_BATCH);
     loop {
@@ -99,7 +117,14 @@ pub async fn run_writer(mut rx: mpsc::Receiver<AnalyticsEvent>, db: DbPool) {
         if rx.recv_many(&mut events, MAX_BATCH).await == 0 {
             break;
         }
-        let batch = split_batch(&events, &mut open);
+        let mut batch = split_batch(&events, &mut open);
+        if let Some(failures) = login_failures.as_mut() {
+            while batch.login_failures.len() < MAX_BATCH
+                && let Ok(row) = failures.try_recv()
+            {
+                batch.login_failures.push(row);
+            }
+        }
         if let Err(first) = write_batch(&db, &batch).await {
             tokio::time::sleep(RETRY_DELAY).await;
             if let Err(second) = write_batch(&db, &batch).await {
