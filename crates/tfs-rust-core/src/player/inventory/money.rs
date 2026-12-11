@@ -44,6 +44,7 @@ impl GameWorld {
         give_coins(self, cid, ITEM_CRYSTAL_COIN, crystal)?;
         give_coins(self, cid, ITEM_PLATINUM_COIN, platinum)?;
         give_coins(self, cid, ITEM_GOLD_COIN, gold)?;
+        crate::analytics::economy::record_gold(self, cid, i64::from(amount));
         Ok(())
     }
 
@@ -74,6 +75,7 @@ impl GameWorld {
         for (item_id, delta) in [(ITEM_GOLD_COIN, gold), (ITEM_PLATINUM_COIN, platinum)] {
             apply_coin_delta(self, cid, item_id, delta.min(0))?;
         }
+        crate::analytics::economy::record_gold(self, cid, -i64::from(amount));
         Ok(())
     }
 

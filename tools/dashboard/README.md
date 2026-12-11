@@ -1,0 +1,48 @@
+# Analytics dashboard
+
+`tfs-dashboard` is a separate program that shows what the game server's analytics writer
+stores in the `an_*` tables. It reads the database only, so it cannot slow or crash the
+game server. It never bans, kicks or changes game data.
+
+## Run it
+
+```sh
+DATABASE_URL='mysql://user:password@127.0.0.1/forgottenserver' \
+TFS_DASH_PASSWORD='at-least-8-characters' \
+TFS_DASH_UTC_OFFSET_MINUTES=660 \
+cargo run --release -p tfs-dashboard
+```
+
+Then open `http://127.0.0.1:8088` and sign in with any user name and that password.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | required | The game database. Percent-encode special characters in the password. |
+| `TFS_DASH_PASSWORD` | required | Sign-in password, at least 8 characters. |
+| `TFS_DASH_ADDR` | `127.0.0.1:8088` | Where it listens. |
+| `TFS_DASH_UTC_OFFSET_MINUTES` | `0` | Time zone for "today" and per-day tables (660 = UTC+11). Clock times on the pages follow the browser. |
+| `TFS_DASH_HEALTH_RETENTION_DAYS` | `30` | Health samples older than this are deleted hourly. `0` keeps everything. |
+
+Sign-in is HTTP Basic, which is readable on plain HTTP. Keep the default localhost
+address and reach it through an SSH tunnel or a reverse proxy with TLS.
+
+The database user needs `SELECT` on the game database, `DELETE` on `an_health_samples`,
+and `INSERT` and `DELETE` on `an_gold_census` and `an_item_census` (the daily count the
+dashboard takes itself, so the game thread never has to count items). Login history and
+the 5-minute online samples are never deleted.
+
+## Pages
+
+- **Overview**: online now, today's peak, logins today, worst tick lateness, events dropped.
+- **Population**: players online over time, session lengths, logins per day and hour,
+  active characters by vocation and level.
+- **Economy**: gold held and banked, gold through NPCs, gold rolled into monster loot,
+  the gold ledger (flags growth that loot cannot explain), richest characters.
+- **Items**: count of every item type in saved inventories and depots, taken once a day,
+  with the biggest changes since the previous count.
+- **Trades**: player trades, and which accounts hand the most to which.
+- **Server health**: tick lateness and duration, command queue, Lua time, traffic.
+- **Logins**: login and logout history with IP; filter by character, IP or `account:<id>`.
+
+The game server fills the tables when `analyticsEnabled = true` in `config.lua`
+(see `crates/tfs-rust-core/src/analytics/`).

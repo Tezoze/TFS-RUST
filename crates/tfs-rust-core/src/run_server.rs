@@ -124,7 +124,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         "protocol version"
     );
 
-    let (db, save_db) = connect_database(config.as_ref()).await?;
+    let (db, save_db, analytics_db) = connect_database(config.as_ref()).await?;
 
     let data_dir = std::env::var("TFS_DATA_DIR").unwrap_or_else(|_| "data".to_string());
     let data_path = PathBuf::from(&data_dir);
@@ -204,6 +204,8 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     );
     world.save_db = save_db;
     world.net_load = crate::net_load::NetLoad::new(net_recv_bytes.clone(), net_send_bytes.clone());
+    let (analytics, analytics_writer) = start_analytics(analytics_db, &io_handle);
+    world.analytics = analytics;
     world.outfits_db = outfits_db;
     world.quests = content.quests;
     world.scheduler = Some(scheduler.clone());
@@ -464,6 +466,15 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     if let Err(e) = game_jh.await {
         tracing::error!(?e, "game loop task join error");
     }
+    // The game loop dropped the world, which closed the analytics queue: let the writer
+    // store what is still queued.
+    if let Some(writer) = analytics_writer
+        && tokio::time::timeout(ANALYTICS_DRAIN_TIMEOUT, writer)
+            .await
+            .is_err()
+    {
+        tracing::warn!("analytics writer did not finish in time; queued rows are lost");
+    }
     force_exit.abort();
     login_jh.abort();
     game_accept_jh.abort();
@@ -496,7 +507,11 @@ fn shutdown_save_timeout_secs(configured: i64) -> u64 {
 /// `mysqlSaveConnectionPoolSize` is 0).
 async fn connect_database(
     config: &ConfigManager,
-) -> anyhow::Result<(tfs_rust_db::DbPool, tfs_rust_db::DbPool)> {
+) -> anyhow::Result<(
+    tfs_rust_db::DbPool,
+    tfs_rust_db::DbPool,
+    Option<tfs_rust_db::DbPool>,
+)> {
     // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
     let pool_cfg = MysqlPoolConfig::from_config(config)
         .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
@@ -557,13 +572,53 @@ async fn connect_database(
             .map_err(|e| anyhow::anyhow!("database connect (save pool): {e}"))?,
         None => db.clone(),
     };
+    // Analytics gets its own two connections so it never competes with logins or saves.
+    // A failure here only turns analytics off.
+    let analytics_db = if config.get_bool("analyticsEnabled").unwrap_or(true) {
+        let analytics_options = tfs_rust_db::DbPoolConnectOptions {
+            min_connections: 0,
+            max_connections: 2,
+            ..tfs_rust_db::DbPoolConnectOptions::default()
+        };
+        match connect(&analytics_options).await {
+            Ok(pool) => Some(pool),
+            Err(e) => {
+                tracing::warn!(error = %e, "analytics: off (could not open its database pool)");
+                None
+            }
+        }
+    } else {
+        info!("analytics: off (analyticsEnabled = false)");
+        None
+    };
     crate::lua::database::bind_lua_db_pool(db.clone());
     let migrations_dir =
         tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
     tfs_rust_db::run_migrations(&db, &migrations_dir)
         .await
         .map_err(|e| anyhow::anyhow!("database migrations: {e}"))?;
-    Ok((db, save_db))
+    Ok((db, save_db, analytics_db))
+}
+
+/// How long the analytics writer may take to write what is still queued at exit.
+const ANALYTICS_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Start operator analytics when its pool was opened: a queue for the game thread and a
+/// writer task on the I/O pool.
+fn start_analytics(
+    pool: Option<tfs_rust_db::DbPool>,
+    io_handle: &tokio::runtime::Handle,
+) -> (
+    crate::analytics::Analytics,
+    Option<tokio::task::JoinHandle<()>>,
+) {
+    let Some(pool) = pool else {
+        return (crate::analytics::Analytics::disabled(), None);
+    };
+    let (analytics, rx) = crate::analytics::Analytics::channel(crate::analytics::QUEUE_CAPACITY);
+    let writer = io_handle.spawn(crate::analytics::writer::run_writer(rx, pool));
+    info!("analytics: on");
+    (analytics, Some(writer))
 }
 
 /// Resolve the OTBM path under the data dir (`TFS_MAP_OTBM` or `config.lua` `mapName`) and

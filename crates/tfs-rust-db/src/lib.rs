@@ -1,4 +1,5 @@
 pub mod account;
+pub mod analytics;
 pub mod death;
 pub mod error;
 pub mod house;

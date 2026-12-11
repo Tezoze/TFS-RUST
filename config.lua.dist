@@ -119,6 +119,12 @@ serverSaveShutdown = true
 -- full depots).
 onlinePlayerSaveInterval = 0
 
+-- Operator analytics for the dashboard (login history with IP, players online
+-- every 5 minutes, game-loop health). The game thread only pushes small events
+-- onto a queue and never waits; a separate task writes them to the an_* tables
+-- with its own two database connections. false turns all of it off.
+analyticsEnabled = true
+
 -- Seconds Ctrl+C (SIGINT) waits for the shutdown save (live map, houses, every
 -- online character) before the process is forced to exit. A forced exit rolls
 -- everyone online back to their last save, so keep this well above your save time.

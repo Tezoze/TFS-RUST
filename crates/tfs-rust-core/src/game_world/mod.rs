@@ -218,6 +218,8 @@ pub struct GameWorld {
     pub(crate) scheduler: Option<std::rc::Rc<crate::scheduler::Scheduler>>,
     /// OBS-1: aggregated window histograms / counters (Phase 0).
     pub(crate) obs: crate::obs::GameObs,
+    /// Operator analytics queue; disabled unless `run_server` wires a writer.
+    pub analytics: crate::analytics::Analytics,
     /// Ordered, acknowledged player saves and the relog gate (audit H1/H2).
     pub(crate) player_saves: crate::persistence::player_save_queue::PlayerSaveQueue,
     /// Exhaust and mute timers kept from logout to the next login (`player_relog_carry`).
@@ -453,6 +455,7 @@ impl GameWorld {
             net_load: crate::net_load::NetLoad::default(),
             scheduler: None,
             obs: crate::obs::GameObs::new(),
+            analytics: crate::analytics::Analytics::disabled(),
             script_env: crate::script_env::ScriptEnv::default(),
             sessions: crate::sessions::Sessions::default(),
             mail: crate::mail::state::MailState::default(),
@@ -511,7 +514,11 @@ impl GameWorld {
 
     /// OBS-1: emit summary if the aggregation window elapsed.
     pub(crate) fn obs_maybe_emit(&mut self) {
-        self.obs.maybe_emit(std::time::Instant::now());
+        let now = std::time::Instant::now();
+        if self.obs.window_elapsed(now) {
+            crate::analytics::record_window(self, now);
+        }
+        self.obs.maybe_emit(now);
     }
 
     /// Millisecond clock for chase JSONL — matches C++ `ServerMilliseconds` in `chase_path_debug.cc`.

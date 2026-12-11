@@ -412,6 +412,7 @@ impl GameWorld {
             self.close_trade_pair(a, b, false);
             return;
         };
+        let trade_snapshot = crate::analytics::economy::snapshot_trade(self, a, b, item_a, item_b);
         self.trades.sides.remove(&a);
         self.trades.sides.remove(&b);
         self.send_close_trade_to(a);
@@ -454,6 +455,7 @@ impl GameWorld {
                 }
             }
         }
+        crate::analytics::economy::record_trade(self, trade_snapshot);
         // Persistence only, no 772 counterpart: both sides in one transaction.
         self.queue_trade_pair_save(a, b);
     }
