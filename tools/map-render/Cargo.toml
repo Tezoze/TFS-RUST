@@ -1,0 +1,19 @@
+[package]
+name = "tfs-map-render"
+version.workspace = true
+edition = "2024"
+description = "Draws each floor of the OTBM map as a minimap-style PNG for the dashboard heat map."
+publish = false
+
+[[bin]]
+name = "tfs-map-render"
+path = "src/main.rs"
+
+[dependencies]
+tfs-rust-common = { workspace = true }
+tfs-rust-content = { workspace = true }
+anyhow = { workspace = true }
+png = "0.18"
+
+[lints]
+workspace = true
