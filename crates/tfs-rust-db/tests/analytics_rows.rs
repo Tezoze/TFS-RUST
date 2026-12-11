@@ -5,11 +5,11 @@
 
 use sqlx::Row;
 use tfs_rust_db::analytics::{
-    EconomySampleRow, GmCommandRow, GoldFlowRow, HealthSampleRow, ItemTransferRow, LoginFailureRow,
-    LoginHistoryRow, OnlineSampleRow, PlayerActivityRow, SessionKind, TransferKind,
-    insert_economy_samples, insert_gm_commands, insert_gold_flows, insert_health_samples,
-    insert_item_transfers, insert_login_failures, insert_login_history, insert_online_samples,
-    insert_player_activity,
+    EconomySampleRow, GapSummary, GmCommandRow, GoldFlowRow, HealthSampleRow, ItemTransferRow,
+    LoginFailureRow, LoginHistoryRow, OnlineSampleRow, PlayerActivityRow, SessionKind,
+    TransferKind, insert_economy_samples, insert_gm_commands, insert_gold_flows,
+    insert_health_samples, insert_item_transfers, insert_login_failures, insert_login_history,
+    insert_online_samples, insert_player_activity,
 };
 use tfs_rust_db::pool::{DbPool, DbPoolConnectOptions};
 
@@ -243,13 +243,30 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
             other_packets: 40,
             refusals: 7,
             hotkey_uses_772: 2,
+            pos_x: 32_369,
+            pos_y: 32_241,
+            pos_z: 7,
+            use_gaps: GapSummary {
+                count: 11,
+                sum_ms: 22_000,
+                sumsq_ms: 44_000_100,
+                min_ms: 1_990,
+            },
+            talk_gaps: GapSummary {
+                count: 2,
+                sum_ms: 5_000_000_000,
+                sumsq_ms: 9_000_000_000_000,
+                min_ms: 400,
+            },
         }],
     )
     .await
     .expect("activity");
     let row = sqlx::query(
         "SELECT time, account_id, walk_packets, use_packets, talk_packets, other_packets, \
-                refusals, hotkey_uses_772 FROM an_player_activity WHERE player_id = 9201",
+                refusals, hotkey_uses_772, pos_x, pos_y, pos_z, use_gaps, use_gap_sum_ms, \
+                use_gap_sumsq_ms, use_gap_min_ms, talk_gaps, talk_gap_sum_ms, talk_gap_sumsq_ms, \
+                talk_gap_min_ms FROM an_player_activity WHERE player_id = 9201",
     )
     .fetch_one(pool.inner())
     .await
@@ -262,6 +279,17 @@ async fn analytics_rows_are_stored_as_sent_and_samples_replace_by_time() {
     assert_eq!(row.get::<u32, _>("other_packets"), 40);
     assert_eq!(row.get::<u32, _>("refusals"), 7);
     assert_eq!(row.get::<u32, _>("hotkey_uses_772"), 2);
+    assert_eq!(row.get::<u16, _>("pos_x"), 32_369);
+    assert_eq!(row.get::<u16, _>("pos_y"), 32_241);
+    assert_eq!(row.get::<u8, _>("pos_z"), 7);
+    assert_eq!(row.get::<u32, _>("use_gaps"), 11);
+    assert_eq!(row.get::<u64, _>("use_gap_sum_ms"), 22_000);
+    assert_eq!(row.get::<u64, _>("use_gap_sumsq_ms"), 44_000_100);
+    assert_eq!(row.get::<u32, _>("use_gap_min_ms"), 1_990);
+    assert_eq!(row.get::<u32, _>("talk_gaps"), 2);
+    assert_eq!(row.get::<u64, _>("talk_gap_sum_ms"), 5_000_000_000);
+    assert_eq!(row.get::<u64, _>("talk_gap_sumsq_ms"), 9_000_000_000_000);
+    assert_eq!(row.get::<u32, _>("talk_gap_min_ms"), 400);
 
     insert_gm_commands(&pool, &[]).await.expect("empty");
     insert_gm_commands(

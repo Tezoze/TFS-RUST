@@ -8,8 +8,8 @@ use axum::response::Html;
 
 use crate::AppState;
 use crate::detect::{
-    PACKET_PEAK_MIN, REFUSALS_MIN_MINUTES, REFUSALS_PER_MINUTE_MIN, Signal, SignalKind, Suspect,
-    active_minutes_threshold, is_one_way, rank,
+    EVEN_USE_MINUTES_MIN, PACKET_PEAK_MIN, REFUSALS_MIN_MINUTES, REFUSALS_PER_MINUTE_MIN, Signal,
+    SignalKind, Suspect, active_minutes_threshold, is_even_talk, is_one_way, rank, spread_percent,
 };
 use crate::html::{
     escape, format_count, format_duration, format_ip, page, range_links, stat_tile, table, utc_text,
@@ -65,6 +65,36 @@ pub fn activity_signals(facts: &ActivityFacts, active_minutes_min: i64) -> Vec<S
         push(
             SignalKind::ActiveTime,
             format!("active for {}", format_duration(facts.active_minutes * 60)),
+        );
+    }
+    if facts.even_use_minutes >= EVEN_USE_MINUTES_MIN {
+        push(
+            SignalKind::EvenUseTiming,
+            format!(
+                "{} minutes of evenly spaced item uses",
+                format_count(facts.even_use_minutes)
+            ),
+        );
+    }
+    if is_even_talk(
+        facts.talk_gaps,
+        facts.talk_gap_sum_ms,
+        facts.talk_gap_sumsq_ms,
+    ) {
+        #[expect(clippy::cast_precision_loss, reason = "gap counts are far below 2^52")]
+        let mean_secs = facts.talk_gap_sum_ms / facts.talk_gaps as f64 / 1_000.0;
+        let spread = spread_percent(
+            facts.talk_gaps,
+            facts.talk_gap_sum_ms,
+            facts.talk_gap_sumsq_ms,
+        )
+        .unwrap_or(0.0);
+        push(
+            SignalKind::EvenTalkTiming,
+            format!(
+                "{} gaps averaging {mean_secs:.1} s with a spread of {spread:.1}%",
+                format_count(facts.talk_gaps)
+            ),
         );
     }
     if facts.active_minutes >= REFUSALS_MIN_MINUTES
@@ -261,6 +291,10 @@ mod tests {
             peak_minute: 240,
             refusals: 300,
             hotkey_uses_772: 0,
+            even_use_minutes: 2,
+            talk_gaps: 400,
+            talk_gap_sum_ms: 400.0 * 9_000.0,
+            talk_gap_sumsq_ms: 400.0 * 9_000.0 * 9_000.0 * 1.4,
         };
         assert!(activity_signals(&quiet, 1_080).is_empty());
 
@@ -270,6 +304,10 @@ mod tests {
             peak_minute: 900,
             refusals: 30_000,
             hotkey_uses_772: 4,
+            even_use_minutes: 45,
+            talk_gaps: 400,
+            talk_gap_sum_ms: 400.0 * 20_000.0,
+            talk_gap_sumsq_ms: 400.0 * 20_000.0 * 20_000.0,
         };
         let kinds: Vec<SignalKind> = activity_signals(&loud, 1_080)
             .iter()
@@ -281,6 +319,8 @@ mod tests {
                 SignalKind::HotkeyWithoutHotkeys,
                 SignalKind::PacketRate,
                 SignalKind::ActiveTime,
+                SignalKind::EvenUseTiming,
+                SignalKind::EvenTalkTiming,
                 SignalKind::Refusals
             ]
         );
