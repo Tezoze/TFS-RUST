@@ -6,8 +6,8 @@
 //! object (their contents and text change in place), and on the first stack change for the
 //! rest. Houses are never refreshed (`House::addTile` clears REFRESH).
 //!
-//! Minute job (`main.c` `AdvanceGame`): `RefreshCylinders` (`operate.c`) steps one XY column
-//! through the whole sector box, x inner and y outer, and refreshes each floor of it that
+//! Minute job (`main.c` `AdvanceGame`): `RefreshCylinders` (`operate.c`) steps
+//! `RefreshedCylinders` XY columns (8 in the original `map.dat`) through the whole sector box, x inner and y outer, and refreshes each floor of it that
 //! `SectorRefreshable` allows. `RefreshMap` (`operate.c`) does every sector, at reboot.
 //! `RefreshSector` (`map.c`) deletes every non-creature object on each refresh field and
 //! loads the original objects in file order with `LoadObjects` (no events). The second
@@ -223,9 +223,16 @@ impl GameWorld {
         n
     }
 
-    /// `RefreshCylinders` with `RefreshedCylinders = 1` (`map.c` default): the next XY
-    /// column of the sector box, every floor `SectorRefreshable` allows.
+    /// `RefreshCylinders` (`operate.c`): the next `RefreshedCylinders` XY columns of the
+    /// sector box, every floor `SectorRefreshable` allows. The original `map.dat` sets
+    /// `RefreshedCylinders = 8` (config `refreshedCylinders`), a full pass in 4.8 hours.
     pub fn refresh_cylinders(&mut self) -> u32 {
+        let count = self.config.refreshed_cylinders().unwrap_or(8);
+        (0..count).map(|_| self.refresh_next_cylinder()).sum()
+    }
+
+    /// One pass of the `RefreshCylinders` loop body: step to the next column, refresh it.
+    pub(crate) fn refresh_next_cylinder(&mut self) -> u32 {
         let Some((min, max)) = self.map.grid.sector_bounds() else {
             return 0;
         };

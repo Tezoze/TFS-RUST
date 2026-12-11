@@ -347,3 +347,16 @@ fn persist_map_items_defaults_off() {
     assert!(on.persist_map_items().expect("on"));
     assert_eq!(on.live_map_relative().expect("path"), "world/map-live.bin");
 }
+
+/// `map.dat` `RefreshedCylinders = 8` is the default; the key overrides it.
+#[test]
+fn refreshed_cylinders_defaults_to_the_772_map_dat_value() {
+    assert_eq!(
+        config_from_lua("").refreshed_cylinders().expect("default"),
+        8
+    );
+    let two = config_from_lua("refreshedCylinders = 2");
+    assert_eq!(two.refreshed_cylinders().expect("set"), 2);
+    let off = config_from_lua("refreshedCylinders = -3");
+    assert_eq!(off.refreshed_cylinders().expect("clamped"), 0);
+}
