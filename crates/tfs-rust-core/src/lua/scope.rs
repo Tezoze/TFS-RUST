@@ -101,6 +101,9 @@ pub fn fire_on_record(world: &mut GameWorld, current: u32, old: u32) {
 
 /// After a successful spawn: `players_online` row + `Game::checkPlayersRecord`.
 pub fn after_player_online(world: &mut GameWorld, guid: PlayerGuid) {
+    if let Some(&cid) = world.player_by_guid.get(&guid) {
+        crate::analytics::record_session(world, cid, tfs_rust_db::analytics::SessionKind::Login);
+    }
     let db = world.db.clone();
     crate::persistence::db_writer::submit(async move {
         if let Err(e) = tfs_rust_db::insert_player_online(&db, guid.get()).await {

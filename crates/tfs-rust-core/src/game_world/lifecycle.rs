@@ -145,6 +145,7 @@ impl GameWorld {
         self.cancel_trade_for_player(id);
 
         let player_cleanup_done = player_cleanup.is_some();
+        crate::analytics::record_session(self, id, tfs_rust_db::analytics::SessionKind::Logout);
         if let Some((name, guid, in_guild, session_logout)) = player_cleanup {
             // 772 `TPlayer::SaveData` keeps the exhaust and mute timers (`crplayer.cc:574-580`).
             self.stash_relog_timers(id);

@@ -16,6 +16,7 @@
 
 mod actions;
 mod aid_move_events;
+pub mod analytics;
 mod attack_wave_queue;
 mod bed;
 mod bed_use_772;

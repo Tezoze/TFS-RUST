@@ -86,6 +86,14 @@ impl NetLoad {
         false
     }
 
+    /// Bytes received and sent since the last hourly summary reset them.
+    pub fn byte_totals(&self) -> (u64, u64) {
+        (
+            self.recv_bytes.load(Ordering::Relaxed),
+            self.send_bytes.load(Ordering::Relaxed),
+        )
+    }
+
     /// Hourly `NetLoadSummary`: log totals then zero (`communication.cc:155-162`).
     pub fn summary(&mut self) -> (u64, u64) {
         let recv = self.recv_bytes.swap(0, Ordering::Relaxed);

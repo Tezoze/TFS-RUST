@@ -429,9 +429,19 @@ impl GameObs {
         }
     }
 
+    /// Time since the current window started.
+    pub fn window_age(&self, now: Instant) -> Duration {
+        now.duration_since(self.window_started)
+    }
+
+    /// True when [`Self::maybe_emit`] would emit and reset at `now`.
+    pub fn window_elapsed(&self, now: Instant) -> bool {
+        self.window_age(now) >= OBS_SUMMARY_INTERVAL
+    }
+
     /// Emit aggregated summary when the window elapsed; resets window counters.
     pub fn maybe_emit(&mut self, now: Instant) {
-        if now.duration_since(self.window_started) < OBS_SUMMARY_INTERVAL {
+        if !self.window_elapsed(now) {
             return;
         }
         self.emit_summary();
