@@ -26,6 +26,7 @@ members = [
     "tools/packet-proxy",
     "tools/loadgen",
     "tools/dashboard",
+    "tools/map-render",
 ]
 resolver = "2"
 

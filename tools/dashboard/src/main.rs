@@ -12,6 +12,8 @@
 //!   behind a tunnel or a TLS reverse proxy; Basic sign-in over plain HTTP is readable.
 //! - `TFS_DASH_UTC_OFFSET_MINUTES` (default `0`): time zone for "today" and per-day tables.
 //! - `TFS_DASH_HEALTH_RETENTION_DAYS` (default `30`, `0` keeps everything).
+//! - `TFS_DASH_MAP_DIR` (optional): pictures of the map from `tfs-map-render`, drawn under
+//!   the heat map on the World page.
 
 mod alerts;
 mod auth;
@@ -20,6 +22,7 @@ mod chart;
 mod detect;
 mod heatmap;
 mod html;
+mod map_pictures;
 mod pages;
 mod pages_alerts;
 mod pages_economy;
@@ -47,6 +50,8 @@ pub struct AppState {
     pub utc_offset_secs: i64,
     /// Whether alerts are also posted to a webhook (the URL itself stays out of the state).
     pub alert_webhook_set: bool,
+    /// Map pictures for the heat map, when `TFS_DASH_MAP_DIR` is set.
+    pub map_pictures: Option<std::sync::Arc<map_pictures::MapPictures>>,
 }
 
 fn env_i64(key: &str, default: i64) -> anyhow::Result<i64> {
@@ -69,6 +74,7 @@ fn router(state: AppState) -> Router {
         .route("/items", get(pages_economy::items))
         .route("/trades", get(pages_economy::trades))
         .route("/world", get(pages_world::world))
+        .route("/map/{floor}", get(map_pictures::floor_png))
         .route("/progress", get(pages_world::progress))
         .route("/alerts", get(pages_alerts::alerts))
         .route("/suspects", get(pages_suspects::suspects))
@@ -154,8 +160,19 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(upkeep_loop(db.clone(), retention_days));
     tokio::spawn(alerts::alert_loop(db.clone(), webhook));
 
+    let map_pictures = match std::env::var("TFS_DASH_MAP_DIR") {
+        Ok(dir) if !dir.trim().is_empty() => {
+            let pictures = map_pictures::MapPictures::load(std::path::Path::new(dir.trim()))
+                .context("TFS_DASH_MAP_DIR")?;
+            tracing::info!(floors = pictures.floor_count(), "map pictures loaded");
+            Some(std::sync::Arc::new(pictures))
+        }
+        _ => None,
+    };
+
     let state = AppState {
         db,
+        map_pictures,
         password: password.into(),
         utc_offset_secs,
         alert_webhook_set,
