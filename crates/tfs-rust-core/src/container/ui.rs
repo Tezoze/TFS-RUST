@@ -300,7 +300,7 @@ impl GameWorld {
     pub(crate) fn notify_container_owner_carry_weight(&mut self, container_item_id: ItemId) {
         let top = self.top_container_item_id(container_item_id);
         // The top container's parent link names its carrier. Only a top container with no
-        // link at all is looked for, and then among the online players, not every creature
+        // link at all is looked for, and then among the players, not every creature
         // in the world: this runs on each item put into or taken out of a container.
         let holders: Vec<(CreatureId, ItemId)> = match self.items.get(top).and_then(|i| i.parent) {
             Some(Cylinder::Inventory { player_id, .. }) => {
@@ -312,8 +312,9 @@ impl GameWorld {
             }
             Some(_) => Vec::new(),
             None => self
-                .player_by_guid
-                .values()
+                .creatures
+                .player_ids()
+                .iter()
                 .filter(|&&cid| self.player_holds_container_tree(cid, top))
                 .map(|&cid| (cid, top))
                 .collect(),

@@ -82,9 +82,11 @@ where
             let Some(tx) = slot.as_ref() else {
                 return;
             };
+            // Counted before the send: the writer may finish the job before `send` returns.
+            let backlog = note_queued();
             match tx.send(job) {
                 Ok(()) => {
-                    if let Some(backlog) = note_queued() {
+                    if let Some(backlog) = backlog {
                         tracing::warn!(
                             backlog,
                             "database write queue is backing up; is the database answering?"
@@ -93,6 +95,7 @@ where
                     return;
                 }
                 Err(mpsc::error::SendError(back)) => {
+                    note_finished();
                     job = back;
                     *slot = None;
                 }
