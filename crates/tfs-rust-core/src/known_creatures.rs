@@ -302,7 +302,11 @@ mod tests {
         for viewer_z in [7u8, 8] {
             let mut world = support::minimal_world();
             let viewer_pos = Position::new(200, 200, viewer_z);
-            support::ensure_walkable_tile(&mut world.map, viewer_pos, 2148);
+            support::ensure_walkable_tile(
+                &mut world.map,
+                viewer_pos,
+                support::TEST_SYNTHETIC_GROUND_WP,
+            );
             let conn = ConnId(7);
             let viewer = support::insert_spectator_player(
                 &mut world,
@@ -321,7 +325,11 @@ mod tests {
                             continue;
                         }
                         let pos = Position::new((200 + dx) as u16, (200 + dy) as u16, z);
-                        support::ensure_walkable_tile(&mut world.map, pos, 2148);
+                        support::ensure_walkable_tile(
+                            &mut world.map,
+                            pos,
+                            support::TEST_SYNTHETIC_GROUND_WP,
+                        );
                         n += 1;
                         support::insert_monster(&mut world, &format!("Rat{n}"), pos, 200);
                     }
