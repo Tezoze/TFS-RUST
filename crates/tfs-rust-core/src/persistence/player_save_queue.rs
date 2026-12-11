@@ -33,8 +33,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use tfs_rust_common::{ConnId, GameCommand};
-use tfs_rust_db::HouseTilesSave;
 use tfs_rust_db::player::{PlayerSaveData, PlayerStore};
+use tfs_rust_db::{HouseTilesSave, HouseWorldSave};
 use tokio::task::JoinHandle;
 
 use crate::game_world::GameWorld;
@@ -62,12 +62,13 @@ async fn save_with_retry(
     db: &tfs_rust_db::DbPool,
     players: &[Arc<PlayerSaveData>],
     houses: &HouseTilesSave,
+    world_houses: Option<&HouseWorldSave>,
     delays_secs: &[u64],
 ) -> tfs_rust_common::error::Result<()> {
     let mut attempt = 0usize;
     loop {
         match PlayerStore::new(db)
-            .save_players_and_houses(players, houses)
+            .save_players_and_world(players, houses, world_houses)
             .await
         {
             Ok(()) => return Ok(()),
@@ -94,7 +95,7 @@ pub(crate) async fn save_on_flush(
     players: &[Arc<PlayerSaveData>],
     houses: &HouseTilesSave,
 ) -> tfs_rust_common::error::Result<()> {
-    save_with_retry(db, players, houses, &FLUSH_RETRY_DELAYS_SECS).await
+    save_with_retry(db, players, houses, None, &FLUSH_RETRY_DELAYS_SECS).await
 }
 /// Config key for the optional timed save of online characters, in minutes; 0 is off.
 const ONLINE_SAVE_INTERVAL_KEY: &str = "onlinePlayerSaveInterval";
@@ -110,14 +111,25 @@ struct SaveJob {
     players: Vec<Arc<PlayerSaveData>>,
     /// Houses linked to these players (`house_save_links`), written in the same transaction.
     houses: Arc<HouseTilesSave>,
+    /// Every house of the world, for a server save that keeps the world running
+    /// (`queue_world_save`): written in the same transaction, after the players.
+    world_houses: Option<Arc<HouseWorldSave>>,
     reason: &'static str,
     retries: u8,
     /// `push_seq` when this job last took a snapshot (set again when a solo job is replaced).
     seq: u64,
 }
 
-/// Players and houses of one job, as the flush path writes them.
-pub(crate) type FlushJob = (Vec<Arc<PlayerSaveData>>, Arc<HouseTilesSave>);
+/// What one job writes, as the flush path writes it.
+pub(crate) struct FlushJob {
+    pub players: Vec<Arc<PlayerSaveData>>,
+    pub houses: Arc<HouseTilesSave>,
+    pub world_houses: Option<Arc<HouseWorldSave>>,
+}
+
+/// Job id of the ack `write_flush` sends itself so logins a drained save was holding
+/// start again. Real job ids start at 1.
+pub(crate) const FLUSH_RELEASE_JOB: u64 = 0;
 
 /// `older` with `newer`'s rows in place of any house both hold.
 fn merge_house_saves(older: &HouseTilesSave, newer: &HouseTilesSave) -> HouseTilesSave {
@@ -134,6 +146,14 @@ fn merge_house_saves(older: &HouseTilesSave, newer: &HouseTilesSave) -> HouseTil
 }
 
 impl SaveJob {
+    fn into_flush(self) -> FlushJob {
+        FlushJob {
+            players: self.players,
+            houses: self.houses,
+            world_houses: self.world_houses,
+        }
+    }
+
     fn guids(&self) -> impl Iterator<Item = u32> + '_ {
         self.players.iter().map(|d| guid_of(d))
     }
@@ -184,6 +204,9 @@ pub(crate) struct PlayerSaveQueue {
     /// `conn` → `ack_epoch` when its login load started.
     load_epoch: HashMap<ConnId, u64>,
     waiting_logins: HashMap<u32, Vec<LoginReload>>,
+    /// Logins a drained job was holding (`take_for_flush`), to start again on the next
+    /// ack (`FLUSH_RELEASE_JOB`).
+    released_logins: Vec<LoginReload>,
     /// Bumped on every push; orders snapshots against simulation steps.
     push_seq: u64,
     /// `push_seq` when the current simulation step began (`begin_step`).
@@ -227,6 +250,14 @@ impl PlayerSaveQueue {
             .push(login);
     }
 
+    /// The character's rows were written outside the queue (an offline rent or auction
+    /// payment, a house depot dump): a login load that started before now read the old
+    /// rows and must run again.
+    pub(crate) fn note_direct_write(&mut self, guid: PlayerGuid) {
+        self.ack_epoch += 1;
+        self.last_ack.insert(guid, self.ack_epoch);
+    }
+
     /// A character is in the world again: its ack history no longer matters.
     pub(crate) fn note_logged_in(&mut self, guid: PlayerGuid) {
         if !self.pending.contains_key(&guid) {
@@ -262,7 +293,7 @@ impl PlayerSaveQueue {
                 if let Some(h) = &h {
                     h.abort();
                 }
-                (h, Some((job.players, job.houses)))
+                (h, Some(job.into_flush()))
             }
             Some((_, h)) => (h, None),
             None => (None, None),
@@ -273,10 +304,18 @@ impl PlayerSaveQueue {
                 self.waiting
                     .drain(..)
                     .filter(|j| j.seq <= max_seq)
-                    .map(|j| (j.players, j.houses)),
+                    .map(SaveJob::into_flush),
             )
             .collect();
-        self.pending.clear();
+        // No ack will come for these jobs. A login load already running read rows the
+        // caller is about to write, so it must run again; a login held for one of the
+        // jobs is started again by the caller's release ack.
+        self.ack_epoch += 1;
+        for (guid, _) in self.pending.drain() {
+            self.last_ack.insert(guid, self.ack_epoch);
+        }
+        self.released_logins
+            .extend(self.waiting_logins.drain().flat_map(|(_, logins)| logins));
         (handle, queued)
     }
 
@@ -286,6 +325,7 @@ impl PlayerSaveQueue {
         &mut self,
         players: Vec<Arc<PlayerSaveData>>,
         houses: HouseTilesSave,
+        world_houses: Option<HouseWorldSave>,
         reason: &'static str,
     ) {
         self.push_seq += 1;
@@ -301,6 +341,8 @@ impl PlayerSaveQueue {
                 .rev()
                 .find(|j| j.guids().any(|g| g == guid))
                 && job.players.len() == 1
+                && job.world_houses.is_none()
+                && world_houses.is_none()
                 && job.seq > step_start
             {
                 job.players[0] = only.clone();
@@ -323,6 +365,7 @@ impl PlayerSaveQueue {
             id: self.next_job_id,
             players,
             houses: Arc::new(houses),
+            world_houses: world_houses.map(Arc::new),
             reason,
             retries: 0,
             seq,
@@ -373,13 +416,51 @@ impl GameWorld {
             return;
         }
         let houses = self.take_linked_house_saves(&mut datas);
+        self.queue_save_job(datas, houses, None, reason);
+    }
+
+    /// The server save that keeps the world running (`/save`, `saveServer()`): every
+    /// online character and every house as of this game round, as one job behind the
+    /// saves already queued. Nothing is written on the game thread (audit M1).
+    pub(crate) fn queue_world_save(&mut self, reason: &'static str) {
+        let started = std::time::Instant::now();
+        let cids: Vec<CreatureId> = self.player_by_guid.values().copied().collect();
+        let mut datas = Vec::with_capacity(cids.len());
+        for cid in cids {
+            match self.build_player_save_data(cid) {
+                Ok(data) => datas.push(data),
+                Err(e) => tracing::warn!(?e, ?cid, reason, "player save snapshot failed"),
+            }
+        }
+        // Every house rides in this job, so the links are settled; the linked rows
+        // themselves are covered by the world snapshot.
+        let _ = self.take_linked_house_saves(&mut datas);
+        let world_houses = self.house_world_save();
+        self.houses.persist_needed = false;
+        tracing::info!(
+            players = datas.len(),
+            house_tiles = world_houses.tiles.len(),
+            snapshot_us = started.elapsed().as_micros() as u64,
+            reason,
+            "world save queued"
+        );
+        self.queue_save_job(datas, HouseTilesSave::default(), Some(world_houses), reason);
+    }
+
+    fn queue_save_job(
+        &mut self,
+        datas: Vec<PlayerSaveData>,
+        houses: HouseTilesSave,
+        world_houses: Option<HouseWorldSave>,
+        reason: &'static str,
+    ) {
         let players: Vec<_> = datas.into_iter().map(Arc::new).collect();
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             // Unit tests without a scheduler: no ack lane, keep plain fire-and-forget.
             let db = self.save_db.clone();
             let _ = crate::io_runtime::spawn_io(async move {
                 if let Err(e) = PlayerStore::new(&db)
-                    .save_players_and_houses(&players, &houses)
+                    .save_players_and_world(&players, &houses, world_houses.as_ref())
                     .await
                 {
                     tracing::error!(?e, reason, "player save failed");
@@ -388,7 +469,8 @@ impl GameWorld {
             return;
         };
         let db = self.save_db.clone();
-        self.player_saves.push(players, houses, reason);
+        self.player_saves
+            .push(players, houses, world_houses, reason);
         self.player_saves.start_next(&db, &tx);
     }
 
@@ -401,6 +483,7 @@ impl GameWorld {
         };
         let db = self.save_db.clone();
         let q = &mut self.player_saves;
+        outcome.reload.append(&mut q.released_logins);
         let Some((job, handle)) = q.in_flight.as_mut() else {
             return outcome;
         };
@@ -518,13 +601,14 @@ fn spawn_save(
     let reason = job.reason;
     let players = job.players.clone();
     let houses = job.houses.clone();
+    let world_houses = job.world_houses.clone();
     crate::io_runtime::spawn_io(async move {
         if !delay.is_zero() {
             tokio::time::sleep(delay).await;
         }
         let started = std::time::Instant::now();
         let ok = match PlayerStore::new(&db)
-            .save_players_and_houses(&players, &houses)
+            .save_players_and_world(&players, &houses, world_houses.as_deref())
             .await
         {
             Ok(()) => {
@@ -578,14 +662,31 @@ async fn write_flush(world: &mut GameWorld, flush: (Option<JoinHandle<()>>, Vec<
         let _ = h.await;
     }
     let db = world.save_db.clone();
-    for (players, houses) in queued {
-        if let Err(e) = save_with_retry(&db, &players, &houses, &FLUSH_RETRY_DELAYS_SECS).await {
+    for job in queued {
+        if let Err(e) = save_with_retry(
+            &db,
+            &job.players,
+            &job.houses,
+            job.world_houses.as_deref(),
+            &FLUSH_RETRY_DELAYS_SECS,
+        )
+        .await
+        {
             tracing::error!(
                 ?e,
-                players = players.len(),
+                players = job.players.len(),
                 "queued player save on flush failed"
             );
         }
+    }
+    // Logins that were held for a drained job: start them again from the game loop.
+    if !world.player_saves.released_logins.is_empty()
+        && let Some(tx) = world.scheduler.as_ref().map(|s| s.ctrl_sender())
+    {
+        let _ = tx.send(GameCommand::PlayerSaveFinished {
+            job: FLUSH_RELEASE_JOB,
+            ok: true,
+        });
     }
 }
 
@@ -638,13 +739,81 @@ mod tests {
             .take_for_flush_up_to(world.player_saves.step_start_seq);
         let levels: Vec<Vec<i32>> = queued
             .iter()
-            .map(|(players, _)| players.iter().map(|d| d.player.level).collect())
+            .map(|job| job.players.iter().map(|d| d.player.level).collect())
             .collect();
         assert_eq!(
             levels,
             vec![vec![20], vec![40]],
             "the logout save of 2 survives; 3 and the step's re-saves of 2 are dropped"
         );
+    }
+
+    /// A login load that was already running when the queue was drained read the row
+    /// before the drain wrote it: it must load again, not be accepted (audit M2).
+    #[test]
+    fn a_load_started_before_a_drain_is_loaded_again() {
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+        let conn = ConnId(5);
+        world.player_saves.note_load_started(conn);
+        world.queue_player_save(save_data(42, 10), "logout");
+        let _ = world.player_saves.take_for_flush();
+        assert_eq!(
+            world.player_saves.login_gate(PlayerGuid::new(42), conn),
+            LoginSaveGate::Reload
+        );
+    }
+
+    /// A login held for a save the drain took over is started again afterwards.
+    #[test]
+    fn a_login_waiting_on_a_drained_save_is_released() {
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+        world.queue_player_save(save_data(42, 10), "logout");
+        world.player_saves.wait_for_save(
+            PlayerGuid::new(42),
+            LoginReload {
+                conn_id: ConnId(9),
+                name: "X".into(),
+                operating_system: 0,
+                otclient_v8: 0,
+                peer_ip: 0,
+            },
+        );
+        let _ = world.player_saves.take_for_flush();
+        let outcome = world.apply_player_save_finished(FLUSH_RELEASE_JOB, true);
+        assert_eq!(outcome.reload.len(), 1);
+        assert_eq!(outcome.reload[0].conn_id, ConnId(9));
+    }
+
+    /// A write that bypasses the queue (offline rent paid from a depot) makes a login
+    /// load that started before it load again.
+    #[test]
+    fn a_direct_write_makes_an_earlier_load_run_again() {
+        let mut q = PlayerSaveQueue::default();
+        let (early, late) = (ConnId(1), ConnId(2));
+        q.note_load_started(early);
+        q.note_direct_write(PlayerGuid::new(7));
+        q.note_load_started(late);
+        assert_eq!(
+            q.login_gate(PlayerGuid::new(7), early),
+            LoginSaveGate::Reload
+        );
+        assert_eq!(q.login_gate(PlayerGuid::new(7), late), LoginSaveGate::Ready);
+    }
+
+    /// `/save` queues every house with the online characters as one job, also when
+    /// nobody is online, and a shutdown flush still writes it.
+    #[test]
+    fn a_world_save_is_one_job_even_with_nobody_online() {
+        let _rt = test_runtime().enter();
+        let mut world = world_with_ack_lane();
+        world.player_saves.begin_step();
+        world.queue_world_save("server save");
+        let (_, queued) = world.player_saves.take_for_flush();
+        assert_eq!(queued.len(), 1);
+        assert!(queued[0].players.is_empty());
+        assert!(queued[0].world_houses.is_some());
     }
 
     /// A save queued inside a step does not start writing until the step ends, so a
@@ -718,7 +887,7 @@ mod tests {
         let (_, queued) = world.player_saves.take_for_flush();
         let levels: Vec<i32> = queued
             .iter()
-            .map(|(players, _)| players[0].player.level)
+            .map(|job| job.players[0].player.level)
             .collect();
         assert_eq!(levels, vec![10, 20], "the retrying job is written first");
     }

@@ -168,13 +168,21 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
         crate::persistence::server_save::ServerSaveTick::None => Ok(false),
         crate::persistence::server_save::ServerSaveTick::FlushStay => {
             world.save_live_map();
-            if let Err(e) = world.process_and_persist_houses().await {
-                tracing::warn!(error = %e, "house process/save on daily save failed");
+            // The world keeps running, so nothing here may wait for the database:
+            // houses and online characters are snapshotted in this round and written
+            // by the ordered save queue on the I/O pool (audit H5, M1). Rent and
+            // auctions are not run: 772 runs `ProcessHouses` only at boot
+            // (`houses.cc` `InitHouses`), and so do the boot and shutdown saves here.
+            if world.houses.pending_depot_dumps.is_empty() {
+                world.queue_world_save("server save");
+            } else {
+                // Items of a lost house are waiting for an offline owner's depot. That
+                // needs the depot read back first, so this rare save still waits.
+                if let Err(e) = world.process_and_persist_houses().await {
+                    tracing::warn!(error = %e, "house process/save on server save failed");
+                }
+                world.queue_online_player_saves("server save");
             }
-            // The world keeps running: snapshot now, write on the I/O pool (audit H5).
-            world.queue_online_player_saves("server save");
-            // House dumps skip online guids (`player_by_guid`); online flush first is
-            // then harmless for mail (mail uses `mail.outbox`, not pending_depot_dumps).
             Ok(false)
         }
         crate::persistence::server_save::ServerSaveTick::FlushReboot => {

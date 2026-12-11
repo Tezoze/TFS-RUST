@@ -198,6 +198,20 @@ impl<'a> PlayerStore<'a> {
     where
         D: std::borrow::Borrow<PlayerSaveData> + Sync,
     {
+        self.save_players_and_world(datas, houses, None).await
+    }
+
+    /// `save_players_and_houses` plus, for a server save, every house of the world
+    /// (`HouseWorldSave`), all in one transaction.
+    pub async fn save_players_and_world<D>(
+        &self,
+        datas: &[D],
+        houses: &crate::house::HouseTilesSave,
+        world_houses: Option<&crate::house::HouseWorldSave>,
+    ) -> Result<()>
+    where
+        D: std::borrow::Borrow<PlayerSaveData> + Sync,
+    {
         let mut tx = self.pool.inner().begin().await?;
         for data in datas {
             let data: &PlayerSaveData = data.borrow();
@@ -213,6 +227,9 @@ impl<'a> PlayerStore<'a> {
             }
         }
         crate::house::replace_house_tiles_tx(&mut tx, houses).await?;
+        if let Some(world_houses) = world_houses {
+            crate::house::replace_world_houses_tx(&mut tx, world_houses).await?;
+        }
         tx.commit().await?;
         Ok(())
     }
