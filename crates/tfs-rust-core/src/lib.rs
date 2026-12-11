@@ -88,6 +88,7 @@ mod npc_creature_events_lua_tests;
 #[cfg(test)]
 mod npc_reload_tests;
 pub mod obs;
+mod one_account_772;
 pub mod output_queue;
 mod packet_visibility_772;
 pub mod parity_trace;

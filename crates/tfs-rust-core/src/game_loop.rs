@@ -817,6 +817,20 @@ fn finish_loaded_player(
     output_sinks: &mut OutputSinkMap,
     out_registry: &Option<OutRegistry>,
 ) {
+    // 772 `PerformRegistration` code 13 comes from the query manager, before the
+    // waiting list (`HandleLogin`).
+    if let Some(refusal) = crate::one_account_772::deny_login(world, &loaded) {
+        world.enqueue_outgoing(conn_id, refusal);
+        handle_player_disconnect(
+            world,
+            pending_login_conns,
+            conn_id,
+            true,
+            output_sinks,
+            out_registry,
+        );
+        return;
+    }
     let queued = if world.player_by_name.contains_key(&loaded.player.name) {
         None
     } else {

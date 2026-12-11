@@ -77,6 +77,10 @@ deathLosePercent = -1
 -- World
 allowChangeOutfit = true
 freePremium = false -- true = every account is premium
+-- 772: only one character of an account may be online at a time
+-- ("You may only login with one character of your account at the same time.").
+-- Gamemaster accounts (account type 4 and up) are exempt. false allows several.
+onePlayerOnlinePerAccount = true
 -- 772 SpellKnown: spoken ex/ut/ad spells require NPC TeachSpell (`player_spells`).
 -- false = vocation-only (TFS default). House al* / GM om* never need the book.
 learnSpells = true
