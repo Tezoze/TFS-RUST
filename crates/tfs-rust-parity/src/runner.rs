@@ -77,6 +77,11 @@ pub struct Content {
 }
 
 impl Content {
+    /// What the client's data file says about each object type, for the client model.
+    pub fn object_kinds(&self) -> crate::client_model::ObjectKinds {
+        crate::client_model::ObjectKinds::from_items(self.items.as_ref())
+    }
+
     pub fn load(data_dir: &Path) -> Result<Self> {
         let ron = ItemDatabase::ron_path(data_dir, ProtocolVersion::V772);
         let items =

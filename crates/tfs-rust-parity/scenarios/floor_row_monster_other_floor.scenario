@@ -1,0 +1,12 @@
+# The player walks east until a troll on the roof floor above comes into view in a new column (SendRow describes every visible floor with its offset, sending.cc:463-515), then climbs a ramp (1950 MoveTopRel [1,0,-1]) to that floor; the troll's steps reach the client as moves (0x6D).
+name floor_row_monster_other_floor
+seed 168
+beats 300
+arena 14
+floor -1
+player p1 -6 0
+monster t troll 9 2
+on t -1
+item 1950 0 0
+at 20 p1 path e e e e e e
+wire

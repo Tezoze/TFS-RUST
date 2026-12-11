@@ -4,6 +4,7 @@
 //! parity run   <scenario> [out.jsonl]          # Rust trace (stdout without out)
 //! parity diff  <decompile.jsonl> <rust.jsonl>  # first divergence per stream
 //! parity check [name...]                       # scenarios/ vs golden/, writes expected/
+//! parity client <trace.jsonl>...               # replay wire streams through the client model
 //! ```
 //! `TFS_DATA_DIR` overrides the `data/` directory (default: this checkout's).
 //! `RUST_LOG` (e.g. `chase=trace`) prints the core's tracing to stderr.
@@ -33,6 +34,21 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The player labels of the scenario a trace's `meta` line names.
+fn trace_players(trace: &str) -> Result<Vec<String>> {
+    let meta: serde_json::Value =
+        serde_json::from_str(trace.lines().next().unwrap_or("")).context("meta line")?;
+    let name = meta
+        .get("scenario")
+        .and_then(serde_json::Value::as_str)
+        .context("the trace's first line names no scenario")?;
+    let path = crate_dir()
+        .join("scenarios")
+        .join(format!("{name}.scenario"));
+    let text = std::fs::read_to_string(&path).with_context(|| path.display().to_string())?;
+    Ok(Scenario::parse(&text)?.player_labels())
 }
 
 fn real_main() -> Result<ExitCode> {
@@ -85,8 +101,28 @@ fn real_main() -> Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        Some("client") if args.len() >= 2 => {
+            let content = runner::Content::load(&data_dir())?;
+            let kinds = content.object_kinds();
+            let mut clean = true;
+            for path in &args[1..] {
+                let text = std::fs::read_to_string(path).with_context(|| path.clone())?;
+                let players = trace_players(&text).with_context(|| path.clone())?;
+                for problem in tfs_rust_parity::client_model::check_trace(&kinds, &players, &text) {
+                    clean = false;
+                    println!("{path}: {problem}");
+                }
+            }
+            Ok(if clean {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
+        }
         _ => {
-            bail!("usage: parity run <scenario> [out] | diff <decompile> <rust> | check [name...]")
+            bail!(
+                "usage: parity run <scenario> [out] | diff <decompile> <rust> | check [name...] | client <trace>..."
+            )
         }
     }
 }

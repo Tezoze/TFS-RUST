@@ -1,0 +1,17 @@
+# The player starts three floors underground and walks up two ramps (1947 MoveTopRel [0,-1,-1]). A rat one floor below the surface is drawn when the single new floor is sent and kept through the next floor change; it then steps as a move (0x6D).
+name floor_stairs_up_monsters_above
+seed 167
+beats 300
+arena 7
+floor 1
+floor 2
+floor 3
+player p1 0 0
+on p1 3
+monster r rat 4 -6
+on r 1
+itemz 1947 0 -2 3
+itemz 1947 0 -5 2
+at 20 p1 path n n
+at 80 p1 path n n
+wire

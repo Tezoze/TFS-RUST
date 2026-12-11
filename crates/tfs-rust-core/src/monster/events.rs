@@ -96,36 +96,56 @@ impl GameWorld {
         self.scratch.sector_buf = sector_buf;
     }
 
-    /// Every creature near a step from `old_pos` to `new_pos`, in one block-row-major pass over
-    /// the box that covers both ends. `NotifyAllCreatures` runs a single `TFindCreatures`
-    /// centred between the two tiles, widened by half the step (`operate.cc:937-985`), so a
-    /// spectator's place in the order does not depend on which end it sees.
+    /// Every creature that gets `CreatureMoveStimulus` for a step from `old_pos` to `new_pos`,
+    /// in the order 7.72 visits them.
+    ///
+    /// `NotifyAllCreatures` (operate.c, Type 3) runs one `TFindCreatures` centred between the
+    /// two tiles with radius `(|d| + 1) / 2 + 10` on each axis, or one radius-10 search around
+    /// each end when the ends are more than 20 apart. `TFindCreatures::getNext` (crmain.c)
+    /// keeps a creature only when its own x and y are inside that box, and never looks at its
+    /// floor, so a monster on any floor inside the box is told and one outside it is not.
     pub(crate) fn fill_move_spectators(&mut self, old_pos: Position, new_pos: Position) {
         self.scratch.spectators.clear();
         let spectator_gen = self.bump_spectator_gen();
-        let r = MAP_MAX_VIEWPORT;
-        let x0 = old_pos.x.min(new_pos.x).saturating_sub(r);
-        let x1 = old_pos.x.max(new_pos.x).saturating_add(r);
-        let y0 = old_pos.y.min(new_pos.y).saturating_sub(r);
-        let y1 = old_pos.y.max(new_pos.y).saturating_add(r);
-        let (cx, rx) = (x0 + (x1 - x0) / 2, (x1 - x0).div_ceil(2));
-        let (cy, ry) = (y0 + (y1 - y0) / 2, (y1 - y0).div_ceil(2));
+        let (ox, oy) = (i32::from(old_pos.x), i32::from(old_pos.y));
+        let (nx, ny) = (i32::from(new_pos.x), i32::from(new_pos.y));
+        let (dx, dy) = ((nx - ox).abs(), (ny - oy).abs());
+        let searches: [Option<(i32, i32, i32, i32)>; 2] = if dx > 20 || dy > 20 {
+            [Some((ox, oy, 10, 10)), Some((nx, ny, 10, 10))]
+        } else {
+            [
+                Some((
+                    (nx + ox) / 2,
+                    (ny + oy) / 2,
+                    (dx + 1) / 2 + 10,
+                    (dy + 1) / 2 + 10,
+                )),
+                None,
+            ]
+        };
         let mut sector_buf = std::mem::take(&mut self.scratch.sector_buf);
-        sector_buf.clear();
-        self.map
-            .grid
-            .collect_spectators_sector_order(cx, cy, new_pos.z, rx, ry, &mut sector_buf);
-        let z_ok_old = Self::spectator_z_range(old_pos.z, true);
-        let z_ok_new = Self::spectator_z_range(new_pos.z, true);
-        for id in sector_buf.drain(..) {
-            let Some(z) = self.creatures.get(id).map(|k| k.position().z) else {
-                continue;
-            };
-            if !z_ok_old.contains(&z) && !z_ok_new.contains(&z) {
-                continue;
-            }
-            if self.spectator_mark_new(id, spectator_gen) {
-                self.scratch.spectators.push(id);
+        for (cx, cy, rx, ry) in searches.into_iter().flatten() {
+            sector_buf.clear();
+            let to_u16 = |v: i32| u16::try_from(v.max(0)).unwrap_or(u16::MAX);
+            self.map.grid.collect_spectators_sector_order(
+                to_u16(cx),
+                to_u16(cy),
+                new_pos.z,
+                to_u16(rx),
+                to_u16(ry),
+                &mut sector_buf,
+            );
+            for id in sector_buf.drain(..) {
+                let Some(pos) = self.creatures.get(id).map(|k| k.position()) else {
+                    continue;
+                };
+                let (x, y) = (i32::from(pos.x), i32::from(pos.y));
+                if (x - cx).abs() > rx || (y - cy).abs() > ry {
+                    continue;
+                }
+                if self.spectator_mark_new(id, spectator_gen) {
+                    self.scratch.spectators.push(id);
+                }
             }
         }
         self.scratch.sector_buf = sector_buf;

@@ -479,6 +479,15 @@ pub struct Home {
 }
 
 impl Scenario {
+    /// The player labels in login order.
+    pub fn player_labels(&self) -> Vec<String> {
+        self.actors
+            .iter()
+            .filter(|a| matches!(a.kind, ActorKind::Player))
+            .map(|a| a.label.clone())
+            .collect()
+    }
+
     pub fn parse(text: &str) -> Result<Self> {
         let mut s = Self {
             name: String::new(),
