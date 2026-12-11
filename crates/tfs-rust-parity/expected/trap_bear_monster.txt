@@ -1,0 +1,5 @@
+scenario trap_bear_monster
+heap: match (17 lines)
+rng: match (14 lines)
+state: match (11 lines)
+wire: match (10 lines)

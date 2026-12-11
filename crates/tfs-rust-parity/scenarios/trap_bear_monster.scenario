@@ -1,0 +1,11 @@
+# A rat chasing a player runs into an armed bear trap. A wild monster is not peaceful, so the trap closes and hurts it (moveuse.dat:1527: Collision 3482, IsCreature, !IsPeaceful -> Change 3481, Damage 1 30).
+name trap_bear_monster
+seed 1527
+beats 120
+arena 7
+player p1 -3 0
+hp p1 2000 2000
+monster m rat 3 0
+item 3482 0 0
+watch 0 0
+wire

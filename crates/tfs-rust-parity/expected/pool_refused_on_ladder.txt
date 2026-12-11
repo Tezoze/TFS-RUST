@@ -1,0 +1,5 @@
+scenario pool_refused_on_ladder
+heap: match (19 lines)
+rng: match (39 lines)
+state: match (13 lines)
+wire: match (11 lines)

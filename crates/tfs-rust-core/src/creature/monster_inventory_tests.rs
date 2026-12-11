@@ -74,6 +74,7 @@ fn bottom_blocker_type(server_id: ItemTypeId) -> ItemType {
         server_id: server_id.get(),
         flags: 1 << 0,
         allow_pickupable: true,
+        always_on_top_order: 2,
         ..ItemType::default()
     }
 }

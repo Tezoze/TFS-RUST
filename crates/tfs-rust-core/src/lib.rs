@@ -35,6 +35,7 @@ mod connections;
 pub mod container;
 mod create_at_creature;
 pub mod creature;
+mod creature_collision_772;
 mod creature_move_772;
 pub mod cylinder;
 mod damage_notify;
