@@ -124,7 +124,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         "protocol version"
     );
 
-    let db = connect_database(config.as_ref()).await?;
+    let (db, save_db) = connect_database(config.as_ref()).await?;
 
     let data_dir = std::env::var("TFS_DATA_DIR").unwrap_or_else(|_| "data".to_string());
     let data_path = PathBuf::from(&data_dir);
@@ -202,6 +202,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         codec,
         mechanics,
     );
+    world.save_db = save_db;
     world.net_load = crate::net_load::NetLoad::new(net_recv_bytes.clone(), net_send_bytes.clone());
     world.outfits_db = outfits_db;
     world.quests = content.quests;
@@ -491,7 +492,11 @@ fn shutdown_save_timeout_secs(configured: i64) -> u64 {
 
 /// Connect the MySQL pool (`DATABASE_URL` or `config.lua` `mysql*` keys), lend it to Lua
 /// and run the migrations.
-async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db::DbPool> {
+/// Connect the main pool and the save pool (the same pool twice when
+/// `mysqlSaveConnectionPoolSize` is 0).
+async fn connect_database(
+    config: &ConfigManager,
+) -> anyhow::Result<(tfs_rust_db::DbPool, tfs_rust_db::DbPool)> {
     // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
     let pool_cfg = MysqlPoolConfig::from_config(config)
         .map_err(|e| anyhow::anyhow!("config MySQL pool settings: {e}"))?;
@@ -503,12 +508,16 @@ async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db:
         "database pool: mysqlConnection* from config.lua"
     );
     let pool_options = pool_cfg.to_db_pool_options();
-    let db = match std::env::var("DATABASE_URL") {
+    enum Target {
+        Url(String),
+        Keys(DbConfig),
+    }
+    let target = match std::env::var("DATABASE_URL") {
         Ok(url) => {
             info!(
                 "database: using DATABASE_URL from environment (overrides config.lua mysql* keys)"
             );
-            tfs_rust_db::DbPool::connect(&url, &pool_options).await
+            Target::Url(url)
         }
         Err(_) => {
             let db_cfg = DbConfig::from_config(config)
@@ -520,6 +529,12 @@ async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db:
                 database = %db_cfg.database,
                 "database: using mysql* keys from config.lua (set DATABASE_URL to override)"
             );
+            Target::Keys(db_cfg)
+        }
+    };
+    let connect = async |options: &tfs_rust_db::DbPoolConnectOptions| match &target {
+        Target::Url(url) => tfs_rust_db::DbPool::connect(url, options).await,
+        Target::Keys(db_cfg) => {
             // Passed as separate values, never spliced into a URL: a password may hold
             // `@`, `:`, `/`, `#`, `%` or `?`.
             let parts = tfs_rust_db::DbConnectParts {
@@ -529,17 +544,26 @@ async fn connect_database(config: &ConfigManager) -> anyhow::Result<tfs_rust_db:
                 password: &db_cfg.pass,
                 database: &db_cfg.database,
             };
-            tfs_rust_db::DbPool::connect_parts(&parts, &pool_options).await
+            tfs_rust_db::DbPool::connect_parts(&parts, options).await
         }
-    }
-    .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
+    };
+    let db = connect(&pool_options)
+        .await
+        .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
+    // Saves get their own few connections so logins and Lua queries cannot starve them.
+    let save_db = match pool_cfg.to_save_pool_options() {
+        Some(save_options) => connect(&save_options)
+            .await
+            .map_err(|e| anyhow::anyhow!("database connect (save pool): {e}"))?,
+        None => db.clone(),
+    };
     crate::lua::database::bind_lua_db_pool(db.clone());
     let migrations_dir =
         tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
     tfs_rust_db::run_migrations(&db, &migrations_dir)
         .await
         .map_err(|e| anyhow::anyhow!("database migrations: {e}"))?;
-    Ok(db)
+    Ok((db, save_db))
 }
 
 /// Resolve the OTBM path under the data dir (`TFS_MAP_OTBM` or `config.lua` `mapName`) and

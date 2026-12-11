@@ -113,7 +113,7 @@ async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()>
             houses = houses.house_ids.len(),
             "shutdown: flushing online players to DB"
         );
-        let db = world.db.clone();
+        let db = world.save_db.clone();
         let datas: Vec<_> = datas.into_iter().map(std::sync::Arc::new).collect();
         let fut = async move {
             // Retried with a short backoff: one deadlock or dropped connection here

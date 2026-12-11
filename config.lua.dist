@@ -28,7 +28,10 @@ mysqlDatabase = "forgottenserver"
 mysqlPort = 3306
 mysqlSock = ""
 mysqlConnectionPoolSize = 1
-mysqlConnectionMaxPoolSize = 5
+mysqlConnectionMaxPoolSize = 16
+-- Extra connections used only by player and house saves, so a login rush cannot
+-- delay a save. 0 = saves share the pool above.
+mysqlSaveConnectionPoolSize = 2
 mysqlConnectionTimeout = 300
 mysqlConnectionAcquireTimeout = 10
 

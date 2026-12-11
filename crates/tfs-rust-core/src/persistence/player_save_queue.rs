@@ -376,7 +376,7 @@ impl GameWorld {
         let players: Vec<_> = datas.into_iter().map(Arc::new).collect();
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             // Unit tests without a scheduler: no ack lane, keep plain fire-and-forget.
-            let db = self.db.clone();
+            let db = self.save_db.clone();
             let _ = crate::io_runtime::spawn_io(async move {
                 if let Err(e) = PlayerStore::new(&db)
                     .save_players_and_houses(&players, &houses)
@@ -387,7 +387,7 @@ impl GameWorld {
             });
             return;
         };
-        let db = self.db.clone();
+        let db = self.save_db.clone();
         self.player_saves.push(players, houses, reason);
         self.player_saves.start_next(&db, &tx);
     }
@@ -399,7 +399,7 @@ impl GameWorld {
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             return outcome;
         };
-        let db = self.db.clone();
+        let db = self.save_db.clone();
         let q = &mut self.player_saves;
         let Some((job, handle)) = q.in_flight.as_mut() else {
             return outcome;
@@ -458,7 +458,7 @@ impl GameWorld {
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             return;
         };
-        let db = self.db.clone();
+        let db = self.save_db.clone();
         self.player_saves.start_next(&db, &tx);
     }
 
@@ -577,7 +577,7 @@ async fn write_flush(world: &mut GameWorld, flush: (Option<JoinHandle<()>>, Vec<
     if let Some(h) = handle {
         let _ = h.await;
     }
-    let db = world.db.clone();
+    let db = world.save_db.clone();
     for (players, houses) in queued {
         if let Err(e) = save_with_retry(&db, &players, &houses, &FLUSH_RETRY_DELAYS_SECS).await {
             tracing::error!(
