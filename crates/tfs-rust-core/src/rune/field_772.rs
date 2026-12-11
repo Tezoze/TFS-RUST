@@ -180,7 +180,7 @@ impl GameWorld {
     fn rune_field_delay(&self) -> u64 {
         match self.settings.pvp.world_type {
             WorldType::PvpEnforced => 1000,
-            _ => 2000,
+            WorldType::NoPvp | WorldType::Pvp => 2000,
         }
     }
 

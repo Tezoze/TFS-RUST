@@ -605,7 +605,7 @@ impl GameWorld {
         if mastered {
             let state = self.creatures.get(cid).and_then(|k| match k {
                 CreatureKind::Monster(m) => Some(m.state),
-                _ => None,
+                CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
             });
             if !matches!(state, Some(MonsterState::UnderAttack | MonsterState::Panic)) {
                 self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
@@ -742,7 +742,7 @@ impl GameWorld {
 
         let state = self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Monster(m) => Some(m.state),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
         });
         let still_no_target = self
             .creatures
@@ -1073,7 +1073,7 @@ impl GameWorld {
         let idx = (talk_nr.max(1) as usize).saturating_sub(1);
         let Some(raw) = self.creatures.get(cid).and_then(|k| match k {
             CreatureKind::Monster(m) => m.talk_texts.get(idx).cloned(),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
         }) else {
             return;
         };

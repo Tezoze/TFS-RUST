@@ -271,7 +271,7 @@ pub async fn run_bot(
                         ActionKind::Say { spell: true, .. } => {
                             Some((crate::latency::Correlate::SpellRune, inbound.pos, None))
                         }
-                        _ => None,
+                        ActionKind::Attack(_) | ActionKind::Say { .. } | ActionKind::LookAt(_) => None,
                     };
                     match write_game(&mut writer, &payload, &round, &caps).await {
                         Ok(n) => bytes_out += n,

@@ -8,6 +8,7 @@
 //! (`FinishSendData`); we do not drop the map.
 // C++ reference: `src/protocolgame.cpp`; corpus `sending.cc` `SendFullScreen` / `SendMapPoint`.
 
+use crate::codec::ItemTemplateArgs;
 use tfs_rust_common::Position;
 use tfs_rust_common::protocol_constants::{
     MAP_MAX_LAYERS, MAX_CLIENT_VIEWPORT_X, MAX_CLIENT_VIEWPORT_Y, client_viewport_height,
@@ -108,24 +109,26 @@ fn option_get_tile_as_fill(
 fn write_item_stack(codec: &Codec, msg: &mut NetworkMessage, it: &ItemStack) {
     codec.write_item_template(
         msg,
-        it.client_id,
-        it.count,
-        it.stackable,
-        it.is_splash_or_fluid,
-        it.is_animation,
-        false,
+        ItemTemplateArgs {
+            client_id: it.client_id,
+            count: it.count,
+            stackable: it.stackable,
+            is_splash_or_fluid: it.is_splash_or_fluid,
+            is_animation: it.is_animation,
+            with_description: false,
+        },
     );
 }
 
 fn item_stack_wire_len(codec: &Codec, it: &ItemStack) -> usize {
-    codec.item_template_wire_len(
-        it.client_id,
-        it.count,
-        it.stackable,
-        it.is_splash_or_fluid,
-        it.is_animation,
-        false,
-    )
+    codec.item_template_wire_len(ItemTemplateArgs {
+        client_id: it.client_id,
+        count: it.count,
+        stackable: it.stackable,
+        is_splash_or_fluid: it.is_splash_or_fluid,
+        is_animation: it.is_animation,
+        with_description: false,
+    })
 }
 
 fn emit_creatures_capped<F: FnMut(u32) -> bool>(

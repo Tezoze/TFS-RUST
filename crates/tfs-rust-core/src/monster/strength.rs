@@ -102,7 +102,7 @@ impl GameWorld {
                 CreatureKind::Monster(m) if skill == SKILL_FIST => {
                     m.fist_mdact = strength_mdact(m.melee_skill, percent);
                 }
-                _ => {}
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => {}
             }
             let base = kind.base_mut();
             crate::condition::set_timer_swap_pop(

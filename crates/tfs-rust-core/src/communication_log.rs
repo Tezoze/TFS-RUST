@@ -106,7 +106,7 @@ impl GameWorld {
     ) -> u32 {
         let Some(guid) = self.creatures.get(speaker).and_then(|k| match k {
             CreatureKind::Player(p) if p.guid != PlayerGuid::new(0) => Some(p.guid),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }) else {
             return 0;
         };
@@ -128,7 +128,7 @@ impl GameWorld {
         }
         let Some(guid) = self.creatures.get(listener).and_then(|k| match k {
             CreatureKind::Player(p) if p.guid != PlayerGuid::new(0) => Some(p.guid),
-            _ => None,
+            CreatureKind::Player(_) | CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }) else {
             return 0;
         };

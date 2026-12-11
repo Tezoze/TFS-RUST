@@ -39,7 +39,9 @@ impl GameWorld {
                     Some(ActionObjectRef { pos, ..obj })
                 }
                 // In the player's own inventory or an open container of theirs.
-                _ => self.wire_action_ref_for_item(cid, item_id, obj.sprite_id),
+                Cylinder::Container { .. } | Cylinder::Inventory { .. } => {
+                    self.wire_action_ref_for_item(cid, item_id, obj.sprite_id)
+                }
             },
         }
     }

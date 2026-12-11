@@ -339,7 +339,7 @@ impl GameWorld {
         let acting = self
             .resolve_creature_u64(match from {
                 Cylinder::Inventory { player_id, .. } => player_id.data().as_ffi(),
-                _ => 0,
+                Cylinder::Tile { .. } | Cylinder::Container { .. } => 0,
             })
             .or_else(|| dest_player_creature(&dest).and_then(|u| self.resolve_creature_u64(u)));
         let to = match dest {
@@ -1202,7 +1202,7 @@ impl GameWorld {
             .get(cid)
             .and_then(|k| match k {
                 CreatureKind::Player(p) => Some(p.item_with_description()),
-                _ => None,
+                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .unwrap_or(false);
 
@@ -1841,7 +1841,8 @@ impl GameWorld {
 fn dest_player_creature(dest: &tfs_rust_lua::LuaMoveDestination) -> Option<u64> {
     match dest {
         tfs_rust_lua::LuaMoveDestination::Player { creature_id } => Some(*creature_id),
-        _ => None,
+        tfs_rust_lua::LuaMoveDestination::Container { .. }
+        | tfs_rust_lua::LuaMoveDestination::Tile { .. } => None,
     }
 }
 

@@ -4,6 +4,7 @@
 use mlua::{Lua, Value};
 use std::path::Path;
 use tfs_rust_common::error::{Result, TfsRustError};
+use tfs_rust_common::saturate;
 use tfs_rust_common::{ProtocolVersion, WorldType, protocol_version_from_i64};
 use tracing::info;
 
@@ -63,7 +64,7 @@ fn checked_port(value: i64, key: &str) -> Result<u16> {
             "key `{key}` port out of range: {value}"
         )));
     }
-    Ok(value as u16)
+    Ok(saturate(value))
 }
 
 pub struct ConfigManager {
@@ -170,13 +171,13 @@ impl ConfigManager {
     /// C++ `ConfigManager::DEPOT_FREE_LIMIT` — `configmanager.cpp` (default 2000).
     pub fn depot_free_limit(&self) -> Result<u32> {
         let v = get_i64_or(self, "depotFreeLimit", 2000)?;
-        Ok(v.max(0) as u32)
+        Ok(saturate(v.max(0)))
     }
 
     /// C++ `ConfigManager::DEPOT_PREMIUM_LIMIT` — `configmanager.cpp` (default 10000).
     pub fn depot_premium_limit(&self) -> Result<u32> {
         let v = get_i64_or(self, "depotPremiumLimit", 10000)?;
-        Ok(v.max(0) as u32)
+        Ok(saturate(v.max(0)))
     }
 
     /// `useHouseAreaPrices` — corpus per-area SQM from `house-prices.ron` (default false).
@@ -291,7 +292,7 @@ impl ConfigManager {
     /// - `-1` => use default formula.
     /// - `0..100` => fixed percentage loss.
     pub fn death_lose_percent(&self) -> Result<i32> {
-        let v = get_i64_or(self, "deathLosePercent", -1)? as i32;
+        let v = saturate(get_i64_or(self, "deathLosePercent", -1)?);
         Ok(v)
     }
 
@@ -364,7 +365,7 @@ fn table_i32_required(table: &mlua::Table, key: &str) -> Result<i32> {
         .get(key)
         .map_err(|e| TfsRustError::Config(format!("experienceStages[{key}]: {e}")))?;
     match v {
-        Value::Integer(i) => Ok(i as i32),
+        Value::Integer(i) => Ok(saturate(i)),
         Value::Number(n) => Ok(n as i32),
         Value::Nil => Err(TfsRustError::Config(format!(
             "experienceStages entry missing `{key}`"
@@ -380,7 +381,7 @@ fn table_i32_optional(table: &mlua::Table, key: &str) -> Result<Option<i32>> {
         .get(key)
         .map_err(|e| TfsRustError::Config(format!("experienceStages[{key}]: {e}")))?;
     match v {
-        Value::Integer(i) => Ok(Some(i as i32)),
+        Value::Integer(i) => Ok(Some(saturate(i))),
         Value::Number(n) => Ok(Some(n as i32)),
         Value::Nil => Ok(None),
         _ => Err(TfsRustError::Config(format!(
@@ -433,8 +434,9 @@ impl ConnectionConfig {
 
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
         Ok(Self {
-            kick_idle_after_minutes: get_i64_or(cfg, "kickIdlePlayerAfterMinutes", 15)?.max(0)
-                as u32,
+            kick_idle_after_minutes: saturate(
+                get_i64_or(cfg, "kickIdlePlayerAfterMinutes", 15)?.max(0),
+            ),
         })
     }
 
@@ -478,9 +480,9 @@ impl ChatConfig {
 
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
         Ok(Self {
-            yell_minimum_level: get_i64_or(cfg, "yellMinimumLevel", 2)?.max(0) as u32,
+            yell_minimum_level: saturate(get_i64_or(cfg, "yellMinimumLevel", 2)?.max(0)),
             yell_allow_premium: get_bool_or(cfg, "yellAlwaysAllowPremium", false)?,
-            max_message_buffer: get_i64_or(cfg, "maxMessageBuffer", 4)?.max(0) as u32,
+            max_message_buffer: saturate(get_i64_or(cfg, "maxMessageBuffer", 4)?.max(0)),
         })
     }
 }
@@ -588,39 +590,47 @@ impl PvpConfig {
         let d = Self::defaults();
         Ok(Self {
             world_type,
-            protection_level: get_i64_or(cfg, "protectionLevel", 1)?.max(0) as u32,
-            pz_locked_ms: get_i64_or(cfg, "pzLocked", 60_000)?.max(0) as u32,
-            white_skull_time_secs: get_i64_or(cfg, "whiteSkullTime", 15 * 60)?.max(0) as u32,
-            red_skull_duration_secs: get_i64_or(
-                cfg,
-                "redSkullDuration",
-                i64::from(d.red_skull_duration_secs),
-            )?
-            .max(0) as u32,
-            unjust_day_secs: get_i64_or(cfg, "unjustDaySeconds", i64::from(d.unjust_day_secs))?
-                .max(0) as u32,
-            unjust_week_secs: get_i64_or(cfg, "unjustWeekSeconds", i64::from(d.unjust_week_secs))?
-                .max(0) as u32,
-            unjust_month_secs: get_i64_or(
-                cfg,
-                "unjustMonthSeconds",
-                i64::from(d.unjust_month_secs),
-            )?
-            .max(0) as u32,
-            kills_day_red: get_i64_or(cfg, "killsDayRedSkull", i64::from(d.kills_day_red))?.max(0)
-                as u32,
-            kills_week_red: get_i64_or(cfg, "killsWeekRedSkull", i64::from(d.kills_week_red))?
-                .max(0) as u32,
-            kills_month_red: get_i64_or(cfg, "killsMonthRedSkull", i64::from(d.kills_month_red))?
-                .max(0) as u32,
-            kills_day_ban: get_i64_or(cfg, "killsDayBanishment", i64::from(d.kills_day_ban))?.max(0)
-                as u32,
-            kills_week_ban: get_i64_or(cfg, "killsWeekBanishment", i64::from(d.kills_week_ban))?
-                .max(0) as u32,
-            kills_month_ban: get_i64_or(cfg, "killsMonthBanishment", i64::from(d.kills_month_ban))?
-                .max(0) as u32,
-            ban_days_length: get_i64_or(cfg, "banDaysLength", i64::from(d.ban_days_length))?.max(0)
-                as u32,
+            protection_level: saturate(get_i64_or(cfg, "protectionLevel", 1)?.max(0)),
+            pz_locked_ms: saturate(get_i64_or(cfg, "pzLocked", 60_000)?.max(0)),
+            white_skull_time_secs: saturate(get_i64_or(cfg, "whiteSkullTime", 15 * 60)?.max(0)),
+            red_skull_duration_secs: saturate(
+                get_i64_or(
+                    cfg,
+                    "redSkullDuration",
+                    i64::from(d.red_skull_duration_secs),
+                )?
+                .max(0),
+            ),
+            unjust_day_secs: saturate(
+                get_i64_or(cfg, "unjustDaySeconds", i64::from(d.unjust_day_secs))?.max(0),
+            ),
+            unjust_week_secs: saturate(
+                get_i64_or(cfg, "unjustWeekSeconds", i64::from(d.unjust_week_secs))?.max(0),
+            ),
+            unjust_month_secs: saturate(
+                get_i64_or(cfg, "unjustMonthSeconds", i64::from(d.unjust_month_secs))?.max(0),
+            ),
+            kills_day_red: saturate(
+                get_i64_or(cfg, "killsDayRedSkull", i64::from(d.kills_day_red))?.max(0),
+            ),
+            kills_week_red: saturate(
+                get_i64_or(cfg, "killsWeekRedSkull", i64::from(d.kills_week_red))?.max(0),
+            ),
+            kills_month_red: saturate(
+                get_i64_or(cfg, "killsMonthRedSkull", i64::from(d.kills_month_red))?.max(0),
+            ),
+            kills_day_ban: saturate(
+                get_i64_or(cfg, "killsDayBanishment", i64::from(d.kills_day_ban))?.max(0),
+            ),
+            kills_week_ban: saturate(
+                get_i64_or(cfg, "killsWeekBanishment", i64::from(d.kills_week_ban))?.max(0),
+            ),
+            kills_month_ban: saturate(
+                get_i64_or(cfg, "killsMonthBanishment", i64::from(d.kills_month_ban))?.max(0),
+            ),
+            ban_days_length: saturate(
+                get_i64_or(cfg, "banDaysLength", i64::from(d.ban_days_length))?.max(0),
+            ),
         })
     }
 }
@@ -651,9 +661,9 @@ impl MonsterWorldConfig {
 
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
         Ok(Self {
-            despawn_radius: get_i64_or(cfg, "deSpawnRadius", 50)? as i32,
-            despawn_z_range: get_i64_or(cfg, "deSpawnRange", 2)? as i32,
-            walk_to_spawn_radius: get_i64_or(cfg, "walkToSpawnRadius", 15)? as i32,
+            despawn_radius: saturate(get_i64_or(cfg, "deSpawnRadius", 50)?),
+            despawn_z_range: saturate(get_i64_or(cfg, "deSpawnRange", 2)?),
+            walk_to_spawn_radius: saturate(get_i64_or(cfg, "walkToSpawnRadius", 15)?),
             remove_on_despawn: get_bool_or(cfg, "removeOnDespawn", true)?,
         })
     }
@@ -759,8 +769,8 @@ impl MysqlPoolConfig {
                 "mysqlConnectionAcquireTimeout must be >= 0".into(),
             ));
         }
-        let min_u = min as u32;
-        let max_u = max as u32;
+        let min_u = saturate(min);
+        let max_u = saturate(max);
         if min_u > max_u {
             return Err(TfsRustError::Config(
                 "mysqlConnectionPoolSize must be <= mysqlConnectionMaxPoolSize".into(),
@@ -769,9 +779,9 @@ impl MysqlPoolConfig {
         Ok(Self {
             min_connections: min_u,
             max_connections: max_u,
-            save_connections: save as u32,
-            idle_timeout_secs: idle as u64,
-            acquire_timeout_secs: acquire as u64,
+            save_connections: saturate(save),
+            idle_timeout_secs: saturate(idle),
+            acquire_timeout_secs: saturate(acquire),
         })
     }
 
@@ -824,7 +834,7 @@ pub fn password_hash_config_from(cfg: &ConfigManager) -> Result<tfs_rust_db::Pas
     }
     Ok(tfs_rust_db::PasswordHashConfig::with_upgrade(
         legacy_sha1_enabled,
-        bcrypt_cost as u32,
+        saturate(bcrypt_cost),
         upgrade_sha1_on_login,
     )?)
 }

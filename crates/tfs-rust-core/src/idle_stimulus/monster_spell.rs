@@ -50,7 +50,10 @@ impl GameWorld {
             SpellShape::Destination | SpellShape::Origin => {
                 let center = match spell.shape {
                     SpellShape::Destination => target_pos,
-                    _ => caster_pos,
+                    SpellShape::Actor
+                    | SpellShape::Victim
+                    | SpellShape::Origin
+                    | SpellShape::Angle => caster_pos,
                 };
                 // 772 `ExecuteCircleSpell` (`magic.cc:459`) iterates `Circle[0..=R]` from
                 // `circles.dat` — a proper disc, NOT a Chebyshev square. Reuse the baked
@@ -121,7 +124,7 @@ impl GameWorld {
         for spell_idx in 0..spell_len {
             let Some(spell) = self.creatures.get(cid).and_then(|k| match k {
                 CreatureKind::Monster(m) => m.spells.get(spell_idx).cloned(),
-                _ => None,
+                CreatureKind::Player(_) | CreatureKind::Npc(_) => None,
             }) else {
                 break;
             };

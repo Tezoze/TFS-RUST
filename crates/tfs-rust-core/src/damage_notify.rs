@@ -181,7 +181,9 @@ impl GameWorld {
                     .filter(|d| !d.is_empty())
                     .unwrap_or_else(|| m.base.name.clone()),
             ),
-            other => Some(other.base().name.clone()),
+            other @ (CreatureKind::Player(_) | CreatureKind::Npc(_)) => {
+                Some(other.base().name.clone())
+            }
         }
     }
 }

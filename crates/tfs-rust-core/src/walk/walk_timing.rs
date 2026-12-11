@@ -206,7 +206,7 @@ fn waypoint_step_cost_for_direction(dir: Direction) -> u32 {
         | Direction::NorthWest
         | Direction::SouthEast
         | Direction::SouthWest => 3,
-        _ => 1,
+        Direction::North | Direction::East | Direction::South | Direction::West => 1,
     }
 }
 

@@ -760,7 +760,8 @@ impl GameWorld {
                 let index = u8::try_from(index).ok()?;
                 Position::new(0xFFFF, 0x40 | u16::from(client_cid), index)
             }
-            _ => return None,
+            crate::cylinder::Cylinder::Tile { .. }
+            | crate::cylinder::Cylinder::Inventory { .. } => return None,
         };
         Some(ActionObjectRef {
             pos,
