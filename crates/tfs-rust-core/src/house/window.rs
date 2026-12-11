@@ -325,23 +325,39 @@ fn classic_edit_list(
     }
 }
 
+/// The door item of `house_id` whose `ATTR_HOUSEDOORID` is `door_id`.
+///
+/// Walks the house's own tiles. It used to walk every item in the world (8.5 million on
+/// the full map, about 30 ms) each time a door list was opened or saved. Of several
+/// matches the lowest item slot wins, which is the one the world walk met first.
 fn house_door_item(world: &GameWorld, house_id: u32, door_id: u8) -> Option<crate::ids::ItemId> {
+    use slotmap::Key;
+
     if door_id == 0 {
         return None;
     }
-    world.items.iter().find_map(|(id, item)| {
-        let got = item.attributes.as_ref().map_or(0, |a| a.get_door_id());
-        if got != door_id {
-            return None;
-        }
-        let crate::cylinder::Cylinder::Tile { pos } = item.parent? else {
-            return None;
-        };
-        match world.map.get_tile(pos) {
-            Some(crate::tile::Tile::House(h)) if h.house_id == house_id => Some(id),
+    let rec = world.houses.records.get(&house_id)?;
+    rec.tiles
+        .iter()
+        .filter_map(|&pos| match world.map.get_tile(pos)? {
+            crate::tile::Tile::House(h) if h.house_id == house_id => Some((pos, &h.inner)),
             _ => None,
-        }
-    })
+        })
+        .flat_map(|(pos, body)| {
+            body.ground_item
+                .into_iter()
+                .chain(body.down_items().iter().copied())
+                .chain(body.top_items().iter().copied())
+                .map(move |id| (pos, id))
+        })
+        .filter(|&(pos, id)| {
+            world.items.get(id).is_some_and(|item| {
+                item.attributes.as_ref().map_or(0, |a| a.get_door_id()) == door_id
+                    && item.parent == Some(crate::cylinder::Cylinder::Tile { pos })
+            })
+        })
+        .map(|(_, id)| id)
+        .min_by_key(|id| id.data().as_ffi() as u32)
 }
 
 #[cfg(test)]
