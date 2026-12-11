@@ -528,17 +528,14 @@ impl GameWorld {
             }
         }
 
-        let others: Vec<CreatureId> = self
-            .creatures
-            .iter()
-            .filter_map(|(id, k)| {
-                if id != cid && matches!(k, CreatureKind::Player(_)) {
-                    Some(id)
-                } else {
-                    None
-                }
-            })
+        // Online players only, in slot order as a walk over every creature met them.
+        let mut others: Vec<CreatureId> = self
+            .player_by_guid
+            .values()
+            .copied()
+            .filter(|&id| id != cid)
             .collect();
+        others.sort_unstable_by_key(|id| slotmap::Key::data(id).as_ffi() as u32);
         for other in others {
             self.player_clear_attacker(other, cid);
         }

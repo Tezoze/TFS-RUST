@@ -1224,17 +1224,16 @@ impl GameWorld {
         let round = self.clock.round_nr;
         let due: Vec<CreatureId> = self
             .creatures
+            .npc_ids()
             .iter()
-            .filter_map(|(id, k)| match k {
-                CreatureKind::Npc(n)
-                    if n.runtime.activity == NpcActivity::Talking
+            .copied()
+            .filter(|&id| {
+                self.creatures.npc(id).is_some_and(|n| {
+                    n.runtime.activity == NpcActivity::Talking
                         && n.runtime.last_talk_round.saturating_add(timeout) <= round
                         && !n.base.todo.locked
-                        && n.base.todo.is_empty() =>
-                {
-                    Some(id)
-                }
-                CreatureKind::Player(_) | CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
+                        && n.base.todo.is_empty()
+                })
             })
             .collect();
         let mut sink = DialogueTrace::default();
