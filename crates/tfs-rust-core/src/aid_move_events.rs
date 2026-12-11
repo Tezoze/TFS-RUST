@@ -297,7 +297,7 @@ fn apply_i16_offset(base: u16, delta: i16) -> u16 {
 }
 
 /// Native `doRelocate(fromPos, toPos)` — `register_do_relocate` in `runtime.rs`.
-fn native_do_relocate(world: &mut GameWorld, from: Position, to: Position) -> bool {
+pub(crate) fn native_do_relocate(world: &mut GameWorld, from: Position, to: Position) -> bool {
     if from == to {
         return false;
     }

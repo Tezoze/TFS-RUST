@@ -309,6 +309,7 @@ pub(crate) fn fire_creature_step_events(
     crate::stepping_tiles::on_creature_step(world, cid, step_in_items);
     crate::doors::on_creature_step(world, cid, from, step_in_items);
     crate::aid_move_events::on_creature_step(world, cid, from, to, step_out_items, step_in_items);
+    crate::creature_collision_772::on_creature_step(world, cid, to, step_in_items);
 
     let step_out_lua: Vec<TileMoveEventItem> = step_out_items
         .iter()
@@ -398,7 +399,7 @@ pub(crate) fn fire_item_move_events(
     if is_add {
         crate::aid_move_events::on_item_move_add(world, item, pos, &tile_items);
     }
-    // Item-id registrations (`trap.lua` `onAddItem:id(3482, 3944)`) need Lua too, not only
+    // Scripts registered by item id need Lua too, not only
     // action ids without a native handler: 7.72 `moveuse.cc` `CollisionEvent` runs for every
     // object that lands on the tile (`moveuse.dat:1528` springs an armed trap).
     let item_id_event = world

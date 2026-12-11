@@ -5,14 +5,16 @@
 //! `moveuse.dat`:
 //! - `:1528` `Collision, IsType (Obj1,3482) -> Change(Obj1,3481,0), Effect(Obj1,3)`
 //! - `:1530` `Collision, IsType (Obj1,3944) -> Change(Obj1,3945,0), Effect(Obj1,3)`
+//! - `:1018`-`:1021` `Collision, IsType (Obj1,1718..1721) -> Delete(Obj2), Effect(Obj1,2)`
 //!
 //! `Obj1` is the trap already on the tile and `Obj2` the object that arrived, so any object
 //! springs an armed bear trap or jungle maw. A creature entering the tile is a step, not this
-//! path (`data/scripts/movements/other/trap.lua` `onStepIn`).
+//! path (`creature_collision_772.rs`).
 
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
+use crate::refused::LogRefused;
 
 /// Armed trap → sprung trap.
 const SPRING: &[(u16, u16)] = &[
@@ -20,6 +22,10 @@ const SPRING: &[(u16, u16)] = &[
     (3944, 3945), // jungle maw
 ];
 const CONST_ME_POFF: u8 = 3;
+/// Waterfall objects of the "Liquid Deletions" rules that the item data does not mark
+/// as a trash holder.
+const WATERFALLS: [u16; 4] = [1718, 1719, 1720, 1721];
+const EFFECT_LOSE_ENERGY: u8 = 2;
 
 impl GameWorld {
     /// Run the trap `Collision` rules for every object that shares a map tile with `arrived`.
@@ -36,6 +42,19 @@ impl GameWorld {
             .is_some_and(|t| t.body().flags & crate::tile::flags::MAILBOX != 0)
         {
             self.apply_mailbox_send(pos, arrived);
+            return;
+        }
+        // `:1018`-`:1021` `Collision, IsType (Obj1, waterfall) -> Delete(Obj2), Effect(Obj1,2)`:
+        // whatever lands in a waterfall is washed away.
+        let waterfall = self
+            .tile_move_event_items(pos)
+            .into_iter()
+            .any(|t| t.item_id != arrived && WATERFALLS.contains(&t.item_type.get()));
+        if waterfall {
+            let count = self.items.get(arrived).map_or(1, |i| i.count.max(1));
+            self.internal_remove_item_from_tile(pos, arrived, count)
+                .log_refused();
+            self.broadcast_magic_effect(pos, EFFECT_LOSE_ENERGY);
             return;
         }
         let traps: Vec<(ItemId, u16)> = self

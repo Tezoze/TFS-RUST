@@ -878,29 +878,14 @@ impl ItemType {
         self.xml_attributes.contains_key("corpsetype")
     }
 
-    /// 772 `CreatePool` (`operate.cc:2596-2629`): `BOTTOM && !LIQUIDPOOL` → `NOROOM`.
-    ///
-    /// OTB has no Bottom bit. Proxy = leftover unmoveable down scenery after
-    /// excluding layers CreatePool ignores or replaces:
-    /// - splash (`LIQUIDPOOL` — delete + Create)
-    /// - `FLAG_ALWAYSONTOP` / TOP (ladders, signs) — skip; blood-on-ladders
-    /// - bank / magic field / corpse (`Corpse` in srv has no Bottom)
-    /// - `TAKE` / moveable loot (not Bottom)
-    ///
-    /// Do not use [`Self::pickupable`]: XML `allowpickupable` means place-*onto*
-    /// (tables), and tables **are** Bottom in `objects.srv`.
+    /// 772 `CreatePool` (operate.c): a `Bottom` object that is not a `LiquidPool` on the
+    /// field refuses the pool (`NOROOM`). `Bottom` is stacking order 2 in the item data
+    /// (it agrees with `objects.srv` for all but three types), so stairs, ladders, tables
+    /// and walls block a pool, and an immovable object without `Bottom` (blades, spikes,
+    /// strange slits) does not.
     #[inline]
     pub fn is_create_pool_bottom_blocker(&self) -> bool {
-        if self.is_splash() || self.always_on_top() || self.is_ground_tile() {
-            return false;
-        }
-        if self.is_magic_field() || self.is_corpse() {
-            return false;
-        }
-        if self.takeable() || self.moveable() {
-            return false;
-        }
-        true
+        self.always_on_top_order == 2 && !self.is_splash()
     }
 }
 
@@ -1070,7 +1055,7 @@ mod tests {
         );
     }
 
-    /// 772 `CreatePool` (`operate.cc:2596-2629`) Bottom proxy vs OTB (no Bottom bit).
+    /// 772 `CreatePool` (operate.c): only a `Bottom` object that is not a pool refuses one.
     #[test]
     fn create_pool_bottom_blocker_excludes_top_loot_corpse_splash() {
         let splash = super::ItemType {
@@ -1080,12 +1065,22 @@ mod tests {
         };
         assert!(!splash.is_create_pool_bottom_blocker());
 
+        // objects.srv: a ladder (1948) is `Bottom`, so `CreatePool` throws NOROOM on it.
         let ladder = super::ItemType {
             flags: 1 << 13,
             always_on_top_order: 2,
             ..super::ItemType::default()
         };
-        assert!(!ladder.is_create_pool_bottom_blocker());
+        assert!(ladder.is_create_pool_bottom_blocker());
+
+        // `Top` objects (order 3) and immovable objects without `Bottom` (blades) do not.
+        let top = super::ItemType {
+            flags: 1 << 13,
+            always_on_top_order: 3,
+            ..super::ItemType::default()
+        };
+        assert!(!top.is_create_pool_bottom_blocker());
+        assert!(!super::ItemType::default().is_create_pool_bottom_blocker());
 
         let mut corpse = super::ItemType::default();
         corpse
@@ -1106,6 +1101,7 @@ mod tests {
         let table = super::ItemType {
             flags: 1 << 0,          // FLAG_BLOCK_SOLID
             allow_pickupable: true, // place-*onto*, not TAKE
+            always_on_top_order: 2,
             ..super::ItemType::default()
         };
         assert!(

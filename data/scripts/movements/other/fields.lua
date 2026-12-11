@@ -1,3 +1,3 @@
 -- 772 Collision searing fire (`moveuse.dat`): Damage(64,10)+Damage(4,300).
 -- Native items.xml field attrs + magic_field.rs own 1506/1507 so Lua does not
--- double-apply the 300 init hit. Kept so the movements load still finds 133 scripts.
+-- double-apply the 300 init hit. Kept so the movements load still finds this file.

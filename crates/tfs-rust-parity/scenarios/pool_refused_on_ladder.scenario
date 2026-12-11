@@ -1,0 +1,11 @@
+# A rat bites a player who stands on a ladder. A ladder is Bottom, so the hit leaves no blood pool (operate.c CreatePool: a Bottom object that is not a LiquidPool throws NOROOM).
+name pool_refused_on_ladder
+seed 91
+beats 200
+arena 7
+player p1 0 0
+hp p1 2000 2000
+item 1948 0 0
+monster m rat 1 0
+watch 0 0
+wire

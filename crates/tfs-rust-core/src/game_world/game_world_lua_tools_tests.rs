@@ -53,6 +53,7 @@ fn register_bottom_blocker_type(world: &mut GameWorld, id: u16) {
         server_id: id,
         flags: 1 << 0,          // FLAG_BLOCK_SOLID
         allow_pickupable: true, // place-onto, not TAKE
+        always_on_top_order: 2,
         ..ItemType::default()
     };
     let mut db = (*world.items_db).clone();
@@ -501,9 +502,10 @@ fn lua_create_item_splash_lands_on_bottom_blocker() {
     assert!(body.top_items().contains(&splash_iid));
 }
 
-/// Combat splash on ladder: CreatePool skips TOP (`operate.cc:2626`).
+/// Combat splash on a ladder: a ladder is `Bottom` in `objects.srv` (1948), so
+/// `CreatePool` throws NOROOM (operate.c; parity scenario `pool_refused_on_ladder`).
 #[test]
-fn create_liquid_splash_lands_on_ladder_tile() {
+fn create_liquid_splash_refused_on_ladder_tile() {
     let mut world = minimal_world();
     register_splash_type(&mut world, 2019);
     let mut ladder = pickup_item_type(ItemTypeId(1386));
@@ -526,12 +528,7 @@ fn create_liquid_splash_lands_on_ladder_tile() {
     let ladder_iid = crate::ids::ItemId::from(slotmap::KeyData::from_ffi(ladder_id));
     world.create_liquid_splash(pos, 2019, 2);
     let body = world.map.get_tile(pos).unwrap().body();
-    assert_eq!(body.top_items().len(), 2);
-    assert_eq!(body.top_items()[1], ladder_iid);
-    assert_eq!(
-        world.items.get(body.top_items()[0]).map(|i| i.item_type),
-        Some(ItemTypeId(2019))
-    );
+    assert_eq!(body.top_items(), &[ladder_iid]);
 }
 
 #[test]

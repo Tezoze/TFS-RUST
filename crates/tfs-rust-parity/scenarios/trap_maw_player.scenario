@@ -1,0 +1,11 @@
+# A sprung jungle maw opens again after 150 s (objects.srv 3945: ExpireTarget 3944). A player who then steps on it is poisoned and it snaps shut (moveuse.dat:1529: Collision 3944, IsCreature -> Change 3945, Damage 2 30).
+name trap_maw_player
+seed 1529
+beats 3100
+arena 7
+player p1 2 0
+hp p1 2000 2000
+item 3945 0 0
+watch 0 0
+at 3050 p1 path w w
+wire
