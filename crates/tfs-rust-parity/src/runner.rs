@@ -1594,7 +1594,7 @@ fn find_map_object(world: &GameWorld, at: Position, item_type: u16) -> Option<It
             world
                 .items
                 .get(iid)
-                .is_some_and(|i| i.item_type == item_type)
+                .is_some_and(|i| i.item_type.get() == item_type)
         })
 }
 
