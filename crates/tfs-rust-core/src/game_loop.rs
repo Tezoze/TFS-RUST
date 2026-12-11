@@ -943,17 +943,23 @@ fn disconnect_game_side(world: &mut GameWorld, conn_id: ConnId, stop_fight: bool
         world.unregister_conn_mapping(conn_id);
         world.forget_known_creatures_for_conn(conn_id);
     } else if let Some(cid) = cid {
-        match world.build_player_save_data(cid) {
-            Ok(data) => {
-                // Ordered and acknowledged on the I/O pool; a relog waits for it (H1).
-                world.queue_player_save(data, "disconnect");
-            }
-            Err(e) => {
-                tracing::warn!(
-                    ?e,
-                    ?cid,
-                    "build_player_save_data failed — disconnect continues"
-                );
+        // A body that may leave at once is saved when it does, in the next
+        // `ProcessCreatures` of this round (`player_try_finalize_logout`): saving it
+        // here as well wrote every logout twice (audit M5). A body that must linger
+        // (logout block, no-logout tile) is saved now, so a crash meanwhile loses nothing.
+        if world.logout_block(cid) != crate::game_world::lifecycle::LogoutPossible::Ok {
+            match world.build_player_save_data(cid) {
+                Ok(data) => {
+                    // Ordered and acknowledged on the I/O pool; a relog waits for it (H1).
+                    world.queue_player_save(data, "disconnect");
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        ?e,
+                        ?cid,
+                        "build_player_save_data failed — disconnect continues"
+                    );
+                }
             }
         }
         // Clear connection first (772 `ClearConnection` before `StartLogout`).
