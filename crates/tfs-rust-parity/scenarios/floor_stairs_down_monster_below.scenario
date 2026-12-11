@@ -1,0 +1,16 @@
+# The player walks down stairs onto a floor where a rat and a troll already stand; they were drawn by the floor description (SendFloors), so their next steps reach the client as moves (0x6D), not as second appearances (0x6A). (stairs 413 MoveTopRel [0,1,1]; SendFloors sending.cc:517-578).
+name floor_stairs_down_monster_below
+seed 164
+beats 240
+arena 7
+floor 1
+player p1 0 0
+monster r rat 4 5
+on r 1
+monster t troll -5 -1
+on t 1
+hole 0 2
+item 413 0 2
+itemz 1947 0 2 1
+at 40 p1 path s s
+wire

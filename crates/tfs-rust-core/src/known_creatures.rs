@@ -11,6 +11,7 @@ use tfs_rust_common::protocol_constants::{MAX_CLIENT_VIEWPORT_X, MAX_CLIENT_VIEW
 use tfs_rust_net::creature_known::KnownCreatureTable;
 
 use crate::game_world::GameWorld;
+use crate::game_world::spectators::protocol_can_see;
 use crate::ids::CreatureId;
 use crate::login_out::creature_wire_id;
 use crate::tile::{client_creature_stack_pos, client_creature_stack_pos_cip};
@@ -109,13 +110,22 @@ impl GameWorld {
         self.note_client_bodies_where(conn, viewer, |_| true);
     }
 
-    /// After an adjacent viewer step: drop the discarded strip, then mark the new one.
+    /// After an adjacent viewer step: drop the discarded strip, then mark every body the
+    /// step brought into view.
+    ///
+    /// 7.72 `TCreature::NotifyGo` (`cract.cc:1400-1465`) describes whole floors on a floor
+    /// change (`SendFloors`, `sending.cc:517-578`) and a row on every visible floor, each
+    /// shifted by its floor offset (`SendRow`, `sending.cc:463-515`). The bodies it draws
+    /// are those visible from `new_pos` that were not visible from `old_pos`
+    /// (`TConnection::IsVisible`, `connections.cc:357-378`). Marking only the row on the
+    /// viewer's own floor left the rest unmarked, and their next step went out as a second
+    /// `0x6A` instead of a `0x6D`.
     pub(crate) fn sync_client_bodies_after_viewer_step(
         &mut self,
         conn: ConnId,
         viewer: CreatureId,
         old_pos: Position,
-        new_pos: Position,
+        _new_pos: Position,
         replaced_map: bool,
     ) {
         if replaced_map {
@@ -123,23 +133,7 @@ impl GameWorld {
             return;
         }
         self.forget_client_creatures_outside_view(conn, viewer);
-        let px = i32::from(new_pos.x);
-        let py = i32::from(new_pos.y);
-        let pz = i32::from(new_pos.z);
-        let min_x = px - MAX_CLIENT_VIEWPORT_X;
-        let min_y = py - MAX_CLIENT_VIEWPORT_Y;
-        let width = MAX_CLIENT_VIEWPORT_X * 2 + 2;
-        let height = MAX_CLIENT_VIEWPORT_Y * 2 + 2;
-        if old_pos.y > new_pos.y {
-            self.note_client_bodies_in_rect(conn, viewer, min_x, min_y, width, 1, pz);
-        } else if old_pos.y < new_pos.y {
-            self.note_client_bodies_in_rect(conn, viewer, min_x, min_y + height - 1, width, 1, pz);
-        }
-        if old_pos.x < new_pos.x {
-            self.note_client_bodies_in_rect(conn, viewer, min_x + width - 1, min_y, 1, height, pz);
-        } else if old_pos.x > new_pos.x {
-            self.note_client_bodies_in_rect(conn, viewer, min_x, min_y, 1, height, pz);
-        }
+        self.note_client_bodies_where(conn, viewer, |pos| !protocol_can_see(old_pos, pos));
     }
 
     fn client_still_shows(&self, viewer: CreatureId, wire_id: u32) -> bool {
@@ -199,23 +193,6 @@ impl GameWorld {
         for wire in wires {
             self.note_creature_on_client(conn, wire);
         }
-    }
-
-    fn note_client_bodies_in_rect(
-        &mut self,
-        conn: ConnId,
-        viewer: CreatureId,
-        x0: i32,
-        y0: i32,
-        width: i32,
-        height: i32,
-        z: i32,
-    ) {
-        self.note_client_bodies_where(conn, viewer, |pos| {
-            let x = i32::from(pos.x);
-            let y = i32::from(pos.y);
-            i32::from(pos.z) == z && (x0..x0 + width).contains(&x) && (y0..y0 + height).contains(&y)
-        });
     }
 
     fn client_stack_index(&self, viewer: CreatureId, pos: Position, cid: CreatureId) -> i32 {
@@ -352,6 +329,69 @@ mod tests {
             world.replace_client_bodies_with_viewport(conn, viewer);
             let got: BTreeSet<u32> = world.sessions.on_client[&conn].iter().copied().collect();
             assert_eq!(got, expected, "viewer floor {viewer_z}");
+        }
+    }
+
+    /// An adjacent step that also changes floor sends whole floors (`SendFloors`,
+    /// `sending.cc:517-578`) and rows on every visible floor (`SendRow`, `sending.cc:463-515`).
+    /// Every body in them is drawn, so the drawn set after the step must equal the set a
+    /// full screen would draw. A body left out gets a second `0x6A` on its next step.
+    #[test]
+    fn drawn_bodies_after_a_step_match_a_full_screen() {
+        let steps: [(u8, i32, i32, u8); 7] = [
+            (7, 0, 1, 8),  // stairs down from the surface
+            (8, 0, -1, 7), // stairs up to the surface
+            (8, 1, 0, 9),  // stairs down underground
+            (9, -1, 0, 8), // stairs up underground
+            (7, 0, 0, 8),  // hole or ladder, no sideways step
+            (7, 1, 0, 7),  // plain step on the surface
+            (9, 0, -1, 9), // plain step underground
+        ];
+        for (old_z, dx, dy, new_z) in steps {
+            let mut world = support::minimal_world();
+            let old_pos = Position::new(200, 200, old_z);
+            let new_pos = Position::new((200 + dx) as u16, (200 + dy) as u16, new_z);
+            for pos in [old_pos, new_pos] {
+                support::ensure_walkable_tile(
+                    &mut world.map,
+                    pos,
+                    support::TEST_SYNTHETIC_GROUND_WP,
+                );
+            }
+            let conn = ConnId(7);
+            let viewer = support::insert_spectator_player(
+                &mut world,
+                conn,
+                support::test_player("Viewer", old_pos),
+            );
+            let mut n = 0;
+            for z in 0..=12u8 {
+                for dx in (-20i32..=20).step_by(3) {
+                    for dy in (-18i32..=18).step_by(3) {
+                        let pos = Position::new((200 + dx) as u16, (200 + dy) as u16, z);
+                        if pos == old_pos || pos == new_pos {
+                            continue;
+                        }
+                        support::ensure_walkable_tile(
+                            &mut world.map,
+                            pos,
+                            support::TEST_SYNTHETIC_GROUND_WP,
+                        );
+                        n += 1;
+                        support::insert_monster(&mut world, &format!("Rat{n}"), pos, 200);
+                    }
+                }
+            }
+
+            world.replace_client_bodies_with_viewport(conn, viewer);
+            world.move_creature_on_map(viewer, old_pos, new_pos);
+            world.sync_client_bodies_after_viewer_step(conn, viewer, old_pos, new_pos, false);
+            let got: BTreeSet<u32> = world.sessions.on_client[&conn].iter().copied().collect();
+
+            world.replace_client_bodies_with_viewport(conn, viewer);
+            let expected: BTreeSet<u32> = world.sessions.on_client[&conn].iter().copied().collect();
+            assert!(expected.len() > 20, "the fixture puts bodies on screen");
+            assert_eq!(got, expected, "step {old_pos:?} -> {new_pos:?}");
         }
     }
 }
