@@ -14,6 +14,7 @@ use crate::game_challenge::{GameChallenge, send_game_challenge};
 use crate::game_cmd_bus::GameCmdTx;
 use crate::game_first_packet::{FirstClientPacket, LoginIdentity, parse_first_client_packet};
 use crate::game_frame::{read_sized_payload, read_sized_payload_with_recv};
+use crate::login_lockout::LoginLockout;
 use crate::outbound::OutboundTx;
 use crate::protocol_game::encrypt_xtea_game_frame;
 use crate::protocol_login_out::{
@@ -112,13 +113,10 @@ impl Server {
                     let game = game.clone();
                     let login = login.clone();
                     let peer = addr;
-                    let guard = guard.clone();
                     tokio::spawn(async move {
                         let r = match (game, login) {
-                            (Some(w), _) => handle_game_connection(stream, w, permit, guard).await,
-                            (None, Some(l)) => {
-                                handle_login_connection(stream, l, permit, guard).await
-                            }
+                            (Some(w), _) => handle_game_connection(stream, w, permit).await,
+                            (None, Some(l)) => handle_login_connection(stream, l, permit).await,
                             _ => drain_connection(stream).await,
                         };
                         if let Err(e) = r {
@@ -173,7 +171,6 @@ async fn handle_login_connection(
     mut stream: TcpStream,
     cfg: LoginWireConfig,
     permit: PreauthPermit,
-    guard: std::sync::Arc<AcceptGuard>,
 ) -> anyhow::Result<()> {
     trace!(
         version = %cfg.protocol_version,
@@ -205,13 +202,13 @@ async fn handle_login_connection(
 
     let round_keys = expand_key(&xtea_key);
     let now_i = std::time::Instant::now();
-    if let Some(ip) = peer
-        && guard.login_blocked(ip, now_i)
-    {
-        let plain = build_login_error(
-            &cfg.protocol_caps,
-            "Too many failed login attempts. Please wait a minute.",
-        );
+    // 772 refuses a blocked IP address or a disabled account before it looks at the
+    // password, and counts the refused attempt (`login_lockout`).
+    let lockout = LoginLockout::global();
+    let account_label = identity.as_display();
+    if let Some(lock) = lockout.check(peer, &account_label, now_i) {
+        lockout.note_failure(peer, &account_label, now_i);
+        let plain = build_login_error(&cfg.protocol_caps, lock.message());
         let frame = encrypt_xtea_game_frame(&plain, &round_keys, &cfg.protocol_caps);
         stream.write_all(&frame).await?;
         return Ok(());
@@ -234,12 +231,8 @@ async fn handle_login_connection(
         }
     }
     .map_err(|e| anyhow::anyhow!(e))?;
-    if let Some(ip) = peer {
-        if auth.is_some() {
-            guard.note_login_success(ip);
-        } else {
-            guard.note_login_failure(ip, now_i);
-        }
+    if auth.is_none() {
+        lockout.note_failure(peer, &account_label, now_i);
     }
     drop(permit);
 
@@ -298,7 +291,6 @@ async fn handle_game_connection(
     stream: TcpStream,
     wire: GameWireConfig,
     permit: PreauthPermit,
-    guard: std::sync::Arc<AcceptGuard>,
 ) -> anyhow::Result<()> {
     // Corpus: `communication.cc:1354` sets `TCP_NODELAY=1` on the *accepted* fd (also `:1504`
     // on listen). TFS/TVP only set `acceptor->set_option(no_delay(true))` (`server.cpp:160`)
@@ -360,10 +352,18 @@ async fn handle_game_connection(
 
     let peer = stream.peer_addr().ok().map(|a| a.ip());
     let now_i = std::time::Instant::now();
-    if peer.is_some_and(|ip| guard.login_blocked(ip, now_i)) {
-        return Err(anyhow::anyhow!(
-            "game login refused: too many failed attempts"
-        ));
+    // 772 `PerformRegistration` login codes 7 and 9 (`communication.cc:752-773`): a
+    // disabled account or blocked IP address is told so before the password is checked.
+    let lockout = LoginLockout::global();
+    let account_label = game.identity.as_display();
+    if let Some(lock) = lockout.check(peer, &account_label, now_i) {
+        lockout.note_failure(peer, &account_label, now_i);
+        let plain = build_game_login_error(lock.message());
+        let frame =
+            encrypt_xtea_game_frame(&plain, &expand_key(&game.xtea_key), &wire.protocol_caps);
+        let _ = stream.write_all(&frame).await;
+        let _ = stream.shutdown().await;
+        return Err(anyhow::anyhow!("game login refused: {}", lock.message()));
     }
     let acc = match &game.identity {
         LoginIdentity::AccountName(name) => {
@@ -388,12 +388,8 @@ async fn handle_game_connection(
         }
     }
     .map_err(|e| anyhow::anyhow!(e))?;
-    if let Some(ip) = peer {
-        if acc.is_some() {
-            guard.note_login_success(ip);
-        } else {
-            guard.note_login_failure(ip, now_i);
-        }
+    if acc.is_none() {
+        lockout.note_failure(peer, &account_label, now_i);
     }
     drop(permit);
     // 772 `PerformRegistration` answers a refused login with `LOGIN_MESSAGE_ERROR` and

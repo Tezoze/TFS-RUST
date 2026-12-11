@@ -6,9 +6,8 @@
 //! - At most [`MAX_PREAUTH_PER_IP`] connections per IP that have not finished their
 //!   handshake, and each handshake must arrive within [`HANDSHAKE_TIMEOUT`]
 //!   (TFS `Connection` read timeout is 30 s, `connection.h` `CONNECTION_READ_TIMEOUT`).
-//! - After [`MAX_LOGIN_FAILURES`] wrong passwords from one IP inside
-//!   [`LOGIN_FAILURE_WINDOW`], that IP's logins are refused for [`LOGIN_FAILURE_BLOCK`].
-//!   The 772 login server has its own failure lockout in the query manager; TFS has none.
+//!
+//! The lockout after wrong passwords is in `login_lockout`.
 //!
 //! Loopback is exempt (local tools and `tools/loadgen`), and `TFS_DISABLE_ACCEPT_LIMITS=1`
 //! turns every limit off for benchmarks. None of this touches game mechanics.
@@ -22,10 +21,6 @@ use std::time::{Duration, Instant};
 pub const MAX_PREAUTH_PER_IP: usize = 8;
 /// Time a new connection has to send its first (login/game) packet.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
-/// Wrong-password attempts from one IP before it is throttled.
-pub const MAX_LOGIN_FAILURES: u32 = 10;
-pub const LOGIN_FAILURE_WINDOW: Duration = Duration::from_secs(60);
-pub const LOGIN_FAILURE_BLOCK: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy)]
 struct ConnectBlock {
@@ -34,18 +29,10 @@ struct ConnectBlock {
     count: u32,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct LoginFailures {
-    first: Instant,
-    count: u32,
-    block_until: Option<Instant>,
-}
-
 #[derive(Debug, Default)]
 struct State {
     connects: HashMap<IpAddr, ConnectBlock>,
     preauth: HashMap<IpAddr, usize>,
-    failures: HashMap<IpAddr, LoginFailures>,
 }
 
 #[derive(Debug, Default)]
@@ -132,53 +119,6 @@ impl AcceptGuard {
             ip: Some(ip),
         })
     }
-
-    /// True when `ip` is still throttled for repeated wrong passwords.
-    pub fn login_blocked(&self, ip: IpAddr, now: Instant) -> bool {
-        if self.disabled || exempt(ip) {
-            return false;
-        }
-        let st = self.lock();
-        st.failures
-            .get(&ip)
-            .and_then(|f| f.block_until)
-            .is_some_and(|until| until > now)
-    }
-
-    pub fn note_login_failure(&self, ip: IpAddr, now: Instant) {
-        if self.disabled || exempt(ip) {
-            return;
-        }
-        let mut st = self.lock();
-        let f = st.failures.entry(ip).or_insert(LoginFailures {
-            first: now,
-            count: 0,
-            block_until: None,
-        });
-        if now.duration_since(f.first) > LOGIN_FAILURE_WINDOW {
-            f.first = now;
-            f.count = 0;
-        }
-        f.count += 1;
-        if f.count >= MAX_LOGIN_FAILURES {
-            f.block_until = Some(now + LOGIN_FAILURE_BLOCK);
-            f.count = 0;
-            f.first = now;
-        }
-        if st.failures.len() > 65_536 {
-            st.failures.retain(|_, f| {
-                f.block_until.is_some_and(|u| u > now)
-                    || now.duration_since(f.first) < LOGIN_FAILURE_WINDOW
-            });
-        }
-    }
-
-    pub fn note_login_success(&self, ip: IpAddr) {
-        if self.disabled || exempt(ip) {
-            return;
-        }
-        self.lock().failures.remove(&ip);
-    }
 }
 
 /// `Ban::acceptConnection` (`ban.cpp`), times in ms as in C++.
@@ -255,18 +195,6 @@ mod tests {
         assert!(g.admit(ip(), late).is_none(), "cap reached");
         held.pop();
         assert!(g.admit(ip(), late + Duration::from_secs(6)).is_some());
-    }
-
-    #[test]
-    fn repeated_wrong_passwords_throttle_the_ip() {
-        let g = AcceptGuard::new(false);
-        let t0 = Instant::now();
-        for _ in 0..MAX_LOGIN_FAILURES {
-            assert!(!g.login_blocked(ip(), t0));
-            g.note_login_failure(ip(), t0);
-        }
-        assert!(g.login_blocked(ip(), t0));
-        assert!(!g.login_blocked(ip(), t0 + LOGIN_FAILURE_BLOCK + Duration::from_secs(1)));
     }
 
     #[test]
