@@ -154,12 +154,13 @@ pub fn range_links(path: &str, current: &str, options: &[(&str, &str)]) -> Strin
     out
 }
 
-const NAV: [(&str, &str); 10] = [
+const NAV: [(&str, &str); 11] = [
     ("/", "Overview"),
     ("/population", "Population"),
     ("/economy", "Economy"),
     ("/items", "Items"),
     ("/trades", "Trades"),
+    ("/suspects", "Suspects"),
     ("/security", "Security"),
     ("/activity", "Client activity"),
     ("/gm", "GM log"),
@@ -230,6 +231,9 @@ main a{color:var(--series-1)}
 .legend .k1{background:var(--series-1)}.legend .k2{background:var(--series-2)}
 .tip{position:absolute;top:4px;pointer-events:none;background:var(--surface-1);border:1px solid var(--grid);border-radius:6px;padding:5px 8px;font-size:12px;white-space:nowrap;visibility:hidden;font-variant-numeric:tabular-nums}
 .tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+ul.signals{margin:4px 0 0;padding-left:18px;font-size:14px}ul.signals li{margin:2px 0}
+.suspect{padding:10px 0;border-top:1px solid var(--grid)}.suspect .who{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.suspect .sub{margin:0}
+.score{display:inline-block;min-width:2.2em;text-align:center;font-weight:700;border:1px solid var(--grid);border-radius:6px;padding:0 6px}
 details{margin-top:6px}summary{color:var(--text-secondary);font-size:13px;cursor:pointer}
 .empty-chart{color:var(--text-secondary);padding:28px 0;text-align:center}
 ";

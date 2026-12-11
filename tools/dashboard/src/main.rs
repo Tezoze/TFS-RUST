@@ -16,13 +16,16 @@
 mod auth;
 mod census;
 mod chart;
+mod detect;
 mod html;
 mod pages;
 mod pages_economy;
 mod pages_security;
+mod pages_suspects;
 mod queries;
 mod queries_economy;
 mod queries_security;
+mod queries_suspects;
 
 use std::time::Duration;
 
@@ -57,6 +60,7 @@ fn router(state: AppState) -> Router {
         .route("/economy", get(pages_economy::economy))
         .route("/items", get(pages_economy::items))
         .route("/trades", get(pages_economy::trades))
+        .route("/suspects", get(pages_suspects::suspects))
         .route("/security", get(pages_security::security))
         .route("/activity", get(pages_security::activity))
         .route("/gm", get(pages_security::gm_log))
