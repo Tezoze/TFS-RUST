@@ -393,3 +393,58 @@ async fn login_logout_churn_leaves_no_per_connection_state() {
         "only the watcher's table stays"
     );
 }
+
+fn with_save_ack_lane(world: &mut crate::game_world::GameWorld) {
+    let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+    world.scheduler = Some(std::rc::Rc::new(crate::scheduler::Scheduler::new(
+        tx,
+        tokio::runtime::Handle::current(),
+    )));
+}
+
+/// A character that may log out at once is saved once, when its body leaves the world,
+/// not also at the disconnect a moment earlier (audit M5).
+#[tokio::test(flavor = "current_thread")]
+async fn a_plain_logout_writes_the_character_once() {
+    let (mut world, conn, pid, _mon) = combat_locked_attacker();
+    with_save_ack_lane(&mut world);
+    if let Some(p) = world.creatures.player_mut(pid) {
+        p.base.attack_target = None;
+        p.earliest_logout_round = 0;
+    }
+    world.player_saves.begin_step();
+    handle_player_disconnect(
+        &mut world,
+        &mut LoginIngest::new(),
+        conn,
+        true,
+        &mut HashMap::new(),
+        &None,
+    );
+    assert_eq!(
+        world.player_saves.in_flight_count(),
+        0,
+        "no save at the disconnect: the logout save follows in the same round"
+    );
+    assert!(world.player_try_finalize_logout(pid));
+    assert_eq!(world.player_saves.in_flight_count(), 1);
+}
+
+/// A body that has to stay in the world (logout block) is saved at the disconnect, so
+/// a crash while it lingers loses nothing, and again when it leaves.
+#[tokio::test(flavor = "current_thread")]
+async fn a_blocked_logout_is_saved_at_the_disconnect() {
+    let (mut world, conn, pid, _mon) = combat_locked_attacker();
+    with_save_ack_lane(&mut world);
+    world.player_saves.begin_step();
+    handle_player_disconnect(
+        &mut world,
+        &mut LoginIngest::new(),
+        conn,
+        false,
+        &mut HashMap::new(),
+        &None,
+    );
+    assert_eq!(world.player_saves.in_flight_count(), 1);
+    assert!(!world.player_try_finalize_logout(pid));
+}

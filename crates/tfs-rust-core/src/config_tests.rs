@@ -102,9 +102,33 @@ fn mysql_pool_config_defaults_when_keys_missing() {
     let cfg = config_from_lua("");
     let p = MysqlPoolConfig::from_config(&cfg).expect("pool defaults");
     assert_eq!(p.min_connections, 1);
-    assert_eq!(p.max_connections, 5);
+    assert_eq!(p.max_connections, 16);
+    assert_eq!(p.save_connections, 2);
     assert_eq!(p.idle_timeout_secs, 300);
     assert_eq!(p.acquire_timeout_secs, 10);
+}
+
+#[test]
+fn mysql_save_pool_is_small_and_never_closes_idle_connections() {
+    let cfg = config_from_lua("mysqlSaveConnectionPoolSize = 3");
+    let p = MysqlPoolConfig::from_config(&cfg).expect("pool");
+    let save = p.to_save_pool_options().expect("own save pool");
+    assert_eq!(save.max_connections, 3);
+    assert_eq!(save.min_connections, 1);
+    assert_eq!(save.idle_timeout, None);
+}
+
+#[test]
+fn mysql_save_pool_size_zero_shares_the_main_pool() {
+    let cfg = config_from_lua("mysqlSaveConnectionPoolSize = 0");
+    let p = MysqlPoolConfig::from_config(&cfg).expect("pool");
+    assert!(p.to_save_pool_options().is_none());
+}
+
+#[test]
+fn mysql_save_pool_size_rejects_negative() {
+    let cfg = config_from_lua("mysqlSaveConnectionPoolSize = -1");
+    assert!(MysqlPoolConfig::from_config(&cfg).is_err());
 }
 
 #[test]

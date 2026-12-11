@@ -110,51 +110,80 @@ impl DbPool {
     }
 
     /// Execute a closure that returns a Future with exponential backoff on transient errors.
-    pub async fn execute_with_retry<F, Fut, T>(&self, mut operation: F) -> Result<T>
+    ///
+    /// A lost connection is retried too, although the server may already have applied
+    /// the statement. Use this only for reads and for writes that are safe to run twice;
+    /// anything else goes through [`Self::execute_unless_applied`].
+    pub async fn execute_with_retry<F, Fut, T>(&self, operation: F) -> Result<T>
     where
         F: FnMut() -> Fut,
         Fut: std::future::Future<Output = std::result::Result<T, sqlx::Error>>,
     {
-        let backoffs = [100, 200, 400];
-        let mut attempts = 0;
+        retry(operation, Retry::MaybeApplied).await
+    }
 
-        loop {
-            match operation().await {
-                Ok(result) => return Ok(result),
-                Err(e) => {
-                    if attempts >= backoffs.len() {
-                        return Err(DbError::from(e));
-                    }
+    /// As `execute_with_retry`, but retried only when the server certainly did not apply
+    /// the statement (deadlock, lock wait timeout, no connection from the pool). For a
+    /// write that must not run twice: a plain insert, or `x = x + ?`.
+    pub async fn execute_unless_applied<F, Fut, T>(&self, operation: F) -> Result<T>
+    where
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = std::result::Result<T, sqlx::Error>>,
+    {
+        retry(operation, Retry::NotApplied).await
+    }
+}
 
-                    let is_transient = if let sqlx::Error::Database(ref db_err) = e {
-                        let code = db_err.code();
-                        let code_str = code.as_deref().unwrap_or("0");
-                        matches!(code_str, "1213" | "1205") // 1213: Deadlock, 1205: Lock wait timeout
-                    } else {
-                        matches!(
-                            e,
-                            sqlx::Error::Io(_)
-                                | sqlx::Error::PoolTimedOut
-                                | sqlx::Error::PoolClosed
-                                | sqlx::Error::Tls(_)
-                        )
-                    };
+/// What a failed statement tells about a retry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Retry {
+    /// The server rolled the statement back or never saw it: running it again is safe.
+    NotApplied,
+    /// The connection broke: the statement may or may not have been applied.
+    MaybeApplied,
+    /// Not a passing condition.
+    Never,
+}
 
-                    if !is_transient {
-                        return Err(DbError::from(e));
-                    }
+fn retry_class(e: &sqlx::Error) -> Retry {
+    match e {
+        // 1213: deadlock, 1205: lock wait timeout. InnoDB rolled the statement back.
+        sqlx::Error::Database(db_err)
+            if matches!(db_err.code().as_deref(), Some("1213" | "1205")) =>
+        {
+            Retry::NotApplied
+        }
+        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed => Retry::NotApplied,
+        sqlx::Error::Io(_) | sqlx::Error::Tls(_) => Retry::MaybeApplied,
+        _ => Retry::Never,
+    }
+}
 
-                    let delay = backoffs[attempts];
-                    warn!(
-                        "Transient database error ({}), retrying in {}ms... (Attempt {}/{})",
-                        e,
-                        delay,
-                        attempts + 1,
-                        backoffs.len() + 1
-                    );
-                    sleep(Duration::from_millis(delay)).await;
-                    attempts += 1;
+/// Run `operation`, again after 100, 200 and 400 ms while its error is no worse than `upto`.
+async fn retry<F, Fut, T>(mut operation: F, upto: Retry) -> Result<T>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = std::result::Result<T, sqlx::Error>>,
+{
+    let backoffs = [100, 200, 400];
+    let mut attempts = 0;
+    loop {
+        match operation().await {
+            Ok(result) => return Ok(result),
+            Err(e) => {
+                if attempts >= backoffs.len() || retry_class(&e) > upto {
+                    return Err(DbError::from(e));
                 }
+                let delay = backoffs[attempts];
+                warn!(
+                    "Transient database error ({}), retrying in {}ms... (Attempt {}/{})",
+                    e,
+                    delay,
+                    attempts + 1,
+                    backoffs.len() + 1
+                );
+                sleep(Duration::from_millis(delay)).await;
+                attempts += 1;
             }
         }
     }
@@ -163,6 +192,64 @@ impl DbPool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn io_error() -> sqlx::Error {
+        sqlx::Error::Io(std::io::Error::other("connection reset"))
+    }
+
+    /// A write that must not run twice is not replayed after a lost connection, where
+    /// the server may already have applied it; it is replayed when no connection was
+    /// ever obtained.
+    #[tokio::test]
+    async fn a_lost_connection_does_not_replay_a_write_that_must_not_run_twice() {
+        let mut runs = 0;
+        let out: Result<()> = retry(
+            || {
+                runs += 1;
+                async { Err(io_error()) }
+            },
+            Retry::NotApplied,
+        )
+        .await;
+        assert!(out.is_err());
+        assert_eq!(runs, 1);
+
+        let mut runs = 0;
+        let out: Result<u32> = retry(
+            || {
+                runs += 1;
+                let fail = runs < 3;
+                async move {
+                    if fail {
+                        Err(sqlx::Error::PoolTimedOut)
+                    } else {
+                        Ok(5)
+                    }
+                }
+            },
+            Retry::NotApplied,
+        )
+        .await;
+        assert_eq!(out.ok(), Some(5));
+        assert_eq!(runs, 3);
+    }
+
+    /// Reads and repeatable writes are still retried after a lost connection.
+    #[tokio::test]
+    async fn a_lost_connection_replays_a_repeatable_statement() {
+        let mut runs = 0;
+        let out: Result<()> = retry(
+            || {
+                runs += 1;
+                async { Err(io_error()) }
+            },
+            Retry::MaybeApplied,
+        )
+        .await;
+        assert!(out.is_err());
+        assert_eq!(runs, 4, "three retries after the first attempt");
+        assert_eq!(retry_class(&sqlx::Error::RowNotFound), Retry::Never);
+    }
 
     /// A password with URL metacharacters reaches the driver unchanged (audit M6): the
     /// old `mysql://user:pass@host` string cut it at the first `@`, `/`, `#` or `?`.

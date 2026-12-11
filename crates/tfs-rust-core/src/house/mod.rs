@@ -8,6 +8,7 @@ mod auction;
 mod depot_cash;
 mod legacy_ids;
 mod look;
+mod offline_payment;
 mod ownership;
 mod persist;
 mod policy;

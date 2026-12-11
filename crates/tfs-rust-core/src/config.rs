@@ -723,6 +723,9 @@ impl DbConfig {
 pub struct MysqlPoolConfig {
     pub min_connections: u32,
     pub max_connections: u32,
+    /// Connections kept only for the ordered player and house saves, so a login rush
+    /// that fills the main pool cannot delay a save. `0` = saves share the main pool.
+    pub save_connections: u32,
     /// Close idle pool connections after this many seconds; `0` = no idle limit (`None` in SQLx).
     pub idle_timeout_secs: u64,
     /// Max seconds to wait for a free connection; `0` = use 30s (safe default for busy pools).
@@ -732,7 +735,8 @@ pub struct MysqlPoolConfig {
 impl MysqlPoolConfig {
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
         let min = get_i64_or(cfg, "mysqlConnectionPoolSize", 1)?;
-        let max = get_i64_or(cfg, "mysqlConnectionMaxPoolSize", 5)?;
+        let max = get_i64_or(cfg, "mysqlConnectionMaxPoolSize", 16)?;
+        let save = get_i64_or(cfg, "mysqlSaveConnectionPoolSize", 2)?;
         let idle = get_i64_or(cfg, "mysqlConnectionTimeout", 300)?;
         let acquire = get_i64_or(cfg, "mysqlConnectionAcquireTimeout", 10)?;
         if min < 0 {
@@ -748,6 +752,11 @@ impl MysqlPoolConfig {
         if max > 10_000 {
             return Err(TfsRustError::Config(
                 "mysqlConnectionMaxPoolSize too large (max 10000)".into(),
+            ));
+        }
+        if !(0..=64).contains(&save) {
+            return Err(TfsRustError::Config(
+                "mysqlSaveConnectionPoolSize must be between 0 and 64".into(),
             ));
         }
         if idle < 0 {
@@ -770,8 +779,20 @@ impl MysqlPoolConfig {
         Ok(Self {
             min_connections: min_u,
             max_connections: max_u,
+            save_connections: saturate(save),
             idle_timeout_secs: saturate(idle),
             acquire_timeout_secs: saturate(acquire),
+        })
+    }
+
+    /// Options for the save pool, or `None` when saves share the main pool. One
+    /// connection stays open for good, so a save never waits for a fresh connect.
+    pub fn to_save_pool_options(&self) -> Option<tfs_rust_db::DbPoolConnectOptions> {
+        (self.save_connections > 0).then(|| tfs_rust_db::DbPoolConnectOptions {
+            min_connections: 1,
+            max_connections: self.save_connections,
+            idle_timeout: None,
+            ..self.to_db_pool_options()
         })
     }
 

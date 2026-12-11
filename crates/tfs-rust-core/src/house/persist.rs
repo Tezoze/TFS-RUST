@@ -6,7 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tfs_rust_common::error::Result;
 use tfs_rust_db::{
-    HouseInfoUpsert, HouseListRow, HouseOwnerRow, HouseStore, ItemRecord, ItemStore, ItemTable,
+    HouseInfoUpsert, HouseListRow, HouseOwnerRow, HouseStore, HouseWorldSave, ItemRecord,
+    ItemStore, ItemTable,
 };
 
 use crate::game_world::GameWorld;
@@ -86,44 +87,71 @@ impl HouseManager {
     }
 
     pub fn house_info_upserts(&self) -> Vec<HouseInfoUpsert> {
-        let mut rows = Vec::new();
-        for (&id, rec) in &self.records {
-            let owner = self
-                .houses
-                .get(&id)
-                .and_then(|a| a.owner_guid)
-                .unwrap_or(PlayerGuid::new(0));
-            rows.push(HouseInfoUpsert {
-                id,
-                owner: owner.get(),
-                paid: rec.paid_until,
-                warnings: rec.warnings as i32,
-                name: rec.name.clone(),
-                rent: rec.rent as i32,
-                town_id: rec.town_id as i32,
-                bid: rec.bid as i32,
-                bid_end: rec.bid_end as i32,
-                last_bid: rec.last_bid as i32,
-                highest_bidder: rec.highest_bidder as i32,
-                size: rec.size as i32,
-                beds: rec.beds.len() as i32,
-            });
-        }
-        rows
+        self.records
+            .keys()
+            .filter_map(|&id| self.house_info_upsert(id))
+            .collect()
+    }
+
+    /// The `houses` row of one house as the world holds it now.
+    pub(crate) fn house_info_upsert(&self, id: u32) -> Option<HouseInfoUpsert> {
+        let rec = self.records.get(&id)?;
+        let owner = self
+            .houses
+            .get(&id)
+            .and_then(|a| a.owner_guid)
+            .unwrap_or(PlayerGuid::new(0));
+        Some(HouseInfoUpsert {
+            id,
+            owner: owner.get(),
+            paid: rec.paid_until,
+            warnings: rec.warnings as i32,
+            name: rec.name.clone(),
+            rent: rec.rent as i32,
+            town_id: rec.town_id as i32,
+            bid: rec.bid as i32,
+            bid_end: rec.bid_end as i32,
+            last_bid: rec.last_bid as i32,
+            highest_bidder: rec.highest_bidder as i32,
+            size: rec.size as i32,
+            beds: rec.beds.len() as i32,
+        })
     }
 }
 
+/// The items of a lost house on their way to the depot of an offline former owner.
+struct OfflineDepotDump {
+    guid: u32,
+    town_id: u32,
+    items: Vec<ItemId>,
+    /// The depot's rows with the items added.
+    rows: Vec<ItemRecord>,
+}
+
 impl GameWorld {
-    /// `IOMapSerialize::saveHouseItems` + `saveHouseInfo`.
+    /// Every house as of this game round (`IOMapSerialize::saveHouseItems` +
+    /// `saveHouseInfo`), for one transaction.
+    pub(crate) fn house_world_save(&self) -> HouseWorldSave {
+        HouseWorldSave {
+            tiles: self.encode_house_tile_store(),
+            info: self.houses.house_info_upserts(),
+            lists: self.houses.house_list_rows(),
+        }
+    }
+
+    /// `IOMapSerialize::saveHouseItems` + `saveHouseInfo`, as one transaction.
     pub async fn save_houses(&self) -> Result<()> {
-        let store = HouseStore::new(&self.db);
-        let tiles = self.encode_house_tile_store();
-        store.replace_all_tile_store(&tiles).await?;
-        store
-            .upsert_house_info(&self.houses.house_info_upserts())
-            .await?;
-        store
-            .replace_all_house_lists(&self.houses.house_list_rows())
+        self.save_houses_with_depots(&[]).await
+    }
+
+    /// `save_houses` plus the depots that took the items of lost houses, all in one
+    /// transaction: an evicted item is never in the house rows and the depot rows at once.
+    async fn save_houses_with_depots(&self, dumps: &[OfflineDepotDump]) -> Result<()> {
+        let save = self.house_world_save();
+        let depots: Vec<(u32, Vec<ItemRecord>)> =
+            dumps.iter().map(|d| (d.guid, d.rows.clone())).collect();
+        HouseStore::new(&self.save_db)
+            .save_world(&save, &depots)
             .await?;
         Ok(())
     }
@@ -146,17 +174,33 @@ impl GameWorld {
         // 7.72 `ProcessHouses` (`houses.c:1584-1586`): `FinishAuctions`, then
         // `CollectRents`, which evicts (free accounts, deleted characters, ex-guild
         // leaders) before it collects any rent (`houses.c:973-1045`).
+        //
+        // The offline steps read and rewrite depots of characters that are not online.
+        // Let every queued save land first, so they read the current rows and no queued
+        // snapshot can overwrite a payment afterwards (audit M2).
+        crate::persistence::player_save_queue::drain_player_save_queue(self).await;
         self.process_house_auctions_online(now, period);
         self.settle_offline_auctions(now).await?;
         self.run_house_policy_scan().await;
         self.process_house_rents_online(now, period, grace);
         self.collect_offline_rents(now, grace).await?;
-        self.flush_pending_depot_dumps().await?;
-        if force_save || self.houses.persist_needed {
+        let dumps = self.prepare_offline_depot_dumps().await;
+        if force_save || self.houses.persist_needed || !dumps.is_empty() {
             // Linked houses ride in queued player saves; let those land first so an
             // older house snapshot cannot overwrite this one.
             crate::persistence::player_save_queue::drain_player_save_queue(self).await;
-            self.save_houses().await?;
+            if let Err(e) = self.save_houses_with_depots(&dumps).await {
+                // Nothing was written: keep the items for the next run.
+                for d in dumps {
+                    self.houses.pending_depot_dumps.insert(d.guid, d.items);
+                    self.houses.pending_depot_town.insert(d.guid, d.town_id);
+                }
+                return Err(e);
+            }
+            for d in dumps {
+                self.player_saves.note_direct_write(PlayerGuid::new(d.guid));
+                self.items_pending_release.extend(d.items);
+            }
             self.houses.persist_needed = false;
         }
         Ok(())
@@ -196,21 +240,32 @@ impl GameWorld {
             AuctionOutcome::Skip => return Ok(()),
             AuctionOutcome::InsufficientFunds | AuctionOutcome::Award { .. } => {}
         }
-        let db = self.db.clone();
-        let store = ItemStore::new(&db);
-        let mut rows = store
+        let db = self.save_db.clone();
+        let mut rows = match ItemStore::new(&db)
             .load_items(bidder as i32, ItemTable::Depot)
             .await
-            .unwrap_or_default();
+        {
+            Ok(rows) => rows,
+            Err(e) => {
+                // An unreadable depot is not an empty one: leave the auction for the
+                // next run instead of failing the bid.
+                tracing::warn!(house = id, bidder, error = %e, "auction depot load failed");
+                return Ok(());
+            }
+        };
         let cash = depot_records_money(&rows);
         match decide_auction(now, owner.get(), bid_end, bidder, bid, rent, cash) {
             AuctionOutcome::Skip => Ok(()),
             AuctionOutcome::Award { cost } => {
-                if deduct_depot_records(&mut rows, cost) {
-                    store
-                        .save_items(bidder as i32, ItemTable::Depot, &rows)
+                let winner = PlayerGuid::new(bidder);
+                if deduct_depot_records(&mut rows, cost)
+                    && let Some(row) = self.houses.auction_award_row(id, winner, now)
+                {
+                    HouseStore::new(&db)
+                        .pay_from_depot(bidder, &rows, &row)
                         .await?;
-                    self.house_set_owner(id, PlayerGuid::new(bidder), now);
+                    self.player_saves.note_direct_write(winner);
+                    self.house_set_owner(id, winner, now);
                 } else if let Some(rec) = self.houses.records.get_mut(&id) {
                     rec.clear_bid();
                     self.houses.mark_persist();
@@ -257,20 +312,30 @@ impl GameWorld {
             RentAction::Skip => return Ok(()),
             RentAction::Paid { .. } | RentAction::Warn { .. } | RentAction::Evict => {}
         }
-        let db = self.db.clone();
-        let store = ItemStore::new(&db);
-        let mut rows = store
+        let db = self.save_db.clone();
+        let mut rows = match ItemStore::new(&db)
             .load_items(owner.get() as i32, ItemTable::Depot)
             .await
-            .unwrap_or_default();
+        {
+            Ok(rows) => rows,
+            Err(e) => {
+                // An unreadable depot is not an empty one: skip this house until the
+                // next run instead of warning or evicting its owner.
+                tracing::warn!(house = id, %owner, error = %e, "rent depot load failed");
+                return Ok(());
+            }
+        };
         let cash = depot_records_money(&rows);
         match decide_rent(now, paid, warnings, rent, cash, grace_secs) {
             RentAction::Skip => Ok(()),
             RentAction::Paid { new_paid_until } => {
-                if deduct_depot_records(&mut rows, u64::from(rent)) {
-                    store
-                        .save_items(owner.get() as i32, ItemTable::Depot, &rows)
+                if deduct_depot_records(&mut rows, u64::from(rent))
+                    && let Some(row) = self.houses.rent_paid_row(id, new_paid_until)
+                {
+                    HouseStore::new(&db)
+                        .pay_from_depot(owner.get(), &rows, &row)
                         .await?;
+                    self.player_saves.note_direct_write(owner);
                     if let Some(rec) = self.houses.records.get_mut(&id) {
                         rec.paid_until = new_paid_until;
                         rec.warnings = 0;
@@ -298,11 +363,15 @@ impl GameWorld {
         }
     }
 
-    async fn flush_pending_depot_dumps(&mut self) -> Result<()> {
+    /// Hand the items of lost houses to their former owners: straight into the depot
+    /// of an online one, and for an offline one the depot rows to write with the house
+    /// save (`save_houses_with_depots`). Nothing is written here.
+    async fn prepare_offline_depot_dumps(&mut self) -> Vec<OfflineDepotDump> {
         let dumps = std::mem::take(&mut self.houses.pending_depot_dumps);
         let towns = std::mem::take(&mut self.houses.pending_depot_town);
-        let db = self.db.clone();
+        let db = self.save_db.clone();
         let store = ItemStore::new(&db);
+        let mut out = Vec::new();
         for (guid, items) in dumps {
             if items.is_empty() {
                 continue;
@@ -313,10 +382,20 @@ impl GameWorld {
                     self.apply_house_depot_dump_if_online(PlayerGuid::new(guid), items, town_id);
                 continue;
             }
-            let mut rows = store
-                .load_items(guid as i32, ItemTable::Depot)
-                .await
-                .unwrap_or_default();
+            let keep = |world: &mut Self, items: Vec<ItemId>| {
+                world.houses.pending_depot_dumps.insert(guid, items);
+                world.houses.pending_depot_town.insert(guid, town_id);
+            };
+            let mut rows = match store.load_items(guid as i32, ItemTable::Depot).await {
+                Ok(rows) => rows,
+                Err(e) => {
+                    // Saving over a depot that could not be read would wipe it. Keep
+                    // the dump for the next run.
+                    tracing::warn!(guid, error = %e, "house depot dump: depot load failed");
+                    keep(self, items);
+                    continue;
+                }
+            };
             // 772 `SaveDepot` serializes locker children (`CleanHouse`); pid matches mail.
             let pid = crate::depot_append::depot_table_root_pid(
                 self.mechanics.profile.depot_locker_structure,
@@ -326,15 +405,18 @@ impl GameWorld {
             let mut extra: Vec<ItemRecord> = Vec::new();
             if let Err(e) = append_save_item_tree(self, &roots, &mut extra) {
                 tracing::warn!(guid, error = %e, "house depot dump serialize failed");
+                keep(self, items);
                 continue;
             }
             crate::depot_append::prepend_offset_records(&mut rows, extra);
-            if let Err(e) = store.save_items(guid as i32, ItemTable::Depot, &rows).await {
-                tracing::warn!(guid, error = %e, "house depot dump save failed");
-            }
-            self.items_pending_release.extend(items);
+            out.push(OfflineDepotDump {
+                guid,
+                town_id,
+                items,
+                rows,
+            });
         }
-        Ok(())
+        out
     }
 
     /// Live depot wins — skip the DB dump for an online guid (`player_by_guid`).

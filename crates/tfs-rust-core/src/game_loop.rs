@@ -113,7 +113,7 @@ async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()>
             houses = houses.house_ids.len(),
             "shutdown: flushing online players to DB"
         );
-        let db = world.db.clone();
+        let db = world.save_db.clone();
         let datas: Vec<_> = datas.into_iter().map(std::sync::Arc::new).collect();
         let fut = async move {
             // Retried with a short backoff: one deadlock or dropped connection here
@@ -168,13 +168,21 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
         crate::persistence::server_save::ServerSaveTick::None => Ok(false),
         crate::persistence::server_save::ServerSaveTick::FlushStay => {
             world.save_live_map();
-            if let Err(e) = world.process_and_persist_houses().await {
-                tracing::warn!(error = %e, "house process/save on daily save failed");
+            // The world keeps running, so nothing here may wait for the database:
+            // houses and online characters are snapshotted in this round and written
+            // by the ordered save queue on the I/O pool (audit H5, M1). Rent and
+            // auctions are not run: 772 runs `ProcessHouses` only at boot
+            // (`houses.cc` `InitHouses`), and so do the boot and shutdown saves here.
+            if world.houses.pending_depot_dumps.is_empty() {
+                world.queue_world_save("server save");
+            } else {
+                // Items of a lost house are waiting for an offline owner's depot. That
+                // needs the depot read back first, so this rare save still waits.
+                if let Err(e) = world.process_and_persist_houses().await {
+                    tracing::warn!(error = %e, "house process/save on server save failed");
+                }
+                world.queue_online_player_saves("server save");
             }
-            // The world keeps running: snapshot now, write on the I/O pool (audit H5).
-            world.queue_online_player_saves("server save");
-            // House dumps skip online guids (`player_by_guid`); online flush first is
-            // then harmless for mail (mail uses `mail.outbox`, not pending_depot_dumps).
             Ok(false)
         }
         crate::persistence::server_save::ServerSaveTick::FlushReboot => {
@@ -739,7 +747,7 @@ fn handle_player_loaded(
         world.player_saves.forget_load(conn_id);
     }
     if world.mail_login_should_defer(guid) {
-        world.mail.deferred_login.insert(
+        let superseded = world.defer_login_for_mail(
             guid,
             crate::mail::delivery::DeferredLogin {
                 conn_id,
@@ -750,6 +758,17 @@ fn handle_player_loaded(
                 loaded,
             },
         );
+        if let Some(old_conn) = superseded {
+            // A second login of the same character arrived while the first was held.
+            handle_player_disconnect(
+                world,
+                pending_login_conns,
+                old_conn,
+                true,
+                output_sinks,
+                out_registry,
+            );
+        }
         pump_login_wait_queue(
             world,
             cmd_tx,
@@ -935,17 +954,23 @@ fn disconnect_game_side(world: &mut GameWorld, conn_id: ConnId, stop_fight: bool
         world.unregister_conn_mapping(conn_id);
         world.forget_known_creatures_for_conn(conn_id);
     } else if let Some(cid) = cid {
-        match world.build_player_save_data(cid) {
-            Ok(data) => {
-                // Ordered and acknowledged on the I/O pool; a relog waits for it (H1).
-                world.queue_player_save(data, "disconnect");
-            }
-            Err(e) => {
-                tracing::warn!(
-                    ?e,
-                    ?cid,
-                    "build_player_save_data failed — disconnect continues"
-                );
+        // A body that may leave at once is saved when it does, in the next
+        // `ProcessCreatures` of this round (`player_try_finalize_logout`): saving it
+        // here as well wrote every logout twice (audit M5). A body that must linger
+        // (logout block, no-logout tile) is saved now, so a crash meanwhile loses nothing.
+        if world.logout_block(cid) != crate::game_world::lifecycle::LogoutPossible::Ok {
+            match world.build_player_save_data(cid) {
+                Ok(data) => {
+                    // Ordered and acknowledged on the I/O pool; a relog waits for it (H1).
+                    world.queue_player_save(data, "disconnect");
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        ?e,
+                        ?cid,
+                        "build_player_save_data failed — disconnect continues"
+                    );
+                }
             }
         }
         // Clear connection first (772 `ClearConnection` before `StartLogout`).

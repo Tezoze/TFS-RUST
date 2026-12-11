@@ -21,7 +21,8 @@ pub use account::{
 pub use death::{DeathStore, KillStatisticDelta, PlayerDeathRow};
 pub use error::DbError;
 pub use house::{
-    HouseInfoUpsert, HouseListRow, HouseOwnerRow, HouseStore, HouseTilesSave, TileStoreRow,
+    HouseInfoUpsert, HouseListRow, HouseOwnerRow, HouseStore, HouseTilesSave, HouseWorldSave,
+    TileStoreRow,
 };
 pub use items::{ItemRecord, ItemStore, ItemTable};
 pub use market::{
