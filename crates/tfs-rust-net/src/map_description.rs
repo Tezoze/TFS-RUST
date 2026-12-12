@@ -1392,6 +1392,11 @@ pub fn send_move_creature_player_fill<F: FnMut(u32) -> bool>(
 ///   FloorDown then asserts `rz=-1` (bug0000013).
 /// - otherwise: `0x6D` old+stack+new (centre update before `0xBE`/`SendRow`).
 ///
+/// Mover deeper than the client's ten-object field (`old_stack_pos >= 10`): 7.72 treats
+/// the origin as not visible (`sending.cc:658-694` `SendMoveCreature`) and sends
+/// `SendAddField` (`0x6A`) of the mover at `dest` when `dest` is visible from `orig`,
+/// nothing otherwise — never `0xFFFF` + id. The 800 codec keeps the by-id form.
+///
 /// Callers pass the overall pre-move position (`orig`) and final position (`dest`); the
 /// queryDestination chain must **not** be emitted per segment — that produces an invalid
 /// row sequence for combined diagonal+z stair moves (`docs/772_FLOOR_CHANGE_DESYNC.md` §16.3,
@@ -1444,6 +1449,41 @@ fn terminal_visible_772(viewer: Position, at: Position) -> bool {
     x >= min_x && x <= min_x + 17 && y >= min_y && y <= min_y + 13
 }
 
+/// 7.72 `SendMoveCreature` to the mover when its origin index is past the client's
+/// ten-object field (`sending.cc:658-694`): `WasVisible` is false, so the client gets
+/// `SendAddField` (`0x6A`, `sending.cc:597-613`) of the mover at `dest` if `dest` is
+/// visible from the origin (the caller checks), and nothing otherwise. The mover is read
+/// from `dest`'s tile, where the caller has already placed it.
+fn write_self_add_field<F: FnMut(u32) -> bool>(
+    codec: &Codec,
+    msg: &mut NetworkMessage,
+    dest: Position,
+    creature_id: u32,
+    get_tile: &mut impl FnMut(i32, i32, i32, &mut TileContent) -> bool,
+    known_creatures: &mut KnownCreatureTable,
+    can_see_creature: &mut F,
+) {
+    let mut tile = TileContent::default();
+    if !get_tile(
+        i32::from(dest.x),
+        i32::from(dest.y),
+        i32::from(dest.z),
+        &mut tile,
+    ) {
+        return;
+    }
+    let Some(wire) = tile.creatures.iter_mut().find(|c| c.id == creature_id) else {
+        return;
+    };
+    let limit = codec.caps().known_creature_limit as usize;
+    let (known, remove) =
+        check_creature_known(creature_id, known_creatures, can_see_creature, limit);
+    wire.apply_known_check(known, remove);
+    msg.write_u8(0x6A);
+    msg.write_position(&dest);
+    codec.write_add_creature(msg, wire);
+}
+
 pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     codec: &Codec,
     orig: Position,
@@ -1462,6 +1502,26 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     // `SendMoveCreature` (`operate.cc:31-59`, `sending.cc:659-697`), judged from the old
     // position, then `NotifyGo` sends `SendFullScreen` (`cract.cc` NotifyGo else).
     if (dx - ox).abs() > 1 || (dy - oy).abs() > 1 || (dz - oz).abs() > 1 {
+        let mut msg = NetworkMessage::new();
+        if (0..10).contains(&old_stack_pos) {
+            let is_visible = terminal_visible_772(orig, dest);
+            msg.write_u8(if is_visible { 0x6D } else { 0x6C });
+            msg.write_position(&orig);
+            msg.write_u8(old_stack_pos as u8);
+            if is_visible {
+                msg.write_position(&dest);
+            }
+        } else if matches!(codec, Codec::V772(_)) && terminal_visible_772(orig, dest) {
+            write_self_add_field(
+                codec,
+                &mut msg,
+                dest,
+                creature_id,
+                get_tile,
+                known_creatures,
+                can_see_creature,
+            );
+        }
         let full = send_map_description_packet_fill(
             codec,
             dest,
@@ -1471,20 +1531,8 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
             can_see_creature,
             with_description,
         );
-        let was_visible = (0..10).contains(&old_stack_pos);
-        let is_visible = terminal_visible_772(orig, dest);
-        if !was_visible {
-            // `SendAddField` of the mover itself when only the destination is visible
-            // needs a creature entry; that case (10+ objects under the mover) keeps the
-            // plain full screen.
+        if msg.as_bytes().is_empty() {
             return full;
-        }
-        let mut msg = NetworkMessage::new();
-        msg.write_u8(if is_visible { 0x6D } else { 0x6C });
-        msg.write_position(&orig);
-        msg.write_u8(old_stack_pos as u8);
-        if is_visible {
-            msg.write_position(&dest);
         }
         msg.write_bytes(full.as_bytes());
         return msg;
@@ -1503,7 +1551,21 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     // All other adjacent moves keep `0x6D` (old + stack + new) so the centre updates before
     // `0xBE`/`SendRow` (§6 experiment).
     let surface_to_underground = oz == 7 && dz >= 8;
-    if surface_to_underground {
+    if !(0..10).contains(&old_stack_pos) && matches!(codec, Codec::V772(_)) {
+        // Mover past the ten-object field: `0x6A` at `dest` when visible, else nothing
+        // (`sending.cc:658-694`). Surface → underground is never visible from `orig`.
+        if terminal_visible_772(orig, dest) {
+            write_self_add_field(
+                codec,
+                &mut msg,
+                dest,
+                creature_id,
+                get_tile,
+                known_creatures,
+                can_see_creature,
+            );
+        }
+    } else if surface_to_underground {
         msg.write_u8(0x6C);
         if (0..10).contains(&old_stack_pos) {
             msg.write_position(&orig);
@@ -1780,5 +1842,111 @@ mod direct_skip_tests {
     #[test]
     fn direct_skip_matches_fill_1098() {
         assert_direct_matches(ProtocolVersion::V1098);
+    }
+}
+
+/// Own move from past the client's ten-object field (`sending.cc:658-694`
+/// `SendMoveCreature`): 7.72 sends `0x6A` at the destination or nothing, never `0xFFFF`.
+#[cfg(test)]
+mod self_deep_stack_tests {
+    use tfs_rust_common::{Position, ProtocolVersion};
+
+    use super::{ItemStack, TileContent, send_notify_go_fill};
+    use crate::Codec;
+    use crate::creature_encode::AddCreatureWire;
+    use crate::creature_known::KnownCreatureTable;
+
+    const CID: u32 = 0x1000_0001;
+    const DEEP: i32 = 10;
+
+    fn ground() -> ItemStack {
+        ItemStack {
+            client_id: 0x0673,
+            count: 1,
+            stackable: false,
+            is_splash_or_fluid: false,
+            is_animation: false,
+        }
+    }
+
+    /// Ground everywhere; the mover stands on `dest`, facing east (direction 1).
+    fn notify_go(version: ProtocolVersion, orig: Position, dest: Position) -> Vec<u8> {
+        let codec = Codec::from_version(version).expect("codec");
+        let mut known = KnownCreatureTable::default();
+        known.insert(CID);
+        let mut can_see = |_id: u32| true;
+        let mut get_tile = |x: i32, y: i32, z: i32, out: &mut TileContent| {
+            out.clear();
+            out.ground = Some(ground());
+            if (x, y, z) == (i32::from(dest.x), i32::from(dest.y), i32::from(dest.z)) {
+                *out.creature_slot() = AddCreatureWire {
+                    id: CID,
+                    direction: 1,
+                    ..AddCreatureWire::default()
+                };
+            }
+            true
+        };
+        send_notify_go_fill(
+            &codec,
+            orig,
+            dest,
+            DEEP,
+            CID,
+            &mut get_tile,
+            &mut known,
+            &mut can_see,
+            false,
+        )
+        .into_bytes()
+    }
+
+    fn add_field(dest: Position) -> Vec<u8> {
+        let mut b = vec![0x6A];
+        b.extend_from_slice(&dest.x.to_le_bytes());
+        b.extend_from_slice(&dest.y.to_le_bytes());
+        b.push(dest.z);
+        b.extend_from_slice(&[0x63, 0x00]);
+        b.extend_from_slice(&CID.to_le_bytes());
+        b.push(1);
+        b
+    }
+
+    #[test]
+    fn step_772_is_add_field_then_row() {
+        let orig = Position::new(100, 100, 7);
+        let dest = Position::new(101, 100, 7);
+        let b = notify_go(ProtocolVersion::V772, orig, dest);
+        let head = add_field(dest);
+        assert!(b.starts_with(&head), "{b:02x?}");
+        assert_eq!(b[head.len()], 0x66, "east row follows the add");
+    }
+
+    #[test]
+    fn surface_to_underground_772_sends_nothing_before_floors() {
+        let orig = Position::new(100, 100, 7);
+        let dest = Position::new(100, 100, 8);
+        let b = notify_go(ProtocolVersion::V772, orig, dest);
+        assert_eq!(b[0], 0xBF, "destination is not visible from the surface");
+    }
+
+    #[test]
+    fn non_adjacent_772_adds_before_full_screen() {
+        let orig = Position::new(100, 100, 7);
+        let dest = Position::new(103, 100, 7);
+        let b = notify_go(ProtocolVersion::V772, orig, dest);
+        let head = add_field(dest);
+        assert!(b.starts_with(&head), "{b:02x?}");
+        assert_eq!(b[head.len()], 0x64);
+    }
+
+    #[test]
+    fn step_800_keeps_by_id_move() {
+        let orig = Position::new(100, 100, 7);
+        let dest = Position::new(101, 100, 7);
+        let b = notify_go(ProtocolVersion::V800, orig, dest);
+        let mut head = vec![0x6D, 0xFF, 0xFF];
+        head.extend_from_slice(&CID.to_le_bytes());
+        assert!(b.starts_with(&head), "{b:02x?}");
     }
 }
