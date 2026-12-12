@@ -1894,6 +1894,48 @@ fn aggressive_rune_in_pz_does_not_consume() {
     assert_eq!(ammo_rune_count(&world, cid), 1, "PZ fail must not consume");
 }
 
+/// Shipped fire field rune (no explicit `rune:isAggressive`) is corpus-aggressive
+/// (magic.cc InitSpells Flags = 1), so a PZ caster is refused (magic.cc:4091-4102).
+#[test]
+fn shipped_fire_field_rune_in_pz_is_refused() {
+    use tfs_rust_common::enums::ZoneType;
+
+    const FIRE_FIELD_RUNE: u16 = 3188;
+    let data_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let mut runtime = tfs_rust_lua::LuaRuntime::new().expect("runtime");
+    let registry = runtime
+        .load_spell_scripts(&data_root)
+        .expect("spell scripts load");
+    let mut shipped = registry
+        .runes_by_id
+        .get(&FIRE_FIELD_RUNE)
+        .cloned()
+        .expect("fire field rune registered");
+    assert!(shipped.is_aggressive, "fire field must load as aggressive");
+    // Test player has ML 0; the ML gate runs before the PZ gate.
+    shipped.rune_magic_level = 0;
+    shipped.magic_level = 0;
+
+    let mut world = beat_driven_test_world();
+    let (_conn, cid, obj1, obj2) =
+        inventory_rune_and_empty_ground(&mut world, FIRE_FIELD_RUNE, false);
+    std::sync::Arc::make_mut(&mut world.spells)
+        .runes_by_id
+        .insert(FIRE_FIELD_RUNE, shipped);
+    let pos = world.creatures.get(cid).unwrap().position();
+    if let Some(tile) = world.map.get_tile_mut(pos) {
+        tile.body_mut().zone = ZoneType::Protection;
+    }
+    world
+        .enqueue_player_use(cid, obj1, Some(obj2), 0)
+        .expect("enqueue");
+    assert_eq!(
+        pop_and_execute_use(&mut world, cid),
+        Err(crate::return_value::ReturnValue::ActionNotPermittedInProtectionZone)
+    );
+    assert_eq!(ammo_rune_count(&world, cid), 1, "PZ fail must not consume");
+}
+
 // === Single-object Use on bare ground (no SlotMap ItemId) ===
 // 772 `GetObject` matches bank by TypeID (`info.cc:412-419`). Wrong TypeID →
 // NOTACCESSIBLE (no walk). Non-usable ground after walk → NOTUSABLE
@@ -2004,15 +2046,16 @@ fn execute_player_use_plain_ground_cannot_use_this_object() {
     );
 }
 
+/// 772 type 430 is "a stone tile" (a switch, `objects.srv`), not a floor change: using it
+/// with no use rule is `NOTUSABLE` and the player stays on its floor.
 #[test]
-fn execute_player_use_teleport_ground_moves_player_down() {
+fn execute_player_use_stone_tile_ground_does_not_change_floor() {
     use tfs_rust_common::ConnId;
 
     let mut world = beat_driven_test_world();
     let player_pos = Position::new(100, 100, 7);
     let grate_pos = Position::new(101, 100, 7);
     let dest = Position::new(101, 100, 8);
-    // Type 430 = sewer grate / down-floor use (`teleport.lua` / floor_change_use).
     ensure_walkable_tile(&mut world.map, player_pos, TEST_SYNTHETIC_GROUND_WP);
     ensure_walkable_tile(&mut world.map, grate_pos, ItemTypeId(430));
     ensure_walkable_tile(&mut world.map, dest, TEST_SYNTHETIC_GROUND_WP);
@@ -2049,13 +2092,14 @@ fn execute_player_use_teleport_ground_moves_player_down() {
     else {
         panic!("expected Use, got {use_action:?}");
     };
-    world
-        .execute_player_use(cid, obj1, obj2, open_index)
-        .expect("grate ground use teleports");
+    assert_eq!(
+        world.execute_player_use(cid, obj1, obj2, open_index),
+        Err(crate::return_value::ReturnValue::CannotUseThisObject),
+    );
     assert_eq!(
         world.creatures.get(cid).unwrap().position(),
-        dest,
-        "type 430 ground Use → same (x,y) one floor down"
+        player_pos,
+        "a stone tile is no floor change"
     );
 }
 
