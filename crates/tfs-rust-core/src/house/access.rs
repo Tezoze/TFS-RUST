@@ -224,16 +224,29 @@ impl<'a> HouseVisitor<'a> {
     }
 }
 
-/// `IsSubowner` / `IsGuest` (`houses.c:166-210`): the stored lines in order, the first
-/// one that applies decides. `ChangeGuests` / `ChangeSubowners` keep at most `max`
-/// lines that are neither empty nor comments, each cut to 59 bytes.
-pub fn list_allows(text: &str, max: usize, visitor: &HouseVisitor<'_>) -> bool {
-    let lines = text
-        .split('\n')
+/// The entries `ChangeGuests` / `ChangeSubowners` (`houses.c:340-358`, `:399-417`) keep:
+/// at most `max` lines that are neither empty nor `#` comments, each cut to 59 bytes.
+pub(crate) fn stored_list_entries(text: &str, max: usize) -> impl Iterator<Item = &str> {
+    text.split('\n')
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .take(max);
-    for line in lines {
-        let rule = truncate_bytes(line, 59);
+        .take(max)
+        .map(|l| truncate_bytes(l, 59))
+}
+
+/// The stored form of a guest or subowner list: its [`stored_list_entries`], one per line.
+pub(crate) fn stored_list_text(text: &str, max: usize) -> String {
+    let mut out = String::with_capacity(text.len());
+    for entry in stored_list_entries(text, max) {
+        out.push_str(entry);
+        out.push('\n');
+    }
+    out
+}
+
+/// `IsSubowner` / `IsGuest` (`houses.c:166-210`): the stored entries in order, the first
+/// one that applies decides.
+pub fn list_allows(text: &str, max: usize, visitor: &HouseVisitor<'_>) -> bool {
+    for rule in stored_list_entries(text, max) {
         match check_access_right(rule, visitor.name, visitor.guild) {
             -1 => return false,
             1 => return true,

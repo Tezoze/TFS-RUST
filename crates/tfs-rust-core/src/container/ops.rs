@@ -731,18 +731,33 @@ impl GameWorld {
 
     /// [`Self::container_add_thing`] without the carrier's player data and without
     /// starting the object's decay.
+    ///
+    /// Only a `CONTAINER` or `CHEST` type accepts objects (`map.c:671` `PlaceObject`,
+    /// `operate.c:757` `Create`); a registry entry left on an item that has changed into a
+    /// known non-container type does not make it one. Virtual depot types missing from the
+    /// item table (inbox, market on 772 data) keep their registry entry as the source of
+    /// truth.
     pub(crate) fn container_add_thing_quiet(
         &mut self,
         container_item_id: ItemId,
         index: i32,
         item_id: ItemId,
     ) -> Result<(), ReturnValue> {
+        let chest = self.container_is_chest(container_item_id);
+        if !chest
+            && self
+                .items
+                .get(container_item_id)
+                .and_then(|i| self.items_db.items.get(&i.item_type))
+                .is_some_and(|t| !t.is_container())
+        {
+            return Err(ReturnValue::NotPossible);
+        }
         let cap = self
             .container_registry
             .get(container_item_id)
             .map(|c| c.capacity)
             .ok_or(ReturnValue::NotPossible)?;
-        let chest = self.container_is_chest(container_item_id);
         if !chest && index >= cap as i32 {
             return Err(ReturnValue::NotPossible);
         }

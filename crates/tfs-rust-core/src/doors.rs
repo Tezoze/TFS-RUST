@@ -60,6 +60,8 @@ impl DoorIdTables {
         self.name_door.contains_key(&id)
     }
 
+    /// 7.72 `KeyDoor` flag (`objects.srv`): exactly the types with a `KeydoorTarget`,
+    /// kept in the `open` / `closed` / `locked` tables (passthroughs sit in the extras).
     fn is_key_door(&self, id: u16) -> bool {
         self.open.contains(&id) || self.closed.contains(&id) || self.locked.contains(&id)
     }
@@ -303,7 +305,8 @@ fn use_quest_door(
     let quest_value = custom_i32(world, item_id, remere_attr::DOORQUESTVALUE).unwrap_or(0);
     let quest_number = custom_i32(world, item_id, remere_attr::DOORQUESTNUMBER).unwrap_or(0);
     let stored = world.player_quest_value_772(cid, quest_number as u32);
-    if stored == quest_value || player_has_access(world, cid) {
+    // No rights bypass: gamemasters are refused too (`moveuse.c:1554`).
+    if stored == quest_value {
         transform(world, item_id, item_type.saturating_add(1));
         teleport(world, cid, to, true);
     } else {
@@ -339,11 +342,9 @@ fn use_level_door(
     item_type: ItemTypeId,
     to: Position,
 ) -> bool {
-    // Pack: `(has DOORLEVEL and level >= doorlevel) or access`.
-    let has_level = custom_i32(world, item_id, remere_attr::DOORLEVEL).is_some();
-    let door_level = custom_i32(world, item_id, remere_attr::DOORLEVEL).unwrap_or(0);
-    let player_level = player_level(world, cid) as i32;
-    let ok = (has_level && player_level >= door_level) || player_has_access(world, cid);
+    // 772 `UseLevelDoor` (`moveuse.c:1524`): level only, no rights bypass for gamemasters.
+    let door_level = custom_i32(world, item_id, remere_attr::DOORLEVEL);
+    let ok = door_level.is_some_and(|lvl| player_level(world, cid) as i32 >= lvl);
     if ok {
         transform(world, item_id, item_type.saturating_add(1));
         teleport(world, cid, to, true);
@@ -371,9 +372,10 @@ fn use_key(
     }
 }
 
-/// 7.72 `UseKeyDoor` (`moveuse.cc:1435-1459`) for a key used on a key door. `None` when
-/// `key_id` is no key or the target no key door. A missing or different number throws
-/// `NOKEYMATCH` ("The key does not match."), which the use's `RESULT` catch answers.
+/// 7.72 `UseKeyDoor` (`moveuse.c:1450`, reached for every key use-with, `operate.c:1694`).
+/// `None` when `key_id` is no key. A target without the `KeyDoor` flag throws `NOTUSABLE`
+/// ("You cannot use this object."); a missing or different number throws `NOKEYMATCH`
+/// ("The key does not match."). The use's `RESULT` catch answers both.
 pub(crate) fn use_key_772(
     world: &mut GameWorld,
     key_id: ItemId,
@@ -384,16 +386,15 @@ pub(crate) fn use_key_772(
     if !world.door_ids.keys.contains(&key_type.get()) {
         return None;
     }
-    let door_id = match target_item {
-        Some(id) => id,
-        None => top_item_at(world, to)?,
+    let door = target_item
+        .or_else(|| top_item_at(world, to))
+        .and_then(|id| {
+            let ty = world.items.get(id)?.item_type;
+            world.door_ids.is_key_door(ty.get()).then_some((id, ty))
+        });
+    let Some((door_id, door_type)) = door else {
+        return Some(Err(crate::return_value::ReturnValue::CannotUseThisObject));
     };
-    let door_type = world.items.get(door_id).map(|i| i.item_type)?;
-    if world.door_ids.keys.contains(&door_type.get())
-        || !world.door_ids.is_key_door(door_type.get())
-    {
-        return None;
-    }
     let hole = custom_i32(world, door_id, remere_attr::KEYHOLENUMBER).unwrap_or(0);
     let key_n = custom_i32(world, key_id, remere_attr::KEYNUMBER).unwrap_or(0);
     if hole == 0 || key_n == 0 || key_n != hole {
@@ -468,9 +469,6 @@ pub fn on_creature_step(
         if !world.creatures.player(cid).is_some() {
             continue;
         }
-        if player_has_access(world, cid) {
-            continue;
-        }
         let door_level = custom_i32(world, item.item_id, remere_attr::DOORLEVEL).unwrap_or(0);
         if (player_level(world, cid) as i32) < door_level {
             send_text(
@@ -499,17 +497,6 @@ fn custom_i32(world: &GameWorld, item_id: ItemId, key: &str) -> Option<i32> {
         CustomAttrValue::Float(f) => Some(*f as i32),
         CustomAttrValue::None | CustomAttrValue::String(_) | CustomAttrValue::Boolean(_) => None,
     }
-}
-
-fn player_has_access(world: &GameWorld, cid: CreatureId) -> bool {
-    let Some(p) = world.creatures.player(cid) else {
-        return false;
-    };
-    world
-        .groups
-        .groups
-        .get(&p.group_id)
-        .is_some_and(|g| g.access)
 }
 
 fn player_level(world: &GameWorld, cid: CreatureId) -> u32 {
@@ -952,5 +939,141 @@ mod tests {
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(1211)
         );
+    }
+
+    fn got_text(world: &GameWorld, conn: tfs_rust_common::ConnId, text: &str) -> bool {
+        world.sessions.outgoing.get(&conn).is_some_and(|pkts| {
+            pkts.iter()
+                .any(|p| p.windows(text.len()).any(|w| w == text.as_bytes()))
+        })
+    }
+
+    /// Account type 4 gamemaster (group with access) at level 1 in front of `door_type`.
+    fn gm_before_door(
+        world: &mut GameWorld,
+        door_type: u16,
+        attr: &str,
+        value: i64,
+    ) -> (ItemId, CreatureId) {
+        const GM_GROUP: u16 = 6;
+        std::sync::Arc::make_mut(&mut world.groups).groups.insert(
+            GM_GROUP,
+            tfs_rust_content::groups::Group {
+                id: GM_GROUP,
+                name: "gamemaster".into(),
+                access: true,
+                max_depot_items: 0,
+                max_vip_entries: 0,
+                flags: HashMap::new(),
+            },
+        );
+        register_types(world, &[door_type, door_type + 1]);
+        if let Some(t) = Arc::get_mut(&mut world.items_db)
+            .expect("unique items_db")
+            .items
+            .get_mut(&ItemTypeId(door_type))
+        {
+            t.description = "Only the worthy may pass".into();
+        }
+        let mut door = Item::new_single(door_type);
+        door.attributes
+            .get_or_insert_with(|| Box::new(crate::item::attributes::ItemAttributes::new()))
+            .set_custom_attribute(attr, CustomAttrValue::Integer(value));
+        let door_id = world.items.insert(door);
+        let mut gm = test_player("Gm", Position::new(50, 50, 7));
+        gm.group_id = GM_GROUP;
+        gm.account_type = 4;
+        gm.level = 1;
+        let cid =
+            crate::test_support::insert_spectator_player(world, tfs_rust_common::ConnId(1), gm);
+        world.sessions.outgoing.clear();
+        (door_id, cid)
+    }
+
+    /// `UseLevelDoor` (`moveuse.c:1524`) has no rights check: a gamemaster below the
+    /// level gets the door description.
+    #[test]
+    fn gamemaster_below_level_is_refused_by_level_door() {
+        let mut world = data_door_world();
+        let (door_id, cid) = gm_before_door(&mut world, 1646, remere_attr::DOORLEVEL, 50);
+        assert!(try_use(
+            &mut world,
+            cid,
+            door_id,
+            None,
+            Position::new(50, 51, 7)
+        ));
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1646)
+        );
+        assert!(got_text(
+            &world,
+            tfs_rust_common::ConnId(1),
+            "Only the worthy may pass."
+        ));
+    }
+
+    /// `UseQuestDoor` (`moveuse.c:1554`) has no rights check either.
+    #[test]
+    fn gamemaster_without_quest_value_is_refused_by_quest_door() {
+        let mut world = data_door_world();
+        let (door_id, cid) = gm_before_door(&mut world, 1642, remere_attr::DOORQUESTVALUE, 1);
+        assert!(try_use(
+            &mut world,
+            cid,
+            door_id,
+            None,
+            Position::new(50, 51, 7)
+        ));
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1642)
+        );
+        assert!(got_text(
+            &world,
+            tfs_rust_common::ConnId(1),
+            "Only the worthy may pass."
+        ));
+    }
+
+    fn numbered(type_id: u16, attr: &str, n: i64) -> Item {
+        let mut item = Item::new_single(type_id);
+        item.attributes
+            .get_or_insert_with(|| Box::new(crate::item::attributes::ItemAttributes::new()))
+            .set_custom_attribute(attr, CustomAttrValue::Integer(n));
+        item
+    }
+
+    /// `UseKeyDoor` (`moveuse.c:1450`) throws `NOTUSABLE` on anything without the
+    /// `KeyDoor` flag: a wall, a quest door, the 2335 passthrough.
+    #[test]
+    fn key_on_non_key_door_cannot_be_used() {
+        use crate::return_value::ReturnValue;
+        let mut world = data_door_world();
+        register_types(&mut world, &[2967, 1100, 1642, 2335, 1629]);
+        let key = world
+            .items
+            .insert(numbered(2967, remere_attr::KEYNUMBER, 42));
+        let to = Position::new(50, 51, 7);
+        for target in [1100, 1642, 2335] {
+            let target = world.items.insert(Item::new_single(target));
+            assert_eq!(
+                use_key_772(&mut world, key, Some(target), to),
+                Some(Err(ReturnValue::CannotUseThisObject))
+            );
+        }
+        assert_eq!(
+            ReturnValue::CannotUseThisObject.description(),
+            "You cannot use this object."
+        );
+        let door = world
+            .items
+            .insert(numbered(1629, remere_attr::KEYHOLENUMBER, 7));
+        assert_eq!(
+            use_key_772(&mut world, key, Some(door), to),
+            Some(Err(ReturnValue::KeyDoesNotMatch))
+        );
+        assert_eq!(world.items.get(door).unwrap().item_type, ItemTypeId(1629));
     }
 }

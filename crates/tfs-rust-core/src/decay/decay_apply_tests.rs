@@ -459,8 +459,9 @@ fn can_decay_false_with_quest_action_id() {
     assert!(!world.can_decay(iid));
 }
 
+/// A depot nobody has loaded keeps its objects off the cron (`moveuse.c:1067`).
 #[test]
-fn can_decay_false_inside_depot_by_default() {
+fn can_decay_false_inside_unloaded_depot() {
     use crate::test_world::support::{insert_player, test_player};
 
     let mut world = minimal_world();
@@ -1115,5 +1116,117 @@ fn djinn_corpse_expiry_deletes_loot() {
     assert_eq!(
         tile.body().down_items().len() + tile.body().top_items().len(),
         1
+    );
+}
+
+/// `Change` calls `NotifyTrades` for any object (`operate.c:1085-1086`): an offered bag
+/// whose content changes type in it cancels the trade.
+#[test]
+fn change_inside_an_offered_bag_cancels_the_trade() {
+    use crate::test_world::support::{insert_player, test_player};
+    use crate::trade::TradeSide;
+
+    let mut world = minimal_world();
+    register_type(&mut world, ItemTypeId(4251), ItemType::default());
+    register_type(&mut world, ItemTypeId(4252), ItemType::default());
+    let pos = Position::new(60, 60, 7);
+    let trader = insert_player(&mut world, test_player("Trader", pos));
+    let partner = insert_player(&mut world, test_player("Partner", Position::new(61, 60, 7)));
+    let bag = place_on_tile(&mut world, pos, ItemTypeId(1987));
+    world
+        .container_registry
+        .register(crate::container::Container::new(bag, 8));
+    let inner = world.items.insert(Item::new_single(4251));
+    world.container_add_thing(bag, 0, inner).expect("into bag");
+    world.trades.sides.insert(
+        trader,
+        TradeSide {
+            partner,
+            item: bag,
+            accepted: false,
+            house_id: None,
+        },
+    );
+
+    world.change_item_type(inner, ItemTypeId(4252));
+    assert!(!world.trades.sides.contains_key(&trader));
+}
+
+/// Same for an offered object lying on a field (`operate.c:1086`).
+#[test]
+fn change_of_an_offered_tile_item_cancels_the_trade() {
+    use crate::test_world::support::{insert_player, test_player};
+    use crate::trade::TradeSide;
+
+    let mut world = minimal_world();
+    register_type(&mut world, ItemTypeId(4251), ItemType::default());
+    register_type(&mut world, ItemTypeId(4252), ItemType::default());
+    let pos = Position::new(62, 60, 7);
+    let trader = insert_player(&mut world, test_player("Trader", pos));
+    let partner = insert_player(&mut world, test_player("Partner", Position::new(63, 60, 7)));
+    let offer = place_on_tile(&mut world, pos, ItemTypeId(4251));
+    world.trades.sides.insert(
+        trader,
+        TradeSide {
+            partner,
+            item: offer,
+            accepted: false,
+            house_id: None,
+        },
+    );
+
+    world.change_item_type(offer, ItemTypeId(4252));
+    assert!(!world.trades.sides.contains_key(&trader));
+}
+
+/// A container that changes into a non-container stops accepting objects
+/// (`map.c:671` `PlaceObject`): its registry entry goes with the change.
+#[test]
+fn container_changed_into_non_container_refuses_objects() {
+    use crate::container::Container;
+    use crate::return_value::ReturnValue;
+
+    let mut world = minimal_world();
+    let mut bag = ItemType::default();
+    bag.group = ItemType::GROUP_CONTAINER;
+    bag.max_items = 8;
+    register_type(&mut world, ItemTypeId(4241), bag);
+    register_type(&mut world, ItemTypeId(4242), ItemType::default());
+
+    let pos = Position::new(74, 70, 7);
+    let cont = place_on_tile(&mut world, pos, ItemTypeId(4241));
+    world.container_registry.register(Container::new(cont, 8));
+    world.change_item_type(cont, ItemTypeId(4242));
+    assert!(world.container_registry.get(cont).is_none());
+
+    let coin = world.items.insert(Item::new_single(2148));
+    assert_eq!(
+        world.container_add_thing(cont, 0, coin),
+        Err(ReturnValue::NotPossible)
+    );
+}
+
+/// A stale registry entry on a non-container type does not take objects either.
+#[test]
+fn stale_registry_entry_on_non_container_refuses_objects() {
+    use crate::container::Container;
+    use crate::return_value::ReturnValue;
+
+    let mut world = minimal_world();
+    register_type(&mut world, ItemTypeId(4242), ItemType::default());
+    let pos = Position::new(76, 70, 7);
+    let plain = place_on_tile(&mut world, pos, ItemTypeId(4242));
+    world.container_registry.register(Container::new(plain, 8));
+
+    let coin = world.items.insert(Item::new_single(2148));
+    assert_eq!(
+        world.container_add_thing(plain, 0, coin),
+        Err(ReturnValue::NotPossible)
+    );
+    assert!(
+        world
+            .container_registry
+            .get(plain)
+            .is_some_and(|c| c.items.is_empty())
     );
 }

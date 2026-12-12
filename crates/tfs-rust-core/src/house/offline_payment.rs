@@ -36,6 +36,7 @@ impl HouseManager {
         let mut row = self.house_info_upsert(house_id)?;
         row.owner = winner.get();
         row.paid = now.saturating_add(HOUSE_MONTH_SECS);
+        row.last_transition = now;
         row.warnings = 0;
         row.bid = 0;
         row.bid_end = 0;

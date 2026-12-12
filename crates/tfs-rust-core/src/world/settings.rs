@@ -12,6 +12,4 @@ pub struct WorldSettings {
     pub chat: crate::config::ChatConfig,
     /// PvP world settings from `config.lua` (`worldType`, `protectionLevel`) — PC-4.
     pub pvp: crate::config::PvpConfig,
-    /// Cached `config.lua` `itemsDecayInsideDepots` — DEC-4.
-    pub(crate) items_decay_inside_depots: bool,
 }

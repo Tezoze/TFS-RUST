@@ -1,7 +1,7 @@
-//! Mail in flight: offline deliveries waiting for a DB ack or a login, and detached
-//! mail waiting for its recipient lookup (`mail/delivery.rs`, `mail/mod.rs`).
+//! Mail in flight: offline deliveries waiting for a DB ack or a login, and mail on a
+//! mailbox waiting for its recipient lookup (`mail/delivery.rs`, `mail/mod.rs`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use tfs_rust_common::Position;
 
@@ -16,8 +16,15 @@ pub struct MailState {
     /// Logins whose load finished while a mail write was in flight; loaded again on ack.
     pub(crate) deferred_login:
         HashMap<PlayerGuid, crate::persistence::player_save_queue::LoginReload>,
-    /// Detached unstamped mail waiting for `MailLookupFinished` (item already off the tile).
-    pub(crate) lookup_holds: HashMap<u64, Position>,
-    /// Skip one mailbox specials pass after a failed lookup restore.
-    pub(crate) skip_mailbox_specials: HashSet<ItemId>,
+    /// Letters and parcels waiting for `MailLookupFinished`; they stay on their mailbox.
+    pub(crate) lookups: HashMap<ItemId, MailLookup>,
+}
+
+/// One recipient lookup running for a letter or parcel left on a mailbox.
+pub(crate) struct MailLookup {
+    /// The mailbox tile it lay on when the lookup started.
+    pub(crate) pos: Position,
+    /// Dropped on a mailbox again while the lookup ran, maybe with another address:
+    /// the result answers the earlier drop and is not used.
+    pub(crate) dropped_again: bool,
 }

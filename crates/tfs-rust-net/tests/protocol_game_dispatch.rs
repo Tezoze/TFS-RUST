@@ -268,3 +268,95 @@ fn parse_say_772_truncates_addressee_to_29_bytes() {
         other => panic!("expected Say, got {other:?}"),
     }
 }
+
+fn str_field(out: &mut Vec<u8>, len: usize) {
+    out.extend((len as u16).to_le_bytes());
+    out.extend(std::iter::repeat_n(b'n', len));
+}
+
+fn parse_game(payload: &[u8], version: ProtocolVersion) -> GamePacket {
+    match game_command_from_payload(ConnId(1), payload, version).expect("parse") {
+        GameCommand::Game { packet, .. } => packet,
+        other => panic!("expected Game, got {other:?}"),
+    }
+}
+
+/// 772 name fields read into `char Name[30]` (rebuild `receiving.c` `CPrivateChannel`,
+/// `CProcessRequest`, `CRemoveRequest`, `CInviteToChannel`, `CExcludeFromChannel`,
+/// `CAddBuddy`): over-long names keep 29 raw bytes; 8.00 keeps the whole name.
+#[test]
+fn parse_772_truncates_name_fields_to_29_bytes() {
+    for opcode in [0x9Au8, 0x9B, 0x9C, 0xAB, 0xAC, 0xDC] {
+        let mut payload = vec![opcode];
+        str_field(&mut payload, 40);
+        let name = match parse_game(&payload, ProtocolVersion::V772) {
+            GamePacket::OpenPrivateChannel { receiver } => receiver,
+            GamePacket::ProcessRuleViolation { name }
+            | GamePacket::RemoveRuleViolation { name }
+            | GamePacket::ChannelInvite { name }
+            | GamePacket::ChannelExclude { name }
+            | GamePacket::VipAdd { name } => name,
+            other => panic!("opcode {opcode:#x}: unexpected {other:?}"),
+        };
+        assert_eq!(name, "n".repeat(29), "opcode {opcode:#x}");
+    }
+    let mut payload = vec![0xDCu8];
+    str_field(&mut payload, 40);
+    match parse_game(&payload, ProtocolVersion::V800) {
+        GamePacket::VipAdd { name } => assert_eq!(name.len(), 40),
+        other => panic!("expected VipAdd, got {other:?}"),
+    }
+}
+
+/// 772 `CRuleViolation` reads `char Name[30], Comment[200]` and keeps the trailing fields.
+#[test]
+fn parse_772_rule_violation_truncates_name_and_comment() {
+    let mut payload = vec![0xE7u8];
+    str_field(&mut payload, 40);
+    payload.extend([3, 4]);
+    str_field(&mut payload, 300);
+    payload.extend(7u32.to_le_bytes());
+    payload.push(1);
+    match parse_game(&payload, ProtocolVersion::V772) {
+        GamePacket::ClassicRuleViolation {
+            name,
+            reason,
+            action,
+            comment,
+            statement_id,
+            ip_banishment,
+        } => {
+            assert_eq!(name.len(), 29);
+            assert_eq!((reason, action), (3, 4));
+            assert_eq!(comment.len(), 199);
+            assert_eq!(statement_id, 7);
+            assert!(ip_banishment);
+        }
+        other => panic!("expected ClassicRuleViolation, got {other:?}"),
+    }
+}
+
+/// 772 `CEditText` / `CEditList` read `char Text[4096]`; `CBugReport` reads `char Text[1024]`.
+#[test]
+fn parse_772_truncates_text_fields() {
+    let mut payload = vec![0x89u8];
+    payload.extend(9u32.to_le_bytes());
+    str_field(&mut payload, 5000);
+    match parse_game(&payload, ProtocolVersion::V772) {
+        GamePacket::TextWindow { new_text, .. } => assert_eq!(new_text.len(), 4095),
+        other => panic!("expected TextWindow, got {other:?}"),
+    }
+    let mut payload = vec![0x8Au8, 1];
+    payload.extend(9u32.to_le_bytes());
+    str_field(&mut payload, 5000);
+    match parse_game(&payload, ProtocolVersion::V772) {
+        GamePacket::HouseWindow { text, .. } => assert_eq!(text.len(), 4095),
+        other => panic!("expected HouseWindow, got {other:?}"),
+    }
+    let mut payload = vec![0xE6u8];
+    str_field(&mut payload, 2000);
+    match parse_game(&payload, ProtocolVersion::V772) {
+        GamePacket::BugReport(b) => assert_eq!(b.message.len(), 1023),
+        other => panic!("expected BugReport, got {other:?}"),
+    }
+}

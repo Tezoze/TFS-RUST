@@ -1,9 +1,11 @@
 //! House access-list edit window — TFS `Player::setEditHouse` / `Game::playerUpdateHouseWindow`.
 //! Wire: S→C `0x97` (`sendHouseWindow`), C→S `0x8A` (`parseHouseWindow`).
 
+use super::spells_772::{DOORLIST, GUESTLIST, SUBOWNERLIST};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::player_flags::{PLAYER_FLAG_CAN_EDIT_HOUSES, has_player_flag};
+use crate::return_value::ReturnValue;
 
 /// In-progress list editor (`Player::editHouse` + `editListId` + `windowTextId`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,33 +63,43 @@ impl GameWorld {
 
     /// `Game::playerUpdateHouseWindow` (`game.cpp` ~2598).
     /// 772 `CEditList` (`receiving.cc:679`) uses list type `1`/`2`/`3` plus the house or door id.
+    ///
+    /// `Err(Some(rv))`: refused, tell the player `rv`. `Err(None)`: refused silently.
     pub fn player_update_house_window(
         &mut self,
         cid: CreatureId,
         door_id: u8,
         window_text_id: u32,
         text: String,
-    ) -> bool {
+    ) -> Result<(), Option<ReturnValue>> {
         if self.codec.version().raw() < 1098 {
             return self.player_update_classic_house_list(cid, door_id, window_text_id, text);
         }
         if !house_window_door_id_ok(door_id) {
-            return false;
+            return Err(None);
         }
         let Some(p) = self.creatures.player(cid) else {
-            return false;
+            return Err(None);
         };
         let guid = p.guid;
         let edit = has_player_flag(self.player_group_flags(cid), PLAYER_FLAG_CAN_EDIT_HOUSES);
         let Some(session) = self.houses.edit_sessions.get(&guid).copied() else {
-            return false;
+            return Err(None);
         };
         if !house_window_id_ok(&session, window_text_id) {
-            return false;
+            return Err(None);
         }
         if !self.house_can_edit_list_of(session.house_id, session.list_id, cid, edit) {
-            return false;
+            return Err(None);
         }
+        self.houses.edit_sessions.remove(&guid);
+        self.house_commit_list_edit(session.house_id, session.list_id, &text);
+        Ok(())
+    }
+
+    /// Store an edited list, resolving names from the cache and online players, kick
+    /// whoever lost access, and look up the remaining names in the database.
+    fn house_commit_list_edit(&mut self, house_id: u32, list_id: u32, text: &str) {
         let cache = self.houses.name_to_guid.clone();
         let mut online: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
         for (name, &oid) in &self.player_by_name {
@@ -95,17 +107,14 @@ impl GameWorld {
                 online.insert(name.to_ascii_lowercase(), p.guid.get());
             }
         }
-        self.houses
-            .apply_list_row(session.house_id, session.list_id, &text, |name| {
-                cache
-                    .get(name)
-                    .copied()
-                    .or_else(|| online.get(name).copied())
-            });
-        self.house_access_list_changed(session.house_id, session.list_id);
-        self.houses.edit_sessions.remove(&guid);
-        self.queue_unresolved_house_names(session.house_id, session.list_id, &text);
-        true
+        self.houses.apply_list_row(house_id, list_id, text, |name| {
+            cache
+                .get(name)
+                .copied()
+                .or_else(|| online.get(name).copied())
+        });
+        self.house_access_list_changed(house_id, list_id);
+        self.queue_unresolved_house_names(house_id, list_id, text);
     }
 
     fn queue_unresolved_house_names(&self, house_id: u32, list_id: u32, text: &str) {
@@ -229,61 +238,66 @@ impl GameWorld {
         self.enqueue_encoded(conn, msg);
     }
 
-    /// 772 `CEditList` (`receiving.cc:694`). `id` is the house id for types 1 and 2.
+    /// 772 `CEditList` (`receiving.c:1146-1177`): type 1 `ChangeGuests` and 2
+    /// `ChangeSubowners` for house `id`, type 3 `ChangeNameDoor` for the door the window
+    /// was opened on (`id` is that window's id). A refused edit answers `NOTACCESSIBLE`;
+    /// an unknown house or type sends nothing (`SendResult(ERROR)`).
     fn player_update_classic_house_list(
         &mut self,
         cid: CreatureId,
         list_type: u8,
         id: u32,
         text: String,
-    ) -> bool {
-        let Some(p) = self.creatures.player(cid) else {
-            return false;
+    ) -> Result<(), Option<ReturnValue>> {
+        let Some(guid) = self.creatures.player(cid).map(|p| p.guid) else {
+            return Err(None);
         };
-        let guid = p.guid;
-        let edit = has_player_flag(self.player_group_flags(cid), PLAYER_FLAG_CAN_EDIT_HOUSES);
+        let refused = Some(ReturnValue::NotPossible);
         let (house_id, list_id) = match list_type {
-            1 => (id, crate::house::GUEST_LIST),
-            2 => (id, crate::house::SUBOWNER_LIST),
-            3 => {
-                let Some(session) = self.houses.edit_sessions.get(&guid).copied() else {
-                    return false;
-                };
-                if session.window_text_id != id {
-                    return false;
+            GUESTLIST | SUBOWNERLIST => {
+                if !self.houses.houses.contains_key(&id) {
+                    return Err(None);
                 }
+                if !self.house_may_edit_list_772(cid, id, list_type) {
+                    return Err(refused);
+                }
+                let list_id = if list_type == GUESTLIST {
+                    crate::house::GUEST_LIST
+                } else {
+                    crate::house::SUBOWNER_LIST
+                };
+                (id, list_id)
+            }
+            DOORLIST => {
+                // A window id with no open door window stands for a door that is gone.
+                let Some(session) = self
+                    .houses
+                    .edit_sessions
+                    .get(&guid)
+                    .copied()
+                    .filter(|s| s.window_text_id == id)
+                else {
+                    return Err(refused);
+                };
+                let door = u8::try_from(session.list_id)
+                    .ok()
+                    .and_then(|door_id| house_door_item(self, session.house_id, door_id));
+                let Some(door) = door else {
+                    return Err(refused);
+                };
+                if !self.house_is_owner_772(session.house_id, guid) {
+                    return Err(refused);
+                }
+                if let Some(item) = self.items.get_mut(door) {
+                    item.set_text(text.clone());
+                }
+                self.houses.edit_sessions.remove(&guid);
                 (session.house_id, session.list_id)
             }
-            _ => return false,
+            _ => return Err(None),
         };
-        if !self.house_can_edit_list_of(house_id, list_id, cid, edit) {
-            return false;
-        }
-        if list_type == 3
-            && let Ok(door_id) = u8::try_from(list_id)
-            && let Some(item_id) = house_door_item(self, house_id, door_id)
-            && let Some(item) = self.items.get_mut(item_id)
-        {
-            item.set_text(text.clone());
-        }
-        let cache = self.houses.name_to_guid.clone();
-        let mut online: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
-        for (name, &oid) in &self.player_by_name {
-            if let Some(p) = self.creatures.player(oid) {
-                online.insert(name.to_ascii_lowercase(), p.guid.get());
-            }
-        }
-        self.houses
-            .apply_list_row(house_id, list_id, &text, |name| {
-                cache
-                    .get(name)
-                    .copied()
-                    .or_else(|| online.get(name).copied())
-            });
-        self.house_access_list_changed(house_id, list_id);
-        self.houses.edit_sessions.remove(&guid);
-        self.queue_unresolved_house_names(house_id, list_id, &text);
-        true
+        self.house_commit_list_edit(house_id, list_id, &text);
+        Ok(())
     }
 
     pub fn apply_house_names_resolved(
@@ -379,21 +393,102 @@ mod tests {
         assert!(!house_window_id_ok(&session, 8));
     }
 
+    use crate::test_support::{beat_driven_test_world, insert_player, test_player};
+    use tfs_rust_common::{PlayerGuid, Position};
+
+    /// House 4 owned by guid 1, and a player with guid `guid` and premium as given.
+    fn world_with_house_player(guid: u32, premium: bool) -> (GameWorld, CreatureId) {
+        let mut world = beat_driven_test_world();
+        world.houses.set_owner(4, PlayerGuid::new(1));
+        let mut p = test_player("Player", Position::new(100, 100, 7));
+        p.guid = PlayerGuid::new(guid);
+        if premium {
+            p.premium_ends_at = u32::MAX;
+        }
+        let cid = insert_player(&mut world, p);
+        (world, cid)
+    }
+
     #[test]
     fn classic_guest_list_type_updates_guests() {
-        use crate::test_support::{beat_driven_test_world, insert_player, test_player};
-        use tfs_rust_common::Position;
-        let mut world = beat_driven_test_world();
-        let cid = insert_player(&mut world, test_player("Owner", Position::new(100, 100, 7)));
-        world
-            .houses
-            .set_owner(4, tfs_rust_common::PlayerGuid::new(1));
+        let (mut world, cid) = world_with_house_player(1, true);
         world.houses.name_to_guid.insert("alice".into(), 42);
-        assert!(world.player_update_house_window(cid, 1, 4, "alice".into()));
+        assert_eq!(
+            world.player_update_house_window(cid, 1, 4, "alice".into()),
+            Ok(())
+        );
         let guests = &world.houses.houses.get(&4).unwrap().guests;
         assert!(
-            guests.contains(&tfs_rust_common::PlayerGuid::new(42)),
+            guests.contains(&PlayerGuid::new(42)),
             "type 1 writes the guest list, got {guests:?}"
+        );
+    }
+
+    /// `ChangeGuests` (`houses.c:398-399`) needs a premium account, owner or not, and
+    /// `CEditList` answers the refusal with "Sorry, not possible." (`receiving.c:1173`).
+    #[test]
+    fn classic_guest_list_refuses_free_owner() {
+        let (mut world, cid) = world_with_house_player(1, false);
+        assert_eq!(
+            world.player_update_house_window(cid, 1, 4, "alice".into()),
+            Err(Some(ReturnValue::NotPossible))
+        );
+        assert!(world.houses.houses[&4].guest_list_raw.is_empty());
+    }
+
+    /// `ChangeSubowners` (`houses.c:345`) checks only that the editor owns the house.
+    #[test]
+    fn classic_subowner_list_takes_free_owner() {
+        let (mut world, cid) = world_with_house_player(1, false);
+        assert_eq!(
+            world.player_update_house_window(cid, 2, 4, "Bob".into()),
+            Ok(())
+        );
+        assert_eq!(world.houses.houses[&4].subowner_list_raw, "Bob\n");
+    }
+
+    /// No group right lets a stranger edit a house's lists (`ChangeGuests` /
+    /// `ChangeSubowners` check owner and subowner only).
+    #[test]
+    fn classic_list_edit_refuses_house_editor_group_on_foreign_house() {
+        let (mut world, cid) = world_with_house_player(2, true);
+        let groups = std::sync::Arc::make_mut(&mut world.groups);
+        groups.groups.insert(
+            9,
+            tfs_rust_content::groups::Group {
+                id: 9,
+                name: "god".into(),
+                access: true,
+                max_depot_items: 0,
+                max_vip_entries: 0,
+                flags: std::collections::HashMap::from([("canedithouses".to_string(), true)]),
+            },
+        );
+        if let Some(p) = world.creatures.player_mut(cid) {
+            p.group_id = 9;
+        }
+        assert!(has_player_flag(
+            world.player_group_flags(cid),
+            PLAYER_FLAG_CAN_EDIT_HOUSES
+        ));
+        for list_type in [1, 2] {
+            assert_eq!(
+                world.player_update_house_window(cid, list_type, 4, "Eve".into()),
+                Err(Some(ReturnValue::NotPossible)),
+                "list type {list_type}"
+            );
+        }
+        let access = &world.houses.houses[&4];
+        assert!(access.guest_list_raw.is_empty() && access.subowner_list_raw.is_empty());
+    }
+
+    /// An unknown house is `ERROR` in `ChangeGuests`: nothing is sent.
+    #[test]
+    fn classic_list_edit_of_unknown_house_is_silent() {
+        let (mut world, cid) = world_with_house_player(1, true);
+        assert_eq!(
+            world.player_update_house_window(cid, 1, 77, "alice".into()),
+            Err(None)
         );
     }
 }

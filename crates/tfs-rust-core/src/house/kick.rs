@@ -136,6 +136,8 @@ mod tests {
         ensure_walkable_tile(&mut world.map, yard, TEST_SYNTHETIC_GROUND_WP);
         let mut owner = test_player("Owner", yard);
         owner.guid = PlayerGuid::new(99);
+        // `ChangeGuests` needs a premium account (`houses.c:399`).
+        owner.premium_ends_at = u32::MAX;
         let owner = insert_player(&mut world, owner);
         world.map.register_creature_at(yard, owner);
         let conn = ConnId(7);
@@ -143,7 +145,10 @@ mod tests {
         world.sessions.outgoing.clear();
 
         // 7.72 `CEditList` type 1 (guest list) for the house id.
-        assert!(world.player_update_house_window(owner, 1, HOUSE, "Stays".into()));
+        assert_eq!(
+            world.player_update_house_window(owner, 1, HOUSE, "Stays".into()),
+            Ok(())
+        );
 
         assert_eq!(world.creatures.get(gone).map(|k| k.position()), Some(exit));
         assert_eq!(

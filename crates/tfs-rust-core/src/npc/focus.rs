@@ -77,7 +77,8 @@ impl GameWorld {
         let last_talk = npc.runtime.last_talk_round;
 
         if talking {
-            if last_talk.saturating_add(timeout) > round {
+            // VANISH only once `RoundNr > LastTalk + 30` (`crnonpl.c:1234`).
+            if last_talk.saturating_add(timeout) >= round {
                 // Still within window — keepalive Wait (`crnonpl.cc:1720-1722`).
                 let keepalive_ms = u64::from(tuning.talking_keepalive_ms);
                 let _ = self.creature_todo_add(
@@ -112,35 +113,35 @@ impl GameWorld {
             }
         }
 
-        // Drain queue while idle.
-        loop {
-            let entry = {
-                let Some(npc) = self.creatures.npc_mut(npc_id) else {
-                    return;
-                };
-                if npc.runtime.activity != NpcActivity::Idle {
-                    return;
-                }
-                npc.runtime.queue.pop_front()
-            };
-            let Some(entry) = entry else {
-                break;
-            };
+        // `if(State != IDLE) return;` once, before the drain (`crnonpl.c:1243`).
+        if !matches!(
+            self.creatures.get(npc_id),
+            Some(CreatureKind::Npc(n)) if n.runtime.activity == NpcActivity::Idle
+        ) {
+            return;
+        }
+        while let Some(entry) = self
+            .creatures
+            .npc_mut(npc_id)
+            .and_then(|npc| npc.runtime.queue.pop_front())
+        {
             trace.push(DialogueEvent::Queue {
                 op: QueueOp::Pop,
                 player: entry.player,
                 text: entry.text.clone(),
             });
 
-            if !self.creatures.contains_key(entry.player) {
-                continue;
-            }
-            if !self.npc_player_in_focus_range(npc_id, entry.player) {
-                continue;
-            }
-
-            // C++ clears ToDo before ADDRESSQUEUE react (`crnonpl.cc:1742`).
+            // Every popped entry clears the ToDo first (`crnonpl.c:1247`), so a farewell
+            // left by the previous entry is dropped; a missing partner sets IDLE.
             let _ = self.creature_todo_clear(npc_id);
+            if !self.creatures.contains_key(entry.player)
+                || !self.npc_player_in_focus_range(npc_id, entry.player)
+            {
+                if let Some(npc) = self.creatures.npc_mut(npc_id) {
+                    npc.runtime.activity = NpcActivity::Idle;
+                }
+                continue;
+            }
 
             if let Some(npc) = self.creatures.npc_mut(npc_id) {
                 npc.runtime.activity = NpcActivity::Talking;
@@ -161,10 +162,11 @@ impl GameWorld {
                 trace,
             );
 
+            // Only TALKING stops the drain (`crnonpl.c:1259`). LEAVING goes on to the
+            // next queued player, whose `ToDoClear` drops the pending farewell.
             let still_talking = matches!(
                 self.creatures.get(npc_id),
-                Some(CreatureKind::Npc(n))
-                    if matches!(n.runtime.activity, NpcActivity::Talking | NpcActivity::Leaving)
+                Some(CreatureKind::Npc(n)) if n.runtime.activity == NpcActivity::Talking
             );
             if still_talking {
                 self.npc_turn_to(npc_id, entry.player, trace);
@@ -350,7 +352,14 @@ impl GameWorld {
     }
 
     /// Prune queue entries that are gone or out of focus range (`CreatureMoveStimulus` queue half).
-    pub fn npc_prune_queue(&mut self, npc_id: CreatureId, trace: &mut DialogueTrace) {
+    /// `removed` is a creature leaving the world (`Type == 0`), dropped even while it still
+    /// exists (`crnonpl.c:1306-1318`).
+    pub fn npc_prune_queue(
+        &mut self,
+        npc_id: CreatureId,
+        removed: Option<CreatureId>,
+        trace: &mut DialogueTrace,
+    ) {
         let tuning = self.mechanics.profile.npc;
         let npc_pos = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => n.base.position,
@@ -363,6 +372,7 @@ impl GameWorld {
         let mut kept = std::collections::VecDeque::new();
         for entry in queue {
             let keep = match self.creatures.get(entry.player) {
+                Some(_) if removed == Some(entry.player) => false,
                 Some(k) => {
                     let p = k.position();
                     p.z == npc_pos.z
@@ -396,7 +406,7 @@ impl GameWorld {
         deleted: bool,
         trace: &mut DialogueTrace,
     ) {
-        self.npc_prune_queue(npc_id, trace);
+        self.npc_prune_queue(npc_id, deleted.then_some(moved), trace);
 
         let (focus, activity) = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => (n.runtime.focus, n.runtime.activity),
@@ -616,7 +626,8 @@ impl GameWorld {
                 .runtime
                 .player_sessions
                 .iter()
-                .filter(|(_, s)| s.active && s.last_talk_round.saturating_add(timeout) <= round)
+                // Expires once `RoundNr > LastTalk + 30` (`crnonpl.c:1234`).
+                .filter(|(_, s)| s.active && s.last_talk_round.saturating_add(timeout) < round)
                 .map(|(id, _)| *id)
                 .collect(),
             _ => return,
@@ -1227,7 +1238,7 @@ impl GameWorld {
             .filter(|&id| {
                 self.creatures.npc(id).is_some_and(|n| {
                     n.runtime.activity == NpcActivity::Talking
-                        && n.runtime.last_talk_round.saturating_add(timeout) <= round
+                        && n.runtime.last_talk_round.saturating_add(timeout) < round
                         && !n.base.todo.locked
                         && n.base.todo.is_empty()
                 })

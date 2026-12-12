@@ -36,11 +36,10 @@ impl GameWorld {
         }
         self.houses.mark_persist();
         if old != PlayerGuid::new(0) {
-            self.house_transfer_to_depot(house_id, old);
-            // `CleanHouse` runs only when nobody takes the house over (`houses.c:954`);
-            // a transfer to a new owner keeps the door lists.
+            // `CleanHouse` runs only when nobody takes the house over (`houses.c:954` and
+            // the eviction paths): a transfer leaves the items and door lists in place.
             if new_guid == PlayerGuid::new(0) {
-                self.house_clear_name_doors(house_id);
+                self.house_transfer_to_depot(house_id, old);
             }
             self.house_kick_occupants(house_id);
             self.house_wake_beds(house_id);
@@ -58,81 +57,21 @@ impl GameWorld {
             rec.warnings = 0;
             if new_guid != PlayerGuid::new(0) {
                 rec.paid_until = now_unix.saturating_add(HOUSE_MONTH_SECS);
+                // `LastTransition` moves on a paid auction and a transfer (`houses.c:850`,
+                // `:960`); an eviction leaves it (`ClearHouse`).
+                rec.last_transition = now_unix;
             }
         }
     }
 
-    /// `CleanField` (`houses.c:700-705`): every name door of the house loses its text
-    /// and editor, so the old door lists open nothing.
-    fn house_clear_name_doors(&mut self, house_id: u32) {
-        let Some(rec) = self.houses.records.get(&house_id) else {
-            return;
-        };
-        let doors: Vec<ItemId> = rec
-            .tiles
-            .iter()
-            .filter_map(|&pos| self.map.get_tile(pos))
-            .flat_map(|tile| {
-                let body = tile.body();
-                body.down_items().iter().chain(body.top_items().iter())
-            })
-            .copied()
-            .filter(|&id| {
-                self.items
-                    .get(id)
-                    .is_some_and(|i| self.door_ids.is_name_door(i.item_type.get()))
-            })
-            .collect();
-        for id in doors {
-            if let Some(item) = self.items.get_mut(id) {
-                item.reset_text();
-                item.reset_writer();
-            }
-        }
-    }
-
-    /// Corpus `CleanHouse` / `CleanField` (`houses.cc` ~812): TAKE + not UNMOVE → locker.
-    /// Unmoveable house furniture (tables with XML `allowpickupable`) stays.
+    /// `CleanHouse` (`houses.c:731-770`): every field of the house and the hooked walls
+    /// next to it, field by field (floor, x, y), into the owner's depot locker. Each moved
+    /// object goes to the front, so the last one moved ends on top.
     pub fn house_transfer_to_depot(&mut self, house_id: u32, owner_guid: PlayerGuid) {
-        let tiles = self
-            .houses
-            .records
-            .get(&house_id)
-            .map_or_default(|r| r.tiles.clone());
         let town_id = self.houses.records.get(&house_id).map_or(0, |r| r.town_id);
         let mut move_ids: Vec<ItemId> = Vec::new();
-        let mut delete_ids: Vec<(Position, ItemId)> = Vec::new();
-        let mut from_container: Vec<(ItemId, ItemId)> = Vec::new();
-        let mut from_tile: Vec<(Position, ItemId)> = Vec::new();
-        for pos in tiles {
-            let Some(tile) = self.map.get_tile(pos) else {
-                continue;
-            };
-            collect_clean_field(
-                self,
-                tile,
-                pos,
-                &mut from_tile,
-                &mut from_container,
-                &mut delete_ids,
-            );
-        }
-        for (parent, child) in &from_container {
-            self.internal_remove_item_from_container(*parent, *child)
-                .log_refused();
-            move_ids.push(*child);
-        }
-        for (pos, iid) in from_tile {
-            // `MoveObject` — detach only. `internal_remove_item_from_tile` destroys the SlotMap
-            // node (`game.cpp` `internalRemoveItem`), which left depot with ghost ids (count > 0,
-            // empty UI).
-            if self.detach_item_from_tile(pos, iid).is_ok() {
-                move_ids.push(iid);
-            }
-        }
-        for (pos, iid) in delete_ids {
-            self.internal_remove_item_from_tile(pos, iid, u16::MAX)
-                .log_refused();
+        for pos in super::fields::house_clean_fields(self, house_id) {
+            self.house_clean_field(pos, &mut move_ids);
         }
         if let Some(&cid) = self.player_by_guid.get(&owner_guid)
             && self.town_depot_insert_root(cid, town_id).is_some()
@@ -150,6 +89,60 @@ impl GameWorld {
         self.houses
             .pending_depot_town
             .insert(owner_guid.get(), town_id);
+    }
+
+    /// `CleanField` (`houses.c:690-725`), objects in field order (top layer, then the
+    /// stack from its top): a name door loses its text and editor; a movable TAKE object
+    /// goes to the depot; any other container gives its contents to the depot; any other
+    /// movable object is deleted.
+    fn house_clean_field(&mut self, pos: Position, moved: &mut Vec<ItemId>) {
+        let Some(tile) = self.map.get_tile(pos) else {
+            return;
+        };
+        let body = tile.body();
+        let objects: Vec<ItemId> = body
+            .top_items()
+            .iter()
+            .chain(body.down_items().iter())
+            .copied()
+            .collect();
+        for id in objects {
+            let Some(item) = self.items.get(id) else {
+                continue;
+            };
+            let item_type = item.item_type;
+            if self.door_ids.is_name_door(item_type.get())
+                && let Some(door) = self.items.get_mut(id)
+            {
+                door.reset_text();
+                door.reset_writer();
+            }
+            let Some(it) = self.items_db.items.get(&item_type) else {
+                continue;
+            };
+            let (movable, take) = (it.moveable(), it.takeable());
+            if movable && take {
+                // `MoveObject`: detach only; `internal_remove_item_from_tile` would free the
+                // item and leave the depot with dead ids.
+                if self.detach_item_from_tile(pos, id).is_ok() {
+                    moved.push(id);
+                }
+                continue;
+            }
+            let contents = self
+                .container_registry
+                .get(id)
+                .map_or_default(|c| c.items.clone());
+            for child in contents {
+                self.internal_remove_item_from_container(id, child)
+                    .log_refused();
+                moved.push(child);
+            }
+            if movable {
+                self.internal_remove_item_from_tile(pos, id, u16::MAX)
+                    .log_refused();
+            }
+        }
     }
 
     /// Attach house tiles, doors, and beds from the OTBM index (TFS `House::addTile`).
@@ -280,20 +273,27 @@ impl GameWorld {
             .unwrap_or(false)
     }
 
-    /// Login on a house tile without invite → entry (`cract.cc` ~321).
+    /// Login on a house field: a player not invited as of their last logout, without
+    /// `ENTER_HOUSES`, goes to the exit (`crplayer.c:1016-1017`, `IsInvited(HouseID, this,
+    /// LastLogoutTime)`).
     pub fn house_relocate_if_uninvited(&mut self, cid: CreatureId) {
         let Some(p) = self.creatures.player(cid) else {
             return;
         };
         let edit = has_player_flag(self.player_group_flags(cid), PLAYER_FLAG_CAN_EDIT_HOUSES);
         let pos = p.base.position;
+        let last_logout = p.persist.as_ref().map_or(0, |b| b.player_row.lastlogout);
         let Some(Tile::House(h)) = self.map.get_tile(pos) else {
             return;
         };
         let house_id = h.house_id;
-        if self.house_access_level_of(house_id, cid, false) != AccessHouseLevel::NotInvited
+        if edit
             || !self.houses.houses.contains_key(&house_id)
-            || edit
+            || self.houses.is_invited_as_of(
+                house_id,
+                &crate::house::HouseVisitor::of(p),
+                last_logout,
+            )
         {
             return;
         }
@@ -373,40 +373,6 @@ impl GameWorld {
     }
 }
 
-fn collect_clean_field(
-    world: &GameWorld,
-    tile: &Tile,
-    pos: Position,
-    depot_tile: &mut Vec<(Position, ItemId)>,
-    from_container: &mut Vec<(ItemId, ItemId)>,
-    delete_ids: &mut Vec<(Position, ItemId)>,
-) {
-    let body = tile.body();
-    for &id in body.down_items().iter().chain(body.top_items().iter()) {
-        let Some(item) = world.items.get(id) else {
-            continue;
-        };
-        let Some(it) = world.items_db.items.get(&item.item_type) else {
-            continue;
-        };
-        let unmove = !it.moveable();
-        let take = it.takeable();
-        // `!UNMOVE && TAKE` → depot (`houses.cc` `CleanField`).
-        if !unmove && take {
-            depot_tile.push((pos, id));
-            continue;
-        }
-        if let Some(c) = world.container_registry.get(id) {
-            for &child in &c.items {
-                from_container.push((id, child));
-            }
-        }
-        if !unmove {
-            delete_ids.push((pos, id));
-        }
-    }
-}
-
 pub(crate) fn add_to_container_front(world: &mut GameWorld, container: ItemId, item_id: ItemId) {
     let mut reg = std::mem::take(&mut world.container_registry);
     if reg.get(container).is_none() {
@@ -429,6 +395,8 @@ pub(crate) fn add_to_container_front(world: &mut GameWorld, container: ItemId, i
     // `internal_add_item_front` does not touch `total_item_count`. Depot-tile
     // "Your depot contains N items" reads that cache (`stepping_tiles.rs`).
     world.refresh_container_chain(container);
+    // Mail or house items reaching an unloaded depot pause (`SaveDepot`, `moveuse.c:1076`).
+    world.start_decay(item_id);
 }
 
 #[cfg(test)]
@@ -523,13 +491,96 @@ mod tests {
     }
 
     /// A transfer to a new owner skips `CleanHouse` (`houses.c:954`): the door keeps
-    /// its list.
+    /// its list, and the old owner's items stay in the house.
     #[test]
-    fn transfer_to_new_owner_keeps_name_door_lists() {
+    fn transfer_to_new_owner_keeps_name_door_lists_and_items() {
+        use std::sync::Arc;
+        use tfs_rust_content::otb::ItemType;
+
         let mut world = minimal_world();
+        let mut db = (*world.items_db).clone();
+        db.items.insert(
+            ItemTypeId(2148),
+            ItemType {
+                server_id: 2148,
+                flags: (1 << 5) | (1 << 6),
+                ..ItemType::default()
+            },
+        );
+        world.items_db = Arc::new(db);
         let (door, alice) = house_with_name_door(&mut world);
+        let pos = Position::new(50, 50, 7);
+        let gold = world.items.insert(Item::new_single(2148));
+        let _ =
+            world.internal_add_item_to_tile(pos, gold, crate::cylinder::CylinderFlags::NO_LIMIT);
         world.house_set_owner(1, PlayerGuid::new(20), 1_000);
         assert!(crate::doors::name_door_allowed(&world, alice, door));
+        let tile = world.map.get_tile(pos).expect("tile");
+        assert!(tile.body().down_items().contains(&gold), "items stay put");
+        assert!(!world.houses.pending_depot_dumps.contains_key(&10));
+    }
+
+    const ROOM: Position = Position {
+        x: 100,
+        y: 100,
+        z: 7,
+    };
+    const EXIT: Position = Position {
+        x: 100,
+        y: 102,
+        z: 7,
+    };
+
+    /// House 1 handed from guid 10 to guid 20 at time 5000, with "Guest" on its guest
+    /// list. A player `name`/`guid` who last logged out at `last_logout` logs in on its
+    /// floor; returns where they end up.
+    fn login_position_after_transfer(name: &str, guid: u32, last_logout: u64) -> Position {
+        use crate::test_support::{
+            TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile,
+        };
+        let mut world = beat_driven_test_world();
+        ensure_walkable_tile(&mut world.map, EXIT, TEST_SYNTHETIC_GROUND_WP);
+        world.map.insert_tile(
+            ROOM,
+            Tile::House(HouseTile {
+                inner: TileBody {
+                    ground: Some(TEST_SYNTHETIC_GROUND_WP),
+                    ..TileBody::new()
+                },
+                house_id: 1,
+            }),
+        );
+        world.houses.attach_tile(1, ROOM);
+        if let Some(rec) = world.houses.records.get_mut(&1) {
+            rec.entry_pos = EXIT;
+        }
+        world.houses.set_owner(1, PlayerGuid::new(10));
+        world.house_set_owner(1, PlayerGuid::new(20), 5_000);
+        world
+            .houses
+            .apply_list_row(1, crate::house::GUEST_LIST, "Guest", |_| None);
+        let mut player = test_player(name, ROOM);
+        player.guid = PlayerGuid::new(guid);
+        if let Some(persist) = player.persist.as_mut() {
+            persist.player_row.lastlogout = last_logout;
+        }
+        let cid = insert_player(&mut world, player);
+        world.map.register_creature_at(ROOM, cid);
+        world.house_relocate_if_uninvited(cid);
+        world.creatures.get(cid).map_or(ROOM, |k| k.position())
+    }
+
+    /// `crplayer.c:1017` checks `IsInvited` as of the last logout: a guest who logged out
+    /// before the house changed hands (`LastTransition`, `houses.c:177,200`) goes to the
+    /// exit; one who logged out after it stays.
+    #[test]
+    fn login_relocates_guest_whose_logout_predates_transfer() {
+        assert_eq!(login_position_after_transfer("Guest", 30, 4_999), EXIT);
+        assert_eq!(login_position_after_transfer("Guest", 30, 5_000), ROOM);
+        assert_eq!(login_position_after_transfer("Guest", 30, 6_000), ROOM);
+        // The owner is always invited (`IsOwner` takes no time).
+        assert_eq!(login_position_after_transfer("Owner", 20, 0), ROOM);
+        assert_eq!(login_position_after_transfer("Stranger", 40, 6_000), EXIT);
     }
 
     #[test]

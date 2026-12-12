@@ -267,8 +267,12 @@ pub(crate) fn handle_game_packet(
             house_id: window_text_id,
             text,
         } => {
-            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
-                let _ = world.player_update_house_window(cid, door_id, window_text_id, text);
+            // 772 `CEditList` (`receiving.c:1173`): a refused edit gets `SendResult`.
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied()
+                && let Err(Some(rv)) =
+                    world.player_update_house_window(cid, door_id, window_text_id, text)
+            {
+                world.send_cancel_message(conn_id, rv);
             }
         }
         GamePacket::BugReport(payload) => {

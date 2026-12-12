@@ -388,7 +388,8 @@ fn two_player_busy_queue_and_timeout() {
         Some(CreatureKind::Npc(n)) if n.runtime.focus == Some(p1)
     ));
 
-    world.clock.round_nr = 837;
+    // `RoundNr > LastTalk + 30` (`crnonpl.c:1234`): 807 + 30 is still in the window.
+    world.clock.round_nr = 838;
     let mut t3 = DialogueTrace::default();
     world.npc_idle_stimulus(npc, &mut t3);
     assert!(
@@ -882,11 +883,11 @@ fn partial_failure_keeps_prior_mutations() {
         40,
         "first delete must stick after failed second delete"
     );
-    // After the failed Delete the C++ action loop unwinds (`throw ERROR`), so
-    // later actions in the same rule are skipped (`operate.cc:2732-2735`).
+    // `TNPC::GetFrom` catches the failed Delete (`crnonpl.c:1391-1399`), so later
+    // actions in the same rule still run.
     assert!(matches!(
         world.creatures.get(npc),
-        Some(CreatureKind::Npc(n)) if n.runtime.topic == 0
+        Some(CreatureKind::Npc(n)) if n.runtime.topic == 42
     ));
     let delete_events: Vec<_> = t
         .events
@@ -2591,7 +2592,7 @@ fn create_respects_data_rune_charges() {
 }
 
 #[test]
-fn delete_failure_aborts_remaining_actions() {
+fn delete_failure_keeps_remaining_actions() {
     use super::actions::NpcActionHost;
     use super::events::DialogueSituationKind;
     use super::match_rule::RuleMatch;
@@ -2697,7 +2698,7 @@ fn delete_failure_aborts_remaining_actions() {
                     span: sp.clone(),
                 },
                 DialogueAction::Say {
-                    text: "This must not be said.".into(),
+                    text: "Still said.".into(),
                     span: sp.clone(),
                 },
             ],
@@ -2728,11 +2729,8 @@ fn delete_failure_aborts_remaining_actions() {
         &meta,
         &mut trace,
     );
-    assert!(
-        plan.replies.is_empty(),
-        "Say after failing Delete must be skipped"
-    );
-    assert!(!plan.start_todo, "No reply means no StartToDo");
+    // `TNPC::GetFrom` catches the error (`crnonpl.c:1391-1399`).
+    assert_eq!(plan.replies.len(), 1, "Say after failing Delete still runs");
 }
 
 #[test]
@@ -3141,11 +3139,10 @@ fn start_position_sets_town_with_that_temple() {
     assert_eq!(world.creatures.player(p).unwrap().town_id, 2);
 }
 
-/// 772 `DeleteMoney` throws out of `react` when the coins are missing
-/// (`TNPC::GetMoney` -> `DeleteAtCreature`, `operate.cc:2739-2745`), so nothing after it
-/// in the rule runs: no quest value, no spell, no teleport.
+/// A failed `Delete` / `DeleteMoney` is caught in `TNPC::GetFrom` (`crnonpl.c:1391-1399`),
+/// so the actions after it in the rule still run.
 #[test]
-fn failed_delete_money_skips_the_rest_of_the_rule() {
+fn failed_delete_and_delete_money_keep_running_the_rule() {
     use super::react::{ReactMeta, apply_dialogue_plan};
     let mut world = minimal_world();
     let pos = Position::new(100, 100, 7);
@@ -3156,6 +3153,11 @@ fn failed_delete_money_skips_the_rest_of_the_rule() {
         rules: vec![DialogueRule {
             predicates: vec![],
             actions: vec![
+                DialogueAction::Delete {
+                    item: DialogueExpr::Lit(3264),
+                    count: DialogueExpr::Lit(1),
+                    span: sp.clone(),
+                },
                 DialogueAction::DeleteMoney {
                     amount: DialogueExpr::Lit(100),
                     span: sp.clone(),
@@ -3196,7 +3198,7 @@ fn failed_delete_money_skips_the_rest_of_the_rule() {
         &meta,
         &mut trace,
     );
-    assert!(!trace.events.iter().any(|e| matches!(
+    assert!(trace.events.iter().any(|e| matches!(
         e,
         DialogueEvent::Mutate {
             op: MutateOp::SetQuestValue { .. },
@@ -3541,4 +3543,192 @@ fn discounted_price_takes_matching_quest_values_off_and_stops_at_zero() {
         discounts,
     };
     assert_eq!(eval_expr(&expr, &mut ctx), 0);
+}
+
+/// Queued rude address that ends in `Idle`, then a queued "hi" (`crnonpl.c:1245-1263`).
+fn queue_drain_world(second: bool) -> (GameWorld, CreatureId, CreatureId, Option<CreatureId>) {
+    let mut world = npc5_world();
+    let home = Position::new(100, 100, 7);
+    place_tiles(&mut world, home);
+    let sp = span();
+    let say = |text: &str| DialogueAction::Say {
+        text: text.into(),
+        span: sp.clone(),
+    };
+    let rules = vec![
+        DialogueRule {
+            predicates: vec![
+                DialoguePredicate::Situation {
+                    kind: DialogueSituation::AddressQueue,
+                    span: sp.clone(),
+                },
+                DialoguePredicate::Words {
+                    patterns: vec!["rude".into()],
+                    span: sp.clone(),
+                },
+            ],
+            actions: vec![say("Go away."), DialogueAction::Idle { span: sp.clone() }],
+            span: sp.clone(),
+        },
+        DialogueRule {
+            predicates: vec![DialoguePredicate::Situation {
+                kind: DialogueSituation::Address,
+                span: sp.clone(),
+            }],
+            actions: vec![say("Welcome.")],
+            span: sp.clone(),
+        },
+    ];
+    register_named_npc(&mut world, pending_with_rules("Barb", rules));
+    let npc = insert_npc_from_db(&mut world, "Barb", home);
+    let p1 = insert_player(
+        &mut world,
+        sim_hero_player("Rude", Position::new(101, 100, 7)),
+    );
+    let p2 = second.then(|| {
+        insert_player(
+            &mut world,
+            sim_hero_player("Nice", Position::new(102, 100, 7)),
+        )
+    });
+    if let Some(n) = world.creatures.npc_mut(npc) {
+        n.runtime.activity = NpcActivity::Idle;
+        n.runtime
+            .queue
+            .push_back(crate::creature::QueuedNpcAddress {
+                player: p1,
+                text: "rude".into(),
+            });
+        if let Some(p2) = p2 {
+            n.runtime
+                .queue
+                .push_back(crate::creature::QueuedNpcAddress {
+                    player: p2,
+                    text: "hi".into(),
+                });
+        }
+    }
+    (world, npc, p1, p2)
+}
+
+fn npc_todo_talks(world: &GameWorld, npc: CreatureId) -> Vec<String> {
+    world
+        .creatures
+        .get(npc)
+        .expect("npc")
+        .base()
+        .todo
+        .queue
+        .iter()
+        .filter_map(|a| match a {
+            crate::creature::todo::CreatureAction::Talk { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn queued_address_ending_idle_does_not_turn() {
+    let (mut world, npc, p1, _) = queue_drain_world(false);
+    let mut t = DialogueTrace::default();
+    world.npc_idle_stimulus(npc, &mut t);
+    assert!(
+        !t.events
+            .iter()
+            .any(|e| matches!(e, DialogueEvent::TurnTo { player } if *player == p1)),
+        "only TALKING turns to the interlocutor"
+    );
+    assert_eq!(npc_todo_talks(&world, npc), vec!["Go away.".to_string()]);
+}
+
+#[test]
+fn queued_address_ending_idle_greets_next_queued_player() {
+    let (mut world, npc, _, p2) = queue_drain_world(true);
+    let p2 = p2.expect("second player");
+    world.clock.round_nr = 500;
+    let mut t = DialogueTrace::default();
+    world.npc_idle_stimulus(npc, &mut t);
+    // The next entry's `ToDoClear` wiped the farewell.
+    assert_eq!(npc_todo_talks(&world, npc), vec!["Welcome.".to_string()]);
+    assert!(matches!(
+        world.creatures.get(npc),
+        Some(CreatureKind::Npc(n))
+            if n.runtime.activity == NpcActivity::Talking
+                && n.runtime.focus == Some(p2)
+                && n.runtime.last_talk_round == 500
+                && n.runtime.queue.is_empty()
+    ));
+}
+
+/// The conversation ends only when `RoundNr > LastTalk + 30` (`crnonpl.c:1234`).
+#[test]
+fn talk_timeout_ends_one_round_after_window() {
+    let (mut world, npc, p1, _) = queue_drain_world(false);
+    if let Some(n) = world.creatures.npc_mut(npc) {
+        n.runtime.queue.clear();
+        n.runtime.activity = NpcActivity::Talking;
+        n.runtime.focus = Some(p1);
+        n.runtime.last_talk_round = 100;
+    }
+    world.clock.round_nr = 130;
+    world.npc_idle_stimulus(npc, &mut DialogueTrace::default());
+    assert!(matches!(
+        world.creatures.get(npc),
+        Some(CreatureKind::Npc(n)) if n.runtime.activity == NpcActivity::Talking
+    ));
+    let _ = world.creature_todo_clear(npc);
+    world.clock.round_nr = 131;
+    world.npc_idle_stimulus(npc, &mut DialogueTrace::default());
+    assert!(matches!(
+        world.creatures.get(npc),
+        Some(CreatureKind::Npc(n)) if n.runtime.activity != NpcActivity::Talking
+    ));
+}
+
+/// A queued player leaving the world (`Type == 0`) is dropped from the queue at once
+/// (`crnonpl.c:1306-1318`), so the next greeter gets ADDRESS, not BUSY.
+#[test]
+fn removed_queued_player_leaves_the_queue() {
+    let (mut world, npc, p1, _) = queue_drain_world(false);
+    world.npc_creature_move_stimulus(npc, p1, true, &mut DialogueTrace::default());
+    assert!(matches!(
+        world.creatures.get(npc),
+        Some(CreatureKind::Npc(n)) if n.runtime.queue.is_empty()
+    ));
+}
+
+/// `GetRowObject` (`info.c:414-426`) searches a nested bag before the objects after it.
+#[test]
+fn delete_at_creature_searches_nested_bag_first() {
+    let mut world = npc5_world();
+    let sword = ItemTypeId(3264);
+    add_item_type(&mut world, sword, false);
+    let pos = Position::new(100, 100, 7);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+    let cid = insert_player(&mut world, sim_hero_player("Hero", pos));
+    equip_backpack(&mut world, cid);
+    let backpack = world
+        .creatures
+        .player(cid)
+        .and_then(|p| p.equipment_slots[2])
+        .expect("backpack");
+    let inner = world.items.insert(Item::new_single(1987));
+    let mut inner_bag = Container::new(inner, 20);
+    let sword_c = world.items.insert(Item::new_single(sword.get()));
+    inner_bag.items.push(sword_c);
+    world.container_registry.register(inner_bag);
+    let sword_a = world.items.insert(Item::new_single(sword.get()));
+    if let Some(c) = world.container_registry.get_mut(backpack) {
+        c.items = vec![inner, sword_a];
+    }
+
+    world.npc_get_from(cid, sword, 1, -1).expect("delete sword");
+    let inner_items = &world.container_registry.get(inner).expect("inner").items;
+    assert!(inner_items.is_empty(), "the nested sword goes first");
+    assert!(
+        world
+            .container_registry
+            .get(backpack)
+            .is_some_and(|c| c.items.contains(&sword_a))
+    );
 }

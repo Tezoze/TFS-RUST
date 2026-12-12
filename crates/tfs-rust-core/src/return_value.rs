@@ -311,4 +311,18 @@ mod tests {
             "Sorry, not possible."
         );
     }
+
+    /// Lua `RETURNVALUE_*` codes (`sendCancelMessage`) show the same text as native
+    /// (`sending.cc:300` capacity, `receiving.cc:102` logout refusal).
+    #[test]
+    fn lua_return_value_codes_match_native_text() {
+        use tfs_rust_lua::userdata::player::return_value_message;
+        for (code, rv) in [
+            (21, ReturnValue::NotEnoughCapacity),
+            (30, ReturnValue::YouMayNotLogoutDuringAFight),
+            (55, ReturnValue::YouCannotLogoutHere),
+        ] {
+            assert_eq!(return_value_message(code), rv.description(), "code {code}");
+        }
+    }
 }

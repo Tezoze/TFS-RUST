@@ -87,20 +87,30 @@ impl GameWorld {
     /// Remove creature from map index, player lookups, guild online.
     // C++ reference: `Game::removeCreature` — spectator disappear. Summons idle-despawn.
     pub fn remove_creature(&mut self, id: CreatureId) {
+        if self.creatures.player(id).is_some() {
+            self.player_destructor_teardown(id);
+        }
+        self.remove_creature_body(id);
+    }
+
+    /// `~TPlayer` tail (`crplayer.c:1115-1124`): requests, `LeaveAllChannels`, `LeaveParty`,
+    /// `ClearPlayerkillingMarks`, then `DelInList` (VIP offline). Runs before `~TCreature`
+    /// lays a death corpse and takes the body off the map; pair with `remove_creature_body`.
+    pub(crate) fn player_destructor_teardown(&mut self, id: CreatureId) {
+        self.request_player_deleted_772(id);
+        self.chat.leave_all_channels(id);
+        self.player_forced_leave_party(id);
+        self.player_close_shop(id, true);
+        self.clear_playerkilling_marks(id);
+        self.broadcast_vip_status(id, false);
+    }
+
+    /// `~TCreature` body removal (`crmain.c:483` `DelOnMap` onward). Players must have run
+    /// `player_destructor_teardown` first; `remove_creature` does both.
+    pub(crate) fn remove_creature_body(&mut self, id: CreatureId) {
         // 772 `TMonster::~TMonster` decrements the master's counter (`crnonpl.cc:2129-2133`).
         if let Some(master) = self.creatures.get(id).and_then(|k| k.base().master) {
             self.note_summon_released(master);
-        }
-        if self.creatures.player(id).is_some() {
-            // `~TPlayer`: `CloseProcessedRequests` and the own request (`crplayer.c:1115`),
-            // then `LeaveAllChannels` and `LeaveParty` (`crplayer.c:1122-1123`).
-            self.request_player_deleted_772(id);
-            self.chat.leave_all_channels(id);
-            self.player_forced_leave_party(id);
-            self.player_close_shop(id, true);
-            // `~TPlayer` → `DelInList` → `NotifyBuddies(ID, Name, false)` (`crplayer.cc:1153`)
-            // runs before `~TCreature` takes the body off the map.
-            self.broadcast_vip_status(id, false);
         }
         // NPC-7: fire onDisappear before teardown when registered.
         let disappear_cb = match self.creatures.get(id) {
@@ -143,9 +153,10 @@ impl GameWorld {
             tracing::debug!(?id, at = ?p, "unregistering creature from map");
             self.map.unregister_creature_at(p, id);
         }
-        // `Delete` announces the body's removal, then `TCreature::NotifyDelete` runs
-        // `RejectTrade` (`operate.c:1174-1180`, `cract.c:661`).
-        self.cancel_trade_for_player(id);
+        // `Delete` skips `NotifyTrades` for a creature object (`operate.c:649`), announces
+        // the body's removal, then `NotifyDelete` → `RejectTrade` tells only the partner
+        // (`operate.c:1158-1163`, `cract.c:661`, `crplayer.c:1664-1676`).
+        self.reject_trade(id);
 
         let player_cleanup_done = player_cleanup.is_some();
         crate::analytics::record_session(self, id, tfs_rust_db::analytics::SessionKind::Logout);
@@ -155,8 +166,6 @@ impl GameWorld {
             if session_logout {
                 self.console_player_session(&name, false);
             }
-            // 772 player teardown calls `ClearPlayerkillingMarks` (`crplayer.cc:315`).
-            self.clear_playerkilling_marks(id);
             self.player_by_name.remove(&name);
             self.player_by_guid.remove(&guid);
             let db = self.db.clone();
@@ -442,9 +451,6 @@ impl GameWorld {
         // `~TPlayer`: `SaveData`, then the poff for a live body, then `~TCreature`
         // takes it off the map (`crplayer.cc:231-245`, `crmain.cc:293-294`).
         self.broadcast_player_logout_poff(cid);
-        // `~TPlayer` clears the PvP marks (`crplayer.cc:319`) before `~TCreature`
-        // takes the body off the map.
-        self.clear_playerkilling_marks(cid);
         self.remove_creature(cid);
         true
     }
@@ -795,12 +801,16 @@ impl GameWorld {
                 {
                     let _ = self.move_body_item_into_corpse(corpse_id, iid);
                     // `::Move(0, Item, Corpse, ...)` still notifies the dead player's connection:
-                    // the emptied slot, then the player data with the new weight
-                    // (`crmain.cc:276-279`, `operate.cc:1685-1750`).
-                    self.notify_player_inventory_slot_remove(
+                    // the emptied slot, then `NotifyTrades` cancels a trade offering this item
+                    // (or its content), then the player data with the new weight
+                    // (`crmain.c:476-478`, `operate.c:929-932`).
+                    self.send_player_inventory_slot(victim, slot, None);
+                    self.notify_trades(iid);
+                    self.player_post_remove_notification(
                         victim,
-                        slot,
                         iid,
+                        slot,
+                        crate::cylinder::CylinderLink::Owner,
                         crate::player_inventory_notifications::NotificationParent::Container(
                             corpse_id,
                         ),

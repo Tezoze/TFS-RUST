@@ -484,6 +484,8 @@ impl GameWorld {
             };
             self.attach_live_child(iid, cid);
         }
+        // The tile add starts the decay of the item and everything nested in it, as
+        // `LoadObjects` enters every object in the cron (`map.c:1395-1415`).
         if on_tile {
             let flags = CylinderFlags::NO_LIMIT
                 .union(CylinderFlags::NO_MERGE)
@@ -820,6 +822,57 @@ mod tests {
         assert_eq!(doc.tiles.len(), 1, "the emptied bag's field is saved");
         assert_eq!(doc.tiles[0].down[0].server_id, DROP.get());
         assert!(doc.tiles[0].down[0].children.is_empty());
+    }
+
+    /// `LoadObjects` enters every object it reads in the cron (`map.c:1395-1415`): a
+    /// burning torch saved inside a map bag decays after the load, not only the bag.
+    #[test]
+    fn nested_live_item_decays_after_load() {
+        const TORCH: u16 = 2051;
+        let mut world = minimal_world();
+        world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
+        world.clock.server_ms = 5_000;
+        let mut torch = tfs_rust_content::otb::ItemType::default();
+        torch.id = TORCH;
+        torch.server_id = TORCH;
+        torch.decay_time = 100;
+        torch.decay_to = 0;
+        let mut items = std::collections::HashMap::clone(&world.items_db.items);
+        items.insert(ItemTypeId(TORCH), torch);
+        let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
+        world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
+            items,
+            client_to_server,
+        });
+        ensure_walkable_tile(&mut world.map, pos(), ItemTypeId(100));
+        let doc = LiveMapDocument {
+            tiles: vec![LiveTileDocument {
+                x: 100,
+                y: 100,
+                z: 7,
+                ground: None,
+                clear_ground: false,
+                down: vec![LiveItemDocument {
+                    server_id: DROP.get(),
+                    count: 1,
+                    attrs: Vec::new(),
+                    children: vec![LiveItemDocument {
+                        server_id: TORCH,
+                        count: 1,
+                        attrs: Vec::new(),
+                        children: Vec::new(),
+                    }],
+                }],
+                top: Vec::new(),
+            }],
+        };
+        world.apply_live_document(&doc);
+        let bag = ids_of_type(&world, DROP)[0];
+        let child = world.container_registry.get(bag).expect("bag").items[0];
+        assert_eq!(
+            world.decay.remaining_ms(child, world.clock.server_ms),
+            Some(100_000)
+        );
     }
 
     #[test]

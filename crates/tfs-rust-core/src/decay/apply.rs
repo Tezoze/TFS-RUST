@@ -5,7 +5,6 @@
 //! Outcomes: decompile `CronExpire` / `CronStop` / `ProcessCronSystem`
 //! (`map.cc` / `operate.cc`) — deadline fire on all cylinders.
 
-use crate::container::ContainerType;
 use crate::container::ui::ContainerContentChange;
 use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::decay::DecayEntry;
@@ -26,9 +25,10 @@ enum DecayFire {
 }
 
 impl GameWorld {
-    /// TVP `Item::canDecay` — uniqueId, quest actionId band, depot policy, typed duration.
+    /// TVP `Item::canDecay` — uniqueId, quest actionId band, unloaded depot, typed duration.
     ///
     /// Domain: TVP `item.cpp` `Item::canDecay`; TFS uniqueId + duration/decayTo.
+    /// Depot: only a loaded depot's objects are on the cron (`moveuse.c:1067` / `:1076`).
     pub fn can_decay(&self, item_id: ItemId) -> bool {
         let Some(item) = self.items.get(item_id) else {
             return false;
@@ -59,40 +59,7 @@ impl GameWorld {
         if self.effective_decay_to(item) < 0 {
             return false;
         }
-        // TVP `itemsDecayInsideDepots` default false — cached at startup (DEC-4).
-        if !self.settings.items_decay_inside_depots && self.is_inside_depot_locker(item_id) {
-            return false;
-        }
-        true
-    }
-
-    /// Whether any ancestor container is a depot chest/locker.
-    fn is_inside_depot_locker(&self, item_id: ItemId) -> bool {
-        if self.container_is_depot_root(item_id) {
-            return true;
-        }
-        let mut cur = match self.resolve_item_parent_cylinder(item_id) {
-            Some(Cylinder::Container {
-                item_id: parent, ..
-            }) => Some(parent),
-            _ => None,
-        };
-        while let Some(id) = cur {
-            if self.container_is_depot_root(id) {
-                return true;
-            }
-            cur = self
-                .container_registry
-                .get(id)
-                .and_then(|c| c.parent_container);
-        }
-        false
-    }
-
-    fn container_is_depot_root(&self, id: ItemId) -> bool {
-        self.container_registry.get(id).is_some_and(|c| {
-            c.container_type == ContainerType::Depot || c.depot_locker_town_id.is_some()
-        })
+        !self.in_unloaded_depot(item_id)
     }
 
     /// Instance decay on a type that has no `duration` (puzzle lever on the switched id).
@@ -121,11 +88,34 @@ impl GameWorld {
     }
 
     /// TFS `Game::startDecay` — schedule remaining duration, or fire immediately if ≤ 0.
+    ///
+    /// Everything inside `item_id` follows it: contents carried into an unloaded depot
+    /// pause, contents carried out of one resume (`moveuse.c:1067` `LoadDepotBox`,
+    /// `:1076` `SaveDepotBox`). Nested objects of a loaded tree start too, as every object
+    /// `LoadObjects` reads is entered in the cron (`map.c:1395-1415`).
     pub fn start_decay(&mut self, item_id: ItemId) {
-        if self.items.get(item_id).is_none() {
-            return;
+        self.start_decay_one(item_id);
+        if self
+            .container_registry
+            .get(item_id)
+            .is_some_and(|c| !c.items.is_empty())
+        {
+            for id in self.container_descendants(item_id) {
+                self.start_decay_one(id);
+            }
         }
+    }
+
+    /// [`Self::start_decay`] for one object. A decaying object that now lies in an
+    /// unloaded depot pauses with its remaining time (`SaveDepot` keeps `CronInfo`).
+    fn start_decay_one(&mut self, item_id: ItemId) {
+        let Some(state) = self.items.get(item_id).map(Item::decaying) else {
+            return;
+        };
         if !self.can_decay(item_id) {
+            if state == DecayState::True && self.in_unloaded_depot(item_id) {
+                self.stop_decay(item_id);
+            }
             return;
         }
         if self
@@ -228,7 +218,7 @@ impl GameWorld {
 
         // Use the maintained parent only. `resolve_item_parent_cylinder` would
         // scan every registered container (and used to walk the whole map) when
-        // parent is None — the mailbox stamp path detaches first (`SendMail`).
+        // parent is None.
         let tile_pos = match self.items.get(item_id).and_then(|i| i.parent) {
             Some(crate::cylinder::Cylinder::Tile { pos }) => Some(pos),
             _ => None,
@@ -236,6 +226,19 @@ impl GameWorld {
         if let Some(pos) = tile_pos {
             self.snapshot_refresh_tile(pos);
             self.note_live_tile(pos);
+        }
+
+        // Only containers accept objects. A container that stops being one drops its
+        // registry entry; `Change` refuses one still holding objects (`operate.c:1052-1054`),
+        // so a non-empty one keeps its contents reachable.
+        if self.items_db.is_container(old_type)
+            && !self.items_db.is_container(new_type)
+            && self
+                .container_registry
+                .get(item_id)
+                .is_some_and(|c| c.items.is_empty())
+        {
+            self.container_registry.remove(item_id);
         }
 
         // Reset old-type tile flags before the id swap — TFS `updateThing`
@@ -543,8 +546,10 @@ impl GameWorld {
             .map_or(-1, |t| t.decay_to)
     }
 
+    /// `Change` notifications (`operate.c:1085-1088`): `AnnounceChangedObject`, then
+    /// `NotifyTrades` for any object, then the body-slot `NotifyCreature`.
     fn notify_item_appearance_changed(&mut self, item_id: ItemId, old_type: ItemTypeId) {
-        // Detached items (mailbox stamp) have `parent == None` on purpose.
+        // An object not placed anywhere has no viewer, slot or trade to notify.
         let Some(parent) = self.items.get(item_id).and_then(|i| i.parent) else {
             return;
         };
@@ -568,6 +573,7 @@ impl GameWorld {
                         ContainerContentChange::FullRefresh,
                     );
                 }
+                self.notify_trades(item_id);
             }
             Cylinder::Tile { pos } => {
                 let (tvp_stack_pos, cip_stack_pos) = self.item_stack_pos_pair(pos, item_id);
@@ -580,6 +586,7 @@ impl GameWorld {
                 {
                     self.broadcast_tile_item_update(pos, item_id, tvp_stack_pos, cip_stack_pos);
                 }
+                self.notify_trades(item_id);
             }
         }
     }

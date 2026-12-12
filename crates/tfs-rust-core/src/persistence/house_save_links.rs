@@ -19,7 +19,6 @@
 //! there (ground is never saved), and items that change without a move (decay, use).
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use tfs_rust_common::Position;
 use tfs_rust_db::{HouseTilesSave, PlayerSaveData};
 
 use crate::creature::CreatureKind;
@@ -102,13 +101,6 @@ enum SaveHolder {
 }
 
 impl GameWorld {
-    fn house_id_at_pos(&self, pos: Position) -> Option<u32> {
-        match self.map.get_tile(pos)? {
-            crate::tile::Tile::House(h) if h.house_id != 0 => Some(h.house_id),
-            crate::tile::Tile::Normal(_) | crate::tile::Tile::House(_) => None,
-        }
-    }
-
     fn player_guid_of(&self, cid: CreatureId) -> Option<PlayerGuid> {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.guid),
@@ -131,8 +123,8 @@ impl GameWorld {
             other @ (Cylinder::Tile { .. } | Cylinder::Inventory { .. }) => other,
         };
         match root_parent {
-            Cylinder::Tile { pos } => self
-                .house_id_at_pos(pos)
+            // A hooked wall next to a house is saved with it (`houses.c` `CleanHouseField`).
+            Cylinder::Tile { pos } => crate::house::house_field_owner(self, pos)
                 .map_or(SaveHolder::Other, SaveHolder::House),
             Cylinder::Inventory { player_id, .. } => self
                 .player_guid_of(player_id)
@@ -224,6 +216,7 @@ mod tests {
     use crate::test_support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
     use crate::tile::{HouseTile, Tile, TileBody};
     use tfs_rust_common::ItemTypeId;
+    use tfs_rust_common::Position;
     use tfs_rust_common::enums::ZoneType;
 
     const HOUSE: u32 = 7;

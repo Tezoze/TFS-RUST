@@ -112,7 +112,7 @@ pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Po
         if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type.get())
             && locker_next_to(world, item.item_id).is_some()
         {
-            world.stepping_tiles.open_depot.remove(&cid);
+            world.unload_depot_box(cid);
             transform_floor(world, item.item_id, ItemTypeId(dest));
         }
     }
@@ -160,8 +160,8 @@ fn locker_next_to(world: &GameWorld, item_id: ItemId) -> Option<ItemId> {
 }
 
 /// `LoadDepotBox` (`moveuse.cc:620-656`) for `locker`: the depot count and, when it is
-/// full, the full notice. Rust's depot is the player's own locker for the locker's town, so
-/// nothing is loaded onto the map.
+/// full, the full notice. Rust's depot is the player's own locker for the locker's town:
+/// loading it resumes the decay of everything inside ([`GameWorld::load_depot_box`]).
 fn announce_depot(world: &mut GameWorld, cid: CreatureId, locker: ItemId) {
     let uid = world.items.get(locker).map_or(0, |i| i.unique_id());
     let depot_id = world.depot_id_from_locker_item(locker, i32::from(uid));
@@ -172,7 +172,7 @@ fn announce_depot(world: &mut GameWorld, cid: CreatureId, locker: ItemId) {
     let Some(depot) = world.player_get_depot_locker(cid, depot_id) else {
         return;
     };
-    world.stepping_tiles.open_depot.insert(cid, depot_id);
+    world.load_depot_box(cid, depot_id, depot);
     // `CountObjects(Con) - 1` (`moveuse.cc:640`, `info.cc:525`): every object inside the
     // locker, nested ones too, so the depot chest counts (an empty depot holds 1 item).
     let objects = world
@@ -325,6 +325,41 @@ mod tests {
         assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(417));
         on_creature_leave(&mut world, cid, pos);
         assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(416));
+    }
+
+    /// `LoadDepotBox` on step-in, `SaveDepotBox` on step-off (`moveuse.c:1067` / `:1076`):
+    /// a lit torch in the depot burns only while its owner stands on the switch.
+    #[test]
+    fn depot_torch_burns_while_standing_on_the_switch() {
+        let (mut world, _iid, pos) = depot_world(true);
+        world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::ServerMilliseconds;
+        world.clock.server_ms = 1_000;
+        register_types(&mut world, &[2051]);
+        if let Some(db) = Arc::get_mut(&mut world.items_db)
+            && let Some(t) = db.items.get_mut(&ItemTypeId(2051))
+        {
+            t.decay_time = 100;
+            t.decay_to = 0;
+        }
+        let cid = insert_player(&mut world, test_player("Depot", pos));
+        let chest = world.player_get_depot_chest(cid, 1, true).expect("chest");
+        let torch = world.items.insert(Item::new_single(2051));
+        world.container_add_thing(chest, 0, torch).expect("torch");
+        let left = |w: &GameWorld| w.decay.remaining_ms(torch, w.clock.server_ms);
+        assert_eq!(left(&world), None);
+
+        let here = floor(&world, pos);
+        on_creature_step(&mut world, cid, &here);
+        assert_eq!(left(&world), Some(100_000));
+
+        world.clock.server_ms += 25_000;
+        on_creature_leave(&mut world, cid, pos);
+        assert_eq!(left(&world), None);
+        assert_eq!(
+            world.items.get(torch).map(|i| i.duration()),
+            Some(75_000),
+            "time left stays on the torch"
+        );
     }
 
     #[test]

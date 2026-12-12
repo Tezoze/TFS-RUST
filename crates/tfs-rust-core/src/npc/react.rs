@@ -181,13 +181,9 @@ pub fn apply_dialogue_plan(
                                 },
                             });
                         }
-                        Err(e) => {
-                            log_action_failure(&fail_ctx, &e);
-                            // C++ `DeleteAtCreature` throws `ERROR`; `react` does not catch it,
-                            // so the remaining actions in this rule are skipped
-                            // (`operate.cc:2732-2735`, `crnonpl.cc:1085-1291`).
-                            break 'action;
-                        }
+                        // `TNPC::GetFrom` (`crnonpl.c:1391-1399`) catches the `ERROR` from
+                        // `DeleteAtCreature`, so the rest of the rule still runs.
+                        Err(e) => log_action_failure(&fail_ctx, &e),
                     }
                 }
                 DialogueAction::CreateMoney { amount, .. } => {
@@ -213,14 +209,9 @@ pub fn apply_dialogue_plan(
                                 op: MutateOp::DeleteMoney { amount: amount_v },
                             });
                         }
-                        Err(e) => {
-                            log_action_failure(&fail_ctx, &e);
-                            // `TNPC::GetMoney` deletes through `GetFrom` -> `DeleteAtCreature`,
-                            // which throws `ERROR` when the coins are missing; like `Delete`,
-                            // the rest of the rule is skipped (`crnonpl.cc:1913-1935`,
-                            // `operate.cc:2739-2745`).
-                            break 'action;
-                        }
+                        // `TNPC::GetMoney` deletes through `GetFrom`, which catches the
+                        // error (`crnonpl.c:1391-1430`); the rest of the rule still runs.
+                        Err(e) => log_action_failure(&fail_ctx, &e),
                     }
                 }
                 DialogueAction::SetHp { expr, .. } => {

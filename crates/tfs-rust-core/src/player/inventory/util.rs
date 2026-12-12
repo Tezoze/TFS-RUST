@@ -297,7 +297,12 @@ impl GameWorld {
         i32::from(item.get_sub_type(it)) == sub_type
     }
 
-    fn item_count_for_type(&self, iid: ItemId, item_id: ItemTypeId, sub_type: i32) -> u32 {
+    pub(crate) fn item_count_for_type(
+        &self,
+        iid: ItemId,
+        item_id: ItemTypeId,
+        sub_type: i32,
+    ) -> u32 {
         let Some(item) = self.items.get(iid) else {
             return 0;
         };
