@@ -26,8 +26,7 @@ const EFFECT_MAGIC_GREEN: u8 = 15;
 /// `ComputeDamage(Actor, SpellNr, 120, 40)`.
 const BASE: i32 = 120;
 const VARIATION: i32 = 40;
-/// Account types from gamemaster up skip a `~` prefix match (`NO_STATISTICS`).
-const ACCOUNT_TYPE_GAMEMASTER: u8 = 3;
+use crate::player::ACCOUNT_TYPE_GAMEMASTER;
 
 pub(crate) fn is_heal_friend_words(words: &str) -> bool {
     let key: String = words
@@ -181,6 +180,25 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::is_heal_friend_words;
+    use crate::return_value::ReturnValue;
+    use crate::test_support::{insert_player, minimal_world, test_player};
+    use tfs_rust_common::Position;
+
+    #[test]
+    fn prefix_match_skips_gamemaster_but_not_senior_tutor() {
+        let mut world = minimal_world();
+        let mut gm = test_player("Bobgm", Position::new(100, 100, 7));
+        gm.account_type = crate::player::ACCOUNT_TYPE_GAMEMASTER;
+        insert_player(&mut world, gm);
+        assert_eq!(
+            world.identify_player_772("Bob~"),
+            Err(ReturnValue::PlayerWithThisNameIsNotOnline)
+        );
+        let mut senior = test_player("Bobst", Position::new(100, 100, 7));
+        senior.account_type = 3;
+        let senior = insert_player(&mut world, senior);
+        assert_eq!(world.identify_player_772("Bob~"), Ok(senior));
+    }
 
     #[test]
     fn heal_friend_words() {

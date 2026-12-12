@@ -737,7 +737,8 @@ fn enqueue_initial_login_packets_classic(
     // 800 appends `0x0B` and 32 `0xFF` bytes on this message. 772 sends opcode 11
     // as the next packet, and only when a banishment bit is set.
     let can_report_bugs = account_type >= 2;
-    let gamemaster_client = account_type >= 4 && world.codec.version().raw() >= 800;
+    let gamemaster_client = account_type >= crate::player::ACCOUNT_TYPE_GAMEMASTER
+        && world.codec.version().raw() >= 800;
     world.enqueue_encoded(
         conn_id,
         world.codec.encode_self_appear_login(

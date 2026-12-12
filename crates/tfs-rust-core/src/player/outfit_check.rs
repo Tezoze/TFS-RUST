@@ -9,16 +9,13 @@ use crate::creature::Outfit;
 /// Default colours `CheckOutfit` gives a reset outfit (head, body, legs, feet).
 const DEFAULT_COLORS: [i32; 4] = [78, 69, 58, 76];
 
-/// Account type from which a player counts as a gamemaster (`AccountType::GameMaster`).
-const GAMEMASTER_ACCOUNT_TYPE: u8 = 4;
-
 /// Apply `CheckOutfit` to a 7.72 player's outfit.
 ///
 /// The gamemaster branch (`GAMEMASTER_OUTFIT` right forces outfit 75) has no
 /// counterpart right in the data pack's groups, so gamemaster accounts keep the
 /// outfit they saved.
 pub(crate) fn check_outfit(outfit: &mut Outfit, sex: PlayerSex, account_type: u8) {
-    if account_type >= GAMEMASTER_ACCOUNT_TYPE {
+    if account_type >= super::ACCOUNT_TYPE_GAMEMASTER {
         return;
     }
     let (first, last) = match sex {
