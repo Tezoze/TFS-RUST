@@ -28,8 +28,8 @@ pub(crate) use ownership::add_to_container_front;
 pub use registry::{House, HouseRentPeriod};
 pub use rent::{HOUSE_GRACE_SECS, HOUSE_MONTH_SECS, RentAction, decide_rent};
 pub use serialize::{
-    LoadedHouseItem, apply_decoded_house_items, decode_all_tile_store_rows, decode_tile_store_blob,
-    encode_house_tile_store, encode_house_tiles,
+    DecodedHouseItems, LoadedHouseItem, apply_decoded_house_items, decode_all_tile_store_rows,
+    decode_tile_store_blob, encode_house_tile_store, encode_house_tiles,
 };
 pub use window::{HouseEditSession, house_window_door_id_ok, house_window_id_ok};
 

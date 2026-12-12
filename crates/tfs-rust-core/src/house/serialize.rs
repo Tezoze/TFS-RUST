@@ -5,6 +5,13 @@
 //!
 //! Per-tile: `u16 x, u16 y, u8 z, u32 item_count`, then nested `saveItem` payloads.
 //! Ground is never stored. Nested containers use `ATTR_CONTAINER_ITEMS` (23).
+//!
+//! Corpus: once a house is saved, its fields load their contents only from the save
+//! (`map.c` `PatchSector` 1764-1767 / 1806-1808: `House && SaveHouses` skips the map file).
+//! A saved house always has at least one row; a house with nothing to store writes one
+//! row with an empty blob so the next boot still knows it was saved.
+
+use std::collections::HashSet;
 
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::error::{Result, TfsRustError};
@@ -122,34 +129,35 @@ fn encode_one_tile(world: &GameWorld, pos: Position, tile: &Tile) -> Option<Vec<
     Some(w.finish())
 }
 
-/// Encode the tiles of one house that have persistable items.
+/// Encode the tiles of one house that have persistable items, or one empty-blob row
+/// marking the house as saved when none has (`map.c` `PatchSector`: a saved house never
+/// reloads its contents from the map file).
 pub fn encode_house_tiles(world: &GameWorld, house_id: u32) -> Vec<TileStoreRow> {
     let Some(rec) = world.houses.records.get(&house_id) else {
         return Vec::new();
     };
-    rec.tiles
+    let mut rows: Vec<TileStoreRow> = rec
+        .tiles
         .iter()
         .filter_map(|&pos| {
             let tile = world.map.get_tile(pos)?;
             encode_one_tile(world, pos, tile).map(|data| TileStoreRow::new(house_id, data))
         })
-        .collect()
-}
-
-/// Encode all house tiles that have persistable items (`saveHouseItems`).
-pub fn encode_house_tile_store(world: &GameWorld) -> Vec<TileStoreRow> {
-    let mut rows = Vec::new();
-    for (house_id, rec) in &world.houses.records {
-        for &pos in &rec.tiles {
-            let Some(tile) = world.map.get_tile(pos) else {
-                continue;
-            };
-            if let Some(data) = encode_one_tile(world, pos, tile) {
-                rows.push(TileStoreRow::new(*house_id, data));
-            }
-        }
+        .collect();
+    if rows.is_empty() {
+        rows.push(TileStoreRow::new(house_id, Vec::new()));
     }
     rows
+}
+
+/// Encode every house (`saveHouseItems`); see [`encode_house_tiles`].
+pub fn encode_house_tile_store(world: &GameWorld) -> Vec<TileStoreRow> {
+    world
+        .houses
+        .records
+        .keys()
+        .flat_map(|&house_id| encode_house_tiles(world, house_id))
+        .collect()
 }
 
 fn read_saved_item(
@@ -203,9 +211,9 @@ pub fn decode_tile_store_blob(
     Ok(out)
 }
 
-/// TVP `Item::isHouseItem` subset used before overlay: strip OTBM moveables so
-/// `tile_store` does not stack another copy (`iomapserialize.cpp` `cleanHouseItems`).
-/// Doors/beds stay — `place_loaded_item` still matches and `change_item_type`.
+/// Map items a saved house drops at boot: everything `saveTile` stores fresh (moveable or
+/// force-serialize). Doors/beds/blackboards stay — `place_loaded_item` matches and
+/// transforms them.
 fn is_moveable_house_overlay(world: &GameWorld, item_id: ItemId) -> bool {
     let Some(item) = world.items.get(item_id) else {
         return false;
@@ -217,40 +225,43 @@ fn is_moveable_house_overlay(world: &GameWorld, item_id: ItemId) -> bool {
         .is_some_and(|t| t.moveable() || t.force_serialize)
 }
 
-fn house_container_tree(world: &GameWorld, root: ItemId) -> Vec<ItemId> {
-    let mut out = Vec::new();
-    let mut stack = vec![root];
-    while let Some(id) = stack.pop() {
-        out.push(id);
-        if let Some(c) = world.container_registry.get(id) {
-            stack.extend(c.items.iter().copied());
+/// Drop the map-file contents of a saved house field: moveables, and whatever the map put
+/// in stationary containers. The save is the only source (`map.c` `PatchSector` 1764-1767).
+fn clear_saved_house_field(world: &mut GameWorld, pos: Position) {
+    let mut roots = Vec::new();
+    let mut stationary_containers = Vec::new();
+    if let Some(tile) = world.map.get_tile(pos) {
+        let body = tile.body();
+        for &id in body.down_items().iter().chain(body.top_items().iter()) {
+            if is_moveable_house_overlay(world, id) {
+                roots.push(id);
+            } else if world.container_registry.get(id).is_some() {
+                stationary_containers.push(id);
+            }
         }
     }
-    out
-}
-
-fn strip_moveable_house_items(world: &mut GameWorld, pos: Position) {
-    let roots: Vec<ItemId> = world.map.get_tile(pos).map_or_default(|tile| {
-        let body = tile.body();
-        body.down_items()
-            .iter()
-            .copied()
-            .chain(body.top_items().iter().copied())
-            .filter(|&id| is_moveable_house_overlay(world, id))
-            .collect()
-    });
     for root in roots {
-        let tree = house_container_tree(world, root);
         world
             .internal_remove_item_from_tile(pos, root, u16::MAX)
             .log_refused();
-        for id in tree {
-            world.container_registry.remove(id);
-            world.items.remove(id);
+        world.delete_item_tree(root);
+    }
+    for container in stationary_containers {
+        let contents = world
+            .container_registry
+            .get_mut(container)
+            .map_or_default(|c| std::mem::take(&mut c.items));
+        if contents.is_empty() {
+            continue;
         }
+        for id in contents {
+            world.delete_item_tree(id);
+        }
+        world.refresh_container_chain(container);
     }
 }
 
+/// Place one saved top-level object on its house tile.
 fn place_loaded_item(
     world: &mut GameWorld,
     pos: Position,
@@ -259,7 +270,7 @@ fn place_loaded_item(
     let Some(loaded_it) = world.items_db.items.get(&loaded.server_id).cloned() else {
         tracing::warn!(
             itemtype = %loaded.server_id,
-            "house tile_store unknown item — skipped"
+                "house tile_store unknown item — skipped"
         );
         return None;
     };
@@ -286,27 +297,8 @@ fn place_loaded_item(
             }
             // TFS `g_game.transformItem(item, id)` after unserializeAttr — open/closed door.
             world.change_item_type(existing, new_type);
-            // The saved contents are the whole contents: drop what the OTBM put in this
-            // stationary container at boot, or both copies would stand.
-            let map_contents: Vec<ItemId> = world
-                .container_registry
-                .get(existing)
-                .map_or_default(|c| c.items.clone());
-            if !map_contents.is_empty() {
-                if let Some(c) = world.container_registry.get_mut(existing) {
-                    c.items.clear();
-                }
-                for id in map_contents {
-                    world.delete_item_tree(id);
-                }
-                world.refresh_container_chain(existing);
-            }
-            for child in loaded.children {
-                let Some(cid) = place_loaded_item(world, pos, child) else {
-                    continue;
-                };
-                add_child_to_container(world, existing, cid);
-            }
+            // Map contents were dropped by `clear_saved_house_field`; the save refills it.
+            place_loaded_children(world, existing, loaded.children);
             return Some(existing);
         }
         // Map changed since save — TFS discards stationary via dummy read; do not add a 2nd door.
@@ -319,6 +311,21 @@ fn place_loaded_item(
         );
         return None;
     }
+    let iid = build_loaded_tree(world, loaded);
+    // `AppendObject` never merges: two saved stacks on one field stay two objects.
+    let flags = crate::cylinder::CylinderFlags::NO_LIMIT
+        .union(crate::cylinder::CylinderFlags::NO_MERGE)
+        .union(crate::cylinder::CylinderFlags::IGNORE_AUTO_STACK);
+    if world.internal_add_item_to_tile(pos, iid, flags).is_err() {
+        world.delete_item_tree(iid);
+        return None;
+    }
+    Some(iid)
+}
+
+/// Create a saved object and its contents off-map. The caller places the root; children
+/// go only into their container (`map.c` `LoadObjects` 1395-1415, `AppendObject(Con, …)`).
+fn build_loaded_tree(world: &mut GameWorld, loaded: LoadedHouseItem) -> ItemId {
     let mut item = loaded.item;
     item.item_type = loaded.server_id;
     let iid = world.items.insert(item);
@@ -328,16 +335,25 @@ fn place_loaded_item(
         reg.register(crate::container::Container::new(iid, cap));
         world.container_registry = reg;
     }
-    for child in loaded.children {
-        let Some(cid) = place_loaded_item(world, pos, child) else {
+    place_loaded_children(world, iid, loaded.children);
+    iid
+}
+
+/// Fill `parent` with saved contents and start their expiry, as the top-level tile add
+/// does (`map.c` `LoadObjects`: `CronChange` per object, nested ones included).
+fn place_loaded_children(world: &mut GameWorld, parent: ItemId, children: Vec<LoadedHouseItem>) {
+    for child in children {
+        if !world.items_db.items.contains_key(&child.server_id) {
+            tracing::warn!(
+                itemtype = %child.server_id,
+                "house tile_store unknown nested item — skipped"
+            );
             continue;
-        };
-        add_child_to_container(world, iid, cid);
+        }
+        let cid = build_loaded_tree(world, child);
+        add_child_to_container(world, parent, cid);
+        world.start_decay(cid);
     }
-    world
-        .internal_add_item_to_tile(pos, iid, crate::cylinder::CylinderFlags::NO_LIMIT)
-        .log_refused();
-    Some(iid)
 }
 
 /// TFS `IOMapSerialize::loadItem` stationary match (`iomapserialize.cpp` ~152–165):
@@ -402,6 +418,12 @@ fn add_child_to_container(world: &mut GameWorld, parent: ItemId, child: ItemId) 
         ch.container_type = ContainerType::Normal;
     }
     world.container_registry = reg;
+    if let Some(ch) = world.items.get_mut(child) {
+        ch.parent = Some(crate::cylinder::Cylinder::Container {
+            item_id: parent,
+            index: crate::cylinder::INDEX_WHEREEVER,
+        });
+    }
 }
 
 /// Hydrate `tile_store` rows onto the map (`IOMapSerialize::loadHouseItems`).
@@ -410,15 +432,26 @@ pub fn load_tile_store_into_world(world: &mut GameWorld, rows: &[TileStoreRow]) 
     apply_decoded_house_items(world, decoded);
 }
 
+/// Decoded `tile_store`: the houses saved at least once, and the saved tiles.
+#[derive(Debug, Default)]
+pub struct DecodedHouseItems {
+    /// Houses with any row. Their fields take nothing from the map file.
+    pub saved_houses: HashSet<u32>,
+    pub tiles: Vec<(Position, Vec<LoadedHouseItem>)>,
+}
+
 /// Decode all `tile_store` blobs (CPU; safe off the game thread).
 pub fn decode_all_tile_store_rows(
     rows: &[TileStoreRow],
     items_db: &tfs_rust_content::items::ItemDatabase,
-) -> Vec<(Position, Vec<LoadedHouseItem>)> {
-    let mut out = Vec::new();
+) -> DecodedHouseItems {
+    let mut out = DecodedHouseItems::default();
     for row in rows {
+        // A row that fails to parse still marks its house as saved: reviving the map
+        // furniture next to the parsed rows would duplicate it.
+        out.saved_houses.insert(row.house_id_u32());
         match decode_tile_store_blob(&row.data, items_db) {
-            Ok(tiles) => out.extend(tiles),
+            Ok(tiles) => out.tiles.extend(tiles),
             Err(e) => {
                 tracing::warn!(
                     house_id = row.house_id_u32(),
@@ -431,14 +464,23 @@ pub fn decode_all_tile_store_rows(
     out
 }
 
-pub fn apply_decoded_house_items(
-    world: &mut GameWorld,
-    tiles: Vec<(Position, Vec<LoadedHouseItem>)>,
-) {
-    for (pos, items) in tiles {
-        // TVP `.tvph` `cleanHouseItems` before re-add — OTBM chairs are moveable
-        // and `saveTile` persists them; classic load would stack a second copy.
-        strip_moveable_house_items(world, pos);
+/// Overlay the save onto the map. Every field of a saved house is cleared of its map-file
+/// contents first, rows or not (`map.c` `PatchSector` 1764-1767, 1806-1808). Houses never
+/// saved (fresh database) keep the mapper's furniture.
+pub fn apply_decoded_house_items(world: &mut GameWorld, decoded: DecodedHouseItems) {
+    let mut fields: Vec<Position> = decoded
+        .saved_houses
+        .iter()
+        .filter_map(|id| world.houses.records.get(id))
+        .flat_map(|rec| rec.tiles.iter().copied())
+        .chain(decoded.tiles.iter().map(|(pos, _)| *pos))
+        .collect();
+    fields.sort_unstable_by_key(|p| (p.z, p.y, p.x));
+    fields.dedup();
+    for pos in fields {
+        clear_saved_house_field(world, pos);
+    }
+    for (pos, items) in decoded.tiles {
         for item in items {
             let _ = place_loaded_item(world, pos, item);
         }

@@ -1057,9 +1057,9 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
             })
             .await;
             match decoded {
-                Ok(tiles) => {
+                Ok(decoded) => {
                     tracing::info_span!("tile_store_overlay").in_scope(|| {
-                        crate::house::apply_decoded_house_items(world, tiles);
+                        crate::house::apply_decoded_house_items(world, decoded);
                     });
                     info!(count = n, "loaded house tile_store");
                 }

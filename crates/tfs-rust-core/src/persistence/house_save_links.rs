@@ -355,8 +355,8 @@ mod tests {
         let guids: Vec<i32> = datas.iter().map(|d| d.player.id).collect();
         assert_eq!(guids, vec![2, 1], "the dropper joins the taker's save");
         assert!(
-            houses.rows.is_empty(),
-            "the house tile is empty again, so it saves as no rows"
+            houses.rows.iter().all(|r| r.data.is_empty()),
+            "the house tile is empty again, so only the saved-house marker row is left"
         );
         assert!(!world.houses.save_links.house_is_linked(HOUSE));
     }

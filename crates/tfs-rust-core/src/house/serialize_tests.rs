@@ -368,3 +368,240 @@ fn moveable_chair_tile_store_does_not_stack_on_otbm() {
         .collect();
     assert_eq!(chairs.len(), 1, "OTBM chair must be replaced, not stacked");
 }
+
+const BAG: u16 = 1987;
+const GOLD: u16 = 2148;
+const LIT_TORCH: u16 = 2051;
+const BURNT_TORCH: u16 = 2052;
+const CHEST: u16 = 1740;
+const CHAIR: u16 = 1650;
+
+/// House world with a moveable bag, stackable gold, a decaying lit torch and a fixed chest.
+fn furnished_house_world(house_id: u32, pos: Position) -> crate::game_world::GameWorld {
+    use std::sync::Arc;
+    let mut world = house_tile_world(house_id, pos, CHAIR);
+    let mut db = (*world.items_db).clone();
+    let mut bag = ItemType {
+        server_id: BAG,
+        group: ItemType::GROUP_CONTAINER,
+        ..Default::default()
+    };
+    bag.flags |= 1 << 6; // moveable
+    bag.xml_attributes
+        .insert("containersize".into(), "8".into());
+    let mut chest = ItemType {
+        server_id: CHEST,
+        group: ItemType::GROUP_CONTAINER,
+        ..Default::default()
+    };
+    chest
+        .xml_attributes
+        .insert("containersize".into(), "8".into());
+    let mut gold = ItemType {
+        server_id: GOLD,
+        ..Default::default()
+    };
+    gold.flags |= (1 << 6) | (1 << 7); // moveable + stackable
+    let mut torch = ItemType {
+        server_id: LIT_TORCH,
+        decay_time: 600,
+        decay_to: i32::from(BURNT_TORCH),
+        ..Default::default()
+    };
+    torch.flags |= 1 << 6;
+    let mut burnt = ItemType {
+        server_id: BURNT_TORCH,
+        ..Default::default()
+    };
+    burnt.flags |= 1 << 6;
+    for it in [bag, chest, gold, torch, burnt] {
+        db.items.insert(ItemTypeId(it.server_id), it);
+    }
+    world.items_db = Arc::new(db);
+    world
+}
+
+fn new_container(world: &mut crate::game_world::GameWorld, type_id: u16) -> ItemId {
+    let iid = world.items.insert(Item::new_single(type_id));
+    let cap = world.container_capacity(ItemTypeId(type_id));
+    world
+        .container_registry
+        .register(crate::container::Container::new(iid, cap));
+    iid
+}
+
+fn tile_item_ids(world: &crate::game_world::GameWorld, pos: Position) -> Vec<ItemId> {
+    let body = world.map.get_tile(pos).expect("tile").body();
+    body.down_items()
+        .iter()
+        .chain(body.top_items().iter())
+        .copied()
+        .collect()
+}
+
+fn tile_types(world: &crate::game_world::GameWorld, pos: Position) -> Vec<u16> {
+    tile_item_ids(world, pos)
+        .into_iter()
+        .filter_map(|id| world.items.get(id).map(|i| i.item_type.get()))
+        .collect()
+}
+
+fn container_items(world: &crate::game_world::GameWorld, id: ItemId) -> Vec<ItemId> {
+    world
+        .container_registry
+        .get(id)
+        .map_or_default(|c| c.items.clone())
+}
+
+/// Nested saved objects go only into their container (`map.c` `LoadObjects`), and their
+/// expiry runs after a restart.
+#[test]
+fn nested_house_items_reload_only_inside_their_containers() {
+    use crate::cylinder::{Cylinder, CylinderFlags};
+
+    let pos = Position::new(70, 70, 7);
+    let mut world = furnished_house_world(5, pos);
+    let bag = new_container(&mut world, BAG);
+    let inner = new_container(&mut world, BAG);
+    let gold = world.items.insert(Item::new(GOLD, 5));
+    let torch = world.items.insert(Item::new_single(LIT_TORCH));
+    add_child_to_container(&mut world, inner, torch);
+    add_child_to_container(&mut world, bag, inner);
+    add_child_to_container(&mut world, bag, gold);
+    world
+        .internal_add_item_to_tile(pos, bag, CylinderFlags::NO_LIMIT)
+        .expect("bag on house tile");
+    world.start_decay(torch);
+
+    let rows = encode_house_tile_store(&world);
+
+    let mut world2 = furnished_house_world(5, pos);
+    load_tile_store_into_world(&mut world2, &rows);
+
+    let on_tile = tile_item_ids(&world2, pos);
+    assert_eq!(
+        tile_types(&world2, pos),
+        vec![BAG],
+        "only the bag is on the tile"
+    );
+    let bag2 = on_tile[0];
+    let contents = container_items(&world2, bag2);
+    let types: Vec<u16> = contents
+        .iter()
+        .filter_map(|&id| world2.items.get(id).map(|i| i.item_type.get()))
+        .collect();
+    assert_eq!(types, vec![GOLD, BAG], "bag keeps its order");
+    let (gold2, inner2) = (contents[0], contents[1]);
+    assert_eq!(world2.items.get(gold2).expect("gold").count, 5);
+    for child in [gold2, inner2] {
+        assert!(matches!(
+            world2.items.get(child).and_then(|i| i.parent),
+            Some(Cylinder::Container { item_id, .. }) if item_id == bag2
+        ));
+    }
+    assert_eq!(
+        world2
+            .container_registry
+            .get(inner2)
+            .and_then(|c| c.parent_container),
+        Some(bag2)
+    );
+    let inner_contents = container_items(&world2, inner2);
+    assert_eq!(inner_contents.len(), 1);
+    let torch2 = inner_contents[0];
+    assert!(matches!(
+        world2.items.get(torch2).and_then(|i| i.parent),
+        Some(Cylinder::Container { item_id, .. }) if item_id == inner2
+    ));
+    assert_eq!(
+        world2.items.get(torch2).expect("torch").decaying(),
+        crate::item::attributes::DecayState::True
+    );
+    assert!(
+        world2
+            .decay
+            .remaining_ms(torch2, world2.decay_clock_now())
+            .is_some(),
+        "nested torch must be scheduled to burn out"
+    );
+}
+
+/// A saved house takes nothing from the map file (`map.c` `PatchSector`): an item taken
+/// off a house tile stays gone, and a fixed chest the owner emptied stays empty.
+#[test]
+fn taken_map_item_does_not_return_after_house_save() {
+    use crate::cylinder::CylinderFlags;
+
+    let pos = Position::new(80, 80, 7);
+    let chest_pos = Position::new(81, 80, 7);
+    let mapper_world = |house_id| {
+        let mut w = furnished_house_world(house_id, pos);
+        let chest_tile = w.map.get_tile(pos).expect("tile").clone();
+        w.map.insert_tile(chest_pos, chest_tile);
+        if let Some(rec) = w.houses.records.get_mut(&house_id) {
+            rec.tiles.push(chest_pos);
+        }
+        let chair = w.items.insert(Item::new_single(CHAIR));
+        w.internal_add_item_to_tile(pos, chair, CylinderFlags::NO_LIMIT)
+            .expect("map chair");
+        let chest = new_container(&mut w, CHEST);
+        let coin = w.items.insert(Item::new(GOLD, 3));
+        add_child_to_container(&mut w, chest, coin);
+        w.internal_add_item_to_tile(chest_pos, chest, CylinderFlags::NO_LIMIT)
+            .expect("map chest");
+        (w, chair, chest)
+    };
+
+    let (mut world, chair, chest) = mapper_world(6);
+    world
+        .internal_remove_item_from_tile(pos, chair, u16::MAX)
+        .expect("take chair");
+    world.delete_item_tree(chair);
+    let coin = container_items(&world, chest)[0];
+    if let Some(c) = world.container_registry.get_mut(chest) {
+        c.items.clear();
+    }
+    world.delete_item_tree(coin);
+
+    let rows = encode_house_tile_store(&world);
+    assert_eq!(rows.len(), 1, "an emptied house still saves its marker row");
+    assert!(rows[0].data.is_empty());
+
+    let (mut world2, _, chest2) = mapper_world(6);
+    load_tile_store_into_world(&mut world2, &rows);
+    assert!(tile_types(&world2, pos).is_empty(), "the chair stays taken");
+    assert_eq!(
+        tile_types(&world2, chest_pos),
+        vec![CHEST],
+        "fixed chest stays"
+    );
+    assert!(
+        container_items(&world2, chest2).is_empty(),
+        "the coin stays taken"
+    );
+}
+
+/// A fresh database (no rows for a house) keeps the mapper's furniture, also when other
+/// houses have been saved.
+#[test]
+fn unsaved_house_keeps_mapper_items() {
+    use crate::cylinder::CylinderFlags;
+
+    let pos = Position::new(90, 90, 7);
+    let mut world = furnished_house_world(7, pos);
+    let chair = world.items.insert(Item::new_single(CHAIR));
+    world
+        .internal_add_item_to_tile(pos, chair, CylinderFlags::NO_LIMIT)
+        .expect("map chair");
+
+    load_tile_store_into_world(&mut world, &[]);
+    assert_eq!(tile_types(&world, pos), vec![CHAIR]);
+
+    world.houses.ensure_houses([8]);
+    load_tile_store_into_world(&mut world, &[TileStoreRow::new(8, Vec::new())]);
+    assert_eq!(
+        tile_types(&world, pos),
+        vec![CHAIR],
+        "house 8's save is not house 7's"
+    );
+}
