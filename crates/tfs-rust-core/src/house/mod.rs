@@ -6,6 +6,7 @@
 mod access;
 mod auction;
 mod depot_cash;
+mod kick;
 mod legacy_ids;
 mod look;
 mod offline_payment;

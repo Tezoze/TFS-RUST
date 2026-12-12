@@ -102,6 +102,7 @@ impl GameWorld {
                     .copied()
                     .or_else(|| online.get(name).copied())
             });
+        self.house_access_list_changed(session.house_id, session.list_id);
         self.houses.edit_sessions.remove(&guid);
         self.queue_unresolved_house_names(session.house_id, session.list_id, &text);
         true
@@ -279,6 +280,7 @@ impl GameWorld {
                     .copied()
                     .or_else(|| online.get(name).copied())
             });
+        self.house_access_list_changed(house_id, list_id);
         self.houses.edit_sessions.remove(&guid);
         self.queue_unresolved_house_names(house_id, list_id, &text);
         true

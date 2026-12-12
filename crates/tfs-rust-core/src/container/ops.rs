@@ -6,7 +6,6 @@
 
 use crate::container::ui::ContainerContentChange;
 use crate::container::{ContainerIterator, ContainerType};
-use crate::creature::CreatureKind;
 use crate::cylinder::{
     Cylinder, CylinderFlags, INDEX_ADD_WHEREVER, INDEX_MOVE_UP, INDEX_WHEREEVER,
 };
@@ -14,7 +13,6 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::player_inventory_query_add::PlayerDestResolution;
 use crate::return_value::ReturnValue;
-use crate::tile::Tile;
 /// Result of `Container::queryDestination` (`container.cpp` ~369–428).
 pub(crate) enum ContainerDestResolution {
     /// Keep adding to this container (`subCylinder == this` in C++).
@@ -67,31 +65,6 @@ impl GameWorld {
             .get(container_item_id)
             .and_then(|i| self.items_db.items.get(&i.item_type))
             .is_some_and(|t| t.is_chest())
-    }
-
-    fn house_invite_blocks_container_add(
-        &self,
-        container_item_id: ItemId,
-        actor: CreatureId,
-    ) -> Option<ReturnValue> {
-        let root = self.top_container_item_id(container_item_id);
-        let pos = self.script_item_position(root)?;
-        let tile = self.map.get_tile(pos)?;
-        let house_id = match tile {
-            Tile::House(h) => h.house_id,
-            Tile::Normal(_) => return None,
-        };
-        let CreatureKind::Player(p) = self.creatures.get(actor)? else {
-            return None;
-        };
-        if self
-            .houses
-            .is_invited(house_id, &crate::house::HouseVisitor::of(p))
-        {
-            None
-        } else {
-            Some(ReturnValue::PlayerIsNotInvited)
-        }
     }
 
     /// TFS `Item::equals` for stacking — minimal: same type, fluid, charges (`item.cpp`).
@@ -320,11 +293,8 @@ impl GameWorld {
             }
         }
 
-        if let Some(actor) = actor
-            && let Some(rv) = self.house_invite_blocks_container_add(container_item_id, actor)
-        {
-            return Err(rv);
-        }
+        // No house check: 7.72 `Move` (`operate.c`) never asks `IsInvited`; the only
+        // house gate is the walk (`TPlayer::MovePossible`, `crplayer.c:1931`).
 
         // 772 `CheckWeight(ConOwnerID, Obj, Count)` (`operate.cc:806` / `Move:1367-1369`):
         // the destination container's owner pays the weight, not the actor.
@@ -828,11 +798,44 @@ mod depot_query_tests {
     use tfs_rust_common::Position;
 
     use crate::container::Container;
+    use crate::creature::CreatureKind;
     use crate::cylinder::CylinderFlags;
     use crate::item::Item;
     use crate::item::constants::ITEM_INBOX;
     use crate::return_value::ReturnValue;
     use crate::test_world::support::{insert_player, minimal_world, test_player};
+
+    /// 7.72 `Move` has no house check (`operate.c`); only walking in is gated
+    /// (`crplayer.c:1931`). An uninvited player beside the house fills a bag lying on it.
+    #[test]
+    fn uninvited_player_adds_into_bag_on_house_tile() {
+        use crate::tile::{HouseTile, Tile, TileBody};
+        use tfs_rust_common::PlayerGuid;
+
+        let mut world = minimal_world();
+        let house_pos = Position::new(50, 50, 7);
+        world.map.insert_tile(
+            house_pos,
+            Tile::House(HouseTile {
+                inner: TileBody::new(),
+                house_id: 1,
+            }),
+        );
+        world.houses.ensure_houses([1]);
+        world.houses.set_owner(1, PlayerGuid::new(10));
+        let bag = world.items.insert(Item::new_single(1987));
+        world.container_registry.register(Container::new(bag, 8));
+        world
+            .internal_add_item_to_tile(house_pos, bag, CylinderFlags::NO_LIMIT)
+            .expect("bag on house tile");
+        let cid = insert_player(
+            &mut world,
+            test_player("Stranger", Position::new(51, 50, 7)),
+        );
+        let coin = world.items.insert(Item::new_single(2148));
+        let ret = world.container_query_add(bag, -1, coin, 1, CylinderFlags::NONE, Some(cid));
+        assert_eq!(ret, Ok(()));
+    }
 
     #[test]
     fn inbox_blocks_player_move_without_no_limit() {
