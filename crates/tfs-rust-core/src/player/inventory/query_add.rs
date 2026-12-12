@@ -413,6 +413,37 @@ impl GameWorld {
         })
     }
 
+    /// 772 `CheckInventoryPlace` (`operate.cc:734-790`): may `item_id` go into the empty body
+    /// slot `slot`? `old_obj` is leaving the body, so it does not block a hand.
+    pub(crate) fn check_inventory_place(
+        &self,
+        cid: CreatureId,
+        slot: u8,
+        item_id: ItemId,
+        old_obj: ItemId,
+    ) -> Result<(), ReturnValue> {
+        let item = self.items.get(item_id).ok_or(ReturnValue::NotPossible)?;
+        let it = self
+            .items_db
+            .items
+            .get(&item.item_type)
+            .ok_or(ReturnValue::NotPossible)?;
+        let hand = |s: InventorySlot| {
+            self.occupied_slot(cid, s as u8)
+                .filter(|o| o.item_id != old_obj)
+        };
+        evaluate_player_inventory_slot_query_with_split(
+            slot,
+            self.mechanics.profile.classic_equipment_slots,
+            it,
+            item_id,
+            item.count,
+            hand(InventorySlot::Left),
+            hand(InventorySlot::Right),
+            false,
+        )
+    }
+
     /// C++ `Player::getThingIndex` — `player.cpp` ~2954–2961 (equipment slots 1–10 only).
     pub(crate) fn inventory_thing_index(
         &self,

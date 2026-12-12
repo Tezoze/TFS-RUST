@@ -403,21 +403,14 @@ impl GameWorld {
             self.close_trade_pair(a, b, false);
             return;
         }
-        if let Err(rv) = self.validate_trade_accept(a, b, item_a, item_b) {
-            if let Some(conn) = self.conn_for_creature(a) {
-                self.send_cancel_message(conn, rv);
-            }
-            self.close_trade_pair(a, b, false);
-            return;
-        }
-        let dest_a = self.trade_dest_cylinder(b, item_a);
-        let dest_b = self.trade_dest_cylinder(a, item_b);
-        let (Some(dest_a), Some(dest_b)) = (dest_a, dest_b) else {
-            if let Some(conn) = self.conn_for_creature(a) {
-                self.send_cancel_message(conn, ReturnValue::NotEnoughRoom);
-            }
-            self.close_trade_pair(a, b, false);
-            return;
+        // Both sides are checked and both destinations found before anything moves.
+        let dest_a = match self.check_trade_side(a, b, item_a, item_b) {
+            Ok(dest) => dest,
+            Err(fail) => return self.fail_trade_accept(a, b, fail),
+        };
+        let dest_b = match self.check_trade_side(b, a, item_b, item_a) {
+            Ok(dest) => dest,
+            Err(fail) => return self.fail_trade_accept(a, b, fail),
         };
         let trade_snapshot = crate::analytics::economy::snapshot_trade(self, a, b, item_a, item_b);
         self.trades.sides.remove(&a);
@@ -467,19 +460,36 @@ impl GameWorld {
         self.queue_trade_pair_save(a, b);
     }
 
-    fn validate_trade_accept(
+    /// One side of `TPlayer::AcceptTrade` (`crplayer.cc:868-958`): `cur` gives `obj` to `other`.
+    /// Returns where `obj` lands, or the player to tell and the reason.
+    fn check_trade_side(
+        &mut self,
+        cur: CreatureId,
+        other: CreatureId,
+        obj: ItemId,
+        other_obj: ItemId,
+    ) -> Result<Cylinder, (CreatureId, ReturnValue)> {
+        if !self.trade_item_accessible(cur, obj) {
+            return Err((cur, ReturnValue::NotPossible));
+        }
+        // TOOHEAVY and NOROOM go to the receiver (`crplayer.cc:961-965`).
+        self.check_trade_carry(other, obj, other_obj)
+            .map_err(|rv| (other, rv))?;
+        self.trade_dest_cylinder(other, obj, other_obj)
+            .ok_or((other, ReturnValue::NotEnoughRoom))
+    }
+
+    /// Failed accept (`crplayer.cc:960-972`): tell one player, close both windows, move nothing.
+    fn fail_trade_accept(
         &mut self,
         a: CreatureId,
         b: CreatureId,
-        item_a: ItemId,
-        item_b: ItemId,
-    ) -> Result<(), ReturnValue> {
-        if !self.trade_item_accessible(a, item_a) || !self.trade_item_accessible(b, item_b) {
-            return Err(ReturnValue::NotPossible);
+        (to, rv): (CreatureId, ReturnValue),
+    ) {
+        if let Some(conn) = self.conn_for_creature(to) {
+            self.send_cancel_message(conn, rv);
         }
-        self.check_trade_carry(b, item_a, item_b)?;
-        self.check_trade_carry(a, item_b, item_a)?;
-        Ok(())
+        self.close_trade_pair(a, b, false);
     }
 
     fn check_trade_carry(
@@ -503,25 +513,83 @@ impl GameWorld {
         Ok(())
     }
 
-    fn trade_dest_cylinder(&mut self, receiver: CreatureId, item_id: ItemId) -> Option<Cylinder> {
+    /// Where `incoming` lands on `receiver` (`crplayer.cc:910-958` `TPlayer::AcceptTrade`):
+    /// an empty body slot that takes it, else a body container with room. Objects with a
+    /// movement event try the containers first. `outgoing` is the receiver's own offer; it
+    /// leaves the body first, so it frees its container place and never is the destination.
+    fn trade_dest_cylinder(
+        &mut self,
+        receiver: CreatureId,
+        incoming: ItemId,
+        outgoing: ItemId,
+    ) -> Option<Cylinder> {
         self.hydrate_player_equipment_containers(receiver);
-        if self.query_add_item_to_inventory(receiver, item_id).is_ok() {
-            let backpack = match self.creatures.get(receiver) {
-                Some(CreatureKind::Player(p)) => p.equipment_slots[2],
-                _ => None,
+        let slots = self.creatures.player(receiver)?.equipment_slots;
+        let item_type = self.items.get(incoming)?.item_type;
+        let mut containers_first = self.item_has_movement_event(item_type);
+        for _ in 0..2 {
+            let dest = if containers_first {
+                self.trade_dest_body_container(&slots, outgoing)
+            } else {
+                self.trade_dest_empty_slot(receiver, &slots, incoming, outgoing)
             };
-            if let Some(bp) = backpack {
-                return Some(Cylinder::Container {
-                    item_id: bp,
-                    index: crate::cylinder::INDEX_WHEREEVER,
-                });
+            if dest.is_some() {
+                return dest;
             }
-            return Some(Cylinder::Inventory {
-                player_id: receiver,
-                slot: InventorySlot::Wherever as u8,
-            });
+            containers_first = !containers_first;
         }
         None
+    }
+
+    /// First empty body slot (`INVENTORY_FIRST..=INVENTORY_LAST`) that `CheckInventoryPlace` accepts.
+    fn trade_dest_empty_slot(
+        &self,
+        receiver: CreatureId,
+        slots: &[Option<ItemId>; 11],
+        incoming: ItemId,
+        outgoing: ItemId,
+    ) -> Option<Cylinder> {
+        (1..=10u8)
+            .find(|&slot| {
+                slots[usize::from(slot - 1)].is_none()
+                    && self
+                        .check_inventory_place(receiver, slot, incoming, outgoing)
+                        .is_ok()
+            })
+            .map(|slot| Cylinder::Inventory {
+                player_id: receiver,
+                slot,
+            })
+    }
+
+    /// First body container whose direct contents stay within its capacity with one more object.
+    fn trade_dest_body_container(
+        &self,
+        slots: &[Option<ItemId>; 11],
+        outgoing: ItemId,
+    ) -> Option<Cylinder> {
+        let outgoing_parent = match self.items.get(outgoing).and_then(|i| i.parent) {
+            Some(Cylinder::Container { item_id, .. }) => Some(item_id),
+            _ => None,
+        };
+        slots[..10]
+            .iter()
+            .flatten()
+            .copied()
+            .find(|&body| {
+                if body == outgoing {
+                    return false;
+                }
+                let Some(c) = self.container_registry.get(body) else {
+                    return false;
+                };
+                let leaving = u32::from(outgoing_parent == Some(body));
+                (c.items.len() as u32 + 1).saturating_sub(leaving) <= c.capacity
+            })
+            .map(|body| Cylinder::Container {
+                item_id: body,
+                index: crate::cylinder::INDEX_WHEREEVER,
+            })
     }
 
     /// `TPlayer::RejectTrade` (`crplayer.cc:990-1000`).
@@ -945,6 +1013,83 @@ mod tests {
         assert!(world.trade_item_accessible(a, gold_b));
         assert!(!world.trade_item_accessible(a, gold_a));
         assert!(!world.trade_item_accessible(b, gold_b));
+    }
+
+    /// Bob carries a full one-place backpack and fills every body slot but `free_slot`.
+    fn stuff_bob(world: &mut GameWorld, b: CreatureId, free_slot: Option<u8>) {
+        let bp = world.items.insert(Item::new_single(1987));
+        world
+            .internal_add_item_to_inventory_slot(b, InventorySlot::Backpack as u8, bp)
+            .expect("backpack slot");
+        let mut reg = std::mem::take(&mut world.container_registry);
+        reg.register(Container::new(bp, 1));
+        world.container_registry = reg;
+        let stuffed = world.items.insert(Item::new(2148, 1));
+        world
+            .container_add_thing(bp, 0, stuffed)
+            .expect("fill backpack");
+        for slot in 1..=10u8 {
+            if Some(slot) != free_slot && world.get_player_inventory_item(b, slot).is_none() {
+                let filler = world.items.insert(Item::new(2148, 1));
+                world
+                    .internal_add_item_to_inventory_slot(b, slot, filler)
+                    .expect("filler slot");
+            }
+        }
+    }
+
+    fn conn_got_text(world: &GameWorld, conn: ConnId, text: &str) -> bool {
+        world.sessions.outgoing.get(&conn).is_some_and(|q| {
+            q.iter()
+                .any(|p| p.as_ref().windows(text.len()).any(|w| w == text.as_bytes()))
+        })
+    }
+
+    /// `crplayer.cc:910-972`: no place on the receiver's body ends the trade before any move.
+    #[test]
+    fn accept_without_room_moves_nothing_and_tells_the_receiver() {
+        let (mut world, a, b, gold_a, gold_b) = two_traders();
+        equip_backpack(&mut world, a);
+        stuff_bob(&mut world, b, None);
+        world.internal_start_trade(a, b, gold_a, None).unwrap();
+        world.internal_start_trade(b, a, gold_b, None).unwrap();
+        world.player_accept_trade(a);
+        world.sessions.outgoing.clear();
+        world.player_accept_trade(b);
+        assert!(world.trades.sides.is_empty());
+        assert_eq!(
+            world.items.get(gold_a).and_then(|i| i.parent),
+            Some(Cylinder::Tile {
+                pos: Position::new(100, 100, 7)
+            })
+        );
+        assert_eq!(
+            world.items.get(gold_b).and_then(|i| i.parent),
+            Some(Cylinder::Tile {
+                pos: Position::new(101, 100, 7)
+            })
+        );
+        let no_room = ReturnValue::NotEnoughRoom.description();
+        assert!(conn_got_text(&world, ConnId(2), no_room));
+        assert!(!conn_got_text(&world, ConnId(1), no_room));
+    }
+
+    /// A full backpack is fine when a body slot is free: the object goes there.
+    #[test]
+    fn accept_with_full_backpack_uses_a_free_body_slot() {
+        let (mut world, a, b, gold_a, gold_b) = two_traders();
+        // 772 body rules: the ammo place takes any object (`operate.cc:741`).
+        world.mechanics.profile.classic_equipment_slots = true;
+        equip_backpack(&mut world, a);
+        let ammo = InventorySlot::Ammo as u8;
+        stuff_bob(&mut world, b, Some(ammo));
+        world.internal_start_trade(a, b, gold_a, None).unwrap();
+        world.internal_start_trade(b, a, gold_b, None).unwrap();
+        world.player_accept_trade(a);
+        world.player_accept_trade(b);
+        assert!(world.trades.sides.is_empty());
+        assert_eq!(world.get_player_inventory_item(b, ammo), Some(gold_a));
+        assert!(world.trade_item_accessible(a, gold_b));
     }
 
     #[test]
