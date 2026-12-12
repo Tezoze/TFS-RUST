@@ -257,6 +257,8 @@ pub struct ObjectsSrvFlags {
     pub bank: bool,
     pub unpass: bool,
     pub distuse: bool,
+    /// `Corpse` (`enums.hh`): corpse contents are deleted on `Empty` (`operate.c:1184`).
+    pub corpse: bool,
 }
 
 fn parse_flags(block: &str) -> ObjectsSrvFlags {
@@ -270,6 +272,7 @@ fn parse_flags(block: &str) -> ObjectsSrvFlags {
         bank: flags.contains(&"Bank"),
         unpass: flags.contains(&"Unpass"),
         distuse: flags.contains(&"DistUse"),
+        corpse: flags.contains(&"Corpse"),
     }
 }
 
@@ -426,8 +429,42 @@ mod tests {
     use std::path::PathBuf;
 
     fn repo_objects_srv() -> Option<PathBuf> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../reference");
         reference_objects_srv_under(root)
+    }
+
+    /// `items.ron` `corpse_type` marks exactly the `objects.srv` `Corpse` types; decorative
+    /// map corpses (e.g. 4249 "a dead troll") are plain containers in 7.72.
+    #[test]
+    fn items_ron_corpses_match_objects_srv_corpse_flag() {
+        let Some(srv) = repo_objects_srv() else {
+            return;
+        };
+        let types = parse_all_types(&srv).expect("objects.srv");
+        let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
+        let db = crate::items::ItemDatabase::load_ron(&ron).expect("772 items.ron");
+        let mut wrong: Vec<u16> = db
+            .items
+            .iter()
+            .filter(|(id, it)| it.is_corpse() != types.get(&id.0).is_some_and(|t| t.flags.corpse))
+            .map(|(id, _)| id.0)
+            .collect();
+        wrong.extend(
+            types
+                .values()
+                .filter(|t| {
+                    t.flags.corpse
+                        && !db
+                            .items
+                            .contains_key(&tfs_rust_common::ItemTypeId(t.type_id))
+                })
+                .map(|t| t.type_id),
+        );
+        wrong.sort_unstable();
+        assert!(
+            wrong.is_empty(),
+            "corpse flag differs from objects.srv: {wrong:?}"
+        );
     }
 
     #[test]
