@@ -392,8 +392,6 @@ fn formula_skill_classic_probe_rolls_once() {
         50,
         1.0,
         0.0,
-        1.0,
-        0.0,
         &parity,
     );
     assert_eq!(lo, hi, "772 FORMULA_SKILL must not re-roll over a range");
@@ -404,28 +402,103 @@ fn formula_skill_classic_probe_rolls_once() {
     );
 }
 
-/// Modern FORMULA_SKILL max = TFS `getMaxWeaponDamage`.
+/// 1098 shares the 800 player attack tuning; the TFS weapon formula is gone.
 #[test]
-fn formula_skill_modern_tfs_closed_form() {
-    let profile = p1098().profile;
-    // floor(0.085*80*40*1) + floor(50/5) = 272 + 10 = 282
+fn player_attack_tuning_1098_matches_800() {
+    assert_eq!(p1098().profile.attack_tuning, p800().profile.attack_tuning);
+    let hooks = FormulaHooks::default();
+    let roll = |m: &Mechanics| {
+        let parity = GlibcRngState::seed(11);
+        player_weapon_damage(
+            &m.profile,
+            &hooks,
+            80,
+            40,
+            FightMode::Offensive,
+            100,
+            true,
+            &parity,
+        )
+    };
+    assert_eq!(roll(&p1098()), roll(&p800()));
+}
+
+fn p800() -> Mechanics {
+    Mechanics::for_version(ProtocolVersion::V800)
+}
+
+/// 772 player attack roll is `ProbeValue` for every die: `R * attack * (skill*5 + 50) / 10000`
+/// (`crskill.c` `TSkillProbe::ProbeValue`), with no level term and no distance minimum.
+#[test]
+fn player_attack_sample_772_is_probe_value() {
+    let m = p772();
+    for (skill, attack, level) in [(10, 5, 1), (50, 36, 100), (87, 43, 250), (120, 60, 8)] {
+        for r in 0..=99 {
+            let want = classic_probe_sample_raw(skill, attack, m.profile.damage_probe, r);
+            for distance in [false, true] {
+                assert_eq!(
+                    player_attack_sample(
+                        m.profile.attack_tuning,
+                        skill,
+                        attack,
+                        level,
+                        distance,
+                        r
+                    ),
+                    want,
+                    "skill {skill} attack {attack} level {level} roll {r}"
+                );
+            }
+        }
+    }
+}
+
+/// 800 player attack roll: `attack * (skill + 4) / 14 + level / 5` (owner-approved theory).
+#[test]
+fn player_attack_sample_800_adds_skill_slope_and_level() {
+    let t = p800().profile.attack_tuning;
+    // Skill 50, attack 30 on full attack (36), level 100: max = 36 * 54 / 14 + 20 = 158.86.
+    assert_eq!(player_attack_sample(t, 50, 36, 100, false, 0), 0);
+    assert_eq!(player_attack_sample(t, 50, 36, 100, false, 50), 79);
+    assert_eq!(player_attack_sample(t, 50, 36, 100, false, 99), 157);
+    // Distance rolls up from level / 5 = 20.
+    assert_eq!(player_attack_sample(t, 50, 36, 100, true, 0), 20);
+    assert_eq!(player_attack_sample(t, 50, 36, 100, true, 99), 157);
+    // Level alone moves the result.
+    assert_eq!(player_attack_sample(t, 50, 36, 0, false, 99), 137);
+}
+
+/// The same dice give the 772 and 800 players different damage, and monsters are unaffected.
+#[test]
+fn player_weapon_damage_800_differs_from_772_and_spares_monsters() {
+    let hooks = FormulaHooks::default();
+    let (m772, m800) = (p772(), p800());
+    let roll = |m: &Mechanics, player: bool| {
+        let parity = GlibcRngState::seed(7);
+        if player {
+            player_weapon_damage(
+                &m.profile,
+                &hooks,
+                80,
+                40,
+                FightMode::Balanced,
+                100,
+                false,
+                &parity,
+            )
+        } else {
+            weapon_damage(&m.profile, &hooks, 80, 40, FightMode::Balanced, 0, &parity)
+        }
+    };
+    assert_eq!(roll(&m772, true), roll(&m772, false));
+    assert_eq!(roll(&m800, false), roll(&m772, false));
+    let r = GlibcRngState::seed(7).probe_random_factor(99);
     assert_eq!(
-        formula_skill_weapon_max(&profile, 80, 40, FightMode::Balanced, 50, 1.0),
-        282
+        roll(&m800, true),
+        player_attack_sample(m800.profile.attack_tuning, 80, 40, 100, false, r)
     );
-    let parity = GlibcRngState::seed(1);
-    let (lo, hi) = formula_skill_damage_bounds(
-        &profile,
-        &FormulaHooks::default(),
-        80,
-        40,
-        FightMode::Balanced,
-        50,
-        1.0,
-        0.0,
-        1.0,
-        0.0,
-        &parity,
+    assert_eq!(
+        roll(&m800, true),
+        i32::try_from((i64::from(r) * (40 * 84 + 20 * 14)) / 1400).unwrap()
     );
-    assert_eq!((lo, hi), (0, 282));
 }

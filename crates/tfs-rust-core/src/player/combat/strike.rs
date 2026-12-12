@@ -16,7 +16,7 @@
 
 use tfs_rust_common::enums::CombatType;
 
-use crate::combat::math::weapon_damage;
+use crate::combat::math::player_weapon_damage;
 use crate::combat::{CombatDamage, CombatParams};
 use crate::creature::{CreatureKind, roll_target_defense};
 use crate::game_world::GameWorld;
@@ -48,11 +48,8 @@ impl GameWorld {
                 Some(CreatureKind::Player(p)) => (
                     p.level,
                     p.attack_mode,
-                    // N1 — vocation `formula.melee_damage` is 1098-only (`DamageFormula::Modern`).
-                    if matches!(
-                        self.mechanics.profile.damage_formula,
-                        crate::formulas::DamageFormula::Modern
-                    ) {
+                    // N1 — vocation `formula.melee_damage` applies only when the profile turns it on.
+                    if self.mechanics.profile.vocation_damage_multipliers {
                         f64::from(p.vocation_profile.formula.melee_damage)
                     } else {
                         1.0
@@ -97,13 +94,14 @@ impl GameWorld {
                 _ => return,
             };
             // `GetAttackDamage` — fight-mode-scaled probe roll (`crcombat.cc:220`).
-            let attack_roll = weapon_damage(
+            let attack_roll = player_weapon_damage(
                 &profile,
                 hooks,
                 skill,
                 atk_value,
                 mode,
                 level,
+                false,
                 &self.parity_rng,
             );
             (f64::from(attack_roll) * melee_mult).floor() as i32

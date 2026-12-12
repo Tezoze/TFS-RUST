@@ -878,21 +878,20 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         }
     }
 
-    /// `COMBAT_FORMULA_SKILL` — TFS `setFormula` shape; 772 rolls one ProbeValue
-    /// (`GetAttackDamage`), 1098 keeps TFS max + `[minb, hi]` range.
+    /// `COMBAT_FORMULA_SKILL` — TFS `setFormula` shape; rolls one ProbeValue sample
+    /// (`GetAttackDamage`) for every client version.
     fn get_formula_skill_damage_bounds(
         &self,
         creature_id: tfs_rust_common::ScriptCreatureId,
         _min_a: f64,
-        min_b: f64,
+        _min_b: f64,
         max_a: f64,
         max_b: f64,
     ) -> (i32, i32) {
-        use crate::combat::math::{FightMode, classic_probe_sample, formula_skill_weapon_max};
-        use crate::formulas::DamageFormula;
+        use crate::combat::math::{FightMode, classic_probe_sample};
 
         let params = self.get_player_weapon_combat_params(creature_id);
-        let level = self.get_player_level(creature_id).unwrap_or(1).max(0) as u32;
+        let level = self.get_player_level(creature_id).unwrap_or(1).max(0);
         let mode = self
             .resolve_creature_from_script(creature_id)
             .and_then(|cid| self.creatures.get(cid))
@@ -901,46 +900,28 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 CreatureKind::Monster(_) | CreatureKind::Npc(_) => FightMode::Balanced,
             });
 
-        match self.mechanics.profile.damage_formula {
-            DamageFormula::ClassicProbe => {
-                // One ProbeValue sample — same shape as `GetAttackDamage` (`crcombat.cc:220`).
-                // Uses per-world glibc via `parity_random` (`&self`-accessible).
-                let rolled = if let Some(v) = self.mechanics.hooks.weapon_damage(
-                    params.skill,
-                    params.attack,
-                    mode.code(),
-                    level as i32,
-                ) {
-                    v.max(0)
-                } else {
-                    let max_roll = self.mechanics.profile.damage_probe.random_max.max(0);
-                    let factor =
-                        (self.parity_random(0, max_roll) + self.parity_random(0, max_roll)) / 2;
-                    classic_probe_sample(
-                        &self.mechanics.profile,
-                        params.skill,
-                        params.attack,
-                        mode,
-                        factor,
-                    )
-                };
-                let v = (f64::from(rolled) * max_a + max_b).round() as i32;
-                (v, v)
-            }
-            DamageFormula::Modern => {
-                let weapon_max = formula_skill_weapon_max(
-                    &self.mechanics.profile,
-                    params.skill,
-                    params.attack,
-                    mode,
-                    level,
-                    params.attack_factor,
-                );
-                let lo = min_b as i32;
-                let hi = (f64::from(weapon_max) * max_a + max_b).round() as i32;
-                (lo, hi.max(lo))
-            }
-        }
+        // One ProbeValue sample — same shape as `GetAttackDamage` (`crcombat.cc:220`).
+        // Uses per-world glibc via `parity_random` (`&self`-accessible).
+        let rolled = if let Some(v) =
+            self.mechanics
+                .hooks
+                .weapon_damage(params.skill, params.attack, mode.code(), level)
+        {
+            v.max(0)
+        } else {
+            let max_roll = self.mechanics.profile.damage_probe.random_max.max(0);
+            let factor = (self.parity_random(0, max_roll) + self.parity_random(0, max_roll)) / 2;
+            classic_probe_sample(
+                &self.mechanics.profile,
+                params.skill,
+                params.attack,
+                mode,
+                level,
+                factor,
+            )
+        };
+        let v = (f64::from(rolled) * max_a + max_b).round() as i32;
+        (v, v)
     }
 
     fn get_spell_coeff(&self) -> (i32, i32) {

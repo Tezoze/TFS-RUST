@@ -100,9 +100,9 @@ pub fn death_loss_amount(total: u64, fraction: f64) -> u64 {
 
 /// Era-aware death loss fraction — M6.
 ///
-/// 772 (`ClassicProbe`): flat `(promoted ? 7 : 10) - blessings` percent from
+/// 772 (`Flat`): flat `(promoted ? 7 : 10) - blessings` percent from
 /// `profile.death_penalty` (`crplayer.cc:344-360`).
-/// 1098 (`Modern`): TFS curve via [`death_loss_fraction`].
+/// 1098 (`Curve`): TFS curve via [`death_loss_fraction`].
 pub fn death_loss_fraction_for_profile(
     profile: &MechanicsProfile,
     config: &ConfigManager,
@@ -111,12 +111,12 @@ pub fn death_loss_fraction_for_profile(
     blessings: i8,
     promoted: bool,
 ) -> f64 {
-    match profile.damage_formula {
-        crate::formulas::DamageFormula::ClassicProbe => profile
+    match profile.death_penalty_model {
+        crate::formulas::DeathPenaltyModel::Flat => profile
             .death_penalty
             .loss_fraction(promoted, blessing_count(blessings))
             .clamp(0.0, 1.0),
-        crate::formulas::DamageFormula::Modern => {
+        crate::formulas::DeathPenaltyModel::Curve => {
             death_loss_fraction(config, level, experience, blessings)
         }
     }
@@ -219,8 +219,8 @@ pub fn handle_creature_death(
         if let Some(v) = world.creatures.player_mut(victim) {
             let promoted = victim_active_promotion;
             if matches!(
-                world.mechanics.profile.damage_formula,
-                crate::formulas::DamageFormula::ClassicProbe
+                world.mechanics.profile.death_penalty_model,
+                crate::formulas::DeathPenaltyModel::Flat
             ) {
                 let storage = v.persist.as_ref().map(|b| b.storage.clone());
                 if let Some(storage) = storage {
@@ -251,8 +251,8 @@ pub fn handle_creature_death(
                 victim_exp_loss: lose,
             });
             if matches!(
-                world.mechanics.profile.damage_formula,
-                crate::formulas::DamageFormula::ClassicProbe
+                world.mechanics.profile.death_penalty_model,
+                crate::formulas::DeathPenaltyModel::Flat
             ) {
                 crate::blessing::consume_counted_blessings(v);
             } else {

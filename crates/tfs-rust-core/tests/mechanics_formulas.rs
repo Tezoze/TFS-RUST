@@ -109,6 +109,30 @@ fn shipped_800_formulas_match_772_except_stamina() {
     era_800.stamina_max_minutes = 0;
     era_800.spell_coeff = loaded_772.profile.spell_coeff;
     era_800.player_speed_model = loaded_772.profile.player_speed_model;
+    // 800.lua `attackTuning`: attack * (skill + 4) / 14 + level / 5, distance minimum level / 5.
+    let atk = era_800.attack_tuning;
+    assert_eq!(
+        (
+            atk.skill_mult,
+            atk.skill_base,
+            atk.divisor,
+            atk.level_div,
+            atk.distance_min_level_div
+        ),
+        (1, 4, 14, 5, 5)
+    );
+    let atk_772 = loaded_772.profile.attack_tuning;
+    assert_eq!(
+        (
+            atk_772.skill_mult,
+            atk_772.skill_base,
+            atk_772.divisor,
+            atk_772.level_div,
+            atk_772.distance_min_level_div
+        ),
+        (5, 50, 100, 0, 0)
+    );
+    era_800.attack_tuning = atk_772;
     assert_eq!(era_800, loaded_772.profile);
     assert!(loaded_800.hooks.weapon_damage(10, 50, 1, 8).is_none());
 }

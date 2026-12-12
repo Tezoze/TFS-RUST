@@ -76,20 +76,20 @@ pub enum DistanceKeep {
     Fixed(i32),
 }
 
-/// Weapon-damage formula selector (combat).
+/// Player death-loss model (`formulas.deathPenalty`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DamageFormula {
-    /// 772 `ProbeValue` — `((rand%100+rand%100)/2) * max * / 10000` (`crskill.cc:535`).
-    ClassicProbe,
-    /// TFS modern level/skill weapon formula (`weapons.cpp`).
-    Modern,
+pub enum DeathPenaltyModel {
+    /// 772 flat percent with counted quest blessings — `TPlayer::Death` (`crplayer.cc:344-360`).
+    Flat,
+    /// Level-scaled loss curve with blessing bits (`death_loss_fraction`).
+    Curve,
 }
 
 /// 772 flat death-penalty percent — `TPlayer::Death` (`crplayer.cc:344-360`).
 ///
 /// `LossPercent = (promoted ? promoted_percent : base_percent) - blessing_count * per_blessing`,
 /// applied as `DecreasePercent(LossPercent)` to exp + all 8 skills (`crskill.cc:73-77`).
-/// Used when `damage_formula == ClassicProbe`; 1098 uses the TFS curve (`death_loss_fraction`).
+/// Used when `death_penalty_model == Flat`; 1098 uses the curve (`death_loss_fraction`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeathPenalty {
     /// Base loss percent when not promoted (772: 10).
@@ -164,6 +164,40 @@ pub struct DamageProbeTuning {
     pub skill_base: i32,
     /// Random upper bound (inclusive) for each roll term.
     pub random_max: i32,
+}
+
+/// Player weapon-attack roll constants (`formulas.attackTuning`).
+///
+/// `max = attack * (skill * skill_mult + skill_base) / divisor + level / level_div`, rolled with
+/// the `ProbeValue` dice (`crskill.c` `TSkillProbe::ProbeValue`). 772 is `5 / 50 / 100` with no
+/// level term, which is the decompile's `GetAttackDamage`. 800 is the owner-approved post-8.0
+/// theory `attack * (skill + 4) / 14 + level / 5` (no CipSoft source). Monsters and the defense
+/// roll stay on [`DamageProbeTuning`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttackTuning {
+    /// Multiplier on the skill.
+    pub skill_mult: i32,
+    /// Flat term added to the scaled skill.
+    pub skill_base: i32,
+    /// Divisor of `attack * (skill * skill_mult + skill_base)`.
+    pub divisor: i32,
+    /// Adds `level / level_div` to the maximum. 0 turns the level term off.
+    pub level_div: i32,
+    /// Distance attacks roll from `level / distance_min_level_div`. 0 rolls from 0.
+    pub distance_min_level_div: i32,
+}
+
+impl AttackTuning {
+    /// 772 `ProbeValue` constants taken from the shared probe tuning.
+    pub const fn classic(probe: DamageProbeTuning) -> Self {
+        Self {
+            skill_mult: probe.skill_mult,
+            skill_base: probe.skill_base,
+            divisor: 100,
+            level_div: 0,
+            distance_min_level_div: 0,
+        }
+    }
 }
 
 /// Randomized armor tuning constants (startup-loaded Tier-1).
@@ -452,10 +486,14 @@ pub struct MechanicsProfile {
     pub weakest_target_metric: WeakestTargetMetric,
     /// Monster distance-keeping range.
     pub distance_keep: DistanceKeep,
-    /// Weapon damage formula.
-    pub damage_formula: DamageFormula,
+    /// Player death-loss model.
+    pub death_penalty_model: DeathPenaltyModel,
+    /// Whether vocation `meleeDamage` / `distDamage` multipliers scale the player attack roll.
+    pub vocation_damage_multipliers: bool,
     /// Probe-value damage constants.
     pub damage_probe: DamageProbeTuning,
+    /// Player weapon-attack roll constants.
+    pub attack_tuning: AttackTuning,
     /// Randomized armor constants.
     pub armor_random: ArmorRandomTuning,
     /// DoT condition constants.
@@ -508,7 +546,7 @@ pub struct MechanicsProfile {
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
     pub npc: NpcTuning,
-    /// 772 flat death-penalty percent (used when `damage_formula == ClassicProbe`).
+    /// 772 flat death-penalty percent (used when `death_penalty_model == Flat`).
     pub death_penalty: DeathPenalty,
     /// Depot locker child layout — 772: single depot chest; 1098: market + inbox + unified.
     pub depot_locker_structure: DepotLockerStructure,
@@ -658,7 +696,7 @@ impl MechanicsProfile {
     /// Built-in defaults per era — fallback when `data/formulas/<v>.lua` is absent.
     pub fn for_version(version: ProtocolVersion) -> Self {
         let mut p = match version.raw() {
-            // 800 shares this profile except the stamina pool (`data/formulas/800.lua`).
+            // 800 shares this profile except stamina, spell and player attack tuning (`800.lua`).
             772 | 800 => Self {
                 beat_ms: 50,
                 // 772 `.tibia` config sets Beat=50 (config.cc:187 overrides default 200);
@@ -680,11 +718,29 @@ impl MechanicsProfile {
                 },
                 weakest_target_metric: WeakestTargetMetric::CurrentHp,
                 distance_keep: DistanceKeep::PerType,
-                damage_formula: DamageFormula::ClassicProbe,
+                death_penalty_model: DeathPenaltyModel::Flat,
+                vocation_damage_multipliers: false,
                 damage_probe: DamageProbeTuning {
                     skill_mult: 5,
                     skill_base: 50,
                     random_max: 99,
+                },
+                attack_tuning: if version.raw() == 800 {
+                    AttackTuning {
+                        skill_mult: 1,
+                        skill_base: 4,
+                        divisor: 14,
+                        level_div: 5,
+                        distance_min_level_div: 5,
+                    }
+                } else {
+                    AttackTuning {
+                        skill_mult: 5,
+                        skill_base: 50,
+                        divisor: 100,
+                        level_div: 0,
+                        distance_min_level_div: 0,
+                    }
                 },
                 armor_random: ArmorRandomTuning {
                     min_armor_for_random: 2,
@@ -766,11 +822,20 @@ impl MechanicsProfile {
                 },
                 weakest_target_metric: WeakestTargetMetric::CurrentHp,
                 distance_keep: DistanceKeep::PerType,
-                damage_formula: DamageFormula::Modern,
+                death_penalty_model: DeathPenaltyModel::Curve,
+                vocation_damage_multipliers: true,
                 damage_probe: DamageProbeTuning {
                     skill_mult: 5,
                     skill_base: 50,
                     random_max: 99,
+                },
+                // Same post-8.0 player formula as 800; see [`AttackTuning`].
+                attack_tuning: AttackTuning {
+                    skill_mult: 1,
+                    skill_base: 4,
+                    divisor: 14,
+                    level_div: 5,
+                    distance_min_level_div: 5,
                 },
                 armor_random: ArmorRandomTuning {
                     min_armor_for_random: 2,
@@ -1115,11 +1180,16 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         "balanced" => PlayerSpeedModel::BalancedLog,
         _ => p.player_speed_model,
     };
-    p.damage_formula = match str_or(&formulas, "damageFormula", "").as_str() {
-        "classic" | "probe" => DamageFormula::ClassicProbe,
-        "modern" => DamageFormula::Modern,
-        _ => p.damage_formula,
+    p.death_penalty_model = match str_or(&formulas, "deathPenalty", "").as_str() {
+        "flat" => DeathPenaltyModel::Flat,
+        "curve" => DeathPenaltyModel::Curve,
+        _ => p.death_penalty_model,
     };
+    p.vocation_damage_multipliers = bool_or(
+        &formulas,
+        "vocationDamageMultipliers",
+        p.vocation_damage_multipliers,
+    );
     p.level_exp = match str_or(&formulas, "levelExp", "").as_str() {
         "delta" | "poly" => LevelExpModel::DeltaPoly,
         "cipsoft" => LevelExpModel::DeltaPoly, // deprecated shard alias
@@ -1253,6 +1323,23 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
                     .clamp(1, i64::from(i32::MAX)),
             ),
         };
+    }
+    if let Ok(Value::Table(atk)) = formulas.get::<Value>("attackTuning") {
+        let field = |key: &str, current: i32, min: i64| -> i32 {
+            saturate(num_or(lua, &atk, key, i64::from(current)).clamp(min, i64::from(i32::MAX)))
+        };
+        let t = p.attack_tuning;
+        p.attack_tuning = AttackTuning {
+            skill_mult: field("skillMult", t.skill_mult, 0),
+            skill_base: field("skillBase", t.skill_base, 0),
+            divisor: field("divisor", t.divisor, 1),
+            level_div: field("levelDiv", t.level_div, 0),
+            distance_min_level_div: field("distanceMinLevelDiv", t.distance_min_level_div, 0),
+        };
+    } else if p.attack_tuning.divisor == 100 && p.attack_tuning.level_div == 0 {
+        // No `attackTuning` on a classic profile: the player attack roll keeps following
+        // `damageTuning`, as it did before the two were split.
+        p.attack_tuning = AttackTuning::classic(p.damage_probe);
     }
     if let Ok(Value::Table(ar)) = formulas.get::<Value>("armorTuning") {
         p.armor_random = ArmorRandomTuning {
@@ -1596,6 +1683,21 @@ mod tests {
         assert_eq!(era_772.spell_coeff.mode, SpellFormulaMode::Scale);
         era_800.stamina_max_minutes = 0;
         era_800.spell_coeff = era_772.spell_coeff;
+        assert_eq!(
+            era_800.attack_tuning,
+            AttackTuning {
+                skill_mult: 1,
+                skill_base: 4,
+                divisor: 14,
+                level_div: 5,
+                distance_min_level_div: 5,
+            }
+        );
+        assert_eq!(
+            era_772.attack_tuning,
+            AttackTuning::classic(era_772.damage_probe)
+        );
+        era_800.attack_tuning = era_772.attack_tuning;
         assert_eq!(era_800, era_772);
     }
 
