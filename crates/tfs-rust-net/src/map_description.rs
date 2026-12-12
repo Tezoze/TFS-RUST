@@ -1395,7 +1395,9 @@ pub fn send_move_creature_player_fill<F: FnMut(u32) -> bool>(
 /// Mover deeper than the client's ten-object field (`old_stack_pos >= 10`): 7.72 treats
 /// the origin as not visible (`sending.cc:658-694` `SendMoveCreature`) and sends
 /// `SendAddField` (`0x6A`) of the mover at `dest` when `dest` is visible from `orig`,
-/// nothing otherwise — never `0xFFFF` + id. The 800 codec keeps the by-id form.
+/// nothing otherwise — never `0xFFFF` + id. The 8.0 client has no by-id form either (its
+/// `0x6D` is always position + stack index); 8.0 sends one full map description at `dest`
+/// instead (`reference/800src/protocolgame.cpp:2019-2020`), see [`notify_go_replaces_view`].
 ///
 /// Callers pass the overall pre-move position (`orig`) and final position (`dest`); the
 /// queryDestination chain must **not** be emitted per segment — that produces an invalid
@@ -1484,6 +1486,24 @@ fn write_self_add_field<F: FnMut(u32) -> bool>(
     codec.write_add_creature(msg, wire);
 }
 
+/// Whether [`send_notify_go_fill`] replaces the client's whole view (`0x64`), so the caller
+/// resets its record of the client's creature bodies instead of shifting it.
+///
+/// True for non-adjacent moves (`SendFullScreen`), and on 8.0 for a mover past the
+/// ten-object field: the 8.0 client cannot address it on the old tile, so 8.0 sends only
+/// `sendMapDescription(newPos)` (`reference/800src/protocolgame.cpp:2019-2020`).
+pub fn notify_go_replaces_view(
+    codec: &Codec,
+    orig: Position,
+    dest: Position,
+    old_stack_pos: i32,
+) -> bool {
+    let far = (i32::from(dest.x) - i32::from(orig.x)).abs() > 1
+        || (i32::from(dest.y) - i32::from(orig.y)).abs() > 1
+        || (i32::from(dest.z) - i32::from(orig.z)).abs() > 1;
+    far || (matches!(codec, Codec::V800(_)) && !(0..10).contains(&old_stack_pos))
+}
+
 pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     codec: &Codec,
     orig: Position,
@@ -1498,6 +1518,20 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     let (ox, oy, oz) = (i32::from(orig.x), i32::from(orig.y), i32::from(orig.z));
     let (dx, dy, dz) = (i32::from(dest.x), i32::from(dest.y), i32::from(dest.z));
 
+    // 8.0 mover past the ten-object field: no `0x6C`/`0x6D` (the client never had it at
+    // that index), only the full map description at `dest` (`protocolgame.cpp:2019-2020`).
+    if matches!(codec, Codec::V800(_)) && !(0..10).contains(&old_stack_pos) {
+        return send_map_description_packet_fill(
+            codec,
+            dest,
+            dest,
+            get_tile,
+            known_creatures,
+            can_see_creature,
+            with_description,
+        );
+    }
+
     // Non-adjacent: `AnnounceMovingCreature` first sends the mover its own
     // `SendMoveCreature` (`operate.cc:31-59`, `sending.cc:659-697`), judged from the old
     // position, then `NotifyGo` sends `SendFullScreen` (`cract.cc` NotifyGo else).
@@ -1511,7 +1545,7 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
             if is_visible {
                 msg.write_position(&dest);
             }
-        } else if matches!(codec, Codec::V772(_)) && terminal_visible_772(orig, dest) {
+        } else if terminal_visible_772(orig, dest) {
             write_self_add_field(
                 codec,
                 &mut msg,
@@ -1551,7 +1585,7 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
     // All other adjacent moves keep `0x6D` (old + stack + new) so the centre updates before
     // `0xBE`/`SendRow` (§6 experiment).
     let surface_to_underground = oz == 7 && dz >= 8;
-    if !(0..10).contains(&old_stack_pos) && matches!(codec, Codec::V772(_)) {
+    if !(0..10).contains(&old_stack_pos) {
         // Mover past the ten-object field: `0x6A` at `dest` when visible, else nothing
         // (`sending.cc:658-694`). Surface → underground is never visible from `orig`.
         if terminal_visible_772(orig, dest) {
@@ -1567,22 +1601,12 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
         }
     } else if surface_to_underground {
         msg.write_u8(0x6C);
-        if (0..10).contains(&old_stack_pos) {
-            msg.write_position(&orig);
-            msg.write_u8(old_stack_pos as u8);
-        } else {
-            msg.write_u16(0xFFFF);
-            msg.write_u32(creature_id);
-        }
+        msg.write_position(&orig);
+        msg.write_u8(old_stack_pos as u8);
     } else {
         msg.write_u8(0x6D);
-        if (0..10).contains(&old_stack_pos) {
-            msg.write_position(&orig);
-            msg.write_u8(old_stack_pos as u8);
-        } else {
-            msg.write_u16(0xFFFF);
-            msg.write_u32(creature_id);
-        }
+        msg.write_position(&orig);
+        msg.write_u8(old_stack_pos as u8);
         msg.write_position(&dest);
     }
 
@@ -1940,13 +1964,37 @@ mod self_deep_stack_tests {
         assert_eq!(b[head.len()], 0x64);
     }
 
+    /// `protocolgame.cpp:2019-2020`: 8.0 sends only `0x64` + destination, for a step, a
+    /// floor change and a jump alike — no `0x6C`/`0x6D`, never `0xFFFF`.
     #[test]
-    fn step_800_keeps_by_id_move() {
+    fn deep_stack_800_is_only_a_full_map_description() {
+        let orig = Position::new(100, 100, 7);
+        for dest in [
+            Position::new(101, 100, 7),
+            Position::new(100, 100, 8),
+            Position::new(103, 100, 7),
+        ] {
+            let b = notify_go(ProtocolVersion::V800, orig, dest);
+            let mut head = vec![0x64];
+            head.extend_from_slice(&dest.x.to_le_bytes());
+            head.extend_from_slice(&dest.y.to_le_bytes());
+            head.push(dest.z);
+            assert!(b.starts_with(&head), "{dest:?}: {b:02x?}");
+            assert!(super::notify_go_replaces_view(
+                &Codec::from_version(ProtocolVersion::V800).expect("codec"),
+                orig,
+                dest,
+                DEEP
+            ));
+        }
+    }
+
+    /// A shallow 8.0 step keeps the position + stack index move, so the view is shifted.
+    #[test]
+    fn shallow_step_800_does_not_replace_view() {
+        let codec = Codec::from_version(ProtocolVersion::V800).expect("codec");
         let orig = Position::new(100, 100, 7);
         let dest = Position::new(101, 100, 7);
-        let b = notify_go(ProtocolVersion::V800, orig, dest);
-        let mut head = vec![0x6D, 0xFF, 0xFF];
-        head.extend_from_slice(&CID.to_le_bytes());
-        assert!(b.starts_with(&head), "{b:02x?}");
+        assert!(!super::notify_go_replaces_view(&codec, orig, dest, 1));
     }
 }
