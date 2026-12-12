@@ -1894,6 +1894,59 @@ fn aggressive_rune_in_pz_does_not_consume() {
     assert_eq!(ammo_rune_count(&world, cid), 1, "PZ fail must not consume");
 }
 
+/// Exhausted SD on empty ground: EXHAUSTED is thrown before NOCREATURE
+/// (`magic.cc:4085-4107`) — no POFF, no damage-variation draw.
+#[test]
+fn exhausted_need_target_rune_on_empty_ground_is_exhausted_without_poff_or_roll() {
+    let mut world = beat_driven_test_world();
+    world.clock.server_ms = 1_000;
+    let (conn, cid, obj1, obj2) = inventory_rune_and_empty_ground(&mut world, 2268, true);
+    if let Some(k) = world.creatures.get_mut(cid) {
+        k.base_mut().earliest_spell_server_ms = 5_000;
+    }
+    world
+        .enqueue_player_use(cid, obj1, Some(obj2), 0)
+        .expect("enqueue");
+    let rng_before = world.parity_rng.clone();
+    world.sessions.outgoing.clear();
+    assert_eq!(
+        pop_and_execute_use(&mut world, cid),
+        Err(crate::return_value::ReturnValue::YouAreExhausted)
+    );
+    let expected = rng_before;
+    assert_eq!(
+        world.parity_rng.random(0, 1_000_000),
+        expected.random(0, 1_000_000),
+        "exhausted rune must not draw RNG"
+    );
+    let poff = world.sessions.outgoing.get(&conn).is_some_and(|pkts| {
+        pkts.iter()
+            .any(|p| p.len() >= 7 && p[0] == 0x83 && p[p.len() - 1] == 3)
+    });
+    assert!(!poff, "exhausted rune must not POFF");
+    assert_eq!(ammo_rune_count(&world, cid), 1);
+}
+
+/// PZ caster aiming SD at empty ground gets PROTECTIONZONE, not NOCREATURE.
+#[test]
+fn pz_need_target_rune_on_empty_ground_reports_pz() {
+    use tfs_rust_common::enums::ZoneType;
+
+    let mut world = beat_driven_test_world();
+    let (_conn, cid, obj1, obj2) = inventory_rune_and_empty_ground(&mut world, 2268, true);
+    let pos = world.creatures.get(cid).unwrap().position();
+    if let Some(tile) = world.map.get_tile_mut(pos) {
+        tile.body_mut().zone = ZoneType::Protection;
+    }
+    world
+        .enqueue_player_use(cid, obj1, Some(obj2), 0)
+        .expect("enqueue");
+    assert_eq!(
+        pop_and_execute_use(&mut world, cid),
+        Err(crate::return_value::ReturnValue::ActionNotPermittedInProtectionZone)
+    );
+}
+
 /// Shipped fire field rune (no explicit `rune:isAggressive`) is corpus-aggressive
 /// (magic.cc InitSpells Flags = 1), so a PZ caster is refused (magic.cc:4091-4102).
 #[test]

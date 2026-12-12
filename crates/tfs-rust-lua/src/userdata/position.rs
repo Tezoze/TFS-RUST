@@ -170,6 +170,24 @@ impl UserData for PositionRef {
             Ok(Value::UserData(ud))
         });
 
+        // `luaPositionCompare` (`luascript.cpp`): TFS `Position::operator==` compares
+        // x, y, z only (stackpos is not part of `Position`).
+        methods.add_meta_method(MetaMethod::Eq, |_, this, other: mlua::UserDataRef<Self>| {
+            Ok(this.x == other.x && this.y == other.y && this.z == other.z)
+        });
+
+        // `luaPositionSub` (`luascript.cpp`): component-wise `position - positionEx`.
+        methods.add_meta_method(
+            MetaMethod::Sub,
+            |lua, this, other: mlua::UserDataRef<Self>| {
+                lua.create_userdata(Self {
+                    x: this.x.wrapping_sub(other.x),
+                    y: this.y.wrapping_sub(other.y),
+                    z: this.z.wrapping_sub(other.z),
+                })
+            },
+        );
+
         methods.add_meta_method(MetaMethod::Index, |lua, _this, key: mlua::LuaString| {
             crate::class_registry::class_index_lookup(
                 lua,
@@ -351,6 +369,18 @@ mod tests {
             .expect("eval");
         assert_eq!((ax, ay, az), (99, 200, 7));
         assert_eq!((bx, by, bz), (101, 200, 7));
+    }
+
+    #[test]
+    fn position_eq_compares_xyz() {
+        let lua = mlua::Lua::new();
+        register_position_metatable(&lua).expect("Position register");
+        let (same, diff_z): (bool, bool) = lua
+            .load("return Position(1, 2, 7) == Position(1, 2, 7), Position(1, 2, 7) == Position(1, 2, 6)")
+            .eval()
+            .expect("eval");
+        assert!(same);
+        assert!(!diff_z);
     }
 
     #[test]
