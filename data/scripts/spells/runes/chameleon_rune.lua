@@ -3,7 +3,6 @@ local spell = Spell(SPELL_INSTANT)
 spell:mana(600)
 spell:level(27)
 spell:soul(2)
-spell:magicLevel(1)
 spell:isAggressive(false)
 spell:name("Chameleon")
 spell:vocation("Druid", "Elder Druid")
@@ -34,7 +33,7 @@ function rune.onCastSpell(creature, variant)
 		item = Tile(position):getTopDownItem()
 	end
 
-	if not item or item.itemid == 0 or not isMoveable(item.uid) then
+	if not item or item.itemid == 0 or not item:getType():isMovable() then
 		creature:sendCancelMessage(RETURNVALUE_NOTPOSSIBLE)
 		creature:getPosition():sendMagicEffect(CONST_ME_POFF)
 		return false

@@ -29,7 +29,8 @@ use crate::ids::CreatureId;
 use crate::player::flags::{
     PLAYER_FLAG_CAN_BROADCAST, PLAYER_FLAG_CAN_TALK_RED_PRIVATE, PLAYER_FLAG_CANNOT_BE_MUTED,
     PLAYER_FLAG_CANNOT_USE_SPELLS, PLAYER_FLAG_HAS_INFINITE_MANA, PLAYER_FLAG_HAS_INFINITE_SOUL,
-    PLAYER_FLAG_HAS_NO_EXHAUSTION, PLAYER_FLAG_IGNORE_SPELL_CHECK,
+    PLAYER_FLAG_HAS_NO_EXHAUSTION, PLAYER_FLAG_IGNORE_PROTECTION_ZONE,
+    PLAYER_FLAG_IGNORE_SPELL_CHECK,
 };
 use crate::return_value::ReturnValue;
 use tfs_rust_common::PlayerGuid;
@@ -60,6 +61,9 @@ const TALKTYPE_PRIVATE_RED_TO: u8 = 11; // Incoming red private
 const TALKTYPE_PRIVATE_RED_FROM: u8 = 11; // Outgoing red private (to receiver)
 const TALKTYPE_CHANNEL_O: u8 = 12;
 const TALKTYPE_CHANNEL_R2: u8 = 14;
+/// 772 `TALK_ANONYMOUS_BROADCAST` / `TALK_ANONYMOUS_MESSAGE` (`enums.hh`).
+const TALKTYPE_ANONYMOUS_BROADCAST: u8 = 13;
+const TALKTYPE_ANONYMOUS_MESSAGE: u8 = 15;
 /// 7.72 `Talk`: `EarliestYellRound = RoundNr + 30`.
 const YELL_DELAY_ROUNDS: u32 = 30;
 
@@ -263,6 +267,12 @@ impl GameWorld {
                 // C++ `playerBroadcastMessage(player, text)` — `game.cpp:3567`.
                 self.player_broadcast_message(cid, text);
             }
+            TALKTYPE_ANONYMOUS_BROADCAST => {
+                crate::chat::anonymous_talk::anonymous_broadcast(self, text);
+            }
+            TALKTYPE_ANONYMOUS_MESSAGE => {
+                return crate::chat::anonymous_talk::anonymous_message(self, cid, receiver, text);
+            }
             other => {
                 tracing::warn!(conn_id = conn_id.0, cid = ?cid, speak_class = other, "player_say unknown speak class");
             }
@@ -416,19 +426,6 @@ impl GameWorld {
                 self.send_spell_fail(cid, ReturnValue::NotEnoughMagicLevel);
                 return true;
             }
-
-            // Aggressive spell in PZ — 772 `CastSpell` `magic.cc:3403-3407`.
-            if spell.is_aggressive {
-                let player_pos = self.creatures.get(cid).map_or_default(|k| k.position());
-                let in_pz = self
-                    .map
-                    .get_tile(player_pos)
-                    .is_some_and(|t| t.body().zone == tfs_rust_common::enums::ZoneType::Protection);
-                if in_pz {
-                    self.send_spell_fail(cid, ReturnValue::ActionNotPermittedInProtectionZone);
-                    return true;
-                }
-            }
         }
 
         // Exhaustion — 772 `CastSpell` `magic.cc:3399-3401` (outside spellbook/vocation
@@ -456,6 +453,22 @@ impl GameWorld {
                     self.send_spell_fail(cid, ReturnValue::YouAreExhausted);
                     return true;
                 }
+            }
+        }
+
+        // Aggressive spell in PZ — 772 `CastSpell` `magic.cc:3403-3407`: after EXHAUSTED,
+        // skipped only by `ATTACK_EVERYWHERE` (TFS `IgnoreProtectionZone`).
+        if spell.is_aggressive
+            && !crate::player_flags::has_player_flag(flags, PLAYER_FLAG_IGNORE_PROTECTION_ZONE)
+        {
+            let player_pos = self.creatures.get(cid).map_or_default(|k| k.position());
+            let in_pz = self
+                .map
+                .get_tile(player_pos)
+                .is_some_and(|t| t.body().zone == tfs_rust_common::enums::ZoneType::Protection);
+            if in_pz {
+                self.send_spell_fail(cid, ReturnValue::ActionNotPermittedInProtectionZone);
+                return true;
             }
         }
 

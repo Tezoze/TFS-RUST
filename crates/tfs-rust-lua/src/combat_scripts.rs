@@ -443,4 +443,25 @@ mod tests {
             );
         }
     }
+
+    /// `CastSpell` / `RuneSpell` (magic.cc:3395-3407, 3659-3665) check level, not ML:
+    /// Magic Rope (76) and Chameleon conjure (14) need magic level 0.
+    #[test]
+    fn magic_rope_and_chameleon_conjure_need_no_magic_level() {
+        let data_root = workspace_data_root();
+        if !data_root.join("scripts/spells").exists() {
+            return;
+        }
+        let mut runtime = LuaRuntime::new().expect("runtime");
+        let registry = runtime
+            .load_spell_scripts(&data_root)
+            .expect("spell scripts should load");
+        for name in ["Magic Rope", "Chameleon"] {
+            let spell = registry
+                .instant_by_name
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} not loaded"));
+            assert_eq!(spell.magic_level, 0, "{name} magic level");
+        }
+    }
 }

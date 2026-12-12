@@ -430,7 +430,8 @@ impl GameWorld {
         true
     }
 
-    /// RecordDeath + BlockLogout(900) arms for a player victim — `crmain.cc:822–870`.
+    /// RecordDeath + BlockLogout(900) arms for a player victim — `crmain.cc:822–870`;
+    /// second record goes to `GetMostDangerousAttacker` only if it is a player (`crmain.cc:862-869`).
     pub(crate) fn player_on_pvp_death_marks(&mut self, victim: CreatureId) {
         if !self.creatures.player(victim).is_some() {
             return;
@@ -439,10 +440,14 @@ impl GameWorld {
             .creatures
             .get(victim)
             .and_then(|k| k.base().last_hit_by);
-        let damage_map = self
-            .creatures
-            .get(victim)
-            .map_or_default(|k| k.base().damage_map.clone());
+        // `GetMostDangerousAttacker` (`crcombat.cc:895-906`) picks over every creature; only
+        // then does `crmain.cc:862-869` require a player — a monster top damager blocks it.
+        let window = self.mechanics.profile.exp_attribution_rounds;
+        let most_dangerous = self.creatures.get(victim).and_then(|k| {
+            k.base()
+                .damage_map
+                .most_dangerous(self.clock.round_nr, window)
+        });
 
         let attacker = last_hit;
         let responsible = attacker.and_then(|a| self.player_responsible_for_attack(a));
@@ -461,27 +466,9 @@ impl GameWorld {
             self.player_record_murder(m, victim);
         }
 
-        let most_dangerous = {
-            let window = self.mechanics.profile.exp_attribution_rounds;
-            let round = self.clock.round_nr;
-            // 772 filters by window then picks max damage among players; ties keep lowest index.
-            damage_map
-                .iter_active()
-                .filter(|(id, _, ts)| {
-                    round.wrapping_sub(*ts) < window && self.creatures.player(*id).is_some()
-                })
-                .fold(
-                    None,
-                    |best: Option<(CreatureId, u64)>, (id, dmg, _)| match best {
-                        Some((_, best_dmg)) if dmg > best_dmg => Some((id, dmg)),
-                        Some(_) => best,
-                        None => Some((id, dmg)),
-                    },
-                )
-                .map(|(id, _)| id)
-        };
         if let Some(md) = most_dangerous
             && Some(md) != murderer
+            && self.creatures.player(md).is_some()
         {
             self.player_record_murder(md, victim);
         }

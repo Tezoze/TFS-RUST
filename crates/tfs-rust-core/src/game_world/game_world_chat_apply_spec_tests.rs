@@ -826,3 +826,58 @@ fn ctalk_runs_player_say_on_move_creatures_not_enqueue() {
         "Execute TDTalk must SendTalk on MoveCreatures drain"
     );
 }
+
+/// 772 `CastSpell` (`magic.cc:3399-3407`): EXHAUSTED is thrown before PROTECTIONZONE.
+#[test]
+fn exhausted_aggressive_caster_in_pz_gets_exhausted() {
+    use crate::test_support::{
+        TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile,
+        insert_spectator_player, test_player,
+    };
+    use tfs_rust_common::Position;
+    use tfs_rust_common::enums::ZoneType;
+    use tfs_rust_content::spells::InstantSpellDef;
+
+    let mut world = beat_driven_test_world();
+    world.clock.server_ms = 1_000;
+    let pos = Position::new(100, 100, 7);
+    ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+    if let Some(tile) = world.map.get_tile_mut(pos) {
+        tile.body_mut().zone = ZoneType::Protection;
+    }
+    let mut player = test_player("TiredCaster", pos);
+    player.level = 50;
+    player.mana = 500;
+    player.max_mana = 500;
+    player.base.earliest_spell_server_ms = 5_000;
+    let cid = insert_spectator_player(&mut world, ConnId(1), player);
+    let def = InstantSpellDef {
+        name: "Energy Strike".into(),
+        words: "ex,ori, vis".into(),
+        level: 1,
+        mana: 20,
+        is_aggressive: true,
+        vocations: vec![],
+        ..Default::default()
+    };
+    std::sync::Arc::make_mut(&mut world.spells)
+        .instant_by_words
+        .insert("ex,ori, vis".into(), def);
+
+    world.sessions.outgoing.clear();
+    assert!(world.player_say_spell(cid, 1, "exori vis"));
+    let hay: Vec<u8> = world
+        .sessions
+        .outgoing
+        .get(&ConnId(1))
+        .expect("caster outgoing")
+        .iter()
+        .flat_map(|p| p.iter().copied())
+        .collect();
+    let has = |needle: &[u8]| hay.windows(needle.len()).any(|w| w == needle);
+    assert!(has(b"You are exhausted."), "EXHAUSTED comes first");
+    assert!(
+        !has(b"protection zone"),
+        "PROTECTIONZONE must not be reported"
+    );
+}

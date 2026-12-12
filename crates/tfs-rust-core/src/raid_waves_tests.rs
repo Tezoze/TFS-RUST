@@ -151,6 +151,7 @@ fn start_raid_while_executing_is_already_executing() {
             interval_secs: None,
             date_unix: None,
             log: false,
+            big: false,
             filename: "testraid.xml".to_string(),
             waves: vec![RaidWave::AreaSpawn {
                 delay_ms: 0,
@@ -178,6 +179,7 @@ fn area_def(lifetime_ms: u32, interval: Option<u32>, date: Option<i64>) -> RaidD
         interval_secs: interval,
         date_unix: date,
         log: false,
+        big: false,
         filename: "testraid.xml".to_string(),
         waves: vec![RaidWave::AreaSpawn {
             delay_ms: 0,
@@ -193,28 +195,108 @@ fn area_def(lifetime_ms: u32, interval: Option<u32>, date: Option<i64>) -> RaidD
     }
 }
 
+/// Single-raid boot plan → start round, if queued.
+fn boot_start(def: &RaidDefinition, round_nr: u32, seconds_to_reboot: u32) -> Option<u32> {
+    let planned = plan_boot_raids(&[def], 1_000, round_nr, seconds_to_reboot, |_, _| 0);
+    planned.first().map(|&(_, start)| start)
+}
+
 #[test]
 fn interval_raid_skipped_when_duration_exceeds_reboot_window() {
     let def = area_def(7_200_000, Some(60), None);
     assert!(raid_duration_secs(&def) > 100);
-    assert_eq!(raid_boot_start_round(&def, 1_000, 0, 100, |_, _| 0), None);
+    assert_eq!(boot_start(&def, 0, 100), None);
 }
 
 #[test]
 fn raid_start_within_window() {
     let def = area_def(1_000, Some(1), None);
-    let start = raid_boot_start_round(&def, 1_000, 10, 1_000, |_, _| 0).unwrap();
-    assert_eq!(start, 10);
+    assert_eq!(boot_start(&def, 10, 1_000), Some(10));
     let dated = area_def(1_000, None, Some(1_050));
-    assert_eq!(
-        raid_boot_start_round(&dated, 1_000, 10, 100, |_, _| 0),
-        Some(60)
-    );
+    assert_eq!(boot_start(&dated, 10, 100), Some(60));
     let too_late = area_def(1_000, None, Some(2_000));
+    assert_eq!(boot_start(&too_late, 10, 100), None);
+}
+
+fn named_def(name: &str, big: bool, interval: Option<u32>, date: Option<i64>) -> RaidDefinition {
+    RaidDefinition {
+        name: name.to_string(),
+        big,
+        ..area_def(1_000, interval, date)
+    }
+}
+
+/// Replays `draws` in order and logs each `(lo, hi)` request.
+struct ScriptedRandom {
+    draws: std::cell::RefCell<std::collections::VecDeque<i32>>,
+    calls: std::cell::RefCell<Vec<(i32, i32)>>,
+}
+
+impl ScriptedRandom {
+    fn new(draws: &[i32]) -> Self {
+        Self {
+            draws: std::cell::RefCell::new(draws.iter().copied().collect()),
+            calls: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+
+    fn next(&self, lo: i32, hi: i32) -> i32 {
+        self.calls.borrow_mut().push((lo, hi));
+        self.draws.borrow_mut().pop_front().unwrap_or(lo)
+    }
+}
+
+#[test]
+fn boot_queues_only_the_highest_tie_breaker_big_raid() {
+    let big_a = named_def("biga", true, Some(10), None);
+    let small = named_def("small", false, Some(10), None);
+    let big_b = named_def("bigb", true, Some(10), None);
+    // biga: roll 0, tie 40; small: roll 0, start 7; bigb: roll 0, tie 70; winner start 5.
+    let rng = ScriptedRandom::new(&[0, 40, 0, 7, 0, 70, 5]);
+    let planned = plan_boot_raids(&[&big_a, &small, &big_b], 0, 100, 5_000, |lo, hi| {
+        rng.next(lo, hi)
+    });
+    let names: Vec<(&str, u32)> = planned.iter().map(|(d, s)| (d.name.as_str(), *s)).collect();
+    assert_eq!(names, [("small", 107), ("bigb", 105)]);
+    let window = (5_000 - raid_duration_secs(&big_a)) as i32;
     assert_eq!(
-        raid_boot_start_round(&too_late, 1_000, 10, 100, |_, _| 0),
-        None
+        *rng.calls.borrow(),
+        [
+            (0, 9),
+            (0, 99),
+            (0, 9),
+            (0, window),
+            (0, 9),
+            (0, 99),
+            (0, window)
+        ]
     );
+}
+
+#[test]
+fn boot_big_raid_tie_keeps_first_scanned() {
+    let big_a = named_def("biga", true, Some(10), None);
+    let big_b = named_def("bigb", true, Some(10), None);
+    let rng = ScriptedRandom::new(&[0, 50, 0, 50, 3]);
+    let planned = plan_boot_raids(&[&big_a, &big_b], 0, 100, 5_000, |lo, hi| rng.next(lo, hi));
+    let names: Vec<&str> = planned.iter().map(|(d, _)| d.name.as_str()).collect();
+    assert_eq!(names, ["biga"]);
+}
+
+#[test]
+fn dated_big_raid_blocks_interval_big_raids() {
+    let early = named_def("early", true, Some(10), None);
+    let dated = named_def("dated", true, None, Some(50));
+    let late = named_def("late", true, Some(10), None);
+    let small = named_def("small", false, Some(10), None);
+    // early: roll 0, tie 99; dated: no draws; late: roll 0, tie 99; small: roll 0, start 4.
+    let rng = ScriptedRandom::new(&[0, 99, 0, 99, 0, 4]);
+    let planned = plan_boot_raids(&[&early, &dated, &late, &small], 0, 100, 5_000, |lo, hi| {
+        rng.next(lo, hi)
+    });
+    let names: Vec<(&str, u32)> = planned.iter().map(|(d, s)| (d.name.as_str(), *s)).collect();
+    assert_eq!(names, [("dated", 150), ("small", 104)]);
+    assert_eq!(rng.calls.borrow().len(), 6);
 }
 
 #[test]

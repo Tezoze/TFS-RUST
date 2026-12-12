@@ -125,6 +125,8 @@ CREATE TABLE IF NOT EXISTS `player_namelocks` (
   FOREIGN KEY (`namelocked_by`) REFERENCES `players` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
 
+-- Baseline only: migration 20261212000000_player_viplist copies these rows to every
+-- character of the account into `player_viplist`; the server no longer reads this table.
 CREATE TABLE IF NOT EXISTS `account_viplist` (
   `account_id` int NOT NULL COMMENT 'id of account whose viplist entry it is',
   `player_id` int NOT NULL COMMENT 'id of target player of viplist entry',

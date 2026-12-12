@@ -2,7 +2,7 @@
 <raids>
 	<raid name="abdendrielbadgers" log="true" interval="1209600" file="abdendrielbadgers.xml"/>
 	<raid name="abdendrielwolfattack" log="true" interval="2592000" file="abdendrielwolfattack.xml"/>
-	<raid name="ankrahmunscarabinvasion" log="true" interval="15552000" file="ankrahmunscarabinvasion.xml"/>
+	<raid name="ankrahmunscarabinvasion" log="true" big="true" interval="15552000" file="ankrahmunscarabinvasion.xml"/>
 	<raid name="carlintowerorcs" log="true" interval="2592000" file="carlintowerorcs.xml"/>
 	<raid name="cavesgrorlam0" log="true" interval="1209600" file="cavesgrorlam0.xml"/>
 	<raid name="cavesgrorlam1" log="true" interval="1209600" file="cavesgrorlam1.xml"/>
@@ -11,11 +11,11 @@
 	<raid name="cavesgrorlam4" log="true" interval="1209600" file="cavesgrorlam4.xml"/>
 	<raid name="cavesgrorlam5" log="true" interval="1209600" file="cavesgrorlam5.xml"/>
 	<raid name="cormayadwarfattack" log="true" interval="1209600" file="cormayadwarfattack.xml"/>
-	<raid name="darashiaundeadinvasion" log="true" interval="15552000" file="darashiaundeadinvasion.xml"/>
+	<raid name="darashiaundeadinvasion" log="true" big="true" interval="15552000" file="darashiaundeadinvasion.xml"/>
 	<raid name="darashiawaspplague" log="true" interval="1209600" file="darashiawaspplague.xml"/>
 	<raid name="dracoriadieingdragons" log="true" interval="1209600" file="dracoriadieingdragons.xml"/>
 	<raid name="drefianecromancer" log="true" interval="1209600" file="drefianecromancer.xml"/>
-	<raid name="edronorshabaal" log="true" interval="31104000" file="edronorshabaal.xml"/>
+	<raid name="edronorshabaal" log="true" big="true" interval="31104000" file="edronorshabaal.xml"/>
 	<raid name="edronskunks" log="true" interval="2592000" file="edronskunks.xml"/>
 	<raid name="foldayetis" log="true" interval="2592000" file="foldayetis.xml"/>
 	<raid name="halloweenhare" log="true" date="1130763600" file="halloweenhare.xml"/>
@@ -33,7 +33,7 @@
 	<raid name="stonehomeghoulattack" log="true" interval="1209600" file="stonehomeghoulattack.xml"/>
 	<raid name="thaiscaverats" log="true" interval="604800" file="thaiscaverats.xml"/>
 	<raid name="thaislighthouseorcs" log="true" interval="604800" file="thaislighthouseorcs.xml"/>
-	<raid name="thaisorcinvasion" log="true" interval="15552000" file="thaisorcinvasion.xml"/>
-	<raid name="venoreelfinvasion" log="true" interval="15552000" file="venoreelfinvasion.xml"/>
+	<raid name="thaisorcinvasion" log="true" big="true" interval="15552000" file="thaisorcinvasion.xml"/>
+	<raid name="venoreelfinvasion" log="true" big="true" interval="15552000" file="venoreelfinvasion.xml"/>
 	<raid name="venoreswampelves" log="true" interval="1209600" file="venoreswampelves.xml"/>
 </raids>
