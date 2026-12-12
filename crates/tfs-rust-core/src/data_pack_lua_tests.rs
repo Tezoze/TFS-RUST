@@ -467,6 +467,47 @@ fn player_death_aol_consumed_at_mark_dead() {
     assert!(tile_has_corpse_type(&world, pos, DEAD_HUMAN));
 }
 
+/// crmain.cc:690-693,791 — damage is clamped to the hit points before `Damage == HitPoints`,
+/// so an overkill hit through the damage path still consumes the amulet of loss.
+#[test]
+fn player_death_overkill_hit_consumes_aol_and_keeps_inventory() {
+    let mut world = loot_world(ProtocolVersion::V772);
+    let pos = Position::new(100, 100, 7);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+    let cid = insert_player(&mut world, {
+        let mut p = test_player("AolOverkill", pos);
+        p.base.health = 20;
+        p.playerkiller_end = 0;
+        p
+    });
+    let gold = place_inventory_item(&mut world, cid, 1, GOLD);
+    let aol = place_inventory_item(&mut world, cid, InventorySlot::Necklace as u8, AOL);
+    let _enter = crate::test_support::test_runtime().enter();
+    world.combat_execute_with_stimulus(
+        None,
+        cid,
+        &crate::combat::CombatDamage {
+            primary: (tfs_rust_common::enums::CombatType::Physical, -500),
+            secondary: (tfs_rust_common::enums::CombatType::Physical, 0),
+        },
+        &crate::combat::CombatParams::default(),
+    );
+    assert!(
+        world.creatures.get(cid).is_some_and(|k| k.base().is_dead),
+        "the overkill hit kills"
+    );
+    assert!(
+        world.items.get(aol).is_none(),
+        "AoL consumed on an overkill hit"
+    );
+    world.process_creatures();
+    assert!(
+        world.items.get(gold).is_none(),
+        "AoL → LOSE_INVENTORY_NONE: gold leaves with the body, not into the corpse"
+    );
+    assert!(tile_has_corpse_type(&world, pos, DEAD_HUMAN));
+}
+
 fn player_death_aol(version: ProtocolVersion, with_lua: bool) {
     let mut world = loot_world(version);
     if with_lua && !attach_playerdeath_lua(&mut world) {

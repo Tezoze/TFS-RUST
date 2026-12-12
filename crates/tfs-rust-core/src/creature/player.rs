@@ -388,8 +388,8 @@ pub struct Player {
     /// Blessing bits. Order: shielding, embrace, suns, spark, solitude, twist.
     /// 772 grants them through quests 104, 105, 103, 102, 101 (`crplayer.cc:343-348`).
     pub blessings: i8,
-    /// 772 `Damage == HitPoints` exact-lethal arm (`crmain.cc:792`) — gates amulet-of-loss scan.
-    /// Overkill deaths leave this false so AoL does not fire.
+    /// 772 `Damage == HitPoints` arm (`crmain.cc:792`) — gates amulet-of-loss scan.
+    /// Damage is clamped to the hit points first (`crmain.cc:690-693`), so overkill counts.
     pub exact_lethal_blow: bool,
     /// Set when the AoL scan in `mark_dead` consumed the amulet (`crmain.cc:790-817`).
     /// `player_death_drop_inventory` then uses `LOSE_INVENTORY_NONE`.
