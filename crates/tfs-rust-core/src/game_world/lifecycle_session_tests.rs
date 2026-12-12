@@ -177,3 +177,162 @@ fn takeover_leaves_channels_and_closes_an_empty_one() {
         .expect("takeover");
     assert!(world.chat.private_channels.is_empty(), "no subscriber left");
 }
+
+/// Index of the first packet to `conn` that starts with `opcode`.
+fn first_packet(world: &GameWorld, conn: ConnId, opcode: u8) -> Option<usize> {
+    world
+        .sessions
+        .outgoing
+        .get(&conn)?
+        .iter()
+        .position(|pkt| pkt.first() == Some(&opcode))
+}
+
+/// Leader and member in one party, both online and in view.
+fn party_of_two(world: &mut GameWorld) -> (CreatureId, CreatureId) {
+    let leader = online_player(world, ConnId(1), "Leader", 10, 100);
+    let member = online_player(world, ConnId(2), "Member", 11, 101);
+    world.player_party_invite(ConnId(1), leader, 11);
+    world.player_party_join(ConnId(2), member, 10);
+    assert!(world.player_party_id(member).is_some());
+    // The leader's client knows the member, so shield and skull changes reach it.
+    let wire = world
+        .creatures
+        .get(member)
+        .map(|k| crate::login_out::creature_wire_id(member, k))
+        .expect("member");
+    world
+        .sessions
+        .known_creatures
+        .entry(ConnId(1))
+        .or_default()
+        .insert(wire);
+    (leader, member)
+}
+
+/// `~TPlayer` runs `LeaveParty` before `ClearPlayerkillingMarks` (`crplayer.c:1123-1124`):
+/// the leader sees the shield update before the white skull goes.
+#[test]
+fn logout_leaves_the_party_before_the_skull_clears() {
+    let mut world = minimal_world();
+    let (_leader, member) = party_of_two(&mut world);
+    if let Some(p) = world.creatures.player_mut(member) {
+        p.aggressor = true;
+        p.base.logging_out = true;
+    }
+    world.sessions.outgoing.clear();
+
+    assert!(world.player_try_finalize_logout(member));
+    let shield = first_packet(&world, ConnId(1), 0x91).expect("shield update");
+    let skull = first_packet(&world, ConnId(1), 0x90).expect("skull update");
+    assert!(
+        shield < skull,
+        "party shield ({shield}) before skull ({skull})"
+    );
+}
+
+/// `~TPlayer` (`LeaveParty`, `DelInList`) runs before `~TCreature` lays the blood pool
+/// and corpse (`crplayer.c:1123-1125`, `crmain.c:433-479`).
+#[test]
+fn death_leaves_party_and_vip_before_the_corpse() {
+    let mut world = minimal_world();
+    let (leader, member) = party_of_two(&mut world);
+    if let Some(p) = world.creatures.player_mut(leader) {
+        p.vip_list.push(tfs_rust_db::player::VipEntry {
+            player_id: 11,
+            name: "Member".to_string(),
+            description: String::new(),
+            icon: 0,
+            notify: false,
+        });
+    }
+    world.mark_dead(member);
+    world.sessions.outgoing.clear();
+
+    world.finalize_creature_death(member);
+    let shield = first_packet(&world, ConnId(1), 0x91).expect("shield update");
+    let vip = first_packet(&world, ConnId(1), 0xD3).expect("vip offline");
+    let ground = first_packet(&world, ConnId(1), 0x6A).expect("pool/corpse");
+    assert!(
+        shield < ground && vip < ground,
+        "shield {shield} vip {vip} ground {ground}"
+    );
+}
+
+/// Trader (conn 1) offers an item from the left hand to the partner (conn 2); both
+/// sides of the trade are open.
+fn open_trade(world: &mut GameWorld) -> (CreatureId, CreatureId) {
+    let trader = online_player(world, ConnId(1), "Trader", 20, 100);
+    let partner = online_player(world, ConnId(2), "Partner", 21, 101);
+    let offer = world
+        .items
+        .insert(crate::item::Item::new_single(tfs_rust_common::ItemTypeId(
+            3031,
+        )));
+    world
+        .internal_add_item_to_inventory_slot(trader, 6, offer)
+        .expect("left hand");
+    let counter = world
+        .items
+        .insert(crate::item::Item::new_single(tfs_rust_common::ItemTypeId(
+            3031,
+        )));
+    for (side, other, item) in [(trader, partner, offer), (partner, trader, counter)] {
+        world.trades.sides.insert(
+            side,
+            crate::trade::TradeSide {
+                partner: other,
+                item,
+                accepted: false,
+                house_id: None,
+            },
+        );
+    }
+    (trader, partner)
+}
+
+/// Close-trade opcode on the 772 wire (`SendCloseTrade`).
+const CLOSE_TRADE: u8 = 0x7F;
+/// Creature-removal opcode (`SendDeleteField`).
+const DELETE_FIELD: u8 = 0x6C;
+
+/// `Delete` skips `NotifyTrades` for a creature (`operate.c:649`); `NotifyDelete` →
+/// `RejectTrade` runs after the removal announce and tells only the partner
+/// (`operate.c:1158-1163`, `crplayer.c:1664-1676`).
+#[test]
+fn logout_cancels_the_trade_for_the_partner_after_the_removal() {
+    let mut world = minimal_world();
+    let (trader, partner) = open_trade(&mut world);
+    if let Some(p) = world.creatures.player_mut(trader) {
+        p.base.logging_out = true;
+    }
+    world.sessions.outgoing.clear();
+
+    assert!(world.player_try_finalize_logout(trader));
+    let gone = first_packet(&world, ConnId(2), DELETE_FIELD).expect("removal");
+    let close = first_packet(&world, ConnId(2), CLOSE_TRADE).expect("close trade");
+    assert!(gone < close, "removal {gone} before close {close}");
+    assert!(first_packet(&world, ConnId(1), CLOSE_TRADE).is_none());
+    assert!(!world.trades.sides.contains_key(&partner));
+}
+
+/// `~TCreature` moves the offered item into the corpse; `Move` → `NotifyTrades` cancels
+/// the trade for both sides before the body leaves (`crmain.c:476-478`, `operate.c:929-932`).
+#[test]
+fn death_cancels_the_trade_when_the_offer_drops_into_the_corpse() {
+    let mut world = minimal_world();
+    let (trader, partner) = open_trade(&mut world);
+    if let Some(p) = world.creatures.player_mut(trader) {
+        // Red skull: the whole inventory drops (`LoseInventory = 2`).
+        p.playerkiller_end = 1;
+    }
+    world.mark_dead(trader);
+    world.sessions.outgoing.clear();
+
+    world.finalize_creature_death(trader);
+    let close = first_packet(&world, ConnId(2), CLOSE_TRADE).expect("close trade");
+    let gone = first_packet(&world, ConnId(2), DELETE_FIELD).expect("removal");
+    assert!(close < gone, "close {close} before removal {gone}");
+    assert!(first_packet(&world, ConnId(1), CLOSE_TRADE).is_some());
+    assert!(!world.trades.sides.contains_key(&partner));
+}

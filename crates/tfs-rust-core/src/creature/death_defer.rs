@@ -168,9 +168,10 @@ impl GameWorld {
             .is_some_and(|k| k.base().master.is_some());
 
         if is_player {
-            // `~TPlayer` clears the PvP marks (`crplayer.cc:319`) before `~TCreature`
-            // lays the corpse and takes the body off the map.
-            self.clear_playerkilling_marks(victim);
+            // `~TPlayer` (requests, channels, `LeaveParty`, PvP marks, VIP offline) runs
+            // before `~TCreature` lays the corpse and drops the inventory
+            // (`crplayer.c:1115-1124`, `crmain.c:433-479`).
+            self.player_destructor_teardown(victim);
             let corpse = self.player_death_drop_inventory(victim);
             // TFS `Creature::onDeath`: `dropCorpse`, then `onDeath` with the corpse and the
             // unjustified marks taken in `mark_dead` (the marks are cleared above).
@@ -275,7 +276,8 @@ impl GameWorld {
         }
 
         let dead_conn = is_player.then(|| self.conn_for_creature(victim)).flatten();
-        self.remove_creature(victim);
+        // A player's `~TPlayer` teardown already ran before the corpse.
+        self.remove_creature_body(victim);
         if let Some(conn) = dead_conn {
             self.unregister_conn_mapping(conn);
             // `~TCreature` `Logout(30)` — not InGame for those rounds (`crmain.cc:300`).
