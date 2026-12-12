@@ -92,6 +92,7 @@ pub struct PendingSpell {
 }
 
 impl PendingSpell {
+    /// Builder defaults; `is_aggressive` starts true like TFS `spells.h:309`.
     pub fn new(spell_type: i32) -> Self {
         Self {
             spell_type,
@@ -102,6 +103,10 @@ impl PendingSpell {
             // TFS `spells.h` defaults 1000; we prefer 772 CheckMana when omitted.
             cooldown: 0,
             group_cooldown: 1000, // TFS `Spell::groupCooldown` default (`spells.h`)
+            // TFS `Spell::aggressive` defaults true (`spells.h:309`). Runes that omit
+            // `:isAggressive` are corpus-aggressive (magic.cc:4063 `IsAggressiveSpell`
+            // drives the PZ / BlockLogout gates); non-aggressive scripts opt out.
+            is_aggressive: true,
             ..Default::default()
         }
     }
