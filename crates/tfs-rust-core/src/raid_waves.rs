@@ -114,34 +114,78 @@ fn wave_end_secs(wave: &RaidWave) -> u32 {
     }
 }
 
-/// Boot start RoundNr, or `None` to skip this reboot window (`crmain.cc:1980-2010`).
-pub(crate) fn raid_boot_start_round(
-    def: &RaidDefinition,
+/// Interval start draw `RoundNr + random(0, SecondsToReboot - Duration)` (`crmain.cc:1997`, `:2014`).
+fn interval_start_round(
+    round_nr: u32,
+    seconds_to_reboot: u32,
+    duration: u32,
+    random: &impl Fn(i32, i32) -> i32,
+) -> u32 {
+    let window = seconds_to_reboot.saturating_sub(duration);
+    let jitter = random(0, window as i32).max(0) as u32;
+    round_nr.saturating_add(jitter)
+}
+
+/// Boot raid plan in scan order — `LoadMonsterRaids` (`crmain.cc:1958-2016`).
+///
+/// Small raids are queued as their roll passes. Big raids that pass draw
+/// `TieBreaker = random(0, 99)`; the strictly highest is queued after the scan. A dated big
+/// raid inside the window sets the tie breaker to 100, so no interval big raid can win.
+pub(crate) fn plan_boot_raids<'a>(
+    defs: &[&'a RaidDefinition],
     now_unix: i64,
     round_nr: u32,
     seconds_to_reboot: u32,
     random: impl Fn(i32, i32) -> i32,
-) -> Option<u32> {
-    if let Some(date) = def.date_unix {
-        let window_end = now_unix.saturating_add(i64::from(seconds_to_reboot));
-        if now_unix <= date && date <= window_end {
-            let delta = (date - now_unix).clamp(0, i64::from(u32::MAX)) as u32;
-            return Some(round_nr.saturating_add(delta));
+) -> Vec<(&'a RaidDefinition, u32)> {
+    let mut planned = Vec::new();
+    // (winner, duration), tie breaker — `BigRaidName` / `BigRaidDuration` / `BigRaidTieBreaker`.
+    let mut big_winner: Option<(&RaidDefinition, u32)> = None;
+    let mut big_tie_breaker = -1;
+    for &def in defs {
+        if let Some(date) = def.date_unix {
+            let window_end = now_unix.saturating_add(i64::from(seconds_to_reboot));
+            if now_unix <= date && date <= window_end {
+                let delta = (date - now_unix).clamp(0, i64::from(u32::MAX)) as u32;
+                planned.push((def, round_nr.saturating_add(delta)));
+                if def.big {
+                    big_winner = None;
+                    big_tie_breaker = 100;
+                }
+            }
+            continue;
         }
-        return None;
+        let Some(interval) = def.interval_secs.filter(|s| *s > 0) else {
+            continue;
+        };
+        let duration = raid_duration_secs(def);
+        if duration > seconds_to_reboot {
+            continue;
+        }
+        let interval_hi = interval.saturating_sub(1).min(i32::MAX as u32) as i32;
+        if random(0, interval_hi) >= seconds_to_reboot as i32 {
+            continue;
+        }
+        if !def.big {
+            planned.push((
+                def,
+                interval_start_round(round_nr, seconds_to_reboot, duration, &random),
+            ));
+            continue;
+        }
+        let tie_breaker = random(0, 99);
+        if tie_breaker > big_tie_breaker {
+            big_winner = Some((def, duration));
+            big_tie_breaker = tie_breaker;
+        }
     }
-    let interval = def.interval_secs.filter(|s| *s > 0)?;
-    let duration = raid_duration_secs(def);
-    if duration > seconds_to_reboot {
-        return None;
+    if let Some((def, duration)) = big_winner {
+        planned.push((
+            def,
+            interval_start_round(round_nr, seconds_to_reboot, duration, &random),
+        ));
     }
-    let interval_hi = interval.saturating_sub(1).min(i32::MAX as u32) as i32;
-    if random(0, interval_hi) >= seconds_to_reboot as i32 {
-        return None;
-    }
-    let window = seconds_to_reboot.saturating_sub(duration);
-    let jitter = random(0, window as i32).max(0) as u32;
-    Some(round_nr.saturating_add(jitter))
+    planned
 }
 
 fn announce_message_class(announce_type: &str) -> u8 {
@@ -272,21 +316,25 @@ impl GameWorld {
         self.raids.push_wave(wave);
     }
 
-    /// Boot interval / dated raids gated by `SecondsToReboot` (`crmain.cc:1980-2010`).
+    /// Boot interval / dated raids gated by `SecondsToReboot`, one big raid at most
+    /// (`crmain.cc:1958-2016` `LoadMonsterRaids`).
     pub fn schedule_interval_raids_at_boot(&mut self) {
         let round_nr = self.clock.round_nr;
         let now = unix_now_secs();
         let seconds_to_reboot = self.server_save.seconds_until_fire(now);
-        let defs: Vec<RaidDefinition> = self.raids.catalog.by_name.values().cloned().collect();
-        for def in defs {
-            let Some(start) =
-                raid_boot_start_round(&def, now, round_nr, seconds_to_reboot, |lo, hi| {
-                    self.parity_random(lo, hi)
-                })
-            else {
-                continue;
-            };
-            self.raids.enqueue_definition(&def, start);
+        let planned: Vec<(RaidDefinition, u32)> = {
+            // The corpus scans `readdir` order; name order keeps the RNG draws reproducible.
+            let mut defs: Vec<&RaidDefinition> = self.raids.catalog.by_name.values().collect();
+            defs.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+            plan_boot_raids(&defs, now, round_nr, seconds_to_reboot, |lo, hi| {
+                self.parity_random(lo, hi)
+            })
+            .into_iter()
+            .map(|(def, start)| (def.clone(), start))
+            .collect()
+        };
+        for (def, start) in &planned {
+            self.raids.enqueue_definition(def, *start);
         }
     }
 
