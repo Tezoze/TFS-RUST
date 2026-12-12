@@ -187,6 +187,64 @@ pub struct AttackTuning {
     pub distance_min_level_div: i32,
 }
 
+/// Berserk (`exori`) formula.
+///
+/// 7.72 ([`BerserkModel::Classic`]) is `magic.cc:3557-3561`: `ComputeDamage(80, 20)` then
+/// `level * scaled / 25`, costing `level * 4` mana. The 8.0 summer update made it a flat-cost
+/// weapon spell (`BerserkModel::Weapon`): a uniform roll between
+/// `level / level_div + skill * attack * min_mult + min_base` and the same with `max_*`.
+/// The 8.0 numbers are a theory (TibiaWiki's post-8.0 shape); there is no CipSoft source.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BerserkTuning {
+    /// Which formula runs.
+    pub model: BerserkModel,
+    /// Flat mana cost in weapon mode.
+    pub mana: u32,
+    /// Adds `level / level_div` to both ends. 0 turns the level term off.
+    pub level_div: i32,
+    /// `skill * attack` multiplier for the minimum.
+    pub min_mult: f64,
+    /// Flat term added to the minimum.
+    pub min_base: i32,
+    /// `skill * attack` multiplier for the maximum.
+    pub max_mult: f64,
+    /// Flat term added to the maximum.
+    pub max_base: i32,
+}
+
+/// Berserk formula family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BerserkModel {
+    /// 7.72 magic-level berserk with `level * 4` mana.
+    Classic,
+    /// Post-8.0 weapon-skill berserk with a flat mana cost.
+    Weapon,
+}
+
+impl BerserkTuning {
+    /// 7.72 berserk. The weapon fields are unused.
+    pub const CLASSIC_772: Self = Self {
+        model: BerserkModel::Classic,
+        mana: 0,
+        level_div: 0,
+        min_mult: 0.0,
+        min_base: 0,
+        max_mult: 0.0,
+        max_base: 0,
+    };
+    /// Theorized post-8.0 berserk: 115 mana, `level / 5 + skill * attack * 0.03 + 7` to
+    /// `level / 5 + skill * attack * 0.05 + 11`.
+    pub const WEAPON_800: Self = Self {
+        model: BerserkModel::Weapon,
+        mana: 115,
+        level_div: 5,
+        min_mult: 0.03,
+        min_base: 7,
+        max_mult: 0.05,
+        max_base: 11,
+    };
+}
+
 impl AttackTuning {
     /// 772 `ProbeValue` constants taken from the shared probe tuning.
     pub const fn classic(probe: DamageProbeTuning) -> Self {
@@ -352,6 +410,27 @@ pub struct SpellCoeff {
     pub magic_base: i32,
     /// Scale mode: adds `floor(level / level_add_div)` after scaling. 0 turns it off.
     pub level_add_div: i32,
+}
+
+impl SpellCoeff {
+    /// 772 `ComputeDamage` (`magic.cc:784`): `damage * (2*level + 3*magicLevel) / 100`.
+    pub const CLASSIC_772: Self = Self {
+        mode: SpellFormulaMode::Scale,
+        level_mult: 2,
+        magic_mult: 3,
+        level_div: 5,
+        magic_base: 0,
+        level_add_div: 0,
+    };
+    /// Post-8.1 `floor(level / 5) + magicLevel * x + y`, with `x` and `y` from each spell.
+    pub const ADDITIVE: Self = Self {
+        mode: SpellFormulaMode::Additive,
+        level_mult: 2,
+        magic_mult: 3,
+        level_div: 5,
+        magic_base: 0,
+        level_add_div: 0,
+    };
 }
 
 /// Classic NPC dialogue / stimulus knobs (772 `TalkStimulus` / `IdleStimulus` / `react`).
@@ -520,6 +599,11 @@ pub struct MechanicsProfile {
     pub pvp_exp_cap_den: u32,
     /// Spell damage coefficients.
     pub spell_coeff: SpellCoeff,
+    /// Healing spell and rune coefficients (`formulas.heal`). 772 and 800 use the 772
+    /// `ComputeDamage` scale; 10.98 uses the additive `level / 5 + magicLevel * x + y`.
+    pub heal_coeff: SpellCoeff,
+    /// Berserk (`exori`) formula and mana (`formulas.berserk`).
+    pub berserk: BerserkTuning,
     /// Per-level experience curve.
     pub level_exp: LevelExpModel,
     /// 772 level-exp `Delta` multiplier (TFS uses the same polynomial with `Delta = 100`).
@@ -774,14 +858,13 @@ impl MechanicsProfile {
                         level_add_div: 5,
                     }
                 } else {
-                    SpellCoeff {
-                        mode: SpellFormulaMode::Scale,
-                        level_mult: 2,
-                        magic_mult: 3,
-                        level_div: 5,
-                        magic_base: 0,
-                        level_add_div: 0,
-                    }
+                    SpellCoeff::CLASSIC_772
+                },
+                heal_coeff: SpellCoeff::CLASSIC_772,
+                berserk: if version.raw() == 800 {
+                    BerserkTuning::WEAPON_800
+                } else {
+                    BerserkTuning::CLASSIC_772
                 },
                 level_exp: LevelExpModel::DeltaPoly,
                 level_exp_delta: 100,
@@ -868,14 +951,9 @@ impl MechanicsProfile {
                 combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
-                spell_coeff: SpellCoeff {
-                    mode: SpellFormulaMode::Additive,
-                    level_mult: 2,
-                    magic_mult: 3,
-                    level_div: 5,
-                    magic_base: 0,
-                    level_add_div: 0,
-                },
+                spell_coeff: SpellCoeff::ADDITIVE,
+                heal_coeff: SpellCoeff::ADDITIVE,
+                berserk: BerserkTuning::WEAPON_800,
                 level_exp: LevelExpModel::Tfs,
                 level_exp_delta: 100,
                 follow_repath_without_path: true,
@@ -1062,6 +1140,25 @@ impl FormulaHooks {
 }
 
 /// Read `formulas.<key>` (a number) from the loaded VM, falling back to `default`.
+/// `formulas.berserk = { mode = "classic"|"weapon", mana, levelDiv, minMult, minBase, maxMult, maxBase }`.
+fn read_berserk(lua: &Lua, t: &mlua::Table, current: BerserkTuning) -> BerserkTuning {
+    let model = match str_or(t, "mode", "").as_str() {
+        "classic" => BerserkModel::Classic,
+        "weapon" => BerserkModel::Weapon,
+        _ => current.model,
+    };
+    BerserkTuning {
+        model,
+        mana: u32::try_from(num_or(lua, t, "mana", i64::from(current.mana)).max(0))
+            .unwrap_or(u32::MAX),
+        level_div: saturate(num_or(lua, t, "levelDiv", i64::from(current.level_div)).max(0)),
+        min_mult: float_or(t, "minMult", current.min_mult).max(0.0),
+        min_base: saturate(num_or(lua, t, "minBase", i64::from(current.min_base))),
+        max_mult: float_or(t, "maxMult", current.max_mult).max(0.0),
+        max_base: saturate(num_or(lua, t, "maxBase", i64::from(current.max_base))),
+    }
+}
+
 fn num_or(lua: &Lua, table: &mlua::Table, key: &str, default: i64) -> i64 {
     let _ = lua;
     match table.get::<Value>(key) {
@@ -1132,6 +1229,25 @@ pub fn load_mechanics(data_dir: &Path, version: ProtocolVersion) -> Mechanics {
     Mechanics {
         profile,
         hooks: FormulaHooks::from_lua(lua),
+    }
+}
+
+/// `formulas.spell` / `formulas.heal`: missing keys keep `current`.
+fn read_spell_coeff(lua: &Lua, t: &mlua::Table, current: SpellCoeff) -> SpellCoeff {
+    let mode = match str_or(t, "mode", "").as_str() {
+        "additive" => SpellFormulaMode::Additive,
+        "scale" => SpellFormulaMode::Scale,
+        _ => current.mode,
+    };
+    SpellCoeff {
+        mode,
+        level_mult: saturate(num_or(lua, t, "levelMult", i64::from(current.level_mult))),
+        magic_mult: saturate(num_or(lua, t, "magicMult", i64::from(current.magic_mult))),
+        level_div: saturate(num_or(lua, t, "levelDiv", i64::from(current.level_div)).max(1)),
+        magic_base: saturate(num_or(lua, t, "magicBase", i64::from(current.magic_base))),
+        level_add_div: saturate(
+            num_or(lua, t, "levelAddDiv", i64::from(current.level_add_div)).max(0),
+        ),
     }
 }
 
@@ -1302,44 +1418,13 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     }
 
     if let Ok(Value::Table(sp)) = formulas.get::<Value>("spell") {
-        let mode = match str_or(&sp, "mode", "").as_str() {
-            "additive" => SpellFormulaMode::Additive,
-            "scale" => SpellFormulaMode::Scale,
-            _ => p.spell_coeff.mode,
-        };
-        p.spell_coeff = SpellCoeff {
-            mode,
-            level_mult: saturate(num_or(
-                lua,
-                &sp,
-                "levelMult",
-                i64::from(p.spell_coeff.level_mult),
-            )),
-            magic_mult: saturate(num_or(
-                lua,
-                &sp,
-                "magicMult",
-                i64::from(p.spell_coeff.magic_mult),
-            )),
-            level_div: saturate(
-                num_or(lua, &sp, "levelDiv", i64::from(p.spell_coeff.level_div)).max(1),
-            ),
-            magic_base: saturate(num_or(
-                lua,
-                &sp,
-                "magicBase",
-                i64::from(p.spell_coeff.magic_base),
-            )),
-            level_add_div: saturate(
-                num_or(
-                    lua,
-                    &sp,
-                    "levelAddDiv",
-                    i64::from(p.spell_coeff.level_add_div),
-                )
-                .max(0),
-            ),
-        };
+        p.spell_coeff = read_spell_coeff(lua, &sp, p.spell_coeff);
+    }
+    if let Ok(Value::Table(heal)) = formulas.get::<Value>("heal") {
+        p.heal_coeff = read_spell_coeff(lua, &heal, p.heal_coeff);
+    }
+    if let Ok(Value::Table(b)) = formulas.get::<Value>("berserk") {
+        p.berserk = read_berserk(lua, &b, p.berserk);
     }
 
     if let Ok(Value::Table(dmg)) = formulas.get::<Value>("damageTuning") {
@@ -1732,6 +1817,9 @@ mod tests {
             AttackTuning::classic(era_772.damage_probe)
         );
         era_800.attack_tuning = era_772.attack_tuning;
+        assert_eq!(era_800.berserk, BerserkTuning::WEAPON_800);
+        assert_eq!(era_772.berserk, BerserkTuning::CLASSIC_772);
+        era_800.berserk = era_772.berserk;
         assert_eq!(era_800, era_772);
     }
 

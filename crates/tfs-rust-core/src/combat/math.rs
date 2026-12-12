@@ -417,11 +417,55 @@ pub fn spell_damage(
     if let Some(v) = hooks.spell_damage(level, magic_level, base) {
         return v;
     }
-    let mult = spell_formula_multiplier(profile, level, magic_level, clamp_max_100, clamp_min_100);
+    scaled_by_coeff(
+        &profile.spell_coeff,
+        level,
+        magic_level,
+        base,
+        clamp_max_100,
+        clamp_min_100,
+    )
+}
+
+/// Healing spells and runes: [`spell_damage`] with `formulas.heal` instead of `formulas.spell`.
+///
+/// 772 and 800 heal with the 772 `ComputeDamage` scale (`magic.cc:784`). 8.0 attack spells
+/// changed their scale, heals did not (they only moved to the additive form in 8.1).
+pub fn heal_damage(
+    profile: &MechanicsProfile,
+    hooks: &FormulaHooks,
+    level: i32,
+    magic_level: i32,
+    base: i32,
+    clamp_max_100: bool,
+    clamp_min_100: bool,
+) -> i32 {
+    if let Some(v) = hooks.spell_damage(level, magic_level, base) {
+        return v;
+    }
+    scaled_by_coeff(
+        &profile.heal_coeff,
+        level,
+        magic_level,
+        base,
+        clamp_max_100,
+        clamp_min_100,
+    )
+}
+
+/// `base * multiplier / 100`, then `level / level_add_div` when that is on.
+fn scaled_by_coeff(
+    coeff: &crate::formulas::SpellCoeff,
+    level: i32,
+    magic_level: i32,
+    base: i32,
+    clamp_max_100: bool,
+    clamp_min_100: bool,
+) -> i32 {
+    let mult = coeff_multiplier(coeff, level, magic_level, clamp_max_100, clamp_min_100);
     let scaled = (base * mult) / 100;
-    let level_add_div = profile.spell_coeff.level_add_div;
-    if level_add_div > 0 && base > 0 {
-        scaled + level.div_euclid(level_add_div)
+    if coeff.level_add_div > 0 && base > 0 {
+        scaled + level.div_euclid(coeff.level_add_div)
     } else {
         scaled
     }
@@ -437,9 +481,23 @@ pub fn spell_formula_multiplier(
     clamp_max_100: bool,
     clamp_min_100: bool,
 ) -> i32 {
-    let mut mult = profile.spell_coeff.level_mult * level
-        + profile.spell_coeff.magic_mult * magic_level
-        + profile.spell_coeff.magic_base;
+    coeff_multiplier(
+        &profile.spell_coeff,
+        level,
+        magic_level,
+        clamp_max_100,
+        clamp_min_100,
+    )
+}
+
+fn coeff_multiplier(
+    coeff: &crate::formulas::SpellCoeff,
+    level: i32,
+    magic_level: i32,
+    clamp_max_100: bool,
+    clamp_min_100: bool,
+) -> i32 {
+    let mut mult = coeff.level_mult * level + coeff.magic_mult * magic_level + coeff.magic_base;
     if clamp_max_100 && mult > 100 {
         mult = 100;
     }
@@ -473,6 +531,38 @@ pub fn spell_damage_range(
         clamp_min_100,
     );
     let hi = spell_damage(
+        profile,
+        hooks,
+        level,
+        magic_level,
+        damage + variation,
+        clamp_max_100,
+        clamp_min_100,
+    );
+    (lo.min(hi), lo.max(hi))
+}
+
+/// [`spell_damage_range`] for healing (`formulas.heal`).
+pub fn heal_damage_range(
+    profile: &MechanicsProfile,
+    hooks: &FormulaHooks,
+    level: i32,
+    magic_level: i32,
+    damage: i32,
+    variation: i32,
+    clamp_max_100: bool,
+    clamp_min_100: bool,
+) -> (i32, i32) {
+    let lo = heal_damage(
+        profile,
+        hooks,
+        level,
+        magic_level,
+        damage - variation,
+        clamp_max_100,
+        clamp_min_100,
+    );
+    let hi = heal_damage(
         profile,
         hooks,
         level,

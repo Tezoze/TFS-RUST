@@ -146,7 +146,7 @@ impl GameWorld {
             Some(p) => (p.level, p.skills.maglevel),
             None => return Some(false),
         };
-        let amount = crate::combat::math::spell_damage(
+        let amount = crate::combat::math::heal_damage(
             &self.mechanics.profile,
             &self.mechanics.hooks,
             level,

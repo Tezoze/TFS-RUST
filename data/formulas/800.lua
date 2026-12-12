@@ -45,6 +45,14 @@ formulas = {
   -- Measured from real 8.0 footage (energy wave, level 204, magic level 83 and 84).
   -- levelAddDiv = 0 turns the level bonus off. levelDiv is only used by "additive" mode.
   spell = { mode = "scale", levelMult = 0, magicMult = 4, magicBase = 25, levelAddDiv = 5, levelDiv = 5 },
+  -- Healing spells and runes keep the 7.72 formula in 8.0: (base ± variation) * (level * 2 + magicLevel * 3) / 100.
+  -- Heals only moved to level / 5 + magicLevel * x + y in 8.1. Same keys as spell.
+  heal = { mode = "scale", levelMult = 2, magicMult = 3, magicBase = 0, levelAddDiv = 0, levelDiv = 5 },
+  -- Berserk (exori). "classic" is 7.72: magic-level damage times level / 25, costing level * 4 mana.
+  -- "weapon" is the 8.0 summer update rework: a flat mana cost and a uniform roll between
+  -- level / levelDiv + skill * attack * minMult + minBase and the same with maxMult and maxBase,
+  -- using the skill and attack of the weapon in hand. These numbers are a theory (no CipSoft source).
+  berserk = { mode = "weapon", mana = 115, levelDiv = 5, minMult = 0.03, minBase = 7, maxMult = 0.05, maxBase = 11 },
   pvpExpCap = { num = 11, den = 10 }, -- PvP kill experience treats the victim as at most level * num / den
   playerSpeed = "classic", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
   -- Percent lost from experience and skills. Promoted characters use promoted. Each blessing subtracts perBlessing.

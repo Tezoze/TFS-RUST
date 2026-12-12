@@ -699,6 +699,65 @@ pub trait ScriptContext {
         (lo.min(hi), lo.max(hi))
     }
 
+    /// `player:computeSkillDamage` range: 7.72 berserk is the magic range times `level / 25`
+    /// (`magic.cc:3559`). A world with a post-8.0 weapon berserk overrides this.
+    fn compute_skill_damage_range(
+        &self,
+        creature_id: ScriptCreatureId,
+        damage: i32,
+        variation: i32,
+        limit_minimum: bool,
+        limit_maximum: bool,
+    ) -> (i32, i32) {
+        let level = self.get_player_level(creature_id).unwrap_or(0);
+        let (lo, hi) = self.compute_magic_damage_range(
+            creature_id,
+            damage,
+            variation,
+            limit_minimum,
+            limit_maximum,
+        );
+        ((lo * level) / 25, (hi * level) / 25)
+    }
+
+    /// `player:computeHealing` — healing formula (`formulas.heal`). Defaults to the damage one.
+    fn compute_magic_heal_range(
+        &self,
+        creature_id: ScriptCreatureId,
+        damage: i32,
+        variation: i32,
+        limit_minimum: bool,
+        limit_maximum: bool,
+    ) -> (i32, i32) {
+        self.compute_magic_damage_range(
+            creature_id,
+            damage,
+            variation,
+            limit_minimum,
+            limit_maximum,
+        )
+    }
+
+    /// `player:computeHealSpell` — [`compute_spell_range`] with `formulas.heal`.
+    fn compute_heal_spell_range(
+        &self,
+        creature_id: ScriptCreatureId,
+        damage: i32,
+        variation: i32,
+        limit_minimum: bool,
+        limit_maximum: bool,
+        additive: Option<(f64, f64, f64, f64)>,
+    ) -> (i32, i32) {
+        self.compute_spell_range(
+            creature_id,
+            damage,
+            variation,
+            limit_minimum,
+            limit_maximum,
+            additive,
+        )
+    }
+
     /// `player:computeSpell` / `computeHealSpell`.
     ///
     /// `additive` is `(magicMin, baseMin, magicMax, baseMax)`. Scale mode ignores it

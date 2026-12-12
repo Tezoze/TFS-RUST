@@ -375,8 +375,10 @@ impl GameWorld {
                 ),
                 _ => return false,
             };
-        // Berserk mana is `level * 4` (`magic.cc:3560`), not the pack `manaPercent`.
+        // Berserk mana is `level * 4` (`magic.cc:3560`), not the pack `manaPercent`;
+        // the post-8.0 weapon berserk costs `formulas.berserk.mana`.
         let mana_cost = crate::combat::corpus_spells::spoken_mana_cost(
+            &self.mechanics.profile.berserk,
             &spell.words,
             player_level,
             player_max_mana,

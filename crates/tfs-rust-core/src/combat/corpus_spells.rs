@@ -12,7 +12,7 @@
 //! - Spells whose `CastSpell` case rolls `ComputeDamage` before its handler's
 //!   `CheckMana` (`magic.cc:3411-3600`) draw that roll even when the mana check fails.
 
-use crate::formulas::{FormulaHooks, MechanicsProfile};
+use crate::formulas::{BerserkModel, BerserkTuning, FormulaHooks, MechanicsProfile};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use tfs_rust_common::enums::ConditionType;
@@ -101,6 +101,22 @@ impl GameWorld {
     }
 }
 
+impl GameWorld {
+    /// Post-8.0 weapon berserk range for a player: the skill and attack of the weapon a melee
+    /// hit would use (`player_get_attack_value`), through [`berserk_weapon_range`].
+    pub(crate) fn player_berserk_weapon_range(&self, cid: CreatureId) -> (i32, i32) {
+        let (attack, skill_nr) = self.player_get_attack_value(cid);
+        let (level, skill) = match self.creatures.get(cid) {
+            Some(crate::creature::CreatureKind::Player(p)) => (
+                p.level,
+                p.skill_level_profile(skill_nr, &self.mechanics.profile),
+            ),
+            _ => return (0, 0),
+        };
+        berserk_weapon_range(&self.mechanics.profile.berserk, level, skill, attack)
+    }
+}
+
 /// Berserk damage after the variation roll (`magic.cc:3559`).
 ///
 /// `rolled` is `80 + random(-20, 20)`. The multiplier is `ComputeDamage` with the
@@ -126,8 +142,33 @@ pub(crate) fn berserk_hit(
     (level * scaled) / 25
 }
 
-/// Spoken mana. Berserk is `level * 4` (`magic.cc:3560`), not `manaPercent`.
+/// Post-8.0 weapon berserk range before the roll ([`BerserkModel::Weapon`]):
+/// `level / level_div + skill * attack * mult + base` for each end. `max` is never below `min`.
+pub(crate) fn berserk_weapon_range(
+    tuning: &BerserkTuning,
+    level: i32,
+    skill: i32,
+    attack: i32,
+) -> (i32, i32) {
+    let level_term = if tuning.level_div > 0 {
+        level.max(0) / tuning.level_div
+    } else {
+        0
+    };
+    let product = f64::from(skill.max(0)) * f64::from(attack.max(0));
+    let end = |mult: f64, base: i32| {
+        let v = f64::from(level_term) + (product * mult).floor() + f64::from(base);
+        v.clamp(0.0, f64::from(i32::MAX)) as i32
+    };
+    let min = end(tuning.min_mult, tuning.min_base);
+    let max = end(tuning.max_mult, tuning.max_base).max(min);
+    (min, max)
+}
+
+/// Spoken mana. 7.72 berserk is `level * 4` (`magic.cc:3560`), not `manaPercent`;
+/// the post-8.0 weapon berserk costs the flat `formulas.berserk.mana`.
 pub(crate) fn spoken_mana_cost(
+    berserk: &BerserkTuning,
     words: &str,
     level: i32,
     max_mana: i32,
@@ -135,9 +176,12 @@ pub(crate) fn spoken_mana_cost(
     percent: u32,
 ) -> u32 {
     if words.eq_ignore_ascii_case("ex,ori") {
-        return u32::try_from(level.max(0))
-            .unwrap_or(u32::MAX)
-            .saturating_mul(4);
+        return match berserk.model {
+            BerserkModel::Classic => u32::try_from(level.max(0))
+                .unwrap_or(u32::MAX)
+                .saturating_mul(4),
+            BerserkModel::Weapon => berserk.mana,
+        };
     }
     if percent > 0 {
         let max = u32::try_from(max_mana.max(0)).unwrap_or(0);
@@ -314,6 +358,26 @@ mod tests {
     }
 
     #[test]
+    fn weapon_berserk_scales_with_skill_and_attack() {
+        let t = BerserkTuning::WEAPON_800;
+        // Level 100, sword 80, attack 40: product 3200. min 20 + 96 + 7, max 20 + 160 + 11.
+        assert_eq!(berserk_weapon_range(&t, 100, 80, 40), (123, 191));
+        // Fists at level 35 with skill 10 and attack 7: product 70.
+        assert_eq!(berserk_weapon_range(&t, 35, 10, 7), (7 + 2 + 7, 7 + 3 + 11));
+        // A level term of 0 is off.
+        let no_level = BerserkTuning { level_div: 0, ..t };
+        assert_eq!(berserk_weapon_range(&no_level, 100, 80, 40), (103, 171));
+    }
+
+    #[test]
+    fn weapon_berserk_costs_flat_mana() {
+        let t = BerserkTuning::WEAPON_800;
+        assert_eq!(spoken_mana_cost(&t, "ex,ori", 35, 500, 0, 80), 115);
+        assert_eq!(spoken_mana_cost(&t, "ex,ori", 200, 500, 0, 80), 115);
+        assert_eq!(spoken_mana_cost(&t, "ex,ura", 35, 500, 20, 0), 20);
+    }
+
+    #[test]
     fn rolls_before_mana_check_by_words() {
         assert_eq!(roll_before_mana_check("ex,ura, gran"), Some(20));
         assert_eq!(roll_before_mana_check("ex,ori"), Some(20));
@@ -322,10 +386,29 @@ mod tests {
 
     #[test]
     fn berserk_mana_is_four_times_level() {
-        assert_eq!(spoken_mana_cost("ex,ori", 35, 500, 0, 80), 140);
-        assert_eq!(spoken_mana_cost("ex,ura", 35, 500, 0, 0), 0);
-        assert_eq!(spoken_mana_cost("ex,evo, vis, lux", 20, 400, 0, 0), 0);
-        assert_eq!(spoken_mana_cost("ex,ura", 8, 100, 20, 0), 20);
+        assert_eq!(
+            spoken_mana_cost(&BerserkTuning::CLASSIC_772, "ex,ori", 35, 500, 0, 80),
+            140
+        );
+        assert_eq!(
+            spoken_mana_cost(&BerserkTuning::CLASSIC_772, "ex,ura", 35, 500, 0, 0),
+            0
+        );
+        assert_eq!(
+            spoken_mana_cost(
+                &BerserkTuning::CLASSIC_772,
+                "ex,evo, vis, lux",
+                20,
+                400,
+                0,
+                0
+            ),
+            0
+        );
+        assert_eq!(
+            spoken_mana_cost(&BerserkTuning::CLASSIC_772, "ex,ura", 8, 100, 20, 0),
+            20
+        );
     }
 
     #[test]
