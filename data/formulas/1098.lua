@@ -37,6 +37,7 @@ formulas = {
   combatListSlots = 20, -- creatures remembered on one combat list
   corpseDecayOffsetMs = 30000, -- milliseconds added before a generic corpse decays
   classicEquipmentSlots = false, -- hands require a weapon or a shield
+  buyHouseCommand = true, -- the pack's !buyhouse talkaction is available
   conjureFromHandsOnly = true, -- conjure reagents must be in the hands
   undergroundSeesSurface = true, -- an underground viewer can see the surface
   damageTextFormat = "attackerAttribution", -- name the attacker in the damage line

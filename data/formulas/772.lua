@@ -21,6 +21,7 @@ formulas = {
   combatListSlots = 20, -- creatures remembered on one combat list
   corpseDecayOffsetMs = 30000, -- milliseconds added before a generic corpse decays
   classicEquipmentSlots = true, -- hands accept any pickupable item
+  buyHouseCommand = false, -- 7.72 houses change hands only by auction or transfer (`houses.c`)
   conjureFromHandsOnly = true, -- conjure reagents must be in the hands
   undergroundSeesSurface = true, -- an underground viewer can see the surface
   damageTextFormat = "attackerAttribution", -- name the attacker in the damage line

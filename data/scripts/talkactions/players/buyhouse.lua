@@ -1,12 +1,12 @@
 local talkaction = TalkAction("!buyhouse")
 
 local config = {
-	level = 1,
-	disableBuyhouse = false
+	level = 1
 }
 
 function talkaction.onSay(player, words, param)
-	if config.disableBuyhouse then
+	-- Era knob in `data/formulas/<clientVersion>.lua`; off on 772, where houses are auctioned.
+	if not formulas.buyHouseCommand then
 		player:sendTextMessage(MESSAGE_INFO_DESCR, "Buying houses in game is currently disabled.")
 		return false
 	end
