@@ -8,9 +8,9 @@ use std::path::PathBuf;
 
 use tfs_rust_common::ProtocolVersion;
 use tfs_rust_core::formulas::{
-    ArmorReduction, DestroyableStoneTuning, DistanceKeep, FishingTuning, MechanicsProfile,
-    PathCostModel, PathSearchModel, PlayerSpeedModel, SpawnNearPlayer, SpellFormulaMode,
-    StepSpeedModel, WeakestTargetMetric, load_mechanics,
+    ArmorReduction, BerserkModel, BerserkTuning, DestroyableStoneTuning, DistanceKeep,
+    FishingTuning, MechanicsProfile, PathCostModel, PathSearchModel, PlayerSpeedModel,
+    SpawnNearPlayer, SpellFormulaMode, StepSpeedModel, WeakestTargetMetric, load_mechanics,
 };
 
 /// Workspace `data/` dir (two levels up from this crate's manifest).
@@ -117,6 +117,11 @@ fn shipped_800_formulas_match_772_except_stamina() {
     );
     assert_eq!(era_800.player_speed_model, PlayerSpeedModel::Classic772);
     era_800.stamina_max_minutes = 0;
+    // 800.lua `berserk`: flat 115 mana weapon berserk; 772 keeps the classic one.
+    assert_eq!(era_800.berserk, BerserkTuning::WEAPON_800);
+    assert_eq!(loaded_772.profile.berserk.model, BerserkModel::Classic);
+    assert_eq!(loaded_1098.profile.berserk, BerserkTuning::WEAPON_800);
+    era_800.berserk = loaded_772.profile.berserk;
     era_800.spell_coeff = loaded_772.profile.spell_coeff;
     era_800.player_speed_model = loaded_772.profile.player_speed_model;
     // 800.lua `attackTuning`: attack * (skill + 4) / 14 + level / 5, distance minimum level / 5.

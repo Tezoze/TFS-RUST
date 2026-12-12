@@ -45,6 +45,11 @@ formulas = {
   spell = { mode = "additive", levelDiv = 5, levelMult = 2, magicMult = 3 },
   -- Healing spells and runes (8.1 onwards): floor(level / levelDiv) + magicLevel * x + y, x and y from the spell.
   heal = { mode = "additive", levelDiv = 5, levelMult = 2, magicMult = 3 },
+  -- Berserk (exori). "classic" is 7.72: magic-level damage times level / 25, costing level * 4 mana.
+  -- "weapon" is the 8.0 summer update rework: a flat mana cost and a uniform roll between
+  -- level / levelDiv + skill * attack * minMult + minBase and the same with maxMult and maxBase,
+  -- using the skill and attack of the weapon in hand. These numbers are a theory (no CipSoft source).
+  berserk = { mode = "weapon", mana = 115, levelDiv = 5, minMult = 0.03, minBase = 7, maxMult = 0.05, maxBase = 11 },
   pvpExpCap = { num = 11, den = 10 }, -- PvP kill experience treats the victim as at most level * num / den
   playerSpeed = "retail", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
   fishing = { model = "probe", diff = 80, prob = 50 },

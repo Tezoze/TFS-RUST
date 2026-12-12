@@ -246,6 +246,12 @@ fn resolve_damage(
             limit_min,
             limit_max,
         } => {
+            // Post-8.0 weapon berserk: uniform roll over the weapon range (theory, no CipSoft source).
+            if world.mechanics.profile.berserk.model == crate::formulas::BerserkModel::Weapon {
+                let (lo, hi) = world.player_berserk_weapon_range(cid);
+                let hit = world.parity_random(lo, hi);
+                return (-hit, -hit);
+            }
             // Berserk: roll variation, then scale, then `level / 25` (`magic.cc:3559`).
             // A uniform roll between the scaled endpoints is a different distribution.
             let level = world.get_player_level(cid_u64).unwrap_or(0);

@@ -32,6 +32,7 @@ formulas = {
   -- Scale: damage * (level * levelMult + magicLevel * magicMult) / 100. levelDiv is used by additive mode.
   spell = { mode = "scale", levelMult = 2, magicMult = 3, levelDiv = 5 },
   heal = { mode = "scale", levelMult = 2, magicMult = 3, levelDiv = 5 }, -- healing spells and runes
+  berserk = { mode = "classic" }, -- exori: magic-level damage times level / 25, level * 4 mana (magic.cc)
   pvpExpCap = { num = 11, den = 10 }, -- PvP kill experience treats the victim as at most level * num / den
   playerSpeed = "classic", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
   -- Percent lost from experience and skills. Promoted characters use promoted. Each blessing subtracts perBlessing.

@@ -986,6 +986,30 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         )
     }
 
+    fn compute_skill_damage_range(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        damage: i32,
+        variation: i32,
+        limit_minimum: bool,
+        limit_maximum: bool,
+    ) -> (i32, i32) {
+        if self.mechanics.profile.berserk.model == crate::formulas::BerserkModel::Weapon {
+            return self
+                .resolve_creature_from_script(creature_id)
+                .map_or((0, 0), |cid| self.player_berserk_weapon_range(cid));
+        }
+        let level = self.get_player_level(creature_id).unwrap_or(0);
+        let (lo, hi) = self.compute_magic_damage_range(
+            creature_id,
+            damage,
+            variation,
+            limit_minimum,
+            limit_maximum,
+        );
+        ((lo * level) / 25, (hi * level) / 25)
+    }
+
     fn compute_magic_heal_range(
         &self,
         creature_id: tfs_rust_common::ScriptCreatureId,

@@ -404,18 +404,15 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
     );
 
     // `player:computeSkillDamage(damage, variation, skill[, limitMinimum[, limitMaximum]])`
-    // — magic formula then `× level / 25` (`magic.cc` berserk / pack skill formula).
+    // — magic formula then `× level / 25` (`magic.cc` berserk), or the post-8.0 weapon range.
     methods.add_method(
         "computeSkillDamage",
         |_, this, args: mlua::Variadic<Value>| {
             let (damage, variation, _skill, limit_min, limit_max) =
                 parse_compute_skill_damage_args(&args)?;
             with_ctx(|ctx| {
-                let level = ctx.get_player_level(this.0).unwrap_or(0);
                 let (lo, hi) =
-                    ctx.compute_magic_damage_range(this.0, damage, variation, limit_min, limit_max);
-                let lo = (lo * level) / 25;
-                let hi = (hi * level) / 25;
+                    ctx.compute_skill_damage_range(this.0, damage, variation, limit_min, limit_max);
                 Ok((-lo, -hi))
             })
         },
