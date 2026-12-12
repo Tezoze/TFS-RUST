@@ -44,6 +44,7 @@ fn house(id: u32, owner: u32, paid: u32, name: &str) -> HouseInfoUpsert {
         highest_bidder: 0,
         size: 10,
         beds: 1,
+        last_transition: 0,
     }
 }
 

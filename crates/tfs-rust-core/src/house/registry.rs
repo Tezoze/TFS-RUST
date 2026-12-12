@@ -27,6 +27,9 @@ pub struct House {
     pub bid_end: u32,
     pub last_bid: u32,
     pub highest_bidder: u32,
+    /// Unix time the house last went to a new owner (`houses.cc` `THouse::LastTransition`,
+    /// `houses.last_transition`); 0: none recorded.
+    pub last_transition: u32,
 }
 
 impl House {
@@ -48,6 +51,7 @@ impl House {
             bid_end: 0,
             last_bid: 0,
             highest_bidder: 0,
+            last_transition: 0,
         }
     }
 

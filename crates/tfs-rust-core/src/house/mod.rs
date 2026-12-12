@@ -6,6 +6,7 @@
 mod access;
 mod auction;
 mod depot_cash;
+mod fields;
 mod kick;
 mod legacy_ids;
 mod look;
@@ -25,6 +26,7 @@ pub use access::{
     MAX_SUBOWNER_LINES, SUBOWNER_LIST, can_edit_access_list, door_text_allows, list_allows,
 };
 pub use auction::{AuctionOutcome, auction_paid_until, decide_auction};
+pub(crate) use fields::house_field_owner;
 pub(crate) use ownership::add_to_container_front;
 pub use registry::{House, HouseRentPeriod};
 pub use rent::{HOUSE_GRACE_SECS, HOUSE_MONTH_SECS, RentAction, decide_rent};
@@ -225,6 +227,23 @@ impl HouseManager {
         self.access_level(house_id, visitor, false) != AccessHouseLevel::NotInvited
     }
 
+    /// `IsInvited(HouseID, pl, TimeStamp)` (`houses.c:166-218`): the owner always; a
+    /// subowner or guest only if `timestamp` is not older than the house's last change of
+    /// owner (`LastTransition`).
+    pub fn is_invited_as_of(
+        &self,
+        house_id: u32,
+        visitor: &HouseVisitor<'_>,
+        timestamp: u64,
+    ) -> bool {
+        let level = self.access_level(house_id, visitor, false);
+        if level == AccessHouseLevel::Owner {
+            return true;
+        }
+        let last_transition = self.records.get(&house_id).map_or(0, |r| r.last_transition);
+        timestamp >= u64::from(last_transition) && level != AccessHouseLevel::NotInvited
+    }
+
     /// C++ `Door::canUse` — `house.cpp` (~535) / TVP `house.cpp` (~600).
     pub fn door_can_use(
         &self,
@@ -272,6 +291,8 @@ impl HouseManager {
     }
 
     /// Apply one `house_lists` row (`IOMapSerialize::loadHouseInfo` / `House::setAccessList`).
+    /// Guest and subowner lists keep only what `ChangeGuests` / `ChangeSubowners` store
+    /// (`houses.c:340-358`, `:399-417`): at most 100 / 10 entries of at most 59 bytes.
     pub fn apply_list_row(
         &mut self,
         house_id: u32,
@@ -279,7 +300,12 @@ impl HouseManager {
         text: &str,
         mut resolve: impl FnMut(&str) -> Option<u32>,
     ) {
-        let parsed = AccessList::parse_list(text, &mut resolve);
+        let stored = match list_id {
+            GUEST_LIST => Some(access::stored_list_text(text, MAX_GUEST_LINES)),
+            SUBOWNER_LIST => Some(access::stored_list_text(text, MAX_SUBOWNER_LINES)),
+            _ => None,
+        };
+        let parsed = AccessList::parse_list(stored.as_deref().unwrap_or(text), &mut resolve);
         match list_id {
             GUEST_LIST => {
                 let access = self.houses.entry(house_id).or_default();
@@ -378,6 +404,39 @@ mod tests {
         };
         assert!(h.is_invited(1, &moon_member));
         assert!(h.is_invited(1, &who(10, "Owner")));
+    }
+
+    /// `ChangeSubowners` / `ChangeGuests` (`houses.c:340-358`, `:399-417`) store at most
+    /// 10 / 100 entries, comments and empty lines dropped, each cut to 59 bytes; the list
+    /// window shows only those.
+    #[test]
+    fn lists_store_only_what_the_corpus_keeps() {
+        let mut h = HouseManager::default();
+        h.set_owner(1, PlayerGuid::new(10));
+        let long = "L".repeat(70);
+        let mut text = format!("# header\n\n{long}\n");
+        for i in 0..12 {
+            text.push_str(&format!("Sub{i}\n"));
+        }
+        h.apply_list_row(1, SUBOWNER_LIST, &text, |_| None);
+        let mut want = format!("{}\n", "L".repeat(59));
+        for i in 0..9 {
+            want.push_str(&format!("Sub{i}\n"));
+        }
+        assert_eq!(
+            h.get_access_list_text(1, SUBOWNER_LIST).as_deref(),
+            Some(want.as_str())
+        );
+        assert!(
+            !h.is_subowner(1, &who(20, "Sub9")),
+            "the 11th entry is dropped"
+        );
+
+        let guests: String = (0..120).map(|i| format!("G{i}\n")).collect();
+        h.apply_list_row(1, GUEST_LIST, &guests, |_| None);
+        let stored = h.get_access_list_text(1, GUEST_LIST).unwrap_or_default();
+        assert_eq!(stored.lines().count(), MAX_GUEST_LINES);
+        assert!(stored.ends_with("G99\n"));
     }
 
     #[test]

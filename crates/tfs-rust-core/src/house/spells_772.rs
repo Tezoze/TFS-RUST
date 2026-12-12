@@ -23,10 +23,10 @@ use tfs_rust_common::position::Position;
 const EFFECT_POFF: u8 = 3;
 /// `MAX_SPELL_SYLLABLES` (`common.hh:112`).
 const MAX_SPELL_SYLLABLES: usize = 10;
-/// 7.72 `SendEditList` types (`enums.hh:280-282`).
-const GUESTLIST: u8 = 1;
-const SUBOWNERLIST: u8 = 2;
-const DOORLIST: u8 = 3;
+/// 7.72 `SendEditList` / `CEditList` types (`enums.hh:280-282`).
+pub(super) const GUESTLIST: u8 = 1;
+pub(super) const SUBOWNERLIST: u8 = 2;
+pub(super) const DOORLIST: u8 = 3;
 
 /// One of the four house spells, with its parameter.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,14 +73,6 @@ pub(crate) fn parse_house_spell_772(text: &str) -> Option<HouseSpell> {
     }
 }
 
-/// The names of a stored list, as 7.72 keeps them: lines that are not empty and not `#`
-/// comments (`houses.cc` `ChangeGuests` / `ChangeSubowners`).
-fn list_names(raw: &str) -> impl Iterator<Item = &str> {
-    raw.lines()
-        .map(|l| l.trim_end_matches('\r'))
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-}
-
 impl GameWorld {
     /// Run a house spell said by player `cid`. `true` when `text` was one (consumed).
     pub(crate) fn house_spell_772(&mut self, cid: CreatureId, text: &str) -> bool {
@@ -114,7 +106,7 @@ impl GameWorld {
         }
     }
 
-    fn house_is_owner_772(&self, house_id: u32, guid: PlayerGuid) -> bool {
+    pub(super) fn house_is_owner_772(&self, house_id: u32, guid: PlayerGuid) -> bool {
         self.houses.houses.get(&house_id).and_then(|a| a.owner_guid) == Some(guid)
     }
 
@@ -126,25 +118,32 @@ impl GameWorld {
         })
     }
 
+    /// Rights of `ShowGuestList` / `ChangeGuests` (`houses.c:304`, `:385`): owner or
+    /// subowner, with a premium account either way; of `ShowSubownerList` /
+    /// `ChangeSubowners` (`houses.c:274`, `:331`): the owner only. No group right edits
+    /// another player's house lists.
+    pub(super) fn house_may_edit_list_772(&self, cid: CreatureId, house_id: u32, list: u8) -> bool {
+        let Some(guid) = self.creatures.player(cid).map(|p| p.guid) else {
+            return false;
+        };
+        let owner = self.house_is_owner_772(house_id, guid);
+        match list {
+            GUESTLIST => {
+                (owner || self.house_is_subowner_772(house_id, cid)) && self.player_is_premium(cid)
+            }
+            SUBOWNERLIST => owner,
+            _ => false,
+        }
+    }
+
     /// `EditGuests` / `EditSubowners`: the house under the caster, then `ShowGuestList`
-    /// (owner, or a premium subowner) or `ShowSubownerList` (owner only).
+    /// or `ShowSubownerList` with their stored entries.
     fn house_edit_list_772(&mut self, cid: CreatureId, list: u8) -> Result<(), ReturnValue> {
-        let (pos, guid) = match self.creatures.player(cid) {
-            Some(p) => (p.base.position, p.guid),
-            None => return Err(ReturnValue::NotPossible),
+        let Some(pos) = self.creatures.player(cid).map(|p| p.base.position) else {
+            return Err(ReturnValue::NotPossible);
         };
         let house_id = self.house_id_at_772(pos);
-        if house_id == 0 {
-            return Err(ReturnValue::NotPossible);
-        }
-        let owner = self.house_is_owner_772(house_id, guid);
-        let allowed = match list {
-            GUESTLIST => {
-                owner || (self.house_is_subowner_772(house_id, cid) && self.player_is_premium(cid))
-            }
-            _ => owner,
-        };
-        if !allowed {
+        if house_id == 0 || !self.house_may_edit_list_772(cid, house_id, list) {
             return Err(ReturnValue::NotPossible);
         }
         let house_name = self
@@ -152,10 +151,13 @@ impl GameWorld {
             .records
             .get(&house_id)
             .map_or_default(|r| r.name.clone());
-        let list_id = if list == GUESTLIST {
-            crate::house::GUEST_LIST
+        let (list_id, max) = if list == GUESTLIST {
+            (crate::house::GUEST_LIST, crate::house::MAX_GUEST_LINES)
         } else {
-            crate::house::SUBOWNER_LIST
+            (
+                crate::house::SUBOWNER_LIST,
+                crate::house::MAX_SUBOWNER_LINES,
+            )
         };
         let raw = self
             .houses
@@ -166,7 +168,7 @@ impl GameWorld {
         } else {
             format!("# Subowners of {house_name}\n")
         };
-        for name in list_names(&raw) {
+        for name in super::access::stored_list_entries(&raw, max) {
             text.push_str(name);
             text.push('\n');
         }
@@ -343,10 +345,55 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests {
-    use super::{HouseSpell, parse_house_spell_772};
+    use super::{GUESTLIST, HouseSpell, SUBOWNERLIST, parse_house_spell_772};
     use crate::return_value::ReturnValue;
     use crate::test_support::{insert_player, minimal_world, test_player};
-    use tfs_rust_common::Position;
+    use crate::tile::{HouseTile, Tile, TileBody};
+    use tfs_rust_common::{PlayerGuid, Position};
+
+    /// `ShowGuestList` (`houses.c:304-321`): owner or subowner, and premium either way;
+    /// `ShowSubownerList` (`houses.c:274-292`): the owner, premium or not.
+    #[test]
+    fn edit_list_spells_check_corpus_rights() {
+        let mut world = minimal_world();
+        let pos = Position::new(100, 100, 7);
+        world.map.insert_tile(
+            pos,
+            Tile::House(HouseTile {
+                inner: TileBody::new(),
+                house_id: 1,
+            }),
+        );
+        world.houses.ensure_houses([1]);
+        world.houses.set_owner(1, PlayerGuid::new(10));
+        world
+            .houses
+            .apply_list_row(1, crate::house::SUBOWNER_LIST, "Sub", |_| None);
+        let player = |world: &mut crate::game_world::GameWorld, name, guid, premium| {
+            let mut p = test_player(name, pos);
+            p.guid = PlayerGuid::new(guid);
+            p.premium_ends_at = if premium { u32::MAX } else { 0 };
+            insert_player(world, p)
+        };
+        let free_owner = player(&mut world, "Owner", 10, false);
+        let free_sub = player(&mut world, "Sub", 20, false);
+        let premium_sub = player(&mut world, "Sub", 21, true);
+        let premium_owner = player(&mut world, "Owner", 10, true);
+
+        let not_possible = Err(ReturnValue::NotPossible);
+        assert_eq!(
+            world.house_edit_list_772(free_owner, GUESTLIST),
+            not_possible
+        );
+        assert_eq!(world.house_edit_list_772(free_sub, GUESTLIST), not_possible);
+        assert_eq!(world.house_edit_list_772(premium_sub, GUESTLIST), Ok(()));
+        assert_eq!(world.house_edit_list_772(premium_owner, GUESTLIST), Ok(()));
+        assert_eq!(world.house_edit_list_772(free_owner, SUBOWNERLIST), Ok(()));
+        assert_eq!(
+            world.house_edit_list_772(premium_sub, SUBOWNERLIST),
+            not_possible
+        );
+    }
 
     #[test]
     fn house_prefix_match_skips_gamemaster_but_not_senior_tutor() {

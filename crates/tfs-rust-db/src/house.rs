@@ -124,7 +124,7 @@ pub(crate) async fn replace_world_houses_tx(
 fn house_info_upsert_query(chunk: &[HouseInfoUpsert]) -> QueryBuilder<MySql> {
     let mut qb = QueryBuilder::<MySql>::new(
         "INSERT INTO houses (id, owner, paid, warnings, name, rent, town_id, \
-         bid, bid_end, last_bid, highest_bidder, size, beds) VALUES ",
+         bid, bid_end, last_bid, highest_bidder, size, beds, last_transition) VALUES ",
     );
     push_insert_values(&mut qb, chunk, |mut b, row| {
         b.push_bind(as_i32(row.id))
@@ -139,14 +139,16 @@ fn house_info_upsert_query(chunk: &[HouseInfoUpsert]) -> QueryBuilder<MySql> {
             .push_bind(row.last_bid)
             .push_bind(row.highest_bidder)
             .push_bind(row.size)
-            .push_bind(row.beds);
+            .push_bind(row.beds)
+            .push_bind(row.last_transition);
     });
     qb.push(
         " ON DUPLICATE KEY UPDATE \
          owner = VALUES(owner), paid = VALUES(paid), warnings = VALUES(warnings), \
          name = VALUES(name), rent = VALUES(rent), town_id = VALUES(town_id), \
          bid = VALUES(bid), bid_end = VALUES(bid_end), last_bid = VALUES(last_bid), \
-         highest_bidder = VALUES(highest_bidder), size = VALUES(size), beds = VALUES(beds)",
+         highest_bidder = VALUES(highest_bidder), size = VALUES(size), beds = VALUES(beds), \
+         last_transition = VALUES(last_transition)",
     );
     qb
 }
@@ -219,6 +221,8 @@ pub struct HouseOwnerRow {
     pub highest_bidder: i32,
     pub size: i32,
     pub beds: i32,
+    /// Unix time of the last change to a new owner (772 `THouse::LastTransition`); 0: none.
+    pub last_transition: u32,
     /// JOIN `players.name` for `owner` (boot load; auction SELECT uses NULL).
     pub owner_player_name: Option<String>,
 }
@@ -249,6 +253,8 @@ pub struct HouseInfoUpsert {
     pub highest_bidder: i32,
     pub size: i32,
     pub beds: i32,
+    /// Unix time of the last change to a new owner (772 `THouse::LastTransition`); 0: none.
+    pub last_transition: u32,
 }
 
 pub struct HouseStore<'a> {
@@ -305,7 +311,7 @@ impl<'a> HouseStore<'a> {
                     sqlx::query_as::<_, HouseOwnerRow>(
                         "SELECT h.id, h.owner, h.paid, h.warnings, h.name, h.rent, h.town_id, \
                          h.bid, h.bid_end, h.last_bid, h.highest_bidder, h.size, h.beds, \
-                         p.name AS owner_player_name \
+                         h.last_transition, p.name AS owner_player_name \
                          FROM houses h \
                          LEFT JOIN players p ON p.id = h.owner AND p.deletion = 0",
                     )
@@ -502,7 +508,7 @@ impl<'a> HouseStore<'a> {
                 async move {
                     sqlx::query_as::<_, HouseOwnerRow>(
                         "SELECT id, owner, paid, warnings, name, rent, town_id, bid, bid_end, last_bid, highest_bidder, size, beds, \
-                         CAST(NULL AS CHAR) AS owner_player_name \
+                         last_transition, CAST(NULL AS CHAR) AS owner_player_name \
                          FROM houses \
                          WHERE owner = 0 AND highest_bidder != 0 AND bid_end != 0 AND bid_end < ?",
                     )

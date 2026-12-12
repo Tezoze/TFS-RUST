@@ -41,6 +41,7 @@ impl HouseManager {
         rec.bid_end = row.bid_end.max(0) as u32;
         rec.last_bid = row.last_bid.max(0) as u32;
         rec.highest_bidder = row.highest_bidder.max(0) as u32;
+        rec.last_transition = row.last_transition;
         if rec.name.is_empty() && !row.name.is_empty() {
             rec.name.clone_from(&row.name);
         }
@@ -115,6 +116,7 @@ impl HouseManager {
             highest_bidder: rec.highest_bidder as i32,
             size: rec.size as i32,
             beds: rec.beds.len() as i32,
+            last_transition: rec.last_transition,
         })
     }
 }
@@ -426,7 +428,10 @@ impl GameWorld {
                 self.mechanics.profile.depot_locker_structure,
                 town_id,
             );
-            let roots: Vec<(i32, ItemId)> = items.iter().copied().map(|id| (pid, id)).collect();
+            // `MoveObject` puts each object in front (`CleanHouse`), so the last one is
+            // on top; the lowest sid loads on top, so the last item goes first.
+            let roots: Vec<(i32, ItemId)> =
+                items.iter().rev().copied().map(|id| (pid, id)).collect();
             let mut extra: Vec<ItemRecord> = Vec::new();
             if let Err(e) = append_save_item_tree(self, &roots, &mut extra) {
                 tracing::warn!(guid, error = %e, "house depot dump serialize failed");

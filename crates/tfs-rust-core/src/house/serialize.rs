@@ -132,17 +132,16 @@ fn encode_one_tile(world: &GameWorld, pos: Position, tile: &Tile) -> Option<Vec<
     Some(w.finish())
 }
 
-/// Encode the tiles of one house that have persistable items, or one empty-blob row
-/// marking the house as saved when none has (`map.c` `PatchSector`: a saved house never
-/// reloads its contents from the map file).
+/// Encode the fields of one house (its tiles and its hooked walls) that have persistable
+/// items, or one empty-blob row marking the house as saved when none has (`map.c`
+/// `PatchSector`: a saved house never reloads its contents from the map file).
 pub fn encode_house_tiles(world: &GameWorld, house_id: u32) -> Vec<TileStoreRow> {
-    let Some(rec) = world.houses.records.get(&house_id) else {
+    if !world.houses.records.contains_key(&house_id) {
         return Vec::new();
-    };
-    let mut rows: Vec<TileStoreRow> = rec
-        .tiles
-        .iter()
-        .filter_map(|&pos| {
+    }
+    let mut rows: Vec<TileStoreRow> = super::fields::house_saved_fields(world, house_id)
+        .into_iter()
+        .filter_map(|pos| {
             let tile = world.map.get_tile(pos)?;
             encode_one_tile(world, pos, tile).map(|data| TileStoreRow::new(house_id, data))
         })
@@ -467,15 +466,14 @@ pub fn decode_all_tile_store_rows(
     out
 }
 
-/// Overlay the save onto the map. Every field of a saved house is cleared of its map-file
-/// contents first, rows or not (`map.c` `PatchSector` 1764-1767, 1806-1808). Houses never
-/// saved (fresh database) keep the mapper's furniture.
+/// Overlay the save onto the map. Every field of a saved house, hooked walls included, is
+/// cleared of its map-file contents first, rows or not (`map.c` `PatchSector` 1764-1767,
+/// 1806-1808). Houses never saved (fresh database) keep the mapper's furniture.
 pub fn apply_decoded_house_items(world: &mut GameWorld, decoded: DecodedHouseItems) {
     let mut fields: Vec<Position> = decoded
         .saved_houses
         .iter()
-        .filter_map(|id| world.houses.records.get(id))
-        .flat_map(|rec| rec.tiles.iter().copied())
+        .flat_map(|&id| super::fields::house_saved_fields(world, id))
         .chain(decoded.tiles.iter().map(|(pos, _)| *pos))
         .collect();
     fields.sort_unstable_by_key(|p| (p.z, p.y, p.x));
