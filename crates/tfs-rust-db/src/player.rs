@@ -97,7 +97,8 @@ pub struct PlayerItemPayload {
     pub store_inbox: Vec<ItemRecord>,
 }
 
-/// One row from `account_viplist` + friend name (`IOLoginData::getVIPEntries`).
+/// One row from `player_viplist` + friend name. 7.72 keeps the list per character
+/// (`TPlayerData::Buddy[]`, `crplayer.cc:1266-1326` `TPlayer::AddBuddy`).
 #[derive(Debug, Clone)]
 pub struct VipEntry {
     pub player_id: u32,
@@ -431,11 +432,12 @@ impl<'a> PlayerStore<'a> {
             .await
     }
 
-    /// C++ `IOLoginData::addVIPEntry`.
+    /// `IOLoginData::addVIPEntry` shape, keyed by the owning character
+    /// (`crplayer.cc:1266-1326` `TPlayer::AddBuddy`).
     pub async fn add_vip_entry(
         &self,
-        account_id: i32,
-        player_id: i32,
+        owner_id: i32,
+        vip_id: i32,
         description: &str,
         icon: u32,
         notify: bool,
@@ -449,12 +451,12 @@ impl<'a> PlayerStore<'a> {
                 let description = description.clone();
                 async move {
                     sqlx::query(
-                        r"INSERT INTO account_viplist
-                           (account_id, player_id, description, icon, notify)
+                        r"INSERT INTO player_viplist
+                           (player_id, vip_id, description, icon, notify)
                            VALUES (?, ?, ?, ?, ?)",
                     )
-                    .bind(account_id)
-                    .bind(player_id)
+                    .bind(owner_id)
+                    .bind(vip_id)
                     .bind(&description)
                     .bind(icon)
                     .bind(notify)
@@ -466,30 +468,29 @@ impl<'a> PlayerStore<'a> {
         Ok(())
     }
 
-    /// C++ `IOLoginData::removeVIPEntry`.
-    pub async fn remove_vip_entry(&self, account_id: i32, player_id: i32) -> Result<()> {
+    /// `IOLoginData::removeVIPEntry` shape, keyed by the owning character
+    /// (`crplayer.cc` `TPlayer::RemoveBuddy`).
+    pub async fn remove_vip_entry(&self, owner_id: i32, vip_id: i32) -> Result<()> {
         self.pool
             .execute_with_retry(|| {
                 let pool = self.pool.inner().clone();
                 async move {
-                    sqlx::query(
-                        "DELETE FROM account_viplist WHERE account_id = ? AND player_id = ?",
-                    )
-                    .bind(account_id)
-                    .bind(player_id)
-                    .execute(&pool)
-                    .await
+                    sqlx::query("DELETE FROM player_viplist WHERE player_id = ? AND vip_id = ?")
+                        .bind(owner_id)
+                        .bind(vip_id)
+                        .execute(&pool)
+                        .await
                 }
             })
             .await?;
         Ok(())
     }
 
-    /// C++ `IOLoginData::editVIPEntry`.
+    /// `IOLoginData::editVIPEntry` shape, keyed by the owning character.
     pub async fn edit_vip_entry(
         &self,
-        account_id: i32,
-        player_id: i32,
+        owner_id: i32,
+        vip_id: i32,
         description: &str,
         icon: u32,
         notify: bool,
@@ -503,15 +504,15 @@ impl<'a> PlayerStore<'a> {
                 let description = description.clone();
                 async move {
                     sqlx::query(
-                        r"UPDATE account_viplist
+                        r"UPDATE player_viplist
                            SET description = ?, icon = ?, notify = ?
-                           WHERE account_id = ? AND player_id = ?",
+                           WHERE player_id = ? AND vip_id = ?",
                     )
                     .bind(&description)
                     .bind(icon)
                     .bind(notify)
-                    .bind(account_id)
-                    .bind(player_id)
+                    .bind(owner_id)
+                    .bind(vip_id)
                     .execute(&pool)
                     .await
                 }
@@ -576,13 +577,14 @@ async fn load_player_snapshot(
             .await?;
 
     // `icon` is `tinyint unsigned` — sqlx MySQL decodes it as `u8`, not `i32`.
+    // The list belongs to this character, not the account (`TPlayerData::Buddy[]`).
     let vip_rows: Vec<(i32, Option<String>, String, u8, i8)> = sqlx::query_as(
-        r"SELECT v.player_id, p.name, v.description, v.icon, v.notify
-           FROM account_viplist v
-           INNER JOIN players p ON p.id = v.player_id
-           WHERE v.account_id = ?",
+        r"SELECT v.vip_id, p.name, v.description, v.icon, v.notify
+           FROM player_viplist v
+           INNER JOIN players p ON p.id = v.vip_id
+           WHERE v.player_id = ?",
     )
-    .bind(account_id)
+    .bind(pid)
     .fetch_all(&mut *tx)
     .await?;
     let vip_list = vip_rows

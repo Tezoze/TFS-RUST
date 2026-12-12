@@ -1,4 +1,10 @@
-//! VIP list add / remove / edit — TFS pack surface.
+//! VIP list add / remove / edit — TFS pack surface, 7.72 buddy outcomes.
+//!
+//! Corpus: `crplayer.cc` `TPlayer::AddBuddy` / `RemoveBuddy` / `SendBuddies` /
+//! `NotifyBuddies` — the list is per character, at most 100 entries (20 without
+//! `PREMIUM_ACCOUNT` or `READ_GAMEMASTER_CHANNEL`), and a `NO_STATISTICS` character
+//! shows online only to `READ_GAMEMASTER_CHANNEL` watchers. Both rights map to the
+//! gamemaster account type, as the Rule Violations queue does (`rule_request_772.rs`).
 //!
 //! Pack: `Game::playerAddVip` / `playerRemoveVip` / `playerEditVip` — `game.cpp`;
 //! `Player::addVIP` / `removeVIP` / `getMaxVIPEntries` / `notifyStatusChange` — `player.cpp`.
@@ -15,34 +21,59 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use tfs_rust_common::PlayerGuid;
 
-const VIP_HARD_CAP: usize = 200;
-const VIP_FREE_DEFAULT: u32 = 20;
-const VIP_PREMIUM_DEFAULT: u32 = 100;
+/// `crplayer.cc:1278`: nobody lists more than 100 buddies.
+const VIP_MAX: u32 = 100;
+/// `crplayer.cc:1284-1286`: 20 without `PREMIUM_ACCOUNT` / `READ_GAMEMASTER_CHANNEL`.
+const VIP_FREE_MAX: u32 = 20;
+/// `ACCOUNT_TYPE_GAMEMASTER` (`800src/enums.h`): the pack's holder of `NO_STATISTICS`.
+const ACCOUNT_TYPE_GAMEMASTER: u8 = 4;
 const VIP_DESC_MAX: usize = 128;
 const VIP_STATUS_ONLINE: u8 = 1;
 const VIP_STATUS_OFFLINE: u8 = 0;
 
 impl GameWorld {
-    /// C++ `Player::getMaxVIPEntries` — `player.cpp`.
+    /// `TPlayer::AddBuddy` limit (`crplayer.cc:1278-1290`): 100, or 20 unless the
+    /// player has `PREMIUM_ACCOUNT` or `READ_GAMEMASTER_CHANNEL`.
     pub fn player_get_max_vip_entries(&self, cid: CreatureId) -> u32 {
-        let Some(p) = self.creatures.player(cid) else {
-            return VIP_FREE_DEFAULT;
-        };
-        if let Some(g) = self.groups.groups.get(&p.group_id)
-            && g.max_vip_entries != 0
-        {
-            return g.max_vip_entries.min(VIP_HARD_CAP as u32);
-        }
-        if self.player_is_premium(cid) {
-            VIP_PREMIUM_DEFAULT
+        if self.player_is_premium(cid) || self.may_read_request_queue(cid) {
+            VIP_MAX
         } else {
-            VIP_FREE_DEFAULT
+            VIP_FREE_MAX
         }
     }
 
+    /// `CheckRight(.., NO_STATISTICS)`: gamemaster accounts and up.
+    fn player_has_no_statistics(&self, cid: CreatureId) -> bool {
+        matches!(
+            self.creatures.get(cid),
+            Some(CreatureKind::Player(p)) if p.account_type >= ACCOUNT_TYPE_GAMEMASTER
+        )
+    }
+
+    /// Status `watcher` sees for the online `buddy` (`crplayer.cc:1322-1323`, `:1366`):
+    /// online unless the buddy has `NO_STATISTICS` and the watcher lacks
+    /// `READ_GAMEMASTER_CHANNEL` (`may_read_request_queue`).
+    fn vip_online_status(&self, watcher: CreatureId, buddy: CreatureId) -> u8 {
+        if self.player_has_no_statistics(buddy) && !self.may_read_request_queue(watcher) {
+            VIP_STATUS_OFFLINE
+        } else {
+            VIP_STATUS_ONLINE
+        }
+    }
+
+    /// `TPlayer::SendBuddies` (`crplayer.cc:1352-1366`): status of one listed character
+    /// in the login burst.
+    pub(crate) fn vip_entry_status(&self, watcher: CreatureId, buddy_guid: u32) -> u8 {
+        self.player_by_guid
+            .get(&PlayerGuid::new(buddy_guid))
+            .map_or(VIP_STATUS_OFFLINE, |&buddy| {
+                self.vip_online_status(watcher, buddy)
+            })
+    }
+
     /// 772 `CAddBuddy` / `TPlayer::AddBuddy` (`receiving.cc:1416-1429`,
-    /// `crplayer.cc:1943-1991`): an empty name is ignored, the list limit is checked first
-    /// (20 free, 100 premium), then the name; adding yourself is allowed.
+    /// `crplayer.cc:1266-1326`): an empty name is ignored, the list limit is checked first,
+    /// then the name; adding yourself is allowed.
     pub fn player_add_vip(&mut self, cid: CreatureId, name: String) {
         if name.is_empty() {
             return;
@@ -52,24 +83,19 @@ impl GameWorld {
         };
         let requester_guid = p.guid;
         let len = p.vip_list.len();
-        let cap = (self.player_get_max_vip_entries(cid) as usize).min(VIP_HARD_CAP);
-        if len >= cap {
+        if len >= self.player_get_max_vip_entries(cid) as usize {
             self.send_vip_fail(cid, "You cannot add more buddies.");
             return;
         }
         if let Some(target) = self.find_online_player_by_name(&name) {
-            let (vip_guid, vip_name, ghost) = match self.creatures.get(target) {
-                Some(CreatureKind::Player(t)) => (t.guid, t.base.name.clone(), t.ghost_mode),
+            let (vip_guid, vip_name) = match self.creatures.get(target) {
+                Some(CreatureKind::Player(t)) => (t.guid, t.base.name.clone()),
                 _ => {
                     self.send_vip_fail(cid, "A player with this name does not exist.");
                     return;
                 }
             };
-            let status = if ghost && !self.player_is_access_player(cid) {
-                VIP_STATUS_OFFLINE
-            } else {
-                VIP_STATUS_ONLINE
-            };
+            let status = self.vip_online_status(cid, target);
             self.finish_add_vip(cid, vip_guid, vip_name, status);
             return;
         }
@@ -97,12 +123,7 @@ impl GameWorld {
         let (vip_name, status) = if let Some(&tid) = self.player_by_guid.get(&vip_guid) {
             match self.creatures.get(tid) {
                 Some(CreatureKind::Player(t)) => {
-                    let status = if t.ghost_mode && !self.player_is_access_player(cid) {
-                        VIP_STATUS_OFFLINE
-                    } else {
-                        VIP_STATUS_ONLINE
-                    };
-                    (t.base.name.clone(), status)
+                    (t.base.name.clone(), self.vip_online_status(cid, tid))
                 }
                 _ => (target_name, VIP_STATUS_OFFLINE),
             }
@@ -121,8 +142,8 @@ impl GameWorld {
             return;
         };
         p.vip_list.remove(i);
-        let account_id = p.account_id;
-        self.persist_vip_remove(account_id, guid);
+        let owner = p.guid;
+        self.persist_vip_remove(owner, guid);
     }
 
     /// C++ `Game::playerEditVip` — 1098 `0xDE` only.
@@ -147,24 +168,34 @@ impl GameWorld {
         entry.description.clone_from(&description);
         entry.icon = icon;
         entry.notify = notify;
-        let account_id = p.account_id;
-        self.persist_vip_edit(account_id, guid, description, icon, notify);
+        let owner = p.guid;
+        self.persist_vip_edit(owner, guid, description, icon, notify);
     }
 
-    /// 772 `NotifyBuddies` (`crplayer.cc:208-226`) — login/logout status to watchers.
+    /// 772 `NotifyBuddies` (`crplayer.cc:1910-1935`) — login/logout status to watchers.
+    /// A `NO_STATISTICS` subject is announced, in or out, only to
+    /// `READ_GAMEMASTER_CHANNEL` watchers.
     pub fn broadcast_vip_status(&mut self, subject: CreatureId, online: bool) {
         let Some(p) = self.creatures.player(subject) else {
             return;
         };
         let guid = p.guid;
-        let ghost = p.ghost_mode;
+        let hide = self.player_has_no_statistics(subject);
         let watchers: Vec<CreatureId> = self
             .player_by_guid
             .values()
             .copied()
             .filter(|&c| c != subject)
             .collect();
+        let status = if online {
+            VIP_STATUS_ONLINE
+        } else {
+            VIP_STATUS_OFFLINE
+        };
         for watcher in watchers {
+            if hide && !self.may_read_request_queue(watcher) {
+                continue;
+            }
             let has = matches!(
                 self.creatures.get(watcher),
                 Some(CreatureKind::Player(w)) if w.vip_list.iter().any(|e| e.player_id == guid.get())
@@ -172,15 +203,6 @@ impl GameWorld {
             if !has {
                 continue;
             }
-            let status = if online {
-                if ghost && !self.player_is_access_player(watcher) {
-                    VIP_STATUS_OFFLINE
-                } else {
-                    VIP_STATUS_ONLINE
-                }
-            } else {
-                VIP_STATUS_OFFLINE
-            };
             let Some(conn) = self.conn_for_creature(watcher) else {
                 continue;
             };
@@ -197,9 +219,9 @@ impl GameWorld {
         vip_name: String,
         status: u8,
     ) {
-        let (account_id, already, len) = match self.creatures.get(cid) {
+        let (owner, already, len) = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => (
-                p.account_id,
+                p.guid,
                 p.vip_list.iter().any(|e| e.player_id == vip_guid.get()),
                 p.vip_list.len(),
             ),
@@ -209,8 +231,7 @@ impl GameWorld {
             self.send_vip_fail(cid, "This player is already in your list.");
             return;
         }
-        let cap = (self.player_get_max_vip_entries(cid) as usize).min(VIP_HARD_CAP);
-        if len >= cap {
+        if len >= self.player_get_max_vip_entries(cid) as usize {
             self.send_vip_fail(cid, "You cannot add more buddies.");
             return;
         }
@@ -223,7 +244,7 @@ impl GameWorld {
                 notify: false,
             });
         }
-        self.persist_vip_add(account_id, vip_guid);
+        self.persist_vip_add(owner, vip_guid);
         let Some(conn) = self.conn_for_creature(cid) else {
             return;
         };
@@ -275,66 +296,66 @@ impl GameWorld {
         });
     }
 
-    fn persist_vip_add(&self, account_id: u32, player_id: PlayerGuid) {
-        let Ok(account_id) = i32::try_from(account_id) else {
-            return;
-        };
-        let Ok(player_id) = i32::try_from(player_id.get()) else {
+    /// Rows are keyed by the owning character (`TPlayerData::Buddy[]`).
+    fn persist_vip_add(&self, owner: PlayerGuid, vip: PlayerGuid) {
+        let Some((owner_id, vip_id)) = vip_row_key(owner, vip) else {
             return;
         };
         let db = self.db.clone();
         crate::persistence::db_writer::submit(async move {
             if let Err(e) = PlayerStore::new(&db)
-                .add_vip_entry(account_id, player_id, "", 0, false)
+                .add_vip_entry(owner_id, vip_id, "", 0, false)
                 .await
             {
-                tracing::error!(?e, account_id, player_id, "VIP add persist failed");
+                tracing::error!(?e, owner_id, vip_id, "VIP add persist failed");
             }
         });
     }
 
-    fn persist_vip_remove(&self, account_id: u32, player_id: PlayerGuid) {
-        let Ok(account_id) = i32::try_from(account_id) else {
-            return;
-        };
-        let Ok(player_id) = i32::try_from(player_id.get()) else {
+    fn persist_vip_remove(&self, owner: PlayerGuid, vip: PlayerGuid) {
+        let Some((owner_id, vip_id)) = vip_row_key(owner, vip) else {
             return;
         };
         let db = self.db.clone();
         crate::persistence::db_writer::submit(async move {
             if let Err(e) = PlayerStore::new(&db)
-                .remove_vip_entry(account_id, player_id)
+                .remove_vip_entry(owner_id, vip_id)
                 .await
             {
-                tracing::error!(?e, account_id, player_id, "VIP remove persist failed");
+                tracing::error!(?e, owner_id, vip_id, "VIP remove persist failed");
             }
         });
     }
 
     fn persist_vip_edit(
         &self,
-        account_id: u32,
-        player_id: PlayerGuid,
+        owner: PlayerGuid,
+        vip: PlayerGuid,
         description: String,
         icon: u32,
         notify: bool,
     ) {
-        let Ok(account_id) = i32::try_from(account_id) else {
-            return;
-        };
-        let Ok(player_id) = i32::try_from(player_id.get()) else {
+        let Some((owner_id, vip_id)) = vip_row_key(owner, vip) else {
             return;
         };
         let db = self.db.clone();
         crate::persistence::db_writer::submit(async move {
             if let Err(e) = PlayerStore::new(&db)
-                .edit_vip_entry(account_id, player_id, &description, icon, notify)
+                .edit_vip_entry(owner_id, vip_id, &description, icon, notify)
                 .await
             {
-                tracing::error!(?e, account_id, player_id, "VIP edit persist failed");
+                tracing::error!(?e, owner_id, vip_id, "VIP edit persist failed");
             }
         });
     }
+}
+
+/// `player_viplist` `(player_id, vip_id)` as SQL `int`s.
+fn vip_row_key(owner: PlayerGuid, vip: PlayerGuid) -> Option<(i32, i32)> {
+    Some((
+        i32::try_from(owner.get()).ok()?,
+        i32::try_from(vip.get()).ok()?,
+    ))
 }
 
 #[cfg(test)]
@@ -345,25 +366,49 @@ mod tests {
     use tfs_rust_common::Position;
     use tfs_rust_common::protocol_opcodes::server;
 
+    const ACCOUNT_TYPE_NORMAL: u8 = 1;
+
+    /// Online player with its own connection `ConnId(conn)`.
+    fn add_online(
+        world: &mut GameWorld,
+        name: &str,
+        guid: u32,
+        account_id: u32,
+        account_type: u8,
+        conn: u32,
+    ) -> CreatureId {
+        let mut p = test_player(name, Position::new(100, 100, 7));
+        p.guid = PlayerGuid::new(guid);
+        p.account_id = account_id;
+        p.account_type = account_type;
+        let cid = insert_player(world, p);
+        world.player_by_guid.insert(PlayerGuid::new(guid), cid);
+        world.player_by_name.insert(name.into(), cid);
+        world.register_conn_mapping(ConnId(conn), cid);
+        cid
+    }
+
     fn vip_fixture() -> (GameWorld, CreatureId, CreatureId) {
         let mut world = minimal_world();
         let pos = Position::new(100, 100, 7);
         ensure_walkable_tile(&mut world.map, pos, tfs_rust_common::ItemTypeId(100));
-        let mut alice = test_player("Alice", pos);
-        alice.guid = PlayerGuid::new(10);
-        alice.account_id = 1;
-        let mut bob = test_player("Bob", pos);
-        bob.guid = PlayerGuid::new(20);
-        bob.account_id = 2;
-        let alice_id = insert_player(&mut world, alice);
-        let bob_id = insert_player(&mut world, bob);
-        world.player_by_guid.insert(PlayerGuid::new(10), alice_id);
-        world.player_by_guid.insert(PlayerGuid::new(20), bob_id);
-        world.player_by_name.insert("Alice".into(), alice_id);
-        world.player_by_name.insert("Bob".into(), bob_id);
-        world.register_conn_mapping(ConnId(1), alice_id);
-        world.register_conn_mapping(ConnId(2), bob_id);
-        (world, alice_id, bob_id)
+        let alice = add_online(&mut world, "Alice", 10, 1, ACCOUNT_TYPE_NORMAL, 1);
+        let bob = add_online(&mut world, "Bob", 20, 2, ACCOUNT_TYPE_NORMAL, 2);
+        (world, alice, bob)
+    }
+
+    fn fill_list(world: &mut GameWorld, cid: CreatureId, count: u32) {
+        if let Some(p) = world.creatures.player_mut(cid) {
+            p.vip_list = (1000..1000 + count)
+                .map(|i| VipEntry {
+                    player_id: i,
+                    name: format!("n{i}"),
+                    description: String::new(),
+                    icon: 0,
+                    notify: false,
+                })
+                .collect();
+        }
     }
 
     fn vip_list(world: &GameWorld, cid: CreatureId) -> Vec<VipEntry> {
@@ -418,17 +463,7 @@ mod tests {
     #[test]
     fn add_over_free_cap_is_rejected() {
         let (mut world, alice, _) = vip_fixture();
-        if let Some(p) = world.creatures.player_mut(alice) {
-            p.vip_list = (100..=119)
-                .map(|i| VipEntry {
-                    player_id: i,
-                    name: format!("n{i}"),
-                    description: String::new(),
-                    icon: 0,
-                    notify: false,
-                })
-                .collect();
-        }
+        fill_list(&mut world, alice, 20);
         world.player_add_vip(alice, "Bob".into());
         assert_eq!(vip_list(&world, alice).len(), 20);
         assert!(!vip_list(&world, alice).iter().any(|e| e.player_id == 20));
@@ -479,5 +514,110 @@ mod tests {
     fn max_vip_entries_free_default_is_20() {
         let (world, alice, _) = vip_fixture();
         assert_eq!(world.player_get_max_vip_entries(alice), 20);
+    }
+
+    #[test]
+    /// `TPlayerData::Buddy[]` is per character: two characters of one account online
+    /// together keep their own lists.
+    fn characters_of_one_account_keep_separate_lists() {
+        let (mut world, alice, bob) = vip_fixture();
+        let carol = add_online(&mut world, "Carol", 30, 1, ACCOUNT_TYPE_NORMAL, 3);
+        world.player_add_vip(alice, "Bob".into());
+        world.player_add_vip(carol, "Alice".into());
+        let alice_list: Vec<u32> = vip_list(&world, alice)
+            .iter()
+            .map(|e| e.player_id)
+            .collect();
+        let carol_list: Vec<u32> = vip_list(&world, carol)
+            .iter()
+            .map(|e| e.player_id)
+            .collect();
+        assert_eq!(alice_list, vec![20]);
+        assert_eq!(carol_list, vec![10]);
+        // Bob's login reaches Alice only, not her account mate Carol.
+        world.sessions.outgoing.clear();
+        world.broadcast_vip_status(bob, true);
+        assert!(!packets(&world, ConnId(1)).is_empty());
+        assert!(packets(&world, ConnId(3)).is_empty());
+    }
+
+    #[test]
+    /// `crplayer.cc:1322-1323`, `:1366`: a `NO_STATISTICS` buddy shows offline unless the
+    /// watcher has `READ_GAMEMASTER_CHANNEL`.
+    fn no_statistics_buddy_shows_online_only_to_gamemasters() {
+        let (mut world, alice, _) = vip_fixture();
+        let gm = add_online(&mut world, "Gm", 40, 4, ACCOUNT_TYPE_GAMEMASTER, 4);
+        let watcher_gm = add_online(&mut world, "Watcher", 50, 5, ACCOUNT_TYPE_GAMEMASTER, 5);
+        world.sessions.outgoing.clear();
+        world.player_add_vip(alice, "Gm".into());
+        world.player_add_vip(watcher_gm, "Gm".into());
+        let offline = world
+            .codec
+            .encode_vip_entry(40, "Gm", "", 0, false, VIP_STATUS_OFFLINE)
+            .into_bytes();
+        let online = world
+            .codec
+            .encode_vip_entry(40, "Gm", "", 0, false, VIP_STATUS_ONLINE)
+            .into_bytes();
+        assert_eq!(
+            packets(&world, ConnId(1)).last().map(|p| &p[..]),
+            Some(&offline[..])
+        );
+        assert_eq!(
+            packets(&world, ConnId(5)).last().map(|p| &p[..]),
+            Some(&online[..])
+        );
+        // `SendBuddies` at login uses the same rule.
+        assert_eq!(world.vip_entry_status(alice, 40), VIP_STATUS_OFFLINE);
+        assert_eq!(world.vip_entry_status(watcher_gm, 40), VIP_STATUS_ONLINE);
+        let _ = gm;
+    }
+
+    #[test]
+    /// `NotifyBuddies` (`crplayer.cc:1915-1923`): a `NO_STATISTICS` character's login and
+    /// logout reach only `READ_GAMEMASTER_CHANNEL` watchers.
+    fn no_statistics_login_and_logout_reach_only_gamemasters() {
+        let (mut world, alice, _) = vip_fixture();
+        let gm = add_online(&mut world, "Gm", 40, 4, ACCOUNT_TYPE_GAMEMASTER, 4);
+        let watcher_gm = add_online(&mut world, "Watcher", 50, 5, ACCOUNT_TYPE_GAMEMASTER, 5);
+        world.player_add_vip(alice, "Gm".into());
+        world.player_add_vip(watcher_gm, "Gm".into());
+        for online in [true, false] {
+            world.sessions.outgoing.clear();
+            world.broadcast_vip_status(gm, online);
+            assert!(packets(&world, ConnId(1)).is_empty());
+            let status = if online {
+                VIP_STATUS_ONLINE
+            } else {
+                VIP_STATUS_OFFLINE
+            };
+            let expected = world.codec.encode_vip_status(40, status).into_bytes();
+            assert_eq!(
+                packets(&world, ConnId(5)).last().map(|p| &p[..]),
+                Some(&expected[..])
+            );
+        }
+    }
+
+    #[test]
+    /// `crplayer.cc:1284-1286`: `READ_GAMEMASTER_CHANNEL` lifts the free 20 limit.
+    fn free_gamemaster_can_add_a_21st_entry() {
+        let (mut world, _, _) = vip_fixture();
+        let gm = add_online(&mut world, "Gm", 40, 4, ACCOUNT_TYPE_GAMEMASTER, 4);
+        fill_list(&mut world, gm, 20);
+        world.player_add_vip(gm, "Bob".into());
+        assert_eq!(vip_list(&world, gm).len(), 21);
+    }
+
+    #[test]
+    /// `crplayer.cc:1278`: 100 is the limit for everyone, group `maxvipentries` or not.
+    fn nobody_lists_more_than_100() {
+        let (mut world, _, _) = vip_fixture();
+        let gm = add_online(&mut world, "Gm", 40, 4, ACCOUNT_TYPE_GAMEMASTER, 4);
+        fill_list(&mut world, gm, 100);
+        world.player_add_vip(gm, "Bob".into());
+        assert_eq!(vip_list(&world, gm).len(), 100);
+        let fail = packets(&world, ConnId(4)).last().expect("fail text");
+        assert_eq!(fail[0], 0xB4);
     }
 }

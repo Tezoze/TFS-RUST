@@ -25,7 +25,6 @@ end
 spell:isSelfTarget(true)
 spell:mana(20)
 spell:level(9)
-spell:magicLevel(1)
 spell:isPremium(true)
 spell:isAggressive(false)
 spell:name("Magic Rope")

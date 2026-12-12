@@ -310,3 +310,55 @@ fn white_skull_block_logout_uses_config_rounds() {
         50 + world.settings.pvp.white_skull_rounds()
     );
 }
+
+/// Player victim last-hit by a player killer; `assist` (player) out-damages the killer, and a
+/// monster optionally out-damages both. Returns `(world, victim, assist)`.
+fn death_marks_world(top_is_monster: bool) -> (GameWorld, CreatureId, CreatureId) {
+    let mut world = make_pvp_world(WorldType::Pvp);
+    world.clock.round_nr = 100;
+    let victim = insert_player(&mut world, "victim");
+    let killer = insert_player(&mut world, "killer");
+    let assist = insert_player(&mut world, "assist");
+    let top = if top_is_monster {
+        crate::test_support::insert_monster(
+            &mut world,
+            "rat",
+            tfs_rust_common::Position::new(1, 0, 7),
+            100,
+        )
+    } else {
+        assist
+    };
+    let Some(kind) = world.creatures.get_mut(victim) else {
+        panic!("missing victim");
+    };
+    let base = kind.base_mut();
+    base.damage_map.add(killer, 10, 100);
+    base.damage_map.add(assist, 20, 100);
+    if top != assist {
+        base.damage_map.add(top, 50, 100);
+    }
+    base.last_hit_by = Some(killer);
+    (world, victim, assist)
+}
+
+fn has_murder_record(world: &GameWorld, id: CreatureId) -> bool {
+    world
+        .creatures
+        .player(id)
+        .is_some_and(|p| p.murder_timestamps.iter().any(|&t| t != 0))
+}
+
+#[test]
+fn monster_top_damager_blocks_second_murder_record() {
+    let (mut world, victim, assist) = death_marks_world(true);
+    world.player_on_pvp_death_marks(victim);
+    assert!(!has_murder_record(&world, assist));
+}
+
+#[test]
+fn player_top_damager_gets_second_murder_record() {
+    let (mut world, victim, assist) = death_marks_world(false);
+    world.player_on_pvp_death_marks(victim);
+    assert!(has_murder_record(&world, assist));
+}
