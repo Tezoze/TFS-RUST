@@ -8,7 +8,7 @@ return {
 		2967, 2968, 2969, 2970, 2971, 2972, 2973,
 	},
 	open = {
-		1630, 1633, 1652, 1655, 1670, 1673, 1693, 1684, 2335,
+		1630, 1633, 1652, 1655, 1670, 1673, 1693, 1684,
 	},
 	closed = {
 		1629, 1632, 1651, 1654, 1669, 1672, 1682, 1691,
@@ -20,7 +20,7 @@ return {
 	-- Doors without a key hole (no KeyDoor flag), and other ChangeUse objects that close
 	-- into Unpass (2337 passthrough): UseChangeObject clears the field first.
 	openExtra = {
-		2178, 2180, 4911, 4914, 2337,
+		2178, 2180, 4911, 4914, 2335, 2337,
 	},
 	closedExtra = {
 		2177, 2179, 4912, 4913, 2336,
