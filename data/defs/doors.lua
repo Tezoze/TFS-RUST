@@ -17,12 +17,13 @@ return {
 	locked = {
 		1628, 1631, 1650, 1653, 1668, 1671, 1683, 1692, 5006, 5007,
 	},
-	-- Doors without a key hole (no KeyDoor flag).
+	-- Doors without a key hole (no KeyDoor flag), and other ChangeUse objects that close
+	-- into Unpass (2337 passthrough): UseChangeObject clears the field first.
 	openExtra = {
-		2178, 2180, 4911, 4914,
+		2178, 2180, 4911, 4914, 2337,
 	},
 	closedExtra = {
-		2177, 2179, 4912, 4913,
+		2177, 2179, 4912, 4913, 2336,
 	},
 	-- 7.72 objects.srv NameDoor types and their NamedoorTarget. Opening needs house
 	-- ownership, the OPEN_NAMEDOORS right or a name on the door text (UseNameDoor).
