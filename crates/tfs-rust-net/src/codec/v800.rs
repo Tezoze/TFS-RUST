@@ -561,16 +561,17 @@ impl ProtocolCodec for Codec800 {
         stack_pos: u8,
         tile_pos: Position,
         direction: u8,
-        can_walkthrough: bool,
+        _can_walkthrough: bool,
     ) -> NetworkMessage {
-        ProtocolCodec::encode_creature_turn(
-            &Codec772,
-            creature_id,
-            stack_pos,
-            tile_pos,
-            direction,
-            can_walkthrough,
-        )
+        // 8.0 `sendCreatureTurn` (`protocolgame.cpp:1668`) has no stackpos guard, unlike 7.72.
+        let mut m = NetworkMessage::new();
+        m.write_u8(0x6B);
+        m.write_position(&tile_pos);
+        m.write_u8(stack_pos);
+        m.write_u16(0x63);
+        m.write_u32(creature_id);
+        m.write_u8(direction);
+        m
     }
 
     fn encode_cancel_walk(&self, direction: u8) -> NetworkMessage {

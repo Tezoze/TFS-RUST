@@ -187,6 +187,7 @@ impl GameWorld {
 
     /// `TMonster::Convince` (`crnonpl.cc:3132`): the monster leaves its home, changes
     /// master and restarts its list with a 100 ms wait. Its target stays.
+    /// `crnonpl.cc:3139-3142`: `Home = 0`, so `MonsterhomeInRange` never leashes it again.
     fn convince_monster_772(&mut self, master: CreatureId, slave: CreatureId) {
         self.notify_monsterhome_of_death(slave);
         let master_is_player = self.creatures.player(master).is_some();
@@ -195,6 +196,8 @@ impl GameWorld {
             m.base.bind_master(master, master_is_player);
             m.base.drop_loot = false;
             m.base.skill_loss = false;
+            // `home_radius <= 0` is `Home == 0`: the summon follows its master anywhere.
+            m.home_radius = 0;
         }
         if let Some(previous) = previous {
             self.note_summon_released(previous);
@@ -301,5 +304,32 @@ impl GameWorld {
             self.player_block_logout_infight(cid, true);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{
+        TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_monster,
+    };
+
+    /// `TMonster::Convince` clears the home (`crnonpl.cc:3139-3142`): no spawn-box leash after.
+    #[test]
+    fn convinced_monster_loses_home_leash() {
+        let mut world = beat_driven_test_world();
+        let home = Position::new(100, 100, 7);
+        let far = Position::new(101, 100, 7);
+        ensure_walkable_tile(&mut world.map, home, TEST_SYNTHETIC_GROUND_WP);
+        ensure_walkable_tile(&mut world.map, far, TEST_SYNTHETIC_GROUND_WP);
+        let master = insert_monster(&mut world, "Rat", Position::new(102, 102, 7), 200);
+        let slave = insert_monster(&mut world, "Rat", home, 200);
+        if let Some(m) = world.creatures.monster_mut(slave) {
+            m.spawn_position = Position::new(90, 100, 7);
+            m.home_radius = 1;
+        }
+        assert!(!world.monster_move_possible_planning(slave, far, false));
+        world.convince_monster_772(master, slave);
+        assert!(world.monster_move_possible_planning(slave, far, false));
     }
 }
