@@ -140,34 +140,38 @@ fn apply_op(op: ExprOp, l: i32, r: i32) -> i32 {
 ///
 /// C++ `crnonpl.cc:899-974` recognizes **uppercase** escapes only; any other `%X`
 /// (including lowercase `%n/%a/%p/%t` and unknown letters) consumes both characters
-/// and emits nothing.
+/// and emits nothing. Works per character: each one is one Latin-1 byte on the wire.
 pub fn format_npc_response(template: &str, ctx: &EvalContext<'_>) -> String {
     let mut out = String::with_capacity(template.len() + 16);
-    let bytes = template.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 1 < bytes.len() {
-            if let Some(s) = format_escape(bytes[i + 1], ctx) {
-                out.push_str(&s);
-                i += 2;
-                continue;
-            }
-            // Unknown escape: consume `%` and the following byte without emitting.
-            i += 2;
+    let mut chars = template.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
             continue;
         }
-        out.push(bytes[i] as char);
-        i += 1;
+        // A trailing `%` is copied; otherwise `%X` is consumed, emitting only known escapes.
+        let Some(esc) = chars.next() else {
+            out.push(c);
+            break;
+        };
+        if let Some(s) = format_escape(esc, ctx) {
+            out.push_str(&s);
+        }
     }
     out
 }
 
-fn format_escape(esc: u8, ctx: &EvalContext<'_>) -> Option<String> {
+/// Latin-1 byte length of an NPC reply (`strlen` in `crnonpl.cc:1108-1119`).
+pub fn latin1_len(text: &str) -> usize {
+    text.chars().count()
+}
+
+fn format_escape(esc: char, ctx: &EvalContext<'_>) -> Option<String> {
     match esc {
-        b'N' => Some(ctx.player_name.to_string()),
-        b'A' => Some(ctx.amount.to_string()),
-        b'P' => Some(ctx.price.to_string()),
-        b'T' => Some(format_game_time(ctx.game_hour, ctx.game_minute)),
+        'N' => Some(ctx.player_name.to_string()),
+        'A' => Some(ctx.amount.to_string()),
+        'P' => Some(ctx.price.to_string()),
+        'T' => Some(format_game_time(ctx.game_hour, ctx.game_minute)),
         _ => None,
     }
 }

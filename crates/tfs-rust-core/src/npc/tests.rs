@@ -32,6 +32,8 @@ use crate::test_support::{
     ensure_walkable_tile, insert_player, minimal_creature_base, minimal_world, sim_hero_player,
 };
 
+mod audit_medium;
+
 fn span() -> SourceSpan {
     SourceSpan {
         file: "t".into(),

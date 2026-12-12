@@ -589,6 +589,9 @@ impl GameWorld {
         // `text` — not `spell.words` (which is comma-separated for matching) —
         // so the chat shows exactly what the player typed.
         self.broadcast_creature_say_from(cid, TALKTYPE_SAY, text, talk_pos);
+        // 772 `Talk` (`operate.c`): a successful cast (types 2-4) continues as TALK_SAY, so
+        // NPCs in range hear the words; failed casts and house spells returned above.
+        crate::npc::deliver_npc_say_stimuli(self, cid, text);
 
         true // Text consumed — chat broadcast already done above.
     }
