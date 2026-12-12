@@ -48,11 +48,8 @@ impl GameWorld {
                 Some(CreatureKind::Player(p)) => (
                     p.level,
                     p.attack_mode,
-                    // N1 — vocation `formula.melee_damage` is 1098-only (`DamageFormula::Modern`).
-                    if matches!(
-                        self.mechanics.profile.damage_formula,
-                        crate::formulas::DamageFormula::Modern
-                    ) {
+                    // N1 — vocation `formula.melee_damage` applies only when the profile turns it on.
+                    if self.mechanics.profile.vocation_damage_multipliers {
                         f64::from(p.vocation_profile.formula.melee_damage)
                     } else {
                         1.0

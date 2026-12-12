@@ -4,7 +4,8 @@ formulas = {
   defenseGateMs = 2000, -- minimum time between defense rolls
   armor = "randomized", -- "randomized" rolls half the armor, "full" subtracts it
   distanceKeep = "perType", -- "perType" uses each monster's targetDistance; a number forces one distance
-  damageFormula = "classic", -- "classic" is the probe roll, "modern" is the level-and-skill formula
+  deathPenalty = "flat", -- "flat" is the 7.72 percent loss (deathLossPercent), "curve" scales with level
+  vocationDamageMultipliers = false, -- apply each vocation's meleeDamage and distDamage to weapon hits
   -- Weapon max is attack * (skill * skillMult + skillBase). Each die rolls 0..randomMax.
   damageTuning = {
     skillMult = 5,

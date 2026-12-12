@@ -85,9 +85,9 @@ fn strike_fist_fallback_runs_without_panic() {
 fn strike_zero_melee_multiplier_deals_no_damage() {
     // Vocation `formula.melee_damage = 0` floors the rolled attack to 0 → no damage, ever.
     // Deterministic: the multiplier is applied post-probe, so the rng is irrelevant here.
-    // N1 — multiplier only applies under `DamageFormula::Modern` (1098).
+    // N1 — multiplier only applies when `vocation_damage_multipliers` is on (1098).
     let mut world = minimal_world();
-    world.mechanics.profile.damage_formula = crate::formulas::DamageFormula::Modern;
+    world.mechanics.profile.vocation_damage_multipliers = true;
     let pos = Position::new(100, 100, 7);
     let mut player = sim_hero_player("Hero", pos);
     player.vocation_profile.formula.melee_damage = 0.0;
@@ -185,7 +185,7 @@ fn strike_learning_points_decrement_gated_on_active() {
     // active (LearningPoints > 0 before the strike). With 0 it stays 0 (no damage path
     // can ActivateLearning here because melee_damage multiplier is 0).
     let mut world = minimal_world();
-    world.mechanics.profile.damage_formula = crate::formulas::DamageFormula::Modern;
+    world.mechanics.profile.vocation_damage_multipliers = true;
     let pos = Position::new(100, 100, 7);
     let mut player = sim_hero_player("Hero", pos);
     player.vocation_profile.formula.melee_damage = 0.0; // no damage → no ActivateLearning

@@ -549,8 +549,8 @@ impl GameWorld {
     pub(crate) fn player_death_loss_fraction(&mut self, victim: CreatureId) -> Option<f64> {
         let profile = self.mechanics.profile;
         if matches!(
-            profile.damage_formula,
-            crate::formulas::DamageFormula::ClassicProbe
+            profile.death_penalty_model,
+            crate::formulas::DeathPenaltyModel::Flat
         ) && let Some(v) = self.creatures.player_mut(victim)
         {
             let storage = v.persist.as_ref().map(|b| b.storage.clone());

@@ -208,7 +208,7 @@ pub use cylinder::{
 pub use doors::load_from_data_dir as load_door_ids;
 pub use event_dispatcher::{EventCylinder, EventDispatcher, NullEventDispatcher, TalkActionResult};
 pub use formulas::{
-    ArmorReduction, ConditionTicks, DamageFormula, DestroyableStoneTuning, DistanceKeep,
+    ArmorReduction, ConditionTicks, DeathPenaltyModel, DestroyableStoneTuning, DistanceKeep,
     FightModes, FishingSuccessModel, FishingTuning, FormulaHooks, LevelExpModel, Mechanics,
     MechanicsProfile, NpcTuning, PathCostModel, PathSearchModel, SpawnNearPlayer, SpellCoeff,
     TickSpec, WeakestTargetMetric, load_mechanics,
@@ -242,8 +242,5 @@ pub use spell::{
 pub use stepping_tiles::load_from_data_dir as load_stepping_tiles;
 pub use thing::{LookTarget, Thing};
 pub use tile::Tile;
-pub use weapon::{
-    max_melee_damage_monster, max_weapon_damage_distance_core, max_weapon_damage_melee,
-    roll_distance_player_damage, roll_melee_player_damage, roll_wand_damage,
-};
+pub use weapon::{max_melee_damage_monster, roll_wand_damage};
 pub use wildcard::WildcardTree;

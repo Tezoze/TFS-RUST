@@ -76,20 +76,20 @@ pub enum DistanceKeep {
     Fixed(i32),
 }
 
-/// Weapon-damage formula selector (combat).
+/// Player death-loss model (`formulas.deathPenalty`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DamageFormula {
-    /// 772 `ProbeValue` — `((rand%100+rand%100)/2) * max * / 10000` (`crskill.cc:535`).
-    ClassicProbe,
-    /// TFS modern level/skill weapon formula (`weapons.cpp`).
-    Modern,
+pub enum DeathPenaltyModel {
+    /// 772 flat percent with counted quest blessings — `TPlayer::Death` (`crplayer.cc:344-360`).
+    Flat,
+    /// Level-scaled loss curve with blessing bits (`death_loss_fraction`).
+    Curve,
 }
 
 /// 772 flat death-penalty percent — `TPlayer::Death` (`crplayer.cc:344-360`).
 ///
 /// `LossPercent = (promoted ? promoted_percent : base_percent) - blessing_count * per_blessing`,
 /// applied as `DecreasePercent(LossPercent)` to exp + all 8 skills (`crskill.cc:73-77`).
-/// Used when `damage_formula == ClassicProbe`; 1098 uses the TFS curve (`death_loss_fraction`).
+/// Used when `death_penalty_model == Flat`; 1098 uses the curve (`death_loss_fraction`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeathPenalty {
     /// Base loss percent when not promoted (772: 10).
@@ -486,8 +486,10 @@ pub struct MechanicsProfile {
     pub weakest_target_metric: WeakestTargetMetric,
     /// Monster distance-keeping range.
     pub distance_keep: DistanceKeep,
-    /// Weapon damage formula.
-    pub damage_formula: DamageFormula,
+    /// Player death-loss model.
+    pub death_penalty_model: DeathPenaltyModel,
+    /// Whether vocation `meleeDamage` / `distDamage` multipliers scale the player attack roll.
+    pub vocation_damage_multipliers: bool,
     /// Probe-value damage constants.
     pub damage_probe: DamageProbeTuning,
     /// Player weapon-attack roll constants.
@@ -544,7 +546,7 @@ pub struct MechanicsProfile {
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
     pub npc: NpcTuning,
-    /// 772 flat death-penalty percent (used when `damage_formula == ClassicProbe`).
+    /// 772 flat death-penalty percent (used when `death_penalty_model == Flat`).
     pub death_penalty: DeathPenalty,
     /// Depot locker child layout — 772: single depot chest; 1098: market + inbox + unified.
     pub depot_locker_structure: DepotLockerStructure,
@@ -716,7 +718,8 @@ impl MechanicsProfile {
                 },
                 weakest_target_metric: WeakestTargetMetric::CurrentHp,
                 distance_keep: DistanceKeep::PerType,
-                damage_formula: DamageFormula::ClassicProbe,
+                death_penalty_model: DeathPenaltyModel::Flat,
+                vocation_damage_multipliers: false,
                 damage_probe: DamageProbeTuning {
                     skill_mult: 5,
                     skill_base: 50,
@@ -819,18 +822,20 @@ impl MechanicsProfile {
                 },
                 weakest_target_metric: WeakestTargetMetric::CurrentHp,
                 distance_keep: DistanceKeep::PerType,
-                damage_formula: DamageFormula::Modern,
+                death_penalty_model: DeathPenaltyModel::Curve,
+                vocation_damage_multipliers: true,
                 damage_probe: DamageProbeTuning {
                     skill_mult: 5,
                     skill_base: 50,
                     random_max: 99,
                 },
+                // Same post-8.0 player formula as 800; see [`AttackTuning`].
                 attack_tuning: AttackTuning {
-                    skill_mult: 5,
-                    skill_base: 50,
-                    divisor: 100,
-                    level_div: 0,
-                    distance_min_level_div: 0,
+                    skill_mult: 1,
+                    skill_base: 4,
+                    divisor: 14,
+                    level_div: 5,
+                    distance_min_level_div: 5,
                 },
                 armor_random: ArmorRandomTuning {
                     min_armor_for_random: 2,
@@ -1175,11 +1180,16 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         "balanced" => PlayerSpeedModel::BalancedLog,
         _ => p.player_speed_model,
     };
-    p.damage_formula = match str_or(&formulas, "damageFormula", "").as_str() {
-        "classic" | "probe" => DamageFormula::ClassicProbe,
-        "modern" => DamageFormula::Modern,
-        _ => p.damage_formula,
+    p.death_penalty_model = match str_or(&formulas, "deathPenalty", "").as_str() {
+        "flat" => DeathPenaltyModel::Flat,
+        "curve" => DeathPenaltyModel::Curve,
+        _ => p.death_penalty_model,
     };
+    p.vocation_damage_multipliers = bool_or(
+        &formulas,
+        "vocationDamageMultipliers",
+        p.vocation_damage_multipliers,
+    );
     p.level_exp = match str_or(&formulas, "levelExp", "").as_str() {
         "delta" | "poly" => LevelExpModel::DeltaPoly,
         "cipsoft" => LevelExpModel::DeltaPoly, // deprecated shard alias

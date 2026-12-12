@@ -392,8 +392,6 @@ fn formula_skill_classic_probe_rolls_once() {
         50,
         1.0,
         0.0,
-        1.0,
-        0.0,
         &parity,
     );
     assert_eq!(lo, hi, "772 FORMULA_SKILL must not re-roll over a range");
@@ -404,30 +402,25 @@ fn formula_skill_classic_probe_rolls_once() {
     );
 }
 
-/// Modern FORMULA_SKILL max = TFS `getMaxWeaponDamage`.
+/// 1098 shares the 800 player attack tuning; the TFS weapon formula is gone.
 #[test]
-fn formula_skill_modern_tfs_closed_form() {
-    let profile = p1098().profile;
-    // floor(0.085*80*40*1) + floor(50/5) = 272 + 10 = 282
-    assert_eq!(
-        formula_skill_weapon_max(&profile, 80, 40, FightMode::Balanced, 50, 1.0),
-        282
-    );
-    let parity = GlibcRngState::seed(1);
-    let (lo, hi) = formula_skill_damage_bounds(
-        &profile,
-        &FormulaHooks::default(),
-        80,
-        40,
-        FightMode::Balanced,
-        50,
-        1.0,
-        0.0,
-        1.0,
-        0.0,
-        &parity,
-    );
-    assert_eq!((lo, hi), (0, 282));
+fn player_attack_tuning_1098_matches_800() {
+    assert_eq!(p1098().profile.attack_tuning, p800().profile.attack_tuning);
+    let hooks = FormulaHooks::default();
+    let roll = |m: &Mechanics| {
+        let parity = GlibcRngState::seed(11);
+        player_weapon_damage(
+            &m.profile,
+            &hooks,
+            80,
+            40,
+            FightMode::Offensive,
+            100,
+            true,
+            &parity,
+        )
+    };
+    assert_eq!(roll(&p1098()), roll(&p800()));
 }
 
 fn p800() -> Mechanics {

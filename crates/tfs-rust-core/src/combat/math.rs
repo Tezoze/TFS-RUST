@@ -23,8 +23,8 @@
 //! `player.cpp` (`getExpForLevel`).
 
 use crate::formulas::{
-    ArmorReduction, AttackTuning, ConditionTicks, DamageFormula, DamageProbeTuning, FightModes,
-    FormulaHooks, LevelExpModel, MechanicsProfile,
+    ArmorReduction, AttackTuning, ConditionTicks, DamageProbeTuning, FightModes, FormulaHooks,
+    LevelExpModel, MechanicsProfile,
 };
 use crate::sim_glibc_rand::GlibcRngState;
 
@@ -146,7 +146,7 @@ pub fn probe_value(
 
 /// Deterministic ceiling of [`probe_value`] when `RandomFactor == damageTuning.randomMax`.
 ///
-/// Useful for diagnostics / Modern-adjacent max queries. **772 `COMBAT_FORMULA_SKILL`
+/// Useful for diagnostics. **772 `COMBAT_FORMULA_SKILL`
 /// does not use this** — it rolls one [`classic_probe_sample`] like `GetAttackDamage`.
 pub fn probe_damage_ceiling(
     skill: i32,
@@ -201,37 +201,10 @@ pub fn classic_probe_sample(
     )
 }
 
-/// TFS `COMBAT_FORMULA_SKILL` weapon-max term — era-gated.
+/// `setFormula(COMBAT_FORMULA_SKILL, …)` → `(v, v)` magnitudes for AoE.
 ///
-/// - **772 / ClassicProbe** — [`probe_damage_ceiling`] (diagnostic max only).
-/// - **1098 / Modern** — TFS `Weapons::getMaxWeaponDamage` (`0.085×skill×attack×d + level/5`).
-pub fn formula_skill_weapon_max(
-    profile: &MechanicsProfile,
-    skill: i32,
-    attack: i32,
-    mode: FightMode,
-    level: u32,
-    attack_factor: f64,
-) -> i32 {
-    match profile.damage_formula {
-        DamageFormula::ClassicProbe => probe_damage_ceiling(skill, attack, mode, profile),
-        DamageFormula::Modern => {
-            let factor = if attack_factor > 0.0 {
-                attack_factor
-            } else {
-                1.0
-            };
-            crate::weapon::max_weapon_damage_melee(level, skill, attack, factor)
-        }
-    }
-}
-
-/// `setFormula(COMBAT_FORMULA_SKILL, …)` → `(lo, hi)` magnitudes for AoE.
-///
-/// - **772 / ClassicProbe** — one [`weapon_damage`] / ProbeValue sample (decompile
-///   `GetAttackDamage`), then `× maxa + maxb`. Returns `(v, v)` so AoE does not
-///   re-roll uniformly over a ceiling range.
-/// - **1098 / Modern** — TFS `normal_random(minb, fma(weaponMax, maxa, maxb))` bounds.
+/// One [`player_weapon_damage`] sample (decompile `GetAttackDamage`), then `× maxa + maxb`.
+/// Both ends are the same value so AoE does not re-roll over a ceiling range.
 pub fn formula_skill_damage_bounds(
     profile: &MechanicsProfile,
     hooks: &FormulaHooks,
@@ -239,36 +212,22 @@ pub fn formula_skill_damage_bounds(
     attack: i32,
     mode: FightMode,
     level: u32,
-    attack_factor: f64,
-    min_b: f64,
     max_a: f64,
     max_b: f64,
     parity: &GlibcRngState,
 ) -> (i32, i32) {
-    match profile.damage_formula {
-        DamageFormula::ClassicProbe => {
-            let rolled = weapon_damage(profile, hooks, skill, attack, mode, level as i32, parity);
-            let v = (f64::from(rolled) * max_a + max_b).round() as i32;
-            (v, v)
-        }
-        DamageFormula::Modern => {
-            let weapon_max =
-                formula_skill_weapon_max(profile, skill, attack, mode, level, attack_factor);
-            let lo = min_b as i32;
-            let hi = (f64::from(weapon_max) * max_a + max_b).round() as i32;
-            (lo, hi.max(lo))
-        }
-    }
+    let level = i32::try_from(level).unwrap_or(i32::MAX);
+    let rolled = player_weapon_damage(profile, hooks, skill, attack, mode, level, false, parity);
+    let v = (f64::from(rolled) * max_a + max_b).round() as i32;
+    (v, v)
 }
 
-/// Rolled weapon damage for the active era (B4.2).
+/// Rolled monster weapon damage (B4.2): `GetAttackDamage` (`crcombat.c`) through `ProbeValue`.
 ///
-/// - Tier-2 `getWeaponDamage` hook wins when registered (`772.lua` / `1098.lua`).
-/// - [`DamageFormula::ClassicProbe`] (772) — fight-mode-scaled `attack`, then probe roll.
-/// - [`DamageFormula::Modern`] (1098) — TFS `getMaxWeaponDamage` then triangular melee roll
-///   (15%‥max), matching `WeaponMelee::getWeaponDamage`.
+/// - Tier-2 `getWeaponDamage` hook wins when registered.
+/// - Otherwise the fight-mode-scaled `attack` goes through the probe roll (`damageTuning`).
 ///
-/// Always uses per-world glibc via `parity`.
+/// Players use [`player_weapon_damage`]. Always uses per-world glibc via `parity`.
 pub fn weapon_damage(
     profile: &MechanicsProfile,
     hooks: &FormulaHooks,
@@ -281,30 +240,8 @@ pub fn weapon_damage(
     if let Some(v) = hooks.weapon_damage(skill, attack, mode.code(), level) {
         return v.max(0);
     }
-    match profile.damage_formula {
-        DamageFormula::ClassicProbe => {
-            let modified_attack = apply_attack_mode(&profile.fight_modes, mode, attack);
-            probe_value(skill, modified_attack, profile.damage_probe, parity).max(0)
-        }
-        DamageFormula::Modern => {
-            // TFS `Player::getAttackFactor` — offensive 1.0 / balanced 0.75 / defense 0.5.
-            let attack_factor = match mode {
-                FightMode::Offensive => 1.0,
-                FightMode::Balanced => 0.75,
-                FightMode::Defensive => 0.5,
-            };
-            let max_value = crate::weapon::max_weapon_damage_melee(
-                level.max(0) as u32,
-                skill,
-                attack,
-                attack_factor,
-            );
-            let max_value = f64::from(max_value).floor() as i32;
-            let min_value = (f64::from(max_value) * 0.15_f64).floor() as i32;
-            // Magnitude only — callers treat this as a positive roll like ClassicProbe.
-            crate::combat::rng::triangular_random_glibc(parity, min_value, max_value).max(0)
-        }
-    }
+    let modified_attack = apply_attack_mode(&profile.fight_modes, mode, attack);
+    probe_value(skill, modified_attack, profile.damage_probe, parity).max(0)
 }
 
 /// One player attack sample with a pre-rolled `random_factor` (0..=99, the `ProbeValue` dice).
@@ -346,8 +283,7 @@ pub fn player_attack_sample(
 /// [`AttackTuning`]. Monsters keep [`weapon_damage`].
 ///
 /// - Tier-2 `getWeaponDamage` hook wins when registered.
-/// - [`DamageFormula::ClassicProbe`] rolls [`player_attack_sample`] with the `ProbeValue` dice.
-/// - [`DamageFormula::Modern`] is unchanged ([`weapon_damage`]).
+/// - Otherwise [`player_attack_sample`] is rolled with the `ProbeValue` dice.
 pub fn player_weapon_damage(
     profile: &MechanicsProfile,
     hooks: &FormulaHooks,
@@ -358,9 +294,6 @@ pub fn player_weapon_damage(
     distance: bool,
     parity: &GlibcRngState,
 ) -> i32 {
-    if profile.damage_formula != DamageFormula::ClassicProbe {
-        return weapon_damage(profile, hooks, skill, attack, mode, level, parity);
-    }
     if let Some(v) = hooks.weapon_damage(skill, attack, mode.code(), level) {
         return v.max(0);
     }

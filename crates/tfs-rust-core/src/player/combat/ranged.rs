@@ -493,11 +493,8 @@ impl GameWorld {
                     p.skill_act(crate::player::combat::SkillNr::Distance),
                     p.level,
                     p.attack_mode,
-                    // N1 — vocation `formula.dist_damage` is 1098-only (`DamageFormula::Modern`).
-                    if matches!(
-                        self.mechanics.profile.damage_formula,
-                        crate::formulas::DamageFormula::Modern
-                    ) {
+                    // N1 — vocation `formula.dist_damage` applies only when the profile turns it on.
+                    if self.mechanics.profile.vocation_damage_multipliers {
                         f64::from(p.vocation_profile.formula.dist_damage)
                     } else {
                         1.0
