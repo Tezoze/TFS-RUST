@@ -38,6 +38,6 @@ pub use saturate::saturate;
 pub use script_context::{
     ScriptAttrValue, ScriptContainerData, ScriptContext, ScriptCreatureData, ScriptCreatureId,
     ScriptCreatureRef, ScriptCylinder, ScriptHouseData, ScriptInstantSpell, ScriptItemData,
-    ScriptItemId, ScriptItemRef, ScriptOutfit, ScriptThing, ScriptTownData, WeaponCombatParams,
-    remere_attr,
+    ScriptItemId, ScriptItemRef, ScriptOutfit, ScriptPlayerGuild, ScriptThing, ScriptTownData,
+    WeaponCombatParams, remere_attr,
 };

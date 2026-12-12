@@ -60,7 +60,7 @@ pub use constants::register_constants;
 pub use context::{
     CreatureData, CreatureId, ItemData, ItemId, ItemRef, LuaContext, with_lua_context,
 };
-pub use creature_events::{CreatureEventKind, is_blocked_creature_event_name};
+pub use creature_events::{CreatureEventKind, DeathEventArgs, is_blocked_creature_event_name};
 pub use data_lib_native::register_data_lib_native;
 pub use event_callback::{
     EVENT_CALLBACK_ONITEMMOVED, EVENT_CALLBACK_ONMOVEITEM, EVENT_CALLBACK_ONREPORTBUG,

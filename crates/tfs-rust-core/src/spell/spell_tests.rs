@@ -157,6 +157,7 @@ fn minimal_player(next_action_until: Option<u64>) -> Player {
         blessings: 0,
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,
+        death_unjustified: Default::default(),
         registered_creature_events: HashSet::new(),
     }
 }

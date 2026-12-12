@@ -42,18 +42,6 @@ const ALLOWED_MISSING: &[(&str, &str)] = &[
     // TFS revscript monster registration. Monsters load natively from
     // data/monster XML; no script calls `MonsterType:register`.
     ("scripts/lib/register_monster_type.lua", "*"),
-    // OTClient extended opcodes need `NetworkMessage`, which is not bound,
-    // and no script calls `Player:sendExtendedOpcode`.
-    ("lib/core/player.lua", "getClient"),
-    ("lib/core/player.lua", "CLIENTOS_OTCLIENT_LINUX"),
-    ("lib/core/player.lua", "addByte"),
-    ("lib/core/player.lua", "addString"),
-    ("lib/core/player.lua", "sendToPlayer"),
-    ("lib/core/player.lua", "delete"),
-    // Guild halls only: 7.72 has no guilds and its houses are never guild
-    // halls, so `house:isGuildHall()` is false before these run.
-    ("scripts/talkactions/players/buyhouse.lua", "getGuild"),
-    ("scripts/talkactions/players/buyhouse.lua", "getGuildLevel"),
 ];
 
 fn allowed(file: &str, name: &str) -> bool {

@@ -155,6 +155,12 @@ impl GameWorld {
             Some((id, _)) => i8::from(!self.player_is_attack_justified(*id, victim)),
             None => 0,
         };
+        if let Some(p) = self.creatures.player_mut(victim) {
+            p.death_unjustified = crate::death::DeathUnjustified {
+                last_hit: unjustified != 0,
+                most_damage: mostdamage_unjustified != 0,
+            };
+        }
         let Ok(player_id) = i32::try_from(guid.get()) else {
             return;
         };

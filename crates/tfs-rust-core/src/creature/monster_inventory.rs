@@ -321,6 +321,7 @@ impl GameWorld {
     }
 
     /// Drop race corpse with bag + equipped + body-slot loot on the death tile (772 only).
+    /// Returns the corpse when it landed on the tile (the pack `onDeath` corpse argument).
     ///
     /// C++ reference: `~TCreature` — `crmain.cc:204-290`.
     pub(crate) fn drop_monster_corpse(
@@ -329,7 +330,7 @@ impl GameWorld {
         corpse_type: ItemTypeId,
         blood: BloodType,
         inventory: &MonsterInventory,
-    ) {
+    ) -> Option<ItemId> {
         let corpse_type = if corpse_type > ItemTypeId(0) {
             corpse_type
         } else {
@@ -369,7 +370,9 @@ impl GameWorld {
                 %corpse_type,
                 "monster corpse could not be placed on tile"
             );
+            return None;
         }
+        Some(corpse_id)
     }
 
     /// Blood family of a creature — monsters carry it from their race; players and NPCs are
