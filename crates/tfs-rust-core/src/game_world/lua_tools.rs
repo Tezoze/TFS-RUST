@@ -317,16 +317,24 @@ impl GameWorld {
         Ok(())
     }
 
-    /// `creature:remove()` — TFS `luaCreatureRemove`. Players: forced logout.
+    /// `creature:remove()` — TFS `luaCreatureRemove`. Players: save, forced logout, close TCP.
+    // crplayer.cc:231-245 ~TPlayer saves before the body leaves; connections.cc:275-296 closes.
     pub fn lua_script_creature_remove(&mut self, creature_u64: u64) -> ScriptResult<()> {
         let Some(cid) = self.resolve_creature_u64(creature_u64) else {
             return Ok(());
         };
-        if self.creatures.player(cid).is_some()
-            && let Some(conn) = self.sessions.creature_to_conn.get(&cid).copied()
-        {
-            self.player_logout(conn, cid, true, true);
-            return Ok(());
+        if self.creatures.player(cid).is_some() {
+            match self.build_player_save_data(cid) {
+                Ok(data) => self.queue_player_save(data, "lua remove"),
+                Err(e) => tracing::warn!(?e, ?cid, "lua remove: player save snapshot failed"),
+            }
+            if let Some(conn) = self.sessions.creature_to_conn.get(&cid).copied() {
+                self.player_logout(conn, cid, true, true);
+                // The game loop closes the socket; the mapping is already gone, so the
+                // queued kick neither saves nor removes the body again.
+                self.sessions.idle_kicks.push((conn, true));
+                return Ok(());
+            }
         }
         self.remove_creature(cid);
         Ok(())

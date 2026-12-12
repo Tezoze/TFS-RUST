@@ -800,6 +800,41 @@ fn creature_remove_unknown_id_is_ok() {
     world.lua_script_creature_remove(0).unwrap();
 }
 
+/// `kick.lua` / `ban.lua` call `target:remove()`: the character must be saved and its
+/// connection closed, not just taken off the map (`crplayer.cc:231-245`).
+#[test]
+fn creature_remove_player_saves_and_schedules_close() {
+    let _rt = crate::test_support::test_runtime().enter();
+    let mut world = minimal_world();
+    let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+    world.scheduler = Some(std::rc::Rc::new(crate::scheduler::Scheduler::new(
+        tx,
+        tokio::runtime::Handle::current(),
+    )));
+    let pos = Position::new(50, 50, 7);
+    let guid = PlayerGuid::new(77);
+    let mut player = test_player("Kicked", pos);
+    player.guid = guid;
+    if let Some(p) = player.persist.as_mut() {
+        p.player_row.id = 77;
+    }
+    let cid = insert_player(&mut world, player);
+    let conn = tfs_rust_common::ConnId(9);
+    world.register_conn_mapping(conn, cid);
+
+    world
+        .lua_script_creature_remove(cid.data().as_ffi())
+        .unwrap();
+
+    assert!(world.player_saves.has_pending_save(guid), "save queued");
+    assert!(
+        world.sessions.idle_kicks.contains(&(conn, true)),
+        "connection scheduled for close"
+    );
+    assert!(world.creatures.get(cid).is_none(), "body removed");
+    assert!(!world.sessions.conn_to_creature.contains_key(&conn));
+}
+
 #[test]
 fn session_ipv4_packs_low_octet_first() {
     let packed = u32::from_le_bytes([127, 0, 0, 1]);

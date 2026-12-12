@@ -260,6 +260,9 @@ impl GameWorld {
             .creatures
             .get(moving_creature)
             .map_or(to_pos, |k| k.position());
+        // `NotifyGo` closes the pushed player's out-of-reach containers and trade
+        // (`cract.cc:1528-1572`).
+        self.check_player_reach_after_move(moving_creature);
 
         // 772 `NotifyGo` after `MoveObject` (destination = live tile after chain/Lua).
         // `NotifyGo` only moves the pushed creature's `EarliestWalkTime`; its pending
@@ -2037,4 +2040,62 @@ fn self_drag_direction(
         (1, -1) => Direction::NorthEast,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod push_reach_tests {
+    use super::*;
+    use crate::container::Container;
+    use crate::creature::CreatureKind;
+    use crate::test_support::{
+        beat_driven_world, ensure_walkable_tile, insert_player, synthetic_ground_item_type,
+        test_player,
+    };
+    use tfs_rust_common::{ConnId, Position};
+
+    /// `cract.cc:1528-1572` `NotifyGo`: a pushed player loses a chest window out of reach.
+    #[test]
+    fn pushed_player_out_of_reach_loses_ground_container() {
+        let mut world = beat_driven_world();
+        let mut db = (*world.items_db).clone();
+        db.items.insert(
+            ItemTypeId(1),
+            synthetic_ground_item_type(ItemTypeId(1), 150),
+        );
+        world.items_db = std::sync::Arc::new(db);
+
+        let actor_pos = Position::new(100, 99, 7);
+        let from = Position::new(100, 100, 7);
+        let to = Position::new(101, 100, 7);
+        let chest_pos = Position::new(99, 100, 7);
+        for p in [actor_pos, from, to, chest_pos] {
+            ensure_walkable_tile(&mut world.map, p, ItemTypeId(1));
+        }
+        let chest = world.items.insert(crate::item::Item::new(1987, 1));
+        world
+            .internal_add_item_to_tile(chest_pos, chest, crate::cylinder::CylinderFlags::NO_LIMIT)
+            .expect("chest on tile");
+        world.container_registry.register(Container::new(chest, 20));
+
+        let actor = insert_player(&mut world, test_player("Actor", actor_pos));
+        let mover = world
+            .creatures
+            .insert(CreatureKind::Player(test_player("Mover", from)));
+        world.map.register_creature_at(from, mover);
+        world.register_conn_mapping(ConnId(1), mover);
+        world
+            .container_registry
+            .add_container(mover, chest, Some(0), 0)
+            .expect("open chest");
+
+        assert_eq!(world.player_push_creature(actor, mover, from, to), Ok(()));
+        assert_eq!(world.creatures.get(mover).map(|k| k.position()), Some(to));
+        assert!(
+            world
+                .container_registry
+                .open_container_entries(mover)
+                .is_empty(),
+            "the pushed player's chest window closes"
+        );
+    }
 }

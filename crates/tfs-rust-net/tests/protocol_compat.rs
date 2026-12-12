@@ -1310,6 +1310,46 @@ mod v772 {
         );
     }
 
+    /// `SendChangeField` sends nothing past the 10-object stack (`sending.cc:615-635`).
+    #[test]
+    fn change_field_772_skips_stackpos_10() {
+        let pos = Position::new(0x0102, 0x0304, 5);
+        let args = ItemTemplateArgs {
+            client_id: 0x1234,
+            count: 1,
+            stackable: false,
+            is_splash_or_fluid: false,
+            is_animation: false,
+            with_description: false,
+        };
+        assert!(
+            codec()
+                .encode_update_tile_item(pos, 10, args)
+                .into_bytes()
+                .is_empty()
+        );
+        assert!(
+            !codec()
+                .encode_update_tile_item(pos, 9, args)
+                .into_bytes()
+                .is_empty()
+        );
+        assert!(
+            codec()
+                .encode_creature_turn(7, 10, pos, 1, false)
+                .into_bytes()
+                .is_empty()
+        );
+        assert_eq!(
+            codec()
+                .encode_creature_turn(7, 9, pos, 1, false)
+                .into_bytes(),
+            vec![
+                0x6B, 0x02, 0x01, 0x04, 0x03, 0x05, 0x09, 0x63, 0x00, 0x07, 0, 0, 0, 0x01
+            ]
+        );
+    }
+
     /// `RemoveTileThing` (`0x6C`): position + `u8` stackpos.
     #[test]
     fn remove_tile_thing_772_layout() {

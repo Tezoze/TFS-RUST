@@ -718,11 +718,12 @@ impl GameWorld {
                     p.playerkiller_end,
                     p.base.name.clone(),
                     p.sex,
-                    // `~TPlayer` (`crplayer.c`): a player with a profession at level 5 or
-                    // lower (after the death loss), or with no hit points left in the
-                    // maximum, is reset and drops everything.
-                    (self.player_stored_vocation_id(victim).unwrap_or(0) != 0 && p.level <= 5)
-                        || p.base.max_health <= 0,
+                    // `~TPlayer` (`crplayer.cc:253-259`): a reset character drops everything.
+                    crate::death::character_reset::character_reset_due(
+                        p.vocation_id,
+                        p.level,
+                        p.base.max_health,
+                    ),
                 ),
                 _ => return,
             };

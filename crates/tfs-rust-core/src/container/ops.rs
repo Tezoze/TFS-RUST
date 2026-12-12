@@ -258,50 +258,9 @@ impl GameWorld {
         }
 
         if !same_depot && !flags.contains(CylinderFlags::NO_LIMIT) {
-            // Depot chest limit (`DepotChest::queryAdd` — `depotchest.cpp`).
-            if cont.container_type == ContainerType::Depot
-                && let Some((holder_id, max_items)) = self.depot_limit_holder(container_item_id)
-            {
-                let add_count = self.depot_add_count_for_item(container_item_id, item_id, count);
-                let holder_count = self.container_registry.get(holder_id).map_or(0, |c| {
-                    // 772: `CountObjects(locker) - 1` — exclude the chest itself
-                    // from the depot count (`moveuse.cc:640`).
-                    if c.depot_locker_town_id.is_some()
-                        && matches!(
-                            self.mechanics.profile.depot_locker_structure,
-                            crate::formulas::DepotLockerStructure::ClassicDepotChest
-                        )
-                    {
-                        c.total_item_count.saturating_sub(1)
-                    } else {
-                        c.total_item_count
-                    }
-                });
-                if holder_count.saturating_add(add_count) > max_items {
-                    return Err(ReturnValue::DepotIsFull);
-                }
-            }
-            // 772 locker direct-add: check depot-wide item count limit
-            // (`operate.cc:646` `CheckDepotSpace` — `Count <= Player->DepotSpace`).
-            // `DepotSpace = DepotCapacity - (CountObjects(locker) - 1)` — the chest
-            // itself doesn't count (`moveuse.cc:640`).
-            if cont.depot_locker_town_id.is_some()
-                && matches!(
-                    self.mechanics.profile.depot_locker_structure,
-                    crate::formulas::DepotLockerStructure::ClassicDepotChest
-                )
-                && let Some(actor_cid) = actor
-            {
-                let max_items = self.player_get_max_depot_items(actor_cid);
-                let add_count = self.depot_add_count_for_item(container_item_id, item_id, count);
-                let holder_count = self
-                    .container_registry
-                    .get(container_item_id)
-                    .map_or(0, |c| c.total_item_count.saturating_sub(1));
-                if holder_count.saturating_add(add_count) > max_items {
-                    return Err(ReturnValue::DepotIsFull);
-                }
-            }
+            // Any depth inside the depot counts, not just the chest or locker itself.
+            let add_count = self.depot_add_count_for_item(item_id, count);
+            self.check_depot_space(container_item_id, add_count, actor)?;
         }
 
         if item.is_store_item()
@@ -886,8 +845,9 @@ mod depot_query_tests {
         assert_eq!(ret, Err(ReturnValue::ContainerNotEnoughRoom));
     }
 
+    /// 772 `CheckDepotSpace` throws CONTAINERFULL, not a depot-specific message (`sending.cc:302`).
     #[test]
-    fn depot_query_add_at_limit_returns_depot_is_full() {
+    fn depot_query_add_at_limit_returns_container_full() {
         let mut world = minimal_world();
         let pos = Position::new(50, 50, 7);
         let cid = insert_player(&mut world, test_player("depot", pos));
@@ -912,7 +872,89 @@ mod depot_query_tests {
 
         let coin = world.items.insert(Item::new_single(2148));
         let ret = world.container_query_add(chest, -1, coin, 1, CylinderFlags::NONE, Some(cid));
-        assert_eq!(ret, Err(ReturnValue::DepotIsFull));
+        assert_eq!(ret, Err(ReturnValue::ContainerNotEnoughRoom));
+    }
+
+    /// A 772 locker whose chest may hold one depot item; returns `(player, chest)`.
+    fn classic_depot_with_limit_one(world: &mut GameWorld) -> (CreatureId, ItemId) {
+        world.mechanics.profile.depot_locker_structure =
+            crate::formulas::DepotLockerStructure::ClassicDepotChest;
+        let pos = Position::new(50, 50, 7);
+        let cid = insert_player(world, test_player("full", pos));
+        world.player_get_depot_locker(cid, 1).expect("locker");
+        let chest = world
+            .creatures
+            .player(cid)
+            .and_then(|p| p.depot_chests.get(&1).copied())
+            .expect("chest");
+        if let Some(c) = world.container_registry.get_mut(chest) {
+            c.max_depot_items = 1;
+        }
+        (cid, chest)
+    }
+
+    /// `operate.cc:646-672`: the destination counts when held by the depot at any depth.
+    #[test]
+    fn bag_inside_full_depot_refuses_with_container_full() {
+        let mut world = minimal_world();
+        let (cid, chest) = classic_depot_with_limit_one(&mut world);
+        let bag = world.items.insert(Item::new_single(1987));
+        world
+            .container_add_thing(chest, 0, bag)
+            .expect("bag in chest");
+
+        let coin = world.items.insert(Item::new_single(2148));
+        let ret = world.container_query_add(bag, -1, coin, 1, CylinderFlags::NONE, Some(cid));
+        assert_eq!(ret, Err(ReturnValue::ContainerNotEnoughRoom));
+    }
+
+    /// `Merge` checks depot space with 0 objects (`operate.cc:1507`): a full depot still
+    /// takes more of a stack it already holds.
+    #[test]
+    fn merge_onto_depot_stack_succeeds_when_full() {
+        let mut world = minimal_world();
+        if let Some(it) = std::sync::Arc::make_mut(&mut world.items_db)
+            .items
+            .get_mut(&tfs_rust_common::ItemTypeId(2148))
+        {
+            it.flags |= 1 << 7; // ItemType::FLAG_STACKABLE
+        }
+        let (cid, chest) = classic_depot_with_limit_one(&mut world);
+        let stored = world.items.insert(Item::new(2148, 50));
+        world
+            .container_add_thing(chest, 0, stored)
+            .expect("stack in chest");
+
+        let bp = world.items.insert(Item::new_single(1987));
+        world
+            .internal_add_item_to_inventory_slot(
+                cid,
+                crate::inventory::InventorySlot::Backpack as u8,
+                bp,
+            )
+            .expect("backpack");
+        let carried = world.items.insert(Item::new(2148, 10));
+        world
+            .container_add_thing(bp, 0, carried)
+            .expect("coins in backpack");
+
+        let ret = world.internal_move_item(
+            Some(cid),
+            Cylinder::Container {
+                item_id: bp,
+                index: 0,
+            },
+            Cylinder::Container {
+                item_id: chest,
+                index: 0,
+            },
+            carried,
+            10,
+            CylinderFlags::NONE,
+            None,
+        );
+        assert_eq!(ret, Ok(stored));
+        assert_eq!(world.items.get(stored).map(|i| i.count), Some(60));
     }
 
     /// 772: depot count excludes the chest itself (`CountObjects(locker) - 1`).

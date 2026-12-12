@@ -920,7 +920,7 @@ impl GameWorld {
             return self.use_food_772(cid, item_id, nutrition);
         }
 
-        // Action `onUse` before native teleport / container (`actions.cpp` `internalUseItem`).
+        // Action `onUse` before the native container arm (`actions.cpp` `internalUseItem`).
         let from = if is_map_tile {
             pos
         } else {
@@ -958,14 +958,6 @@ impl GameWorld {
             .is_some_and(|t| t.can_read_text())
         {
             return self.player_open_text_window(conn_id, cid, item_id);
-        }
-        if is_map_tile && crate::floor_change_use::is_teleport_floor_use_item(item_type) {
-            let dest = crate::floor_change_use::resolve_teleport_use_destination(
-                self, cid, item_type, pos,
-            );
-            let ret = crate::walk::internal_teleport_player(self, conn_id, cid, dest, false);
-            ret?;
-            return Ok(());
         }
         // 772 `Use` (`operate.cc:2520-2570`): an object no arm takes, a `USEEVENT` object no
         // moveuse rule takes (`UseObject`, `moveuse.cc:2229-2230`) included, throws
@@ -1111,32 +1103,6 @@ impl GameWorld {
             self.send_player_stats(owner);
         }
         Ok(())
-    }
-
-    /// Single-object Use aimed at **bare ground** (no SlotMap item) — rope holes / floor
-    /// teleports whose type lives in `body.ground`.
-    ///
-    /// Decompile: no `USEEVENT` / failed use → `NOTUSABLE` → "You cannot use this object."
-    /// (`moveuse.cc` `UseObject`; `sending.cc`). Teleport types keep the floor-change path.
-    pub(crate) fn player_use_ground_core(
-        &mut self,
-        conn_id: ConnId,
-        cid: CreatureId,
-        ground_type: ItemTypeId,
-        pos: Position,
-    ) -> Result<(), ReturnValue> {
-        if crate::floor_change_use::is_teleport_floor_use_item(ground_type) {
-            let dest = crate::floor_change_use::resolve_teleport_use_destination(
-                self,
-                cid,
-                ground_type,
-                pos,
-            );
-            let ret = crate::walk::internal_teleport_player(self, conn_id, cid, dest, false);
-            ret?;
-            return Ok(());
-        }
-        Err(ReturnValue::CannotUseThisObject)
     }
 
     /// F8 S5 — core two-object use logic for the ToDo execute arm ([`execute_player_use`]).
@@ -1959,5 +1925,35 @@ mod tests {
             world.items.get(paper).map(|i| i.text().to_string()),
             Some("hello".into())
         );
+    }
+
+    /// 772 type 1369 is "an archway" (`objects.srv`), no floor change: with no use rule
+    /// `Use` throws `NOTUSABLE` (`operate.cc:2520-2570`) and the player stays put.
+    #[test]
+    fn using_an_archway_does_not_change_floor() {
+        let mut world = crate::test_support::beat_driven_test_world();
+        let pos = Position::new(90, 90, 7);
+        let arch_pos = Position::new(91, 90, 7);
+        for p in [
+            pos,
+            arch_pos,
+            Position::new(91, 90, 8),
+            Position::new(91, 91, 6),
+        ] {
+            crate::test_support::ensure_walkable_tile(&mut world.map, p, ItemTypeId(100));
+        }
+        let arch = world.items.insert(Item::new_single(1369));
+        world
+            .internal_add_item_to_tile(arch_pos, arch, crate::cylinder::CylinderFlags::NO_LIMIT)
+            .expect("archway");
+        let cid = insert_player(&mut world, test_player("Hero", pos));
+        world.map.register_creature_at(pos, cid);
+        world.register_conn_mapping(ConnId(0), cid);
+
+        assert_eq!(
+            world.player_use_item_core(ConnId(0), cid, arch, true, arch_pos, None),
+            Err(crate::return_value::ReturnValue::CannotUseThisObject)
+        );
+        assert_eq!(world.creatures.get(cid).map(|k| k.position()), Some(pos));
     }
 }

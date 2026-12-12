@@ -7,11 +7,13 @@ use tfs_rust_common::Position;
 
 use crate::container::{Container, ContainerRegistry, ContainerType};
 use crate::creature::CreatureKind;
+use crate::formulas::DepotLockerStructure;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
 use crate::item::constants::{ITEM_DEPOT, ITEM_INBOX, ITEM_LOCKER1, ITEM_MARKET};
 use crate::refused::LogRefused;
+use crate::return_value::ReturnValue;
 use crate::tile::flags as tilestate;
 
 const INBOX_CAPACITY: u32 = 30;
@@ -417,13 +419,11 @@ impl GameWorld {
         Some((depot_chest_id, max))
     }
 
-    /// C++ `DepotChest::queryAdd` holding count for moved item.
-    pub(crate) fn depot_add_count_for_item(
-        &self,
-        depot_chest_id: ItemId,
-        item_id: ItemId,
-        count: u32,
-    ) -> u32 {
+    /// Depot places a move of `count` of `item_id` from outside the depot takes:
+    /// a split part is one object, a whole object `CountObjects(Obj)` (`operate.cc:1368-1372`).
+    /// A merge onto an existing stack takes none (`operate.cc:1507`, `Merge` passes 0); merges
+    /// go through `stack_merge_772`, which therefore never checks depot space.
+    pub(crate) fn depot_add_count_for_item(&self, item_id: ItemId, count: u32) -> u32 {
         let Some(item) = self.items.get(item_id) else {
             return 1;
         };
@@ -435,28 +435,64 @@ impl GameWorld {
         if stackable && u32::from(item.count) != count {
             return 1;
         }
-        if self.item_depot_top_parent(item_id) != Some(depot_chest_id) {
-            if self.items_db.is_container(item.item_type) {
-                return self
-                    .container_registry
-                    .get(item_id)
-                    .map_or(1, |c| c.total_item_count.saturating_add(1));
-            }
-            return 1;
+        if self.items_db.is_container(item.item_type) {
+            return self
+                .container_registry
+                .get(item_id)
+                .map_or(1, |c| c.total_item_count.saturating_add(1));
         }
         1
     }
 
-    fn item_depot_top_parent(&self, item_id: ItemId) -> Option<ItemId> {
-        let mut cur = item_id;
-        loop {
-            let parent = self.container_registry.get(cur)?.parent_container?;
-            let parent_cont = self.container_registry.get(parent)?;
-            if parent_cont.container_type == ContainerType::Depot {
-                return Some(parent);
+    /// 772 `CheckDepotSpace` (`operate.cc:646-672`): `add_count` more objects anywhere inside a
+    /// depot must fit its limit, else CONTAINERFULL. The caller has ruled out a source that is
+    /// already in the same depot.
+    pub(crate) fn check_depot_space(
+        &self,
+        dest: ItemId,
+        add_count: u32,
+        actor: Option<CreatureId>,
+    ) -> Result<(), ReturnValue> {
+        let Some((holder_id, max_items)) = self.depot_space_holder(dest, actor) else {
+            return Ok(());
+        };
+        let held = self.container_registry.get(holder_id).map_or(0, |c| {
+            // 772 `CountObjects(locker) - 1`: the chest itself is not a depot item
+            // (`moveuse.cc:640`).
+            if c.depot_locker_town_id.is_some()
+                && self.mechanics.profile.depot_locker_structure
+                    == DepotLockerStructure::ClassicDepotChest
+            {
+                c.total_item_count.saturating_sub(1)
+            } else {
+                c.total_item_count
             }
-            cur = parent;
+        });
+        if held.saturating_add(add_count) > max_items {
+            return Err(ReturnValue::ContainerNotEnoughRoom);
         }
+        Ok(())
+    }
+
+    /// The container whose holding count is the depot's item count, and the depot limit, for
+    /// `dest` or its nearest depot ancestor (`IsHeldByContainer(Destination, Player->Depot)`).
+    fn depot_space_holder(&self, dest: ItemId, actor: Option<CreatureId>) -> Option<(ItemId, u32)> {
+        let mut cur = Some(dest);
+        while let Some(id) = cur {
+            let c = self.container_registry.get(id)?;
+            if c.container_type == ContainerType::Depot {
+                return self.depot_limit_holder(id);
+            }
+            // 772 locker: items may lie beside the chest (mail dumps); the limit is the actor's.
+            if c.depot_locker_town_id.is_some()
+                && self.mechanics.profile.depot_locker_structure
+                    == DepotLockerStructure::ClassicDepotChest
+            {
+                return actor.map(|a| (id, self.player_get_max_depot_items(a)));
+            }
+            cur = c.parent_container;
+        }
+        None
     }
 }
 

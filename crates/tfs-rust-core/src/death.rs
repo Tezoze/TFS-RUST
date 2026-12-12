@@ -412,6 +412,9 @@ pub fn handle_creature_death(
     (leveled_killers, xp_grants)
 }
 
+#[path = "death_character_reset.rs"]
+pub(crate) mod character_reset;
+
 #[cfg(test)]
 #[path = "death_tests.rs"]
 mod tests;

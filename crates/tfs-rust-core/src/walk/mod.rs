@@ -376,14 +376,6 @@ pub(crate) fn direction_from_positions(from: Position, to: Position) -> Directio
     }
 }
 
-/// Whether `cid` can stand on `pos` (non-pathfinding `Tile::queryAdd`).
-pub(crate) fn player_can_stand_at(world: &GameWorld, cid: CreatureId, pos: Position) -> bool {
-    let Some(tile) = world.map.get_tile(pos) else {
-        return false;
-    };
-    tile_query_add_player(world, tile, cid, 0).is_ok()
-}
-
 /// TFS `Game::internalTeleport` for players — `game.cpp` ~1784–1804.
 ///
 /// `push_movement` maps to `Map::moveCreature(..., forceTeleport = !pushMove)` (`map.cpp` ~255–262).
@@ -456,6 +448,9 @@ pub(crate) fn internal_teleport_player(
     if !teleport {
         world.broadcast_spectator_move(cid, old_pos, new_pos, &old_snap);
     }
+    // `NotifyGo` player tail once spectators saw the move (`cract.cc:1528-1572`): a trade
+    // partner gets the move before "Trade cancelled.", as in 7.72.
+    world.check_player_reach_after_move(cid);
     Ok(())
 }
 
@@ -1779,6 +1774,10 @@ impl GameWorld {
                         } else {
                             self.broadcast_spectator_move(cid, old_pos, new_pos, &old_snap);
                         }
+                        // `NotifyGo` runs after every spectator saw the move and before
+                        // `CollisionEvent`: close out-of-reach containers, re-check the trade
+                        // (`cract.cc:1528-1572`).
+                        self.check_player_reach_after_move(cid);
                         let field_landings = self.take_field_landings();
                         let npc_stimuli = self.flush_step_events_after_announce(Some(cid));
                         self.apply_field_landings(field_landings);
@@ -1791,7 +1790,6 @@ impl GameWorld {
                         if let Some(landed) = self.creatures.get(cid).map(|k| k.position()) {
                             self.apply_tile_creature_specials(cid, landed);
                         }
-                        self.player_check_trade_walk(cid);
 
                         // Emit deferred chain turn `0x6B` AFTER move packets — matches C++ wire
                         // order: `Map::moveCreature` sends `sendMoveCreature` during the move
@@ -2198,14 +2196,6 @@ impl GameWorld {
             }
         }
 
-        if self
-            .creatures
-            .get(cid)
-            .is_some_and(|k| matches!(k, CreatureKind::Player(_)))
-        {
-            self.auto_close_containers_for_player(cid);
-        }
-
         // 772 field collisions (`moveuse.dat` "Trap Damage") run from `CollisionEvent`,
         // after the mover's own move packets (`operate.cc` Move), so they ride the
         // deferred step events of the landing segment.
@@ -2276,6 +2266,7 @@ impl GameWorld {
     pub fn try_walk(&mut self, cid: CreatureId, direction: Direction) -> bool {
         match self.internal_move_creature_step(cid, direction, Instant::now()) {
             Ok((_segments, pending_turn)) => {
+                self.check_player_reach_after_move(cid);
                 if let Some(pt) = pending_turn {
                     internal_creature_turn_with_broadcast(self, pt.cid, pt.dir);
                 }

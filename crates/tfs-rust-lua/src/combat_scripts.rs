@@ -386,4 +386,61 @@ mod tests {
             "should have rune spells — check for load errors above"
         );
     }
+
+    /// Every shipped rune's aggressive flag matches `SpellList[n].Flags & 1`
+    /// (magic.cc:800 `IsAggressiveSpell`, flags from InitSpells magic.cc:4420+).
+    #[test]
+    fn shipped_rune_aggressive_flags_match_corpus() {
+        let data_root = workspace_data_root();
+        if !data_root.join("scripts/spells").exists() {
+            return;
+        }
+        let mut runtime = LuaRuntime::new().expect("runtime");
+        let registry = runtime
+            .load_spell_scripts(&data_root)
+            .expect("spell scripts should load");
+
+        // (rune TypeID, corpus aggressive)
+        let expected: &[(u16, bool)] = &[
+            (3152, false), // intense healing
+            (3160, false), // ultimate healing
+            (3174, true),  // light magic missile
+            (3198, true),  // heavy magic missile
+            (3177, true),  // convince creature
+            (3178, false), // chameleon
+            (3189, true),  // fireball
+            (3191, true),  // great fireball
+            (3192, true),  // firebomb
+            (3200, true),  // explosion
+            (3155, true),  // sudden death
+            (3188, true),  // fire field
+            (3172, true),  // poison field
+            (3164, true),  // energy field
+            (3190, true),  // fire wall
+            (3148, false), // destroy field
+            (3153, false), // antidote rune
+            (3176, true),  // poison wall
+            (3166, true),  // energy wall
+            (3195, true),  // soulfire
+            (3165, true),  // paralyze
+            (3149, true),  // energybomb
+            (3179, true),  // envenom
+            (3197, true),  // desintegrate
+            (3203, true),  // animate dead
+            (3180, true),  // magic wall
+            (3173, true),  // poisonbomb
+        ];
+        assert_eq!(registry.runes_by_id.len(), expected.len());
+        for &(rune_id, aggressive) in expected {
+            let rune = registry
+                .runes_by_id
+                .get(&rune_id)
+                .unwrap_or_else(|| panic!("rune {rune_id} not loaded"));
+            assert_eq!(
+                rune.is_aggressive, aggressive,
+                "rune {} ({rune_id}) aggressive flag",
+                rune.name
+            );
+        }
+    }
 }
