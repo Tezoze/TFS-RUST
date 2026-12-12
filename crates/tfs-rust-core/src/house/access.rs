@@ -129,20 +129,46 @@ pub fn check_access_right(rule: &str, player_name: &str, guild: Option<(&str, &s
     }
 }
 
-/// `MatchString` (`strings.cc:409`) — case-insensitive, `*` any run, `?` one character.
+/// `MatchString` (`strings.c:385`): `*` any run, `?` exactly one character, anything
+/// else one character under `toLower`. The corpus fills an edit-distance table and
+/// accepts a zero cost; that zero-cost set is the plain wildcard language, matched here
+/// greedily in O(pattern × text) (a line of stars must not stall a step onto a house).
 fn match_house_string(pattern: &str, text: &str) -> bool {
-    fn rec(pattern: &[u8], text: &[u8]) -> bool {
-        match (pattern.first().copied(), text.first().copied()) {
-            (None, None) => true,
-            (Some(b'*'), _) => {
-                rec(&pattern[1..], text) || (!text.is_empty() && rec(pattern, &text[1..]))
+    let (mut p, mut t) = (0, 0);
+    // Pattern index just past the last `*`, and the text index its run ends at.
+    let mut star: Option<(usize, usize)> = None;
+    while let Some(tc) = text[t..].chars().next() {
+        match pattern[p..].chars().next() {
+            Some('*') => {
+                p += 1;
+                star = Some((p, t));
+                continue;
             }
-            (Some(b'?'), Some(_)) => rec(&pattern[1..], &text[1..]),
-            (Some(p), Some(t)) if p.eq_ignore_ascii_case(&t) => rec(&pattern[1..], &text[1..]),
-            _ => false,
+            Some(pc) if pc == '?' || fold_case(pc) == fold_case(tc) => {
+                p += pc.len_utf8();
+                t += tc.len_utf8();
+                continue;
+            }
+            _ => {}
         }
+        // Mismatch: let the last star swallow one more character, or fail.
+        let Some((star_p, star_t)) = star else {
+            return false;
+        };
+        let next_t = star_t + text[star_t..].chars().next().map_or(1, char::len_utf8);
+        star = Some((star_p, next_t));
+        p = star_p;
+        t = next_t;
     }
-    rec(pattern.as_bytes(), text.as_bytes())
+    pattern[p..].bytes().all(|b| b == b'*')
+}
+
+/// `toLower` (`mudinc.c:84`): `A-Z` and Latin-1 `0xC0..=0xDE` move down by 32.
+fn fold_case(c: char) -> char {
+    match c {
+        'A'..='Z' | '\u{C0}'..='\u{DE}' => char::from_u32(u32::from(c) + 32).unwrap_or(c),
+        _ => c,
+    }
 }
 
 /// `MayOpenDoor` line scan (`houses.cc:586`). First deny wins, else the first allow.
@@ -288,5 +314,105 @@ mod tests {
         assert!(!door_text_allows("!alice\nalice\n", "Alice", None));
         assert!(door_text_allows("# note\n!bob\n*a*\n", "Alice", None));
         assert!(!door_text_allows("", "Alice", None));
+    }
+
+    /// `MatchString` (`strings.c:385`) as the corpus writes it: the edit-distance table.
+    fn corpus_match_string(pattern: &str, text: &str) -> bool {
+        let s: Vec<char> = text.chars().collect();
+        let pat: Vec<char> = pattern.chars().collect();
+        let mut d = vec![vec![0u32; pat.len() + 1]; s.len() + 1];
+        for (i, row) in d.iter_mut().enumerate() {
+            row[0] = i as u32;
+        }
+        for j in 1..=pat.len() {
+            let c = pat[j - 1];
+            let (edit, del, ins) = match c {
+                '*' => (0, 0, 0),
+                '?' => (0, 1, 1),
+                _ => (1, 1, 1),
+            };
+            d[0][j] = d[0][j - 1] + del;
+            for i in 1..=s.len() {
+                let edit2 = if fold_case(s[i - 1]) == fold_case(c) {
+                    0
+                } else {
+                    edit
+                };
+                d[i][j] = (d[i - 1][j] + ins)
+                    .min(d[i][j - 1] + del)
+                    .min(d[i - 1][j - 1] + edit2);
+            }
+        }
+        d[s.len()][pat.len()] == 0
+    }
+
+    fn all_strings(alphabet: &[char], max_len: usize) -> Vec<String> {
+        let mut out = vec![String::new()];
+        let mut frontier = vec![String::new()];
+        for _ in 0..max_len {
+            let mut next = Vec::new();
+            for s in &frontier {
+                for &c in alphabet {
+                    let mut grown = s.clone();
+                    grown.push(c);
+                    next.push(grown);
+                }
+            }
+            out.extend(next.iter().cloned());
+            frontier = next;
+        }
+        out
+    }
+
+    #[test]
+    fn match_string_agrees_with_corpus_table_exhaustively() {
+        let patterns = all_strings(&['a', 'B', '*', '?', 'Ä'], 4);
+        let texts = all_strings(&['A', 'b', 'ä', '*', '?'], 4);
+        for pattern in &patterns {
+            for text in &texts {
+                assert_eq!(
+                    match_house_string(pattern, text),
+                    corpus_match_string(pattern, text),
+                    "pattern {pattern:?} text {text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn match_string_cases() {
+        for (pattern, text, want) in [
+            ("alice", "Alice", true),
+            ("ALICE", "alice", true),
+            ("alice", "alic", false),
+            ("alice", "alicee", false),
+            ("*", "", true),
+            ("*", "Anyone", true),
+            ("a*", "Alice", true),
+            ("*e", "Alice", true),
+            ("*li*", "Alice", true),
+            ("*x*", "Alice", false),
+            ("a?ice", "Alice", true),
+            ("a?ice", "Aice", false),
+            ("?", "", false),
+            ("a**e", "Alice", true),
+        ] {
+            assert_eq!(
+                match_house_string(pattern, text),
+                want,
+                "{pattern} / {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn many_stars_do_not_stall() {
+        // A 59-byte guest line of stars against a long name that fails at the end.
+        let pattern = format!("{}x", "*".repeat(58));
+        let name = "a".repeat(30);
+        let start = std::time::Instant::now();
+        assert!(!match_house_string(&pattern, &name));
+        assert!(match_house_string(&pattern, &format!("{name}x")));
+        assert!(start.elapsed() < std::time::Duration::from_millis(200));
     }
 }

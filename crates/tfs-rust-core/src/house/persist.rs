@@ -221,7 +221,7 @@ impl GameWorld {
     }
 
     async fn settle_one_offline_auction(&mut self, id: u32, now: u32) -> Result<()> {
-        let (owner, bid_end, bidder, bid, rent) = {
+        let (owner, bid_end, bidder, bid, rent, town_id) = {
             let Some(rec) = self.houses.records.get(&id) else {
                 return Ok(());
             };
@@ -231,7 +231,14 @@ impl GameWorld {
                 .get(&id)
                 .and_then(|a| a.owner_guid)
                 .unwrap_or(PlayerGuid::new(0));
-            (owner, rec.bid_end, rec.highest_bidder, rec.bid, rec.rent)
+            (
+                owner,
+                rec.bid_end,
+                rec.highest_bidder,
+                rec.bid,
+                rec.rent,
+                rec.town_id,
+            )
         };
         if self.player_by_guid.contains_key(&PlayerGuid::new(bidder)) {
             return Ok(());
@@ -253,12 +260,13 @@ impl GameWorld {
                 return Ok(());
             }
         };
-        let cash = depot_records_money(&rows);
+        let structure = self.mechanics.profile.depot_locker_structure;
+        let cash = depot_records_money(&rows, structure, town_id);
         match decide_auction(now, owner.get(), bid_end, bidder, bid, rent, cash) {
             AuctionOutcome::Skip => Ok(()),
             AuctionOutcome::Award { cost } => {
                 let winner = PlayerGuid::new(bidder);
-                if deduct_depot_records(&mut rows, cost)
+                if deduct_depot_records(&mut rows, structure, town_id, cost)
                     && let Some(row) = self.houses.auction_award_row(id, winner, now)
                 {
                     HouseStore::new(&db)
@@ -325,11 +333,12 @@ impl GameWorld {
                 return Ok(());
             }
         };
-        let cash = depot_records_money(&rows);
+        let structure = self.mechanics.profile.depot_locker_structure;
+        let cash = depot_records_money(&rows, structure, town_id);
         match decide_rent(now, paid, warnings, rent, cash, grace_secs) {
             RentAction::Skip => Ok(()),
             RentAction::Paid { new_paid_until } => {
-                if deduct_depot_records(&mut rows, u64::from(rent))
+                if deduct_depot_records(&mut rows, structure, town_id, u64::from(rent))
                     && let Some(row) = self.houses.rent_paid_row(id, new_paid_until)
                 {
                     HouseStore::new(&db)

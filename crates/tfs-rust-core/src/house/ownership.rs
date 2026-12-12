@@ -325,7 +325,11 @@ impl GameWorld {
     }
 
     /// 772 `CleanHouse` / `SendMail`: locker root. 1098: town chest (`queryAdd` rejects locker).
-    fn town_depot_insert_root(&mut self, cid: CreatureId, town_id: u32) -> Option<ItemId> {
+    pub(super) fn town_depot_insert_root(
+        &mut self,
+        cid: CreatureId,
+        town_id: u32,
+    ) -> Option<ItemId> {
         match self.mechanics.profile.depot_locker_structure {
             DepotLockerStructure::ClassicDepotChest => self.player_get_depot_locker(cid, town_id),
             DepotLockerStructure::TfsMarketInbox => self.player_get_depot_chest(cid, town_id, true),

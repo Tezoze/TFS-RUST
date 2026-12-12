@@ -5,7 +5,7 @@ use crate::game_world::GameWorld;
 
 use super::HOUSE_GRACE_SECS;
 use super::auction::{AuctionOutcome, auction_paid_until, decide_auction};
-use super::depot_cash::{container_tree_delete_money, player_town_depot_money};
+use super::depot_cash::{player_town_depot_delete_money, player_town_depot_money};
 use super::registry::HouseRentPeriod;
 use super::rent::{RentAction, decide_rent};
 use tfs_rust_common::PlayerGuid;
@@ -64,9 +64,7 @@ impl GameWorld {
             match decide_auction(now, owner.get(), bid_end, bidder, bid, rent, cash) {
                 AuctionOutcome::Skip => {}
                 AuctionOutcome::Award { cost } => {
-                    if let Some(chest) = self.player_get_depot_chest(cid, town_id, true)
-                        && container_tree_delete_money(self, chest, cost)
-                    {
+                    if player_town_depot_delete_money(self, cid, town_id, cost) {
                         self.house_set_owner(id, PlayerGuid::new(bidder), now);
                         if let Some(rec) = self.houses.records.get_mut(&id) {
                             rec.paid_until = auction_paid_until(now);
@@ -122,9 +120,7 @@ impl GameWorld {
             match decide_rent(now, paid, warnings, rent, cash, grace_secs) {
                 RentAction::Skip => {}
                 RentAction::Paid { new_paid_until } => {
-                    if let Some(chest) = self.player_get_depot_chest(cid, town_id, true) {
-                        let _ = container_tree_delete_money(self, chest, u64::from(rent));
-                    }
+                    let _ = player_town_depot_delete_money(self, cid, town_id, u64::from(rent));
                     if let Some(rec) = self.houses.records.get_mut(&id) {
                         rec.paid_until = new_paid_until;
                         rec.warnings = 0;
