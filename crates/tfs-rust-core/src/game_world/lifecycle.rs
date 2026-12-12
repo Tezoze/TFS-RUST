@@ -3,10 +3,10 @@
 //! - `Game::removeCreature`, `Game::ReleaseCreature`, `Game::cleanup` — `game.cpp`.
 //! - `ProtocolGame::logout` — `protocolgame.cpp`.
 //! - 772 `TConnection` login TakeOver — `connections.cc:224-253`; `TPlayer::TakeOver` —
-//!   `crplayer.cc:721-775`.
+//!   `crplayer.c:1352-1413`.
 
 use tfs_rust_common::ItemTypeId;
-use tfs_rust_common::enums::{ConditionType, PlayerSex, SkullType, ZoneType};
+use tfs_rust_common::enums::{PlayerSex, SkullType};
 use tfs_rust_common::{ConnId, Position};
 
 use crate::creature::CreatureKind;
@@ -92,8 +92,10 @@ impl GameWorld {
             self.note_summon_released(master);
         }
         if self.creatures.player(id).is_some() {
-            // `~TPlayer`: `CloseProcessedRequests` and the own request (`crplayer.c:1115`).
+            // `~TPlayer`: `CloseProcessedRequests` and the own request (`crplayer.c:1115`),
+            // then `LeaveAllChannels` and `LeaveParty` (`crplayer.c:1122-1123`).
             self.request_player_deleted_772(id);
+            self.chat.leave_all_channels(id);
             self.player_forced_leave_party(id);
             self.player_close_shop(id, true);
             // `~TPlayer` → `DelInList` → `NotifyBuddies(ID, Name, false)` (`crplayer.cc:1153`)
@@ -199,18 +201,29 @@ impl GameWorld {
         }
     }
 
-    /// 772 `TCreature::LogoutPossible` — `crmain.cc:417-431`.
+    /// 772 `TCreature::LogoutPossible` — `crmain.c:587-594`.
     ///
     /// On success, sets `LogoutAllowed = true` (sticky). Used by `CQuitGame` before
-    /// `Logout`, and by `ProcessCreatures` to finalize `LoggingOut` bodies.
+    /// `Logout`, and by `ProcessCreatures` to finalize `LoggingOut` bodies. The
+    /// `GameEnding()` early return does not latch it.
     pub fn player_logout_possible(&mut self, cid: CreatureId) -> LogoutPossible {
         let verdict = self.logout_block(cid);
         if verdict == LogoutPossible::Ok
+            && !self.game_ending()
             && let Some(k) = self.creatures.get_mut(cid)
         {
             k.base_mut().logout_allowed = true;
         }
         verdict
+    }
+
+    /// 772 `GameEnding()` (`shm.c:135-140`): `GAME_CLOSING` from the 5-minute warning or
+    /// SIGTERM (`main.c:126-131`, `:276-279`) is `Closed` here; `GAME_ENDING` is `Shutdown`.
+    pub(crate) fn game_ending(&self) -> bool {
+        matches!(
+            self.game_state,
+            crate::game_state::GameState::Closed | crate::game_state::GameState::Shutdown
+        )
     }
 
     /// `player_logout_possible` without latching `LogoutAllowed`: what the next
@@ -219,11 +232,13 @@ impl GameWorld {
         let Some(kind) = self.creatures.get(cid) else {
             return LogoutPossible::Ok;
         };
-        // 772 `LogoutPossible`: `IsDead` / `LogoutAllowed` always OK (`crmain.cc:417-418`).
-        if kind.base().logout_allowed || kind.base().is_dead || kind.base().health <= 0 {
-            return LogoutPossible::Ok;
-        }
-        if self.game_state == crate::game_state::GameState::Shutdown {
+        // 772 `LogoutPossible`: `LogoutAllowed || GameEnding()`, then `IsDead`, are always
+        // OK (`crmain.c:588-589`): a closing server lets combat-locked bodies leave.
+        if kind.base().logout_allowed
+            || self.game_ending()
+            || kind.base().is_dead
+            || kind.base().health <= 0
+        {
             return LogoutPossible::Ok;
         }
         let CreatureKind::Player(p) = kind else {
@@ -278,23 +293,8 @@ impl GameWorld {
         if !forced {
             // No rights exemption: `LogoutPossible` checks the no-logout field for everyone;
             // `NO_LOGOUT_BLOCK` only stops the combat lock being set (`crmain.cc:417-438`).
-            // TFS Infight residual before sticky `LogoutAllowed` (`protocolgame.cpp:351`).
-            if let Some(player) = self.creatures.player(cid) {
-                let pos = player.base.position;
-                let has_infight = player
-                    .base
-                    .active_conditions
-                    .iter()
-                    .any(|c| c.ctype == ConditionType::Infight);
-                let in_pz = self
-                    .map
-                    .get_tile(pos)
-                    .is_some_and(|t| t.body().zone == ZoneType::Protection);
-                if has_infight && !in_pz {
-                    self.send_cancel_message(conn_id, ReturnValue::YouMayNotLogoutDuringAFight);
-                    return false;
-                }
-            }
+            // The combat lock is `EarliestLogoutRound` alone (the Infight icon mirrors it), so
+            // `GameEnding()` and `LagDetected()` let a fighting player quit (`crmain.c:588-590`).
             match self.player_logout_possible(cid) {
                 LogoutPossible::Ok => {}
                 LogoutPossible::Combat => {
@@ -380,10 +380,12 @@ impl GameWorld {
         Ok(Some((cid, old_conn)))
     }
 
-    /// 772 `TPlayer::TakeOver` — `crplayer.cc:721-775`.
+    /// 772 `TPlayer::TakeOver` — `crplayer.c:1352-1413`.
     ///
     /// Clears `LoggingOut` / `LogoutAllowed`, stops attack, leaves channels, closes
-    /// open containers. Detaches any prior connection mapping and returns that
+    /// open containers. The party stays: only `~TPlayer` leaves it (`crplayer.c:1123`), and
+    /// `SendFullScreen` gives the new client the party shields again. Detaches any prior
+    /// connection mapping and returns that
     /// `ConnId` so the caller can close TCP without `StartLogout` (772 sets
     /// `OldConnection->CharacterID = 0` before `Logout`).
     pub(crate) fn player_takeover(
@@ -409,10 +411,9 @@ impl GameWorld {
 
         // `Combat.StopAttack(0)` — TakeOver always clears dest (`crplayer.cc:757`).
         self.combat_stop_attack(cid, 0);
-        self.chat.remove_user_from_all_channels(cid);
+        self.chat.leave_all_channels(cid);
         let _ = self.container_registry.close_all_for_player(cid);
         self.cancel_trade_for_player(cid);
-        self.player_forced_leave_party(cid);
         self.player_close_shop(cid, false);
 
         tracing::info!(?cid, old_conn = ?old_conn.map(|c| c.0), "player takeover");
@@ -843,6 +844,10 @@ impl GameWorld {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "lifecycle_session_tests.rs"]
+mod session_tests;
 
 #[cfg(test)]
 mod tests {

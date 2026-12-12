@@ -3,6 +3,8 @@
 //! stay in [`crate::game_loop`].
 
 mod gate;
+#[cfg(test)]
+mod logout_tests;
 mod objects;
 mod walk;
 
@@ -176,6 +178,9 @@ pub(crate) fn handle_game_packet(
                 world.schedule_connection_logout(conn_id, 0, true, false);
             } else if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 if world.player_logout_allowed(conn_id, cid, false) {
+                    // `CQuitGame`: an accepted quit drops the queued actions before
+                    // `Logout(0, true)` (`receiving.c:1537`), so no step runs before removal.
+                    world.creature_todo_clear(cid);
                     *immediate_logout = Some(ImmediateLogout { stop_fight: true });
                 }
             } else {

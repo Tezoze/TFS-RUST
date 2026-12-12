@@ -42,12 +42,14 @@ impl ChannelNameRequest {
 }
 
 impl GameWorld {
-    /// The own channel `cid` moderates.
+    /// The own channel `cid` moderates: 7.72 matches `Moderator` against the character
+    /// id (`operate.c:2284-2308`), so a relogged owner finds the same channel.
     pub(crate) fn own_channel_of(&self, cid: CreatureId) -> Option<u16> {
+        let guid = self.creatures.player(cid)?.guid;
         self.chat
             .private_channels
             .iter()
-            .find(|(_, pc)| pc.owner == cid)
+            .find(|(_, pc)| pc.owner == guid)
             .map(|(id, _)| *id)
     }
 
@@ -58,7 +60,11 @@ impl GameWorld {
 
     /// `OpenChannel` (`COpenChannel`).
     pub(crate) fn open_own_channel_772(&mut self, conn_id: ConnId, cid: CreatureId) {
-        let Some(name) = self.creatures.player(cid).map(|p| p.base.name.clone()) else {
+        let Some((name, guid)) = self
+            .creatures
+            .player(cid)
+            .map(|p| (p.base.name.clone(), p.guid))
+        else {
             return;
         };
         if !self.player_is_premium(cid) {
@@ -69,7 +75,7 @@ impl GameWorld {
             Some(id) => id,
             None => {
                 let id = self.chat.allocate_own_channel_id();
-                let mut channel = PrivateChatChannel::new(id, format!("{name}'s Channel"), cid);
+                let mut channel = PrivateChatChannel::new(id, format!("{name}'s Channel"), guid);
                 channel.base.users.insert(cid);
                 self.chat.private_channels.insert(id, channel);
                 id
@@ -276,7 +282,8 @@ impl GameWorld {
         if let Some(tid) = target
             && self.chat.is_user_in_channel(channel_id, tid)
         {
-            self.chat.remove_user_from_channel(channel_id, tid);
+            // `LeaveChannel(channel, OppID, false)` (`operate.c:2422-2425`).
+            self.chat.leave_channel(channel_id, tid);
             if let Some(conn) = self.conn_for_creature(tid) {
                 let msg = outgoing_extra::send_close_private(channel_id);
                 self.enqueue_outgoing(conn, msg.into_bytes());
