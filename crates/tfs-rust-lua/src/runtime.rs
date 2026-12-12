@@ -2648,6 +2648,7 @@ fn config_key_to_lua_bool(key: &mlua::Value) -> Option<&'static str> {
                 Some("guildHallsOnlyForLeaders")
             }
             "useHouseAreaPrices" | "USE_HOUSE_AREA_PRICES" => Some("useHouseAreaPrices"),
+            "houseCommands" | "HOUSE_COMMANDS" => Some("houseCommands"),
             _ => None,
         },
         mlua::Value::Integer(i) => match *i {
@@ -2661,6 +2662,7 @@ fn config_key_to_lua_bool(key: &mlua::Value) -> Option<&'static str> {
             50 => Some("housesOnlyPremium"),
             51 => Some("useHouseAreaPrices"),
             52 => Some("premiumPromotion"),
+            53 => Some("houseCommands"),
             _ => None,
         },
         mlua::Value::Number(n) => config_key_to_lua_bool(&mlua::Value::Integer(*n as i64)),
