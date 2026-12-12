@@ -155,6 +155,43 @@ fn spell_damage_multiplier_and_clamps() {
     );
 }
 
+/// Real 8.0 footage: a level 204 master sorcerer casting energy wave (base 150, variation 50)
+/// on hydras. Every listed number was read off the screen at that magic level.
+#[test]
+fn spell_damage_800_matches_measured_energy_wave_hits() {
+    let m = p800();
+    let hit = |ml: i32, base: i32| spell_damage(&m.profile, &m.hooks, 204, ml, base, false, false);
+    // Magic level 84: 40 + base * 361 / 100.
+    assert_eq!(hit(84, 100), 401);
+    assert_eq!(hit(84, 200), 762);
+    let possible_84: Vec<i32> = (100..=200).map(|b| hit(84, b)).collect();
+    for seen in [
+        401, 408, 419, 437, 440, 498, 538, 563, 588, 639, 664, 693, 711, 718, 747,
+    ] {
+        assert!(
+            possible_84.contains(&seen),
+            "{seen} was seen at magic level 84"
+        );
+    }
+    // Magic level 83: 40 + base * 357 / 100.
+    assert_eq!(hit(83, 100), 397);
+    let possible_83: Vec<i32> = (100..=200).map(|b| hit(83, b)).collect();
+    for seen in [
+        397, 454, 468, 496, 518, 536, 568, 596, 636, 686, 693, 718, 729, 739,
+    ] {
+        assert!(
+            possible_83.contains(&seen),
+            "{seen} was seen at magic level 83"
+        );
+    }
+    // 772 is unchanged: 150 * (2*204 + 3*84) / 100.
+    let old = p772();
+    assert_eq!(
+        spell_damage(&old.profile, &old.hooks, 204, 84, 150, false, false),
+        990
+    );
+}
+
 #[test]
 fn additive_spell_range_is_level_over_five_plus_magic() {
     // level 50 → 10. ml 30, strike coeffs 1.403/8 and 2.203/13.

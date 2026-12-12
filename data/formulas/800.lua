@@ -40,9 +40,11 @@ formulas = {
     offensiveAtk = 1.20, defensiveAtk = 0.60,
     offensiveDef = 0.60, defensiveDef = 1.80,
   },
-  -- Additive: floor(level / levelDiv) + magicLevel * c + y. c and y come from the spell.
-  -- levelMult and magicMult apply only when a spell still uses scale mode.
-  spell = { mode = "additive", levelDiv = 5, levelMult = 2, magicMult = 3 },
+  -- Every spell and rune keeps its 7.72 base and variation roll. The result is scaled by
+  -- (level * levelMult + magicLevel * magicMult + magicBase) / 100, then level / levelAddDiv is added.
+  -- Measured from real 8.0 footage (energy wave, level 204, magic level 83 and 84).
+  -- levelAddDiv = 0 turns the level bonus off. levelDiv is only used by "additive" mode.
+  spell = { mode = "scale", levelMult = 0, magicMult = 4, magicBase = 25, levelAddDiv = 5, levelDiv = 5 },
   pvpExpCap = { num = 11, den = 10 }, -- PvP kill experience treats the victim as at most level * num / den
   playerSpeed = "classic", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
   -- Percent lost from experience and skills. Promoted characters use promoted. Each blessing subtracts perBlessing.

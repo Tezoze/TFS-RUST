@@ -337,8 +337,10 @@ pub enum SpellFormulaMode {
 
 /// Spell damage coefficients.
 ///
-/// Scale: `damage * (level_mult*level + magic_mult*magicLevel) / 100` (`magic.cc:784`).
-/// Additive: per-spell `c` / `y` live on the spell; `level_div` is shared (`800.lua`).
+/// Scale: `damage * (level_mult*level + magic_mult*magicLevel + magic_base) / 100
+/// + level / level_add_div`. 772 is `2 / 3 / 0 / off` (`magic.cc:784`). 800 is `0 / 4 / 25 / 5`,
+/// measured from real 8.0 footage (85 energy wave hits at level 204, magic level 83 and 84).
+/// Additive: per-spell `c` / `y` live on the spell; `level_div` is shared (`1098.lua`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpellCoeff {
     pub mode: SpellFormulaMode,
@@ -346,6 +348,10 @@ pub struct SpellCoeff {
     pub magic_mult: i32,
     /// `floor(level / level_div)` in additive mode. `5` → +1 per 5 levels.
     pub level_div: i32,
+    /// Scale mode: flat percent added to the multiplier. 0 for 772.
+    pub magic_base: i32,
+    /// Scale mode: adds `floor(level / level_add_div)` after scaling. 0 turns it off.
+    pub level_add_div: i32,
 }
 
 /// Classic NPC dialogue / stimulus knobs (772 `TalkStimulus` / `IdleStimulus` / `react`).
@@ -758,15 +764,24 @@ impl MechanicsProfile {
                 combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
-                spell_coeff: SpellCoeff {
-                    mode: if version.raw() == 800 {
-                        SpellFormulaMode::Additive
-                    } else {
-                        SpellFormulaMode::Scale
-                    },
-                    level_mult: 2,
-                    magic_mult: 3,
-                    level_div: 5,
+                spell_coeff: if version.raw() == 800 {
+                    SpellCoeff {
+                        mode: SpellFormulaMode::Scale,
+                        level_mult: 0,
+                        magic_mult: 4,
+                        level_div: 5,
+                        magic_base: 25,
+                        level_add_div: 5,
+                    }
+                } else {
+                    SpellCoeff {
+                        mode: SpellFormulaMode::Scale,
+                        level_mult: 2,
+                        magic_mult: 3,
+                        level_div: 5,
+                        magic_base: 0,
+                        level_add_div: 0,
+                    }
                 },
                 level_exp: LevelExpModel::DeltaPoly,
                 level_exp_delta: 100,
@@ -858,6 +873,8 @@ impl MechanicsProfile {
                     level_mult: 2,
                     magic_mult: 3,
                     level_div: 5,
+                    magic_base: 0,
+                    level_add_div: 0,
                 },
                 level_exp: LevelExpModel::Tfs,
                 level_exp_delta: 100,
@@ -1307,6 +1324,21 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             level_div: saturate(
                 num_or(lua, &sp, "levelDiv", i64::from(p.spell_coeff.level_div)).max(1),
             ),
+            magic_base: saturate(num_or(
+                lua,
+                &sp,
+                "magicBase",
+                i64::from(p.spell_coeff.magic_base),
+            )),
+            level_add_div: saturate(
+                num_or(
+                    lua,
+                    &sp,
+                    "levelAddDiv",
+                    i64::from(p.spell_coeff.level_add_div),
+                )
+                .max(0),
+            ),
         };
     }
 
@@ -1678,8 +1710,10 @@ mod tests {
         assert_eq!(era_800.stamina_regen_seconds, 180);
         assert_eq!(era_800.stamina_drain_seconds, 60);
         assert_eq!(era_772.stamina_max_minutes, 0);
-        assert_eq!(era_800.spell_coeff.mode, SpellFormulaMode::Additive);
-        assert_eq!(era_800.spell_coeff.level_div, 5);
+        assert_eq!(era_800.spell_coeff.mode, SpellFormulaMode::Scale);
+        assert_eq!(era_800.spell_coeff.magic_mult, 4);
+        assert_eq!(era_800.spell_coeff.magic_base, 25);
+        assert_eq!(era_800.spell_coeff.level_add_div, 5);
         assert_eq!(era_772.spell_coeff.mode, SpellFormulaMode::Scale);
         era_800.stamina_max_minutes = 0;
         era_800.spell_coeff = era_772.spell_coeff;
