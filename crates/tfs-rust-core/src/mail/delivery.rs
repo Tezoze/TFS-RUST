@@ -5,9 +5,11 @@
 //!
 //! One outbox *queue* per guid (multiple letters accumulate). At most one DB
 //! append is in flight per guid so overlapping load-append-save cannot
-//! last-writer-wins. Failed appends stay queued for retry / login splice;
-//! successful rows stay until login consumes them so a stale `PlayerLoaded`
-//! can still splice.
+//! last-writer-wins. Failed appends stay queued for retry / login splice.
+//! A confirmed write leaves the outbox at once: from then on the DB is the only copy,
+//! and a login load that started before the write is loaded again
+//! (`PlayerSaveQueue::note_direct_write`), so each mail lands in the depot once
+//! (`SendMails`, `moveuse.c:679-725`, consumes each delayed mail once).
 
 use tfs_rust_common::GameCommand;
 use tfs_rust_db::items::{ItemRecord, ItemStore, ItemTable};
@@ -16,15 +18,15 @@ use tfs_rust_db::player::LoadedPlayerData;
 use crate::game_world::GameWorld;
 use crate::game_world::save::append_save_item_tree;
 use crate::ids::ItemId;
+use crate::persistence::player_save_queue::LoginReload;
 use tfs_rust_common::PlayerGuid;
 
 const MAX_APPEND_FAILS: u8 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MailPersistState {
+pub(crate) enum MailPersistState {
     Queued,
     InFlight,
-    Acked,
 }
 
 /// One serialized letter/parcel waiting for DB ack and/or login splice.
@@ -34,15 +36,14 @@ pub struct PendingMail {
     pub records: Vec<ItemRecord>,
     pub item_ids: Vec<ItemId>,
     pub delivered_live: bool,
-    persist: MailPersistState,
+    pub(crate) persist: MailPersistState,
 }
 
 /// Per-guid offline-mail queue.
 #[derive(Debug, Default)]
 pub struct MailOutbox {
+    /// Mail not yet confirmed in the DB (queued, or its write in flight).
     pub pending: Vec<PendingMail>,
-    /// Sid/pid/itemtype actually written by the last successful append.
-    last_appended: Vec<(i32, i32, u16)>,
     fail_count: u8,
 }
 
@@ -52,16 +53,6 @@ impl MailOutbox {
             .iter()
             .any(|p| p.persist == MailPersistState::InFlight)
     }
-}
-
-/// `PlayerLoaded` held until [`GameCommand::MailDeliveryFinished`].
-pub struct DeferredLogin {
-    pub conn_id: tfs_rust_common::ConnId,
-    pub name: String,
-    pub operating_system: u16,
-    pub otclient_v8: u16,
-    pub peer_ip: u32,
-    pub loaded: LoadedPlayerData,
 }
 
 impl GameWorld {
@@ -97,25 +88,8 @@ impl GameWorld {
         true
     }
 
-    /// Splice pending records into a loaded character's depot (login-before-ack).
-    pub(crate) fn splice_mail_into_loaded(loaded: &mut LoadedPlayerData, records: &[ItemRecord]) {
-        crate::depot_append::prepend_offset_records(&mut loaded.items.depot, records.to_vec());
-    }
-
-    pub(crate) fn splice_outbox_into_loaded(
-        &self,
-        guid: PlayerGuid,
-        loaded: &mut LoadedPlayerData,
-    ) {
-        let Some(outbox) = self.mail.outbox.get(&guid) else {
-            return;
-        };
-        for pending in &outbox.pending {
-            Self::splice_mail_into_loaded(loaded, &pending.records);
-        }
-    }
-
-    /// Defer only while a DB append is in flight (stale `PlayerLoaded` would miss the write).
+    /// Defer only while a DB append is in flight: the load may have read the depot
+    /// before or after that write, so it is loaded again once the write is confirmed.
     pub(crate) fn mail_login_should_defer(&self, guid: PlayerGuid) -> bool {
         if self.player_by_guid.contains_key(&guid) {
             return false;
@@ -126,7 +100,9 @@ impl GameWorld {
             .is_some_and(|b| b.has_inflight())
     }
 
-    /// Fresh login after ack: splice if the load missed the append, else drop (no duplicate).
+    /// Fresh login with no write in flight: every mail still in the outbox is missing
+    /// from the DB, so splice it into the loaded depot (newest in front, as the DB write
+    /// would have) and drop the outbox. Confirmed mail is already gone from the outbox.
     pub(crate) fn apply_outbox_to_loaded(
         &mut self,
         guid: PlayerGuid,
@@ -135,30 +111,26 @@ impl GameWorld {
         let Some(outbox) = self.mail.outbox.get(&guid) else {
             return;
         };
-        if outbox.pending.iter().all(|p| p.delivered_live) {
-            self.consume_mail_outbox(guid);
-            return;
-        }
-        let already_in_depot = !outbox.last_appended.is_empty()
-            && outbox.last_appended.iter().all(|(pid, sid, ty)| {
-                loaded
-                    .items
-                    .depot
-                    .iter()
-                    .any(|r| r.pid == *pid && r.sid == *sid && r.itemtype == *ty)
-            });
-        if !already_in_depot {
-            self.splice_outbox_into_loaded(guid, loaded);
+        for pending in outbox.pending.iter().filter(|p| !p.delivered_live) {
+            crate::depot_append::prepend_offset_records(
+                &mut loaded.items.depot,
+                pending.records.clone(),
+            );
         }
         self.consume_mail_outbox(guid);
     }
 
-    pub(crate) fn consume_mail_outbox(&mut self, guid: PlayerGuid) {
+    fn consume_mail_outbox(&mut self, guid: PlayerGuid) {
         if let Some(outbox) = self.mail.outbox.remove(&guid) {
-            for pending in outbox.pending {
-                if !pending.delivered_live {
-                    self.items_pending_release.extend(pending.item_ids);
-                }
+            self.release_mail_items(outbox.pending);
+        }
+    }
+
+    /// Free the detached item trees of mail whose only copy is now its serialized rows.
+    fn release_mail_items(&mut self, mails: Vec<PendingMail>) {
+        for pending in mails {
+            if !pending.delivered_live {
+                self.items_pending_release.extend(pending.item_ids);
             }
         }
     }
@@ -192,23 +164,20 @@ impl GameWorld {
         }
     }
 
-    pub(crate) fn apply_mail_delivery_finished(
-        &mut self,
-        guid: PlayerGuid,
-        ok: bool,
-        appended: Vec<(i32, i32, u16)>,
-    ) {
+    /// DB append ack. On success the written mail leaves the outbox (the DB holds it
+    /// now) and any login load that started earlier is made to load again.
+    pub(crate) fn apply_mail_delivery_finished(&mut self, guid: PlayerGuid, ok: bool) {
         let Some(outbox) = self.mail.outbox.get_mut(&guid) else {
             return;
         };
+        let mut written = Vec::new();
         if ok {
             outbox.fail_count = 0;
-            outbox.last_appended.extend(appended);
-            for p in &mut outbox.pending {
-                if p.persist == MailPersistState::InFlight {
-                    p.persist = MailPersistState::Acked;
-                }
-            }
+            let (done, rest) = std::mem::take(&mut outbox.pending)
+                .into_iter()
+                .partition(|p| p.persist == MailPersistState::InFlight);
+            outbox.pending = rest;
+            written = done;
         } else {
             outbox.fail_count = outbox.fail_count.saturating_add(1);
             for p in &mut outbox.pending {
@@ -222,6 +191,15 @@ impl GameWorld {
                 "offline mail DB append failed"
             );
         }
+        // Mail already placed in a live depot (TakeOver) is never written.
+        outbox.pending.retain(|p| !p.delivered_live);
+        if outbox.pending.is_empty() {
+            self.mail.outbox.remove(&guid);
+        }
+        if ok {
+            self.release_mail_items(written);
+            self.player_saves.note_direct_write(guid);
+        }
         self.spawn_mail_append(guid);
     }
 
@@ -231,7 +209,7 @@ impl GameWorld {
     pub(crate) fn defer_login_for_mail(
         &mut self,
         guid: PlayerGuid,
-        login: DeferredLogin,
+        login: LoginReload,
     ) -> Option<tfs_rust_common::ConnId> {
         let conn_id = login.conn_id;
         self.mail
@@ -241,11 +219,11 @@ impl GameWorld {
             .filter(|&old| old != conn_id)
     }
 
-    /// After an ack, finish a deferred login if nothing is still in flight.
+    /// After an ack, hand back a held login to load again if nothing is still in flight.
     pub(crate) fn take_deferred_login_if_mail_ready(
         &mut self,
         guid: PlayerGuid,
-    ) -> Option<DeferredLogin> {
+    ) -> Option<LoginReload> {
         if self.mail_login_should_defer(guid) {
             return None;
         }
@@ -285,18 +263,14 @@ impl GameWorld {
         handle.spawn(async move {
             let store = ItemStore::new(&db);
             let loaded = store.load_items(guid.get() as i32, ItemTable::Depot).await;
-            let mut appended = Vec::new();
             let mut ok = false;
-            if let Some((rows, added)) = super::append_gate::rows_with_mail(loaded, batch) {
+            if let Some(rows) = super::append_gate::rows_with_mail(loaded, batch) {
                 ok = store
                     .save_items(guid.get() as i32, ItemTable::Depot, &rows)
                     .await
                     .is_ok();
-                if ok {
-                    appended = added;
-                }
             }
-            let _ = tx.send(GameCommand::MailDeliveryFinished { guid, ok, appended });
+            let _ = tx.send(GameCommand::MailDeliveryFinished { guid, ok });
         });
     }
 }

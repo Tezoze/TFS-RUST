@@ -31,7 +31,7 @@ use crate::return_value::ReturnValue;
 const TALK_GAMEMASTER_REQUEST: u8 = 6;
 const TALK_GAMEMASTER_ANSWER: u8 = 7;
 const TALK_PLAYER_ANSWER: u8 = 8;
-const ACCOUNT_TYPE_GAMEMASTER: u8 = 4;
+use crate::player::ACCOUNT_TYPE_GAMEMASTER;
 
 /// `TPlayer::Request`, `RequestTimestamp` and `RequestProcessingGamemaster`.
 #[derive(Debug, Clone)]

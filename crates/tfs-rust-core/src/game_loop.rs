@@ -747,15 +747,15 @@ fn handle_player_loaded(
         world.player_saves.forget_load(conn_id);
     }
     if world.mail_login_should_defer(guid) {
+        // The load may have read the depot before or after the write: load again on ack.
         let superseded = world.defer_login_for_mail(
             guid,
-            crate::mail::delivery::DeferredLogin {
+            crate::persistence::player_save_queue::LoginReload {
                 conn_id,
                 name,
                 operating_system,
                 otclient_v8,
                 peer_ip,
-                loaded,
             },
         );
         if let Some(old_conn) = superseded {
@@ -1232,22 +1232,15 @@ fn dispatch_command(
             world.apply_mail_lookup_finished(item_id, town_id, guid);
             ControlFlow::Continue(())
         }
-        GameCommand::MailDeliveryFinished { guid, ok, appended } => {
-            world.apply_mail_delivery_finished(guid, ok, appended);
-            if let Some(mut d) = world.take_deferred_login_if_mail_ready(guid) {
-                world.splice_outbox_into_loaded(guid, &mut d.loaded);
-                world.consume_mail_outbox(guid);
-                finish_loaded_player(
+        GameCommand::MailDeliveryFinished { guid, ok } => {
+            world.apply_mail_delivery_finished(guid, ok);
+            if let Some(reload) = world.take_deferred_login_if_mail_ready(guid) {
+                restart_login_loads(
                     world,
+                    cmd_tx,
                     pending_login_conns,
-                    d.conn_id,
-                    d.name,
-                    d.operating_system,
-                    d.otclient_v8,
-                    d.peer_ip,
-                    d.loaded,
-                    output_sinks,
-                    out_registry,
+                    login_started,
+                    vec![reload],
                 );
             }
             ControlFlow::Continue(())

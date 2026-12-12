@@ -1912,6 +1912,115 @@ fn talk_interrupt_clears_pending_replies() {
     );
 }
 
+/// Say + Idle + Teleport: LEAVING is set at the Idle action, so the teleport's move stimulus
+/// skips VANISH (`crnonpl.c` `TBehaviourDatabase::react` action 7, `TNPC::CreatureMoveStimulus`).
+fn assert_idle_teleport_says_only_reply(npc_name: &str, word: &str, reply: &str) {
+    let mut world = npc5_world();
+    let home = Position::new(100, 100, 7);
+    let dest = Position::new(200, 200, 7);
+    place_tiles(&mut world, home);
+    place_tiles(&mut world, dest);
+    let sp = span();
+    let say = |text: &str| DialogueAction::Say {
+        text: text.into(),
+        span: sp.clone(),
+    };
+    let rules = vec![
+        DialogueRule {
+            predicates: vec![
+                DialoguePredicate::Situation {
+                    kind: DialogueSituation::Address,
+                    span: sp.clone(),
+                },
+                DialoguePredicate::Words {
+                    patterns: vec!["hi".into()],
+                    span: sp.clone(),
+                },
+            ],
+            actions: vec![say("Welcome.")],
+            span: sp.clone(),
+        },
+        DialogueRule {
+            predicates: vec![DialoguePredicate::Words {
+                patterns: vec![word.into()],
+                span: sp.clone(),
+            }],
+            actions: vec![
+                say(reply),
+                DialogueAction::Idle { span: sp.clone() },
+                DialogueAction::Teleport {
+                    x: i32::from(dest.x),
+                    y: i32::from(dest.y),
+                    z: i32::from(dest.z),
+                    span: sp.clone(),
+                },
+            ],
+            span: sp.clone(),
+        },
+        DialogueRule {
+            predicates: vec![DialoguePredicate::Situation {
+                kind: DialogueSituation::Vanish,
+                span: sp.clone(),
+            }],
+            actions: vec![say("Farewell line.")],
+            span: sp.clone(),
+        },
+    ];
+    register_named_npc(&mut world, pending_with_rules(npc_name, rules));
+    let npc = insert_npc_from_db(&mut world, npc_name, home);
+    let mut hero = sim_hero_player("Hero", Position::new(101, 100, 7));
+    hero.base.name = "Hero".into();
+    let p1 = insert_player(&mut world, hero);
+    world
+        .map
+        .register_creature_at(Position::new(101, 100, 7), p1);
+
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, p1, "hi", &mut t);
+    let mut t2 = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, p1, word, &mut t2);
+
+    // The nested VANISH reaction (if any) queues its line on the NPC ToDo, not into `t2`.
+    let talks: Vec<&str> = world
+        .creatures
+        .get(npc)
+        .expect("npc")
+        .base()
+        .todo
+        .queue
+        .iter()
+        .filter_map(|a| match a {
+            crate::creature::todo::CreatureAction::Talk { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .filter(|t| *t != "Welcome.")
+        .collect();
+    assert_eq!(talks, vec![reply]);
+    // No nested VANISH: focus kept while LEAVING until `ToDoChangeState(IDLE)` runs.
+    assert!(
+        matches!(
+            world.creatures.get(npc),
+            Some(CreatureKind::Npc(n))
+                if n.runtime.activity == NpcActivity::Leaving && n.runtime.focus == Some(p1)
+        ),
+        "teleport must not run the VANISH reaction"
+    );
+    assert_eq!(
+        world.creatures.get(p1).map(|c| c.base().position),
+        Some(dest)
+    );
+}
+
+#[test]
+fn idle_then_teleport_oracle_skips_vanish_farewell() {
+    assert_idle_teleport_says_only_reply("OracleLike", "yes", "SO BE IT!");
+}
+
+#[test]
+fn idle_then_teleport_captain_skips_vanish_farewell() {
+    assert_idle_teleport_says_only_reply("CaptainLike", "yes", "Set the sails!");
+}
+
 #[test]
 fn deferred_idle_survives_todo_clear() {
     let mut world = npc5_world();

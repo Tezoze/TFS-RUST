@@ -64,7 +64,7 @@ impl GameWorld {
     fn unlay_shuffle_find_dest(&self, origin: Position) -> Option<Position> {
         for dir in CLEAR_FIELD_DIRS {
             let dest = origin.offset(dir);
-            if self.tile_is_bank_and_passable_for_clear(dest) {
+            if self.tile_is_bank_without_unpass_items(dest) {
                 return Some(dest);
             }
         }
@@ -75,7 +75,7 @@ impl GameWorld {
     fn clear_field_find_dest(&self, origin: Position) -> Option<Position> {
         for dir in CLEAR_FIELD_DIRS {
             let dest = origin.offset(dir);
-            if self.tile_is_bank_and_passable_for_clear(dest) {
+            if self.move_possible_for_clear(dest) {
                 return Some(dest);
             }
         }
@@ -88,8 +88,19 @@ impl GameWorld {
         None
     }
 
-    /// `CoordinateFlag(BANK) && !CoordinateFlag(UNPASS)` for ClearField pass 1.
-    fn tile_is_bank_and_passable_for_clear(&self, pos: Position) -> bool {
+    /// 772 `MovePossible` (`info.h:65`) for ClearField pass 1: `CoordinateFlag(BANK) &&
+    /// !CoordinateFlag(UNPASS)`. `CoordinateFlag` (`map.c:964`) also sees creatures, whose
+    /// object type is `UNPASS`, so an occupied field fails.
+    fn move_possible_for_clear(&self, pos: Position) -> bool {
+        self.tile_is_bank_without_unpass_items(pos)
+            && self
+                .map
+                .get_tile(pos)
+                .is_some_and(|t| t.body().creatures().is_empty())
+    }
+
+    /// Bank ground and no `UNPASS` item on the field; creatures are not checked.
+    fn tile_is_bank_without_unpass_items(&self, pos: Position) -> bool {
         let Some(tile) = self.map.get_tile(pos) else {
             return false;
         };
@@ -289,6 +300,37 @@ mod tests {
                 .creatures()
                 .is_empty()
         );
+    }
+
+    /// `MovePossible` sees creatures: an occupied east field fails pass 1, so A goes south.
+    #[test]
+    fn clear_field_skips_field_with_creature() {
+        let mut world = minimal_world();
+        let mut g = ItemType::default();
+        g.group = 1;
+        register_type(&mut world, ItemTypeId(100), g);
+
+        let door_pos = Position::new(130, 130, 7);
+        let east = Position::new(131, 130, 7);
+        let south = Position::new(130, 131, 7);
+        for p in [door_pos, east, south] {
+            place_bank(&mut world, p);
+        }
+        const DOOR: ItemTypeId = ItemTypeId(9306);
+        register_type(&mut world, DOOR, ItemType::default());
+        let door = world.items.insert(Item::new_single(DOOR));
+        world
+            .internal_add_item_to_tile(door_pos, door, CylinderFlags::NO_LIMIT)
+            .expect("door");
+
+        let a = insert_player(&mut world, test_player("OnDoor", door_pos));
+        world.map.register_creature_at(door_pos, a);
+        let b = insert_player(&mut world, test_player("EastOfDoor", east));
+        world.map.register_creature_at(east, b);
+
+        world.clear_field(door, None);
+        assert_eq!(world.creatures.get(a).unwrap().position(), south);
+        assert_eq!(world.creatures.get(b).unwrap().position(), east);
     }
 
     #[test]

@@ -278,6 +278,79 @@ fn spectator_move_both_visible_always_uses_0x6d() {
     );
 }
 
+/// `sending.cc` `SendMoveCreature`: `OrigIndex >= 10` → not visible at origin, so the
+/// real 772 client gets `SendAddField` (`0x6A`) at the destination, never `0xFFFF`.
+/// OTClient keeps the `0x6D` `0xFFFF + id` form.
+#[test]
+fn spectator_move_from_deep_stack_772_is_appear_otclient_keeps_ffff() {
+    let mut world = support::minimal_world();
+    world.codec =
+        tfs_rust_net::Codec::from_version(tfs_rust_common::ProtocolVersion::V772).expect("772");
+    let viewer_pos = Position::new(100, 100, 7);
+    let origin = Position::new(100, 101, 7);
+    let dest = Position::new(101, 101, 7);
+    for pos in [viewer_pos, origin, dest] {
+        support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
+    }
+    let real_conn = ConnId(60);
+    let otc_conn = ConnId(61);
+    support::insert_spectator_player(
+        &mut world,
+        real_conn,
+        support::test_player("Real", viewer_pos),
+    );
+    let mut otc = support::test_player("Otc", viewer_pos);
+    otc.otclient_v8 = 1;
+    support::insert_spectator_player(&mut world, otc_conn, otc);
+
+    let monster = support::insert_monster(&mut world, "Rat", origin, 200);
+    let others: Vec<_> = (0..10)
+        .map(|_| support::insert_monster(&mut world, "Rat", origin, 200))
+        .collect();
+    // Put the mover below ten other creatures: stack index >= 10.
+    if let Some(tile) = world.map.get_tile_mut(origin) {
+        let creatures = tile.body_mut().creatures_mut();
+        creatures.retain(|c| *c != monster);
+        creatures.insert(0, monster);
+    }
+    for cid in others.iter().copied().chain([monster]) {
+        let wire = creature_wire_id(cid, world.creatures.get(cid).unwrap());
+        for conn in [real_conn, otc_conn] {
+            world.note_creature_on_client(conn, wire);
+        }
+    }
+    let wire_id = creature_wire_id(monster, world.creatures.get(monster).unwrap());
+
+    let snap = super::capture_creature_stack_snapshot(&world, origin);
+    world.move_creature_on_map(monster, origin, dest);
+    world.broadcast_spectator_move(monster, origin, dest, &snap);
+
+    let pkts = |conn: ConnId| {
+        world
+            .sessions
+            .outgoing
+            .get(&conn)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let real = pkts(real_conn);
+    assert!(
+        real.iter().any(|p| p.first() == Some(&0x6A)),
+        "772 client must get 0x6A at destination: {real:?}"
+    );
+    assert!(
+        !real.iter().any(|p| p.first() == Some(&0x6D)),
+        "772 client must not get 0x6D (0xFFFF form)"
+    );
+    let mut ffff = vec![0x6D, 0xFF, 0xFF];
+    ffff.extend_from_slice(&wire_id.to_le_bytes());
+    assert!(
+        pkts(otc_conn).iter().any(|p| p.starts_with(&ffff)),
+        "OTClient keeps 0x6D 0xFFFF + id: {:?}",
+        pkts(otc_conn)
+    );
+}
+
 /// Map shift can drop a sprite without `0x6C`. The next step must be `0x6A`,
 /// not `0x6D` onto the empty tile (`Communication.cpp` bug0000017).
 #[test]

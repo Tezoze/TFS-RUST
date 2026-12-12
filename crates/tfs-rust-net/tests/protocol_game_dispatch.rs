@@ -226,3 +226,45 @@ fn parse_bug_report_classic_is_text_only() {
         other => panic!("expected BugReport, got {other:?}"),
     }
 }
+
+/// 772 `CTalk` truncates the text into `char Text[256]` and still processes it
+/// (`receiving.cc:806-807`, `utils.cc:290-313`); no parse error, so no bad-packet count.
+#[test]
+fn parse_say_772_truncates_long_text_to_255_bytes() {
+    let mut payload = vec![0x96u8, 1, 44, 1];
+    payload.extend((0..300u32).map(|i| b'a' + (i % 26) as u8));
+    let cmd = game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V772)
+        .expect("772 long say must parse");
+    match cmd {
+        GameCommand::Game {
+            packet: GamePacket::Say(s),
+            ..
+        } => {
+            let expected: String = (0..255u32)
+                .map(|i| (b'a' + (i % 26) as u8) as char)
+                .collect();
+            assert_eq!(s.text, expected);
+        }
+        other => panic!("expected Say, got {other:?}"),
+    }
+    assert!(game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V800).is_err());
+}
+
+/// 772 private-message addressee fits `char Addressee[30]` (`receiving.cc:786`).
+#[test]
+fn parse_say_772_truncates_addressee_to_29_bytes() {
+    let mut payload = vec![0x96u8, 4, 40, 0];
+    payload.extend([b'n'; 40]);
+    payload.extend([2, 0, b'h', b'i']);
+    let cmd = game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V772).expect("parse");
+    match cmd {
+        GameCommand::Game {
+            packet: GamePacket::Say(s),
+            ..
+        } => {
+            assert_eq!(s.receiver, "n".repeat(29));
+            assert_eq!(s.text, "hi");
+        }
+        other => panic!("expected Say, got {other:?}"),
+    }
+}

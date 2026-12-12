@@ -737,7 +737,8 @@ fn enqueue_initial_login_packets_classic(
     // 800 appends `0x0B` and 32 `0xFF` bytes on this message. 772 sends opcode 11
     // as the next packet, and only when a banishment bit is set.
     let can_report_bugs = account_type >= 2;
-    let gamemaster_client = account_type >= 4 && world.codec.version().raw() >= 800;
+    let gamemaster_client = account_type >= crate::player::ACCOUNT_TYPE_GAMEMASTER
+        && world.codec.version().raw() >= 800;
     world.enqueue_encoded(
         conn_id,
         world.codec.encode_self_appear_login(
@@ -800,10 +801,8 @@ fn enqueue_initial_login_packets_classic(
 
     // VIP entries, then status icons (`0xA2` + `u8` in 772 — `sendIcons(uint16_t)` truncates to a byte).
     for e in &vip_list {
-        let online = world
-            .player_by_guid
-            .contains_key(&PlayerGuid::new(e.player_id));
-        let status = u8::from(online);
+        // `SendBuddies` (`crplayer.cc:1352-1366`): `NO_STATISTICS` buddies show offline.
+        let status = world.vip_entry_status(creature_id, e.player_id);
         let pkt = world.codec.encode_vip_entry(
             e.player_id,
             &e.name,
@@ -1011,10 +1010,8 @@ fn enqueue_initial_login_packets_1098(
             .encode_creature_light(pid.get(), pl.level, pl.color, false),
     );
     for e in &vip_list {
-        let online = world
-            .player_by_guid
-            .contains_key(&PlayerGuid::new(e.player_id));
-        let status = u8::from(online);
+        // `SendBuddies` (`crplayer.cc:1352-1366`): `NO_STATISTICS` buddies show offline.
+        let status = world.vip_entry_status(creature_id, e.player_id);
         let pkt = world.codec.encode_vip_entry(
             e.player_id,
             &e.name,

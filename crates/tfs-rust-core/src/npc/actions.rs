@@ -51,6 +51,12 @@ pub trait NpcActionHost {
         let _ = player;
         Ok(())
     }
+    /// `Idle` after speech: NPC enters LEAVING at once so later actions (Teleport) do not
+    /// trigger a VANISH reply (`crnonpl.c` `TBehaviourDatabase::react` action 7 /
+    /// `TNPC::CreatureMoveStimulus`).
+    fn begin_leaving(&mut self, npc: CreatureId) {
+        let _ = npc;
+    }
     fn summon(&mut self, npc: CreatureId, monster: &str) -> ScriptResult<()>;
     fn teleport(&mut self, player: CreatureId, x: i32, y: i32, z: i32) -> ScriptResult<()>;
     /// `pos = None` → use NPC home coordinates (772 bare `StartPosition`).

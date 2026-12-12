@@ -631,3 +631,64 @@ fn player_death_some_lua_v772() {
 fn player_death_some_lua_v1098() {
     player_death_some_lua(ProtocolVersion::V1098);
 }
+
+/// TFS `executeOnDeath`: an unjustified PvP kill hands `onDeath` the laid corpse and
+/// `lastHitUnjustified = true`. The script reports what it saw on the killer's storage.
+#[test]
+fn player_on_death_gets_corpse_and_unjustified_flag() {
+    use tfs_rust_common::ScriptContext;
+    use tfs_rust_common::enums::WorldType;
+    const REPORT_KEY: u32 = 50_000;
+
+    register_lua_mutation_hooks();
+    let Some((runtime, _)) = try_lua_runtime() else {
+        return;
+    };
+    runtime
+        .exec_chunk(
+            "ondeath_report",
+            r#"
+local e = CreatureEvent("DeathReport")
+function e.onDeath(creature, corpse, killer, mostDamage, unjust, mostUnjust)
+  local code = 0
+  if corpse and corpse:isContainer() then code = code + 100 end
+  if unjust then code = code + 10 end
+  if mostUnjust then code = code + 1 end
+  killer:setStorageValue(50000, code)
+end
+e:register()
+"#,
+        )
+        .expect("onDeath script");
+    runtime
+        .install_pending_creature_events()
+        .expect("install creature events");
+
+    let mut world = loot_world(ProtocolVersion::V772);
+    world.settings.pvp.world_type = WorldType::Pvp;
+    world.events = std::rc::Rc::new(LuaEventDispatcher::new(
+        runtime,
+        MoveEventsRegistry::default(),
+    ));
+    let victim_pos = Position::new(100, 100, 7);
+    let killer_pos = Position::new(101, 100, 7);
+    ensure_walkable_tile(&mut world.map, victim_pos, ItemTypeId(100));
+    ensure_walkable_tile(&mut world.map, killer_pos, ItemTypeId(100));
+    let killer = insert_player(&mut world, test_player("Murderer", killer_pos));
+    let victim = insert_player(&mut world, {
+        let mut p = test_player("Innocent", victim_pos);
+        p.registered_creature_events.insert("DeathReport".into());
+        p.base.last_hit_by = Some(killer);
+        p
+    });
+
+    apply_death(&mut world, victim);
+
+    assert!(tile_has_corpse_type(&world, victim_pos, DEAD_HUMAN));
+    let killer_script_id = GameWorld::creature_to_script_id(killer);
+    assert_eq!(
+        world.get_player_storage_value(killer_script_id, REPORT_KEY),
+        110,
+        "onDeath must see the corpse and lastHitUnjustified (most damage = last hit)"
+    );
+}

@@ -2,6 +2,8 @@
 //! writes, event dispatch, database calls and talkaction scripts.
 
 pub mod command;
+#[cfg(test)]
+mod creature_event_tests;
 pub(crate) mod database;
 pub mod event_dispatcher;
 mod handle_entry;

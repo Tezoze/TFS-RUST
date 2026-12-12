@@ -54,24 +54,6 @@ function Player.isPremium(self)
 	return self:getPremiumTime() > 0 or configManager.getBoolean(configKeys.FREE_PREMIUM) or self:hasFlag(PlayerFlag_IsAlwaysPremium)
 end
 
-function Player.isUsingOtClient(self)
-	return self:getClient().os >= CLIENTOS_OTCLIENT_LINUX
-end
-
-function Player.sendExtendedOpcode(self, opcode, buffer)
-	if not self:isUsingOtClient() then
-		return false
-	end
-
-	local networkMessage = NetworkMessage()
-	networkMessage:addByte(0x32)
-	networkMessage:addByte(opcode)
-	networkMessage:addString(buffer)
-	networkMessage:sendToPlayer(self)
-	networkMessage:delete()
-	return true
-end
-
 APPLY_SKILL_MULTIPLIER = true
 local addSkillTriesFunc = Player.addSkillTries
 function Player.addSkillTries(...)

@@ -2,8 +2,7 @@ local transformItems = {
 	[2108] = 2109, [2109] = 2108, -- street lamp
 	[2334] = 2335, -- table
 	[2336] = 2337, [2337] = 2336, -- table
-	[2338] = 2339, [2339] = 2338, -- table
-	[2340] = 2341, [2341] = 2340, -- table
+	-- 2338-2341 are 7.72 NameDoor types: opened natively by `doors.rs` (UseNameDoor).
 	[2535] = 2536, [2536] = 2535, -- oven
 	[2537] = 2538, [2538] = 2537, -- oven
 	[2539] = 2540, [2540] = 2539, -- oven

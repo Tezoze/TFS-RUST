@@ -77,6 +77,7 @@ impl UserData for CreatureRef {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         add_identity_and_storage_methods(methods);
         super::player_admin::add_progress_and_admin_methods(methods);
+        super::guild::add_player_guild_methods(methods);
         add_money_stamina_outfit_methods(methods);
         add_magic_and_vitals_methods(methods);
         add_account_and_inventory_methods(methods);

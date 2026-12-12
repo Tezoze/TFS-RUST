@@ -88,6 +88,11 @@ pub(super) fn game_packet_requires_timed_action(packet: &GamePacket) -> bool {
             | GamePacket::OpenChannel { .. }
             | GamePacket::CloseChannel { .. }
             | GamePacket::OpenPrivateChannel { .. }
+            // 7.72 `COpenChannel` / `CInviteToChannel` / `CExcludeFromChannel`
+            // (`receiving.cc:1256-1321`) run at receipt with no `Earliest*` gate.
+            | GamePacket::CreatePrivateChannel
+            | GamePacket::ChannelInvite { .. }
+            | GamePacket::ChannelExclude { .. }
             | GamePacket::CloseNpcChannel
             | GamePacket::CloseContainer { .. }
             | GamePacket::UpArrowContainer { .. }

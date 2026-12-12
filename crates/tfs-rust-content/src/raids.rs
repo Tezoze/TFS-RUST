@@ -47,6 +47,9 @@ pub struct RaidDefinition {
     pub interval_secs: Option<u32>,
     pub date_unix: Option<i64>,
     pub log: bool,
+    /// `big="true"` — corpus `Type = BigRaid`: at most one interval big raid per boot
+    /// (`crmain.cc:1958-2016` `LoadMonsterRaids`). Default small.
+    pub big: bool,
     pub filename: String,
     pub waves: Vec<RaidWave>,
 }
@@ -170,6 +173,7 @@ pub fn load_raids_xml(xml: &str, data_dir: &Path, catalog_path: &Path) -> Result
             interval_secs: parse_u32_attr(node, "interval"),
             date_unix: parse_i64_attr(node, "date"),
             log: parse_bool_attr(node.attribute("log")),
+            big: parse_bool_attr(node.attribute("big")),
             filename,
             waves,
         };
@@ -371,5 +375,30 @@ mod tests {
             }
             other => panic!("expected singlespawn, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn shipped_catalog_marks_exactly_the_corpus_big_raids() {
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let catalog = load_raids(&data_dir).expect("load shipped raids");
+        let mut big: Vec<&str> = catalog
+            .by_name
+            .values()
+            .filter(|d| d.big)
+            .map(|d| d.name.as_str())
+            .collect();
+        big.sort_unstable();
+        // `runtime/mon/*.evt` with `Type = BigRaid`.
+        assert_eq!(
+            big,
+            [
+                "ankrahmunscarabinvasion",
+                "darashiaundeadinvasion",
+                "edronorshabaal",
+                "thaisorcinvasion",
+                "venoreelfinvasion",
+            ]
+        );
+        assert!(catalog.get("rookgaardrats").is_some_and(|d| !d.big));
     }
 }

@@ -530,7 +530,7 @@ impl GameWorld {
                             flags,
                             acting_player,
                         )?;
-                        self.stack_merge_772(item_id, merge_id, m_move, flags)?;
+                        self.stack_merge_772(acting_player, item_id, merge_id, m_move, flags)?;
                         return Ok(merge_id);
                     }
                     let rv = self.container_query_remove(

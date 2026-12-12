@@ -870,9 +870,7 @@ impl GameWorld {
         };
         let item_type = item.item_type;
         let door_id = item.attributes.as_ref().map_or(0, |a| a.get_door_id());
-        let house_sprite = self.door_ids.closed_house.contains(&item_type.get())
-            || self.door_ids.open_house.contains(&item_type.get());
-        if house_sprite {
+        if self.door_ids.is_name_door(item_type.get()) {
             return if crate::doors::name_door_allowed(self, cid, item_id) {
                 Ok(())
             } else {
@@ -1197,18 +1195,6 @@ impl GameWorld {
         } else {
             None
         };
-        if rune.need_target && target_creature.is_none() {
-            if let Some(variation) =
-                crate::rune::use_magic_item_772::rune_damage_variation(ItemTypeId(rune.rune_id))
-            {
-                let _ = self.parity_random(-variation, variation);
-            }
-            // `NOCREATURE` is thrown inside `UseMagicItem`'s own `try` (`magic.cc:4142`),
-            // which answers with POFF and the result and returns: the use itself
-            // succeeded, so the ToDo does not yield.
-            self.rune_use_failed(cid, ReturnValue::CanOnlyUseThisRuneOnCreatures);
-            return Ok(());
-        }
         // C++ `Spell::playerRuneSpellCheck` range arm (`spells.cpp:719–722`):
         // `range != -1 && !canThrowObjectTo(..., range, range)` → DESTINATIONOUTOFREACH.
         // `range > 0` only — Default/`-1` skip; Chebyshev ≤ range (LOS left for throw path).
@@ -1272,6 +1258,24 @@ impl GameWorld {
             if caster_pz || dest_pz {
                 return Err(ReturnValue::ActionNotPermittedInProtectionZone);
             }
+            // `magic.cc:4099-4101`: aggressive rune aimed at an inventory/container
+            // object → NOROOM, outside the try (no POFF).
+            if target.pos.x == 0xFFFF {
+                return Err(ReturnValue::NotEnoughRoom);
+            }
+        }
+        // NOCREATURE is thrown only after the pre-try gates (`magic.cc:4085-4107`).
+        if rune.need_target && target_creature.is_none() {
+            if let Some(variation) =
+                crate::rune::use_magic_item_772::rune_damage_variation(ItemTypeId(rune.rune_id))
+            {
+                let _ = self.parity_random(-variation, variation);
+            }
+            // `NOCREATURE` is thrown inside `UseMagicItem`'s own `try` (`magic.cc:4142`),
+            // which answers with POFF and the result and returns: the use itself
+            // succeeded, so the ToDo does not yield.
+            self.rune_use_failed(cid, ReturnValue::CanOnlyUseThisRuneOnCreatures);
+            return Ok(());
         }
 
         let target_pos = if target_creature.is_none() {

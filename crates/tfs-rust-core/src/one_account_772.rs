@@ -13,8 +13,7 @@ use crate::config::get_bool_or;
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 
-/// `ACCOUNT_TYPE_GAMEMASTER` (`800src/enums.h`), the same line the waiting list uses.
-const ACCOUNT_TYPE_GAMEMASTER: u8 = 4;
+use crate::player::ACCOUNT_TYPE_GAMEMASTER;
 
 /// 772 login code 13 text (`communication.cc` `PerformRegistration`).
 pub(crate) const ONE_CHARACTER_TEXT: &str =

@@ -33,6 +33,7 @@
 //!
 //! The stub is the **single integration point** — do not add duplicate spell-words
 //! call sites elsewhere. See `game_world_chat.rs:172-190` for the stub and TODO.
+pub(crate) mod anonymous_talk;
 pub(crate) mod hooks;
 pub(crate) mod own_channel_772;
 pub use hooks::ChatChannelHookRegistry;

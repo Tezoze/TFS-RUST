@@ -8,7 +8,7 @@ use crate::config::ConfigManager;
 use crate::creature::CreatureKind;
 use crate::formulas::{MechanicsProfile, StepSpeedModel};
 use crate::game_world::GameWorld;
-use crate::ids::CreatureId;
+use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
 use crate::party::split_shared_experience;
 use slotmap::SlotMap;
@@ -23,6 +23,24 @@ fn player_script_event_names(
     }
 }
 use tfs_rust_common::enums::WorldType;
+
+/// Whether the last hit / the most damage was an unjustified player attack, decided at
+/// the moment of death (`TCreature::Damage` before `RecordMurder`). TFS passes these to
+/// `onDeath` as `lastHitUnjustified` / `mostDamageUnjustified` (`creature.cpp` `onDeath`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DeathUnjustified {
+    pub last_hit: bool,
+    pub most_damage: bool,
+}
+
+/// What the native death already decided for the pack `onDeath` call
+/// (TFS `CreatureEvent::executeOnDeath`, `creatureevent.cpp`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DeathEventInfo {
+    /// Corpse on the death tile, if one was laid.
+    pub corpse: Option<ItemId>,
+    pub unjustified: DeathUnjustified,
+}
 
 /// Count of the five standard blessings (bits 0–4). Twist of fate is bit 5.
 #[inline]
@@ -155,7 +173,7 @@ pub fn apply_victim_experience_loss(
 /// Caller must remove `victim` from the world after this returns.
 ///
 /// When `schedule_generic_corpse` is false (772 race corpse already placed on tile), skip the
-/// generic item 3058 insert.
+/// generic item 3058 insert. `on_death` fires the victim's `onDeath` scripts when set.
 ///
 /// Skill-try loss is applied by [`GameWorld::apply_player_death_penalties`] before this
 /// (needs `FormulaHooks` on the world). This function handles exp loss + bless clear + XP share.
@@ -180,7 +198,7 @@ pub fn handle_creature_death(
     round_nr: u32,
     victim_active_promotion: bool,
     grant_experience: bool,
-    fire_ondeath: bool,
+    on_death: Option<DeathEventInfo>,
 ) -> (Vec<CreatureId>, Vec<XpShareGrant>) {
     if matches!(
         world.creatures.get(victim),
@@ -379,26 +397,10 @@ pub fn handle_creature_death(
         }
     }
 
-    if !fire_ondeath {
+    let Some(info) = on_death else {
         return (leveled_killers, xp_grants);
-    }
-
-    let death_names = player_script_event_names(&world.creatures, victim);
-    let killer = world
-        .creatures
-        .get(victim)
-        .and_then(|k| k.base().last_hit_by);
-    #[cfg(debug_assertions)]
-    let item_count_before_on_death = world.items.len();
-    crate::lua::lend::with_script_world(world, |events| {
-        events.on_death(victim, killer, &death_names);
-    });
-    #[cfg(debug_assertions)]
-    debug_assert_eq!(
-        world.items.len(),
-        item_count_before_on_death,
-        "CreatureEvent onDeath must not create items"
-    );
+    };
+    fire_on_death(world, victim, info);
 
     if schedule_generic_corpse {
         let corpse_id = world.items.insert(Item::new(3058, 1));
@@ -410,6 +412,27 @@ pub fn handle_creature_death(
     }
 
     (leveled_killers, xp_grants)
+}
+
+/// Pack `onDeath` for the victim's registered events, after the native death
+/// (TFS `Creature::onDeath`: `dropCorpse`, then `executeOnDeath` with the corpse).
+pub(crate) fn fire_on_death(world: &mut GameWorld, victim: CreatureId, info: DeathEventInfo) {
+    let death_names = player_script_event_names(&world.creatures, victim);
+    let killer = world
+        .creatures
+        .get(victim)
+        .and_then(|k| k.base().last_hit_by);
+    #[cfg(debug_assertions)]
+    let item_count_before_on_death = world.items.len();
+    crate::lua::lend::with_script_world(world, |events| {
+        events.on_death(victim, killer, info, &death_names);
+    });
+    #[cfg(debug_assertions)]
+    debug_assert_eq!(
+        world.items.len(),
+        item_count_before_on_death,
+        "CreatureEvent onDeath must not create items"
+    );
 }
 
 #[path = "death_character_reset.rs"]

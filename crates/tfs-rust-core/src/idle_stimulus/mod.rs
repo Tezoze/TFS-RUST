@@ -677,20 +677,19 @@ impl GameWorld {
             if matches!(target, CreatureKind::Npc(_)) {
                 continue;
             }
-            // Staff with `ignoredbymonsters` are absent here. Corpus still clears
-            // `ShouldSleep` via `CanSeeFloor` (`crnonpl.cc:2504`) before the target
-            // skip (`crnonpl.cc:2513`), which wakes a sleeper into idle roam.
+            let tp = target.position();
+            // C++ `Target->CanSeeFloor(this->posz)` — `crnonpl.cc:2504`.
+            if crate::visibility::can_see_floor(tp.z, pos.z) {
+                should_sleep = false;
+            }
+
+            // `ignoredbymonsters` players still keep the monster awake (above) but are never
+            // targeted: the `CheckRight` skip follows the `ShouldSleep` clear (`crnonpl.cc:2504-2519`).
             if matches!(target, CreatureKind::Player(p) if {
                 let flags = flags_for_group(&self.groups, p.group_id);
                 has_player_flag(flags, PLAYER_FLAG_IGNORED_BY_MONSTERS)
             }) {
                 continue;
-            }
-
-            let tp = target.position();
-            // C++ `Target->CanSeeFloor(this->posz)` — `crnonpl.cc:2504`.
-            if crate::visibility::can_see_floor(tp.z, pos.z) {
-                should_sleep = false;
             }
 
             // Targeting requires same Z + ≤10 axis box (`crnonpl.cc:2512-2518`).

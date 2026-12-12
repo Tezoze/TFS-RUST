@@ -1196,8 +1196,52 @@ fn lua_monster_teleport_z_plus_one_notifies_spectator() {
     );
 }
 
+/// `ProcessMonsterhomes` (`crnonpl.cc:1457-1487`): a respawn refused because a player is
+/// near (`MaxRadius < 0`) restarts the timer with exactly one `random(MaxTimer/2, MaxTimer)`.
 #[test]
-fn failed_placement_rearms_with_random_half_to_full() {
+fn respawn_blocked_by_nearby_player_draws_timer_once() {
+    let mut world = world_with_spawn();
+    world.mechanics.profile.spawn_placement = crate::formulas::SpawnPlacement::Classic772Bfs;
+    world.mechanics.profile.spawn_near_player = crate::formulas::SpawnNearPlayer::RadiusShrink;
+    world.mechanics.profile.respawn_model = crate::formulas::RespawnModel::Monsterhome772;
+    world.spawns.slots[0].spawntime_ms = 60_000;
+    world.spawns.homes[0].spawntime_ms = 60_000;
+    let _near = insert_spectator_player(
+        &mut world,
+        ConnId(1),
+        test_player("Near", Position::new(101, 100, 7)),
+    );
+    world.spawns.arm_home(0, 0, 10);
+    world.seed_parity_rng(42);
+    let expected = crate::sim_glibc_rand::GlibcRngState::seed(42);
+    let expected_delay = crate::spawn::ms_to_rounds(expected.random(30_000, 60_000) as u64);
+
+    for attempt in 1..=2u64 {
+        let now = world.spawns.homes[0].timer_at.expect("home timer armed");
+        world.poll_spawn_respawns(now);
+        assert!(
+            world.spawns.slots[0].current.is_none(),
+            "player blocks spawn"
+        );
+        assert_eq!(
+            world.parity_rng.draw_count(),
+            attempt,
+            "one StartMonsterhomeTimer draw per refused respawn"
+        );
+        if attempt == 1 {
+            assert_eq!(
+                world.spawns.homes[0].timer_at,
+                Some(now + expected_delay),
+                "timer must come from the single draw"
+            );
+        }
+    }
+}
+
+/// `LoadMonsterhomes` (`crnonpl.cc:1375-1406`): a boot placement failure starts the home
+/// timer once, after the home's creates.
+#[test]
+fn startup_failed_placement_draws_timer_once() {
     let mut world = minimal_world();
     let mut monsters = HashMap::new();
     monsters.insert("rat".into(), rat_type());
@@ -1216,19 +1260,15 @@ fn failed_placement_rearms_with_random_half_to_full() {
     world.mechanics.profile.respawn_model = crate::formulas::RespawnModel::Monsterhome772;
     world.seed_parity_rng(42);
     world.clock.round_nr = 10;
-    world.process_spawn_request(crate::spawn::SpawnRequest {
-        slot_index: 0,
-        monster_name: Some("Rat".into()),
-        startup: false,
-    });
-    let at = world.spawns.homes[0]
-        .timer_at
-        .expect("failed place must arm");
-    let delay = at.saturating_sub(10);
+    world.startup_spawns();
     assert!(
-        (30..=60).contains(&delay),
-        "stall delay {delay} outside half-to-full [30, 60]"
+        world.spawns.slots[0].current.is_none(),
+        "no tile to place on"
     );
+    assert_eq!(world.parity_rng.draw_count(), 1);
+    let expected = crate::sim_glibc_rand::GlibcRngState::seed(42);
+    let expected_delay = crate::spawn::ms_to_rounds(expected.random(30_000, 60_000) as u64);
+    assert_eq!(world.spawns.homes[0].timer_at, Some(10 + expected_delay));
 }
 
 /// 8.0 only: the dying player also gets the 8.00 death dialog (`0x28`, no payload)

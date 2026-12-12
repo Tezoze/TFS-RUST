@@ -307,14 +307,6 @@ impl SpawnManager {
         }
     }
 
-    /// Failed placement / Block-mode stall — `StartMonsterhomeTimer` on the slot's home.
-    pub fn stall_respawn(&mut self, slot_index: usize, now_round: u32, delay_rounds: u32) {
-        let Some(home_index) = self.slots.get(slot_index).and_then(|s| s.home_index) else {
-            return;
-        };
-        self.arm_home(home_index, now_round, delay_rounds);
-    }
-
     /// C++ `ProcessMonsterhomes` due scan. `now_round` is RoundNr.
     pub fn due_spawns<F>(
         &mut self,

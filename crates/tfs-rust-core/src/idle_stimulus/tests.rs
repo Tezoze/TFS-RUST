@@ -5822,9 +5822,10 @@ fn sleep_wake_does_not_wake_for_ignored_player() {
     assert!(m.is_idle);
 }
 
-/// An `ignoredbymonsters` player does not hold a monster awake or become a target.
+/// An `ignoredbymonsters` player keeps the monster awake (`CanSeeFloor` clears `ShouldSleep`
+/// before the `CheckRight` skip, `crnonpl.cc:2504-2519`) but is never targeted.
 #[test]
-fn idle_acquire_ignored_player_does_not_prevent_sleep() {
+fn idle_acquire_ignored_player_keeps_monster_awake_without_target() {
     let mut world = beat_driven_test_world();
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
@@ -5846,17 +5847,16 @@ fn idle_acquire_ignored_player_does_not_prevent_sleep() {
 
     world.monster_idle_stimulus(monster);
 
-    assert!(
-        world.creatures.get(monster).is_some_and(|k| {
-            matches!(k, CreatureKind::Monster(m) if m.state == MonsterState::Sleeping && m.is_idle)
-        }),
-        "ignored player must not keep the monster awake"
+    let Some(CreatureKind::Monster(m)) = world.creatures.get(monster) else {
+        panic!("expected monster")
+    };
+    assert_ne!(
+        m.state,
+        MonsterState::Sleeping,
+        "ignored player in view must keep the monster awake"
     );
     assert!(
-        world
-            .creatures
-            .get(monster)
-            .is_some_and(|k| k.base().follow_target.is_none()),
+        m.base.follow_target.is_none() && m.base.attack_target.is_none(),
         "ignored player must not be acquired"
     );
 }
