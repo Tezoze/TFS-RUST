@@ -22,7 +22,7 @@ use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::CombatType;
 
-use crate::combat::math::{probe_hit, weapon_damage};
+use crate::combat::math::{player_weapon_damage, probe_hit};
 use crate::combat::{CombatDamage, CombatParams};
 use crate::creature::{CreatureKind, roll_target_defense};
 use crate::cylinder::CylinderFlags;
@@ -568,13 +568,14 @@ impl GameWorld {
                     }
                     _ => return RangedAttackResult::Rearm,
                 };
-                let attack_roll = weapon_damage(
+                let attack_roll = player_weapon_damage(
                     &profile,
                     &self.mechanics.hooks,
                     skill_for_damage,
                     attack_value,
                     mode,
                     level,
+                    true,
                     &self.parity_rng,
                 );
                 let attack_roll = (f64::from(attack_roll) * dist_mult).floor() as i32;

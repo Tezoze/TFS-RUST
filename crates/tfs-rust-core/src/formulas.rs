@@ -166,6 +166,40 @@ pub struct DamageProbeTuning {
     pub random_max: i32,
 }
 
+/// Player weapon-attack roll constants (`formulas.attackTuning`).
+///
+/// `max = attack * (skill * skill_mult + skill_base) / divisor + level / level_div`, rolled with
+/// the `ProbeValue` dice (`crskill.c` `TSkillProbe::ProbeValue`). 772 is `5 / 50 / 100` with no
+/// level term, which is the decompile's `GetAttackDamage`. 800 is the owner-approved post-8.0
+/// theory `attack * (skill + 4) / 14 + level / 5` (no CipSoft source). Monsters and the defense
+/// roll stay on [`DamageProbeTuning`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttackTuning {
+    /// Multiplier on the skill.
+    pub skill_mult: i32,
+    /// Flat term added to the scaled skill.
+    pub skill_base: i32,
+    /// Divisor of `attack * (skill * skill_mult + skill_base)`.
+    pub divisor: i32,
+    /// Adds `level / level_div` to the maximum. 0 turns the level term off.
+    pub level_div: i32,
+    /// Distance attacks roll from `level / distance_min_level_div`. 0 rolls from 0.
+    pub distance_min_level_div: i32,
+}
+
+impl AttackTuning {
+    /// 772 `ProbeValue` constants taken from the shared probe tuning.
+    pub const fn classic(probe: DamageProbeTuning) -> Self {
+        Self {
+            skill_mult: probe.skill_mult,
+            skill_base: probe.skill_base,
+            divisor: 100,
+            level_div: 0,
+            distance_min_level_div: 0,
+        }
+    }
+}
+
 /// Randomized armor tuning constants (startup-loaded Tier-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArmorRandomTuning {
@@ -456,6 +490,8 @@ pub struct MechanicsProfile {
     pub damage_formula: DamageFormula,
     /// Probe-value damage constants.
     pub damage_probe: DamageProbeTuning,
+    /// Player weapon-attack roll constants.
+    pub attack_tuning: AttackTuning,
     /// Randomized armor constants.
     pub armor_random: ArmorRandomTuning,
     /// DoT condition constants.
@@ -658,7 +694,7 @@ impl MechanicsProfile {
     /// Built-in defaults per era — fallback when `data/formulas/<v>.lua` is absent.
     pub fn for_version(version: ProtocolVersion) -> Self {
         let mut p = match version.raw() {
-            // 800 shares this profile except the stamina pool (`data/formulas/800.lua`).
+            // 800 shares this profile except stamina, spell and player attack tuning (`800.lua`).
             772 | 800 => Self {
                 beat_ms: 50,
                 // 772 `.tibia` config sets Beat=50 (config.cc:187 overrides default 200);
@@ -685,6 +721,23 @@ impl MechanicsProfile {
                     skill_mult: 5,
                     skill_base: 50,
                     random_max: 99,
+                },
+                attack_tuning: if version.raw() == 800 {
+                    AttackTuning {
+                        skill_mult: 1,
+                        skill_base: 4,
+                        divisor: 14,
+                        level_div: 5,
+                        distance_min_level_div: 5,
+                    }
+                } else {
+                    AttackTuning {
+                        skill_mult: 5,
+                        skill_base: 50,
+                        divisor: 100,
+                        level_div: 0,
+                        distance_min_level_div: 0,
+                    }
                 },
                 armor_random: ArmorRandomTuning {
                     min_armor_for_random: 2,
@@ -771,6 +824,13 @@ impl MechanicsProfile {
                     skill_mult: 5,
                     skill_base: 50,
                     random_max: 99,
+                },
+                attack_tuning: AttackTuning {
+                    skill_mult: 5,
+                    skill_base: 50,
+                    divisor: 100,
+                    level_div: 0,
+                    distance_min_level_div: 0,
                 },
                 armor_random: ArmorRandomTuning {
                     min_armor_for_random: 2,
@@ -1254,6 +1314,23 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             ),
         };
     }
+    if let Ok(Value::Table(atk)) = formulas.get::<Value>("attackTuning") {
+        let field = |key: &str, current: i32, min: i64| -> i32 {
+            saturate(num_or(lua, &atk, key, i64::from(current)).clamp(min, i64::from(i32::MAX)))
+        };
+        let t = p.attack_tuning;
+        p.attack_tuning = AttackTuning {
+            skill_mult: field("skillMult", t.skill_mult, 0),
+            skill_base: field("skillBase", t.skill_base, 0),
+            divisor: field("divisor", t.divisor, 1),
+            level_div: field("levelDiv", t.level_div, 0),
+            distance_min_level_div: field("distanceMinLevelDiv", t.distance_min_level_div, 0),
+        };
+    } else if p.attack_tuning.divisor == 100 && p.attack_tuning.level_div == 0 {
+        // No `attackTuning` on a classic profile: the player attack roll keeps following
+        // `damageTuning`, as it did before the two were split.
+        p.attack_tuning = AttackTuning::classic(p.damage_probe);
+    }
     if let Ok(Value::Table(ar)) = formulas.get::<Value>("armorTuning") {
         p.armor_random = ArmorRandomTuning {
             min_armor_for_random: saturate(
@@ -1596,6 +1673,21 @@ mod tests {
         assert_eq!(era_772.spell_coeff.mode, SpellFormulaMode::Scale);
         era_800.stamina_max_minutes = 0;
         era_800.spell_coeff = era_772.spell_coeff;
+        assert_eq!(
+            era_800.attack_tuning,
+            AttackTuning {
+                skill_mult: 1,
+                skill_base: 4,
+                divisor: 14,
+                level_div: 5,
+                distance_min_level_div: 5,
+            }
+        );
+        assert_eq!(
+            era_772.attack_tuning,
+            AttackTuning::classic(era_772.damage_probe)
+        );
+        era_800.attack_tuning = era_772.attack_tuning;
         assert_eq!(era_800, era_772);
     }
 

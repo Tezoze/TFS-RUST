@@ -1,15 +1,26 @@
--- Adjustable 8.0 mechanics. Spell damage uses its own additive formula. The stamina pool is on.
+-- Adjustable 8.0 mechanics. Spell and player weapon damage use the post-8.0 formulas. The stamina pool is on.
 
 formulas = {
   defenseGateMs = 2000, -- minimum time between defense rolls
   armor = "randomized", -- "randomized" rolls half the armor, "full" subtracts it
   distanceKeep = "perType", -- "perType" uses each monster's targetDistance; a number forces one distance
   damageFormula = "classic", -- "classic" is the probe roll, "modern" is the level-and-skill formula
-  -- Weapon max is attack * (skill * skillMult + skillBase). Each die rolls 0..randomMax.
+  -- Monster attacks and every defense roll: value * (skill * skillMult + skillBase) / 100.
+  -- Each die rolls 0..randomMax, for players too.
   damageTuning = {
     skillMult = 5,
     skillBase = 50,
     randomMax = 99,
+  },
+  -- Player weapon max: attack * (skill * skillMult + skillBase) / divisor + level / levelDiv.
+  -- Distance attacks roll from level / distanceMinLevelDiv instead of 0. A div of 0 turns that term off.
+  -- These are the theorized post-8.0 numbers. 7.72 is skillMult 5, skillBase 50, divisor 100, both divs 0.
+  attackTuning = {
+    skillMult = 1,
+    skillBase = 4,
+    divisor = 14,
+    levelDiv = 5,
+    distanceMinLevelDiv = 5,
   },
   -- Used when armor is "randomized" and armor >= minArmorForRandom: (armor / divisor) plus a roll of that size.
   armorTuning = {

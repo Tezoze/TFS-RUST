@@ -23,8 +23,8 @@
 //! `player.cpp` (`getExpForLevel`).
 
 use crate::formulas::{
-    ArmorReduction, ConditionTicks, DamageFormula, DamageProbeTuning, FightModes, FormulaHooks,
-    LevelExpModel, MechanicsProfile,
+    ArmorReduction, AttackTuning, ConditionTicks, DamageFormula, DamageProbeTuning, FightModes,
+    FormulaHooks, LevelExpModel, MechanicsProfile,
 };
 use crate::sim_glibc_rand::GlibcRngState;
 
@@ -181,16 +181,24 @@ pub fn classic_probe_sample_raw(
     (random_factor.max(0) * max_value) / 10000
 }
 
-/// Fight-mode-scaled ClassicProbe sample — 772 `GetAttackDamage` without skill Increase.
+/// Fight-mode-scaled player attack sample — 772 `GetAttackDamage` without skill Increase.
 pub fn classic_probe_sample(
     profile: &MechanicsProfile,
     skill: i32,
     attack: i32,
     mode: FightMode,
+    level: i32,
     random_factor: i32,
 ) -> i32 {
     let modified_attack = apply_attack_mode(&profile.fight_modes, mode, attack);
-    classic_probe_sample_raw(skill, modified_attack, profile.damage_probe, random_factor)
+    player_attack_sample(
+        profile.attack_tuning,
+        skill,
+        modified_attack,
+        level,
+        false,
+        random_factor,
+    )
 }
 
 /// TFS `COMBAT_FORMULA_SKILL` weapon-max term — era-gated.
@@ -297,6 +305,76 @@ pub fn weapon_damage(
             crate::combat::rng::triangular_random_glibc(parity, min_value, max_value).max(0)
         }
     }
+}
+
+/// One player attack sample with a pre-rolled `random_factor` (0..=99, the `ProbeValue` dice).
+///
+/// `attack` is already fight-mode scaled. With the 772 tuning (`5 / 50 / 100`, no level terms)
+/// this is exactly `ProbeValue`: `random_factor * attack * (skill * 5 + 50) / 10000`
+/// (`crskill.c` `TSkillProbe::ProbeValue`). Other tunings add `level / level_div` to the maximum
+/// and, for distance attacks, roll up from `level / distance_min_level_div`.
+pub fn player_attack_sample(
+    tuning: AttackTuning,
+    skill: i32,
+    attack: i32,
+    level: i32,
+    distance: bool,
+    random_factor: i32,
+) -> i32 {
+    let divisor = i64::from(tuning.divisor.max(1));
+    let level = i64::from(level.max(0));
+    let skill_term = i64::from(skill.max(0)) * i64::from(tuning.skill_mult.max(0))
+        + i64::from(tuning.skill_base.max(0));
+    let level_term = if tuning.level_div > 0 {
+        level / i64::from(tuning.level_div)
+    } else {
+        0
+    };
+    // Maximum and minimum in units of 1 / divisor, so the classic case keeps full precision.
+    let max = i64::from(attack.max(0)) * skill_term + level_term * divisor;
+    let min = if distance && tuning.distance_min_level_div > 0 {
+        level / i64::from(tuning.distance_min_level_div) * divisor
+    } else {
+        0
+    };
+    let span = (max - min).max(0);
+    let rolled = (min * 100 + i64::from(random_factor.max(0)) * span) / (divisor * 100);
+    i32::try_from(rolled).unwrap_or(i32::MAX)
+}
+
+/// Rolled player weapon damage: `GetAttackDamage` (`crcombat.c`) with the profile's
+/// [`AttackTuning`]. Monsters keep [`weapon_damage`].
+///
+/// - Tier-2 `getWeaponDamage` hook wins when registered.
+/// - [`DamageFormula::ClassicProbe`] rolls [`player_attack_sample`] with the `ProbeValue` dice.
+/// - [`DamageFormula::Modern`] is unchanged ([`weapon_damage`]).
+pub fn player_weapon_damage(
+    profile: &MechanicsProfile,
+    hooks: &FormulaHooks,
+    skill: i32,
+    attack: i32,
+    mode: FightMode,
+    level: i32,
+    distance: bool,
+    parity: &GlibcRngState,
+) -> i32 {
+    if profile.damage_formula != DamageFormula::ClassicProbe {
+        return weapon_damage(profile, hooks, skill, attack, mode, level, parity);
+    }
+    if let Some(v) = hooks.weapon_damage(skill, attack, mode.code(), level) {
+        return v.max(0);
+    }
+    let modified_attack = apply_attack_mode(&profile.fight_modes, mode, attack);
+    let random_factor = parity.probe_random_factor(profile.damage_probe.random_max);
+    player_attack_sample(
+        profile.attack_tuning,
+        skill,
+        modified_attack,
+        level,
+        distance,
+        random_factor,
+    )
+    .max(0)
 }
 
 /// Rolled defense value (`crcombat.cc:236` `GetDefendDamage`): fight-mode-scaled defense through

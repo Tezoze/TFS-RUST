@@ -921,6 +921,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                         params.skill,
                         params.attack,
                         mode,
+                        level as i32,
                         factor,
                     )
                 };
