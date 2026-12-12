@@ -48,9 +48,10 @@ impl GameWorld {
         }
     }
 
-    /// 7.72 `Change(Obj, NewType, Value)` on an object in a body slot (`operate.cc`):
-    /// `AnnounceChangedObject` sends the slot, then `NotifyCreature` sends the light
-    /// (`LIGHT` objects), the skills when the skill boosts changed, and the player data.
+    /// 7.72 `Change(Obj, NewType, Value)` on an object in a body slot (`operate.c:1086-1087`):
+    /// `AnnounceChangedObject` sends the slot, `NotifyTrades` cancels a trade holding it,
+    /// then `NotifyCreature` sends the light (`LIGHT` objects), the skills when the skill
+    /// boosts changed, and the player data.
     pub(crate) fn notify_body_object_changed_772(
         &mut self,
         cid: CreatureId,
@@ -61,6 +62,7 @@ impl GameWorld {
         let new_type = self.items.get(item_id).map_or(old_type, |i| i.item_type);
         self.send_player_inventory_slot(cid, slot, Some(item_id));
         self.recompute_player_inventory_weight(cid);
+        self.notify_trades(item_id);
         self.notify_body_light_772(cid, new_type);
         let boosted = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.is_item_ability_enabled(slot),
@@ -71,4 +73,31 @@ impl GameWorld {
         }
         self.send_player_stats(cid);
     }
+
+    /// 7.72 `Delete` of an expired body object (`operate.c:1130`): `NotifyTrades` cancels
+    /// a trade holding it, the slot clears, then `NotifyCreature(oldCreature, oldType,
+    /// body)` sends the light for a `LIGHT` type, the skills and icons when its boosts
+    /// went, and the player data (`operate.c:577-586`, `cract.c:723-727`).
+    pub(crate) fn unequip_decayed_item(&mut self, cid: CreatureId, slot: u8, item_id: ItemId) {
+        self.notify_trades(item_id);
+        self.decay.cancel(item_id);
+        let Some(old_type) = self.items.remove(item_id).map(|item| item.item_type) else {
+            return;
+        };
+        if let Some(p) = self.creatures.player_mut(cid)
+            && let Some(idx) = crate::inventory::slot_to_array_index(slot)
+            && p.equipment_slots[idx] == Some(item_id)
+        {
+            p.equipment_slots[idx] = None;
+        }
+        self.send_player_inventory_slot(cid, slot, None);
+        self.recompute_player_inventory_weight(cid);
+        self.notify_body_light_772(cid, old_type);
+        self.strip_departed_item_abilities(cid, slot, old_type);
+        self.send_player_stats(cid);
+    }
 }
+
+#[cfg(test)]
+#[path = "notify_creature_772_tests.rs"]
+mod tests;

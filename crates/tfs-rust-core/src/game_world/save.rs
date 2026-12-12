@@ -13,8 +13,9 @@ use crate::creature::write_outfits_into_storage;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::inventory::slot_to_array_index;
+use crate::item::Item;
 use crate::item::attributes::DecayState;
-use crate::item::blob::{write_item_blob, write_item_blob_with_duration};
+use crate::item::blob::write_item_blob_with_duration;
 
 fn direction_to_u8(d: Direction) -> u8 {
     match d {
@@ -41,22 +42,24 @@ pub(crate) fn item_to_record(
         )));
     };
     let count = (item.count.min(10000)) as i16;
-    // When actively decaying, persist live remaining ms (TFS `getDuration()`), not schedule snapshot.
-    let attributes = if item.decaying() == DecayState::True {
-        let rem = world
-            .item_decay_remaining_ms(item_id)
-            .map(|m| m.min(i32::MAX as u64) as i32);
-        write_item_blob_with_duration(item, world.items_db.as_ref(), rem)
-    } else {
-        write_item_blob(item, world.items_db.as_ref())
-    };
     Ok(ItemRecord {
         pid,
         sid,
         itemtype: item.item_type.get(),
         count,
-        attributes,
+        attributes: write_item_blob_live(world, item_id, item),
     })
+}
+
+/// Attribute blob of a saved item with the expiry time left for a decaying item, not
+/// the duration its decay started with (`map.c` `SaveObjects`: `CronInfo(Obj, false)`).
+/// Player and house saves both use it.
+pub(crate) fn write_item_blob_live(world: &GameWorld, item_id: ItemId, item: &Item) -> Vec<u8> {
+    let remaining = (item.decaying() == DecayState::True)
+        .then(|| world.item_decay_remaining_ms(item_id))
+        .flatten()
+        .map(|m| m.min(i32::MAX as u64) as i32);
+    write_item_blob_with_duration(item, world.items_db.as_ref(), remaining)
 }
 
 /// C++ `IOLoginData::saveItems` — `runningId` starts at 100; BFS over open containers.

@@ -1054,3 +1054,66 @@ fn container_to_non_container_change_closes_window() {
             .is_empty()
     );
 }
+
+/// The blue djinn corpse is a `Corpse` in `objects.srv` (4182 -> 4183 -> 4184): when it
+/// stops being a container its loot is deleted, not dropped (`operate.c` `Empty`).
+#[test]
+fn djinn_corpse_expiry_deletes_loot() {
+    use crate::container::Container;
+    use crate::cylinder::{Cylinder, INDEX_WHEREEVER};
+
+    const GOLD_COIN: u16 = 3031;
+    let mut world = minimal_world();
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::RoundNumber;
+    let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    world.items_db =
+        std::sync::Arc::new(crate::test_support::load_items_db_for(&data).expect("772 items.ron"));
+    for id in [4182, 4183, 4184] {
+        assert!(
+            world.items_db.items[&ItemTypeId(id)].is_corpse(),
+            "{id} is a Corpse type"
+        );
+    }
+
+    let pos = Position::new(76, 76, 7);
+    let corpse = place_on_tile(&mut world, pos, ItemTypeId(4182));
+    world
+        .container_registry
+        .register(Container::new(corpse, 10));
+    let loot = world.items.insert(Item::new(GOLD_COIN, 30));
+    if let Some(cont) = world.container_registry.get_mut(corpse) {
+        let _ = cont.add_item(loot);
+    }
+    if let Some(item) = world.items.get_mut(loot) {
+        item.parent = Some(Cylinder::Container {
+            item_id: corpse,
+            index: INDEX_WHEREEVER,
+        });
+    }
+
+    world.start_decay(corpse);
+    let expired = world.decay.tick(u64::MAX);
+    world.process_decay_expiry(&expired);
+    assert_eq!(
+        world.items.get(corpse).map(|i| i.item_type),
+        Some(ItemTypeId(4183))
+    );
+    assert!(
+        world.items.get(loot).is_some(),
+        "4183 still holds 10 objects"
+    );
+
+    let expired = world.decay.tick(u64::MAX);
+    world.process_decay_expiry(&expired);
+    assert_eq!(
+        world.items.get(corpse).map(|i| i.item_type),
+        Some(ItemTypeId(4184))
+    );
+    assert!(world.items.get(loot).is_none(), "corpse loot is deleted");
+    let tile = world.map.get_tile(pos).expect("tile");
+    assert!(!tile.has_item(loot), "nothing dropped on the field");
+    assert_eq!(
+        tile.body().down_items().len() + tile.body().top_items().len(),
+        1
+    );
+}

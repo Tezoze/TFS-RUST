@@ -20,10 +20,11 @@ use tfs_rust_db::TileStoreRow;
 
 use crate::container::ContainerType;
 use crate::game_world::GameWorld;
+use crate::game_world::save::write_item_blob_live;
 use crate::ids::ItemId;
 use crate::item::Item;
 use crate::item::attributes::AttrType;
-use crate::item::blob::{parse_item_blob_from_stream, write_item_blob};
+use crate::item::blob::parse_item_blob_from_stream;
 use crate::refused::LogRefused;
 use crate::tile::Tile;
 
@@ -89,12 +90,14 @@ fn tile_save_items(world: &GameWorld, tile: &Tile) -> Vec<ItemId> {
     ids
 }
 
+/// One saved object and its contents; a decaying object stores the time it has left
+/// (`map.c` `SaveObjects`: `CronInfo(Obj, false)`), nested ones included.
 fn write_saved_item(world: &GameWorld, item_id: ItemId, w: &mut PropWriteStream) {
     let Some(item) = world.items.get(item_id) else {
         return;
     };
     w.write_u16(item.item_type.get());
-    let attr = write_item_blob(item, &world.items_db);
+    let attr = write_item_blob_live(world, item_id, item);
     for b in attr {
         w.write_u8(b);
     }

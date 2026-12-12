@@ -468,35 +468,34 @@ impl GameWorld {
         self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
     }
 
-    /// Reverse equip abilities without `transformDeEquipTo` (used when decay owns the type change).
-    pub(crate) fn strip_equip_abilities_keep_type(
+    /// `NotifyChangeInventory` (`cract.c:700-727`) after a boosted body object of
+    /// `item_type` left slot `slot`: its boosts go, then the skills and the state icons.
+    /// The caller sends the player data, which 7.72 always sends last.
+    pub(crate) fn strip_departed_item_abilities(
         &mut self,
         cid: CreatureId,
-        item_id: ItemId,
         slot: u8,
+        item_type: ItemTypeId,
     ) {
-        let enabled = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p.is_item_ability_enabled(slot),
-            _ => return,
+        let Some(p) = self.creatures.player_mut(cid) else {
+            return;
         };
-        if !enabled {
+        if !p.is_item_ability_enabled(slot) {
             return;
         }
-        let Some(item_type) = self.items.get(item_id).map(|i| i.item_type) else {
-            if let Some(p) = self.creatures.player_mut(cid) {
-                p.set_item_ability(slot, false);
-            }
-            return;
-        };
+        p.set_item_ability(slot, false);
         let abilities = self
             .items_db
             .items
             .get(&item_type)
             .map_or_default(|it| it.abilities.clone());
-        if let Some(p) = self.creatures.player_mut(cid) {
-            p.set_item_ability(slot, false);
+        let updates = self.apply_item_abilities_delta_quiet(cid, slot, &abilities, -1);
+        if updates.skills {
+            self.send_player_skills(cid);
         }
-        self.apply_item_abilities_delta(cid, slot, &abilities, -1);
+        if updates.icons {
+            self.send_player_icons(cid);
+        }
     }
 
     /// Prefer `resolve_item_parent_cylinder` / `Cylinder::Inventory` (DEC-1). Kept for
@@ -514,25 +513,6 @@ impl GameWorld {
             }
         }
         None
-    }
-
-    pub(crate) fn unequip_decayed_item(&mut self, cid: CreatureId, slot: u8, item_id: ItemId) {
-        if let Some(p) = self.creatures.player_mut(cid) {
-            if let Some(idx) = crate::inventory::slot_to_array_index(slot)
-                && p.equipment_slots[idx] == Some(item_id)
-            {
-                p.equipment_slots[idx] = None;
-            }
-            p.set_item_ability(slot, false);
-        }
-        self.decay.cancel(item_id);
-        if let Some(item) = self.items.get_mut(item_id) {
-            item.parent = None;
-        }
-        self.items.remove(item_id);
-        self.broadcast_player_inventory_slot(cid, slot, None);
-        self.recompute_player_inventory_weight(cid);
-        self.send_player_stats(cid);
     }
 }
 
