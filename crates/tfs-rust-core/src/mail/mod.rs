@@ -17,13 +17,14 @@ use tfs_rust_db::player::PlayerStore;
 
 use crate::container::ui::ContainerContentChange;
 use crate::creature::CreatureKind;
-use crate::cylinder::{Cylinder, CylinderFlags};
+use crate::cylinder::Cylinder;
 use crate::formulas::DepotLockerStructure;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::item::constants::{
     ITEM_LABEL, ITEM_LETTER, ITEM_LETTER_STAMPED, ITEM_PARCEL, ITEM_PARCEL_STAMPED,
 };
+use crate::mail::state::MailLookup;
 use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
 use tfs_rust_common::PlayerGuid;
@@ -58,9 +59,6 @@ fn is_new_parcel(item_type: ItemTypeId) -> bool {
 impl GameWorld {
     /// Collision `SendMail(Obj2)` after an item lands on a mailbox tile.
     pub(crate) fn apply_mailbox_send(&mut self, pos: Position, item_id: ItemId) {
-        if self.mail.skip_mailbox_specials.remove(&item_id) {
-            return;
-        }
         let flags = self.map.get_tile(pos).map_or(0, |t| t.body().flags);
         if flags & tilestate::MAILBOX == 0 {
             return;
@@ -76,10 +74,14 @@ impl GameWorld {
         {
             return;
         }
+        // A lookup still running answers an earlier drop of this item.
+        if let Some(running) = self.mail.lookups.get_mut(&item_id) {
+            running.dropped_again = true;
+        }
         let _ = self.send_mail(item_id);
     }
 
-    /// `SendMail` (`moveuse.cc:712-851`). Failures are silent — item stays.
+    /// `SendMail` (`moveuse.c:581-672`). Failures are silent — item stays.
     pub(crate) fn send_mail(&mut self, item_id: ItemId) -> bool {
         let Some((kind, text)) = self.mail_kind_and_text(item_id) else {
             return false;
@@ -95,13 +97,15 @@ impl GameWorld {
             return self.deliver_mail_to_online(item_id, cid, town_id, kind);
         }
         if let Some(guid) = self.guid_from_name_cache(&addressee) {
-            return self.deliver_mail_offline(item_id, PlayerGuid::new(guid), town_id, kind);
+            let to = MailRecipient::Offline(PlayerGuid::new(guid));
+            return self.deliver_mail_to_saved_depot(item_id, to, town_id, kind);
         }
-        self.spawn_mail_lookup(item_id, town_id, addressee);
+        self.start_mail_lookup(item_id, town_id, addressee);
         false
     }
 
-    /// Async `GetCharacterID` result — stamp+queue a held (already detached) item.
+    /// `GetCharacterID` result (`moveuse.c:620-623`): deliver the item if it still lies
+    /// on the mailbox it was dropped on. An unknown name leaves it there untouched.
     pub(crate) fn apply_mail_lookup_finished(
         &mut self,
         item_ffi: u64,
@@ -109,29 +113,31 @@ impl GameWorld {
         guid: Option<PlayerGuid>,
     ) {
         let item_id = ItemId::from(slotmap::KeyData::from_ffi(item_ffi));
-        let held_pos = self.mail.lookup_holds.remove(&item_ffi);
-        let Some(guid) = guid else {
-            if let Some(pos) = held_pos {
-                self.restore_mail_to_mailbox(item_id, pos);
-            }
+        let Some(lookup) = self.mail.lookups.remove(&item_id) else {
             return;
         };
-        if held_pos.is_none() && !self.item_still_on_mailbox(item_id) {
+        if lookup.dropped_again {
+            // This result answers an earlier drop whose address may since have changed;
+            // the latest drop's `SendMail` runs now instead.
+            if self.item_still_on_mailbox(item_id) {
+                let _ = self.send_mail(item_id);
+            }
+            return;
+        }
+        let Some(guid) = guid else {
+            return;
+        };
+        // Taken off the box meanwhile: the drop it answered is over.
+        if self.mail_tile_pos(item_id) != Some(lookup.pos) || !self.item_still_on_mailbox(item_id) {
             return;
         }
         let Some(kind) = self.mail_kind(item_id) else {
-            if let Some(pos) = held_pos {
-                self.restore_mail_to_mailbox(item_id, pos);
-            }
             return;
         };
-        let ok = if let Some(&cid) = self.player_by_guid.get(&guid) {
-            self.deliver_mail_to_online(item_id, cid, town_id, kind)
+        if let Some(&cid) = self.player_by_guid.get(&guid) {
+            self.deliver_mail_to_online(item_id, cid, town_id, kind);
         } else {
-            self.deliver_mail_offline(item_id, guid, town_id, kind)
-        };
-        if !ok && let Some(pos) = held_pos {
-            self.restore_mail_to_mailbox(item_id, pos);
+            self.deliver_mail_to_saved_depot(item_id, MailRecipient::Offline(guid), town_id, kind);
         }
     }
 
@@ -202,17 +208,17 @@ impl GameWorld {
     }
 
     fn item_still_on_mailbox(&self, item_id: ItemId) -> bool {
-        let Some(item) = self.items.get(item_id) else {
-            return false;
-        };
-        let Some(Cylinder::Tile { pos }) = item.parent else {
-            return false;
-        };
-        self.map
-            .get_tile(pos)
-            .is_some_and(|t| t.body().flags & tilestate::MAILBOX != 0)
+        self.mail_tile_pos(item_id).is_some_and(|pos| {
+            self.map
+                .get_tile(pos)
+                .is_some_and(|t| t.body().flags & tilestate::MAILBOX != 0)
+        })
     }
 
+    /// `SendMail` (`moveuse.c:630-645`): "New mail has arrived." and a capacity-checked
+    /// `Move` only when the player has this town's depot loaded
+    /// (`Player->DepotNr == DepotNumber && Player->Depot != NONE`, i.e. standing on its
+    /// depot switch), not when the locker window happens to be open.
     fn deliver_mail_to_online(
         &mut self,
         item_id: ItemId,
@@ -220,51 +226,71 @@ impl GameWorld {
         town_id: u32,
         kind: MailKind,
     ) -> bool {
-        // `SendMail` (`moveuse.c:630-672`): "New mail has arrived." only when the player has
-        // this town's depot loaded (`Player->DepotNr == DepotNumber && Player->Depot != NONE`,
-        // i.e. standing on its depot switch), not when the locker window happens to be open.
-        let locker_open = self.stepping_tiles.open_depot.get(&cid) == Some(&town_id);
-        // Only the loaded depot takes a capacity-checked `Move` (CONTAINERFULL keeps the
-        // mail on the box); otherwise the mail is prepended to the saved depot unchecked.
-        if locker_open && self.mail_destination_full(cid, town_id) {
-            return false;
+        if self.stepping_tiles.open_depot.get(&cid) == Some(&town_id) {
+            self.deliver_mail_to_loaded_depot(item_id, cid, town_id, kind)
+        } else {
+            self.deliver_mail_to_saved_depot(item_id, MailRecipient::Online(cid), town_id, kind)
         }
-        // Depot loaded: `Move` announces the removal, then `CloseContainer(Obj, true)`
-        // (`operate.c:934`). Otherwise `SendMail` takes the `Delete` path, which closes
-        // the windows before the removal (`operate.c:1146`).
-        if !locker_open {
-            self.close_mail_windows(item_id);
-        }
-        if !self.take_unstamped_mail(item_id) {
-            return false;
-        }
-        if locker_open {
-            self.close_mail_windows(item_id);
-        }
-        self.stamp_mail(item_id, kind);
-        self.place_mail_in_depot(cid, town_id, item_id);
-        if locker_open {
-            self.send_text_message_to(cid, MESSAGE_INFO_DESCR, NEW_MAIL.to_string())
-                .log_refused();
-        }
-        true
     }
 
-    fn deliver_mail_offline(
+    /// Depot loaded (`moveuse.c:631-637`): `Move(0, Obj, Player->Depot)` then `Change` to
+    /// the stamped type, so the locker window first gets the unstamped item, then its update.
+    fn deliver_mail_to_loaded_depot(
         &mut self,
         item_id: ItemId,
-        guid: PlayerGuid,
+        cid: crate::ids::CreatureId,
         town_id: u32,
         kind: MailKind,
     ) -> bool {
-        // `Delete(Obj)` (`moveuse.c:651`): `CloseContainer(Obj, true)` before the removal,
-        // so nothing can be taken out of the serialized parcel.
+        // CONTAINERFULL keeps the mail on the box.
+        if self.mail_destination_full(cid, town_id) {
+            return false;
+        }
+        // `Move` announces the removal, then `CloseContainer(Obj, true)` (`operate.c:934`).
+        if !self.take_mail_off_mailbox(item_id) {
+            return false;
+        }
         self.close_mail_windows(item_id);
-        if !self.take_unstamped_mail(item_id) {
+        self.place_mail_in_depot(cid, town_id, item_id);
+        self.stamp_mail(item_id, kind);
+        self.send_text_message_to(cid, MESSAGE_INFO_DESCR, NEW_MAIL.to_string())
+            .log_refused();
+        true
+    }
+
+    /// Depot not loaded (`moveuse.c:647-671`): `Change` to the stamped type on the
+    /// mailbox (its spectators see the update), `SaveObjects`, then `Delete`. The mail
+    /// goes to the depot without a capacity check.
+    fn deliver_mail_to_saved_depot(
+        &mut self,
+        item_id: ItemId,
+        to: MailRecipient,
+        town_id: u32,
+        kind: MailKind,
+    ) -> bool {
+        if self.mail_tile_pos(item_id).is_none() {
             return false;
         }
         self.stamp_mail(item_id, kind);
-        self.queue_offline_mail(item_id, guid, town_id)
+        match to {
+            MailRecipient::Online(cid) => {
+                if !self.delete_mail_from_mailbox(item_id) {
+                    return false;
+                }
+                self.place_mail_in_depot(cid, town_id, item_id);
+            }
+            MailRecipient::Offline(guid) => {
+                // A parcel that cannot be written stays (stamped) on the box.
+                let Some(records) = self.serialize_offline_mail(item_id, town_id) else {
+                    return false;
+                };
+                if !self.delete_mail_from_mailbox(item_id) {
+                    return false;
+                }
+                self.queue_offline_mail(item_id, guid, town_id, records);
+            }
+        }
+        true
     }
 
     /// `CloseContainer(Obj, true)` (`operate.c:711-738`): force-close every viewer's
@@ -280,25 +306,17 @@ impl GameWorld {
         }
     }
 
-    /// Take the letter off the mailbox, or accept an already-detached lookup hold.
-    fn take_unstamped_mail(&mut self, item_id: ItemId) -> bool {
-        if let Some(pos) = self.mail_tile_pos(item_id) {
-            return self.detach_item_from_tile(pos, item_id).is_ok();
-        }
-        self.items.get(item_id).is_some_and(|i| i.parent.is_none())
+    /// `Delete(Obj)` (`operate.c:1146`): `CloseContainer(Obj, true)` before the removal,
+    /// so nothing can be taken out of the delivered parcel.
+    fn delete_mail_from_mailbox(&mut self, item_id: ItemId) -> bool {
+        self.close_mail_windows(item_id);
+        self.take_mail_off_mailbox(item_id)
     }
 
-    fn restore_mail_to_mailbox(&mut self, item_id: ItemId, pos: Position) {
-        if self.items.get(item_id).is_none() {
-            return;
-        }
-        self.mail.skip_mailbox_specials.insert(item_id);
-        if self
-            .internal_add_item_to_tile(pos, item_id, CylinderFlags::NO_LIMIT)
-            .is_err()
-        {
-            self.mail.skip_mailbox_specials.remove(&item_id);
-        }
+    /// Take the item off its mailbox tile, keeping the instance (removal packet only).
+    fn take_mail_off_mailbox(&mut self, item_id: ItemId) -> bool {
+        self.mail_tile_pos(item_id)
+            .is_some_and(|pos| self.detach_item_from_tile(pos, item_id).is_ok())
     }
 
     fn existing_depot_locker(&self, cid: crate::ids::CreatureId, town_id: u32) -> Option<ItemId> {
@@ -359,6 +377,7 @@ impl GameWorld {
         }
     }
 
+    /// `Change(Obj, LETTER_STAMPED | PARCEL_STAMPED, 0)` where the item lies now.
     fn stamp_mail(&mut self, item_id: ItemId, kind: MailKind) {
         let stamped = match kind {
             MailKind::Letter => ITEM_LETTER_STAMPED,
@@ -373,24 +392,34 @@ impl GameWorld {
             .is_some_and(|c| c.items.len() as u32 >= c.capacity)
     }
 
-    fn spawn_mail_lookup(&mut self, item_id: ItemId, town_id: u32, name: String) {
+    /// `GetCharacterID` (`moveuse.c:620-622`) off the game thread. The item stays on the
+    /// mailbox meanwhile; [`Self::apply_mail_lookup_finished`] delivers it if it is still
+    /// there.
+    fn start_mail_lookup(&mut self, item_id: ItemId, town_id: u32, name: String) {
+        let Some(pos) = self.mail_tile_pos(item_id) else {
+            return;
+        };
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             return;
         };
         let Some(handle) = crate::io_runtime::io_handle() else {
             return;
         };
-        let Some(pos) = self.mail_tile_pos(item_id) else {
-            return;
-        };
-        // The held parcel is out of reach until the lookup returns; no window on it may
-        // stay usable meanwhile (the delivery paths close them too).
+        // No window on the parcel may stay usable while it waits for delivery (the
+        // delivery paths close them again).
         self.close_mail_windows(item_id);
-        if self.detach_item_from_tile(pos, item_id).is_err() {
+        // One lookup per item: a running one sees the new drop and runs `SendMail` again.
+        if self.mail.lookups.contains_key(&item_id) {
             return;
         }
+        self.mail.lookups.insert(
+            item_id,
+            MailLookup {
+                pos,
+                dropped_again: false,
+            },
+        );
         let item_ffi = item_id.data().as_ffi();
-        self.mail.lookup_holds.insert(item_ffi, pos);
         let db = self.db.clone();
         handle.spawn(async move {
             let found = PlayerStore::new(&db)
@@ -424,6 +453,13 @@ const MAIL_DEPOT_TOWNS: [&str; 9] = [
 enum MailKind {
     Letter,
     Parcel,
+}
+
+/// Addressee of mail going to the saved depot (`SendMails` / `LoadCharacterOrder`).
+#[derive(Clone, Copy)]
+enum MailRecipient {
+    Online(crate::ids::CreatureId),
+    Offline(PlayerGuid),
 }
 
 #[cfg(test)]

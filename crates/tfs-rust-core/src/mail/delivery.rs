@@ -56,22 +56,31 @@ impl MailOutbox {
 }
 
 impl GameWorld {
-    /// Detach+stamp already done by caller. Serialize the tree now and spawn DB append.
+    /// `SaveObjects(Obj, Buffer, true)` (`moveuse.c:650`): the stamped mail tree as depot
+    /// rows of `town_id`. `None` when it cannot be written.
+    pub(crate) fn serialize_offline_mail(
+        &self,
+        item_id: ItemId,
+        town_id: u32,
+    ) -> Option<Vec<ItemRecord>> {
+        let pid = crate::depot_append::depot_table_root_pid(
+            self.mechanics.profile.depot_locker_structure,
+            town_id,
+        );
+        let mut records: Vec<ItemRecord> = Vec::new();
+        append_save_item_tree(self, &[(pid, item_id)], &mut records).ok()?;
+        Some(records)
+    }
+
+    /// Queue the serialized mail (already off the mailbox) and spawn its DB append
+    /// (`moveuse.c:652-657` `DelayedMail`).
     pub(crate) fn queue_offline_mail(
         &mut self,
         item_id: ItemId,
         guid: PlayerGuid,
         town_id: u32,
-    ) -> bool {
-        let pid = crate::depot_append::depot_table_root_pid(
-            self.mechanics.profile.depot_locker_structure,
-            town_id,
-        );
-        let roots = vec![(pid, item_id)];
-        let mut records: Vec<ItemRecord> = Vec::new();
-        if append_save_item_tree(self, &roots, &mut records).is_err() {
-            return false;
-        }
+        records: Vec<ItemRecord>,
+    ) {
         self.mail
             .outbox
             .entry(guid)
@@ -85,7 +94,6 @@ impl GameWorld {
                 persist: MailPersistState::Queued,
             });
         self.spawn_mail_append(guid);
-        true
     }
 
     /// Defer only while a DB append is in flight: the load may have read the depot

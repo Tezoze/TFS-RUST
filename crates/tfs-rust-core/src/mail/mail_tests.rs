@@ -29,6 +29,7 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
         ItemType {
             id: ITEM_LETTER.get(),
             server_id: ITEM_LETTER.get(),
+            client_id: ITEM_LETTER.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -38,6 +39,7 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
         ItemType {
             id: ITEM_LETTER_STAMPED.get(),
             server_id: ITEM_LETTER_STAMPED.get(),
+            client_id: ITEM_LETTER_STAMPED.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -47,6 +49,7 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
         ItemType {
             id: ITEM_PARCEL.get(),
             server_id: ITEM_PARCEL.get(),
+            client_id: ITEM_PARCEL.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -56,6 +59,7 @@ fn setup_mailbox_world() -> (crate::game_world::GameWorld, Position) {
         ItemType {
             id: ITEM_PARCEL_STAMPED.get(),
             server_id: ITEM_PARCEL_STAMPED.get(),
+            client_id: ITEM_PARCEL_STAMPED.get(),
             flags: 1 << 6,
             ..ItemType::default()
         },
@@ -772,65 +776,133 @@ fn login_during_the_second_write_sees_each_mail_once() {
     assert_eq!(loaded.items.depot.len(), 3, "parcel, label, letter");
 }
 
-#[test]
-fn stamp_after_detach_keeps_parent_none() {
-    let (mut world, pos) = setup_mailbox_world();
-    let letter_id = world.items.insert(Item::new_single(ITEM_LETTER));
-    world
-        .internal_add_item_to_tile(pos, letter_id, crate::cylinder::CylinderFlags::NONE)
-        .expect("drop");
-    world.detach_item_from_tile(pos, letter_id).expect("detach");
-    assert!(
-        world
-            .items
-            .get(letter_id)
-            .is_some_and(|i| i.parent.is_none()),
-        "SendMail holds the letter with no cylinder parent"
-    );
-    assert!(
-        world.discover_item_parent(letter_id).is_none(),
-        "must not invent a tile parent (full-map scan) for detached mail"
-    );
-    world.change_item_type(letter_id, ITEM_LETTER_STAMPED);
-    assert_eq!(
-        world.items.get(letter_id).map(|i| i.item_type),
-        Some(ITEM_LETTER_STAMPED)
-    );
-    assert!(
-        world
-            .items
-            .get(letter_id)
-            .is_some_and(|i| i.parent.is_none()),
-        "stamp must not re-parent onto a tile"
-    );
+/// Opcodes of the packets `conn` got, in order, keeping only those in `wanted`.
+fn sent_opcodes(
+    world: &crate::game_world::GameWorld,
+    conn: tfs_rust_common::ConnId,
+    wanted: &[u8],
+) -> Vec<u8> {
+    world.sessions.outgoing.get(&conn).map_or_default(|pkts| {
+        pkts.iter()
+            .filter_map(|p| p.as_ref().first().copied())
+            .filter(|op| wanted.contains(op))
+            .collect()
+    })
 }
 
-#[test]
-fn failed_name_lookup_restores_letter_to_mailbox() {
-    use slotmap::Key;
+/// The first packet with opcode `op` that `conn` got.
+fn first_packet(
+    world: &crate::game_world::GameWorld,
+    conn: tfs_rust_common::ConnId,
+    op: u8,
+) -> Vec<u8> {
+    world
+        .sessions
+        .outgoing
+        .get(&conn)
+        .and_then(|pkts| pkts.iter().find(|p| p.as_ref().first() == Some(&op)))
+        .map_or_default(|p| p.as_ref().to_vec())
+}
+
+fn carries_type(packet: &[u8], ty: ItemTypeId) -> bool {
+    packet.windows(2).any(|w| w == ty.get().to_le_bytes())
+}
+
+const TILE_ADD: u8 = 0x6A;
+const TILE_UPDATE: u8 = 0x6B;
+const TILE_REMOVE: u8 = 0x6C;
+const TILE_OPCODES: [u8; 3] = [TILE_ADD, TILE_UPDATE, TILE_REMOVE];
+
+/// The mailbox world with a spectator next to the mailbox: `(world, mailbox, conn)`.
+fn watched_mailbox_world() -> (
+    crate::game_world::GameWorld,
+    Position,
+    tfs_rust_common::ConnId,
+) {
     let (mut world, pos) = setup_mailbox_world();
+    let conn = tfs_rust_common::ConnId(78);
+    crate::test_support::insert_spectator_player(
+        &mut world,
+        conn,
+        test_player("Watcher", Position::new(80, 81, 7)),
+    );
+    (world, pos, conn)
+}
+
+/// [`watched_mailbox_world`] whose name lookups really start (scheduler + I/O runtime).
+fn lookup_world() -> (
+    crate::game_world::GameWorld,
+    Position,
+    tfs_rust_common::ConnId,
+    tokio::runtime::EnterGuard<'static>,
+) {
+    let rt = crate::test_support::test_runtime().enter();
+    let (mut world, pos, conn) = watched_mailbox_world();
+    let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+    world.scheduler = Some(std::rc::Rc::new(crate::scheduler::Scheduler::new(
+        tx,
+        tokio::runtime::Handle::current(),
+    )));
+    (world, pos, conn, rt)
+}
+
+/// Drop a letter for a name neither online nor cached: its lookup starts.
+fn drop_letter_for_lookup(world: &mut crate::game_world::GameWorld, pos: Position) -> ItemId {
     let mut letter = Item::new_single(ITEM_LETTER);
-    letter.set_text("Nobody\nThais");
+    letter.set_text("Hero\nThais");
     let letter_id = world.items.insert(letter);
     world
         .internal_add_item_to_tile(pos, letter_id, crate::cylinder::CylinderFlags::NONE)
         .expect("drop");
-    world.detach_item_from_tile(pos, letter_id).expect("hold");
-    let ffi = letter_id.data().as_ffi();
-    world.mail.lookup_holds.insert(ffi, pos);
-    world.apply_mail_lookup_finished(ffi, 1, None);
+    assert!(
+        world.mail.lookups.contains_key(&letter_id),
+        "lookup started"
+    );
+    letter_id
+}
+
+/// `SendMail` (`moveuse.c:620-622`) finds the character synchronously: an unknown name
+/// returns before anything moves, so nobody sees the letter leave or come back.
+#[test]
+fn unknown_name_leaves_the_letter_untouched_on_the_mailbox() {
+    use slotmap::Key;
+    let (mut world, pos, conn, _rt) = lookup_world();
+    world.sessions.outgoing.clear();
+    let letter_id = drop_letter_for_lookup(&mut world, pos);
+    let stack = world
+        .map
+        .get_tile(pos)
+        .and_then(|t| t.get_item_stack_pos(letter_id));
+    assert!(
+        world.item_still_on_mailbox(letter_id),
+        "stays during lookup"
+    );
+    world.apply_mail_lookup_finished(letter_id.data().as_ffi(), 1, None);
+    assert_eq!(
+        sent_opcodes(&world, conn, &TILE_OPCODES),
+        vec![TILE_ADD],
+        "only the drop itself; no removal or re-add"
+    );
     assert_eq!(
         world.items.get(letter_id).map(|i| i.item_type),
         Some(ITEM_LETTER)
     );
-    assert!(world.item_still_on_mailbox(letter_id));
-    assert!(world.mail.lookup_holds.is_empty());
+    assert_eq!(
+        world
+            .map
+            .get_tile(pos)
+            .and_then(|t| t.get_item_stack_pos(letter_id)),
+        stack,
+        "same place on the mailbox"
+    );
+    assert!(world.mail.lookups.is_empty());
 }
 
 #[test]
-fn lookup_success_delivers_held_letter_to_locker() {
+fn lookup_success_delivers_letter_from_the_mailbox_to_locker() {
     use slotmap::Key;
-    let (mut world, pos) = setup_mailbox_world();
+    let (mut world, pos, _conn, _rt) = lookup_world();
+    let letter_id = drop_letter_for_lookup(&mut world, pos);
     let start = Position::new(81, 80, 7);
     ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
     let mut hero = test_player("Hero", start);
@@ -838,16 +910,7 @@ fn lookup_success_delivers_held_letter_to_locker() {
     let cid = insert_player(&mut world, hero);
     world.player_by_guid.insert(PlayerGuid::new(42), cid);
 
-    let mut letter = Item::new_single(ITEM_LETTER);
-    letter.set_text("Hero\nThais");
-    let letter_id = world.items.insert(letter);
-    world
-        .internal_add_item_to_tile(pos, letter_id, crate::cylinder::CylinderFlags::NONE)
-        .expect("drop");
-    world.detach_item_from_tile(pos, letter_id).expect("hold");
-    let ffi = letter_id.data().as_ffi();
-    world.mail.lookup_holds.insert(ffi, pos);
-    world.apply_mail_lookup_finished(ffi, 1, Some(PlayerGuid::new(42)));
+    world.apply_mail_lookup_finished(letter_id.data().as_ffi(), 1, Some(PlayerGuid::new(42)));
     let locker = world.player_get_depot_locker(cid, 1).expect("locker");
     assert!(
         world
@@ -859,6 +922,95 @@ fn lookup_success_delivers_held_letter_to_locker() {
         world.items.get(letter_id).map(|i| i.item_type),
         Some(ITEM_LETTER_STAMPED)
     );
+}
+
+/// Picked up during the lookup: the drop the lookup answered is over, nothing is sent.
+#[test]
+fn letter_taken_off_the_mailbox_during_lookup_is_not_delivered() {
+    use slotmap::Key;
+    let (mut world, pos, _conn, _rt) = lookup_world();
+    let letter_id = drop_letter_for_lookup(&mut world, pos);
+    let elsewhere = Position::new(82, 80, 7);
+    ensure_walkable_tile(&mut world.map, elsewhere, ItemTypeId(100));
+    world
+        .detach_item_from_tile(pos, letter_id)
+        .expect("pick up");
+    world
+        .internal_add_item_to_tile(elsewhere, letter_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("drop elsewhere");
+    world.houses.name_to_guid.insert("Hero".into(), 42);
+
+    world.apply_mail_lookup_finished(letter_id.data().as_ffi(), 1, Some(PlayerGuid::new(42)));
+    assert_eq!(
+        world.items.get(letter_id).map(|i| i.item_type),
+        Some(ITEM_LETTER)
+    );
+    assert_eq!(world.mail_tile_pos(letter_id), Some(elsewhere));
+    assert!(world.mail.outbox.is_empty());
+}
+
+/// Picked up, readdressed to no depot town and dropped again during the lookup: the
+/// result answers the first drop, and the second drop's `SendMail` sends nothing.
+#[test]
+fn letter_dropped_again_during_lookup_follows_its_new_address() {
+    use slotmap::Key;
+    let (mut world, pos, _conn, _rt) = lookup_world();
+    let letter_id = drop_letter_for_lookup(&mut world, pos);
+    world
+        .detach_item_from_tile(pos, letter_id)
+        .expect("pick up");
+    if let Some(letter) = world.items.get_mut(letter_id) {
+        letter.set_text("Hero\nNowhere");
+    }
+    world
+        .internal_add_item_to_tile(pos, letter_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("drop again");
+    world.houses.name_to_guid.insert("Hero".into(), 42);
+
+    world.apply_mail_lookup_finished(letter_id.data().as_ffi(), 1, Some(PlayerGuid::new(42)));
+    assert_eq!(
+        world.items.get(letter_id).map(|i| i.item_type),
+        Some(ITEM_LETTER)
+    );
+    assert!(world.item_still_on_mailbox(letter_id));
+    assert!(world.mail.outbox.is_empty());
+    assert!(world.mail.lookups.is_empty());
+}
+
+/// The letter never leaves the map while its lookup runs, so a shutdown then (the
+/// result is never applied) saves it with the map like any other item.
+#[test]
+fn letter_stays_on_the_map_while_its_lookup_runs() {
+    let (mut world, pos, _conn, _rt) = lookup_world();
+    let letter_id = drop_letter_for_lookup(&mut world, pos);
+    assert!(
+        world
+            .map
+            .get_tile(pos)
+            .is_some_and(|t| t.get_item_stack_pos(letter_id).is_some()),
+        "on the mailbox tile"
+    );
+    assert_eq!(
+        world.items.get(letter_id).and_then(|i| i.parent),
+        Some(Cylinder::Tile { pos })
+    );
+}
+
+/// `SendMail` with the depot not loaded (`moveuse.c:647-651`): `Change` to the stamped
+/// type on the mailbox first, then `Delete` removes it.
+#[test]
+fn offline_mail_is_stamped_on_the_mailbox_before_it_is_removed() {
+    let (mut world, pos, conn) = watched_mailbox_world();
+    world.sessions.outgoing.clear();
+    queue_offline_letter(&mut world, pos);
+    assert_eq!(
+        sent_opcodes(&world, conn, &TILE_OPCODES),
+        vec![TILE_ADD, TILE_UPDATE, TILE_REMOVE]
+    );
+    assert!(carries_type(
+        &first_packet(&world, conn, TILE_UPDATE),
+        ITEM_LETTER_STAMPED
+    ));
 }
 
 #[test]
@@ -888,6 +1040,66 @@ fn open_locker_gets_mail_at_front_slot() {
         .get(locker)
         .map_or_default(|c| c.items.clone());
     assert_eq!(items.first().copied(), Some(letter_id));
+}
+
+/// `SendMail` to a player standing on that depot (`moveuse.c:631-637`): `Move` adds the
+/// unstamped letter to the open locker, `Change` then updates it to the stamped type,
+/// then "New mail has arrived.".
+#[test]
+fn loaded_depot_gets_the_letter_then_its_stamp_then_the_notice() {
+    let (mut world, pos) = setup_mailbox_world();
+    let conn = tfs_rust_common::ConnId(79);
+    let mut hero = test_player("Hero", Position::new(81, 80, 7));
+    hero.guid = PlayerGuid::new(42);
+    let cid = crate::test_support::insert_spectator_player(&mut world, conn, hero);
+    world.player_by_name.insert("Hero".into(), cid);
+    world.player_by_guid.insert(PlayerGuid::new(42), cid);
+    world.stepping_tiles.open_depot.insert(cid, 1);
+    let locker = world.player_get_depot_locker(cid, 1).expect("locker");
+    world
+        .container_registry
+        .add_container(cid, locker, Some(0), 0);
+    world.sessions.outgoing.clear();
+
+    let mut letter = Item::new_single(ITEM_LETTER);
+    letter.set_text("Hero\nThais");
+    let letter_id = world.items.insert(letter);
+    world
+        .internal_add_item_to_tile(pos, letter_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("drop");
+
+    const CONTAINER_ADD: u8 = 0x70;
+    const CONTAINER_UPDATE: u8 = 0x71;
+    const TEXT_MESSAGE: u8 = 0xB4;
+    assert_eq!(
+        sent_opcodes(
+            &world,
+            conn,
+            &[
+                TILE_UPDATE,
+                TILE_REMOVE,
+                CONTAINER_ADD,
+                CONTAINER_UPDATE,
+                TEXT_MESSAGE
+            ]
+        ),
+        vec![TILE_REMOVE, CONTAINER_ADD, CONTAINER_UPDATE, TEXT_MESSAGE]
+    );
+    assert!(carries_type(
+        &first_packet(&world, conn, CONTAINER_ADD),
+        ITEM_LETTER
+    ));
+    assert!(carries_type(
+        &first_packet(&world, conn, CONTAINER_UPDATE),
+        ITEM_LETTER_STAMPED
+    ));
+    assert_eq!(
+        world
+            .container_registry
+            .get(locker)
+            .and_then(|c| c.items.first().copied()),
+        Some(letter_id)
+    );
 }
 
 /// A sender with the parcel (and a bag inside it) open next to the mailbox.
@@ -930,11 +1142,22 @@ fn open_parcel_windows(
         .container_registry
         .assign_cid(sender, bag_id)
         .expect("bag window");
+    // Laid on the box with its mailbox flag off, so it is not mailed yet.
     let mailbox = Position::new(80, 80, 7);
-    world.mail.skip_mailbox_specials.insert(parcel_id);
+    let set_mailbox = |world: &mut crate::game_world::GameWorld, on: bool| {
+        if let Some(t) = world.map.get_tile_mut(mailbox) {
+            t.body_mut().flags = if on {
+                t.body().flags | tile_flags::MAILBOX
+            } else {
+                t.body().flags & !tile_flags::MAILBOX
+            };
+        }
+    };
+    set_mailbox(world, false);
     world
         .internal_add_item_to_tile(mailbox, parcel_id, crate::cylinder::CylinderFlags::NONE)
         .expect("parcel on mailbox");
+    set_mailbox(world, true);
     world.sessions.outgoing.clear();
     (sender, conn, parcel_cid, bag_cid, parcel_id)
 }
