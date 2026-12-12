@@ -1894,6 +1894,43 @@ fn aggressive_rune_in_pz_does_not_consume() {
     assert_eq!(ammo_rune_count(&world, cid), 1, "PZ fail must not consume");
 }
 
+/// `magic.cc:4099-4101`: an aggressive rune aimed at an inventory object is NOROOM,
+/// outside the try — no POFF and no charge used.
+#[test]
+fn aggressive_rune_on_inventory_target_is_noroom_without_poff_or_charge() {
+    let mut world = beat_driven_test_world();
+    let (conn, cid, obj1, _ground) = inventory_rune_and_empty_ground(&mut world, 2304, false);
+    let helmet = world.items.insert(crate::item::Item::new_single(2457));
+    if let Some(p) = world.creatures.player_mut(cid) {
+        // CONST_SLOT_HEAD = 1 → array index 0
+        p.equipment_slots[0] = Some(helmet);
+    }
+    let obj2 = ActionObjectRef {
+        pos: Position::new(0xFFFF, 1, 0),
+        stack_pos: 0,
+        sprite_id: 2457,
+        creature_id: None,
+    };
+    world
+        .enqueue_player_use(cid, obj1, Some(obj2), 0)
+        .expect("enqueue");
+    world.sessions.outgoing.clear();
+    assert_eq!(
+        pop_and_execute_use(&mut world, cid),
+        Err(crate::return_value::ReturnValue::NotEnoughRoom)
+    );
+    assert_eq!(
+        crate::return_value::ReturnValue::NotEnoughRoom.description(),
+        "There is not enough room."
+    );
+    assert_eq!(ammo_rune_count(&world, cid), 1, "NOROOM must not consume");
+    let poff = world.sessions.outgoing.get(&conn).is_some_and(|pkts| {
+        pkts.iter()
+            .any(|p| p.len() >= 7 && p[0] == 0x83 && p[p.len() - 1] == 3)
+    });
+    assert!(!poff, "NOROOM is outside the try: no POFF");
+}
+
 /// Exhausted SD on empty ground: EXHAUSTED is thrown before NOCREATURE
 /// (`magic.cc:4085-4107`) — no POFF, no damage-variation draw.
 #[test]

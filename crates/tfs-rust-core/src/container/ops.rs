@@ -957,6 +957,47 @@ mod depot_query_tests {
         assert_eq!(world.items.get(stored).map(|i| i.count), Some(60));
     }
 
+    /// `CheckDepotSpace(…, 0)` from `Merge` (`operate.cc:665-670`): a depot already over its
+    /// limit refuses a merge from outside it with CONTAINERFULL.
+    #[test]
+    fn merge_onto_depot_stack_refused_when_over_limit() {
+        let mut world = minimal_world();
+        if let Some(it) = std::sync::Arc::make_mut(&mut world.items_db)
+            .items
+            .get_mut(&tfs_rust_common::ItemTypeId(2148))
+        {
+            it.flags |= 1 << 7; // ItemType::FLAG_STACKABLE
+        }
+        let (cid, chest) = classic_depot_with_limit_one(&mut world);
+        let stored = world.items.insert(Item::new(2148, 50));
+        world
+            .container_add_thing(chest, 0, stored)
+            .expect("stack in chest");
+        // Limit drops below what the depot holds (premium lapsed).
+        if let Some(c) = world.container_registry.get_mut(chest) {
+            c.max_depot_items = 0;
+        }
+
+        let bp = world.items.insert(Item::new_single(1987));
+        world
+            .internal_add_item_to_inventory_slot(
+                cid,
+                crate::inventory::InventorySlot::Backpack as u8,
+                bp,
+            )
+            .expect("backpack");
+        let carried = world.items.insert(Item::new(2148, 10));
+        world
+            .container_add_thing(bp, 0, carried)
+            .expect("coins in backpack");
+
+        // Straight to `Merge`: the leftover move would refuse on its own count.
+        let ret = world.stack_merge_772(Some(cid), carried, stored, 10, CylinderFlags::NONE);
+        assert_eq!(ret, Err(ReturnValue::ContainerNotEnoughRoom));
+        assert_eq!(world.items.get(stored).map(|i| i.count), Some(50));
+        assert_eq!(world.items.get(carried).map(|i| i.count), Some(10));
+    }
+
     /// 772: depot count excludes the chest itself (`CountObjects(locker) - 1`).
     /// Adding to the chest when the locker has only the chest (0 real items) should
     /// succeed when max_depot_items = 1.

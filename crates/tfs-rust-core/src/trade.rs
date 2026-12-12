@@ -1074,6 +1074,36 @@ mod tests {
         assert!(!conn_got_text(&world, ConnId(1), no_room));
     }
 
+    /// `crplayer.cc:900-902`: over capacity → TOOHEAVY, "This object is too heavy."
+    /// (`sending.cc:300`), sent to the receiver only.
+    #[test]
+    fn accept_over_capacity_says_too_heavy() {
+        let (mut world, a, b, gold_a, gold_b) = two_traders();
+        equip_backpack(&mut world, a);
+        equip_backpack(&mut world, b);
+        if let Some(p) = world.creatures.player_mut(b) {
+            p.capacity = 0;
+            p.inventory_weight = 1;
+        }
+        world.internal_start_trade(a, b, gold_a, None).unwrap();
+        world.internal_start_trade(b, a, gold_b, None).unwrap();
+        world.player_accept_trade(a);
+        world.sessions.outgoing.clear();
+        world.player_accept_trade(b);
+        assert!(world.trades.sides.is_empty());
+        assert!(conn_got_text(
+            &world,
+            ConnId(2),
+            "This object is too heavy."
+        ));
+        assert!(!conn_got_text(&world, ConnId(2), "too heavy for you"));
+        assert!(!conn_got_text(
+            &world,
+            ConnId(1),
+            "This object is too heavy."
+        ));
+    }
+
     /// A full backpack is fine when a body slot is free: the object goes there.
     #[test]
     fn accept_with_full_backpack_uses_a_free_body_slot() {
