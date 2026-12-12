@@ -35,8 +35,8 @@ pub struct DoorIdTables {
     pub locked: HashSet<u16>,
     pub open_extra: HashSet<u16>,
     pub closed_extra: HashSet<u16>,
-    pub open_house: HashSet<u16>,
-    pub closed_house: HashSet<u16>,
+    /// 7.72 `NameDoor` types (`objects.srv`) → `NamedoorTarget`.
+    pub name_door: HashMap<u16, u16>,
     pub open_quest: HashSet<u16>,
     pub closed_quest: HashSet<u16>,
     pub open_level: HashSet<u16>,
@@ -49,13 +49,15 @@ pub struct DoorIdTables {
 
 impl DoorIdTables {
     fn is_open_toggle(&self, id: u16) -> bool {
-        self.open.contains(&id) || self.open_extra.contains(&id) || self.open_house.contains(&id)
+        self.open.contains(&id) || self.open_extra.contains(&id)
     }
 
     fn is_closed_toggle(&self, id: u16) -> bool {
-        self.closed.contains(&id)
-            || self.closed_extra.contains(&id)
-            || self.closed_house.contains(&id)
+        self.closed.contains(&id) || self.closed_extra.contains(&id)
+    }
+
+    pub(crate) fn is_name_door(&self, id: u16) -> bool {
+        self.name_door.contains_key(&id)
     }
 
     fn is_key_door(&self, id: u16) -> bool {
@@ -100,8 +102,7 @@ fn load_from_file(path: &Path) -> ScriptResult<DoorIdTables> {
         locked: parse_id_set(&root, "locked")?,
         open_extra: parse_id_set(&root, "openExtra")?,
         closed_extra: parse_id_set(&root, "closedExtra")?,
-        open_house: parse_id_set(&root, "openHouse")?,
-        closed_house: parse_id_set(&root, "closedHouse")?,
+        name_door: parse_id_map(&root, "nameDoor")?,
         open_quest: parse_id_set(&root, "openQuest")?,
         closed_quest: parse_id_set(&root, "closedQuest")?,
         open_level: parse_id_set(&root, "openLevel")?,
@@ -173,6 +174,10 @@ fn use_door(
     item_type: ItemTypeId,
     to: Position,
 ) -> bool {
+    // 7.72 `Use` tries `NAMEDOOR` before level and quest doors (`operate.c:1695`).
+    if let Some(&target) = world.door_ids.name_door.get(&item_type.get()) {
+        return use_name_door(world, cid, item_id, ItemTypeId(target));
+    }
     if world.door_ids.closed_quest.contains(&item_type.get()) {
         return use_quest_door(world, cid, item_id, item_type, to);
     }
@@ -184,20 +189,12 @@ fn use_door(
         return true;
     }
     if world.door_ids.is_open_toggle(item_type.get()) {
-        if is_house_door(world, item_type) && !name_door_allowed(world, cid, item_id) {
-            send_text(world, cid, MESSAGE_STATUS_SMALL, "Sorry, not possible.");
-            return true;
-        }
         world.clear_field(item_id, None);
         let to_type = change_target(world, item_type, item_type.saturating_sub(1).get());
         transform(world, item_id, ItemTypeId(to_type));
         return true;
     }
     if world.door_ids.is_closed_toggle(item_type.get()) {
-        if is_house_door(world, item_type) && !name_door_allowed(world, cid, item_id) {
-            send_text(world, cid, MESSAGE_STATUS_SMALL, "Sorry, not possible.");
-            return true;
-        }
         let to_type = change_target(world, item_type, item_type.saturating_add(1).get());
         transform(world, item_id, ItemTypeId(to_type));
         return true;
@@ -215,9 +212,23 @@ fn change_target(world: &GameWorld, item_type: ItemTypeId, usual: u16) -> u16 {
         .unwrap_or(usual)
 }
 
-fn is_house_door(world: &GameWorld, item_type: ItemTypeId) -> bool {
-    world.door_ids.closed_house.contains(&item_type.get())
-        || world.door_ids.open_house.contains(&item_type.get())
+/// 7.72 `UseNameDoor` (`moveuse.c:1470-1506`): refuse with `NOTACCESSIBLE` unless the
+/// player may open it, clear the field when the target is `UNPASS`, then change the door.
+fn use_name_door(
+    world: &mut GameWorld,
+    cid: CreatureId,
+    item_id: ItemId,
+    target: ItemTypeId,
+) -> bool {
+    if !name_door_allowed(world, cid, item_id) {
+        send_text(world, cid, MESSAGE_STATUS_SMALL, "Sorry, not possible.");
+        return true;
+    }
+    if world.items_db.is_unpassable(target) {
+        world.clear_field(item_id, None);
+    }
+    transform(world, item_id, target);
+    true
 }
 
 /// `UseNameDoor` (`moveuse.cc:2034`): owner, `OPEN_NAMEDOORS`, or `MayOpenDoor`.
@@ -415,6 +426,19 @@ pub(crate) fn close_doors_on_separation(world: &mut GameWorld, cid: CreatureId, 
         if close_on_separation(world, cid, item.item_id) {
             break;
         }
+    }
+}
+
+/// 7.72 `Delete` of a creature (`operate.c:1157`, via `~TCreature` → `DelOnMap`) runs the
+/// same `SeparationEvent` as a step: logout, death or script removal on an open level or
+/// quest door closes it and pushes the rest of the field (a death corpse) aside.
+pub(crate) fn close_doors_on_removal(world: &mut GameWorld, cid: CreatureId, at: Position) {
+    let on_field = world
+        .map
+        .get_tile(at)
+        .is_some_and(|t| t.body().creatures().contains(&cid));
+    if on_field {
+        close_doors_on_separation(world, cid, at);
     }
 }
 
@@ -618,18 +642,41 @@ mod tests {
     }
 
     fn house_door(world: &mut GameWorld, owner: Option<u32>, text: &str) -> (ItemId, CreatureId) {
+        world.door_ids.name_door.insert(1210, 1211);
+        world.door_ids.name_door.insert(1211, 1210);
+        register_types(world, &[1210, 1211]);
+        name_door_in_house(world, 1210, owner, text)
+    }
+
+    const GROUND: ItemTypeId = ItemTypeId(100);
+
+    fn register_ground(world: &mut GameWorld) {
+        Arc::get_mut(&mut world.items_db)
+            .expect("unique items_db")
+            .items
+            .insert(
+                GROUND,
+                crate::test_support::synthetic_ground_item_type(GROUND, 100),
+            );
+    }
+
+    /// House tile at (10,10,7) holding `door_type`, with player Alice (guid 1) on (10,11,7).
+    fn name_door_in_house(
+        world: &mut GameWorld,
+        door_type: u16,
+        owner: Option<u32>,
+        text: &str,
+    ) -> (ItemId, CreatureId) {
         use crate::cylinder::Cylinder;
         use crate::tile::{HouseTile, Tile, TileBody};
         use tfs_rust_common::enums::ZoneType;
         let pos = Position::new(10, 10, 7);
-        world.door_ids.closed_house.insert(1210);
-        world.door_ids.open_house.insert(1211);
-        register_types(world, &[1210, 1211]);
+        register_ground(world);
         world.map.insert_tile(
             pos,
             Tile::House(HouseTile {
                 inner: TileBody {
-                    ground: Some(ItemTypeId(1)),
+                    ground: Some(GROUND),
                     ground_item: None,
                     stacks: None,
                     flags: 0,
@@ -643,15 +690,159 @@ mod tests {
                 .houses
                 .set_owner(7, tfs_rust_common::PlayerGuid::new(guid));
         }
-        let mut door = Item::new_single(1210);
+        let mut door = Item::new_single(door_type);
         door.parent = Some(Cylinder::Tile { pos });
         if !text.is_empty() {
             door.set_text(text);
         }
         let door_id = world.items.insert(door);
         world.map.get_tile_mut(pos).unwrap().add_item(door_id);
-        let cid = insert_player(world, test_player("Alice", pos));
+        let cid = insert_player(world, test_player("Alice", Position::new(10, 11, 7)));
         (door_id, cid)
+    }
+
+    fn data_door_world() -> GameWorld {
+        let mut world = minimal_world();
+        world.door_ids = load_from_data_dir(&workspace_data());
+        world
+    }
+
+    /// `UseNameDoor` (`moveuse.c:1470-1506`): the owner opens 5082 to its `NamedoorTarget`.
+    #[test]
+    fn name_door_5082_owner_opens_to_1639() {
+        let mut world = data_door_world();
+        register_types(&mut world, &[5082, 1639]);
+        let (door_id, cid) = name_door_in_house(&mut world, 5082, Some(1), "");
+        assert!(world.house_door_can_use_or_deny(cid, door_id).is_ok());
+        assert!(try_use(
+            &mut world,
+            cid,
+            door_id,
+            None,
+            Position::new(10, 10, 7)
+        ));
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1639)
+        );
+    }
+
+    /// `UseNameDoor` throws `NOTACCESSIBLE` for a player who is neither owner nor listed.
+    #[test]
+    fn name_door_5082_stranger_is_refused() {
+        let mut world = data_door_world();
+        register_types(&mut world, &[5082, 1639]);
+        if let Some(t) = Arc::get_mut(&mut world.items_db)
+            .expect("unique items_db")
+            .items
+            .get_mut(&ItemTypeId(5082))
+        {
+            t.type_tag = tfs_rust_content::items::ITEM_TYPE_DOOR;
+        }
+        let (door_id, cid) = name_door_in_house(&mut world, 5082, Some(99), "bob\n");
+        let refusal = world.house_door_can_use_or_deny(cid, door_id);
+        assert_eq!(refusal, Err(crate::return_value::ReturnValue::NotPossible));
+        assert_eq!(
+            crate::return_value::ReturnValue::NotPossible.description(),
+            "Sorry, not possible."
+        );
+        assert!(try_use(
+            &mut world,
+            cid,
+            door_id,
+            None,
+            Position::new(10, 10, 7)
+        ));
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(5082)
+        );
+    }
+
+    /// Closing 2339 to the `UNPASS` 2338 runs `ClearField` first (`moveuse.c:1504`).
+    #[test]
+    fn closing_name_door_2339_clears_the_field() {
+        let mut world = data_door_world();
+        register_types(&mut world, &[2338, 2339]);
+        if let Some(t) = Arc::get_mut(&mut world.items_db)
+            .expect("unique items_db")
+            .items
+            .get_mut(&ItemTypeId(2338))
+        {
+            t.block_solid_override = Some(true);
+        }
+        let (door_id, cid) = name_door_in_house(&mut world, 2339, Some(1), "");
+        let door_pos = Position::new(10, 10, 7);
+        let east = Position::new(11, 10, 7);
+        crate::test_support::ensure_walkable_tile(&mut world.map, east, GROUND);
+        let guest = insert_player(&mut world, test_player("Guest", door_pos));
+        world.map.register_creature_at(door_pos, guest);
+
+        assert!(try_use(&mut world, cid, door_id, None, door_pos));
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(2338)
+        );
+        assert_eq!(world.creatures.get(guest).unwrap().position(), east);
+    }
+
+    /// Open quest door 1643 at (20,20,7) with the player standing in it; east is free.
+    fn player_in_open_quest_door(world: &mut GameWorld) -> (ItemId, CreatureId) {
+        use crate::cylinder::CylinderFlags;
+        register_ground(world);
+        register_types(world, &[1642, 1643, 4240]);
+        let door_pos = Position::new(20, 20, 7);
+        for p in [door_pos, Position::new(21, 20, 7)] {
+            crate::test_support::ensure_walkable_tile(&mut world.map, p, GROUND);
+        }
+        let door_id = world.items.insert(Item::new_single(1643));
+        world
+            .internal_add_item_to_tile(door_pos, door_id, CylinderFlags::NO_LIMIT)
+            .expect("door");
+        let cid = insert_player(world, {
+            let mut p = test_player("Leaver", door_pos);
+            p.exact_lethal_blow = false;
+            p
+        });
+        world.map.register_creature_at(door_pos, cid);
+        (door_id, cid)
+    }
+
+    /// `~TCreature` → `Delete` → `SeparationEvent` (`operate.c:1157`): logging out in an
+    /// open quest door closes it.
+    #[test]
+    fn logout_in_open_quest_door_closes_it() {
+        let mut world = data_door_world();
+        let (door_id, cid) = player_in_open_quest_door(&mut world);
+        world.remove_creature(cid);
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1642)
+        );
+    }
+
+    /// Death lays the corpse first (`crmain.c:449`); the removal then closes the door and
+    /// `ClearField` pushes the corpse east.
+    #[test]
+    fn death_in_open_quest_door_closes_it_and_pushes_the_corpse() {
+        let mut world = data_door_world();
+        let (door_id, cid) = player_in_open_quest_door(&mut world);
+        world.apply_creature_death(cid);
+        assert_eq!(
+            world.items.get(door_id).unwrap().item_type,
+            ItemTypeId(1642)
+        );
+        let corpse = world
+            .items
+            .iter()
+            .find(|(_, i)| i.item_type == ItemTypeId(4240))
+            .map(|(_, i)| i.parent);
+        assert_eq!(
+            corpse,
+            Some(Some(crate::cylinder::Cylinder::Tile {
+                pos: Position::new(21, 20, 7)
+            }))
+        );
     }
 
     #[test]

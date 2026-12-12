@@ -870,9 +870,7 @@ impl GameWorld {
         };
         let item_type = item.item_type;
         let door_id = item.attributes.as_ref().map_or(0, |a| a.get_door_id());
-        let house_sprite = self.door_ids.closed_house.contains(&item_type.get())
-            || self.door_ids.open_house.contains(&item_type.get());
-        if house_sprite {
+        if self.door_ids.is_name_door(item_type.get()) {
             return if crate::doors::name_door_allowed(self, cid, item_id) {
                 Ok(())
             } else {

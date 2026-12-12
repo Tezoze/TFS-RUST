@@ -133,6 +133,9 @@ impl GameWorld {
         });
 
         if let Some(p) = pos {
+            // `~TCreature` → `DelOnMap` → `Delete` runs `SeparationEvent` while the body is
+            // still on the field, after a death corpse is laid (`operate.c:1157`).
+            crate::doors::close_doors_on_removal(self, id, p);
             // 772 `TNPC::CreatureMoveStimulus` with OBJECT_DELETED — prune queue / VANISH focus.
             self.npc_dispatch_creature_move(id, p, p, true);
             tracing::debug!(?id, at = ?p, "unregistering creature from map");
