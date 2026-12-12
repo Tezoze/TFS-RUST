@@ -91,7 +91,6 @@ yellAlwaysAllowPremium = false
 depotFreeLimit = 2000
 depotPremiumLimit = 10000
 defaultWorldLight = true -- false lets Lua setWorldLight win
-itemsDecayInsideDepots = false
 
 -- Monster despawn / walk-back
 deSpawnRange = 2

@@ -364,9 +364,6 @@ impl GameWorld {
             .unwrap_or_else(|_| crate::config::ChatConfig::defaults());
         let pvp_config = crate::config::PvpConfig::from_config(config.as_ref())
             .unwrap_or_else(|_| crate::config::PvpConfig::defaults());
-        let items_decay_inside_depots =
-            crate::config::get_bool_or(config.as_ref(), "itemsDecayInsideDepots", false)
-                .unwrap_or(false);
         let mut world = Self {
             creatures: crate::creature::store::CreatureStore::new(),
             items,
@@ -464,7 +461,6 @@ impl GameWorld {
                 connection: connection_config,
                 chat: chat_config,
                 pvp: pvp_config,
-                items_decay_inside_depots,
             },
             clock: crate::world::clock::WorldClock::default(),
             scratch: crate::world::scratch::WorldScratch::default(),
