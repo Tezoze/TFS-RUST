@@ -273,35 +273,34 @@ impl GameWorld {
         }
 
         if !forced {
-            let has_access = player.ghost_mode;
-            if !has_access {
-                // TFS Infight residual before sticky `LogoutAllowed` (`protocolgame.cpp:351`).
-                if let Some(player) = self.creatures.player(cid) {
-                    let pos = player.base.position;
-                    let has_infight = player
-                        .base
-                        .active_conditions
-                        .iter()
-                        .any(|c| c.ctype == ConditionType::Infight);
-                    let in_pz = self
-                        .map
-                        .get_tile(pos)
-                        .is_some_and(|t| t.body().zone == ZoneType::Protection);
-                    if has_infight && !in_pz {
-                        self.send_cancel_message(conn_id, ReturnValue::YouMayNotLogoutDuringAFight);
-                        return false;
-                    }
+            // No rights exemption: `LogoutPossible` checks the no-logout field for everyone;
+            // `NO_LOGOUT_BLOCK` only stops the combat lock being set (`crmain.cc:417-438`).
+            // TFS Infight residual before sticky `LogoutAllowed` (`protocolgame.cpp:351`).
+            if let Some(player) = self.creatures.player(cid) {
+                let pos = player.base.position;
+                let has_infight = player
+                    .base
+                    .active_conditions
+                    .iter()
+                    .any(|c| c.ctype == ConditionType::Infight);
+                let in_pz = self
+                    .map
+                    .get_tile(pos)
+                    .is_some_and(|t| t.body().zone == ZoneType::Protection);
+                if has_infight && !in_pz {
+                    self.send_cancel_message(conn_id, ReturnValue::YouMayNotLogoutDuringAFight);
+                    return false;
                 }
-                match self.player_logout_possible(cid) {
-                    LogoutPossible::Ok => {}
-                    LogoutPossible::Combat => {
-                        self.send_cancel_message(conn_id, ReturnValue::YouMayNotLogoutDuringAFight);
-                        return false;
-                    }
-                    LogoutPossible::NoLogoutField => {
-                        self.send_cancel_message(conn_id, ReturnValue::YouCannotLogoutHere);
-                        return false;
-                    }
+            }
+            match self.player_logout_possible(cid) {
+                LogoutPossible::Ok => {}
+                LogoutPossible::Combat => {
+                    self.send_cancel_message(conn_id, ReturnValue::YouMayNotLogoutDuringAFight);
+                    return false;
+                }
+                LogoutPossible::NoLogoutField => {
+                    self.send_cancel_message(conn_id, ReturnValue::YouCannotLogoutHere);
+                    return false;
                 }
             }
 
@@ -696,7 +695,8 @@ impl GameWorld {
     /// or after AoL consume in [`Self::consume_amulet_of_loss_on_death`].
     /// Corpse type by sex from the human race (`human.mon` `Corpses = 4240, 4247`,
     /// `crmain.cc:228-230`). Default player mode is SOME (`crplayer.cc:30`).
-    pub(crate) fn player_death_drop_inventory(&mut self, victim: CreatureId) {
+    /// Returns the corpse when it landed on the tile (the pack `onDeath` corpse argument).
+    pub(crate) fn player_death_drop_inventory(&mut self, victim: CreatureId) -> Option<ItemId> {
         const DEAD_HUMAN_MALE: u16 = 4240;
         const DEAD_HUMAN_FEMALE: u16 = 4247;
 
@@ -725,7 +725,7 @@ impl GameWorld {
                         p.base.max_health,
                     ),
                 ),
-                _ => return,
+                _ => return None,
             };
 
         // LoseInventory (`crplayer.c` `~TPlayer`, then `crmain.c` `~TCreature`): an amulet
@@ -758,10 +758,10 @@ impl GameWorld {
             self.now_ms(),
         );
         self.decay.schedule(corpse_id, decay_deadline, decay_to);
-        if self
+        let placed = self
             .internal_add_item_to_tile(pos, corpse_id, crate::cylinder::CylinderFlags::NO_LIMIT)
-            .is_err()
-        {
+            .is_ok();
+        if !placed {
             tracing::warn!(?pos, "player corpse could not be placed on tile");
         }
 
@@ -808,6 +808,7 @@ impl GameWorld {
         // `Player::dropLoot` — `800src/player.cpp`. Client 7.9+ puts a bag in the
         // backpack slot when that slot is empty after the drop (including AoL / keep).
         self.grant_empty_backpack_bag(victim);
+        placed.then_some(corpse_id)
     }
 
     fn grant_empty_backpack_bag(&mut self, victim: CreatureId) {
