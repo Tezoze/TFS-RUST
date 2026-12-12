@@ -220,6 +220,12 @@ impl GameWorld {
             return;
         }
 
+        // `Change` closes every window on a container that stops being one, before
+        // `ChangeObject` (`operate.c:1077` `CloseContainer(Obj, true)`).
+        if self.items_db.is_container(old_type) && !self.items_db.is_container(new_type) {
+            self.auto_close_all_containers_for_item(item_id);
+        }
+
         // Use the maintained parent only. `resolve_item_parent_cylinder` would
         // scan every registered container (and used to walk the whole map) when
         // parent is None — the mailbox stamp path detaches first (`SendMail`).
@@ -384,7 +390,7 @@ impl GameWorld {
             .map_or(0, |t| t.max_items as usize)
     }
 
-    /// Decompile `Empty(Con, Remainder)` before expire transform (`operate.cc`).
+    /// `Empty(Con, Rest)` before expire transform (`operate.c:1184`): close all windows, then trim.
     ///
     /// Corpse: delete excess beyond `remainder`. Non-corpse: move excess to parent cylinder.
     /// Batch path: snapshot children once, incremental chain deltas, one carry-weight notify.
@@ -398,13 +404,16 @@ impl GameWorld {
 
         // Ensure registry entry so we can iterate children (map corpses may be lazy).
         self.hydrate_container_if_needed(container_id);
-        let Some((_viewers, children)) = self
+        let Some(children) = self
             .container_registry
             .get(container_id)
-            .map(|c| (c.open_by.clone(), c.items.clone()))
+            .map(|c| c.items.clone())
         else {
             return;
         };
+
+        // `CloseContainer(Con, true)` runs unconditionally, before the count check.
+        self.auto_close_all_containers_for_item(container_id);
 
         let count = children.len();
         if count <= remainder {
@@ -453,10 +462,6 @@ impl GameWorld {
                 self.move_detached_item_to_parent_of(container_id, child);
             }
         }
-
-        // 772 `CloseContainer(Con, false)` keeps the window open and refreshes it when the
-        // container is still accessible (`operate.cc:1060-1100`).
-        self.refresh_container_ui_for_all_viewers(container_id);
     }
 
     fn is_corpse_item_type(&self, item_type: ItemTypeId) -> bool {

@@ -945,3 +945,112 @@ fn remove_magic_field_clears_magicfield_flag() {
         "removing magic field must clear MAGICFIELD flag"
     );
 }
+
+/// Open a window on `container` for a fresh viewer on `pos`; returns `(viewer, client_cid)`.
+fn open_window_for_viewer(
+    world: &mut GameWorld,
+    conn: tfs_rust_common::ConnId,
+    pos: Position,
+    container: ItemId,
+) -> (crate::ids::CreatureId, u8) {
+    let viewer = crate::test_support::insert_spectator_player(
+        world,
+        conn,
+        crate::test_support::test_player("Viewer", pos),
+    );
+    let ccid = world
+        .container_registry
+        .assign_cid(viewer, container)
+        .expect("cid");
+    world.sessions.outgoing.clear();
+    (viewer, ccid)
+}
+
+fn sent_close_container(world: &GameWorld, conn: tfs_rust_common::ConnId, ccid: u8) -> bool {
+    world
+        .sessions
+        .outgoing
+        .get(&conn)
+        .is_some_and(|pkts| pkts.iter().any(|p| p.as_ref() == [0x6F, ccid]))
+}
+
+/// `Empty` closes windows before the count check (`operate.c:1184`), even with no excess.
+#[test]
+fn corpse_decay_closes_open_window_even_without_excess() {
+    use crate::container::Container;
+    use std::collections::HashMap;
+
+    let mut world = minimal_world();
+    world.clock.server_ms = 1_000;
+    let mut stage1 = ItemType::default();
+    stage1.group = ItemType::GROUP_CONTAINER;
+    stage1.max_items = 10;
+    stage1.decay_time = 10;
+    stage1.decay_to = 4241;
+    stage1.xml_attributes = HashMap::from([("corpsetype".into(), "blood".into())]);
+    register_type(&mut world, ItemTypeId(4240), stage1.clone());
+    stage1.decay_to = 0;
+    register_type(&mut world, ItemTypeId(4241), stage1);
+
+    let pos = Position::new(70, 70, 7);
+    let corpse = place_on_tile(&mut world, pos, ItemTypeId(4240));
+    world
+        .container_registry
+        .register(Container::new(corpse, 10));
+    let loot = world.items.insert(Item::new_single(2148));
+    if let Some(cont) = world.container_registry.get_mut(corpse) {
+        let _ = cont.add_item(loot);
+    }
+    let conn = tfs_rust_common::ConnId(41);
+    let (viewer, ccid) = open_window_for_viewer(&mut world, conn, pos, corpse);
+
+    world.start_decay(corpse);
+    let expired = world.decay.tick(world.clock.server_ms + 10_000);
+    world.process_decay_expiry(&expired);
+
+    assert_eq!(
+        world.items.get(corpse).map(|i| i.item_type),
+        Some(ItemTypeId(4241))
+    );
+    assert!(sent_close_container(&world, conn, ccid));
+    assert!(
+        world
+            .container_registry
+            .open_container_entries(viewer)
+            .is_empty()
+    );
+    assert!(world.items.get(loot).is_some());
+}
+
+/// `Change` to a non-container closes every window first (`operate.c:1077`).
+#[test]
+fn container_to_non_container_change_closes_window() {
+    use crate::container::Container;
+
+    let mut world = minimal_world();
+    let mut bag = ItemType::default();
+    bag.group = ItemType::GROUP_CONTAINER;
+    bag.max_items = 8;
+    register_type(&mut world, ItemTypeId(4241), bag);
+    register_type(&mut world, ItemTypeId(4242), ItemType::default());
+
+    let pos = Position::new(72, 70, 7);
+    let cont = place_on_tile(&mut world, pos, ItemTypeId(4241));
+    world.container_registry.register(Container::new(cont, 8));
+    let conn = tfs_rust_common::ConnId(42);
+    let (viewer, ccid) = open_window_for_viewer(&mut world, conn, pos, cont);
+
+    world.change_item_type(cont, ItemTypeId(4242));
+
+    assert_eq!(
+        world.items.get(cont).map(|i| i.item_type),
+        Some(ItemTypeId(4242))
+    );
+    assert!(sent_close_container(&world, conn, ccid));
+    assert!(
+        world
+            .container_registry
+            .open_container_entries(viewer)
+            .is_empty()
+    );
+}
