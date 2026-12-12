@@ -591,6 +591,9 @@ impl GameWorld {
         // `text` — not `spell.words` (which is comma-separated for matching) —
         // so the chat shows exactly what the player typed.
         self.broadcast_creature_say_from(cid, TALKTYPE_SAY, text, talk_pos);
+        // 772 `Talk` (`operate.c`): a successful cast (types 2-4) continues as TALK_SAY, so
+        // NPCs in range hear the words; failed casts and house spells returned above.
+        crate::npc::deliver_npc_say_stimuli(self, cid, text);
 
         true // Text consumed — chat broadcast already done above.
     }
@@ -621,9 +624,9 @@ impl GameWorld {
 
         let player_guid = player.guid;
         let guild_name = player.social.guild_name.clone();
-        let mut channel_list =
-            self.chat
-                .get_channel_list(cid, Some(player_guid), Some(guild_name.as_str()));
+        let mut channel_list = self
+            .chat
+            .get_channel_list(Some(player_guid), Some(guild_name.as_str()));
         // 7.72 `SendChannels` lists every `ChannelAvailable` channel: the restricted ones
         // (Gamemaster, Tutor, Rule Violations) when their `canJoin` lets the player in.
         let restricted: Vec<(u16, String)> = self
@@ -689,7 +692,7 @@ impl GameWorld {
             let is_owner = self
                 .chat
                 .get_private_channel(channel_id)
-                .is_some_and(|pc| pc.owner == cid);
+                .is_some_and(|pc| pc.owner == player_guid);
             let is_invited = self
                 .chat
                 .get_private_channel(channel_id)
@@ -747,7 +750,7 @@ impl GameWorld {
         if self.chat.is_user_in_channel(channel_id, cid) {
             crate::lua::scope::fire_channel_on_leave(self, channel_id, cid);
         }
-        self.chat.remove_user_from_channel(channel_id, cid);
+        self.chat.leave_channel(channel_id, cid);
     }
 
     /// TFS `Chat::talkToChannel` — `chat.cpp:107-117`.

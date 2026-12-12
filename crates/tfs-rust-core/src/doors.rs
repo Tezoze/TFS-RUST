@@ -188,18 +188,30 @@ fn use_door(
         send_text(world, cid, MESSAGE_INFO_DESCR, "It is locked.");
         return true;
     }
-    if world.door_ids.is_open_toggle(item_type.get()) {
+    let usual = if world.door_ids.is_open_toggle(item_type.get()) {
+        item_type.saturating_sub(1)
+    } else if world.door_ids.is_closed_toggle(item_type.get()) {
+        item_type.saturating_add(1)
+    } else {
+        return false;
+    };
+    let to_type = ItemTypeId(change_target(world, item_type, usual.get()));
+    use_change_object(world, item_id, item_type, to_type);
+    true
+}
+
+/// 7.72 `UseChangeObject` (`moveuse.c:1603-1621`): an object turning from passable into
+/// `UNPASS` clears its field first; the `UNLAY` arm runs in `transform_item`.
+fn use_change_object(
+    world: &mut GameWorld,
+    item_id: ItemId,
+    item_type: ItemTypeId,
+    to_type: ItemTypeId,
+) {
+    if !world.items_db.is_unpassable(item_type) && world.items_db.is_unpassable(to_type) {
         world.clear_field(item_id, None);
-        let to_type = change_target(world, item_type, item_type.saturating_sub(1).get());
-        transform(world, item_id, ItemTypeId(to_type));
-        return true;
     }
-    if world.door_ids.is_closed_toggle(item_type.get()) {
-        let to_type = change_target(world, item_type, item_type.saturating_add(1).get());
-        transform(world, item_id, ItemTypeId(to_type));
-        return true;
-    }
-    false
+    transform(world, item_id, to_type);
 }
 
 /// 7.72 `ChangeTarget` of a door used by hand (`objects.srv`); `usual` is `id ± 1`.
@@ -696,9 +708,22 @@ mod tests {
             door.set_text(text);
         }
         let door_id = world.items.insert(door);
-        world.map.get_tile_mut(pos).unwrap().add_item(door_id);
+        world
+            .internal_add_item_to_tile(pos, door_id, crate::cylinder::CylinderFlags::NO_LIMIT)
+            .expect("door");
         let cid = insert_player(world, test_player("Alice", Position::new(10, 11, 7)));
         (door_id, cid)
+    }
+
+    /// Give `ids` 772 field priority `order` (always-on-top: 2 = Bottom, 3 = Top).
+    fn set_on_top(world: &mut GameWorld, ids: &[u16], order: u8) {
+        let db = Arc::get_mut(&mut world.items_db).expect("unique items_db");
+        for &id in ids {
+            if let Some(t) = db.items.get_mut(&ItemTypeId(id)) {
+                t.flags |= 1 << 13; // FLAG_ALWAYSONTOP
+                t.always_on_top_order = order;
+            }
+        }
     }
 
     fn data_door_world() -> GameWorld {
@@ -764,6 +789,7 @@ mod tests {
     fn closing_name_door_2339_clears_the_field() {
         let mut world = data_door_world();
         register_types(&mut world, &[2338, 2339]);
+        set_on_top(&mut world, &[2338, 2339], 2);
         if let Some(t) = Arc::get_mut(&mut world.items_db)
             .expect("unique items_db")
             .items
@@ -786,11 +812,46 @@ mod tests {
         assert_eq!(world.creatures.get(guest).unwrap().position(), east);
     }
 
+    /// `UseChangeObject` (`moveuse.c:1615`): closing the passable 2337 into the `UNPASS`
+    /// 2336 clears the field first, so a player standing on it is pushed east.
+    #[test]
+    fn closing_passthrough_2337_pushes_the_player_off() {
+        use crate::cylinder::CylinderFlags;
+        let mut world = data_door_world();
+        register_ground(&mut world);
+        register_types(&mut world, &[2336, 2337]);
+        set_on_top(&mut world, &[2336, 2337], 2);
+        if let Some(t) = Arc::get_mut(&mut world.items_db)
+            .expect("unique items_db")
+            .items
+            .get_mut(&ItemTypeId(2336))
+        {
+            t.block_solid_override = Some(true);
+        }
+        let pos = Position::new(30, 30, 7);
+        let east = Position::new(31, 30, 7);
+        for p in [pos, east] {
+            crate::test_support::ensure_walkable_tile(&mut world.map, p, GROUND);
+        }
+        let table = world.items.insert(Item::new_single(2337));
+        world
+            .internal_add_item_to_tile(pos, table, CylinderFlags::NO_LIMIT)
+            .expect("passthrough");
+        let stander = insert_player(&mut world, test_player("Stander", pos));
+        world.map.register_creature_at(pos, stander);
+        let user = insert_player(&mut world, test_player("User", Position::new(30, 31, 7)));
+
+        assert!(try_use(&mut world, user, table, None, pos));
+        assert_eq!(world.items.get(table).unwrap().item_type, ItemTypeId(2336));
+        assert_eq!(world.creatures.get(stander).unwrap().position(), east);
+    }
+
     /// Open quest door 1643 at (20,20,7) with the player standing in it; east is free.
     fn player_in_open_quest_door(world: &mut GameWorld) -> (ItemId, CreatureId) {
         use crate::cylinder::CylinderFlags;
         register_ground(world);
         register_types(world, &[1642, 1643, 4240]);
+        set_on_top(world, &[1642, 1643], 3);
         let door_pos = Position::new(20, 20, 7);
         for p in [door_pos, Position::new(21, 20, 7)] {
             crate::test_support::ensure_walkable_tile(&mut world.map, p, GROUND);

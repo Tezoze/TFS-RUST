@@ -155,8 +155,11 @@ mapAuthor = ""
 -- RefreshedCylinders = 8: the whole map in 4.8 hours). 0 turns the minute refresh off.
 refreshedCylinders = 8
 
--- House talkactions (`!buyhouse` / `!leavehouse`). AAC auction settlement is
+-- House talkactions (`!buyhouse` / `!leavehouse` / `!sellhouse`). AAC auction settlement is
 -- unchanged; these keys only gate in-game purchase scripts.
+-- houseCommands: false (7.72: houses change hands only by auction or transfer) turns all
+-- three off; true enables them.
+houseCommands = false
 -- useHouseAreaPrices: true → house-prices.ron (house name → Area; rent = sqm × XML size).
 -- false → blanket housePriceEachSQM gold per XML size; -1 keeps XML rent.
 housesOnlyPremium = false

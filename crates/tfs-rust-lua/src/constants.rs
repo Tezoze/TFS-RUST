@@ -382,6 +382,8 @@ fn register_config_keys(lua: &Lua) -> Result<(), mlua::Error> {
     keys.set("GUILHALLS_ONLYFOR_LEADERS", 49i32)?;
     keys.set("HOUSES_ONLY_PREMIUM", 50i32)?;
     keys.set("USE_HOUSE_AREA_PRICES", 51i32)?;
+    // Rust-only `houseCommands`: enables the pack's !buyhouse / !leavehouse / !sellhouse.
+    keys.set("HOUSE_COMMANDS", 53i32)?;
     // TVP `integer_config_t::HOUSE_PRICE` → `housePriceEachSQM`.
     keys.set("HOUSE_PRICE", 8i32)?;
     // TVP `integer_config_t`.

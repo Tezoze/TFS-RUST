@@ -238,9 +238,10 @@ impl GameWorld {
             npc_pos,
             tuning.sleep_search_range_x,
             tuning.sleep_search_range_y,
-            |p| {
-                found = p.base.position.z == npc_pos.z;
-                !found
+            // `TFindCreatures::getNext` (`crmain.c`) has no floor check: any floor counts.
+            |_| {
+                found = true;
+                false
             },
         );
         found
@@ -695,17 +696,14 @@ impl GameWorld {
         let tuning = self.mechanics.profile.npc;
         let npc_name = def.name.clone();
         let premium = self.player_is_premium(player);
-        let premium_promotion = self.premium_promotion_enabled();
 
         let (player_name, sex, level, hp, vocation, maglevel, promoted, pz_block, poison, burning) =
             match self.creatures.get(player) {
                 Some(CreatureKind::Player(p)) => {
-                    let poison = p
-                        .base
-                        .active_conditions
-                        .iter()
-                        .find(|c| c.ctype == ConditionType::Poison)
-                        .map_or(0, |c| c.timer_rounds_left.unwrap_or(1).max(0));
+                    // `TimerValue()` of the poison skill is its damage pool (`evaluate` data 17).
+                    let poison =
+                        super::skill_timer_772::timer_value(self, player, ConditionType::Poison)
+                            .max(0);
                     let burning = p
                         .base
                         .active_conditions
@@ -722,11 +720,10 @@ impl GameWorld {
                         p.base.health,
                         vocation_kind(&self.vocations, p.vocation_id),
                         p.magic_level(),
-                        crate::player::active_vocation::active_promotion(
+                        // Rebuild `react` property 11: `GetRealProfession() >= 10`; premium ignored.
+                        crate::player::active_vocation::is_stored_promoted(
                             &self.vocations,
                             p.vocation_id,
-                            premium,
-                            premium_promotion,
                         ),
                         p.earliest_protection_zone_round > self.clock.round_nr,
                         poison,

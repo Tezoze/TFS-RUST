@@ -1,7 +1,7 @@
 local transformItems = {
 	[2108] = 2109, [2109] = 2108, -- street lamp
 	[2334] = 2335, -- table
-	[2336] = 2337, [2337] = 2336, -- table
+	-- 2336/2337 passthrough: native `doors.rs` (UseChangeObject clears the field).
 	-- 2338-2341 are 7.72 NameDoor types: opened natively by `doors.rs` (UseNameDoor).
 	[2535] = 2536, [2536] = 2535, -- oven
 	[2537] = 2538, [2538] = 2537, -- oven

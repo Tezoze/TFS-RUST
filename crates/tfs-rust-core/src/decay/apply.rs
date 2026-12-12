@@ -507,16 +507,12 @@ impl GameWorld {
         }
     }
 
-    /// Cron apply — all cylinders. Equip branch strips abilities first.
+    /// Cron apply — all cylinders (`ProcessCronSystem`, `operate.c`).
     ///
-    /// O(1) equip resolution via [`Item::parent`] — not `find_equipment_owner` scan.
+    /// A body object's boosts go with its `Change` / `Delete` notify, after the slot
+    /// packet (`cract.c:723-727`), not before it.
     pub(crate) fn process_decay_expiry(&mut self, expired: &[(ItemId, DecayEntry)]) {
         for &(item_id, ref entry) in expired {
-            if let Some(Cylinder::Inventory { player_id, slot }) =
-                self.resolve_item_parent_cylinder(item_id)
-            {
-                self.strip_equip_abilities_keep_type(player_id, item_id, slot);
-            }
             // Scheduler `replace_with: None` means vanish (`decayto` 0).
             match entry.replace_with {
                 Some(id) if id > 0 => {

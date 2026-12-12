@@ -194,6 +194,91 @@ fn unknown_town_leaves_letter_unstamped() {
     assert!(world.item_still_on_mailbox(letter_id));
 }
 
+/// `GetDepotNumber` (`map.c:1052`): a map town outside the `map.dat` depots is no address.
+#[test]
+fn non_depot_town_leaves_letter_unstamped() {
+    let (mut world, pos) = setup_mailbox_world();
+    world.map.towns.insert(
+        10,
+        TownData {
+            id: 10,
+            name: "Rookgaard".into(),
+            temple_position: Position::new(100, 100, 7),
+        },
+    );
+    let start = Position::new(81, 80, 7);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
+    let mut bob = test_player("Bob", start);
+    bob.guid = PlayerGuid::new(7);
+    let cid = insert_player(&mut world, bob);
+    world.player_by_name.insert("Bob".into(), cid);
+    world.player_by_guid.insert(PlayerGuid::new(7), cid);
+
+    let mut rook = Item::new_single(ITEM_LETTER);
+    rook.set_text("Bob\nRookgaard");
+    let rook_id = world.items.insert(rook);
+    world
+        .internal_add_item_to_tile(pos, rook_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("drop");
+    assert_eq!(
+        world.items.get(rook_id).map(|i| i.item_type),
+        Some(ITEM_LETTER)
+    );
+    assert!(world.item_still_on_mailbox(rook_id));
+
+    let mut thais = Item::new_single(ITEM_LETTER);
+    thais.set_text("Bob\nthais");
+    let thais_id = world.items.insert(thais);
+    world
+        .internal_add_item_to_tile(pos, thais_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("drop");
+    assert_eq!(
+        world.items.get(thais_id).map(|i| i.item_type),
+        Some(ITEM_LETTER_STAMPED)
+    );
+    assert!(!world.item_still_on_mailbox(thais_id));
+}
+
+/// `SendMail` (`moveuse.c:630-672`): with the depot not loaded the mail goes to the saved
+/// depot without a capacity check, so a full locker does not refuse it.
+#[test]
+fn full_locker_with_depot_closed_still_gets_mail() {
+    let (mut world, pos) = setup_mailbox_world();
+    let start = Position::new(81, 80, 7);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
+    let mut hero = test_player("Hero", start);
+    hero.guid = PlayerGuid::new(42);
+    let cid = insert_player(&mut world, hero);
+    world.player_by_name.insert("Hero".into(), cid);
+    world.player_by_guid.insert(PlayerGuid::new(42), cid);
+    let locker = world.player_get_depot_locker(cid, 1).expect("locker");
+    for _ in 0..30 {
+        if world.container_is_slot_full(locker) {
+            break;
+        }
+        let filler = world.items.insert(Item::new_single(ITEM_LABEL));
+        crate::house::add_to_container_front(&mut world, locker, filler);
+    }
+    assert!(world.container_is_slot_full(locker), "locker filled");
+
+    let mut letter = Item::new_single(ITEM_LETTER);
+    letter.set_text("Hero\nThais");
+    let letter_id = world.items.insert(letter);
+    world
+        .internal_add_item_to_tile(pos, letter_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("drop");
+    assert_eq!(
+        world.items.get(letter_id).map(|i| i.item_type),
+        Some(ITEM_LETTER_STAMPED)
+    );
+    assert!(
+        world
+            .container_registry
+            .get(locker)
+            .is_some_and(|c| c.items.first() == Some(&letter_id))
+    );
+}
+
 #[test]
 fn parcel_uses_label_text() {
     let (mut world, pos) = setup_mailbox_world();

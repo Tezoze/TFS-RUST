@@ -19,7 +19,6 @@
 ---@field fishing TfsFormulasFishing
 ---@field destroyableStone TfsFormulasDestroyableStone
 ---@field fishingSuccess fun(skill: integer): boolean
----@field buyHouseCommand boolean|nil
 formulas = {}
 
 function formulas.fishingSuccess(skill) end

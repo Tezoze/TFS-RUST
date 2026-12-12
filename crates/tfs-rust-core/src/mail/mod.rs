@@ -174,7 +174,15 @@ impl GameWorld {
         None
     }
 
+    /// `GetDepotNumber` (`map.c:1052`): only the `map.dat` depot towns, compared
+    /// case-insensitively; other map towns (Rookgaard, …) are not mail destinations.
     fn depot_number_for_town(&self, name: &str) -> Option<u32> {
+        if !MAIL_DEPOT_TOWNS
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case(name))
+        {
+            return None;
+        }
         self.map
             .towns
             .iter()
@@ -212,13 +220,15 @@ impl GameWorld {
         town_id: u32,
         kind: MailKind,
     ) -> bool {
-        if self.mail_destination_full(cid, town_id) {
-            return false;
-        }
-        // `SendMail` (`moveuse.cc:630-645`): "New mail has arrived." only when the player has
+        // `SendMail` (`moveuse.c:630-672`): "New mail has arrived." only when the player has
         // this town's depot loaded (`Player->DepotNr == DepotNumber && Player->Depot != NONE`,
         // i.e. standing on its depot switch), not when the locker window happens to be open.
         let locker_open = self.stepping_tiles.open_depot.get(&cid) == Some(&town_id);
+        // Only the loaded depot takes a capacity-checked `Move` (CONTAINERFULL keeps the
+        // mail on the box); otherwise the mail is prepended to the saved depot unchecked.
+        if locker_open && self.mail_destination_full(cid, town_id) {
+            return false;
+        }
         // Depot loaded: `Move` announces the removal, then `CloseContainer(Obj, true)`
         // (`operate.c:934`). Otherwise `SendMail` takes the `Delete` path, which closes
         // the windows before the removal (`operate.c:1146`).
@@ -396,6 +406,19 @@ impl GameWorld {
         });
     }
 }
+
+/// `map.dat` `Depot = (N, "Town", …)` entries 0-8, the towns `GetDepotNumber` knows.
+const MAIL_DEPOT_TOWNS: [&str; 9] = [
+    "Thais",
+    "Carlin",
+    "Kazordoon",
+    "Ab'Dendriel",
+    "Edron",
+    "Darashia",
+    "Venore",
+    "Ankrahmun",
+    "Port Hope",
+];
 
 #[derive(Clone, Copy)]
 enum MailKind {

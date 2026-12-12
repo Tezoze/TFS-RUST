@@ -5,8 +5,8 @@ local config = {
 }
 
 function talkaction.onSay(player, words, param)
-	-- Era knob in `data/formulas/<clientVersion>.lua`; off on 772, where houses are auctioned.
-	if not formulas.buyHouseCommand then
+	-- `config.lua` `houseCommands`; off by default, as 7.72 houses are auctioned.
+	if not configManager.getBoolean(configKeys.HOUSE_COMMANDS) then
 		player:sendTextMessage(MESSAGE_INFO_DESCR, "Buying houses in game is currently disabled.")
 		return false
 	end

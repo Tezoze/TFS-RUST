@@ -1,5 +1,5 @@
-//! Daily house processing — 772 `ProcessHouses` order: auctions then rent.
-//! C++ reference: `houses.cc` `ProcessHouses` (~1943), `FinishAuctions`, `CollectRent`.
+//! Online half of the once-per-start house settlement — 7.72 `InitHouses` order:
+//! auctions then rent (`houses.c:1577-1587`, `FinishAuctions`, `CollectRents`).
 
 use crate::game_world::GameWorld;
 
@@ -37,7 +37,7 @@ impl GameWorld {
     fn settle_auctions_online(&mut self, now: u32) {
         let ids: Vec<u32> = self.houses.list_ids();
         for id in ids {
-            let (owner, bid_end, bidder, bid, rent, town_id, name) = {
+            let (owner, bid_end, bidder, bid, rent, town_id) = {
                 let Some(rec) = self.houses.records.get(&id) else {
                     continue;
                 };
@@ -54,7 +54,6 @@ impl GameWorld {
                     rec.bid,
                     rec.rent,
                     rec.town_id,
-                    rec.name.clone(),
                 )
             };
             let Some(&cid) = self.player_by_guid.get(&PlayerGuid::new(bidder)) else {
@@ -71,11 +70,7 @@ impl GameWorld {
                             rec.clear_bid();
                         }
                         self.houses.mark_persist();
-                        self.house_deliver_letter(
-                            PlayerGuid::new(bidder),
-                            town_id,
-                            format!("You won the auction for {name}."),
-                        );
+                        self.house_deliver_auction_welcome(id, PlayerGuid::new(bidder));
                     }
                 }
                 AuctionOutcome::InsufficientFunds => {
@@ -145,6 +140,17 @@ impl GameWorld {
         }
     }
 
+    /// The one stamped letter of a won auction, into the winner's depot
+    /// (`FinishAuctions`, `houses.c:836-848`), whether the winner is online or not.
+    pub(super) fn house_deliver_auction_welcome(&mut self, house_id: u32, winner: PlayerGuid) {
+        let Some(rec) = self.houses.records.get(&house_id) else {
+            return;
+        };
+        let town_id = rec.town_id;
+        let text = auction_welcome_letter(&rec.name);
+        self.house_deliver_letter(winner, town_id, text);
+    }
+
     pub fn house_rent_period_from_config(&self) -> HouseRentPeriod {
         let raw = crate::config::get_string_or(&self.config, "houseRentPeriod", "monthly")
             .unwrap_or_else(|_| "monthly".into());
@@ -159,4 +165,18 @@ impl GameWorld {
             (days as u32).saturating_mul(86_400)
         }
     }
+}
+
+/// The 7.72 auction welcome letter (`FinishAuctions`, `houses.c:837-845`).
+fn auction_welcome_letter(house_name: &str) -> String {
+    format!(
+        "Welcome!\n\n\
+         Congratulations on your choice\n\
+         for house \"{house_name}\".\n\
+         The rent for the first month\n\
+         has already been debited to your\n\
+         depot. The next rent will be\n\
+         payable in thirty days.\n\
+         Have a good time in your new home!"
+    )
 }

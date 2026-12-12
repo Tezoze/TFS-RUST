@@ -19,7 +19,7 @@ use crate::ids::CreatureId;
 use tfs_rust_lua::ScriptResult;
 
 /// The player's running timer value for `ctype` (`TSkill::TimerValue`, the `Cycle`).
-fn timer_value(world: &GameWorld, player: CreatureId, ctype: ConditionType) -> i32 {
+pub(super) fn timer_value(world: &GameWorld, player: CreatureId, ctype: ConditionType) -> i32 {
     world
         .creatures
         .get(player)

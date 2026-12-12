@@ -1,7 +1,8 @@
 //! Clear occupants when an item becomes `UNPASS` (door close).
 //!
 //! Outcomes: 772 `ClearField` / `MoveAllObjects` / `JumpPossible`
-//! (`moveuse.cc:569-617`, `505-535`; `info.cc:702-726`).
+//! (`moveuse.c:487-502`, `441-458`; `info.cc:702-726`); field order from
+//! `GetObjectPriority` / `PlaceObject` (`map.c:641-700`).
 //! Domain: TFS door scripts call this before `item:transform` to closed.
 
 use tfs_rust_common::Position;
@@ -13,6 +14,13 @@ use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
 
+/// One object of a map field, in 772 field order.
+#[derive(Clone, Copy)]
+enum FieldObject {
+    Item(ItemId),
+    Creature(CreatureId),
+}
+
 /// Direction scan order — must match `ClearField` OffsetX/Y (`moveuse.cc:586-587`).
 const CLEAR_FIELD_DIRS: [Direction; 4] = [
     Direction::East,
@@ -22,8 +30,8 @@ const CLEAR_FIELD_DIRS: [Direction; 4] = [
 ];
 
 impl GameWorld {
-    /// 772 `ClearField(Obj, Exclude)` — shove stack mates off `exclude_item`'s tile before
-    /// the item becomes `UNPASS` (open→closed door).
+    /// 772 `ClearField(Obj, Exclude)` (`moveuse.c:487`) — shove the objects above
+    /// `exclude_item` in field order off its tile before it becomes `UNPASS` (door close).
     ///
     /// `exclude_creature`: SeparationEvent passes the walker so they are not moved again
     /// (`moveuse.cc:2338`). Click-close uses `None`.
@@ -161,49 +169,72 @@ impl GameWorld {
         true
     }
 
-    /// 772 `MoveAllObjects` with `MoveUnmovable = true` (`moveuse.cc:505-535`).
-    /// Processes stack in reverse (decompile recurses `getNextObject` first).
+    /// Objects after `anchor` on the field at `pos`, in 772 field order (`map.c:641`
+    /// `GetObjectPriority`, `PlaceObject`): Clip, Bottom, Top in that order, creatures
+    /// newest first, then other items newest first. Splashes are Clip-priority.
+    fn field_objects_after(&self, pos: Position, anchor: ItemId) -> Vec<FieldObject> {
+        let Some(tile) = self.map.get_tile(pos) else {
+            return Vec::new();
+        };
+        let body = tile.body();
+        let is_low = |iid: ItemId| !self.item_is_cip_priority_bottom(iid);
+        // `down_items` and `creatures` storage order: see `Tile::get_item_stack_pos_cip`.
+        let mut field: Vec<FieldObject> = body
+            .down_items()
+            .iter()
+            .rev()
+            .filter(|&&iid| !is_low(iid))
+            .chain(body.top_items())
+            .map(|&iid| FieldObject::Item(iid))
+            .chain(
+                body.creatures()
+                    .iter()
+                    .rev()
+                    .map(|&c| FieldObject::Creature(c)),
+            )
+            .chain(
+                body.down_items()
+                    .iter()
+                    .filter(|&&iid| is_low(iid))
+                    .map(|&iid| FieldObject::Item(iid)),
+            )
+            .collect();
+        match field
+            .iter()
+            .position(|o| matches!(o, FieldObject::Item(iid) if *iid == anchor))
+        {
+            Some(i) => field.split_off(i + 1),
+            None => Vec::new(),
+        }
+    }
+
+    /// 772 `MoveAllObjects(Obj.getNextObject(), Dest, Exclude, true)` (`moveuse.c:441`):
+    /// moves every object above `anchor`, last in field order first (the corpus recurses
+    /// before moving), so other items go oldest first, then creatures, then a Top object.
+    /// Pools and magic fields are deleted; `Move(..., NoMerge=true)` never stacks onto `to`.
     fn move_all_objects_from_tile(
         &mut self,
         from: Position,
         to: Position,
-        exclude_item: ItemId,
+        anchor: ItemId,
         exclude_creature: Option<CreatureId>,
     ) {
-        let (item_ids, creature_ids) = {
-            let Some(tile) = self.map.get_tile(from) else {
-                return;
+        for object in self.field_objects_after(from, anchor).into_iter().rev() {
+            let iid = match object {
+                FieldObject::Creature(cid) => {
+                    if exclude_creature != Some(cid) {
+                        self.teleport_creature(cid, to.x, to.y, to.z, true)
+                            .log_refused();
+                    }
+                    continue;
+                }
+                FieldObject::Item(iid) => iid,
             };
-            let body = tile.body();
-            let mut items: Vec<ItemId> = body
-                .down_items()
-                .iter()
-                .chain(body.top_items().iter())
-                .copied()
-                .filter(|&iid| iid != exclude_item)
-                .collect();
-            items.reverse();
-            let creatures: Vec<CreatureId> = body
-                .creatures()
-                .iter()
-                .copied()
-                .filter(|&cid| exclude_creature != Some(cid))
-                .collect();
-            (items, creatures)
-        };
-
-        for cid in creature_ids {
-            self.teleport_creature(cid, to.x, to.y, to.z, true)
-                .log_refused();
-        }
-
-        for iid in item_ids {
             let Some(item) = self.items.get(iid) else {
                 continue;
             };
-            let typ = item.item_type;
             let count = item.count;
-            let Some(it) = self.items_db.items.get(&typ) else {
+            let Some(it) = self.items_db.items.get(&item.item_type) else {
                 continue;
             };
             if it.is_magic_field() || it.is_splash() {
@@ -212,14 +243,14 @@ impl GameWorld {
                 continue;
             }
             // MoveUnmovable=true — attempt move even for UNMOVE; failures are ignored
-            // (decompile logs RESULT and continues).
+            // (the corpus logs RESULT and continues).
             self.internal_move_item(
                 None,
                 Cylinder::Tile { pos: from },
                 Cylinder::Tile { pos: to },
                 iid,
                 count,
-                CylinderFlags::NO_LIMIT,
+                CylinderFlags::NO_LIMIT.union(CylinderFlags::NO_MERGE),
                 None,
             )
             .log_refused();
@@ -250,6 +281,15 @@ mod tests {
         });
     }
 
+    /// An open door: `Top` in 772 field order (always-on-top order 3).
+    fn top_door_type() -> ItemType {
+        ItemType {
+            flags: 1 << 13, // FLAG_ALWAYSONTOP
+            always_on_top_order: 3,
+            ..ItemType::default()
+        }
+    }
+
     fn place_bank(world: &mut GameWorld, pos: Position) {
         world.map.insert_tile(pos, Tile::empty_normal());
         if let Some(t) = world.map.get_tile_mut(pos) {
@@ -276,9 +316,7 @@ mod tests {
         }
 
         const DOOR: ItemTypeId = ItemTypeId(9301);
-        let mut door_ty = ItemType::default();
-        door_ty.block_solid_override = Some(false);
-        register_type(&mut world, DOOR, door_ty);
+        register_type(&mut world, DOOR, top_door_type());
 
         let door = world.items.insert(Item::new_single(DOOR));
         world
@@ -317,7 +355,7 @@ mod tests {
             place_bank(&mut world, p);
         }
         const DOOR: ItemTypeId = ItemTypeId(9306);
-        register_type(&mut world, DOOR, ItemType::default());
+        register_type(&mut world, DOOR, top_door_type());
         let door = world.items.insert(Item::new_single(DOOR));
         world
             .internal_add_item_to_tile(door_pos, door, CylinderFlags::NO_LIMIT)
@@ -347,7 +385,7 @@ mod tests {
         register_type(&mut world, BOX, box_ty);
 
         const DOOR: ItemTypeId = ItemTypeId(9303);
-        register_type(&mut world, DOOR, ItemType::default());
+        register_type(&mut world, DOOR, top_door_type());
 
         let door_pos = Position::new(110, 110, 7);
         let neighbors = [
@@ -393,7 +431,7 @@ mod tests {
         let mut field = ItemType::default();
         field.type_tag = 6; // MAGICFIELD
         register_type(&mut world, FIELD, field);
-        register_type(&mut world, ItemTypeId(9305), ItemType::default());
+        register_type(&mut world, ItemTypeId(9305), top_door_type());
 
         let door_pos = Position::new(120, 120, 7);
         let east = Position::new(121, 120, 7);
@@ -414,6 +452,141 @@ mod tests {
         assert!(
             world.items.get(field_id).is_none(),
             "magic field deleted on door tile, not moved"
+        );
+    }
+
+    const BORDER: ItemTypeId = ItemTypeId(9310);
+    const DOOR_TOP: ItemTypeId = ItemTypeId(9311);
+    const GOLD: ItemTypeId = ItemTypeId(9312);
+
+    /// Bank door field (200,200,7) holding a border (Clip) and an open door (Top), with a
+    /// free bank field east of it. Returns the door and border.
+    fn door_field_with_border(world: &mut GameWorld) -> (ItemId, ItemId) {
+        let mut g = ItemType::default();
+        g.group = 1;
+        register_type(world, ItemTypeId(100), g);
+        register_type(
+            world,
+            BORDER,
+            ItemType {
+                flags: 1 << 13, // FLAG_ALWAYSONTOP, immovable
+                always_on_top_order: 1,
+                ..ItemType::default()
+            },
+        );
+        register_type(world, DOOR_TOP, top_door_type());
+        register_type(
+            world,
+            GOLD,
+            ItemType {
+                flags: (1 << 5) | (1 << 6) | (1 << 7), // pickupable, moveable, stackable
+                ..ItemType::default()
+            },
+        );
+        let door_pos = Position::new(200, 200, 7);
+        for p in [door_pos, Position::new(201, 200, 7)] {
+            place_bank(world, p);
+        }
+        let border = world.items.insert(Item::new_single(BORDER));
+        world
+            .internal_add_item_to_tile(door_pos, border, CylinderFlags::NO_LIMIT)
+            .expect("border");
+        let door = world.items.insert(Item::new_single(DOOR_TOP));
+        world
+            .internal_add_item_to_tile(door_pos, door, CylinderFlags::NO_LIMIT)
+            .expect("door");
+        (door, border)
+    }
+
+    /// `ClearField` moves only `Obj.getNextObject()` onward (`moveuse.c:494`): a border is
+    /// Clip, before the Top door in field order (`map.c:641`), so it stays.
+    #[test]
+    fn clear_field_leaves_border_below_the_door() {
+        let mut world = minimal_world();
+        let (door, border) = door_field_with_border(&mut world);
+        world.clear_field(door, None);
+        assert_eq!(
+            world.items.get(border).and_then(|i| i.parent),
+            Some(Cylinder::Tile {
+                pos: Position::new(200, 200, 7)
+            })
+        );
+    }
+
+    /// `MoveAllObjects` moves with `NoMerge = true` (`moveuse.c:450`): 50 gold pushed onto
+    /// 30 gold stays a separate pile.
+    #[test]
+    fn clear_field_does_not_merge_stacks() {
+        let mut world = minimal_world();
+        let (door, _) = door_field_with_border(&mut world);
+        let east = Position::new(201, 200, 7);
+        let pushed = world.items.insert(Item::new(GOLD, 50));
+        world
+            .internal_add_item_to_tile(Position::new(200, 200, 7), pushed, CylinderFlags::NO_LIMIT)
+            .expect("gold on door");
+        let lying = world.items.insert(Item::new(GOLD, 30));
+        world
+            .internal_add_item_to_tile(east, lying, CylinderFlags::NO_LIMIT)
+            .expect("gold east");
+
+        world.clear_field(door, None);
+
+        let mut counts: Vec<u16> = world
+            .map
+            .get_tile(east)
+            .expect("east")
+            .body()
+            .down_items()
+            .iter()
+            .filter_map(|&iid| world.items.get(iid).map(|i| i.count))
+            .collect();
+        counts.sort_unstable();
+        assert_eq!(counts, vec![30, 50]);
+    }
+
+    /// The corpus recurses to the field end before moving (`moveuse.c:447`), so the items
+    /// after the creatures move first and the creature last.
+    #[test]
+    fn clear_field_moves_items_before_creatures() {
+        use tfs_rust_common::ConnId;
+        let mut world = minimal_world();
+        let (door, _) = door_field_with_border(&mut world);
+        let door_pos = Position::new(200, 200, 7);
+        let gold = world.items.insert(Item::new(GOLD, 50));
+        world
+            .internal_add_item_to_tile(door_pos, gold, CylinderFlags::NO_LIMIT)
+            .expect("gold on door");
+        let walker = insert_player(&mut world, test_player("OnDoor", door_pos));
+        world.map.register_creature_at(door_pos, walker);
+        let conn = ConnId(7);
+        crate::test_support::insert_spectator_player(
+            &mut world,
+            conn,
+            test_player("Viewer", Position::new(203, 200, 7)),
+        );
+        world.sessions.outgoing.clear();
+
+        world.clear_field(door, None);
+
+        let packets: Vec<&[u8]> = world
+            .sessions
+            .outgoing
+            .get(&conn)
+            .map_or_else(Vec::new, |pkts| pkts.iter().map(|p| p.as_ref()).collect());
+        // Gold leaves the door field at stackpos 4 (ground, border, door, creature, gold)...
+        assert_eq!(packets.first(), Some(&&[0x6C, 200, 0, 200, 0, 7, 4][..]));
+        // ...and the creature is added east last (`0x6A` carrying a creature, `0x61`).
+        let last = packets.last().copied().unwrap_or_default();
+        assert_eq!(
+            (last.first(), last.get(7)),
+            (Some(&0x6A), Some(&0x61)),
+            "creature moves after the gold: {packets:02x?}"
+        );
+        assert_eq!(
+            world.items.get(gold).and_then(|i| i.parent),
+            Some(Cylinder::Tile {
+                pos: Position::new(201, 200, 7)
+            })
         );
     }
 }

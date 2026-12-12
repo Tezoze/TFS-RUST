@@ -21,7 +21,6 @@ use tfs_rust_common::enums::Direction;
 use tfs_rust_common::position::Position;
 
 const EFFECT_POFF: u8 = 3;
-const EFFECT_ENERGY: u8 = 11;
 /// `MAX_SPELL_SYLLABLES` (`common.hh:112`).
 const MAX_SPELL_SYLLABLES: usize = 10;
 /// 7.72 `SendEditList` types (`enums.hh:280-282`).
@@ -289,17 +288,7 @@ impl GameWorld {
                 return Err(ReturnValue::NotPossible);
             }
         }
-        // `KickGuest(HouseID, Guest)` (`houses.cc:461-497`).
-        self.broadcast_magic_effect(guest_pos, EFFECT_POFF);
-        let exit = self
-            .houses
-            .records
-            .get(&house_id)
-            .map_or_default(|r| r.entry_pos);
-        self.move_creature_772(guest, exit);
-        if let Some(pos) = self.creatures.get(guest).map(|k| k.position()) {
-            self.broadcast_magic_effect(pos, EFFECT_ENERGY);
-        }
+        self.house_kick_guest_to_exit(house_id, guest);
         Ok(())
     }
 

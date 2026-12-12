@@ -171,15 +171,15 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             // The world keeps running, so nothing here may wait for the database:
             // houses and online characters are snapshotted in this round and written
             // by the ordered save queue on the I/O pool (audit H5, M1). Rent and
-            // auctions are not run: 772 runs `ProcessHouses` only at boot
-            // (`houses.cc` `InitHouses`), and so do the boot and shutdown saves here.
+            // auctions are never run by a save: 7.72 settles them once per start
+            // (`InitHouses`, `houses.c:1577-1587`), here at boot and at the reboot fire.
             if world.houses.pending_depot_dumps.is_empty() {
                 world.queue_world_save("server save");
             } else {
                 // Items of a lost house are waiting for an offline owner's depot. That
                 // needs the depot read back first, so this rare save still waits.
-                if let Err(e) = world.process_and_persist_houses().await {
-                    tracing::warn!(error = %e, "house process/save on server save failed");
+                if let Err(e) = world.persist_houses().await {
+                    tracing::warn!(error = %e, "house save on server save failed");
                 }
                 world.queue_online_player_saves("server save");
             }
@@ -188,7 +188,8 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
         crate::persistence::server_save::ServerSaveTick::FlushReboot => {
             crate::shutdown::run(world, true);
             world.save_live_map();
-            if let Err(e) = world.process_and_persist_houses().await {
+            // The process keeps running, so this is the start 7.72 reaches by restarting.
+            if let Err(e) = world.process_houses_at_reboot().await {
                 tracing::warn!(error = %e, "house process/save on reboot save failed");
             }
             flush_online_players_to_db(world).await?;
@@ -199,8 +200,8 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             crate::lua::scope::fire_on_shutdown(world);
             crate::shutdown::run(world, false);
             world.save_live_map();
-            if let Err(e) = world.process_and_persist_houses().await {
-                tracing::warn!(error = %e, "house process/save on shutdown save failed");
+            if let Err(e) = world.persist_houses().await {
+                tracing::warn!(error = %e, "house save on shutdown save failed");
             }
             flush_online_players_to_db(world).await?;
             Ok(true)
@@ -1636,7 +1637,7 @@ pub async fn run_game_loop(
                         crate::lua::scope::fire_on_shutdown(&mut world);
                         crate::shutdown::run_interrupt(&mut world);
                         world.save_live_map();
-                        if let Err(e) = world.process_and_persist_houses().await {
+                        if let Err(e) = world.persist_houses().await {
                             tracing::warn!(error = %e, "house save on SIGINT failed");
                         }
                         flush_online_players_to_db(&mut world).await?;
@@ -1703,7 +1704,7 @@ pub async fn run_game_loop(
                                     crate::lua::scope::fire_on_shutdown(&mut world);
                                     crate::shutdown::run_interrupt(&mut world);
                                     world.save_live_map();
-                                    if let Err(e) = world.process_and_persist_houses().await {
+                                    if let Err(e) = world.persist_houses().await {
                                         tracing::warn!(error = %e, "house save on SIGINT failed");
                                     }
                                     flush_online_players_to_db(&mut world).await?;
@@ -1812,7 +1813,7 @@ pub async fn wait_for_shutdown_signal() -> anyhow::Result<ShutdownSignal> {
     }
 }
 
-/// House items / info are saved from the game thread (`process_and_persist_houses`)
+/// House items / info are saved from the game thread (`persist_houses`)
 /// before the loop exits. This hook is reserved for pool teardown.
 pub async fn graceful_shutdown(_db: &tfs_rust_db::DbPool) -> anyhow::Result<()> {
     let _ = _db;

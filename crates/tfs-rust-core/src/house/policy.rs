@@ -2,7 +2,7 @@
 //!
 //! Pack schema is TFS `houses` / `players` / `accounts` / `guilds` (no `HouseTransfers`).
 //! `TransferHouses` stays AAC/`!sellhouse` trade. `StartAuctions` stays MyAAC (lesson 802).
-//! Cadence is boot + save/reboot fire (`InitHouses` / `ProcessHouses`), not the minute arm.
+//! Cadence is once per start (`InitHouses`), boot or in-process reboot; never on saves.
 
 use tfs_rust_db::house::HouseStore;
 
@@ -28,7 +28,7 @@ impl GameWorld {
     }
 
     /// `EvictFreeAccounts` / `EvictDeletedCharacters` / `EvictExGuildLeaders`.
-    /// Called from `process_and_persist_houses_inner` (boot + save), not every minute.
+    /// Called from `settle_houses` (boot or reboot), once per start.
     pub(crate) async fn run_house_policy_scan(&mut self) {
         let guild_halls: Vec<(u32, u32)> = self
             .houses

@@ -1,6 +1,6 @@
-//! House DB persist + offline rent/auction (boot and daily save).
+//! House DB persist + offline rent/auction (settled once per start, `InitHouses`).
 //! C++ reference: `iomapserialize.cpp` `saveHouseInfo` / `saveHouseItems`;
-//! corpus `ProcessHouses` (`houses.cc` ~1943).
+//! corpus `InitHouses` (`houses.c:1577-1587`, `houses.cc:1950` `ProcessHouses`).
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -156,25 +156,35 @@ impl GameWorld {
         Ok(())
     }
 
-    /// Corpus `ProcessHouses`: online first, then offline depot rows, then persist.
-    /// Daily / SIGINT always rewrite `tile_store` (furniture may have moved).
-    pub async fn process_and_persist_houses(&mut self) -> Result<()> {
-        self.process_and_persist_houses_inner(true).await
-    }
-
-    /// Boot: rent/auction only; skip `tile_store` rewrite unless a house mutated.
+    /// Process start: settle auctions and rents once (`InitHouses`, `houses.c:1577-1587`),
+    /// then save; the `tile_store` is rewritten only when a house changed.
     pub async fn process_houses_at_boot(&mut self) -> Result<()> {
-        self.process_and_persist_houses_inner(false).await
+        self.settle_houses().await?;
+        self.persist_houses_inner(false).await
     }
 
-    async fn process_and_persist_houses_inner(&mut self, force_save: bool) -> Result<()> {
+    /// Daily save that keeps the process running: 7.72 ends the game here and the next
+    /// start runs `InitHouses` (`main.c:140-147`, `houses.c:1577`), so settle once, then
+    /// save with the `tile_store` (furniture may have moved).
+    pub async fn process_houses_at_reboot(&mut self) -> Result<()> {
+        self.settle_houses().await?;
+        self.persist_houses_inner(true).await
+    }
+
+    /// Save houses and hand waiting items of lost houses to their former owners' depots.
+    /// No auctions or rent: 7.72 settles those only at start (`houses.c:1577-1587`), and
+    /// its exit path only writes the owners (`ExitHouses`, `houses.c:1598`).
+    pub async fn persist_houses(&mut self) -> Result<()> {
+        self.persist_houses_inner(true).await
+    }
+
+    /// 7.72 `InitHouses` settlement (`houses.c:1584-1585`): `FinishAuctions`, then
+    /// `CollectRents`, which evicts (free accounts, deleted characters, ex-guild leaders)
+    /// before it collects any rent (`houses.c:973-1045`).
+    async fn settle_houses(&mut self) -> Result<()> {
         let now = unix_now();
         let period = self.house_rent_period_from_config();
         let grace = self.house_grace_secs_from_config();
-        // 7.72 `ProcessHouses` (`houses.c:1584-1586`): `FinishAuctions`, then
-        // `CollectRents`, which evicts (free accounts, deleted characters, ex-guild
-        // leaders) before it collects any rent (`houses.c:973-1045`).
-        //
         // The offline steps read and rewrite depots of characters that are not online.
         // Let every queued save land first, so they read the current rows and no queued
         // snapshot can overwrite a payment afterwards (audit M2).
@@ -183,7 +193,12 @@ impl GameWorld {
         self.settle_offline_auctions(now).await?;
         self.run_house_policy_scan().await;
         self.process_house_rents_online(now, period, grace);
-        self.collect_offline_rents(now, grace).await?;
+        self.collect_offline_rents(now, grace).await
+    }
+
+    async fn persist_houses_inner(&mut self, force_save: bool) -> Result<()> {
+        // Offline depots are read back below: let queued saves land first (audit M2).
+        crate::persistence::player_save_queue::drain_player_save_queue(self).await;
         let dumps = self.prepare_offline_depot_dumps().await;
         if force_save || self.houses.persist_needed || !dumps.is_empty() {
             // Linked houses ride in queued player saves; let those land first so an
@@ -274,6 +289,7 @@ impl GameWorld {
                         .await?;
                     self.player_saves.note_direct_write(winner);
                     self.house_set_owner(id, winner, now);
+                    self.house_deliver_auction_welcome(id, winner);
                 } else if let Some(rec) = self.houses.records.get_mut(&id) {
                     rec.clear_bid();
                     self.houses.mark_persist();
@@ -443,5 +459,133 @@ impl GameWorld {
             self.house_add_item_to_town_depot(cid, town_id, id);
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod settlement_tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use tfs_rust_common::{PlayerGuid, Position};
+
+    use crate::formulas::DepotLockerStructure;
+    use crate::game_world::GameWorld;
+    use crate::house::{HOUSE_GRACE_SECS, House, HouseRentPeriod};
+    use crate::ids::{CreatureId, ItemId};
+    use crate::item::Item;
+    use crate::item::constants::ITEM_LETTER_STAMPED;
+    use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
+    use crate::test_support::{insert_player, minimal_world, test_player};
+
+    const HOUSE: u32 = 5;
+    const TOWN: u32 = 1;
+    const NOW: u32 = 10_000_000;
+
+    /// One online player (guid 1) with a 7.72 depot in `TOWN` holding `crystals`.
+    fn world_with_player(crystals: u16) -> (GameWorld, CreatureId) {
+        let mut world = minimal_world();
+        let mut items = HashMap::new();
+        for coin in [ITEM_GOLD_COIN, ITEM_PLATINUM_COIN, ITEM_CRYSTAL_COIN] {
+            let mut it = crate::test_support::pickup_item_type(coin);
+            it.flags |= 1 << 7; // FLAG_STACKABLE
+            items.insert(coin.get(), it);
+        }
+        world.items_db = Arc::new(tfs_rust_content::items::ItemDatabase {
+            items: tfs_rust_content::items::key_by_item_type_id(items),
+            client_to_server: HashMap::new(),
+        });
+        world.mechanics.profile.depot_locker_structure = DepotLockerStructure::ClassicDepotChest;
+        let cid = insert_player(&mut world, test_player("Winner", Position::new(50, 50, 7)));
+        world.player_by_guid.insert(PlayerGuid::new(1), cid);
+        let chest = world
+            .player_get_depot_chest(cid, TOWN, true)
+            .expect("depot chest");
+        if crystals > 0 {
+            let coins = world.items.insert(Item::new(ITEM_CRYSTAL_COIN, crystals));
+            crate::house::add_to_container_front(&mut world, chest, coins);
+        }
+        let mut house = House::new(HOUSE);
+        house.name = "Lakeside 1".into();
+        house.rent = 1_000;
+        house.town_id = TOWN;
+        world.houses.ensure_houses([HOUSE]);
+        world.houses.records.insert(HOUSE, house);
+        (world, cid)
+    }
+
+    /// Texts of the stamped letters anywhere in the player's `TOWN` depot.
+    fn depot_letters(world: &mut GameWorld, cid: CreatureId) -> Vec<String> {
+        let Some(root) = world.player_get_depot_locker(cid, TOWN) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        let mut stack: Vec<ItemId> = vec![root];
+        while let Some(id) = stack.pop() {
+            if let Some(c) = world.container_registry.get(id) {
+                stack.extend(c.items.iter().copied());
+            }
+            if let Some(item) = world.items.get(id)
+                && item.item_type == ITEM_LETTER_STAMPED
+            {
+                out.push(item.text().to_string());
+            }
+        }
+        out
+    }
+
+    /// `FinishAuctions` (`houses.c:836-848`): the winner gets one stamped letter with the
+    /// 7.72 text, and no second "welcome" from the owner change.
+    #[test]
+    fn won_auction_sends_one_welcome_letter() {
+        let (mut world, cid) = world_with_player(1);
+        if let Some(rec) = world.houses.records.get_mut(&HOUSE) {
+            rec.bid = 500;
+            rec.bid_end = NOW - 10;
+            rec.highest_bidder = 1;
+        }
+        world.process_house_auctions_online(NOW, HouseRentPeriod::Monthly);
+        assert_eq!(
+            world.houses.houses.get(&HOUSE).and_then(|a| a.owner_guid),
+            Some(PlayerGuid::new(1))
+        );
+        assert_eq!(
+            depot_letters(&mut world, cid),
+            vec![
+                "Welcome!\n\nCongratulations on your choice\nfor house \"Lakeside 1\".\n\
+                 The rent for the first month\nhas already been debited to your\n\
+                 depot. The next rent will be\npayable in thirty days.\n\
+                 Have a good time in your new home!"
+                    .to_string()
+            ]
+        );
+    }
+
+    /// 7.72 collects rent once per start (`InitHouses`, `houses.c:1577-1587`). In the
+    /// grace week that start writes one warning; a later save that hands waiting
+    /// items of a lost house to their owner writes none.
+    #[tokio::test(flavor = "current_thread")]
+    async fn grace_week_warns_once_per_start_not_on_saves() {
+        let (mut world, cid) = world_with_player(0);
+        world.houses.set_owner(HOUSE, PlayerGuid::new(1));
+        if let Some(rec) = world.houses.records.get_mut(&HOUSE) {
+            rec.paid_until = NOW - 86_400;
+        }
+        world.process_house_rents_online(NOW, HouseRentPeriod::Monthly, HOUSE_GRACE_SECS);
+        assert_eq!(depot_letters(&mut world, cid).len(), 1);
+
+        let gold = world.items.insert(Item::new(ITEM_GOLD_COIN, 5));
+        world.houses.pending_depot_dumps.insert(1, vec![gold]);
+        world.houses.pending_depot_town.insert(1, TOWN);
+        let dumps = world.prepare_offline_depot_dumps().await;
+        assert!(dumps.is_empty(), "online owner takes the items directly");
+        let locker = world.player_get_depot_locker(cid, TOWN).expect("locker");
+        assert!(
+            world
+                .container_registry
+                .get(locker)
+                .is_some_and(|c| c.items.contains(&gold))
+        );
+        assert_eq!(depot_letters(&mut world, cid).len(), 1);
     }
 }

@@ -1,6 +1,12 @@
 local talkaction = TalkAction("!sellhouse")
 
 function talkaction.onSay(player, words, param)
+	-- `config.lua` `houseCommands`; off by default, as 7.72 houses are auctioned.
+	if not configManager.getBoolean(configKeys.HOUSE_COMMANDS) then
+		player:sendTextMessage(MESSAGE_INFO_DESCR, "Selling houses in game is currently disabled.")
+		return false
+	end
+
 	local tradePartner = Player(param)
 	if not tradePartner or tradePartner == player then
 		player:sendCancelMessage("Trade player not found.")

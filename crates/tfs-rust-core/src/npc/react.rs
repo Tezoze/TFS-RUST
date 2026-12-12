@@ -4,7 +4,7 @@ use tfs_rust_content::npcs::{DialogueAction, DialogueProgram, SessionVar};
 
 use super::actions::{ActionFailCtx, NpcActionHost, log_action_failure};
 use super::events::{DialogueEvent, DialogueSituationKind, DialogueTrace, MutateOp, TodoOp};
-use super::expr::{EvalContext, format_npc_response};
+use super::expr::{EvalContext, format_npc_response, latin1_len};
 use super::match_rule::{MatchCaptures, RuleMatch};
 use crate::formulas::NpcTuning;
 use crate::ids::CreatureId;
@@ -102,7 +102,7 @@ pub fn apply_dialogue_plan(
                 }
                 DialogueAction::Say { text: template, .. } => {
                     let response = format_npc_response(template, ctx);
-                    if response.len() > 255 {
+                    if latin1_len(&response) > 255 {
                         // C++ `FormatNpcResponse` drops the reply and logs an error when
                         // the 256-byte `char` buffer would overflow (`crnonpl.cc:1116-1119`).
                         tracing::warn!(
@@ -526,7 +526,7 @@ fn push_reply(
     tuning: NpcTuning,
     trace: &mut DialogueTrace,
 ) {
-    let byte_len = response.len();
+    let byte_len = latin1_len(&response);
     plan.replies.push(PlannedReply {
         text: response.clone(),
         delay_ms: *talk_delay,

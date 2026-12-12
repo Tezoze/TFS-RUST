@@ -22,6 +22,7 @@ use tfs_rust_common::PlayerGuid;
 
 impl GameWorld {
     /// C++ `House::setOwner` — eviction, kick, wake beds, clear lists, then assign.
+    /// Sends no letter; a won auction sends its own (`house_deliver_auction_welcome`).
     pub fn house_set_owner(&mut self, house_id: u32, new_guid: PlayerGuid, now_unix: u32) {
         let old = self
             .houses
@@ -36,6 +37,11 @@ impl GameWorld {
         self.houses.mark_persist();
         if old != PlayerGuid::new(0) {
             self.house_transfer_to_depot(house_id, old);
+            // `CleanHouse` runs only when nobody takes the house over (`houses.c:954`);
+            // a transfer to a new owner keeps the door lists.
+            if new_guid == PlayerGuid::new(0) {
+                self.house_clear_name_doors(house_id);
+            }
             self.house_kick_occupants(house_id);
             self.house_wake_beds(house_id);
             self.houses.clear_lists(house_id);
@@ -54,14 +60,34 @@ impl GameWorld {
                 rec.paid_until = now_unix.saturating_add(HOUSE_MONTH_SECS);
             }
         }
-        if new_guid != PlayerGuid::new(0) && old == PlayerGuid::new(0) {
-            let town_id = self.houses.records.get(&house_id).map_or(0, |r| r.town_id);
-            let name = self
-                .houses
-                .records
-                .get(&house_id)
-                .map_or_default(|r| r.name.clone());
-            self.house_deliver_letter(new_guid, town_id, format!("Welcome!\nYou now own {name}."));
+    }
+
+    /// `CleanField` (`houses.c:700-705`): every name door of the house loses its text
+    /// and editor, so the old door lists open nothing.
+    fn house_clear_name_doors(&mut self, house_id: u32) {
+        let Some(rec) = self.houses.records.get(&house_id) else {
+            return;
+        };
+        let doors: Vec<ItemId> = rec
+            .tiles
+            .iter()
+            .filter_map(|&pos| self.map.get_tile(pos))
+            .flat_map(|tile| {
+                let body = tile.body();
+                body.down_items().iter().chain(body.top_items().iter())
+            })
+            .copied()
+            .filter(|&id| {
+                self.items
+                    .get(id)
+                    .is_some_and(|i| self.door_ids.is_name_door(i.item_type.get()))
+            })
+            .collect();
+        for id in doors {
+            if let Some(item) = self.items.get_mut(id) {
+                item.reset_text();
+                item.reset_writer();
+            }
         }
     }
 
@@ -303,10 +329,12 @@ impl GameWorld {
         self.house_set_owner(house_id, guid, now);
     }
 
+    /// TFS `House:setAccessList`; guest and subowner lists then `KickGuests` (`houses.c:363`).
     pub fn lua_script_house_set_access_list(&mut self, house_id: u32, list_id: u32, text: String) {
         let cache = self.houses.name_to_guid.clone();
         self.houses
             .apply_list_row(house_id, list_id, &text, |n| cache.get(n).copied());
+        self.house_access_list_changed(house_id, list_id);
     }
 
     pub fn lua_script_house_kick_player(
@@ -449,6 +477,59 @@ mod tests {
         assert!(world.houses.houses.get(&1).unwrap().owner_guid.is_none());
         assert!(world.houses.houses.get(&1).unwrap().guests.is_empty());
         let _ = HouseManager::default();
+    }
+
+    /// House 1 on (50,50,7) owned by guid 10 with name door 1210 listing "Alice", and
+    /// Alice (guid 1) beside it. Returns `(door, alice)`.
+    fn house_with_name_door(world: &mut GameWorld) -> (ItemId, CreatureId) {
+        let pos = Position::new(50, 50, 7);
+        world.map.insert_tile(
+            pos,
+            Tile::House(HouseTile {
+                inner: TileBody::new(),
+                house_id: 1,
+            }),
+        );
+        world.houses.ensure_houses([1]);
+        if let Some(rec) = world.houses.records.get_mut(&1) {
+            rec.tiles.push(pos);
+            rec.town_id = 1;
+        }
+        world.houses.set_owner(1, PlayerGuid::new(10));
+        world.door_ids.name_door.insert(1210, 1211);
+        let mut door = Item::new_single(1210);
+        door.parent = Some(crate::cylinder::Cylinder::Tile { pos });
+        door.set_text("Alice\n");
+        door.set_writer("Owner");
+        let door = world.items.insert(door);
+        if let Some(tile) = world.map.get_tile_mut(pos) {
+            tile.add_item(door);
+        }
+        let alice = insert_player(world, test_player("Alice", Position::new(50, 51, 7)));
+        assert!(crate::doors::name_door_allowed(world, alice, door));
+        (door, alice)
+    }
+
+    /// `CleanHouse` → `CleanField` (`houses.c:700-705`) empties every name door when the
+    /// house goes back to nobody: the old list opens nothing.
+    #[test]
+    fn eviction_clears_name_door_lists() {
+        let mut world = minimal_world();
+        let (door, alice) = house_with_name_door(&mut world);
+        world.house_set_owner(1, PlayerGuid::new(0), 1_000);
+        assert!(!crate::doors::name_door_allowed(&world, alice, door));
+        let item = world.items.get(door).expect("door stays");
+        assert_eq!((item.text(), item.writer()), ("", ""));
+    }
+
+    /// A transfer to a new owner skips `CleanHouse` (`houses.c:954`): the door keeps
+    /// its list.
+    #[test]
+    fn transfer_to_new_owner_keeps_name_door_lists() {
+        let mut world = minimal_world();
+        let (door, alice) = house_with_name_door(&mut world);
+        world.house_set_owner(1, PlayerGuid::new(20), 1_000);
+        assert!(crate::doors::name_door_allowed(&world, alice, door));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 use super::*;
 use crate::item::Item;
+use crate::item::blob::write_item_blob;
 use std::collections::HashMap;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::PropWriteStream;
@@ -604,4 +605,89 @@ fn unsaved_house_keeps_mapper_items() {
         vec![CHAIR],
         "house 8's save is not house 7's"
     );
+}
+
+/// A decaying object saves the time it has left, not its starting duration (`map.c`
+/// `SaveObjects`: `CronInfo(Obj, false)`), on the field and inside a container.
+#[test]
+fn house_save_keeps_remaining_expire_time() {
+    use crate::cylinder::CylinderFlags;
+    use crate::formulas::DecayClockModel;
+    use std::sync::Arc;
+
+    const LIT_CANDELABRUM: u16 = 2912;
+    const USED_CANDELABRUM: u16 = 2913;
+    let with_candelabrum = |mut world: crate::game_world::GameWorld| {
+        world.mechanics.profile.decay_clock = DecayClockModel::RoundNumber;
+        let mut db = (*world.items_db).clone();
+        let mut lit = ItemType {
+            server_id: LIT_CANDELABRUM,
+            decay_time: 3000,
+            decay_to: i32::from(USED_CANDELABRUM),
+            ..Default::default()
+        };
+        lit.flags |= 1 << 6;
+        let mut used = ItemType {
+            server_id: USED_CANDELABRUM,
+            ..Default::default()
+        };
+        used.flags |= 1 << 6;
+        for it in [lit, used] {
+            db.items.insert(ItemTypeId(it.server_id), it);
+        }
+        world.items_db = Arc::new(db);
+        world
+    };
+
+    let pos = Position::new(95, 95, 7);
+    let mut world = with_candelabrum(furnished_house_world(9, pos));
+    world.clock.round_nr = 100;
+    let bag = new_container(&mut world, BAG);
+    let nested = world.items.insert(Item::new_single(LIT_CANDELABRUM));
+    add_child_to_container(&mut world, bag, nested);
+    world
+        .internal_add_item_to_tile(pos, bag, CylinderFlags::NO_LIMIT)
+        .expect("bag on house tile");
+    let on_field = world.items.insert(Item::new_single(LIT_CANDELABRUM));
+    world
+        .internal_add_item_to_tile(pos, on_field, CylinderFlags::NO_LIMIT)
+        .expect("candelabrum on house tile");
+    world.start_decay(nested);
+    world.start_decay(on_field);
+
+    // 1000 seconds burn before the save: 2000 of 3000 are left.
+    world.clock.round_nr += 1000;
+    let rows = encode_house_tile_store(&world);
+
+    let mut world2 = with_candelabrum(furnished_house_world(9, pos));
+    world2.clock.round_nr = 5000;
+    load_tile_store_into_world(&mut world2, &rows);
+
+    let mut candelabra: Vec<ItemId> = tile_item_ids(&world2, pos)
+        .into_iter()
+        .filter(|&id| {
+            world2
+                .items
+                .get(id)
+                .is_some_and(|i| i.item_type.get() == LIT_CANDELABRUM)
+        })
+        .collect();
+    let bag2 = tile_item_ids(&world2, pos)
+        .into_iter()
+        .find(|&id| {
+            world2
+                .items
+                .get(id)
+                .is_some_and(|i| i.item_type.get() == BAG)
+        })
+        .expect("bag reloaded");
+    candelabra.extend(container_items(&world2, bag2));
+    assert_eq!(candelabra.len(), 2, "both candelabra reload");
+    for id in candelabra {
+        assert_eq!(
+            world2.item_decay_remaining_ms(id),
+            Some(2_000_000),
+            "the time left survives the restart"
+        );
+    }
 }

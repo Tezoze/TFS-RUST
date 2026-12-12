@@ -7,7 +7,7 @@
 //! guid is the C++ `InvitedMap` key, kept as `u32` to match).
 //!
 //! CH-1 lands only the type skeleton — `TALKTYPE_SAY` does not touch channels. The
-//! membership/lookup methods (`add_user_to_channel`, `remove_user_from_channel`,
+//! membership/lookup methods (`add_user_to_channel`, `leave_channel`,
 //! `get_channel`, `get_channel_list`, …) and the `tfs-rust-lua` self-registering
 //! `Channel(id, name)` loader arrive in CH-4 (see `tasks/chat-system-plan.md` §2.1/§3).
 //!
@@ -80,18 +80,19 @@ impl ChatChannel {
 
 /// TFS `PrivateChatChannel` — `chat.h:73-101`.
 ///
-/// Player-created dynamic channel. `owner` is the creating player's `CreatureId`;
-/// `invited` holds invited player guids (`u32`) matching C++ `InvitedMap`'s key type.
+/// Player-created dynamic channel. `owner` is the moderator's character id, as 7.72
+/// stores it (`operate.c:2284-2308` `MayOpenChannel` / `OpenChannel`), so the owner gets
+/// the same channel back after a relog; `invited` holds invited player guids.
 pub struct PrivateChatChannel {
     pub base: ChatChannel,
-    pub owner: CreatureId,
+    pub owner: PlayerGuid,
     /// C++ `InvitedMap` — invited player guids (not `CreatureId`: guid is the
     /// persistent cross-session id used by `isInvited` / `invitePlayer`).
     pub invited: HashSet<PlayerGuid>,
 }
 
 impl PrivateChatChannel {
-    pub fn new(id: u16, name: String, owner: CreatureId) -> Self {
+    pub fn new(id: u16, name: String, owner: PlayerGuid) -> Self {
         Self {
             base: ChatChannel::new(id, name),
             owner,
@@ -186,28 +187,35 @@ impl ChatRegistry {
         }
     }
 
-    /// Remove a user from a channel.
-    ///
-    /// C++ reference: `chat.cpp` `ChatChannel::removeUser` — `users` erasure.
-    pub fn remove_user_from_channel(&mut self, channel_id: u16, user_id: CreatureId) -> bool {
-        if let Some(channel) = self.get_channel_mut(channel_id) {
-            channel.users.remove(&user_id)
-        } else {
-            false
+    /// 7.72 `LeaveChannel(Channel, Player, false)` (`operate.c:2459-2475`): drop the
+    /// subscriber; an own channel left with no subscriber closes.
+    pub fn leave_channel(&mut self, channel_id: u16, user_id: CreatureId) -> bool {
+        let Some(channel) = self.get_channel_mut(channel_id) else {
+            return false;
+        };
+        let left = channel.users.remove(&user_id);
+        if self
+            .private_channels
+            .get(&channel_id)
+            .is_some_and(|pc| pc.base.users.is_empty())
+        {
+            self.private_channels.remove(&channel_id);
         }
+        left
     }
 
-    /// Remove a user from all channels (called on logout).
-    ///
-    /// C++ reference: `chat.cpp` `Chat::removeUserFromAllChannels` — iterates all channels.
-    pub fn remove_user_from_all_channels(&mut self, user_id: CreatureId) {
+    /// 7.72 `LeaveAllChannels` (`operate.c:2481-2484`), run by `~TPlayer` and `TakeOver`
+    /// (`crplayer.c:1122`, `:1389`): [`Self::leave_channel`] on every channel, so own
+    /// channels left empty close.
+    pub fn leave_all_channels(&mut self, user_id: CreatureId) {
         for channel in self.normal_channels.values_mut() {
             channel.users.remove(&user_id);
         }
-        for channel in self.private_channels.values_mut() {
-            channel.base.users.remove(&user_id);
-        }
         self.guild_channel.users.remove(&user_id);
+        self.private_channels.retain(|_, pc| {
+            pc.base.users.remove(&user_id);
+            !pc.base.users.is_empty()
+        });
     }
 
     /// Check if a user is in a channel.
@@ -222,7 +230,6 @@ impl ChatRegistry {
     /// A guild member sees channel 0 under their guild's name (`GetChannelName`).
     pub fn get_channel_list(
         &self,
-        player_id: CreatureId,
         player_guid: Option<PlayerGuid>,
         guild_name: Option<&str>,
     ) -> Vec<(u16, String)> {
@@ -243,7 +250,7 @@ impl ChatRegistry {
         // Add private channels where player is owner or invited
         if let Some(guid) = player_guid {
             for (id, channel) in &self.private_channels {
-                if channel.owner == player_id || channel.invited.contains(&guid) {
+                if channel.owner == guid || channel.invited.contains(&guid) {
                     channels.push((*id, channel.base.name.clone()));
                 }
             }
@@ -270,41 +277,6 @@ impl ChatRegistry {
         }
         self.next_private_channel_id = id.saturating_add(1);
         id
-    }
-
-    /// Create a new private channel.
-    ///
-    /// C++ reference: `chat.cpp` `Chat::createChannel` — dynamic private channel allocation.
-    pub fn create_private_channel(&mut self, name: String, owner: CreatureId) -> u16 {
-        let id = self.allocate_own_channel_id();
-
-        let channel = PrivateChatChannel::new(id, name, owner);
-        self.private_channels.insert(id, channel);
-
-        id
-    }
-
-    /// Create a channel dynamically (guild/private).
-    ///
-    /// C++ reference: `chat.cpp` `Chat::createChannel` — handles CHANNEL_GUILD,
-    /// and CHANNEL_PRIVATE allocation.
-    pub fn create_channel(
-        &mut self,
-        channel_id: u16,
-        player_id: CreatureId,
-        guild_id: Option<u32>,
-    ) -> Option<u16> {
-        match channel_id {
-            CHANNEL_GUILD => guild_id.map(|_| CHANNEL_GUILD),
-            CHANNEL_PRIVATE => {
-                let id = self.allocate_own_channel_id();
-                let channel =
-                    PrivateChatChannel::new(id, format!("Private Channel {id}"), player_id);
-                self.private_channels.insert(id, channel);
-                Some(id)
-            }
-            _ => None,
-        }
     }
 
     /// Invite a player to a private channel.
