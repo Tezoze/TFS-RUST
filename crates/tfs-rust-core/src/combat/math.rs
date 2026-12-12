@@ -401,6 +401,8 @@ pub fn probe_hit(skill: i32, diff: i32, prob: i32, parity: &GlibcRngState) -> bo
 // ---------------------------------------------------------------------------
 
 /// 772 `ComputeDamage` (`magic.cc:784`): `damage * (level_mult*level + magic_mult*magicLevel) / 100`.
+/// 800 keeps the roll and changes the scale: `damage * (magicLevel*4 + 25) / 100 + level / 5`
+/// (`magicBase` and `levelAddDiv` in `800.lua`; measured from real 8.0 footage).
 /// `clamp_min_100` / `clamp_max_100` mirror the spell flag bits (`& 4` caps at 100%, `& 8` floors at 100%).
 /// Tier-2 `getSpellDamage(level, magicLevel, base)` overrides.
 pub fn spell_damage(
@@ -416,12 +418,18 @@ pub fn spell_damage(
         return v;
     }
     let mult = spell_formula_multiplier(profile, level, magic_level, clamp_max_100, clamp_min_100);
-    (base * mult) / 100
+    let scaled = (base * mult) / 100;
+    let level_add_div = profile.spell_coeff.level_add_div;
+    if level_add_div > 0 && base > 0 {
+        scaled + level.div_euclid(level_add_div)
+    } else {
+        scaled
+    }
 }
 
 /// Level/magic multiplier after optional 100% clamps (`magic.cc:784-792`).
 ///
-/// Tuned by `formulas.spell.levelMult` / `magicMult` (`772.lua` / `1098.lua`).
+/// Tuned by `formulas.spell.levelMult` / `magicMult` / `magicBase` (`772.lua` / `800.lua`).
 pub fn spell_formula_multiplier(
     profile: &MechanicsProfile,
     level: i32,
@@ -429,8 +437,9 @@ pub fn spell_formula_multiplier(
     clamp_max_100: bool,
     clamp_min_100: bool,
 ) -> i32 {
-    let mut mult =
-        profile.spell_coeff.level_mult * level + profile.spell_coeff.magic_mult * magic_level;
+    let mut mult = profile.spell_coeff.level_mult * level
+        + profile.spell_coeff.magic_mult * magic_level
+        + profile.spell_coeff.magic_base;
     if clamp_max_100 && mult > 100 {
         mult = 100;
     }
