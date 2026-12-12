@@ -1706,7 +1706,7 @@ fn resolve_cancel_message_text(value: mlua::Value) -> Result<String, mlua::Error
 
 /// Map a 772 `RETURNVALUE_*` integer to `getReturnMessage` (`tools.cpp:982-1186`).
 /// Unlisted codes (including `NOERROR` / `NOTPOSSIBLE`) use the C++ `default` arm.
-pub(crate) fn return_value_message(code: i32) -> String {
+pub fn return_value_message(code: i32) -> String {
     match code {
         2 | 13 => "There is not enough room.".to_string(),
         3 => "Characters who attacked other players may not enter a protection zone.".to_string(),
@@ -1725,7 +1725,7 @@ pub(crate) fn return_value_message(code: i32) -> String {
         18 => "First go downstairs.".to_string(),
         19 => "First go upstairs.".to_string(),
         20 => "You cannot put more objects in this container.".to_string(),
-        21 => "This object is too heavy for you to carry.".to_string(),
+        21 => "This object is too heavy.".to_string(), // `sending.cc:300`
         22 => "You cannot take this object.".to_string(),
         23 => "This is impossible.".to_string(),
         24 => "You cannot put more items in this depot.".to_string(),
@@ -1759,7 +1759,7 @@ pub(crate) fn return_value_message(code: i32) -> String {
         52 => "You can not leave a pvp zone after attacking another player.".to_string(),
         53 => "You can not enter a pvp zone after attacking another player.".to_string(),
         54 => "This action is not permitted in a non pvp zone.".to_string(),
-        55 => "You can not logout here.".to_string(),
+        55 => "You may not logout here!".to_string(), // `receiving.cc:102`
         56 => "A magic item is necessary to cast this spell.".to_string(), // 7.72 `MAGICITEM`
         57 => "Playername is ambiguous.".to_string(),
         58 => "You may use only one shield.".to_string(),

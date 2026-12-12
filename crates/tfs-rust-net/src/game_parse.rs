@@ -112,12 +112,12 @@ pub fn parse_game_opcode(
         }),
         C::TEXT_WINDOW => Ok(GamePacket::TextWindow {
             window_text_id: msg.read_u32()?,
-            new_text: msg.read_string()?,
+            new_text: read_string_772(msg, version, 4096)?,
         }),
         C::HOUSE_WINDOW => Ok(GamePacket::HouseWindow {
             door_id: msg.read_u8()?,
             house_id: msg.read_u32()?,
-            text: msg.read_string()?,
+            text: read_string_772(msg, version, 4096)?,
         }),
         C::WRAP_ITEM => Ok(GamePacket::WrapItem {
             pos: msg.read_position()?,
@@ -143,7 +143,7 @@ pub fn parse_game_opcode(
             channel_id: msg.read_u16()?,
         }),
         C::OPEN_PRIVATE_CHANNEL => Ok(GamePacket::OpenPrivateChannel {
-            receiver: msg.read_string()?,
+            receiver: read_string_772(msg, version, 30)?,
         }),
         C::CLOSE_NPC_CHANNEL => Ok(GamePacket::CloseNpcChannel),
         C::FIGHT_MODES => {
@@ -188,10 +188,10 @@ pub fn parse_game_opcode(
         }),
         C::CREATE_PRIVATE_CHANNEL => Ok(GamePacket::CreatePrivateChannel),
         C::CHANNEL_INVITE => Ok(GamePacket::ChannelInvite {
-            name: msg.read_string()?,
+            name: read_string_772(msg, version, 30)?,
         }),
         C::CHANNEL_EXCLUDE => Ok(GamePacket::ChannelExclude {
-            name: msg.read_string()?,
+            name: read_string_772(msg, version, 30)?,
         }),
         C::CANCEL_ATTACK_AND_FOLLOW => Ok(GamePacket::CancelAttackAndFollow),
         C::UPDATE_TILE => Ok(GamePacket::UpdateTile {
@@ -213,7 +213,7 @@ pub fn parse_game_opcode(
             mount: msg.read_u8()? != 0,
         }),
         C::VIP_ADD => Ok(GamePacket::VipAdd {
-            name: msg.read_string()?,
+            name: read_string_772(msg, version, 30)?,
         }),
         C::VIP_REMOVE => Ok(GamePacket::VipRemove {
             guid: msg.read_u32()?,
@@ -230,27 +230,27 @@ pub fn parse_game_opcode(
                 Ok(GamePacket::ThankYou)
             } else {
                 Ok(GamePacket::ClassicRuleViolation {
-                    name: msg.read_string()?,
+                    name: read_string_772(msg, version, 30)?,
                     reason: msg.read_u8()?,
                     action: msg.read_u8()?,
-                    comment: msg.read_string()?,
+                    comment: read_string_772(msg, version, 200)?,
                     statement_id: msg.read_u32()?,
                     ip_banishment: msg.read_u8()? != 0,
                 })
             }
         }
         C::v772::PROCESS_RULE_VIOLATION_REPORT => Ok(GamePacket::ProcessRuleViolation {
-            name: msg.read_string()?,
+            name: read_string_772(msg, version, 30)?,
         }),
         C::v772::CLOSE_RULE_VIOLATION_REPORT => Ok(GamePacket::RemoveRuleViolation {
-            name: msg.read_string()?,
+            name: read_string_772(msg, version, 30)?,
         }),
         C::v772::CANCEL_RULE_VIOLATION_REPORT => Ok(GamePacket::CancelRuleViolation),
         C::DEBUG_ASSERT => Ok(GamePacket::DebugAssert {
-            assert_line: msg.read_string()?,
-            date: msg.read_string()?,
-            description: msg.read_string()?,
-            comment: msg.read_string()?,
+            assert_line: read_string_772(msg, version, 65)?,
+            date: read_string_772(msg, version, 27)?,
+            description: read_string_772(msg, version, 2049)?,
+            comment: read_string_772(msg, version, 513)?,
         }),
         C::QUEST_LOG => Ok(GamePacket::QuestLog),
         C::QUEST_LINE => Ok(GamePacket::QuestLine {
@@ -454,6 +454,21 @@ fn say_field(speak_class: u8, version: ProtocolVersion) -> SayField {
     }
 }
 
+/// 772 `TReadBuffer::readString` into `char X[buf_size]` keeps `buf_size - 1` raw bytes and
+/// skips the rest (`utils.cc:290-313`; buffer sizes from rebuild `receiving.c`). Other
+/// codecs keep the full string.
+fn read_string_772(
+    msg: &mut NetworkMessage,
+    version: ProtocolVersion,
+    buf_size: usize,
+) -> Result<String> {
+    if version.raw() == 772 {
+        msg.read_string_truncated(buf_size)
+    } else {
+        msg.read_string()
+    }
+}
+
 fn parse_say(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result<GamePacket> {
     let wire_class = msg.read_u8()?;
     let is_772 = version.raw() == 772;
@@ -510,7 +525,7 @@ fn parse_bug_report(msg: &mut NetworkMessage, version: ProtocolVersion) -> Resul
     if version.raw() < 1098 {
         return Ok(GamePacket::BugReport(BugReportPayload {
             category: BUG_CATEGORY_OTHER,
-            message: msg.read_string()?,
+            message: read_string_772(msg, version, 1024)?,
             position: None,
         }));
     }
