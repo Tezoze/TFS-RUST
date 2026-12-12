@@ -456,21 +456,34 @@ fn say_field(speak_class: u8, version: ProtocolVersion) -> SayField {
 
 fn parse_say(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result<GamePacket> {
     let wire_class = msg.read_u8()?;
+    let is_772 = version.raw() == 772;
     let mut channel_id = 0u16;
     let mut receiver = String::new();
 
     // The trailing field depends on both the speak class AND the protocol era (see `say_field`).
     match say_field(wire_class, version) {
+        // 772 `CTalk` reads the addressee into `char Addressee[30]` (`receiving.cc:786`).
+        SayField::Receiver if is_772 => receiver = msg.read_string_truncated(30)?,
         SayField::Receiver => receiver = msg.read_string()?,
         SayField::Channel => channel_id = msg.read_u16()?,
         SayField::None => {}
     }
 
+    // 772 `CTalk` truncates into `char Text[256]` and still processes the command
+    // (`receiving.cc:806-807`, `utils.cc:290-313`).
+    if is_772 {
+        let text = msg.read_string_truncated(256)?;
+        return Ok(GamePacket::Say(SayPayload {
+            speak_class: wire_class,
+            channel_id,
+            receiver,
+            text,
+        }));
+    }
     let text = msg.read_string()?;
-    // C++ `parseSay` drops texts longer than 255 bytes at the wire layer
-    // (772 `gameserver/src/protocolgame.cpp:944-946`, 1098 `src/protocolgame.cpp:1007-1009`).
-    // The packet is discarded but the connection stays open — returning `Err` here mirrors that:
-    // the caller logs a warn and continues reading the next packet (`protocol_game.rs:130-133`).
+    // 8.00 / 10.98 `parseSay` drop texts longer than 255 bytes
+    // (800 `protocolgame.cpp:896`, 1098 `src/protocolgame.cpp:1007-1009`); the caller
+    // logs and keeps reading (`protocol_game.rs:130-133`).
     if text.len() > 255 {
         return Err(TfsRustError::Protocol(
             "parseSay: text exceeds 255-byte limit".into(),

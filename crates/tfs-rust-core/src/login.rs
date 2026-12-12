@@ -220,6 +220,10 @@ pub fn player_from_loaded(
             guild_name: data.guild.as_ref().map_or_default(|g| g.guild_name.clone()),
             guild_rank: data.guild.as_ref().map_or_default(|g| g.rank_name.clone()),
             guild_nick: data.guild.as_ref().map_or_default(|g| g.nick.clone()),
+            guild_level: data
+                .guild
+                .as_ref()
+                .map_or(0, |g| u8::try_from(g.rank_level).unwrap_or(1)),
             party_leaving_round: 0,
             former_party_id: None,
         },
@@ -299,6 +303,7 @@ pub fn player_from_loaded(
         blessings: blessing_bits,
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,
+        death_unjustified: Default::default(),
         registered_creature_events: HashSet::new(),
     }
 }
@@ -632,12 +637,28 @@ pub(crate) fn finalize_player_login(world: &mut GameWorld, cid: CreatureId) {
     }
     let guid = session.map(|(guid, _)| guid);
     world.refresh_player_active_vocation_profile(cid);
-    fire_on_login(world, cid);
+    if !fire_on_login(world, cid) {
+        kick_refused_login(world, cid);
+        return;
+    }
     stamp_last_login_saved(world, cid);
     if let Some(guid) = guid {
         after_player_online(world, guid);
     }
     world.broadcast_vip_status(cid, true);
+}
+
+/// TFS `Player::onPlacedCreature`: an `onLogin` script returned false, so
+/// `kickPlayer(true)` runs `playerLogout` (result ignored), saves, and removes the body
+/// with the poff effect before the connection closes. The player never counts as online
+/// (no `lastlogin` stamp, `players_online` row or VIP announcement).
+fn kick_refused_login(world: &mut GameWorld, cid: CreatureId) {
+    tracing::info!(?cid, "onLogin script refused the login");
+    crate::lua::lend::with_script_world(world, |events| events.on_logout(cid));
+    let script_id = GameWorld::creature_to_script_id(cid);
+    if let Err(e) = world.lua_script_creature_remove(script_id) {
+        tracing::warn!(?e, ?cid, "refused login: removing the player failed");
+    }
 }
 
 /// TFS `protocolgame.cpp` after `placeCreature` / `connect`:

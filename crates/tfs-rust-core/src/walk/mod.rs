@@ -2610,6 +2610,8 @@ mod step_speed_tests;
 
 #[cfg(test)]
 mod monster_walk_tests;
+#[cfg(test)]
+mod self_move_tests;
 
 #[cfg(test)]
 mod drunk_stagger_tests;

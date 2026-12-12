@@ -25,8 +25,7 @@ use tfs_rust_common::PlayerGuid;
 const VIP_MAX: u32 = 100;
 /// `crplayer.cc:1284-1286`: 20 without `PREMIUM_ACCOUNT` / `READ_GAMEMASTER_CHANNEL`.
 const VIP_FREE_MAX: u32 = 20;
-/// `ACCOUNT_TYPE_GAMEMASTER` (`800src/enums.h`): the pack's holder of `NO_STATISTICS`.
-const ACCOUNT_TYPE_GAMEMASTER: u8 = 4;
+use crate::player::ACCOUNT_TYPE_GAMEMASTER;
 const VIP_DESC_MAX: usize = 128;
 const VIP_STATUS_ONLINE: u8 = 1;
 const VIP_STATUS_OFFLINE: u8 = 0;

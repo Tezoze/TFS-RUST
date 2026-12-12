@@ -1585,6 +1585,7 @@ fn guild_row(scenario: &Scenario, label: &str) -> Option<tfs_rust_db::player::Gu
         nick: line.title.clone(),
         guild_name: line.guild.clone(),
         rank_name: line.rank.clone(),
+        rank_level: 1,
     })
 }
 

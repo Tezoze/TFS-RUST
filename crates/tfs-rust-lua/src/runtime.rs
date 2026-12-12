@@ -225,6 +225,7 @@ impl LuaRuntime {
         register_monster_metatable(&lua).map_err(LuaError::Registration)?;
         register_npc_metatable(&lua).map_err(LuaError::Registration)?;
         crate::userdata::register_party_metatable(&lua).map_err(LuaError::Registration)?;
+        crate::userdata::register_guild_metatable(&lua).map_err(LuaError::Registration)?;
         register_item_metatable(&lua).map_err(LuaError::Registration)?;
         register_container_metatable(&lua).map_err(LuaError::Registration)?;
         register_vocation_metatable(&lua).map_err(LuaError::Registration)?;

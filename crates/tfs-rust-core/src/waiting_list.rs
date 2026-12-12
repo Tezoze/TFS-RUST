@@ -158,7 +158,8 @@ pub(crate) fn deny_login(
     let guid = u32::try_from(loaded.player.id).unwrap_or(0);
     let group_id = u16::try_from(loaded.player.group_id).unwrap_or(0);
     let flags = flags_for_group(&world.groups, group_id);
-    let bypass = loaded.account_type >= 4 || has_player_flag(flags, PLAYER_FLAG_CAN_ALWAYS_LOGIN);
+    let bypass = loaded.account_type >= crate::player::ACCOUNT_TYPE_GAMEMASTER
+        || has_player_flag(flags, PLAYER_FLAG_CAN_ALWAYS_LOGIN);
     let max_players = u32::try_from(
         get_i64_or(&world.config, "maxPlayers", 0)
             .unwrap_or(0)

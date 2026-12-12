@@ -1888,6 +1888,19 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         }
     }
 
+    fn get_player_guild(
+        &self,
+        creature_id: ScriptCreatureId,
+    ) -> Option<tfs_rust_common::ScriptPlayerGuild> {
+        let cid = self.resolve_creature_u64(creature_id)?;
+        let social = &self.creatures.player(cid)?.social;
+        Some(tfs_rust_common::ScriptPlayerGuild {
+            id: social.guild_id?,
+            name: social.guild_name.clone(),
+            level: social.guild_level,
+        })
+    }
+
     fn get_party_leader(&self, party_id: u32) -> Option<ScriptCreatureId> {
         let party = self.parties.get(&party_id)?;
         self.creatures.get(party.leader)?;

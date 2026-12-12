@@ -30,6 +30,16 @@ pub fn is_blocked_creature_event_name(name: &str) -> bool {
     BLOCKED_CREATURE_EVENT_NAMES.contains(&name)
 }
 
+/// The extra `onDeath` arguments: TFS `CreatureEvent::executeOnDeath(creature, corpse,
+/// killer, mostDamageKiller, lastHitUnjustified, mostDamageUnjustified)` (`creatureevent.cpp`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DeathEventArgs {
+    /// The corpse item on the death tile, when one was laid.
+    pub corpse: Option<crate::context::ItemId>,
+    pub last_hit_unjustified: bool,
+    pub most_damage_unjustified: bool,
+}
+
 pub struct RegisteredCreatureEvent {
     pub kind: CreatureEventKind,
     pub callback: CallbackRef,
@@ -85,26 +95,27 @@ impl LuaRuntime {
         Ok(())
     }
 
-    /// Every registered event of `kind` — TFS `playerLogin` / `playerLogout` iterate the global map.
+    /// Every registered event of `kind` — TFS `CreatureEvents::playerLogin` / `playerLogout`
+    /// (`creatureevent.cpp`) walk the name-sorted map and stop at the first `false`.
     pub fn fire_creature_events_of_kind(
         &self,
         kind: CreatureEventKind,
         creature: crate::context::CreatureId,
     ) -> Result<bool, LuaError> {
-        let names: Vec<String> = self
+        let mut names: Vec<String> = self
             .creature_events
             .borrow()
             .iter()
             .filter(|(_, ev)| ev.kind == kind)
             .map(|(name, _)| name.clone())
             .collect();
-        let mut allow = true;
+        names.sort_unstable();
         for name in names {
-            if !self.invoke_creature_event(&name, kind, creature, None)? {
-                allow = false;
+            if !self.invoke_creature_event(&name, kind, creature, None, None)? {
+                return Ok(false);
             }
         }
-        Ok(allow)
+        Ok(true)
     }
 
     /// Fire named events of `kind` that the player registered (`Player:registerEvent`).
@@ -114,6 +125,7 @@ impl LuaRuntime {
         creature: crate::context::CreatureId,
         other: Option<crate::context::CreatureId>,
         names: &[String],
+        death: Option<DeathEventArgs>,
     ) -> Result<(), LuaError> {
         for name in names {
             let matches = self
@@ -124,7 +136,7 @@ impl LuaRuntime {
             if !matches {
                 continue;
             }
-            let _ = self.invoke_creature_event(name, kind, creature, other)?;
+            let _ = self.invoke_creature_event(name, kind, creature, other, death)?;
         }
         Ok(())
     }
@@ -135,6 +147,7 @@ impl LuaRuntime {
         kind: CreatureEventKind,
         creature: crate::context::CreatureId,
         other: Option<crate::context::CreatureId>,
+        death: Option<DeathEventArgs>,
     ) -> Result<bool, LuaError> {
         let map = self.creature_events.borrow();
         let Some(ev) = map.get(name) else {
@@ -143,7 +156,7 @@ impl LuaRuntime {
         if ev.kind != kind {
             return Ok(true);
         }
-        self.call_creature_event_callback(&ev.callback, kind, creature, other)
+        self.call_creature_event_callback(&ev.callback, kind, creature, other, death)
     }
 
     fn call_creature_event_callback(
@@ -152,6 +165,7 @@ impl LuaRuntime {
         kind: CreatureEventKind,
         creature: crate::context::CreatureId,
         other: Option<crate::context::CreatureId>,
+        death: Option<DeathEventArgs>,
     ) -> Result<bool, LuaError> {
         let function: Function = self
             .lua
@@ -186,9 +200,23 @@ impl LuaRuntime {
                     None => Value::Nil,
                 };
                 // TFS `executeOnDeath(creature, corpse, killer, mostDamage, unjust, mostUnjust)`.
+                let death = death.unwrap_or_default();
+                // TFS pushes the corpse with `setItemMetatable`: a corpse is a Container.
+                let corpse = match death.corpse {
+                    Some(id) => crate::userdata::item::push_item_userdata(&self.lua, id)
+                        .map_err(LuaError::Init)?,
+                    None => Value::Nil,
+                };
                 self.call_lua(
                     &function,
-                    (actor, Value::Nil, killer, Value::Nil, false, false),
+                    (
+                        actor,
+                        corpse,
+                        killer,
+                        Value::Nil,
+                        death.last_hit_unjustified,
+                        death.most_damage_unjustified,
+                    ),
                 )?
             }
             CreatureEventKind::ExtendedOpcode => {
@@ -200,12 +228,10 @@ impl LuaRuntime {
     }
 }
 
+/// TFS `LuaScriptInterface::callFunction` reads the result with `getBoolean`
+/// (`lua_toboolean`): `nil` / no return value / `false` are false, anything else true.
 fn lua_truthy(value: Value) -> bool {
-    match value {
-        Value::Nil => true,
-        Value::Boolean(b) => b,
-        _ => true,
-    }
+    !matches!(value, Value::Nil | Value::Boolean(false))
 }
 
 fn infer_creature_event_kind(table: &Table) -> Result<Option<CreatureEventKind>, LuaError> {
@@ -380,6 +406,7 @@ mod tests {
                 1,
                 None,
                 &["NotRegistered".into()],
+                None,
             )
             .expect("fire none");
         let fired: i32 = runtime.lua.globals().get("DEATH_FIRED").expect("counter");
@@ -390,10 +417,69 @@ mod tests {
                 1,
                 None,
                 &["PlayerDeath".into()],
+                None,
             )
             .expect("fire death");
         let fired: i32 = runtime.lua.globals().get("DEATH_FIRED").expect("counter");
         assert_eq!(fired, 1);
+    }
+
+    #[test]
+    fn login_false_or_nil_refuses_and_stops_in_name_order() {
+        // TFS `playerLogin` walks the name-sorted map and stops at the first false;
+        // `callFunction` reads a missing return value as false.
+        let runtime = runtime_with_event(
+            r#"
+            ORDER = ""
+            local b = CreatureEvent("B_Refuse")
+            function b.onLogin(player) ORDER = ORDER .. "B" end
+            b:register()
+            local a = CreatureEvent("A_Allow")
+            function a.onLogin(player) ORDER = ORDER .. "A" return true end
+            a:register()
+            local c = CreatureEvent("C_Never")
+            function c.onLogin(player) ORDER = ORDER .. "C" return true end
+            c:register()
+            "#,
+        );
+        let allow = runtime
+            .fire_creature_events_of_kind(CreatureEventKind::Login, 1)
+            .expect("fire login");
+        assert!(!allow);
+        let order: String = runtime.lua.globals().get("ORDER").expect("ORDER");
+        assert_eq!(order, "AB");
+    }
+
+    #[test]
+    fn death_passes_corpse_and_unjustified_flags() {
+        let runtime = runtime_with_event(
+            r#"
+            local e = CreatureEvent("PlayerDeath")
+            function e.onDeath(creature, corpse, killer, mostDamage, unjust, mostUnjust)
+                CORPSE_SEEN = corpse ~= nil
+                UNJUST = unjust
+                MOST_UNJUST = mostUnjust
+            end
+            e:register()
+            "#,
+        );
+        runtime
+            .fire_registered_creature_events(
+                CreatureEventKind::Death,
+                1,
+                None,
+                &["PlayerDeath".into()],
+                Some(DeathEventArgs {
+                    corpse: Some(9),
+                    last_hit_unjustified: true,
+                    most_damage_unjustified: false,
+                }),
+            )
+            .expect("fire death");
+        let g = runtime.lua.globals();
+        assert!(g.get::<bool>("CORPSE_SEEN").expect("corpse"));
+        assert!(g.get::<bool>("UNJUST").expect("unjust"));
+        assert!(!g.get::<bool>("MOST_UNJUST").expect("most unjust"));
     }
 
     #[test]

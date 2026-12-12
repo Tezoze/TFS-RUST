@@ -48,7 +48,10 @@ pub enum TalkActionResult {
 
 /// Script and engine events. Default bodies are no-ops until `tfs-rust-lua` implements dispatch.
 pub trait EventDispatcher {
-    fn on_login(&self, _creature: CreatureId) {}
+    /// Returns `false` to refuse the login (TFS `Player::onPlacedCreature` → `kickPlayer`).
+    fn on_login(&self, _creature: CreatureId) -> bool {
+        true
+    }
     /// Returns `false` to cancel logout (772/TFS `playerLogout` / `onLogout`).
     fn on_logout(&self, _creature: CreatureId) -> bool {
         true
@@ -56,10 +59,12 @@ pub trait EventDispatcher {
     fn on_think(&self, _creature: CreatureId, _interval_ms: u32) {}
     fn on_prepare_death(&self, _creature: CreatureId) {}
     /// `registered_events` are the victim's `player:registerEvent` names (TFS `eventsList`).
+    /// `death` carries the corpse and unjustified marks (TFS `executeOnDeath`).
     fn on_death(
         &self,
         _creature: CreatureId,
         _killer: Option<CreatureId>,
+        _death: crate::death::DeathEventInfo,
         _registered_events: &[String],
     ) {
     }

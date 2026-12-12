@@ -487,3 +487,43 @@ fn logout_denied_on_nologout_flag_with_normal_zone() {
         LogoutPossible::NoLogoutField
     );
 }
+
+/// Ghost mode grants no exemption from the no-logout field (`crmain.cc:417-431` has no
+/// rights check; `receiving.cc:81-113` `CQuitGame`).
+#[test]
+fn ghost_player_denied_logout_on_nologout_field() {
+    use crate::tile::{Tile, TileBody, flags as tilestate};
+    use tfs_rust_common::enums::ZoneType;
+
+    let mut world = make_pvp_world(WorldType::Pvp);
+    let pos = tfs_rust_common::Position::new(0, 0, 7);
+    world.map.insert_tile(
+        pos,
+        Tile::Normal(TileBody {
+            ground: Some(crate::test_support::TEST_SYNTHETIC_GROUND_WP),
+            ground_item: None,
+            stacks: None,
+            flags: tilestate::NOLOGOUT,
+            zone: ZoneType::Normal,
+        }),
+    );
+    let a = insert_player(&mut world, "gm");
+    if let Some(p) = world.creatures.player_mut(a) {
+        p.ghost_mode = true;
+    }
+    let conn = tfs_rust_common::ConnId(1);
+    world.register_conn_mapping(conn, a);
+    assert!(!world.player_logout_allowed(conn, a, false));
+    let needle = b"You may not logout here!";
+    let queued = world
+        .sessions
+        .outgoing
+        .get(&conn)
+        .map_or(&[][..], |v| v.as_slice());
+    assert!(
+        queued
+            .iter()
+            .any(|pkt| pkt.windows(needle.len()).any(|w| w == needle)),
+        "expected no-logout cancel, got {queued:?}"
+    );
+}

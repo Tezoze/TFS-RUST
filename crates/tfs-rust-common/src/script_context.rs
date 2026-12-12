@@ -1269,6 +1269,13 @@ pub trait ScriptContext {
         None
     }
 
+    /// `player:getGuild()` / `getGuildLevel()` — TFS `luaPlayerGetGuild` /
+    /// `luaPlayerGetGuildLevel`. `None` for a guildless player.
+    fn get_player_guild(&self, creature_id: ScriptCreatureId) -> Option<ScriptPlayerGuild> {
+        let _ = creature_id;
+        None
+    }
+
     fn get_party_leader(&self, party_id: u32) -> Option<ScriptCreatureId> {
         let _ = party_id;
         None
@@ -1346,6 +1353,15 @@ pub struct ScriptHouseData {
     pub size: u32,
     /// TFS `House::highestBidder` — `luaHouseStartTrade` TRADEPLAYERHIGHESTBIDDER.
     pub highest_bidder: u32,
+}
+
+/// A player's guild as loaded at login, for Lua `Guild` userdata and `getGuildLevel`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptPlayerGuild {
+    pub id: u32,
+    pub name: String,
+    /// TFS `GuildRank::level` (1 member, 2 vice-leader, 3 leader).
+    pub level: u8,
 }
 
 /// Town snapshot for Lua `Town` userdata (`luascript.cpp` `luaTownCreate`).

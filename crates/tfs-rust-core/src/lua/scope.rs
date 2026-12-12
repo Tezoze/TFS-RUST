@@ -71,11 +71,10 @@ pub fn fire_on_player_report_bug(
     });
 }
 
-/// Run a creature login script with read context and mutation scope active.
-pub fn fire_on_login(world: &mut GameWorld, cid: CreatureId) {
-    crate::lua::lend::with_script_world(world, |events| {
-        events.on_login(cid);
-    });
+/// Run the creature login scripts with read context and mutation scope active.
+/// `false` when a script refused the login (TFS `CreatureEvents::playerLogin`).
+pub fn fire_on_login(world: &mut GameWorld, cid: CreatureId) -> bool {
+    crate::lua::lend::with_script_world(world, |events| events.on_login(cid))
 }
 
 /// TFS `GlobalEvents::startup` (`globalevent.cpp`).

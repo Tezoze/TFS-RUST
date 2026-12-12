@@ -337,7 +337,7 @@ impl GameWorld {
                 return Ok(id);
             }
             if !exact {
-                if !caster_access && p.account_type >= 3 {
+                if !caster_access && p.account_type >= crate::player::ACCOUNT_TYPE_GAMEMASTER {
                     continue;
                 }
                 hit = Some(id);
@@ -355,6 +355,26 @@ impl GameWorld {
 #[cfg(test)]
 mod tests {
     use super::{HouseSpell, parse_house_spell_772};
+    use crate::return_value::ReturnValue;
+    use crate::test_support::{insert_player, minimal_world, test_player};
+    use tfs_rust_common::Position;
+
+    #[test]
+    fn house_prefix_match_skips_gamemaster_but_not_senior_tutor() {
+        let mut world = minimal_world();
+        let caster = insert_player(&mut world, test_player("Owner", Position::new(100, 100, 7)));
+        let mut gm = test_player("Bobgm", Position::new(100, 100, 7));
+        gm.account_type = crate::player::ACCOUNT_TYPE_GAMEMASTER;
+        insert_player(&mut world, gm);
+        assert_eq!(
+            world.house_identify_player_772(caster, "Bob~"),
+            Err(ReturnValue::PlayerWithThisNameIsNotOnline)
+        );
+        let mut senior = test_player("Bobst", Position::new(100, 100, 7));
+        senior.account_type = 3;
+        let senior = insert_player(&mut world, senior);
+        assert_eq!(world.house_identify_player_772(caster, "Bob~"), Ok(senior));
+    }
 
     #[test]
     fn parses_like_check_for_spell() {
