@@ -376,7 +376,7 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
     methods.add_method("computeHealing", |_, this, args: mlua::Variadic<Value>| {
         let (damage, variation, limit_min, limit_max) = parse_compute_damage_args(&args)?;
         with_ctx(|ctx| {
-            Ok(ctx.compute_magic_damage_range(this.0, damage, variation, limit_min, limit_max))
+            Ok(ctx.compute_magic_heal_range(this.0, damage, variation, limit_min, limit_max))
         })
     });
 
@@ -396,8 +396,9 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
             let (damage, variation, limit_min, limit_max, additive) =
                 parse_compute_spell_args(&args)?;
             with_ctx(|ctx| {
-                Ok(ctx
-                    .compute_spell_range(this.0, damage, variation, limit_min, limit_max, additive))
+                Ok(ctx.compute_heal_spell_range(
+                    this.0, damage, variation, limit_min, limit_max, additive,
+                ))
             })
         },
     );

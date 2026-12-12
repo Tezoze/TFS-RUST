@@ -45,6 +45,9 @@ formulas = {
   -- Measured from real 8.0 footage (energy wave, level 204, magic level 83 and 84).
   -- levelAddDiv = 0 turns the level bonus off. levelDiv is only used by "additive" mode.
   spell = { mode = "scale", levelMult = 0, magicMult = 4, magicBase = 25, levelAddDiv = 5, levelDiv = 5 },
+  -- Healing spells and runes keep the 7.72 formula in 8.0: (base ± variation) * (level * 2 + magicLevel * 3) / 100.
+  -- Heals only moved to level / 5 + magicLevel * x + y in 8.1. Same keys as spell.
+  heal = { mode = "scale", levelMult = 2, magicMult = 3, magicBase = 0, levelAddDiv = 0, levelDiv = 5 },
   pvpExpCap = { num = 11, den = 10 }, -- PvP kill experience treats the victim as at most level * num / den
   playerSpeed = "classic", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
   -- Percent lost from experience and skills. Promoted characters use promoted. Each blessing subtracts perBlessing.

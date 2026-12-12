@@ -699,6 +699,44 @@ pub trait ScriptContext {
         (lo.min(hi), lo.max(hi))
     }
 
+    /// `player:computeHealing` — healing formula (`formulas.heal`). Defaults to the damage one.
+    fn compute_magic_heal_range(
+        &self,
+        creature_id: ScriptCreatureId,
+        damage: i32,
+        variation: i32,
+        limit_minimum: bool,
+        limit_maximum: bool,
+    ) -> (i32, i32) {
+        self.compute_magic_damage_range(
+            creature_id,
+            damage,
+            variation,
+            limit_minimum,
+            limit_maximum,
+        )
+    }
+
+    /// `player:computeHealSpell` — [`compute_spell_range`] with `formulas.heal`.
+    fn compute_heal_spell_range(
+        &self,
+        creature_id: ScriptCreatureId,
+        damage: i32,
+        variation: i32,
+        limit_minimum: bool,
+        limit_maximum: bool,
+        additive: Option<(f64, f64, f64, f64)>,
+    ) -> (i32, i32) {
+        self.compute_spell_range(
+            creature_id,
+            damage,
+            variation,
+            limit_minimum,
+            limit_maximum,
+            additive,
+        )
+    }
+
     /// `player:computeSpell` / `computeHealSpell`.
     ///
     /// `additive` is `(magicMin, baseMin, magicMax, baseMax)`. Scale mode ignores it

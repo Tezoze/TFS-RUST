@@ -107,6 +107,14 @@ fn shipped_800_formulas_match_772_except_stamina() {
     assert_eq!(era_800.spell_coeff.magic_mult, 4);
     assert_eq!(era_800.spell_coeff.magic_base, 25);
     assert_eq!(era_800.spell_coeff.level_add_div, 5);
+    assert_eq!(era_800.heal_coeff, loaded_772.profile.heal_coeff);
+    assert_eq!(era_800.heal_coeff.magic_mult, 3);
+    assert_eq!(era_800.heal_coeff.level_add_div, 0);
+    let loaded_1098 = load_mechanics(&dir, ProtocolVersion::V1098);
+    assert_eq!(
+        loaded_1098.profile.heal_coeff.mode,
+        SpellFormulaMode::Additive
+    );
     assert_eq!(era_800.player_speed_model, PlayerSpeedModel::Classic772);
     era_800.stamina_max_minutes = 0;
     era_800.spell_coeff = loaded_772.profile.spell_coeff;

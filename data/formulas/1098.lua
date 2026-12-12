@@ -43,6 +43,8 @@ formulas = {
   -- Additive: floor(level / levelDiv) + magicLevel * c + y. c and y come from the spell.
   -- levelMult and magicMult apply only when a spell still uses scale mode.
   spell = { mode = "additive", levelDiv = 5, levelMult = 2, magicMult = 3 },
+  -- Healing spells and runes (8.1 onwards): floor(level / levelDiv) + magicLevel * x + y, x and y from the spell.
+  heal = { mode = "additive", levelDiv = 5, levelMult = 2, magicMult = 3 },
   pvpExpCap = { num = 11, den = 10 }, -- PvP kill experience treats the victim as at most level * num / den
   playerSpeed = "retail", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
   fishing = { model = "probe", diff = 80, prob = 50 },

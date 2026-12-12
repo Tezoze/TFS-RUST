@@ -196,9 +196,12 @@ fn resolve_damage(
             additive,
         } => {
             let additive = additive.map(|coeffs| coeffs.to_f64());
-            if world.mechanics.profile.spell_coeff.mode
-                != crate::formulas::SpellFormulaMode::Additive
-            {
+            let coeff = if *healing {
+                world.mechanics.profile.heal_coeff
+            } else {
+                world.mechanics.profile.spell_coeff
+            };
+            if coeff.mode != crate::formulas::SpellFormulaMode::Additive {
                 // 772 `ComputeDamage` (`magic.cc:776-797`): one `random(-Variation,
                 // Variation)` on the base, then the level/magic scale, once per cast;
                 // every target takes that value. A uniform roll between the scaled
@@ -210,7 +213,12 @@ fn resolve_damage(
                 } else {
                     *base
                 };
-                let hit = crate::combat::math::spell_damage(
+                let scale = if *healing {
+                    crate::combat::math::heal_damage
+                } else {
+                    crate::combat::math::spell_damage
+                };
+                let hit = scale(
                     &world.mechanics.profile,
                     &world.mechanics.hooks,
                     level,
@@ -221,8 +229,15 @@ fn resolve_damage(
                 );
                 return if *healing { (hit, hit) } else { (-hit, -hit) };
             }
-            let (lo, hi) = world
-                .compute_spell_range(cid_u64, *base, *variation, *limit_min, *limit_max, additive);
+            let (lo, hi) = if *healing {
+                world.compute_heal_spell_range(
+                    cid_u64, *base, *variation, *limit_min, *limit_max, additive,
+                )
+            } else {
+                world.compute_spell_range(
+                    cid_u64, *base, *variation, *limit_min, *limit_max, additive,
+                )
+            };
             if *healing { (lo, hi) } else { (-lo, -hi) }
         }
         CompiledSpellDamage::Skill {

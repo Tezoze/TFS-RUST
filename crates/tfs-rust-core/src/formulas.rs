@@ -354,6 +354,27 @@ pub struct SpellCoeff {
     pub level_add_div: i32,
 }
 
+impl SpellCoeff {
+    /// 772 `ComputeDamage` (`magic.cc:784`): `damage * (2*level + 3*magicLevel) / 100`.
+    pub const CLASSIC_772: Self = Self {
+        mode: SpellFormulaMode::Scale,
+        level_mult: 2,
+        magic_mult: 3,
+        level_div: 5,
+        magic_base: 0,
+        level_add_div: 0,
+    };
+    /// Post-8.1 `floor(level / 5) + magicLevel * x + y`, with `x` and `y` from each spell.
+    pub const ADDITIVE: Self = Self {
+        mode: SpellFormulaMode::Additive,
+        level_mult: 2,
+        magic_mult: 3,
+        level_div: 5,
+        magic_base: 0,
+        level_add_div: 0,
+    };
+}
+
 /// Classic NPC dialogue / stimulus knobs (772 `TalkStimulus` / `IdleStimulus` / `react`).
 ///
 /// Domain: TFS NPC runtime; outcomes from `crnonpl.cc` / `operate.cc` / `strings.cc`.
@@ -520,6 +541,9 @@ pub struct MechanicsProfile {
     pub pvp_exp_cap_den: u32,
     /// Spell damage coefficients.
     pub spell_coeff: SpellCoeff,
+    /// Healing spell and rune coefficients (`formulas.heal`). 772 and 800 use the 772
+    /// `ComputeDamage` scale; 10.98 uses the additive `level / 5 + magicLevel * x + y`.
+    pub heal_coeff: SpellCoeff,
     /// Per-level experience curve.
     pub level_exp: LevelExpModel,
     /// 772 level-exp `Delta` multiplier (TFS uses the same polynomial with `Delta = 100`).
@@ -774,15 +798,9 @@ impl MechanicsProfile {
                         level_add_div: 5,
                     }
                 } else {
-                    SpellCoeff {
-                        mode: SpellFormulaMode::Scale,
-                        level_mult: 2,
-                        magic_mult: 3,
-                        level_div: 5,
-                        magic_base: 0,
-                        level_add_div: 0,
-                    }
+                    SpellCoeff::CLASSIC_772
                 },
+                heal_coeff: SpellCoeff::CLASSIC_772,
                 level_exp: LevelExpModel::DeltaPoly,
                 level_exp_delta: 100,
                 follow_repath_without_path: true,
@@ -868,14 +886,8 @@ impl MechanicsProfile {
                 combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
-                spell_coeff: SpellCoeff {
-                    mode: SpellFormulaMode::Additive,
-                    level_mult: 2,
-                    magic_mult: 3,
-                    level_div: 5,
-                    magic_base: 0,
-                    level_add_div: 0,
-                },
+                spell_coeff: SpellCoeff::ADDITIVE,
+                heal_coeff: SpellCoeff::ADDITIVE,
                 level_exp: LevelExpModel::Tfs,
                 level_exp_delta: 100,
                 follow_repath_without_path: true,
@@ -1135,6 +1147,25 @@ pub fn load_mechanics(data_dir: &Path, version: ProtocolVersion) -> Mechanics {
     }
 }
 
+/// `formulas.spell` / `formulas.heal`: missing keys keep `current`.
+fn read_spell_coeff(lua: &Lua, t: &mlua::Table, current: SpellCoeff) -> SpellCoeff {
+    let mode = match str_or(t, "mode", "").as_str() {
+        "additive" => SpellFormulaMode::Additive,
+        "scale" => SpellFormulaMode::Scale,
+        _ => current.mode,
+    };
+    SpellCoeff {
+        mode,
+        level_mult: saturate(num_or(lua, t, "levelMult", i64::from(current.level_mult))),
+        magic_mult: saturate(num_or(lua, t, "magicMult", i64::from(current.magic_mult))),
+        level_div: saturate(num_or(lua, t, "levelDiv", i64::from(current.level_div)).max(1)),
+        magic_base: saturate(num_or(lua, t, "magicBase", i64::from(current.magic_base))),
+        level_add_div: saturate(
+            num_or(lua, t, "levelAddDiv", i64::from(current.level_add_div)).max(0),
+        ),
+    }
+}
+
 /// Overlay the `formulas` global table onto `defaults`. Any field not present keeps its era default.
 fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     let Ok(Value::Table(formulas)) = lua.globals().get::<Value>("formulas") else {
@@ -1302,44 +1333,10 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     }
 
     if let Ok(Value::Table(sp)) = formulas.get::<Value>("spell") {
-        let mode = match str_or(&sp, "mode", "").as_str() {
-            "additive" => SpellFormulaMode::Additive,
-            "scale" => SpellFormulaMode::Scale,
-            _ => p.spell_coeff.mode,
-        };
-        p.spell_coeff = SpellCoeff {
-            mode,
-            level_mult: saturate(num_or(
-                lua,
-                &sp,
-                "levelMult",
-                i64::from(p.spell_coeff.level_mult),
-            )),
-            magic_mult: saturate(num_or(
-                lua,
-                &sp,
-                "magicMult",
-                i64::from(p.spell_coeff.magic_mult),
-            )),
-            level_div: saturate(
-                num_or(lua, &sp, "levelDiv", i64::from(p.spell_coeff.level_div)).max(1),
-            ),
-            magic_base: saturate(num_or(
-                lua,
-                &sp,
-                "magicBase",
-                i64::from(p.spell_coeff.magic_base),
-            )),
-            level_add_div: saturate(
-                num_or(
-                    lua,
-                    &sp,
-                    "levelAddDiv",
-                    i64::from(p.spell_coeff.level_add_div),
-                )
-                .max(0),
-            ),
-        };
+        p.spell_coeff = read_spell_coeff(lua, &sp, p.spell_coeff);
+    }
+    if let Ok(Value::Table(heal)) = formulas.get::<Value>("heal") {
+        p.heal_coeff = read_spell_coeff(lua, &heal, p.heal_coeff);
     }
 
     if let Ok(Value::Table(dmg)) = formulas.get::<Value>("damageTuning") {

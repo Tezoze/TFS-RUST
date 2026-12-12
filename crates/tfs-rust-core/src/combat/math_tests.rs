@@ -192,6 +192,32 @@ fn spell_damage_800_matches_measured_energy_wave_hits() {
     );
 }
 
+/// 8.0 heals keep the 772 `ComputeDamage` scale while 8.0 attack spells use the new one.
+#[test]
+fn heal_damage_800_keeps_the_772_formula() {
+    let m = p800();
+    let old = p772();
+    // Ultimate healing rune base 250 at level 204, magic level 84: 250 * (408 + 252) / 100.
+    assert_eq!(
+        heal_damage(&m.profile, &m.hooks, 204, 84, 250, false, true),
+        1650
+    );
+    assert_eq!(
+        heal_damage(&m.profile, &m.hooks, 204, 84, 250, false, true),
+        heal_damage(&old.profile, &old.hooks, 204, 84, 250, false, true)
+    );
+    // The same base as an attack uses the 8.0 scale: 40 + 250 * 361 / 100.
+    assert_eq!(
+        spell_damage(&m.profile, &m.hooks, 204, 84, 250, false, true),
+        942
+    );
+    // 10.98 heals use the additive form.
+    assert_eq!(
+        p1098().profile.heal_coeff.mode,
+        crate::formulas::SpellFormulaMode::Additive
+    );
+}
+
 #[test]
 fn additive_spell_range_is_level_over_five_plus_magic() {
     // level 50 → 10. ml 30, strike coeffs 1.403/8 and 2.203/13.
