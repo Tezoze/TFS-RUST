@@ -1192,7 +1192,18 @@ impl GameWorld {
                 // like a skip). Prefer `0x6D` with `0xFFFF+creature_id` fallback when the
                 // stack index is out of `0..9` (`send_move_creature_spectator`); that path
                 // still runs `allowAppearWalk` and uses the dest-tile ground-speed formula.
-                if z_changed && surface_to_underground {
+                // Real 772 client: `sending.cc` `SendMoveCreature` treats
+                // `OrigIndex >= 10` as not visible at origin and sends only
+                // `SendAddField` (`0x6A`) at the destination — never `0xFFFF`.
+                // OTClient and 800/1098 keep the `0xFFFF + id` form below.
+                let real_772_client = !self.codec.caps().move_creature_self_packet
+                    && !self
+                        .creatures
+                        .get(viewer)
+                        .is_some_and(|k| matches!(k, CreatureKind::Player(p) if p.is_otclient()));
+                if real_772_client && !(0..10).contains(&viewer_stack) {
+                    self.send_creature_appear_to_conn(conn, viewer, mover, new_pos);
+                } else if z_changed && surface_to_underground {
                     self.send_creature_remove_to_conn(conn, mover, old_pos, viewer_stack);
                     self.send_creature_appear_to_conn(conn, viewer, mover, new_pos);
                 } else if let Some(pkt) = shared_move_packet(&mut shared_move, viewer_stack, || {
