@@ -706,21 +706,15 @@ impl GameWorld {
             // Two-object use always needs a real obj1 item (rune / key / …).
             return Err(ReturnValue::NotPossible);
         }
-        let Some(ground_type) =
-            self.resolve_ground_use_type(obj1.pos, obj1.stack_pos, obj1.sprite_id)
-        else {
+        if self
+            .resolve_ground_use_type(obj1.pos, obj1.stack_pos, obj1.sprite_id)
+            .is_none()
+        {
             return Err(ReturnValue::NotPossible);
-        };
-        let Some(conn_id) = self.conn_for_creature(cid) else {
-            tracing::debug!(?cid, "execute_player_use: no conn — skipping");
-            return Ok(());
-        };
-        self.player_use_ground_core(
-            conn_id,
-            cid,
-            tfs_rust_common::ItemTypeId(ground_type),
-            obj1.pos,
-        )
+        }
+        // Bare ground has no item for a use rule to take (`moveuse.cc` `UseObject`), so
+        // `Use` throws `NOTUSABLE` -> "You cannot use this object." (`operate.cc:2520-2570`).
+        Err(ReturnValue::CannotUseThisObject)
     }
 
     /// F8 S4 — `TDMove` execute dispatch. Re-validates the source object, reconstructs

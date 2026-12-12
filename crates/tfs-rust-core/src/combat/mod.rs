@@ -164,8 +164,9 @@ fn apply_health_delta(
         return false;
     };
     let old_hp = kind.base().health;
-    // 772 `Damage == HitPoints` — exact lethal (not overkill) gates amulet-of-loss (`crmain.cc:792`).
-    let exact_lethal = delta < 0 && delta == -old_hp;
+    // crmain.cc:690-693,791 clamp Damage to HitPoints first, so `Damage == HitPoints`
+    // holds for every lethal blow, overkill included; it gates the amulet-of-loss scan.
+    let exact_lethal = delta < 0 && old_hp > 0 && old_hp + delta <= 0;
     let new_hp = (old_hp + delta).clamp(0, kind.base().max_health);
     {
         let base = kind.base_mut();

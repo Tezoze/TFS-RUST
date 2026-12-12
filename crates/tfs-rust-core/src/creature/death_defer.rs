@@ -233,6 +233,16 @@ impl GameWorld {
                     data.player.posx = i32::from(temple.x);
                     data.player.posy = i32::from(temple.y);
                     data.player.posz = i32::from(temple.z);
+                    // crplayer.cc:253-288 `~TPlayer` ResetCharacter rewrites the saved data.
+                    let row = &data.player;
+                    if crate::death::character_reset::character_reset_due(
+                        row.vocation,
+                        row.level,
+                        row.healthmax,
+                    ) {
+                        let newbie = crate::death::character_reset::newbie_town(&self.map.towns);
+                        crate::death::character_reset::apply_character_reset(&mut data, newbie);
+                    }
                     self.queue_player_save(data, "death");
                 }
                 Err(e) => {

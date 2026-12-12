@@ -273,6 +273,10 @@ fn greeting_farewell_trace() {
     let mut hero = sim_hero_player("Hero", Position::new(101, 100, 7));
     hero.base.name = "Hero".into();
     let p1 = insert_player(&mut world, hero);
+    // Sector index: the sleep check after "bye" must see the player (`crnonpl.cc:1762`).
+    world
+        .map
+        .register_creature_at(Position::new(101, 100, 7), p1);
 
     let mut trace = DialogueTrace::default();
     world.npc_talk_stimulus(npc, p1, "hi", &mut trace);
@@ -1026,6 +1030,10 @@ fn idle_sleep_when_no_players_nearby() {
     place_tiles(&mut world, home);
     let npc = insert_npc_from_db(&mut world, "Quentin", home);
     let _ = world.creature_todo_clear(npc);
+    // NPCs start asleep (`crnonpl.cc:1533`); wake it so the idle pass can put it back to sleep.
+    if let Some(n) = world.creatures.npc_mut(npc) {
+        n.runtime.activity = NpcActivity::Idle;
+    }
 
     let mut t = DialogueTrace::default();
     world.npc_idle_stimulus(npc, &mut t);
@@ -1100,10 +1108,17 @@ fn idle_roam_enqueues_go_with_fixed_rng() {
     }
     let npc = insert_npc_from_db(&mut world, "Quentin", home);
     let _ = world.creature_todo_clear(npc);
+    // NPCs start asleep (`crnonpl.cc:1533`); roam runs only from Idle.
+    if let Some(n) = world.creatures.npc_mut(npc) {
+        n.runtime.activity = NpcActivity::Idle;
+    }
     // Player in sleep range so we roam instead of sleep.
     let mut hero = sim_hero_player("Hero", Position::new(105, 100, 7));
     hero.base.name = "Hero".into();
-    let _p1 = insert_player(&mut world, hero);
+    let p1 = insert_player(&mut world, hero);
+    world
+        .map
+        .register_creature_at(Position::new(105, 100, 7), p1);
 
     let mut t = DialogueTrace::default();
     world.npc_idle_stimulus(npc, &mut t);

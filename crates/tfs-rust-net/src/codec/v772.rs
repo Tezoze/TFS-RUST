@@ -247,12 +247,16 @@ impl Codec772 {
     }
 
     /// 7.72 `sendUpdateTileItem` opcode `0x6B` (~L1607): position + `u8` stackpos + item.
+    /// Empty when `stack_pos >= 10` (`sending.cc:615-635` `SendChangeField`).
     pub fn encode_update_tile_item(
         &self,
         pos: Position,
         stack_pos: u8,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
+        if stack_pos >= 10 {
+            return NetworkMessage::new();
+        }
         let mut m = NetworkMessage::new();
         m.write_u8(0x6B);
         m.write_position(&pos);
@@ -372,6 +376,8 @@ impl Codec772 {
 
     /// 7.72 `ProtocolGame::sendCreatureTurn` opcode `0x6B` (~L1768): position + `u8` stackpos +
     /// `u16 0x63` + `u32` id + `u8` direction. No `0xFFFF` by-id branch, no walkthrough byte (10.x only).
+    /// Empty when `stack_pos >= 10`: turn goes through `SendChangeField` (`cract.cc:447-450`,
+    /// `sending.cc:615-635`).
     pub fn encode_creature_turn(
         &self,
         creature_id: u32,
@@ -380,6 +386,9 @@ impl Codec772 {
         direction: u8,
         _can_walkthrough: bool,
     ) -> NetworkMessage {
+        if stack_pos >= 10 {
+            return NetworkMessage::new();
+        }
         let mut m = NetworkMessage::new();
         m.write_u8(0x6B);
         m.write_position(&tile_pos);

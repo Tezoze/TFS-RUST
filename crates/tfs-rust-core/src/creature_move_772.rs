@@ -39,5 +39,8 @@ impl GameWorld {
         let to = self.creatures.get(cid).map_or(dest, |k| k.position());
         self.emit_player_relocate_self_packets(cid, from, to, old_stack);
         self.broadcast_spectator_move(cid, from, to, &old_snap);
+        // `NotifyGo` player tail at the landing tile, after spectators saw the move
+        // (`cract.cc:1528-1572`).
+        self.check_player_reach_after_move(cid);
     }
 }
