@@ -96,6 +96,9 @@ impl NpcActionHost for SharedWorldHost<'_, '_> {
     fn summon(&mut self, npc: CreatureId, monster: &str) -> ScriptResult<()> {
         NpcActionHost::summon(&mut **self.world.borrow_mut(), npc, monster)
     }
+    fn begin_leaving(&mut self, npc: CreatureId) {
+        NpcActionHost::begin_leaving(&mut **self.world.borrow_mut(), npc);
+    }
     fn teleport(&mut self, player: CreatureId, x: i32, y: i32, z: i32) -> ScriptResult<()> {
         NpcActionHost::teleport(&mut **self.world.borrow_mut(), player, x, y, z)
     }

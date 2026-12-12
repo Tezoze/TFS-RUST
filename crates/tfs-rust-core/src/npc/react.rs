@@ -140,6 +140,8 @@ pub fn apply_dialogue_plan(
                         // (`crnonpl.cc:1219-1222`).
                         plan.deferred_idle = true;
                         plan.start_todo = true;
+                        // LEAVING takes effect now, before any later Teleport flushes moves.
+                        host.begin_leaving(meta.npc_id);
                     }
                 }
                 DialogueAction::Queue { .. } => {

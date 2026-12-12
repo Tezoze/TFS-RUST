@@ -211,6 +211,12 @@ impl NpcActionHost for GameWorld {
         }
     }
 
+    fn begin_leaving(&mut self, npc: CreatureId) {
+        if let Some(n) = self.creatures.npc_mut(npc) {
+            n.runtime.activity = crate::creature::NpcActivity::Leaving;
+        }
+    }
+
     fn teleport(&mut self, player: CreatureId, x: i32, y: i32, z: i32) -> ScriptResult<()> {
         let dest = Position {
             x: u16::try_from(x).map_err(|_| format!("teleport: bad x {x}"))?,
