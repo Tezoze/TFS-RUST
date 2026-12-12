@@ -50,7 +50,7 @@ fn death_call(
         round_nr,
         victim_active_promotion,
         true,
-        true,
+        Some(DeathEventInfo::default()),
     );
     for grant in &mut grants {
         if apply_victim_experience_loss(world, grant, StepSpeedModel::LinearGo) {

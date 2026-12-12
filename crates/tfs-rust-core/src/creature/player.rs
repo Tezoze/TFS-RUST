@@ -111,6 +111,8 @@ pub struct PlayerSocial {
     pub guild_rank: String,
     /// `guild_membership.nick` — 772 look `Title`.
     pub guild_nick: String,
+    /// `guild_ranks.level` — Lua `player:getGuildLevel()` (TFS `GuildRank::level`).
+    pub guild_level: u8,
     /// 772 `PartyLeavingRound` — non-zero after leave; CheckFormer window +5 rounds.
     pub party_leaving_round: u32,
     /// Party id retained for CheckFormer after leave (`GetPartyLeader(true)`).
@@ -394,6 +396,9 @@ pub struct Player {
     /// Set when the AoL scan in `mark_dead` consumed the amulet (`crmain.cc:790-817`).
     /// `player_death_drop_inventory` then uses `LOSE_INVENTORY_NONE`.
     pub amulet_of_loss_saved: bool,
+    /// Unjustified marks of this player's death, decided in `mark_dead` before
+    /// `RecordMurder`; read by the pack `onDeath` once the corpse is laid.
+    pub death_unjustified: crate::death::DeathUnjustified,
     /// TFS `Player::eventsList` — names from `player:registerEvent` (`player.cpp`).
     /// Looked up against the current CreatureEvent name map at dispatch (reload stance a).
     pub registered_creature_events: HashSet<String>,

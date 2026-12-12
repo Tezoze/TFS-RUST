@@ -182,9 +182,11 @@ impl GameWorld {
         }
 
         // M3 — Typed immunities (`NoHit`, `NoPoison`, `NoBurning`, `NoEnergy`, `NoLifeDrain`)
-        // play `EFFECT_BLOCK_HIT` (4) and return 0, after the armor roll (`crmain.cc:745-767`):
-        // a physical hit on a `NoHit` race still draws `GetArmorStrength` first. Monster-only;
-        // skipped when a condition is being applied.
+        // play `EFFECT_BLOCK_HIT` (4) and return 0, after the armor roll: the original binary's
+        // `TCreature::Damage` (byte-exact rebuild `crmain.c:733-767`, the parity oracle) draws
+        // `GetArmorStrength` before the race checks, so a `NoHit` race still costs one armor
+        // draw (`monster_race_ghost` golden). fusion32's `crmain.cc:615-629` swaps the two;
+        // follow the oracle. Monster-only; skipped when a condition is being applied.
         if params.apply_condition.is_none() && !is_periodic {
             let immune = self.creatures.get(target).is_some_and(|k| match k {
                 CreatureKind::Monster(m) => match damage.primary.0 {

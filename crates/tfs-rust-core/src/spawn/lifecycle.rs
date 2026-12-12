@@ -181,6 +181,8 @@ fn spawn_radius_offsets(radius: i32) -> Vec<(i32, i32)> {
 
 impl GameWorld {
     /// C++ `Spawns::startup` — force-spawn all slots once after map load (`spawn.cpp` ~197).
+    /// 772 `LoadMonsterhomes` (`crnonpl.cc:1375-1406`) starts each home's timer once, after
+    /// its creates, when it is still below `MaxMonsters`.
     pub fn startup_spawns(&mut self) {
         if self.spawns.started {
             return;
@@ -188,8 +190,25 @@ impl GameWorld {
         let requests = self.spawns.startup_requests(&self.parity_rng);
         let slot_count = requests.len();
         let creatures_before = self.creatures.len();
+        let now_round = self.clock.round_nr;
         for req in requests {
+            let slot_index = req.slot_index;
             self.process_spawn_request(req);
+            // Arm right after the home's last slot so the draw follows that home's creates.
+            if let Some(home_index) = self.spawns.slot(slot_index).and_then(|s| s.home_index)
+                && self
+                    .spawns
+                    .homes
+                    .get(home_index)
+                    .and_then(|h| h.slot_indices.last())
+                    == Some(&slot_index)
+            {
+                self.start_home_timer_if_short(home_index, now_round);
+            }
+        }
+        // Homes whose last slot produced no request still start their timer.
+        for home_index in 0..self.spawns.homes.len() {
+            self.start_home_timer_if_short(home_index, now_round);
         }
         let placed = self.creatures.len().saturating_sub(creatures_before);
         info!(
@@ -198,6 +217,22 @@ impl GameWorld {
             "startup spawns finished"
         );
         self.spawns.started = true;
+    }
+
+    /// 772 `StartMonsterhomeTimer` guards (`crnonpl.cc:1296-1312`): no draw while the timer
+    /// runs or the home is full.
+    fn start_home_timer_if_short(&mut self, home_index: usize, now_round: u32) {
+        let Some(regen) = self
+            .spawns
+            .homes
+            .get(home_index)
+            .filter(|h| h.timer_at.is_none() && h.act_monsters < h.max_monsters)
+            .map(|h| h.spawntime_ms)
+        else {
+            return;
+        };
+        let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
+        self.spawns.arm_home(home_index, now_round, delay);
     }
 
     /// Execute one spawn plan entry from [`crate::spawn::SpawnManager`].
@@ -298,6 +333,8 @@ impl GameWorld {
                 .homes
                 .get(home_index)
                 .map(|h| (h.act_monsters, h.max_monsters));
+            // `ProcessMonsterhomes` (`crnonpl.cc:1485-1487`): one `StartMonsterhomeTimer` per
+            // expiry whether `SearchSpawnField` placed the monster or not.
             if let Some((act, max)) = act_max
                 && act < max
             {
@@ -442,9 +479,9 @@ impl GameWorld {
         );
         if !placed {
             // C++ `ProcessMonsterhomes` silently skips when `MaxRadius < 0` (player nearby) or
-            // `SearchSpawnField` finds no valid tile (`crnonpl.cc:1457-1483`). No warning is
-            // emitted — the timer is simply reset via `StartMonsterhomeTimer`. Use `debug` to
-            // avoid log spam when a player stands near a spawn point after killing the monster.
+            // `SearchSpawnField` finds no valid tile (`crnonpl.cc:1457-1483`). The callers
+            // (`poll_spawn_respawns`, `startup_spawns`) restart the home timer once; arming here
+            // too would spend a second `random` draw. `debug` avoids log spam.
             debug!(
                 monster = %name,
                 ?center,
@@ -453,10 +490,6 @@ impl GameWorld {
             );
             self.unindex_creature_wire(cid);
             self.creatures.remove(cid);
-            let regen = self.spawns.slot(slot_index).map_or(0, |s| s.spawntime_ms);
-            let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
-            self.spawns
-                .stall_respawn(slot_index, self.clock.round_nr, delay);
             return None;
         }
 

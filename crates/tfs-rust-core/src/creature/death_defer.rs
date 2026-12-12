@@ -94,7 +94,8 @@ impl GameWorld {
             // (`crskill.cc:328-330`).
             // The skill losses run inside, after the killers' experience and before the
             // player's own level loss (7.72 `TPlayer::Death`, `crplayer.c`).
-            self.run_handle_creature_death(cid, false, true, true, skill_loss_fraction);
+            // Pack `onDeath` waits for the corpse in `finalize_creature_death`.
+            self.run_handle_creature_death(cid, false, true, None, skill_loss_fraction);
             // `TCreature::Damage` runs `BlockLogout(900)` and `RecordDeath` (murder
             // warning, skulls) only after `Death()` returns (`crmain.cc:820-870`).
             self.player_on_pvp_death_marks(cid);
@@ -170,14 +171,28 @@ impl GameWorld {
             // `~TPlayer` clears the PvP marks (`crplayer.cc:319`) before `~TCreature`
             // lays the corpse and takes the body off the map.
             self.clear_playerkilling_marks(victim);
-            self.player_death_drop_inventory(victim);
+            let corpse = self.player_death_drop_inventory(victim);
+            // TFS `Creature::onDeath`: `dropCorpse`, then `onDeath` with the corpse and the
+            // unjustified marks taken in `mark_dead` (the marks are cleared above).
+            let unjustified = self
+                .creatures
+                .player(victim)
+                .map_or_default(|p| p.death_unjustified);
+            crate::death::fire_on_death(
+                self,
+                victim,
+                crate::death::DeathEventInfo {
+                    corpse,
+                    unjustified,
+                },
+            );
         }
 
         // `~TMonster` grants experience before `~TCreature` places the corpse
         // (`crnonpl.cc:2113`). Pack `onDeath` runs after the race corpse is on the tile.
         let grant_monster_xp = !is_player && !is_summon;
         if grant_monster_xp {
-            self.run_handle_creature_death(victim, false, true, false, None);
+            self.run_handle_creature_death(victim, false, true, None, None);
         }
 
         let corpse_snapshot = self.creatures.get(victim).and_then(|k| {
@@ -194,9 +209,9 @@ impl GameWorld {
             Some((m.base.position, m.corpse_id, m.blood, inventory))
         });
         let race_corpse = corpse_snapshot.is_some();
-        if let Some((pos, corpse_id, blood, inventory)) = corpse_snapshot {
-            self.drop_monster_corpse(pos, corpse_id, blood, &inventory);
-        }
+        let corpse = corpse_snapshot.and_then(|(pos, corpse_id, blood, inventory)| {
+            self.drop_monster_corpse(pos, corpse_id, blood, &inventory)
+        });
 
         if let Some(m) = self.creatures.monster(victim) {
             let killer_id = m
@@ -220,7 +235,11 @@ impl GameWorld {
         }
 
         if grant_monster_xp {
-            self.run_handle_creature_death(victim, !race_corpse, false, true, None);
+            let on_death = crate::death::DeathEventInfo {
+                corpse,
+                ..Default::default()
+            };
+            self.run_handle_creature_death(victim, !race_corpse, false, Some(on_death), None);
         }
 
         if is_player {
@@ -278,7 +297,7 @@ impl GameWorld {
         victim: CreatureId,
         schedule_generic_corpse: bool,
         grant_experience: bool,
-        fire_ondeath: bool,
+        on_death: Option<crate::death::DeathEventInfo>,
         skill_loss_fraction: Option<f64>,
     ) {
         let decay_now = self.now_ms();
@@ -295,7 +314,7 @@ impl GameWorld {
             self.clock.round_nr,
             victim_active_promotion,
             grant_experience,
-            fire_ondeath,
+            on_death,
         );
         // A dead player's own losses come last: 7.72 `TPlayer::Death` (`crplayer.c`) runs
         // `DistributeExperiencePoints` (PVP_ENFORCED) first, then decreases the skills, then

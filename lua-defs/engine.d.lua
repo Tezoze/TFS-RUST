@@ -88,6 +88,8 @@ function Creature:getFood(...) end
 function Creature:getFreeCapacity(...) end
 function Creature:getGroup(...) end
 function Creature:getGuid(...) end
+function Creature:getGuild(...) end
+function Creature:getGuildLevel(...) end
 function Creature:getHouse(...) end
 function Creature:getId(...) end
 function Creature:getInbox(...) end
@@ -228,6 +230,12 @@ function Group:getMaxDepotItems(...) end
 function Group:getMaxVipEntries(...) end
 function Group:getName(...) end
 function Group:hasFlag(...) end
+
+---@class Guild
+Guild = {}
+
+function Guild:getId(...) end
+function Guild:getName(...) end
 
 ---@class House
 House = {}

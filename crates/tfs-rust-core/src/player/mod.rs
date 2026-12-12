@@ -4,6 +4,10 @@
 //! crate-root `player_*.rs` files. Crate-root `use player::… as <old_name>` aliases in
 //! `lib.rs` keep older `crate::player_flags::…`-style paths working.
 
+/// Account type from which a player counts as a gamemaster: `ACCOUNT_TYPE_GAMEMASTER` = 4
+/// (`800src/enums.h`; 2 is tutor, 3 senior tutor). Holder of the pack's `NO_STATISTICS`.
+pub(crate) const ACCOUNT_TYPE_GAMEMASTER: u8 = 4;
+
 pub(crate) mod item_release;
 pub(crate) mod list;
 pub(crate) mod money_lib;

@@ -18,8 +18,9 @@ use crate::talkactions::TalkActionRegistry;
 use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_lua::{
-    CallbackRef, CreatureEventKind, EVENT_CALLBACK_ONSPAWN, LuaRuntime, MoveEventKind,
-    MoveEventsRegistry, MoveItemCylinder, load_all_talkaction_scripts, load_scripts_interface,
+    CallbackRef, CreatureEventKind, DeathEventArgs, EVENT_CALLBACK_ONSPAWN, LuaRuntime,
+    MoveEventKind, MoveEventsRegistry, MoveItemCylinder, load_all_talkaction_scripts,
+    load_scripts_interface,
 };
 
 /// Lua-based event dispatcher.
@@ -438,12 +439,17 @@ impl EventDispatcher for LuaEventDispatcher {
         self.runtime.event_callback_registered_type_count()
     }
 
-    fn on_login(&self, creature: CreatureId) {
-        if let Err(e) = self
+    fn on_login(&self, creature: CreatureId) -> bool {
+        // C++: `g_creatureEvents->playerLogin(player)` — false kicks the player.
+        match self
             .runtime
             .fire_creature_events_of_kind(CreatureEventKind::Login, creature.data().as_ffi())
         {
-            tracing::error!("Lua CreatureEvent onLogin failed for {:?}: {}", creature, e);
+            Ok(allow) => allow,
+            Err(e) => {
+                tracing::error!("Lua CreatureEvent onLogin failed for {:?}: {}", creature, e);
+                true
+            }
         }
     }
 
@@ -496,13 +502,20 @@ impl EventDispatcher for LuaEventDispatcher {
         &self,
         creature: CreatureId,
         killer: Option<CreatureId>,
+        death: crate::death::DeathEventInfo,
         registered_events: &[String],
     ) {
+        let args = DeathEventArgs {
+            corpse: death.corpse.map(|c| c.data().as_ffi()),
+            last_hit_unjustified: death.unjustified.last_hit,
+            most_damage_unjustified: death.unjustified.most_damage,
+        };
         if let Err(e) = self.runtime.fire_registered_creature_events(
             CreatureEventKind::Death,
             creature.data().as_ffi(),
             killer.map(|k| k.data().as_ffi()),
             registered_events,
+            Some(args),
         ) {
             tracing::error!("Lua CreatureEvent onDeath failed for {:?}: {}", creature, e);
         }
@@ -514,6 +527,7 @@ impl EventDispatcher for LuaEventDispatcher {
             killer.data().as_ffi(),
             Some(target.data().as_ffi()),
             registered_events,
+            None,
         ) {
             tracing::error!("Lua CreatureEvent onKill failed for {:?}: {}", killer, e);
         }

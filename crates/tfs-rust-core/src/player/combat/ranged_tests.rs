@@ -1410,3 +1410,239 @@ fn identical_weapon_swap_does_not_delay_attack() {
         "non-weapon hand equip must not DelayAttack when combat fields unchanged"
     );
 }
+
+/// Put a bow in the left hand and a stack of arrows (`attack`) in the ammo slot.
+fn equip_bow_and_arrows(world: &mut GameWorld, cid: CreatureId, attack: i32) -> ItemId {
+    equip_item(
+        world,
+        cid,
+        InventorySlot::Left as u8,
+        ItemTypeId(2456),
+        make_bow(ItemTypeId(2456), 1, 6),
+    );
+    let arrows = make_ammo(
+        ItemTypeId(2544),
+        1,
+        attack,
+        tfs_rust_common::enums::ShootEffect::Arrow as u8,
+    );
+    let mut items = std::collections::HashMap::clone(&world.items_db.items);
+    items.insert(ItemTypeId(2544), arrows);
+    let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
+    world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
+        items,
+        client_to_server,
+    });
+    let arrow_iid = world.items.insert(Item::new(2544, 100));
+    if let Some(p) = world.creatures.player_mut(cid) {
+        let idx = crate::inventory::slot_to_array_index(InventorySlot::Ammo as u8).unwrap();
+        p.equipment_slots[idx] = Some(arrow_iid);
+    }
+    arrow_iid
+}
+
+/// A 0-damage arrow hit is `Damage <= 0` → only `EFFECT_POFF` (`crcombat.cc:812`,
+/// `crmain.cc:577-580`); no extra `EFFECT_BLOCK_HIT` from the strike itself.
+#[test]
+fn zero_damage_arrow_hit_plays_only_poff() {
+    let mut world = minimal_world();
+    crate::test_support::lay_arena_tiles(&mut world.map, 101, 100, 4, 7, TEST_SYNTHETIC_GROUND_WP);
+    let pos = Position::new(100, 100, 7);
+    let conn = ConnId(1);
+    let mut player = sim_hero_player("Hero", pos);
+    player.skills.dist = 100;
+    // Attack 0 and level 1: no attack or level term, so every hit rolls 0.
+    player.level = 1;
+    let cid = insert_spectator_player(&mut world, conn, player);
+    let mut cfg = crate::creature::MonsterAiConfig::default();
+    cfg.armor = 0;
+    cfg.defense = 0;
+    let target =
+        insert_monster_with_config(&mut world, "Rat", Position::new(103, 100, 7), 100, cfg);
+    equip_bow_and_arrows(&mut world, cid, 0);
+
+    let mut hits = 0;
+    for i in 0..10u64 {
+        if let Some(p) = world.creatures.player_mut(cid) {
+            p.base.learning_points = 2;
+        }
+        world.sessions.outgoing.clear();
+        world.clock.server_ms = 1000 + i * 3000;
+        world.player_ranged_attack_strike(cid, target);
+        // Probe + GetAttackDamage burn two learning points only on a hit.
+        if world
+            .creatures
+            .player(cid)
+            .is_some_and(|p| p.base.learning_points == 0)
+        {
+            hits += 1;
+        }
+        let effects: Vec<u8> = world.sessions.outgoing.get(&conn).map_or_default(|pkts| {
+            pkts.iter()
+                .filter(|p| p.len() >= 7 && p[0] == 0x83)
+                .map(|p| p[p.len() - 1])
+                .collect()
+        });
+        assert_eq!(
+            effects,
+            vec![3],
+            "a 0-damage arrow plays a single EFFECT_POFF"
+        );
+    }
+    assert!(hits > 0, "skill 100 must land at least one hit in 10 shots");
+    assert_eq!(
+        world.creatures.get(target).map(|k| k.base().health),
+        Some(100)
+    );
+}
+
+/// Native burst arrow is a `TDamageImpact(PHYSICAL, AllowDefense=false)` through
+/// `CircleShapeSpell` (`crcombat.cc:837-842`, `magic.cc:459-498`): PZ tiles are skipped
+/// and `Damage` subtracts the victim's armor (`crmain.cc:623-629`).
+#[test]
+fn native_burst_arrow_applies_armor_and_skips_pz() {
+    use tfs_rust_common::enums::ZoneType;
+
+    let mut world = minimal_world();
+    crate::test_support::lay_arena_tiles(&mut world.map, 103, 100, 4, 7, TEST_SYNTHETIC_GROUND_WP);
+    let mut player = sim_hero_player("Hero", Position::new(100, 100, 7));
+    player.level = 50;
+    let cid = world.creatures.insert(CreatureKind::Player(player));
+    let unarmored = |armor| {
+        let mut cfg = crate::creature::MonsterAiConfig::default();
+        cfg.armor = armor;
+        cfg.defense = 0;
+        cfg
+    };
+    let center = Position::new(103, 100, 7);
+    let plain = insert_monster_with_config(&mut world, "Plain", center, 100, unarmored(0));
+    let armored = insert_monster_with_config(
+        &mut world,
+        "Armored",
+        Position::new(104, 100, 7),
+        100,
+        unarmored(10_000),
+    );
+    let pz_pos = Position::new(103, 101, 7);
+    let sheltered = insert_monster_with_config(&mut world, "Sheltered", pz_pos, 100, unarmored(0));
+    if let Some(tile) = world.map.get_tile_mut(pz_pos) {
+        tile.body_mut().zone = ZoneType::Protection;
+    }
+
+    world.seed_parity_rng(1);
+    world.native_burst_arrow_impact(cid, center, 30);
+
+    let hp = |w: &GameWorld, id| w.creatures.get(id).map_or(0, |k| k.base().health);
+    assert!(
+        hp(&world, plain) < 100,
+        "unarmored victim at the centre takes damage"
+    );
+    assert_eq!(hp(&world, armored), 100, "armor eats the burst");
+    assert_eq!(hp(&world, sheltered), 100, "PZ tile is skipped");
+}
+
+/// `TSkillProbe::Probe` runs `Increase(1)` before `rand()` (`crskill.cc:546-549`):
+/// a try that levels distance rolls the hit gate with the new `Act`.
+#[test]
+fn distance_probe_rolls_with_skill_after_level_up_try() {
+    use crate::player::combat::SkillNr;
+    use crate::sim_glibc_rand::GlibcRngState;
+
+    let mut world = minimal_world();
+    crate::test_support::lay_arena_tiles(&mut world.map, 101, 100, 4, 7, TEST_SYNTHETIC_GROUND_WP);
+    let mut player = sim_hero_player("Hero", Position::new(100, 100, 7));
+    player.skills.dist = 20;
+    let cid = world.creatures.insert(CreatureKind::Player(player));
+    world
+        .map
+        .register_creature_at(Position::new(100, 100, 7), cid);
+    let mut cfg = crate::creature::MonsterAiConfig::default();
+    cfg.armor = 0;
+    cfg.defense = 0;
+    let target =
+        insert_monster_with_config(&mut world, "Rat", Position::new(103, 100, 7), 100, cfg);
+    equip_bow_and_arrows(&mut world, cid, 50);
+
+    // One Probe try reaches level 21.
+    let profile = world.mechanics.profile;
+    let per_try = profile.combat_skill_tries(world.config.rate_skill().unwrap_or(1.0));
+    let idx = SkillNr::Distance.try_index();
+    let need = {
+        let p = world.creatures.player(cid).unwrap();
+        crate::combat::math::req_skill_tries(
+            &world.mechanics.hooks,
+            idx as i32,
+            21,
+            profile.skill_tries.skill_base[idx],
+            f64::from(p.vocation_profile.skill_multipliers[idx]),
+            profile.skill_tries.min_level[idx],
+        )
+    };
+    assert!(need >= per_try && per_try > 0);
+    if let Some(p) = world.creatures.player_mut(cid) {
+        p.skills.dist_tries = need - per_try;
+        p.base.learning_points = 2;
+    }
+
+    // Distance 3 → `Diff = 45`. Pick a seed whose gate roll is exactly the new level:
+    // level 20 fails the gate, level 21 passes and the 90% chance roll hits.
+    let seed = (1..100_000u32)
+        .find(|&s| {
+            let rng = GlibcRngState::seed(s);
+            rng.rand_mod(45) == 21 && rng.rand_mod(100) <= 90
+        })
+        .unwrap();
+    world.seed_parity_rng(seed);
+    world.clock.server_ms = 1000;
+    world.player_ranged_attack_strike(cid, target);
+
+    let p = world.creatures.player(cid).unwrap();
+    assert!(p.skills.dist >= 21, "Probe try levels distance");
+    // Hit → `GetAttackDamage` burns the second learning point.
+    assert_ne!(
+        p.base.learning_points, 1,
+        "the gate rolled with the new level and hit"
+    );
+}
+
+/// The original `TCreature::Damage` draws `GetArmorStrength` before the race immunity
+/// check (byte-exact rebuild `crmain.c:733-767`): a `NoHit` target still costs one armor
+/// draw, then plays `EFFECT_BLOCK_HIT`.
+#[test]
+fn immune_monster_hit_still_draws_armor_roll() {
+    let mut world = minimal_world();
+    let attacker = world.creatures.insert(CreatureKind::Player(sim_hero_player(
+        "Hero",
+        Position::new(100, 100, 7),
+    )));
+    let mut cfg = crate::creature::MonsterAiConfig::default();
+    cfg.armor = 20;
+    let target =
+        insert_monster_with_config(&mut world, "Ghost", Position::new(101, 100, 7), 100, cfg);
+    if let Some(CreatureKind::Monster(m)) = world.creatures.get_mut(target) {
+        m.immunity_physical = true;
+    }
+    let draws_before = world.parity_rng.draw_count();
+    let dealt = world.combat_execute_with_stimulus(
+        Some(attacker),
+        target,
+        &CombatDamage {
+            primary: (CombatType::Physical, -50),
+            secondary: (CombatType::Physical, 0),
+        },
+        &CombatParams {
+            armor: Some(20),
+            ..CombatParams::default()
+        },
+    );
+    assert_eq!(dealt, 0);
+    assert_eq!(
+        world.parity_rng.draw_count(),
+        draws_before + 1,
+        "one armor draw before the immunity block"
+    );
+    assert_eq!(
+        world.creatures.get(target).map(|k| k.base().health),
+        Some(100)
+    );
+}

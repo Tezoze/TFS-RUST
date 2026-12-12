@@ -87,6 +87,8 @@ pub struct GuildMembershipRow {
     pub nick: String,
     pub guild_name: String,
     pub rank_name: String,
+    /// `guild_ranks.level` (TFS 1 member, 2 vice-leader, 3 leader); 1 when the rank row is gone.
+    pub rank_level: i64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -600,7 +602,7 @@ async fn load_player_snapshot(
 
     let guild = sqlx::query_as::<_, GuildMembershipRow>(
         "SELECT gm.guild_id, gm.rank_id, gm.nick, g.name AS guild_name, \
-         COALESCE(gr.name, '') AS rank_name \
+         COALESCE(gr.name, '') AS rank_name, CAST(COALESCE(gr.level, 1) AS SIGNED) AS rank_level \
          FROM guild_membership gm \
          INNER JOIN guilds g ON g.id = gm.guild_id \
          LEFT JOIN guild_ranks gr ON gr.id = gm.rank_id \

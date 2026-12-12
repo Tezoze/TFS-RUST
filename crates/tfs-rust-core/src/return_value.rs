@@ -148,7 +148,8 @@ impl ReturnValue {
             Self::TooFarAway => "You are too far away.",
             Self::FirstGoDownStairs => "First go downstairs.",
             Self::FirstGoUpStairs => "First go upstairs.",
-            Self::NotEnoughCapacity => "This object is too heavy for you to carry.",
+            // 772 `TOOHEAVY` (`sending.cc:300`).
+            Self::NotEnoughCapacity => "This object is too heavy.",
             Self::ContainerNotEnoughRoom => "You cannot put more objects in this container.",
             Self::NeedExchange | Self::NotEnoughRoom => "There is not enough room.",
             Self::CannotPickup => "You cannot take this object.",
@@ -219,7 +220,8 @@ impl ReturnValue {
             Self::ActionNotPermittedInANoPvpZone => {
                 "This action is not permitted in a non pvp zone."
             }
-            Self::YouCannotLogoutHere => "You can not logout here.",
+            // 772 `CQuitGame` (`receiving.cc:102`).
+            Self::YouCannotLogoutHere => "You may not logout here!",
             // 7.72 `MAGICITEM` (`sending.cc:324`).
             Self::YouNeedAMagicItemToCastSpell => "A magic item is necessary to cast this spell.",
             Self::CannotConjureItemHere => "You cannot conjure items here.",
@@ -274,7 +276,7 @@ mod tests {
     #[test]
     fn test_return_value_display() {
         let rv = ReturnValue::NotEnoughCapacity;
-        assert_eq!(rv.to_string(), "This object is too heavy for you to carry.");
+        assert_eq!(rv.to_string(), "This object is too heavy.");
     }
 
     /// Inventory / equip cancel text — `getReturnMessage` in `src/tools.cpp`.
@@ -302,7 +304,7 @@ mod tests {
         );
         assert_eq!(
             ReturnValue::NotEnoughCapacity.description(),
-            "This object is too heavy for you to carry."
+            "This object is too heavy."
         );
         assert_eq!(
             ReturnValue::CreatureBlock.description(),

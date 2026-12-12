@@ -476,7 +476,11 @@ impl GameWorld {
 
     /// The container whose holding count is the depot's item count, and the depot limit, for
     /// `dest` or its nearest depot ancestor (`IsHeldByContainer(Destination, Player->Depot)`).
-    fn depot_space_holder(&self, dest: ItemId, actor: Option<CreatureId>) -> Option<(ItemId, u32)> {
+    pub(crate) fn depot_space_holder(
+        &self,
+        dest: ItemId,
+        actor: Option<CreatureId>,
+    ) -> Option<(ItemId, u32)> {
         let mut cur = Some(dest);
         while let Some(id) = cur {
             let c = self.container_registry.get(id)?;

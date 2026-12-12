@@ -23,6 +23,7 @@ use crate::userdata::combat::{CombatDef, CombatRef};
 use crate::userdata::condition::ConditionBuilder;
 use crate::userdata::container::ContainerRef;
 use crate::userdata::group::GroupRef;
+use crate::userdata::guild::GuildRef;
 use crate::userdata::house::HouseRef;
 use crate::userdata::item_type::ItemTypeRef;
 use crate::userdata::monster_type::MonsterTypeRef;
@@ -335,6 +336,10 @@ fn populate_native_members(lua: &Lua) -> Result<(), mlua::Error> {
     let _ = lua.create_userdata(GroupRef(0))?;
     let _ = lua.create_userdata(NpcRef(0))?;
     let _ = lua.create_userdata(PartyRef(0))?;
+    let _ = lua.create_userdata(GuildRef {
+        id: 0,
+        name: String::new(),
+    })?;
     let _ = lua.create_userdata(CombatRef(Rc::new(RefCell::new(CombatDef::default()))))?;
     let _ = lua.create_userdata(ConditionBuilder::new(0, 0))?;
     let _ = lua.create_userdata(SpellBuilder {

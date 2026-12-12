@@ -986,7 +986,7 @@ impl GameWorld {
         }
 
         // C++ `if (type == TALKTYPE_PRIVATE_RED_TO && (player->hasFlag(PlayerFlag_CanTalkRedPrivate) || player->getAccountType() >= ACCOUNT_TYPE_GAMEMASTER))`
-        // — `game.cpp:3663-3667`. Downgrade to normal private unless sender has flag or is GM.
+        // — `game.cpp:3663-3667`. Downgrade to normal private unless sender has flag or an access group (the GM check).
         let actual_speak_class = if speak_class == TALKTYPE_PRIVATE_RED_TO
             && (self.player_has_flag(cid, PLAYER_FLAG_CAN_TALK_RED_PRIVATE)
                 || self.player_is_access_player(cid))

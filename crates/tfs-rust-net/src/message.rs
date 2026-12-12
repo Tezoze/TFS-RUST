@@ -104,6 +104,20 @@ impl NetworkMessage {
         Ok(val)
     }
 
+    /// Reads a string into a `buf_size`-byte C buffer: keeps the first `buf_size - 1`
+    /// raw bytes (truncated before Latin-1 decoding) and skips the rest.
+    /// 772 `TReadStream::readString` (`utils.cc:290-313`).
+    pub fn read_string_truncated(&mut self, buf_size: usize) -> Result<String> {
+        let len = self.read_u16()? as usize;
+        if self.unread_bytes() < len {
+            return Err(TfsRustError::Protocol("EOF reading string".into()));
+        }
+        let keep = len.min(buf_size.saturating_sub(1));
+        let s = latin1_to_string(&self.buf[self.read_pos..self.read_pos + keep]);
+        self.read_pos += len;
+        Ok(s)
+    }
+
     pub fn read_string(&mut self) -> Result<String> {
         let len = self.read_u16()? as usize;
         if self.unread_bytes() < len {

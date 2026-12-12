@@ -33,6 +33,7 @@ use crate::lua::scope::fire_on_use_weapon;
 use crate::monster::ai::chebyshev;
 use crate::player_combat::CombatResult;
 use crate::refused::LogRefused;
+use crate::rune::combat_772::CombatRune;
 
 /// Fallback specials for distance ammo **without** `onUseWeapon`.
 ///
@@ -486,11 +487,9 @@ impl GameWorld {
         }
 
         // Attacker skill/level/mode/vocation block — read before mutation.
-        let (skill_act, level, mode, dist_mult, attack_speed_ms, learning_active) =
+        let (level, mode, dist_mult, attack_speed_ms, learning_active) =
             match self.creatures.get(cid) {
                 Some(CreatureKind::Player(p)) => (
-                    // Probe gate uses raw `Act`, not `Get()` (`crskill.cc:560`, audit B4/B6).
-                    p.skill_act(crate::player::combat::SkillNr::Distance),
                     p.level,
                     p.attack_mode,
                     // N1 — vocation `formula.dist_damage` applies only when the profile turns it on.
@@ -508,9 +507,9 @@ impl GameWorld {
         // `Difficulty = (Distance >= 2) ? Distance : 5` (`crcombat.cc:792`).
         let difficulty = if cheb >= 2 { cheb } else { 5 };
 
-        // `Probe(Difficulty * 15, HitChance, LearningPoints > 0)` (`crcombat.cc:793-794`).
-        let hit = probe_hit(skill_act, difficulty * 15, hit_chance, &self.parity_rng);
-        // After Probe: `Increase(1)` + `LearningPoints -= 1` (`crcombat.cc:795-797`).
+        // `Probe(Difficulty * 15, HitChance, LearningPoints > 0)` (`crcombat.cc:793-797`):
+        // `TSkillProbe::Probe` runs `Increase(1)` before `rand()` (`crskill.cc:546-549`), so
+        // a try that levels the skill rolls with the new `Act`. `LearningPoints -= 1` follows.
         // On hit, `GetAttackDamage` → `ProbeValue(..., Increase)` is a **second** try
         // (`crcombat.cc:803`, `crskill.cc:535-538`) — even when Lua `onUseWeapon` owns damage.
         let skill_tries = profile.combat_skill_tries(self.config.rate_skill().unwrap_or(1.0));
@@ -529,6 +528,15 @@ impl GameWorld {
             p.base.learning_points -= 1;
             skill_trained = skill_tries > 0;
         }
+        // Probe gate uses raw `Act`, not `Get()` (`crskill.cc:560`, audit B4/B6).
+        let Some(skill_act) = self
+            .creatures
+            .player(cid)
+            .map(|p| p.skill_act(crate::player::combat::SkillNr::Distance))
+        else {
+            return RangedAttackResult::Rearm;
+        };
+        let hit = probe_hit(skill_act, difficulty * 15, hit_chance, &self.parity_rng);
 
         // Target armor snapshot for Physical armor inside `Damage` (`crmain.cc:624`).
         // Defense side effects only when the **attacker** wears a shield (`crcombat.cc:809-811`).
@@ -618,10 +626,8 @@ impl GameWorld {
                     );
                 }
 
-                if dmg <= 0 {
-                    self.broadcast_magic_effect(target_pos, 4u8);
-                }
-
+                // A 0 hit is `Damage <= 0` → `EFFECT_POFF` inside the shared path only
+                // (`crcombat.cc:812`, `crmain.cc:577-580`).
                 let hp_before = self.creatures.get(target_id).map_or(0, |k| k.base().health);
                 let damage_scalar = self.combat_execute_with_stimulus(
                     Some(cid),
@@ -772,55 +778,32 @@ impl GameWorld {
         RangedAttackResult::Rearm
     }
 
-    /// 772 burst-arrow `SpecialEffect == 2` — `ComputeDamage` + `CircleShapeSpell` radius 2
-    /// `EFFECT_FIRE_BURST` (`crcombat.cc:837-842`), fired regardless of hit.
+    /// 772 burst-arrow `SpecialEffect == 2`: `ComputeDamage(Master, 0, S, S)` then a
+    /// `TDamageImpact(PHYSICAL, AllowDefense=false)` through `CircleShapeSpell` radius 2,
+    /// `ANIMATION_NONE`, `EFFECT_FIRE_BURST` (`crcombat.cc:837-842`, `magic.cc:459-534`),
+    /// fired on hit and miss. The circle skips PZ and hidden tiles; armor and the
+    /// `Damage <= 0` poff come from `Damage` (`crmain.cc:577-629`).
     fn native_burst_arrow_impact(
         &mut self,
         attacker: CreatureId,
         center: Position,
         effect_strength: i32,
     ) {
-        // `ComputeDamage(Master, 0, Strength, Strength)` — `magic.cc:776`.
-        let variation = effect_strength;
-        let mut damage = effect_strength + self.parity_rng.random(-variation, variation);
-        if let Some(p) = self.creatures.player(attacker) {
-            let multiplier = p.level * 2 + p.skills.maglevel * 3;
-            damage = (damage * multiplier) / 100;
-        }
-        if damage <= 0 {
-            // Still show the burst effect ring.
-            self.broadcast_magic_effect(center, 7u8); // EFFECT_FIRE_BURST
+        let burst = CombatRune {
+            base: effect_strength,
+            variation: effect_strength,
+            // `SpellNr` 0: no multiplier clamp (`magic.cc:784-792`).
+            min_multiplier: false,
+            radius: Some(2),
+            effect: 7,    // EFFECT_FIRE_BURST
+            animation: 0, // ANIMATION_NONE
+            damage_type: CombatType::Physical,
+        };
+        let damage = self.rune_compute_damage(attacker, burst);
+        let Some(actor) = self.creatures.get(attacker).map(|k| k.position()) else {
             return;
-        }
-        let offsets = crate::combat::disc_offsets(2);
-        let mut hit_ids: Vec<CreatureId> = Vec::new();
-        for (dx, dy) in offsets {
-            let pos = Position::new(
-                (i32::from(center.x) + dx).max(0) as u16,
-                (i32::from(center.y) + dy).max(0) as u16,
-                center.z,
-            );
-            self.broadcast_magic_effect(pos, 7u8); // EFFECT_FIRE_BURST
-            let Some(tile) = self.map.get_tile(pos) else {
-                continue;
-            };
-            for &cid in tile.body().creatures() {
-                if cid != attacker {
-                    hit_ids.push(cid);
-                }
-            }
-        }
-        for tid in hit_ids {
-            let _ = self.combat_execute_with_stimulus(
-                Some(attacker),
-                tid,
-                &CombatDamage {
-                    primary: (CombatType::Physical, -damage),
-                    secondary: (CombatType::Undefined, 0),
-                },
-                &CombatParams::default(),
-            );
-        }
+        };
+        self.rune_circle_shape(attacker, actor, center, burst, damage);
     }
 
     /// 772 ammo miss drop-tile gate — `!BANK || UNLAY || !ThrowPossible` (`crcombat.cc:822-824`).

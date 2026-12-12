@@ -143,7 +143,7 @@ impl GameWorld {
             let room = self.stack_merge_room(target);
             let part = left.min(room);
             if part > 0 {
-                match self.stack_merge_772(item_id, target, part, flags) {
+                match self.stack_merge_772(actor, item_id, target, part, flags) {
                     Ok(()) => {
                         left -= part;
                         moved = target;
@@ -167,9 +167,10 @@ impl GameWorld {
         Ok(moved)
     }
 
-    /// `Merge(CreatureID, Obj, Dest, Count)` (`operate.c`).
+    /// `Merge(CreatureID, Obj, Dest, Count)` (`operate.cc:1490-1530`).
     pub(crate) fn stack_merge_772(
         &mut self,
+        actor: Option<CreatureId>,
         obj: ItemId,
         target: ItemId,
         count: u16,
@@ -180,6 +181,7 @@ impl GameWorld {
             .ok_or(ReturnValue::NotPossible)?;
         let to = Place::of(self.items.get(target).and_then(|i| i.parent))
             .ok_or(ReturnValue::NotPossible)?;
+        self.stack_merge_depot_space(actor, obj, to, flags)?;
         // `CheckWeight(newCreature, Obj, Count)`; the carrier's own objects weigh nothing more.
         if let Some(carrier) = self.stack_place_carrier(to)
             && !self.player_has_capacity(carrier, obj, u32::from(count), flags)
@@ -203,6 +205,37 @@ impl GameWorld {
         }
         self.stack_notify_carrier(to);
         Ok(())
+    }
+
+    /// `CheckDepotSpace(CreatureID, Obj, DestCon, 0)` (`operate.cc:646-672`, called from
+    /// `Merge` at `:1507`): a merge adds no depot object, but a depot already over its limit
+    /// (e.g. after premium lapses) still refuses objects coming from outside it.
+    fn stack_merge_depot_space(
+        &self,
+        actor: Option<CreatureId>,
+        obj: ItemId,
+        to: Place,
+        flags: CylinderFlags,
+    ) -> Result<(), ReturnValue> {
+        let Place::Container(dest) = to else {
+            return Ok(());
+        };
+        if actor.is_none() || flags.contains(CylinderFlags::NO_LIMIT) {
+            return Ok(());
+        }
+        let Some((holder, _)) = self.depot_space_holder(dest, actor) else {
+            return Ok(());
+        };
+        let source_holder = match self.items.get(obj).and_then(|i| i.parent) {
+            Some(Cylinder::Container { item_id: c, .. }) => {
+                self.depot_space_holder(c, actor).map(|(h, _)| h)
+            }
+            _ => None,
+        };
+        if source_holder == Some(holder) {
+            return Ok(());
+        }
+        self.check_depot_space(dest, 0, actor)
     }
 
     /// `::Move(CreatureID, Obj, Con, Count)` for what a merge left over, or for a part
