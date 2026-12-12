@@ -280,7 +280,7 @@ pub struct Player {
     pub shop_bag_item_id: u16,
     /// Gold per backpack when the bag is not a priced catalog line.
     pub shop_bag_price: u32,
-    /// `sendVIPEntries` payload from `account_viplist`.
+    /// This character's own buddy list (`player_viplist`, `TPlayerData::Buddy[]`).
     pub vip_list: Vec<VipEntry>,
     /// Owned/unlocked outfit entries — TFS `Player::outfits` (`player.h`).
     pub outfits: Vec<OutfitEntry>,

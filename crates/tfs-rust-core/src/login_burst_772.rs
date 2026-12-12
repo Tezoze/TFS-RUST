@@ -14,7 +14,6 @@ use tfs_rust_net::outgoing_extra::send_world_light;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::login_out::{build_initial_map_packet, enqueue_inventory_item};
-use tfs_rust_common::PlayerGuid;
 
 /// `EFFECT_ENERGY` as the 7.72 client numbers it.
 const EFFECT_ENERGY: u8 = 11;
@@ -109,18 +108,16 @@ pub(crate) fn enqueue_login_burst_772(
     // `SyncState`: the client starts at state 0 and gets `0xA2` only when it differs.
     world.send_player_icons(creature_id);
 
-    // `SendBuddies`.
+    // `SendBuddies` (`crplayer.cc:1352-1366`): `NO_STATISTICS` buddies show offline.
     for e in &vip_list {
-        let online = world
-            .player_by_guid
-            .contains_key(&PlayerGuid::new(e.player_id));
+        let status = world.vip_entry_status(creature_id, e.player_id);
         let pkt = world.codec.encode_vip_entry(
             e.player_id,
             &e.name,
             &e.description,
             e.icon,
             e.notify,
-            u8::from(online),
+            status,
         );
         world.enqueue_encoded(conn_id, pkt);
     }
