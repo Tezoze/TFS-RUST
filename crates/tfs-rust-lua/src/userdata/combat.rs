@@ -529,8 +529,8 @@ impl UserData for CombatRef {
                             (lo, hi)
                         }
                         // `COMBAT_FORMULA_SKILL` — TFS API shape (`combat.cpp:120-129`);
-                        // magnitude from era `MechanicsProfile` (772 ClassicProbe /
-                        // `772.lua` damageTuning; 1098 TFS getMaxWeaponDamage).
+                        // magnitude is one player attack roll from the era
+                        // `MechanicsProfile` (`attackTuning` in `data/formulas/<v>.lua`).
                         FormulaType::Skill => {
                             let (mina, minb, maxa, maxb) = (f.min_a, f.min_b, f.max_a, f.max_b);
                             crate::context::current_ctx(|ctx| {
