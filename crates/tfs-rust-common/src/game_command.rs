@@ -99,13 +99,7 @@ pub enum GameCommand {
         guid: Option<crate::PlayerGuid>,
     },
     /// Offline mail DB append finished (`mail/delivery.rs`).
-    MailDeliveryFinished {
-        guid: crate::PlayerGuid,
-        ok: bool,
-        /// `(pid, sid, itemtype)` rows written this append; empty on failure.
-        /// Used to detect a stale `PlayerLoaded` that raced the persist.
-        appended: Vec<(i32, i32, u16)>,
-    },
+    MailDeliveryFinished { guid: crate::PlayerGuid, ok: bool },
     /// A queued player save finished on the I/O pool (`persistence/player_save_queue.rs`).
     PlayerSaveFinished { job: u64, ok: bool },
     /// House policy eviction candidates from async SQL (`EvictFreeAccounts` /

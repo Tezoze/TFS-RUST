@@ -219,8 +219,17 @@ impl GameWorld {
         // this town's depot loaded (`Player->DepotNr == DepotNumber && Player->Depot != NONE`,
         // i.e. standing on its depot switch), not when the locker window happens to be open.
         let locker_open = self.stepping_tiles.open_depot.get(&cid) == Some(&town_id);
+        // Depot loaded: `Move` announces the removal, then `CloseContainer(Obj, true)`
+        // (`operate.c:934`). Otherwise `SendMail` takes the `Delete` path, which closes
+        // the windows before the removal (`operate.c:1146`).
+        if !locker_open {
+            self.close_mail_windows(item_id);
+        }
         if !self.take_unstamped_mail(item_id) {
             return false;
+        }
+        if locker_open {
+            self.close_mail_windows(item_id);
         }
         self.stamp_mail(item_id, kind);
         self.place_mail_in_depot(cid, town_id, item_id);
@@ -238,11 +247,27 @@ impl GameWorld {
         town_id: u32,
         kind: MailKind,
     ) -> bool {
+        // `Delete(Obj)` (`moveuse.c:651`): `CloseContainer(Obj, true)` before the removal,
+        // so nothing can be taken out of the serialized parcel.
+        self.close_mail_windows(item_id);
         if !self.take_unstamped_mail(item_id) {
             return false;
         }
         self.stamp_mail(item_id, kind);
         self.queue_offline_mail(item_id, guid, town_id)
+    }
+
+    /// `CloseContainer(Obj, true)` (`operate.c:711-738`): force-close every viewer's
+    /// window on the parcel or on any container inside it (0x6F).
+    fn close_mail_windows(&mut self, item_id: ItemId) {
+        let mut stack = vec![item_id];
+        while let Some(id) = stack.pop() {
+            let Some(c) = self.container_registry.get(id) else {
+                continue;
+            };
+            stack.extend(c.items.iter().copied());
+            self.auto_close_all_containers_for_item(id);
+        }
     }
 
     /// Take the letter off the mailbox, or accept an already-detached lookup hold.
@@ -348,6 +373,9 @@ impl GameWorld {
         let Some(pos) = self.mail_tile_pos(item_id) else {
             return;
         };
+        // The held parcel is out of reach until the lookup returns; no window on it may
+        // stay usable meanwhile (the delivery paths close them too).
+        self.close_mail_windows(item_id);
         if self.detach_item_from_tile(pos, item_id).is_err() {
             return;
         }

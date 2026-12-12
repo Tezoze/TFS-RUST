@@ -440,21 +440,59 @@ fn login_splice_prepends_ahead_of_existing_locker_items() {
     );
 }
 
+/// What `spawn_mail_append` does without an I/O runtime: mark the queued mail in flight
+/// and return the batch it would prepend to the recipient's depot rows.
+fn start_mail_write(
+    world: &mut crate::game_world::GameWorld,
+    guid: PlayerGuid,
+) -> Vec<tfs_rust_db::items::ItemRecord> {
+    use crate::mail::delivery::MailPersistState;
+    let mut batch = Vec::new();
+    for p in &mut world.mail.outbox.get_mut(&guid).expect("outbox").pending {
+        if p.persist == MailPersistState::Queued {
+            crate::depot_append::prepend_offset_records(&mut batch, p.records.clone());
+            p.persist = MailPersistState::InFlight;
+        }
+    }
+    batch
+}
+
+/// Write the in-flight mail into `db` (the recipient's depot rows) and ack it.
+fn finish_mail_write(
+    world: &mut crate::game_world::GameWorld,
+    guid: PlayerGuid,
+    db: &mut Vec<tfs_rust_db::items::ItemRecord>,
+    batch: Vec<tfs_rust_db::items::ItemRecord>,
+) {
+    *db = crate::mail::append_gate::rows_with_mail(Ok::<_, ()>(std::mem::take(db)), batch)
+        .expect("rows");
+    world.apply_mail_delivery_finished(guid, true);
+}
+
+fn queue_offline_parcel(world: &mut crate::game_world::GameWorld, pos: Position) -> ItemId {
+    world.houses.name_to_guid.insert("Offline".into(), 99);
+    let parcel_id = world.items.insert(Item::new_single(ITEM_PARCEL));
+    let mut label = Item::new_single(ITEM_LABEL);
+    label.set_text("Offline\nThais");
+    let label_id = world.items.insert(label);
+    let mut parcel = Container::new(parcel_id, 10);
+    parcel.internal_add_item_front(label_id);
+    world.container_registry.register(parcel);
+    world
+        .internal_add_item_to_tile(pos, parcel_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("drop parcel");
+    parcel_id
+}
+
 #[test]
 fn login_after_ack_does_not_duplicate() {
     let (mut world, pos) = setup_mailbox_world();
     queue_offline_letter(&mut world, pos);
-    let records = world
-        .mail
-        .outbox
-        .get(&tfs_rust_common::PlayerGuid::new(99))
-        .expect("outbox")
-        .pending[0]
-        .records
-        .clone();
-    let appended: Vec<(i32, i32, u16)> =
-        records.iter().map(|r| (r.pid, r.sid, r.itemtype)).collect();
-    world.apply_mail_delivery_finished(PlayerGuid::new(99), true, appended);
+    let guid = PlayerGuid::new(99);
+    let mut db = Vec::new();
+    let batch = start_mail_write(&mut world, guid);
+    finish_mail_write(&mut world, guid, &mut db, batch);
+    let records = db;
     assert!(!world.mail_login_should_defer(PlayerGuid::new(99)));
     let mut loaded = stub_loaded(99);
     loaded.items.depot = records;
@@ -537,7 +575,8 @@ fn two_offline_letters_accumulate_in_outbox() {
 fn failed_append_keeps_outbox() {
     let (mut world, pos) = setup_mailbox_world();
     let letter_id = queue_offline_letter(&mut world, pos);
-    world.apply_mail_delivery_finished(PlayerGuid::new(99), false, Vec::new());
+    start_mail_write(&mut world, PlayerGuid::new(99));
+    world.apply_mail_delivery_finished(PlayerGuid::new(99), false);
     let pending = &world
         .mail
         .outbox
@@ -548,37 +587,104 @@ fn failed_append_keeps_outbox() {
     assert_eq!(pending[0].item_ids, vec![letter_id]);
 }
 
+/// A load that started before the mail write was confirmed may lack the mail: it is
+/// loaded again rather than patched, so the DB stays the only copy.
 #[test]
-fn stale_load_after_ack_splices_missing_rows() {
+fn load_started_before_the_ack_is_loaded_again() {
+    use crate::persistence::player_save_queue::LoginSaveGate;
     let (mut world, pos) = setup_mailbox_world();
+    let guid = PlayerGuid::new(99);
+    let conn = tfs_rust_common::ConnId(5);
+    world.player_saves.note_load_started(conn);
     queue_offline_letter(&mut world, pos);
-    let records = world
-        .mail
-        .outbox
-        .get(&tfs_rust_common::PlayerGuid::new(99))
-        .expect("outbox")
-        .pending[0]
-        .records
-        .clone();
-    let appended: Vec<(i32, i32, u16)> =
-        records.iter().map(|r| (r.pid, r.sid, r.itemtype)).collect();
-    world.apply_mail_delivery_finished(PlayerGuid::new(99), true, appended);
+    let mut db = Vec::new();
+    let batch = start_mail_write(&mut world, guid);
+    finish_mail_write(&mut world, guid, &mut db, batch);
+    assert!(
+        !world.mail.outbox.contains_key(&guid),
+        "written mail leaves"
+    );
+    assert_eq!(
+        world.player_saves.login_gate(guid, conn),
+        LoginSaveGate::Reload
+    );
+}
+
+/// A parcel and then a letter to an offline character, both written: the login sees the
+/// three DB rows (parcel, label, letter) once, not the outbox copies on top of them.
+#[test]
+fn two_written_mails_land_once_at_login() {
+    let (mut world, pos) = setup_mailbox_world();
+    let guid = PlayerGuid::new(99);
+    let mut db = Vec::new();
+    let parcel = queue_offline_parcel(&mut world, pos);
+    let batch = start_mail_write(&mut world, guid);
+    finish_mail_write(&mut world, guid, &mut db, batch);
+    let letter = queue_offline_letter(&mut world, pos);
+    let batch = start_mail_write(&mut world, guid);
+    finish_mail_write(&mut world, guid, &mut db, batch);
+    assert_eq!(db.len(), 3);
+    assert!(!world.mail.outbox.contains_key(&guid));
+    assert!(
+        world.items_pending_release.contains(&parcel)
+            && world.items_pending_release.contains(&letter),
+        "the serialized mail's live items are freed once written"
+    );
+
+    assert!(!world.mail_login_should_defer(guid));
     let mut loaded = stub_loaded(99);
-    world.apply_outbox_to_loaded(PlayerGuid::new(99), &mut loaded);
-    assert!(
-        loaded
-            .items
-            .depot
-            .iter()
-            .any(|r| r.itemtype == ITEM_LETTER_STAMPED.get()),
-        "ack then stale PlayerLoaded must still splice"
+    loaded.items.depot = db;
+    world.apply_outbox_to_loaded(guid, &mut loaded);
+    assert_eq!(loaded.items.depot.len(), 3);
+}
+
+/// The login load finishes while the letter's write is still in flight: it is held,
+/// loaded again on the ack, and then sees each mail once.
+#[test]
+fn login_during_the_second_write_sees_each_mail_once() {
+    use crate::persistence::player_save_queue::{LoginReload, LoginSaveGate};
+    let (mut world, pos) = setup_mailbox_world();
+    let guid = PlayerGuid::new(99);
+    let conn = tfs_rust_common::ConnId(5);
+    let mut db = Vec::new();
+    queue_offline_parcel(&mut world, pos);
+    let batch = start_mail_write(&mut world, guid);
+    finish_mail_write(&mut world, guid, &mut db, batch);
+    queue_offline_letter(&mut world, pos);
+    let batch = start_mail_write(&mut world, guid);
+
+    world.player_saves.note_load_started(conn);
+    assert_eq!(
+        world.player_saves.login_gate(guid, conn),
+        LoginSaveGate::Ready
     );
-    assert!(
-        !world
-            .mail
-            .outbox
-            .contains_key(&tfs_rust_common::PlayerGuid::new(99))
+    assert!(world.mail_login_should_defer(guid));
+    let held = LoginReload {
+        conn_id: conn,
+        name: "Offline".into(),
+        operating_system: 0,
+        otclient_v8: 0,
+        peer_ip: 0,
+    };
+    assert_eq!(world.defer_login_for_mail(guid, held), None);
+    assert!(world.take_deferred_login_if_mail_ready(guid).is_none());
+
+    finish_mail_write(&mut world, guid, &mut db, batch);
+    let reload = world
+        .take_deferred_login_if_mail_ready(guid)
+        .expect("held login is loaded again");
+    assert_eq!(reload.conn_id, conn);
+
+    world.player_saves.note_load_started(conn);
+    assert_eq!(
+        world.player_saves.login_gate(guid, conn),
+        LoginSaveGate::Ready
     );
+    assert!(!world.mail_login_should_defer(guid));
+    let mut loaded = stub_loaded(99);
+    loaded.items.depot = db;
+    world.apply_outbox_to_loaded(guid, &mut loaded);
+    assert_eq!(loaded.items.depot.len(), 3, "parcel, label, letter");
 }
 
 #[test]
@@ -699,20 +805,146 @@ fn open_locker_gets_mail_at_front_slot() {
     assert_eq!(items.first().copied(), Some(letter_id));
 }
 
+/// A sender with the parcel (and a bag inside it) open next to the mailbox.
+/// Returns `(sender, conn, parcel window, bag window, parcel)`.
+fn open_parcel_windows(
+    world: &mut crate::game_world::GameWorld,
+    addressee: &str,
+) -> (
+    crate::ids::CreatureId,
+    tfs_rust_common::ConnId,
+    u8,
+    u8,
+    ItemId,
+) {
+    let conn = tfs_rust_common::ConnId(77);
+    let sender = crate::test_support::insert_spectator_player(
+        world,
+        conn,
+        test_player("Sender", Position::new(80, 81, 7)),
+    );
+    let parcel_id = world.items.insert(Item::new_single(ITEM_PARCEL));
+    let mut label = Item::new_single(ITEM_LABEL);
+    label.set_text(format!("{addressee}\nThais"));
+    let label_id = world.items.insert(label);
+    let bag_id = world.items.insert(Item::new_single(ITEM_PARCEL));
+    let coin_id = world.items.insert(Item::new_single(2148));
+    let mut bag = Container::new(bag_id, 8);
+    bag.internal_add_item_front(coin_id);
+    bag.parent_container = Some(parcel_id);
+    world.container_registry.register(bag);
+    let mut parcel = Container::new(parcel_id, 10);
+    parcel.internal_add_item_front(bag_id);
+    parcel.internal_add_item_front(label_id);
+    world.container_registry.register(parcel);
+    let parcel_cid = world
+        .container_registry
+        .assign_cid(sender, parcel_id)
+        .expect("parcel window");
+    let bag_cid = world
+        .container_registry
+        .assign_cid(sender, bag_id)
+        .expect("bag window");
+    let mailbox = Position::new(80, 80, 7);
+    world.mail.skip_mailbox_specials.insert(parcel_id);
+    world
+        .internal_add_item_to_tile(mailbox, parcel_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("parcel on mailbox");
+    world.sessions.outgoing.clear();
+    (sender, conn, parcel_cid, bag_cid, parcel_id)
+}
+
+fn assert_parcel_windows_closed(
+    world: &mut crate::game_world::GameWorld,
+    sender: crate::ids::CreatureId,
+    conn: tfs_rust_common::ConnId,
+    windows: [u8; 2],
+) {
+    for ccid in windows {
+        assert!(
+            world
+                .sessions
+                .outgoing
+                .get(&conn)
+                .is_some_and(|pkts| pkts.iter().any(|p| p.as_ref() == [0x6F, ccid])),
+            "window {ccid} gets 0x6F"
+        );
+        let from = Position::new(0xFFFF, 0x40 | u16::from(ccid), 0);
+        assert!(world.internal_get_thing_move(sender, from, 0, 0).is_none());
+        // Sprite 0 is the client's map-container no-op; any real sprite reaches the lookup.
+        assert!(
+            world
+                .player_move_thing(
+                    conn,
+                    sender,
+                    from,
+                    2148,
+                    0,
+                    Position::new(80, 81, 7),
+                    1,
+                    std::time::Instant::now(),
+                )
+                .is_err(),
+            "nothing can be taken out of mailed window {ccid}"
+        );
+    }
+}
+
+/// `SendMail` to an offline character: `Delete(Obj)` force-closes every window on the
+/// parcel and on containers inside it before its contents are serialized away.
+#[test]
+fn mailing_an_open_parcel_offline_closes_its_windows() {
+    let (mut world, pos) = setup_mailbox_world();
+    world.houses.name_to_guid.insert("Offline".into(), 99);
+    let (sender, conn, parcel_cid, bag_cid, parcel) = open_parcel_windows(&mut world, "Offline");
+    let from = Position::new(0xFFFF, 0x40 | u16::from(bag_cid), 0);
+    assert!(
+        world.internal_get_thing_move(sender, from, 0, 0).is_some(),
+        "bag window is usable before mailing"
+    );
+    world.apply_mailbox_send(pos, parcel);
+    assert!(world.mail.outbox.contains_key(&PlayerGuid::new(99)));
+    assert_parcel_windows_closed(&mut world, sender, conn, [parcel_cid, bag_cid]);
+}
+
+/// `SendMail` to an online character standing on that depot: `Move(0, …)` force-closes
+/// the windows on the parcel (`CloseContainer(Obj, true)`).
+#[test]
+fn mailing_an_open_parcel_to_an_online_depot_closes_its_windows() {
+    let (mut world, pos) = setup_mailbox_world();
+    let start = Position::new(81, 80, 7);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
+    let mut hero = test_player("Hero", start);
+    hero.guid = PlayerGuid::new(42);
+    let hero_cid = insert_player(&mut world, hero);
+    world.player_by_name.insert("Hero".into(), hero_cid);
+    world.player_by_guid.insert(PlayerGuid::new(42), hero_cid);
+    world.stepping_tiles.open_depot.insert(hero_cid, 1);
+    let (sender, conn, parcel_cid, bag_cid, parcel) = open_parcel_windows(&mut world, "Hero");
+    world.apply_mailbox_send(pos, parcel);
+    let locker = world.player_get_depot_locker(hero_cid, 1).expect("locker");
+    assert!(
+        world
+            .container_registry
+            .get(locker)
+            .is_some_and(|c| c.items.contains(&parcel))
+    );
+    assert_parcel_windows_closed(&mut world, sender, conn, [parcel_cid, bag_cid]);
+}
+
 /// A second login of a character whose first login is still held for its mail takes
 /// the place of the first, and the first connection is handed back to be closed.
 #[test]
 fn a_second_held_login_hands_back_the_first_connection() {
-    use crate::mail::delivery::DeferredLogin;
+    use crate::persistence::player_save_queue::LoginReload;
     use tfs_rust_common::{ConnId, PlayerGuid};
     let mut world = crate::test_support::minimal_world();
-    let held = |conn: u32| DeferredLogin {
+    let held = |conn: u32| LoginReload {
         conn_id: ConnId(conn),
         name: "Offline".into(),
         operating_system: 0,
         otclient_v8: 0,
         peer_ip: 0,
-        loaded: stub_loaded(99),
     };
     let guid = PlayerGuid::new(99);
     assert_eq!(world.defer_login_for_mail(guid, held(1)), None);

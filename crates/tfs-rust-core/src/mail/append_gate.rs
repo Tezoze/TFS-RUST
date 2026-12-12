@@ -10,9 +10,6 @@ use tfs_rust_db::items::ItemRecord;
 
 use crate::game_world::GameWorld;
 
-/// `(pid, sid, itemtype)` of each mail row as written.
-pub(crate) type AppendedRows = Vec<(i32, i32, u16)>;
-
 impl GameWorld {
     /// Whether the depot append for `guid` may start now.
     ///
@@ -36,19 +33,14 @@ impl GameWorld {
     }
 }
 
-/// The recipient's depot rows with `batch` in front, and the rows `batch` became.
+/// The recipient's depot rows with `batch` in front.
 pub(crate) fn rows_with_mail<E>(
     loaded: Result<Vec<ItemRecord>, E>,
     batch: Vec<ItemRecord>,
-) -> Option<(Vec<ItemRecord>, AppendedRows)> {
+) -> Option<Vec<ItemRecord>> {
     let mut rows = loaded.ok()?;
-    let added = batch.len();
     crate::depot_append::prepend_offset_records(&mut rows, batch);
-    let appended = rows[..added]
-        .iter()
-        .map(|r| (r.pid, r.sid, r.itemtype))
-        .collect();
-    Some((rows, appended))
+    Some(rows)
 }
 
 #[cfg(test)]
@@ -98,10 +90,10 @@ mod tests {
 
     #[test]
     fn mail_goes_in_front_of_the_rows_already_in_the_depot() {
-        let (rows, appended) =
-            rows_with_mail(Ok::<_, ()>(vec![row(101)]), vec![row(101)]).expect("rows");
+        let rows = rows_with_mail(Ok::<_, ()>(vec![row(101)]), vec![row(101)]).expect("rows");
         assert_eq!(rows.len(), 2);
-        assert_eq!(appended.len(), 1);
+        assert_eq!(rows[0].sid, 101, "mail takes the front sid");
+        assert_eq!(rows[1].sid, 102, "existing row shifts behind it");
     }
 
     /// A depot that could not be read is not an empty depot: writing the mail alone
