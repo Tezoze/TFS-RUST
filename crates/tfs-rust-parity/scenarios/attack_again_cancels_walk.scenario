@@ -1,0 +1,13 @@
+name attack_again_cancels_walk
+seed 5
+beats 160
+arena 6
+player p1 0 0
+level p1 30
+hp p1 500 500
+monster m1 troll 1 0
+at 2 p1 attack m1
+at 40 p1 send u8:0x64 u8:4 u8:5 u8:5 u8:5 u8:5
+at 42 p1 attack m1
+at 100 p1 send u8:0x64 u8:4 u8:5 u8:5 u8:5 u8:5
+wire

@@ -1,0 +1,28 @@
+name attack_first_slot_change_no_delay
+seed 200
+beats 132
+arena 3
+player p1 0 0
+vocation p1 paladin
+level p1 50
+mana p1 500 500
+learn p1 exura
+learn p1 utevo lux
+learn p1 exevo pan
+learn p1 utani hur
+learn p1 exani tera
+equip p1 right 3348
+item 2959 -2 1
+item 3605 -2 0 91
+item 3217 1 -1
+item 3300 0 -2
+item 3050 1 1
+item 4034 -2 2
+item 3585 -2 -1 70
+item 3336 0 -1
+item 4231 2 -2
+monster m1 troll 2 -3
+at 54 p1 go w
+at 64 p1 attack m1
+at 90 p1 send u8:0x78 pos:-2:-1 u16:3585 u8:1 inv:ammo u8:19
+wire

@@ -49,6 +49,15 @@ impl GameWorld {
         // Domain: `iologindata.cpp` / `iomapserialize.cpp` `startDecaying` after load.
         // Blob maps non-zero DecayingState → Pending; re-queue into DecayManager.
         self.restart_pending_decay_for_player(cid);
+        // 7.72 runs `CheckCombatValues` once the inventory is loaded (`TPlayer::TPlayer`,
+        // `NotifyChangeInventory`), so the weapons the player logs in with are the
+        // baseline. Without it the first later change of a hand or the ammo slot, even
+        // one that touches no weapon, looked like a weapon change and delayed the attack
+        // by `DelayAttack(2000)` (`crcombat.c` `CheckCombatValues`).
+        let weapons = self.player_resolve_combat_weapons(cid);
+        if let Some(p) = self.creatures.player_mut(cid) {
+            p.last_combat_weapons = weapons;
+        }
     }
 
     /// Re-schedule items loaded as [`DecayState::Pending`] (login / future house hydrate).
