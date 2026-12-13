@@ -64,6 +64,48 @@ fn add_exura(world: &mut GameWorld) {
         .insert("exura".into(), def);
 }
 
+/// `onCastSpell` stand-in: every spell cast reports `ok`.
+struct CastResult(bool);
+
+impl crate::event_dispatcher::EventDispatcher for CastResult {
+    fn dispatch_on_cast_spell(
+        &self,
+        _spell_words: &str,
+        _creature: CreatureId,
+        _need_direction: bool,
+        _has_param: bool,
+        _param: &str,
+    ) -> bool {
+        self.0
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+/// A watching player two tiles from the caster; returns its connection.
+fn add_watcher(world: &mut GameWorld) -> tfs_rust_common::ConnId {
+    let conn = tfs_rust_common::ConnId(2);
+    let pos = Position::new(102, 100, 7);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+    crate::test_world::support::insert_spectator_player(
+        world,
+        conn,
+        crate::test_world::support::test_player("Watcher", pos),
+    );
+    conn
+}
+
+fn watcher_saw(world: &GameWorld, conn: tfs_rust_common::ConnId, text: &str) -> bool {
+    world.sessions.outgoing.get(&conn).is_some_and(|pkts| {
+        pkts.iter()
+            .any(|p| p.windows(text.len()).any(|w| w == text.as_bytes()))
+    })
+}
+
 fn set_mana(world: &mut GameWorld, cid: CreatureId, mana: i32) {
     if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
         p.level = 20;
@@ -82,6 +124,7 @@ fn spell_words_reach_npc_mid_dialogue() {
         rule(vec![situation(DialogueSituation::Default)], vec![mark(900)]),
     ]);
     add_exura(&mut world);
+    world.events = std::rc::Rc::new(CastResult(true));
     let mut t = DialogueTrace::default();
     world.npc_talk_stimulus(npc, p1, "hi", &mut t);
 
@@ -98,6 +141,50 @@ fn spell_words_reach_npc_mid_dialogue() {
     assert_eq!(world.player_get_storage(p1, 900), 1, "DEFAULT rule ran");
     let last = world.creatures.npc(npc).map(|n| n.runtime.last_talk_round);
     assert_eq!(last, Some(round), "talk timer refreshed");
+}
+
+/// 7.72 `CheckForSpell` (`magic.c:3245-3250`): a spell that throws after its checks is a
+/// failed cast (`-SpellType`), and `Talk` returns (`operate.c:1518-1519`): nobody sees the
+/// words and NPCs do not hear them. A successful cast is said and heard.
+#[test]
+fn refused_cast_words_are_neither_broadcast_nor_heard() {
+    let (mut world, npc, p1) = guide_world(vec![
+        rule(
+            vec![situation(DialogueSituation::Address)],
+            vec![say("Hi.")],
+        ),
+        rule(vec![situation(DialogueSituation::Default)], vec![mark(900)]),
+    ]);
+    add_exura(&mut world);
+    let watcher = add_watcher(&mut world);
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, p1, "hi", &mut t);
+    set_mana(&mut world, p1, 500);
+
+    world.events = std::rc::Rc::new(CastResult(false));
+    world.clock.round_nr += 5;
+    world.player_say(tfs_rust_common::ConnId(1), p1, 1, 0, "", "exura");
+    assert!(
+        !watcher_saw(&world, watcher, "exura"),
+        "refused cast was broadcast"
+    );
+    assert_eq!(
+        world.player_get_storage(p1, 900),
+        -1,
+        "NPC heard a refused cast"
+    );
+
+    world.events = std::rc::Rc::new(CastResult(true));
+    world.clock.round_nr += 5;
+    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(p1) {
+        p.base.earliest_spell_server_ms = 0;
+    }
+    world.player_say(tfs_rust_common::ConnId(1), p1, 1, 0, "", "exura");
+    assert!(
+        watcher_saw(&world, watcher, "exura"),
+        "successful cast is said"
+    );
+    assert_eq!(world.player_get_storage(p1, 900), 1, "NPC heard the cast");
 }
 
 #[test]
