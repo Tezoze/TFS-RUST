@@ -1,0 +1,5 @@
+scenario refused_packets_keep_attack
+heap: match (56 lines)
+rng: match (125 lines)
+state: match (17 lines)
+wire: match (23 lines)

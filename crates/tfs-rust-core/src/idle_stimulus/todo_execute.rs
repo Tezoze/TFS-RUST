@@ -757,9 +757,12 @@ impl GameWorld {
             crate::cylinder::Cylinder::Tile { .. }
             | crate::cylinder::Cylinder::Inventory { .. } => return None,
         };
+        // A container slot travels in the stack byte too (`GetContainerObject(Con, RNum)`,
+        // `info.c:389`).
+        let stack_pos = if pos.y & 0x40 != 0 { pos.z } else { 0 };
         Some(ActionObjectRef {
             pos,
-            stack_pos: 0,
+            stack_pos,
             sprite_id,
             creature_id: None,
         })

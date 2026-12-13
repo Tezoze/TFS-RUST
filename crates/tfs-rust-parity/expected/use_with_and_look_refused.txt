@@ -1,0 +1,5 @@
+scenario use_with_and_look_refused
+heap: match (6 lines)
+rng: match (0 lines)
+state: match (1 lines)
+wire: match (5 lines)

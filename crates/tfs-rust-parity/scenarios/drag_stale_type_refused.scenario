@@ -1,0 +1,16 @@
+name drag_stale_type_refused
+seed 5
+beats 140
+arena 6
+player p1 0 0
+player p2 1 0
+equip p1 ammo 3585 20
+equip p1 right 3348
+item 3031 0 1 10
+at 5 p1 send u8:0x78 inv:ammo u16:3446 u8:1 pos:-1:0 u8:1
+at 30 p1 send u8:0x78 inv:right u16:3585 u8:1 pos:-1:0 u8:1
+at 55 p1 send u8:0x78 pos:1:0 u16:3031 u8:1 pos:1:1 u8:1
+at 80 p1 send u8:0x78 pos:0:1 u16:3031 u8:1 inv:ammo u8:0
+at 100 p1 send u8:0x78 pos:0:1 u16:60000 u8:1 inv:left u8:1
+at 120 p1 send u8:0x78 inv:ammo u16:3585 u8:1 pos:-1:0 u8:5
+wire

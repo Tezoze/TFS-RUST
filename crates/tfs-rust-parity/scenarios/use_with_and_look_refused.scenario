@@ -1,0 +1,12 @@
+name use_with_and_look_refused
+seed 5
+beats 100
+arena 6
+player p1 0 0
+equip p1 right 3348
+item 3031 1 0 10
+at 5 p1 send u8:0x83 inv:right u16:3348 u8:0 pos:1:0 u16:3031 u8:1
+at 30 p1 send u8:0x8C pos:-1:-1 u16:3031 u8:1
+at 50 p1 send u8:0x8C inv:left u16:3031 u8:0
+at 70 p1 send u8:0x85 pos:-1:0 u16:2959 u8:1
+wire

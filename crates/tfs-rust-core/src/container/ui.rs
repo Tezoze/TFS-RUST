@@ -1170,9 +1170,14 @@ impl GameWorld {
             return Ok(());
         }
 
-        self.try_open_container_for_item(conn_id, cid, item_id, None);
         self.player_apply_multiuse_exhaust(cid);
-        Ok(())
+        // No rule took the pair: `UseObjects` throws `NOTUSABLE` (`moveuse.c:1670`).
+        // A container type marked usable by the item data still opens.
+        if self.items_db.is_container(item_type) || self.items_db.is_depot(item_type) {
+            self.try_open_container_for_item(conn_id, cid, item_id, None);
+            return Ok(());
+        }
+        Err(ReturnValue::CannotUseThisObject)
     }
 
     /// Rune use-with → Lua `onCastSpell`.
