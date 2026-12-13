@@ -1,0 +1,12 @@
+# `Look` ends an object's description with a full stop (operate.c:1448-1449); a CHEST
+# type is not a container and shows no volume.
+name look_772_lever_and_nest
+seed 5
+beats 30
+arena 4
+player p1 0 0
+item 2567 1 0
+item 4873 0 1
+at 2 p1 look 2567 1 0 1
+at 6 p1 look 4873 0 1 1
+wire

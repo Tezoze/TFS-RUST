@@ -1,0 +1,14 @@
+# A swap is two full moves: the held object goes to the source field (slot cleared,
+# object on the map, player data), then the ground object comes into the hand
+# (cract.c TCreature::Move catch).
+name swap_ground_into_hand_order
+seed 5
+beats 80
+arena 4
+player p1 0 0
+equip p1 left 3270
+item 4852 1 0
+item 3305 0 1
+at 5 p1 send u8:0x78 pos:1:0 u16:4852 u8:1 inv:left u8:1
+at 40 p1 send u8:0x78 pos:0:1 u16:3305 u8:1 inv:right u8:1
+wire

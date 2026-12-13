@@ -1,0 +1,10 @@
+# The corpse decays while the player walks to it. The queued turn was bound to the object,
+# which is gone: DESTROYED, and SendResult prints nothing (cract.c:499/523, sending.c:363).
+name turn_vanished_object_silent
+seed 5
+beats 260
+arena 7
+player p1 0 0
+item 4054 6 0
+at 175 p1 send u8:0x85 pos:6:0 u16:4054 u8:1
+wire

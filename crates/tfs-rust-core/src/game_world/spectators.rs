@@ -786,6 +786,10 @@ impl GameWorld {
 
     pub(crate) fn send_cancel_message(&mut self, conn_id: ConnId, rv: ReturnValue) {
         use tfs_rust_net::outgoing_extra::send_text_message_simple;
+        // `SendResult` has no text for `DESTROYED` (`sending.c:363`).
+        if rv == ReturnValue::Destroyed {
+            return;
+        }
         let msg = rv.description();
         crate::analytics::security::note_refusal(self, conn_id);
         self.enqueue_outgoing(

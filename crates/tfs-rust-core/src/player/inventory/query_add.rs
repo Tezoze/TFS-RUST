@@ -307,20 +307,12 @@ impl GameWorld {
             return ret;
         }
 
-        if !self.player_has_capacity(cid, item_id, count, flags) {
-            return Err(ReturnValue::NotEnoughCapacity);
-        }
-
-        if index != InventorySlot::Wherever as u8 {
-            let probe = crate::lua::scope::fire_on_player_equip_check(self, cid, item_id, index);
-            probe?;
-        }
-
-        if index == InventorySlot::Wherever as u8 {
-            return ret;
-        }
-
-        if let Some(dest_id) = self.get_player_inventory_item(cid, index) {
+        // 7.72 `Move` runs `CheckInventoryDestination` before `CheckWeight`
+        // (`operate.c:914-918`): an occupied slot throws `NOROOM` first, so the worn
+        // object is swapped out before the weight of the new one is checked.
+        if index != InventorySlot::Wherever as u8
+            && let Some(dest_id) = self.get_player_inventory_item(cid, index)
+        {
             let dest_stackable = self
                 .items_db
                 .items
@@ -338,6 +330,15 @@ impl GameWorld {
             if !dest_stackable || dest_type != item_type {
                 return Err(ReturnValue::NeedExchange);
             }
+        }
+
+        if !self.player_has_capacity(cid, item_id, count, flags) {
+            return Err(ReturnValue::NotEnoughCapacity);
+        }
+
+        if index != InventorySlot::Wherever as u8 {
+            let probe = crate::lua::scope::fire_on_player_equip_check(self, cid, item_id, index);
+            probe?;
         }
 
         ret
@@ -956,9 +957,20 @@ impl GameWorld {
                 self.container_add_thing(*from_cid, *from_idx, exchange_id)?;
             }
             Cylinder::Tile { pos } => {
+                // 7.72 swap (`cract.c` `TCreature::Move` catch): the worn object is a
+                // full `Move` to the source field: slot cleared, object on the map, then
+                // `NotifyCreature` with the new weight (`operate.c` `Move`).
                 self.internal_remove_item_from_inventory_slot(to_pid, to_slot, exchange_id)?;
-                self.broadcast_player_inventory_slot(to_pid, to_slot, None);
-                self.internal_add_item_to_tile(*pos, exchange_id, flags)?;
+                self.send_player_inventory_slot(to_pid, to_slot, None);
+                let added = self.internal_add_item_to_tile(*pos, exchange_id, flags);
+                self.player_post_remove_notification(
+                    to_pid,
+                    exchange_id,
+                    to_slot,
+                    crate::cylinder::CylinderLink::Owner,
+                    crate::player_inventory_notifications::NotificationParent::Tile(*pos),
+                );
+                added?;
             }
         }
 

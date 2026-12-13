@@ -1,0 +1,5 @@
+scenario swap_ground_into_hand_order
+heap: match (4 lines)
+rng: match (0 lines)
+state: match (1 lines)
+wire: match (4 lines)

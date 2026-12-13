@@ -38,11 +38,13 @@ impl GameWorld {
         // Re-validate: resolve the item at the wire location + sprite match.
         // C++ `Obj.exists()` (`cract.cc:772`) + `ObjectAccessible` (`operate.cc:2568`).
         let item_id = self.resolve_use_object(cid, obj.pos, obj.stack_pos, obj.sprite_id);
+        // `ToDoTurn` found the object when the packet came in; by now it is gone:
+        // `TCreature::Turn` throws `DESTROYED` (`cract.c:523`), which has no text.
         let Some(item_id) = item_id else {
-            return Err(ReturnValue::NotPossible);
+            return Err(ReturnValue::Destroyed);
         };
         if !self.validate_item_sprite(item_id, obj.sprite_id) {
-            return Err(ReturnValue::NotPossible);
+            return Err(ReturnValue::Destroyed);
         }
 
         // Range + hook-side for map tiles — C++ `ObjectAccessible(CreatureID, Obj, 1)`
