@@ -6,6 +6,7 @@ pub(crate) mod blob;
 pub(crate) mod constants;
 pub(crate) mod delete;
 pub(crate) mod look;
+pub mod look_772;
 pub(crate) mod regen;
 
 use tfs_rust_common::ItemTypeId;

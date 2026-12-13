@@ -381,7 +381,7 @@ impl GameWorld {
                 // mirrors its charges, as later protocols send them as the subtype.
                 if let Some(obj) = self.items.get_mut(created) {
                     if is_key {
-                        obj.set_action_id(value);
+                        crate::item::look_772::set_key_number(obj, value);
                     } else if is_rune {
                         obj.set_charges(value);
                         obj.count = value;

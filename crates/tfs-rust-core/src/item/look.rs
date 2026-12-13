@@ -692,7 +692,16 @@ pub fn item_look_description(
     fluid_type_name: Option<&str>,
     classic_look: bool,
 ) -> String {
-    let mut s = item_get_name_description_cpp(item, it, true);
+    // 7.72 `GetName`: the type's name with its article through `Plural` with the amount
+    // of a cumulative object (`info.c:28-51`).
+    let classic_name = classic_look
+        .then(|| item_get_name_description_cpp(&Item::new_single(item.item_type), it, true));
+    let mut s = match &classic_name {
+        Some(single) if it.stackable() && item.count > 1 => {
+            super::look_772::plural(single, i32::from(item.count))
+        }
+        _ => item_get_name_description_cpp(item, it, true),
+    };
 
     let mut allow_dist_read_emitted = false;
     if classic_look && it.is_rune() {
@@ -722,6 +731,11 @@ pub fn item_look_description(
         allow_dist_read_emitted = true;
     }
 
+    // 7.72 `KEY`: the number always shows, four digits wide (`operate.c` `Look`).
+    if classic_look && it.is_key() {
+        s.push_str(&format!(" (Key:{:04})", super::look_772::key_number(item)));
+    }
+
     if it.show_charges {
         let charges = item.attributes.as_deref().map_or(0, |a| a.get_charges());
         if charges > 0 {
@@ -731,7 +745,9 @@ pub fn item_look_description(
     }
 
     // TFS `item.cpp` ~1463–1498 — `it.showDuration`.
-    if it.show_duration {
+    if it.show_duration && classic_look {
+        s.push_str(&super::look_772::energy_left_suffix(show_duration_ms));
+    } else if it.show_duration {
         match show_duration_ms {
             Some(ms) => {
                 s.push_str(" that will expire in ");
@@ -765,11 +781,21 @@ pub fn item_look_description(
         && (it.pickupable() || it.xml_attributes.contains_key("corpsetype"))
     {
         s.push('\n');
-        s.push_str(&weight_description_line(
-            it,
-            total_weight_hundredths,
-            item.count.max(1),
-        ));
+        match &classic_name {
+            // "They weigh" needs a countable name too (`operate.c` `Look`).
+            Some(single) => {
+                let they =
+                    it.stackable() && item.count > 1 && super::look_772::is_countable(single);
+                s.push_str(if they { "They weigh " } else { "It weighs " });
+                s.push_str(&format_weight_oz_tfs(total_weight_hundredths));
+                s.push_str(" oz.");
+            }
+            None => s.push_str(&weight_description_line(
+                it,
+                total_weight_hundredths,
+                item.count.max(1),
+            )),
+        }
     }
 
     if look_distance <= 1 && !classic_look {

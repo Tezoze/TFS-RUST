@@ -1,0 +1,17 @@
+name key_from_npc_opens_door
+seed 53
+beats 420
+arena 7
+player p1 0 0
+equip p1 left 3031 50
+npc sey seymour 2 0
+item 1628 -1 0
+attr -1 0 1628 keyholenumber 4600
+watch -1 0
+at 5 p1 say hi
+at 75 p1 say key
+at 145 p1 say yes
+at 215 p1 send u8:0x8C inv:right u16:2969 u8:0
+at 235 p1 send u8:0x83 inv:right u16:2969 u8:0 pos:-1:0 u16:1628 u8:1
+at 275 p1 use 1630 -1 0
+wire

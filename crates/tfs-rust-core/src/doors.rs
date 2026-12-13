@@ -396,7 +396,10 @@ pub(crate) fn use_key_772(
         return Some(Err(crate::return_value::ReturnValue::CannotUseThisObject));
     };
     let hole = custom_i32(world, door_id, remere_attr::KEYHOLENUMBER).unwrap_or(0);
-    let key_n = custom_i32(world, key_id, remere_attr::KEYNUMBER).unwrap_or(0);
+    let key_n = world
+        .items
+        .get(key_id)
+        .map_or(0, |k| i32::from(crate::item::look_772::key_number(k)));
     if hole == 0 || key_n == 0 || key_n != hole {
         return Some(Err(crate::return_value::ReturnValue::KeyDoesNotMatch));
     }
