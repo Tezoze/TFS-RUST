@@ -1,0 +1,13 @@
+# A ground object dragged onto an occupied hand: `TCreature::Move` catches NOROOM, moves
+# the held object to the source field, then retries. The retry throws TOOHEAVY and
+# nothing puts the held object back (cract.c TCreature::Move, operate.c Move 914-918).
+name swap_too_heavy_drops_worn
+seed 5
+beats 60
+arena 4
+player p1 0 0
+equip p1 left 3270
+item 4252 1 0
+watch 1 0
+at 5 p1 send u8:0x78 pos:1:0 u16:4252 u8:1 inv:left u8:1
+wire
