@@ -1,0 +1,13 @@
+name attack_drop_ammo_part
+seed 5
+beats 200
+arena 4
+player p1 0 0
+level p1 30
+hp p1 500 500
+equip p1 ammo 3585 50
+monster m1 troll 1 0
+at 2 p1 attack m1
+at 70 p1 send u8:0x78 inv:ammo u16:3585 u8:10 pos:0:1 u8:10
+at 130 p1 send u8:0x78 inv:ammo u16:3585 u8:10 pos:0:1 u8:10
+wire

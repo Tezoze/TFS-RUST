@@ -1178,7 +1178,11 @@ fn assert_parcel_windows_closed(
             "window {ccid} gets 0x6F"
         );
         let from = Position::new(0xFFFF, 0x40 | u16::from(ccid), 0);
-        assert!(world.internal_get_thing_move(sender, from, 0, 0).is_none());
+        assert!(
+            world
+                .internal_get_thing_move(sender, from, 0, 2148)
+                .is_none()
+        );
         // Sprite 0 is the client's map-container no-op; any real sprite reaches the lookup.
         assert!(
             world
@@ -1207,7 +1211,9 @@ fn mailing_an_open_parcel_offline_closes_its_windows() {
     let (sender, conn, parcel_cid, bag_cid, parcel) = open_parcel_windows(&mut world, "Offline");
     let from = Position::new(0xFFFF, 0x40 | u16::from(bag_cid), 0);
     assert!(
-        world.internal_get_thing_move(sender, from, 0, 0).is_some(),
+        world
+            .internal_get_thing_move(sender, from, 0, 2148)
+            .is_some(),
         "bag window is usable before mailing"
     );
     world.apply_mailbox_send(pos, parcel);

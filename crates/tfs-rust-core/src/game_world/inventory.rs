@@ -499,7 +499,7 @@ impl GameWorld {
                 new_item.set_fluid_type(sub_type as u16);
                 new_item.count = sub_type as u16;
             } else if it.is_some_and(|t| t.is_key()) {
-                new_item.set_action_id(sub_type as u16);
+                crate::item::look_772::set_key_number(&mut new_item, sub_type as u16);
             } else if it.is_some_and(|t| t.charges != 0) {
                 new_item.set_charges(sub_type as u16);
                 new_item.count = sub_type as u16;
@@ -1463,8 +1463,9 @@ impl GameWorld {
         pos: Position,
         stack_pos: u8,
     ) {
+        // 7.72 `CLookAtPoint` returns without an answer when there is nothing to look at
+        // (`receiving.c:227`).
         let Some(target) = self.internal_get_thing_look(cid, pos, stack_pos) else {
-            self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
 

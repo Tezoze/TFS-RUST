@@ -126,7 +126,7 @@ impl GameWorld {
             // C++ `CountObjects`: liquid container type must equal Value; key number
             // (`KEYNUMBER`, stored as `action_id`) must equal Value.
             let actual = if it.is_key() {
-                i32::from(item.action_id())
+                i32::from(crate::item::look_772::key_number(item))
             } else {
                 i32::from(item.get_sub_type(it))
             };

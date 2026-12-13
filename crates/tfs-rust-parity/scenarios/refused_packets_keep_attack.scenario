@@ -1,0 +1,13 @@
+name refused_packets_keep_attack
+seed 5
+beats 400
+arena 4
+player p1 0 0
+level p1 30
+hp p1 500 500
+monster m1 troll 1 0
+at 2 p1 attack m1
+at 60 p1 send u8:0x82 inv:ammo u16:3446 u8:1 u8:0
+at 160 p1 send u8:0x85 inv:ammo u16:3446 u8:1
+at 260 p1 send u8:0x78 inv:ammo u16:3446 u8:1 pos:1:1 u8:1
+wire

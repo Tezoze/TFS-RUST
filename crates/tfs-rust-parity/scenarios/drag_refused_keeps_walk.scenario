@@ -1,0 +1,10 @@
+name drag_refused_keeps_walk
+seed 5
+beats 120
+arena 6
+player p1 0 0
+at 5 p1 send u8:0x64 u8:5 u8:5 u8:5 u8:5 u8:5 u8:5
+at 8 p1 send u8:0x78 inv:ammo u16:3446 u8:1 pos:1:1 u8:1
+at 60 p1 send u8:0x64 u8:5 u8:1 u8:1 u8:1 u8:1 u8:1
+at 63 p1 send u8:0x78 pos:3:3 u16:3585 u8:1 pos:1:1 u8:1
+wire

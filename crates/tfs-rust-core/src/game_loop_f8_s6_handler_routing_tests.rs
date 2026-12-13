@@ -13,6 +13,27 @@ use crate::test_world::support::{
 
 use super::handle_game_packet;
 
+/// Register a type the packet handlers can resolve (`GetObjectType` on the wire id).
+fn register_packet_type(world: &mut crate::game_world::GameWorld, id: u16, flags: u32) {
+    let mut items = HashMap::clone(&world.items_db.items);
+    items.insert(
+        ItemTypeId(id),
+        tfs_rust_content::otb::ItemType {
+            id,
+            server_id: id,
+            client_id: id,
+            flags,
+            ..tfs_rust_content::otb::ItemType::default()
+        },
+    );
+    let mut client_to_server = HashMap::clone(&world.items_db.client_to_server);
+    client_to_server.insert(id, id);
+    world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
+        items,
+        client_to_server,
+    });
+}
+
 /// Place a bag (container, client_id=0 in the test items_db) on a tile and return its
 /// `ActionObjectRef`. Mirrors `creature_todo` tests' `place_bag_on_tile`.
 fn place_bag_on_tile(world: &mut crate::game_world::GameWorld, pos: Position) -> ActionObjectRef {
@@ -33,6 +54,7 @@ fn place_bag_on_tile(world: &mut crate::game_world::GameWorld, pos: Position) ->
 
 /// Place a gold (pickupable + moveable) item on a tile for the Move/Throw test.
 fn place_gold_on_tile(world: &mut crate::game_world::GameWorld, pos: Position) -> ActionObjectRef {
+    register_packet_type(world, 2148, 1 << 7);
     ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
     let item_id = world.items.insert(Item::new_single(2148));
     world
@@ -136,6 +158,8 @@ fn use_item_ex_routes_through_todo_builder_with_obj2() {
     let (conn_id, cid) = insert_player(&mut world, player_pos);
     let obj1 = place_bag_on_tile(&mut world, item_pos);
     let obj2 = place_bag_on_tile(&mut world, item_pos2);
+    // `CUseTwoObjects` only accepts a `MULTIUSE` first type (`receiving.c:890`).
+    register_packet_type(&mut world, 1987, 1 << 4);
 
     dispatch(
         &mut world,

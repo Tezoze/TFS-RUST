@@ -921,7 +921,8 @@ mod push_phase_b_tests {
     /// Default outfit `look_type` for `insert_monster_with_config` (`Outfit::default`).
     /// `internal_get_thing_move` resolves a creature via `find_tile_bottom_visible_creature`
     /// (no sprite matching — matches TVP 772 `internalGetThing` STACKPOS_MOVE).
-    const MONSTER_SPRITE: u16 = 136;
+    // A creature on the wire is type 99 (`info.c` `GetObject`).
+    const MONSTER_SPRITE: u16 = 99;
 
     /// Set up a push arena: actor adjacent to `from`, monster at `from`, dest at `to`.
     /// `server_ms` is set to `server_ms`. Returns `(actor, mover, obj)`.

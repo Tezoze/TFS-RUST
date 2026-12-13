@@ -29,6 +29,21 @@ pub(super) fn throw(world: &mut GameWorld, conn_id: ConnId, payload: ThrowPayloa
         if !world.packet_positions_visible(cid, &[payload.from_pos, payload.to_pos]) {
             return;
         }
+        // `CMoveObject` drops an unknown type and a cumulative type with count 0
+        // (`receiving.c:729-730`).
+        if world.move_object_packet_refused(payload.sprite_id, payload.count) {
+            return;
+        }
+        // A throw before the first `ToDoAdd` leaves the running list alone: only the
+        // error is sent, and `ToDoYield` starts a list only when none is running
+        // (`cract.c:1007-1021`, `:908-912`).
+        if let Some(rv) = world.move_refused_before_queue(cid, obj, payload.to_pos) {
+            world.send_cancel_message(conn_id, rv);
+            if !world.player_todo_list_running(cid) {
+                world.creature_todo_yield(cid);
+            }
+            return;
+        }
         world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_move(cid, obj, payload.to_pos, payload.count) {
             // `CMoveObject` catch: `SendResult` + `ToDoYield` (`receiving.cc:280-285`).
@@ -95,6 +110,10 @@ pub(super) fn use_item_ex(world: &mut GameWorld, conn_id: ConnId, payload: UseIt
         // arm gates two-object use on `EarliestMultiuseTime` (S3). `open_index` = 0
         // (`UseItemEx` has no index byte). Phase 4: 1098 reactive path deleted.
         if world.hotkey_use_already_queued(cid, payload.from_pos) {
+            return;
+        }
+        // `CUseTwoObjects` drops a first type that is not multi-use (`receiving.c:890`).
+        if world.use_two_objects_type_refused(payload.from_sprite_id) {
             return;
         }
         let obj1 = ActionObjectRef {
@@ -210,9 +229,17 @@ pub(super) fn rotate_item(
             sprite_id,
             creature_id: None,
         };
+        // `CheckVisibility` (`receiving.c:974`).
+        if !world.packet_positions_visible(cid, &[pos]) {
+            return;
+        }
         world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_turn(cid, obj) {
+            // `CTurnObject` catch: `ToDoClear`, `SendResult`, `ToDoYield`
+            // (`receiving.c:984-988`). Without the yield nothing wakes the player
+            // again, and an attack in progress stops.
             world.send_cancel_message(conn_id, rv);
+            world.creature_todo_yield(cid);
         } else {
             // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`): the head
             // `Wait{100}` waits out a step in progress too.

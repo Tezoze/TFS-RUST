@@ -1,0 +1,23 @@
+name look_772_key_stack_ring
+seed 5
+beats 60
+arena 4
+player p1 0 0
+item 2969 1 0
+attr 1 0 2969 keynumber 4055
+item 3031 0 1 37
+item 3578 -1 0 5
+item 3725 0 -1 9
+item 2886 1 1 1
+item 2874 -1 -1 2
+item 2874 1 -1 0
+item 3582 -1 1 2
+at 2 p1 look 2969 1 0 1
+at 4 p1 look 3031 0 1 1
+at 6 p1 look 3578 -1 0 1
+at 8 p1 look 3725 0 -1 1
+at 10 p1 look 2886 1 1 1
+at 12 p1 look 2874 -1 -1 1
+at 14 p1 look 2874 1 -1 1
+at 16 p1 look 3582 -1 1 1
+wire

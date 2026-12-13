@@ -101,7 +101,7 @@ impl GameWorld {
         &self,
         cid: CreatureId,
         pos: Position,
-        _stack_pos: u8,
+        stack_pos: u8,
         sprite_id: u16,
     ) -> Option<Thing> {
         if pos.x != 0xFFFF {
@@ -117,30 +117,36 @@ impl GameWorld {
             if let Some(item_id) = self.find_tile_item_by_client_sprite(pos, sprite_id) {
                 return Some(Thing::Item(item_id));
             }
-            // TVP 772 `internalGetThing` STACKPOS_MOVE (`game.cpp:233-240`): when no
-            // moveable item matches, returns `getBottomVisibleCreature(player)` — the
-            // first visible creature on the tile, **without sprite matching**. The
-            // `spriteId` parameter is unused for the creature path. The client sends
-            // a sprite id that may differ from the stored outfit `lookType` (e.g. NPC
-            // Sam: stored lookType=131, client sends 99), so matching by sprite would
-            // wrongly reject valid pushes.
+            // 7.72 `GetObject` walks the field for the first object of the client's type
+            // (`info.c` `GetObject`); a creature is type 99, so only a packet naming 99
+            // moves the creature. A stale packet naming an object that is gone finds
+            // nothing (`NOTACCESSIBLE`) instead of pushing whoever stands there.
+            if sprite_id != 99 {
+                return None;
+            }
             return self.find_tile_bottom_visible_creature(pos, cid);
         }
-        // Container slot — `internalGetThing` container UI position.
+        // An open container: `GetContainerObject(Con, RNum)` takes the slot from the
+        // packet's stack byte, and the object must be of the client's type
+        // (`info.c` `GetObject`).
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
-            let slot = pos.z as usize;
+            let slot = usize::from(stack_pos);
             let container_id = self
                 .container_registry
                 .get_container_by_cid(cid, client_cid)?;
             let c = self.container_registry.get(container_id)?;
             let iid = c.get_item(slot)?;
-            return Some(Thing::Item(iid));
+            return self
+                .validate_item_sprite(iid, sprite_id)
+                .then_some(Thing::Item(iid));
         }
-        // Inventory — `pos.y` is `slots_t` (`game.cpp` ~320–326).
+        // A body slot: `GetBodyObject`, then the same type check.
         let slot = pos.y as u8;
         if let Some(iid) = self.get_player_inventory_item(cid, slot) {
-            return Some(Thing::Item(iid));
+            return self
+                .validate_item_sprite(iid, sprite_id)
+                .then_some(Thing::Item(iid));
         }
         None
     }

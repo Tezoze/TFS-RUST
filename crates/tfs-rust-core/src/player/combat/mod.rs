@@ -106,13 +106,19 @@ impl GameWorld {
         follow: bool,
     ) -> CombatResult {
         // Phase 4: 1098 defer deleted — both eras use the 772 `SetAttackDest` ToDo path.
-        // `SetAttackDest` early-out: same target + same follow → no-op (`crcombat.cc:358-360`).
+        // `SetAttackDest` early-out: same target + same follow (`crcombat.c:205`).
         let resolved_target = target_wire_id_to_creature(self, target_wire_id);
         let already = self.creatures.get(cid).is_some_and(|k| {
             let b = k.base();
             b.attack_target == resolved_target && follow == b.follow_target.is_some()
         });
         if already {
+            // `SetAttackDest` returns, but `CAttack` still runs `ToDoAttack` and
+            // `ToDoStart` (`crcombat.c:205`, `receiving.c:1226-1228`): the running list
+            // is replaced by the attack, with a snapback for a pending step.
+            if resolved_target.is_some() {
+                self.player_attack_todo_restart(conn_id, cid);
+            }
             return CombatResult::NoError;
         }
 
@@ -173,6 +179,13 @@ impl GameWorld {
             }
         }
 
+        self.player_attack_todo_restart(conn_id, cid);
+        trace_creature_todo(self, cid, "player_set_attack_dest");
+        CombatResult::NoError
+    }
+
+    /// The `ToDoAttack(); ToDoStart();` half of `CAttack` (`receiving.c:1226-1228`).
+    fn player_attack_todo_restart(&mut self, conn_id: ConnId, cid: CreatureId) {
         // `ToDoAttack()` → `ToDoAdd(TDAttack)`. Every `ToDoAdd` runs the `LockToDo` preamble:
         // when a walk/action is already armed, it `ToDoClear()`s the queue and — for a player
         // with a pending `Go` — `SendSnapback`s before appending the new entry
@@ -194,8 +207,6 @@ impl GameWorld {
         // (`cract.cc:1412-1423`, `crcombat.cc:497-500`); `ToDoStart` then waits
         // `CalculateDelay` for the head entry (`cract.cc:1061-1075`).
         self.player_to_do_attack_start(cid, false);
-        trace_creature_todo(self, cid, "player_set_attack_dest");
-        CombatResult::NoError
     }
 
     /// 772 `TCombat::StopAttack(Delay)` — `crcombat.cc:513-522`.
