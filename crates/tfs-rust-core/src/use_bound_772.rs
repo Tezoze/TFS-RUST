@@ -3,8 +3,9 @@
 //! `CUseTwoObjects` -> `ToDoUse` resolves both objects with `GetObject` and stores their
 //! `ObjectID`s (`cract.cc:1317-1355`). For a creature target that is the creature itself,
 //! so a rune aimed at a monster hits it on whatever tile it has stepped to by the time the
-//! use runs (after `Wait(100)` and the multiuse delay), and fails with `NOTACCESSIBLE`
-//! if it is gone.
+//! use runs (after `Wait(100)` and the multiuse delay). If a bound object is gone,
+//! `TCreature::Use` throws `DESTROYED` (`cract.c:499-500`), which `SendResult` answers
+//! with no text (`sending.c:363`).
 
 use crate::creature::todo::ActionObjectRef;
 use crate::cylinder::Cylinder;
@@ -30,7 +31,7 @@ impl GameWorld {
     }
 
     /// Where a bound creature target is now. `Err` when it no longer exists (`Use` on a
-    /// deleted object throws `NOTACCESSIBLE`, `cract.cc:858-860`).
+    /// deleted object throws `DESTROYED`, `cract.c:500`).
     pub(crate) fn rebind_use_target_creature(
         &self,
         target: ActionObjectRef,
@@ -44,14 +45,14 @@ impl GameWorld {
                 pos: k.position(),
                 ..target
             }),
-            None => Err(ReturnValue::NotPossible),
+            None => Err(ReturnValue::Destroyed),
         }
     }
 
     /// Where the bound Obj1 is now, as the wire reference the executor resolves. A type
     /// change keeps the object (`Change` keeps its `ObjectID`), so a second pull of a
     /// lever that was pulled meanwhile acts on the lever as it is now. `Err` when the
-    /// object is gone (`NOTACCESSIBLE`).
+    /// object is gone (`DESTROYED`, `cract.c:499`).
     pub(crate) fn rebind_use_object(
         &self,
         cid: CreatureId,
@@ -61,7 +62,7 @@ impl GameWorld {
         let Some(item_id) = bound else {
             return Ok(obj);
         };
-        let item = self.items.get(item_id).ok_or(ReturnValue::NotPossible)?;
+        let item = self.items.get(item_id).ok_or(ReturnValue::Destroyed)?;
         let sprite_id = self.items_db.wire_id_for_server(item.item_type);
         match item.parent {
             Some(Cylinder::Tile { pos }) => {

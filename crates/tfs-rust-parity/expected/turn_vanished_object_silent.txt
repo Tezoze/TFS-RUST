@@ -1,0 +1,5 @@
+scenario turn_vanished_object_silent
+heap: match (14 lines)
+rng: match (0 lines)
+state: match (6 lines)
+wire: match (8 lines)

@@ -602,8 +602,8 @@ fn player_rotate_item_fails_on_absent_object() {
     let result = world.player_rotate_item(cid, absent);
     assert_eq!(
         result,
-        Err(crate::return_value::ReturnValue::NotPossible),
-        "absent item → DESTROYED → NotPossible"
+        Err(crate::return_value::ReturnValue::Destroyed),
+        "absent item → DESTROYED (no text, `sending.c:363`)"
     );
 }
 

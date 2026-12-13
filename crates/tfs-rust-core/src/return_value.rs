@@ -37,6 +37,9 @@ pub enum ReturnValue {
     YouAreFull,
     /// 772 `NOTTURNABLE` (`sending.cc:407`).
     CannotTurnThisObject,
+    /// 772 `DESTROYED` (`sending.c:363`): the object a queued use or turn was bound to
+    /// is gone. `SendResult` prints nothing.
+    Destroyed,
     /// 772 `NOKEYMATCH` (`sending.cc:396`).
     KeyDoesNotMatch,
     PlayerWithThisNameIsNotOnline,
@@ -167,6 +170,7 @@ impl ReturnValue {
             Self::CannotUseThisObject => "You cannot use this object.",
             Self::YouAreFull => "You are full.",
             Self::CannotTurnThisObject => "You cannot turn this object.",
+            Self::Destroyed => "",
             Self::KeyDoesNotMatch => "The key does not match.",
             Self::PlayerWithThisNameIsNotOnline => "A player with this name is not online.",
             // 772 `LOWMAGICLEVEL` (`sending.cc:324` `CheckRuneLevel`).
