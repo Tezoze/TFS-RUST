@@ -571,7 +571,8 @@ impl GameWorld {
         // (`magic.cc:3636-3638`), after the spell's own effects, so its `CheckState`
         // icons follow them. Logout / swords yes; PZ-entry lock only when damage hits a
         // *player* (`combat_execute_with_stimulus` → `Target->Type == PLAYER`).
-        if spell.is_aggressive {
+        // A refused cast threw before that line, so it blocks nothing (`magic.c:2963`).
+        if spell.is_aggressive && callback_success {
             self.player_block_logout_infight(cid, false);
         }
         tracing::debug!(
@@ -584,15 +585,18 @@ impl GameWorld {
             "PC-3a spell cast"
         );
 
-        // 772 `playerSaySpell` — `game.cpp:3388`: after a successful spell cast,
-        // the player's original input text is broadcast as a `TALKTYPE_SAY`
-        // message to nearby spectators (unless `EMOTE_SPELLS` config is on,
-        // which uses `TALKTYPE_MONSTER_SAY` instead). We broadcast the original
-        // `text` — not `spell.words` (which is comma-separated for matching) —
-        // so the chat shows exactly what the player typed.
+        // A cast the spell itself refused (native arm or `onCastSpell` returning false)
+        // is a failed cast: 7.72 `CheckForSpell` catches the handler's error and returns
+        // `-SpellType`, and `Talk` returns without saying anything (`magic.c:3245-3250`,
+        // `operate.c:1518-1519`). Nobody sees the words; NPCs do not hear them.
+        if !callback_success {
+            return true;
+        }
+
+        // Successful cast: `Talk` continues as `TALK_SAY` with the player's original text
+        // (not the comma-separated `spell.words`), so spectators see exactly what was typed
+        // and NPCs in range hear it (`operate.c:1518-1520`).
         self.broadcast_creature_say_from(cid, TALKTYPE_SAY, text, talk_pos);
-        // 772 `Talk` (`operate.c`): a successful cast (types 2-4) continues as TALK_SAY, so
-        // NPCs in range hear the words; failed casts and house spells returned above.
         crate::npc::deliver_npc_say_stimuli(self, cid, text);
 
         true // Text consumed — chat broadcast already done above.

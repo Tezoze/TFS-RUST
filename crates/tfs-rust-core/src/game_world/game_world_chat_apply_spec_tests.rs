@@ -4,6 +4,28 @@ use crate::formulas::MechanicsProfile;
 use tfs_rust_common::ProtocolVersion;
 use tfs_rust_lua::ConditionApplySpec;
 
+/// `onCastSpell` stand-in that reports every cast as successful.
+struct SucceedingCast;
+
+impl crate::event_dispatcher::EventDispatcher for SucceedingCast {
+    fn dispatch_on_cast_spell(
+        &self,
+        _spell_words: &str,
+        _creature: CreatureId,
+        _need_direction: bool,
+        _has_param: bool,
+        _param: &str,
+    ) -> bool {
+        true
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
 fn profile() -> MechanicsProfile {
     MechanicsProfile::for_version(ProtocolVersion::V772)
 }
@@ -394,6 +416,8 @@ fn aggressive_spell_does_not_pz_lock_without_player_target() {
     std::sync::Arc::make_mut(&mut world.spells)
         .instant_by_words
         .insert("ex,ori, vis".into(), def);
+    // The spell itself succeeds (no player hit); a refused cast never blocks logout.
+    world.events = std::rc::Rc::new(SucceedingCast);
 
     assert!(world.player_say_spell(cid, 1, "exori vis"));
     let CreatureKind::Player(p) = world.creatures.get(cid).unwrap() else {
