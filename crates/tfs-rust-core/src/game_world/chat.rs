@@ -571,7 +571,8 @@ impl GameWorld {
         // (`magic.cc:3636-3638`), after the spell's own effects, so its `CheckState`
         // icons follow them. Logout / swords yes; PZ-entry lock only when damage hits a
         // *player* (`combat_execute_with_stimulus` → `Target->Type == PLAYER`).
-        if spell.is_aggressive {
+        // A refused cast threw before that line, so it blocks nothing (`magic.c:2963`).
+        if spell.is_aggressive && callback_success {
             self.player_block_logout_infight(cid, false);
         }
         tracing::debug!(

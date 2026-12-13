@@ -187,6 +187,114 @@ fn refused_cast_words_are_neither_broadcast_nor_heard() {
     assert_eq!(world.player_get_storage(p1, 900), 1, "NPC heard the cast");
 }
 
+/// 7.72 `CastSpell` sets `BlockLogout(60, false)` for aggressive spells as its last line
+/// (`magic.c:2963`); a spell that throws never reaches it, so a refused cast leaves logout
+/// free. A successful aggressive cast blocks it.
+#[test]
+fn refused_aggressive_cast_does_not_block_logout() {
+    let (mut world, _npc, _hero) = guide_world(vec![]);
+    // `BlockLogout` only extends the logout lock for a connected player (`crmain.cc:444-448`).
+    let conn = tfs_rust_common::ConnId(3);
+    let pos = Position::new(100, 101, 7);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+    let p1 = crate::test_world::support::insert_spectator_player(
+        &mut world,
+        conn,
+        crate::test_world::support::test_player("Caster", pos),
+    );
+    let def = tfs_rust_content::spells::InstantSpellDef {
+        name: "Test Strike".into(),
+        words: "exori test".into(),
+        level: 1,
+        mana: 20,
+        is_aggressive: true,
+        vocations: vec![],
+        ..Default::default()
+    };
+    Arc::make_mut(&mut world.spells)
+        .instant_by_words
+        .insert("exori test".into(), def);
+    set_mana(&mut world, p1, 500);
+
+    world.events = std::rc::Rc::new(CastResult(false));
+    world.player_say(conn, p1, 1, 0, "", "exori test");
+    assert!(
+        matches!(
+            world.logout_block(p1),
+            crate::game_world::lifecycle::LogoutPossible::Ok
+        ),
+        "refused cast blocked logout"
+    );
+
+    world.events = std::rc::Rc::new(CastResult(true));
+    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(p1) {
+        p.base.earliest_spell_server_ms = 0;
+    }
+    world.player_say(conn, p1, 1, 0, "", "exori test");
+    assert!(
+        matches!(
+            world.logout_block(p1),
+            crate::game_world::lifecycle::LogoutPossible::Combat
+        ),
+        "successful aggressive cast blocks logout"
+    );
+}
+
+/// 7.72 `MagicRope` / `MagicClimbing` (`magic.c:1341-1402`) throw `NOTACCESSIBLE` before
+/// `CheckMana`: "Sorry, not possible." (`sending.c:334`), no mana spent, words unsaid.
+#[test]
+fn refused_rope_and_levitate_say_sorry_not_possible() {
+    let (mut world, _npc, _hero) = guide_world(vec![]);
+    let watcher = add_watcher(&mut world);
+    let conn = tfs_rust_common::ConnId(3);
+    let pos = Position::new(100, 101, 7);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+    let p1 = crate::test_world::support::insert_spectator_player(
+        &mut world,
+        conn,
+        crate::test_world::support::test_player("Caster", pos),
+    );
+    for (words, mana, param) in [("exani tera", 20, false), ("exani hur", 50, true)] {
+        let def = tfs_rust_content::spells::InstantSpellDef {
+            name: words.into(),
+            words: words.into(),
+            level: 1,
+            mana,
+            has_param: param,
+            vocations: vec![],
+            ..Default::default()
+        };
+        Arc::make_mut(&mut world.spells)
+            .instant_by_words
+            .insert(words.into(), def);
+    }
+    set_mana(&mut world, p1, 500);
+
+    // Not on a rope spot; no direction; nothing to stand on a floor up.
+    for text in [
+        "exani tera",
+        "exani hur",
+        "exani hur sideways",
+        "exani hur up",
+    ] {
+        world.sessions.outgoing.remove(&conn);
+        world.player_say(conn, p1, 1, 0, "", text);
+        assert!(
+            watcher_saw(&world, conn, "Sorry, not possible."),
+            "{text}: wrong or missing refusal"
+        );
+        assert_eq!(
+            world.creatures.player(p1).map(|p| p.mana),
+            Some(500),
+            "{text}: mana spent"
+        );
+    }
+    assert!(
+        !watcher_saw(&world, watcher, "exani"),
+        "refused words were said"
+    );
+}
+
 #[test]
 fn player_on_other_floor_keeps_npc_awake() {
     let mut world = npc5_world();
