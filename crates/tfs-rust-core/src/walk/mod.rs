@@ -35,7 +35,8 @@ use tfs_rust_common::Position;
 use tfs_rust_common::enums::{ConditionType, Direction};
 use tfs_rust_content::items::ItemDatabase;
 use tfs_rust_net::map_description::{
-    TileContent, send_move_creature_player_fill, send_move_creature_spectator, send_notify_go_fill,
+    TileContent, notify_go_replaces_view, send_move_creature_player_fill,
+    send_move_creature_spectator, send_notify_go_fill,
 };
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
@@ -885,9 +886,7 @@ impl GameWorld {
         };
         self.commit_known_creatures_after_send(conn_id, &known);
         self.enqueue_outgoing(conn_id, packet);
-        let replaced = (i32::from(new_pos.x) - i32::from(old_pos.x)).abs() > 1
-            || (i32::from(new_pos.y) - i32::from(old_pos.y)).abs() > 1
-            || (i32::from(new_pos.z) - i32::from(old_pos.z)).abs() > 1;
+        let replaced = notify_go_replaces_view(&self.codec, old_pos, new_pos, old_stack);
         self.sync_client_bodies_after_viewer_step(conn_id, cid, old_pos, new_pos, replaced);
     }
 
@@ -926,7 +925,11 @@ impl GameWorld {
                     .encode_remove_tile_creature_by_id(p.guid.get())
                     .into_bytes()
             };
-            self.enqueue_outgoing(conn_id, remove_pkt);
+            // 772/8.0 have no by-id remove: nothing to send at index >= 10
+            // (`protocolgame.cpp:2428-2432` `RemoveTileThing`).
+            if !remove_pkt.is_empty() {
+                self.enqueue_outgoing(conn_id, remove_pkt);
+            }
         }
 
         // 2) sendMapDescription(newPos)
@@ -1195,7 +1198,9 @@ impl GameWorld {
                 // Real 772 client: `sending.cc` `SendMoveCreature` treats
                 // `OrigIndex >= 10` as not visible at origin and sends only
                 // `SendAddField` (`0x6A`) at the destination — never `0xFFFF`.
-                // OTClient and 800/1098 keep the `0xFFFF + id` form below.
+                // The real 8.0 client has no by-id form either: 8.0 sends a remove
+                // (nothing at index >= 10) and `sendAddCreature` (`protocolgame.cpp:2061-2063`),
+                // the same `0x6A`. OTClient and 1098 keep the `0xFFFF + id` form below.
                 let real_772_client = !self.codec.caps().move_creature_self_packet
                     && !self
                         .creatures

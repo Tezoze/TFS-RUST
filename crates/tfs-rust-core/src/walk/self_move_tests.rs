@@ -8,9 +8,9 @@ use crate::test_world::support;
 
 /// Player at `origin` under ten monsters (stack index >= 10), stepping east to `dest`.
 /// Returns the bytes its own connection was sent and the player's wire id.
-fn deep_stack_step(otclient: bool) -> (Vec<Vec<u8>>, u32) {
+fn deep_stack_step(version: ProtocolVersion, otclient: bool) -> (Vec<Vec<u8>>, u32) {
     let mut world: GameWorld = support::minimal_world();
-    world.codec = tfs_rust_net::Codec::from_version(ProtocolVersion::V772).expect("772");
+    world.codec = tfs_rust_net::Codec::from_version(version).expect("codec");
     let origin = Position::new(100, 100, 7);
     let dest = Position::new(101, 100, 7);
     for pos in [origin, dest] {
@@ -50,7 +50,7 @@ fn deep_stack_step(otclient: bool) -> (Vec<Vec<u8>>, u32) {
 /// `NotifyGo`'s row (`cract.cc:1496-1499`), never `0x6D` `0xFFFF` + id.
 #[test]
 fn own_step_from_deep_stack_772_is_add_field_then_row() {
-    let (sent, _) = deep_stack_step(false);
+    let (sent, _) = deep_stack_step(ProtocolVersion::V772, false);
     let bytes: Vec<u8> = sent.concat();
     let head = [0x6A, 101, 0, 100, 0, 7];
     assert!(bytes.starts_with(&head), "{bytes:02x?}");
@@ -64,10 +64,25 @@ fn own_step_from_deep_stack_772_is_add_field_then_row() {
     );
 }
 
+/// The 8.0 client's `0x6D` is always position + stack index, so a by-id move would be
+/// read as x = 65535 and misalign the stream. 8.0 sends only `sendMapDescription(newPos)`
+/// (`reference/800src/protocolgame.cpp:2019-2020`): one `0x64` at the destination, no
+/// `0x6C`/`0x6D`.
+#[test]
+fn own_step_from_deep_stack_800_is_one_full_map_description() {
+    let (sent, _) = deep_stack_step(ProtocolVersion::V800, false);
+    assert_eq!(sent.len(), 1, "{sent:02x?}");
+    assert!(
+        sent[0].starts_with(&[0x64, 101, 0, 100, 0, 7]),
+        "{:02x?}",
+        &sent[0][..sent[0].len().min(16)]
+    );
+}
+
 /// OTClient keeps the `0x6D` `0xFFFF` + id form.
 #[test]
 fn own_step_from_deep_stack_otclient_keeps_by_id_move() {
-    let (sent, wire_id) = deep_stack_step(true);
+    let (sent, wire_id) = deep_stack_step(ProtocolVersion::V772, true);
     let mut ffff = vec![0x6D, 0xFF, 0xFF];
     ffff.extend_from_slice(&wire_id.to_le_bytes());
     assert!(
