@@ -264,3 +264,65 @@ fn only_the_first_character_on_a_square_may_attack_or_heal_others() {
         "healing yourself is allowed"
     );
 }
+
+/// `Skull System` rev 297293 and `Burst Arrow` rev 301254: a black skull cannot use burst
+/// arrows. The 8.60 `burst_arrow.lua` reads `SKULL_BLACK` and bursts on no one.
+#[test]
+fn burst_arrows_do_not_burst_for_a_black_skull() {
+    use std::path::PathBuf;
+    use tfs_rust_common::{DataPaths, ProtocolVersion};
+    use tfs_rust_lua::{LuaRuntime, MoveEventsRegistry, load_data_lib};
+
+    crate::lua::scope::register_lua_mutation_hooks();
+    let mut world = world_860(WorldType::Pvp);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let mut runtime = LuaRuntime::new().expect("runtime");
+    runtime
+        .set_data_paths(DataPaths::for_version(&root, ProtocolVersion::V860))
+        .expect("data paths");
+    load_data_lib(&runtime, &root).expect("data lib");
+    runtime.register_data_lib_native().expect("native lib");
+    runtime.load_weapon_scripts(&root).expect("weapons");
+    world.events = std::rc::Rc::new(crate::lua::event_dispatcher::LuaEventDispatcher::new(
+        runtime,
+        MoveEventsRegistry::default(),
+    ));
+    let a = player_at(&mut world, "Alice", Position::new(100, 100, 7));
+    let b = player_at(&mut world, "Bob", Position::new(102, 100, 7));
+    let fire = |world: &mut GameWorld| {
+        crate::lua::scope::fire_on_use_weapon(world, ItemTypeId(3449), a, Some(b), None, true)
+    };
+    assert!(fire(&mut world), "an unmarked archer bursts");
+    if let Some(p) = world.creatures.player_mut(a) {
+        p.base.skull = SkullType::Black;
+        p.playerkiller_end = 1;
+    }
+    assert!(world.player_has_black_skull(a));
+    let hp = world.creatures.player(b).map(|p| p.base.health);
+    assert!(!fire(&mut world), "a black skull does not");
+    assert_eq!(world.creatures.player(b).map(|p| p.base.health), hp);
+}
+
+/// tibia.com news 1107: no Optional PvP walk-through in front of a depot.
+#[test]
+fn optional_pvp_does_not_walk_through_in_front_of_a_depot() {
+    let mut world = world_860(WorldType::NoPvp);
+    let a = player_at(&mut world, "Alice", Position::new(100, 100, 7));
+    let dest = Position::new(101, 100, 7);
+    player_at(&mut world, "Bob", dest);
+    let locker = Position::new(101, 99, 7);
+    ensure_walkable_tile(&mut world.map, locker, ItemTypeId(100));
+    if let Some(t) = world.map.get_tile_mut(locker) {
+        t.body_mut().flags |= crate::tile::flags::DEPOT;
+    }
+    assert!(!world.optional_pvp_walk_through(a, dest));
+    world.clock.server_ms += 500;
+    assert!(!world.optional_pvp_walk_through(a, dest), "depot front");
+    // Diagonal to the locker is not its front.
+    let side = Position::new(102, 100, 7);
+    let c = player_at(&mut world, "Carol", Position::new(103, 100, 7));
+    player_at(&mut world, "Dave", side);
+    assert!(!world.optional_pvp_walk_through(c, side));
+    world.clock.server_ms += 500;
+    assert!(world.optional_pvp_walk_through(c, side));
+}
