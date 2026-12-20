@@ -5,6 +5,7 @@
 //! parity diff  <decompile.jsonl> <rust.jsonl>  # first divergence per stream
 //! parity check [name...]                       # scenarios/ vs golden/, writes expected/
 //! parity client <trace.jsonl>...               # replay wire streams through the client model
+//! parity sim   <scenario>... [--trace out.jsonl] # check `expect` lines (8.0 / 8.60 simulations)
 //! ```
 //! `TFS_DATA_DIR` overrides the `data/` directory (default: this checkout's).
 //! `RUST_LOG` (e.g. `chase=trace`) prints the core's tracing to stderr.
@@ -119,9 +120,38 @@ fn real_main() -> Result<ExitCode> {
                 ExitCode::from(1)
             })
         }
+        Some("sim") if args.len() >= 2 => {
+            let content = runner::Content::load(&data_dir())?;
+            let mut files = Vec::new();
+            let mut trace_out = None;
+            let mut rest = args[1..].iter();
+            while let Some(a) = rest.next() {
+                if a == "--trace" {
+                    trace_out = Some(rest.next().context("--trace needs a file")?.clone());
+                } else {
+                    files.push(a.clone());
+                }
+            }
+            let mut clean = true;
+            for file in &files {
+                let text = std::fs::read_to_string(file).with_context(|| file.clone())?;
+                let scenario = Scenario::parse(&text).with_context(|| file.clone())?;
+                let (trace, report) = runner::run_sim(&content, &scenario)?;
+                print!("{}", report.render());
+                clean &= report.passed();
+                if let Some(out) = &trace_out {
+                    std::fs::write(out, trace)?;
+                }
+            }
+            Ok(if clean {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
+        }
         _ => {
             bail!(
-                "usage: parity run <scenario> [out] | diff <decompile> <rust> | check [name...] | client <trace>..."
+                "usage: parity run <scenario> [out] | diff <decompile> <rust> | check [name...] | client <trace>... | sim <scenario>... [--trace out]"
             )
         }
     }

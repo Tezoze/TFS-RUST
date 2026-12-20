@@ -9,6 +9,7 @@ scenarios/*.scenario   beat-mode scenarios (format: src/scenario.rs)
 golden/*.jsonl         decompile traces, made by the oracle and committed
 expected/*.txt         current diff report per scenario (checked in CI)
 tools/regen-golden.sh  rebuild golden/ with a local oracle build
+sim/**/*.scenario      8.0 / 8.60 simulations checked by their `expect` lines (no oracle)
 ```
 
 ## Running it
@@ -214,6 +215,145 @@ appears as `?<id>`, which is itself a divergence.
 - For a liquid container, the `equip` count is the liquid type on both sides, so no
   count (or 0) is an empty one.
 - Chat channels come from `data/scripts/chatchannels`, as `run_server` loads them.
+
+## Simulations (8.0 / 8.60)
+
+8.0 and 8.60 have no decompile oracle, so their scenarios check themselves: a scenario
+under `sim/**/*.scenario` names its version and says what it expects after each beat.
+
+```
+sim/800/*.scenario   8.0 simulations
+sim/860/*.scenario   8.60 simulations
+```
+
+```sh
+cargo run -p tfs-rust-parity --bin parity -- sim sim/860/shop_rachel_buy.scenario   # ok/FAIL per line
+cargo run -p tfs-rust-parity --bin parity -- sim sim/860/*.scenario --trace /tmp/t.jsonl
+cargo test -p tfs-rust-parity --test sim                                          # every sim/ scenario
+```
+
+The `sim` test fails on any failed `expect` line, a scenario that cannot be parsed or run,
+or a simulation with no `expect` line. Simulations have no golden trace and no expected
+report; the parity scenarios in `scenarios/` are unchanged (their default is 7.72).
+
+### `version`
+
+`version 772|800|860` (default 772). For 800 and 860 the runner uses, as `run_server`
+does for that version:
+
+- the item catalog `data/items/<v>/items.ron`; scenario item ids (`item`, `equip`, `use`,
+  `buy`, `carries` ...) are catalog ids of that version (8.60: new items are their 8.60
+  id, or 20000 + id where the id was taken; `docs/860/ITEM_IDS_860.md`). The client
+  commands put the client's own id on the wire (`wire_id_for_server`);
+- the monster pack with the overlays (`DataPaths::for_version`), and the same overlays
+  for every Lua loader: scripts interface, chat channels, actions, movements, talkactions,
+  weapons, spells (and the natively compiled spells), NPCs and `npc/lib`; `CLIENT_VERSION`
+  is set for the scripts;
+- `load_mechanics` for the version (`data/formulas/<v>.lua`) and `inject_era_formulas`;
+- `Codec::from_version`, so the login burst and everything after it is that client's
+  wire (`login::apply_loaded_player` and the login packets follow the codec);
+- the client packets: every command is encoded as that client sends it (8.60:
+  `docs/860/CLIENT_860_SEND.md`; the attack sequence, the renumbered talk modes, the
+  `u32` shared-experience flag) and parsed by the live parser of that version. A command
+  the parser refuses fails the run with its bytes. `send` and `pathraw` bytes go through
+  the same parser (and are dropped when refused, as in 7.72).
+
+`npc <label> <name> dx dy` finds a 7.72 `.npc` import first, then a script `<name>.lua`
+in the version's `npc/scripts` (overlays included); otherwise `<name>` is the NPC's name
+(`_` for a space), for NPCs that exist only in an overlay.
+
+On 7.72 the old commands still build their packets directly, so the parity traces do
+not move; the commands below go through the 7.72 parser.
+
+### More player commands
+
+All after `at <beat> <player>`; `<slot>` is a body slot or `win<W>.<S>`, `<label>` is
+another player.
+
+| command | packet |
+|---|---|
+| `use <type> <slot>` | use a carried object (`0x82`) |
+| `whisper`, `yell <words...>` | talk modes 2 and 3 |
+| `npcsay <words...>` | the 8.2 NPC channel (`TALK_TO_NPC`; refused before 8.2) |
+| `channelsay <id> <words...>` | channel talk |
+| `private <label> <words...>` | private message |
+| `openchannel <id>`, `closechannel <id>`, `channels`, `closenpc` | `0x98`, `0x99`, `0x97`, `0x9E` |
+| `buy <type> <amount> [subtype] [ignorecap] [backpacks]` | NPC shop purchase (`0x7A`) |
+| `sell <type> <amount> [subtype] [equipped]` | NPC shop sale (`0x7B`) |
+| `lookshop <type> [subtype]`, `closeshop` | `0x79`, `0x7C` |
+| `party invite\|join\|revoke\|pass <label>`, `party leave`, `party share on\|off` | `0xA3`-`0xA8` |
+| `report name\|statement\|<n> <reason> <label> [comment [translation [statement]]]` | 8.60 rule-violation report (`0xF2`) |
+| `violation <label> <reason> <action> [comment [statement [ip]]]` | gamemaster banishment (`0xE7`) |
+| `bugreport <words...>` | `0xE6` |
+| `rotate <type> dx dy` | `0x85` |
+| `outfit <look> <head> <body> <legs> <feet> [addons]` | `0xD3` (addons from 8.0) |
+| `questlog`, `questline <id>` | `0xF0`, `0xF1` |
+| `vip add\|remove <label>` | `0xDC`, `0xDD` |
+| `closetrade` | `0x80` |
+
+One-word texts (`comment`, `translation`) read `_` as a space and `-` as empty.
+
+### `expect`
+
+```
+expect <beat>[..<beat>] [not] <subject> [not] <check>
+```
+
+The line is checked after its beat (beat 0 is the end of setup, after the login burst).
+With a range `3..6`, state is checked after beat 6, packets and texts are looked for in
+beats 3 to 6, and `delta` compares the value after beat 6 with the value before beat 3's
+packets. `not` inverts the check; a line about a creature that is no longer on the map
+fails (except `alive` / `dead`). `<op>` is `= != < <= > >=`; a bare number means `=`.
+`<subject>` is an actor label or `tile <dx> <dy> [<dz>]`.
+
+| check | passes when |
+|---|---|
+| `<stat> [delta] [<op>] <n>` | `hp maxhp mana maxmana level exp soul stamina speed balance cap freecap maglevel fist club sword axe distance shielding fishing`, or the progress `fisttries clubtries swordtries axetries distancetries shieldingtries fishingtries manaspent`. `speed` is what the client is told; `cap` and `freecap` are in the server's units. Monsters have `hp`, `maxhp` and `speed`. |
+| `pos <dx> <dy> [<dz>]` | the creature stands there (relative to the arena centre) |
+| `condition <type>` | a condition of the type is active: `poison fire energy bleeding haste paralyze outfit invisible light manashield infight drunk exhaust_weapon exhaust_combat exhaust_heal exhaust_group muted channel_muted yell_ticks attributes freezing dazzled cursed pz regeneration` |
+| `skull none\|yellow\|green\|white\|red\|black\|orange` | the skull (a player's as it sees itself) |
+| `slot <slot> <type> [[<op>] <n>]`, `slot <slot> empty` | the inventory slot holds that type (and amount) |
+| `carries <type> [[<op>] <n>]` | that many of the type in the body slots and the containers in them (default `>= 1`) |
+| `storage <key> [<op>] <n>` | the player storage value (-1 when unset) |
+| `alive`, `dead` | on the map with hit points, or gone / dead |
+| `hears [<filter>] <text...>` | a text message (`0xB4`) or speech (`0xAA`) the player got contains the text (case sensitive). Filters: `msg`, `msg:<class>`, `talk`, `talk:<mode>` (wire numbers of the scenario's version, after the 8.40 renumbering), `from:<label>` (speech by that creature) |
+| `channel <id>` | the player is in the chat channel |
+| `got <opcode>` | a packet starting with the opcode (`0x7a`) went to the player; the server queues one message per packet, so the login burst at beat 0 counts as its first opcodes only |
+| `has <type> [[<op>] <n>]` | (tile) objects of the type on the tile, default `>= 1` |
+
+A failed line prints what was seen:
+
+```
+FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of 3031
+```
+
+### Examples
+
+- `sim/860/spell_light_healing_cost`: a druid casts `exura`; mana drops by the 8.60 cost
+  (20, where 7.72 charged 25) and the magic effect goes out.
+- `sim/860/potion_health`: a health potion used on oneself heals 125-175 and says "Aaaah...".
+- `sim/860/shop_rachel_buy`: `hi` to Rachel, `trade` in the NPC channel opens the shop
+  window (`0x7A`), buying a health potion costs her 45 gp.
+- `sim/860/party_channel_share`: party invite and join, the 8.4 party channel, shared
+  experience (`u32` flag) and Game-Chat.
+- `sim/800/weapon_level_penalty`: a level-20 knight wields a level-30 fire sword (8.0
+  rule); the look says so and the hits train the sword, not the fist.
+- `sim/800/client_commands`, `sim/860/client_commands`: VIP, quest log, channel list,
+  bug report and the 8.60 report packet through each version's parser.
+
+### Not supported yet
+
+- No oracle: an `expect` line is only as right as the source it was written from (cite
+  the wiki revision or the client RE in the scenario's comment).
+- The arena is grass: 8.x map features (new grounds, houses on the real 8.60 map) need
+  `item` lines with catalog ids, as the parity scenarios do.
+- No login-server or character-list step: players enter through `apply_loaded_player`
+  with the version's codec, not through the 8.60 RSA/XTEA handshake.
+- `got` sees the first opcode of each queued packet only; `hears` matches raw bytes, so a
+  text with Latin-1 letters can only be matched by an ASCII part of it.
+- No `expect` for container windows, the shop list contents, outfits, VIP state or the
+  quest log contents (check their opcode with `got`, or a text with `hears`).
+- Market, mounts and other 9.x/10.x packets are not commands (1098 is not a lab version).
 
 ## Coverage (2026-12-10)
 

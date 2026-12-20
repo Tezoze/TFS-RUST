@@ -1,0 +1,20 @@
+# 800: client commands go out as the 800 client sends them and the server answers: the VIP
+# entry (0xD2), the quest log (0xF0), the channel list (0xAB). A bug report and a player
+# outfit change send nothing back to the sender in the same beat.
+name sim_800_client_commands
+version 800
+seed 1
+beats 12
+arena 5
+player p1 0 0
+level p1 20
+player p2 1 0
+at 4 p1 bugreport the tree floats
+at 8 p1 outfit 128 1 2 3 4 0
+at 9 p1 vip add p2
+at 10 p1 questlog
+at 11 p1 channels
+expect 4 not p1 got 0xb4
+expect 9 p1 got 0xd2
+expect 10 p1 got 0xf0
+expect 11 p1 got 0xab
