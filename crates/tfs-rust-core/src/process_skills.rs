@@ -205,6 +205,7 @@ impl GameWorld {
                                         dmg,
                                         cond_idx: None,
                                         field_dot: false,
+                                        non_lethal: cond.non_lethal,
                                     });
                                 }
                                 TimerStep::Idle => cond.set_skill_timer(timer),
