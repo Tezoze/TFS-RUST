@@ -551,6 +551,11 @@ impl GameWorld {
 
     pub(crate) fn npc_world_pvp_flags(&self) -> (bool, bool) {
         match self.settings.pvp.world_type {
+            // The scripts' `pvpenforced` property only withholds blessings and the amulet
+            // of loss, which 8.53 Hardcore PvP offers (`Hardcore PvP` rev 286592).
+            WorldType::PvpEnforced if self.mechanics.profile.pvp_rules.hardcore_pvp_rules => {
+                (false, false)
+            }
             WorldType::PvpEnforced => (true, false),
             WorldType::NoPvp => (false, true),
             WorldType::Pvp => (false, false),

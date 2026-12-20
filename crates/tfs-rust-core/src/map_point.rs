@@ -340,6 +340,10 @@ fn fill_creature_wire(
         None => return false,
     }
     wire.outfit.look_type_ex = crate::login_out::wire_look_type_ex(world, wire.outfit.look_type_ex);
+    // 8.54: the client walks into a creature only when this byte says it may.
+    if world.creature_passable_for(ctx.self_cid, ocid) {
+        wire.walkthrough_blocked = 0;
+    }
     true
 }
 

@@ -118,17 +118,19 @@ impl GameWorld {
     /// `Target->AttackStimulus` then `Master->BlockLogout(60, Target->Type == PLAYER)`.
     pub(crate) fn combat_on_attack_dest_changed(&mut self, master: CreatureId, target: CreatureId) {
         self.player_attack_stimulus(target);
-        let target_is_player = self.creatures.player(target).is_some();
-        self.player_block_logout_infight(master, target_is_player);
+        // 8.5: no protection-zone block for self-defence or a party member (`pvp_rules.rs`).
+        let block_pz = self.attack_blocks_pz(master, target);
+        self.player_block_logout_infight(master, block_pz);
     }
 
     /// Unjustified PvP / white-skull logout block — delay from `config.lua` `whiteSkullTime`.
     ///
     /// 772 `BlockLogout(900, true)` on player kill (`crmain.cc:823`); TFS extends
     /// `CONDITION_INFIGHT` by `WHITE_SKULL_TIME * 1000` (`player.cpp:3671-3673`).
-    pub(crate) fn player_block_logout_white_skull(&mut self, cid: CreatureId) {
+    /// `block_pz` is false only for the 8.5 self-defence kill (`pvp_rules.rs`).
+    pub(crate) fn player_block_logout_white_skull(&mut self, cid: CreatureId, block_pz: bool) {
         let delay = self.settings.pvp.white_skull_rounds();
-        self.player_block_logout(cid, delay, true);
+        self.player_block_logout(cid, delay, block_pz);
     }
 
     /// 772 `TCreature::BlockLogout` — `crmain.cc:433-453` + `CheckState` (`crplayer.cc:1246`).

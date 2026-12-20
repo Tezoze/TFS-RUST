@@ -742,6 +742,8 @@ pub struct MechanicsProfile {
     /// "Loot of a rat: nothing" to the corpse owner, or to their whole party, as a green
     /// server message (8.4 party loot, Server Log from 8.5; `formulas.lootMessage`).
     pub loot_message: bool,
+    /// The 7.8-8.60 PvP, death and protection-zone rules (`formulas.pvp`).
+    pub pvp_rules: PvpRules,
     /// Monster CASTING cadence. `machineGun` is 772 (every idle). `round` is the
     /// shared distance clock measured on the 7.7 leak and live servers.
     pub monster_spells: MonsterSpellTuning,
@@ -808,6 +810,84 @@ impl SharedExpRules {
             enabled: true,
             bonus_percent: if raw >= 840 { 5 } else { 0 },
             bonus_above_exp: 20,
+        }
+    }
+}
+
+/// PvP, death and protection-zone rules added between 7.8 and 8.60 (`data/formulas/<era>.lua`
+/// `pvp`). Each field names the update TibiaWiki dates it to; see `docs/860/README.md`.
+///
+/// The 7.72, 8.0 and 10.98 shards keep [`PvpRules::CLASSIC`]: the 8.0 shard stays on its
+/// 7.72 PvP rules, so the dated rules start with the 8.60 shard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PvpRules {
+    /// 7.8 (tibia.com news 394 and 399; TibiaWiki `Updates/7.8` has no revision before
+    /// 2010-08-23): for this many ms after a kill only the top damage dealer and the
+    /// members of their party may open or move the corpse. `0` = off.
+    pub loot_protection_ms: u32,
+    /// 7.8 (same sources): a player blocks a spawn only on the spawn's own floor.
+    pub spawn_block_same_floor: bool,
+    /// 8.41 (`Death` rev 315355, `Blessings` rev 317823): death loss is the curve times
+    /// 0.7 when promoted and 0.92 per blessing, and each blessing cuts the chance to drop
+    /// equipment (10%) and containers (100%) to 70/45/25/10/0 percent of it.
+    pub blessing_death_rules: bool,
+    /// 8.41 (`Updates/8.41` rev 231312): no attacks or aggressive spells or runes for this
+    /// many ms after changing floor or being teleported. `0` = off.
+    pub move_attack_delay_ms: u32,
+    /// 8.5 (`Skull System` rev 297293): twice the red-skull frags give a black skull for
+    /// `black_skull_days` instead of a banishment.
+    pub black_skull_days: u32,
+    /// 8.5 (`Updates/8.50` rev 320162): every player who damaged the victim in the last
+    /// `exp_attribution_rounds` counts as a killer, not only the last hit and top damage.
+    pub kill_credit_all_damage_dealers: bool,
+    /// 8.5 (`Updates/8.50`, `Protection Zone Block` rev 253143, `Skull System`): fighting
+    /// back against an attacker or attacking a party member gives no protection-zone
+    /// block on Open PvP (the logout block stays).
+    pub self_defence_without_pz_block: bool,
+    /// 8.53 (`Hardcore PvP` rev 286592): on Hardcore PvP no experience from player kills,
+    /// and blessings and the amulet of loss are sold (the NPC `pvpenforced` property).
+    pub hardcore_pvp_rules: bool,
+    /// 8.53 (`Updates/8.53`, `Stacking` rev 278999): on Optional PvP a second step into a
+    /// square with characters within this many ms walks through them. `0` = off.
+    pub optional_pvp_walk_through_ms: u32,
+    /// 8.53 (`Stacking`): only the first character on a square may attack, cast aggressive
+    /// spells or runes, loot or heal others; Magic Wall and Wild Growth of characters on
+    /// Optional PvP do not block characters (`Wild Growth` rev 319249).
+    pub stacking_rules: bool,
+}
+
+impl PvpRules {
+    /// The 7.72 rules.
+    pub const CLASSIC: Self = Self {
+        loot_protection_ms: 0,
+        spawn_block_same_floor: false,
+        blessing_death_rules: false,
+        move_attack_delay_ms: 0,
+        black_skull_days: 0,
+        kill_credit_all_damage_dealers: false,
+        self_defence_without_pz_block: false,
+        hardcore_pvp_rules: false,
+        optional_pvp_walk_through_ms: 0,
+        stacking_rules: false,
+    };
+
+    /// Rules for a client version: each rule from the update the wiki dates it to.
+    /// The 8.0 shard and below keep [`Self::CLASSIC`].
+    pub fn for_version(raw: u16) -> Self {
+        if raw <= 800 {
+            return Self::CLASSIC;
+        }
+        Self {
+            loot_protection_ms: if raw >= 780 { 10_000 } else { 0 },
+            spawn_block_same_floor: raw >= 780,
+            blessing_death_rules: raw >= 841,
+            move_attack_delay_ms: if raw >= 841 { 2_000 } else { 0 },
+            black_skull_days: if raw >= 850 { 45 } else { 0 },
+            kill_credit_all_damage_dealers: raw >= 850,
+            self_defence_without_pz_block: raw >= 850,
+            hardcore_pvp_rules: raw >= 853,
+            optional_pvp_walk_through_ms: if raw >= 853 { 1_000 } else { 0 },
+            stacking_rules: raw >= 853,
         }
     }
 }
@@ -1123,6 +1203,7 @@ impl MechanicsProfile {
                 house_items_need_invite: version.raw() >= 850,
                 shared_exp: SharedExpRules::for_version(version.raw()),
                 loot_message: version.raw() >= 840,
+                pvp_rules: PvpRules::for_version(version.raw()),
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             // 10.98 keeps the 7.72 values wherever the TFS number has no CipSoft source:
@@ -1235,6 +1316,7 @@ impl MechanicsProfile {
                 house_items_need_invite: false,
                 shared_exp: SharedExpRules::OFF,
                 loot_message: false,
+                pvp_rules: PvpRules::CLASSIC,
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             other => unreachable!("unsupported protocol version {other}"),
@@ -2057,6 +2139,30 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         ));
     }
 
+    if let Ok(Value::Table(pvp)) = formulas.get::<Value>("pvp") {
+        let r = &mut p.pvp_rules;
+        let ms = |key: &str, d: u32| saturate(num_or(lua, &pvp, key, i64::from(d)).max(0));
+        r.loot_protection_ms = ms("lootProtectionMs", r.loot_protection_ms);
+        r.move_attack_delay_ms = ms("moveAttackDelayMs", r.move_attack_delay_ms);
+        r.black_skull_days = ms("blackSkullDays", r.black_skull_days);
+        r.optional_pvp_walk_through_ms =
+            ms("optionalPvpWalkThroughMs", r.optional_pvp_walk_through_ms);
+        r.spawn_block_same_floor = bool_or(&pvp, "spawnBlockSameFloor", r.spawn_block_same_floor);
+        r.blessing_death_rules = bool_or(&pvp, "blessingDeathRules", r.blessing_death_rules);
+        r.kill_credit_all_damage_dealers = bool_or(
+            &pvp,
+            "killCreditAllDamageDealers",
+            r.kill_credit_all_damage_dealers,
+        );
+        r.self_defence_without_pz_block = bool_or(
+            &pvp,
+            "selfDefenceWithoutPzBlock",
+            r.self_defence_without_pz_block,
+        );
+        r.hardcore_pvp_rules = bool_or(&pvp, "hardcorePvpRules", r.hardcore_pvp_rules);
+        r.stacking_rules = bool_or(&pvp, "stackingRules", r.stacking_rules);
+    }
+
     if let Ok(Value::Table(spells)) = formulas.get::<Value>("monsterSpells") {
         p.monster_spells.cadence = match str_or(&spells, "cadence", "").as_str() {
             "machineGun" | "machine_gun" => MonsterSpellCadence::MachineGun,
@@ -2169,6 +2275,9 @@ mod tests {
         assert_eq!(era_860.stamina_max_minutes, 42 * 60); // 8.41
         assert!(era_860.container_autostack_any_slot); // 8.6
         assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1, 8.0
+        assert_eq!(era_860.pvp_rules, PvpRules::for_version(860)); // 7.8-8.53
+        assert_eq!(era_800.pvp_rules, PvpRules::CLASSIC);
+        assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
         assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
         assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
         assert!(era_860.house_items_need_invite && !era_800.house_items_need_invite); // 8.5
@@ -2237,6 +2346,7 @@ mod tests {
         era_860.thrown_weapons_stay = era_800.thrown_weapons_stay;
         era_860.one_shield_only = era_800.one_shield_only;
         era_860.equipment_requirements = era_800.equipment_requirements;
+        era_860.pvp_rules = era_800.pvp_rules;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);

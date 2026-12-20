@@ -671,12 +671,23 @@ impl GameWorld {
                 );
             }
 
+            // 8.5: a black skull may not attack an unmarked character (`pvp_rules.rs`).
+            if self.black_skull_blocks_target(cid, target_id) {
+                return self.player_attack_abort_with_result(
+                    cid,
+                    conn_id,
+                    CombatResult::AttackNotAllowed,
+                    "player_attack_black_skull_blocked",
+                );
+            }
+
             // `BlockLogout(60)` on attacker + target — `crcombat.cc:601-602`.
             let target_is_player = self
                 .creatures
                 .get(target_id)
                 .is_some_and(|k| matches!(k, CreatureKind::Player(_)));
-            self.player_block_logout_infight(cid, target_is_player);
+            let block_pz = self.attack_blocks_pz(cid, target_id);
+            self.player_block_logout_infight(cid, block_pz);
             self.player_block_logout_infight(target_id, false);
             // 772 `RecordAttack` after BlockLogout — `crcombat.cc:605`.
             if target_is_player && self.creatures.player(cid).is_some() {

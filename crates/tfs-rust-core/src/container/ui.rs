@@ -1283,6 +1283,16 @@ impl GameWorld {
                 return Err(ReturnValue::NotEnoughRoom);
             }
         }
+        // 8.41 attack delay, 8.5 black skull, 8.53 stacking (`pvp_rules.rs`).
+        if let Some(rv) = self.pvp_cast_refusal(
+            cid,
+            rune.is_aggressive,
+            !rune.need_target,
+            target_creature,
+            &rune.name,
+        ) {
+            return Err(rv);
+        }
         // NOCREATURE is thrown only after the pre-try gates (`magic.cc:4085-4107`).
         if rune.need_target && target_creature.is_none() {
             if let Some(variation) =
@@ -1588,6 +1598,16 @@ impl GameWorld {
                 .container_registry
                 .close_container_for_player(cid, open_cid);
             self.send_close_container_packet(conn_id, open_cid);
+            return;
+        }
+
+        // 7.8 loot protection and 8.53 stacking (`pvp_rules.rs`).
+        if self.loot_protection_denies(cid, item_id) {
+            self.send_cancel_message(conn_id, ReturnValue::YouAreNotTheOwner);
+            return;
+        }
+        if self.player_too_crowded(cid) && self.item_is_corpse(item_id) {
+            self.send_cancel_message(conn_id, ReturnValue::TooCrowded);
             return;
         }
 

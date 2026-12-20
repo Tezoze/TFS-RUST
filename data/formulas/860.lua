@@ -112,6 +112,19 @@ formulas = {
   -- 8.1 shared experience (even split, rounded up); 8.4: +5% for creatures over 20 exp.
   sharedExperience = { enabled = true, bonusPercent = 5, bonusAboveExp = 20 },
   lootMessage = true, -- "Loot of ...: ..." to the corpse owner or their party (8.4, 8.5)
+  -- PvP, death and protection-zone rules (docs/860/README.md, TibiaWiki revisions before 2010-08-23).
+  pvp = {
+    lootProtectionMs = 10000, -- 7.8: only the top damage dealer or their party opens the corpse
+    spawnBlockSameFloor = true, -- 7.8: players block spawns on their own floor only
+    blessingDeathRules = true, -- 8.41: loss * 0.7 promoted * 0.92 per blessing; item loss by blessing count
+    moveAttackDelayMs = 2000, -- 8.41: no attacks after a floor change or teleport
+    blackSkullDays = 45, -- 8.5: twice the red-skull frags give a black skull instead of a ban
+    killCreditAllDamageDealers = true, -- 8.5: every damage dealer of the last 60 s gets the frag
+    selfDefenceWithoutPzBlock = true, -- 8.5: fighting back or hitting a party member gives no PZ block
+    hardcorePvpRules = true, -- 8.53 Hardcore PvP: no experience from player kills; blessings are sold
+    optionalPvpWalkThroughMs = 1000, -- 8.53: second step within this walks through characters
+    stackingRules = true, -- 8.53: only the first character on a square may attack, loot or heal
+  },
   -- "machineGun" rolls every spell on every idle (772). "round" is one shared pass:
   -- 2000 ms adjacent, 1000 ms at range or fleeing, 4000 ms while a melee monster is still chasing.
   monsterSpells = {

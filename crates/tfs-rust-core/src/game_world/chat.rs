@@ -500,6 +500,23 @@ impl GameWorld {
             }
         }
 
+        // 8.41 attack delay, 8.5 black skull, 8.53 stacking (`pvp_rules.rs`).
+        let spell_target = if spell.need_target {
+            self.creatures.get(cid).and_then(|k| k.base().attack_target)
+        } else {
+            None
+        };
+        if let Some(rv) = self.pvp_cast_refusal(
+            cid,
+            spell.is_aggressive,
+            !spell.need_target || spell_target.is_none(),
+            spell_target,
+            &spell.name,
+        ) {
+            self.send_spell_fail(cid, rv);
+            return true;
+        }
+
         // 772 `RuneSpell`: no blank rune in either hand → `MAGICITEM`, nothing spent.
         if crate::conjure::rune_spell_without_blank(self, cid, &spell.words) {
             self.send_spell_fail(cid, ReturnValue::YouNeedAMagicItemToCastSpell);

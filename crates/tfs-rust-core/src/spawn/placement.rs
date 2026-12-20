@@ -57,9 +57,11 @@ pub(crate) fn shrink_spawn_radius_near_players(
 
     // Corpus `TFindCreatures(FIND_PLAYERS)` over sectors + `CanSeeFloor`
     // (`crnonpl.cc:1432-1446`); sector index instead of a world scan (audit M4).
+    // 7.8: only a player on the spawn's own floor blocks it (tibia.com news 394, `Updates/7.8`).
+    let same_floor_only = world.mechanics.profile.pvp_rules.spawn_block_same_floor;
     world.for_each_player_near(home, search_x as u16, search_y as u16, |p| {
         let pos = p.base.position;
-        if !can_see_floor(pos.z, home.z) {
+        if !can_see_floor(pos.z, home.z) || (same_floor_only && pos.z != home.z) {
             return true;
         }
         let dx = (i32::from(pos.x) - i32::from(home.x)).abs();

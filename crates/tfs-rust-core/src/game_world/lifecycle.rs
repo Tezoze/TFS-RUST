@@ -777,7 +777,8 @@ impl GameWorld {
 
         // M7 — LOSE_INVENTORY_ALL drops everything; LOSE_INVENTORY_SOME uses 10% chance
         // + containers always (`crmain.cc:276-281`). KEEP_INVENTORY / AoL skip the drop
-        // but still receive the 7.9+ bag below.
+        // but still receive the 7.9+ bag below. 8.41: blessings lower both chances.
+        let blessed_loss = self.take_death_item_loss(victim);
         if !lose_none {
             for slot in 1u8..=10u8 {
                 let Some(iid) = self.get_player_inventory_item(victim, slot) else {
@@ -790,7 +791,13 @@ impl GameWorld {
                         .items
                         .get(iid)
                         .is_some_and(|i| self.items_db.is_container(i.item_type));
-                    is_container || self.parity_rand_mod(10) == 0
+                    match blessed_loss {
+                        Some((container, other)) => {
+                            let chance = if is_container { container } else { other };
+                            chance > 0 && self.parity_rand_mod(1000) < chance
+                        }
+                        None => is_container || self.parity_rand_mod(10) == 0,
+                    }
                 };
                 if !drop {
                     continue;

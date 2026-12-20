@@ -2010,6 +2010,10 @@ impl GameWorld {
             }
         }
         let is_floor_change = dest_pos.z != current_pos.z;
+        // 8.53 Optional PvP: the second step into characters walks through them.
+        if is_player && self.optional_pvp_walk_through(cid, dest_pos) {
+            flags |= FLAG_IGNOREBLOCKCREATURE;
+        }
         let Some(to_tile) = self.map.get_tile(dest_pos) else {
             tracing::warn!(
                 ?cid,
@@ -2377,6 +2381,10 @@ impl GameWorld {
         self.map.move_creature_between(from, to, cid, is_player);
         if let Some(k) = self.creatures.get_mut(cid) {
             k.set_position(to);
+        }
+        // 8.41: a floor change or teleport holds off attacks (`pvp_rules.rs`).
+        if is_player {
+            self.note_player_relocated(cid, from, to);
         }
         let step_in_items = self.tile_move_event_items(to);
 

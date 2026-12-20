@@ -68,8 +68,8 @@ implemented; **check** = not verified.
 | 780 | Hotkeys hold objects; use on self / target / crosshair | Wire | gated (`hotkey_object_use`) |
 | 780 | Runes aimed at creatures from the battle list | Wire | gated (`hotkey_object_use`) |
 | 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); half experience at 14 h or less on creature kills, none at 0 (`stamina_rules.half_exp_minutes`, `death.rs` `stamina_share`; wiki `Stamina` rev 196009 and 321565, and the 8.60 client's stamina tooltip). On for 8.60 only: the 8.0 profile keeps its old full-experience and online-rest regen (the 2008 wiki says regen only offline), so `800.lua` can turn on `halfExpMinutes` |
-| 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | check |
-| 780 | Spawn blocking only counts the same floor | Mechanic | check |
+| 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | done (`pvp_rules.loot_protection_ms` 10 000 from 780 news 394/399; `pvp_rules.rs` `protect_corpse_loot`; opening, moving and looting inside the corpse refused) |
+| 780 | Spawn blocking only counts the same floor | Mechanic | done (`pvp_rules.spawn_block_same_floor`, `spawn/placement.rs`) |
 | 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | done (`data/versions/860/scripts/actions/tools/skinning.lua`, TibiaWiki as of 8.60; chances from TFS, the wiki has none; see [MONSTERS_860.md](MONSTERS_860.md)) |
 | 780 | Busy boat captains still serve "bring me to" (premium) | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row); 8.0 keeps the 7.72 busy captains |
 
@@ -191,9 +191,9 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 841 | `0x6A` add-thing carries a stack-position byte | Wire | done (`add_thing_stackpos`) |
 | 841 | Message size check | Wire | done (inner `u16` length after the adler32, `initial_buffer_position` 8) |
 | 841 | Death penalty curve: 10% to level 24, then falls by level; skills use the same percent | Mechanic | done (`death_penalty_model` curve from 841) |
-| 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | check |
+| 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | done for the loss: `death_loss_fraction_841` (×0.7 promoted, ×0.92 per blessing) and `item_loss_permille_841` (containers 100/70/45/25/10/0%, items a tenth; `Death` rev 315355, `Blessings` rev 317823). Price by level not done (needs the blesser NPC scripts in the overlay) |
 | 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `stamina_share`); regen only offline, checked: wiki `Stamina` rev 321565 "To regenerate stamina, you must be logged off" |
-| 841 | 2 s attack delay after floor change, teleport, travel, levitate, house kick | Mechanic | check |
+| 841 | 2 s attack delay after floor change, teleport, travel, levitate, house kick | Mechanic | done (`pvp_rules.move_attack_delay_ms` 2000, `Updates/8.41` rev 231312): any floor change or move of more than one square; aggressive spells and runes get "You are exhausted" |
 | 841 | True invisibility: invisible creatures are not sent | Wire + Mechanic | **gated at 780** (`monster_invis_removes_from_tile`, citing 8.0 source); the wiki puts it at 8.41, so check |
 
 ### 8.42
@@ -204,11 +204,11 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 850 | Black skull at 2× red frags, 45 days; restrictions; 100% PvP damage taken; respawn 40 HP / 0 mana | Mechanic + Wire | check (`BlackSkull` value exists) |
-| 850 | Kill credit: last 20 damage dealers within 60 s | Mechanic | check (772 has 20-slot combat list) |
-| 850 | Self-defence without PZ lock (normal PvP); attacking red/black gives yellow | Mechanic | check |
-| 850 | No PZ lock for attacking party members | Mechanic | check |
-| 850 | PZ-block and in-PZ icon bits | Wire | check |
+| 850 | Black skull at 2× red frags, 45 days; restrictions; 100% PvP damage taken; respawn 40 HP / 0 mana | Mechanic + Wire | done (`pvp_rules.black_skull_days` 45, `Skull System` rev 297293): the ban verdict gives a black skull instead; no attacks on unmarked players, no area spells or runes, no summons or convince; full PvP damage taken; saved as skull 5; 40 HP / 0 mana respawn already existed |
+| 850 | Kill credit: last 20 damage dealers within 60 s | Mechanic | done for frags (`pvp_rules.kill_credit_all_damage_dealers`, `Updates/8.50` rev 320162): every player in the damage map within 60 s gets the unjust frag. The 20-name death list is website data and is not stored (the DB keeps two killers) |
+| 850 | Self-defence without PZ lock (normal PvP); attacking red/black gives yellow | Mechanic | done (`pvp_rules.self_defence_without_pz_block`, `pvp_rules.rs` `attack_blocks_pz`); the yellow skull already held in 7.72 `record_attack` |
+| 850 | No PZ lock for attacking party members | Mechanic | done (`attack_blocks_pz`) |
+| 850 | PZ-block and in-PZ icon bits | Wire | done (`caps.pz_icons` 850: bit 13 PZ block, bit 14 in PZ; the client reads both at `0x45d7f0`/`0x45d800`, names from OTClient) |
 | 850 | Server Log channel: system messages split from Default | Wire + Mechanic | done by the client: "Server Log" is one of the 8.60 client's own tabs (with Default, NPCs, Rule Violations) and it routes `0xB4` by message class; the server only sends the 8.40 message classes |
 | 850 | GM-actions packet: 20 reasons (client-confirmed for 860) | Wire | done (`gm_actions_len` 20 from 850) |
 | 850 | Marriage, elemental amulets with charges, lighter spellbooks, protected house yards | Content | amulets done (8.60 catalog: 200 charges, Magma Amulet rev 235594); spellbook done (18.00 oz, Spellbook rev 312710); house yards done (`house_items_need_invite` from 850: an uninvited player cannot put items on house tiles, 7.72's NOTINVITED; `Updates/8.50` rev 320162). Marriage not done: Lynda's, Llathriel's and Ferus' ceremonies and Meluna are 8.5 NPCs and map areas the data lacks |
@@ -219,13 +219,13 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 853 | World types renamed: Optional / Open / Hardcore PvP | Mechanic | check |
-| 853 | War system (declared on website): justified war kills, PZ lock, guild-channel announcements | Mechanic | check |
+| 853 | World types renamed: Optional / Open / Hardcore PvP | Mechanic | done (`worldType` also takes `optional-pvp`, `open-pvp`, `hardcore-pvp`) |
+| 853 | War system (declared on website): justified war kills, PZ lock, guild-channel announcements | Mechanic | not done: wars are declared on the website (`War System` rev 318799) and the DB has no war tables; adding them would be an OT-custom system |
 | 853 *(854 per OTClient)* | War emblems on creatures | Wire | done (`creature_emblem_and_unpassable`, 854) |
-| 853 | Optional PvP: no blocking (walk through after a 1 s bump), war-only paralyze, war-scoped walls | Mechanic | check |
-| 853 | Stacking: top character takes clicked attacks; deeper characters cannot attack, cast area, loot or heal | Mechanic | check |
-| 853 | Snap-back on bumping | Mechanic | check |
-| 853 | Hardcore PvP: blessings allowed, no exp from player kills | Mechanic | check |
+| 853 | Optional PvP: no blocking (walk through after a 1 s bump), war-only paralyze, war-scoped walls | Mechanic | done for walking (`pvp_rules.optional_pvp_walk_through_ms` 1000, `Updates/8.53` rev 267056: a second step within 1 s passes, not on quest or level doors, at most 9 characters); the unpassable byte is 0 for passable characters. Paralyze and walls stay off without wars. Depot-front squares are not detected |
+| 853 | Stacking: top character takes clicked attacks; deeper characters cannot attack, cast area, loot or heal | Mechanic | done for spells, runes, heals of others and opening corpses ("too crowded"; `Stacking` rev 278999). Weapon attacks are not blocked: that page says deeper characters may still use weapons. Magic wall and wild growth on Optional PvP use the 8.60 passable items 10181/10182 |
+| 853 | Snap-back on bumping | Mechanic | done (the first step into characters is refused) |
+| 853 | Hardcore PvP: blessings allowed, no exp from player kills | Mechanic | done (`pvp_rules.hardcore_pvp_rules`, `Hardcore PvP` rev 286592: no PvP experience, NPCs sell blessings and AoL) |
 | 853 | Rookgaard can only be left at level 8–9 | Content | not done: the Oracle teleports only levels 8 and 9 (The Oracle rev 317810, Rookgaard rev 314961), but its 8.53 answer to level 10+ is not recorded, and the 8.60 Oracle sends players to the Island of Destiny, which the 7.72 map lacks |
 
 ### 8.54 (Dec 2009)
@@ -233,7 +233,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 854 | Creature packet: guild emblem byte (new creatures) and "unpassable" byte (always); `0x92` updates unpassable | Wire | done (`creature_emblem_and_unpassable`) |
-| 854 | Snap-back only when stacking is possible | Mechanic | check |
+| 854 | Snap-back only when stacking is possible | Mechanic | done (`Updates/8.54` rev 285841): the unpassable byte tells the client which characters it may step into |
 | 854 | Creature products (light stackable loot) | Content | done for the 7.72 creatures' loot (`data/versions/860/monster`, 2010 loot lists) |
 
 ### 8.55 (Mar 2010)
@@ -263,7 +263,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | Key ring removed (Jewelled Backpack) | Content | done: catalog row 5801 is the jewelled backpack (17.00 oz, 22 slots, backpack slot; Key Ring rev 306130, Jewelled Backpack rev 314404; `FIXES_860`) |
 | 860 | Achievements | Website | out of scope: shown only on the character page and highscores of the website (Updates/8.60 rev 320953); the 8.60 client has no achievement window or text |
 | 860 | Unified spell text (only canonical words shown) | Mechanic | done (`unified_spell_text`) |
-| 860 | Field runes on Optional PvP last as long as on Open PvP | Mechanic | check |
+| 860 | Field runes on Optional PvP last as long as on Open PvP | Mechanic | done (`Updates/8.60` rev 320953: the 8.60 catalog's PvP fields 2131-2135 get their durations, `FIXES_860`) |
 | 860 | Statement reports from more channels | Mechanic | done (`caps.statement_reports_everywhere`: party, guild, private chat, default channel, private messages; wiki `Updates/8.60` rev 320953) |
 | 860 | Captains can kick blockers | Content | not done: `Updates/8.60` rev 320953 names the feature but not the captains, the keyword or where blockers go |
 | 860 | Bank pays out only with enough capacity | Content | not done: no banker with a withdraw dialogue (see the 840 bank row); `player:canCarryMoney` exists for one |
@@ -326,7 +326,8 @@ numbers for (speed, armor, the demon's 8.11 haste and paralyze;
 Stamina, party, channels and reports: the 2010 wiki drains stamina only while gaining experience
 (at least 2 minutes per kill), the shard still drains it in combat; report limits and
 customer-support handling need a website system; the `0xF2` answer texts are the shard's own.
-Also open: Burst Arrow's black-skull rule, creatures that cause freezing, dazzled or cursed,
+PvP: blessing prices by level (blesser NPCs not in the overlay), guild wars (declared on the
+website; no war tables), Burst Arrow's black-skull block. Also open: creatures that cause freezing, dazzled or cursed,
 the look text saying a weapon is not used "properly" below its level, and the 8.60 shop fluid
 subtype (sent as a colour, the client may expect an index).
 
@@ -368,7 +369,7 @@ Details in the ambiguity list of
 1. Account-name login: 8.30 (wiki) or 8.40 (OTClient)?
 2. War emblem byte: 8.53 (wiki) or 8.54 (OTClient)?
 3. Monster invisibility: Rust gates it at 780 from the 8.0 source, but the wiki
-   lists true invisibility in 8.41.
+   lists true invisibility in 8.41 (rev 231312). Kept at 780 so 8.0 is unchanged.
 4. Which talk-type and message-class table 8.0 to 8.31 used (OTClient folds them together).
 5. Settled: the wiki as of 8.60 (Updates/8.00 rev 167633) lists the level requirements but no
    penalty; "reduced by half" was added in 2019 (rev 780207). The 50% comes from TFS 8.60

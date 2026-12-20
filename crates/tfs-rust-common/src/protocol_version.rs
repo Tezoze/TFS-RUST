@@ -163,6 +163,11 @@ pub struct ProtocolCaps {
     /// drowning 8, drunk 3, magic shield 4, paralysed 5, hasted 6, strengthened 12, fight 7,
     /// PZ block 13, in PZ 14).
     pub icon_strengthened: bool,
+    /// `0xA2` icons carry the 8.5 protection-zone block (bit 13) and "in a protection
+    /// zone" (bit 14) icons (TibiaWiki `Updates/8.50` rev 320162). The 8.60 client reads
+    /// bits 0-14 of the `u16` (accessors 0x45d720-0x45d800; bits 13 and 14 at 0x45d7f0
+    /// and 0x45d800); which bit is which follows OTClient `Otc::IconPzBlock` / `IconPz`.
+    pub pz_icons: bool,
 }
 
 impl ProtocolCaps {
@@ -203,6 +208,7 @@ impl ProtocolCaps {
                 add_thing_stackpos: v >= 841,
                 creature_emblem_and_unpassable: v >= 854,
                 attack_sequence: v >= 860,
+                pz_icons: v >= 850,
                 talk_modes_840: v >= 840,
                 gm_actions_len: if v >= 850 {
                     20
@@ -253,6 +259,7 @@ impl ProtocolCaps {
                 add_thing_stackpos: true,
                 creature_emblem_and_unpassable: false,
                 attack_sequence: false,
+                pz_icons: false,
                 talk_modes_840: false,
                 gm_actions_len: 0,
                 // The 10.98 quest log and death window are not wired on this server yet.

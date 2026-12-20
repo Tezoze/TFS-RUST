@@ -125,7 +125,8 @@ impl GameWorld {
 
         // `BlockLogout(60, Target->Type == PLAYER)`, then the two effects.
         if self.creatures.player(cid).is_some() {
-            self.player_block_logout_infight(cid, target_is_player);
+            let block_pz = self.attack_blocks_pz(cid, target);
+            self.player_block_logout_infight(cid, block_pz);
         }
         if let Some(pos) = self.creatures.get(cid).map(|k| k.position()) {
             self.broadcast_magic_effect(pos, EFFECT_MAGIC_GREEN);

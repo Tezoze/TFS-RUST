@@ -229,6 +229,11 @@ impl GameWorld {
             return SkullType::None;
         };
         if subj.playerkiller_end != 0 {
+            if subj.base.skull == SkullType::Black
+                && self.mechanics.profile.pvp_rules.black_skull_days > 0
+            {
+                return SkullType::Black;
+            }
             return SkullType::Red;
         }
         if subj.aggressor {
@@ -355,8 +360,27 @@ impl GameWorld {
             return false;
         }
 
+        // 8.5 (`Skull System` rev 297293): twice the red-skull frags give a black skull
+        // for `black_skull_days` instead of a banishment.
+        let black_days = self.mechanics.profile.pvp_rules.black_skull_days;
+        if verdict == PlayerkillingVerdict::Banishment && black_days > 0 {
+            let was_black = self.player_has_black_skull(attacker);
+            if let Some(atk) = self.creatures.player_mut(attacker) {
+                atk.base.skull = SkullType::Black;
+                atk.playerkiller_end =
+                    now.saturating_add(i64::from(black_days).saturating_mul(86_400));
+            }
+            if !was_black {
+                self.announce_creature_skull(attacker);
+            }
+            return false;
+        }
+
         if let Some(atk) = self.creatures.player_mut(attacker) {
-            atk.playerkiller_end = now.saturating_add(i64::from(cfg.red_skull_duration_secs));
+            // `max` keeps a longer black-skull end; a red end only ever grows.
+            atk.playerkiller_end = atk
+                .playerkiller_end
+                .max(now.saturating_add(i64::from(cfg.red_skull_duration_secs)));
         }
         if old_end == 0 {
             self.announce_creature_skull(attacker);
@@ -452,12 +476,41 @@ impl GameWorld {
         let attacker = last_hit;
         let responsible = attacker.and_then(|a| self.player_responsible_for_attack(a));
 
+        // 8.5 kill credit (`Updates/8.50` rev 320162): every player who damaged the victim
+        // within the attribution window counts as a killer. Taken before the marks change.
+        let credited: Vec<CreatureId> = if self
+            .mechanics
+            .profile
+            .pvp_rules
+            .kill_credit_all_damage_dealers
+        {
+            let round_nr = self.clock.round_nr;
+            let mut out: Vec<CreatureId> = Vec::new();
+            if let Some(k) = self.creatures.get(victim) {
+                for (id, _, at) in k.base().damage_map.iter_active() {
+                    if round_nr.wrapping_sub(at) >= window {
+                        continue;
+                    }
+                    if let Some(p) = self.player_responsible_for_attack(id)
+                        && !out.contains(&p)
+                    {
+                        out.push(p);
+                    }
+                }
+            }
+            out
+        } else {
+            Vec::new()
+        };
+
         if let Some(atk) = attacker {
-            self.player_block_logout_white_skull(atk);
+            // 8.5: killing in self-defence or a party member gives no protection-zone block.
+            let block_pz = self.attack_blocks_pz(atk, victim);
+            self.player_block_logout_white_skull(atk, block_pz);
             if let Some(resp) = responsible
                 && resp != atk
             {
-                self.player_block_logout_white_skull(resp);
+                self.player_block_logout_white_skull(resp, block_pz);
             }
         }
 
@@ -471,6 +524,12 @@ impl GameWorld {
             && self.creatures.player(md).is_some()
         {
             self.player_record_murder(md, victim);
+        }
+
+        for p in credited {
+            if Some(p) != murderer && Some(p) != most_dangerous {
+                self.player_record_murder(p, victim);
+            }
         }
     }
 

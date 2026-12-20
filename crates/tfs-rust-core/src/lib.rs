@@ -104,6 +104,7 @@ mod player_reach_after_move;
 mod potions_860_tests;
 mod process_skills;
 pub mod protocol_hooks;
+mod pvp_rules;
 mod quest_log;
 pub mod raid_waves;
 pub mod receive_order;

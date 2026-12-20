@@ -883,6 +883,14 @@ FIXES_860 = {
     3200: {'name': 'explosion rune', 'article': 'an'},
     3202: {'name': 'thunderstorm rune', 'rune_spell_name': 'adori mas vis'},
     3203: {'name': 'animate dead rune', 'article': 'an'},
+    # 8.60 (TibiaWiki `Updates/8.60` rev 320953): fields made by characters on Optional PvP
+    # last as long as on Open PvP, so the non-PvP fire, poison and energy fields take the
+    # durations of 2118-2120, 2121 and 2122.
+    2131: {'duration': 200},
+    2132: {'duration': 150},
+    2133: {'duration': 100},
+    2134: {'duration': 250},
+    2135: {'duration': 100},
     20237: {'description': 'This potion can only be consumed by sorcerers, druids and paladins of level 50 or higher.'},
     20238: {'description': 'This potion can only be consumed by sorcerers and druids of level 80 or higher.'},
     # 8.6 replaced every key ring by a jewelled backpack (the 8.60 client draws 5801 as

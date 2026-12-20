@@ -97,6 +97,7 @@ impl GameWorld {
             // The skill losses run inside, after the killers' experience and before the
             // player's own level loss (7.72 `TPlayer::Death`, `crplayer.c`).
             // Pack `onDeath` waits for the corpse in `finalize_creature_death`.
+            self.note_death_blessings(cid);
             self.run_handle_creature_death(cid, false, true, None, skill_loss_fraction);
             // `TCreature::Damage` runs `BlockLogout(900)` and `RecordDeath` (murder
             // warning, skulls) only after `Death()` returns (`crmain.cc:820-870`).
@@ -334,8 +335,11 @@ impl GameWorld {
         let corpse = corpse_snapshot.and_then(|(pos, corpse_id, blood, inventory)| {
             self.drop_monster_corpse(pos, corpse_id, blood, &inventory)
         });
-        if let (Some(owner), Some(corpse)) = (loot_owner, corpse) {
-            self.send_loot_message(victim, owner, corpse);
+        if let Some(corpse) = corpse {
+            self.protect_corpse_loot(corpse, victim);
+            if let Some(owner) = loot_owner {
+                self.send_loot_message(victim, owner, corpse);
+            }
         }
 
         if let Some(m) = self.creatures.monster(victim) {

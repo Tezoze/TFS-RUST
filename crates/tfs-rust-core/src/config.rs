@@ -585,12 +585,13 @@ impl PvpConfig {
             .to_ascii_lowercase()
             .as_str()
         {
-            "pvp" => WorldType::Pvp,
-            "no-pvp" | "nopvp" => WorldType::NoPvp,
-            "pvp-enforced" | "pvpenforced" => WorldType::PvpEnforced,
+            // 8.53 names (TibiaWiki `Updates/8.53` rev 267056): Optional, Open and Hardcore PvP.
+            "pvp" | "open-pvp" => WorldType::Pvp,
+            "no-pvp" | "nopvp" | "optional-pvp" => WorldType::NoPvp,
+            "pvp-enforced" | "pvpenforced" | "hardcore-pvp" => WorldType::PvpEnforced,
             other => {
                 return Err(TfsRustError::Config(format!(
-                    "config.lua `worldType` has invalid value `{other}` (expected pvp|no-pvp|pvp-enforced)"
+                    "config.lua `worldType` has invalid value `{other}` (expected pvp|no-pvp|pvp-enforced, or open-pvp|optional-pvp|hardcore-pvp)"
                 )));
             }
         };
