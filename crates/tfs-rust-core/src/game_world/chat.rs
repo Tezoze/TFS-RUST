@@ -435,7 +435,15 @@ impl GameWorld {
         // `IgnoreSpellCheck`, and `spell.cooldown == 0` made `delay_spell_ms` a no-op.
         // TFS `:group` / `:groupCooldown` is an additive map gate (not a second 772 clock).
         let server_ms = self.clock.server_ms;
-        if !no_exhaustion {
+        let spell_groups = self.mechanics.profile.spell_groups;
+        let exhaust_group = spell_exhaust_group(spell.group, spell.is_aggressive);
+        if !no_exhaustion && spell_groups {
+            // 8.1: only the spell's own group clock blocks it.
+            if !self.spell_group_ready(cid, exhaust_group, server_ms) {
+                self.send_spell_fail(cid, ReturnValue::YouAreExhausted);
+                return true;
+            }
+        } else if !no_exhaustion {
             let spell_ready = self
                 .creatures
                 .get(cid)
@@ -505,6 +513,15 @@ impl GameWorld {
         };
         let mana_cost = support.and_then(|p| p.mana).unwrap_or(mana_cost);
 
+        // 8.1 targeted instants: the caster's attack target, before any mana is spent.
+        let spell_target = match self.instant_spell_target(cid, &spell) {
+            Ok(target) => target,
+            Err(rv) => {
+                self.send_spell_fail(cid, rv);
+                return true;
+            }
+        };
+
         // Mana / soul — 772 `CheckMana` (`magic.cc:731-774`) runs inside the spell's
         // handler, after the exhaustion and PZ checks and after the handler's
         // `ComputeDamage` roll (`magic.cc:3411-3600`): a refused cast still draws it.
@@ -531,9 +548,20 @@ impl GameWorld {
         self.spell_spend_mana(cid, mana_cost, spell.soul);
 
         // Exhaustion set — 772 `CheckMana` Delay + TFS groupCooldown knob.
-        let cooldown_ms = self.spell_exhaust_delay_ms(spell.cooldown);
-        self.player_apply_spell_exhaust_ms(cid, cooldown_ms);
-        if spell.group != 0
+        let cooldown_ms = if spell_groups {
+            spell_group_exhaust_ms(spell.group, spell.group_cooldown, spell.is_aggressive)
+        } else {
+            self.spell_exhaust_delay_ms(spell.cooldown)
+        };
+        if spell_groups {
+            if !no_exhaustion {
+                self.player_apply_spell_group_exhaust(cid, exhaust_group, cooldown_ms);
+            }
+        } else {
+            self.player_apply_spell_exhaust_ms(cid, cooldown_ms);
+        }
+        if !spell_groups
+            && spell.group != 0
             && spell.group_cooldown > 0
             && !no_exhaustion
             && let Some(p) = self.creatures.player_mut(cid)
@@ -556,9 +584,12 @@ impl GameWorld {
         let talk_pos = self.creatures.get(cid).map(|k| k.position());
         let native =
             support.and_then(|prep| self.cast_support_spell_772(&spell.words, cid, &param, prep));
-        let callback_success = match native {
-            Some(ok) => ok,
-            None => crate::lua::scope::fire_on_cast_spell(
+        let callback_success = match (native, spell_target) {
+            (Some(ok), _) => ok,
+            (None, Some(target)) => {
+                crate::lua::scope::fire_on_cast_spell_at(self, &spell.words, cid, target)
+            }
+            (None, None) => crate::lua::scope::fire_on_cast_spell(
                 self,
                 &spell.words,
                 cid,
@@ -600,6 +631,82 @@ impl GameWorld {
         crate::npc::deliver_npc_say_stimuli(self, cid, text);
 
         true // Text consumed — chat broadcast already done above.
+    }
+
+    /// The creature an instant spell with `needTarget` is cast at: the caster's attack
+    /// target, alive, on the same floor, within the spell's range and in sight. With
+    /// `needDirection` too (the 8.1 strikes) no target falls back to the facing tile
+    /// (`Ok(None)`). Spells naming a player (`exura sio`) and self spells are not
+    /// targeted here. Last-resort source for the two refusals: TFS 8.60
+    /// `InstantSpell::playerCastInstant`.
+    fn instant_spell_target(
+        &self,
+        cid: CreatureId,
+        spell: &tfs_rust_content::spells::InstantSpellDef,
+    ) -> Result<Option<CreatureId>, ReturnValue> {
+        if !spell.need_target
+            || spell.has_param
+            || spell.has_player_name_param
+            || spell.is_self_target
+        {
+            return Ok(None);
+        }
+        let target = self
+            .creatures
+            .get(cid)
+            .and_then(|k| k.base().attack_target)
+            .filter(|&t| self.creatures.get(t).is_some_and(|k| k.base().health > 0));
+        let Some(target) = target else {
+            return if spell.need_direction {
+                Ok(None)
+            } else {
+                Err(ReturnValue::YouCanOnlyUseItOnCreatures)
+            };
+        };
+        let from = self.creatures.get(cid).map(|k| k.position());
+        let to = self.creatures.get(target).map(|k| k.position());
+        let (Some(from), Some(to)) = (from, to) else {
+            return Err(ReturnValue::CreatureIsNotReachable);
+        };
+        let dx = (i32::from(from.x) - i32::from(to.x)).abs();
+        let dy = (i32::from(from.y) - i32::from(to.y)).abs();
+        let in_range = spell.range < 0 || (dx <= spell.range && dy <= spell.range);
+        if from.z != to.z || !in_range || !self.map.is_sight_clear(from, to) {
+            return Err(ReturnValue::CreatureIsNotReachable);
+        }
+        Ok(Some(target))
+    }
+
+    /// 8.1 group clock check: true when `group`'s exhaustion has run out.
+    pub(crate) fn spell_group_ready(&self, cid: CreatureId, group: u8, server_ms: u64) -> bool {
+        !self.creatures.get(cid).is_some_and(|k| {
+            matches!(k, CreatureKind::Player(p) if p
+                .spell_group_cooldown_end
+                .get(&group)
+                .is_some_and(|&t| server_ms < t))
+        })
+    }
+
+    /// 8.1 group clock set: `group` is exhausted for `delay_ms` from now.
+    /// Skipped when the player has `HasNoExhaustion`.
+    pub(crate) fn player_apply_spell_group_exhaust(
+        &mut self,
+        cid: CreatureId,
+        group: u8,
+        delay_ms: u64,
+    ) {
+        if delay_ms == 0
+            || self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_HAS_NO_EXHAUSTION)
+        {
+            return;
+        }
+        let end = self.clock.server_ms.saturating_add(delay_ms);
+        if let Some(p) = self.creatures.player_mut(cid) {
+            p.spell_group_cooldown_end
+                .entry(group)
+                .and_modify(|t| *t = (*t).max(end))
+                .or_insert(end);
+        }
     }
 
     /// 772 `CheckMana` Delay when Lua omits `:cooldown()` / cooldown is 0.
@@ -1780,6 +1887,38 @@ fn ascii_uppercase(s: &str) -> String {
     s.bytes().map(|b| b.to_ascii_uppercase() as char).collect()
 }
 
+/// 8.1 attack group: offensive spells and runes (2 s).
+pub(crate) const SPELL_GROUP_ATTACK: u8 = 1;
+/// 8.1 healing group: healing and support spells and runes (1 s).
+pub(crate) const SPELL_GROUP_HEALING: u8 = 2;
+
+/// The 8.1 exhaust group of a spell or rune: its own `:group`, else attack when it is
+/// aggressive and healing otherwise (TibiaWiki "Exhaust" rev 200405, 2008-11-30).
+pub(crate) fn spell_exhaust_group(group: u8, aggressive: bool) -> u8 {
+    match group {
+        0 if aggressive => SPELL_GROUP_ATTACK,
+        0 => SPELL_GROUP_HEALING,
+        g => g,
+    }
+}
+
+/// How long a cast exhausts its 8.1 group: the spell's `:groupCooldown` when it names
+/// a group, else 2000 ms for attack and 1000 ms for the rest.
+pub(crate) fn spell_group_exhaust_ms(group: u8, group_cooldown: u32, aggressive: bool) -> u64 {
+    if group != 0 && group_cooldown > 0 {
+        return u64::from(group_cooldown);
+    }
+    if spell_exhaust_group(group, aggressive) == SPELL_GROUP_ATTACK {
+        2000
+    } else {
+        1000
+    }
+}
+
 #[cfg(test)]
 #[path = "game_world_chat_apply_spec_tests.rs"]
 mod apply_spec_tests;
+
+#[cfg(test)]
+#[path = "spell_groups_860_tests.rs"]
+mod spell_groups_860_tests;

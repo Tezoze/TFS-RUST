@@ -98,6 +98,8 @@ pub mod pathfinding;
 pub mod persistence;
 mod player;
 mod player_reach_after_move;
+#[cfg(test)]
+mod potions_860_tests;
 mod process_skills;
 pub mod protocol_hooks;
 mod quest_log;

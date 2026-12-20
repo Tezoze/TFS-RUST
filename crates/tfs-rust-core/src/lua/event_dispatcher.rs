@@ -606,6 +606,30 @@ impl EventDispatcher for LuaEventDispatcher {
         }
     }
 
+    fn dispatch_on_cast_spell_at(
+        &self,
+        spell_words: &str,
+        creature: CreatureId,
+        target: CreatureId,
+    ) -> bool {
+        match self.runtime.call_on_cast_spell_keyed(
+            &spell_words.to_lowercase(),
+            creature.data().as_ffi(),
+            Some(target.data().as_ffi()),
+            None,
+        ) {
+            Ok(success) => success,
+            Err(e) => {
+                tracing::error!(
+                    ?creature,
+                    spell_words,
+                    "Lua onCastSpell (target) callback failed: {e}"
+                );
+                false
+            }
+        }
+    }
+
     fn dispatch_on_cast_rune(
         &self,
         rune_id: u16,

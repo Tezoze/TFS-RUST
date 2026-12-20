@@ -205,6 +205,10 @@ pub(crate) fn combat_type_from_lua(value: i32) -> CombatType {
         32 => CombatType::LifeDrain,
         64 => CombatType::ManaDrain,
         128 => CombatType::Healing,
+        256 => CombatType::Drown,
+        512 => CombatType::Ice,
+        1024 => CombatType::Holy,
+        2048 => CombatType::Death,
         _ => CombatType::Physical,
     }
 }
@@ -643,6 +647,10 @@ impl GameWorld {
         };
         // `Mana->Change(0)` and `Soul->Change(0)` each send player data (`magic.cc:760-763`).
         self.spell_spend_mana(cid, 0, 0);
+        // 8.1: runes use the group clocks (`player_apply_rune_exhaust`).
+        if self.mechanics.profile.spell_groups {
+            return;
+        }
         let delay = self.spell_exhaust_delay_ms(0);
         self.player_apply_spell_exhaust_ms(cid, delay);
     }

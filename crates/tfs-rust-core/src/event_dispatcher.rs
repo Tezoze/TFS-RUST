@@ -326,6 +326,17 @@ pub trait EventDispatcher {
         false
     }
 
+    /// An instant spell's `onCastSpell` with the caster's target as the variant
+    /// (`VARIANT_NUMBER`): 8.1 `needTarget` spells and strikes aimed at the target.
+    fn dispatch_on_cast_spell_at(
+        &self,
+        _spell_words: &str,
+        _creature: CreatureId,
+        _target: CreatureId,
+    ) -> bool {
+        false
+    }
+
     /// PC-3a Gap 6: Dispatch a rune `onCastSpell` callback keyed by `rune:{id}`.
     ///
     /// `target_creature` is `Some` for `needTarget` runes (`VARIANT_NUMBER`);

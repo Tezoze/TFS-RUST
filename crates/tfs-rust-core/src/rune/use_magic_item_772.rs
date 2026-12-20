@@ -33,7 +33,9 @@ const EFFECT_MAGIC_BLUE: u8 = 13;
 const CHAMELEON_DURATION: i32 = 200;
 
 /// Whether `rune_id` has a native 7.72 arm here rather than a data pack script.
-pub(crate) fn is_native_rune(rune_id: ItemTypeId) -> bool {
+/// `damage_runes` is `MechanicsProfile::classic_damage_runes`: off, the damage runes
+/// run their scripts.
+pub(crate) fn is_native_rune(rune_id: ItemTypeId, damage_runes: bool) -> bool {
     matches!(
         rune_id,
         DESTROY_FIELD
@@ -43,7 +45,7 @@ pub(crate) fn is_native_rune(rune_id: ItemTypeId) -> bool {
             | crate::rune::support_772::CONVINCE
             | crate::rune::support_772::ANIMATE_DEAD
             | crate::rune::support_772::DESINTEGRATE
-    ) || crate::rune::combat_772::combat_rune(rune_id).is_some()
+    ) || (damage_runes && crate::rune::combat_772::combat_rune(rune_id).is_some())
         || crate::rune::field_772::field_rune(rune_id).is_some()
 }
 

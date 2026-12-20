@@ -1,0 +1,185 @@
+//! The 8.60 potion action (`data/versions/860/scripts/actions/other/potions.lua`) run
+//! through the use dispatcher on a world: heal range, the empty flask, the vocation and
+//! level restriction, and that 7.72 has no potions.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tfs_rust_common::{DataPaths, ItemTypeId, Position, ProtocolVersion};
+use tfs_rust_content::items::ItemDatabase;
+use tfs_rust_content::otb::ItemType;
+use tfs_rust_lua::{LuaRuntime, MoveEventsRegistry, load_action_scripts, load_data_lib};
+
+use crate::game_world::GameWorld;
+use crate::ids::{CreatureId, ItemId};
+use crate::item::Item;
+use crate::lua::event_dispatcher::LuaEventDispatcher;
+use crate::lua::scope::register_lua_mutation_hooks;
+use crate::test_support::{insert_player, pickup_item_type, test_player};
+use crate::test_world::support::{ensure_walkable_tile, minimal_world};
+
+const HEALTH_POTION: ItemTypeId = ItemTypeId(20266);
+const ULTIMATE_HEALTH_POTION: ItemTypeId = ItemTypeId(7643);
+const GREAT_SPIRIT_POTION: ItemTypeId = ItemTypeId(7642);
+const SMALL_FLASK: ItemTypeId = ItemTypeId(20285);
+const LARGE_FLASK: ItemTypeId = ItemTypeId(20284);
+const LEFT_HAND: u8 = 6;
+
+fn data_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
+}
+
+fn action_defs(version: ProtocolVersion) -> Vec<tfs_rust_lua::ActionDef> {
+    let root = data_root();
+    let mut runtime = LuaRuntime::new().expect("runtime");
+    runtime
+        .set_data_paths(DataPaths::for_version(&root, version))
+        .expect("data paths");
+    load_action_scripts(&mut runtime, &root).expect("actions")
+}
+
+fn stackable(id: ItemTypeId) -> ItemType {
+    let mut it = pickup_item_type(id);
+    it.flags |= 1 << 7; // OTB FLAG_STACKABLE
+    it
+}
+
+fn potion_world() -> (GameWorld, CreatureId, Position) {
+    register_lua_mutation_hooks();
+    let mut world = minimal_world();
+    world.mechanics = crate::formulas::Mechanics::for_version(ProtocolVersion::V860);
+    let mut items = HashMap::new();
+    for id in [
+        HEALTH_POTION,
+        ULTIMATE_HEALTH_POTION,
+        GREAT_SPIRIT_POTION,
+        SMALL_FLASK,
+        LARGE_FLASK,
+    ] {
+        items.insert(id, stackable(id));
+    }
+    world.items_db = Arc::new(ItemDatabase {
+        items,
+        client_to_server: HashMap::new(),
+    });
+
+    let root = data_root();
+    let mut runtime = LuaRuntime::new().expect("runtime");
+    runtime
+        .set_data_paths(DataPaths::for_version(&root, ProtocolVersion::V860))
+        .expect("data paths");
+    load_data_lib(&runtime, &root).expect("data lib");
+    runtime.register_data_lib_native().expect("native lib");
+    let defs = load_action_scripts(&mut runtime, &root).expect("actions");
+    let mut dispatcher = LuaEventDispatcher::new(runtime, MoveEventsRegistry::default());
+    dispatcher.set_actions(crate::actions::ActionRegistry::from_defs(defs));
+    world.events = std::rc::Rc::new(dispatcher);
+
+    let pos = Position::new(100, 100, 7);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(102));
+    let mut player = test_player("Drinker", pos);
+    player.level = 100;
+    player.vocation_id = 8; // elite knight
+    player.base.health = 100;
+    player.base.max_health = 2000;
+    player.mana = 0;
+    player.max_mana = 2000;
+    let cid = insert_player(&mut world, player);
+    (world, cid, pos)
+}
+
+fn hold(world: &mut GameWorld, cid: CreatureId, id: ItemTypeId, count: u16) -> ItemId {
+    let iid = world.items.insert(Item::new(id, count));
+    world
+        .internal_add_item_to_inventory_slot(cid, LEFT_HAND, iid)
+        .expect("hand");
+    iid
+}
+
+/// Use `item` from the left hand on the player standing at `pos`.
+fn drink(world: &mut GameWorld, cid: CreatureId, item: ItemId, target: CreatureId, pos: Position) {
+    let from = Position::new(0xFFFF, u16::from(LEFT_HAND), 0);
+    assert!(crate::lua::scope::fire_on_use_action(
+        world,
+        cid,
+        item,
+        from,
+        None,
+        Some(target),
+        pos,
+        false,
+    ));
+}
+
+fn count_of(world: &GameWorld, id: ItemTypeId) -> u32 {
+    world
+        .items
+        .values()
+        .filter(|i| i.item_type == id)
+        .map(|i| u32::from(i.count.max(1)))
+        .sum()
+}
+
+#[test]
+fn potions_register_for_860_only() {
+    let ids = |v| -> Vec<u16> {
+        action_defs(v)
+            .into_iter()
+            .flat_map(|d| d.item_ids)
+            .collect()
+    };
+    let v860 = ids(ProtocolVersion::V860);
+    for id in [
+        7876, 20266, 20268, 20236, 20237, 20239, 20238, 7642, 7643, 7644,
+    ] {
+        assert!(v860.contains(&id), "8.60 potion {id} has no action");
+    }
+    let v772 = ids(ProtocolVersion::V772);
+    assert!(!v772.contains(&20266) && !v772.contains(&7643));
+}
+
+#[test]
+fn health_potion_heals_and_leaves_a_small_flask() {
+    let (mut world, cid, pos) = potion_world();
+    let potion = hold(&mut world, cid, HEALTH_POTION, 2);
+    drink(&mut world, cid, potion, cid, pos);
+    let health = world.creatures.player(cid).unwrap().base.health;
+    assert!(
+        (225..=275).contains(&health),
+        "100 + 125..175, got {health}"
+    );
+    assert_eq!(count_of(&world, HEALTH_POTION), 1);
+    assert_eq!(count_of(&world, SMALL_FLASK), 1);
+}
+
+#[test]
+fn great_spirit_potion_is_refused_to_a_knight() {
+    let (mut world, cid, pos) = potion_world();
+    let potion = hold(&mut world, cid, GREAT_SPIRIT_POTION, 1);
+    drink(&mut world, cid, potion, cid, pos);
+    let p = world.creatures.player(cid).unwrap();
+    assert_eq!((p.base.health, p.mana), (100, 0));
+    assert_eq!(count_of(&world, GREAT_SPIRIT_POTION), 1);
+    assert_eq!(count_of(&world, LARGE_FLASK), 0);
+}
+
+#[test]
+fn ultimate_health_potion_needs_level_130() {
+    let (mut world, cid, pos) = potion_world();
+    let potion = hold(&mut world, cid, ULTIMATE_HEALTH_POTION, 1);
+    drink(&mut world, cid, potion, cid, pos);
+    assert_eq!(world.creatures.player(cid).unwrap().base.health, 100);
+
+    if let Some(p) = world.creatures.player_mut(cid) {
+        p.level = 130;
+    }
+    drink(&mut world, cid, potion, cid, pos);
+    let health = world.creatures.player(cid).unwrap().base.health;
+    assert!(
+        (750..=950).contains(&health),
+        "100 + 650..850, got {health}"
+    );
+    assert_eq!(count_of(&world, ULTIMATE_HEALTH_POTION), 0);
+    assert_eq!(count_of(&world, LARGE_FLASK), 1);
+}

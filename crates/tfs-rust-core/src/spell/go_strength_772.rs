@@ -16,8 +16,8 @@ use crate::ids::CreatureId;
 const EFFECT_MAGIC_RED: u8 = 14;
 const EFFECT_MAGIC_GREEN: u8 = 15;
 
-/// `(Percent, Duration)` of a self-cast go-strength spell, by its words.
-fn go_strength_spell(words: &str) -> Option<(i32, i32)> {
+/// `(Percent, Duration, ticks per round)` of a self-cast go-strength spell, by its words.
+fn go_strength_spell(words: &str) -> Option<(i32, i32, i32)> {
     let key: String = words
         .chars()
         .filter(|c| !matches!(c, ',' | ' '))
@@ -25,9 +25,12 @@ fn go_strength_spell(words: &str) -> Option<(i32, i32)> {
         .to_ascii_lowercase();
     match key.as_str() {
         // Spell 6 "Haste": `MagicGoStrength(Actor, Actor, ManaPoints, SoulPoints, 30, 3)`.
-        "utanihur" => Some((30, 3)),
+        "utanihur" => Some((30, 3, 10)),
         // Spell 39 "Strong Haste": `MagicGoStrength(..., 70, 2)`.
-        "utanigranhur" => Some((70, 2)),
+        "utanigranhur" => Some((70, 2, 10)),
+        // 8.1 "Charge" (knights only, so no 7.72 version has these words): +90% speed
+        // for 5 seconds (TibiaWiki "Charge" rev 277939, 2010-01-19).
+        "utanitempohur" => Some((90, 1, 5)),
         _ => None,
     }
 }
@@ -39,7 +42,7 @@ impl GameWorld {
         words: &str,
         cid: CreatureId,
     ) -> Option<bool> {
-        let (percent, duration) = go_strength_spell(words)?;
+        let (percent, duration, ticks) = go_strength_spell(words)?;
         let go_act = self.creatures.get(cid)?.base().base_speed;
         let cond = ActiveCondition {
             id: 0,
@@ -49,8 +52,8 @@ impl GameWorld {
                 flat_delta: speed_mdact(go_act, percent),
             },
             timer_rounds_left: Some(duration),
-            skill_count: 10,
-            skill_max_count: 10,
+            skill_count: ticks,
+            skill_max_count: ticks,
             field_dot: false,
         };
         // One go-strength timer: a new one replaces haste or paralysis.
@@ -81,9 +84,10 @@ mod tests {
 
     #[test]
     fn haste_words_map_to_7_72_arms() {
-        assert_eq!(go_strength_spell("ut,ani, hur"), Some((30, 3)));
-        assert_eq!(go_strength_spell("utani hur"), Some((30, 3)));
-        assert_eq!(go_strength_spell("Utani Gran Hur"), Some((70, 2)));
+        assert_eq!(go_strength_spell("ut,ani, hur"), Some((30, 3, 10)));
+        assert_eq!(go_strength_spell("utani hur"), Some((30, 3, 10)));
+        assert_eq!(go_strength_spell("Utani Gran Hur"), Some((70, 2, 10)));
+        assert_eq!(go_strength_spell("ut,ani, tempo, hur"), Some((90, 1, 5)));
         assert_eq!(go_strength_spell("utevo lux"), None);
     }
 }
