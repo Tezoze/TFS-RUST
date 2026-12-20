@@ -786,14 +786,20 @@ impl MechanicsProfile {
     /// Built-in defaults per era — fallback when `data/formulas/<v>.lua` is absent.
     pub fn for_version(version: ProtocolVersion) -> Self {
         let mut p = match version.raw() {
-            // 800 shares this profile except stamina, spell and player attack tuning (`800.lua`).
-            772 | 800 => Self {
+            // 800 and 860 share this profile; each later mechanic is gated on the client
+            // version the wiki dates it to (`docs/860/README.md`). Data files override.
+            772 | 800 | 860 => Self {
                 beat_ms: 50,
                 // 772 `.tibia` config sets Beat=50 (config.cc:187 overrides default 200);
                 // `NotifyGo` quantizes step delay to `Beat` (cract.cc:1534).
                 step_beat_ms: 50,
                 step_speed: StepSpeedModel::LinearGo,
-                player_speed_model: PlayerSpeedModel::BalancedLog,
+                // 8.60 ran the linear Tibia speed formula; `BalancedLog` is a shard curve.
+                player_speed_model: if version.raw() >= 860 {
+                    PlayerSpeedModel::Classic772
+                } else {
+                    PlayerSpeedModel::BalancedLog
+                },
                 path_cost: PathCostModel::TerrainWeighted,
                 path_search: PathSearchModel::Reverse,
                 // Use vocation/weapon attack speed from `vocations.xml` like 1098.
@@ -808,14 +814,19 @@ impl MechanicsProfile {
                 },
                 weakest_target_metric: WeakestTargetMetric::CurrentHp,
                 distance_keep: DistanceKeep::PerType,
-                death_penalty_model: DeathPenaltyModel::Flat,
+                // 8.41: level-scaled death loss replaces the flat percent.
+                death_penalty_model: if version.raw() >= 841 {
+                    DeathPenaltyModel::Curve
+                } else {
+                    DeathPenaltyModel::Flat
+                },
                 vocation_damage_multipliers: false,
                 damage_probe: DamageProbeTuning {
                     skill_mult: 5,
                     skill_base: 50,
                     random_max: 99,
                 },
-                attack_tuning: if version.raw() == 800 {
+                attack_tuning: if version.raw() >= 800 {
                     AttackTuning {
                         skill_mult: 1,
                         skill_base: 4,
@@ -848,7 +859,7 @@ impl MechanicsProfile {
                 combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
-                spell_coeff: if version.raw() == 800 {
+                spell_coeff: if version.raw() >= 800 {
                     SpellCoeff {
                         mode: SpellFormulaMode::Scale,
                         level_mult: 0,
@@ -860,8 +871,13 @@ impl MechanicsProfile {
                 } else {
                     SpellCoeff::CLASSIC_772
                 },
-                heal_coeff: SpellCoeff::CLASSIC_772,
-                berserk: if version.raw() == 800 {
+                // 8.1: heals move to `level / 5 + magicLevel * x + y`.
+                heal_coeff: if version.raw() >= 810 {
+                    SpellCoeff::ADDITIVE
+                } else {
+                    SpellCoeff::CLASSIC_772
+                },
+                berserk: if version.raw() >= 800 {
                     BerserkTuning::WEAPON_800
                 } else {
                     BerserkTuning::CLASSIC_772
@@ -877,7 +893,8 @@ impl MechanicsProfile {
                 skill_tries: SkillTriesTuning::classic(),
                 skill_try_scaling: SkillTryScaling::Flat,
                 decay_clock: DecayClockModel::RoundNumber,
-                container_autostack_any_slot: false,
+                // 8.6: items auto-stack into an existing stack anywhere in the container.
+                container_autostack_any_slot: version.raw() >= 860,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -892,7 +909,12 @@ impl MechanicsProfile {
                 item_regen_mana: 4,
                 skill_timers: SkillTimers::classic_772(),
                 raid_wave_max_count: 64,
-                stamina_max_minutes: if version.raw() == 800 { 56 * 60 } else { 0 },
+                // 7.8 adds a 56 h pool; 8.41 cuts it to 42 h.
+                stamina_max_minutes: match version.raw() {
+                    841.. => 42 * 60,
+                    780.. => 56 * 60,
+                    _ => 0,
+                },
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
                 monster_spells: MonsterSpellTuning::classic_772(),
@@ -1821,6 +1843,34 @@ mod tests {
         assert_eq!(era_772.berserk, BerserkTuning::CLASSIC_772);
         era_800.berserk = era_772.berserk;
         assert_eq!(era_800, era_772);
+    }
+
+    #[test]
+    fn defaults_860_are_800_plus_the_dated_changes() {
+        let mut era_860 = MechanicsProfile::for_version(ProtocolVersion::V860);
+        let era_800 = MechanicsProfile::for_version(ProtocolVersion::V800);
+        assert_eq!(era_860.heal_coeff, SpellCoeff::ADDITIVE); // 8.1
+        assert_eq!(era_860.death_penalty_model, DeathPenaltyModel::Curve); // 8.41
+        assert_eq!(era_860.stamina_max_minutes, 42 * 60); // 8.41
+        assert!(era_860.container_autostack_any_slot); // 8.6
+        era_860.heal_coeff = era_800.heal_coeff;
+        era_860.death_penalty_model = era_800.death_penalty_model;
+        era_860.stamina_max_minutes = era_800.stamina_max_minutes;
+        era_860.container_autostack_any_slot = era_800.container_autostack_any_slot;
+        assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
+        era_860.player_speed_model = era_800.player_speed_model;
+        assert_eq!(era_860, era_800);
+    }
+
+    #[test]
+    fn data_formulas_860_lua_matches_the_built_in_profile() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let loaded = load_mechanics(&data, ProtocolVersion::V860).profile;
+        let mut built_in = MechanicsProfile::for_version(ProtocolVersion::V860);
+        // The script's heal levelMult/magicMult only matter in scale mode.
+        built_in.heal_coeff = loaded.heal_coeff;
+        assert_eq!(loaded.heal_coeff.mode, SpellFormulaMode::Additive);
+        assert_eq!(loaded, built_in);
     }
 
     #[test]

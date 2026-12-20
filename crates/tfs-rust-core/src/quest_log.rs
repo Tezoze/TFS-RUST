@@ -24,7 +24,7 @@ impl GameWorld {
     }
 
     fn quest_log_enabled(&self) -> bool {
-        self.codec.version().raw() == 800
+        self.codec.version().caps().quest_log
     }
 
     /// `Game::playerShowQuestLog`.
@@ -86,10 +86,11 @@ mod tests {
     "#;
 
     #[test]
-    fn quest_log_answers_only_on_800() {
+    fn quest_log_answers_from_790() {
         for (version, expect) in [
             (ProtocolVersion::V772, false),
             (ProtocolVersion::V800, true),
+            (ProtocolVersion::V860, true),
         ] {
             let mut world = beat_driven_test_world();
             world.codec = tfs_rust_net::Codec::from_version(version).expect("codec");

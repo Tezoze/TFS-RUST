@@ -95,12 +95,17 @@ pub fn parse_first_client_packet(
 ) -> Result<FirstClientPacket> {
     // 1098 prefixes a 4-byte Adler checksum; 772 omits it (`docs/PROTOCOL_VERSIONING.md` §2.1).
     if caps.adler_checksum {
-        const MIN_LEN: usize = 4 + 11 + 128;
-        if body.len() < MIN_LEN {
+        // 8.40+ classic game login is checksum + 5 + RSA (137 bytes); 10.98 is longer.
+        let min_len: usize = if caps.first_packet_rsa_offsets.is_some() {
+            4 + 5 + 128
+        } else {
+            4 + 11 + 128
+        };
+        if body.len() < min_len {
             return Err(TfsRustError::Protocol(format!(
                 "first packet too short: {} bytes (need {})",
                 body.len(),
-                MIN_LEN
+                min_len
             )));
         }
         let recv = u32::from_le_bytes(body[0..4].try_into().unwrap());
@@ -177,7 +182,24 @@ pub fn parse_first_game_packet(
 //   keeps it. Game = proto-id `0x0A`(1) + OS(2) + version(2) → RSA at 5, OS at body[1]. Login =
 //   proto-id `0x01`(1) + OS(2) + version(2) + skipBytes(12) → RSA at 17, OS at body[1].
 //   PROTOCOL: confirm 772 offsets against live captures in A6 before flipping `clientVersion = 772`.
+// 8.40+ classic (`caps.first_packet_rsa_offsets`, 8.60 client `CLIENT_860_SEND.md` §1.1, §2.2):
+//   checksum(4) + proto id(1) + OS(2) + version(2) → game RSA at 9; login adds the dat, spr and
+//   pic signatures (12) → RSA at 21. OS at body[5] for both.
 fn frame_candidates(caps: &ProtocolCaps) -> Vec<FrameCandidate> {
+    if let Some((game, login)) = caps.first_packet_rsa_offsets {
+        return vec![
+            FrameCandidate {
+                rsa_off: game,
+                os_off: 5,
+                kind: FirstKind::Game,
+            },
+            FrameCandidate {
+                rsa_off: login,
+                os_off: 5,
+                kind: FirstKind::Login,
+            },
+        ];
+    }
     if caps.adler_checksum {
         vec![
             FrameCandidate {
@@ -299,6 +321,11 @@ fn parse_login_credentials(
     let mut s = stream;
     let identity = read_identity(&mut s, caps)?;
     let password = read_string(&mut s)?;
+    // 8.40+ classic clients fill the rest of the RSA block with system info and random
+    // bytes (8.60 `0x552fd0`); there is no OTCv8 probe to read.
+    if caps.first_packet_rsa_offsets.is_some() {
+        return Ok((identity, password, 0));
+    }
     let (otclient_v8, _) = parse_otcv8_string_probe(s)?;
     Ok((identity, password, otclient_v8))
 }
@@ -388,10 +415,22 @@ fn parse_game_credentials(stream: &[u8], caps: &ProtocolCaps) -> Result<GameCred
         })
     } else {
         // 772: inline account number + character + password, no session key / challenge.
+        // 8.41+ (`caps.challenge_echo_inline`, 8.60 client builder `0x4162d0`): account name,
+        // character, password, then the `0x1F` echo (`u32 timestamp; u8 random`).
         let identity = read_identity(&mut s, caps)?;
         let character_name = read_string(&mut s)?;
         let password = read_string(&mut s)?;
-        let (otclient_v8, _) = parse_otcv8_string_probe(s)?;
+        let (challenge_ts, challenge_rand) = if caps.challenge_echo_inline {
+            (read_u32(&mut s)?, read_u8(&mut s)?)
+        } else {
+            (0, 0)
+        };
+        let otclient_v8 = if caps.challenge_echo_inline {
+            // The rest of the RSA block is random bytes on the 8.60 client.
+            0
+        } else {
+            parse_otcv8_string_probe(s)?.0
+        };
 
         Ok(GameCredentials {
             identity,
@@ -399,8 +438,8 @@ fn parse_game_credentials(stream: &[u8], caps: &ProtocolCaps) -> Result<GameCred
             token: String::new(),
             token_time: 0,
             character_name,
-            challenge_ts: 0,
-            challenge_rand: 0,
+            challenge_ts,
+            challenge_rand,
             otclient_v8,
         })
     }
@@ -551,5 +590,51 @@ mod tests {
 
         let c = parse_game_credentials(&stream, &caps).expect("parse with otcv8");
         assert_eq!(c.otclient_v8, 260);
+    }
+
+    #[test]
+    fn game_credentials_860_inline_with_challenge_echo() {
+        // 8.60 client builder `0x4162d0`: gm, account, character, password, ts, random.
+        let caps = ProtocolCaps::for_version(ProtocolVersion::V860);
+        let mut stream = Vec::new();
+        stream.push(0);
+        put_string(&mut stream, "myacc");
+        put_string(&mut stream, "Knight");
+        put_string(&mut stream, "secret");
+        stream.extend_from_slice(&0x1234_5678u32.to_le_bytes());
+        stream.push(0x9A);
+        stream.extend_from_slice(&[0xFF, 0x13, 0x77]); // random fill
+
+        let c = parse_game_credentials(&stream, &caps).expect("parse 860 game creds");
+        assert_eq!(c.identity, LoginIdentity::AccountName("myacc".into()));
+        assert_eq!(c.character_name, "Knight");
+        assert_eq!(c.password, "secret");
+        assert_eq!(c.challenge_ts, 0x1234_5678);
+        assert_eq!(c.challenge_rand, 0x9A);
+        assert!(c.token.is_empty());
+    }
+
+    #[test]
+    fn login_credentials_860_ignore_system_info_tail() {
+        let caps = ProtocolCaps::for_version(ProtocolVersion::V860);
+        let mut stream = Vec::new();
+        put_string(&mut stream, "myacc");
+        put_string(&mut stream, "pw");
+        stream.extend_from_slice(&[5, 0, b'O', b'T', b'C', b'v', b'8', 1, 1]);
+
+        let (identity, password, otc) =
+            parse_login_credentials(&stream, &caps).expect("parse 860 login creds");
+        assert_eq!(identity, LoginIdentity::AccountName("myacc".into()));
+        assert_eq!(password, "pw");
+        assert_eq!(otc, 0);
+    }
+
+    #[test]
+    fn frame_candidates_860_use_client_offsets() {
+        let caps = ProtocolCaps::for_version(ProtocolVersion::V860);
+        let c = frame_candidates(&caps);
+        assert_eq!(c.len(), 2);
+        assert_eq!((c[0].rsa_off, c[0].os_off), (9, 5));
+        assert_eq!((c[1].rsa_off, c[1].os_off), (21, 5));
     }
 }

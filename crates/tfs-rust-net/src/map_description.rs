@@ -1501,7 +1501,7 @@ pub fn notify_go_replaces_view(
     let far = (i32::from(dest.x) - i32::from(orig.x)).abs() > 1
         || (i32::from(dest.y) - i32::from(orig.y)).abs() > 1
         || (i32::from(dest.z) - i32::from(orig.z)).abs() > 1;
-    far || (matches!(codec, Codec::V800(_)) && !(0..10).contains(&old_stack_pos))
+    far || (matches!(codec, Codec::V800(_) | Codec::V860(_)) && !(0..10).contains(&old_stack_pos))
 }
 
 pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
@@ -1520,7 +1520,7 @@ pub fn send_notify_go_fill<F: FnMut(u32) -> bool>(
 
     // 8.0 mover past the ten-object field: no `0x6C`/`0x6D` (the client never had it at
     // that index), only the full map description at `dest` (`protocolgame.cpp:2019-2020`).
-    if matches!(codec, Codec::V800(_)) && !(0..10).contains(&old_stack_pos) {
+    if matches!(codec, Codec::V800(_) | Codec::V860(_)) && !(0..10).contains(&old_stack_pos) {
         return send_map_description_packet_fill(
             codec,
             dest,

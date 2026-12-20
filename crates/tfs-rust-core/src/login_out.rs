@@ -158,7 +158,29 @@ pub(crate) fn creature_wire_id(cid: CreatureId, kind: &CreatureKind) -> u32 {
 
 /// C++ `ProtocolGame::AddCreature` — `protocolgame.cpp` ~3206 (`getCreatureLight`, viewer `isAccessPlayer`).
 /// Build `AddCreatureWire` for map description and tile appear packets.
+/// Item id a creature shown as an item (`lookTypeEx`) is sent as. The 8.60 catalog sends
+/// some types under a different client id (`disguise`); `0` stays "no item".
+pub(crate) fn wire_look_type_ex(world: &GameWorld, look_type_ex: u16) -> u16 {
+    if look_type_ex == 0 {
+        0
+    } else {
+        world
+            .items_db
+            .wire_id_for_server(tfs_rust_common::ItemTypeId(look_type_ex))
+    }
+}
+
 pub(crate) fn build_add_creature_wire(
+    world: &GameWorld,
+    cid: CreatureId,
+    viewer: CreatureId,
+) -> AddCreatureWire {
+    let mut wire = build_add_creature_wire_raw(world, cid, viewer);
+    wire.outfit.look_type_ex = wire_look_type_ex(world, wire.outfit.look_type_ex);
+    wire
+}
+
+fn build_add_creature_wire_raw(
     world: &GameWorld,
     cid: CreatureId,
     viewer: CreatureId,
@@ -585,6 +607,7 @@ pub(crate) fn map_tile_content_into(
                         skull,
                         party_shield,
                     );
+                    slot.outfit.look_type_ex = wire_look_type_ex(world, slot.outfit.look_type_ex);
                 }
                 Some(CreatureKind::Monster(m)) => {
                     let slot = out.creature_slot();
@@ -686,7 +709,8 @@ pub fn enqueue_initial_login_packets(
         tfs_rust_net::Codec::V772(_) => {
             crate::login_burst_772::enqueue_login_burst_772(world, conn_id, creature_id);
         }
-        tfs_rust_net::Codec::V800(_) => {
+        // 8.60 shares the 8.00 burst; its codec writes the 20-byte GM-actions tail.
+        tfs_rust_net::Codec::V800(_) | tfs_rust_net::Codec::V860(_) => {
             enqueue_initial_login_packets_classic(world, conn_id, creature_id);
         }
         tfs_rust_net::Codec::V1098(_) => {
@@ -734,7 +758,7 @@ fn enqueue_initial_login_packets_classic(
     // Beat advertised to the client is `MechanicsProfile::beat_ms` (50 ms), the same clock the game loop ticks.
     let server_beat = world.mechanics.profile.beat_ms.min(u32::from(u16::MAX)) as u16;
     // `ACCOUNT_TYPE_TUTOR` = 2, `ACCOUNT_TYPE_GAMEMASTER` = 4 (`800src/enums.h`).
-    // 800 appends `0x0B` and 32 `0xFF` bytes on this message. 772 sends opcode 11
+    // 800 appends `0x0B` and 32 `0xFF` bytes on this message (860: 20). 772 sends opcode 11
     // as the next packet, and only when a banishment bit is set.
     let can_report_bugs = account_type >= 2;
     let gamemaster_client = account_type >= crate::player::ACCOUNT_TYPE_GAMEMASTER

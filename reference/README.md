@@ -14,6 +14,8 @@ reference/
 │   └── runtime/                 # Game data (dat/objects.srv, map/, …)
 ├── tvp-772/gameserver/          # TVP 7.72 server: wire cross-check only
 ├── 800src/                      # 8.0 server source: 8.0 wire
+├── 860src/                      # TFS 1.8 downgrade, protocol 8.60
+├── 860client/                   # Real CipSoft 8.60 client (Tibia.exe, Tibia.dat): 8.60 wire authority
 ├── 1098src/                     # TFS 1.4.2 C++: 10.98 wire
 └── archives/                    # Original tarballs and binaries
 ```
@@ -28,6 +30,8 @@ reference/
 | `archives/…/bin/game` | The original binary; it settles disputes with the decompile |
 | `tvp-772/gameserver/src/` | Cross-check of 7.72 wire bytes |
 | `800src/` | 8.0 wire only. Mechanics stay the 7.72 corpus. |
+| `860client/` | 8.60 wire bytes, from reverse engineering ([docs/860](../docs/860/README.md)). |
+| `860src/` | 8.60 server layout as a draft only; check bytes against `860client/`. Its mechanics are not 8.60. |
 | `1098src/` | 10.98 wire only. Mechanics stay the 7.72 corpus. |
 
 ## Tools that read it

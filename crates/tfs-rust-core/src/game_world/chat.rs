@@ -1540,7 +1540,7 @@ impl GameWorld {
                 look_feet: o.look_feet.clamp(0, 255) as u8,
                 look_addons: o.look_addons.clamp(0, 255) as u8,
                 look_mount: 0,
-                look_type_ex,
+                look_type_ex: crate::login_out::wire_look_type_ex(self, look_type_ex),
             }
         } else {
             let o = &kind.base().outfit;

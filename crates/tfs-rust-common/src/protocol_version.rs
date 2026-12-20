@@ -2,17 +2,19 @@
 //!
 //! C++ reference: 7.72 `gameserver/src/protocolgame.cpp`, `networkmessage.cpp`;
 //! 8.0 `800src/protocolgame.cpp` (classic layouts; OT mount/wings omitted);
+//! 8.60 the real CipSoft client (`docs/860/CLIENT_860_RECV.md`, `CLIENT_860_SEND.md`);
 //! 10.98 repo-root `src/protocolgame.cpp`, `networkmessage.cpp`.
 
 use std::fmt;
 
-/// Supported Tibia client protocol version (e.g. 772 = 7.72, 800 = 8.0, 1098 = 10.98).
+/// Supported Tibia client protocol version (772 = 7.72, 800 = 8.0, 860 = 8.60, 1098 = 10.98).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ProtocolVersion(u16);
 
 impl ProtocolVersion {
     pub const V772: Self = Self(772);
     pub const V800: Self = Self(800);
+    pub const V860: Self = Self(860);
     pub const V1098: Self = Self(1098);
 
     pub fn raw(self) -> u16 {
@@ -37,9 +39,10 @@ impl TryFrom<u16> for ProtocolVersion {
         match value {
             772 => Ok(Self::V772),
             800 => Ok(Self::V800),
+            860 => Ok(Self::V860),
             1098 => Ok(Self::V1098),
             other => Err(format!(
-                "unsupported clientVersion `{other}` (supported: 772, 800, 1098)"
+                "unsupported clientVersion `{other}` (supported: 772, 800, 860, 1098)"
             )),
         }
     }
@@ -86,35 +89,88 @@ pub struct ProtocolCaps {
     /// `map.cpp` `moveCreature` skips the step when `canSeeCreature` is false).
     /// Players stay on the empty-outfit `0x8E` path in every version.
     pub monster_invis_removes_from_tile: bool,
+    /// Body offsets of the RSA block in the first packet: `(game, login)`. Counted from the
+    /// start of the body handed to the parser (after the outer length; the adler checksum is
+    /// included when present). `None` keeps the era's built-in candidate list (772, 1098).
+    /// 8.60 client: game 9, login 21 (`CLIENT_860_SEND.md` §1.1, §2.2).
+    pub first_packet_rsa_offsets: Option<(usize, usize)>,
+    /// Game login echoes the `0x1F` challenge after inline credentials (no session key).
+    /// From 841 (OTClient `GameChallengeOnLogin`); 8.60 client builder `0x4162d0`.
+    pub challenge_echo_inline: bool,
+    /// Largest outer frame length (the `u16` before the body) the client accepts.
+    /// 8.60 client receive buffer is 16394 bytes, so 16392 (`CLIENT_860_RECV.md`).
+    /// `None` keeps the checksum-tied default (16 KiB without adler, 64 KiB with).
+    pub max_outer_frame_len: Option<usize>,
+    /// Standalone `0x6A` add-thing carries a `u8` stack position after the position.
+    /// From 841 (OTClient). 8.60 client: 0xFF means on top.
+    pub add_thing_stackpos: bool,
+    /// `AddCreature` appends `u8 guildEmblem` (unknown creatures only) and `u8 unpassable`
+    /// (always). From 854 (OTClient `GameCreatureEmblems`); checked on the 8.60 client.
+    pub creature_emblem_and_unpassable: bool,
+    /// Attack `0xA1` and follow `0xA2` carry a trailing `u32` sequence, and `0xA3`
+    /// cancel-target carries a `u32`. From 860 (OTClient `GameAttackSeq`).
+    pub attack_sequence: bool,
+    /// Length of the `0x0B` gamemaster-actions tail after self-appear. 8.0: 32.
+    /// 8.50+: 20 (OTClient; 8.60 client reads exactly 20). `0` = never sent.
+    pub gm_actions_len: u8,
+    /// Talk modes (`0xAA`, `0x96`) and message classes (`0xB4`) use the 8.40 numbering:
+    /// NPC modes at 4-5, channel message at 8, everything from the 7.72 private message up
+    /// moved by two or three. The game always works in 7.72 numbers; the frame encoder and
+    /// `0x96` parser convert. From 840 (OTClient); table checked on the 8.60 client.
+    pub talk_modes_840: bool,
+    /// Quest log `0xF0` / `0xF1`. From 790 (TibiaWiki 7.9).
+    pub quest_log: bool,
+    /// "You are dead" dialog `0x28`. From 790 (TibiaWiki 7.9).
+    pub death_dialog: bool,
 }
 
 impl ProtocolCaps {
     pub fn for_version(version: ProtocolVersion) -> Self {
-        match version.raw() {
+        let v = version.raw();
+        match v {
             // 800 is the 772 frame with outfit addons and u16 icons (`800src/protocolgame.cpp`
             // `AddOutfit` ~2386, `sendIcons` ~1331). No mount byte.
-            772 | 800 => Self {
-                adler_checksum: false,
-                prelogin_challenge: false,
-                account_name_login: false,
+            // 860 keeps the classic layouts and adds the 8.40+ frame (adler, account name,
+            // challenge) and the 8.41-8.60 packet bytes. Checked on the real 8.60 client.
+            772 | 800 | 860 => Self {
+                adler_checksum: v >= 840,
+                prelogin_challenge: v >= 841,
+                account_name_login: v >= 840,
                 session_key_login: false,
                 item_mark_byte: false,
                 item_animation_byte: false,
                 creature_type_byte: false,
-                outfit_addons: version.raw() == 800,
+                outfit_addons: v >= 780,
                 outfit_mount: false,
                 speed_halved: false,
                 stats_u64_experience: false,
-                stats_capacity_u32: false,
+                stats_capacity_u32: v >= 840,
                 skills_u16: false,
-                icons_u16: version.raw() == 800,
+                icons_u16: v >= 780,
                 move_creature_self_packet: false,
-                known_creature_limit: 150,
+                known_creature_limit: if v >= 860 { 250 } else { 150 },
                 self_appear_opcode: 0x0A,
-                initial_buffer_position: 4,
-                xtea_length_slack: 4,
-                hotkey_object_use: version.raw() >= 780,
-                monster_invis_removes_from_tile: version.raw() >= 780,
+                // 2 inner length (+ 4 adler from 840).
+                initial_buffer_position: if v >= 840 { 8 } else { 4 },
+                xtea_length_slack: if v >= 840 { 6 } else { 4 },
+                hotkey_object_use: v >= 780,
+                monster_invis_removes_from_tile: v >= 780,
+                first_packet_rsa_offsets: if v >= 840 { Some((9, 21)) } else { None },
+                challenge_echo_inline: v >= 841,
+                max_outer_frame_len: if v >= 840 { Some(16392) } else { None },
+                add_thing_stackpos: v >= 841,
+                creature_emblem_and_unpassable: v >= 854,
+                attack_sequence: v >= 860,
+                talk_modes_840: v >= 840,
+                gm_actions_len: if v >= 850 {
+                    20
+                } else if v >= 800 {
+                    32
+                } else {
+                    0
+                },
+                quest_log: v >= 790,
+                death_dialog: v >= 790,
             },
             1098 => Self {
                 adler_checksum: true,
@@ -137,7 +193,18 @@ impl ProtocolCaps {
                 initial_buffer_position: 8,
                 xtea_length_slack: 6,
                 hotkey_object_use: true,
-                monster_invis_removes_from_tile: version.raw() >= 780,
+                monster_invis_removes_from_tile: true,
+                first_packet_rsa_offsets: None,
+                challenge_echo_inline: false,
+                max_outer_frame_len: None,
+                add_thing_stackpos: true,
+                creature_emblem_and_unpassable: false,
+                attack_sequence: false,
+                talk_modes_840: false,
+                gm_actions_len: 0,
+                // The 10.98 quest log and death window are not wired on this server yet.
+                quest_log: false,
+                death_dialog: false,
             },
             other => unreachable!("unsupported protocol version {other}"),
         }
@@ -171,6 +238,7 @@ mod tests {
         for v in [
             ProtocolVersion::V772,
             ProtocolVersion::V800,
+            ProtocolVersion::V860,
             ProtocolVersion::V1098,
         ] {
             let round = ProtocolVersion::try_from(v.raw()).expect("supported version");
@@ -180,7 +248,8 @@ mod tests {
 
     #[test]
     fn unsupported_version_rejected() {
-        assert!(ProtocolVersion::try_from(860).is_err());
+        assert!(ProtocolVersion::try_from(861).is_err());
+        assert!(ProtocolVersion::try_from(810).is_err());
     }
 
     #[test]
@@ -205,6 +274,44 @@ mod tests {
             ProtocolVersion::V1098
                 .caps()
                 .monster_invis_removes_from_tile
+        );
+    }
+
+    #[test]
+    fn caps_860_match_the_real_client() {
+        let c = ProtocolVersion::V860.caps();
+        assert!(c.adler_checksum && c.prelogin_challenge && c.account_name_login);
+        assert!(!c.session_key_login && c.challenge_echo_inline);
+        assert_eq!(c.first_packet_rsa_offsets, Some((9, 21)));
+        assert_eq!(c.initial_buffer_position, 8);
+        assert_eq!(c.max_outer_frame_len, Some(16392));
+        assert!(c.outfit_addons && !c.outfit_mount && c.icons_u16 && c.stats_capacity_u32);
+        assert!(!c.skills_u16 && !c.stats_u64_experience && !c.speed_halved);
+        assert!(!c.item_mark_byte && !c.item_animation_byte && !c.creature_type_byte);
+        assert!(c.add_thing_stackpos && c.creature_emblem_and_unpassable && c.attack_sequence);
+        assert_eq!(c.gm_actions_len, 20);
+        assert_eq!(c.self_appear_opcode, 0x0A);
+    }
+
+    #[test]
+    fn caps_772_and_800_unchanged_by_860_fields() {
+        for v in [ProtocolVersion::V772, ProtocolVersion::V800] {
+            let c = v.caps();
+            assert!(!c.adler_checksum && !c.prelogin_challenge && !c.account_name_login);
+            assert_eq!(c.initial_buffer_position, 4);
+            assert_eq!(c.xtea_length_slack, 4);
+            assert_eq!(c.first_packet_rsa_offsets, None);
+            assert_eq!(c.max_outer_frame_len, None);
+            assert!(!c.add_thing_stackpos && !c.creature_emblem_and_unpassable);
+            assert!(!c.attack_sequence && !c.challenge_echo_inline);
+        }
+        assert_eq!(ProtocolVersion::V772.caps().gm_actions_len, 0);
+        assert_eq!(ProtocolVersion::V800.caps().gm_actions_len, 32);
+        assert!(!ProtocolVersion::V772.caps().outfit_addons);
+        assert!(ProtocolVersion::V800.caps().outfit_addons);
+        assert!(!ProtocolVersion::V772.caps().quest_log);
+        assert!(
+            ProtocolVersion::V800.caps().quest_log && ProtocolVersion::V800.caps().death_dialog
         );
     }
 }

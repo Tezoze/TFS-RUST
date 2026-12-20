@@ -339,6 +339,7 @@ fn fill_creature_wire(
         Some(CreatureKind::Npc(n)) => fill_npc_wire(wire, ocid, n, &world.mechanics),
         None => return false,
     }
+    wire.outfit.look_type_ex = crate::login_out::wire_look_type_ex(world, wire.outfit.look_type_ex);
     true
 }
 

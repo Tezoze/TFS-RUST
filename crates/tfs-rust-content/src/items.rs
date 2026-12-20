@@ -156,6 +156,18 @@ impl ItemDatabase {
     /// Type id the client is sent: 7.72 `DisguiseTarget` for `Disguise` types
     /// (`objects.srv`), otherwise the type itself. Unknown types and rows without a
     /// client id pass through.
+    /// Catalog type for an id the client sent (`wire_id_for_server` reversed). Unknown ids
+    /// pass through.
+    #[inline]
+    pub fn server_for_wire(&self, wire_id: u16) -> ItemTypeId {
+        ItemTypeId(
+            self.client_to_server
+                .get(&wire_id)
+                .copied()
+                .unwrap_or(wire_id),
+        )
+    }
+
     #[inline]
     pub fn wire_id_for_server(&self, server_id: ItemTypeId) -> u16 {
         match self.items.get(&server_id) {

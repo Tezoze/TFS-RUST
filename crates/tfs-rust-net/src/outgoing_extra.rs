@@ -441,13 +441,22 @@ pub fn send_shop(
 ) -> NetworkMessage {
     let mut m = NetworkMessage::new();
     m.write_u8(0x7A);
-    m.write_string(npc_name);
-    let n = items.len().min(u16::MAX as usize) as u16;
-    m.write_u16(n);
-    for it in items.iter().take(n as usize) {
+    // 8.60 client (0x40f6a0): no NPC name, `u8 n`, names kept to 34 bytes.
+    let classic = version.raw() == 860;
+    let n = if classic {
+        let n = items.len().min(u8::MAX as usize);
+        m.write_u8(n as u8);
+        n
+    } else {
+        m.write_string(npc_name);
+        let n = items.len().min(u16::MAX as usize);
+        m.write_u16(n as u16);
+        n
+    };
+    for it in items.iter().take(n) {
         m.write_u16(it.client_id);
         if it.is_fluid {
-            let color = if version == ProtocolVersion::V800 {
+            let color = if matches!(version.raw(), 800 | 860) {
                 crate::codec::liquid_color_800(it.fluid_subtype)
             } else {
                 crate::item_encode::server_fluid_to_client(it.fluid_subtype)
@@ -472,10 +481,20 @@ pub fn send_close_shop() -> NetworkMessage {
 }
 
 /// `ProtocolGame::sendSaleItemList` — opcode `0x7B`. Pairs are `(client_item_id, count)` per `addItemId`.
-pub fn send_sale_item_list(coins_total: u64, sale_counts: &[(u16, u8)]) -> NetworkMessage {
+///
+/// The 8.60 client reads the money as a `u32` (0x40f900); 10.98 as a `u64`.
+pub fn send_sale_item_list(
+    coins_total: u64,
+    sale_counts: &[(u16, u8)],
+    version: ProtocolVersion,
+) -> NetworkMessage {
     let mut m = NetworkMessage::new();
     m.write_u8(0x7B);
-    m.write_u64(coins_total);
+    if version.raw() == 860 {
+        m.write_u32(coins_total.min(u64::from(u32::MAX)) as u32);
+    } else {
+        m.write_u64(coins_total);
+    }
     let n = sale_counts.len().min(u8::MAX as usize) as u8;
     m.write_u8(n);
     for &(client_id, cnt) in sale_counts.iter().take(n as usize) {
@@ -559,6 +578,52 @@ pub fn send_outfit_window_800(current: &OutfitWire, outfits: &[(u16, &str, u8)])
         m.write_u8(addons);
     }
     m
+}
+
+/// Most outfits the 8.60 client's outfit window accepts (`AVAILABLE_OUTFITS`).
+pub const OUTFIT_WINDOW_MAX_860: usize = 25;
+
+/// 8.60 `0xC8`, from the real client (`docs/860/CLIENT_860_RECV.md`, 0x413d70):
+/// the current outfit is always `u16 lookType` + 5 × u8 (no `lookTypeEx` branch, no mount),
+/// then `u8 n` with n in 1..=25 (anything else disconnects the client), then
+/// n × `{u16 lookType; str name(≤30); u8 addons}`.
+///
+/// Callers pass at least one outfit; an empty list falls back to the current look so the
+/// client never sees n = 0.
+pub fn send_outfit_window_860(current: &OutfitWire, outfits: &[(u16, &str, u8)]) -> NetworkMessage {
+    let mut m = NetworkMessage::new();
+    m.write_u8(0xC8);
+    m.write_u16(current.look_type);
+    m.write_u8(current.look_head);
+    m.write_u8(current.look_body);
+    m.write_u8(current.look_legs);
+    m.write_u8(current.look_feet);
+    m.write_u8(current.look_addons);
+    let fallback = [(current.look_type, "Outfit", current.look_addons)];
+    let list = if outfits.is_empty() {
+        &fallback[..]
+    } else {
+        outfits
+    };
+    let n = list.len().min(OUTFIT_WINDOW_MAX_860);
+    m.write_u8(n as u8);
+    for &(look_type, name, addons) in &list[..n] {
+        m.write_u16(look_type);
+        m.write_string(truncate_utf8(name, 30));
+        m.write_u8(addons);
+    }
+    m
+}
+
+fn truncate_utf8(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
 }
 
 /// 10.98 `ProtocolGame::sendOutfitWindow` — opcode `0xC8` (`src/protocolgame.cpp` ~3022).
@@ -1181,4 +1246,32 @@ pub fn send_update_container_item_template(
             with_description,
         },
     )
+}
+
+#[cfg(test)]
+mod outfit_window_860_tests {
+    use super::*;
+
+    fn current() -> OutfitWire {
+        OutfitWire {
+            look_type: 128,
+            look_head: 1,
+            look_body: 2,
+            look_legs: 3,
+            look_feet: 4,
+            look_addons: 0,
+            look_mount: 0,
+            look_type_ex: 0,
+        }
+    }
+
+    #[test]
+    fn never_sends_zero_or_more_than_25_outfits() {
+        let b = send_outfit_window_860(&current(), &[]).into_bytes();
+        assert_eq!(b[8], 1);
+        let many: Vec<(u16, &str, u8)> = (0..40).map(|i| (128 + i, "X", 0)).collect();
+        let b = send_outfit_window_860(&current(), &many).into_bytes();
+        assert_eq!(b[8], 25);
+        assert_eq!(b.len(), 9 + 25 * (2 + 2 + 1 + 1));
+    }
 }

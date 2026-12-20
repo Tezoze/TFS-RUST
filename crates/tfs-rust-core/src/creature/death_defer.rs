@@ -59,7 +59,7 @@ impl GameWorld {
             self.send_player_advance_message(cid, "You are dead.\n");
             // The 8.00 client opens its "You are dead" window on `0x28`. 7.72 has no
             // such packet; the death itself stays the 772 flow on every version.
-            if self.codec.version().raw() == 800
+            if self.codec.version().caps().death_dialog
                 && let Some(conn) = self.conn_for_creature(cid)
             {
                 self.enqueue_outgoing(
