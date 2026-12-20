@@ -156,6 +156,26 @@ impl GameWorld {
         }
     }
 
+    /// 8.55 (TibiaWiki `Updates/8.55`, `Stamina` 2010-08-20): the loot of a monster is
+    /// destroyed when the player who dealt it the most damage has
+    /// `stamina_rules.no_loot_minutes` of stamina or fewer.
+    pub(crate) fn stamina_destroys_loot(&self, victim: CreatureId) -> bool {
+        let profile = &self.mechanics.profile;
+        let limit = profile.stamina_rules.no_loot_minutes;
+        if limit == 0 || profile.stamina_max_minutes == 0 {
+            return false;
+        }
+        let Some(m) = self.creatures.monster(victim) else {
+            return false;
+        };
+        let top = m
+            .base
+            .damage_map
+            .most_dangerous(self.clock.round_nr, profile.exp_attribution_rounds);
+        top.and_then(|id| self.creatures.player(id))
+            .is_some_and(|p| p.stamina_minutes <= limit)
+    }
+
     /// `~TCreature` / `~TMonster` — corpse, loot, monster XP, death-save, remove.
     pub(crate) fn finalize_creature_death(&mut self, victim: CreatureId) {
         if self.creatures.get(victim).is_none() {
@@ -196,19 +216,37 @@ impl GameWorld {
             self.run_handle_creature_death(victim, false, true, None, None);
         }
 
+        let loot_destroyed = self.stamina_destroys_loot(victim);
         let corpse_snapshot = self.creatures.get(victim).and_then(|k| {
             let CreatureKind::Monster(m) = k else {
                 return None;
             };
             // ~TCreature always places pool+corpse when IsDead (`crmain.cc:207-250`).
             // `drop_loot` / LoseInventory only gates inventory transfer, not the corpse.
-            let inventory = if m.base.drop_loot {
+            let inventory = if m.base.drop_loot && !loot_destroyed {
                 m.inventory.clone()
             } else {
                 MonsterInventory::default()
             };
             Some((m.base.position, m.corpse_id, m.blood, inventory))
         });
+        if loot_destroyed {
+            let carried: Vec<_> = self.creatures.monster(victim).map_or_default(|m| {
+                m.inventory
+                    .equipment
+                    .iter()
+                    .take(10)
+                    .flatten()
+                    .copied()
+                    .collect()
+            });
+            for item in carried {
+                self.delete_item_tree(item);
+            }
+            if let Some(m) = self.creatures.monster_mut(victim) {
+                m.inventory = MonsterInventory::default();
+            }
+        }
         let race_corpse = corpse_snapshot.is_some();
         let corpse = corpse_snapshot.and_then(|(pos, corpse_id, blood, inventory)| {
             self.drop_monster_corpse(pos, corpse_id, blood, &inventory)
@@ -644,5 +682,94 @@ mod tests {
             "Execute must run for living LoggingOut (`cract.cc:785`); skip would leave wakeup=0"
         );
         assert!(world.creatures.contains_key(monster));
+    }
+
+    /// A rat carrying one item, killed by Hero with `stamina` minutes under the 8.60 rules.
+    /// Returns whether the item still exists after the death.
+    fn loot_survives_kill_860(stamina: u16) -> bool {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.stamina_max_minutes = 42 * 60;
+        world.mechanics.profile.stamina_rules = crate::formulas::StaminaRules::for_version(860);
+        let pos = Position::new(100, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+        let monster = insert_monster(&mut world, "Rat", pos, 200);
+        let carried = world.items.insert(crate::item::Item::new(3031, 1));
+        if let Some(m) = world.creatures.monster_mut(monster) {
+            m.base.health = 1;
+            m.base.max_health = 1;
+            m.base.drop_loot = true;
+            m.inventory.equipment[4] = Some(carried);
+        }
+        let mut hero = test_player("Hero", pos);
+        hero.stamina_minutes = stamina;
+        let player = insert_player(&mut world, hero);
+        world.map.register_creature_at(pos, player);
+        let applied = world.combat_execute_with_stimulus(
+            Some(player),
+            monster,
+            &CombatDamage {
+                primary: (CombatType::Physical, -50),
+                secondary: (CombatType::Physical, 0),
+            },
+            &CombatParams::default(),
+        );
+        assert!(applied > 0);
+        world.process_creatures();
+        assert!(!world.creatures.contains_key(monster));
+        world.items.get(carried).is_some()
+    }
+
+    #[test]
+    fn no_loot_when_the_top_damage_dealer_has_14_hours_or_less() {
+        assert!(!loot_survives_kill_860(14 * 60));
+        assert!(!loot_survives_kill_860(0));
+        assert!(loot_survives_kill_860(14 * 60 + 1));
+    }
+
+    #[test]
+    fn the_800_rules_keep_the_loot() {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.stamina_max_minutes = 56 * 60;
+        let pos = Position::new(100, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+        let monster = insert_monster(&mut world, "Rat", pos, 200);
+        let mut hero = test_player("Hero", pos);
+        hero.stamina_minutes = 10;
+        let player = insert_player(&mut world, hero);
+        if let Some(m) = world.creatures.monster_mut(monster) {
+            m.base.damage_map.add(player, 10, world.clock.round_nr);
+        }
+        assert!(!world.stamina_destroys_loot(monster));
+    }
+
+    #[test]
+    fn happy_hour_bonus_is_premium_only_and_inside_the_band() {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.stamina_max_minutes = 42 * 60;
+        world.mechanics.profile.stamina_rules = crate::formulas::StaminaRules::for_version(860);
+        let pos = Position::new(100, 100, 7);
+        let mut hero = test_player("Hero", pos);
+        hero.stamina_minutes = 40 * 60 + 1;
+        hero.premium_ends_at = u32::MAX;
+        let hero = insert_player(&mut world, hero);
+        // +50%, rounded down.
+        assert_eq!(crate::death::happy_hour_share(&world, hero, 101), 151);
+        // Hour 40 and below: no bonus.
+        if let Some(p) = world.creatures.player_mut(hero) {
+            p.stamina_minutes = 40 * 60;
+        }
+        assert_eq!(crate::death::happy_hour_share(&world, hero, 101), 101);
+        // Free account: no bonus.
+        if let Some(p) = world.creatures.player_mut(hero) {
+            p.stamina_minutes = 42 * 60;
+            p.premium_ends_at = 0;
+        }
+        assert_eq!(crate::death::happy_hour_share(&world, hero, 101), 101);
+        // 8.0 rules: no band.
+        world.mechanics.profile.stamina_rules = crate::formulas::StaminaRules::CLASSIC;
+        if let Some(p) = world.creatures.player_mut(hero) {
+            p.premium_ends_at = u32::MAX;
+        }
+        assert_eq!(crate::death::happy_hour_share(&world, hero, 101), 101);
     }
 }

@@ -60,7 +60,8 @@ impl GameWorld {
                 | TALK_ANONYMOUS_CHANNELCALL
                 | TALK_GAMEMASTER_BROADCAST
                 | TALK_ANONYMOUS_BROADCAST
-        );
+        ) || (mode == tfs_rust_net::talk_modes::TALK_TO_NPC
+            && self.codec.version().caps().npc_channel);
         if !accepted || text.is_empty() || text.contains('\n') {
             return None;
         }

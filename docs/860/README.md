@@ -67,7 +67,7 @@ implemented; **check** = not verified.
 | 780 | New fluid colour ids (`GameNewFluids`) | Wire | check (shop.rs notes an 8.0 fluid map) |
 | 780 | Hotkeys hold objects; use on self / target / crosshair | Wire | gated (`hotkey_object_use`) |
 | 780 | Runes aimed at creatures from the battle list | Wire | gated (`hotkey_object_use`) |
-| 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); 8.0 file says regen per 180 s |
+| 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); 8.0 file says regen per 180 s. The half experience in the last 14 h is not modelled |
 | 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | check |
 | 780 | Spawn blocking only counts the same floor | Mechanic | check |
 | 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | check |
@@ -148,7 +148,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | check (NPC channel code exists) |
+| 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done for the channel (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Serving many players at once and `{keyword}` highlighting (NPC content) are not done |
 | 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | missing for era (only 10.98 layout) |
 | 820 | Quests can give experience | Content | check |
 | 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | check |
@@ -192,7 +192,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 841 | Message size check | Wire | check |
 | 841 | Death penalty curve: 10% to level 24, then falls by level; skills use the same percent | Mechanic | done (`death_penalty_model` curve from 841) |
 | 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | check |
-| 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done for the 42 h pool; regen steps and the premium hour are not modelled |
+| 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `happy_hour_share`; regen only offline from 841) |
 | 841 | 2 s attack delay after floor change, teleport, travel, levitate, house kick | Mechanic | check |
 | 841 | True invisibility: invisible creatures are not sent | Wire + Mechanic | **gated at 780** (`monster_invis_removes_from_tile`, citing 8.0 source); the wiki puts it at 8.41, so check |
 
@@ -240,8 +240,8 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 855 | No loot when top damage dealer has 14 h stamina or less | Mechanic | missing |
-| 855 | Happy hours: +50% for the first 2 h (down to hour 40); regen 1 per 10 min | Mechanic | missing |
+| 855 | No loot when top damage dealer has 14 h stamina or less | Mechanic | done (`stamina_rules.no_loot_minutes`, `death_defer.rs` `stamina_destroys_loot`) |
+| 855 | Happy hours: +50% for the first 2 h (down to hour 40); regen 1 per 10 min | Mechanic | done (`stamina_rules.happy_*`, `data/formulas/860.lua` `stamina.happyHour`) |
 | 855 | In-game name report dialog | Wire *(inferred)* | check |
 | 855 | Faster kick after banishment | Mechanic | check |
 
@@ -269,7 +269,10 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | Bank pays out only with enough capacity | Content | check |
 
 The 8.60 client has the Rule Violations channel (Ctrl+R; client `0x9B`–`0x9D`, server `0xAE`–`0xB1`). The TFS 1.8
-downgrade does not implement it, so it comes from the 7.72 code TFS-RUST already has.
+downgrade does not implement it, so it comes from the 7.72 code TFS-RUST already has: done
+(`rule_request_772.rs`, checked byte for byte against the client in its 8.60 tests). The request, answer and
+player-answer talk modes go out and come in as 9, 10 and 11. From 8.60 the reporter may cancel their own
+request (`0x9D`); 7.72 lets only a gamemaster do that. No 8.60 server source confirms this.
 
 ## Implementation status
 
@@ -287,7 +290,7 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   outfits, shop `0x7A` without the NPC name and `0x7B` with `u32` money, quest log and
   death dialog. `0x0F` and `0x9E` are never sent.
 - **Mechanics.** `MechanicsProfile` 860 arm and `data/formulas/860.lua`: 8.0 weapon damage,
-  8.1 additive spell and heal formulas, separate attack and healing exhaust, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.6 auto-stacking, linear speed.
+  8.1 additive spell and heal formulas, separate attack and healing exhaust, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.41 and 8.55 stamina rules, 8.6 auto-stacking, linear speed.
 - **Spells, runes, potions.** The 8.0-8.60 spells and runes and the 8.1 potions in the
   `data/versions/860/scripts` overlay. See [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md).
 - **Creatures.** `data/versions/860/monster`: 137 of the 7.72 creatures with their 8.60
@@ -297,12 +300,19 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   with runes stackable, plus 4969 8.1-8.60 items from the TFS 8.60 datapack. See
   [ITEM_IDS_860.md](ITEM_IDS_860.md).
 
-Not done yet: NPC channel speech (NPCs still talk in Default), the Rule Violations
-channel packets (`0xAE`-`0xB1`), the 8.55 stamina rules (happy hour, no loot at 14 h),
-scripts for the 8.1+ items, the 8.4 party and skill-buff spells, creature attacks as of 8.60,
-and every row above still marked **check**.
-NPC trade lists are done: 158 NPCs open the 8.60 trade window on `trade` with their
-8.60 goods and prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
+- **NPC channel.** `caps.npc_channel` (820): dialogue answers go to their player only as
+  `TALK_FROM_NPC`; the NPC tab's `TALK_TO_NPC` lines reach only NPCs; `0x9E` drops the player.
+- **Rule Violations.** The 7.72 request queue on the 8.60 talk modes (`0xAE`-`0xB1` out,
+  `0x9B`-`0x9D` in).
+- **Stamina.** `StaminaRules`: 8.41 offline regen steps and premium hour, 8.55 two-hour band
+  and no loot at 14 h.
+
+- **NPC trades.** 158 NPCs open the 8.60 trade window on `trade` with their 8.60 goods and
+  prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
+
+Not done yet: NPCs serving many players at once and keyword highlighting, the half
+experience in the last 14 h of stamina (7.8), the 8.4 party and skill-buff spells and the
+skill potions, creature attacks as of 8.60, and every row above still marked **check**.
 
 ## Wire summary for `ProtocolCaps` 860
 

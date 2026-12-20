@@ -14,7 +14,11 @@
 //! - `ClearConnection` closes the player's own request; `~TPlayer` also closes the
 //!   requests a gamemaster was processing (`CloseProcessedRequests`).
 //!
-//! Every client version runs this; 8.0 only adds the speaker level to `0xAA`.
+//! Every client version runs this; 8.0 only adds the speaker level to `0xAA`. The 8.60
+//! client keeps the same packets (`0x9B`-`0x9D` in, `0xAE`-`0xB1` out, checked in
+//! `docs/860/CLIENT_860_SEND.md` §4 and `CLIENT_860_RECV.md` §1); its talk modes are the
+//! 8.40 numbers (request 9, answer 10, player answer 11), which the frame encoder and the
+//! `0x96` parser convert (`tfs_rust_net::talk_modes`).
 //! `READ_GAMEMASTER_CHANNEL` is the pack's gamemaster account type, as the
 //! Rule Violations channel script checks it.
 
@@ -229,8 +233,17 @@ impl GameWorld {
     }
 
     /// `CCancelRequest` (`receiving.c:523-539`).
+    ///
+    /// 7.72 and 8.0 keep the `ChannelAvailable(REQUEST_QUEUE)` check. From 8.60 the
+    /// reporter may cancel their own request without the queue right: the 8.60 client
+    /// sends `0x9D` with no name (`CLIENT_860_SEND.md` §4, 0x4089f0), so it can only mean
+    /// the sender's own request. No 8.60 server source confirms this; it is the shard's
+    /// reading.
     pub(crate) fn cancel_request_772(&mut self, cid: CreatureId) {
-        if !self.may_read_request_queue(cid) || !self.rule_requests.requests.contains_key(&cid) {
+        let reporter_may_cancel = self.codec.version().raw() >= 860;
+        if !(reporter_may_cancel || self.may_read_request_queue(cid))
+            || !self.rule_requests.requests.contains_key(&cid)
+        {
             return;
         }
         self.drop_own_request(cid);
@@ -433,5 +446,81 @@ mod tests {
         w.gamemaster_request_772(ann, "hi");
         w.cancel_request_772(ann);
         assert!(w.rule_requests.requests.contains_key(&ann));
+    }
+
+    /// The packets as the 8.60 client gets them (the frame encoder's renumbering).
+    fn sent_860(world: &GameWorld, conn: u32) -> Vec<Vec<u8>> {
+        sent(world, conn)
+            .into_iter()
+            .map(|mut p| {
+                tfs_rust_net::talk_modes::to_840_in_place(&mut p);
+                p
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_860_request_reaches_the_queue_as_mode_9_with_its_age() {
+        let (mut w, gm, ann) = world(ProtocolVersion::V860);
+        w.gamemaster_request_772(ann, "hi");
+        // `CLIENT_860_RECV.md` §2: 0xAA; u32 statement; str name; u16 level; mode 9
+        // GAMEMASTER_REQUEST; u32 time; str text.
+        let request = vec![
+            0xAA, 0, 0, 0, 0, 3, 0, b'A', b'n', b'n', 12, 0, 9, 0, 0, 0, 0, 2, 0, b'h', b'i',
+        ];
+        assert_eq!(sent_860(&w, 1), vec![request.clone()]);
+
+        // Joining the channel: 0xAE u16 channel id, then the waiting request.
+        w.sessions.outgoing.clear();
+        w.clock.round_nr += 5;
+        w.send_request_queue_772(gm);
+        let mut aged = request;
+        aged[13] = 5;
+        assert_eq!(sent_860(&w, 1), vec![vec![0xAE, 3, 0], aged]);
+    }
+
+    #[test]
+    fn an_860_gamemaster_answers_and_closes_the_request() {
+        let (mut w, gm, ann) = world(ProtocolVersion::V860);
+        w.gamemaster_request_772(ann, "hi");
+        w.process_request_772(gm, "Ann");
+        w.sessions.outgoing.clear();
+        // 0x96 mode 10 GAMEMASTER_ANSWER arrives as 7.72 7; Ann gets mode 10, text only.
+        assert!(
+            w.gamemaster_talk_772(gm, TALK_GAMEMASTER_ANSWER, "Ann", "ok")
+                .is_none()
+        );
+        let answer = vec![
+            0xAA, 0, 0, 0, 0, 10, 0, b'G', b'a', b'm', b'e', b'm', b'a', b's', b't', b'e', b'r', 8,
+            0, 10, 2, 0, b'o', b'k',
+        ];
+        let to_ann = sent_860(&w, 2);
+        assert_eq!(to_ann.first(), Some(&answer), "{to_ann:?}");
+        // Ann's reply (mode 11) is addressed to the processing gamemaster.
+        assert_eq!(w.player_answer_addressee_772(ann), Some("Gm".to_string()));
+        // 0x9C closes it: 0xB1 (empty) to Ann.
+        w.sessions.outgoing.clear();
+        w.remove_request_772(gm, "Ann");
+        assert_eq!(sent_860(&w, 2), vec![vec![0xB1]]);
+        assert!(w.rule_requests.requests.is_empty());
+    }
+
+    #[test]
+    fn an_860_reporter_cancels_their_own_request() {
+        let (mut w, gm, ann) = world(ProtocolVersion::V860);
+        w.gamemaster_request_772(ann, "hi");
+        w.sessions.outgoing.clear();
+        w.cancel_request_772(ann);
+        assert!(w.rule_requests.requests.is_empty());
+        // Waiting: the queue drops the line (0xAF name).
+        assert_eq!(sent_860(&w, 1), vec![name_packet(0xAF, "Ann")]);
+
+        // Being processed: the gamemaster is told (0xB0 name).
+        w.gamemaster_request_772(ann, "again");
+        w.process_request_772(gm, "Ann");
+        w.sessions.outgoing.clear();
+        w.cancel_request_772(ann);
+        assert_eq!(sent_860(&w, 1), vec![name_packet(0xB0, "Ann")]);
+        assert!(w.rule_requests.requests.is_empty());
     }
 }

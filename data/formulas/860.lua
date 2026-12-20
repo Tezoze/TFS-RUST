@@ -1,5 +1,6 @@
 -- Adjustable 8.60 mechanics. The 8.0 profile plus the later changes the wiki dates up to 8.60:
--- spell and heal formulas and separate spell exhaustion (8.1), death-loss curve and 42 h stamina (8.41). See docs/860/README.md.
+-- spell and heal formulas and separate spell exhaustion (8.1), death-loss curve and 42 h
+-- stamina (8.41), stamina happy hours and no loot at 14 h (8.55). See docs/860/README.md.
 
 formulas = {
   defenseGateMs = 2000, -- minimum time between defense rolls
@@ -80,9 +81,17 @@ formulas = {
     extraInstruments = false, -- extra instrument items have a use action
     spellbookMagicLevel = false, -- spellbook groups spells by magic level
   },
-  -- Pool size in hours. Rest recovers one minute per regenSeconds. Combat spends one minute per drainSeconds. 0 hours turns it off.
-  -- 8.41 cut the pool to 42 h. The 8.55 happy hour and no-loot-at-14-h rules are not modelled yet.
-  stamina = { hours = 42, regenSeconds = 180, drainSeconds = 60 },
+  -- Pool size in hours. Combat spends one minute per drainSeconds. 0 hours turns it off.
+  -- 8.41: 42 h pool; regeneration only while logged off (regenOnline = false), starting after
+  -- offlineDelaySeconds, one minute per regenSeconds, and one minute per happyHour.regenSeconds
+  -- in the top happyHour.minutes of the pool, where premium players get expPercent more
+  -- experience (rounded down). 8.55: the band is two hours, regenerates at one minute per
+  -- 10 minutes, and the loot is destroyed when the top damage dealer has noLootMinutes or fewer.
+  stamina = {
+    hours = 42, regenSeconds = 180, drainSeconds = 60,
+    offlineDelaySeconds = 600, regenOnline = false, noLootMinutes = 840,
+    happyHour = { minutes = 120, regenSeconds = 600, expPercent = 50 },
+  },
   -- "machineGun" rolls every spell on every idle (772). "round" is one shared pass:
   -- 2000 ms adjacent, 1000 ms at range or fleeing, 4000 ms while a melee monster is still chasing.
   monsterSpells = {

@@ -77,6 +77,7 @@ impl GameWorld {
                 channel_id,
                 addressee,
                 check_spamming,
+                npc_partner,
             } => {
                 // C++ `TDTalk` — `cract.cc:848-856`. Player `CTalk` stores CheckSpamming=true
                 // and runs `Talk()` (spells, mute, RecordTalk, SendTalk). NPC / Hicks use
@@ -94,6 +95,11 @@ impl GameWorld {
                     {
                         self.apply_todo_result_catch(cid, rv);
                     }
+                } else if let Some(player) = npc_partner
+                    && self.codec.version().caps().npc_channel
+                {
+                    // 8.2 NPC channel: the answer goes to its player only.
+                    self.npc_say_to_player(cid, player, &text);
                 } else {
                     let is_monster = self
                         .creatures

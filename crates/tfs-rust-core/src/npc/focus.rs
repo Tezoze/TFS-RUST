@@ -989,7 +989,7 @@ impl GameWorld {
         // Schedule Wait→Talk pairs + optional ChangeState + trailing Wait/Start (NPC-6).
         // Busy reactions do not extend LastTalk and still may speak; C++ only skips LastTalk bump.
         if plan.start_todo || !plan.replies.is_empty() || plan.deferred_idle {
-            self.npc_schedule_todo_from_plan(npc_id, plan, trace);
+            self.npc_schedule_todo_from_plan(npc_id, player, plan, trace);
         }
     }
 
@@ -999,6 +999,7 @@ impl GameWorld {
     fn npc_schedule_todo_from_plan(
         &mut self,
         npc_id: CreatureId,
+        player: CreatureId,
         plan: &super::react::DialoguePlan,
         trace: &mut DialogueTrace,
     ) {
@@ -1010,7 +1011,10 @@ impl GameWorld {
                 .server_ms
                 .saturating_add(u64::from(reply.delay_ms));
             let _ = self.creature_todo_add(npc_id, CreatureAction::Wait { deadline_ms });
-            let _ = self.creature_todo_add(npc_id, CreatureAction::talk_text(reply.text.clone()));
+            let _ = self.creature_todo_add(
+                npc_id,
+                CreatureAction::npc_reply(reply.text.clone(), player),
+            );
             trace.push(DialogueEvent::Todo {
                 op: TodoOp::Talk,
                 delay_ms: Some(reply.delay_ms),

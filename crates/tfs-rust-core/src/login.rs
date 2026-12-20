@@ -538,6 +538,7 @@ pub fn apply_loaded_player(
         lastlogout,
         world.mechanics.profile.stamina_max_minutes,
         world.mechanics.profile.stamina_regen_seconds,
+        &world.mechanics.profile.stamina_rules,
     );
     // 772 `TPlayer::TPlayer` calls `CheckOutfit` (`crplayer.cc:124`); later
     // clients have more outfits, so this stays a 7.72 rule.

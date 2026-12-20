@@ -122,6 +122,11 @@ pub struct ProtocolCaps {
     pub quest_log: bool,
     /// "You are dead" dialog `0x28`. From 790 (TibiaWiki 7.9).
     pub death_dialog: bool,
+    /// NPC channel (8.2, TibiaWiki `NPCs Channel`, news 748): an NPC answers the player it
+    /// talks to with `TALK_FROM_NPC` (`0xAA` mode 5 on the 8.60 client, with a position)
+    /// to that player only, and the client's NPC tab sends `TALK_TO_NPC` (`0x96` mode 4)
+    /// and `0x9E` when it is closed (`CLIENT_860_RECV.md` §2, `CLIENT_860_SEND.md` §4).
+    pub npc_channel: bool,
 }
 
 impl ProtocolCaps {
@@ -171,6 +176,7 @@ impl ProtocolCaps {
                 },
                 quest_log: v >= 790,
                 death_dialog: v >= 790,
+                npc_channel: v >= 820,
             },
             1098 => Self {
                 adler_checksum: true,
@@ -205,6 +211,8 @@ impl ProtocolCaps {
                 // The 10.98 quest log and death window are not wired on this server yet.
                 quest_log: false,
                 death_dialog: false,
+                // The 10.98 path keeps NPC speech in the viewport, as before.
+                npc_channel: false,
             },
             other => unreachable!("unsupported protocol version {other}"),
         }

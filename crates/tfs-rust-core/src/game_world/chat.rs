@@ -132,6 +132,7 @@ impl GameWorld {
                 channel_id,
                 addressee,
                 check_spamming: true,
+                npc_partner: None,
             },
         );
         // `ToDoStart` clamps Delay < 1 to 1 (`cract.cc:1016-1018`); `TDTalk` has no
@@ -197,6 +198,12 @@ impl GameWorld {
         // C++ `player->resetIdleTime();` — `player.cpp`. Mirrors `walk/mod.rs` inline reset.
         if let Some(p) = self.creatures.player_mut(cid) {
             p.last_activity = Instant::now();
+        }
+
+        // 8.2 NPC channel: only the NPCs hear the line (`npc/channel.rs`).
+        if speak_class == tfs_rust_net::talk_modes::TALK_TO_NPC {
+            self.player_talk_to_npcs(cid, text);
+            return None;
         }
 
         // Pack talkactions run first (TFS `TalkActions::playerSaySpell`); `onSay` returning

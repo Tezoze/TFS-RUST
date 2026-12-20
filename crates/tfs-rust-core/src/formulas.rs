@@ -685,9 +685,66 @@ pub struct MechanicsProfile {
     pub stamina_regen_seconds: u32,
     /// Real seconds in combat to spend 1 stamina minute. `0` disables drain.
     pub stamina_drain_seconds: u32,
+    /// The 8.41 and 8.55 stamina rules (happy hours, offline regen steps, no loot).
+    pub stamina_rules: StaminaRules,
     /// Monster CASTING cadence. `machineGun` is 772 (every idle). `round` is the
     /// shared distance clock measured on the 7.7 leak and live servers.
     pub monster_spells: MonsterSpellTuning,
+}
+
+/// Stamina rules added after the 7.8 pool (`data/formulas/<era>.lua` `stamina`).
+///
+/// TibiaWiki `Updates/8.41` and `Stamina` (revision 2010-08-20): regeneration only while
+/// logged off, starting after 10 minutes, 1 minute per 3 minutes, but 1 per 12 (8.41) or
+/// 1 per 10 (8.55) minutes in the happy-hour band; premium players get +50% experience,
+/// rounded down, while their stamina is in that band (hour 42 in 8.41, hours 42 and 41
+/// from 8.55). `Updates/8.55`: the loot is destroyed when the top damage dealer has
+/// 14 hours of stamina or less.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StaminaRules {
+    /// Real seconds offline before regeneration starts. `0` = at once.
+    pub offline_delay_seconds: u32,
+    /// Regenerate while logged in and out of combat (the 7.8 and 8.0 profile here).
+    pub regen_online: bool,
+    /// Top minutes of the pool that form the happy-hour band. `0` = no band.
+    pub happy_minutes: u16,
+    /// Real seconds offline per minute regenerated inside the band.
+    pub happy_regen_seconds: u32,
+    /// Experience bonus in percent inside the band, premium players only.
+    pub happy_exp_percent: u16,
+    /// The loot is destroyed when the top damage dealer has this many minutes or fewer.
+    /// `0` = never.
+    pub no_loot_minutes: u16,
+}
+
+impl StaminaRules {
+    /// The 7.8 rules: no band, online rest regeneration.
+    pub const CLASSIC: Self = Self {
+        offline_delay_seconds: 0,
+        regen_online: true,
+        happy_minutes: 0,
+        happy_regen_seconds: 0,
+        happy_exp_percent: 0,
+        no_loot_minutes: 0,
+    };
+
+    /// Rules for a client version: 8.41 adds the offline-only regen steps and the premium
+    /// hour 42, 8.55 doubles the band, regenerates it at 1 per 10 minutes and takes the
+    /// loot at 14 hours or less.
+    pub fn for_version(raw: u16) -> Self {
+        if raw < 841 {
+            return Self::CLASSIC;
+        }
+        let v855 = raw >= 855;
+        Self {
+            offline_delay_seconds: 10 * 60,
+            regen_online: false,
+            happy_minutes: if v855 { 120 } else { 60 },
+            happy_regen_seconds: if v855 { 10 * 60 } else { 12 * 60 },
+            happy_exp_percent: 50,
+            no_loot_minutes: if v855 { 14 * 60 } else { 0 },
+        }
+    }
 }
 
 /// Fishing catch-success model (`data/scripts/actions/tools/fishing_rod.lua`).
@@ -952,6 +1009,7 @@ impl MechanicsProfile {
                 },
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
+                stamina_rules: StaminaRules::for_version(version.raw()),
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             // 10.98 keeps the 7.72 values wherever the TFS number has no CipSoft source:
@@ -1047,6 +1105,7 @@ impl MechanicsProfile {
                 stamina_max_minutes: 56 * 60,
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
+                stamina_rules: StaminaRules::CLASSIC,
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             other => unreachable!("unsupported protocol version {other}"),
@@ -1783,6 +1842,34 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             )
             .max(0),
         );
+        let r = &mut p.stamina_rules;
+        r.offline_delay_seconds = saturate(
+            num_or(
+                lua,
+                &stamina,
+                "offlineDelaySeconds",
+                i64::from(r.offline_delay_seconds),
+            )
+            .max(0),
+        );
+        r.regen_online = bool_or(&stamina, "regenOnline", r.regen_online);
+        r.no_loot_minutes =
+            saturate(num_or(lua, &stamina, "noLootMinutes", i64::from(r.no_loot_minutes)).max(0));
+        if let Ok(Value::Table(happy)) = stamina.get::<Value>("happyHour") {
+            r.happy_minutes =
+                saturate(num_or(lua, &happy, "minutes", i64::from(r.happy_minutes)).max(0));
+            r.happy_regen_seconds = saturate(
+                num_or(
+                    lua,
+                    &happy,
+                    "regenSeconds",
+                    i64::from(r.happy_regen_seconds),
+                )
+                .max(0),
+            );
+            r.happy_exp_percent =
+                saturate(num_or(lua, &happy, "expPercent", i64::from(r.happy_exp_percent)).max(0));
+        }
     }
 
     if let Ok(Value::Table(creatures)) = formulas.get::<Value>("creatures") {
@@ -1914,6 +2001,20 @@ mod tests {
         assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
         assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
         assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
+        // 8.41 regen steps and premium band, 8.55 two-hour band, 1 per 10 min, no loot.
+        assert_eq!(
+            era_860.stamina_rules,
+            StaminaRules {
+                offline_delay_seconds: 600,
+                regen_online: false,
+                happy_minutes: 120,
+                happy_regen_seconds: 600,
+                happy_exp_percent: 50,
+                no_loot_minutes: 840,
+            }
+        );
+        assert_eq!(era_800.stamina_rules, StaminaRules::CLASSIC);
+        era_860.stamina_rules = era_800.stamina_rules;
         era_860.heal_coeff = era_800.heal_coeff;
         era_860.spell_coeff = era_800.spell_coeff;
         era_860.spell_groups = era_800.spell_groups;
@@ -2060,6 +2161,35 @@ mod tests {
         assert_eq!(p.fishing.skill_coeff, 0.5);
         assert_eq!(p.destroyable_stone.chance_percent, 25);
         assert_eq!(p.destroyable_stone.self_damage, -30);
+    }
+
+    #[test]
+    fn stamina_rules_load_from_formulas() {
+        let lua = Lua::new();
+        lua.load(
+            r"formulas = { stamina = { hours = 42, offlineDelaySeconds = 60, regenOnline = true,
+              noLootMinutes = 100, happyHour = { minutes = 30, regenSeconds = 900, expPercent = 25 } } }",
+        )
+        .exec()
+        .unwrap();
+        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V800));
+        assert_eq!(
+            p.stamina_rules,
+            StaminaRules {
+                offline_delay_seconds: 60,
+                regen_online: true,
+                happy_minutes: 30,
+                happy_regen_seconds: 900,
+                happy_exp_percent: 25,
+                no_loot_minutes: 100,
+            }
+        );
+        // 8.41 alone: hour 42 at 1 per 12 minutes, loot kept.
+        let r = StaminaRules::for_version(841);
+        assert_eq!(
+            (r.happy_minutes, r.happy_regen_seconds, r.no_loot_minutes),
+            (60, 720, 0)
+        );
     }
 
     #[test]

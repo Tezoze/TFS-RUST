@@ -22,9 +22,21 @@
 //! | 15 anonymous message | 14 (8.60 rejects 18 in `0xAA`) |
 //! | 16-17 monster say, yell | 19-20 |
 //! | 18-23 admin … failure | 21-26 |
+//! | [`TALK_TO_NPC`] (24, core only) | 4 (client → server) |
+//! | [`TALK_FROM_NPC`] (25, core only) | 5 |
+//!
+//! 7.72 has no NPC modes, so the NPC channel (8.2) gets two core numbers past the 7.72
+//! enum. They only exist on clients with `ProtocolCaps::npc_channel`.
 //!
 //! The 8.60 client disconnects on `0xAA` modes 4, 16 and 18 and on `0xB4` classes above
 //! 29 (`CLIENT_860_RECV.md`), so no 7.72 value may reach it unconverted.
+
+/// Core number for `TALK_TO_NPC`: a line typed into the NPC channel (8.2). Only NPCs
+/// hear it; the client shows it to its own player.
+pub const TALK_TO_NPC: u8 = 24;
+/// Core number for `TALK_FROM_NPC`: an NPC's answer in the NPC channel (8.2), sent with
+/// the NPC's position to the player it talks to only.
+pub const TALK_FROM_NPC: u8 = 25;
 
 /// 7.72 talk mode or message class → 8.40+ wire value (server → client).
 #[must_use]
@@ -38,19 +50,20 @@ pub fn to_840(mode: u8) -> u8 {
         14 => 17,
         15 => 14,
         16..=23 => mode + 3,
+        TALK_FROM_NPC => 5,
         _ => mode,
     }
 }
 
 /// 8.40+ talk mode sent by the client in `0x96` → 7.72 mode.
 ///
-/// `TALK_TO_NPC` (4) becomes a plain say: NPCs listen to say on this server.
+/// `TALK_TO_NPC` (4) becomes the core [`TALK_TO_NPC`].
 /// `TALK_CHANNEL_MESSAGE` (8) becomes a channel call.
 #[must_use]
 pub fn from_840(mode: u8) -> u8 {
     match mode {
         1..=3 => mode,
-        4 => 1,
+        4 => TALK_TO_NPC,
         6 => 4,
         7 | 8 => 5,
         9..=15 => mode - 3,
@@ -92,7 +105,7 @@ mod tests {
 
     #[test]
     fn never_emits_a_mode_the_860_client_rejects() {
-        for m in 1..=23u8 {
+        for m in (1..=23u8).chain([TALK_FROM_NPC]) {
             let w = to_840(m);
             assert!(![4, 16, 18].contains(&w), "7.72 {m} → {w}");
             assert!(w <= 29);
@@ -122,7 +135,8 @@ mod tests {
             assert_eq!(from_840(wire), core);
             assert_eq!(to_840(core), wire);
         }
-        assert_eq!(from_840(4), 1);
+        assert_eq!(from_840(4), TALK_TO_NPC);
+        assert_eq!(to_840(TALK_FROM_NPC), 5);
         assert_eq!(from_840(8), 5);
         assert_eq!(from_840(17), 14);
     }
@@ -143,5 +157,36 @@ mod tests {
         let mut other = vec![0x6A, 21];
         to_840_in_place(&mut other);
         assert_eq!(other, vec![0x6A, 21]);
+    }
+
+    #[test]
+    fn npc_answer_goes_out_as_talk_from_npc() {
+        // 0xAA, statement 0, name "Al", level 0, core TALK_FROM_NPC, position, text "hi".
+        let mut aa = vec![
+            0xAA,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            b'A',
+            b'l',
+            0,
+            0,
+            TALK_FROM_NPC,
+            100,
+            0,
+            100,
+            0,
+            7,
+            2,
+            0,
+            b'h',
+            b'i',
+        ];
+        to_840_in_place(&mut aa);
+        // `CLIENT_860_RECV.md` §2: mode 5 TALK_FROM_NPC carries a position.
+        assert_eq!(aa[11], 5);
     }
 }

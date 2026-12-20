@@ -352,6 +352,13 @@ pub fn handle_creature_death(
                     _ => 1.0,
                 };
                 let share = ((share as f64) * rate_exp).floor() as u64;
+                // 8.41 / 8.55 happy hours: premium players in the top band of the pool get
+                // the bonus on creature kills, rounded down (`StaminaRules`).
+                let share = if is_pvp_kill {
+                    share
+                } else {
+                    happy_hour_share(world, *killer_id, share)
+                };
                 if share > 0
                     && let Some(k) = world.creatures.player_mut(*killer_id)
                 {
@@ -412,6 +419,29 @@ pub fn handle_creature_death(
     }
 
     (leveled_killers, xp_grants)
+}
+
+/// `share` with the happy-hour bonus when `killer` is a premium player whose stamina is
+/// in the top `happy_minutes` of the pool (TibiaWiki `Stamina`, 2010-08-20: "Within the
+/// first two hours (hour 42 and 41), premium players will receive an experience bonus of
+/// 50% ... rounded down").
+pub(crate) fn happy_hour_share(world: &GameWorld, killer: CreatureId, share: u64) -> u64 {
+    let profile = &world.mechanics.profile;
+    let rules = profile.stamina_rules;
+    if rules.happy_minutes == 0 || rules.happy_exp_percent == 0 || profile.stamina_max_minutes == 0
+    {
+        return share;
+    }
+    let Some(p) = world.creatures.player(killer) else {
+        return share;
+    };
+    let band_start = profile
+        .stamina_max_minutes
+        .saturating_sub(rules.happy_minutes);
+    if p.stamina_minutes <= band_start || !world.player_is_premium(killer) {
+        return share;
+    }
+    share.saturating_mul(100 + u64::from(rules.happy_exp_percent)) / 100
 }
 
 /// Pack `onDeath` for the victim's registered events, after the native death

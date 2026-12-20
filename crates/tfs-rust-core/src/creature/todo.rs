@@ -136,6 +136,10 @@ pub enum CreatureAction {
         channel_id: u16,
         addressee: String,
         check_spamming: bool,
+        /// The player an NPC answers. With the NPC channel (8.2,
+        /// `ProtocolCaps::npc_channel`) the line goes to that player only as
+        /// `TALK_FROM_NPC`; without it the NPC says it in the viewport as before.
+        npc_partner: Option<CreatureId>,
     },
     /// `TDChangeState` — deferred NPC activity transition (`cract.cc:859-861`, `:1393`).
     /// Execute sets Idle (clearing focus) with stimulus yield (`ChangeNPCState(..., true)`).
@@ -191,7 +195,17 @@ impl CreatureAction {
             channel_id: 0,
             addressee: String::new(),
             check_spamming: false,
+            npc_partner: None,
         }
+    }
+
+    /// An NPC dialogue answer to `player` (`TBehaviourDatabase::react` replies).
+    pub(crate) fn npc_reply(text: impl Into<String>, player: CreatureId) -> Self {
+        let mut talk = Self::talk_text(text);
+        if let Self::Talk { npc_partner, .. } = &mut talk {
+            *npc_partner = Some(player);
+        }
+        talk
     }
 }
 
