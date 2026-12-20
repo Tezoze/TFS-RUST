@@ -224,7 +224,13 @@ under `sim/**/*.scenario` names its version and says what it expects after each 
 ```
 sim/800/*.scenario   8.0 simulations
 sim/860/*.scenario   8.60 simulations
+sim/772/*.scenario   7.72 counterparts (negative cases of an 8.x rule)
 ```
+
+Area directories (`sim/860/spells`, `runes`, `potions`, `buffs`, `conjure`, `weapons`, and the
+same under `sim/800`) hold one scenario per feature. A long `lag` beat moves the clock but
+runs the round arms once, so condition timers do not skip ahead: run the beats (20 a second)
+to see a 10-minute potion run out.
 
 ```sh
 cargo run -p tfs-rust-parity --bin parity -- sim sim/860/shop_rachel_buy.scenario   # ok/FAIL per line
@@ -290,6 +296,7 @@ another player.
 | `questlog`, `questline <id>` | `0xF0`, `0xF1` |
 | `vip add\|remove <label>` | `0xDC`, `0xDD` |
 | `closetrade` | `0x80` |
+| `relog` | no packet: the player logs in again (new connection) from what their last `logout` saved (`build_player_save_data`, refreshed each beat until they leave the map; conditions, buffs and skill potions included). Needs an earlier `logout` that went through. |
 
 One-word texts (`comment`, `translation`) read `_` as a space and `-` as empty.
 
@@ -308,7 +315,7 @@ fails (except `alive` / `dead`). `<op>` is `= != < <= > >=`; a bare number means
 
 | check | passes when |
 |---|---|
-| `<stat> [delta] [<op>] <n>` | `hp maxhp mana maxmana level exp soul stamina speed balance cap freecap maglevel fist club sword axe distance shielding fishing`, or the progress `fisttries clubtries swordtries axetries distancetries shieldingtries fishingtries manaspent`. `speed` is what the client is told; `cap` and `freecap` are in the server's units. Monsters have `hp`, `maxhp` and `speed`. |
+| `<stat> [delta] [<op>] <n>` | `hp maxhp mana maxmana level exp soul stamina speed balance cap freecap maglevel fist club sword axe distance shielding fishing`, the progress `fisttries clubtries swordtries axetries distancetries shieldingtries fishingtries manaspent`, or the level the client is shown, with equipment, 8.4 buffs and skill potions: `shownfist shownclub shownsword shownaxe showndistance shownshielding shownfishing shownmagic`. `speed` is what the client is told; `cap` and `freecap` are in the server's units. Monsters have `hp`, `maxhp` and `speed`. |
 | `pos <dx> <dy> [<dz>]` | the creature stands there (relative to the arena centre) |
 | `condition <type>` | a condition of the type is active: `poison fire energy bleeding haste paralyze outfit invisible light manashield infight drunk exhaust_weapon exhaust_combat exhaust_heal exhaust_group muted channel_muted yell_ticks attributes freezing dazzled cursed pz regeneration` |
 | `skull none\|yellow\|green\|white\|red\|black\|orange` | the skull (a player's as it sees itself) |

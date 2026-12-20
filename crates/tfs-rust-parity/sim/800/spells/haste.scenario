@@ -1,0 +1,33 @@
+# 8.0 Haste and Strong Haste keep the 7.72 rule (haste_speed_offsets off below 860):
+# GoStrength +30 % for 33 s and +70 % for 22 s. A level-60 sorcerer shows 338 (2 * 129 + 80):
+# haste 414, strong haste 518, the same as the 8.60 formula BaseSpeed * 1.3 - 24 and
+# * 1.7 - 56 (sim/860/spells/haste; "Formulae" rev 322095).
+name sim_800_haste
+version 800
+seed 36
+beats 700
+arena 5
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 60
+mana p1 1000 1000
+learn p1 utani hur
+player p2 2 0
+premium p2
+vocation p2 sorcerer
+level p2 60
+mana p2 1000 1000
+learn p2 utani gran hur
+at 2 p1 say utani hur
+at 2 p2 say utani gran hur
+expect 1 p1 speed = 338
+expect 2 p1 mana delta = -60
+expect 2 p1 speed = 414
+expect 2 p1 condition haste
+expect 2 p2 mana delta = -100
+expect 2 p2 speed = 518
+expect 430 p2 speed = 518
+expect 460 p2 speed = 338
+expect 650 p1 speed = 414
+expect 680 p1 speed = 338

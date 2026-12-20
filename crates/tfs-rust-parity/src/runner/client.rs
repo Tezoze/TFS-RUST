@@ -471,6 +471,7 @@ impl ClientEncoder {
             | Action::ClearTile { .. }
             | Action::Refresh
             | Action::Raid { .. } => bail!("map edit is not a packet"),
+            Action::Relog => bail!("relog is not a packet"),
         }
         Ok(b.0)
     }

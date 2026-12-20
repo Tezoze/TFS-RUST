@@ -30,7 +30,7 @@ rev 113724), and no exhaustion groups.
 | 8.4 buff spells and timed skill / magic-level conditions (skill potions) | `buff_spells` from 840; `860.lua` `buffSpells` | spell and potion pages below |
 | "Strengthened" icon (`0xA2` bit `0x1000`) for the 8.4 buffs | `ProtocolCaps::icon_strengthened` from 840 | "Updates/8.4" rev 257153 (party buff icon); the 8.60 client has the tooltip "You are strengthened" |
 | Attack spells and runes hold the next weapon swing for their 2 s exhaust; healing and support spells do not | `attack_spells_delay_swing` from 840; `860.lua` `attackSpellsDelaySwing` | tibia.com news 890 (8.4); "Exhaust" rev 200405 for the 2 s |
-| Haste `BaseSpeed * 1.3 - 24` for 33 s, Strong Haste `BaseSpeed * 1.7 - 56` for 22 s | `haste_speed_offsets` from 860; `860.lua` `hasteOffsets` | "Formulae" rev 322095, "Haste" rev 280653, "Strong Haste" rev 279175 |
+| Haste `BaseSpeed * 1.3 - 24` for 33 s, Strong Haste `BaseSpeed * 1.7 - 56` for 22 s. BaseSpeed is the speed the client shows (`2 * GoStrength + 80`), so the offsets come off in those units: level 60 (338) gives 414 and 518, the same as 7.72's +30 % / +70 % of GoStrength up to rounding | `haste_speed_offsets` from 860; `860.lua` `hasteOffsets` | "Formulae" rev 322095, "Haste" rev 280653, "Strong Haste" rev 279175 |
 | A cast shows only the spell's words, plus `"param"` for a spell that takes one | `unified_spell_text` from 860; `860.lua` `unifiedSpellText` | "Updates/8.6" rev 320953 |
 | Find Person costs its mana when the name is offline, unknown or ambiguous; Heal Friend does not heal through walls ("Creature is not reachable.") | `spell_rules_2007` (8.0 summer update), on for the 8.60 profile; `860.lua` `spellRules2007` | "Find Person" rev 257871, "Heal Friend" rev 277544 |
 
@@ -210,6 +210,12 @@ minutes, leave no flask and share one slot with the 8.4 party buffs (Lua
 | Berserk Potion | 7439 | sword, axe and club +5 (not fist), shielding -10 | all | 293639 (2010-04-19) |
 | Mastermind Potion | 7440 | magic level +3, "You feel smarter." | S D | 293638 (2010-04-19) |
 | Bullseye Potion | 7443 | distance +5, shielding -10 | all | 293637 (2010-04-19) |
+
+## Simulations
+
+`crates/tfs-rust-parity/sim/860/{spells,runes,potions,buffs,conjure,weapons}` and the 8.0 and
+7.72 counterparts under `sim/800` and `sim/772` check these numbers in the running server
+(`cargo test -p tfs-rust-parity --test sim`).
 
 ## Not from the 2010 wiki
 

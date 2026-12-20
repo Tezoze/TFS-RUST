@@ -1,0 +1,26 @@
+# 8.0 keeps the 7.72 rods (8.1 renamed and re-elemented them, data/versions/860 only): the
+# Moonlight Rod (3070) shoots energy for 13-25, 3 mana a shot (data/scripts/weapons/rods.lua),
+# and the yeti is immune to energy, so the shot costs its mana and does nothing. 8.60:
+# sim/860/weapons/rod_moonlight_ice.
+name sim_800_rod_moonlight_energy
+version 800
+seed 23
+beats 60
+arena 1
+item 1112 1 1
+item 1112 1 -1
+item 1112 0 1
+item 1112 0 -1
+item 1112 -1 -1
+item 1112 -1 0
+item 1112 -1 1
+player p1 0 0
+vocation p1 druid
+level p1 20
+hp p1 4000 4000
+mana p1 300 300
+equip p1 right 3070
+monster m1 yeti 1 0
+at 1 p1 attack m1
+expect 1..60 p1 mana delta = -3
+expect 1..60 m1 hp delta = 0

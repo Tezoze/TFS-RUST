@@ -1,0 +1,46 @@
+# 8.0 skill potions (Ice Islands; skill_conditions from 800), in
+# data/versions/800/scripts/actions/other/potions.lua. 8.0 pages: Berserk Potion rev 122775 (melee and fist +5, shielding -10, 10 minutes), Mastermind rev 113724 (magic level +3, sorcerers and druids; 10 minutes from 2010), Bullseye rev 127946 (distance +5, shielding -10, 30 minutes).
+# They leave no flask. A knight cannot drink Mastermind ("Only sorcerers and druids may
+# drink this potion."). shown<skill> is the level the client is told.
+name sim_800_skill_potions
+version 800
+seed 34
+beats 32
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 50
+skill p1 sword 50
+skill p1 fist 20
+skill p1 shielding 50
+equip p1 left 7439 1
+equip p1 right 7440 1
+player p2 2 0
+vocation p2 sorcerer
+level p2 50
+skill p2 magic 20
+equip p2 left 7440 1
+player p3 0 2
+vocation p3 paladin
+level p3 50
+skill p3 distance 50
+skill p3 shielding 30
+equip p3 left 7443 1
+at 2 p1 useon 7439 left p1
+at 2 p2 useon 7440 left p2
+at 2 p3 useon 7443 left p3
+at 30 p1 useon 7440 right p1
+expect 3 p1 shownsword = 55
+expect 3 p1 shownfist = 25
+expect 3 p1 shownshielding = 40
+expect 3 p1 sword = 50
+expect 2..3 p1 hears You feel stronger.
+expect 3 p1 slot left empty
+expect 3 p2 shownmagic = 23
+expect 3 p2 maglevel = 20
+expect 2..3 p2 hears You feel smarter.
+expect 3 p3 showndistance = 55
+expect 3 p3 shownshielding = 20
+expect 30..31 p1 hears Only sorcerers and druids may drink this potion.
+expect 31 p1 slot right 7440 = 1
+expect 31 p1 shownmagic = 0

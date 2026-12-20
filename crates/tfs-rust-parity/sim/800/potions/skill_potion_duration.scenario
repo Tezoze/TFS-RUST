@@ -1,0 +1,26 @@
+# 8.0 Bullseye Potion (7443, TibiaWiki rev 127946, 2007-11-15): distance +5 and shielding
+# -10 "for 30 minutes" (36000 beats of 50 ms; 8.60's page says 10). Still on at 10 minutes
+# and at beat 35990, gone at 36010. 8.60: sim/860/potions/skill_potion_duration.
+name sim_800_skill_potion_duration
+version 800
+seed 35
+beats 36010
+arena 5
+player p1 0 0
+vocation p1 paladin
+level p1 50
+skill p1 distance 50
+skill p1 shielding 30
+equip p1 left 7443 1
+at 2 p1 useon 7443 left p1
+# Turning every 5 minutes keeps the 15-minute idle logout away.
+at 6000 p1 turn n
+at 12000 p1 turn e
+at 18000 p1 turn s
+at 24000 p1 turn w
+at 30000 p1 turn n
+expect 3 p1 showndistance = 55
+expect 12010 p1 showndistance = 55
+expect 35990 p1 showndistance = 55
+expect 36010 p1 showndistance = 50
+expect 36010 p1 shownshielding = 30

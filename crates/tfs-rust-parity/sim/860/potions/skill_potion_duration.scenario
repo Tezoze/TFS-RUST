@@ -1,0 +1,20 @@
+# 8.60 Bullseye Potion (7443, TibiaWiki rev 293637): distance +5 and shielding -10 for 10
+# minutes (12000 beats of 50 ms). Still on at beat 11990, gone at 12010. On 8.0 the same
+# potion lasts 30 minutes (sim/800/potions/skill_potion_duration).
+name sim_860_skill_potion_duration
+version 860
+seed 35
+beats 12010
+arena 5
+player p1 0 0
+vocation p1 paladin
+level p1 50
+skill p1 distance 50
+skill p1 shielding 30
+equip p1 left 7443 1
+at 2 p1 useon 7443 left p1
+expect 3 p1 showndistance = 55
+expect 11990 p1 showndistance = 55
+expect 11990 p1 shownshielding = 20
+expect 12010 p1 showndistance = 50
+expect 12010 p1 shownshielding = 30

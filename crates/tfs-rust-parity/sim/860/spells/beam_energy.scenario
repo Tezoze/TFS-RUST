@@ -1,0 +1,22 @@
+# Energy Beam (exevo vis lux, TibiaWiki "Energy Beam" rev 309306): sorcerers, level 23, 40 mana.
+# 8.1 additive damage floor(level/5) + ml*2.5 to + ml*4 ("Formulae" rev 322095): level 25,
+# magic level 15 gives 42 to 65 on the minotaur in front (energy 100 %).
+name sim_860_beam_energy
+version 860
+seed 21
+beats 4
+arena 5
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 25
+hp p1 2000 2000
+mana p1 1500 1500
+skill p1 magic 15
+learn p1 exevo vis lux
+monster m1 minotaur 1 0
+at 1 p1 turn e
+at 2 p1 say exevo vis lux
+expect 2 p1 mana delta = -40
+expect 2 m1 hp delta <= -42
+expect 2 m1 hp delta >= -65

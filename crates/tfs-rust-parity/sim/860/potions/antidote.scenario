@@ -1,0 +1,19 @@
+# 8.1 Antidote Potion (7644, TibiaWiki rev 198751): cures poison, any vocation, small flask
+# (20285). p1 steps on poison gas (2121), is poisoned, and drinks it.
+name sim_860_potion_antidote
+version 860
+seed 32
+beats 30
+arena 5
+item 2121 1 0
+player p1 0 0
+level p1 20
+hp p1 400 400
+equip p1 bag 1988
+equip p1 left 7644 1
+at 1 p1 go e
+at 20 p1 useon 7644 left p1
+expect 19 p1 condition poison
+expect 21 not p1 condition poison
+expect 20..21 p1 hears Aaaah
+expect 21 p1 carries 20285 = 1

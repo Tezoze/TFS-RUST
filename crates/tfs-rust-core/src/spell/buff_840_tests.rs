@@ -297,12 +297,13 @@ fn haste_uses_the_8_60_offsets() {
                 _ => None,
             })
     };
-    assert_eq!(delta(&world), Some(go * 30 / 100 - 24));
+    // In the client's speed units (`2 * go + 80`): 1.3 times it less 24, halved back.
+    assert_eq!(delta(&world), Some(((2 * go + 80) * 30 / 100 - 24) / 2));
     assert_eq!(
         world.cast_go_strength_spell_772("ut,ani, gran, hur", cid),
         Some(true)
     );
-    assert_eq!(delta(&world), Some(go * 70 / 100 - 56));
+    assert_eq!(delta(&world), Some(((2 * go + 80) * 70 / 100 - 56) / 2));
 
     let (mut world, cid) = setup(ProtocolVersion::V772);
     assert_eq!(

@@ -1,0 +1,30 @@
+# 8.1 Fire Wave (exevo flam hur, TibiaWiki "Fire Wave" rev 317352): sorcerers, level 18, 25 mana.
+# Damage floor(level/5) + ml*1.25 + 4 to + ml*2 + 12 ("Formulae" rev 322095): level 20,
+# magic level 15 gives 26 to 46 on the yeti in front (7.72 monster, no element modifiers).
+name sim_860_wave_fire
+version 860
+seed 21
+beats 4
+arena 1
+# Mountains around the two squares keep the yeti where it is.
+item 1112 1 1
+item 1112 1 -1
+item 1112 0 1
+item 1112 0 -1
+item 1112 -1 -1
+item 1112 -1 0
+item 1112 -1 1
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 20
+hp p1 2000 2000
+mana p1 1500 1500
+skill p1 magic 15
+learn p1 exevo flam hur
+monster m1 yeti 1 0
+at 1 p1 turn e
+at 2 p1 say exevo flam hur
+expect 2 p1 mana delta = -25
+expect 2 m1 hp delta <= -26
+expect 2 m1 hp delta >= -46

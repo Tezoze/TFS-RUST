@@ -1,0 +1,20 @@
+# 8.1 Mana Potion (20268, TibiaWiki "Mana Potion" rev 314322): 75 to 125 mana, any vocation
+# and level, "Aaaah...", and a small empty flask (20285) stays in the inventory
+# (data/versions/860/scripts/actions/other/potions.lua).
+name sim_860_potion_mana
+version 860
+seed 28
+beats 6
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 8
+mana p1 10 400
+equip p1 bag 1988
+equip p1 left 20268 3
+at 2 p1 useon 20268 left p1
+expect 2..3 p1 mana delta >= 75
+expect 2..3 p1 mana delta <= 125
+expect 3 p1 slot left 20268 = 2
+expect 2..3 p1 hears Aaaah
+expect 3 p1 carries 20285 = 1

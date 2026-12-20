@@ -1,0 +1,15 @@
+# 7.72 Find Person refuses a name that is not online before the mana check, so it costs
+# nothing (the 8.0 rule makes it cost 20: sim/800/spells/find_person_offline).
+name sim_772_find_person_offline
+version 772
+seed 42
+beats 4
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 20
+mana p1 300 300
+learn p1 exiva
+at 2 p1 say exiva "Nobody Here
+expect 2 p1 mana delta = 0
+expect 2 p1 hears A player with this name is not online

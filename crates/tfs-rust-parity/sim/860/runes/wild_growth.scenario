@@ -1,0 +1,26 @@
+# 8.4 Wild Growth rune (3156, TibiaWiki "Wild Growth" rev 319249; the Elder Druid instant
+# became this rune): elder druids make it from a blank rune (3147) with "adevo grav vita",
+# 600 mana and 5 soul, 2 charges; it is used from level 27 and magic level 8 and creates
+# rush wood (2130) on the square it is aimed at.
+name sim_860_rune_wild_growth
+version 860
+seed 27
+beats 60
+arena 5
+player p1 0 0
+premium p1
+vocation p1 elder_druid
+level p1 30
+mana p1 1000 1000
+skill p1 magic 10
+learn p1 adevo grav vita
+equip p1 bag 1988
+equip p1 right 3147
+equip p1 left 3156 2
+at 2 p1 say adevo grav vita
+at 40 p1 usewith 3156 left 102 2 0
+expect 2 p1 mana delta = -600
+expect 2 p1 soul delta = -5
+expect 2 p1 slot right 3156 = 2
+expect 40..41 tile 2 0 has 2130
+expect 41 p1 slot left 3156 = 1

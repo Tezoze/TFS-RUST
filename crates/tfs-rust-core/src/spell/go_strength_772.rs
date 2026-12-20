@@ -47,12 +47,17 @@ impl GameWorld {
         let go_act = self.creatures.get(cid)?.base().base_speed;
         let mut delta = speed_mdact(go_act, percent);
         // 8.60 haste: `BaseSpeed * 1.3 - 24` and `BaseSpeed * 1.7 - 56` (TibiaWiki
-        // "Formulae" rev 322095, 2010-08-22).
+        // "Formulae" rev 322095, 2010-08-22). The wiki's BaseSpeed is the speed the client
+        // shows, `2 * GoStrength + 80` (`sending.cc:265`), so the offsets are taken off in
+        // those units and the change is halved back into GoStrength.
         if let Some((haste, strong)) = self.mechanics.profile.haste_speed_offsets {
-            match percent {
-                30 => delta -= haste,
-                70 => delta -= strong,
-                _ => {}
+            let offset = match percent {
+                30 => Some(haste),
+                70 => Some(strong),
+                _ => None,
+            };
+            if let Some(offset) = offset {
+                delta = ((2 * go_act + 80) * percent / 100 - offset) / 2;
             }
         }
         self.apply_go_strength(cid, delta.max(0), duration, ticks);

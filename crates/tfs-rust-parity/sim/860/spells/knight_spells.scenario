@@ -1,0 +1,36 @@
+# 8.0 knight spells (Summer Update 2007; data/versions/800/scripts/spells, on 8.0 and 8.60):
+# Berserk (exori), Fierce Berserk (exori gran, level 70, 340 mana), Groundshaker (exori mas,
+# level 33, 160 mana) and Whirlwind Throw (exori hur, level 15, 40 mana, at the target up to
+# 5 squares). 8.60 values: Berserk 115 mana (rev 277963), Ethereal Spear 25 (rev 280617).
+# Each hits the yeti; damage is weapon-based ((skill + attack) times a factor + level/5).
+name sim_860_knight_spells
+version 860
+seed 18
+beats 220
+arena 3
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 70
+hp p1 9000 9000
+mana p1 1000 1000
+skill p1 sword 100
+learn p1 exori
+learn p1 exori gran
+learn p1 exori mas
+learn p1 exori hur
+equip p1 right 3264
+monster m1 yeti 1 0
+at 1 p1 attack m1
+at 2 p1 say exori
+at 50 p1 say exori gran
+at 100 p1 say exori mas
+at 150 p1 say exori hur
+expect 2 p1 mana delta = -115
+expect 2 m1 hp delta < 0
+expect 50 p1 mana delta = -340
+expect 50 m1 hp delta < 0
+expect 100 p1 mana delta = -160
+expect 100 m1 hp delta < 0
+expect 150 p1 mana delta = -40
+expect 150 m1 hp delta < 0

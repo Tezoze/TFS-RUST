@@ -61,7 +61,7 @@
 //! More player commands: `use <type> <slot>`, `yell`, `whisper`, `npcsay`, `channelsay`,
 //! `private`, `openchannel`, `closechannel`, `channels`, `closenpc`, `buy`, `sell`,
 //! `lookshop`, `closeshop`, `party`, `report`, `violation`, `bugreport`, `rotate`,
-//! `outfit`, `questlog`, `questline`, `vip`, `closetrade`.
+//! `outfit`, `questlog`, `questline`, `vip`, `closetrade`, `relog`.
 
 use anyhow::{Context, Result, anyhow, bail};
 
@@ -205,6 +205,9 @@ pub enum Action {
     Cancel,
     /// Client logout request (`CQuitGame`).
     Logout,
+    /// Simulations: log the player back in from what was saved at their last `logout`
+    /// (`build_player_save_data`, conditions included), as a later login loads it.
+    Relog,
     Attack(String),
     Follow(String),
     Tactics {
@@ -1022,6 +1025,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         ("stop", 1) => Action::Stop,
         ("cancel", 1) => Action::Cancel,
         ("logout", 1) => Action::Logout,
+        ("relog", 1) => Action::Relog,
         ("attack", 2) => Action::Attack(w[1].to_string()),
         ("follow", 2) => Action::Follow(w[1].to_string()),
         ("tactics", 4) => Action::Tactics {

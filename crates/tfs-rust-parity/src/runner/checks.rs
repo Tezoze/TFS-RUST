@@ -77,6 +77,25 @@ fn stat_value(world: &GameWorld, cid: CreatureId, stat: Stat) -> Option<i64> {
             };
             i64::try_from(v).unwrap_or(i64::MAX)
         }
+        // What `send_player_skills` and the player data tell the client.
+        Stat::Shown(TriesOf::Magic) => i64::from(p.magic_level() + p.buff_magic()),
+        Stat::Shown(of) => {
+            // `Player::skill_level`: `max(Act, Min) + MDAct + DAct` plus the buffs.
+            let (act, idx) = match of {
+                TriesOf::Fist => (p.skills.fist, 0),
+                TriesOf::Club => (p.skills.club, 1),
+                TriesOf::Sword => (p.skills.sword, 2),
+                TriesOf::Axe => (p.skills.axe, 3),
+                TriesOf::Distance => (p.skills.dist, 4),
+                TriesOf::Shielding => (p.skills.shielding, 5),
+                TriesOf::Fishing | TriesOf::Magic => (p.skills.fishing, 6),
+            };
+            let min = tfs_rust_core::formulas::SkillTriesTuning::classic().min_level[idx];
+            i64::from(
+                (act.max(min) + p.mdact_skills[idx] + p.dact_skills[idx] + p.buff_skill(idx))
+                    .max(0),
+            )
+        }
     })
 }
 

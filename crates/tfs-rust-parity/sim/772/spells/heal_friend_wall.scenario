@@ -1,0 +1,27 @@
+# 7.72 Heal Friend heals through walls (the 8.0 summer update stopped that:
+# sim/800/spells/heal_friend_wall, sim/860/spells/heal_friend_wall).
+name sim_772_heal_friend_wall
+version 772
+seed 43
+beats 32
+arena 5
+# A mountain between p1 and p2 blocks the line of sight; p3 stands in the open.
+item 1112 1 0
+player p1 0 0
+premium p1
+vocation p1 druid
+level p1 40
+mana p1 1000 1000
+skill p1 magic 20
+learn p1 exura sio
+player p2 2 0
+level p2 20
+hp p2 50 400
+player p3 0 2
+level p3 20
+hp p3 50 400
+at 2 p1 say exura sio "Parity p2
+at 30 p1 say exura sio "Parity p3
+expect 2 p1 mana delta < 0
+expect 2 p2 hp > 50
+expect 2 not p1 hears Creature is not reachable.

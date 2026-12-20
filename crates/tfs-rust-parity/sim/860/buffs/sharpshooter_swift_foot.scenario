@@ -1,0 +1,44 @@
+# 8.4 paladin stances (buff_spells from 840; spell/buff_840.rs). Swift Foot (utamo tempo
+# san, TibiaWiki rev 277916): level 55, 400 mana, speed +80 % for 10 s, no attack spells.
+# Sharpshooter (utito tempo san, rev 298512): level 60, 450 mana, distance x 1.5 for 10 s,
+# speed -70 %, shielding 0 ("cannot block"), no healing or support spells. The pair "can't
+# be used at the same time": Sharpshooter ends Swift Foot, haste included. Refusals say
+# "Sorry, not possible." and cost nothing. Level 60: shown speed 338 (GoStrength 129).
+name sim_860_sharpshooter_swift_foot
+version 860
+seed 38
+beats 80
+arena 5
+player p1 0 0
+premium p1
+vocation p1 paladin
+level p1 60
+hp p1 5000 5000
+mana p1 1500 1500
+skill p1 distance 60
+skill p1 shielding 40
+learn p1 utamo tempo san
+learn p1 utito tempo san
+learn p1 exori con
+learn p1 exura
+monster m1 yeti 3 0
+at 1 p1 attack m1
+at 2 p1 say utamo tempo san
+at 10 p1 say exori con
+at 30 p1 say utito tempo san
+at 60 p1 say exura
+expect 1 p1 speed = 338
+expect 2 p1 mana delta = -400
+# +80 % of GoStrength 129 is 103, twice that on the shown speed.
+expect 2 p1 speed = 544
+expect 10 p1 mana delta = 0
+expect 10 p1 hears Sorry, not possible.
+expect 10 m1 hp = 950
+expect 30 p1 mana delta = -450
+expect 30 p1 showndistance = 90
+expect 30 p1 shownshielding = 0
+# -70 % of 129 is 90: 338 - 180.
+expect 30 p1 speed = 158
+expect 30 not p1 condition haste
+expect 60 p1 mana delta = 0
+expect 60 p1 hears Sorry, not possible.

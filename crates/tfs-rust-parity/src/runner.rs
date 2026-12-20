@@ -1990,6 +1990,8 @@ fn drive(
         c.after_beat(0, world, &actors, &out);
     }
 
+    let mut saved: HashMap<String, tfs_rust_db::player::PlayerSaveData> = HashMap::new();
+    let mut logging_out: std::collections::HashSet<String> = std::collections::HashSet::new();
     for b in 1..=scenario.beats {
         beat.set(i64::from(b));
         if let Some(c) = checker.as_deref_mut() {
@@ -2009,15 +2011,27 @@ fn drive(
                 copy_map_ids(world, map_ids, Some(offset(at.0, at.1)));
             }
         }
+        relog_players(world, scenario, b, &mut actors, &mut saved)?;
         let mut batch = Vec::new();
         for cmd in scenario
             .commands
             .iter()
-            .filter(|c| c.beat == b && c.label != WORLD)
+            .filter(|c| c.beat == b && c.label != WORLD && c.action != Action::Relog)
         {
             let Some(actor) = actors.iter().find(|a| a.label == cmd.label) else {
                 bail!("unknown player {}", cmd.label);
             };
+            // `relog` later: keep what this logout saves, refreshed each beat until the
+            // player has left the map.
+            if cmd.action == Action::Logout
+                && scenario
+                    .commands
+                    .iter()
+                    .any(|c| c.label == cmd.label && c.action == Action::Relog)
+            {
+                logging_out.insert(cmd.label.clone());
+                snapshot_saves(world, &actors, &mut logging_out, &mut saved)?;
+            }
             let conn = actor
                 .conn
                 .ok_or_else(|| anyhow!("{} is not a player", cmd.label))?;
@@ -2068,6 +2082,8 @@ fn drive(
                 tfs_rust_core::game_loop::parity_dispatch_packet(world, conn_id, packet);
             }
         }
+        // Before this beat's advance (which may remove them), save the leaving players.
+        snapshot_saves(world, &actors, &mut logging_out, &mut saved)?;
         world.advance_beat(scenario.delay_for(b, beat_ms));
         let out = emit_wire(world, scenario, &actors, i64::from(b), raw);
         emit_tiles(world, &mut watches, i64::from(b), raw);
@@ -2077,6 +2093,94 @@ fn drive(
         }
     }
     Ok(actors)
+}
+
+/// The save of every player in `logging_out` still on the map (`build_player_save_data`,
+/// as the logout writes it); a player who has left keeps their last one.
+fn snapshot_saves(
+    world: &GameWorld,
+    actors: &[Actor],
+    logging_out: &mut std::collections::HashSet<String>,
+    saved: &mut HashMap<String, tfs_rust_db::player::PlayerSaveData>,
+) -> Result<()> {
+    let mut gone = Vec::new();
+    for label in logging_out.iter() {
+        let cid = actors
+            .iter()
+            .find(|a| &a.label == label)
+            .and_then(|a| a.cid)
+            .filter(|&cid| world.creatures.player(cid).is_some());
+        match cid {
+            Some(cid) => {
+                let save = world
+                    .build_player_save_data(cid)
+                    .map_err(|e| anyhow!("save of {label}: {e}"))?;
+                saved.insert(label.clone(), save);
+            }
+            None => gone.push(label.clone()),
+        }
+    }
+    for label in gone {
+        logging_out.remove(&label);
+    }
+    Ok(())
+}
+
+/// `relog` commands of beat `b`: each player logs in again from what their last `logout`
+/// saved, on a new connection, before the beat's packets (as a login joins the game loop).
+fn relog_players(
+    world: &mut GameWorld,
+    scenario: &Scenario,
+    b: u32,
+    actors: &mut [Actor],
+    saved: &mut HashMap<String, tfs_rust_db::player::PlayerSaveData>,
+) -> Result<()> {
+    for cmd in scenario
+        .commands
+        .iter()
+        .filter(|c| c.beat == b && c.action == Action::Relog)
+    {
+        let actor = actors
+            .iter_mut()
+            .find(|a| a.label == cmd.label)
+            .ok_or_else(|| anyhow!("unknown player {}", cmd.label))?;
+        if actor
+            .cid
+            .is_some_and(|cid| world.creatures.get(cid).is_some())
+        {
+            bail!("beat {b}: relog of {}, who is still logged in", cmd.label);
+        }
+        let save = saved
+            .remove(&cmd.label)
+            .ok_or_else(|| anyhow!("beat {b}: relog of {} without a logout", cmd.label))?;
+        let loaded = LoadedPlayerData {
+            player: save.player,
+            premium_ends_at: if scenario.premium.contains(&cmd.label) {
+                u32::MAX
+            } else {
+                0
+            },
+            account_type: scenario
+                .accounts
+                .iter()
+                .find(|(l, _)| *l == cmd.label)
+                .map_or(1, |(_, t)| *t),
+            spells: save.spells,
+            storage: save.storage,
+            vip_list: Vec::new(),
+            guild: guild_row(scenario, &cmd.label),
+            items: save.items,
+        };
+        let cid = tfs_rust_core::login::apply_loaded_player(world, loaded, 0, 0, 0x0100_007f)
+            .map_err(|e| anyhow!("relog of {}: {e}", cmd.label))?
+            .creature_id();
+        let conn = ConnId(actor.conn.map_or(0, |c| c.0) + 1000);
+        parity_trace::complete_login(world, conn, cid);
+        actor.cid = Some(cid);
+        actor.conn = Some(conn);
+        actor.wire = wire_id(world, cid);
+    }
+    Ok(())
 }
 
 /// `murder` lines: the player's saved murder timestamps, each that many seconds before now

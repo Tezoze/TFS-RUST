@@ -1,0 +1,27 @@
+# 8.11 Ultimate Health Potion (7643, TibiaWiki rev 322204): knights of level 130, about 750
+# hit points (650-850, today's range with the same average), large flask (20284). A level-129
+# knight is refused with the potion's text.
+name sim_860_potion_ultimate_health
+version 860
+seed 31
+beats 6
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 130
+hp p1 100 2000
+equip p1 bag 1988
+equip p1 left 7643 1
+player p2 2 0
+vocation p2 knight
+level p2 129
+hp p2 100 2000
+equip p2 left 7643 1
+at 2 p1 useon 7643 left p1
+at 2 p2 useon 7643 left p2
+expect 2..3 p1 hp delta >= 650
+expect 2..3 p1 hp delta <= 850
+expect 3 p1 carries 20284 = 1
+expect 2..3 p2 hears This potion can only be consumed by knights of level 130 or higher.
+expect 3 p2 hp = 100
+expect 3 p2 slot left 7643 = 1

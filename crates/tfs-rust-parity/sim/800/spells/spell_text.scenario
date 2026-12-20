@@ -1,0 +1,18 @@
+# Before 8.6 (unified_spell_text off below 860) a cast shows the text as typed, as in 7.72:
+# Light Healing with trailing text, and p2 hears all of it. 8.6 shows only "exura"
+# (sim/860/spells/spell_text; "Updates/8.6" rev 320953).
+name sim_800_spell_text
+version 800
+seed 15
+beats 4
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 20
+hp p1 60 185
+mana p1 300 400
+learn p1 exura
+player p2 1 0
+at 2 p1 say exura "im the best druid
+expect 2 p1 mana delta < 0
+expect 2 p2 hears from:p1 exura "im the best druid

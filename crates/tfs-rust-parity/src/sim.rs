@@ -141,6 +141,9 @@ pub enum Stat {
     Fishing,
     /// Skill tries past the level (`<skill>tries`) and mana spent (`manaspent`).
     Tries(TriesOf),
+    /// The level the client is shown (`shown<skill>`, `shownmagic`): the saved one plus
+    /// equipment, the 8.4 buffs and the skill potions.
+    Shown(TriesOf),
 }
 
 /// Which skill's progress a `<skill>tries` stat reads.
@@ -187,6 +190,14 @@ impl Stat {
             "shieldingtries" => Self::Tries(TriesOf::Shielding),
             "fishingtries" => Self::Tries(TriesOf::Fishing),
             "manaspent" => Self::Tries(TriesOf::Magic),
+            "shownfist" => Self::Shown(TriesOf::Fist),
+            "shownclub" => Self::Shown(TriesOf::Club),
+            "shownsword" => Self::Shown(TriesOf::Sword),
+            "shownaxe" => Self::Shown(TriesOf::Axe),
+            "showndistance" => Self::Shown(TriesOf::Distance),
+            "shownshielding" => Self::Shown(TriesOf::Shielding),
+            "shownfishing" => Self::Shown(TriesOf::Fishing),
+            "shownmagic" => Self::Shown(TriesOf::Magic),
             _ => return None,
         })
     }

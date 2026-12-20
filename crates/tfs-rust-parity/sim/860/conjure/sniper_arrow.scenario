@@ -1,0 +1,31 @@
+# 8.0 Conjure Sniper Arrow (exevo con hur, Summer Update 2007; data/versions/800/scripts/spells,
+# loaded by 8.0 and 8.60): paladins, level 24, 160 mana, 3 soul, makes 5 sniper arrows (7364)
+# (TibiaWiki "Conjure Sniper Arrow" rev 277902). A level-20 paladin is refused for level
+# and keeps the mana.
+name sim_860_conjure_sniper_arrow
+version 860
+seed 16
+beats 50
+arena 5
+player p1 0 0
+premium p1
+vocation p1 paladin
+level p1 30
+mana p1 500 500
+learn p1 exevo con hur
+equip p1 bag 1988
+player p2 2 0
+premium p2
+vocation p2 paladin
+level p2 20
+mana p2 500 500
+learn p2 exevo con hur
+at 2 p1 say exevo con hur
+at 2 p2 say exevo con hur
+expect 0 p1 soul >= 3
+expect 2 p1 mana delta = -160
+expect 2 p1 soul delta = -3
+expect 2 p1 carries 7364 = 5
+expect 2 p2 mana delta = 0
+expect 2 p2 hears Your level is too low
+expect 2 not p2 carries 7364

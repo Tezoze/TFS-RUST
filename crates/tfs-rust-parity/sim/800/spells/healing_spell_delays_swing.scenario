@@ -1,0 +1,25 @@
+# Before 8.4 (attack_spells_delay_swing off below 840) every spell holds the next weapon
+# swing for its exhaust, as in 7.72; 8.4 freed the healing and support spells (tibia.com
+# news 890). A knight swings at a yeti every 2 s; Light Healing (1 s exhaust) at beat 70
+# pushes the swing due at 80 to 90. Counterpart: sim/860/spells/healing_spell_no_swing_delay.
+name sim_800_healing_spell_delays_swing
+version 800
+seed 14
+beats 100
+arena 3
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 40
+hp p1 4000 4000
+mana p1 500 500
+skill p1 sword 40
+learn p1 exori
+learn p1 exura
+equip p1 right 3264
+monster m1 yeti 1 0
+at 1 p1 attack m1
+at 70 p1 say exura
+expect 70 p1 mana delta < 0
+expect 71..89 p1 swordtries delta = 0
+expect 90 p1 swordtries delta = 1

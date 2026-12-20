@@ -1,0 +1,34 @@
+# Summer 2007 (8.0) Heal Friend rule (spell_rules_2007, on for 8.0 and 8.60; TibiaWiki "Heal
+# Friend" rev 277544): no healing through walls, "Creature is not reachable.", no mana. With a
+# clear line the 8.60 Heal Friend (140 mana) heals p3. 7.72 heals through the wall
+# (sim/772/spells/heal_friend_wall).
+name sim_860_heal_friend_wall
+version 860
+seed 43
+beats 32
+arena 5
+# A mountain between p1 and p2 blocks the line of sight; p3 stands in the open.
+item 1112 1 0
+player p1 0 0
+premium p1
+vocation p1 druid
+level p1 40
+mana p1 1000 1000
+skill p1 magic 20
+learn p1 exura sio
+player p2 2 0
+level p2 20
+hp p2 50 400
+player p3 0 2
+level p3 20
+hp p3 50 400
+at 2 p1 say exura sio "Parity p2
+at 30 p1 say exura sio "Parity p3
+expect 2 p1 mana delta = 0
+expect 2 p1 hears Creature is not reachable.
+expect 2 p2 hp = 50
+expect 30 p1 mana delta = -140
+# 8.1 additive heal floor(level/5) + ml*10 to + ml*14 (heal_friend_additive, "Formulae"
+# rev 322095): level 40, magic level 20 gives 208 to 288.
+expect 30 p3 hp delta >= 208
+expect 30 p3 hp delta <= 288

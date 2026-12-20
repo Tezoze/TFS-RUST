@@ -1,0 +1,24 @@
+# 8.0 has no spell groups (they came with 8.1, spell_groups from 810): one exhaust for
+# every spell, as in 7.72. After Energy Strike, Light Healing on the next beat is refused
+# ("You are exhausted.") and costs nothing. The 8.60 counterpart is sim/860/spells/exhaust_groups.
+name sim_800_exhaust_shared
+version 800
+seed 13
+beats 4
+arena 5
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 30
+hp p1 100 2000
+mana p1 500 500
+skill p1 magic 20
+learn p1 exori vis
+learn p1 exura
+monster m1 yeti 1 0
+at 1 p1 attack m1
+at 2 p1 say exori vis
+at 3 p1 say exura
+expect 2 p1 mana delta < 0
+expect 3 p1 mana delta = 0
+expect 3 p1 hears You are exhausted.
