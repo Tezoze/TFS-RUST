@@ -97,7 +97,7 @@ formulas = {
     extraInstruments = false, -- extra instrument items have a use action
     spellbookMagicLevel = false, -- spellbook groups spells by magic level
   },
-  -- Pool size in hours. Combat spends one minute per drainSeconds. 0 hours turns it off.
+  -- Pool size in hours. 0 hours turns it off.
   -- 8.41: 42 h pool; regeneration only while logged off (regenOnline = false), starting after
   -- offlineDelaySeconds, one minute per regenSeconds, and one minute per happyHour.regenSeconds
   -- in the top happyHour.minutes of the pool, where premium players get expPercent more
@@ -107,6 +107,9 @@ formulas = {
     hours = 42, regenSeconds = 180, drainSeconds = 60,
     offlineDelaySeconds = 600, regenOnline = false, noLootMinutes = 840,
     halfExpMinutes = 840, -- 7.8: half experience in the last 14 hours, none at 0
+    -- Stamina is spent only on creature kills that give experience, at least killMinutes per
+    -- kill, then one minute per minute of hunting; 0 = spent while in combat (drainSeconds).
+    killMinutes = 2,
     happyHour = { minutes = 120, regenSeconds = 600, expPercent = 50 },
   },
   -- 8.1 shared experience (even split, rounded up); 8.4: +5% for creatures over 20 exp.

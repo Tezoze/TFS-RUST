@@ -778,6 +778,12 @@ pub struct StaminaRules {
     /// says "You have %d hours and %d minutes left and receive 50% less experience and no
     /// loot". 7.8 had it, but the 8.0 profile keeps its old behaviour (`halfExpMinutes`).
     pub half_exp_minutes: u16,
+    /// Stamina is spent only on creature kills that give experience, at least this many
+    /// minutes per kill; `0` = spent while in combat (`drainSeconds`). TibiaWiki `Stamina`
+    /// rev 321565 (2010-08-20): "Stamina is only drained when you are gaining experience
+    /// after killing a monster ... The minimum stamina you can lose is two minutes". The
+    /// 2008 page (rev 196009) already says so for 7.8; the 8.0 profile keeps combat drain.
+    pub kill_minutes: u16,
 }
 
 /// 8.1 party shared experience (TibiaWiki `Updates/8.10` rev 282785, `Party` rev 230370):
@@ -902,6 +908,7 @@ impl StaminaRules {
         happy_exp_percent: 0,
         no_loot_minutes: 0,
         half_exp_minutes: 0,
+        kill_minutes: 0,
     };
 
     /// Rules for a client version: 8.41 adds the offline-only regen steps and the premium
@@ -920,6 +927,7 @@ impl StaminaRules {
             happy_exp_percent: 50,
             no_loot_minutes: if v855 { 14 * 60 } else { 0 },
             half_exp_minutes: 14 * 60,
+            kill_minutes: 2,
         }
     }
 }
@@ -2095,6 +2103,8 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             )
             .max(0),
         );
+        r.kill_minutes =
+            saturate(num_or(lua, &stamina, "killMinutes", i64::from(r.kill_minutes)).max(0));
         if let Ok(Value::Table(happy)) = stamina.get::<Value>("happyHour") {
             r.happy_minutes =
                 saturate(num_or(lua, &happy, "minutes", i64::from(r.happy_minutes)).max(0));
@@ -2306,6 +2316,7 @@ mod tests {
                 happy_exp_percent: 50,
                 no_loot_minutes: 840,
                 half_exp_minutes: 840,
+                kill_minutes: 2,
             }
         );
         assert_eq!(era_800.stamina_rules, StaminaRules::CLASSIC);
@@ -2489,7 +2500,7 @@ mod tests {
         let lua = Lua::new();
         lua.load(
             r"formulas = { stamina = { hours = 42, offlineDelaySeconds = 60, regenOnline = true,
-              noLootMinutes = 100, halfExpMinutes = 200,
+              noLootMinutes = 100, halfExpMinutes = 200, killMinutes = 3,
               happyHour = { minutes = 30, regenSeconds = 900, expPercent = 25 } } }",
         )
         .exec()
@@ -2505,6 +2516,7 @@ mod tests {
                 happy_exp_percent: 25,
                 no_loot_minutes: 100,
                 half_exp_minutes: 200,
+                kill_minutes: 3,
             }
         );
         // 8.41 alone: hour 42 at 1 per 12 minutes, loot kept.

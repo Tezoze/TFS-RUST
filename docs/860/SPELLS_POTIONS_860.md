@@ -114,7 +114,8 @@ All are premium support spells (group 2, 1 s exhaust). Percentages are of the ra
   The party buffs and the skill potions share one slot; Heal Party has its own.
 - **Restrictions.** A forbidden spell or rune is refused with "Sorry, not possible." before any
   mana is spent.
-- The buffs are not saved on logout.
+- The buffs are saved on logout with the other conditions (`condition_blob.rs`): skills, speed,
+  restrictions and the time left, so a relog does not end them.
 
 ## Conjuring spells
 

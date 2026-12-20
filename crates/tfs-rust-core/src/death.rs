@@ -409,6 +409,15 @@ pub fn handle_creature_death(
                     if world.mechanics.profile.stamina_max_minutes > 0 && k.stamina_minutes == 0 {
                         continue;
                     }
+                    // 8.60: experience from a creature is what spends stamina.
+                    if !is_pvp_kill {
+                        crate::stamina::spend_on_kill(
+                            &mut k.stamina_minutes,
+                            &mut k.stamina_hunt_ms,
+                            decay_now,
+                            world.mechanics.profile.stamina_rules.kill_minutes,
+                        );
+                    }
                     let old_level = k.level;
                     if k.add_experience(share, step_speed_model) {
                         leveled_killers.push(*killer_id);

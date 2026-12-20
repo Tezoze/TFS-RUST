@@ -236,7 +236,8 @@ pub struct Player {
     pub stamina_minutes: u16,
     /// Milliseconds at rest toward the next recovered stamina minute.
     pub stamina_rest_ms: u64,
-    /// Milliseconds in combat toward the next spent stamina minute.
+    /// Milliseconds in combat toward the next spent stamina minute; with
+    /// `StaminaRules::kill_minutes` the server time the kills paid for (`spend_on_kill`).
     pub stamina_hunt_ms: u64,
     /// Offline training time in ms (`players.offlinetraining_time` / C++ `offlineTrainingTime`).
     pub offline_training_ms: u32,

@@ -547,6 +547,10 @@ pub fn apply_loaded_player(
         let (sex, account_type) = (player.sex, player.account_type);
         crate::player::outfit_check::check_outfit(&mut player.base.outfit, sex, account_type);
     }
+    crate::condition_blob::rebase_loaded_buffs(
+        &mut player.base.active_conditions,
+        world.clock.server_ms,
+    );
     // 772 `TPlayer::LoadData` restores the exhaust and mute timers (`crplayer.cc:504-510`).
     world.restore_relog_timers(PlayerGuid::new(guid), &mut player);
     player.operating_system = operating_system;

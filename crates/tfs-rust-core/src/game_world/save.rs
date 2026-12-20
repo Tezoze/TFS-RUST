@@ -182,8 +182,10 @@ impl GameWorld {
 
         // TFS `players.conditions` blob — `IOLoginData::savePlayer` (`iologindata.cpp:647-654`).
         // 772 persists the same buffs as skill Cycle fields (`crplayer.cc` skill Save).
-        let conditions_blob =
-            crate::condition_blob::serialize_conditions(&player.base.active_conditions);
+        let conditions_blob = crate::condition_blob::serialize_conditions(
+            &player.base.active_conditions,
+            self.clock.server_ms,
+        );
         row.conditions = if conditions_blob.is_empty() {
             None
         } else {

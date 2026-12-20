@@ -89,7 +89,7 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | Outfit window shows the outfit name | Wire | done (`send_outfit_window_860` sends names) |
 | 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | shared (bank code exists) |
 | 790 | House furniture is player-placed; window shutters | Content | not done: map content (houses, windows), and the map has no version overlay |
-| 790 | Slime poison weaker, cannot kill | Content | done for 860 (`data/versions/860/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; 800 keeps the 7.72 slime) |
+| 790 | Slime poison weaker, cannot kill | Content | done for 860 (`data/versions/860/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; 800 keeps the 7.72 slime). A poison is not saved on logout in any version (its timer is the damage pool), so a relog ends it rather than making it lethal; the `non_lethal` mark is saved with any condition that is saved (attribute 201) |
 | 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.60: `data/versions/860/scripts/chatchannels` (chat channels now load through the overlays): Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (wiki `Updates/7.9` rev 257208, `Channels` rev 296717). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
 | 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row) |
 
@@ -192,7 +192,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 841 | Message size check | Wire | done (inner `u16` length after the adler32, `initial_buffer_position` 8) |
 | 841 | Death penalty curve: 10% to level 24, then falls by level; skills use the same percent | Mechanic | done (`death_penalty_model` curve from 841) |
 | 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | done for the loss: `death_loss_fraction_841` (×0.7 promoted, ×0.92 per blessing) and `item_loss_permille_841` (containers 100/70/45/25/10/0%, items a tenth; `Death` rev 315355, `Blessings` rev 317823). Price by level not done (needs the blesser NPC scripts in the overlay) |
-| 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `stamina_share`); regen only offline, checked: wiki `Stamina` rev 321565 "To regenerate stamina, you must be logged off" |
+| 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `stamina_share`); regen only offline, checked: wiki `Stamina` rev 321565 "To regenerate stamina, you must be logged off". Spent only on creature kills that give experience, at least 2 minutes per kill (`stamina_rules.kill_minutes`, `stamina.rs` `spend_on_kill`; rev 321565 "only drained when you are gaining experience after killing a monster ... minimum ... two minutes"); the wiki gives no pace for a running hunt, so a kill within a minute after the paid time costs 1 minute (TFS) |
 | 841 | 2 s attack delay after floor change, teleport, travel, levitate, house kick | Mechanic | done (`pvp_rules.move_attack_delay_ms` 2000, `Updates/8.41` rev 231312): any floor change or move of more than one square; aggressive spells and runes get "You are exhausted" |
 | 841 | True invisibility: invisible creatures are not sent | Wire + Mechanic | **gated at 780** (`monster_invis_removes_from_tile`, citing 8.0 source); the wiki puts it at 8.41, so check |
 
@@ -313,7 +313,9 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 - **Rule Violations.** The 7.72 request queue on the 8.60 talk modes (`0xAE`-`0xB1` out,
   `0x9B`-`0x9D` in).
 - **Stamina.** `StaminaRules`: 8.41 offline regen steps and premium hour, 8.55 two-hour band
-  and no loot at 14 h.
+  and no loot at 14 h; spent only on creature kills, 2 minutes at least.
+- **Saved conditions.** The 8.4 buff spells and 8.0 skill potions are saved with the other
+  conditions in `players.conditions` (own attribute 200 in the blob, `condition_blob.rs`).
 
 - **NPC trades.** 159 NPCs open the 8.60 trade window on `trade` with their 8.60 goods and
   prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
@@ -323,8 +325,7 @@ map areas the 7.72 map lacks (shrines, swimming, marriage, Island of Destiny), t
 kick, switching the 8.4 spell pairs at an NPC, the creature attacks the wiki gives no 8.60
 numbers for (speed, armor, the demon's 8.11 haste and paralyze;
 [MONSTERS_860.md](MONSTERS_860.md)), and every row above still marked **check**.
-Stamina, party, channels and reports: the 2010 wiki drains stamina only while gaining experience
-(at least 2 minutes per kill), the shard still drains it in combat; report limits and
+Party, channels and reports: report limits and
 customer-support handling need a website system; the `0xF2` answer texts are the shard's own.
 PvP: blessing prices by level (blesser NPCs not in the overlay), guild wars (declared on the
 website; no war tables), Burst Arrow's black-skull block. Also open: creatures that cause freezing, dazzled or cursed,

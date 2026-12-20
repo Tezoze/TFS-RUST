@@ -90,6 +90,30 @@ pub fn offline_regen(
     minutes + gained as u16
 }
 
+/// Stamina spent on a creature kill that gives experience (`StaminaRules::kill_minutes`).
+/// TibiaWiki `Stamina` rev 321565 (2010-08-20): "Stamina is only drained when you are
+/// gaining experience after killing a monster ... The minimum stamina you can lose is two
+/// minutes, even if you kill just one monster", and the pool lasts "42 hours" of hunting.
+/// The wiki gives no pace for a running hunt; like TFS, a kill within a minute after the
+/// paid time costs one minute, any other kill `kill_minutes`, and kills inside the paid
+/// time cost nothing. `paid_until_ms` is the server time the spent minutes cover.
+/// Returns true when the bar changed.
+pub fn spend_on_kill(
+    minutes: &mut u16,
+    paid_until_ms: &mut u64,
+    now_ms: u64,
+    kill_minutes: u16,
+) -> bool {
+    if kill_minutes == 0 || *minutes == 0 || (*paid_until_ms != 0 && now_ms < *paid_until_ms) {
+        return false;
+    }
+    let hunting = *paid_until_ms != 0 && now_ms - *paid_until_ms <= 60_000;
+    let spent = if hunting { 1 } else { kill_minutes };
+    *minutes = minutes.saturating_sub(spent);
+    *paid_until_ms = now_ms.saturating_add(u64::from(spent) * 60_000);
+    true
+}
+
 impl GameWorld {
     /// Rest regen and combat drain. Called once per creature-counter fire.
     pub(crate) fn tick_stamina(&mut self) {
@@ -103,6 +127,9 @@ impl GameWorld {
         } else {
             0
         };
+        // With `kill_minutes` only creature kills spend stamina (`spend_on_kill`), and
+        // `stamina_hunt_ms` holds the time those kills paid for.
+        let kill_drain = self.mechanics.profile.stamina_rules.kill_minutes > 0;
         let drain_ms = u64::from(self.mechanics.profile.stamina_drain_seconds).saturating_mul(1000);
         let round_nr = self.clock.round_nr;
         let mut changed: Vec<CreatureId> = Vec::new();
@@ -117,7 +144,7 @@ impl GameWorld {
             let hunting = p.earliest_logout_round > round_nr;
             if hunting {
                 p.stamina_rest_ms = 0;
-                if drain_ms == 0 || p.stamina_minutes == 0 {
+                if kill_drain || drain_ms == 0 || p.stamina_minutes == 0 {
                     continue;
                 }
                 p.stamina_hunt_ms = p.stamina_hunt_ms.saturating_add(TICK_MS);
@@ -127,7 +154,9 @@ impl GameWorld {
                     changed.push(cid);
                 }
             } else {
-                p.stamina_hunt_ms = 0;
+                if !kill_drain {
+                    p.stamina_hunt_ms = 0;
+                }
                 if regen_ms == 0 || p.stamina_minutes >= max {
                     p.stamina_rest_ms = 0;
                     continue;
@@ -224,6 +253,49 @@ mod tests {
             panic!("player");
         };
         assert_eq!(p.stamina_minutes, 9);
+    }
+
+    #[test]
+    fn combat_860_spends_nothing_without_kills() {
+        let mut world = minimal_world();
+        world.mechanics.profile.stamina_drain_seconds = 1;
+        world.mechanics.profile.stamina_rules = StaminaRules::for_version(860);
+        let mut player = test_player("Hunt", Position::new(100, 100, 7));
+        player.stamina_minutes = 10;
+        player.stamina_hunt_ms = 5000;
+        player.earliest_logout_round = 50;
+        let cid = insert_player(&mut world, player);
+        world.clock.round_nr = 5;
+        for _ in 0..3 {
+            world.tick_stamina();
+        }
+        let p = world.creatures.player(cid).unwrap();
+        assert_eq!((p.stamina_minutes, p.stamina_hunt_ms), (10, 5000));
+    }
+
+    #[test]
+    fn kills_spend_two_minutes_alone_then_one_per_minute() {
+        let (mut m, mut paid) = (100u16, 0u64);
+        // A lone kill: two minutes.
+        assert!(spend_on_kill(&mut m, &mut paid, 1_000_000, 2));
+        assert_eq!((m, paid), (98, 1_120_000));
+        // Kills inside the paid time are free.
+        assert!(!spend_on_kill(&mut m, &mut paid, 1_119_999, 2));
+        assert_eq!(m, 98);
+        // Hunting on: one minute per minute.
+        assert!(spend_on_kill(&mut m, &mut paid, 1_150_000, 2));
+        assert_eq!((m, paid), (97, 1_210_000));
+        // A kill more than a minute after the paid time: two minutes again.
+        assert!(spend_on_kill(&mut m, &mut paid, 1_270_001, 2));
+        assert_eq!(m, 95);
+        // Never below zero; off when `kill_minutes` is 0.
+        let (mut one, mut p1) = (1u16, 0u64);
+        assert!(spend_on_kill(&mut one, &mut p1, 5, 2));
+        assert_eq!(one, 0);
+        assert!(!spend_on_kill(&mut one, &mut p1, 10_000_000, 2));
+        let (mut m0, mut p0) = (50u16, 0u64);
+        assert!(!spend_on_kill(&mut m0, &mut p0, 5, 0));
+        assert_eq!(m0, 50);
     }
 
     #[test]

@@ -295,11 +295,12 @@ impl GameWorld {
         // `~TMonster` grants experience before `~TCreature` places the corpse
         // (`crnonpl.cc:2113`). Pack `onDeath` runs after the race corpse is on the tile.
         let grant_monster_xp = !is_player && !is_summon;
+        // The killer's stamina before this kill spends any (`StaminaRules::kill_minutes`).
+        let loot_destroyed = self.stamina_destroys_loot(victim);
         if grant_monster_xp {
             self.run_handle_creature_death(victim, false, true, None, None);
         }
 
-        let loot_destroyed = self.stamina_destroys_loot(victim);
         let loot_owner = self.loot_message_owner(victim);
         let corpse_snapshot = self.creatures.get(victim).and_then(|k| {
             let CreatureKind::Monster(m) = k else {
@@ -777,6 +778,11 @@ mod tests {
     /// A rat carrying one item, killed by Hero with `stamina` minutes under the 8.60 rules.
     /// Returns whether the item still exists after the death.
     fn loot_survives_kill_860(stamina: u16) -> bool {
+        kill_rat_860(stamina).0
+    }
+
+    /// `loot_survives_kill_860`, plus Hero's stamina after the kill.
+    fn kill_rat_860(stamina: u16) -> (bool, u16) {
         let mut world = beat_driven_test_world();
         world.mechanics.profile.stamina_max_minutes = 42 * 60;
         world.mechanics.profile.stamina_rules = crate::formulas::StaminaRules::for_version(860);
@@ -788,6 +794,7 @@ mod tests {
             m.base.health = 1;
             m.base.max_health = 1;
             m.base.drop_loot = true;
+            m.experience = 5;
             m.inventory.equipment[4] = Some(carried);
         }
         let mut hero = test_player("Hero", pos);
@@ -806,7 +813,14 @@ mod tests {
         assert!(applied > 0);
         world.process_creatures();
         assert!(!world.creatures.contains_key(monster));
-        world.items.get(carried).is_some()
+        let left = world.creatures.player(player).unwrap().stamina_minutes;
+        (world.items.get(carried).is_some(), left)
+    }
+
+    /// 8.60: a creature kill that gives experience spends at least two minutes of stamina.
+    #[test]
+    fn a_kill_860_spends_two_minutes_of_stamina() {
+        assert_eq!(kill_rat_860(20 * 60).1, 20 * 60 - 2);
     }
 
     #[test]
