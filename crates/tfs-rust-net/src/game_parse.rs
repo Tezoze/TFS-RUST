@@ -164,12 +164,21 @@ pub fn parse_game_opcode(
             })
         }
         // C++ reads one `uint32_t`; second read is commented out (`src/protocolgame.cpp` ~1034).
-        C::ATTACK => Ok(GamePacket::Attack {
-            creature_id: msg.read_u32()?,
-        }),
-        C::FOLLOW => Ok(GamePacket::Follow {
-            creature_id: msg.read_u32()?,
-        }),
+        // The 8.60 client appends a u32 sequence to attack/follow (`CLIENT_860_SEND.md` 0xA1/0xA2).
+        C::ATTACK => {
+            let creature_id = msg.read_u32()?;
+            if version.caps().attack_sequence {
+                msg.read_u32()?;
+            }
+            Ok(GamePacket::Attack { creature_id })
+        }
+        C::FOLLOW => {
+            let creature_id = msg.read_u32()?;
+            if version.caps().attack_sequence {
+                msg.read_u32()?;
+            }
+            Ok(GamePacket::Follow { creature_id })
+        }
         C::PARTY_INVITE => Ok(GamePacket::PartyInvite {
             target_id: msg.read_u32()?,
         }),
@@ -183,8 +192,13 @@ pub fn parse_game_opcode(
             target_id: msg.read_u32()?,
         }),
         C::PARTY_LEAVE => Ok(GamePacket::PartyLeave),
+        // The 8.60 client sends `u32 active` (`CLIENT_860_SEND.md` 0xA8); earlier clients a u8.
         C::PARTY_SHARE_EXPERIENCE => Ok(GamePacket::PartyShareExperience {
-            active: msg.read_u8()? == 1,
+            active: if version.raw() == 860 {
+                msg.read_u32()? == 1
+            } else {
+                msg.read_u8()? == 1
+            },
         }),
         C::CREATE_PRIVATE_CHANNEL => Ok(GamePacket::CreatePrivateChannel),
         C::CHANNEL_INVITE => Ok(GamePacket::ChannelInvite {
@@ -303,7 +317,7 @@ fn parse_auto_walk(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result
         // is a valid packet that only clears the walk.
         772 => msg.unread_bytes() < n,
         // `800src/protocolgame.cpp` `parseAutoWalk` ~734: empty or truncated, no 128 cap.
-        800 | 1098 => n == 0 || msg.unread_bytes() != n,
+        800 | 860 | 1098 => n == 0 || msg.unread_bytes() != n,
         other => unreachable!("unsupported protocol version {other}"),
     };
     if len_invalid {
@@ -392,7 +406,7 @@ fn parse_set_outfit(msg: &mut NetworkMessage, version: ProtocolVersion) -> Resul
     let look_feet = msg.read_u8()?;
     let (look_addons, look_mount) = match version.raw() {
         772 => (0u8, 0u16),
-        800 => (msg.read_u8()?, 0u16),
+        800 | 860 => (msg.read_u8()?, 0u16),
         1098 => (msg.read_u8()?, msg.read_u16()?),
         other => unreachable!("unsupported protocol version {other}"),
     };
@@ -443,6 +457,12 @@ fn say_field(speak_class: u8, version: ProtocolVersion) -> SayField {
         800 => match speak_class {
             4 | 11 | 7 => SayField::Receiver, // PRIVATE, PRIVATE_RED, RVR_ANSWER
             5 | 10 | 14 => SayField::Channel, // CHANNEL_Y, CHANNEL_R1, CHANNEL_R2
+            _ => SayField::None,
+        },
+        // 8.60 client `0x96` senders (0x4077a0 / 0x407c50 in `CLIENT_860_SEND.md`).
+        860 => match speak_class {
+            6 | 10 | 14 | 18 => SayField::Receiver, // PRIVATE, GM_ANSWER, GM_MESSAGE, ANONYMOUS_MESSAGE
+            7 | 8 | 13 | 17 => SayField::Channel, // CHANNEL_CALL, CHANNEL_MESSAGE, GM/ANON CHANNELCALL
             _ => SayField::None,
         },
         1098 => match speak_class {
@@ -505,8 +525,13 @@ fn parse_say(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result<GameP
         ));
     }
     // 772 speak classes are what `game_world_chat` switches on. The 8.00 client uses
-    // the same numbers. 1098 still needs a full wire→core translation (CH-8).
-    let speak_class = wire_class;
+    // the same numbers; the 8.60 client's are renumbered and mapped back here.
+    // 1098 still needs a full wire→core translation (CH-8).
+    let speak_class = if version.caps().talk_modes_840 {
+        crate::talk_modes::from_840(wire_class)
+    } else {
+        wire_class
+    };
     Ok(GamePacket::Say(SayPayload {
         speak_class,
         channel_id,
@@ -571,4 +596,74 @@ fn parse_rule_violation(msg: &mut NetworkMessage) -> Result<GamePacket> {
         translation,
         statement_id,
     }))
+}
+
+#[cfg(test)]
+mod tests_860 {
+    use super::*;
+
+    fn parse(bytes: &[u8]) -> (GamePacket, usize) {
+        let mut msg = NetworkMessage::from_bytes(bytes);
+        let (_, p) = parse_game_packet(&mut msg, ProtocolVersion::V860).expect("parse");
+        (p, msg.unread_bytes())
+    }
+
+    #[test]
+    fn attack_and_follow_consume_the_sequence() {
+        let (p, left) = parse(&[0xA1, 1, 0, 0, 0x40, 7, 0, 0, 0]);
+        assert!(matches!(
+            p,
+            GamePacket::Attack {
+                creature_id: 0x4000_0001
+            }
+        ));
+        assert_eq!(left, 0);
+        let (p, left) = parse(&[0xA2, 2, 0, 0, 0x40, 8, 0, 0, 0]);
+        assert!(matches!(
+            p,
+            GamePacket::Follow {
+                creature_id: 0x4000_0002
+            }
+        ));
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn shared_exp_reads_u32() {
+        let (p, left) = parse(&[0xA8, 1, 0, 0, 0]);
+        assert!(matches!(
+            p,
+            GamePacket::PartyShareExperience { active: true }
+        ));
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn say_private_and_channel_map_back_to_772_classes() {
+        // 6 PRIVATE_MESSAGE + receiver "Bob" + text "hi" → 772 PRIVATE (4).
+        let (p, _) = parse(&[0x96, 6, 3, 0, b'B', b'o', b'b', 2, 0, b'h', b'i']);
+        let GamePacket::Say(s) = p else { panic!() };
+        assert_eq!(
+            (s.speak_class, s.receiver.as_str(), s.text.as_str()),
+            (4, "Bob", "hi")
+        );
+        // 8 CHANNEL_MESSAGE + channel 5 → 772 CHANNEL_Y (5).
+        let (p, _) = parse(&[0x96, 8, 5, 0, 2, 0, b'h', b'i']);
+        let GamePacket::Say(s) = p else { panic!() };
+        assert_eq!((s.speak_class, s.channel_id), (5, 5));
+        // 4 TO_NPC → plain say.
+        let (p, _) = parse(&[0x96, 4, 2, 0, b'h', b'i']);
+        let GamePacket::Say(s) = p else { panic!() };
+        assert_eq!(s.speak_class, 1);
+    }
+
+    #[test]
+    fn set_outfit_reads_addons_without_mount() {
+        let (p, left) = parse(&[0xD3, 128, 0, 1, 2, 3, 4, 3]);
+        let GamePacket::SetOutfit(o) = p else {
+            panic!()
+        };
+        assert_eq!((o.look_type, o.look_addons, o.look_mount), (128, 3, 0));
+        assert_eq!(left, 0);
+    }
 }

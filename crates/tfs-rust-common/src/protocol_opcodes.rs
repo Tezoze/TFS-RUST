@@ -257,6 +257,23 @@ pub mod client {
             // Classic 8.0 is the 772 set plus the quest log (`0xF0` / `0xF1`), which
             // the 8.00 client added. Market and mount (`800src` OT extras) stay out.
             800 => is_supported_v772(op) || op == QUEST_LOG || op == QUEST_LINE,
+            // 8.60 adds the NPC trade window (8.2), close-NPC-channel and the `0xF2` player
+            // report. The 7.72 rule-violation trio and `0xE7` stay. Sender list:
+            // `docs/860/CLIENT_860_SEND.md` §4 (all 64 send sites of the real client).
+            860 => {
+                is_supported_v772(op)
+                    || matches!(
+                        op,
+                        QUEST_LOG
+                            | QUEST_LINE
+                            | LOOK_IN_SHOP
+                            | PURCHASE
+                            | SALE
+                            | CLOSE_SHOP
+                            | CLOSE_NPC_CHANNEL
+                            | RULE_VIOLATION_REPORT
+                    )
+            }
             1098 => is_supported_v1098(op),
             _ => false,
         }

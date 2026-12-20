@@ -111,7 +111,7 @@ impl GameWorld {
             look_feet: o.look_feet,
             look_addons: 0,
             look_mount: 0,
-            look_type_ex: o.look_type_ex,
+            look_type_ex: crate::login_out::wire_look_type_ex(self, o.look_type_ex),
         };
         let msg = self.codec.encode_creature_outfit(wire_id, &wire);
         // `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)` (`operate.cc:61-90`): knowers in

@@ -438,9 +438,24 @@ impl ItemDatabase {
             }
         }
         link_bed_transforms(&mut items);
+        // Wire id → catalog id. An item that is sent as itself owns its id; otherwise the
+        // lowest catalog id disguised as that wire id does (the 8.60 catalog sends 1000+
+        // types under their 8.60 client ids). Ids nobody sends map to themselves.
         let mut client_to_server = std::collections::HashMap::with_capacity(items.len());
         for id in items.keys() {
             client_to_server.insert(*id, *id);
+        }
+        let mut disguised: Vec<(u16, u16)> = items
+            .values()
+            .filter(|t| t.client_id != t.id)
+            .map(|t| (t.client_id, t.id))
+            .collect();
+        disguised.sort_unstable();
+        for (wire, id) in disguised.into_iter().rev() {
+            let owned_by_self = items.get(&wire).is_some_and(|t| t.client_id == wire);
+            if !owned_by_self {
+                client_to_server.insert(wire, id);
+            }
         }
         Ok(Self {
             items: crate::items::key_by_item_type_id(items),
@@ -891,6 +906,46 @@ mod tests {
         let gold = db.items.get(&ItemTypeId(3031)).expect("gold");
         assert_eq!(gold.name, "gold coin");
         assert!(gold.stackable());
+    }
+
+    /// The 8.60 catalog is the 8.0 catalog sent under real 8.60 client ids
+    /// (`docs/860/ITEM_IDS_860.md`).
+    #[test]
+    fn catalog_860_sends_8_60_client_ids() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/860/items.ron");
+        let db = ItemDatabase::load_ron(&path).expect("860 items.ron");
+        // 7.72 grass 102 is gone from the 8.60 client (102 is a flower there); it is
+        // sent as the 8.60 grass, and the reverse lookup resolves that id to itself.
+        assert_eq!(db.wire_id_for_server(ItemTypeId(102)), 4515);
+        assert_eq!(db.server_for_wire(4515), ItemTypeId(4515));
+        // Same ids where the client did not change.
+        assert_eq!(db.wire_id_for_server(ItemTypeId(3031)), 3031);
+        // 8.60 runes stack (the client reads a count byte for them).
+        let sd = db.items.get(&ItemTypeId(3155)).expect("sudden death rune");
+        assert!(sd.stackable());
+        // Every type is sent as an id the 8.60 client has (Tibia.dat: 11703 items).
+        for t in db.items.values() {
+            assert!(t.client_id <= 11703, "{} sent as {}", t.id, t.client_id);
+        }
+    }
+
+    #[test]
+    fn reverse_wire_map_prefers_the_type_sent_as_itself() {
+        let text = r#"
+            ItemCatalog(items: [
+                Item(id: 200, name: "a", disguise: 300),
+                Item(id: 250, name: "b", disguise: 300),
+                Item(id: 300, name: "c", disguise: 400),
+                Item(id: 400, name: "d"),
+            ])
+        "#;
+        let db = ItemDatabase::from_ron_str(text, Path::new("items.ron")).expect("ron");
+        // 300 is not sent as itself, so the lowest type disguised as 300 owns it.
+        assert_eq!(db.server_for_wire(300), ItemTypeId(200));
+        // 400 is sent as itself.
+        assert_eq!(db.server_for_wire(400), ItemTypeId(400));
+        // Unknown ids pass through.
+        assert_eq!(db.server_for_wire(999), ItemTypeId(999));
     }
 
     /// Every OTB `itemflags_t` bit on the live catalog is set on the matching ron item.

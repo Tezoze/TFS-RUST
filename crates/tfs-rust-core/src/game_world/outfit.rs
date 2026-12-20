@@ -12,7 +12,7 @@ use tfs_rust_net::Codec;
 use tfs_rust_net::creature_encode::OutfitWire;
 use tfs_rust_net::outgoing_extra::{
     send_outfit_window, send_outfit_window_772_classic, send_outfit_window_772_otclient,
-    send_outfit_window_800,
+    send_outfit_window_800, send_outfit_window_860,
 };
 
 use crate::creature::{CreatureKind, Outfit, OutfitEntry};
@@ -82,7 +82,7 @@ impl GameWorld {
                     send_outfit_window_772_classic(&current, first, last)
                 }
             }
-            Codec::V1098(_) | Codec::V800(_) => {
+            Codec::V1098(_) | Codec::V800(_) | Codec::V860(_) => {
                 let owned = match self.creatures.get(cid) {
                     Some(CreatureKind::Player(p)) => p.outfits.clone(),
                     _ => Vec::new(),
@@ -108,6 +108,8 @@ impl GameWorld {
                     .collect();
                 if matches!(self.codec, Codec::V800(_)) {
                     send_outfit_window_800(&current, &refs)
+                } else if matches!(self.codec, Codec::V860(_)) {
+                    send_outfit_window_860(&current, &refs)
                 } else {
                     send_outfit_window(&current, &refs, &[])
                 }
@@ -128,7 +130,7 @@ impl GameWorld {
         }
         let addons = match &self.codec {
             Codec::V772(_) => 0u8,
-            Codec::V1098(_) | Codec::V800(_) => payload.look_addons,
+            Codec::V1098(_) | Codec::V800(_) | Codec::V860(_) => payload.look_addons,
         };
         // Mounts not wired yet — ignore client lookMount (same as missing mount entry).
         let _ = payload.look_mount;
@@ -220,7 +222,10 @@ impl GameWorld {
             look_feet: outfit.look_feet.clamp(0, 255) as u8,
             look_addons: outfit.look_addons.clamp(0, 255) as u8,
             look_mount: 0,
-            look_type_ex: outfit.look_type_ex.clamp(0, i32::from(u16::MAX)) as u16,
+            look_type_ex: crate::login_out::wire_look_type_ex(
+                self,
+                outfit.look_type_ex.clamp(0, i32::from(u16::MAX)) as u16,
+            ),
         };
         let msg = self.codec.encode_creature_outfit(wire_id, &wire);
         self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
@@ -252,7 +257,7 @@ impl GameWorld {
                 }
                 p.outfits.iter().any(|e| e.look_type == look_type)
             }
-            Codec::V1098(_) | Codec::V800(_) => {
+            Codec::V1098(_) | Codec::V800(_) | Codec::V860(_) => {
                 if def.unlocked && addons == 0 {
                     return true;
                 }

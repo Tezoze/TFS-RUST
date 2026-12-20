@@ -5,8 +5,8 @@
 //! `hasShopItemForSale` — `player.cpp`; `Npc::onPlayerTrade` — `npc.cpp`.
 //! Wire: TVP / TFS `ProtocolGame::sendShop` (0x7A) / `sendSaleItemList` (0x7B) / `sendCloseShop` (0x7C).
 
+use tfs_rust_common::ConnId;
 use tfs_rust_common::ItemTypeId;
-use tfs_rust_common::{ConnId, ProtocolVersion};
 use tfs_rust_net::codec::client_color_to_fluid_800;
 use tfs_rust_net::item_encode::client_fluid_to_server;
 use tfs_rust_net::outgoing_extra::{
@@ -290,7 +290,7 @@ impl GameWorld {
         let Some(conn) = self.conn_for_creature(player) else {
             return;
         };
-        let pkt = send_sale_item_list(coins, &sale_counts);
+        let pkt = send_sale_item_list(coins, &sale_counts, self.codec.version());
         self.enqueue_outgoing(conn, pkt.into_bytes());
     }
 
@@ -380,7 +380,7 @@ impl GameWorld {
                     entry.name.clone()
                 };
                 Some(ShopItemWire {
-                    client_id: entry.item_id.get(),
+                    client_id: self.items_db.wire_id_for_server(entry.item_id),
                     fluid_subtype: entry.sub_type,
                     is_fluid: it.is_splash() || it.is_fluid_container(),
                     real_name: display_name,
@@ -419,7 +419,7 @@ impl GameWorld {
             };
             let count = self.player_get_item_type_count(player, entry.item_id, subtype_query);
             if count > 0 {
-                let client_id = entry.item_id.get();
+                let client_id = self.items_db.wire_id_for_server(entry.item_id);
                 out.push((client_id, count.min(u32::from(u8::MAX)) as u8));
             }
         }
@@ -686,14 +686,14 @@ impl GameWorld {
         count: u8,
     ) -> Option<(u16, u8)> {
         let _ = player;
-        if !self.items_db.items.contains_key(&ItemTypeId(client_id)) {
+        let server_id = self.items_db.server_for_wire(client_id).get();
+        if !self.items_db.items.contains_key(&ItemTypeId(server_id)) {
             return None;
         }
-        let server_id = client_id;
         let it = self.items_db.items.get(&ItemTypeId(server_id))?;
         let sub_type = if it.is_splash() || it.is_fluid_container() {
             // 8.0 echoes a color index (`reverseFluidMap`). 7.72 / 10.98 echo `fluidMap`.
-            if self.codec.version() == ProtocolVersion::V800 {
+            if matches!(self.codec.version().raw(), 800 | 860) {
                 client_color_to_fluid_800(count)
             } else {
                 client_fluid_to_server(count)

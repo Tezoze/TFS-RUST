@@ -18,8 +18,15 @@ const MAX_COALESCED_PAYLOAD_772: usize = 16_384;
 const MAX_COALESCED_PAYLOAD_1098: usize = 65_476;
 
 /// Max concatenated opcode bytes in one outbound XTEA frame for `caps`.
+///
+/// With [`ProtocolCaps::max_outer_frame_len`] the payload is what fits in that outer
+/// length after the checksum, the inner `u16` and XTEA padding (8.60: 16382).
 #[must_use]
 pub fn max_coalesced_payload(caps: &ProtocolCaps) -> usize {
+    if let Some(max_outer) = caps.max_outer_frame_len {
+        let cipher = (max_outer - checksum_prefix_len(caps)) / 8 * 8;
+        return cipher - 2;
+    }
     if caps.adler_checksum {
         MAX_COALESCED_PAYLOAD_1098
     } else {
@@ -79,7 +86,11 @@ pub fn encode_payload_frame(
     out.clear();
     out.reserve(header + plain_len);
     out.resize(header + 2, 0);
+    let start = out.len();
     out.extend_from_slice(payload);
+    if caps.talk_modes_840 {
+        crate::talk_modes::to_840_in_place(&mut out[start..]);
+    }
     finalize_xtea_frame(out, 0, payload.len(), keys, caps);
 }
 
@@ -125,7 +136,11 @@ fn encode_one_coalesced_frame_with_limit<P: AsRef<[u8]>>(
         if payload_len > 0 && payload_len.saturating_add(p.len()) > max_payload {
             break;
         }
+        let start = out.len();
         out.extend_from_slice(p);
+        if caps.talk_modes_840 {
+            crate::talk_modes::to_840_in_place(&mut out[start..]);
+        }
         payload_len += p.len();
         consumed += 1;
         if payload_len >= max_payload {
@@ -342,5 +357,28 @@ mod tests {
         let mut out = vec![0xff];
         encode_coalesced_frames(&[Vec::new(), Vec::new()], &keys(), &caps, &mut out);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn v860_frame_fits_the_client_buffer_and_renumbers_talk_modes() {
+        let caps = ProtocolCaps::for_version(ProtocolVersion::V860);
+        assert_eq!(max_coalesced_payload(&caps), 16_382);
+        let keys = keys();
+        let mut packets = vec![vec![0xB4u8, 21, 0, 0]];
+        packets.extend((0..400).map(|_| vec![0x6Au8; 100]));
+        let mut out = Vec::new();
+        encode_coalesced_frames(&packets, &keys, &caps, &mut out);
+        let mut at = 0;
+        let mut first = true;
+        while at < out.len() {
+            let outer = u16::from_le_bytes([out[at], out[at + 1]]) as usize;
+            assert!(outer <= 16_392, "outer length {outer}");
+            if first {
+                let plain = decrypt_frame(&out[at..at + 2 + outer], &keys, &caps);
+                assert_eq!(&plain[..2], &[0xB4, 24]);
+                first = false;
+            }
+            at += 2 + outer;
+        }
     }
 }

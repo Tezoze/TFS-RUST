@@ -1216,7 +1216,7 @@ impl GameWorld {
                 self.enqueue_outgoing(conn, send_inventory_slot_empty(slot).into_bytes());
                 return;
             }
-            let cid_client = sid;
+            let cid_client = ItemTypeId(self.items_db.wire_id_for_server(sid));
             if cid_client == ItemTypeId(0) {
                 self.enqueue_outgoing(conn, send_inventory_slot_empty(slot).into_bytes());
                 return;
@@ -1246,11 +1246,12 @@ impl GameWorld {
 
     /// `Game::playerEquipItem` — `game.cpp` ~1851–1877.
     pub fn player_quick_equip(&mut self, conn_id: ConnId, cid: CreatureId, sprite_id: u16) {
+        let wire_type = self.items_db.server_for_wire(sprite_id);
         let Some(server_id) = self
             .items_db
             .items
-            .contains_key(&ItemTypeId(sprite_id))
-            .then_some(sprite_id)
+            .contains_key(&wire_type)
+            .then_some(wire_type.get())
         else {
             self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;

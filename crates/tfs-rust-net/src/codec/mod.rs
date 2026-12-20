@@ -6,11 +6,13 @@ mod rights;
 mod v1098;
 mod v772;
 mod v800;
+mod v860;
 pub mod wire;
 
 pub use rights::BanishmentRights;
 pub use v772::Codec772;
 pub use v800::{Codec800, client_color_to_fluid_800, liquid_color_800};
+pub use v860::Codec860;
 pub use v1098::Codec1098;
 pub use wire::{
     AddCreatureWire, AnimatedTextWire, ChannelOpenWire, ChannelsDialogWire, CombatDamageNotifyWire,
@@ -873,12 +875,13 @@ impl ProtocolCodec for Codec772 {
     }
 }
 
-/// Zero-cost dispatcher for the active wire codec (`V1098`, `V772`, `V800`).
+/// Zero-cost dispatcher for the active wire codec (`V1098`, `V772`, `V800`, `V860`).
 #[derive(Debug, Clone, Copy)]
 pub enum Codec {
     V1098(Codec1098),
     V772(Codec772),
     V800(Codec800),
+    V860(Codec860),
 }
 
 impl Codec {
@@ -887,8 +890,9 @@ impl Codec {
             1098 => Ok(Self::V1098(Codec1098)),
             772 => Ok(Self::V772(Codec772)),
             800 => Ok(Self::V800(Codec800)),
+            860 => Ok(Self::V860(Codec860)),
             other => Err(format!(
-                "unsupported clientVersion `{other}` for wire codec (supported: 772, 800, 1098)"
+                "unsupported clientVersion `{other}` for wire codec (supported: 772, 800, 860, 1098)"
             )),
         }
     }
@@ -898,6 +902,7 @@ impl Codec {
             Self::V1098(c) => c.caps(),
             Self::V772(c) => c.caps(),
             Self::V800(c) => c.caps(),
+            Self::V860(c) => c.caps(),
         }
     }
 
@@ -906,6 +911,7 @@ impl Codec {
             Self::V1098(_) => ProtocolVersion::V1098,
             Self::V772(_) => ProtocolVersion::V772,
             Self::V800(_) => ProtocolVersion::V800,
+            Self::V860(_) => ProtocolVersion::V860,
         }
     }
 }
@@ -921,6 +927,7 @@ macro_rules! delegate_codec {
                     Self::V1098(c) => ProtocolCodec::$name(c, $($arg),*),
                     Self::V772(c) => ProtocolCodec::$name(c, $($arg),*),
                     Self::V800(c) => ProtocolCodec::$name(c, $($arg),*),
+                    Self::V860(c) => ProtocolCodec::$name(c, $($arg),*),
                 }
             }
         )+
@@ -1270,6 +1277,7 @@ impl ProtocolCodec for Codec {
             Self::V1098(c) => ProtocolCodec::encode_creature_speed(c, w),
             Self::V772(c) => ProtocolCodec::encode_creature_speed(c, w),
             Self::V800(c) => ProtocolCodec::encode_creature_speed(c, w),
+            Self::V860(c) => ProtocolCodec::encode_creature_speed(c, w),
         }
     }
 
@@ -1282,6 +1290,7 @@ impl ProtocolCodec for Codec {
             Self::V1098(c) => ProtocolCodec::encode_creature_outfit(c, creature_id, outfit),
             Self::V772(c) => ProtocolCodec::encode_creature_outfit(c, creature_id, outfit),
             Self::V800(c) => ProtocolCodec::encode_creature_outfit(c, creature_id, outfit),
+            Self::V860(c) => ProtocolCodec::encode_creature_outfit(c, creature_id, outfit),
         }
     }
 

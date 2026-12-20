@@ -13,7 +13,7 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::lua::scope::is_hotkey_use_position;
 use tfs_rust_common::ItemTypeId;
-use tfs_rust_common::{ConnId, Position, ProtocolVersion};
+use tfs_rust_common::{ConnId, Position};
 use tfs_rust_net::codec::client_color_to_fluid_800;
 use tfs_rust_net::item_encode::client_fluid_to_server;
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
@@ -94,18 +94,19 @@ impl GameWorld {
         if !self.hotkey_use_enabled() {
             return None;
         }
+        let wire_type = self.items_db.server_for_wire(sprite_id);
         let server_id = self
             .items_db
             .items
-            .contains_key(&ItemTypeId(sprite_id))
-            .then_some(sprite_id)?;
+            .contains_key(&wire_type)
+            .then_some(wire_type.get())?;
         let sub_type = self
             .items_db
             .items
             .get(&ItemTypeId(server_id))
             .filter(|it| it.is_fluid_container())
             .map_or(-1, |_| {
-                let fluid = if self.codec.version() == ProtocolVersion::V800 {
+                let fluid = if matches!(self.codec.version().raw(), 800 | 860) {
                     client_color_to_fluid_800(stack_pos)
                 } else {
                     client_fluid_to_server(stack_pos)

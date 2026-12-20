@@ -1012,7 +1012,7 @@ impl GameWorld {
         } else {
             self.script_env.write_windows.remove(&cid);
         }
-        let client_id = item_type;
+        let client_id = ItemTypeId(self.items_db.wire_id_for_server(item_type));
         let stackable = self.items_db.stackable_for_server(item_type);
         let splash = self.items_db.is_splash_or_fluid_for_server(item_type);
         let anim = self.items_db.is_animation_for_server(item_type);
