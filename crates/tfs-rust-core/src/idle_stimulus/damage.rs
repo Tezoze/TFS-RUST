@@ -58,6 +58,9 @@ impl GameWorld {
             return 0;
         }
         let healing = damage.primary.1 > 0 || damage.secondary.1 > 0;
+        if params.apply_condition.is_none() {
+            self.note_party_activity(attacker, target, healing);
+        }
         if let Some(attacker_id) = attacker
             && !healing
             && params.apply_condition.is_none()

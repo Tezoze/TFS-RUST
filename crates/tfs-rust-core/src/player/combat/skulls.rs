@@ -539,6 +539,10 @@ impl GameWorld {
             return PartyShield::None.into();
         };
 
+        // 8.1: a fellow member's shield shows the shared-experience state.
+        if let Some(shield) = self.party_shared_exp_shield(subject, observer) {
+            return shield.into();
+        }
         if self.player_party_leader_cid(observer, false) == Some(subject) {
             return PartyShield::Leader.into();
         }

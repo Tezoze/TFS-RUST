@@ -435,6 +435,11 @@ pub(crate) fn handle_game_packet(
                 world.remove_request_772(cid, &name);
             }
         }
+        GamePacket::RuleViolationReport(report) => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_report_860(cid, &report);
+            }
+        }
         GamePacket::CloseNpcChannel => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_close_npc_channel(cid);

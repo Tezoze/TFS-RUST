@@ -127,6 +127,27 @@ pub struct ProtocolCaps {
     /// to that player only, and the client's NPC tab sends `TALK_TO_NPC` (`0x96` mode 4)
     /// and `0x9E` when it is closed (`CLIENT_860_RECV.md` §2, `CLIENT_860_SEND.md` §4).
     pub npc_channel: bool,
+    /// Party shields 5-10 for the shared-experience states (`0x91` and the creature
+    /// packets): 5 / 6 shared, 7 / 8 not shared and blinking (this member stops it),
+    /// 9 / 10 not shared. From 810 (TibiaWiki `Updates/8.10`: "Every party member can see
+    /// the state of shared XP on his party icon"); the 8.60 client takes 0-10 and blinks 7
+    /// and 8 (`CLIENT_860_SEND.md` §5.3, 0x4f4540).
+    pub party_shared_exp_shields: bool,
+    /// The party channel (8.4, TibiaWiki `Updates/8.40`): `0xB3` closes it when the player
+    /// leaves the party.
+    pub party_channel: bool,
+    /// Player name reports `0xF2` (Ctrl+J), from 855 (TibiaWiki `Updates/8.55` rev 305973,
+    /// `Report Feature` rev 315210). The server answers with `0xF2` `str text`, which ends
+    /// the client's ten-minute report wait (`CLIENT_860_RECV.md`, 0x414d70; sender
+    /// 0x4a3cf0).
+    pub name_reports: bool,
+    /// Statement and bot reports, from 856 (`Report Feature`). Every listener of a public
+    /// channel line gets its statement id; before, only gamemasters with the log right
+    /// did (7.72 `LogListener`).
+    pub statement_reports: bool,
+    /// 860 (`Updates/8.60` rev 320953): statements are reportable in party, guild and
+    /// private chat channels, the default channel and private messages too.
+    pub statement_reports_everywhere: bool,
 }
 
 impl ProtocolCaps {
@@ -177,6 +198,11 @@ impl ProtocolCaps {
                 quest_log: v >= 790,
                 death_dialog: v >= 790,
                 npc_channel: v >= 820,
+                party_shared_exp_shields: v >= 810,
+                party_channel: v >= 840,
+                name_reports: v >= 855,
+                statement_reports: v >= 856,
+                statement_reports_everywhere: v >= 860,
             },
             1098 => Self {
                 adler_checksum: true,
@@ -213,6 +239,11 @@ impl ProtocolCaps {
                 death_dialog: false,
                 // The 10.98 path keeps NPC speech in the viewport, as before.
                 npc_channel: false,
+                party_shared_exp_shields: false,
+                party_channel: false,
+                name_reports: false,
+                statement_reports: false,
+                statement_reports_everywhere: false,
             },
             other => unreachable!("unsupported protocol version {other}"),
         }

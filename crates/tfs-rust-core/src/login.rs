@@ -226,6 +226,7 @@ pub fn player_from_loaded(
                 .map_or(0, |g| u8::try_from(g.rank_level).unwrap_or(1)),
             party_leaving_round: 0,
             former_party_id: None,
+            party_activity_round: 0,
         },
         town_id: p.town_id,
         premium_ends_at: data.premium_ends_at,

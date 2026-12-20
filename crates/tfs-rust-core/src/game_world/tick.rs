@@ -84,6 +84,7 @@ impl GameWorld {
         if fired.creatures {
             self.process_creatures();
             self.tick_stamina();
+            self.tick_party_shared_exp();
         }
         let creatures_us = t0.elapsed().as_micros();
 

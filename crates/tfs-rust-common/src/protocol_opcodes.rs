@@ -327,6 +327,9 @@ pub mod server {
     pub const CREATE_PRIVATE_CHANNEL: u8 = 0xB2;
     /// `sendClosePrivate` — close a private channel by id. Era-identical layout.
     pub const CLOSE_PRIVATE: u8 = 0xB3;
+    /// 8.55+ answer to a player report (`0xF2` `str text`): the client shows it in green and
+    /// ends its report wait (`docs/860/CLIENT_860_RECV.md`, 0x414d70).
+    pub const REPORT_ANSWER: u8 = 0xF2;
     /// `ProtocolGame::sendTextWindow` — read-only / writable text dialog (spellbook, letters).
     /// 772: `gameserver/src/protocolgame.cpp:1925`; 1098: `src/protocolgame.cpp:2999`.
     /// Layout differs (772 has no date; 772 `addItem` has no MARK); opcode is shared.

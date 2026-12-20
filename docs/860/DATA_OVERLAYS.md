@@ -45,14 +45,14 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
 | Actions | `scripts/actions` (recursive) |
 | NPC definitions and trade catalogs | `npc/scripts`, `npc/catalogs` |
 | Monsters | `monster` (recursive) |
+| Chat channels | `scripts/chatchannels` |
 
 The Lua loaders ask `LuaRuntime::files_in`, which merges the overlays when the folder is
 inside the data folder given to `LuaRuntime::set_data_paths` (the server does that at
 boot). A staging copy elsewhere (NPC reload) gets the base listing only. Monsters load
 through `MonsterDatabase::load_paths`.
 
-Not yet: libraries, move events, talkactions, creature scripts, chat channels, the map
-and spawns.
+Not yet: libraries, move events, talkactions, creature scripts, the map and spawns.
 
 ## 8.60 overlay today
 
@@ -66,5 +66,7 @@ and spawns.
   experience, element modifiers and immunities, and loot, written by
   `tools/monsters-860/build_monsters_860.py` from TibiaWiki as of 8.60. See
   [MONSTERS_860.md](MONSTERS_860.md).
+- `scripts/chatchannels/`: Trade for characters with a vocation, Trade-Rookgaard (7.9, id 8)
+  for those without, and the Party channel (8.4, id 9).
 - `npc/scripts/*.lua`, `npc/catalogs/*_860.lua`: the 8.60 NPC trade windows, generated
   from TibiaWiki as of 8.60 ([NPC_TRADES_860.md](NPC_TRADES_860.md)).

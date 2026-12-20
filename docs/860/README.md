@@ -67,7 +67,7 @@ implemented; **check** = not verified.
 | 780 | New fluid colour ids (`GameNewFluids`) | Wire | check (shop.rs notes an 8.0 fluid map) |
 | 780 | Hotkeys hold objects; use on self / target / crosshair | Wire | gated (`hotkey_object_use`) |
 | 780 | Runes aimed at creatures from the battle list | Wire | gated (`hotkey_object_use`) |
-| 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); 8.0 file says regen per 180 s. The half experience in the last 14 h is not modelled |
+| 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); half experience at 14 h or less on creature kills, none at 0 (`stamina_rules.half_exp_minutes`, `death.rs` `stamina_share`; wiki `Stamina` rev 196009 and 321565, and the 8.60 client's stamina tooltip). On for 8.60 only: the 8.0 profile keeps its old full-experience and online-rest regen (the 2008 wiki says regen only offline), so `800.lua` can turn on `halfExpMinutes` |
 | 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | check |
 | 780 | Spawn blocking only counts the same floor | Mechanic | check |
 | 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | check |
@@ -90,7 +90,7 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | shared (bank code exists) |
 | 790 | House furniture is player-placed; window shutters | Content | not done: map content (houses, windows), and the map has no version overlay |
 | 790 | Slime poison weaker, cannot kill | Content | check |
-| 790 | Rookgaard trade channel (no-vocation only) | Mechanic | check |
+| 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.60: `data/versions/860/scripts/chatchannels` (chat channels now load through the overlays): Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (wiki `Updates/7.9` rev 257208, `Channels` rev 296717). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
 | 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row) |
 
 ### 7.92
@@ -130,7 +130,7 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 | 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | done (`data/versions/860/scripts/actions/other/potions.lua`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Enchanting gems and weapons at shrines | Content | not done: the shrines and occult teleporters are 8.1 map areas the 7.72 map lacks |
 | 810 | Party shared experience: 2/3 level rule, 30 sqm of leader, ±1 floor, 2 min activity, equal split rounded up, stamina-reduced share, soul only if share ≥ level | Mechanic | shared (1098 party code; split rules need an era check) |
-| 810 | Party shields show shared-exp states | Wire | check |
+| 810 | Party shields show shared-exp states | Wire | done (`caps.party_shared_exp_shields`): 5 / 6 shared, 7 / 8 blinking on the member who stops it, 9 / 10 not shared; resent when the state changes. The client takes 0-10 and blinks 7 and 8 (`CLIENT_860_SEND.md` §5.3) |
 | 810 | Swimming removes conditions; no invisibility or illusions in water | Content | not done: needs the 8.1 swimming areas, which the 7.72 map lacks |
 | 810 | Spear range 6 → 3 | Content | check |
 | 810 | Strike spells hit the current target | Mechanic | done (needTarget instants use the attack target, else the square in front) |
@@ -172,8 +172,8 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 840 | Capacity sent as u32 (hundredths of oz) | Wire | 10.98 only (`stats_capacity_u32`) |
 | 840 | Talk-type and message-class tables renumbered | Wire | missing (largest change; ~25 files hard-code values) |
 | 840 | GM-actions packet: 23 reasons | Wire | check |
-| 840 | Party channel; loot messages to party | Mechanic + Wire | check |
-| 840 | Shared-exp bonus for creatures over 20 exp | Mechanic | check |
+| 840 | Party channel; loot messages to party | Mechanic + Wire | done: Party channel (id 9, 8.60 overlay script; lines reach only the speaker's party; `0xB3` closes it on leaving, `caps.party_channel`). "Loot of a rat: nothing" in green to the corpse owner or their whole party (`loot_message`; in 8.60 it is in the Server Log, wiki `Channels` rev 296717). Full stop after the list: the wiki's examples disagree, none is sent |
+| 840 | Shared-exp bonus for creatures over 20 exp | Mechanic | done (`shared_exp.bonus_percent` 5 on creatures worth more than 20, wiki `Updates/8.40` rev 257153; the `Party` page says "20 or more") |
 | 840 | Party buff spells (utito/utamo/utori/utura mas sio) | Content | missing (needs skill-buff conditions) |
 | 840 | "Strengthened" icon bit | Wire | check |
 | 840 | Support spells no longer delay weapon attacks | Mechanic | check |
@@ -192,7 +192,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 841 | Message size check | Wire | check |
 | 841 | Death penalty curve: 10% to level 24, then falls by level; skills use the same percent | Mechanic | done (`death_penalty_model` curve from 841) |
 | 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | check |
-| 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `happy_hour_share`; regen only offline from 841) |
+| 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `stamina_share`); regen only offline, checked: wiki `Stamina` rev 321565 "To regenerate stamina, you must be logged off" |
 | 841 | 2 s attack delay after floor change, teleport, travel, levitate, house kick | Mechanic | check |
 | 841 | True invisibility: invisible creatures are not sent | Wire + Mechanic | **gated at 780** (`monster_invis_removes_from_tile`, citing 8.0 source); the wiki puts it at 8.41, so check |
 
@@ -209,7 +209,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 850 | Self-defence without PZ lock (normal PvP); attacking red/black gives yellow | Mechanic | check |
 | 850 | No PZ lock for attacking party members | Mechanic | check |
 | 850 | PZ-block and in-PZ icon bits | Wire | check |
-| 850 | Server Log channel: system messages split from Default | Wire + Mechanic | check |
+| 850 | Server Log channel: system messages split from Default | Wire + Mechanic | done by the client: "Server Log" is one of the 8.60 client's own tabs (with Default, NPCs, Rule Violations) and it routes `0xB4` by message class; the server only sends the 8.40 message classes |
 | 850 | GM-actions packet: 20 reasons (client-confirmed for 860) | Wire | missing (8.0 sends 32) |
 | 850 | Marriage, elemental amulets with charges, lighter spellbooks, protected house yards | Content | amulets done (8.60 catalog: 200 charges, Magma Amulet rev 235594); spellbook done (18.00 oz, Spellbook rev 312710); house yards done (`house_items_need_invite` from 850: an uninvited player cannot put items on house tiles, 7.72's NOTINVITED; `Updates/8.50` rev 320162). Marriage not done: Lynda's, Llathriel's and Ferus' ceremonies and Meluna are 8.5 NPCs and map areas the data lacks |
 
@@ -242,15 +242,15 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 |------|---------|------|------------|
 | 855 | No loot when top damage dealer has 14 h stamina or less | Mechanic | done (`stamina_rules.no_loot_minutes`, `death_defer.rs` `stamina_destroys_loot`) |
 | 855 | Happy hours: +50% for the first 2 h (down to hour 40); regen 1 per 10 min | Mechanic | done (`stamina_rules.happy_*`, `data/formulas/860.lua` `stamina.happyHour`) |
-| 855 | In-game name report dialog | Wire *(inferred)* | check |
+| 855 | In-game name report dialog | Wire *(inferred)* | done (`caps.name_reports`, `0xF2` type 0, `rule_violation.rs` `player_report_860`): logged, answered with server `0xF2`. The 2-pending / 4-in-30-days limits need a customer-support system and are not kept |
 | 855 | Faster kick after banishment | Mechanic | check |
 
 ### 8.56 / 8.57 (May 2010)
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 856 | Statement and bot reports in game | Wire + Mechanic | check |
-| 857 | NPCs and creatures cannot be reported | Mechanic | check |
+| 856 | Statement and bot reports in game | Wire + Mechanic | done (`caps.statement_reports`): every listener of a public-channel line gets its statement id; a statement report needs a statement the reporter heard, said by the named player |
+| 857 | NPCs and creatures cannot be reported | Mechanic | done (a name of an NPC or creature race, with no such player online, is refused) |
 
 ### 8.6 (Jun 2010)
 
@@ -264,7 +264,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | Achievements | Mechanic | missing |
 | 860 | Unified spell text (only canonical words shown) | Mechanic | check |
 | 860 | Field runes on Optional PvP last as long as on Open PvP | Mechanic | check |
-| 860 | Statement reports from more channels | Mechanic | check |
+| 860 | Statement reports from more channels | Mechanic | done (`caps.statement_reports_everywhere`: party, guild, private chat, default channel, private messages; wiki `Updates/8.60` rev 320953) |
 | 860 | Captains can kick blockers | Content | not done: `Updates/8.60` rev 320953 names the feature but not the captains, the keyword or where blockers go |
 | 860 | Bank pays out only with enough capacity | Content | not done: no banker with a withdraw dialogue (see the 840 bank row); `player:canCarryMoney` exists for one |
 
@@ -272,7 +272,10 @@ The 8.60 client has the Rule Violations channel (Ctrl+R; client `0x9B`–`0x9D`,
 downgrade does not implement it, so it comes from the 7.72 code TFS-RUST already has: done
 (`rule_request_772.rs`, checked byte for byte against the client in its 8.60 tests). The request, answer and
 player-answer talk modes go out and come in as 9, 10 and 11. From 8.60 the reporter may cancel their own
-request (`0x9D`); 7.72 lets only a gamemaster do that. No 8.60 server source confirms this.
+request (`0x9D`); 7.72 lets only a gamemaster do that. The client settles it: it sends `0x9D` when the tab is
+closed, and its help text says "your message will disappear if you close this channel and that the gamemaster
+will not be able to process your report". Closing the NPC tab (`0x9E`) gets no answer: the client has no
+handler for a server `0x9E`, and an NPC line would open the tab again.
 
 ## Implementation status
 
@@ -313,9 +316,11 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 
 Not done yet: banker dialogues (bank caps and capacity check), 8.1-8.6 content that needs
 map areas the 7.72 map lacks (shrines, swimming, marriage, Island of Destiny), heavy-armor
-vocation limits (no equip overlay), the captains' kick, the half
-experience in the last 14 h of stamina (7.8), the 8.4 party and skill-buff spells and the
+vocation limits (no equip overlay), the captains' kick, the 8.4 party and skill-buff spells and the
 skill potions, creature attacks as of 8.60, and every row above still marked **check**.
+Stamina, party, channels and reports: the 2010 wiki drains stamina only while gaining experience
+(at least 2 minutes per kill), the shard still drains it in combat; report limits and
+customer-support handling need a website system; the `0xF2` answer texts are the shard's own.
 
 ## Wire summary for `ProtocolCaps` 860
 
@@ -337,7 +342,9 @@ Checked against the real 8.60 client ([CLIENT_860_RECV.md](CLIENT_860_RECV.md),
   `max_coalesced_payload` (outer length ≤ 16392), `npc_shop_classic` (820), RSA
   offsets (game 9, login 21), `max_magic_effect` 70 / `max_missile` 42,
   `gm_actions_len` 20, `rule_violation_report_860`, `rule_violation_channel`,
-  `quest_log` (790), `death_dialog` (790), `container_item_limit`.
+  `quest_log` (790), `death_dialog` (790), `container_item_limit`,
+  `party_shared_exp_shields` (810), `party_channel` (840), `name_reports` (855),
+  `statement_reports` (856), `statement_reports_everywhere` (860).
 
 Things that disconnect the real client: talk types 4, 16 or 18 in `0xAA`; message
 classes above 29 in `0xB4`; opcodes `0x0F` and `0x9E` from the server; an outfit
@@ -356,10 +363,11 @@ Details in the ambiguity list of
    lists true invisibility in 8.41.
 4. Which talk-type and message-class table 8.0 to 8.31 used (OTClient folds them together).
 5. 8.0 weapon level penalty: halved (wiki) or unspecified (official news).
-6. Shared-exp split in 8.60: an equal split (wiki 8.1) plus the 8.4 bonus. The
-   source's per-vocation bonus table is modern.
+6. Shared-exp split in 8.60: settled as an equal split rounded up (wiki 8.1) plus the 5%
+   8.4 bonus. The source's per-vocation bonus table is modern.
 7. Not settled by the client: `0xB4` text colours, the `0xA0` fight, chase and
    secure values, the longest auto-walk path, and the container item limit.
 
 Settled by the client: both report packets exist (`0xE7` GM banishment with the 7.72
-layout, `0xF2` player report with the new layout).
+layout, `0xF2` player report with the new layout), and server `0xF2` `str text` answers a
+player report (the client waits 600 s for it before the next report).
