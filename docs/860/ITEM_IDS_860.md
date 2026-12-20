@@ -84,6 +84,8 @@ else 20000 + the 8.60 id (strong health potion 20236, sent and received as 236).
   server ids and are turned into catalog ids; one that has no catalog row is dropped (1).
 - A TFS type that already existed in 7.72 is not added again (32 such 8.60 ids), nor
   are dat ids with no sprites (45) or no TFS row (4).
+- `EXTRA_ROWS_860` adds rows the steps above cannot: the 8.1 swimming water, 8.60 ids
+  629-634 (catalog 20629-20634), walkable sea water in the 8.60 dat.
 - TFS fields give damage per tick and a tick count; the row keeps the engine's 7.72
   total (`cycles` = damage x count, poison: damage). `durationMin`/`durationMax` (two
   rush-wood / magic-wall variants) keep the minimum.

@@ -9,7 +9,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::combat_scripts::collect_lua_files;
 use crate::runtime::{CallbackRef, LuaError, LuaRuntime, PendingMoveEvent};
 
 /// `MoveEvent_t` — `movement.h`.
@@ -275,7 +274,8 @@ impl MoveEventsRegistry {
     }
 }
 
-/// Load all revscript MoveEvents from `data/scripts/movements/**/*.lua`.
+/// Load all revscript MoveEvents from `data/scripts/movements/**/*.lua` and the version
+/// overlays of that folder.
 ///
 /// C++ reference: `MoveEvents::registerLuaEvent` (adapted to revscript scan).
 pub fn load_move_event_scripts(
@@ -288,9 +288,9 @@ pub fn load_move_event_scripts(
         return Ok(Vec::new());
     }
 
-    let mut lua_files: Vec<PathBuf> = Vec::new();
-    collect_lua_files(&dir, &mut lua_files);
-    lua_files.sort();
+    // Version overlays merge in (`data/versions/<v>/scripts/movements`), as for actions.
+    let mut lua_files: Vec<PathBuf> = runtime.files_in(&dir, true);
+    lua_files.retain(|p| p.extension().is_some_and(|ext| ext == "lua"));
 
     for path in &lua_files {
         let path_string = path.display().to_string();

@@ -346,6 +346,12 @@ pub fn call_lua_add_mana(creature_id: u64, mana_change: i32) -> ScriptResult<()>
     with_script_host(|host| host.player_add_mana(creature_id, mana_change))
 }
 
+/// `player:addSoul(soulChange)` — TFS `luaPlayerAddSoul` → `Player::changeSoul`: clamps to
+/// `[0, vocation soul max]`. The 8.1 gem enchanting pays 2 soul points with it.
+pub fn call_lua_add_soul(creature_id: u64, soul_change: i32) -> ScriptResult<()> {
+    with_script_host(|host| host.player_add_soul(creature_id, soul_change))
+}
+
 /// `creature:addHealth(healthChange)` — E4. Clamps HP to `[0, max]`.
 /// Domain: TFS `luaCreatureAddHealth`. Outcomes: 772 `Heal` (`magic.cc:2086`).
 pub fn call_lua_add_health(creature_id: u64, health_change: i32) -> ScriptResult<()> {

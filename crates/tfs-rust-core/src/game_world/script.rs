@@ -829,6 +829,12 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         })
     }
 
+    /// `player:getSoul()` — `Player::getSoul` (`player.h`).
+    fn get_player_soul(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<i32> {
+        let cid = self.resolve_creature_from_script(creature_id)?;
+        self.creatures.player(cid).map(|p| p.effective_soul())
+    }
+
     /// `player:getMagicLevel()` — `Player::getMagicLevel` (`player.h`).
     /// PC-3a Phase 1: value-callback spells call `self:getMagicLevel()` inside
     /// Native `Player:computeDamage` / `computeHealing` / `computeSkillDamage`.

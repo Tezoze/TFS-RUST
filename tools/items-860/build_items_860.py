@@ -363,6 +363,8 @@ def main():
     rows[last], footer = rows[last].split('\n    ],', 1)
     assert not set(rows) & set(new)
     rows.update(new)
+    assert not set(rows) & set(EXTRA_ROWS_860)
+    rows.update(EXTRA_ROWS_860)
     if a.wiki_2010:
         wiki = read_wiki_2010(a.wiki_2010)
         # Names changed after 8.60 (8.61: beholder -> bonelord; later: daramanian ->
@@ -1199,6 +1201,18 @@ REQUIREMENTS_860 = {
 }
 for _id, _req in REQUIREMENTS_860.items():
     FIXES_860.setdefault(_id, {}).update(_req)
+
+
+# Rows the generator cannot write: the 8.60 swimming water (8.1), 8.60 ids 629-634. The
+# Tibia.dat has them as walkable sea water (ground speed 200, the sea's sprites). `new_rows`
+# writes no row for them and FIXES_860 only changes rows. Attributes from the items.xml keyed
+# by 8.60 ids (trash holder, water, blue bubbles).
+EXTRA_ROWS_860 = {
+    i: (f'Item(id: {i}, name: "shallow water",\n            disguise: {i - NEW_ID_BASE},'
+        '\n            group: Ground,\n            speed: 200,\n            type: Trashholder,'
+        '\n            fluid_source: Water,\n            effect: Bluebubble,\n        ),')
+    for i in range(20629, 20635)
+}
 
 
 def apply_fixes(e, stats):

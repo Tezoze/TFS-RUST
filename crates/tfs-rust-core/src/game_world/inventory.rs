@@ -829,6 +829,22 @@ impl GameWorld {
         Ok(())
     }
 
+    /// Lua `player:addSoul(soulChange)` — TFS `luaPlayerAddSoul` → `Player::changeSoul`:
+    /// a gain stops at the vocation's soul max, a loss at 0.
+    pub(crate) fn add_soul(&mut self, cid: CreatureId, soul_change: i32) -> ScriptResult<()> {
+        let Some(p) = self.creatures.player_mut(cid) else {
+            return Err(ScriptError::NotAPlayer);
+        };
+        let soul = p.economy.soul + soul_change;
+        p.economy.soul = if soul_change > 0 {
+            soul.min(p.vocation_profile.soul_max.max(p.economy.soul))
+        } else {
+            soul.max(0)
+        };
+        self.send_player_stats(cid);
+        Ok(())
+    }
+
     /// Lua `creature:addHealth(healthChange)` — TFS `luaCreatureAddHealth`.
     /// E4: HP clamp like `addMana` (not `combatChangeHealth` / death) **for players**.
     /// 772 `Heal` in `DrinkPotion` (`magic.cc:2086`) → `TSkill::Change`

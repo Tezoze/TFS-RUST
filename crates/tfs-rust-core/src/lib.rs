@@ -124,6 +124,8 @@ mod shop;
 #[cfg(test)]
 mod shop_lua_tests;
 mod shop_purchase;
+#[cfg(test)]
+mod shrines_swimming_860_tests;
 mod shutdown;
 mod sim_glibc_rand;
 mod skill_timer;

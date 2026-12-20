@@ -498,6 +498,20 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
         Ok(true)
     });
 
+    // `player:getSoul()` / `player:addSoul(soulChange)` — TFS `luaPlayerGetSoul` /
+    // `luaPlayerAddSoul`. The 8.1 gem enchanting costs 2 soul points.
+    methods.add_method("getSoul", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_soul(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+    methods.add_method("addSoul", |_, this, soul_change: i32| {
+        crate::lua_mutation::call_lua_add_soul(this.0, soul_change)
+            .map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
     // `creature:addHealth(healthChange)` — TFS `luaCreatureAddHealth`.
     // E4: HP clamp like `addMana`. 772 `Heal` in `DrinkPotion` (`magic.cc:2086`).
     methods.add_method("addHealth", |_, this, health_change: i32| {

@@ -46,13 +46,15 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
 | NPC definitions and trade catalogs | `npc/scripts`, `npc/catalogs` |
 | Monsters | `monster` (recursive) |
 | Chat channels | `scripts/chatchannels` |
+| Move events | `scripts/movements` (recursive) |
 
 The Lua loaders ask `LuaRuntime::files_in`, which merges the overlays when the folder is
 inside the data folder given to `LuaRuntime::set_data_paths` (the server does that at
 boot). A staging copy elsewhere (NPC reload) gets the base listing only. Monsters load
 through `MonsterDatabase::load_paths`.
 
-Not yet: libraries, move events, talkactions, creature scripts, the map and spawns.
+Not yet: libraries, talkactions, creature scripts, the map and spawns. The AID move
+handlers compiled to Rust (`aid_move_compile.rs`) read the base folder only.
 
 ## 8.60 overlay today
 
@@ -70,6 +72,9 @@ Not yet: libraries, move events, talkactions, creature scripts, the map and spaw
   [MONSTERS_860.md](MONSTERS_860.md).
 - `scripts/chatchannels/`: Trade for characters with a vocation, Trade-Rookgaard (7.9, id 8)
   for those without, and the Party channel (8.4, id 9).
+- `scripts/actions/other/enchanting.lua` (8.1 gem enchanting at the shrines) and
+  `scripts/movements/other/swimming.lua` (8.1 swimming), keyed on their 8.60 item ids. See
+  [README.md](README.md) (8.1).
 - `scripts/actions/tools/skinning.lua` (7.8 skinning and dusting) and
   `scripts/actions/other/fluids.lua` (the 7.9 slime that cannot kill). See
   [MONSTERS_860.md](MONSTERS_860.md).

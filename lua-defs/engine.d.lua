@@ -54,6 +54,7 @@ function Creature:addOutfit(...) end
 function Creature:addOutfitAddon(...) end
 function Creature:addSkillLevel(...) end
 function Creature:addSkillTries(...) end
+function Creature:addSoul(...) end
 function Creature:addSummon(...) end
 function Creature:bankChange(...) end
 function Creature:bankDeposit(...) end
@@ -123,6 +124,7 @@ function Creature:getSex(...) end
 function Creature:getSkillLevel(...) end
 function Creature:getSkull(...) end
 function Creature:getSlotItem(...) end
+function Creature:getSoul(...) end
 function Creature:getSpeed(...) end
 function Creature:getSpellCoeff(...) end
 function Creature:getStamina(...) end
