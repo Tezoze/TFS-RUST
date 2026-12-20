@@ -106,11 +106,11 @@ Anniversary items and raids only (content).
 | 800 | Spell damage driven by magic level | Mechanic | gated (`spell_coeff`, `== 800`) |
 | 800 | Healing unchanged in 8.0 | Mechanic | gated (`heal_coeff` keeps 7.72 scale) |
 | 800 | Berserk: flat mana, scales with weapon and skill | Mechanic | gated (`berserk`, `== 800`) |
-| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done (`weapon_under_level_percent` 50 from 800: below the weapon's or ammo's level the attack is halved instead of refused; levels in the 860 catalog from TibiaWiki as of 8.60. The 2010 wiki gives no figure, so 50% is from TFS 8.60). Look text "It can only be wielded properly by knights of level 55 or higher" with the rule (`item_look_description_with`; Diamond Sceptre rev 281962, Shield of Corruption rev 321369, Speed Set rev 311498); 7.72 and 8.0 keep "wielded by" |
+| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done (`weapon_under_level_percent` 50, on for 8.60 only (8.0 server unchanged): below the weapon's or ammo's level the attack is halved instead of refused; levels in the 860 catalog from TibiaWiki as of 8.60. The 2010 wiki gives no figure, so 50% is from TFS 8.60). Look text "It can only be wielded properly by knights of level 55 or higher" with the rule (`item_look_description_with`; Diamond Sceptre rev 281962, Shield of Corruption rev 321369, Speed Set rev 311498); 7.72 and 8.0 keep "wielded by" |
 | 800 | Two-handed weapons knight-only (except staves and polearms) | Content | done (vocations in the 860 catalog, `REQUIREMENTS_860` in `build_items_860.py`, TibiaWiki as of 8.60) |
-| 800 | Weapon extra-defense modifier | Mechanic | done (`weapon_extra_defense` now from 800, news 536; the 8.0 catalog has no extra-defense values, so only 8.60 data uses it) |
-| 800 | No two shields at once | Mechanic | done (`one_shield_only` from 800) |
-| 800 | Thrown spears and ammo stay in hand | Mechanic | done (`thrown_weapons_stay` from 800: a thrown weapon that does not break comes back; Spear rev 298402) |
+| 800 | Weapon extra-defense modifier | Mechanic | done (`weapon_extra_defense`, on for 8.60 only (8.0 server unchanged), news 536; the 8.0 catalog has no extra-defense values, so only 8.60 data uses it) |
+| 800 | No two shields at once | Mechanic | done for 8.60 (`one_shield_only`; 8.0 server unchanged) |
+| 800 | Thrown spears and ammo stay in hand | Mechanic | done for 8.60 (`thrown_weapons_stay`; 8.0 server unchanged: a thrown weapon that does not break comes back; Spear rev 298402) |
 | 800 | Arrow and bolt damage uses distance skill (incl. Burst Arrow) | Mechanic | done (missiles already use distance; 8.60 Burst Arrow in `data/versions/860/scripts/weapons/burst_arrow.lua`, rev 301254) |
 | 800 | Find Person costs mana when target offline; Heal Friend needs line of sight | Content | done for 8.60 (`spell_rules_2007`, on for the 860 profile); 8.0 itself unchanged |
 | 800 | New spells: exori hur, exori mas, exori gran, exori con, exeta con, exevo con hur, exevo con grav | Content | done for 8.60 (overlay); 8.0 itself unchanged |
