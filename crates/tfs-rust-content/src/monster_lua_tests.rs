@@ -332,3 +332,156 @@ fn charged_loot_has_no_sub_type_and_kickers_stay_pushable() {
     assert!(slicer.flags.can_push_creatures);
     assert!(slicer.flags.pushable);
 }
+
+#[test]
+fn parses_elements_and_8_1_immunities() {
+    let src = r#"
+return {
+  schema = 1,
+  name = "Frosty",
+  immunities = { fire = true, ice = true, holy = false, death = true },
+  elements = { physical = 90, energy = 110, ice = 0, drown = 0, life_drain = 50 },
+}
+"#;
+    let m = parse_monster_lua(src, "frosty.lua", &empty_items()).expect("parse");
+    let d = &m.defenses;
+    assert!(d.immunity_fire && d.immunity_ice && d.immunity_death);
+    assert!(!d.immunity_holy);
+    assert_eq!(d.elements.physical, 90);
+    assert_eq!(d.elements.energy, 110);
+    assert_eq!(d.elements.ice, 0);
+    assert_eq!(d.elements.drown, 0);
+    assert_eq!(d.elements.life_drain, 50);
+    assert_eq!(d.elements.fire, 100, "missing key is 100");
+    assert_eq!(
+        d.elements
+            .percent(tfs_rust_common::enums::CombatType::Energy),
+        110
+    );
+
+    let again = parse_monster_lua(
+        &emit_monster_lua("Frosty", &m, None),
+        "frosty.lua",
+        &empty_items(),
+    )
+    .expect("reparse");
+    assert_eq!(again.defenses.elements, d.elements);
+    assert!(again.defenses.immunity_ice && again.defenses.immunity_death);
+    assert!(!again.defenses.immunity_holy);
+
+    let typo = "return { schema = 1, name = \"Typo\", elements = { frie = 110 } }";
+    assert!(
+        parse_monster_lua(typo, "typo.lua", &empty_items()).is_err(),
+        "unknown element keys are an error"
+    );
+}
+
+#[test]
+fn a_7_72_file_has_no_elements() {
+    if !data_monster().join("dragon.lua").is_file() {
+        return;
+    }
+    let dragon = parse_file("dragon");
+    assert!(dragon.defenses.elements.is_neutral());
+    assert!(!dragon.defenses.immunity_ice);
+    let emitted = emit_monster_lua("dragon", &dragon, None);
+    assert!(!emitted.contains("elements"), "7.72 files stay as they are");
+}
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn load_version(v: tfs_rust_common::ProtocolVersion, items: &ItemDatabase) -> MonsterDatabase {
+    let paths = tfs_rust_common::DataPaths::for_version(repo_root().join("data"), v);
+    MonsterDatabase::load_paths(&paths, items).expect("load monsters")
+}
+
+#[test]
+fn monsters_860_overlay_has_the_8_60_creatures() {
+    use tfs_rust_common::ProtocolVersion;
+    let root = repo_root();
+    let overlay = root.join("data/versions/860/monster");
+    if !overlay.join("dragon.lua").is_file() {
+        return;
+    }
+    let items = ItemDatabase::load_ron(&root.join("data/items/860/items.ron")).expect("items");
+    let db = load_version(ProtocolVersion::V860, &items);
+    assert_eq!(db.monsters.len(), 160, "an overlay replaces, never adds");
+
+    // TibiaWiki "Dragon", 2010-08-22: hp 1000, exp 700, earth 20%, fire 0%, energy 80%,
+    // ice 110%; 8.x loot: dragon's tail, green dragon leather / scale, strong health potion.
+    let dragon = db.get_by_name("dragon").expect("dragon");
+    assert_eq!((dragon.health_max, dragon.experience), (1000, 700));
+    let d = &dragon.defenses;
+    assert!(d.immunity_fire && !d.immunity_poison);
+    assert_eq!(
+        (d.elements.earth, d.elements.energy, d.elements.ice),
+        (20, 80, 110)
+    );
+    let ids: Vec<u32> = dragon.loot.iter().map(|b| b.id).collect();
+    for id in [11457, 5877, 5920, 20236, 3031, 3416] {
+        assert!(ids.contains(&id), "dragon loot {id}");
+    }
+    assert!(!ids.contains(&3286), "no mace on the 8.60 page");
+    let ham = dragon
+        .loot
+        .iter()
+        .find(|b| b.id == 3583)
+        .expect("dragon ham");
+    assert_eq!((ham.chance, ham.countmax), (45000, 3), "7.72 chance kept");
+
+    // Warlock: 3500 hp, ice immune, earth 5%.
+    let warlock = db.get_by_name("warlock").expect("warlock");
+    assert_eq!(warlock.health_max, 3500);
+    assert!(warlock.defenses.immunity_ice && !warlock.defenses.immunity_poison);
+    assert_eq!(warlock.defenses.elements.earth, 5);
+
+    // Every overlay loot row is a catalog item (none skipped on load).
+    for entry in std::fs::read_dir(&overlay).expect("overlay") {
+        let path = entry.expect("entry").path();
+        let src = std::fs::read_to_string(&path).expect("read");
+        let (name, m) = parse_monster_lua_named(&src, &path.display().to_string(), &items)
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let rows = src
+            .lines()
+            .filter(|l| l.trim_start().starts_with("{ id ="))
+            .count();
+        assert_eq!(
+            m.loot.len(),
+            rows,
+            "{name}: every loot id is in the 8.60 catalog"
+        );
+        assert!(
+            db.get_by_name(&name).is_some(),
+            "{name} replaces a base creature"
+        );
+    }
+}
+
+#[test]
+fn monsters_772_ignore_the_860_overlay() {
+    use tfs_rust_common::ProtocolVersion;
+    if !data_monster().join("dragon.lua").is_file() {
+        return;
+    }
+    let items = repo_items();
+    for v in [ProtocolVersion::V772, ProtocolVersion::V800] {
+        let db = load_version(v, &items);
+        let base = load_monster_dir(&data_monster(), &items).expect("base");
+        assert_eq!(db.monsters.len(), base.monsters.len());
+        for (key, m) in &base.monsters {
+            let o = db.monsters.get(key).expect("same creatures");
+            assert_eq!(
+                o.filename, m.filename,
+                "{key} loads from data/monster on {v:?}"
+            );
+        }
+        let dragon = db.get_by_name("dragon").expect("dragon");
+        assert!(dragon.defenses.immunity_poison);
+        assert!(dragon.defenses.elements.is_neutral());
+        assert!(dragon.loot.iter().any(|b| b.id == 3286), "7.72 mace");
+        let warlock = db.get_by_name("warlock").expect("warlock");
+        assert_eq!(warlock.health_max, 3200);
+    }
+}

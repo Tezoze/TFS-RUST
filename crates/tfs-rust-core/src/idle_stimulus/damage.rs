@@ -13,6 +13,16 @@ use tfs_rust_common::enums::{CombatType, ConditionType};
 /// `GraphicalEffect(GetCreatureObject(), 2)` when a mana shield takes a whole hit (`crmain.c`).
 const EFFECT_MANA_SHIELD_HIT: u8 = 2;
 
+/// A damage value (negative) scaled to `percent`, its magnitude rounded up (TFS 8.60
+/// `std::ceil(damage * (100 - elementMod) / 100)`). Heals and 0 pass unchanged.
+pub(crate) fn scale_element_damage(value: i32, percent: u16) -> i32 {
+    if value >= 0 || percent == 100 {
+        return value;
+    }
+    let magnitude = (i64::from(-value) * i64::from(percent) + 99) / 100;
+    -(magnitude.min(i64::from(i32::MAX)) as i32)
+}
+
 impl GameWorld {
     /// Apply combat damage and fire 772 `DamageStimulus` when a monster loses HP.
     ///
@@ -187,16 +197,27 @@ impl GameWorld {
         // `GetArmorStrength` before the race checks, so a `NoHit` race still costs one armor
         // draw (`monster_race_ghost` golden). fusion32's `crmain.cc:615-629` swaps the two;
         // follow the oracle. Monster-only; skipped when a condition is being applied.
+        //
+        // 8.1 (`monster_element_modifiers`): ice / holy / death immunities, and an element
+        // the race takes 0% of, block the same way.
+        let elements_on = self.mechanics.profile.monster_element_modifiers;
         if params.apply_condition.is_none() && !is_periodic {
             let immune = self.creatures.get(target).is_some_and(|k| match k {
-                CreatureKind::Monster(m) => match damage.primary.0 {
-                    CombatType::Physical => m.immunity_physical,
-                    CombatType::Earth => m.immunity_poison,
-                    CombatType::Fire => m.immunity_fire,
-                    CombatType::Energy => m.immunity_energy,
-                    CombatType::LifeDrain => m.immunity_life_drain,
-                    _ => false,
-                },
+                CreatureKind::Monster(m) => {
+                    let combat = damage.primary.0;
+                    let typed = match combat {
+                        CombatType::Physical => m.immunity_physical,
+                        CombatType::Earth => m.immunity_poison,
+                        CombatType::Fire => m.immunity_fire,
+                        CombatType::Energy => m.immunity_energy,
+                        CombatType::LifeDrain => m.immunity_life_drain,
+                        CombatType::Ice => elements_on && m.immunity_ice,
+                        CombatType::Holy => elements_on && m.immunity_holy,
+                        CombatType::Death => elements_on && m.immunity_death,
+                        _ => false,
+                    };
+                    typed || (elements_on && m.elements.percent(combat) == 0)
+                }
                 CreatureKind::Player(_) | CreatureKind::Npc(_) => false,
             });
             if immune {
@@ -205,6 +226,21 @@ impl GameWorld {
                     self.broadcast_magic_effect(pos, 4u8);
                 }
                 return 0;
+            }
+            // 8.1 element modifiers (TFS 8.60 `Monster::blockHit`): after armor and the
+            // immunities, each part of the hit is scaled by the percent the race takes
+            // of its element, rounded up.
+            if elements_on
+                && let Some(CreatureKind::Monster(m)) = self.creatures.get(target)
+                && !m.elements.is_neutral()
+            {
+                let elements = m.elements;
+                for (combat, value) in [
+                    (reduced_damage.primary.0, &mut reduced_damage.primary.1),
+                    (reduced_damage.secondary.0, &mut reduced_damage.secondary.1),
+                ] {
+                    *value = scale_element_damage(*value, elements.percent(combat));
+                }
             }
         }
 
@@ -756,3 +792,7 @@ impl GameWorld {
         // Phase 3: 1098 synchronous `searchTarget` deleted — both eras use idle `Strategy[]`.
     }
 }
+
+#[cfg(test)]
+#[path = "damage_element_tests.rs"]
+mod element_tests;

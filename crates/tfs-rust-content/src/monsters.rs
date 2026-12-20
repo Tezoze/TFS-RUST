@@ -31,7 +31,64 @@ pub struct MonsterSpellNode {
     pub attribute_children: Vec<(String, String)>,
 }
 
-#[derive(Debug, Clone)]
+/// 8.1 element modifiers: the damage a creature takes from each element, in percent of
+/// the hit (TibiaWiki "Fire 110%"; 100 = normal, 0 = immune). Lua `elements = { fire =
+/// 110, ice = 80 }`; a missing key is 100. 7.72 races have none (all 100).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ElementModifiers {
+    pub physical: u16,
+    pub energy: u16,
+    pub earth: u16,
+    pub fire: u16,
+    pub ice: u16,
+    pub holy: u16,
+    pub death: u16,
+    pub life_drain: u16,
+    pub drown: u16,
+}
+
+impl Default for ElementModifiers {
+    fn default() -> Self {
+        Self {
+            physical: 100,
+            energy: 100,
+            earth: 100,
+            fire: 100,
+            ice: 100,
+            holy: 100,
+            death: 100,
+            life_drain: 100,
+            drown: 100,
+        }
+    }
+}
+
+impl ElementModifiers {
+    /// Damage taken from `combat`, in percent. Types without a modifier (mana drain,
+    /// healing, undefined, the 7.72 periodic arms) are 100.
+    pub fn percent(&self, combat: tfs_rust_common::enums::CombatType) -> u16 {
+        use tfs_rust_common::enums::CombatType;
+        match combat {
+            CombatType::Physical => self.physical,
+            CombatType::Energy => self.energy,
+            CombatType::Earth => self.earth,
+            CombatType::Fire => self.fire,
+            CombatType::Ice => self.ice,
+            CombatType::Holy => self.holy,
+            CombatType::Death => self.death,
+            CombatType::LifeDrain => self.life_drain,
+            CombatType::Drown => self.drown,
+            _ => 100,
+        }
+    }
+
+    /// Every element at 100%.
+    pub fn is_neutral(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct MonsterDefenses {
     pub armor: Option<i32>,
     pub defense: Option<i32>,
@@ -55,6 +112,12 @@ pub struct MonsterDefenses {
     pub immunity_paralyze: bool,
     /// XML `outfit`; TFS/TVP surface — no 772 `RaceData` twin; store for the data pack.
     pub immunity_outfit: bool,
+    /// 8.1 elements: `immunities = { ice = true }` (`elements.ice = 0` too).
+    pub immunity_ice: bool,
+    pub immunity_holy: bool,
+    pub immunity_death: bool,
+    /// 8.1 per-element damage taken in percent (`elements = { ... }`).
+    pub elements: ElementModifiers,
 }
 
 /// Monster `<look>` block — C++ `MonsterType` look fields (`monsters.cpp` `loadMonster`).

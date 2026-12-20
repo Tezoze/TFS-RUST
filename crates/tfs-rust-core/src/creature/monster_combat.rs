@@ -9,7 +9,7 @@ use crate::creature::CreatureKind;
 use crate::creature::base::CreatureBase;
 use crate::formulas::{FormulaHooks, MechanicsProfile};
 use tfs_rust_common::enums::{CombatType, ConditionType, ShootEffect};
-use tfs_rust_content::monsters::{MonsterSpellNode, MonsterType};
+use tfs_rust_content::monsters::{ElementModifiers, MonsterSpellNode, MonsterType};
 use tracing::debug;
 
 /// C++ `SHAPE_*` — `crnonpl.cc:2609`.
@@ -155,6 +155,12 @@ pub struct MonsterCombatSnapshot {
     pub immunity_paralyze: bool,
     /// XML `outfit`; TFS/TVP surface — no 772 `RaceData` twin; store for the data pack.
     pub immunity_outfit: bool,
+    /// 8.1 element immunities (`immunities = { ice = true, ... }`).
+    pub immunity_ice: bool,
+    pub immunity_holy: bool,
+    pub immunity_death: bool,
+    /// 8.1 damage taken per element in percent (`elements = { ... }`); all 100 on 7.72.
+    pub elements: ElementModifiers,
     pub spells: Vec<MonsterSpell>,
 }
 
@@ -219,6 +225,10 @@ pub fn combat_from_monster_type(mtype: &MonsterType) -> MonsterCombatSnapshot {
         immunity_physical: mtype.defenses.immunity_physical,
         immunity_paralyze: mtype.defenses.immunity_paralyze,
         immunity_outfit: mtype.defenses.immunity_outfit,
+        immunity_ice: mtype.defenses.immunity_ice,
+        immunity_holy: mtype.defenses.immunity_holy,
+        immunity_death: mtype.defenses.immunity_death,
+        elements: mtype.defenses.elements,
         ..MonsterCombatSnapshot::default()
     };
 

@@ -17,8 +17,8 @@ use tracing::{info, warn};
 use crate::data_lua::{load_data_table_str, require_schema, sandboxed_data_lua};
 use crate::items::ItemDatabase;
 use crate::monsters::{
-    LootBlock, MAX_LOOTCHANCE, MonsterDatabase, MonsterDefenses, MonsterOutfit, MonsterSpellNode,
-    MonsterType, MonsterTypeFlags, SummonBlock,
+    ElementModifiers, LootBlock, MAX_LOOTCHANCE, MonsterDatabase, MonsterDefenses, MonsterOutfit,
+    MonsterSpellNode, MonsterType, MonsterTypeFlags, SummonBlock,
 };
 
 /// Expected `schema` version for monster Lua defs.
@@ -77,6 +77,7 @@ pub fn emit_monster_lua(
     emit_attacks(&mut out, &mtype.attack_spells);
     emit_defenses(&mut out, &mtype.defenses);
     emit_immunities(&mut out, &mtype.defenses);
+    emit_elements(&mut out, &mtype.defenses.elements);
     emit_voices(&mut out, &mtype.talk_texts);
     emit_summons(&mut out, mtype.max_summons, &mtype.summons);
     emit_loot(&mut out, &mtype.loot, items);
@@ -155,7 +156,7 @@ fn parse_monster_lua_with(
             mana_cost: def.mana_cost.unwrap_or(0),
             loot,
             attack_spells: spells_from_defs(def.attacks.unwrap_or_default(), "attack"),
-            defenses: defenses_from_def(def.defenses, def.immunities),
+            defenses: defenses_from_def(def.defenses, def.immunities, def.elements),
             max_summons,
             summons,
             talk_texts: voices_from_defs(def.voices.unwrap_or_default()),
@@ -296,6 +297,8 @@ struct MonsterDef {
     #[serde(default)]
     immunities: Option<ImmunitiesDef>,
     #[serde(default)]
+    elements: Option<ElementsDef>,
+    #[serde(default)]
     voices: Option<Vec<VoiceDef>>,
     #[serde(default)]
     loot: Option<Vec<LootDef>>,
@@ -403,6 +406,58 @@ struct ImmunitiesDef {
     paralyze: Option<bool>,
     #[serde(default)]
     invisible: Option<bool>,
+    #[serde(default)]
+    ice: Option<bool>,
+    #[serde(default)]
+    holy: Option<bool>,
+    #[serde(default)]
+    death: Option<bool>,
+}
+
+/// `elements = { fire = 110, ice = 80 }`: damage taken per element in percent (8.1).
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ElementsDef {
+    #[serde(default)]
+    physical: Option<u16>,
+    #[serde(default)]
+    energy: Option<u16>,
+    #[serde(default)]
+    earth: Option<u16>,
+    #[serde(default)]
+    fire: Option<u16>,
+    #[serde(default)]
+    ice: Option<u16>,
+    #[serde(default)]
+    holy: Option<u16>,
+    #[serde(default)]
+    death: Option<u16>,
+    #[serde(default)]
+    life_drain: Option<u16>,
+    #[serde(default)]
+    drown: Option<u16>,
+}
+
+fn elements_from_def(def: Option<ElementsDef>) -> ElementModifiers {
+    let mut out = ElementModifiers::default();
+    if let Some(d) = def {
+        for (slot, v) in [
+            (&mut out.physical, d.physical),
+            (&mut out.energy, d.energy),
+            (&mut out.earth, d.earth),
+            (&mut out.fire, d.fire),
+            (&mut out.ice, d.ice),
+            (&mut out.holy, d.holy),
+            (&mut out.death, d.death),
+            (&mut out.life_drain, d.life_drain),
+            (&mut out.drown, d.drown),
+        ] {
+            if let Some(v) = v {
+                *slot = v;
+            }
+        }
+    }
+    out
 }
 
 #[derive(Debug, Deserialize)]
@@ -681,19 +736,14 @@ fn flags_from_def(def: &MonsterDef) -> MonsterTypeFlags {
     flags
 }
 
-fn defenses_from_def(def: Option<DefensesDef>, imm: Option<ImmunitiesDef>) -> MonsterDefenses {
+fn defenses_from_def(
+    def: Option<DefensesDef>,
+    imm: Option<ImmunitiesDef>,
+    elements: Option<ElementsDef>,
+) -> MonsterDefenses {
     let mut out = MonsterDefenses {
-        armor: None,
-        defense: None,
-        spells: Vec::new(),
-        immunity_poison: false,
-        immunity_fire: false,
-        immunity_energy: false,
-        immunity_life_drain: false,
-        see_invisible: false,
-        immunity_physical: false,
-        immunity_paralyze: false,
-        immunity_outfit: false,
+        elements: elements_from_def(elements),
+        ..MonsterDefenses::default()
     };
     if let Some(d) = def {
         out.armor = d.armor;
@@ -709,6 +759,9 @@ fn defenses_from_def(def: Option<DefensesDef>, imm: Option<ImmunitiesDef>) -> Mo
         out.immunity_life_drain = i.life_drain.unwrap_or(false);
         out.immunity_paralyze = i.paralyze.unwrap_or(false);
         out.see_invisible = i.invisible.unwrap_or(false);
+        out.immunity_ice = i.ice.unwrap_or(false);
+        out.immunity_holy = i.holy.unwrap_or(false);
+        out.immunity_death = i.death.unwrap_or(false);
     }
     out
 }
@@ -1163,6 +1216,39 @@ fn emit_immunities(out: &mut String, d: &MonsterDefenses) {
     out.push_str("  immunities = {\n");
     for (k, v) in keys {
         emit_kv_bool(out, 2, k, v);
+    }
+    // 8.1 elements: only written when set, so 7.72 files keep their eight keys.
+    for (k, v) in [
+        ("ice", d.immunity_ice),
+        ("holy", d.immunity_holy),
+        ("death", d.immunity_death),
+    ] {
+        if v {
+            emit_kv_bool(out, 2, k, true);
+        }
+    }
+    out.push_str("  },\n");
+}
+
+fn emit_elements(out: &mut String, e: &ElementModifiers) {
+    if e.is_neutral() {
+        return;
+    }
+    out.push_str("  elements = {\n");
+    for (k, v) in [
+        ("physical", e.physical),
+        ("energy", e.energy),
+        ("earth", e.earth),
+        ("fire", e.fire),
+        ("ice", e.ice),
+        ("holy", e.holy),
+        ("death", e.death),
+        ("life_drain", e.life_drain),
+        ("drown", e.drown),
+    ] {
+        if v != 100 {
+            emit_kv_u32(out, 2, k, u32::from(v));
+        }
     }
     out.push_str("  },\n");
 }
