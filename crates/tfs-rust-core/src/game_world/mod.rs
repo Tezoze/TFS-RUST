@@ -327,8 +327,9 @@ impl GameWorld {
 
     /// Apply `EarliestSpellTime` delay (`magic.cc:770–772` `CheckMana`).
     /// Skipped when the player has `HasNoExhaustion` / `NO_EXHAUSTION`.
+    /// With 8.1 spell groups the shared clock is not used: casts set their group clock.
     pub(crate) fn player_apply_spell_exhaust_ms(&mut self, cid: CreatureId, delay_ms: u64) {
-        if delay_ms == 0 {
+        if delay_ms == 0 || self.mechanics.profile.spell_groups {
             return;
         }
         if self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_HAS_NO_EXHAUSTION) {

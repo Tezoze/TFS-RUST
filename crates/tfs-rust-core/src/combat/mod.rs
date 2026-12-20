@@ -271,6 +271,10 @@ pub fn combat_type_hit_effect(combat_type: CombatType) -> Option<u8> {
         CombatType::Fire => Some(16),   // CONST_ME_HITBYFIRE / EFFECT_FIRE
         CombatType::LifeDrain => Some(14), // CONST_ME_MAGIC_RED / EFFECT_MAGIC_RED
         CombatType::ManaDrain => Some(14), // EFFECT_MAGIC_RED — `crmain.cc:655`
+        // 8.1 elements; last-resort source TFS 8.60 `combatGetTypeInfo`.
+        CombatType::Ice => Some(44),   // CONST_ME_ICEATTACK
+        CombatType::Holy => Some(40),  // CONST_ME_HOLYDAMAGE
+        CombatType::Death => Some(39), // CONST_ME_SMALLCLOUDS
         _ => None,
     }
 }

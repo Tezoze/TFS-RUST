@@ -145,15 +145,30 @@ impl GameWorld {
             Some(p) => (p.level, p.skills.maglevel),
             None => return Some(false),
         };
-        let amount = crate::combat::math::heal_damage(
-            &self.mechanics.profile,
-            &self.mechanics.hooks,
-            level,
-            magic,
-            rolled,
-            false,
-            true,
-        );
+        let amount = match self.mechanics.profile.heal_friend_additive {
+            // 8.1: `level / 5 + magicLevel * 10` to `level / 5 + magicLevel * 14`.
+            Some((magic_min, magic_max)) => {
+                let (lo, hi) = crate::combat::math::additive_spell_range(
+                    self.mechanics.profile.heal_coeff.level_div,
+                    level,
+                    magic,
+                    magic_min,
+                    0.0,
+                    magic_max,
+                    0.0,
+                );
+                self.parity_random(lo, hi)
+            }
+            None => crate::combat::math::heal_damage(
+                &self.mechanics.profile,
+                &self.mechanics.hooks,
+                level,
+                magic,
+                rolled,
+                false,
+                true,
+            ),
+        };
         let health_before = self.creatures.get(target).map_or(0, |k| k.base().health);
         if self.add_health(target, amount).is_err() {
             return Some(false);

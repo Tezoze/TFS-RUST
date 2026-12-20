@@ -15,6 +15,7 @@ version it first appeared in. Gate each feature on that version, the same way th
 | [CLIENT_860_SEND.md](CLIENT_860_SEND.md) | Reverse engineering of the real 8.60 client: every packet it sends, login, framing, crypto, enums, `Tibia.dat` header. **Authority for client→server bytes.** |
 | [ITEM_IDS_860.md](ITEM_IDS_860.md) | Why the 8.60 catalog sends different item ids, and how they were matched to the real client. |
 | [DATA_OVERLAYS.md](DATA_OVERLAYS.md) | Per-version data folders (`data/versions/<v>/`): how 8.60 replaces scripts and creatures without copying the base. |
+| [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md) | The 8.60 spells, runes and potions with their values and the TibiaWiki revision each comes from. |
 | [TFS860_ENGINE_CATALOG.md](TFS860_ENGINE_CATALOG.md) | The 8.60 systems in the TFS 1.8 downgrade with file references, the 8.60 value where the source differs, and vocation, outfit and channel tables. |
 
 The 8.60 source tree is `reference/860src/` (the TFS 1.8 downgrade, protocol 8.60);
@@ -109,7 +110,7 @@ Anniversary items and raids only (content).
 | 800 | Thrown spears and ammo stay in hand | Mechanic | check |
 | 800 | Arrow and bolt damage uses distance skill (incl. Burst Arrow) | Mechanic | check |
 | 800 | Find Person costs mana when target offline; Heal Friend needs line of sight | Content | check |
-| 800 | New spells: exori hur, exori mas, exori gran, exori con, exeta con, exevo con hur, exevo con grav | Content | check |
+| 800 | New spells: exori hur, exori mas, exori gran, exori con, exeta con, exevo con hur, exevo con grav | Content | done for 8.60 (overlay); 8.0 itself unchanged |
 | 800 | Skill and magic-level potions (Ice Islands quest flasks) | Content | check |
 
 `formulas.rs` keys 8.0 tuning on `== 800`. For 8.60, decide each field separately:
@@ -119,19 +120,19 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 810 | Element system: earth (poison deals direct damage), ice, holy, death | Mechanic | shared (`CombatType` has them) |
+| 810 | Element system: earth (poison deals direct damage), ice, holy, death | Mechanic | shared (`CombatType` has them); ice, holy and death now have Lua combat types, hit effects and text colours |
 | 810 | Creature element immunities, weaknesses, resistances; equipment absorb | Mechanic | shared |
 | 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | check |
-| 810 | Healing and attack spells on separate exhaust | Mechanic | check |
+| 810 | Healing and attack spells on separate exhaust | Mechanic | done (`spell_groups` from 810; attack 2 s, healing and support 1 s; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Healing needs magic level (heal formula moves to `level/5 + ml*x + y`) | Mechanic | done (`heal_coeff` additive from 810; `860.lua`) |
-| 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | check |
+| 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | done (`data/versions/860/scripts/actions/other/potions.lua`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Enchanting gems and weapons at shrines | Content | check |
 | 810 | Party shared experience: 2/3 level rule, 30 sqm of leader, ±1 floor, 2 min activity, equal split rounded up, stamina-reduced share, soul only if share ≥ level | Mechanic | shared (1098 party code; split rules need an era check) |
 | 810 | Party shields show shared-exp states | Wire | check |
 | 810 | Swimming removes conditions; no invisibility or illusions in water | Content | check |
 | 810 | Spear range 6 → 3 | Content | check |
-| 810 | Strike spells hit the current target | Mechanic | check |
-| 810 | New spells and runes (frigo, tera, san, mort lines; see wiki file) and rune word changes; removed Poison Storm, Force Strike, Envenom, Ultimate Explosion | Content | check |
+| 810 | Strike spells hit the current target | Mechanic | done (needTarget instants use the attack target, else the square in front) |
+| 810 | New spells and runes (frigo, tera, san, mort lines; see wiki file) and rune word changes; removed Poison Storm, Force Strike, Envenom, Ultimate Explosion | Content | done (`data/versions/860/scripts/spells`, `removed.txt`, additive spell formula from 810; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Wands and rods renamed and re-elemented | Content | done (860 catalog; damage, mana, level in `data/versions/860/scripts/weapons`, TibiaWiki as of 8.60) |
 | 810 | Elemental melee weapons (fire sword 24 + 11 fire): second hit of the element, not blocked by shield or armor | Mechanic + Content | done (`weapon_element_damage`; 860 catalog) |
 | 810 | Weapon extra defense ("Def: 20 +1") adds to the defend value | Mechanic + Content | done (`weapon_extra_defense`; 860 catalog) |
@@ -171,13 +172,13 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 840 | GM-actions packet: 23 reasons | Wire | check |
 | 840 | Party channel; loot messages to party | Mechanic + Wire | check |
 | 840 | Shared-exp bonus for creatures over 20 exp | Mechanic | check |
-| 840 | Party buff spells (utito/utamo/utori/utura mas sio) | Content | check |
+| 840 | Party buff spells (utito/utamo/utori/utura mas sio) | Content | missing (needs skill-buff conditions) |
 | 840 | "Strengthened" icon bit | Wire | check |
 | 840 | Support spells no longer delay weapon attacks | Mechanic | check |
-| 840 | Health potions no longer cure paralysis | Content | check |
+| 840 | Health potions no longer cure paralysis | Content | done (potions do not touch paralysis) |
 | 840 | Heavy armors knight/paladin-only | Content | check |
-| 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | check |
-| 840 | Wild Growth becomes a rune; Holy Missile rune | Content | check |
+| 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | Charge done; the pairs are missing (need skill-buff conditions) |
+| 840 | Wild Growth becomes a rune; Holy Missile rune | Content | done (overlay runes; the instant is in `removed.txt`) |
 | 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | check |
 
 ### 8.41 (Mar 2009)
@@ -254,7 +255,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 860 | Attack and follow carry a u32 sequence; `0xA3` cancel-target echoes it | Wire | missing |
-| 860 | Runes and potions stackable (rune count is the stack count; weight per rune) | Content + Mechanic | done for runes (8.60 catalog flags them `Stackable`, as the 8.60 dat does); potions are 8.1+ items not yet in the catalog |
+| 860 | Runes and potions stackable (rune count is the stack count; weight per rune) | Content + Mechanic | done for runes (8.60 catalog flags them `Stackable`, as the 8.60 dat does); potions are in the catalog and stack too |
 | 860 | Auto-stacking into existing stacks (potions, runes, food, NPC money, products) | Mechanic | done (`container_autostack_any_slot` from 860) |
 | 860 | No loot bags: loot lies loose in the corpse | Content | check |
 | 860 | Key ring removed (Jewelled Backpack) | Content | check |
@@ -283,15 +284,17 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   emblem and unpassable bytes on creatures, `0xA3` sequence, outfit window with 1-25
   outfits, shop `0x7A` without the NPC name and `0x7B` with `u32` money, quest log and
   death dialog. `0x0F` and `0x9E` are never sent.
-- **Mechanics.** `MechanicsProfile` 860 arm and `data/formulas/860.lua`: 8.0 damage,
-  8.1 heal formula, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.6 auto-stacking, linear speed.
+- **Mechanics.** `MechanicsProfile` 860 arm and `data/formulas/860.lua`: 8.0 weapon damage,
+  8.1 additive spell and heal formulas, separate attack and healing exhaust, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.6 auto-stacking, linear speed.
+- **Spells, runes, potions.** The 8.0-8.60 spells and runes and the 8.1 potions in the
+  `data/versions/860/scripts` overlay. See [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md).
 - **Items.** `data/items/860/items.ron`: the 8.0 catalog sent under real 8.60 client ids,
   with runes stackable, plus 4969 8.1-8.60 items from the TFS 8.60 datapack. See
   [ITEM_IDS_860.md](ITEM_IDS_860.md).
 
 Not done yet: NPC channel speech (NPCs still talk in Default), the Rule Violations
 channel packets (`0xAE`-`0xB1`), the 8.55 stamina rules (happy hour, no loot at 14 h),
-scripts for the 8.1+ items (potions, new runes, loot and trade lists), and every row above still marked **check**.
+loot and trade lists for the 8.1+ items, the 8.4 party and skill-buff spells, and every row above still marked **check**.
 
 ## Wire summary for `ProtocolCaps` 860
 

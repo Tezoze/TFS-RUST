@@ -221,6 +221,25 @@ pub fn fire_on_cast_spell(
     })
 }
 
+/// An instant spell cast at the caster's target (8.1 `needTarget` spells, and strikes
+/// with a target in range): the target's position is the centre and the Lua variant
+/// is the target creature.
+pub fn fire_on_cast_spell_at(
+    world: &mut GameWorld,
+    spell_words: &str,
+    cid: CreatureId,
+    target: CreatureId,
+) -> bool {
+    if let Some(ok) =
+        crate::native_spell_combat::try_native_instant_cast_at(world, spell_words, cid, target)
+    {
+        return ok;
+    }
+    crate::lua::lend::with_script_world(world, |events| {
+        events.dispatch_on_cast_spell_at(spell_words, cid, target)
+    })
+}
+
 /// PC-3a Gap 6: Fire a rune script callback (`rune:{id}`).
 pub fn fire_on_cast_rune(
     world: &mut GameWorld,

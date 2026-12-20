@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::combat_scripts::collect_lua_files;
 use crate::lua_mutation::ConditionApplySpec;
 use crate::userdata::combat::AreaCombat;
 
@@ -83,19 +82,27 @@ enum HandlerKind {
 
 /// Scan `data/scripts/spells/**/*.lua` and return compilable combat handlers.
 pub fn compile_native_spell_combats(data_dir: &Path) -> Vec<CompiledNativeSpellCombat> {
-    let spells_dir = data_dir.join("scripts/spells");
-    let areas_path = spells_dir.join("areas.lua");
-    let areas = std::fs::read_to_string(&areas_path)
-        .ok()
+    compile_native_spell_combats_in(&tfs_rust_common::DataPaths::base(
+        data_dir,
+        tfs_rust_common::ProtocolVersion::V772,
+    ))
+}
+
+/// [`compile_native_spell_combats`] over a version's overlays: an overlay script
+/// replaces the base one with the same path, and `removed.txt` drops base scripts.
+pub fn compile_native_spell_combats_in(
+    paths: &tfs_rust_common::DataPaths,
+) -> Vec<CompiledNativeSpellCombat> {
+    let files = paths.files("scripts/spells", true);
+    let areas = files
+        .iter()
+        .find(|p| p.file_name().is_some_and(|n| n == "areas.lua"))
+        .and_then(|p| std::fs::read_to_string(p).ok())
         .map_or_default(|content| parse_areas_lua(&content));
 
-    let mut lua_files = Vec::new();
-    collect_lua_files(&spells_dir, &mut lua_files);
-    lua_files.sort();
-
     let mut out = Vec::new();
-    for path in lua_files {
-        if should_skip_spell_file(&path) {
+    for path in files {
+        if path.extension().is_none_or(|e| e != "lua") || should_skip_spell_file(&path) {
             continue;
         }
         let Ok(content) = std::fs::read_to_string(&path) else {
@@ -840,6 +847,10 @@ fn enum_name_to_i32(name: &str) -> Option<i32> {
         "COMBAT_LIFEDRAIN" => 1 << 5,
         "COMBAT_MANADRAIN" => 1 << 6,
         "COMBAT_HEALING" => 1 << 7,
+        "COMBAT_DROWNDAMAGE" => 1 << 8,
+        "COMBAT_ICEDAMAGE" => 1 << 9,
+        "COMBAT_HOLYDAMAGE" => 1 << 10,
+        "COMBAT_DEATHDAMAGE" => 1 << 11,
         // CONST_ME_*
         "CONST_ME_NONE" => 0,
         "CONST_ME_DRAWBLOOD" => 1,
@@ -860,7 +871,58 @@ fn enum_name_to_i32(name: &str) -> Option<i32> {
         "CONST_ME_HITBYFIRE" => 16,
         "CONST_ME_HITBYPOISON" => 17,
         "CONST_ME_MORTAREA" => 18,
+        "CONST_ME_SOUND_GREEN" => 19,
+        "CONST_ME_SOUND_RED" => 20,
         "CONST_ME_POISONAREA" => 21,
+        "CONST_ME_SOUND_YELLOW" => 22,
+        "CONST_ME_SOUND_PURPLE" => 23,
+        "CONST_ME_SOUND_BLUE" => 24,
+        "CONST_ME_SOUND_WHITE" => 25,
+        "CONST_ME_BUBBLES" => 26,
+        "CONST_ME_CRAPS" => 27,
+        "CONST_ME_GIFT_WRAPS" => 28,
+        "CONST_ME_FIREWORK_YELLOW" => 29,
+        "CONST_ME_FIREWORK_RED" => 30,
+        "CONST_ME_FIREWORK_BLUE" => 31,
+        "CONST_ME_STUN" => 32,
+        "CONST_ME_SLEEP" => 33,
+        "CONST_ME_WATERCREATURE" => 34,
+        "CONST_ME_GROUNDSHAKER" => 35,
+        "CONST_ME_HEARTS" => 36,
+        "CONST_ME_FIREATTACK" => 37,
+        "CONST_ME_ENERGYAREA" => 38,
+        "CONST_ME_SMALLCLOUDS" => 39,
+        "CONST_ME_HOLYDAMAGE" => 40,
+        "CONST_ME_BIGCLOUDS" => 41,
+        "CONST_ME_ICEAREA" => 42,
+        "CONST_ME_ICETORNADO" => 43,
+        "CONST_ME_ICEATTACK" => 44,
+        "CONST_ME_STONES" => 45,
+        "CONST_ME_SMALLPLANTS" => 46,
+        "CONST_ME_CARNIPHILA" => 47,
+        "CONST_ME_PURPLEENERGY" => 48,
+        "CONST_ME_YELLOWENERGY" => 49,
+        "CONST_ME_HOLYAREA" => 50,
+        "CONST_ME_BIGPLANTS" => 51,
+        "CONST_ME_CAKE" => 52,
+        "CONST_ME_GIANTICE" => 53,
+        "CONST_ME_WATERSPLASH" => 54,
+        "CONST_ME_PLANTATTACK" => 55,
+        "CONST_ME_TUTORIALARROW" => 56,
+        "CONST_ME_TUTORIALSQUARE" => 57,
+        "CONST_ME_MIRRORHORIZONTAL" => 58,
+        "CONST_ME_MIRRORVERTICAL" => 59,
+        "CONST_ME_SKULLHORIZONTAL" => 60,
+        "CONST_ME_SKULLVERTICAL" => 61,
+        "CONST_ME_ASSASSIN" => 62,
+        "CONST_ME_STEPSHORIZONTAL" => 63,
+        "CONST_ME_BLOODYSTEPS" => 64,
+        "CONST_ME_STEPSVERTICAL" => 65,
+        "CONST_ME_YALAHARIGHOST" => 66,
+        "CONST_ME_BATS" => 67,
+        "CONST_ME_SMOKE" => 68,
+        "CONST_ME_INSECTS" => 69,
+        "CONST_ME_DRAGONHEAD" => 70,
         // CONST_ANI_* — 772 `AnimationType` (`enums.hh`). An unknown name is
         // skipped, so the native cast keeps `distance_effect == 0` and never
         // calls `Missile`. Values match `ShootEffect` / TFS `ShootType_t`.
@@ -894,6 +956,21 @@ fn enum_name_to_i32(name: &str) -> Option<i32> {
         "CONST_ANI_WHIRLWINDAXE" => 26,
         "CONST_ANI_WHIRLWINDCLUB" => 27,
         "CONST_ANI_ETHEREALSPEAR" => 28,
+        // 8.1-8.60 `ShootType_t` 29-42.
+        "CONST_ANI_ICE" => 29,
+        "CONST_ANI_EARTH" => 30,
+        "CONST_ANI_HOLY" => 31,
+        "CONST_ANI_SUDDENDEATH" => 32,
+        "CONST_ANI_FLASHARROW" => 33,
+        "CONST_ANI_FLAMMINGARROW" => 34,
+        "CONST_ANI_SHIVERARROW" => 35,
+        "CONST_ANI_ENERGYBALL" => 36,
+        "CONST_ANI_SMALLICE" => 37,
+        "CONST_ANI_SMALLHOLY" => 38,
+        "CONST_ANI_SMALLEARTH" => 39,
+        "CONST_ANI_EARTHARROW" => 40,
+        "CONST_ANI_EXPLOSION" => 41,
+        "CONST_ANI_CAKE" => 42,
         // CONDITION_*
         "CONDITION_NONE" => 0,
         "CONDITION_POISON" => 1 << 0,
@@ -968,6 +1045,36 @@ mod tests {
 
     fn data_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
+    }
+
+    /// The 8.60 overlay compiles over the base: its own scripts, not the removed or
+    /// replaced 7.72 ones. Weapon spells with a Lua formula stay on the Lua path.
+    #[test]
+    fn version_860_compiles_from_the_overlay() {
+        let paths = tfs_rust_common::DataPaths::for_version(
+            data_dir(),
+            tfs_rust_common::ProtocolVersion::V860,
+        );
+        let compiled = compile_native_spell_combats_in(&paths);
+        let get = |key: &str| compiled.iter().find(|e| e.key == key);
+        let ice = get("ex,ori, frigo").expect("ice strike");
+        assert_eq!(ice.combat_type, 1 << 9);
+        assert_eq!(ice.distance_effect, 37); // CONST_ANI_SMALLICE
+        let stalagmite = get("rune:3179").expect("stalagmite");
+        assert_eq!(stalagmite.combat_type, 1 << 2);
+        assert!(stalagmite.conditions.is_empty(), "not the 7.72 envenom");
+        let sd = get("rune:3155").expect("sudden death");
+        assert_eq!(sd.combat_type, 1 << 11);
+        assert!(
+            get("ex,evo, gran, mas, pox").is_none(),
+            "poison storm removed"
+        );
+        for words in ["ex,ori", "ex,ori, hur", "ex,ori, con", "ex,ori, gran"] {
+            assert!(get(words).is_none(), "{words} has a Lua weapon formula");
+        }
+        // The base compile is unchanged.
+        let base = compile_native_spell_combats(&data_dir());
+        assert!(!base.iter().any(|e| e.key == "ex,ori, frigo"));
     }
 
     #[test]

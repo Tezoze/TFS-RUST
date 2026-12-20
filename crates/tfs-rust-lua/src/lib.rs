@@ -103,6 +103,7 @@ pub use script_host::ScriptHost;
 pub use scripts_interface::load_scripts_interface;
 pub use spell_combat_compile::{
     AdditiveSpell, CompiledNativeSpellCombat, CompiledSpellDamage, compile_native_spell_combats,
+    compile_native_spell_combats_in,
 };
 pub use talkactions::{TalkActionDef, load_all_talkaction_scripts, load_talkaction_scripts};
 pub use timer_events::{

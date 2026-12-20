@@ -242,7 +242,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     world.weapons = Arc::new(weapon_registry);
     world.spells = Arc::new(spell_registry);
     {
-        let compiled = tfs_rust_lua::compile_native_spell_combats(&data_path);
+        let compiled = tfs_rust_lua::compile_native_spell_combats_in(
+            &tfs_rust_common::DataPaths::for_version(&data_path, protocol_version),
+        );
         let native_spell_count = compiled.len();
         world.native_spell_combats =
             crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(compiled);

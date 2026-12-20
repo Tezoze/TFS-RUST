@@ -639,6 +639,20 @@ pub struct MechanicsProfile {
     /// 8.1 "Def: 20 +1": the wielded weapon's extra defense adds to the defend value
     /// (to the shield's when one is used).
     pub weapon_extra_defense: bool,
+    /// 8.1 separate exhaustion (`formulas.spellGroups`): attack spells and runes
+    /// exhaust each other for 2 s, healing and support spells and runes each other
+    /// for 1 s, and neither blocks the other (TibiaWiki "Exhaust" rev 200405,
+    /// 2008-11-30). Off: the one shared 7.72 spell clock.
+    pub spell_groups: bool,
+    /// The 7.72 damage runes (magic missiles, sudden death, soulfire, envenom,
+    /// fireball, great fireball, explosion) run their native `ComputeDamage` arms
+    /// (`formulas.classicDamageRunes`). Off from 8.1, where the rune scripts carry the
+    /// 8.1 formulas and item 3179 is the stalagmite rune, not envenom.
+    pub classic_damage_runes: bool,
+    /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
+    /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
+    /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
+    pub heal_friend_additive: Option<(f64, f64)>,
     /// Whether the client-supplied container window index is honoured (772) or server-allocated (1098).
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
@@ -866,7 +880,11 @@ impl MechanicsProfile {
                 combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
-                spell_coeff: if version.raw() >= 800 {
+                // 8.1: every spell is `level / 5 + magicLevel * x + y` (TibiaWiki
+                // "Formulae" rev 322095, 2010-08-22).
+                spell_coeff: if version.raw() >= 810 {
+                    SpellCoeff::ADDITIVE
+                } else if version.raw() >= 800 {
                     SpellCoeff {
                         mode: SpellFormulaMode::Scale,
                         level_mult: 0,
@@ -904,6 +922,9 @@ impl MechanicsProfile {
                 container_autostack_any_slot: version.raw() >= 860,
                 weapon_element_damage: version.raw() >= 810,
                 weapon_extra_defense: version.raw() >= 810,
+                spell_groups: version.raw() >= 810,
+                classic_damage_runes: version.raw() < 810,
+                heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -999,6 +1020,9 @@ impl MechanicsProfile {
                 container_autostack_any_slot: true,
                 weapon_element_damage: true,
                 weapon_extra_defense: true,
+                spell_groups: false,
+                classic_damage_runes: true,
+                heal_friend_additive: None,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
@@ -1377,6 +1401,19 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         "serverMs" | "serverMilliseconds" | "movement" => DecayClockModel::ServerMilliseconds,
         _ => p.decay_clock,
     };
+    p.spell_groups = bool_or(&formulas, "spellGroups", p.spell_groups);
+    p.classic_damage_runes = bool_or(&formulas, "classicDamageRunes", p.classic_damage_runes);
+    match formulas.get::<Value>("healFriend") {
+        Ok(Value::Table(hf)) => {
+            let (min, max) = p.heal_friend_additive.unwrap_or((10.0, 14.0));
+            p.heal_friend_additive = Some((
+                float_or(&hf, "magicMin", min),
+                float_or(&hf, "magicMax", max),
+            ));
+        }
+        Ok(Value::Boolean(false)) => p.heal_friend_additive = None,
+        _ => {}
+    }
     p.underground_sees_surface = bool_or(
         &formulas,
         "undergroundSeesSurface",
@@ -1861,12 +1898,20 @@ mod tests {
         let mut era_860 = MechanicsProfile::for_version(ProtocolVersion::V860);
         let era_800 = MechanicsProfile::for_version(ProtocolVersion::V800);
         assert_eq!(era_860.heal_coeff, SpellCoeff::ADDITIVE); // 8.1
+        assert_eq!(era_860.spell_coeff, SpellCoeff::ADDITIVE); // 8.1
+        assert!(era_860.spell_groups && !era_800.spell_groups); // 8.1
+        assert!(!era_860.classic_damage_runes && era_800.classic_damage_runes); // 8.1
+        assert_eq!(era_860.heal_friend_additive, Some((10.0, 14.0))); // 8.1
         assert_eq!(era_860.death_penalty_model, DeathPenaltyModel::Curve); // 8.41
         assert_eq!(era_860.stamina_max_minutes, 42 * 60); // 8.41
         assert!(era_860.container_autostack_any_slot); // 8.6
         assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
         assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
         era_860.heal_coeff = era_800.heal_coeff;
+        era_860.spell_coeff = era_800.spell_coeff;
+        era_860.spell_groups = era_800.spell_groups;
+        era_860.classic_damage_runes = era_800.classic_damage_runes;
+        era_860.heal_friend_additive = era_800.heal_friend_additive;
         era_860.death_penalty_model = era_800.death_penalty_model;
         era_860.stamina_max_minutes = era_800.stamina_max_minutes;
         era_860.container_autostack_any_slot = era_800.container_autostack_any_slot;
@@ -1884,7 +1929,10 @@ mod tests {
         let mut built_in = MechanicsProfile::for_version(ProtocolVersion::V860);
         // The script's heal levelMult/magicMult only matter in scale mode.
         built_in.heal_coeff = loaded.heal_coeff;
+        built_in.spell_coeff = loaded.spell_coeff;
         assert_eq!(loaded.heal_coeff.mode, SpellFormulaMode::Additive);
+        assert_eq!(loaded.spell_coeff.mode, SpellFormulaMode::Additive);
+        assert_eq!(loaded.spell_coeff.level_div, 5);
         assert_eq!(loaded, built_in);
     }
 

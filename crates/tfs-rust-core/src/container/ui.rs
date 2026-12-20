@@ -1239,12 +1239,22 @@ impl GameWorld {
         if !crate::spell::rune_magic_level_ok(maglevel, required, ignore_spell_check) {
             return Err(ReturnValue::NotRequiredLevelToUseRune);
         }
+        // 8.x runes also name a level (`rune:level`); 7.72 runes leave it at 0.
+        let level = self.creatures.player(cid).map_or(0, |p| p.level);
+        if !ignore_spell_check && rune.level > 0 && level < rune.level as i32 {
+            return Err(ReturnValue::NotEnoughLevel);
+        }
         if !no_exhaustion {
             let server_ms = self.clock.server_ms;
-            let spell_ready = self
-                .creatures
-                .get(cid)
-                .is_none_or(|k| k.base().spell_ready_at(server_ms));
+            let spell_ready = if self.mechanics.profile.spell_groups {
+                let group =
+                    crate::game_world::chat::spell_exhaust_group(rune.group, rune.is_aggressive);
+                self.spell_group_ready(cid, group, server_ms)
+            } else {
+                self.creatures
+                    .get(cid)
+                    .is_none_or(|k| k.base().spell_ready_at(server_ms))
+            };
             if !spell_ready {
                 return Err(ReturnValue::YouAreExhausted);
             }
@@ -1273,6 +1283,7 @@ impl GameWorld {
         if rune.need_target && target_creature.is_none() {
             if let Some(variation) =
                 crate::rune::use_magic_item_772::rune_damage_variation(ItemTypeId(rune.rune_id))
+                    .filter(|_| self.mechanics.profile.classic_damage_runes)
             {
                 let _ = self.parity_random(-variation, variation);
             }
@@ -1288,7 +1299,10 @@ impl GameWorld {
         } else {
             None
         };
-        let ok = if crate::rune::use_magic_item_772::is_native_rune(ItemTypeId(rune.rune_id)) {
+        let ok = if crate::rune::use_magic_item_772::is_native_rune(
+            ItemTypeId(rune.rune_id),
+            self.mechanics.profile.classic_damage_runes,
+        ) {
             let dest_item =
                 self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
             match self.cast_native_rune_772(
@@ -1446,7 +1460,17 @@ impl GameWorld {
         rune: &tfs_rust_content::spells::RuneSpellDef,
     ) {
         self.player_apply_multiuse_exhaust(cid);
-        if rune.cooldown_spell_time {
+        if self.mechanics.profile.spell_groups {
+            // 8.1: a rune exhausts its group like a spell of the same kind.
+            let group =
+                crate::game_world::chat::spell_exhaust_group(rune.group, rune.is_aggressive);
+            let ms = crate::game_world::chat::spell_group_exhaust_ms(
+                rune.group,
+                rune.group_cooldown,
+                rune.is_aggressive,
+            );
+            self.player_apply_spell_group_exhaust(cid, group, ms);
+        } else if rune.cooldown_spell_time {
             let delay = self.spell_exhaust_delay_ms(rune.cooldown);
             self.player_apply_spell_exhaust_ms(cid, delay);
         }

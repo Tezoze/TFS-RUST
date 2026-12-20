@@ -1,5 +1,5 @@
 -- Adjustable 8.60 mechanics. The 8.0 profile plus the later changes the wiki dates up to 8.60:
--- heal formula (8.1), death-loss curve and 42 h stamina (8.41). See docs/860/README.md.
+-- spell and heal formulas and separate spell exhaustion (8.1), death-loss curve and 42 h stamina (8.41). See docs/860/README.md.
 
 formulas = {
   defenseGateMs = 2000, -- minimum time between defense rolls
@@ -41,13 +41,22 @@ formulas = {
     offensiveAtk = 1.20, defensiveAtk = 0.60,
     offensiveDef = 0.60, defensiveDef = 1.80,
   },
-  -- Every spell and rune keeps its 7.72 base and variation roll. The result is scaled by
-  -- (level * levelMult + magicLevel * magicMult + magicBase) / 100, then level / levelAddDiv is added.
-  -- Measured from real 8.0 footage (energy wave, level 204, magic level 83 and 84).
-  -- levelAddDiv = 0 turns the level bonus off. levelDiv is only used by "additive" mode.
-  spell = { mode = "scale", levelMult = 0, magicMult = 4, magicBase = 25, levelAddDiv = 5, levelDiv = 5 },
+  -- 8.1 onwards every spell and rune is floor(level / levelDiv) + magicLevel * x + y, x and y from
+  -- the spell (TibiaWiki "Formulae" rev 322095, 2010-08-22). levelMult, magicMult, magicBase and
+  -- levelAddDiv are only used by "scale" mode.
+  spell = { mode = "additive", levelDiv = 5 },
   -- Healing spells and runes (8.1 onwards): floor(level / levelDiv) + magicLevel * x + y, x and y from the spell.
   heal = { mode = "additive", levelDiv = 5, levelMult = 2, magicMult = 3 },
+  -- 8.1 separate exhaustion: attack spells and runes exhaust each other for 2 s, healing and
+  -- support spells and runes each other for 1 s (TibiaWiki "Exhaust" rev 200405, 2008-11-30).
+  -- false is the one shared 7.72 spell clock.
+  spellGroups = true,
+  -- true runs the 7.72 damage runes (magic missiles, sudden death, soulfire, fireballs, explosion)
+  -- with their 7.72 formulas. 8.1 runes use the formulas in their scripts.
+  classicDamageRunes = false,
+  -- Heal Friend (exura sio, 8.1): floor(level / 5) + magicLevel * x, x rolled from magicMin to magicMax.
+  -- false keeps the 7.72 roll.
+  healFriend = { magicMin = 10, magicMax = 14 },
   -- Berserk (exori). "classic" is 7.72: magic-level damage times level / 25, costing level * 4 mana.
   -- "weapon" is the 8.0 summer update rework: a flat mana cost and a uniform roll between
   -- level / levelDiv + skill * attack * minMult + minBase and the same with maxMult and maxBase,

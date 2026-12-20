@@ -513,4 +513,178 @@ mod tests {
             assert_eq!(spell.magic_level, 0, "{name} magic level");
         }
     }
+
+    fn spells(version: tfs_rust_common::ProtocolVersion) -> SpellRegistry {
+        let data_root = workspace_data_root();
+        let mut runtime = LuaRuntime::new().expect("runtime");
+        runtime
+            .set_data_paths(tfs_rust_common::DataPaths::for_version(&data_root, version))
+            .expect("data paths");
+        runtime.load_spell_scripts(&data_root).expect("spells")
+    }
+
+    /// Every spell name a `data/versions/860/scripts/spells` file registers.
+    fn overlay_spell_names() -> Vec<String> {
+        let dir = workspace_data_root().join("versions/860/scripts/spells");
+        let mut files = Vec::new();
+        collect_lua_files(&dir, &mut files);
+        let mut names = Vec::new();
+        for f in files {
+            let text = std::fs::read_to_string(&f).expect("read");
+            for line in text.lines() {
+                if let Some(rest) = line.strip_prefix("spell:name(\"") {
+                    names.push(rest.trim_end_matches("\")").to_string());
+                }
+            }
+        }
+        names
+    }
+
+    /// The 8.60 overlay: new 8.0-8.60 spells and runes, the changed words, mana and
+    /// levels (TibiaWiki before 2010-08-23), and the spells 8.1 removed. 7.72 keeps
+    /// its own spells.
+    #[test]
+    fn version_860_spells_come_from_the_overlay() {
+        use tfs_rust_common::ProtocolVersion;
+        let v860 = spells(ProtocolVersion::V860);
+        let v772 = spells(ProtocolVersion::V772);
+
+        // Every overlay file loaded (a Lua error leaves its spell out).
+        for name in overlay_spell_names() {
+            assert!(
+                v860.instant_by_name.contains_key(&name),
+                "8.60 spell {name} did not load"
+            );
+        }
+
+        // (words, name, mana, level, premium)
+        let instants: &[(&str, &str, u32, u32, bool)] = &[
+            ("ex,ori", "Berserk", 115, 35, true),
+            ("ex,ori, gran", "Fierce Berserk", 340, 70, true),
+            ("ex,ori, mas", "Groundshaker", 160, 33, true),
+            ("ex,ori, hur", "Whirlwind Throw", 40, 15, true),
+            ("ex,ori, con", "Ethereal Spear", 25, 23, true),
+            ("ex,ori, vis", "Energy Strike", 20, 12, true),
+            ("ex,ori, flam", "Flame Strike", 20, 14, true),
+            ("ex,ori, frigo", "Ice Strike", 20, 15, true),
+            ("ex,ori, tera", "Terra Strike", 20, 13, true),
+            ("ex,ori, mort", "Death Strike", 20, 16, true),
+            ("ex,ori, san", "Divine Missile", 20, 40, true),
+            ("ex,evo, vis, lux", "Energy Beam", 40, 23, false),
+            (
+                "ex,evo, gran, vis, lux",
+                "Great Energy Beam",
+                110,
+                29,
+                false,
+            ),
+            ("ex,evo, vis, hur", "Energy Wave", 170, 38, false),
+            ("ex,evo, flam, hur", "Fire Wave", 25, 18, false),
+            ("ex,evo, frigo, hur", "Ice Wave", 25, 18, false),
+            ("ex,evo, tera, hur", "Terra Wave", 210, 38, false),
+            ("ex,evo, mas, san", "Divine Caldera", 160, 50, true),
+            ("ex,evo, gran, mas, frigo", "Eternal Winter", 1200, 60, true),
+            ("ex,evo, gran, mas, tera", "Wrath of Nature", 770, 55, true),
+            ("ex,evo, gran, mas, flam", "Hell's Core", 1200, 60, true),
+            ("ex,evo, gran, mas, vis", "Rage of the Skies", 650, 55, true),
+            ("ex,ura", "Light Healing", 20, 9, false),
+            ("ex,ura, gran", "Intense Healing", 70, 11, false),
+            ("ex,ura, vita", "Ultimate Healing", 160, 20, false),
+            ("ex,ura, sio", "Heal Friend", 140, 18, true),
+            ("ex,ura, san", "Divine Healing", 210, 35, true),
+            ("ex,ana, mort", "Wound Cleansing", 65, 30, true),
+            ("ex,ana, pox", "Cure Poison", 30, 10, false),
+            ("ut,ani, tempo, hur", "Charge", 100, 25, true),
+            ("ex,evo, con, hur", "Conjure Sniper Arrow", 160, 24, true),
+            ("ex,evo, con, grav", "Conjure Piercing Bolt", 180, 33, true),
+            ("ex,eta, con", "Enchant Spear", 350, 45, true),
+            ("ex,evo, con, vis", "Conjure Power Bolt", 700, 59, true),
+            ("ad,ori, vis", "Heavy Magic Missile", 350, 25, false),
+            ("ad,ori, min, vis", "Light Magic Missile", 120, 15, false),
+            ("ad,ori, gran, mort", "Sudden Death", 985, 45, false),
+            ("ad,ori, frigo", "Icicle", 460, 28, true),
+            ("ad,ori, mas, frigo", "Avalanche", 530, 30, false),
+            ("ad,ori, tera", "Stalagmite", 350, 24, false),
+            ("ad,ori, mas, tera", "Stone Shower", 430, 28, true),
+            ("ad,ori, mas, vis", "Thunderstorm", 430, 28, true),
+            ("ad,ori, san", "Holy Missile", 300, 27, true),
+            ("ad,evo, grav, vita", "Wild Growth", 600, 27, true),
+            ("ad,evo, mas, hur", "Explosion", 570, 31, false),
+        ];
+        for &(words, name, mana, level, premium) in instants {
+            let s = v860
+                .instant_by_words
+                .get(words)
+                .unwrap_or_else(|| panic!("8.60 has no \"{words}\""));
+            assert_eq!(
+                (s.name.as_str(), s.mana, s.level, s.is_premium),
+                (name, mana, level, premium),
+                "{words}"
+            );
+        }
+        // 8.1 separate exhaustion groups.
+        let strike = &v860.instant_by_words["ex,ori, vis"];
+        assert_eq!(
+            (strike.group, strike.group_cooldown, strike.range),
+            (1, 2000, 3)
+        );
+        assert!(strike.need_target && strike.need_direction);
+        let heal = &v860.instant_by_words["ex,ura"];
+        assert_eq!((heal.group, heal.group_cooldown), (2, 1000));
+
+        // (rune id, charges, magic level, level)
+        let runes: &[(u16, u32, u32, u32)] = &[
+            (3174, 10, 0, 15), // light magic missile
+            (3198, 10, 3, 25), // heavy magic missile
+            (3179, 10, 3, 24), // stalagmite (the 7.72 envenom item)
+            (3189, 5, 4, 27),  // fireball
+            (3158, 5, 4, 28),  // icicle
+            (3182, 5, 4, 27),  // holy missile
+            (3155, 3, 15, 45), // sudden death
+            (3191, 4, 4, 30),  // great fireball
+            (3161, 4, 4, 30),  // avalanche
+            (3202, 4, 4, 28),  // thunderstorm
+            (3175, 4, 4, 28),  // stone shower
+            (3200, 6, 6, 31),  // explosion
+            (3156, 2, 8, 27),  // wild growth
+            (3195, 3, 7, 27),  // soulfire
+            (3152, 1, 1, 15),  // intense healing rune
+        ];
+        for &(id, charges, magic_level, level) in runes {
+            let r = v860
+                .runes_by_id
+                .get(&id)
+                .unwrap_or_else(|| panic!("8.60 has no rune {id}"));
+            assert_eq!(
+                (r.charges, r.rune_magic_level, r.level),
+                (charges, magic_level, level),
+                "rune {id}"
+            );
+        }
+        assert!(v860.runes_by_id[&3189].need_target); // 8.0 fireball: one target
+        assert_eq!(v860.runes_by_id[&3198].group, 1);
+        assert_eq!(v860.runes_by_id[&3152].group, 2);
+
+        // Removed in 8.1; 7.72 still has them.
+        for words in ["ex,evo, gran, mas, pox", "ex,evo, grav, vita"] {
+            assert!(!v860.instant_by_words.contains_key(words), "{words}");
+            assert!(v772.instant_by_words.contains_key(words), "{words}");
+        }
+        for name in [
+            "Poison Storm",
+            "Ultimate Explosion",
+            "Force Strike",
+            "Envenom",
+        ] {
+            assert!(!v860.instant_by_name.contains_key(name), "{name}");
+            assert!(v772.instant_by_name.contains_key(name), "{name}");
+        }
+        // 7.72 is untouched by the overlay.
+        assert_eq!(v772.instant_by_words["ex,ori, mort"].name, "Force Strike");
+        assert_eq!(v772.instant_by_words["ex,ura"].mana, 25);
+        assert_eq!(v772.runes_by_id[&3179].charges, 1); // envenom
+        assert!(!v772.instant_by_words.contains_key("ex,ori, frigo"));
+        assert!(!v772.runes_by_id.contains_key(&3158));
+        assert_eq!(v772.instant_by_words["ex,ura"].group, 0);
+    }
 }

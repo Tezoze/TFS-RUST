@@ -62,6 +62,19 @@ pub fn try_native_instant_cast(
     Some(execute_compiled(world, cid, &compiled, center, directional))
 }
 
+/// Native instant cast centred on `target` (8.1 targeted instants).
+pub fn try_native_instant_cast_at(
+    world: &mut GameWorld,
+    words: &str,
+    cid: CreatureId,
+    target: CreatureId,
+) -> Option<bool> {
+    let key = words.to_ascii_lowercase();
+    let compiled = world.native_spell_combats.get(&key)?.clone();
+    let center = world.creatures.get(target)?.position();
+    Some(execute_compiled(world, cid, &compiled, center, false))
+}
+
 /// Native rune `onCastSpell` — `rune:{item_id}` key.
 pub fn try_native_rune_cast(
     world: &mut GameWorld,

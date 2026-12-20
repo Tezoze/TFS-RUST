@@ -304,6 +304,10 @@ impl CombatDef {
             32 => CombatType::LifeDrain,
             64 => CombatType::ManaDrain,
             128 => CombatType::Healing,
+            256 => CombatType::Drown,
+            512 => CombatType::Ice,
+            1024 => CombatType::Holy,
+            2048 => CombatType::Death,
             _ => CombatType::Physical,
         }
     }

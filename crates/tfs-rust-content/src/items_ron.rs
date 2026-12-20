@@ -1127,6 +1127,82 @@ mod tests {
         }
     }
 
+    /// The potions, flasks and runes the 8.60 scripts use (data/versions/860/scripts),
+    /// by catalog name, with TibiaWiki's weights and flavour texts (before 2010-08-23).
+    #[test]
+    fn catalog_860_potions_flasks_and_runes() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/860/items.ron");
+        let db = ItemDatabase::load_ron(&path).expect("860 items.ron");
+        let row = |id: u16| db.items.get(&ItemTypeId(id)).expect("row");
+        // (id, name, weight in hundredths of an oz)
+        let potions: &[(u16, &str, u32)] = &[
+            (7876, "small health potion", 265),
+            (20266, "health potion", 270),
+            (20268, "mana potion", 270),
+            (20236, "strong health potion", 290),
+            (20237, "strong mana potion", 290),
+            (20239, "great health potion", 310),
+            (20238, "great mana potion", 310),
+            (7642, "great spirit potion", 310),
+            (7643, "ultimate health potion", 310),
+            (7644, "antidote potion", 265),
+            // small, medium and large empty flasks (1.50, 1.60, 1.80 oz)
+            (20285, "empty potion flask", 150),
+            (20283, "empty potion flask", 160),
+            (20284, "empty potion flask", 180),
+        ];
+        for &(id, name, weight) in potions {
+            let t = row(id);
+            assert_eq!((t.name.as_str(), t.weight), (name, weight), "{id}");
+            assert!(t.stackable(), "{id} stacks");
+        }
+        assert_eq!(
+            row(20237).description,
+            "This potion can only be consumed by sorcerers, druids and paladins of level 50 or higher."
+        );
+        assert_eq!(
+            row(20238).description,
+            "This potion can only be consumed by sorcerers and druids of level 80 or higher."
+        );
+        // Conjured supplies.
+        for (id, name) in [
+            (7364, "sniper arrow"),
+            (7363, "piercing bolt"),
+            (7367, "enchanted spear"),
+            (3277, "spear"),
+            (3450, "power bolt"),
+            (3449, "burst arrow"),
+            (3448, "poison arrow"),
+            (2130, "rush wood"),
+        ] {
+            assert_eq!(row(id).name, name, "{id}");
+        }
+        // (id, name, words)
+        let runes: &[(u16, &str, &str)] = &[
+            (3155, "sudden death rune", "adori gran mort"),
+            (3156, "wild growth rune", "adevo grav vita"),
+            (3158, "icicle rune", "adori frigo"),
+            (3161, "avalanche rune", "adori mas frigo"),
+            (3174, "light magic missile rune", "adori min vis"),
+            (3175, "stone shower rune", "adori mas tera"),
+            (3179, "stalagmite rune", "adori tera"),
+            (3182, "holy missile rune", "adori san"),
+            (3189, "fireball rune", "adori flam"),
+            (3191, "great fireball rune", "adori mas flam"),
+            (3198, "heavy magic missile rune", "adori vis"),
+            (3202, "thunderstorm rune", "adori mas vis"),
+        ];
+        for &(id, name, words) in runes {
+            let t = row(id);
+            assert_eq!(
+                (t.name.as_str(), t.rune_spell_name.as_str()),
+                (name, words),
+                "{id}"
+            );
+            assert!(t.is_rune() && t.stackable(), "{id}");
+        }
+    }
+
     #[test]
     fn reverse_wire_map_prefers_the_type_sent_as_itself() {
         let text = r#"
