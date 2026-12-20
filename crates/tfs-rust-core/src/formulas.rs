@@ -739,6 +739,8 @@ pub struct MechanicsProfile {
     pub house_items_need_invite: bool,
     /// 8.1 party shared experience and the 8.4 bonus (`formulas.sharedExperience`).
     pub shared_exp: SharedExpRules,
+    /// 8.40 junior bank accounts and the 8.60 capacity check (`formulas.bank`).
+    pub bank: BankRules,
     /// "Loot of a rat: nothing" to the corpse owner, or to their whole party, as a green
     /// server message (8.4 party loot, Server Log from 8.5; `formulas.lootMessage`).
     pub loot_message: bool,
@@ -816,6 +818,32 @@ impl SharedExpRules {
             enabled: true,
             bonus_percent: if raw >= 840 { 5 } else { 0 },
             bonus_above_exp: 20,
+        }
+    }
+}
+
+/// Bank account rules of the banker NPCs (`formulas.bank`, docs/860/BANK_860.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BankRules {
+    /// Most gold a character without a vocation (Rookgaard, Island of Destiny) may keep
+    /// in the bank; `0` = no limit. 8.40 (Christmas 2008): 1000 (TibiaWiki "Bank" rev
+    /// 318280, "Bank Account" rev 211905).
+    pub junior_limit: u64,
+    /// 8.60: the banker pays out a withdrawal only if the coins fit the player's
+    /// capacity and backpack (TibiaWiki BR "Updates/8.6" rev 395032).
+    pub withdraw_needs_capacity: bool,
+}
+
+impl BankRules {
+    pub const CLASSIC: Self = Self {
+        junior_limit: 0,
+        withdraw_needs_capacity: false,
+    };
+
+    pub fn for_version(raw: u16) -> Self {
+        Self {
+            junior_limit: if raw >= 840 { 1000 } else { 0 },
+            withdraw_needs_capacity: raw >= 860,
         }
     }
 }
@@ -1211,6 +1239,7 @@ impl MechanicsProfile {
                 stamina_rules: StaminaRules::for_version(version.raw()),
                 house_items_need_invite: version.raw() >= 850,
                 shared_exp: SharedExpRules::for_version(version.raw()),
+                bank: BankRules::for_version(version.raw()),
                 loot_message: version.raw() >= 840,
                 pvp_rules: PvpRules::for_version(version.raw()),
                 monster_spells: MonsterSpellTuning::classic_772(),
@@ -1324,6 +1353,7 @@ impl MechanicsProfile {
                 stamina_rules: StaminaRules::CLASSIC,
                 house_items_need_invite: false,
                 shared_exp: SharedExpRules::OFF,
+                bank: BankRules::CLASSIC,
                 loot_message: false,
                 pvp_rules: PvpRules::CLASSIC,
                 monster_spells: MonsterSpellTuning::classic_772(),
@@ -2134,6 +2164,21 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         .unwrap_or(u32::MAX);
     }
     p.loot_message = bool_or(&formulas, "lootMessage", p.loot_message);
+    if let Ok(Value::Table(bank)) = formulas.get::<Value>("bank") {
+        let r = &mut p.bank;
+        r.junior_limit = u64::try_from(
+            num_or(
+                lua,
+                &bank,
+                "juniorLimit",
+                i64::try_from(r.junior_limit).unwrap_or(i64::MAX),
+            )
+            .max(0),
+        )
+        .unwrap_or(0);
+        r.withdraw_needs_capacity =
+            bool_or(&bank, "withdrawNeedsCapacity", r.withdraw_needs_capacity);
+    }
 
     if let Ok(Value::Table(creatures)) = formulas.get::<Value>("creatures") {
         p.item_regen_hp = saturate(num_or(
@@ -2334,6 +2379,16 @@ mod tests {
         assert_eq!(era_800.shared_exp, SharedExpRules::OFF);
         assert!(era_860.loot_message && !era_800.loot_message);
         era_860.shared_exp = era_800.shared_exp;
+        // 8.40 junior accounts, 8.60 capacity check.
+        assert_eq!(
+            era_860.bank,
+            BankRules {
+                junior_limit: 1000,
+                withdraw_needs_capacity: true,
+            }
+        );
+        assert_eq!(era_800.bank, BankRules::CLASSIC);
+        era_860.bank = era_800.bank;
         era_860.loot_message = era_800.loot_message;
         era_860.heal_coeff = era_800.heal_coeff;
         era_860.spell_coeff = era_800.spell_coeff;

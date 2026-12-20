@@ -18,6 +18,7 @@ version it first appeared in. Gate each feature on that version, the same way th
 | [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md) | The 8.60 spells, runes and potions with their values and the TibiaWiki revision each comes from. |
 | [MONSTERS_860.md](MONSTERS_860.md) | The 8.60 state of the 7.72 creatures (hit points, experience, elements, loot) from TibiaWiki as of 8.60, and the engine's element modifiers. |
 | [NPC_TRADES_860.md](NPC_TRADES_860.md) | The 8.60 NPC trade windows from TibiaWiki as of 8.60: sources, mapping rules, unmatched names, skipped NPCs. |
+| [BANK_860.md](BANK_860.md) | The 8.60 bank: rules and sources, the Lua and NPC API, offline transfers, the bankers. |
 | [TFS860_ENGINE_CATALOG.md](TFS860_ENGINE_CATALOG.md) | The 8.60 systems in the TFS 1.8 downgrade with file references, the 8.60 value where the source differs, and vocation, outfit and channel tables. |
 
 The 8.60 source tree is `reference/860src/` (the TFS 1.8 downgrade, protocol 8.60);
@@ -87,7 +88,7 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | "You are dead" dialog (`0x28`) | Wire | done (`caps.death_dialog`) |
 | 790 | Empty bag in an empty backpack slot after death | Mechanic | gated (`lifecycle.rs`, `< 790`) |
 | 790 | Outfit window shows the outfit name | Wire | done (`send_outfit_window_860` sends names) |
-| 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | shared (bank code exists) |
+| 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | done for the account: 7 bankers in the 860 overlay, transfers to online and offline characters ([BANK_860.md](BANK_860.md)); rent and bids: shared house code |
 | 790 | House furniture is player-placed; window shutters | Content | not done: map content (houses, windows), and the map has no version overlay |
 | 790 | Slime poison weaker, cannot kill | Content | done for 860 (`data/versions/860/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; 800 keeps the 7.72 slime). A poison is not saved on logout in any version (its timer is the damage pool), so a relog ends it rather than making it lethal; the `non_lethal` mark is saved with any condition that is saved (attribute 201) |
 | 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.60: `data/versions/860/scripts/chatchannels` (chat channels now load through the overlays): Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (wiki `Updates/7.9` rev 257208, `Channels` rev 296717). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
@@ -181,7 +182,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 840 | Heavy armors knight/paladin-only | Content | done for 8.60: the catalog's `vocations` on the 2010-wiki heavy armors (`REQUIREMENTS_860` in `build_items_860.py`, e.g. Golden Armor rev 294714) enforced by `equipment_requirements` (820) |
 | 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | done (one buff slot per pair). The NPC switch is not modelled: `Protector` rev 264550, `Swift Foot` rev 277916 and `Sharpshooter` rev 298512 say a learnt pair "can easily be switched at an NPC for 500 gp" (`Blood Rage` rev 263001: "a small fee") but name no NPC or keyword, and Zoltan's page (rev 317995) lists no switch |
 | 840 | Wild Growth becomes a rune; Holy Missile rune | Content | done (overlay runes; the instant is in `removed.txt`) |
-| 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | not done: no banker in the data has a deposit dialogue (7.72 bankers only change coins, `data/npc/examples/banker.lua` is not loaded), and there is no 8.60 banker dialogue to copy |
+| 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | done: `formulas.bank.juniorLimit` 1000 for characters without a vocation; junior accounts neither send nor receive transfers ([BANK_860.md](BANK_860.md)). The 1,000 gold carried to the mainland is not enforced (no Oracle check) |
 
 ### 8.41 (Mar 2009)
 
@@ -266,7 +267,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | Field runes on Optional PvP last as long as on Open PvP | Mechanic | done (`Updates/8.60` rev 320953: the 8.60 catalog's PvP fields 2131-2135 get their durations, `FIXES_860`) |
 | 860 | Statement reports from more channels | Mechanic | done (`caps.statement_reports_everywhere`: party, guild, private chat, default channel, private messages; wiki `Updates/8.60` rev 320953) |
 | 860 | Captains can kick blockers | Content | not done: `Updates/8.60` rev 320953 names the feature but not the captains, the keyword or where blockers go |
-| 860 | Bank pays out only with enough capacity | Content | not done: no banker with a withdraw dialogue (see the 840 bank row); `player:canCarryMoney` exists for one |
+| 860 | Bank pays out only with enough capacity | Content | done: `formulas.bank.withdrawNeedsCapacity` ([BANK_860.md](BANK_860.md)) |
 
 The 8.60 client has the Rule Violations channel (Ctrl+R; client `0x9B`–`0x9D`, server `0xAE`–`0xB1`). The TFS 1.8
 downgrade does not implement it, so it comes from the 7.72 code TFS-RUST already has: done
@@ -320,7 +321,8 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 - **NPC trades.** 159 NPCs open the 8.60 trade window on `trade` with their 8.60 goods and
   prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
 
-Not done yet: banker dialogues (bank caps and capacity check), 8.1-8.6 content that needs
+Not done yet: the bankers the 7.72 data lacks (Naji, Paulie, Finarfin, Jefrey, Jessica, Murim,
+Raffael, Znozel), 8.1-8.6 content that needs
 map areas the 7.72 map lacks (shrines, swimming, marriage, Island of Destiny), the captains'
 kick, switching the 8.4 spell pairs at an NPC (the 2010 wiki names no NPC or keyword), the creature attacks the wiki gives no 8.60
 numbers for (speed, armor, the demon's 8.11 haste and paralyze;

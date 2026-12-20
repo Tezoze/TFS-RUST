@@ -99,7 +99,7 @@ pub use runtime::{
 };
 pub use script_depth::{MAX_SCRIPT_DEPTH, SCRIPT_DEPTH_EXCEEDED};
 pub use script_error::{ScriptError, ScriptResult};
-pub use script_host::ScriptHost;
+pub use script_host::{BankRequest, ScriptHost};
 pub use scripts_interface::load_scripts_interface;
 pub use spell_combat_compile::{
     AdditiveSpell, CompiledNativeSpellCombat, CompiledSpellDamage, compile_native_spell_combats,

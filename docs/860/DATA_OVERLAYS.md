@@ -78,3 +78,6 @@ Not yet: libraries, move events, talkactions, creature scripts, the map and spaw
 - `npc/scripts/{norf,edala,humphrey,eremo,pydar}.lua`: the 8.41 blessing price by level,
   written by `tools/npc-blessings-860/build_blessings_860.py` (TibiaWiki "Blessings" rev
   317823). Eremo's input is his trade-window script: run the trade tool first.
+- `npc/catalogs/bank_860.lua` and the banker scripts (Ebenizer, Eva, Ferks, Muzir, Rokyn,
+  Suzy, Tesha): the 8.60 bank account ([BANK_860.md](BANK_860.md)). The trade generator
+  keeps files it did not write.

@@ -551,6 +551,14 @@ pub fn call_lua_bank_withdraw(creature_id: u64, amount: u64) -> ScriptResult<()>
     with_script_host(|host| host.player_bank_withdraw(creature_id, amount))
 }
 
+/// `player:bankDeposit` / `bankWithdraw` / `bankTransfer` / `bankChange`: the outcome code.
+pub fn call_lua_bank(
+    creature_id: u64,
+    request: crate::script_host::BankRequest,
+) -> ScriptResult<&'static str> {
+    with_script_host(|host| host.player_bank(creature_id, request))
+}
+
 /// `player:removeMoney(amount)` — returns whether inventory coins covered `amount`.
 pub fn call_lua_remove_money(creature_id: u64, amount: u64) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_remove_money(creature_id, amount))?;

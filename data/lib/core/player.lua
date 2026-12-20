@@ -72,27 +72,23 @@ function Player.addManaSpent(...)
 end
 
 -- Always pass the number through the isValidMoney function first before using the transferMoneyTo
+-- `target` is a character name, a Player, or a table with `name`. Native `bankTransfer` pays an
+-- online character at once and an offline one after a database lookup (docs/860/BANK_860.md).
 function Player.transferMoneyTo(self, target, amount)
 	if not target then
 		return false
 	end
-
-	-- See if you can afford this transfer
-	local balance = self:getBankBalance()
-	if amount > balance then
+	local name = target
+	if type(target) == "userdata" then
+		name = target:getName()
+	elseif type(target) == "table" then
+		name = target.name
+	end
+	if not name then
 		return false
 	end
-
-	-- See if player is online
-	local targetPlayer = Player(target.guid)
-	if targetPlayer then
-		targetPlayer:setBankBalance(targetPlayer:getBankBalance() + amount)
-	else
-		db.query("UPDATE `players` SET `balance` = `balance` + " .. amount .. " WHERE `id` = '" .. target.guid .. "'")
-	end
-
-	self:setBankBalance(self:getBankBalance() - amount)
-	return true
+	local code = self:bankTransfer(name, amount)
+	return code == "ok" or code == "pending"
 end
 
 function Player.canCarryMoney(self, amount)

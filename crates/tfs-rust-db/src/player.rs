@@ -434,6 +434,38 @@ impl<'a> PlayerStore<'a> {
             .await
     }
 
+    /// Bank transfer target: id, stored name and vocation of a living character.
+    pub async fn bank_target_by_name(&self, name: &str) -> Result<Option<(u32, String, i32)>> {
+        let name = name.to_ascii_lowercase();
+        self.pool
+            .execute_with_retry(|| {
+                let pool = self.pool.inner().clone();
+                let name = name.clone();
+                async move {
+                    let row: Option<(i32, String, i32)> = sqlx::query_as(
+                        "SELECT id, name, vocation FROM players WHERE LOWER(name) = ? AND deletion = 0 LIMIT 1",
+                    )
+                    .bind(&name)
+                    .fetch_optional(&pool)
+                    .await?;
+                    Ok(row.map(|(id, n, voc)| (u32::try_from(id).unwrap_or(0), n, voc)))
+                }
+            })
+            .await
+    }
+
+    /// Add `amount` to an offline character's bank balance. Not retried: a retry after a
+    /// write that did commit would pay the money twice.
+    pub async fn add_bank_balance(&self, id: u32, amount: u64) -> Result<()> {
+        const ADD_BALANCE_SQL: &str = "UPDATE players SET balance = balance + ? WHERE id = ?";
+        sqlx::query(ADD_BALANCE_SQL)
+            .bind(amount)
+            .bind(id)
+            .execute(self.pool.inner())
+            .await?;
+        Ok(())
+    }
+
     /// `IOLoginData::addVIPEntry` shape, keyed by the owning character
     /// (`crplayer.cc:1266-1326` `TPlayer::AddBuddy`).
     pub async fn add_vip_entry(
