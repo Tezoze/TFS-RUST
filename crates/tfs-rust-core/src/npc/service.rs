@@ -228,6 +228,7 @@ impl GameWorld {
                 if let Some(n) = self.creatures.npc_mut(npc) {
                     n.runtime.activity = NpcActivity::Idle;
                     n.runtime.focus = None;
+                    n.runtime.player_sessions.remove(&player);
                 }
                 Ok(())
             }

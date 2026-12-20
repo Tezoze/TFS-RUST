@@ -13,6 +13,7 @@
 use tfs_rust_net::codec::wire::CreatureSayWire;
 use tfs_rust_net::talk_modes::TALK_FROM_NPC;
 
+use crate::creature::todo::CreatureAction;
 use crate::creature::{CreatureKind, NpcActivity};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -79,6 +80,18 @@ impl GameWorld {
             }
             if session && let Some(n) = self.creatures.npc_mut(npc_id) {
                 n.runtime.player_sessions.remove(&cid);
+                // The NPC talks to others at once: drop only this player's pending
+                // answers, an answer would open the channel again.
+                n.base.todo.queue.retain(|a| {
+                    !matches!(a, CreatureAction::Talk { npc_partner: Some(p), .. } if *p == cid)
+                });
+                if n.runtime.focus == Some(cid) {
+                    n.runtime.focus = None;
+                }
+                if n.runtime.player_sessions.is_empty() {
+                    n.runtime.activity = NpcActivity::Idle;
+                }
+                continue;
             }
             if focused {
                 let _ = self.creature_todo_clear(npc_id);

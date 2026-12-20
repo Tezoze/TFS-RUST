@@ -3909,3 +3909,45 @@ fn closing_the_npc_channel_ends_the_conversation_silently() {
         "no answer after the channel closed"
     );
 }
+
+/// 8.2: with the NPC channel an NPC talks to many players at once (TibiaWiki `Updates/8.2`,
+/// news 748). Bob is greeted while Hero's conversation goes on, and each gets their own
+/// answers; 8.0 keeps one partner and a wait queue.
+#[test]
+fn npc_channel_860_serves_many_players_at_once() {
+    let (mut world, npc, hero, bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V860);
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, hero, "hi", &mut t);
+    // Bob's greeting does not drop the answer still owed to Hero.
+    world.npc_talk_stimulus(npc, bob, "hi", &mut t);
+    world.clock.server_ms += 20_000;
+    crate::test_support::drain_todos_until_idle(&mut world);
+    world.npc_talk_stimulus(npc, hero, "job", &mut t);
+    world.clock.server_ms += 20_000;
+    crate::test_support::drain_todos_until_idle(&mut world);
+    let text = |p: &Vec<u8>| String::from_utf8_lossy(&p[20..]).into_owned();
+    let hero_heard: Vec<String> = eva_speech(&world, 1).iter().map(text).collect();
+    let bob_heard: Vec<String> = eva_speech(&world, 2).iter().map(text).collect();
+    assert_eq!(hero_heard, ["Welcome Hero!", "I am a test."]);
+    assert_eq!(bob_heard, ["Welcome Bob!"]);
+    let n = world.creatures.npc(npc).expect("npc");
+    assert!(n.runtime.queue.is_empty());
+    assert!(world.npc_talks_to(npc, hero) && world.npc_talks_to(npc, bob));
+
+    // Hero walks away: only Hero's conversation ends.
+    let far = Position::new(110, 100, 7);
+    place_tiles(&mut world, far);
+    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(hero) {
+        p.base.position = far;
+    }
+    world.npc_creature_move_stimulus(npc, hero, false, &mut t);
+    assert!(!world.npc_talks_to(npc, hero));
+    assert!(world.npc_talks_to(npc, bob));
+
+    // 8.0: the second player waits in the queue.
+    let (mut world, npc, hero, bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V800);
+    world.npc_talk_stimulus(npc, hero, "hi", &mut t);
+    world.npc_talk_stimulus(npc, bob, "hi", &mut t);
+    assert!(world.npc_talks_to(npc, hero));
+    assert!(!world.npc_talks_to(npc, bob));
+}

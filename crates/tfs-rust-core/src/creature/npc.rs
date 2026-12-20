@@ -29,7 +29,7 @@ pub struct QueuedNpcAddress {
 }
 
 /// Per-player session vars when [`DialoguePolicy::PerPlayer`] is active.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NpcPlayerSession {
     pub topic: i32,
     pub price: i32,
@@ -39,6 +39,23 @@ pub struct NpcPlayerSession {
     pub session_string: String,
     pub last_talk_round: u32,
     pub active: bool,
+}
+
+impl Default for NpcPlayerSession {
+    /// A new conversation. `Amount` starts at 1 like `TNPC::TNPC` (`crnonpl.cc:1577`), so
+    /// a bare `Create(Type)` gives one object until a rule sets `Amount`.
+    fn default() -> Self {
+        Self {
+            topic: 0,
+            price: 0,
+            amount: 1,
+            item_type: 0,
+            data: 0,
+            session_string: String::new(),
+            last_talk_round: 0,
+            active: false,
+        }
+    }
 }
 
 /// Game-thread-only conversation / roam state.

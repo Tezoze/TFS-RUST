@@ -307,16 +307,14 @@ impl GameWorld {
     pub fn find_shop_npc_for_player(&self, player: CreatureId) -> Option<CreatureId> {
         // Fast path: the shop owner the player already has (audit M4).
         if let Some(npc) = self.player_shop_npc(player)
-            && matches!(self.creatures.get(npc), Some(CreatureKind::Npc(n)) if n.runtime.focus == Some(player))
+            && self.npc_talks_to(npc, player)
         {
             return Some(npc);
         }
         self.creatures.iter().find_map(|(cid, kind)| {
-            if let CreatureKind::Npc(n) = kind {
-                (n.runtime.focus == Some(player)).then_some(cid)
-            } else {
-                None
-            }
+            matches!(kind, CreatureKind::Npc(_))
+                .then_some(cid)
+                .filter(|&cid| self.npc_talks_to(cid, player))
         })
     }
 

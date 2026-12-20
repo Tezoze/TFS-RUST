@@ -18,6 +18,34 @@ use crate::monster::ai::compute_look_toward_target;
 use crate::walk::creature_rotate_announce;
 
 impl GameWorld {
+    /// The conversation policy an NPC runs under on this server.
+    ///
+    /// From 8.2 (`ProtocolCaps::npc_channel`) every NPC talks to each player in that
+    /// player's NPC channel, so it serves many players at once and is never busy: TibiaWiki
+    /// `Updates/8.2` (news 748, "Improved NPC Chat System") and `NPCs Channel` ("a solution
+    /// for the waiting lines at banks and other miscellaneous NPCs"). The 7.72 scripts then
+    /// run with one session per player instead of one focus and a wait queue.
+    pub(crate) fn npc_policy(&self, npc_id: CreatureId) -> DialoguePolicy {
+        if self.codec.version().caps().npc_channel {
+            return DialoguePolicy::PerPlayer;
+        }
+        self.creatures
+            .npc(npc_id)
+            .map_or(DialoguePolicy::QueuedSingleFocus, |n| n.runtime.policy)
+    }
+
+    /// Whether `npc` is in a conversation with `player`: its focus, or (per-player) an
+    /// open session.
+    pub(crate) fn npc_talks_to(&self, npc_id: CreatureId, player: CreatureId) -> bool {
+        self.creatures.npc(npc_id).is_some_and(|n| {
+            n.runtime.focus == Some(player)
+                || n.runtime
+                    .player_sessions
+                    .get(&player)
+                    .is_some_and(|s| s.active)
+        })
+    }
+
     /// 772 `TNPC::TalkStimulus` — `crnonpl.cc:1682-1711`.
     pub fn npc_talk_stimulus(
         &mut self,
@@ -36,12 +64,7 @@ impl GameWorld {
             return;
         };
 
-        let policy = match self.creatures.get(npc_id) {
-            Some(CreatureKind::Npc(n)) => n.runtime.policy,
-            _ => return,
-        };
-
-        match policy {
+        match self.npc_policy(npc_id) {
             DialoguePolicy::QueuedSingleFocus => {
                 self.npc_talk_queued_single_focus(npc_id, speaker, text, trace);
             }
@@ -62,13 +85,13 @@ impl GameWorld {
     /// 772 `TNPC::IdleStimulus` — timeout VANISH, ADDRESSQUEUE, sleep, roam (`crnonpl.cc:1718-1808`).
     pub fn npc_idle_stimulus(&mut self, npc_id: CreatureId, trace: &mut DialogueTrace) {
         // `onThink` runs once a second from `npc_tick_think`, asleep or awake.
-        let Some(npc) = self.creatures.npc(npc_id) else {
-            return;
-        };
-        if npc.runtime.policy != DialoguePolicy::QueuedSingleFocus {
+        if self.npc_policy(npc_id) != DialoguePolicy::QueuedSingleFocus {
             self.npc_idle_per_player(npc_id, trace);
             return;
         }
+        let Some(npc) = self.creatures.npc(npc_id) else {
+            return;
+        };
 
         let round = self.clock.round_nr;
         let tuning = self.mechanics.profile.npc;
@@ -407,6 +430,12 @@ impl GameWorld {
         trace: &mut DialogueTrace,
     ) {
         self.npc_prune_queue(npc_id, deleted.then_some(moved), trace);
+        if self.npc_policy(npc_id) == DialoguePolicy::PerPlayer
+            && self.codec.version().caps().npc_channel
+        {
+            self.npc_move_stimulus_per_player(npc_id, moved, deleted, trace);
+            return;
+        }
 
         let (focus, activity) = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => (n.runtime.focus, n.runtime.activity),
@@ -655,12 +684,95 @@ impl GameWorld {
                 temporary: false,
             });
         }
-        let engaged = matches!(
-            self.creatures.get(npc_id),
-            Some(CreatureKind::Npc(n)) if n.runtime.is_engaged()
-        );
-        if !engaged {
+        let (alone, locked) = match self.creatures.get(npc_id) {
+            Some(CreatureKind::Npc(n)) => (
+                !n.runtime.player_sessions.values().any(|s| s.active),
+                n.base.todo.locked,
+            ),
+            _ => return,
+        };
+        if alone {
+            if let Some(n) = self.creatures.npc_mut(npc_id)
+                && matches!(
+                    n.runtime.activity,
+                    NpcActivity::Talking | NpcActivity::Leaving
+                )
+            {
+                n.runtime.activity = NpcActivity::Idle;
+                n.runtime.focus = None;
+                trace.push(DialogueEvent::State { value: "idle" });
+            }
             self.npc_voice_tick(npc_id);
+            // With nobody to talk to, a per-player NPC sleeps or walks about like a 7.72
+            // one (`crnonpl.cc:1761-1806`).
+            let idle = matches!(
+                self.creatures.get(npc_id),
+                Some(CreatureKind::Npc(n)) if n.runtime.activity == NpcActivity::Idle
+            );
+            if idle && !locked && self.codec.version().caps().npc_channel {
+                self.npc_idle_roam_or_sleep(npc_id, trace);
+            }
+        }
+    }
+
+    /// 8.2 movement stimulus: a player who leaves the NPC's range, or logs out, ends only
+    /// their own conversation (VANISH for that player); a nearby move wakes a sleeping NPC.
+    fn npc_move_stimulus_per_player(
+        &mut self,
+        npc_id: CreatureId,
+        moved: CreatureId,
+        deleted: bool,
+        trace: &mut DialogueTrace,
+    ) {
+        let (activity, focus, talking): (_, _, Vec<CreatureId>) = match self.creatures.get(npc_id) {
+            Some(CreatureKind::Npc(n)) => (
+                n.runtime.activity,
+                n.runtime.focus,
+                n.runtime
+                    .player_sessions
+                    .iter()
+                    .filter(|(id, s)| s.active && (moved == npc_id || **id == moved))
+                    .map(|(id, _)| *id)
+                    .collect(),
+            ),
+            _ => return,
+        };
+        if activity == NpcActivity::Sleeping && !deleted && moved != npc_id {
+            if let Some(npc) = self.creatures.npc_mut(npc_id) {
+                npc.runtime.activity = NpcActivity::Idle;
+            }
+            trace.push(DialogueEvent::State { value: "idle" });
+            self.creature_todo_yield(npc_id);
+            return;
+        }
+        for player in talking {
+            let gone = (deleted && player == moved)
+                || !self.creatures.contains_key(player)
+                || !self.npc_player_in_focus_range(npc_id, player);
+            if !gone {
+                if focus == Some(player) {
+                    self.npc_turn_to(npc_id, player, trace);
+                }
+                continue;
+            }
+            self.npc_react(
+                npc_id,
+                player,
+                "",
+                DialogueSituationKind::Vanish,
+                false,
+                trace,
+            );
+            if let Some(n) = self.creatures.npc_mut(npc_id) {
+                n.runtime.player_sessions.remove(&player);
+                if n.runtime.focus == Some(player) {
+                    n.runtime.focus = None;
+                }
+            }
+            trace.push(DialogueEvent::Focus {
+                player: None,
+                temporary: false,
+            });
         }
     }
 
@@ -704,6 +816,7 @@ impl GameWorld {
             return;
         };
         let program: DialogueProgram = program.clone();
+        let per_player = self.npc_policy(npc_id) == DialoguePolicy::PerPlayer;
         let tuning = self.mechanics.profile.npc;
         let npc_name = def.name.clone();
         let premium = self.player_is_premium(player);
@@ -746,7 +859,7 @@ impl GameWorld {
         let money = self.player_count_money(player).min(i32::MAX as u64) as i32;
 
         let (topic, price, amount, item_type, data, session_string) =
-            self.npc_session_vars(npc_id, player, &program);
+            self.npc_session_vars(npc_id, player, per_player);
         let (world_pvp_enforced, world_non_pvp) = self.npc_world_pvp_flags();
 
         // Live inventory / quest / spell / RNG reads for this reaction. Reads and the
@@ -773,7 +886,7 @@ impl GameWorld {
                     | crate::creature::CreatureKind::Monster(_) => None,
                 })
                 .map_or(0, |n| {
-                    if program.policy == DialoguePolicy::PerPlayer {
+                    if per_player {
                         n.runtime.player_sessions.get(&player).map_or(0, |s| s.data)
                     } else {
                         n.runtime.data
@@ -870,21 +983,19 @@ impl GameWorld {
         );
         drop(ctx);
 
-        self.npc_apply_plan(npc_id, player, text, situation, &plan, &program, trace);
+        self.npc_apply_plan(npc_id, player, text, situation, &plan, trace);
     }
 
     fn npc_session_vars(
         &self,
         npc_id: CreatureId,
         player: CreatureId,
-        program: &DialogueProgram,
+        per_player: bool,
     ) -> (i32, i32, i32, i32, i32, String) {
         let Some(n) = self.creatures.npc(npc_id) else {
             return (0, 0, 0, 0, 0, String::new());
         };
-        if program.policy == DialoguePolicy::PerPlayer
-            && let Some(s) = n.runtime.player_sessions.get(&player)
-        {
+        if per_player && let Some(s) = n.runtime.player_sessions.get(&player) {
             return (
                 s.topic,
                 s.price,
@@ -911,17 +1022,16 @@ impl GameWorld {
         text: &str,
         situation: DialogueSituationKind,
         plan: &super::react::DialoguePlan,
-        program: &DialogueProgram,
         trace: &mut DialogueTrace,
     ) {
         let round = self.clock.round_nr;
+        let per_player = self.npc_policy(npc_id) == DialoguePolicy::PerPlayer;
 
         if plan.queue_player {
             self.npc_enqueue(npc_id, player, text, trace);
         }
 
         if let Some(npc) = self.creatures.npc_mut(npc_id) {
-            let per_player = program.policy == DialoguePolicy::PerPlayer;
             if per_player {
                 let s = npc.runtime.player_sessions.entry(player).or_default();
                 if let Some(v) = plan.topic {
@@ -977,6 +1087,11 @@ impl GameWorld {
             } else if plan.deferred_idle {
                 // Immediate Leaving; `ToDoChangeState(IDLE)` runs after replies (`crnonpl.cc:1219-1222`).
                 npc.runtime.activity = NpcActivity::Leaving;
+                // Per-player: this player's conversation is over now; the farewell is
+                // still said, and the others' sessions go on.
+                if per_player {
+                    npc.runtime.player_sessions.remove(&player);
+                }
                 trace.push(DialogueEvent::State { value: "leaving" });
             }
 
@@ -1004,6 +1119,38 @@ impl GameWorld {
         trace: &mut DialogueTrace,
     ) {
         use super::events::TodoOp;
+
+        // 7.72 `ToDoAdd` clears the batch in flight. An NPC that talks to many players at
+        // once (8.2) keeps the answers it still owes the others and drops only those to
+        // this player, as 7.72 does for its one partner.
+        let locked = self
+            .creatures
+            .get(npc_id)
+            .is_some_and(|k| k.base().todo.locked);
+        if locked && self.npc_policy(npc_id) == DialoguePolicy::PerPlayer {
+            let pending: Vec<CreatureAction> = self
+                .creatures
+                .get_mut(npc_id)
+                .map_or_else(Vec::new, |k| k.base_mut().todo.queue.drain(..).collect());
+            let mut kept: Vec<CreatureAction> = Vec::with_capacity(pending.len());
+            for action in pending {
+                let to_player = matches!(
+                    &action,
+                    CreatureAction::Talk { npc_partner: Some(p), .. } if *p == player
+                );
+                if to_player {
+                    if matches!(kept.last(), Some(CreatureAction::Wait { .. })) {
+                        kept.pop();
+                    }
+                    continue;
+                }
+                kept.push(action);
+            }
+            let _ = self.creature_todo_clear(npc_id);
+            if let Some(k) = self.creatures.get_mut(npc_id) {
+                k.base_mut().todo.queue.extend(kept);
+            }
+        }
 
         for reply in &plan.replies {
             let deadline_ms = self
