@@ -70,7 +70,7 @@ implemented; **check** = not verified.
 | 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); half experience at 14 h or less on creature kills, none at 0 (`stamina_rules.half_exp_minutes`, `death.rs` `stamina_share`; wiki `Stamina` rev 196009 and 321565, and the 8.60 client's stamina tooltip). On for 8.60 only: the 8.0 profile keeps its old full-experience and online-rest regen (the 2008 wiki says regen only offline), so `800.lua` can turn on `halfExpMinutes` |
 | 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | check |
 | 780 | Spawn blocking only counts the same floor | Mechanic | check |
-| 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | check |
+| 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | done (`data/versions/860/scripts/actions/tools/skinning.lua`, TibiaWiki as of 8.60; chances from TFS, the wiki has none; see [MONSTERS_860.md](MONSTERS_860.md)) |
 | 780 | Busy boat captains still serve "bring me to" (premium) | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row); 8.0 keeps the 7.72 busy captains |
 
 ### 7.81 / 7.82
@@ -89,7 +89,7 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | Outfit window shows the outfit name | Wire | check |
 | 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | shared (bank code exists) |
 | 790 | House furniture is player-placed; window shutters | Content | not done: map content (houses, windows), and the map has no version overlay |
-| 790 | Slime poison weaker, cannot kill | Content | check |
+| 790 | Slime poison weaker, cannot kill | Content | done for 860 (`data/versions/860/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; 800 keeps the 7.72 slime) |
 | 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.60: `data/versions/860/scripts/chatchannels` (chat channels now load through the overlays): Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (wiki `Updates/7.9` rev 257208, `Channels` rev 296717). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
 | 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row) |
 
@@ -259,7 +259,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | Attack and follow carry a u32 sequence; `0xA3` cancel-target echoes it | Wire | missing |
 | 860 | Runes and potions stackable (rune count is the stack count; weight per rune) | Content + Mechanic | done for runes (8.60 catalog flags them `Stackable`, as the 8.60 dat does); potions are in the catalog and stack too |
 | 860 | Auto-stacking into existing stacks (potions, runes, food, NPC money, products) | Mechanic | done (`container_autostack_any_slot` from 860) |
-| 860 | No loot bags: loot lies loose in the corpse | Content | check |
+| 860 | No loot bags: loot lies loose in the corpse | Content | done (`corpse_loot_loose`: the spawn bag is emptied into the corpse) |
 | 860 | Key ring removed (Jewelled Backpack) | Content | done: catalog row 5801 is the jewelled backpack (17.00 oz, 22 slots, backpack slot; Key Ring rev 306130, Jewelled Backpack rev 314404; `FIXES_860`) |
 | 860 | Achievements | Mechanic | missing |
 | 860 | Unified spell text (only canonical words shown) | Mechanic | done (`unified_spell_text`) |
@@ -296,9 +296,11 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   8.1 additive spell and heal formulas, separate attack and healing exhaust, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.41 and 8.55 stamina rules, 8.6 auto-stacking, linear speed.
 - **Spells, runes, potions.** The 8.0-8.60 spells and runes and the 8.1 potions in the
   `data/versions/860/scripts` overlay. See [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md).
-- **Creatures.** `data/versions/860/monster`: 137 of the 7.72 creatures with their 8.60
-  hit points, experience, element modifiers and immunities, and loot, from TibiaWiki as
-  of 8.60. See [MONSTERS_860.md](MONSTERS_860.md).
+- **Creatures.** `data/versions/860/monster`: 146 of the 7.72 creatures with their 8.60
+  hit points, experience, element modifiers and immunities, loot, flags and the attacks
+  the wiki shows changed after 7.72 (8.11 hydra and giant spider spells), from TibiaWiki
+  as of 8.60. Loot lies loose in the corpse; skinning and dusting; the 7.9 slime. See
+  [MONSTERS_860.md](MONSTERS_860.md).
 - **Items.** `data/items/860/items.ron`: the 8.0 catalog sent under real 8.60 client ids,
   with runes stackable, plus 4969 8.1-8.60 items from the TFS 8.60 datapack. See
   [ITEM_IDS_860.md](ITEM_IDS_860.md).
@@ -317,7 +319,8 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 Not done yet: banker dialogues (bank caps and capacity check), 8.1-8.6 content that needs
 map areas the 7.72 map lacks (shrines, swimming, marriage, Island of Destiny), heavy-armor
 vocation limits (no equip overlay), the captains' kick, switching the 8.4 spell pairs at an NPC,
-creature attacks as of 8.60, and every row above still marked **check**.
+the creature attacks the wiki gives no 8.60 numbers for (speed, armor, the demon's 8.11 haste
+and paralyze; [MONSTERS_860.md](MONSTERS_860.md)), and every row above still marked **check**.
 Stamina, party, channels and reports: the 2010 wiki drains stamina only while gaining experience
 (at least 2 minutes per kill), the shard still drains it in combat; report limits and
 customer-support handling need a website system; the `0xF2` answer texts are the shard's own.

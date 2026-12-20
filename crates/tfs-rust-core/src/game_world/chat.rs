@@ -1924,6 +1924,7 @@ pub(crate) fn active_condition_from_apply_spec(
         skill_count,
         skill_max_count,
         field_dot: false,
+        non_lethal: false,
     }
 }
 

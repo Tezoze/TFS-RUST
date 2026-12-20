@@ -693,3 +693,60 @@ e:register()
         "onDeath must see the corpse and lastHitUnjustified (most damage = last hit)"
     );
 }
+
+const SWORD: ItemTypeId = ItemTypeId(3264);
+
+/// A rat whose loot is a sword (bag-bound, `crnonpl.cc:2071`) and gold.
+fn rat_with_sword() -> MonsterType {
+    let mut m = rat_with_loot();
+    m.loot.push(LootBlock {
+        id: u32::from(SWORD),
+        countmax: 1,
+        chance: MAX_LOOTCHANCE,
+        sub_type: 0,
+        action_id: 0,
+        text: String::new(),
+        child_loot: Vec::new(),
+    });
+    m
+}
+
+/// Corpse contents after a rat with a sword dies: (item types in the corpse, bag left?).
+fn sword_rat_corpse(version: ProtocolVersion) -> (Vec<ItemTypeId>, bool) {
+    let mut world = loot_world(version);
+    let mut items = (*world.items_db).clone();
+    let mut sword = pickup_item_type(SWORD);
+    sword.weapon_type = crate::inventory::WEAPON_SWORD;
+    items.items.insert(SWORD, sword);
+    world.items_db = Arc::new(items);
+    let pos = Position::new(100, 100, 7);
+    let cid = insert_rat(&mut world, pos);
+    world.roll_monster_spawn_loot(cid, &rat_with_sword().loot);
+    let inventory = monster_inventory(&world, cid);
+    let bag = inventory.bag().expect("the sword goes into the spawn bag");
+    world.drop_monster_corpse(pos, RAT_CORPSE, BloodType::Blood, &inventory);
+    let (_corpse, ids) = corpse_container_ids(&mut world, pos, RAT_CORPSE);
+    let types = ids
+        .iter()
+        .filter_map(|&id| world.items.get(id).map(|i| i.item_type))
+        .collect();
+    (types, world.items.get(bag).is_some())
+}
+
+/// 7.72: the sword stays in the spawn bag inside the corpse.
+#[test]
+fn loot_in_a_bag_v772() {
+    let (types, bag_left) = sword_rat_corpse(ProtocolVersion::V772);
+    assert!(bag_left);
+    assert!(types.contains(&BAG) && !types.contains(&SWORD), "{types:?}");
+}
+
+/// 8.6 (TibiaWiki Updates/8.6, "Loot no longer comes in bags"): the sword lies loose in the
+/// corpse and the bag is gone.
+#[test]
+fn loot_loose_in_the_corpse_v860() {
+    let (types, bag_left) = sword_rat_corpse(ProtocolVersion::V860);
+    assert!(!bag_left, "the emptied spawn bag is deleted");
+    assert!(types.contains(&SWORD) && !types.contains(&BAG), "{types:?}");
+    assert!(types.contains(&GOLD), "{types:?}");
+}

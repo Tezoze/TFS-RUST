@@ -152,7 +152,7 @@ return {
   },
   immunities = {
     fire = true,
-    energy = true,
+    energy = false,
     poison = true,
     physical = false,
     outfit = true,
@@ -161,6 +161,7 @@ return {
     invisible = true,
   },
   elements = {
+    energy = 20,
     ice = 105,
   },
   voices = {

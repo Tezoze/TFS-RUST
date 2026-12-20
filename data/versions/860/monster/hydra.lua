@@ -52,10 +52,10 @@ return {
       effect = "poison",
     },
     {
-      name = "physical",
+      name = "ice",
       delay = 7,
       min = -100,
-      max = -200,
+      max = -250,
       length = 8,
       spread = 3,
       effect = "bluebubble",
@@ -71,6 +71,14 @@ return {
       target = true,
       shoot = "poison",
       effect = "greenbubble",
+    },
+    {
+      name = "ice",
+      delay = 10,
+      min = -71,
+      max = -153,
+      range = 7,
+      shoot = "smallice",
     },
   },
   defenses = {

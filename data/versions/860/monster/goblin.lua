@@ -66,6 +66,7 @@ return {
   elements = {
     energy = 80,
     earth = 112,
+    holy = 80,
     death = 110,
   },
   voices = {

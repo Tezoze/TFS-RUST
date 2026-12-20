@@ -29,6 +29,7 @@ struct DotEvent {
     dmg: i32,
     cond_idx: Option<usize>,
     field_dot: bool,
+    non_lethal: bool,
 }
 
 impl GameWorld {
@@ -169,6 +170,7 @@ impl GameWorld {
                                         dmg: 0,
                                         cond_idx: Some(idx),
                                         field_dot: cond.field_dot,
+                                        non_lethal: cond.non_lethal,
                                     });
                                 }
                                 TimerStep::Idle => cond.set_skill_timer(timer),
@@ -211,6 +213,7 @@ impl GameWorld {
                                     dmg: range.abs(),
                                     cond_idx: Some(idx),
                                     field_dot: cond.field_dot,
+                                    non_lethal: cond.non_lethal,
                                 });
                             }
                         }
@@ -384,9 +387,27 @@ impl GameWorld {
             }
         }
 
-        for ev in dot_events {
+        for mut ev in dot_events {
             if ev.dmg <= 0 {
                 continue;
+            }
+            // A non-lethal poison (8.60 slime) stops before the hit that would kill: it
+            // leaves 1 hit point and ends.
+            if ev.non_lethal {
+                let health = self.creatures.get(cid).map_or(0, |k| k.base().health);
+                if ev.dmg >= health {
+                    ev.dmg = (health - 1).max(0);
+                    if let Some(k) = self.creatures.get_mut(cid) {
+                        k.base_mut()
+                            .active_conditions
+                            .retain(|c| !(c.ctype == ConditionType::Poison && c.non_lethal));
+                    }
+                    ended_ctypes.push(ConditionType::Poison);
+                    ev.cond_idx = None;
+                    if ev.dmg == 0 {
+                        continue;
+                    }
+                }
             }
             let damage = CombatDamage {
                 primary: (ev.combat, -ev.dmg),

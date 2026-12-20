@@ -55,6 +55,9 @@ return {
     paralyze = false,
     invisible = false,
   },
+  elements = {
+    fire = 105,
+  },
   voices = {
     { text = "Maeh", yell = false },
   },

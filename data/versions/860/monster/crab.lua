@@ -58,6 +58,7 @@ return {
   elements = {
     energy = 110,
     fire = 110,
+    ice = 80,
     drown = 0,
   },
   loot = {

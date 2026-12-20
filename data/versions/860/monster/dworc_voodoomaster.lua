@@ -51,8 +51,8 @@ return {
     {
       name = "poison",
       delay = 5,
-      min = -6,
-      max = -18,
+      min = -8,
+      max = -25,
       radius = 6,
       target = false,
       effect = "greenbubble",

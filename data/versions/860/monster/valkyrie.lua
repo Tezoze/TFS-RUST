@@ -64,8 +64,11 @@ return {
     invisible = false,
   },
   elements = {
+    physical = 110,
     fire = 90,
     ice = 90,
+    holy = 95,
+    death = 105,
   },
   voices = {
     { text = "Stand still!", yell = false },

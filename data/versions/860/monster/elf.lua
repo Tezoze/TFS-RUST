@@ -65,6 +65,7 @@ return {
   },
   elements = {
     holy = 80,
+    death = 110,
   },
   voices = {
     { text = "Ulathil beia Thratha!", yell = false },

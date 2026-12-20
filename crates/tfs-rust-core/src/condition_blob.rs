@@ -253,6 +253,7 @@ impl PartialCond {
             skill_count: 0,
             skill_max_count: 0,
             field_dot: false,
+            non_lethal: false,
         })
     }
 }
@@ -533,6 +534,7 @@ mod tests {
                 skill_count: 0,
                 skill_max_count: 0,
                 field_dot: false,
+                non_lethal: false,
             },
             ActiveCondition {
                 id: 0,
@@ -543,6 +545,7 @@ mod tests {
                 skill_count: 0,
                 skill_max_count: 0,
                 field_dot: false,
+                non_lethal: false,
             },
             ActiveCondition {
                 id: 0,
@@ -553,6 +556,7 @@ mod tests {
                 skill_count: 0,
                 skill_max_count: 0,
                 field_dot: false,
+                non_lethal: false,
             },
         ];
         let blob = serialize_conditions(&conds);
@@ -582,6 +586,7 @@ mod tests {
             skill_count: 0,
             skill_max_count: 0,
             field_dot: false,
+            non_lethal: false,
         }];
         assert!(serialize_conditions(&conds).is_empty());
     }

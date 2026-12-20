@@ -75,6 +75,7 @@ return {
   elements = {
     physical = 120,
     holy = 105,
+    death = 90,
   },
   loot = {
     { id = 3298, chance = 11000, count_max = 2 }, -- throwing knife

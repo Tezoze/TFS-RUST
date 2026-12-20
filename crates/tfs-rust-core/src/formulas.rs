@@ -677,6 +677,9 @@ pub struct MechanicsProfile {
     /// through walls (TibiaWiki "Find Person" rev 257871, "Heal Friend" rev 277544). On for
     /// the 8.60 shard; the 8.0 shard keeps the 7.72 checks unless its formulas turn it on.
     pub spell_rules_2007: bool,
+    /// 8.6 "no loot bags" (`formulas.corpseLootLoose`): a dead monster's loot lies loose in
+    /// its corpse instead of in a bag (TibiaWiki Updates/8.6). Off: the 7.72 spawn bag.
+    pub corpse_loot_loose: bool,
     /// Whether the client-supplied container window index is honoured (772) or server-allocated (1098).
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
@@ -1063,6 +1066,7 @@ impl MechanicsProfile {
                 attack_spells_delay_swing: version.raw() >= 840,
                 unified_spell_text: version.raw() >= 860,
                 spell_rules_2007: version.raw() >= 860,
+                corpse_loot_loose: version.raw() >= 860,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -1171,6 +1175,8 @@ impl MechanicsProfile {
                 attack_spells_delay_swing: false,
                 unified_spell_text: false,
                 spell_rules_2007: false,
+                // 1098 drops monster loot through the TFS path, not the 7.72 spawn bag.
+                corpse_loot_loose: false,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
@@ -1574,6 +1580,7 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         Ok(Value::Boolean(false)) => p.haste_speed_offsets = None,
         _ => {}
     }
+    p.corpse_loot_loose = bool_or(&formulas, "corpseLootLoose", p.corpse_loot_loose);
     match formulas.get::<Value>("healFriend") {
         Ok(Value::Table(hf)) => {
             let (min, max) = p.heal_friend_additive.unwrap_or((10.0, 14.0));
@@ -2135,6 +2142,7 @@ mod tests {
         assert_eq!(era_800.haste_speed_offsets, None);
         assert!(era_860.unified_spell_text && !era_800.unified_spell_text); // 8.6
         assert!(era_860.spell_rules_2007 && !era_800.spell_rules_2007); // 8.0, 8.60 shard only
+        assert!(era_860.corpse_loot_loose && !era_800.corpse_loot_loose); // 8.6
         // 8.41 regen steps and premium band, 8.55 two-hour band, 1 per 10 min, no loot.
         assert_eq!(
             era_860.stamina_rules,
@@ -2180,6 +2188,7 @@ mod tests {
         era_860.haste_speed_offsets = era_800.haste_speed_offsets;
         era_860.unified_spell_text = era_800.unified_spell_text;
         era_860.spell_rules_2007 = era_800.spell_rules_2007;
+        era_860.corpse_loot_loose = era_800.corpse_loot_loose;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);

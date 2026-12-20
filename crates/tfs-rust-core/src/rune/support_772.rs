@@ -106,6 +106,7 @@ impl GameWorld {
             skill_count: 10,
             skill_max_count: 10,
             field_dot: false,
+            non_lethal: false,
         };
         if let Some(kind) = self.creatures.get_mut(target) {
             kind.base_mut()

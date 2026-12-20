@@ -55,6 +55,11 @@ return {
     paralyze = false,
     invisible = false,
   },
+  elements = {
+    ice = 110,
+    holy = 70,
+    death = 105,
+  },
   loot = {
     { id = 3492, chance = 10000 }, -- worm
     { id = 3577, chance = 50000, count_max = 2 }, -- meat

@@ -54,8 +54,8 @@ return {
     {
       name = "lifedrain",
       delay = 5,
-      min = -55,
-      max = -105,
+      min = -50,
+      max = -200,
       range = 1,
     },
   },

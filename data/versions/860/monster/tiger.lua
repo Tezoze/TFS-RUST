@@ -68,6 +68,7 @@ return {
     invisible = false,
   },
   elements = {
+    ice = 110,
     death = 110,
   },
   loot = {

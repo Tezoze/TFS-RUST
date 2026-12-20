@@ -87,6 +87,7 @@ return {
     earth = 30,
     fire = 60,
     holy = 110,
+    death = 90,
   },
   voices = {
     { text = "Your energy is mine.", yell = false },

@@ -59,6 +59,7 @@ return {
     fire = 80,
     ice = 110,
     holy = 90,
+    death = 110,
   },
   voices = {
     { text = "Kaplar!", yell = false },

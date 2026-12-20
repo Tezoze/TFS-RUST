@@ -134,7 +134,9 @@ return {
     ice = true,
   },
   elements = {
+    physical = 105,
     earth = 5,
+    holy = 108,
   },
   voices = {
     { text = "Learn the secret of our magic! YOUR death!", yell = false },

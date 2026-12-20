@@ -283,6 +283,9 @@ fn register_text_effects(globals: &mlua::Table) -> Result<(), mlua::Error> {
         ("DAMAGE_ENERGY_PERIODIC", 0x0080),
         ("DAMAGE_LIFEDRAIN", 0x0100),
         ("DAMAGE_MANADRAIN", 0x0200),
+        // Not a 7.72 bit: or-ed onto DAMAGE_POISON_PERIODIC, the poison cannot kill (the
+        // 8.60 slime, 7.9 change). `moveuse_damage_772::DAMAGE_NONLETHAL`.
+        ("DAMAGE_NONLETHAL", 0x10000),
     ] {
         globals.set(name, bits)?;
     }

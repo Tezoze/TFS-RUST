@@ -8,13 +8,16 @@ the 7.72 base file and writes data/versions/860/monster/<same file> when 8.60 di
 - summon / convince mana (`mana_cost`, `flags.summonable`, `flags.convinceable`),
 - element modifiers (`elements = { fire = 110, ... }`, damage taken in percent) and the
   element immunities (a 0% element is an immunity flag),
-- the loot list (names matched to data/items/860/items.ron).
+- the loot list (names matched to data/items/860/items.ron),
+- the pushable / push-objects / illusionable flags and the invisibility / paralysis
+  immunities where the 2010 and today's pages agree,
+- attacks the wiki shows changed after 7.72 (melee and spell maxima, the 8.11 spells).
 
-Everything else (outfit, attacks, defenses, voices, summons) is the base file's text.
+Everything else (outfit, speed, armor, defenses, voices, summons) is the base file's text.
 See docs/860/MONSTERS_860.md for the rules. Reruns rewrite the overlays and delete
 overlays this script wrote that are no longer needed.
 
-Usage: build_monsters_860.py WIKI_DIR [--repo DIR] [--report FILE.json] [--check]
+Usage: build_monsters_860.py WIKI_DIR (filled by fetch_wiki_2010.py, with pages_772/) [--repo DIR] [--report FILE.json] [--check]
 --check writes nothing and exits 1 when an overlay would change.
 """
 import argparse
@@ -73,9 +76,15 @@ NAME_ALIASES = {
 # overflow loot in: neither is added nor removed.
 SKIP_ITEMS = {'colouredegg', 'bag'}
 # Creatures whose 2010 page describes something other than the 7.72 creature of that name.
-EXCLUDE = {
-    'mimic': 'the 2010 page is the 8.x Dream Realm shapeshifter (30 hp, 0 exp, immune to '
-             'everything, no loot); the 7.72 mimic is a 29 hp summonable creature',
+EXCLUDE = {}
+# Single 2010 values a page contradicts itself on: not applied.
+FIELD_SKIP = {
+    # slime2 is the slime that slimes and Thalas summon; the one "Slime" page says ice 80%
+    # but its notes say "The summoned slimes are weak against ice damage +10%!".
+    ('slime2', 'iceDmgMod'): 'the page notes summoned slimes take +10% ice, against ice 80%',
+    # The 7.72 summoned slime is its own race (slime2.mon, 55 exp); the page's 160 is the
+    # spawned slime's.
+    ('slime2', 'exp'): 'the page gives the spawned slime\'s experience',
 }
 
 
@@ -111,6 +120,26 @@ def number(v):
     if not m:
         return None, False
     return int(m.group(1)), m.group(2).strip() == ''
+
+
+def bound(v):
+    """('>=', n) or ('<=', n) for a 2010 bound ('101%>?', '80%<'; '99%?' and '101%?' are the
+    wiki's "below / above 100" of the time), else None."""
+    if v is None:
+        return None
+    m = re.match(r'^(\d+)\s*%?\s*(.*)$', v.replace(',', '').strip())
+    if not m:
+        return None
+    n, rest = int(m.group(1)), m.group(2)
+    if '>' in rest or (rest == '?' and n == 101):
+        return ('>=', n)
+    if '<' in rest or (rest == '?' and n == 99):
+        return ('<=', n)
+    return None
+
+
+def within(b, v):
+    return v >= b[1] if b[0] == '>=' else v <= b[1]
 
 
 RARITY = ['always', 'common', 'semi-rare', 'rare', 'very rare']
@@ -215,6 +244,180 @@ LOOT_RE = re.compile(r'^    \{ id = (\d+), chance = (\d+)(.*?) \},(?: -- (.*))?$
 def base_loot(text):
     return [(int(a), int(b), c, d) for a, b, c, d in LOOT_RE.findall(text)]
 
+# --- attacks --------------------------------------------------------------------------
+
+def abilities(text):
+    """{ability name: (min, max, exact)} from the infobox 'abilities' (link label or target,
+    lower case; None when the ability has no range)."""
+    v = field(text, 'abilities') or ''
+    depth, cur, parts = 0, '', []
+    for ch in v:
+        if ch in '[(':
+            depth += 1
+        elif ch in '])':
+            depth -= 1
+        if ch == ',' and depth == 0:
+            parts.append(cur)
+            cur = ''
+        else:
+            cur += ch
+    parts.append(cur)
+    out = {}
+    for p in parts:
+        links = re.findall(r'\[\[([^\]|]+)(?:\|([^\]]+))?\]\]', p)
+        if not links:
+            continue
+        target, label = links[0]
+        m = re.search(r'(\d+)\s*-\s*(\d+)\s*([+?~]?)', p)
+        out.setdefault((label or target).strip().lower(),
+                       (int(m.group(1)), int(m.group(2)), m.group(3) == '') if m else None)
+    return out
+
+
+ATTACK_RE = re.compile(r'^    \{\n.*?^    \},\n', re.M | re.S)
+
+
+def attack_blocks(text):
+    m = re.search(r'^  attacks = \{\n(.*?)^  \},\n', text, re.M | re.S)
+    return (m, ATTACK_RE.findall(m.group(1))) if m else (None, [])
+
+
+def block_int(block, key):
+    m = re.search(r'^      ' + key + r' = (-?\d+),$', block, re.M)
+    return int(m.group(1)) if m else None
+
+
+def set_int(block, key, value):
+    return re.sub(r'^(      ' + key + r' = )-?\d+,$', lambda m: f'{m.group(1)}{value},', block,
+                  count=1, flags=re.M)
+
+
+def melee_max(skill, attack):
+    """The engine's monster melee ceiling: 99 * attack * (skill * 5 + 50) / 10000
+    (`probe_value`, damageTuning 5 / 50 / 99 in data/formulas/860.lua)."""
+    return 99 * attack * (skill * 5 + 50) // 10000
+
+
+def melee_attack_for(skill, target):
+    """The attack value whose melee ceiling is closest to `target`."""
+    return min(range(0, 1000), key=lambda a: (abs(melee_max(skill, a) - target), a))
+
+
+def near(a, b):
+    """Two maxima agree when they are within 10% of the larger one."""
+    return abs(a - b) <= 0.1 * max(a, b, 1)
+
+
+# The 2010 ability that is a given 7.72 attack (1-based position in the base `attacks`),
+# for the abilities whose number changed between the 7.72-era page and the 2010 page.
+SPELL_MATCH = {
+    ('Demodras', 'fire wave'): 2,
+    ('dragon', 'fire wave'): 2,
+    ('dragon lord', 'great fireball'): 4,
+    ('Morgaroth', 'great fireball'): 5,
+    ('Orshabaal', 'great fireball'): 5,
+    ('hydra', 'hot water wave'): 3,
+    ('vampire', 'life drain'): 3,
+    ('sibang', 'small stone'): 2,
+    ('skeleton', 'life drain'): 2,
+    ('fire devil', 'fireball'): 3,
+    ('ghoul', 'life drain'): 2,
+    ('dworc voodoomaster', 'poison storm'): 3,
+    ('behemoth', 'distance fighting'): 2,
+}
+# 2010 text that gives a matched attack a new element: hydra "Hot Water Wave (100-250) does
+# ice damage" (8.11, "Hydra gains an ice strike").
+SPELL_ELEMENT = {('hydra', 'hot water wave'): 'ice'}
+# Attacks the update notes date to 8.11 (TibiaWiki Updates/8.11: "Giant Spider gains a
+# poison missile", "Hydra gains an ice strike"). Damage is the 2010 ability range; the
+# wiki gives no frequency, so `delay` is TFS 8.60's chance of 10% per round (1 in 10).
+NEW_ATTACKS = {
+    'giant spider': [('stalagmite', {'name': 'poison', 'delay': 10, 'range': 7,
+                                     'shoot': 'poison'})],
+    'hydra': [('ice missile', {'name': 'ice', 'delay': 10, 'range': 7, 'shoot': 'smallice'})],
+}
+
+
+def lua_attack(fields):
+    out = '    {\n'
+    for k, v in fields.items():
+        out += f'      {k} = "{v}",\n' if isinstance(v, str) else f'      {k} = {v},\n'
+    return out + '    },\n'
+
+
+def attack_changes(name, text, t2010, t772, tnow, info, cand):
+    """The base `attacks` block with the 8.60 changes, or None when nothing changes."""
+    m, blocks = attack_blocks(text)
+    if not m:
+        return None
+    a10, a772 = abilities(t2010), abilities(t772 or '')
+    blocks = list(blocks)
+    changed = False
+    # A creature the 2010 and today's pages give no damage at all ("maxdmg 0").
+    if (field(t2010, 'maxdmg') or '').strip() == '0' and (field(tnow, 'maxdmg') or '').strip() == '0':
+        for i, b in enumerate(blocks):
+            if '"melee"' in b and (block_int(b, 'attack') or 0) > 0:
+                blocks[i] = set_int(b, 'attack', 0)
+                info['changes'].append(f'melee attack {block_int(b, "attack")} -> 0 (maxdmg 0)')
+                changed = True
+    # Melee: the base agrees with the 7.72-era page and the 2010 page differs.
+    new, old = a10.get('melee'), a772.get('melee')
+    for i, b in enumerate(blocks):
+        if '"melee"' not in b or not new or not old or not new[2]:
+            continue
+        skill, atk = block_int(b, 'skill'), block_int(b, 'attack')
+        if skill is None or not atk:
+            continue
+        have = melee_max(skill, atk)
+        if near(have, old[1]) and not near(have, new[1]):
+            atk2 = melee_attack_for(skill, new[1])
+            blocks[i] = set_int(b, 'attack', atk2)
+            info['changes'].append(f'melee max {have} -> {melee_max(skill, atk2)} (attack {atk} -> '
+                                   f'{atk2}; wiki 7.72-era 0-{old[1]}, 2010 0-{new[1]})')
+            changed = True
+        elif not near(have, new[1]):
+            cand(f'melee max {have}, wiki 7.72-era 0-{old[1]}, 2010 0-{new[1]}: not applied')
+    # Spells matched by hand (SPELL_MATCH), same rule on the maximum.
+    for (cname, ability), pos in SPELL_MATCH.items():
+        if cname != name:
+            continue
+        new, old = a10.get(ability), a772.get(ability)
+        b = blocks[pos - 1]
+        bmin, bmax = block_int(b, 'min'), block_int(b, 'max')
+        if not new or not old or not new[2] or bmax is None:
+            cand(f'{ability}: no exact 2010 and 7.72-era range')
+            continue
+        have = -bmax
+        elem = SPELL_ELEMENT.get((name, ability))
+        if near(have, old[1]) and not near(have, new[1]):
+            lo = new[0] if new[0] > 0 else round(-bmin * new[1] / have)
+            b2 = set_int(set_int(b, 'min', -lo), 'max', -new[1])
+            what = f'{ability} {-bmin}-{have} -> {lo}-{new[1]}'
+            if elem:
+                b2 = re.sub(r'^(      name = )"\w+",$', lambda m: f'{m.group(1)}"{elem}",', b2,
+                            count=1, flags=re.M)
+                what += f', {elem}'
+            blocks[pos - 1] = b2
+            info['changes'].append(f'{what} (wiki 7.72-era {old[0]}-{old[1]}, 2010 {new[0]}-{new[1]})')
+            changed = True
+        else:
+            cand(f'{ability} {-bmin}-{have}: wiki 7.72-era {old[0]}-{old[1]}, 2010 '
+                 f'{new[0]}-{new[1]}; not applied')
+    for ability, spec in NEW_ATTACKS.get(name, []):
+        rng = a10.get(ability)
+        if not rng or not rng[2]:
+            cand(f'{ability}: no exact 2010 range, not added')
+            continue
+        fields = {'name': spec['name'], 'delay': spec['delay'], 'min': -rng[0], 'max': -rng[1]}
+        fields.update({k: v for k, v in spec.items() if k not in fields})
+        blocks.append(lua_attack(fields))
+        info['changes'].append(f'attack added: {ability} {rng[0]}-{rng[1]} ({spec["name"]}, 8.11)')
+        changed = True
+    if not changed:
+        return None
+    return text[:m.start(1)] + ''.join(blocks) + text[m.end(1):]
+
+
 # --- build ----------------------------------------------------------------------------
 
 resolved = json.load(open(wiki / 'resolved.json'))
@@ -243,6 +446,7 @@ report = {'creatures': {}, 'unmatched': {}, 'candidates': [], 'rarity_chance': {
 
 # Pass 1: calibrate rarity -> chance from base rows that stay (median 7.72 chance).
 pages = {}
+pages_772 = {}  # the same pages before 7.8 (2006-08-01): the wiki's view of 7.72
 for name, (f, t) in files.items():
     title = resolved.get(name)
     if not title:
@@ -256,6 +460,9 @@ for name, (f, t) in files.items():
         report['excluded'][name] = EXCLUDE[name.lower()]
         continue
     pages[name] = (title, rec)
+    f772 = wiki / 'pages_772' / (title.replace('/', '_') + '.json')
+    if f772.exists():
+        pages_772[name] = json.load(open(f772))
 
 samples = {r: [] for r in RARITY}
 for name, (title, rec) in pages.items():
@@ -298,7 +505,6 @@ for name, (title, rec) in sorted(pages.items()):
     boss = (field(t2010, 'isboss') or '').lower().startswith('yes')
     info = {'title': title, 'revid': rec.get('revid'), 'timestamp': rec['timestamp'],
             'changes': [],
-            # Observed damage ranges; attacks are never changed from them (see the doc).
             'abilities_2010': field(t2010, 'abilities')}
     cand = lambda what: report['candidates'].append(f'{name}: {what}')  # noqa: E731
 
@@ -308,7 +514,11 @@ for name, (title, rec) in sorted(pages.items()):
         base = base_value(text, lua_keys[0])
         v, exact = number(field(t2010, key))
         vnow, _ = number(field(tnow, key))
-        if v is None or v == base:
+        if (name, key) in FIELD_SKIP and v != base:
+            cand(f'{key} not applied: {FIELD_SKIP[(name, key)]}')
+            continue
+        if v is None or v == base or (key == 'hp' and v == 0):
+            # hp 0 is the trap pages' "cannot be killed", not a value.
             continue
         if not exact and vnow != v:
             cand(f'{key} 2010 "{field(t2010, key)}" (uncertain), today {vnow}, base {base}')
@@ -345,14 +555,22 @@ for name, (title, rec) in sorted(pages.items()):
     new_imm = dict(imm)
     mods = {}
     for wkey, ekey, ikey in ELEMENTS:
+        if (name, wkey) in FIELD_SKIP:
+            cand(f'{ekey} not applied: {FIELD_SKIP[(name, wkey)]}')
+            continue
         raw = field(t2010, wkey)
         v, exact = number(raw)
         vnow, exact_now = number(field(tnow, wkey))
         if v is None:
             continue
         if not exact:
+            b = bound(raw)
             if vnow == v and exact_now:
                 exact = True
+            elif b and vnow is not None and exact_now and within(b, vnow):
+                # The 2010 page only bounds it; today's exact value is inside that bound.
+                info['changes'].append(f'{ekey} {vnow}% from today\'s page (2010 "{raw}")')
+                v = vnow
             else:
                 if v != 100:
                     cand(f'{ekey} 2010 "{raw}" not exact, not applied (today {field(tnow, wkey)})')
@@ -375,13 +593,40 @@ for name, (title, rec) in sorted(pages.items()):
         info['changes'].append('immunities: ' + ', '.join(imm_changes))
     if mods:
         info['changes'].append('elements: ' + ', '.join(f'{k} {v}%' for k, v in mods.items()))
-    # Informative: 2010 'immunities' field vs base invisible / paralyze.
+    # The 2010 'immunities' field (invisibility, paralysis). A listed immunity the base
+    # lacks is applied when today's page agrees (senseinvis / paraimmune = yes); a missing
+    # one is not taken away (the 2010 lists are often incomplete).
     wimm = (field(t2010, 'immunities') or '').lower()
-    for word, key in (('invisib', 'invisible'), ('paraly', 'paralyze')):
+    for word, key, now_key in (('invisib', 'invisible', 'senseinvis'),
+                               ('paraly', 'paralyze', 'paraimmune')):
         has = word in wimm
-        if has != imm.get(key, False) and '?' not in wimm:
-            cand(f'2010 immunities "{field(t2010, "immunities")}" vs base {key}={imm.get(key)} (not applied)')
-            break
+        if has == imm.get(key, False) or '?' in wimm:
+            continue
+        confirmed = (field(tnow, now_key) or '').strip().lower() == 'yes'
+        if has and confirmed:
+            new_imm[key] = True
+            info['changes'].append(f'immunities: {key} False -> True (2010 and today)')
+        else:
+            cand(f'2010 immunities "{field(t2010, "immunities")}" vs base {key}={imm.get(key)} '
+                 f'(today {now_key}={field(tnow, now_key)}; not applied)')
+
+    # Flags the 2010 infobox gives (yes / no), applied where today's page agrees.
+    new_flags = {}
+    for wkey, lkey in (('pushable', 'pushable'), ('pushobjects', 'can_push_items'),
+                       ('illusionable', 'illusionable')):
+        v = (field(t2010, wkey) or '').strip().lower()
+        vnow = (field(tnow, wkey) or '').strip().lower()
+        if v not in ('yes', 'no') or (v == 'yes') == flag(text, lkey):
+            continue
+        if vnow == v:
+            new_flags[lkey] = v == 'yes'
+            info['changes'].append(f'{lkey} {flag(text, lkey)} -> {v == "yes"}')
+        else:
+            cand(f'{wkey} 2010 {v}, today {vnow or "-"}, base {lkey}={flag(text, lkey)}: not applied')
+
+    # Attacks (see attack_changes).
+    rec772 = pages_772.get(name)
+    new_attacks = attack_changes(name, text, t2010, rec772 and rec772.get('text'), tnow, info, cand)
 
     # Loot.
     base = base_loot(text)
@@ -461,6 +706,13 @@ for name, (title, rec) in sorted(pages.items()):
         if k in new:
             out = re.sub(r'^(  ' + k + r' = )-?\d+,$', lambda m: f'{m.group(1)}{new[k]},', out,
                          count=1, flags=re.M)
+    if new_attacks is not None:
+        m_new, m_old = attack_blocks(new_attacks)[0], attack_blocks(out)[0]
+        out = out[:m_old.start(0)] + m_new.group(0) + out[m_old.end(0):]
+    for k, v in new_flags.items():
+        out = re.sub(r'^(    ' + k + r' = )(true|false),$',
+                     lambda m: f"{m.group(1)}{'true' if v else 'false'},", out, count=1,
+                     flags=re.M)
     for k in ('summonable', 'convinceable'):
         if k in new:
             out = re.sub(r'^(    ' + k + r' = )(true|false),$',

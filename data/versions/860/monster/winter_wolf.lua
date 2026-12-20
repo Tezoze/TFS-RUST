@@ -56,8 +56,11 @@ return {
     invisible = false,
   },
   elements = {
+    energy = 105,
     fire = 90,
     ice = 80,
+    holy = 90,
+    death = 110,
   },
   loot = {
     { id = 3577, chance = 30000, count_max = 2 }, -- meat

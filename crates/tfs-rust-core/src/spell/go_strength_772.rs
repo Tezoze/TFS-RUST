@@ -77,6 +77,7 @@ impl GameWorld {
             skill_count: ticks,
             skill_max_count: ticks,
             field_dot: false,
+            non_lethal: false,
         };
         // One go-strength timer: a new one replaces haste or paralysis.
         if let Some(kind) = self.creatures.get_mut(cid) {

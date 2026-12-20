@@ -69,6 +69,7 @@ return {
     energy = 80,
     earth = 110,
     holy = 80,
+    death = 110,
   },
   voices = {
     { text = "Ulderek futgyr human!", yell = false },
