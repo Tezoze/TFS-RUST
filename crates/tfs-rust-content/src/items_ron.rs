@@ -1072,6 +1072,41 @@ mod tests {
             db.items.contains_key(&ItemTypeId(decay)),
             "decays into {decay}"
         );
+        // 7.72 weapons and equipment carry their 8.1-8.60 stats.
+        let fire_sword = db.items.get(&ItemTypeId(3280)).expect("fire sword");
+        assert_eq!(fire_sword.attack, 24);
+        assert_eq!(fire_sword.extra_defense, 1);
+        assert_eq!(fire_sword.abilities.element_type, Some(CombatType::Fire));
+        assert_eq!(fire_sword.abilities.element_damage, 11);
+        assert_eq!(db.items[&ItemTypeId(3065)].name, "terra rod");
+        assert_eq!(
+            db.items[&ItemTypeId(3277)].shoot_range,
+            3,
+            "8.1 spear range"
+        );
+        // 7.8-8.0 types too (found through their 8.60 id).
+        assert_eq!(db.items[&ItemTypeId(7384)].name, "mystic blade");
+        assert_eq!(db.items[&ItemTypeId(7384)].extra_defense, 2);
+        let might = &db.items[&ItemTypeId(3048)].abilities.absorb_percent;
+        let death = crate::item_abilities::combat_absorb_index(CombatType::Death);
+        assert_eq!(might[death], 20);
+        let path_800 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/800/items.ron");
+        let db_800 = ItemDatabase::load_ron(&path_800).expect("800 items.ron");
+        assert_eq!(db_800.items[&ItemTypeId(3280)].attack, 35);
+        // TibiaWiki as of 8.60 wins over TFS (tools/items-860, --wiki-2010).
+        assert_eq!(db.items[&ItemTypeId(3448)].attack, 22, "poison arrow");
+        assert_eq!(db.items[&ItemTypeId(3059)].weight, 1800, "spellbook, 8.5");
+        assert_eq!(
+            db.items[&ItemTypeId(3408)].name,
+            "beholder helmet",
+            "bonelord is 8.61"
+        );
+        // TFS speed is in points; the catalog counts levels like the client.
+        assert_eq!(
+            db.items[&ItemTypeId(11651)].abilities.speed,
+            10,
+            "elite draken mail"
+        );
         // Every id-valued attribute points at a catalog row.
         for t in db.items.values() {
             for key in [

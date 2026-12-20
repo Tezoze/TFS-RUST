@@ -164,7 +164,39 @@ impl GameWorld {
         // Damage`), including mana-shield absorb and the remaining-HP clamp (`crmain.cc:690-693`).
         // Use it for `ActivateLearning` and damage text instead of the HP delta (which is 0 when
         // mana absorbs everything).
-        let damage_done = damage_scalar;
+        let mut damage_done = damage_scalar;
+        // 8.1 elemental weapon (TFS 8.60 `WeaponMelee`): a second hit of the weapon's element,
+        // rolled with the same melee formula on the element attack value. Shield and armor do
+        // not block it; absorbs and immunities do. It lands even when the physical part was
+        // blocked.
+        if let Some((element, element_attack)) = self.player_weapon_element(cid)
+            && !self.creature_is_dead(target_id)
+            && let Some(CreatureKind::Player(p)) = self.creatures.get(cid)
+        {
+            let skill = p.skill_level_profile(atk_skill_nr, &profile);
+            let roll = player_weapon_damage(
+                &profile,
+                &self.mechanics.hooks,
+                skill,
+                element_attack,
+                mode,
+                level,
+                false,
+                &self.parity_rng,
+            );
+            let element_damage = (f64::from(roll) * melee_mult).floor() as i32;
+            if element_damage > 0 {
+                damage_done += self.combat_execute_with_stimulus(
+                    Some(cid),
+                    target_id,
+                    &CombatDamage {
+                        primary: (element, -element_damage),
+                        secondary: (element, 0),
+                    },
+                    &CombatParams::default(),
+                );
+            }
+        }
         // `combat_execute_with_stimulus` calls `mark_dead` when HP ≤ 0; the body stays
         // until ProcessCreatures. `IsDead` still fires `StopAttack` (`crcombat.cc:656`).
         let target_alive = !self.creature_is_dead(target_id);

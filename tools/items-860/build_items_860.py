@@ -202,6 +202,9 @@ def main():
     ap.add_argument('--items-xml-860', type=Path, required=True)
     ap.add_argument('--otb-772', type=Path, required=True)
     ap.add_argument('--tfs-860', type=Path, required=True)
+    ap.add_argument('--stats-log', type=Path, help='write the 8.60 stat changes here')
+    ap.add_argument('--wiki-2010', type=Path,
+                    help='TibiaWiki pages as of 8.60 (fetch_wiki_2010.py); their values win')
     ap.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[2])
     a = ap.parse_args()
 
@@ -344,6 +347,8 @@ def main():
         out.append(e)
     # 8.60 id -> the catalog id that owns it on the way in (as `ItemDatabase::from_ron_str`):
     # a row sent as itself, else the lowest catalog id disguised as it.
+    log = []
+    out = overlay_860(out, otb772, otb860, xml860, stats, log)
     wire = []  # (catalog id, 8.60 id)
     for e in out:
         c = int(re.match(r'\s*Item\(id: (\d+),', e).group(1))
@@ -358,6 +363,38 @@ def main():
     rows[last], footer = rows[last].split('\n    ],', 1)
     assert not set(rows) & set(new)
     rows.update(new)
+    if a.wiki_2010:
+        wiki = read_wiki_2010(a.wiki_2010)
+        # Names changed after 8.60 (8.61: beholder -> bonelord; later: daramanian ->
+        # daramian). When the 8.60 page has the 7.72/8.0 name, that name stays; an 8.60
+        # type renamed by the beholder -> bonelord change gets its 8.60 name back.
+        name_8_0 = {int(i): n for i, n in
+                    re.findall(r'Item\(id: (\d+), name: "((?:[^"\\]|\\.)*)"', src_ron)}
+        then_names = wiki.pop('', {})
+        for i, e in rows.items():
+            cur = re.match(r'\s*Item\(id: \d+, name: "((?:[^"\\]|\\.)*)"', e).group(1)
+            was = then_names.get(cur.lower())
+            if not was:
+                continue
+            back = None
+            if i in name_8_0 and bare(name_8_0[i]) == bare(was):
+                back = name_8_0[i]
+            elif cur.lower().replace('bonelord', 'beholder') == was:
+                back = cur.replace('bonelord', 'beholder')
+            if back and back != cur:
+                rows[i] = e.replace(f'name: {ron_str(cur)},', f'name: {ron_str(back)},', 1)
+                stats['wiki: 8.60 name kept'] += 1
+                log.append((e, rows[i]))
+        ambiguous = wiki_ambiguous(rows)
+        for i, e in rows.items():
+            name = re.match(r'\s*Item\(id: \d+, name: "((?:[^"\\]|\\.)*)"', e).group(1).lower()
+            new_e = apply_wiki(e, wiki, ambiguous.get(name, set()), stats)
+            if new_e != e:
+                stats['wiki: rows'] += 1
+                log.append((e, new_e))
+                rows[i] = new_e
+    if a.stats_log:
+        a.stats_log.write_text(''.join(f'--- {b.strip()}\n+++ {e.strip()}\n\n' for b, e in log))
     dst = a.repo / 'data/items/860/items.ron'
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(head + '\n' + '\n        '.join(rows[i] for i in sorted(rows))
@@ -453,7 +490,7 @@ def new_rows(t860, otb772, otb860, xml860, cat, sent, stats):
 XML_INT = {'weight': 'weight', 'duration': 'duration', 'containersize': 'container_size',
            'defense': 'defense', 'attack': 'attack', 'armor': 'armor', 'charges': 'charges',
            'extradef': 'extra_defense', 'maxtextlen': 'max_text_len', 'leveldoor': 'level_door',
-           'magiclevelpoints': 'magic_points', 'range': 'range', 'speed': 'bonus_speed',
+           'magiclevelpoints': 'magic_points', 'range': 'range',
            'hitchance': 'hit_chance', 'maxhitchance': 'max_hit_chance',
            'skillshield': 'skill_shield', 'skilldist': 'skill_dist', 'skillaxe': 'skill_axe',
            'skillclub': 'skill_club', 'skillsword': 'skill_sword', 'healthgain': 'health_gain',
@@ -482,6 +519,10 @@ def xml_fields(attrs, ref, stats):
     for k, v in attrs:
         if k in XML_INT:
             lines.append(f'{XML_INT[k]}: {int(v)}')
+        elif k == 'speed':
+            # TFS counts speed points; the catalog counts levels (2 points), like the client's
+            # "speed +10".
+            lines.append(f'bonus_speed: {int(v) // 2}')
         elif k in XML_REF:
             n = ref(v)
             if n is not None:
@@ -498,7 +539,7 @@ def xml_fields(attrs, ref, stats):
         elif k == 'floorchange':
             lines.append(f"floor_change: {FLOOR.get(v.lower(), v.lower().capitalize())}")
         elif k.startswith('absorbpercent'):
-            lines.append(f"absorb_percent_{k[len('absorbpercent'):].replace('manadrain', 'mana_drain')}: {int(v)}")
+            pass  # all at once below
         elif k.startswith('element'):
             lines.append(f"element: Element(kind: {k[len('element'):].capitalize()}, damage: {int(v)})")
         elif k == 'field':
@@ -513,7 +554,295 @@ def xml_fields(attrs, ref, stats):
             lines.append(f'duration: {int(v)}')  # the engine has one duration
         else:
             stats[f'new: unsupported {k}'] += 1
-    return lines
+    return lines + [f'{f}: {n}' for f, n in absorb_fields(attrs)]
+
+
+# TFS 8.60 `absorbPercentMagic` covers every magic element; the catalog's
+# `absorb_percent_magic` keeps the 7.72 meaning (energy, fire, poison), so it is spelled out.
+ABSORB_MAGIC = ('energy', 'fire', 'earth', 'ice', 'holy', 'death')
+ABSORB_ORDER = ('physical', 'energy', 'fire', 'earth', 'ice', 'holy', 'death', 'life_drain',
+                'mana_drain', 'drown')
+
+
+def absorb_fields(attrs):
+    total = Counter()
+    for k, v in attrs:
+        if not k.startswith('absorbpercent'):
+            continue
+        what = k[len('absorbpercent'):].replace('drain', '_drain')
+        for e in (ABSORB_MAGIC if what == 'magic' else (what,)):
+            total[e] += int(v)
+    return [(f'absorb_percent_{e}', total[e]) for e in ABSORB_ORDER if total[e]]
+
+
+# 8.1 rebalance: what the overlay takes from TFS 8.60 for weapons and equipment that
+# already existed in 7.72. Weight, decay, charges, regeneration and speed keep the 7.72
+# values (TFS uses its own units or approximations there).
+OVERLAY_INT = {'attack': 'attack', 'defense': 'defense', 'extradef': 'extra_defense',
+               'armor': 'armor', 'magiclevelpoints': 'magic_points',
+               'skillsword': 'skill_sword', 'skillaxe': 'skill_axe', 'skillclub': 'skill_club',
+               'skilldist': 'skill_dist', 'skillshield': 'skill_shield',
+               'skillfist': 'skill_fist'}
+EQUIPMENT = ('weapon_type:', 'slot_type:', 'armor:', 'attack:', 'defense:')
+
+
+def set_field(e, field, value):
+    line = f'\n            {field}: {value},'
+    pat = re.compile(r'\n            ' + field + r': [^\n]*,')
+    if pat.search(e):
+        return pat.sub(lambda _: line, e, count=1)
+    i = e.index('\n        ),')
+    return e[:i] + line + e[i:]
+
+
+def bare(name):
+    name = name.lower().strip()
+    return name[4:] if name.startswith('the ') else name
+
+
+def overlay_860(out, otb772, otb860, xml860, stats, log):
+    srv = {}
+    for sid, e in otb772.items():
+        if 'cid' in e:
+            srv.setdefault(e['cid'], []).append(sid)
+    srv_by_wire = {}  # 8.60 id -> named TFS server ids
+    for sid, e in sorted(otb860.items()):
+        if 'cid' in e and xml860.get(sid, ('',))[0]:
+            srv_by_wire.setdefault(e['cid'], []).append(sid)
+    res = []
+    for e in out:
+        c = int(re.match(r'\s*Item\(id: (\d+),', e).group(1))
+        dg = re.search(r'disguise: (\d+)', e)
+        # The 7.72 type's TFS server id; a 7.8-8.0 type (not in the 7.72 items.otb) is
+        # found through the 8.60 id it is sent as.
+        sids = srv.get(c, [])
+        if len(sids) != 1:
+            # Only a type of the same name: quest items share a look ("Ron the Ripper's
+            # sabre" is sent as the sabre).
+            row_name = bare(re.match(r'\s*Item\(id: \d+, name: "((?:[^"\\]|\\.)*)"', e).group(1))
+            sids = [sid for sid in srv_by_wire.get(int(dg.group(1)) if dg else c, [])
+                    if bare(xml860[sid][0]) == row_name][:1]
+        if len(sids) != 1 or sids[0] not in xml860 or not any(f in e for f in EQUIPMENT):
+            res.append(e)
+            continue
+        name, article, _, attrs = xml860[sids[0]]
+        name = re.sub(r' \([^)]*\)$', '', name)  # map-editor labels: "life ring (faster regeneration)"
+        a = dict(attrs)
+        before = e
+        old = re.match(r'\s*Item\(id: \d+, name: ("(?:[^"\\]|\\.)*")', e).group(1)
+        if name and old.lower() != ron_str(name).lower():
+            e = e.replace(f'name: {old},', f'name: {ron_str(name)},', 1)
+            if article:
+                e = set_field(e, 'article', ron_str(article))
+            stats['8.60 stats: renamed'] += 1
+        melee = re.search(r'weapon_type: (Sword|Axe|Club)', e)
+        for k, f in OVERLAY_INT.items():
+            if k in ('attack', 'defense') and not melee:
+                continue  # distance and ammo keep the 7.72 values the 7.72 formulas expect
+            if k not in a or int(a[k]) == 0 and not re.search(r'\n            ' + f + ':', e):
+                continue
+            if not re.search(r'\n            ' + f + r': ' + str(int(a[k])) + ',', e):
+                e = set_field(e, f, int(a[k]))
+                stats[f'8.60 stats: {f}'] += 1
+        for k, v in attrs:
+            if k.startswith('element'):
+                e = set_field(e, 'element',
+                              f'Element(kind: {k[len("element"):].capitalize()}, damage: {int(v)})')
+                stats['8.60 stats: element'] += 1
+        absorbs = absorb_fields(attrs)
+        if absorbs:
+            kept = re.sub(r'\n            absorb_percent_\w+: [^\n]*,', '', e)
+            new = kept
+            for f, n in absorbs:
+                new = set_field(new, f, n)
+            if sorted(re.findall(r'absorb_percent_\w+: -?\d+', new)) != \
+                    sorted(re.findall(r'absorb_percent_\w+: -?\d+', e)):
+                stats['8.60 stats: absorbs'] += 1
+                e = new
+        if a.get('weapontype', '').lower() == 'distance' and 'ammotype' not in a \
+                and 'range' in a and not re.search(r'\n            range: ' + a['range'] + ',', e):
+            e = set_field(e, 'range', int(a['range']))  # 8.1: spear 6 -> 3
+            stats['8.60 stats: throw range'] += 1
+        if a.get('weapontype', '').lower() == 'wand':
+            for k, f in (('shoottype', 'shoot_type'), ('range', 'range')):
+                if k in a:
+                    v = a[k].lower().capitalize() if k == 'shoottype' else int(a[k])
+                    if not re.search(r'\n            ' + f + f': {v},', e):
+                        e = set_field(e, f, v)
+                        stats[f'8.60 stats: wand {f}'] += 1
+        if e != before:
+            stats['8.60 stats: rows'] += 1
+            log.append((before, e))
+        res.append(e)
+    return res
+
+
+# TibiaWiki as of 8.60 (the last revision of each page before 8.61, 2010-08-23). TFS 8.60
+# got many values wrong, so the wiki wins wherever its infobox has a plain number.
+WIKI_ELEMENTS = ('fire', 'ice', 'earth', 'energy', 'death', 'holy')
+WIKI_RESIST = {'physical': 'physical', 'fire': 'fire', 'ice': 'ice', 'earth': 'earth',
+               'energy': 'energy', 'holy': 'holy', 'death': 'death', 'mana drain': 'mana_drain',
+               'life drain': 'life_drain', 'drowning': 'drown', 'drown': 'drown'}
+WIKI_SKILL = {'sword': 'skill_sword', 'axe': 'skill_axe', 'club': 'skill_club',
+              'distance': 'skill_dist', 'fist': 'skill_fist'}
+
+
+def parse_infobox(text):
+    """Plain numbers from an item infobox: the 2010 `Infobox_Item` or today's `Infobox Object`."""
+    box = {k.lower(): v.strip() for k, v in
+           re.findall(r'^\s*\|\s*([A-Za-z_%]+)\s*=[ \t]*([^\n|]*)$', text, re.M)}
+    v = {'name': box.get('name', '').lower().strip()}
+
+    def num(key, out=None, conv=int):
+        m = re.fullmatch(r'[+]?(-?\d+(?:\.\d+)?)', box.get(key, ''))
+        if m:
+            v[out or key] = conv(m.group(1))
+    for key in ('attack', 'defense', 'defensemod', 'armor', 'range'):
+        num(key)
+    num('weight', conv=lambda x: round(float(x) * 100))
+    num('atk_mod', 'atk')
+    num('hit_mod', 'hit')
+    num('hit_chance', 'hit')
+    m = re.fullmatch(r'\+?(\d+)\s+(' + '|'.join(WIKI_ELEMENTS) + r')',
+                     box.get('elementattack', '').lower())
+    if m:
+        v['element'] = (m.group(2), int(m.group(1)))
+    for el in WIKI_ELEMENTS:
+        m = re.fullmatch(r'\+?(\d+)', box.get(el + '_attack', ''))
+        if m:
+            v['element'] = (el, int(m.group(1)))
+    resist = {}
+    for what, n in re.findall(r'([a-z][a-z ]*?)\s*([+-]\d+)\s*%', box.get('resist', '').lower()):
+        if what.strip() in WIKI_RESIST:
+            resist[WIKI_RESIST[what.strip()]] = int(n)
+    if resist:
+        v['resist'] = resist
+    attrib = re.sub(r'\[\[(?:[^]|]*\|)?([^]]*)\]\]', r'\1', box.get('attrib', '')).lower()
+    if ' for ' not in attrib and 'by ' not in attrib:  # not a timed effect
+        for pat, key in ((r'\batk\s*([+-]\d+)', 'atk'), (r'hit%\s*([+-]\d+)', 'hit'),
+                         (r'magic level\s*([+-]\d+)', 'ml'),
+                         (r'shielding\s*([+-]\d+)', 'skill_shield'),
+                         (r'\bspeed\s*([+-]\d+)', 'speed')):
+            m = re.search(pat, attrib)
+            if m:
+                v[key] = int(m.group(1))
+        for skill, key in WIKI_SKILL.items():
+            m = re.search(skill + r' fighting\s*([+-]\d+)', attrib)
+            if m:
+                v[key] = int(m.group(1))
+    return v
+
+
+def read_wiki_2010(folder):
+    """item name -> (values on the 8.60 page, values on today's page)."""
+    resolved = json.loads((folder / 'resolved.json').read_text())
+    now = json.loads((folder / 'now.json').read_text())
+    pages = {}
+    for f in (folder / 'pages').glob('*.json'):
+        rec = json.loads(f.read_text())
+        if rec.get('text') and re.search(r'\{\{\s*Infobox[ _](Item|Wand)', rec['text']):
+            pages[rec['title']] = rec['text']
+    out = {}
+    for name, title in resolved.items():
+        if title not in pages:
+            continue  # no page during 8.60
+        then = parse_infobox(pages[title])
+        if then.pop('name') != name.lower():
+            out.setdefault('', {})[name.lower()] = parse_infobox(pages[title])['name']
+            continue  # a redirect, or the page had another name in 2010
+        today = parse_infobox(now.get(title) or '')
+        today.pop('name')
+        if then:
+            out[name.lower()] = (then, today)
+    return out
+
+
+WIKI_FIELDS = ('weight', 'attack', 'hit_chance', 'range', 'element', 'defense', 'extra_defense',
+               'armor', 'magic_points', 'bonus_speed', 'skill_shield', *WIKI_SKILL.values())
+
+
+def field_value(e, field):
+    m = re.search(r'\n            ' + field + r': ([^\n]*),', e)
+    return m.group(1) if m else None
+
+
+def apply_wiki(e, wiki, ambiguous, stats):
+    """`ambiguous`: fields that differ between catalog rows of this name (left alone)."""
+    name = re.match(r'\s*Item\(id: \d+, name: "((?:[^"\\]|\\.)*)"', e).group(1).lower()
+    if name not in wiki:
+        return e
+    then, today = wiki[name]
+    has = lambda f: field_value(e, f) is not None  # noqa: E731
+    weapon = has('weapon_type') or has('ammo_type')
+    equipment = has('slot_type') or has('armor') or weapon
+    # The inactive form of a ring or boots (it transforms when worn) shows no bonus.
+    inactive = has('transform_equip_to')
+
+    def fmt(field, value):
+        if field == 'element':
+            return f'Element(kind: {value[0].capitalize()}, damage: {value[1]})'
+        return str(value)
+
+    def put(field, key):
+        nonlocal e
+        if key not in then:
+            return
+        if field in ambiguous:
+            stats['wiki: skipped, rows of this name differ'] += 1
+            return
+        new, cur = fmt(field, then[key]), field_value(e, field)
+        if new == cur or (cur is None and new == '0'):
+            return
+        if key in today and fmt(field, today[key]) == cur:
+            stats['wiki: kept, the 8.60 page was corrected later'] += 1
+            return
+        e = set_field(e, field, new)
+        stats[f'wiki: {field}'] += 1
+    if 'Pickupable' in e:
+        put('weight', 'weight')
+    if weapon or has('attack'):
+        put('attack', 'atk' if has('ammo_type') and 'attack' not in then else 'attack')
+        put('hit_chance', 'hit')
+        put('range', 'range')
+        put('element', 'element')
+    if weapon or has('defense'):
+        put('defense', 'defense')
+        put('extra_defense', 'defensemod')
+    if equipment and (has('armor') or then.get('armor')):
+        put('armor', 'armor')
+    if equipment and not inactive:
+        if 'resist' in then and 'absorb' not in ambiguous:
+            fields = lambda x: sorted(re.findall(r'absorb_percent_\w+: -?\d+', x))  # noqa: E731
+            stripped = re.sub(r'\n            absorb_percent_\w+: [^\n]*,', '', e)
+            new = stripped
+            for k, n in then['resist'].items():
+                new = set_field(new, f'absorb_percent_{k}', n)
+            today_new = stripped
+            for k, n in today.get('resist', {}).items():
+                today_new = set_field(today_new, f'absorb_percent_{k}', n)
+            if fields(new) != fields(e):
+                if 'resist' in today and fields(today_new) == fields(e):
+                    stats['wiki: kept, the 8.60 page was corrected later'] += 1
+                else:
+                    e = new
+                    stats['wiki: protection'] += 1
+        for key, field in (('ml', 'magic_points'), ('speed', 'bonus_speed'),
+                           ('skill_shield', 'skill_shield'), *((k, k) for k in WIKI_SKILL.values())):
+            put(field, key)
+    return e
+
+
+def wiki_ambiguous(rows):
+    """name -> fields whose value differs between the catalog rows of that name."""
+    seen = {}
+    for e in rows.values():
+        name = re.match(r'\s*Item\(id: \d+, name: "((?:[^"\\]|\\.)*)"', e).group(1).lower()
+        vals = seen.setdefault(name, {})
+        for f in WIKI_FIELDS:
+            vals.setdefault(f, set()).add(field_value(e, f))
+        vals.setdefault('absorb', set()).add(
+            tuple(sorted(re.findall(r'absorb_percent_\w+: -?\d+', e))))
+    return {n: {f for f, v in vals.items() if len(v) > 1} for n, vals in seen.items()}
 
 
 if __name__ == '__main__':

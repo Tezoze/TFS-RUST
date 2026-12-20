@@ -770,6 +770,14 @@ fn boot_lua(
                 }
             }
 
+            // Version overlays (`data/versions/<v>/`): weapons, spells, actions and NPCs
+            // list their files through them; `CLIENT_VERSION` is set for scripts.
+            let data_paths = tfs_rust_common::DataPaths::for_version(data_path, protocol_version);
+            tracing::info!(overlays = ?data_paths.overlays(), "data overlays");
+            if let Err(e) = lua_runtime.set_data_paths(data_paths) {
+                tracing::warn!("CLIENT_VERSION global not set: {e}");
+            }
+
             // Load chat channels from Lua scripts (CH-4)
             let chat_channels = match load_chat_channel_scripts(&mut lua_runtime, data_path) {
                 Ok(channels) => {

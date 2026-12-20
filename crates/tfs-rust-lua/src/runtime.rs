@@ -103,6 +103,9 @@ pub struct LuaRuntime {
     data_lib_loaded: Cell<bool>,
     /// `data/scripts/spells/areas.lua` already exec'd (`AREA_*` matrices).
     spell_areas_loaded: Cell<bool>,
+    /// Version overlays (`data/versions/<v>/`) the script loaders list files through.
+    /// `None`: the data folder alone.
+    data_paths: RefCell<Option<tfs_rust_common::DataPaths>>,
     /// Revscript `CreatureEvent` registry (name → callback). Replaced wholesale
     /// by [`LuaRuntime::install_pending_creature_events`] (reload stance a).
     pub(crate) creature_events:
@@ -330,10 +333,36 @@ impl LuaRuntime {
             load_test_scripts: Cell::new(false),
             data_lib_loaded: Cell::new(false),
             spell_areas_loaded: Cell::new(false),
+            data_paths: RefCell::new(None),
             creature_events: RefCell::new(HashMap::new()),
             global_events: RefCell::new(HashMap::new()),
             event_callbacks: RefCell::new(EventCallbackRegistry::default()),
         })
+    }
+
+    /// Load scripts through the version overlays of `paths` and set the `CLIENT_VERSION`
+    /// global (e.g. 860) for scripts with small per-version differences.
+    pub fn set_data_paths(&self, paths: tfs_rust_common::DataPaths) -> Result<(), LuaError> {
+        self.lua
+            .globals()
+            .set("CLIENT_VERSION", i64::from(paths.version().raw()))
+            .map_err(LuaError::Init)?;
+        *self.data_paths.borrow_mut() = Some(paths);
+        Ok(())
+    }
+
+    /// Files under `dir`. When `dir` is inside the data folder set by
+    /// [`Self::set_data_paths`], the version overlays are merged in (a staging copy
+    /// elsewhere gets none). Sorted by the path relative to `dir`.
+    pub fn files_in(&self, dir: &std::path::Path, recursive: bool) -> Vec<std::path::PathBuf> {
+        let paths = self.data_paths.borrow();
+        if let Some(p) = paths.as_ref()
+            && let Ok(rel) = dir.strip_prefix(p.root())
+        {
+            return p.files(rel, recursive);
+        }
+        tfs_rust_common::DataPaths::base(dir, tfs_rust_common::ProtocolVersion::V772)
+            .files("", recursive)
     }
 
     /// Allow the load-test scripts on the next scripts-interface load (`loadTestScripts`).

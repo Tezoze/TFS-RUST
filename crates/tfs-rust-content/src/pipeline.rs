@@ -51,7 +51,7 @@ pub async fn load_all(
 
     let ron_path = ItemDatabase::ron_path(data_dir, version);
     info!(file = %ron_path.display(), "loading items.ron");
-    let monsters_dir = data_dir.join("monster");
+    let data_paths = tfs_rust_common::DataPaths::for_version(data_dir, version);
     let voc_path = data_dir.join("defs/vocations.lua");
     let groups_path = data_dir.join("defs/groups.lua");
     let out_path = data_dir.join("XML/outfits.xml");
@@ -85,7 +85,7 @@ pub async fn load_all(
     // Ground walk speed is `ItemType.speed` from `items/<clientVersion>/items.ron`.
     let items_for_monsters = Arc::clone(&items);
     let monsters_future = tokio::task::spawn_blocking(move || {
-        MonsterDatabase::load_dir(&monsters_dir, items_for_monsters.as_ref())
+        MonsterDatabase::load_paths(&data_paths, items_for_monsters.as_ref())
     });
     let monsters = monsters_future.await.unwrap()?;
 

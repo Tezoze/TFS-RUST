@@ -27,6 +27,8 @@ Every type is sent as an id the 8.60 client has (at most 11703); the
 Creatures shown as items (`lookTypeEx`) are converted too (`login_out::wire_look_type_ex`).
 
 - **The 8.1-8.60 items** (4969 rows), from the TFS 8.60 datapack. See below.
+- **8.1-8.60 stats on 7.72 weapons and equipment** (127 rows). See below.
+- **TibiaWiki as of 8.60 wins over TFS** where its infobox has a number. See below.
 
 ## How the ids were matched
 
@@ -87,6 +89,52 @@ else 20000 + the 8.60 id (strong health potion 20236, sent and received as 236).
   rush-wood / magic-wall variants) keep the minimum.
 
 The values are the TFS datapack's, not checked one by one against TibiaWiki.
+
+## 8.1-8.60 stats on 7.72 weapons and equipment
+
+The Winter Update 2007 (8.1) reworked existing equipment: elemental weapons (fire sword
+35 became 24 + 11 fire), weapon extra defense, protection on every element (might ring
+25% physical/magic/life drain became 20% on all), and the rods and wands were renamed and
+re-elemented (quagmire rod is the terra rod, earth missile, range 3). The 8.0 catalog has
+the 7.72 values, so for every weapon or piece of equipment the build takes from its
+TFS 8.60 row (the same TFS server id; a 7.8-8.0 type, which the 7.72 items.otb lacks, is
+found through the 8.60 id it is sent as, when the TFS name agrees):
+
+- the name (Remere's editor labels such as "(faster regeneration)" are dropped),
+- extra defense, armor, skill and magic level bonuses, element damage, all absorbs
+  (`absorbPercentMagic` is spelled out as every magic element, its TFS 8.60 meaning),
+- attack and defense of melee weapons only. Distance weapons and ammunition keep their
+  7.72 / 8.0 attack and hit chance, which the distance formulas expect (TFS differs on
+  5 attacks, e.g. poison arrow 10 vs 23, and 2 hit chances),
+- missile and range of wands and rods, and the range of throwing weapons (8.1: spear
+  6 -> 3).
+
+Weight, decay, charges, regeneration and speed keep their 7.72 values: TFS uses other
+units or approximations there. 127 rows change; `--stats-log FILE` writes every change.
+The engine side is gated on 8.1 (`MechanicsProfile::weapon_element_damage` and
+`weapon_extra_defense`), so 7.72 and 8.0 are unchanged.
+
+## TibiaWiki as of 8.60
+
+TFS 8.60 got many values wrong, and no CipSoft 8.60 server data exists (the 8.60 client
+holds no item stats). The closest record is TibiaWiki during 8.60:
+`tools/items-860/fetch_wiki_2010.py OUT_DIR` saves, for every pickupable or equipment
+name in the catalog, the last revision of its page before 8.61 (2010-08-23), plus
+today's revision. `build_items_860.py --wiki-2010 OUT_DIR` then applies the 2010
+infobox: weight, attack, element, defense, extra defense, armor, range, hit chance,
+protection, and skill, magic level and speed bonuses.
+
+- A field is left alone where catalog rows of the same name disagree (the page cannot
+  say which one it describes), and where today's page agrees with the catalog against
+  the 2010 page (the 2010 value was corrected later).
+- Names: when the 8.60 page still has the 7.72 / 8.0 name, the catalog keeps it
+  (beholder helmet and shield: bonelord is 8.61; daramanian axe, mace and waraxe).
+- TFS speed bonuses are in points; the catalog counts levels like the client ("speed
+  +10"), so TFS values are halved.
+
+Of the 683 weapon and equipment rows, 635 agree with the 8.60 wiki on every number it
+gives, 6 keep a value the wiki later corrected, and 37 have no 8.60 page with numbers
+(mostly quest and rare items shown as "?" in 2010); those keep the TFS 8.60 values.
 
 ## Not done
 

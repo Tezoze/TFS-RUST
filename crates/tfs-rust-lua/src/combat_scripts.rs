@@ -21,7 +21,18 @@ impl LuaRuntime {
     /// Drains `_pending_weapons` into a `WeaponRegistry`.
     pub fn load_weapon_scripts(&mut self, data_dir: &Path) -> Result<WeaponRegistry, String> {
         let weapons_dir = data_dir.join("scripts/weapons");
-        if !weapons_dir.exists() {
+        let lua_files: Vec<PathBuf> = self
+            .files_in(&weapons_dir, false)
+            .into_iter()
+            .filter(|p| p.extension().is_some_and(|ext| ext == "lua"))
+            .filter(|p| {
+                // Skip files starting with `#` (TFS convention for example/disabled scripts).
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_none_or(|n| !n.starts_with('#'))
+            })
+            .collect();
+        if lua_files.is_empty() {
             tracing::warn!("Weapons scripts dir not found: {}", weapons_dir.display());
             return Ok(WeaponRegistry::default());
         }
@@ -41,20 +52,6 @@ impl LuaRuntime {
                 self.lua.create_table().map_err(|e| e.to_string())?,
             )
             .map_err(|e| e.to_string())?;
-
-        let mut lua_files: Vec<PathBuf> = std::fs::read_dir(&weapons_dir)
-            .map_err(|e| format!("read weapons dir: {e}"))?
-            .filter_map(std::result::Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|ext| ext == "lua"))
-            .filter(|p| {
-                // Skip files starting with `#` (TFS convention for example/disabled scripts).
-                p.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_none_or(|n| !n.starts_with('#'))
-            })
-            .collect();
-        lua_files.sort();
 
         for path in &lua_files {
             let path_str = path.display().to_string();
@@ -203,14 +200,13 @@ impl LuaRuntime {
         crate::actions::load_data_lib(self, data_dir).map_err(|e| e.to_string())?;
 
         // Recursively collect all .lua files (excluding areas.lua and #example.lua).
-        let mut lua_files: Vec<PathBuf> = Vec::new();
-        collect_lua_files(&spells_dir, &mut lua_files);
+        let mut lua_files: Vec<PathBuf> = self.files_in(&spells_dir, true);
         lua_files.retain(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n != "areas.lua" && !n.starts_with('#'))
+            p.extension().is_some_and(|ext| ext == "lua")
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n != "areas.lua" && !n.starts_with('#'))
         });
-        lua_files.sort();
 
         for path in &lua_files {
             let path_str = path.display().to_string();
@@ -358,6 +354,59 @@ mod tests {
 
     fn workspace_data_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
+    }
+
+    fn wands(version: tfs_rust_common::ProtocolVersion) -> WeaponRegistry {
+        let data_root = workspace_data_root();
+        let mut runtime = LuaRuntime::new().expect("runtime");
+        runtime
+            .set_data_paths(tfs_rust_common::DataPaths::for_version(&data_root, version))
+            .expect("data paths");
+        runtime.load_weapon_scripts(&data_root).expect("weapons")
+    }
+
+    /// 8.60 loads `data/versions/860/scripts/weapons` over the base: the 8.1 wands.
+    #[test]
+    fn version_860_weapons_come_from_the_overlay() {
+        use tfs_rust_common::ProtocolVersion;
+        let v860 = wands(ProtocolVersion::V860);
+        let decay = &v860.wands[&3072]; // wand of plague in 7.72
+        assert_eq!(
+            (
+                decay.element,
+                decay.damage_min,
+                decay.damage_max,
+                decay.level
+            ),
+            (CombatType::Death, 23, 37, 19)
+        );
+        let voodoo = &v860.wands[&8094];
+        assert_eq!(
+            (voodoo.element, voodoo.damage_min, voodoo.damage_max),
+            (CombatType::Death, 56, 74)
+        );
+        assert_eq!(v860.wands[&8082].mana_cost, 13); // underworld rod
+        assert_eq!(v860.wands.len(), 16);
+        // The base files the overlay does not replace still load (distance weapons).
+        let v772 = wands(ProtocolVersion::V772);
+        assert_eq!(v860.distance.len(), v772.distance.len());
+        let plague = &v772.wands[&3072];
+        assert_eq!((plague.element, plague.damage_min), (CombatType::Earth, 27));
+        assert!(!v772.wands.contains_key(&8094));
+        assert_eq!(v772.wands.len(), 10);
+    }
+
+    #[test]
+    fn client_version_global_follows_the_data_paths() {
+        let runtime = LuaRuntime::new().expect("runtime");
+        runtime
+            .set_data_paths(tfs_rust_common::DataPaths::base(
+                workspace_data_root(),
+                tfs_rust_common::ProtocolVersion::V860,
+            ))
+            .expect("data paths");
+        let v: i64 = runtime.lua.globals().get("CLIENT_VERSION").expect("global");
+        assert_eq!(v, 860);
     }
 
     /// Integration test: all spell scripts in `data/scripts/spells/` load

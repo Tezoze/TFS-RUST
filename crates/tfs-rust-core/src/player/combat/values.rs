@@ -26,6 +26,7 @@ use crate::inventory::{
     PLAYER_INVENTORY_SLOT_FIRST, PLAYER_INVENTORY_SLOT_LAST, WEAPON_AMMO, WEAPON_AXE, WEAPON_CLUB,
     WEAPON_DISTANCE, WEAPON_SHIELD, WEAPON_SWORD, item_counts_as_armor_at_slot,
 };
+use tfs_rust_common::enums::CombatType;
 
 /// Skill index used by `ProbeValue` — C++ `SKILL_*` (`enums.hh:555-566`).
 ///
@@ -222,6 +223,47 @@ impl GameWorld {
     ///
     /// Priority: `Shield` → `Close` → `Throw` → `Missile`(0) → fist race defend.
     pub fn player_get_defend_value(&self, cid: CreatureId) -> (i32, SkillNr) {
+        let (value, skill) = self.player_get_defend_value_base(cid);
+        (value + self.player_weapon_extra_defense(cid), skill)
+    }
+
+    /// 8.1 weapon extra defense ("Def: 20 +1"), added to whichever defend value is used
+    /// (TFS 8.60 `Player::getDefense`). 0 before 8.1 (`weapon_extra_defense`).
+    fn player_weapon_extra_defense(&self, cid: CreatureId) -> i32 {
+        if !self.mechanics.profile.weapon_extra_defense {
+            return 0;
+        }
+        let weapons = self.player_resolve_combat_weapons(cid);
+        weapons
+            .close
+            .or(weapons.throw_)
+            .and_then(|iid| self.items.get(iid))
+            .and_then(|item| {
+                let it = self.items_db.items.get(&item.item_type)?;
+                Some(
+                    item.attributes
+                        .as_ref()
+                        .and_then(|a| a.get_extra_defense())
+                        .unwrap_or(it.extra_defense),
+                )
+            })
+            .unwrap_or(0)
+    }
+
+    /// 8.1 elemental melee weapon: `(element, element attack value)` of the wielded close
+    /// weapon, or `None` (no element, or before 8.1: `weapon_element_damage`).
+    pub(crate) fn player_weapon_element(&self, cid: CreatureId) -> Option<(CombatType, i32)> {
+        if !self.mechanics.profile.weapon_element_damage {
+            return None;
+        }
+        let iid = self.player_resolve_combat_weapons(cid).close?;
+        let it = self.items_db.items.get(&self.items.get(iid)?.item_type)?;
+        let element = it.abilities.element_type?;
+        let damage = i32::from(it.abilities.element_damage);
+        (damage > 0).then_some((element, damage))
+    }
+
+    fn player_get_defend_value_base(&self, cid: CreatureId) -> (i32, SkillNr) {
         let fist_defense = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.fist_defense,
             _ => return (0, SkillNr::Fist),

@@ -352,9 +352,8 @@ pub fn load_action_scripts(
         return Ok(Vec::new());
     }
 
-    let mut lua_files: Vec<PathBuf> = Vec::new();
-    collect_lua_files(&dir, &mut lua_files);
-    lua_files.sort();
+    let mut lua_files: Vec<PathBuf> = runtime.files_in(&dir, true);
+    lua_files.retain(|p| p.extension().is_some_and(|ext| ext == "lua"));
 
     for path in &lua_files {
         let path_string = path.display().to_string();

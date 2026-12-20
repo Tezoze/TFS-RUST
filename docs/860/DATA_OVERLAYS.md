@@ -1,0 +1,64 @@
+# Per-version data overlays
+
+`data/` is the 7.72 base. A client version that changed scripts or creatures has an
+overlay folder, `data/versions/<version>/`, holding **only the files that differ**, at
+the same relative path as in `data/`. The overlay folder is the list of what that version
+changed.
+
+```
+data/scripts/weapons/wands.lua              7.72 wands (base)
+data/versions/860/scripts/weapons/wands.lua 8.60 wands, replaces the base file on 8.60
+data/versions/860/removed.txt               base files 8.60 does not have
+```
+
+## Chains
+
+`DataPaths::overlay_chain` (`crates/tfs-rust-common/src/data_paths.rs`) is explicit:
+
+| Version | Overlays, most specific first |
+|---------|-------------------------------|
+| 772 | none |
+| 800 | `800` |
+| 860 | `860`, `800` |
+| 1098 | none |
+
+A folder that does not exist is skipped, so a chain costs nothing until it has files.
+
+## Rules
+
+- A file in an overlay replaces the file with the same path below it, or adds a new one.
+- `removed.txt` in an overlay lists paths relative to `data/` (one per line, `#` starts a
+  comment) that the version does not have. A removal applies to the layers below.
+- Files are loaded in the order of their path relative to the loader's folder, so an
+  unchanged base loads in the same order as before.
+- Scripts can read `CLIENT_VERSION` (e.g. `860`) for one-line differences. Use it for
+  small logic only; data tables belong in an overlay file.
+- Item catalogs (`data/items/<version>/items.ron`) and formulas
+  (`data/formulas/<version>.lua`) stay whole per-version files.
+
+## What goes through the overlays
+
+| Loader | Folder |
+|--------|--------|
+| Weapons | `scripts/weapons` |
+| Spells | `scripts/spells` (recursive) |
+| Actions | `scripts/actions` (recursive) |
+| NPC definitions and trade catalogs | `npc/scripts`, `npc/catalogs` |
+| Monsters | `monster` (recursive) |
+
+The Lua loaders ask `LuaRuntime::files_in`, which merges the overlays when the folder is
+inside the data folder given to `LuaRuntime::set_data_paths` (the server does that at
+boot). A staging copy elsewhere (NPC reload) gets the base listing only. Monsters load
+through `MonsterDatabase::load_paths`.
+
+Not yet: libraries, move events, talkactions, creature scripts, chat channels, the map
+and spawns.
+
+## 8.60 overlay today
+
+- `scripts/weapons/wands.lua`, `scripts/weapons/rods.lua`: the 8.60 wands and rods. Level,
+  mana and element from TibiaWiki as of 8.60 (the last revision before 8.61,
+  2010-08-23, cited per weapon); min-max damage from today's TibiaWiki range, which has
+  the same average as the 2010 page. 8.1 renamed and re-elemented the 7.72 ones (wand of
+  plague is the wand of decay, death 23-37) and 8.1/8.2 added northwind, springsprout
+  and underworld rods and the draconia, starstorm and voodoo wands.

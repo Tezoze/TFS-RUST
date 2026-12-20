@@ -453,3 +453,80 @@ fn equip_item_sword(world: &mut GameWorld, cid: CreatureId, item_type: ItemTypeI
         p.equipment_slots[idx] = Some(iid);
     }
 }
+
+/// Wield a sword with `attack` and an 8.1 element in the Left hand.
+fn equip_element_sword(world: &mut GameWorld, cid: CreatureId, attack: i32, extra_defense: i32) {
+    let server_id = 3280u16;
+    let mut it = ItemType {
+        server_id,
+        weapon_type: WEAPON_SWORD,
+        attack,
+        defense: 20,
+        extra_defense,
+        ..Default::default()
+    };
+    it.abilities.element_type = Some(tfs_rust_common::enums::CombatType::Fire);
+    it.abilities.element_damage = 1000;
+    let mut items = std::collections::HashMap::clone(&world.items_db.items);
+    items.insert(ItemTypeId(server_id), it);
+    let client_to_server = std::collections::HashMap::clone(&world.items_db.client_to_server);
+    world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
+        items,
+        client_to_server,
+    });
+    let iid = world.items.insert(Item::new_single(server_id));
+    if let Some(p) = world.creatures.player_mut(cid) {
+        let idx = crate::inventory::slot_to_array_index(InventorySlot::Left as u8).unwrap();
+        p.equipment_slots[idx] = Some(iid);
+    }
+}
+
+fn element_strikes(element_damage: bool) -> (i32, i32) {
+    let mut world = minimal_world();
+    world.mechanics.profile.weapon_element_damage = element_damage;
+    let pos = Position::new(100, 100, 7);
+    let mut player = sim_hero_player("Hero", pos);
+    player.skills.sword = 100;
+    let pid = world.creatures.insert(CreatureKind::Player(player));
+    // Physical attack 0: any damage is the element hit.
+    equip_element_sword(&mut world, pid, 0, 0);
+    let mut cfg = MonsterAiConfig::default();
+    cfg.defense = 0;
+    cfg.armor = 0;
+    let target = insert_monster_with_config(&mut world, "Rat", adjacent_pos(pos), 100, cfg);
+    if let Some(m) = world.creatures.monster_mut(target) {
+        m.base.health = 1_000_000;
+        m.base.max_health = 1_000_000;
+    }
+    for i in 0..10 {
+        world.clock.server_ms = i * 3000;
+        world.player_close_attack_strike(pid, target);
+    }
+    let hp = world.creatures.get(target).unwrap().base().health;
+    (1_000_000, hp)
+}
+
+#[test]
+fn strike_adds_the_weapon_element_from_8_1() {
+    let (before, after) = element_strikes(true);
+    assert!(after < before, "8.1+: the fire part of the sword hits");
+    let (before, after) = element_strikes(false);
+    assert_eq!(after, before, "before 8.1 a weapon has no element hit");
+}
+
+#[test]
+fn defend_value_adds_weapon_extra_defense_from_8_1() {
+    let mut world = minimal_world();
+    let pos = Position::new(100, 100, 7);
+    let pid = world
+        .creatures
+        .insert(CreatureKind::Player(sim_hero_player("Hero", pos)));
+    equip_element_sword(&mut world, pid, 24, 1);
+    world.mechanics.profile.weapon_extra_defense = false;
+    assert_eq!(world.player_get_defend_value(pid).0, 20);
+    world.mechanics.profile.weapon_extra_defense = true;
+    assert_eq!(world.player_get_defend_value(pid).0, 21);
+    // With a shield, the weapon's extra defense adds to the shield's defense.
+    equip_shield(&mut world, pid);
+    assert_eq!(world.player_get_defend_value(pid).0, 23);
+}

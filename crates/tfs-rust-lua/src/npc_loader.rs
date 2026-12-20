@@ -124,14 +124,13 @@ impl LuaRuntime {
                 .map_err(|e| e.to_string())?;
         }
 
-        let mut lua_files: Vec<PathBuf> = Vec::new();
-        collect_lua_files(defs_dir, &mut lua_files);
+        let mut lua_files: Vec<PathBuf> = self.files_in(defs_dir, true);
         lua_files.retain(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| !n.starts_with('#'))
+            p.extension().is_some_and(|ext| ext == "lua")
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| !n.starts_with('#'))
         });
-        lua_files.sort();
 
         for path in &lua_files {
             let path_str = path.display().to_string();
@@ -569,10 +568,9 @@ impl LuaRuntime {
     fn load_npc_catalogs(&mut self, dir: &Path) -> Result<(), String> {
         let catalogs = self.lua.create_table().map_err(|e| e.to_string())?;
         if dir.is_dir() {
-            let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-                .map_err(|e| format!("read catalogs {}: {e}", dir.display()))?
-                .filter_map(std::result::Result::ok)
-                .map(|e| e.path())
+            let files: Vec<PathBuf> = self
+                .files_in(dir, false)
+                .into_iter()
                 .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("lua"))
                 .filter(|p| {
                     p.file_name()
@@ -580,7 +578,6 @@ impl LuaRuntime {
                         .is_some_and(|n| !n.starts_with('#'))
                 })
                 .collect();
-            files.sort();
             for path in files {
                 let stem = path
                     .file_stem()
@@ -609,20 +606,6 @@ impl LuaRuntime {
             .set("NpcCatalogs", catalogs)
             .map_err(|e| e.to_string())?;
         Ok(())
-    }
-}
-
-fn collect_lua_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_lua_files(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "lua") {
-            out.push(path);
-        }
     }
 }
 

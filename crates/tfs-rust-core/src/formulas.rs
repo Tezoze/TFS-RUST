@@ -632,6 +632,13 @@ pub struct MechanicsProfile {
     /// When true, dropping a stackable into a container may merge into *any* partial stack
     /// (TFS 1.x autostack). 772 only merges into the explicitly targeted slot.
     pub container_autostack_any_slot: bool,
+    /// 8.1 elemental weapons: a melee weapon's element damage (`elementFire` ...) is a
+    /// second hit of that element, rolled like the physical one and not blocked by
+    /// shield or armor. Off before 8.1, where no weapon has an element.
+    pub weapon_element_damage: bool,
+    /// 8.1 "Def: 20 +1": the wielded weapon's extra defense adds to the defend value
+    /// (to the shield's when one is used).
+    pub weapon_extra_defense: bool,
     /// Whether the client-supplied container window index is honoured (772) or server-allocated (1098).
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
@@ -895,6 +902,8 @@ impl MechanicsProfile {
                 decay_clock: DecayClockModel::RoundNumber,
                 // 8.6: items auto-stack into an existing stack anywhere in the container.
                 container_autostack_any_slot: version.raw() >= 860,
+                weapon_element_damage: version.raw() >= 810,
+                weapon_extra_defense: version.raw() >= 810,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -988,6 +997,8 @@ impl MechanicsProfile {
                 skill_try_scaling: SkillTryScaling::Flat,
                 decay_clock: DecayClockModel::RoundNumber,
                 container_autostack_any_slot: true,
+                weapon_element_damage: true,
+                weapon_extra_defense: true,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
@@ -1853,10 +1864,14 @@ mod tests {
         assert_eq!(era_860.death_penalty_model, DeathPenaltyModel::Curve); // 8.41
         assert_eq!(era_860.stamina_max_minutes, 42 * 60); // 8.41
         assert!(era_860.container_autostack_any_slot); // 8.6
+        assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
+        assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
         era_860.heal_coeff = era_800.heal_coeff;
         era_860.death_penalty_model = era_800.death_penalty_model;
         era_860.stamina_max_minutes = era_800.stamina_max_minutes;
         era_860.container_autostack_any_slot = era_800.container_autostack_any_slot;
+        era_860.weapon_element_damage = era_800.weapon_element_damage;
+        era_860.weapon_extra_defense = era_800.weapon_extra_defense;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);

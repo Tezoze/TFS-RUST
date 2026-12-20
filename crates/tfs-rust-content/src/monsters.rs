@@ -224,6 +224,11 @@ impl MonsterDatabase {
         crate::monster_lua::load_monster_dir(dir, items)
     }
 
+    /// `data/monster` merged with the version overlays of `paths`.
+    pub fn load_paths(paths: &tfs_rust_common::DataPaths, items: &ItemDatabase) -> Result<Self> {
+        crate::monster_lua::load_monster_paths(paths, items)
+    }
+
     /// Lookup by index name (case-insensitive) — C++ `Monsters::getMonsterType`.
     pub fn get_by_name(&self, name: &str) -> Option<&MonsterType> {
         self.monsters.get(&name.to_lowercase())

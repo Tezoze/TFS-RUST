@@ -14,6 +14,7 @@ version it first appeared in. Gate each feature on that version, the same way th
 | [CLIENT_860_RECV.md](CLIENT_860_RECV.md) | Reverse engineering of the real 8.60 client: every packet it reads, with function addresses. **Authority for server→client bytes.** |
 | [CLIENT_860_SEND.md](CLIENT_860_SEND.md) | Reverse engineering of the real 8.60 client: every packet it sends, login, framing, crypto, enums, `Tibia.dat` header. **Authority for client→server bytes.** |
 | [ITEM_IDS_860.md](ITEM_IDS_860.md) | Why the 8.60 catalog sends different item ids, and how they were matched to the real client. |
+| [DATA_OVERLAYS.md](DATA_OVERLAYS.md) | Per-version data folders (`data/versions/<v>/`): how 8.60 replaces scripts and creatures without copying the base. |
 | [TFS860_ENGINE_CATALOG.md](TFS860_ENGINE_CATALOG.md) | The 8.60 systems in the TFS 1.8 downgrade with file references, the 8.60 value where the source differs, and vocation, outfit and channel tables. |
 
 The 8.60 source tree is `reference/860src/` (the TFS 1.8 downgrade, protocol 8.60);
@@ -131,7 +132,10 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 | 810 | Spear range 6 → 3 | Content | check |
 | 810 | Strike spells hit the current target | Mechanic | check |
 | 810 | New spells and runes (frigo, tera, san, mort lines; see wiki file) and rune word changes; removed Poison Storm, Force Strike, Envenom, Ultimate Explosion | Content | check |
-| 810 | Wands and rods renamed and re-elemented | Content | check |
+| 810 | Wands and rods renamed and re-elemented | Content | done (860 catalog; damage, mana, level in `data/versions/860/scripts/weapons`, TibiaWiki as of 8.60) |
+| 810 | Elemental melee weapons (fire sword 24 + 11 fire): second hit of the element, not blocked by shield or armor | Mechanic + Content | done (`weapon_element_damage`; 860 catalog) |
+| 810 | Weapon extra defense ("Def: 20 +1") adds to the defend value | Mechanic + Content | done (`weapon_extra_defense`; 860 catalog) |
+| 810 | Equipment protection rebalanced (might ring 20% all, silver amulet earth) | Content | done (860 catalog, from TFS 8.60) |
 
 ### 8.11 (Apr 2008)
 
@@ -280,15 +284,14 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   outfits, shop `0x7A` without the NPC name and `0x7B` with `u32` money, quest log and
   death dialog. `0x0F` and `0x9E` are never sent.
 - **Mechanics.** `MechanicsProfile` 860 arm and `data/formulas/860.lua`: 8.0 damage,
-  8.1 heal formula, 8.41 death curve and 42 h stamina, 8.6 auto-stacking, linear speed.
+  8.1 heal formula, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.6 auto-stacking, linear speed.
 - **Items.** `data/items/860/items.ron`: the 8.0 catalog sent under real 8.60 client ids,
   with runes stackable, plus 4969 8.1-8.60 items from the TFS 8.60 datapack. See
   [ITEM_IDS_860.md](ITEM_IDS_860.md).
 
 Not done yet: NPC channel speech (NPCs still talk in Default), the Rule Violations
 channel packets (`0xAE`-`0xB1`), the 8.55 stamina rules (happy hour, no loot at 14 h),
-scripts for the 8.1+ items (potions, new runes, wand and rod rules, loot and trade
-lists), and every row above still marked **check**.
+scripts for the 8.1+ items (potions, new runes, loot and trade lists), and every row above still marked **check**.
 
 ## Wire summary for `ProtocolCaps` 860
 

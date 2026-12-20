@@ -167,9 +167,36 @@ fn parse_monster_lua_with(
 ///
 /// Insert key is Lua `name` (lowercased). Duplicate names abort. No XML fallback.
 pub fn load_monster_dir(dir: &Path, items: &ItemDatabase) -> Result<MonsterDatabase> {
-    info!("Loading monsters from {:?}", dir);
     let mut paths = collect_monster_lua_files(dir)?;
     paths.sort();
+    load_monster_files(dir, paths, items)
+}
+
+/// Load `data/monster` through the version overlays (`data/versions/<v>/monster`): an
+/// overlay file replaces the base file with the same path, `removed.txt` drops one.
+pub fn load_monster_paths(
+    paths: &tfs_rust_common::DataPaths,
+    items: &ItemDatabase,
+) -> Result<MonsterDatabase> {
+    let files = paths
+        .files("monster", true)
+        .into_iter()
+        .filter(|p| {
+            p.extension().and_then(|ext| ext.to_str()) == Some("lua")
+                && !p
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().contains('#'))
+        })
+        .collect();
+    load_monster_files(&paths.root().join("monster"), files, items)
+}
+
+fn load_monster_files(
+    dir: &Path,
+    paths: Vec<PathBuf>,
+    items: &ItemDatabase,
+) -> Result<MonsterDatabase> {
+    info!("Loading monsters from {:?}", dir);
     if paths.is_empty() {
         return Err(TfsRustError::Content {
             file: dir.to_string_lossy().into_owned(),
