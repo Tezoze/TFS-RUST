@@ -130,7 +130,7 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 | 810 | Healing needs magic level (heal formula moves to `level/5 + ml*x + y`) | Mechanic | done (`heal_coeff` additive from 810; `860.lua`) |
 | 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | done (`data/versions/860/scripts/actions/other/potions.lua`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Enchanting gems and weapons at shrines | Content | not done: the shrines and occult teleporters are 8.1 map areas the 7.72 map lacks |
-| 810 | Party shared experience: 2/3 level rule, 30 sqm of leader, ±1 floor, 2 min activity, equal split rounded up, stamina-reduced share, soul only if share ≥ level | Mechanic | shared (1098 party code; split rules need an era check) |
+| 810 | Party shared experience: 2/3 level rule, 30 sqm of leader, ±1 floor, 2 min activity, equal split rounded up, stamina-reduced share, soul only if share ≥ level | Mechanic | done (`shared_exp`, `party.rs` `party_shares_experience`, `death.rs` `pool_shared_experience`; activity = attacking a non-summon monster or healing another member; starts off, the leader turns it on with `0xA8`; wiki `Updates/8.10` rev 282785, `Party` rev 230370) |
 | 810 | Party shields show shared-exp states | Wire | done (`caps.party_shared_exp_shields`): 5 / 6 shared, 7 / 8 blinking on the member who stops it, 9 / 10 not shared; resent when the state changes. The client takes 0-10 and blinks 7 and 8 (`CLIENT_860_SEND.md` §5.3) |
 | 810 | Swimming removes conditions; no invisibility or illusions in water | Content | not done: needs the 8.1 swimming areas, which the 7.72 map lacks |
 | 810 | Spear range 6 → 3 | Content | done (860 catalog range 3, Spear rev 298402) |
@@ -169,8 +169,8 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 840 | Adler32 checksum on every packet, header offset 8 | Wire | 10.98 only (`adler_checksum`) |
-| 840 | Capacity sent as u32 (hundredths of oz) | Wire | 10.98 only (`stats_capacity_u32`) |
+| 840 | Adler32 checksum on every packet, header offset 8 | Wire | gated (`adler_checksum`, `>= 840`; on for 860) |
+| 840 | Capacity sent as u32 (hundredths of oz) | Wire | gated (`stats_capacity_u32`, `>= 840`; on for 860) |
 | 840 | Talk-type and message-class tables renumbered | Wire | done (`speak_class_table` / `message_class_table`, `talk_modes.rs` out and in) |
 | 840 | GM-actions packet: 23 reasons | Wire | gated (`gm_actions_len` 23 for 840-849) |
 | 840 | Party channel; loot messages to party | Mechanic + Wire | done: Party channel (id 9, 8.60 overlay script; lines reach only the speaker's party; `0xB3` closes it on leaving, `caps.party_channel`). "Loot of a rat: nothing" in green to the corpse owner or their whole party (`loot_message`; in 8.60 it is in the Server Log, wiki `Channels` rev 296717). Full stop after the list: the wiki's examples disagree, none is sent |
