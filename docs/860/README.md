@@ -282,12 +282,13 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 - **Mechanics.** `MechanicsProfile` 860 arm and `data/formulas/860.lua`: 8.0 damage,
   8.1 heal formula, 8.41 death curve and 42 h stamina, 8.6 auto-stacking, linear speed.
 - **Items.** `data/items/860/items.ron`: the 8.0 catalog sent under real 8.60 client ids,
-  with runes stackable. See [ITEM_IDS_860.md](ITEM_IDS_860.md).
+  with runes stackable, plus 4969 8.1-8.60 items from the TFS 8.60 datapack. See
+  [ITEM_IDS_860.md](ITEM_IDS_860.md).
 
 Not done yet: NPC channel speech (NPCs still talk in Default), the Rule Violations
 channel packets (`0xAE`-`0xB1`), the 8.55 stamina rules (happy hour, no loot at 14 h),
-8.1+ items that are not in the 8.0 catalog (potions and the rest), and every row above
-still marked **check**.
+scripts for the 8.1+ items (potions, new runes, wand and rod rules, loot and trade
+lists), and every row above still marked **check**.
 
 ## Wire summary for `ProtocolCaps` 860
 

@@ -10,9 +10,9 @@ dat disagree on that byte, the client desyncs.
 
 ## How the shard handles it
 
-`data/items/860/items.ron` is the 8.0 catalog with two changes:
+`data/items/860/items.ron` is the 8.0 catalog with three changes:
 
-- **`disguise: <8.60 id>`** on every type whose 8.60 id differs (1031 types). `disguise`
+- **`disguise: <8.60 id>`** on every type whose 8.60 id differs (914 types). `disguise`
   is the catalog's "send the client this type" field, so every packet that goes through
   `ItemType::client_id` / `ItemDatabase::wire_id_for_server` sends the 8.60 id. Ids the
   client sends back go through `ItemDatabase::server_for_wire` (hotkey use, quick equip,
@@ -26,6 +26,8 @@ Every type is sent as an id the 8.60 client has (at most 11703); the
 
 Creatures shown as items (`lookTypeEx`) are converted too (`login_out::wire_look_type_ex`).
 
+- **The 8.1-8.60 items** (4969 rows), from the TFS 8.60 datapack. See below.
+
 ## How the ids were matched
 
 `tools/items-860/build_items_860.py` regenerates the catalog from the client files:
@@ -33,18 +35,21 @@ Creatures shown as items (`lookTypeEx`) are converted too (`login_out::wire_look
 | Step | Rule | Types |
 |------|------|-------|
 | identity | same id, identical sprites in the 7.72 / 8.0 and 8.60 clients | 6149 |
-| sprite | another 8.60 id has identical sprites and is the same kind | 75 |
-| vote | a type with the same name and kind matched in the steps above | 892 |
-| partial | at least half the sprites shared, and the 8.60 name agrees | 4 |
-| name | the 8.60 `items.xml` has this name for the same kind | 264 |
-| fallback | same id if the kind agrees (17), else 8.60 dirt for grounds (16) or the first 8.60 id of that kind (34) | 67 |
+| otb | the 7.72 type's TFS server id (7.72 `items.otb`) has this 8.60 client id in the TFS 8.60 `items.otb`, same kind | 434 |
+| sprite | another 8.60 id has identical sprites and is the same kind | 19 |
+| vote | a type with the same name and kind matched in the steps above | 789 |
+| partial | at least half the sprites shared, and the 8.60 name agrees | 0 |
+| name | the 8.60 `items.xml` has this name for the same kind | 18 |
+| fallback | same id if the kind agrees (2), else 8.60 dirt for grounds (6) or the first 8.60 id of that kind (34) | 42 |
 
 "Kind" is ground, container, stackable, liquid container and splash: the flags that
 change the wire format or the game rules. Sprites are compared by the hash of the
 compressed sprite data, so items CipSoft only renamed still match.
 
-The 67 fallbacks are mostly custom Sabrehaven types (ids 17100+) and a few 7.72 grounds
-with no 8.60 equivalent (dry earth). The name and vote steps map deleted ground
+The otb step follows TFS's own server ids across the renumbering, so types that share
+a name keep their own 8.60 id (each closed door direction, each shallow water border,
+dry earth) instead of all voting onto one. The 42 fallbacks are mostly custom
+Sabrehaven types (ids 17100+) and a few 7.72 grounds with no 8.60 equivalent. The name and vote steps map deleted ground
 variants to the 8.60 ground of the same name (all 7.72 grass variants show as 8.60
 grass 4515), so some ground borders look plainer than on 7.72.
 
@@ -55,10 +60,38 @@ Inputs (not in the repository):
   (Sabrehaven 8.0 OTClient `things/792`, 17161 items)
 - the real 8.60 client (11703 items)
 - an `items.xml` keyed by 8.60 client ids, for names only (the TFS 1.8 downgrade's)
+- the 7.72 `items.otb` this repository used before the client-id catalog
+  (`git show 0455e5c3:data/items/items.otb`)
+- the TFS 8.60 `items.otb` ("OTB 3.20.20-8.60") and `items.xml`, as shipped in Remere's
+  Map Editor `data/860`
+
+## 8.1-8.60 items
+
+Every 8.60 dat id that no 8.0 row sends, and that the TFS 8.60 `items.xml` names, gets a
+row (4969). Its catalog id is the 8.60 id when no 8.0 row uses it (royal crossbow 8023),
+else 20000 + the 8.60 id (strong health potion 20236, sent and received as 236).
+
+- Server flags (group, blocking, pickupable, moveable, top order, ground speed, light)
+  come from the TFS 8.60 `items.otb`. Stackable, liquid container and splash come from
+  the 8.60 dat, so the count byte always matches the client.
+- Attributes come from the TFS 8.60 `items.xml`: weight, description, armor, attack,
+  defense, extra defense, element damage, absorbs (8.1 earth / ice / holy / death too),
+  slot, weapon and ammo type, missiles (the 8.1-8.60 ones are now in `ShootEffect`),
+  charges, decay, doors, beds, fields, floor changes.
+- Ids inside attributes (`decayTo`, `rotateTo`, `transformEquipTo`, sleepers, ...) are TFS
+  server ids and are turned into catalog ids; one that has no catalog row is dropped (1).
+- A TFS type that already existed in 7.72 is not added again (32 such 8.60 ids), nor
+  are dat ids with no sprites (45) or no TFS row (4).
+- TFS fields give damage per tick and a tick count; the row keeps the engine's 7.72
+  total (`cycles` = damage x count, poison: damage). `durationMin`/`durationMax` (two
+  rush-wood / magic-wall variants) keep the minimum.
+
+The values are the TFS datapack's, not checked one by one against TibiaWiki.
 
 ## Not done
 
-- 8.1-8.60 items that are not in the 8.0 catalog (potions, the 8.1+ runes and
-  equipment, about 4200 dat ids) have no catalog rows yet, so nothing can create them.
+- The new items exist, but nothing scripts them yet: potions, the 8.1+ runes and
+  wands / rods need actions, spells and `weapons.xml`-style level and vocation rules,
+  and no monster loot or NPC trade list names them.
 - A disguise in the 7.72 sense (one type shown as another) would need its target
   remapped as well; the 8.0 catalog has none.

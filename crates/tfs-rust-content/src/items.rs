@@ -811,6 +811,20 @@ fn parse_shoot_type(value: &str) -> Option<u8> {
         // 8.0 `tools.cpp` spells this one `whirldwindclub`.
         "whirlwindclub" | "whirldwindclub" => ShootEffect::WhirlwindClub as u8,
         "etherealspear" => ShootEffect::EtherealSpear as u8,
+        "ice" => ShootEffect::Ice as u8,
+        "earth" => ShootEffect::Earth as u8,
+        "holy" => ShootEffect::Holy as u8,
+        "suddendeath" => ShootEffect::SuddenDeath as u8,
+        "flasharrow" => ShootEffect::FlashArrow as u8,
+        "flammingarrow" => ShootEffect::FlammingArrow as u8,
+        "shiverarrow" => ShootEffect::ShiverArrow as u8,
+        "energyball" => ShootEffect::EnergyBall as u8,
+        "smallice" => ShootEffect::SmallIce as u8,
+        "smallholy" => ShootEffect::SmallHoly as u8,
+        "smallearth" => ShootEffect::SmallEarth as u8,
+        "eartharrow" => ShootEffect::EarthArrow as u8,
+        "explosion" => ShootEffect::Explosion as u8,
+        "cake" => ShootEffect::Cake as u8,
         _ => return None,
     })
 }

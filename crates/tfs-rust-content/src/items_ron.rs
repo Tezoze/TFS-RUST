@@ -142,6 +142,32 @@ struct RonItem {
     absorb_percent_poison: Option<i32>,
     #[serde(default)]
     absorb_percent_drown: Option<i32>,
+    /// 8.1 elements (`absorbPercentEarth` / `Ice` / `Holy` / `Death`).
+    #[serde(default)]
+    absorb_percent_earth: Option<i32>,
+    #[serde(default)]
+    absorb_percent_ice: Option<i32>,
+    #[serde(default)]
+    absorb_percent_holy: Option<i32>,
+    #[serde(default)]
+    absorb_percent_death: Option<i32>,
+    /// 8.1 elemental weapon damage (`elementFire` etc.).
+    #[serde(default)]
+    element: Option<RonElement>,
+    #[serde(default)]
+    extra_defense: Option<i32>,
+    #[serde(default)]
+    max_hit_chance: Option<i32>,
+    #[serde(default)]
+    show_count: Option<bool>,
+    #[serde(default)]
+    female_sleeper: Option<u16>,
+    #[serde(default)]
+    walk_stack: Option<bool>,
+    #[serde(default)]
+    suppress_drown: Option<bool>,
+    #[serde(default)]
+    field_absorb_percent_fire: Option<i32>,
     #[serde(default)]
     health_gain: Option<u32>,
     #[serde(default)]
@@ -198,6 +224,23 @@ struct RonItem {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename = "Element")]
+struct RonElement {
+    kind: ElementKind,
+    damage: u16,
+}
+
+#[derive(Debug, Deserialize)]
+enum ElementKind {
+    Death,
+    Earth,
+    Energy,
+    Fire,
+    Holy,
+    Ice,
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(rename = "Field")]
 struct RonField {
     kind: FieldKind,
@@ -241,6 +284,7 @@ enum RonFlag {
 #[derive(Debug, Deserialize)]
 enum CorpseType {
     Blood,
+    Energy,
     Fire,
     Undead,
     Venom,
@@ -253,6 +297,8 @@ enum FloorChange {
     North,
     South,
     West,
+    SouthAlt,
+    EastAlt,
 }
 
 #[derive(Debug, Deserialize)]
@@ -349,6 +395,7 @@ enum ShootTypeName {
     Arrow,
     Bolt,
     Burstarrow,
+    Death,
     Energy,
     Fire,
     Poison,
@@ -372,6 +419,21 @@ enum ShootTypeName {
     Whirlwindaxe,
     Whirlwindclub,
     Whirlwindsword,
+    // 8.1-8.60 missiles (the 8.60 client has 42).
+    Ice,
+    Earth,
+    Holy,
+    Suddendeath,
+    Flasharrow,
+    Flammingarrow,
+    Shiverarrow,
+    Energyball,
+    Smallice,
+    Smallholy,
+    Smallearth,
+    Eartharrow,
+    Explosion,
+    Cake,
 }
 
 #[derive(Debug, Deserialize)]
@@ -578,6 +640,32 @@ impl RonItem {
             self.absorb_percent_poison,
         );
         push_opt(&mut attrs, "absorbpercentdrown", self.absorb_percent_drown);
+        push_opt(&mut attrs, "absorbpercentearth", self.absorb_percent_earth);
+        push_opt(&mut attrs, "absorbpercentice", self.absorb_percent_ice);
+        push_opt(&mut attrs, "absorbpercentholy", self.absorb_percent_holy);
+        push_opt(&mut attrs, "absorbpercentdeath", self.absorb_percent_death);
+        if let Some(e) = &self.element {
+            let key = match e.kind {
+                ElementKind::Death => "elementdeath",
+                ElementKind::Earth => "elementearth",
+                ElementKind::Energy => "elementenergy",
+                ElementKind::Fire => "elementfire",
+                ElementKind::Holy => "elementholy",
+                ElementKind::Ice => "elementice",
+            };
+            attrs.push((key, e.damage.to_string()));
+        }
+        push_opt(&mut attrs, "extradef", self.extra_defense);
+        push_opt(&mut attrs, "maxhitchance", self.max_hit_chance);
+        push_bool(&mut attrs, "showcount", self.show_count);
+        push_opt(&mut attrs, "femalesleeper", self.female_sleeper);
+        push_bool(&mut attrs, "walkstack", self.walk_stack);
+        push_bool(&mut attrs, "suppressdrown", self.suppress_drown);
+        push_opt(
+            &mut attrs,
+            "fieldabsorbpercentfire",
+            self.field_absorb_percent_fire,
+        );
         push_opt(&mut attrs, "healthgain", self.health_gain);
         push_opt(&mut attrs, "healthticks", self.health_ticks);
         push_opt(&mut attrs, "managain", self.mana_gain);
@@ -587,6 +675,7 @@ impl RonItem {
                 "corpsetype",
                 match kind {
                     CorpseType::Blood => "blood",
+                    CorpseType::Energy => "energy",
                     CorpseType::Fire => "fire",
                     CorpseType::Undead => "undead",
                     CorpseType::Venom => "venom",
@@ -603,6 +692,8 @@ impl RonItem {
                     FloorChange::North => "north",
                     FloorChange::South => "south",
                     FloorChange::West => "west",
+                    FloorChange::SouthAlt => "southalt",
+                    FloorChange::EastAlt => "eastalt",
                 }
                 .to_string(),
             ));
@@ -778,6 +869,7 @@ fn shoot_token(shoot: ShootTypeName) -> &'static str {
         ShootTypeName::Arrow => "arrow",
         ShootTypeName::Bolt => "bolt",
         ShootTypeName::Burstarrow => "burstarrow",
+        ShootTypeName::Death => "death",
         ShootTypeName::Energy => "energy",
         ShootTypeName::Fire => "fire",
         ShootTypeName::Poison => "poison",
@@ -801,6 +893,20 @@ fn shoot_token(shoot: ShootTypeName) -> &'static str {
         ShootTypeName::Whirlwindaxe => "whirlwindaxe",
         ShootTypeName::Whirlwindclub => "whirlwindclub",
         ShootTypeName::Whirlwindsword => "whirlwindsword",
+        ShootTypeName::Ice => "ice",
+        ShootTypeName::Earth => "earth",
+        ShootTypeName::Holy => "holy",
+        ShootTypeName::Suddendeath => "suddendeath",
+        ShootTypeName::Flasharrow => "flasharrow",
+        ShootTypeName::Flammingarrow => "flammingarrow",
+        ShootTypeName::Shiverarrow => "shiverarrow",
+        ShootTypeName::Energyball => "energyball",
+        ShootTypeName::Smallice => "smallice",
+        ShootTypeName::Smallholy => "smallholy",
+        ShootTypeName::Smallearth => "smallearth",
+        ShootTypeName::Eartharrow => "eartharrow",
+        ShootTypeName::Explosion => "explosion",
+        ShootTypeName::Cake => "cake",
     }
 }
 
@@ -926,6 +1032,63 @@ mod tests {
         // Every type is sent as an id the 8.60 client has (Tibia.dat: 11703 items).
         for t in db.items.values() {
             assert!(t.client_id <= 11703, "{} sent as {}", t.id, t.client_id);
+        }
+    }
+
+    #[test]
+    fn catalog_860_has_the_8_60_only_items() {
+        use tfs_rust_common::enums::{CombatType, ShootEffect};
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/860/items.ron");
+        let db = ItemDatabase::load_ron(&path).expect("860 items.ron");
+        // 8.60 id 236 is a 7.72 ground's id in the catalog, so the potion lives at
+        // 20000 + 236 and is sent and received as 236.
+        let potion = db
+            .items
+            .get(&ItemTypeId(20236))
+            .expect("strong health potion");
+        assert_eq!(potion.name, "strong health potion");
+        assert!(potion.stackable());
+        assert_eq!(db.wire_id_for_server(ItemTypeId(20236)), 236);
+        assert_eq!(db.server_for_wire(236), ItemTypeId(20236));
+        // A free 8.60 id keeps its number.
+        let crossbow = db.items.get(&ItemTypeId(8023)).expect("royal crossbow");
+        assert_eq!(crossbow.name, "royal crossbow");
+        assert_eq!(crossbow.client_id, 8023);
+        assert_eq!(crossbow.shoot_range, 6);
+        // 8.1 elements.
+        let legs = db.items.get(&ItemTypeId(20821)).expect("magma legs");
+        let fire = crate::item_abilities::combat_absorb_index(CombatType::Fire);
+        let ice = crate::item_abilities::combat_absorb_index(CombatType::Ice);
+        assert_eq!(legs.abilities.absorb_percent[fire], 6);
+        assert_eq!(legs.abilities.absorb_percent[ice], -6);
+        let rod = db.items.get(&ItemTypeId(8082)).expect("underworld rod");
+        assert_eq!(rod.shoot_effect, Some(ShootEffect::Death as u8));
+        // Ids inside attributes are catalog ids: the firewalker boots decay into a row
+        // of the catalog.
+        let boots = db.items.get(&ItemTypeId(9018)).expect("firewalker boots");
+        let decay = boots.xml_attributes.get("decayto").expect("decayto");
+        let decay: u16 = decay.parse().expect("id");
+        assert!(
+            db.items.contains_key(&ItemTypeId(decay)),
+            "decays into {decay}"
+        );
+        // Every id-valued attribute points at a catalog row.
+        for t in db.items.values() {
+            for key in [
+                "decayto",
+                "rotateto",
+                "transformequipto",
+                "transformdeequipto",
+            ] {
+                if let Some(v) = t.xml_attributes.get(key) {
+                    let v: u16 = v.parse().expect("id");
+                    assert!(
+                        v == 0 || db.items.contains_key(&ItemTypeId(v)),
+                        "{} {key} {v}",
+                        t.id
+                    );
+                }
+            }
         }
     }
 
