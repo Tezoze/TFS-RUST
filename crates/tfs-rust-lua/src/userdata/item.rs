@@ -8,7 +8,8 @@ use crate::context::{CreatureRef, ItemData, ItemRef, LuaContext};
 use crate::lua_mutation::{
     LuaMoveDestination, call_lua_item_decay, call_lua_item_move_to, call_lua_item_remove,
     call_lua_item_set_decay, call_lua_item_transform, call_lua_set_action_id,
-    call_lua_set_custom_attribute, call_lua_set_store_item, call_lua_set_unique_id,
+    call_lua_set_custom_attribute, call_lua_set_description, call_lua_set_store_item,
+    call_lua_set_unique_id,
 };
 use crate::userdata::container::ContainerRef;
 use crate::userdata::position::PositionRef;
@@ -398,6 +399,16 @@ impl UserData for ItemRef {
                 Value::Number(f) => Some(*f as u32),
                 _ => None,
             };
+            // `ITEM_ATTRIBUTE_DESCRIPTION` with a text: the item's own look line (the 8.5
+            // engraved wedding ring). An empty text drops it.
+            const DESCRIPTION: u32 = 1 << 2;
+            if bits == Some(DESCRIPTION)
+                && let Value::String(s) = &value
+            {
+                call_lua_set_description(this.0, s.to_str()?.to_string())
+                    .map_err(mlua::Error::runtime)?;
+                return Ok(true);
+            }
             let int_val = match &value {
                 Value::Integer(i) => Some(*i),
                 Value::Number(f) => Some(*f as i64),

@@ -43,7 +43,7 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
 | Weapons | `scripts/weapons` |
 | Spells | `scripts/spells` (recursive) |
 | Actions | `scripts/actions` (recursive) |
-| NPC definitions and trade catalogs | `npc/scripts`, `npc/catalogs` |
+| NPC definitions, trade catalogs and shared NPC libraries | `npc/scripts`, `npc/catalogs`, `npc/lib` |
 | Monsters | `monster` (recursive) |
 | Chat channels | `scripts/chatchannels` |
 | Move events | `scripts/movements` (recursive) |
@@ -53,8 +53,9 @@ inside the data folder given to `LuaRuntime::set_data_paths` (the server does th
 boot). A staging copy elsewhere (NPC reload) gets the base listing only. Monsters load
 through `MonsterDatabase::load_paths`.
 
-Not yet: libraries, talkactions, creature scripts, the map and spawns. The AID move
-handlers compiled to Rust (`aid_move_compile.rs`) read the base folder only.
+Not yet: the data libraries (`lib/`; the NPC libraries `npc/lib` are overlaid), talkactions,
+creature scripts, the map and spawns. The AID move handlers compiled to Rust
+(`aid_move_compile.rs`) read the base folder only.
 
 ## 8.60 overlay today
 
@@ -86,3 +87,9 @@ handlers compiled to Rust (`aid_move_compile.rs`) read the base folder only.
 - `npc/catalogs/bank_860.lua` and the banker scripts (Ebenizer, Eva, Ferks, Muzir, Rokyn,
   Suzy, Tesha): the 8.60 bank account ([BANK_860.md](BANK_860.md)). The trade generator
   keeps files it did not write.
+- `scripts/actions/other/{construction_kits,windows,bed_modification_kits}.lua`: the 7.9-8.5
+  furniture kits, window shutters and bed kits; `npc/lib/{marriage,destiny}.lua` with
+  `npc/scripts/{lynda,brewster,the_oracle}.lua`: the 8.5 marriage and divorce, the 8.53
+  Oracle and the Island of Destiny trip; new NPCs (Naji, Finarfin, Jefrey, Jessica, Murim,
+  Paulie, Raffael, Znozel, Henricus). See
+  [HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md).

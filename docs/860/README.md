@@ -19,6 +19,7 @@ version it first appeared in. Gate each feature on that version, the same way th
 | [MONSTERS_860.md](MONSTERS_860.md) | The 8.60 state of the 7.72 creatures (hit points, experience, elements, loot) from TibiaWiki as of 8.60, and the engine's element modifiers. |
 | [NPC_TRADES_860.md](NPC_TRADES_860.md) | The 8.60 NPC trade windows from TibiaWiki as of 8.60: sources, mapping rules, unmatched names, skipped NPCs. |
 | [BANK_860.md](BANK_860.md) | The 8.60 bank: rules and sources, the Lua and NPC API, offline transfers, the bankers. |
+| [HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md) | House furniture kits and window shutters, the marriage, the Oracle and the Island of Destiny, the NPCs the 7.72 data lacks and their spawn entries. |
 | [TFS860_ENGINE_CATALOG.md](TFS860_ENGINE_CATALOG.md) | The 8.60 systems in the TFS 1.8 downgrade with file references, the 8.60 value where the source differs, and vocation, outfit and channel tables. |
 
 The 8.60 source tree is `reference/860src/` (the TFS 1.8 downgrade, protocol 8.60);
@@ -88,8 +89,8 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | "You are dead" dialog (`0x28`) | Wire | done (`caps.death_dialog`) |
 | 790 | Empty bag in an empty backpack slot after death | Mechanic | gated (`lifecycle.rs`, `< 790`) |
 | 790 | Outfit window shows the outfit name | Wire | done (`send_outfit_window_860` sends names) |
-| 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | done for the account: 7 bankers in the 860 overlay, transfers to online and offline characters ([BANK_860.md](BANK_860.md)); rent and bids: shared house code |
-| 790 | House furniture is player-placed; window shutters | Content | not done: map content (houses, windows), and the map has no version overlay |
+| 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | done for the account: all 15 bankers of `Banker NPCs` rev 278434 in the 860 overlay (8 of them new, to be placed by a newer map), transfers to online and offline characters ([BANK_860.md](BANK_860.md)); rent and bids: shared house code |
+| 790 | House furniture is player-placed; window shutters | Content | done for 8.60 ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)): the 7.9-8.5 kits (armor and weapon racks, oven, bookcase, chimney, crystal table, snowman, lizard weapon rack, dragon statue and throne) unpack only in a house like the 7.72 packages (`Furniture Package` rev 136978); shutter windows open and close from inside the house (`Windows` rev 226215); bed modification kits (rev 271735). No wrapping back: no 2010 source. The 7.72 map has the old permanent furniture and no shutter windows; the scripts act on the 8.60 items of a newer map |
 | 790 | Slime poison weaker, cannot kill | Content | done for 860 (`data/versions/860/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; 800 keeps the 7.72 slime). A poison is not saved on logout in any version (its timer is the damage pool), so a relog ends it rather than making it lethal; the `non_lethal` mark is saved with any condition that is saved (attribute 201) |
 | 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.60: `data/versions/860/scripts/chatchannels` (chat channels now load through the overlays): Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (wiki `Updates/7.9` rev 257208, `Channels` rev 296717). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
 | 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row) |
@@ -151,6 +152,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 |------|---------|------|------------|
 | 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Every NPC talks to many players at once with one session per player and is never busy or queued (`GameWorld::npc_policy`, `npc/focus.rs`; TibiaWiki `Updates/8.20` rev 298099). Keyword highlighting is client-side: the 8.60 client draws text between `{` and `}` in #20A0FF (font routine at `0x4b4707`); the server passes NPC text through unchanged. Which words CipSoft braced is NPC content with no 8.60 source for the 7.72 dialogues, so no braces are added |
 | 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money; a fluid's subtype is the server fluid type, which the client keeps and colours only when drawing, `0x4fec60`, and echoes on look, buy and sell) |
+| 820 | Island of Destiny: at level 8 the Oracle sends the player there to choose a vocation | Content | Oracle done for 8.60: when the map has an "Island of Destiny" town she sends levels 8-9 to its temple (`The Oracle` rev 317810, `Island of Destiny` rev 299261; the question is the later transcript rev 707701), else she keeps the 7.72 choice. Not done: the vocation NPCs and Captain Kurt (no 2010 or later transcript) and the island's dungeon rules; Raffael is added ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)) |
 | 820 | Quests can give experience | Content | engine ready (`player:addExperience`); the 8.2 quests (`Updates/8.20` rev 298099) are not in the 7.72 map |
 | 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | done (`tutorial_and_map_marks` from 820: `0xDC` / `0xDD`, Lua `player:sendTutorial` and `player:addMapMark`); no 8.60 script sends them yet |
 | 820 | Equipment that raises magic level and shielding; vocation and level limited armor | Mechanic + Content | done (bonuses in the 860 catalog; `equipment_requirements` from 820 refuses armor without the level or vocation, levels and vocations from TibiaWiki as of 8.60) |
@@ -182,7 +184,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 840 | Heavy armors knight/paladin-only | Content | done for 8.60: the catalog's `vocations` on the 2010-wiki heavy armors (`REQUIREMENTS_860` in `build_items_860.py`, e.g. Golden Armor rev 294714) enforced by `equipment_requirements` (820) |
 | 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | done (one buff slot per pair). The NPC switch is not modelled: `Protector` rev 264550, `Swift Foot` rev 277916 and `Sharpshooter` rev 298512 say a learnt pair "can easily be switched at an NPC for 500 gp" (`Blood Rage` rev 263001: "a small fee") but name no NPC or keyword, and Zoltan's page (rev 317995) lists no switch |
 | 840 | Wild Growth becomes a rune; Holy Missile rune | Content | done (overlay runes; the instant is in `removed.txt`) |
-| 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | done: `formulas.bank.juniorLimit` 1000 for characters without a vocation; junior accounts neither send nor receive transfers ([BANK_860.md](BANK_860.md)). The 1,000 gold carried to the mainland is not enforced (no Oracle check) |
+| 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | done: `formulas.bank.juniorLimit` 1000 for characters without a vocation; junior accounts neither send nor receive transfers ([BANK_860.md](BANK_860.md)); Paulie (Rookgaard) and Raffael (Island of Destiny) added. The 1,000 gold carried to the mainland is Captain Kurt's rule (`Captain Kurt` rev 319685), not the Oracle's: not enforced, Kurt has no 2010 dialogue |
 
 ### 8.41 (Mar 2009)
 
@@ -192,7 +194,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 841 | `0x6A` add-thing carries a stack-position byte | Wire | done (`add_thing_stackpos`) |
 | 841 | Message size check | Wire | done (inner `u16` length after the adler32, `initial_buffer_position` 8) |
 | 841 | Death penalty curve: 10% to level 24, then falls by level; skills use the same percent | Mechanic | done (`death_penalty_model` curve from 841) |
-| 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | done for the loss: `death_loss_fraction_841` (×0.7 promoted, ×0.92 per blessing) and `item_loss_permille_841` (containers 100/70/45/25/10/0%, items a tenth; `Death` rev 315355, `Blessings` rev 317823). Price by level done: Norf, Edala, Humphrey, Eremo and Pydar in `data/versions/860/npc/scripts` (written by `tools/npc-blessings-860/build_blessings_860.py`) charge 2,000 to level 30, 200 × (level − 20) to 119, 20,000 from 120, 10% off the spark with a phoenix egg (`Blessings` rev 317823, NPC pages rev 318113/317946/303374/317819/318157). Not done: the Pilgrimage of Ashes 50% (the quest is not in the data), Henricus' Blessing of the Inquisition (8.2 NPC the data lacks). Twist of Fate has no page before 2010-08-23, so it is not 8.60 |
+| 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | done for the loss: `death_loss_fraction_841` (×0.7 promoted, ×0.92 per blessing) and `item_loss_permille_841` (containers 100/70/45/25/10/0%, items a tenth; `Death` rev 315355, `Blessings` rev 317823). Price by level done: Norf, Edala, Humphrey, Eremo and Pydar in `data/versions/860/npc/scripts` (written by `tools/npc-blessings-860/build_blessings_860.py`) charge 2,000 to level 30, 200 × (level − 20) to 119, 20,000 from 120, 10% off the spark with a phoenix egg (`Blessings` rev 317823, NPC pages rev 318113/317946/303374/317819/318157). Henricus added: all five blessings for 5.5 times one (`Blessing of the Inquisition` rev 270860), offered once quest value 8200 (the Inquisition Quest, not in the data) is set. Not done: the Pilgrimage of Ashes 50% (the quest is not in the data). Twist of Fate has no page before 2010-08-23, so it is not 8.60 |
 | 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `stamina_share`); regen only offline, checked: wiki `Stamina` rev 321565 "To regenerate stamina, you must be logged off". Spent only on creature kills that give experience, at least 2 minutes per kill (`stamina_rules.kill_minutes`, `stamina.rs` `spend_on_kill`; rev 321565 "only drained when you are gaining experience after killing a monster ... minimum ... two minutes"); the wiki gives no pace for a running hunt, so a kill within a minute after the paid time costs 1 minute (TFS) |
 | 841 | 2 s attack delay after floor change, teleport, travel, levitate, house kick | Mechanic | done (`pvp_rules.move_attack_delay_ms` 2000, `Updates/8.41` rev 231312): any floor change or move of more than one square; aggressive spells and runes get "You are exhausted" |
 | 841 | True invisibility: invisible creatures are not sent | Wire + Mechanic | **gated at 780** (`monster_invis_removes_from_tile`, citing 8.0 source); the wiki puts it at 8.41, so check |
@@ -212,7 +214,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 850 | PZ-block and in-PZ icon bits | Wire | done (`caps.pz_icons` 850: bit 13 PZ block, bit 14 in PZ; the client reads both at `0x45d7f0`/`0x45d800`, names from OTClient) |
 | 850 | Server Log channel: system messages split from Default | Wire + Mechanic | done by the client: "Server Log" is one of the 8.60 client's own tabs (with Default, NPCs, Rule Violations) and it routes `0xB4` by message class; the server only sends the 8.40 message classes |
 | 850 | GM-actions packet: 20 reasons (client-confirmed for 860) | Wire | done (`gm_actions_len` 20 from 850) |
-| 850 | Marriage, elemental amulets with charges, lighter spellbooks, protected house yards | Content | amulets done (8.60 catalog: 200 charges, Magma Amulet rev 235594); spellbook done (18.00 oz, Spellbook rev 312710); house yards done (`house_items_need_invite` from 850: an uninvited player cannot put items on house tiles, 7.72's NOTINVITED; `Updates/8.50` rev 320162). Marriage not done: Lynda's, Llathriel's and Ferus' ceremonies and Meluna are 8.5 NPCs and map areas the data lacks |
+| 850 | Marriage, elemental amulets with charges, lighter spellbooks, protected house yards | Content | amulets done (8.60 catalog: 200 charges, Magma Amulet rev 235594); spellbook done (18.00 oz, Spellbook rev 312710); house yards done (`house_items_need_invite` from 850: an uninvited player cannot put items on house tiles, 7.72's NOTINVITED; `Updates/8.50` rev 320162). Marriage done at Lynda and Brewster ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md), `Marriage` rev 308874): wedding ring and outfit box from each partner, engraved rings, the bond in storage 8500, divorce for 5,000 gold breaks both rings. Not done: Llathriel, Ferus and Lugri (no 2010 dialogue), the Newly Wed outfits (the outfit list has no 8.x outfits), Meluna |
 
 8.51 and 8.52 are client fixes.
 
@@ -227,7 +229,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 853 | Stacking: top character takes clicked attacks; deeper characters cannot attack, cast area, loot or heal | Mechanic | done for spells, runes, heals of others and opening corpses ("too crowded"; `Stacking` rev 278999). Weapon attacks are not blocked: that page says deeper characters may still use weapons. Magic wall and wild growth on Optional PvP use the 8.60 passable items 10181/10182 |
 | 853 | Snap-back on bumping | Mechanic | done (the first step into characters is refused) |
 | 853 | Hardcore PvP: blessings allowed, no exp from player kills | Mechanic | done (`pvp_rules.hardcore_pvp_rules`, `Hardcore PvP` rev 286592: no PvP experience, NPCs sell blessings and AoL; tested on Norf) |
-| 853 | Rookgaard can only be left at level 8–9 | Content | not done: the Oracle teleports only levels 8 and 9 (The Oracle rev 317810, Rookgaard rev 314961), but its 8.53 answer to level 10+ is not recorded, and the 8.60 Oracle sends players to the Island of Destiny, which the 7.72 map lacks |
+| 853 | Rookgaard can only be left at level 8–9 | Content | done for 8.60: the Oracle greets only levels 8 and 9 (The Oracle rev 317810, Rookgaard rev 314961); below 8 her 7.72 answer; no answer to level 10+ is recorded in 2010, so she stays silent |
 
 ### 8.54 (Dec 2009)
 
@@ -331,16 +333,16 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 - **NPC trades.** 159 NPCs open the 8.60 trade window on `trade` with their 8.60 goods and
   prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
 
-Not done yet: the bankers the 7.72 data lacks (Naji, Paulie, Finarfin, Jefrey, Jessica, Murim,
-Raffael, Znozel), 8.1-8.6 content that needs
-map areas the 7.72 map lacks (marriage, Island of Destiny), the captains'
+Not done yet: the Island of Destiny's vocation NPCs,
+Captain Kurt and the other wedding priests (no 2010 dialogue), the Newly Wed outfits (no 8.x
+outfit list), the captains'
 kick, switching the 8.4 spell pairs at an NPC (the 2010 wiki names no NPC or keyword), the creature attacks the wiki gives no 8.60
 numbers for (speed, armor, the demon's 8.11 haste and paralyze;
 [MONSTERS_860.md](MONSTERS_860.md)), and every row above still marked **check**.
 Party, channels and reports: report limits and
 customer-support handling need a website system; the `0xF2` answer texts are the shard's own.
-PvP: the Pilgrimage of Ashes blessing discount and the Blessing of the Inquisition (quest and NPC
-not in the data), guild wars (declared on the website; no war tables). Creatures that cause
+PvP: the Pilgrimage of Ashes blessing discount and the Inquisition Quest that unlocks Henricus'
+blessing (quests not in the data), guild wars (declared on the website; no war tables). Creatures that cause
 freezing, dazzled or cursed: no 7.72 creature does in 8.60 (2010 wiki), and the data has no 8.x
 creatures.
 

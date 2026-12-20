@@ -279,6 +279,11 @@ pub fn call_lua_set_custom_attribute(item_id: u64, key: String, value: i64) -> S
     with_script_host(|host| host.item_set_custom_attribute(item_id, key, value))
 }
 
+/// `item:setAttribute(ITEM_ATTRIBUTE_DESCRIPTION, text)`.
+pub fn call_lua_set_description(item_id: u64, text: String) -> ScriptResult<()> {
+    with_script_host(|host| host.item_set_description(item_id, text))
+}
+
 /// 772 `player:feed(amount)` — refill `food_remaining` (`moveuse.cc:1846`).
 pub fn call_lua_feed(creature_id: u64, amount: u32) -> ScriptResult<()> {
     with_script_host(|host| host.player_feed(creature_id, amount))

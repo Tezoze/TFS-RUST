@@ -62,6 +62,8 @@ pub mod guild;
 mod hotkey_use;
 pub mod house;
 mod house_trade_check;
+#[cfg(test)]
+mod houses_860_tests;
 mod idle_stimulus;
 pub mod ids;
 pub mod inventory;

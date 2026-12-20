@@ -127,6 +127,10 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.lua_script_set_custom_attribute(item_id, key, value)
     }
 
+    fn item_set_description(&mut self, item_id: u64, text: String) -> ScriptResult<()> {
+        self.lua_script_set_description(item_id, text)
+    }
+
     fn player_feed(&mut self, creature_id: u64, amount: u32) -> ScriptResult<()> {
         self.lua_script_player_feed(creature_id, amount)
     }

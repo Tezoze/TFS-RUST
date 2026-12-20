@@ -119,6 +119,10 @@ pub trait ScriptHost {
         value: i64,
     ) -> ScriptResult<()>;
 
+    /// `item:setAttribute(ITEM_ATTRIBUTE_DESCRIPTION, text)`: the item's own description
+    /// (`ItemAttributes::set_description`); empty clears it.
+    fn item_set_description(&mut self, item_id: u64, text: String) -> ScriptResult<()>;
+
     /// 772 `SKILL_FED` refill — `player:feed(amount)` adds to `food_remaining`
     /// (`moveuse.cc:1846` `SetTimer(SKILL_FED, CurFoodTime + ObjFoodTime, ...)`).
     fn player_feed(&mut self, creature_id: u64, amount: u32) -> ScriptResult<()>;
