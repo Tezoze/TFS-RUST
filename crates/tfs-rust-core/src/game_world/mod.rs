@@ -142,6 +142,8 @@ pub struct GameWorld {
     pub native_spell_combats: crate::native_spell_combat::NativeSpellCombatRegistry,
     /// Door/key sprite sets from `data/defs/doors.lua`.
     pub door_ids: crate::doors::DoorIdTables,
+    /// State of the 7.8-8.60 PvP rules (loot owners, attack delay, walk-through bumps).
+    pub(crate) pvp_state: crate::pvp_rules::PvpState,
     /// Tool / rope / scarab id tables from `data/defs/tools.lua`.
     pub tool_ids: crate::tool_use::ToolIdTables,
     /// StepOut/StepIn deferred until after move packets — see [`PendingCreatureStepEvent`].
@@ -420,6 +422,7 @@ impl GameWorld {
             aid_move_handlers: crate::aid_move_events::NativeAidMoveRegistry::default(),
             native_spell_combats: crate::native_spell_combat::NativeSpellCombatRegistry::default(),
             door_ids: crate::doors::DoorIdTables::default(),
+            pvp_state: crate::pvp_rules::PvpState::default(),
             tool_ids: crate::tool_use::ToolIdTables::default(),
             pending_creature_step_events: Vec::new(),
             flushing_step_creature: None,

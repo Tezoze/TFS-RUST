@@ -177,6 +177,10 @@ pub(crate) fn build_add_creature_wire(
 ) -> AddCreatureWire {
     let mut wire = build_add_creature_wire_raw(world, cid, viewer);
     wire.outfit.look_type_ex = wire_look_type_ex(world, wire.outfit.look_type_ex);
+    // 8.54: the client walks into a creature only when this byte says it may.
+    if world.creature_passable_for(viewer, cid) {
+        wire.walkthrough_blocked = 0;
+    }
     wire
 }
 

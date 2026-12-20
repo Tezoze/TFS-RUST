@@ -141,6 +141,18 @@ impl GameWorld {
         if p.earliest_logout_round > self.clock.round_nr {
             icons |= ICON_SWORDS;
         }
+        // 8.5 icons (`ProtocolCaps::pz_icons`). The protection-zone block replaces the
+        // logout block icon while it lasts (TibiaWiki `Protection Zone Block` rev 253143).
+        if self.codec.caps().pz_icons {
+            const ICON_PZ_BLOCK: u16 = 1 << 13;
+            const ICON_PZ: u16 = 1 << 14;
+            if p.earliest_protection_zone_round > self.clock.round_nr {
+                icons = (icons & !ICON_SWORDS) | ICON_PZ_BLOCK;
+            }
+            if self.tile_in_protection_zone(p.base.position) {
+                icons |= ICON_PZ;
+            }
+        }
         icons
     }
 

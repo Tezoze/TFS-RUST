@@ -103,6 +103,30 @@ pub fn death_loss_fraction(
     (base * (1.0 - reduction).max(0.0)).clamp(0.0, 1.0)
 }
 
+/// 8.41 death loss (TibiaWiki `Death` rev 315355, `Blessings` rev 317823): the level
+/// curve (10% up to level 24), times 0.7 for a promotion and 0.92 for each blessing.
+pub fn death_loss_fraction_841(level: i32, experience: u64, blessings: i8, promoted: bool) -> f64 {
+    let mut fraction = default_death_loss_fraction(level, experience);
+    if promoted {
+        fraction *= 0.7;
+    }
+    fraction *= 0.92f64.powi(blessing_count(blessings));
+    fraction.clamp(0.0, 1.0)
+}
+
+/// 8.41 item loss (`Death` rev 315355): with `blessings` blessings, the chance in
+/// thousandths that a container and that any other equipped item drops.
+pub fn item_loss_permille_841(blessings: i32) -> (u32, u32) {
+    match blessings {
+        i32::MIN..=0 => (1000, 100),
+        1 => (700, 70),
+        2 => (450, 45),
+        3 => (250, 25),
+        4 => (100, 10),
+        _ => (0, 0),
+    }
+}
+
 /// Points lost at death. A whole-percent fraction (7.72's `Percent`) uses the integer
 /// form of `TPlayer::Death` (`crplayer.c`: `Exp * Percent / 100`), which a float product
 /// can miss by one; other fractions (the 10.98 curve) keep the float floor.
@@ -134,6 +158,12 @@ pub fn death_loss_fraction_for_profile(
             .death_penalty
             .loss_fraction(promoted, blessing_count(blessings))
             .clamp(0.0, 1.0),
+        crate::formulas::DeathPenaltyModel::Curve
+            if profile.pvp_rules.blessing_death_rules
+                && config.death_lose_percent().unwrap_or(-1) == -1 =>
+        {
+            death_loss_fraction_841(level, experience, blessings, promoted)
+        }
         crate::formulas::DeathPenaltyModel::Curve => {
             death_loss_fraction(config, level, experience, blessings)
         }
@@ -222,7 +252,11 @@ pub fn handle_creature_death(
 
     // 772 PvP pool uses pre-death Exp (`crplayer.cc:340` Exp/20) — capture before loss.
     let (pvp_victim_level, pvp_pool) = match world.creatures.get(victim) {
-        Some(CreatureKind::Player(p)) if world_type == WorldType::PvpEnforced => {
+        // 8.53 Hardcore PvP: no experience from player kills (`Hardcore PvP` rev 286592).
+        Some(CreatureKind::Player(p))
+            if world_type == WorldType::PvpEnforced
+                && !world.mechanics.profile.pvp_rules.hardcore_pvp_rules =>
+        {
             (Some(p.level.max(1)), Some(p.experience / 20))
         }
         Some(CreatureKind::Player(p)) => (Some(p.level.max(1)), Some(0)),

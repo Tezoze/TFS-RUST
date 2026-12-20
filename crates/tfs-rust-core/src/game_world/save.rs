@@ -155,7 +155,9 @@ impl GameWorld {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs() as i64),
         );
-        row.skull = if player.playerkiller_end != 0 {
+        row.skull = if self.player_has_black_skull(cid) {
+            SkullType::Black as u8 as i8
+        } else if player.playerkiller_end != 0 {
             SkullType::Red as u8 as i8
         } else {
             SkullType::None as u8 as i8

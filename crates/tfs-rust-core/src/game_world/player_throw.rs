@@ -534,6 +534,10 @@ impl GameWorld {
         } else {
             return Err(ReturnValue::NotPossible);
         }
+        // 7.8 loot protection (`pvp_rules.rs`).
+        if self.loot_protection_denies(cid, item_id) {
+            return Err(ReturnValue::YouAreNotTheOwner);
+        }
 
         // Resolve cylinders
         let Some(from_cylinder) = self.internal_get_cylinder(cid, from_pos) else {

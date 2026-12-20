@@ -233,6 +233,8 @@ const ITEM_MAGICWALL_NOPVP: ItemTypeId = ItemTypeId(20669);
 const ITEM_WILDGROWTH: ItemTypeId = ItemTypeId(2130);
 const ITEM_WILDGROWTH_PERSISTENT: ItemTypeId = ItemTypeId(3635);
 const ITEM_WILDGROWTH_NOPVP: ItemTypeId = ItemTypeId(20670);
+const ITEM_MAGICWALL_SAFE_860: ItemTypeId = ItemTypeId(10181);
+const ITEM_WILDGROWTH_SAFE_860: ItemTypeId = ItemTypeId(10182);
 
 /// Remap CREATEITEM id — TFS `Combat::combatTileEffects` (`combat.cpp:560-614`).
 fn remap_create_item_id(
@@ -470,12 +472,23 @@ impl GameWorld {
             if request.create_item > 0
                 && let Some(&(tile_pos, zone)) = create_tiles.iter().find(|(p, _)| *p == tile)
             {
-                let item_type = remap_create_item_id(
+                let mut item_type = remap_create_item_id(
                     ItemTypeId(request.create_item as u16),
                     world_type,
                     zone,
                     caster_is_player_or_summon,
                 );
+                // 8.53 Optional PvP: a character's Magic Wall and Wild Growth do not block
+                // characters (`Wild Growth` rev 319249). The 8.60 catalog has them as
+                // 10181 and 10182 (TFS 8.60 `ITEM_MAGICWALL_SAFE` / `ITEM_WILDGROWTH_SAFE`);
+                // 20669 and 20670 are the 10.98 ids.
+                if self.mechanics.profile.pvp_rules.stacking_rules {
+                    item_type = match item_type {
+                        ITEM_MAGICWALL_NOPVP => ITEM_MAGICWALL_SAFE_860,
+                        ITEM_WILDGROWTH_NOPVP => ITEM_WILDGROWTH_SAFE_860,
+                        other => other,
+                    };
+                }
                 let mut item = Item::new_single(item_type);
                 if let Some(owner) = owner_wire {
                     item.attributes

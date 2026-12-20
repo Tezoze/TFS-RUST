@@ -123,7 +123,12 @@ impl GameWorld {
                 (self.creatures.get(attacker_id), self.creatures.get(target),),
                 (Some(CreatureKind::Player(_)), Some(CreatureKind::Player(_)))
             );
-            if both_players && !is_periodic && !params.skip_pvp_half {
+            // 8.5: a black skull takes full PvP damage (`Skull System` rev 297293).
+            if both_players
+                && !is_periodic
+                && !params.skip_pvp_half
+                && !self.player_has_black_skull(target)
+            {
                 for v in [
                     &mut reduced_damage.primary.1,
                     &mut reduced_damage.secondary.1,
@@ -501,7 +506,8 @@ impl GameWorld {
         if let Some(attacker_id) = attacker {
             self.monster_damage_stimulus(target, attacker_id, strength);
             let target_is_player = self.creatures.player(target).is_some();
-            self.player_block_logout_infight(attacker_id, target_is_player);
+            let block_pz = self.attack_blocks_pz(attacker_id, target);
+            self.player_block_logout_infight(attacker_id, block_pz);
             if target_is_player && let Some(resp) = self.player_responsible_for_attack(attacker_id)
             {
                 self.player_record_attack(resp, target);
@@ -537,14 +543,16 @@ impl GameWorld {
         if target_is_player {
             self.send_mark_creature_on_attacker(target, attacker_id);
         }
-        self.player_block_logout_infight(attacker_id, target_is_player);
+        // 8.5: no protection-zone block for self-defence or a party member (`pvp_rules.rs`).
+        let block_pz = self.attack_blocks_pz(attacker_id, target);
+        self.player_block_logout_infight(attacker_id, block_pz);
         let master = self
             .creatures
             .get(attacker_id)
             .and_then(|k| k.base().master)
             .filter(|m| self.creatures.contains_key(*m));
         if let Some(master) = master {
-            self.player_block_logout_infight(master, target_is_player);
+            self.player_block_logout_infight(master, block_pz);
         }
         if target_is_player && let Some(resp) = self.player_responsible_for_attack(attacker_id) {
             self.player_record_attack(resp, target);

@@ -99,6 +99,8 @@ pub enum ReturnValue {
     TooManyTradeObjects,
     /// 772 `CREATURENOTEXISTING` (`sending.c` `SendResult`): no race by that name.
     CreatureNameDoesNotExist,
+    /// 8.53 stacking: a character below the first on its square (`pvp_rules.rs`).
+    TooCrowded,
 }
 
 impl ReturnValue {
@@ -166,6 +168,7 @@ impl ReturnValue {
             Self::PlayerIsNotInvited => "You are not invited.",
             Self::CreatureDoesNotExist => "Creature does not exist.",
             Self::CreatureNameDoesNotExist => "A creature with this name does not exist.",
+            Self::TooCrowded => crate::pvp_rules::TOO_CROWDED,
             Self::DepotIsFull => "You cannot put more items in this depot.",
             Self::CannotUseThisObject => "You cannot use this object.",
             Self::YouAreFull => "You are full.",
