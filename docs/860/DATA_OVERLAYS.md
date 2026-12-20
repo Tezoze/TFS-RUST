@@ -66,3 +66,5 @@ and spawns.
   experience, element modifiers and immunities, and loot, written by
   `tools/monsters-860/build_monsters_860.py` from TibiaWiki as of 8.60. See
   [MONSTERS_860.md](MONSTERS_860.md).
+- `npc/scripts/*.lua`, `npc/catalogs/*_860.lua`: the 8.60 NPC trade windows, generated
+  from TibiaWiki as of 8.60 ([NPC_TRADES_860.md](NPC_TRADES_860.md)).

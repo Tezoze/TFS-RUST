@@ -17,6 +17,7 @@ version it first appeared in. Gate each feature on that version, the same way th
 | [DATA_OVERLAYS.md](DATA_OVERLAYS.md) | Per-version data folders (`data/versions/<v>/`): how 8.60 replaces scripts and creatures without copying the base. |
 | [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md) | The 8.60 spells, runes and potions with their values and the TibiaWiki revision each comes from. |
 | [MONSTERS_860.md](MONSTERS_860.md) | The 8.60 state of the 7.72 creatures (hit points, experience, elements, loot) from TibiaWiki as of 8.60, and the engine's element modifiers. |
+| [NPC_TRADES_860.md](NPC_TRADES_860.md) | The 8.60 NPC trade windows from TibiaWiki as of 8.60: sources, mapping rules, unmatched names, skipped NPCs. |
 | [TFS860_ENGINE_CATALOG.md](TFS860_ENGINE_CATALOG.md) | The 8.60 systems in the TFS 1.8 downgrade with file references, the 8.60 value where the source differs, and vocation, outfit and channel tables. |
 
 The 8.60 source tree is `reference/860src/` (the TFS 1.8 downgrade, protocol 8.60);
@@ -141,7 +142,7 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 
 ### 8.11 (Apr 2008)
 
-Name rules (website); potion price changes, Ultimate Health and Great Spirit potions; creature rebalance. All content.
+Name rules (website); potion price changes, Ultimate Health and Great Spirit potions; creature rebalance. All content. The 8.60 NPC prices, potions included, are in the NPC trade windows ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
 
 ### 8.2 (Jul 2008)
 
@@ -300,6 +301,8 @@ Not done yet: NPC channel speech (NPCs still talk in Default), the Rule Violatio
 channel packets (`0xAE`-`0xB1`), the 8.55 stamina rules (happy hour, no loot at 14 h),
 scripts for the 8.1+ items, the 8.4 party and skill-buff spells, creature attacks as of 8.60,
 and every row above still marked **check**.
+NPC trade lists are done: 158 NPCs open the 8.60 trade window on `trade` with their
+8.60 goods and prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
 
 ## Wire summary for `ProtocolCaps` 860
 
