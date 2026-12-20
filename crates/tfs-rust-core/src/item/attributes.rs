@@ -462,6 +462,11 @@ impl ItemAttributes {
         self.description = Some(value.into());
     }
 
+    pub fn reset_description(&mut self) {
+        self.attribute_bits.remove(ItemAttrFlags::DESCRIPTION);
+        self.description = None;
+    }
+
     pub fn set_text(&mut self, value: impl Into<String>) {
         self.attribute_bits.insert(ItemAttrFlags::TEXT);
         self.text = Some(value.into());

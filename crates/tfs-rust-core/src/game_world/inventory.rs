@@ -709,6 +709,23 @@ impl GameWorld {
         }
     }
 
+    /// `item:setAttribute(ITEM_ATTRIBUTE_DESCRIPTION, text)`: the look line of this item
+    /// (8.5 engraved wedding ring). An empty text removes it.
+    pub fn lua_script_set_description(&mut self, item_u64: u64, text: String) -> ScriptResult<()> {
+        let iid = self
+            .resolve_item_u64(item_u64)
+            .ok_or(ScriptError::ItemNotFound)?;
+        let item = self.items.get_mut(iid).ok_or(ScriptError::ItemNotFound)?;
+        if text.is_empty() {
+            if let Some(attrs) = item.attributes.as_deref_mut() {
+                attrs.reset_description();
+            }
+        } else {
+            item.set_description(text);
+        }
+        Ok(())
+    }
+
     /// 772 `player:feed(amount)` — refill `food_remaining` (`moveuse.cc:1846`
     /// `SetTimer(SKILL_FED, CurFoodTime + ObjFoodTime, ...)`).
     ///

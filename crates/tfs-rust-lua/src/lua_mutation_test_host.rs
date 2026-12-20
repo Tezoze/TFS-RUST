@@ -78,6 +78,11 @@ pub enum LuaMutation {
         /// Integer payload (doors/keys); extend later for string/float if needed.
         value: i64,
     },
+    /// `item:setAttribute(ITEM_ATTRIBUTE_DESCRIPTION, text)`.
+    ItemSetDescription {
+        item_id: u64,
+        text: String,
+    },
     /// 772 `SKILL_FED` refill — `player:feed(amount)` adds to `food_remaining`
     /// (`moveuse.cc:1846` `SetTimer(SKILL_FED, CurFoodTime + ObjFoodTime, ...)`).
     PlayerFeed {
@@ -808,6 +813,9 @@ impl crate::script_host::ScriptHost for () {
             key,
             value,
         })
+    }
+    fn item_set_description(&mut self, item_id: u64, text: String) -> ScriptResult<()> {
+        apply_test_mutation(LuaMutation::ItemSetDescription { item_id, text })
     }
     fn player_feed(&mut self, creature_id: u64, amount: u32) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerFeed {
