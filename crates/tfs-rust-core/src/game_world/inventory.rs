@@ -559,43 +559,17 @@ impl GameWorld {
             }
         }
 
-        let inv_rv = self.query_add_item_to_inventory(cid, iid);
-        if inv_rv.is_ok() {
-            let backpack = match self.creatures.get(cid) {
-                Some(CreatureKind::Player(p)) => p.equipment_slots[2],
-                _ => None,
-            };
-            if let Some(bp) = backpack {
-                let mut registry = std::mem::take(&mut self.container_registry);
-                self.ensure_container_registered_simple(&mut registry, bp, cid);
-                self.container_registry = registry;
-                // C++ `Container::addThing` does `push_front` (`container.cpp:524`) and calls
-                // `onAddContainerItem` which sends `sendAddContainerItem` to all viewers
-                // (`container.cpp:528-530`). `container_add_thing` mirrors both: it inserts at
-                // index 0 and calls `notify_container_content_changed` which enqueues the
-                // `0x70` addContainerItem packet to every player with the container open, plus
-                // `notify_container_owner_carry_weight` → `player_post_add_notification` which
-                // recomputes weight and sends `send_player_stats`. The previous code called
-                // `Container::add_item` (push to end) + `refresh_container_chain` (weights only)
-                // — no client notification, wrong slot order.
-                if self.container_add_thing(bp, 0, iid).is_ok() {
-                    return Ok(());
-                }
-            }
+        // No slot asked for: 7.72 `CreateAtCreature` (`operate.c`): the first empty body
+        // slot that takes it, then the first body container, then (if allowed) the floor.
+        // Before, only the backpack was tried, so an item fell to the floor with a free hand.
+        if self.place_at_creature(cid, iid, can_drop_on_map).is_some() {
+            return Ok(());
         }
-
         if can_drop_on_map {
-            let pos = self.creatures.get(cid).map_or_default(|k| k.position());
-            return self
-                .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
-                .map(|_| ());
+            return Err(ReturnValue::NotPossible);
         }
-
-        if inv_rv.is_err() {
-            inv_rv
-        } else {
-            Err(ReturnValue::NotEnoughRoom)
-        }
+        self.query_add_item_to_inventory(cid, iid)
+            .and(Err(ReturnValue::NotEnoughRoom))
     }
 
     /// `player:addItemEx` / `container:addItemEx` / `tile:addItemEx`.

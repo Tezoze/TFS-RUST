@@ -216,6 +216,21 @@ fn health_potion_heals_and_leaves_a_small_flask() {
     );
     assert_eq!(count_of(&world, HEALTH_POTION), 1);
     assert_eq!(count_of(&world, SMALL_FLASK), 1);
+    // The flask goes into the free right hand, as 7.72 `CreateAtCreature` places a new
+    // object, not onto the floor.
+    let flask = world
+        .items
+        .values()
+        .find(|i| i.item_type == SMALL_FLASK)
+        .expect("flask");
+    assert!(
+        matches!(
+            flask.parent,
+            Some(crate::cylinder::Cylinder::Inventory { player_id, .. }) if player_id == cid
+        ),
+        "flask carried, got {:?}",
+        flask.parent
+    );
 }
 
 #[test]

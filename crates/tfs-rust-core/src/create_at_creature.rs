@@ -25,13 +25,37 @@ impl GameWorld {
         item_type: ItemTypeId,
         count: u16,
     ) -> Option<ItemId> {
-        let pos = self.creatures.get(cid).map(|k| k.position())?;
+        self.creatures.get(cid)?;
         let item = match self.items_db.items.get(&item_type) {
             Some(it) => Item::from_item_type(it, count),
             None => Item::new(item_type, count),
         };
         let iid = self.items.insert(item);
-        let amount = u32::from(count);
+        match self.place_at_creature(cid, iid, true) {
+            Some(placed) => Some(placed),
+            None => {
+                self.items.remove(iid);
+                None
+            }
+        }
+    }
+
+    /// Put the detached item `iid` on player `cid` the way `CreateAtCreature` places a new
+    /// object: too heavy or not takeable goes to the floor, otherwise the first empty body
+    /// slot that takes it (body containers first for `MOVEMENTEVENT` objects), then the
+    /// first body container, then the floor. With `floor` false nothing goes to the floor:
+    /// `None` and the item stays detached (Lua `addItem` without `canDropOnMap`).
+    pub(crate) fn place_at_creature(
+        &mut self,
+        cid: CreatureId,
+        iid: ItemId,
+        floor: bool,
+    ) -> Option<ItemId> {
+        let pos = self.creatures.get(cid).map(|k| k.position())?;
+        let (item_type, amount) = self
+            .items
+            .get(iid)
+            .map(|i| (i.item_type, u32::from(i.count.max(1))))?;
 
         // `CheckWeight(CreatureID, Type, Value, 0)` first (`operate.cc:2700-2704`, `:840-880`):
         // an object without `TAKE` or one over the carry limit goes straight to the floor.
@@ -40,43 +64,30 @@ impl GameWorld {
             .items
             .get(&item_type)
             .is_some_and(|it| it.pickupable());
-        if !takeable || !self.player_has_capacity(cid, iid, amount, CylinderFlags::NONE) {
-            return self.create_at_creature_on_floor(pos, iid);
-        }
-
-        let slots = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p.equipment_slots,
-            _ => [None; 11],
-        };
-        let mut containers_first = self.item_has_movement_event(item_type);
-        for _ in 0..2 {
-            let placed = if containers_first {
-                self.create_in_body_container(&slots, iid)
-            } else {
-                self.create_in_empty_body_slot(cid, &slots, iid, amount)
+        if takeable && self.player_has_capacity(cid, iid, amount, CylinderFlags::NONE) {
+            let slots = match self.creatures.get(cid) {
+                Some(CreatureKind::Player(p)) => p.equipment_slots,
+                _ => [None; 11],
             };
-            match placed {
-                Placed::Done => return Some(iid),
-                Placed::TooHeavy => break,
-                Placed::NotYet => containers_first = !containers_first,
+            let mut containers_first = self.item_has_movement_event(item_type);
+            for _ in 0..2 {
+                let placed = if containers_first {
+                    self.create_in_body_container(&slots, iid)
+                } else {
+                    self.create_in_empty_body_slot(cid, &slots, iid, amount)
+                };
+                match placed {
+                    Placed::Done => return Some(iid),
+                    Placed::TooHeavy => break,
+                    Placed::NotYet => containers_first = !containers_first,
+                }
             }
         }
-        self.create_at_creature_on_floor(pos, iid)
-    }
-
-    /// `Create(GetMapContainer(Creature->CrObject), …)`: the creature's own field.
-    fn create_at_creature_on_floor(
-        &mut self,
-        pos: tfs_rust_common::Position,
-        iid: ItemId,
-    ) -> Option<ItemId> {
-        match self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT) {
-            Ok(placed) => Some(placed),
-            Err(_) => {
-                self.items.remove(iid);
-                None
-            }
+        if !floor {
+            return None;
         }
+        self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+            .ok()
     }
 
     /// 7.72 `MOVEMENTEVENT` (objects.srv): in the 7.72 item set these are the rings
