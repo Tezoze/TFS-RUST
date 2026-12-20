@@ -442,3 +442,73 @@ fn classic_look_keeps_armor_and_weapon_stats() {
     assert!(!sword_look.contains("Hit%"), "classic: {sword_look}");
     assert!(!sword_look.contains("Atk Spd"), "classic: {sword_look}");
 }
+
+/// 7.72 says "wielded by"; from 8.0 (the 8.60 shard, where a weapon below its level is
+/// still used) it says "wielded properly by" (TibiaWiki as of 8.60: Speed Set rev 311498,
+/// Diamond Sceptre rev 281962).
+#[test]
+fn restriction_says_properly_only_with_the_8_0_level_rule() {
+    let giant_sword = ItemType {
+        name: "giant sword".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        weight: 18000,
+        weapon_type: 1, // WEAPON_SWORD
+        attack: 46,
+        defense: 22,
+        voc_equip_names: vec!["knight".into()],
+        min_req_level: 55,
+        ..Default::default()
+    };
+    let item = Item::new_single(giant_sword.id);
+    let look = |properly| {
+        item_look_description_with(
+            &item,
+            &giant_sword,
+            18000,
+            1,
+            None,
+            None,
+            None,
+            None,
+            true,
+            properly,
+        )
+    };
+    assert_eq!(
+        look(false),
+        "a giant sword (Atk:46 Def:22).\nIt can only be wielded by knights of level 55 or higher.\nIt weighs 180.00 oz."
+    );
+    assert_eq!(
+        look(true),
+        "a giant sword (Atk:46 Def:22).\nIt can only be wielded properly by knights of level 55 or higher.\nIt weighs 180.00 oz."
+    );
+
+    let speed_armor = ItemType {
+        name: "elite draken mail".into(),
+        article: "an".into(),
+        armor: 13,
+        voc_equip_names: vec!["paladin".into(), "knight".into()],
+        min_req_level: 100,
+        ..Default::default()
+    };
+    let armor_item = Item::new_single(speed_armor.id);
+    let armor_look = item_look_description_with(
+        &armor_item,
+        &speed_armor,
+        0,
+        1,
+        None,
+        None,
+        None,
+        None,
+        true,
+        true,
+    );
+    assert!(
+        armor_look.ends_with(
+            "\nIt can only be wielded properly by knights and paladins of level 100 or higher."
+        ),
+        "{armor_look}"
+    );
+}

@@ -163,11 +163,16 @@ else if splash/fluidcont.:   u8 fluidColor = fluidMap[serverFluid & 7]
 ```
 No MARK byte and no animation byte, so this matches 8.0. The fluid **color byte values** match the Rust 8.0 palette
 (empty 0, blue 1, purple 2, brown 3, red 5, green 6, yellow 8, white 9; C: const.h:397-414;
-R: codec/v800.rs:49-61). The **shop / look-in-shop / purchase / sale subtype** for fluids uses a
-different, 18-entry *fluid index* table: `clientToServerFluidMap` (C: const.h:391-395; tools.cpp:1123-1145;
-game.cpp:6349, 6388, 6429). Hotkey use by item id uses `reverseFluidMap` (C: const.h:386-389; game.cpp:1352).
-R: codec/v800.rs:65-79 `client_color_to_fluid_800` is the 10-entry reverse table, which is right for hotkeys.
-**Shop needs the 18-entry index table.**
+R: codec/v800.rs:49-61). The **shop / look-in-shop / purchase / sale subtype** for fluids: TFS uses
+an 18-entry *fluid index* table (`clientToServerFluidMap`, C: const.h:391-395), but the real client
+settles it differently. `0x7A` (0x40f6a0) stores the byte as is; the drawing code (0x5067a0) turns it
+into a sprite colour through 0x4fec60: 2|10 purple, 5|11 red, 3|4|7|13|16|17 brown, 8|12|14 yellow,
+9|15 white, 6 green, 1 and others blue. That is the CipSoft fluid type (7.72 numbering: wine 2,
+mana 10, life 11, lemonade 12, plus rum 13, fruit juice 14, coconut milk 15, tea 16, mead 17), not
+TFS's index (mana 2, wine 10). The on-map colour bytes work because each is a type of that colour.
+Look, buy and sell (0x405560, 0x405710, 0x4058f0) send back the stored byte. **Rust sends and reads
+the server fluid type in the classic shop** (`send_shop`, `resolve_shop_client_item`). Hotkey use by
+item id keeps `client_color_to_fluid_800` (the client holds the colour byte it got for the item).
 
 ### 4.2 Server → client
 
@@ -392,9 +397,8 @@ This is the largest mechanical change.
 
 ### 5.3 Fluids
 - On-map item byte = color (§4.1), same palette as Rust 8.0.
-- Shop / purchase / sale subtype = fluid index 0-17: water 1, mana 2, beer 3, mud 4, blood 5, slime 6,
-  rum 7, lemonade 8, milk 9, wine 10, life 11, urine 12, oil 13, fruit juice 14, coconut milk 15, tea 16, mead 17
-  (C: const.h:391-395). **NEW vs 8.0** (8.0 has no shop).
+- Shop / purchase / sale subtype = the CipSoft fluid type 0-17 (client 0x4fec60; §4.1), not TFS's
+  index table (C: const.h:391-395 puts mana at 2 and wine at 10). **NEW vs 8.0** (8.0 has no shop).
 
 ### 5.4 Skulls (C: const.h:652-660)
 0 none, 1 yellow, 2 green, 3 white, 4 red, **5 black** (black is new vs 7.72. First version: unknown, check the wiki).

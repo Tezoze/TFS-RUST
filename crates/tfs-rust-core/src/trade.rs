@@ -21,7 +21,7 @@ use crate::ids::{CreatureId, ItemId};
 use crate::inventory::InventorySlot;
 use crate::item::Item;
 use crate::item::constants::ITEM_DOCUMENT_RO;
-use crate::item::look::{classic_item_look, item_look_description, look_distance_tfs};
+use crate::item::look::{classic_item_look, item_look_description_with, look_distance_tfs};
 use crate::return_value::ReturnValue;
 use crate::thing::Thing;
 use crate::walk::are_in_range_1_1_0;
@@ -302,7 +302,7 @@ impl GameWorld {
             .spells
             .get_rune(item.item_type.get())
             .map(|r| r.vocations.as_slice());
-        let desc = item_look_description(
+        let desc = item_look_description_with(
             item,
             it,
             it.weight,
@@ -312,6 +312,7 @@ impl GameWorld {
             rune_vocs,
             None,
             classic_item_look(&self.codec),
+            self.mechanics.profile.weapon_under_level_percent > 0,
         );
         let msg = format!("You see {desc}");
         self.enqueue_outgoing(

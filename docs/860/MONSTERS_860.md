@@ -206,6 +206,16 @@ Stays on the 7.72 data:
 - spells the 8.1 element system may have moved to death or holy (sudden death, death hit):
   the 2010 pages link the spell name only, without an element.
 
+**Freezing, dazzled, cursed (8.1).** The engine has the conditions (`elemental_conditions`,
+`CONDITION_FREEZING` / `DAZZLED` / `CURSED`), but no creature in the data gets one. None of
+the 155 2010 pages (the cache above, `pages/`) mentions freezing, frozen, dazzled or
+cursed; the only 2010 ice, holy or death attacks are direct damage (the yeti's snow wave,
+the hydra's ice wave and missile, the death hits and missiles), which the overlays already
+carry or leave as in 7.72. Today's pages mention a curse only in lore (banshee, dworc
+voodoomaster, skunk, scarab, warlock). The data has only the 7.72 races (no 8.x
+creatures, whose areas the 7.72 map lacks), so `build_monsters_860.py` adds nothing; its
+`--check` passes unchanged.
+
 ## Corpses, skinning and slime
 
 **No loot bags (8.6).** TibiaWiki Updates/8.6: "Loot no longer comes in bags. All loot is

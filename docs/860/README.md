@@ -64,7 +64,7 @@ implemented; **check** = not verified.
 | 780 | Player icons are u16 | Wire | gated (`icons_u16`, `>= 780`) |
 | 780 | Stamina in the stats packet | Wire | done (`Codec800` `0xA0` sends `u16` minutes; `Codec860` keeps it) |
 | 780 | Speaker level in talk packets (`GameMessageLevel`) | Wire | done (`Codec800` `0xAA` sends `u16` level; `Codec860` keeps it) |
-| 780 | New fluid colour ids (`GameNewFluids`) | Wire | done (`liquid_color_800` in `Codec800`, used by 860 and the 860 shop) |
+| 780 | New fluid colour ids (`GameNewFluids`) | Wire | done (`liquid_color_800` in `Codec800`, used by 860 for items; the 860 shop sends the fluid type, see the 820 row) |
 | 780 | Hotkeys hold objects; use on self / target / crosshair | Wire | gated (`hotkey_object_use`) |
 | 780 | Runes aimed at creatures from the battle list | Wire | gated (`hotkey_object_use`) |
 | 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); half experience at 14 h or less on creature kills, none at 0 (`stamina_rules.half_exp_minutes`, `death.rs` `stamina_share`; wiki `Stamina` rev 196009 and 321565, and the 8.60 client's stamina tooltip). On for 8.60 only: the 8.0 profile keeps its old full-experience and online-rest regen (the 2008 wiki says regen only offline), so `800.lua` can turn on `halfExpMinutes` |
@@ -105,7 +105,7 @@ Anniversary items and raids only (content).
 | 800 | Spell damage driven by magic level | Mechanic | gated (`spell_coeff`, `== 800`) |
 | 800 | Healing unchanged in 8.0 | Mechanic | gated (`heal_coeff` keeps 7.72 scale) |
 | 800 | Berserk: flat mana, scales with weapon and skill | Mechanic | gated (`berserk`, `== 800`) |
-| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done (`weapon_under_level_percent` 50 from 800: below the weapon's or ammo's level the attack is halved instead of refused; levels in the 860 catalog from TibiaWiki as of 8.60. The 2010 wiki gives no figure, so 50% is from TFS 8.60) |
+| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done (`weapon_under_level_percent` 50 from 800: below the weapon's or ammo's level the attack is halved instead of refused; levels in the 860 catalog from TibiaWiki as of 8.60. The 2010 wiki gives no figure, so 50% is from TFS 8.60). Look text "It can only be wielded properly by knights of level 55 or higher" with the rule (`item_look_description_with`; Diamond Sceptre rev 281962, Shield of Corruption rev 321369, Speed Set rev 311498); 7.72 and 8.0 keep "wielded by" |
 | 800 | Two-handed weapons knight-only (except staves and polearms) | Content | done (vocations in the 860 catalog, `REQUIREMENTS_860` in `build_items_860.py`, TibiaWiki as of 8.60) |
 | 800 | Weapon extra-defense modifier | Mechanic | done (`weapon_extra_defense` now from 800, news 536; the 8.0 catalog has no extra-defense values, so only 8.60 data uses it) |
 | 800 | No two shields at once | Mechanic | done (`one_shield_only` from 800) |
@@ -124,7 +124,7 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 |------|---------|------|------------|
 | 810 | Element system: earth (poison deals direct damage), ice, holy, death | Mechanic | shared (`CombatType` has them); ice, holy and death now have Lua combat types, hit effects and text colours |
 | 810 | Creature element immunities, weaknesses, resistances; equipment absorb | Mechanic + Content | done (`monster_element_modifiers`; `elements` and ice / holy / death immunities in `data/versions/860/monster`, TibiaWiki as of 8.60; see [MONSTERS_860.md](MONSTERS_860.md)) |
-| 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | done (`elemental_conditions` from 810: ice, holy and death damage over time, Lua `CONDITION_FREEZING` / `DAZZLED` / `CURSED`; icon bits 9 / 10 / 11 checked in the client). No 8.60 creature applies them yet |
+| 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | done (`elemental_conditions` from 810: ice, holy and death damage over time, Lua `CONDITION_FREEZING` / `DAZZLED` / `CURSED`; icon bits 9 / 10 / 11 checked in the client). No creature in the 8.60 data applies them: none of the 155 2010 creature pages mentions freezing, dazzled or cursed (the data has only the 7.72 races, [MONSTERS_860.md](MONSTERS_860.md)) |
 | 810 | Healing and attack spells on separate exhaust | Mechanic | done (`spell_groups` from 810; attack 2 s, healing and support 1 s; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Healing needs magic level (heal formula moves to `level/5 + ml*x + y`) | Mechanic | done (`heal_coeff` additive from 810; `860.lua`) |
 | 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | done (`data/versions/860/scripts/actions/other/potions.lua`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
@@ -149,7 +149,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Every NPC talks to many players at once with one session per player and is never busy or queued (`GameWorld::npc_policy`, `npc/focus.rs`; TibiaWiki `Updates/8.20` rev 298099). Keyword highlighting is client-side: the 8.60 client draws text between `{` and `}` in #20A0FF (font routine at `0x4b4707`); the server passes NPC text through unchanged. Which words CipSoft braced is NPC content with no 8.60 source for the 7.72 dialogues, so no braces are added |
-| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money) |
+| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money; a fluid's subtype is the server fluid type, which the client keeps and colours only when drawing, `0x4fec60`, and echoes on look, buy and sell) |
 | 820 | Quests can give experience | Content | engine ready (`player:addExperience`); the 8.2 quests (`Updates/8.20` rev 298099) are not in the 7.72 map |
 | 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | done (`tutorial_and_map_marks` from 820: `0xDC` / `0xDD`, Lua `player:sendTutorial` and `player:addMapMark`); no 8.60 script sends them yet |
 | 820 | Equipment that raises magic level and shielding; vocation and level limited armor | Mechanic + Content | done (bonuses in the 860 catalog; `equipment_requirements` from 820 refuses armor without the level or vocation, levels and vocations from TibiaWiki as of 8.60) |
@@ -327,9 +327,9 @@ Stamina, party, channels and reports: the 2010 wiki drains stamina only while ga
 (at least 2 minutes per kill), the shard still drains it in combat; report limits and
 customer-support handling need a website system; the `0xF2` answer texts are the shard's own.
 PvP: blessing prices by level (blesser NPCs not in the overlay), guild wars (declared on the
-website; no war tables), Burst Arrow's black-skull block. Also open: creatures that cause freezing, dazzled or cursed,
-the look text saying a weapon is not used "properly" below its level, and the 8.60 shop fluid
-subtype (sent as a colour, the client may expect an index).
+website; no war tables), Burst Arrow's black-skull block. Creatures that cause freezing,
+dazzled or cursed: no 7.72 creature does in 8.60 (2010 wiki), and the data has no 8.x
+creatures.
 
 ## Wire summary for `ProtocolCaps` 860
 
