@@ -140,15 +140,18 @@ pub fn bind_home_member(
 }
 
 /// Compile the data pack's natively run spells into the world, as `run_server` does
-/// after the spell scripts load.
+/// after the spell scripts load (with the version's overlays; 7.72 has none).
 #[cfg(feature = "parity-trace")]
 pub fn install_native_spell_combats(
     world: &mut crate::game_world::GameWorld,
     data_dir: &std::path::Path,
+    version: tfs_rust_common::ProtocolVersion,
 ) {
     world.native_spell_combats =
         crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(
-            tfs_rust_lua::compile_native_spell_combats(data_dir),
+            tfs_rust_lua::compile_native_spell_combats_in(
+                &tfs_rust_common::DataPaths::for_version(data_dir, version),
+            ),
         );
 }
 

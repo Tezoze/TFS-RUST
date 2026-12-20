@@ -1,0 +1,20 @@
+# 8.60: a druid casts Light Healing ("exura"). The 8.60 spell costs 20 mana
+# (data/versions/860/scripts/spells/healing/light_healing.lua; 7.72 charged 25) and heals.
+name sim_860_spell_light_healing_cost
+version 860
+seed 7
+beats 20
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 20
+skill p1 magic 15
+hp p1 60 185
+mana p1 300 400
+learn p1 exura
+at 2 p1 say exura
+expect 0 p1 mana = 300
+expect 2 p1 mana delta = -20
+expect 2 p1 hp > 60
+expect 2 p1 got 0x83          # the blue magic effect
+expect 2 not p1 condition poison

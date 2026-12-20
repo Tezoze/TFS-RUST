@@ -40,6 +40,12 @@ use tfs_rust_db::player::{LoadedPlayerData, PlayerItemPayload, PlayerRecord};
 
 use crate::scenario::{Action, ActorKind, Dir, Scenario, SendTok, SkillName, WORLD};
 
+mod checks;
+mod client;
+
+/// What each player's connection was sent in one beat, packet by packet.
+type BeatOutput = HashMap<ConnId, Vec<Arc<[u8]>>>;
+
 /// Same type id the oracle lays (`parity_oracle.cc` `ArenaGroundType`): grass, waypoints 150.
 const ARENA_GROUND_TYPE: ItemTypeId = ItemTypeId(102);
 // A multiple of 16 like the oracle's [32016,32016], so both arenas cut 16×16 blocks at the same
@@ -74,6 +80,31 @@ pub struct Content {
     mechanics_dir: std::path::PathBuf,
     /// The real map's action and unique ids by field, read on first use.
     map_ids: std::sync::OnceLock<HashMap<Position, Vec<tfs_rust_core::map::MapItemIds>>>,
+    /// The 8.0 and 8.60 item catalogs and monster packs, read on first use.
+    v800: OnceLock<std::result::Result<VersionPack, String>>,
+    v860: OnceLock<std::result::Result<VersionPack, String>>,
+}
+
+/// One version's item catalog (`data/items/<v>/items.ron`) and its monster pack (with
+/// the version's overlays).
+#[derive(Clone)]
+struct VersionPack {
+    items: Arc<ItemDatabase>,
+    monsters: Arc<MonsterDatabase>,
+}
+
+impl VersionPack {
+    fn load(data_dir: &Path, version: ProtocolVersion) -> Result<Self> {
+        let ron = ItemDatabase::ron_path(data_dir, version);
+        let items =
+            Arc::new(ItemDatabase::load_ron(&ron).map_err(|e| anyhow!("{}: {e}", ron.display()))?);
+        let paths = tfs_rust_common::DataPaths::for_version(data_dir, version);
+        let monsters = Arc::new(
+            MonsterDatabase::load_paths(&paths, items.as_ref())
+                .map_err(|e| anyhow!("{version} monster pack: {e}"))?,
+        );
+        Ok(Self { items, monsters })
+    }
 }
 
 impl Content {
@@ -117,7 +148,29 @@ impl Content {
             groups,
             mechanics_dir: data_dir.to_path_buf(),
             map_ids: std::sync::OnceLock::new(),
+            v800: OnceLock::new(),
+            v860: OnceLock::new(),
         })
+    }
+
+    /// The item catalog and monster pack of `version`.
+    fn pack(&self, version: ProtocolVersion) -> Result<VersionPack> {
+        let cell = match version.raw() {
+            772 => {
+                return Ok(VersionPack {
+                    items: Arc::clone(&self.items),
+                    monsters: Arc::clone(&self.monsters),
+                });
+            }
+            800 => &self.v800,
+            860 => &self.v860,
+            other => bail!("the lab runs 772, 800 and 860, not {other}"),
+        };
+        cell.get_or_init(|| {
+            VersionPack::load(&self.mechanics_dir, version).map_err(|e| format!("{e:#}"))
+        })
+        .clone()
+        .map_err(|e| anyhow!(e))
     }
 
     /// Action and unique ids of `data/world/forgotten.otbm`, so items laid at real map
@@ -295,7 +348,9 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         }
     }
 
-    let mechanics = tfs_rust_core::load_mechanics(&content.mechanics_dir, ProtocolVersion::V772);
+    let version = scenario.version;
+    let pack = content.pack(version)?;
+    let mechanics = tfs_rust_core::load_mechanics(&content.mechanics_dir, version);
     let mut world = GameWorld::new(
         map,
         SlotMap::default(),
@@ -303,20 +358,19 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         Rc::new(temp_config()?),
         DbPool::lazy_for_tests().map_err(|e| anyhow!("db pool: {e}"))?,
         SpawnManager::from_zones(Vec::new()),
-        content.items.clone(),
-        content.monsters.clone(),
+        pack.items,
+        pack.monsters,
         Arc::new(NpcDatabase::new()),
         Arc::clone(&content.groups),
         Arc::clone(&content.vocations),
-        tfs_rust_net::Codec::from_version(ProtocolVersion::V772)
-            .map_err(|e| anyhow!("772 codec: {e}"))?,
+        tfs_rust_net::Codec::from_version(version).map_err(|e| anyhow!("{version} codec: {e}"))?,
         mechanics,
     );
     let npcs = scenario
         .actors
         .iter()
         .any(|a| matches!(a.kind, ActorKind::Npc { .. }));
-    install_lua(&mut world, &content.mechanics_dir, npcs)?;
+    install_lua(&mut world, &content.mechanics_dir, npcs, version)?;
     // Level and quest door ids, as `run_server` loads them (closing on step-off).
     world.door_ids = tfs_rust_core::load_door_ids(&content.mechanics_dir);
     world.stepping_tiles = tfs_rust_core::load_stepping_tiles(&content.mechanics_dir);
@@ -339,13 +393,22 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
 /// The data pack's Lua as `run_server` loads it, cut to what the lab exercises: the
 /// `data/lib` stage, the scripts interface, action, weapon and spell scripts, and the natively compiled spells (native
 /// code runs first, Lua after, as live).
-fn install_lua(world: &mut GameWorld, data_dir: &Path, npcs: bool) -> Result<()> {
+fn install_lua(
+    world: &mut GameWorld,
+    data_dir: &Path,
+    npcs: bool,
+    version: ProtocolVersion,
+) -> Result<()> {
     tfs_rust_core::lua::scope::register_lua_mutation_hooks();
     let mut lua = tfs_rust_lua::LuaRuntime::new().map_err(|e| anyhow!("lua: {e}"))?;
+    // The version overlays (`data/versions/<v>/`), as `run_server` sets them: every
+    // loader below lists its files through them. 7.72 has none.
+    lua.set_data_paths(tfs_rust_common::DataPaths::for_version(data_dir, version))
+        .map_err(|e| anyhow!("data paths: {e}"))?;
     tfs_rust_lua::inject_door_tables_from_global(&lua, data_dir)
         .map_err(|e| anyhow!("door tables: {e}"))?;
     tfs_rust_lua::load_data_lib(&lua, data_dir).map_err(|e| anyhow!("data lib: {e}"))?;
-    tfs_rust_lua::inject_era_formulas(&lua, data_dir, ProtocolVersion::V772.raw())
+    tfs_rust_lua::inject_era_formulas(&lua, data_dir, version.raw())
         .map_err(|e| anyhow!("era formulas: {e}"))?;
     lua.register_data_lib_native()
         .map_err(|e| anyhow!("data lib natives: {e}"))?;
@@ -401,7 +464,7 @@ end"#,
         world.npcs_db = Arc::new(db);
     }
     // Spells the server runs natively, as `run_server` compiles them.
-    parity_trace::install_native_spell_combats(world, data_dir);
+    parity_trace::install_native_spell_combats(world, data_dir, version);
     // Talkactions (`/i`, `alani`, ...), as `run_server` loads them.
     let talkaction_defs = tfs_rust_lua::load_all_talkaction_scripts(&mut lua, data_dir)
         .map_err(|e| anyhow!("talkaction scripts: {e}"))?;
@@ -669,13 +732,40 @@ fn npc_script_name(data_dir: &Path, file: &str) -> Result<String> {
         if !text.lines().any(|l| l.trim_end() == source) {
             continue;
         }
-        return text
-            .split_once("NpcType(\"")
-            .and_then(|(_, rest)| rest.split_once('"'))
-            .map(|(name, _)| name.to_string())
+        return npc_type_name(&text)
             .with_context(|| format!("{}: no NpcType name", path.display()));
     }
     bail!("no NPC script imported from {file}.npc")
+}
+
+fn npc_type_name(text: &str) -> Option<String> {
+    text.split_once("NpcType(\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(name, _)| name.to_string())
+}
+
+/// [`npc_script_name`] for any version: a 7.72 `.npc` import first, then a script
+/// `<file>.lua` in the version's `npc/scripts` (overlays included), else `<file>` is
+/// the NPC name itself (`_` for a space).
+fn npc_name_for(data_dir: &Path, file: &str, version: ProtocolVersion) -> Result<String> {
+    if let Ok(name) = npc_script_name(data_dir, file) {
+        return Ok(name);
+    }
+    if version.raw() == 772 {
+        return npc_script_name(data_dir, file);
+    }
+    let paths = tfs_rust_common::DataPaths::for_version(data_dir, version);
+    let want = format!("{file}.lua");
+    for path in paths.files("npc/scripts", true) {
+        if path.file_name().is_some_and(|n| *n == *want)
+            && let Some(name) = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|t| npc_type_name(&t))
+        {
+            return Ok(name);
+        }
+    }
+    Ok(file.replace('_', " "))
 }
 
 /// The lab's one house id (the oracle adds it as house 1 too).
@@ -986,18 +1076,19 @@ fn stack_pos_of(world: &GameWorld, pos: Position, item: u16) -> Result<u8> {
 }
 
 /// Take this beat's output (the oracle traces it at `ParitySendAll`, the end of
-/// `AdvanceGame`) and trace each player's bytes, with actor ids as `<label>`.
+/// `AdvanceGame`) and trace each player's bytes, with actor ids as `<label>`. Returns
+/// the output for the simulation checks.
 fn emit_wire(
     world: &mut GameWorld,
     scenario: &Scenario,
     actors: &[Actor],
     beat: i64,
     raw: &RefCell<Vec<Raw>>,
-) {
+) -> BeatOutput {
     note_extras(world, actors);
-    let mut out = world.flush_output_buffers();
+    let out: BeatOutput = world.flush_output_buffers().into_iter().collect();
     if !scenario.wire {
-        return;
+        return out;
     }
     let ids: Vec<(u32, &str)> = actors
         .iter()
@@ -1010,9 +1101,9 @@ fn emit_wire(
             continue;
         };
         let bytes: Vec<u8> = out
-            .remove(&conn)
-            .unwrap_or_default()
-            .iter()
+            .get(&conn)
+            .into_iter()
+            .flatten()
             .flat_map(|p| p.iter().copied())
             .collect();
         if bytes.is_empty() {
@@ -1052,6 +1143,7 @@ fn emit_wire(
         }
         raw.borrow_mut().push(Raw::Wire(beat, a.label.clone(), hex));
     }
+    out
 }
 
 fn emit_states(
@@ -1352,7 +1444,37 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
         | Action::Raid { .. } => {
             bail!("map edit is not a packet")
         }
+        _ => bail!("`{action:?}` is built by the client encoder"),
     })
+}
+
+/// Commands that came with the simulations: they go through the client encoder on
+/// every version.
+fn sim_only(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::UseCarried { .. }
+            | Action::Talk { .. }
+            | Action::OpenChannel(_)
+            | Action::CloseChannel(_)
+            | Action::RequestChannels
+            | Action::CloseNpcChannel
+            | Action::Buy { .. }
+            | Action::Sell { .. }
+            | Action::LookShop { .. }
+            | Action::CloseShop
+            | Action::Party(_)
+            | Action::Report { .. }
+            | Action::Violation { .. }
+            | Action::BugReport(_)
+            | Action::Rotate { .. }
+            | Action::Outfit { .. }
+            | Action::QuestLog
+            | Action::QuestLine(_)
+            | Action::VipAdd(_)
+            | Action::VipRemove(_)
+            | Action::CloseTrade
+    )
 }
 
 /// Lay the scenario's monster homes as one spawn zone each (radius 1, centred on the first
@@ -1423,8 +1545,30 @@ fn install_homes(
     Ok(members)
 }
 
-/// Run `scenario` and return the JSONL trace.
+/// Run `scenario` and return the JSONL trace. `expect` lines are not checked; see
+/// [`run_sim`].
 pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
+    run_inner(content, scenario, false).map(|(trace, _)| trace)
+}
+
+/// Run `scenario`, check its `expect` lines after their beats, and return the JSONL
+/// trace with the report.
+pub fn run_sim(content: &Content, scenario: &Scenario) -> Result<(String, crate::sim::SimReport)> {
+    let (trace, outcomes) = run_inner(content, scenario, true)?;
+    Ok((
+        trace,
+        crate::sim::SimReport {
+            scenario: scenario.name.clone(),
+            outcomes,
+        },
+    ))
+}
+
+fn run_inner(
+    content: &Content,
+    scenario: &Scenario,
+    check: bool,
+) -> Result<(String, Vec<crate::sim::Outcome>)> {
     ARENA_CENTER.with(|c| c.set(scenario.origin.unwrap_or(DEFAULT_ARENA_CENTER)));
     let _rt = runtime().enter();
     EXTRAS.with(|e| *e.borrow_mut() = (HashMap::new(), BTreeSet::new()));
@@ -1442,6 +1586,7 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
         }));
     }
     let map_ids = scenario.origin.map(|_| content.map_ids());
+    let mut checker = check.then(|| checks::Checker::new(&scenario.expects, scenario.version));
     let result = drive(
         &mut world,
         scenario,
@@ -1450,9 +1595,11 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
         &raw,
         &beat,
         beat_ms,
+        checker.as_mut(),
     );
     parity_trace::clear();
     let actors = result?;
+    let outcomes = checker.map_or_default(|c| c.outcomes);
 
     let mut out = format!(
         "{{\"b\":0,\"k\":\"meta\",\"side\":\"rust\",\"scenario\":\"{}\",\"seed\":{},\"beat_ms\":{}}}\n",
@@ -1489,7 +1636,7 @@ pub fn run(content: &Content, scenario: &Scenario) -> Result<String> {
         out.push_str(&line);
         out.push('\n');
     }
-    Ok(resolve_extras(&out))
+    Ok((resolve_extras(&out), outcomes))
 }
 
 /// Give every arena item (on `only`, else anywhere) that also lies on the same field of
@@ -1631,6 +1778,7 @@ fn set_tele_dest(world: &mut GameWorld, at: Position, dest: Position) -> Result<
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn drive(
     world: &mut GameWorld,
     scenario: &Scenario,
@@ -1639,7 +1787,9 @@ fn drive(
     raw: &RefCell<Vec<Raw>>,
     beat: &Cell<i64>,
     beat_ms: u64,
+    mut checker: Option<&mut checks::Checker<'_>>,
 ) -> Result<Vec<Actor>> {
+    let mut encoder = client::ClientEncoder::new(scenario.version);
     // The oracle lays these with the arena, before srand() and the logins.
     for (item, dx, dy, value) in &scenario.items {
         run_world_edit(
@@ -1816,7 +1966,7 @@ fn drive(
             ActorKind::Npc { file } => {
                 // 772 `new TNPC(FileName)` (`crnonpl.cc:1566`): placed on its home tile,
                 // then `ToDoYield`. The import names the script after the `.npc` file.
-                let name = npc_script_name(data_dir, file)?;
+                let name = npc_name_for(data_dir, file, scenario.version)?;
                 let id = world
                     .lua_script_create_npc(&name, pos.x, pos.y, pos.z, true)
                     .map_err(|e| anyhow!("spawn of {} ({file}): {e}", a.label))?
@@ -1833,12 +1983,18 @@ fn drive(
             last_info: String::new(),
         });
     }
-    emit_wire(world, scenario, &actors, 0, raw);
+    let out = emit_wire(world, scenario, &actors, 0, raw);
     emit_tiles(world, &mut watches, 0, raw);
     emit_states(world, &mut actors, 0, raw, scenario.minfo);
+    if let Some(c) = checker.as_deref_mut() {
+        c.after_beat(0, world, &actors, &out);
+    }
 
     for b in 1..=scenario.beats {
         beat.set(i64::from(b));
+        if let Some(c) = checker.as_deref_mut() {
+            c.before_beat(b, world, &actors);
+        }
         // A beat's commands wait for the game thread together: one `ReceiveData` pass,
         // in connection-slot order. Players took slots in login order, as in the oracle.
         for cmd in scenario
@@ -1872,10 +2028,7 @@ fn drive(
                     let mut payload = vec![0x64, bytes.len() as u8];
                     payload.extend_from_slice(bytes);
                     let mut msg = tfs_rust_net::NetworkMessage::from_bytes(&payload);
-                    match tfs_rust_net::game_parse::parse_game_packet(
-                        &mut msg,
-                        tfs_rust_common::ProtocolVersion::V772,
-                    ) {
+                    match tfs_rust_net::game_parse::parse_game_packet(&mut msg, scenario.version) {
                         Ok((_, packet)) => packet,
                         Err(_) => continue,
                     }
@@ -1883,15 +2036,19 @@ fn drive(
                 Action::Send(tokens) => {
                     let payload = send_bytes(tokens, world, &actors)?;
                     let mut msg = tfs_rust_net::NetworkMessage::from_bytes(&payload);
-                    match tfs_rust_net::game_parse::parse_game_packet(
-                        &mut msg,
-                        tfs_rust_common::ProtocolVersion::V772,
-                    ) {
+                    match tfs_rust_net::game_parse::parse_game_packet(&mut msg, scenario.version) {
                         Ok((_, packet)) => packet,
                         Err(_) => continue,
                     }
                 }
-                _ => packet_for(&cmd.action, world, &actors)?,
+                // 7.72 keeps its direct packets (the parity traces); other versions send
+                // what their client sends, through their parser.
+                a if scenario.version == ProtocolVersion::V772 && !sim_only(a) => {
+                    packet_for(a, world, &actors)?
+                }
+                a => encoder
+                    .packet(a, world, &actors)
+                    .with_context(|| format!("beat {b}, {}", cmd.label))?,
             };
             batch.push(GameCommand::Game {
                 conn_id: conn,
@@ -1912,9 +2069,12 @@ fn drive(
             }
         }
         world.advance_beat(scenario.delay_for(b, beat_ms));
-        emit_wire(world, scenario, &actors, i64::from(b), raw);
+        let out = emit_wire(world, scenario, &actors, i64::from(b), raw);
         emit_tiles(world, &mut watches, i64::from(b), raw);
         emit_states(world, &mut actors, i64::from(b), raw, scenario.minfo);
+        if let Some(c) = checker.as_deref_mut() {
+            c.after_beat(b, world, &actors, &out);
+        }
     }
     Ok(actors)
 }

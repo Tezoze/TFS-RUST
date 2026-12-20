@@ -1,0 +1,29 @@
+# 8.60: p1 invites p2 into a party, p2 joins, both open the 8.4 party channel (id 9,
+# data/versions/860/scripts/chatchannels/party.lua) and p1 turns on shared experience
+# (the 8.60 client sends a u32 flag; the shields change). Game-Chat (id 4) talk reaches the other player.
+name sim_860_party_channel_share
+version 860
+seed 21
+beats 40
+arena 5
+player p1 0 0
+level p1 20
+player p2 1 0
+level p2 20
+at 2 p1 party invite p2
+at 4 p2 party join p1
+at 6 p1 openchannel 9
+at 6 p2 openchannel 9
+at 8 p1 channelsay 9 hello party
+at 10 p1 party share on
+at 12 p1 openchannel 4
+at 12 p2 openchannel 4
+at 14 p2 channelsay 4 anyone here
+expect 2 p2 hears msg Parity p1 invites you to his party
+expect 4 p1 hears msg Parity p2 has joined the party
+expect 6 p1 channel 9
+expect 6 p2 got 0xac
+expect 8 p2 hears talk:7 hello party
+expect 10 p2 got 0x91          # the party shields change to the shared-experience ones
+expect 14 p1 hears from:p2 anyone here
+expect 14 not p2 channel 5

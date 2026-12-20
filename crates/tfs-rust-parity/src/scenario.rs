@@ -54,6 +54,14 @@
 //! (`<slot>` may be `win<W>.<S>`, slot S of open container window W),
 //! `usewith <type> <dx> <dy> <totype> <tx> <ty>` (map source), `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
+//!
+//! Simulation lines (8.0 / 8.60, no decompile oracle; see `README.md` and [`crate::sim`]):
+//! `version 772|800|860` picks the server and client version (default 772), and
+//! `expect <beat>[..<beat>] [not] <subject> <check>` asserts the world after a beat.
+//! More player commands: `use <type> <slot>`, `yell`, `whisper`, `npcsay`, `channelsay`,
+//! `private`, `openchannel`, `closechannel`, `channels`, `closenpc`, `buy`, `sell`,
+//! `lookshop`, `closeshop`, `party`, `report`, `violation`, `bugreport`, `rotate`,
+//! `outfit`, `questlog`, `questline`, `vip`, `closetrade`.
 
 use anyhow::{Context, Result, anyhow, bail};
 
@@ -287,6 +295,89 @@ pub enum Action {
     },
     /// `say <word>`: talk in the default channel.
     Say(String),
+    /// `use <type> <slot>`: use a carried object (a body slot or `win<W>.<S>`).
+    UseCarried {
+        item: u16,
+        slot: CarriedRef,
+    },
+    /// `yell`, `whisper`, `npcsay` (the 8.2 NPC channel) and `channelsay <id>` /
+    /// `private <label>` talk.
+    Talk {
+        kind: TalkKind,
+        text: String,
+    },
+    /// `openchannel <id>`, `closechannel <id>`.
+    OpenChannel(u16),
+    CloseChannel(u16),
+    /// `channels`: ask for the channel list.
+    RequestChannels,
+    /// `closenpc`: close the NPC channel (8.2).
+    CloseNpcChannel,
+    /// `buy <type> <amount> [subtype] [ignorecap] [backpacks]`: buy from the open NPC shop.
+    Buy {
+        item: u16,
+        amount: u8,
+        subtype: u8,
+        ignore_cap: bool,
+        backpacks: bool,
+    },
+    /// `sell <type> <amount> [subtype] [equipped]`: sell to the open NPC shop.
+    Sell {
+        item: u16,
+        amount: u8,
+        subtype: u8,
+        equipped: bool,
+    },
+    /// `lookshop <type> [subtype]`.
+    LookShop {
+        item: u16,
+        subtype: u8,
+    },
+    /// `closeshop`.
+    CloseShop,
+    /// `party invite|join|revoke|pass <label>`, `party leave`, `party share on|off`.
+    Party(PartyOp),
+    /// `report name|statement|<n> <reason> <label> [comment [translation [statement]]]`:
+    /// the 8.60 player rule-violation report (`0xF2`).
+    Report {
+        kind: u8,
+        reason: u8,
+        target: String,
+        comment: String,
+        translation: String,
+        statement: u32,
+    },
+    /// `violation <label> <reason> <action> [comment [statement [ip]]]`: the gamemaster
+    /// banishment form (`0xE7`, Ctrl+Y).
+    Violation {
+        target: String,
+        reason: u8,
+        action: u8,
+        comment: String,
+        statement: u32,
+        ip: bool,
+    },
+    /// `bugreport <text...>`.
+    BugReport(String),
+    /// `rotate <type> dx dy`.
+    Rotate {
+        item: u16,
+        at: (i32, i32),
+    },
+    /// `outfit <looktype> <head> <body> <legs> <feet> [addons]`.
+    Outfit {
+        look: u16,
+        colors: [u8; 4],
+        addons: u8,
+    },
+    /// `questlog`, `questline <id>`.
+    QuestLog,
+    QuestLine(u16),
+    /// `vip add <label>`, `vip remove <label>`.
+    VipAdd(String),
+    VipRemove(String),
+    /// `closetrade`.
+    CloseTrade,
     /// `world item <type> dx dy [value]`: place an object; `value` is the amount of a
     /// cumulative object (default 0, as the oracle's `Create(.., 0)`).
     PlaceItem {
@@ -313,6 +404,29 @@ pub enum Action {
         radius: i32,
         message: Option<String>,
     },
+}
+
+/// How a `Talk` line is sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TalkKind {
+    Whisper,
+    Yell,
+    /// The 8.2 NPC channel (`TALK_TO_NPC`).
+    Npc,
+    Channel(u16),
+    /// A private message to that player label.
+    Private(String),
+}
+
+/// A `party` command; the label is the other player.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PartyOp {
+    Invite(String),
+    Join(String),
+    Revoke(String),
+    Pass(String),
+    Leave,
+    Share(bool),
 }
 
 /// Label of the pseudo-actor that runs map edits.
@@ -424,6 +538,10 @@ pub struct Scenario {
     pub skills: Vec<SkillSet>,
     /// `equip <player> <slot> <type> [count]`: objects in inventory slots at login.
     pub gear: Vec<Gear>,
+    /// `version 772|800|860`: server data, mechanics and client protocol (default 772).
+    pub version: tfs_rust_common::ProtocolVersion,
+    /// `expect ...` lines, checked by [`crate::runner::run_sim`].
+    pub expects: Vec<crate::sim::Expect>,
 }
 
 /// Skills a parity player can be given, named as in the scenario file.
@@ -532,11 +650,19 @@ impl Scenario {
             minfo: false,
             skills: Vec::new(),
             gear: Vec::new(),
+            version: tfs_rust_common::ProtocolVersion::V772,
+            expects: Vec::new(),
         };
         for (nr, raw) in text.lines().enumerate() {
             let line = raw.split('#').next().unwrap_or("");
             let w: Vec<&str> = line.split_whitespace().collect();
             if w.is_empty() {
+                continue;
+            }
+            if w[0] == "expect" {
+                let e = crate::sim::Expect::parse(nr + 1, line.trim(), &w[1..])
+                    .with_context(|| format!("line {}: `{}`", nr + 1, raw.trim()))?;
+                s.expects.push(e);
                 continue;
             }
             s.parse_line(&w)
@@ -599,6 +725,32 @@ impl Scenario {
                 && s.actor(t).is_none()
             {
                 bail!("unknown target `{t}`");
+            }
+            if let Some(t) = c.action.player_target()
+                && !matches!(
+                    s.actor(t),
+                    Some(Actor {
+                        kind: ActorKind::Player,
+                        ..
+                    })
+                )
+            {
+                bail!("beat {}: `{t}` is not a player", c.beat);
+            }
+        }
+        for e in &s.expects {
+            if e.to > s.beats {
+                bail!(
+                    "line {}: expect beat {} is past `beats {}`",
+                    e.line,
+                    e.to,
+                    s.beats
+                );
+            }
+            if let Some(label) = e.actor_label()
+                && s.actor(label).is_none()
+            {
+                bail!("line {}: expect names unknown actor `{label}`", e.line);
             }
         }
         Ok(s)
@@ -781,6 +933,14 @@ impl Scenario {
                 },
             )),
             ("wire", 1) => self.wire = true,
+            ("version", 2) => {
+                self.version = match w[1] {
+                    "772" => tfs_rust_common::ProtocolVersion::V772,
+                    "800" => tfs_rust_common::ProtocolVersion::V800,
+                    "860" => tfs_rust_common::ProtocolVersion::V860,
+                    other => bail!("version must be 772, 800 or 860, not `{other}`"),
+                };
+            }
             ("minfo", 1) => self.minfo = true,
             ("level", 3 | 4) => self.levels.push((
                 w[1].to_string(),
@@ -820,6 +980,14 @@ impl Scenario {
             _ => bail!("cannot parse directive"),
         }
         Ok(())
+    }
+}
+
+/// A one-word text argument: `_` is a space, `-` (or nothing) is empty.
+fn text_field(word: Option<&&str>) -> String {
+    match word {
+        None | Some(&"-") => String::new(),
+        Some(t) => t.replace('_', " "),
     }
 }
 
@@ -940,6 +1108,100 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         },
         ("accepttrade", 1) => Action::AcceptTrade,
         ("say", n) if n >= 2 => Action::Say(w[1..].join(" ")),
+        ("use", 3) => Action::UseCarried {
+            item: w[1].parse()?,
+            slot: carried_ref(w[2])?,
+        },
+        ("whisper", n) if n >= 2 => Action::Talk {
+            kind: TalkKind::Whisper,
+            text: w[1..].join(" "),
+        },
+        ("yell", n) if n >= 2 => Action::Talk {
+            kind: TalkKind::Yell,
+            text: w[1..].join(" "),
+        },
+        ("npcsay", n) if n >= 2 => Action::Talk {
+            kind: TalkKind::Npc,
+            text: w[1..].join(" "),
+        },
+        ("channelsay", n) if n >= 3 => Action::Talk {
+            kind: TalkKind::Channel(w[1].parse()?),
+            text: w[2..].join(" "),
+        },
+        ("private", n) if n >= 3 => Action::Talk {
+            kind: TalkKind::Private(w[1].to_string()),
+            text: w[2..].join(" "),
+        },
+        ("openchannel", 2) => Action::OpenChannel(w[1].parse()?),
+        ("closechannel", 2) => Action::CloseChannel(w[1].parse()?),
+        ("channels", 1) => Action::RequestChannels,
+        ("closenpc", 1) => Action::CloseNpcChannel,
+        ("buy", 3..=6) => Action::Buy {
+            item: w[1].parse()?,
+            amount: w[2].parse()?,
+            subtype: w.get(3).map_or(Ok(0), |v| v.parse())?,
+            ignore_cap: w[3..].contains(&"ignorecap"),
+            backpacks: w[3..].contains(&"backpacks"),
+        },
+        ("sell", 3..=5) => Action::Sell {
+            item: w[1].parse()?,
+            amount: w[2].parse()?,
+            subtype: w
+                .get(3)
+                .filter(|v| **v != "equipped")
+                .map_or(Ok(0), |v| v.parse())?,
+            equipped: w[3..].contains(&"equipped"),
+        },
+        ("lookshop", 2 | 3) => Action::LookShop {
+            item: w[1].parse()?,
+            subtype: w.get(2).map_or(Ok(0), |v| v.parse())?,
+        },
+        ("closeshop", 1) => Action::CloseShop,
+        ("party", 2 | 3) => Action::Party(match (w[1], w.get(2)) {
+            ("invite", Some(l)) => PartyOp::Invite((*l).to_string()),
+            ("join", Some(l)) => PartyOp::Join((*l).to_string()),
+            ("revoke", Some(l)) => PartyOp::Revoke((*l).to_string()),
+            ("pass", Some(l)) => PartyOp::Pass((*l).to_string()),
+            ("leave", None) => PartyOp::Leave,
+            ("share", Some(&"on")) => PartyOp::Share(true),
+            ("share", Some(&"off")) => PartyOp::Share(false),
+            _ => bail!("party invite|join|revoke|pass <label>, party leave, party share on|off"),
+        }),
+        ("report", 4..=7) => Action::Report {
+            kind: match w[1] {
+                "name" => 0,
+                "statement" => 1,
+                other => other.parse()?,
+            },
+            reason: w[2].parse()?,
+            target: w[3].to_string(),
+            comment: text_field(w.get(4)),
+            translation: text_field(w.get(5)),
+            statement: w.get(6).map_or(Ok(0), |v| v.parse())?,
+        },
+        ("violation", 4..=7) => Action::Violation {
+            target: w[1].to_string(),
+            reason: w[2].parse()?,
+            action: w[3].parse()?,
+            comment: text_field(w.get(4)),
+            statement: w.get(5).map_or(Ok(0), |v| v.parse())?,
+            ip: w.get(6).is_some_and(|v| *v == "1" || *v == "ip"),
+        },
+        ("bugreport", n) if n >= 2 => Action::BugReport(w[1..].join(" ")),
+        ("rotate", 4) => Action::Rotate {
+            item: w[1].parse()?,
+            at: (w[2].parse()?, w[3].parse()?),
+        },
+        ("outfit", 6 | 7) => Action::Outfit {
+            look: w[1].parse()?,
+            colors: [w[2].parse()?, w[3].parse()?, w[4].parse()?, w[5].parse()?],
+            addons: w.get(6).map_or(Ok(0), |v| v.parse())?,
+        },
+        ("questlog", 1) => Action::QuestLog,
+        ("questline", 2) => Action::QuestLine(w[1].parse()?),
+        ("vip", 3) if w[1] == "add" => Action::VipAdd(w[2].to_string()),
+        ("vip", 3) if w[1] == "remove" => Action::VipRemove(w[2].to_string()),
+        ("closetrade", 1) => Action::CloseTrade,
         ("item", 4 | 5) => Action::PlaceItem {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
@@ -960,6 +1222,26 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         },
         _ => bail!("unknown command `{}`", w.join(" ")),
     })
+}
+
+impl Action {
+    /// The other player a new-style command names (party, private talk, reports, VIP).
+    pub fn player_target(&self) -> Option<&str> {
+        match self {
+            Self::Party(
+                PartyOp::Invite(t) | PartyOp::Join(t) | PartyOp::Revoke(t) | PartyOp::Pass(t),
+            )
+            | Self::Talk {
+                kind: TalkKind::Private(t),
+                ..
+            }
+            | Self::Report { target: t, .. }
+            | Self::Violation { target: t, .. }
+            | Self::VipAdd(t)
+            | Self::VipRemove(t) => Some(t),
+            _ => None,
+        }
+    }
 }
 
 /// A carried object as the client addresses it: the special coordinate
@@ -1030,6 +1312,36 @@ mod tests {
         );
         assert_eq!(s.delay_for(5, 50), 1200);
         assert_eq!(s.delay_for(6, 50), 50);
+    }
+
+    #[test]
+    fn parses_version_expectations_and_the_new_commands() {
+        let s = Scenario::parse(
+            "name t\nversion 860\nbeats 9\nplayer p1 0 0\nplayer p2 1 0\nnpc n1 rachel 2 0\n\
+             at 1 p1 npcsay trade\nat 2 p1 buy 20266 3 0 ignorecap\nat 3 p1 party invite p2\n\
+             at 4 p1 party share on\nat 5 p1 channelsay 4 hi all\nat 6 p1 use 20266 left\n\
+             at 7 p1 report statement 3 p2 rude - 77\nexpect 2..4 p1 carries 20266 >= 3\n",
+        )
+        .unwrap();
+        assert_eq!(s.version, tfs_rust_common::ProtocolVersion::V860);
+        assert_eq!(s.expects.len(), 1);
+        assert_eq!(
+            s.commands[1].action,
+            Action::Buy {
+                item: 20266,
+                amount: 3,
+                subtype: 0,
+                ignore_cap: true,
+                backpacks: false
+            }
+        );
+        assert_eq!(s.commands[3].action, Action::Party(PartyOp::Share(true)));
+        assert!(Scenario::parse("name t\nversion 1098\n").is_err());
+        assert!(Scenario::parse("name t\nbeats 2\nplayer p1 0 0\nexpect 3 p1 hp 1\n").is_err());
+        assert!(Scenario::parse("name t\nbeats 2\nplayer p1 0 0\nexpect 1 p9 hp 1\n").is_err());
+        assert!(
+            Scenario::parse("name t\nbeats 2\nplayer p1 0 0\nat 1 p1 party invite p9\n").is_err()
+        );
     }
 
     #[test]

@@ -1,0 +1,23 @@
+# 860: client commands go out as the 8.60 client sends them and the server answers: the
+# VIP entry (0xD2), the quest log (0xF0), the channel list (0xAB). A bug report sends
+# nothing back in the same beat. The 8.60 rule-violation report (0xF2) is taken by the
+# 8.60 parser (a packet the parser refuses fails the run).
+name sim_860_client_commands
+version 860
+seed 1
+beats 12
+arena 5
+player p1 0 0
+level p1 20
+player p2 1 0
+at 2 p1 report name 0 p2 bad_name Translation
+at 4 p1 bugreport the tree floats
+at 8 p1 outfit 128 1 2 3 4 0
+at 9 p1 vip add p2
+at 10 p1 questlog
+at 11 p1 channels
+expect 2 p1 alive
+expect 4 not p1 got 0xb4
+expect 9 p1 got 0xd2
+expect 10 p1 got 0xf0
+expect 11 p1 got 0xab
