@@ -935,6 +935,7 @@ REQUIREMENTS_860 = {
     3323: {'level_required': 20},  # Dwarven Axe rev 285418
     3324: {'level_required': 30},  # Skull Staff rev 304088
     3326: {'level_required': 30},  # Epee rev 277413
+    3328: {'level_required': 25, 'vocations': ['knight', 'elite knight']},  # Daramanian Waraxe rev 309007
     3331: {'level_required': 70},  # Ravager's Axe rev 214870
     3332: {'level_required': 65, 'vocations': ['knight', 'elite knight']},  # Hammer of Wrath rev 279686
     3333: {'level_required': 35},  # Crystal Mace rev 281958

@@ -1,10 +1,11 @@
--- 8.60 burst arrow (replaces data/scripts/weapons/burst_arrow.lua for 8.60).
+-- 8.0 burst arrow (replaces data/scripts/weapons/burst_arrow.lua from 8.0 on).
 -- Since 8.0 arrow and bolt damage, the burst arrow's included, comes from the distance skill
--- and the ammunition's attack, not from magic level (Summer Update 2007). TibiaWiki "Burst
--- Arrow" revision 301254 (2010-06-02), as of 8.60: attack 28, "You never miss your target
--- with burst arrows", a 9 square area of physical damage that uses distance skill. The same
+-- and the ammunition's attack, not from magic level (Summer Update 2007, tibia.com news 528).
+-- TibiaWiki "Burst Arrow" rev 126101 (2007-10-29): attack 28 (catalog 3449), a 3x3 area of
+-- physical damage, "so even if the shot misses the target will be hit"; rev 301254 (2010-06-02)
+-- says the same as of 8.60 ("You never miss your target with burst arrows"). The same 2010
 -- page, and "Skull System" rev 297293, say a black-skulled player cannot use them (8.5): the
--- arrow then bursts on no one.
+-- arrow then bursts on no one. No one has a black skull before 8.5.
 local weapon = Weapon(WEAPON_AMMO)
 
 local area = createCombatArea({

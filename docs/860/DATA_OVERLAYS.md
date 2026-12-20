@@ -54,6 +54,31 @@ through `MonsterDatabase::load_paths`.
 
 Not yet: libraries, move events, talkactions, creature scripts, the map and spawns.
 
+## 8.0 overlay today
+
+The 7.8, 7.9 and 8.0 content. 8.60 loads it too (chain `860`, `800`); a file that changed
+by 8.60 has its 8.60 copy in `versions/860`. Values are from TibiaWiki revisions before
+8.1 (2007-12-11), cited in each file's header.
+
+- `scripts/spells/attack/{fierce_berserk,groundshaker,whirlwind_throw}.lua`,
+  `scripts/spells/conjuring/{enchant_spear,conjure_sniper_arrow,conjure_piercing_bolt}.lua`:
+  the 8.0 spells, the same in 8.0 and 8.60. The 8.1 exhaustion groups are set only when
+  `CLIENT_VERSION >= 810`. `berserk.lua` (120 mana) and `ethereal_spear.lua` (35 mana)
+  are the 8.0 values; 8.60 has its own copies (115 and 25).
+- `scripts/actions/other/potions.lua`: the 8.0 skill potions only (Berserk, Mastermind,
+  Bullseye); the 8.60 file replaces it with the 8.1 potions added.
+- `scripts/weapons/burst_arrow.lua`: the 8.0 burst arrow, distance skill and the arrow's
+  attack instead of magic level, and it never misses (TibiaWiki "Burst Arrow" rev 126101
+  and 301254).
+- `scripts/chatchannels/`: Trade for characters with a vocation, Trade-Rookgaard (7.9, id 8)
+  for those without.
+- `scripts/actions/tools/skinning.lua` (7.8 skinning and dusting) and
+  `scripts/actions/other/fluids.lua` (the 7.9 slime that cannot kill). See
+  [MONSTERS_860.md](MONSTERS_860.md).
+- `npc/catalogs/bank_800.lua` (key `bank-800`) and the banker scripts (Ebenizer, Eva,
+  Ferks, Muzir, Rokyn, Suzy, Tesha): the 7.9 bank account ([BANK_860.md](BANK_860.md)).
+  8.60 has its own `tesha.lua` (trade window plus the bank).
+
 ## 8.60 overlay today
 
 - `scripts/weapons/wands.lua`, `scripts/weapons/rods.lua`: the 8.60 wands and rods. Level,
@@ -62,22 +87,17 @@ Not yet: libraries, move events, talkactions, creature scripts, the map and spaw
   the same average as the 2010 page. 8.1 renamed and re-elemented the 7.72 ones (wand of
   plague is the wand of decay, death 23-37) and 8.1/8.2 added northwind, springsprout
   and underworld rods and the draconia, starstorm and voodoo wands.
-- `scripts/weapons/burst_arrow.lua`: the 8.0 burst arrow, distance skill and the arrow's
-  attack instead of magic level, and it never misses (TibiaWiki "Burst Arrow" rev 301254).
 - `monster/*.lua` (146 files): the 7.72 creatures with their 8.60 hit points,
   experience, element modifiers and immunities, loot, flags and changed attacks, written by
   `tools/monsters-860/build_monsters_860.py` from TibiaWiki as of 8.60. See
   [MONSTERS_860.md](MONSTERS_860.md).
-- `scripts/chatchannels/`: Trade for characters with a vocation, Trade-Rookgaard (7.9, id 8)
-  for those without, and the Party channel (8.4, id 9).
-- `scripts/actions/tools/skinning.lua` (7.8 skinning and dusting) and
-  `scripts/actions/other/fluids.lua` (the 7.9 slime that cannot kill). See
-  [MONSTERS_860.md](MONSTERS_860.md).
+- `scripts/chatchannels/party.lua`: the Party channel (8.4, id 9).
+- `scripts/spells`, `scripts/actions/other/potions.lua`: the 8.1-8.60 spells and potions
+  ([SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)).
 - `npc/scripts/*.lua`, `npc/catalogs/*_860.lua`: the 8.60 NPC trade windows, generated
   from TibiaWiki as of 8.60 ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
 - `npc/scripts/{norf,edala,humphrey,eremo,pydar}.lua`: the 8.41 blessing price by level,
   written by `tools/npc-blessings-860/build_blessings_860.py` (TibiaWiki "Blessings" rev
   317823). Eremo's input is his trade-window script: run the trade tool first.
-- `npc/catalogs/bank_860.lua` and the banker scripts (Ebenizer, Eva, Ferks, Muzir, Rokyn,
-  Suzy, Tesha): the 8.60 bank account ([BANK_860.md](BANK_860.md)). The trade generator
-  keeps files it did not write.
+- `npc/scripts/tesha.lua`: her 8.60 trade window plus the bank from `bank-800`. The other
+  bankers come from the 8.0 overlay. The trade generator keeps files it did not write.

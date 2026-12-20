@@ -90,7 +90,7 @@ fn shipped_772_formulas_match_profile_defaults() {
 }
 
 #[test]
-fn shipped_800_formulas_match_772_except_stamina() {
+fn shipped_800_formulas_are_772_plus_the_7_8_to_8_0_rules() {
     let dir = data_dir();
     if !dir.join("formulas").join("800.lua").is_file() {
         eprintln!("skipping: data/formulas/800.lua not present");
@@ -99,7 +99,7 @@ fn shipped_800_formulas_match_772_except_stamina() {
     let loaded_800 = load_mechanics(&dir, ProtocolVersion::V800);
     let loaded_772 = load_mechanics(&dir, ProtocolVersion::V772);
     assert_eq!(loaded_800.profile.stamina_max_minutes, 56 * 60);
-    assert_eq!(loaded_800.profile.stamina_regen_seconds, 180);
+    assert_eq!(loaded_800.profile.stamina_regen_seconds, 120);
     assert_eq!(loaded_800.profile.stamina_drain_seconds, 60);
     assert_eq!(loaded_772.profile.stamina_max_minutes, 0);
     let mut era_800 = loaded_800.profile;
@@ -117,8 +117,23 @@ fn shipped_800_formulas_match_772_except_stamina() {
     );
     assert_eq!(era_800.player_speed_model, PlayerSpeedModel::Classic772);
     era_800.stamina_max_minutes = 0;
-    // 800.lua `berserk`: flat 115 mana weapon berserk; 772 keeps the classic one.
-    assert_eq!(era_800.berserk, BerserkTuning::WEAPON_800);
+    // 7.8 stamina rules (`Stamina` rev 48409).
+    assert_eq!(era_800.stamina_rules.half_exp_minutes, 840);
+    assert_eq!(era_800.stamina_rules.kill_minutes, 1);
+    assert!(!era_800.stamina_rules.regen_online);
+    era_800.stamina_rules = loaded_772.profile.stamina_rules;
+    era_800.stamina_regen_seconds = loaded_772.profile.stamina_regen_seconds;
+    // 7.8 loot protection and same-floor spawn blocking.
+    assert_eq!(era_800.pvp_rules.loot_protection_ms, 10_000);
+    assert!(era_800.pvp_rules.spawn_block_same_floor);
+    era_800.pvp_rules = loaded_772.profile.pvp_rules;
+    // 8.0 spell rules and skill potions.
+    assert!(era_800.spell_rules_2007 && era_800.skill_conditions);
+    era_800.spell_rules_2007 = loaded_772.profile.spell_rules_2007;
+    era_800.skill_conditions = loaded_772.profile.skill_conditions;
+    // 800.lua `berserk`: flat 120 mana weapon berserk (rev 120110); 772 keeps the classic one.
+    assert_eq!(era_800.berserk.model, BerserkModel::Weapon);
+    assert_eq!(era_800.berserk.mana, 120);
     assert_eq!(loaded_772.profile.berserk.model, BerserkModel::Classic);
     assert_eq!(loaded_1098.profile.berserk, BerserkTuning::WEAPON_800);
     era_800.berserk = loaded_772.profile.berserk;

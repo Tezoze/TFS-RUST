@@ -1,4 +1,7 @@
--- Adjustable 8.0 mechanics. Spell and player weapon damage use the post-8.0 formulas. The stamina pool is on.
+-- Adjustable 8.0 mechanics. Spell and player weapon damage use the post-8.0 formulas, plus the rules
+-- the wiki dates to 7.8, 7.9 and 8.0 (stamina, loot protection, spawn blocking, the 2007 spell rules,
+-- skill potions). The 8.0 weapon rules (level penalty, one shield, thrown weapons stay, extra
+-- defense) are built in. See docs/860/README.md.
 
 formulas = {
   defenseGateMs = 2000, -- minimum time between defense rolls
@@ -52,7 +55,14 @@ formulas = {
   -- "weapon" is the 8.0 summer update rework: a flat mana cost and a uniform roll between
   -- level / levelDiv + skill * attack * minMult + minBase and the same with maxMult and maxBase,
   -- using the skill and attack of the weapon in hand. These numbers are a theory (no CipSoft source).
-  berserk = { mode = "weapon", mana = 115, levelDiv = 5, minMult = 0.03, minBase = 7, maxMult = 0.05, maxBase = 11 },
+  -- mana is what "exori" costs: 120 in 8.0 (TibiaWiki "Berserk" rev 120110, 2007-08-29). The 8.0
+  -- Berserk script (data/versions/800) rolls its own damage, so the rest only matters without it.
+  berserk = { mode = "weapon", mana = 120, levelDiv = 5, minMult = 0.03, minBase = 7, maxMult = 0.05, maxBase = 11 },
+  -- Summer 2007 (8.0): Find Person costs its mana even when the name is not online, and Heal Friend
+  -- does not heal through walls (TibiaWiki "Find Person" rev 111694, "Heal Friend" rev 120147).
+  spellRules2007 = true,
+  -- 8.0 skill potions: timed skill and magic-level conditions from scripts.
+  skillConditions = true,
   pvpExpCap = { num = 11, den = 10 }, -- PvP kill experience treats the victim as at most level * num / den
   playerSpeed = "classic", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
   -- Percent lost from experience and skills. Promoted characters use promoted. Each blessing subtracts perBlessing.
@@ -71,8 +81,23 @@ formulas = {
     extraInstruments = false, -- extra instrument items have a use action
     spellbookMagicLevel = false, -- spellbook groups spells by magic level
   },
-  -- Pool size in hours. Rest recovers one minute per regenSeconds. Combat spends one minute per drainSeconds. 0 hours turns it off.
-  stamina = { hours = 56, regenSeconds = 180, drainSeconds = 60 },
+  -- Pool size in hours. 0 hours turns it off.
+  -- 7.8 (TibiaWiki "Stamina" rev 48409, 2006-08-11, unchanged until 8.1): 56 hours; the last 14 give
+  -- half experience and none at 0; it comes back only while logged off, one minute per two minutes
+  -- (regenSeconds); it is "only drained when you are gaining experience after killing a monster":
+  -- at least killMinutes per kill, then one minute per minute of hunting (the page gives no minimum).
+  -- regenOnline = true and killMinutes = 0 bring back rest regen and combat drain (drainSeconds).
+  stamina = {
+    hours = 56, regenSeconds = 120, drainSeconds = 60,
+    offlineDelaySeconds = 0, regenOnline = false,
+    halfExpMinutes = 840,
+    killMinutes = 1,
+  },
+  -- PvP rules (docs/860/README.md).
+  pvp = {
+    lootProtectionMs = 10000, -- 7.8: only the top damage dealer or their party opens the corpse for 10 s
+    spawnBlockSameFloor = true, -- 7.8: players block spawns on their own floor only
+  },
   -- "machineGun" rolls every spell on every idle (772). "round" is one shared pass:
   -- 2000 ms adjacent, 1000 ms at range or fleeing, 4000 ms while a melee monster is still chasing.
   monsterSpells = {

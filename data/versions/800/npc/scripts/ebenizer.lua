@@ -1,5 +1,5 @@
--- 8.60 banker: data/npc/scripts/ebenizer.lua plus the bank account (catalog bank_860,
--- docs/860/BANK_860.md). Hand-written overlay; keep in step with the base script.
+-- 7.9 banker (8.0 and 8.60): data/npc/scripts/ebenizer.lua plus the bank account (catalog
+-- bank_800, docs/860/BANK_860.md). Hand-written overlay; keep in step with the base script.
 
 local npc = NpcType("Ebenizer")
 npc:appearance({ lookType = 128, lookHead = 59, lookBody = 95, lookLegs = 87, lookFeet = 76 })
@@ -231,7 +231,7 @@ NpcAppendRules(rules, {
 		},
 	},
 })
-NpcAppendRules(rules, NpcCatalogs["bank-860"])
+NpcAppendRules(rules, NpcCatalogs["bank-800"])
 NpcAppendRules(rules, NpcCatalogs["gen-bank"])
 npc:dialogue(NpcDialogue({
 	policy = "queued_single_focus",

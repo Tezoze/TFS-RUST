@@ -565,3 +565,42 @@ fn weapon_below_its_level_hits_with_half_attack_from_8_0() {
         (46, crate::player::combat::SkillNr::Sword)
     );
 }
+
+/// The 8.0 catalog (`data/items/800/items.ron`) and 8.0 profile together: the fire sword is
+/// level 30, attack 35, +1 defense, knights only (TibiaWiki "Fire Sword", 2007), and a
+/// level-20 knight wields it with half the attack.
+#[test]
+fn fire_sword_on_800_catalog_needs_level_30() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let db = tfs_rust_content::items::ItemDatabase::load_ron(&root.join("items/800/items.ron"))
+        .expect("800 items.ron");
+    let sword = db.items.get(&ItemTypeId(3280)).expect("fire sword");
+    assert_eq!(
+        (sword.attack, sword.extra_defense, sword.min_req_level),
+        (35, 1, 30)
+    );
+    let mut world = minimal_world();
+    world.mechanics =
+        crate::formulas::Mechanics::for_version(tfs_rust_common::ProtocolVersion::V800);
+    world.items_db = std::sync::Arc::new(db);
+    let pos = Position::new(100, 100, 7);
+    let mut hero = sim_hero_player("Hero", pos);
+    hero.level = 20;
+    let pid = world.creatures.insert(CreatureKind::Player(hero));
+    let iid = world.items.insert(Item::new_single(3280));
+    if let Some(p) = world.creatures.player_mut(pid) {
+        let idx = crate::inventory::slot_to_array_index(InventorySlot::Left as u8).unwrap();
+        p.equipment_slots[idx] = Some(iid);
+    }
+    assert_eq!(
+        world.player_get_attack_value(pid),
+        (17, crate::player::combat::SkillNr::Sword)
+    );
+    if let Some(p) = world.creatures.player_mut(pid) {
+        p.level = 30;
+    }
+    assert_eq!(
+        world.player_get_attack_value(pid),
+        (35, crate::player::combat::SkillNr::Sword)
+    );
+}

@@ -227,7 +227,7 @@ creature dies and deletes it (`drop_monster_corpse`, `creature/monster_inventory
 full corpse drops the rest, as in 7.72. A bag that is itself loot (dark monk) is an item
 inside the spawn bag and ends up loose like the rest.
 
-**Skinning and dusting (7.8).** `data/versions/860/scripts/actions/tools/skinning.lua`.
+**Skinning and dusting (7.8).** `data/versions/800/scripts/actions/tools/skinning.lua` (8.0 and 8.60).
 TibiaWiki "Skinning" rev 265644 (2009-10-22), "Obsidian Knife" rev 321494, "Blessed
 Wooden Stake" rev 317453:
 

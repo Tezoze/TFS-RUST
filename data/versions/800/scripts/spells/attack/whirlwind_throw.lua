@@ -1,5 +1,7 @@
--- Whirlwind Throw (8.60). TibiaWiki "Whirlwind Throw" rev 283888 (2010-03-06): needs a target, range 5.
--- Damage (TibiaWiki "Formulae" rev 322095 (2010-08-22)): (skill + attack) / 3 + level / 5 to skill + attack + level / 5.
+-- Whirlwind Throw (8.0). Level 15, 40 mana, premium knights, needs a target, range 5: TibiaWiki
+-- "Whirlwind Throw" rev 129162 (2007-11-30), unchanged at 8.60 (rev 283888, 2010-03-06).
+-- Damage: the 2007 page has no formula, so this is the 8.60 one (TibiaWiki "Formulae" rev 322095
+-- (2010-08-22)): (skill + attack) / 3 + level / 5 to skill + attack + level / 5.
 local combat = Combat()
 combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_PHYSICALDAMAGE)
 combat:setParameter(COMBAT_PARAM_EFFECT, CONST_ME_HITAREA)
@@ -32,6 +34,8 @@ spell:needTarget(true)
 spell:range(5)
 spell:isBlockingWalls(true)
 spell:vocation("Knight", "Elite Knight")
-spell:group(1) -- 8.1 attack group
-spell:groupCooldown(2000)
+if CLIENT_VERSION >= 810 then
+	spell:group(1) -- 8.1 attack group
+	spell:groupCooldown(2000)
+end
 spell:register()
