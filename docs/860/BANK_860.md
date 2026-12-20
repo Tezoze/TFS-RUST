@@ -50,7 +50,20 @@ Ebenizer, Eva, Ferks, Muzir, Rokyn, Suzy and Tesha; their 860 overlays append `b
 before `gen-bank`. Six are hand-written copies of the base script; Tesha's is written by
 `tools/npc-trades-860/build_npc_trades_860.py` (`BANKERS_860`), which now leaves files it
 did not generate alone. Tezila and Briasol were jewellers in 2010 (revs 318099, 317961) and
-keep the 7.72 coin change only. The other eight bankers are not in the data.
+keep the 7.72 coin change only.
+
+The other eight are new NPCs in the 8.60 overlay (hand-written; a newer map places them,
+spawn entries in [HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)):
+
+| Banker | Page | Dialogue |
+|--------|------|----------|
+| Naji (Thais), Finarfin (Ab'Dendriel), Jefrey (Liberty Bay), Znozel (Yalahar), Paulie (Rookgaard) | revs 258987, 249275, 192170, 298083, 318288 | no 2010 transcript: the 7.72 bankers' greeting, busy and farewell lines; name and job lines of the shard's own after the infobox |
+| Jessica (Svargrond) | rev 318364, "Jessica/Transcripts" rev 300840 | her transcript; jewellery trade window from her page |
+| Murim (Farmine) | rev 281711, "Murim/Transcripts" rev 281740 | his transcript; post office catalog and his label, letter and parcel prices |
+| Raffael (Island of Destiny) | rev 214101 | 7.72 bankers' lines; his trade window without the lines limited to a vocation or premium (the window cannot restrict a line) |
+
+Paulie and Raffael keep junior accounts like any character without a vocation. Their
+appearance is the TFS 8.60 datapack's (looks only).
 
 ## API
 
