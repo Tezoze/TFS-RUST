@@ -277,6 +277,7 @@ npc:shop({
 		{ id = 2791, buy = 30 }, -- sells Locker kit 30 gp
 		{ id = 2792, buy = 7 }, -- sells Trough kit 7 gp
 		{ id = 2793, buy = 12 }, -- sells Barrel kit 12 gp
+		{ id = 2794, buy = 10 }, -- sells Large Trunk kit 10 gp
 		{ id = 6114, buy = 90 }, -- sells Armor rack kit 90 gp
 		{ id = 6115, buy = 90 }, -- sells Weapon rack kit 90 gp
 		{ id = 6372, buy = 70 }, -- sells Bookcase kit 70 gp

@@ -15,6 +15,7 @@ npc:shop({
 		{ id = 2835, buy = 8 }, -- sells Parchment 8 gp
 		{ id = 2837, buy = 15 }, -- sells Brown Book 15 gp
 		{ id = 2838, buy = 15 }, -- sells Black Book 15 gp
+		{ id = 2839, buy = 15 }, -- sells Grey Small Book 15 gp
 		{ id = 3059, buy = 150 }, -- sells Spellbook 150 gp
 		{ id = 3509, buy = 8 }, -- sells Inkwell 8 gp
 		{ id = 6538, buy = 30 }, -- sells Valentine's Card 30 gp
@@ -290,68 +291,6 @@ npc:dialogue(NpcDialogue({
 			},
 			actions = {
 				{ say = "I offer different kind of books: brown, black and small books. Which book do you want?" },
-			},
-		},
-		{
-			line = 49,
-			when = {
-				{ words = { "small" } },
-				{ words = { "book" } },
-			},
-			actions = {
-				{ set = { var = "type", value = 2839 } },
-				{ set = { var = "amount", value = 1 } },
-				{ set = { var = "price", value = 15 } },
-				{ say = "Do you want to buy a small book for %P gold?" },
-				{ set = { var = "topic", value = 1 } },
-			},
-		},
-		{
-			line = 58,
-			when = {
-				{ capture = 1 },
-				{ expr = 1, op = "<", rhs = { capture = 1 } },
-				{ words = { "small" } },
-				{ words = { "book" } },
-			},
-			actions = {
-				{ set = { var = "type", value = 2839 } },
-				{ set = { var = "amount", value = { capture = 1 } } },
-				{ set = { var = "price", value = { binary = { op = "*", lhs = 15, rhs = { capture = 1 } } } } },
-				{ say = "Do you want to buy %A small books for %P gold?" },
-				{ set = { var = "topic", value = 1 } },
-			},
-		},
-		{
-			line = 61,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-				{ words = { "yes" } },
-				{ expr = { countMoney = true }, op = ">=", rhs = { session = "price" } },
-			},
-			actions = {
-				{ say = "Here you are." },
-				{ deleteMoney = true },
-				{ create = { item = { session = "type" } } },
-			},
-		},
-		{
-			line = 62,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-				{ words = { "yes" } },
-			},
-			actions = {
-				{ say = "Come back, when you have enough money." },
-			},
-		},
-		{
-			line = 63,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-			},
-			actions = {
-				{ say = "Hmm, but next time." },
 			},
 		},
 	},

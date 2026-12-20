@@ -451,36 +451,6 @@ npc:dialogue(NpcDialogue({
 			},
 		},
 		{
-			line = 73,
-			when = {
-				{ words = { "small" } },
-				{ words = { "book" } },
-			},
-			actions = {
-				{ set = { var = "type", value = 2839 } },
-				{ set = { var = "amount", value = 1 } },
-				{ set = { var = "price", value = 15 } },
-				{ say = "Do you want to buy a small book for %P gold?" },
-				{ set = { var = "topic", value = 1 } },
-			},
-		},
-		{
-			line = 98,
-			when = {
-				{ capture = 1 },
-				{ expr = 1, op = "<", rhs = { capture = 1 } },
-				{ words = { "small" } },
-				{ words = { "book" } },
-			},
-			actions = {
-				{ set = { var = "type", value = 2839 } },
-				{ set = { var = "amount", value = { capture = 1 } } },
-				{ set = { var = "price", value = { binary = { op = "*", lhs = 15, rhs = { capture = 1 } } } } },
-				{ say = "Do you want to buy %A small books for %P gold?" },
-				{ set = { var = "topic", value = 1 } },
-			},
-		},
-		{
 			line = 114,
 			when = {
 				{ words = { "worm" } },
@@ -507,38 +477,6 @@ npc:dialogue(NpcDialogue({
 			},
 			actions = {
 				{ repeatPrevious = true },
-			},
-		},
-		{
-			line = 119,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-				{ words = { "yes" } },
-				{ expr = { countMoney = true }, op = ">=", rhs = { session = "price" } },
-			},
-			actions = {
-				{ say = "Here you are." },
-				{ deleteMoney = true },
-				{ create = { item = { session = "type" } } },
-			},
-		},
-		{
-			line = 120,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-				{ words = { "yes" } },
-			},
-			actions = {
-				{ say = "Come back, when you have enough money." },
-			},
-		},
-		{
-			line = 121,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-			},
-			actions = {
-				{ say = "Hmm, but next time." },
 			},
 		},
 		{

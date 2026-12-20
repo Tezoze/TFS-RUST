@@ -792,6 +792,25 @@ def main():
         args.report.write_text(json.dumps(report, indent=1))
 
 
+def alt_titles(e, lp):
+    """Other names of a list line's item: the name without a leading colour (7.72 Gorn
+    sells the "Grey Small Book" as "small book"), the item page's title after a redirect,
+    and the shop name its notes give."""
+    out = []
+    bare = re.sub(r'^(?:grey|gray|black|blue|brown|green|red|white|yellow|orange|purple)\s+',
+                  '', plain(e['name']), flags=re.I)
+    if bare.lower() != plain(e['name']).lower():
+        out.append(bare)
+    if not lp:
+        return out
+    if lp['title'].lower() != e['target'].lower():
+        out.append(lp['title'])
+    m = re.search(r'name in shop is \[\[([^\]|]+)', infobox_field(lp['text'] or '', 'notes'))
+    if m:
+        out.append(m.group(1).strip())
+    return out
+
+
 def collect_lines(name, text, base, own, mapper, page, report):
     """The NPC's 8.60 window lines {(id, subtype): line} and the talk offers to keep."""
     lines = {}
@@ -818,10 +837,24 @@ def collect_lines(name, text, base, own, mapper, page, report):
             if kind == 'spell':
                 report['not_goods'].append((name, field, e['line'], 'spell'))
                 continue
+            if re.search(r'can only be (?:purchased|bought) by', infobox_field(ptext, 'notes'),
+                         re.I):
+                # the item page gates it ("Whisper Beer ... can only be purchased by those
+                # who are sent to buy it")
+                report['not_goods'].append((name, field, e['line'], 'quest-gated'))
+                protected |= mapper.talk_ids(e, direction, base, own)
+                continue
             if kind == 'rune':
                 got, err = mapper.rune(e, ptext, direction)
             else:
                 got, err = mapper.item(e, ptext, direction, own)
+                # Not found by the list line: try the name the item page itself goes by,
+                # the title a 2010 redirect leads to ("Whisper Beer" is "Bottle of Whisper
+                # Beer") or the shop name its notes give ("The name in shop is [[Trunk]]").
+                for alt in alt_titles(e, lp):
+                    if got:
+                        break
+                    got, _ = mapper.item(dict(e, target=alt, name=alt), ptext, direction, own)
             if err == 'spell':
                 report['not_goods'].append((name, field, e['line'], 'spell'))
                 continue

@@ -15,6 +15,7 @@ npc:shop({
 		{ id = 2835, buy = 8 }, -- sells Parchment 8 gp
 		{ id = 2837, buy = 15 }, -- sells Brown Book 15 gp
 		{ id = 2838, buy = 15 }, -- sells Black Book 15 gp
+		{ id = 2839, buy = 15 }, -- sells Grey Small Book 15 gp
 		{ id = 2853, buy = 5 }, -- sells Bag 5 gp
 		{ id = 2856, buy = 10 }, -- sells Present Box 10 gp
 		{ id = 2873, buy = 4 }, -- sells Bucket 4 gp
@@ -563,36 +564,6 @@ npc:dialogue(NpcDialogue({
 			},
 		},
 		{
-			line = 82,
-			when = {
-				{ words = { "small" } },
-				{ words = { "book" } },
-			},
-			actions = {
-				{ set = { var = "type", value = 2839 } },
-				{ set = { var = "amount", value = 1 } },
-				{ set = { var = "price", value = 15 } },
-				{ say = "Do you want to buy a small book for %P gold?" },
-				{ set = { var = "topic", value = 1 } },
-			},
-		},
-		{
-			line = 107,
-			when = {
-				{ capture = 1 },
-				{ expr = 1, op = "<", rhs = { capture = 1 } },
-				{ words = { "small" } },
-				{ words = { "book" } },
-			},
-			actions = {
-				{ set = { var = "type", value = 2839 } },
-				{ set = { var = "amount", value = { capture = 1 } } },
-				{ set = { var = "price", value = { binary = { op = "*", lhs = 15, rhs = { capture = 1 } } } } },
-				{ say = "Do you want to buy %A small books for %P gold?" },
-				{ set = { var = "topic", value = 1 } },
-			},
-		},
-		{
 			line = 123,
 			when = {
 				{ words = { "worm" } },
@@ -619,38 +590,6 @@ npc:dialogue(NpcDialogue({
 			},
 			actions = {
 				{ repeatPrevious = true },
-			},
-		},
-		{
-			line = 129,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-				{ words = { "yes" } },
-				{ expr = { countMoney = true }, op = ">=", rhs = { session = "price" } },
-			},
-			actions = {
-				{ say = "Here you are." },
-				{ deleteMoney = true },
-				{ create = { item = { session = "type" } } },
-			},
-		},
-		{
-			line = 130,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-				{ words = { "yes" } },
-			},
-			actions = {
-				{ say = "Come back, when you have enough money." },
-			},
-		},
-		{
-			line = 131,
-			when = {
-				{ expr = { session = "topic" }, op = "=", rhs = 1 },
-			},
-			actions = {
-				{ say = "Hmm, but next time." },
 			},
 		},
 	},

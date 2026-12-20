@@ -111,6 +111,25 @@ fn npcs_860_trade_through_the_window_at_8_60_prices() {
 
     // A quest offer the window cannot sell stays a talk offer (postman parcel price).
     assert!(hears(npc(&db, "Olrik"), "parcel"));
+
+    // Lines found through the item page: "Large Trunk kit" is the trunk kit (Large Trunk
+    // rev 309499: "The name in shop is Trunk"), "Grey Small Book" the 7.72 small book,
+    // "Cough Syrup" redirects to Flask of Cough Syrup (rev 136747).
+    assert_eq!(line(npc(&db, "Borkas"), 2794).buy_price, 10);
+    assert_eq!(line(npc(&db, "Gorn"), 2839).buy_price, 15);
+    let padreia = npc(&db, "Padreia");
+    assert_eq!(line(padreia, 4828).buy_price, 50);
+    assert!(opens_shop_on_trade(padreia));
+    // Whisper beer is sold only to those sent for it (Bottle of Whisper Beer rev 137807).
+    let karl = npc(&db, "Karl");
+    assert!(
+        karl.shop
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .all(|l| l.item_id != 6106)
+    );
 }
 
 #[test]
