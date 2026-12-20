@@ -1,0 +1,37 @@
+# 8.53 stacking rules (860: pvp_rules.stacking_rules; pvp_rules.rs `player_too_crowded`,
+# TOO_CROWDED). Wiki `Stacking` rev 278999: "The player on the top of the stack will be the
+# one who was first on the tile"; only the top player may use attack spells or sio a
+# player, the others get "It is too crowded here! You have to move first.". p1 walks
+# through onto p2's square (Optional PvP): p1, below, cannot heal p2 with exura sio (no mana
+# spent); p2, on top, heals p1.
+name sim_860_pvp_stacking
+version 860
+world optional
+seed 63
+beats 80
+arena 6
+player p1 0 0
+vocation p1 druid
+level p1 30
+skill p1 magic 20
+mana p1 500 500
+hp p1 100 200
+learn p1 exura sio
+premium p1
+player p2 1 0
+vocation p2 druid
+level p2 30
+skill p2 magic 20
+mana p2 500 500
+hp p2 100 200
+learn p2 exura sio
+premium p2
+at 2 p1 go e
+at 8 p1 go e
+at 30 p1 say exura sio "Parity p2"
+at 60 p2 say exura sio "Parity p1"
+expect 29 p1 pos 1 0
+expect 30..40 p1 hears It is too crowded here! You have to move first.
+expect 40 p2 hp = 100
+expect 40 p1 mana = 500
+expect 60..70 p1 hp > 100

@@ -236,10 +236,29 @@ pub enum Check {
     },
     Channel(u16),
     Got(u8),
+    /// `got <opcode> <bytes...>`: a packet with that opcode whose bytes after the opcode
+    /// contain the sequence.
+    GotBytes(u8, Vec<ByteTok>),
     TileHas {
         item: u16,
         count: Cmp,
     },
+    /// `holds`: like `has`, counting what lies inside containers on the tile too (a corpse).
+    TileHolds {
+        item: u16,
+        count: Cmp,
+    },
+}
+
+/// One element of a `got` byte sequence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ByteTok {
+    /// A hex byte (`05`, `0x05`).
+    Byte(u8),
+    /// `@<label>`: the actor's creature id as the client sees it (`u32`, little endian).
+    Id(String),
+    /// `'<text>'`: the text's bytes (`_` is a space), without a length.
+    Text(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -440,7 +459,18 @@ impl Expect {
                     count: Cmp::parse(rest, Some(AT_LEAST_ONE))?,
                 }
             }
-            (Subject::Tile(..), other) => bail!("a tile only takes `has`, not `{other}`"),
+            (Subject::Tile(..), "holds") => {
+                let (item, rest) = args
+                    .split_first()
+                    .ok_or_else(|| anyhow!("holds <type> [[<op>] <n>]"))?;
+                Check::TileHolds {
+                    item: item.parse()?,
+                    count: Cmp::parse(rest, Some(AT_LEAST_ONE))?,
+                }
+            }
+            (Subject::Tile(..), other) => {
+                bail!("a tile only takes `has` or `holds`, not `{other}`")
+            }
             (_, "pos") => match args {
                 [x, y] => Check::Pos(x.parse()?, y.parse()?, 0),
                 [x, y, z] => Check::Pos(x.parse()?, y.parse()?, z.parse()?),
@@ -497,7 +527,23 @@ impl Expect {
             },
             (_, "got") => match args {
                 [op] => Check::Got(parse_num_u8(op)?),
-                _ => bail!("got <opcode>"),
+                [op, bytes @ ..] => Check::GotBytes(
+                    parse_num_u8(op)?,
+                    bytes
+                        .iter()
+                        .map(|b| match b.strip_prefix('@') {
+                            Some(l) => Ok(ByteTok::Id(l.to_string())),
+                            None if b.starts_with('\'') => {
+                                Ok(ByteTok::Text(b.trim_matches('\'').replace('_', " ")))
+                            }
+                            None => Ok(ByteTok::Byte(u8::from_str_radix(
+                                b.strip_prefix("0x").unwrap_or(b),
+                                16,
+                            )?)),
+                        })
+                        .collect::<Result<_>>()?,
+                ),
+                _ => bail!("got <opcode> [<hex bytes or @label>...]"),
             },
             (_, "hears") => {
                 let (filter, rest) = match args.split_first() {
@@ -595,6 +641,16 @@ mod tests {
         assert_eq!(e.actor_label(), Some("n1"));
         let e = parse("expect 4 p1 got 0x7a");
         assert_eq!(e.check, Check::Got(0x7a));
+        let e = parse("expect 4 p1 got 0xf2 'Your_report'");
+        assert_eq!(
+            e.check,
+            Check::GotBytes(0xf2, vec![ByteTok::Text("Your report".into())])
+        );
+        let e = parse("expect 4 p1 got 0x91 @p2 05");
+        assert_eq!(
+            e.check,
+            Check::GotBytes(0x91, vec![ByteTok::Id("p2".into()), ByteTok::Byte(5)])
+        );
         let e = parse("expect 4 p1 slot left empty");
         assert!(matches!(e.check, Check::Slot { item: None, .. }));
         let e = parse("expect 4 p1 hears msg:22 You see");

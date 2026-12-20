@@ -1,0 +1,22 @@
+# 8.55 name reports and the 8.57 NPC/creature refusal (860: caps.name_reports,
+# rule_violation.rs `player_report_860`; client 0xF2 type 0, server 0xF2 answer, docs/860
+# CLIENT_860_SEND.md / CLIENT_860_RECV.md). Wiki `Updates/8.55` rev 305973 (report a name
+# in game), `Updates/8.57` rev 315140 (NPCs and creatures can no longer be reported). A name
+# report of p2 is sent; reports of the creature name "Rat" and of the NPC Rachel (standing
+# by) are refused.
+name sim_860_chat_report_name_npc_creature
+version 860
+seed 52
+beats 20
+arena 5
+player p1 0 0
+level p1 20
+player p2 1 0
+level p2 20
+npc n1 rachel -2 0
+at 2 p1 report name 0 p2 bad_name -
+at 6 p1 report name 0 =Rat bad_name -
+at 10 p1 report name 0 =Rachel bad_name -
+expect 2..5 p1 got 0xf2 'Your_report_has_been_sent.'
+expect 6..9 p1 got 0xf2 'A_player_with_this_name_does_not_exist.'
+expect 10..13 p1 got 0xf2 'A_player_with_this_name_does_not_exist.'

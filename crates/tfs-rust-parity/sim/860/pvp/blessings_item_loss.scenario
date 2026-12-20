@@ -1,0 +1,35 @@
+# 8.41 blessings and item loss (860: pvp_rules.blessing_death_rules; death.rs
+# `item_loss_permille_841`: a container is lost 100/70/45/25/10/0 % of the time with 0-5
+# blessings). Wiki `Death` rev 315355, `Blessings` rev 317823. p2 (no blessing) and p3
+# (all five) die carrying a backpack: p2's lies in its corpse, p3 keeps its own.
+name sim_860_pvp_blessings_item_loss
+version 860
+world normal
+seed 70
+beats 300
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+equip p2 bag 2854
+player p3 -1 0
+vocation p3 knight
+level p3 50
+hp p3 5 1000
+equip p3 bag 2854
+bless p3 31
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 100 p1 attack p3
+expect 99 p2 dead
+expect 99 tile 1 0 holds 2854 1
+expect 300 p3 dead
+expect 300 tile -1 0 has 4240        # p3's corpse
+expect 300 tile -1 0 holds 2854 0

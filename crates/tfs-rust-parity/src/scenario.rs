@@ -527,6 +527,13 @@ pub struct Scenario {
     pub hps: Vec<(String, i32, i32)>,
     /// `mana <player> <cur> <max>`.
     pub manas: Vec<(String, i32, i32)>,
+    /// `stamina <player> <minutes>`: the stamina the player logs in with (default 2520).
+    pub staminas: Vec<(String, u16)>,
+    /// `bless <player> <mask>`: the blessings bit mask the player logs in with.
+    pub blessings: Vec<(String, i8)>,
+    /// `offline <player> <seconds>`: the player logged out that long ago (a relog after
+    /// that much time offline: the login applies the offline stamina regeneration).
+    pub offlines: Vec<(String, u64)>,
     /// `wire`: trace each player's plaintext output per beat (`"k":"wire"`).
     pub wire: bool,
     /// `minfo`: trace each monster's body objects, bag, level and fist experience and
@@ -645,6 +652,9 @@ impl Scenario {
             levels: Vec::new(),
             hps: Vec::new(),
             manas: Vec::new(),
+            staminas: Vec::new(),
+            blessings: Vec::new(),
+            offlines: Vec::new(),
             learns: Vec::new(),
             wire: false,
             minfo: false,
@@ -679,6 +689,9 @@ impl Scenario {
             .chain(s.vocations.iter().map(|v| &v.0))
             .chain(s.levels.iter().map(|v| &v.0))
             .chain(s.hps.iter().chain(&s.manas).map(|v| &v.0))
+            .chain(s.staminas.iter().map(|v| &v.0))
+            .chain(s.blessings.iter().map(|v| &v.0))
+            .chain(s.offlines.iter().map(|v| &v.0))
             .chain(s.learns.iter().map(|v| &v.0));
         for label in setup_labels {
             if !matches!(
@@ -789,6 +802,10 @@ impl Scenario {
                     "normal" => tfs_rust_common::WorldType::Pvp,
                     "nonpvp" => tfs_rust_common::WorldType::NoPvp,
                     "enforced" => tfs_rust_common::WorldType::PvpEnforced,
+                    // The 8.53 names (`worldType` in config.lua takes them too).
+                    "optional" => tfs_rust_common::WorldType::NoPvp,
+                    "open" => tfs_rust_common::WorldType::Pvp,
+                    "hardcore" => tfs_rust_common::WorldType::PvpEnforced,
                     other => bail!("bad world type {other}"),
                 });
             }
@@ -949,6 +966,9 @@ impl Scenario {
             )),
             ("hp", 4) => self.hps.push((w[1].to_string(), int(2)?, int(3)?)),
             ("mana", 4) => self.manas.push((w[1].to_string(), int(2)?, int(3)?)),
+            ("stamina", 3) => self.staminas.push((w[1].to_string(), w[2].parse()?)),
+            ("bless", 3) => self.blessings.push((w[1].to_string(), w[2].parse()?)),
+            ("offline", 3) => self.offlines.push((w[1].to_string(), w[2].parse()?)),
             ("learn", n) if n >= 3 => self.learns.push((w[1].to_string(), w[2..].join(" "))),
             ("skill", 4 | 5) => self.skills.push(SkillSet {
                 label: w[1].to_string(),
@@ -1235,10 +1255,11 @@ impl Action {
                 kind: TalkKind::Private(t),
                 ..
             }
-            | Self::Report { target: t, .. }
             | Self::Violation { target: t, .. }
             | Self::VipAdd(t)
             | Self::VipRemove(t) => Some(t),
+            // `=<name>`: a report of a name that is no lab player (an NPC, a creature).
+            Self::Report { target: t, .. } if !t.starts_with('=') => Some(t),
             _ => None,
         }
     }

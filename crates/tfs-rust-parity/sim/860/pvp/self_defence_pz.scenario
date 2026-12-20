@@ -1,0 +1,35 @@
+# 8.5 self-defence without a PZ block, and the PZ-block / in-PZ icon bits (860:
+# pvp_rules.self_defence_without_pz_block, pvp_rules.rs `attack_blocks_pz`; caps.pz_icons
+# 850: bit 13 PZ block, bit 14 in PZ, read by the 8.60 client at 0x45d7f0/0x45d800). Wiki
+# `Updates/8.50` rev 320162 / `Skull System` rev 297293: on Open PvP fighting back against
+# an attacker gives no protection-zone block. p2 attacks p1 and gets the PZ block (icons
+# 0x2000); p1 hits back and only gets the fight swords (0x0080), so it walks into the
+# protection zone west of it, where it is told it is in a PZ (0x4000, with the swords: 0x4080).
+name sim_860_pvp_self_defence_pz
+version 860
+world normal
+seed 64
+beats 80
+arena 6
+pz -3 -1 -1 1
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 1000 1000
+at 1 p1 tactics 1 0 0
+at 1 p2 tactics 1 0 0
+at 2 p2 attack p1
+at 20 p1 attack p2
+at 60 p1 go w
+expect 2..60 p2 got 0xa2 00 20
+expect 2..60 p1 got 0xa2 80 00
+expect 2..60 not p1 got 0xa2 80 20
+expect 2..60 not p1 got 0xa2 00 20
+expect 60..80 p1 got 0xa2 80 40
+expect 80 p1 pos -1 0
+expect 80 p2 skull white
+expect 80 p1 skull none

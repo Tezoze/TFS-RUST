@@ -616,6 +616,18 @@ fn apply_skills(
         record.mana = *cur;
         record.manamax = *max;
     }
+    if let Some((_, minutes)) = scenario.staminas.iter().find(|v| v.0 == label) {
+        record.stamina = *minutes;
+    }
+    if let Some((_, mask)) = scenario.blessings.iter().find(|v| v.0 == label) {
+        record.blessings = *mask;
+    }
+    if let Some((_, secs)) = scenario.offlines.iter().find(|v| v.0 == label) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        record.lastlogout = now.saturating_sub(*secs);
+    }
     for k in scenario.skills.iter().filter(|k| k.label == label) {
         if k.skill == SkillName::Magic {
             record.maglevel = k.value.into();

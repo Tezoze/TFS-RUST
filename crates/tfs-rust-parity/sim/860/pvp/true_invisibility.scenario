@@ -1,0 +1,17 @@
+# 8.41 true invisibility (caps.monster_invis_removes_from_tile, from 841). Wiki
+# `Updates/8.41` rev 231312: "Invisible creatures will really be invisible for bots (It will
+# be impossible to aim missile runes on the coordinate of an invisible creature)". A stalker
+# casts invisibility (30 s, recast every few seconds); p1's client is told to remove it from
+# its square (0x6C) and never gets the 7.72 empty-outfit change (0x8E id, looktype 0) that
+# would keep it on the map.
+name sim_860_pvp_true_invisibility
+version 860
+seed 71
+beats 600
+arena 6
+player p1 0 0
+level p1 100
+hp p1 5000 5000
+monster m1 stalker 3 0
+expect 1..600 p1 got 0x6c
+expect 1..600 not p1 got 0x8e @m1

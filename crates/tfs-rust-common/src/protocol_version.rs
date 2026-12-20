@@ -83,11 +83,13 @@ pub struct ProtocolCaps {
     /// rune or item by sprite id, including on monsters, players, and yourself.
     pub hotkey_object_use: bool,
     /// Monster invisibility removes the body from the tile (`0x6C`) and puts it
-    /// back with `0x6A`. Off below protocol 780: 772 restores `OrgOutfit` and
-    /// sends an outfit packet (`crmain.cc:636-641`). From 780 the client no
-    /// longer receives the sprite (`800src/player.h` `sendCreatureChangeVisible`;
-    /// `map.cpp` `moveCreature` skips the step when `canSeeCreature` is false).
-    /// Players stay on the empty-outfit `0x8E` path in every version.
+    /// back with `0x6A`. Off below protocol 841: 772 restores `OrgOutfit` and
+    /// sends an outfit packet (`crmain.cc:636-641`). From 8.41 the client no
+    /// longer receives the creature: TibiaWiki `Updates/8.41` rev 231312, "Invisible
+    /// creatures will really be invisible for bots (It will be impossible to aim missile
+    /// runes on the coordinate of an invisible creature)". The OT 8.0 source
+    /// (`800src/player.h` `sendCreatureChangeVisible`) already did it, but CipSoft's 8.0
+    /// did not. Players stay on the empty-outfit `0x8E` path in every version.
     pub monster_invis_removes_from_tile: bool,
     /// Body offsets of the RSA block in the first packet: `(game, login)`. Counted from the
     /// start of the body handed to the parser (after the outer length; the adler checksum is
@@ -201,7 +203,7 @@ impl ProtocolCaps {
                 initial_buffer_position: if v >= 840 { 8 } else { 4 },
                 xtea_length_slack: if v >= 840 { 6 } else { 4 },
                 hotkey_object_use: v >= 780,
-                monster_invis_removes_from_tile: v >= 780,
+                monster_invis_removes_from_tile: v >= 841,
                 first_packet_rsa_offsets: if v >= 840 { Some((9, 21)) } else { None },
                 challenge_echo_inline: v >= 841,
                 max_outer_frame_len: if v >= 840 { Some(16392) } else { None },
@@ -338,9 +340,10 @@ mod tests {
     }
 
     #[test]
-    fn monster_invis_tile_remove_starts_at_780() {
+    fn monster_invis_tile_remove_starts_at_841() {
         assert!(!ProtocolVersion::V772.caps().monster_invis_removes_from_tile);
-        assert!(ProtocolVersion::V800.caps().monster_invis_removes_from_tile);
+        assert!(!ProtocolVersion::V800.caps().monster_invis_removes_from_tile);
+        assert!(ProtocolVersion::V860.caps().monster_invis_removes_from_tile);
         assert!(
             ProtocolVersion::V1098
                 .caps()

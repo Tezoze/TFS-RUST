@@ -401,7 +401,10 @@ impl ClientEncoder {
                 b.u8(0xF2)
                     .u8(*kind)
                     .u8(*reason)
-                    .str(&player_name(target))
+                    .str(&match target.strip_prefix('=') {
+                        Some(raw) => raw.replace('_', " "),
+                        None => player_name(target),
+                    })
                     .str(comment);
                 match kind {
                     0 => {

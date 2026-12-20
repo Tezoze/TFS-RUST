@@ -1,0 +1,36 @@
+# 8.4 party channel (860: caps.party_channel; data/versions/860/scripts/chatchannels/party.lua).
+# Wiki `Party Channel` rev 254560: the channel (id 9) is for party members only, its lines
+# reach only the party, and it closes when you leave the party (server `0xB3`). p3 is not
+# in the party and cannot join it. p4 stays, so the party (and p1's channel) go on.
+name sim_860_party_channel_leave
+version 860
+seed 41
+beats 60
+arena 5
+player p1 0 0
+level p1 20
+player p2 0 1
+level p2 20
+player p3 -1 0
+level p3 20
+player p4 1 1
+level p4 20
+at 1 p1 party invite p2
+at 2 p2 party join p1
+at 3 p1 party invite p4
+at 4 p4 party join p1
+at 6 p1 openchannel 9
+at 6 p2 openchannel 9
+at 6 p3 openchannel 9
+at 10 p2 channelsay 9 ready
+at 30 p2 party leave
+expect 9 p1 channel 9
+expect 9 p2 channel 9
+expect 9 not p3 channel 9
+expect 10..20 p1 hears from:p2 ready
+expect 10..20 not p3 hears ready
+expect 30..40 p2 hears You have left the party.
+expect 30..40 p2 got 0xb3
+expect 40 not p2 channel 9
+expect 40 p1 channel 9
+expect 30..40 p1 hears Parity p2 has left the party.

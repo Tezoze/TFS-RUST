@@ -1,0 +1,40 @@
+# 8.5 black skull (860: pvp_rules.black_skull_days 45; skulls.rs `player_record_murder`,
+# pvp_rules.rs `black_skull_blocks_target`). Wiki `Skull System` rev 297293: twice the
+# red-skull frags give a black skull (45 days) instead of a banishment; a black skull may not
+# attack unmarked characters. The lab's limits are the config defaults (red at 3 a day, the
+# ban/black limit at 6). p1 has 5 unjust kills today; killing p2 makes 6: black skull, p1
+# stays in the game, and its attack on the unmarked p3 is refused.
+name sim_860_pvp_black_skull
+version 860
+world normal
+seed 66
+beats 100
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+murder p1 600
+murder p1 700
+murder p1 800
+murder p1 900
+murder p1 1000
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+player p3 -3 0
+vocation p3 knight
+level p3 50
+hp p3 1000 1000
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 70 p1 attack p3
+expect 4..60 p1 hears Warning! The murder of Parity p2 was not justified.
+expect 60 p2 dead
+expect 60 p1 skull black
+expect 100 p1 alive
+expect 70..100 p1 hears You may not attack this person.
+expect 100 p3 hp = 1000

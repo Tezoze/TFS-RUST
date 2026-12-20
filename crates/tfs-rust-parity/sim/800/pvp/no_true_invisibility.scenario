@@ -1,0 +1,14 @@
+# Negative for the 8.41 true invisibility (caps.monster_invis_removes_from_tile is off
+# before 841; wiki `Updates/8.41` rev 231312 dates the change). On 8.0 an invisible stalker
+# stays on p1's map: it gets the 7.72 outfit change to looktype 0 (0x8E id 00 00,
+# `crmain.cc:636-641`).
+name sim_800_pvp_no_true_invisibility
+version 800
+seed 71
+beats 600
+arena 6
+player p1 0 0
+level p1 100
+hp p1 5000 5000
+monster m1 stalker 3 0
+expect 1..600 p1 got 0x8e @m1 00 00

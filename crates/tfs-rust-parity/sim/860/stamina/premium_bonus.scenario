@@ -1,0 +1,44 @@
+# Stamina premium bonus (860: stamina_rules.happy_minutes 120, happy_exp_percent 50; 8.41,
+# band widened to two hours in 8.55). Wiki `Stamina` rev 321565: "Within the first two hours
+# (hour 42 and 41), premium players will receive an experience bonus of 50% ... rounded
+# down". p1 (premium, full 42 h) gets 60 for a rotworm; p2 (premium, exactly 40 h = 2400
+# minutes, the band's lower edge) and p3 (free account, full) get 40.
+name sim_860_stamina_premium_bonus
+version 860
+seed 42
+beats 600
+arena 12
+player p1 0 -4
+vocation p1 knight
+level p1 20
+skill p1 sword 60
+equip p1 right 3280
+premium p1
+player p2 0 0
+vocation p2 knight
+level p2 20
+skill p2 sword 60
+equip p2 right 3280
+premium p2
+stamina p2 2400
+player p3 0 4
+vocation p3 knight
+level p3 20
+skill p3 sword 60
+equip p3 right 3280
+monster m1 rotworm 6 -4
+monster m2 rotworm 6 0
+monster m3 rotworm 6 4
+at 1 p1 tactics 1 1 0
+at 1 p2 tactics 1 1 0
+at 1 p3 tactics 1 1 0
+at 2 p1 attack m1
+at 2 p2 attack m2
+at 2 p3 attack m3
+expect 0 p1 stamina = 2520
+expect 600 m1 dead
+expect 600 m2 dead
+expect 600 m3 dead
+expect 2..600 p1 exp delta = 60
+expect 2..600 p2 exp delta = 40
+expect 2..600 p3 exp delta = 40

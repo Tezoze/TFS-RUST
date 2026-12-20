@@ -11,7 +11,7 @@ use tfs_rust_core::ids::{CreatureId, ItemId};
 use tfs_rust_core::parity_trace;
 
 use super::{Actor, loose_items, offset_z};
-use crate::sim::{Check, Expect, HearFilter, Outcome, Stat, Subject, TriesOf};
+use crate::sim::{ByteTok, Check, Expect, HearFilter, Outcome, Stat, Subject, TriesOf};
 
 /// Packets one player got in one beat (each starts with its opcode).
 type Received = Vec<(u32, Arc<[u8]>)>;
@@ -220,8 +220,19 @@ impl<'a> Checker<'a> {
         actors: &[Actor],
     ) -> std::result::Result<(bool, String), String> {
         if let Subject::Tile(dx, dy, dz) = e.subject {
+            if let Check::TileHolds { item, count } = e.check {
+                let objects = loose_items(world, offset_z(dx, dy, dz));
+                let n: i64 = objects
+                    .iter()
+                    .map(|(iid, _)| count_in(world, *iid, item, 0))
+                    .sum();
+                return Ok((
+                    count.holds(n),
+                    format!("{n} of {item} on the tile or inside its containers"),
+                ));
+            }
             let Check::TileHas { item, count } = e.check else {
-                return Err("a tile only takes `has`".into());
+                return Err("a tile only takes `has` or `holds`".into());
             };
             let pos = offset_z(dx, dy, dz);
             let objects = loose_items(world, pos);
@@ -255,6 +266,32 @@ impl<'a> Checker<'a> {
                     .collect();
                 let hit = got.iter().any(|o| *o == format!("{op:02x}"));
                 return Ok((hit, format!("opcodes received: [{}]", got.join(" "))));
+            }
+            Check::GotBytes(op, toks) => {
+                let mut want = Vec::new();
+                for t in toks {
+                    match t {
+                        ByteTok::Byte(b) => want.push(*b),
+                        ByteTok::Text(t) => want.extend_from_slice(t.as_bytes()),
+                        ByteTok::Id(l) => {
+                            let id = actors
+                                .iter()
+                                .find(|a| a.label == *l)
+                                .ok_or_else(|| format!("unknown actor `{l}`"))?
+                                .wire;
+                            want.extend_from_slice(&id.to_le_bytes());
+                        }
+                    }
+                }
+                let seen: Vec<String> = self
+                    .packets(label, e)
+                    .filter(|p| p[0] == *op)
+                    .map(|p| p.iter().map(|b| format!("{b:02x}")).collect::<String>())
+                    .collect();
+                let hit = self
+                    .packets(label, e)
+                    .any(|p| p[0] == *op && contains(&p[1..], &want));
+                return Ok((hit, format!("{op:02x} packets: [{}]", seen.join(" "))));
             }
             _ => {}
         }
@@ -355,8 +392,14 @@ impl<'a> Checker<'a> {
                     format!("in channel {id}: {}", normal || private),
                 )
             }
-            Check::TileHas { .. } => return Err("`has` needs a tile".into()),
-            Check::Alive | Check::Dead | Check::Hears { .. } | Check::Got(_) => {
+            Check::TileHas { .. } | Check::TileHolds { .. } => {
+                return Err("`has` and `holds` need a tile".into());
+            }
+            Check::Alive
+            | Check::Dead
+            | Check::Hears { .. }
+            | Check::Got(_)
+            | Check::GotBytes(..) => {
                 unreachable!("handled above")
             }
         })

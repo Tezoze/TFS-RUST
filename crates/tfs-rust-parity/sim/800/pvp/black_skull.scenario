@@ -1,0 +1,36 @@
+# Negative for the 8.5 black skull (800: black_skull_days 0). On 8.0 the 6th unjust kill
+# of the day is the 7.72 banishment (`enqueue_unjust_kill_banishment`, a red skull and a
+# kick): p1 never shows a black skull. (The lab does not run the connection kick queue, so
+# the kick itself is not checked.)
+name sim_800_pvp_black_skull
+version 800
+world normal
+seed 66
+beats 100
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+murder p1 600
+murder p1 700
+murder p1 800
+murder p1 900
+murder p1 1000
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+player p3 -3 0
+vocation p3 knight
+level p3 50
+hp p3 1000 1000
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 70 p1 attack p3
+expect 4..60 p1 hears Warning! The murder of Parity p2 was not justified.
+expect 60 p2 dead
+expect 60 p1 skull red
+expect 100 not p1 skull black

@@ -1,0 +1,14 @@
+# Negative for the 8.53 Optional PvP walk-through (800: optional_pvp_walk_through_ms 0;
+# tibia.com news 1107 dates it to 8.53). On an 8.0 non-PvP world two quick steps into
+# another player are both refused.
+name sim_800_pvp_no_walk_through
+version 800
+world nonpvp
+seed 62
+beats 40
+arena 6
+player p1 0 0
+player p2 1 0
+at 2 p1 go e
+at 8 p1 go e
+expect 40 p1 pos 0 0
