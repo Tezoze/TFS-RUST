@@ -1,5 +1,7 @@
--- Groundshaker (8.60). TibiaWiki "Groundshaker" rev 280622 (2010-02-15): physical damage in a 3 tile radius.
--- Damage (TibiaWiki "Formulae" rev 322095 (2010-08-22)): 0.5 * (skill + attack) + level / 5 to 1.1 * (skill + attack) + level / 5.
+-- Groundshaker (8.0). Level 33, 160 mana, premium knights, a 36 square area around the caster:
+-- TibiaWiki "Groundshaker" rev 120119 (2007-08-29), unchanged at 8.60 (rev 280622, 2010-02-15).
+-- Damage: the 2007 page has no formula, so this is the 8.60 one (TibiaWiki "Formulae" rev 322095
+-- (2010-08-22)): 0.5 * (skill + attack) + level / 5 to 1.1 * (skill + attack) + level / 5.
 local combat = Combat()
 combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_PHYSICALDAMAGE)
 combat:setParameter(COMBAT_PARAM_EFFECT, CONST_ME_GROUNDSHAKER)
@@ -29,6 +31,8 @@ spell:mana(160)
 spell:isPremium(true)
 spell:isAggressive(true)
 spell:vocation("Knight", "Elite Knight")
-spell:group(1) -- 8.1 attack group
-spell:groupCooldown(2000)
+if CLIENT_VERSION >= 810 then
+	spell:group(1) -- 8.1 attack group
+	spell:groupCooldown(2000)
+end
 spell:register()

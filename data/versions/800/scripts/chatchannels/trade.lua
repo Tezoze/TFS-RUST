@@ -1,6 +1,7 @@
--- 7.9 (TibiaWiki `Updates/7.9` rev 257208; `Advertising Channel` rev 281260, then called
--- "Trade"): the Trade channel is for characters with a vocation; characters without one use
--- Trade-Rookgaard. Senior tutors and above can open both.
+-- 7.9 (TibiaWiki `Updates/7.9` rev 128289, 2007, and rev 257208; `Trade Channel` rev 120522,
+-- 2007; `Advertising Channel` rev 281260, then called "Trade"): the Trade channel is for
+-- characters with a vocation; characters without one use Trade-Rookgaard. Senior tutors and
+-- above can open both.
 local channel = Channel(5, "Trade")
 
 function channel.canJoin(player)

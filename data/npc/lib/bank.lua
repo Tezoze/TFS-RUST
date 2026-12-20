@@ -2,7 +2,7 @@
 --
 -- Generic: any NPC's rules can name these as `custom` actions without registering them
 -- (`NpcSharedAction`). The rules that use them are the catalog
--- `data/versions/860/npc/catalogs/bank_860.lua`; see docs/860/BANK_860.md.
+-- `data/versions/800/npc/catalogs/bank_800.lua`; see docs/860/BANK_860.md.
 --
 -- The engine applies the rules of the shard (`formulas.bank`): the 8.40 limit of junior
 -- accounts (characters without a vocation) and the 8.60 capacity check on withdrawals.

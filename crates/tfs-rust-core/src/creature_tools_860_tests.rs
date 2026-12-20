@@ -1,6 +1,6 @@
-//! 8.60 creature tools and liquids run through the use dispatcher: skinning and dusting
-//! (`data/versions/860/scripts/actions/tools/skinning.lua`, 7.8) and the 7.9 slime that
-//! cannot kill (`data/versions/860/scripts/actions/other/fluids.lua`).
+//! 7.8-7.9 creature tools and liquids run through the use dispatcher on 8.0 and 8.60:
+//! skinning and dusting (`data/versions/800/scripts/actions/tools/skinning.lua`, 7.8) and the
+//! 7.9 slime that cannot kill (`data/versions/800/scripts/actions/other/fluids.lua`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -46,9 +46,16 @@ fn action_ids(version: ProtocolVersion) -> Vec<u16> {
 }
 
 fn world_860(items: HashMap<ItemTypeId, tfs_rust_content::otb::ItemType>) -> GameWorld {
+    world_for(ProtocolVersion::V860, items)
+}
+
+fn world_for(
+    version: ProtocolVersion,
+    items: HashMap<ItemTypeId, tfs_rust_content::otb::ItemType>,
+) -> GameWorld {
     register_lua_mutation_hooks();
     let mut world = minimal_world();
-    world.mechanics = crate::formulas::Mechanics::for_version(ProtocolVersion::V860);
+    world.mechanics = crate::formulas::Mechanics::for_version(version);
     world.items_db = Arc::new(ItemDatabase {
         items,
         client_to_server: HashMap::new(),
@@ -56,7 +63,7 @@ fn world_860(items: HashMap<ItemTypeId, tfs_rust_content::otb::ItemType>) -> Gam
     let root = data_root();
     let mut runtime = LuaRuntime::new().expect("runtime");
     runtime
-        .set_data_paths(DataPaths::for_version(&root, ProtocolVersion::V860))
+        .set_data_paths(DataPaths::for_version(&root, version))
         .expect("data paths");
     load_data_lib(&runtime, &root).expect("data lib");
     runtime.register_data_lib_native().expect("native lib");
@@ -105,9 +112,11 @@ fn use_with(
 }
 
 #[test]
-fn skinning_registers_for_860_only() {
-    let v860 = action_ids(ProtocolVersion::V860);
-    assert!(v860.contains(&OBSIDIAN_KNIFE.get()) && v860.contains(&BLESSED_WOODEN_STAKE.get()));
+fn skinning_registers_from_800() {
+    for version in [ProtocolVersion::V800, ProtocolVersion::V860] {
+        let ids = action_ids(version);
+        assert!(ids.contains(&OBSIDIAN_KNIFE.get()) && ids.contains(&BLESSED_WOODEN_STAKE.get()));
+    }
     let v772 = action_ids(ProtocolVersion::V772);
     assert!(!v772.contains(&OBSIDIAN_KNIFE.get()) && !v772.contains(&BLESSED_WOODEN_STAKE.get()));
 }
@@ -166,11 +175,21 @@ fn obsidian_knife_skins_a_dead_dragon() {
 /// before the character dies.
 #[test]
 fn slime_poison_cannot_kill_on_860() {
+    slime_poison_cannot_kill(ProtocolVersion::V860);
+}
+
+/// The 7.9 slime on 8.0 ("Updates/7.9" rev 128289, "Slime (Liquid)" rev 113953, both 2007).
+#[test]
+fn slime_poison_cannot_kill_on_800() {
+    slime_poison_cannot_kill(ProtocolVersion::V800);
+}
+
+fn slime_poison_cannot_kill(version: ProtocolVersion) {
     let mut items = HashMap::new();
     let mut vial = pickup_item_type(VIAL);
     vial.group = tfs_rust_content::otb::ItemType::GROUP_FLUID;
     items.insert(VIAL, vial);
-    let mut world = world_860(items);
+    let mut world = world_for(version, items);
     let pos = Position::new(100, 100, 7);
     let cid = add_player(&mut world, pos);
     if let Some(p) = world.creatures.player_mut(cid) {

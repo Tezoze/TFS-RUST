@@ -26,7 +26,7 @@ mirrors it: `bank = { juniorLimit = 1000, withdrawNeedsCapacity = true }`.
 
 ## Dialogue
 
-`data/versions/860/npc/catalogs/bank_860.lua` (key `bank-860`). The lines marked "wiki" in
+`data/versions/800/npc/catalogs/bank_800.lua` (key `bank-800`, loaded on 8.0 and 8.60). The lines marked "wiki" in
 `data/npc/lib/bank.lua` are quoted by "Bank Account" rev 211905: the four balance tiers,
 Paulie's junior line, the confirm and done lines of deposit, withdraw and transfer, and the
 answers to 0 gold. The "bank" answer is Jessica's (Jessica/Transcripts rev 300840). The 2010
@@ -46,8 +46,9 @@ Amounts are read from the message, so they are not capped at 500 like `%1`.
 
 TibiaWiki "Banker NPCs" rev 278434 lists Ebenizer, Eva, Ferks, Finarfin, Jefrey, Jessica,
 Murim, Muzir, Naji, Paulie, Raffael, Rokyn, Suzy, Tesha and Znozel. The 7.72 data has
-Ebenizer, Eva, Ferks, Muzir, Rokyn, Suzy and Tesha; their 860 overlays append `bank-860`
-before `gen-bank`. Six are hand-written copies of the base script; Tesha's is written by
+Ebenizer, Eva, Ferks, Muzir, Rokyn, Suzy and Tesha; their 800 overlays append `bank-800`
+before `gen-bank` (the bank is 7.9). Six are hand-written copies of the base script, and so is
+Tesha's 800 one; her 860 one (trade window plus bank) is written by
 `tools/npc-trades-860/build_npc_trades_860.py` (`BANKERS_860`), which now leaves files it
 did not generate alone. Tezila and Briasol were jewellers in 2010 (revs 318099, 317961) and
 keep the 7.72 coin change only.

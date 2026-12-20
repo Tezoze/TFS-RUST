@@ -108,4 +108,18 @@ mod overlay_tests {
         let base_trade = base.iter().find(|c| c.id == 5).expect("trade");
         assert!(base_trade.public && base_trade.can_join.is_none());
     }
+
+    /// 7.9 brought the Rookgaard trade channel and the trade channel rules; the Party
+    /// channel is 8.1 (data/versions/860).
+    #[test]
+    fn version_800_channels_come_from_the_overlay() {
+        let v800 = channels(ProtocolVersion::V800);
+        let find = |id: u16| v800.iter().find(|c| c.id == id);
+        let rook = find(8).expect("Trade-Rookgaard on 8.0");
+        assert_eq!(rook.name, "Trade-Rookgaard");
+        assert!(rook.can_join.is_some());
+        let trade = find(5).expect("trade");
+        assert!(!trade.public && trade.can_join.is_some());
+        assert!(find(9).is_none(), "the Party channel is 8.1");
+    }
 }

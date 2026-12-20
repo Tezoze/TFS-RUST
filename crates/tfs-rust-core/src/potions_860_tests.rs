@@ -1,6 +1,7 @@
 //! The 8.60 potion action (`data/versions/860/scripts/actions/other/potions.lua`) run
 //! through the use dispatcher on a world: heal range, the empty flask, the vocation and
-//! level restriction, and that 7.72 has no potions.
+//! level restriction, and that 7.72 has no potions. 8.0 has only the skill potions
+//! (`data/versions/800/scripts/actions/other/potions.lua`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -49,9 +50,13 @@ fn stackable(id: ItemTypeId) -> ItemType {
 }
 
 fn potion_world() -> (GameWorld, CreatureId, Position) {
+    potion_world_for(ProtocolVersion::V860)
+}
+
+fn potion_world_for(version: ProtocolVersion) -> (GameWorld, CreatureId, Position) {
     register_lua_mutation_hooks();
     let mut world = minimal_world();
-    world.mechanics = crate::formulas::Mechanics::for_version(ProtocolVersion::V860);
+    world.mechanics = crate::formulas::Mechanics::for_version(version);
     let mut items = HashMap::new();
     for id in [
         HEALTH_POTION,
@@ -73,7 +78,7 @@ fn potion_world() -> (GameWorld, CreatureId, Position) {
     let root = data_root();
     let mut runtime = LuaRuntime::new().expect("runtime");
     runtime
-        .set_data_paths(DataPaths::for_version(&root, ProtocolVersion::V860))
+        .set_data_paths(DataPaths::for_version(&root, version))
         .expect("data paths");
     load_data_lib(&runtime, &root).expect("data lib");
     runtime.register_data_lib_native().expect("native lib");
@@ -143,6 +148,60 @@ fn potions_register_for_860_only() {
     }
     let v772 = ids(ProtocolVersion::V772);
     assert!(!v772.contains(&20266) && !v772.contains(&7643));
+    assert!(!v772.contains(&7439));
+    // 8.0: the skill potions only; health and mana potions are 8.1.
+    let v800 = ids(ProtocolVersion::V800);
+    for id in [7439, 7440, 7443] {
+        assert!(v800.contains(&id), "8.0 skill potion {id} has no action");
+    }
+    assert!(!v800.contains(&20266) && !v800.contains(&7643) && !v800.contains(&7876));
+}
+
+/// 8.0 skill potions as the 2007 pages give them: Berserk +5 melee with fist, -10
+/// shielding, 10 minutes ("Berserk Potion" rev 122775); Bullseye +5 distance for 30 minutes
+/// ("Bullseye Potion" rev 127946); Mastermind for sorcerers and druids (rev 113724).
+#[test]
+fn skill_potions_on_800_use_the_2007_values() {
+    use crate::player::combat::SkillNr;
+    let (mut world, cid, pos) = potion_world_for(ProtocolVersion::V800);
+    let level = |w: &GameWorld, s| w.creatures.player(cid).unwrap().skill_level(s);
+
+    let potion = hold(&mut world, cid, BERSERK_POTION, 1);
+    drink(&mut world, cid, potion, cid, pos);
+    assert_eq!(level(&world, SkillNr::Sword), 15);
+    assert_eq!(level(&world, SkillNr::Club), 15);
+    assert_eq!(level(&world, SkillNr::Fist), 15, "fist too in 2007");
+    assert_eq!(level(&world, SkillNr::Shielding), 0);
+    assert_eq!(count_of(&world, BERSERK_POTION), 0);
+
+    world.clock.server_ms += 2000;
+    let mind = hold(&mut world, cid, MASTERMIND_POTION, 1);
+    drink(&mut world, cid, mind, cid, pos);
+    assert_eq!(
+        count_of(&world, MASTERMIND_POTION),
+        1,
+        "knights may not drink it"
+    );
+
+    world.clock.server_ms += 2000;
+    let eye = hold(&mut world, cid, BULLSEYE_POTION, 1);
+    drink(&mut world, cid, eye, cid, pos);
+    assert_eq!(level(&world, SkillNr::Distance), 15);
+    assert_eq!(
+        level(&world, SkillNr::Sword),
+        10,
+        "one slot: Bullseye replaces Berserk"
+    );
+    for _ in 0..(30 * 60 - 1) {
+        world.process_skills();
+    }
+    assert_eq!(level(&world, SkillNr::Distance), 15);
+    world.process_skills();
+    assert_eq!(
+        level(&world, SkillNr::Distance),
+        10,
+        "gone after 30 minutes"
+    );
 }
 
 #[test]

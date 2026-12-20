@@ -1,6 +1,9 @@
--- 7.8 skinning (Obsidian Knife) and dusting (Blessed Wooden Stake), 8.60 rules.
--- TibiaWiki as of 8.60: "Skinning" rev 265644 (2009-10-22), "Obsidian Knife" rev 321494
--- (2010-08-19), "Blessed Wooden Stake" rev 317453 (2010-08-04).
+-- 7.8 skinning (Obsidian Knife) and dusting (Blessed Wooden Stake), from 8.0 on.
+-- TibiaWiki before 8.1: "Skinning" rev 121730 (2007-09-14), "Obsidian Knife" rev 128387
+-- (2007-11-21), "Blessed Wooden Stake" rev 113225 (2007-07-16): the same creatures, products and
+-- green / yellow sparks as at 8.60 ("Skinning" rev 265644, "Obsidian Knife" rev 321494,
+-- "Blessed Wooden Stake" rev 317453). The 2007 page says a body can be skinned "10 seconds
+-- after its death and before it starts to rot"; the first 10 seconds are not modelled.
 --  * The tool is used on a body in its first decay state (the corpse a creature leaves);
 --    after that the body has rotted and cannot be skinned again.
 --  * Success: a green spark and the product appears in the same container as the tool.

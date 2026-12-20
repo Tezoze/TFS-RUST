@@ -1,11 +1,11 @@
--- 8.60 banker: data/npc/scripts/rokyn.lua plus the bank account (catalog bank_860,
--- docs/860/BANK_860.md). Hand-written overlay; keep in step with the base script.
+-- 7.9 banker (8.0 and 8.60): data/npc/scripts/suzy.lua plus the bank account (catalog
+-- bank_800, docs/860/BANK_860.md). Hand-written overlay; keep in step with the base script.
 
-local npc = NpcType("Rokyn")
-npc:appearance({ lookType = 160, lookHead = 58, lookBody = 87, lookLegs = 57, lookFeet = 95 })
+local npc = NpcType("Suzy")
+npc:appearance({ lookType = 136, lookHead = 78, lookBody = 10, lookLegs = 96, lookFeet = 95 })
 npc:movement({ radius = 2, speed = 10 })
 npc:health(100)
-npc:sex(1)
+npc:sex(0)
 npc:race(1)
 
 local rules = {}
@@ -18,7 +18,7 @@ NpcAppendRules(rules, {
 			{ select = true },
 		},
 		actions = {
-			{ say = "Hiho, Hiho, %N! What can I do for you?" },
+			{ say = "Welcome %N! What can I do for you?" },
 		},
 	},
 	{
@@ -36,17 +36,6 @@ NpcAppendRules(rules, {
 		line = 15,
 		when = {
 			{ situation = "address" },
-			{ words = { "hiho$" } },
-			{ select = true },
-		},
-		actions = {
-			{ repeatPrevious = true },
-		},
-	},
-	{
-		line = 16,
-		when = {
-			{ situation = "address" },
 			{ select = true },
 		},
 		actions = {
@@ -54,19 +43,19 @@ NpcAppendRules(rules, {
 		},
 	},
 	{
-		line = 17,
+		line = 16,
 		when = {
 			{ situation = "busy" },
 			{ words = { "hello$" } },
 			{ select = true },
 		},
 		actions = {
-			{ say = "Hey, %N gimme a minute, ok?" },
+			{ say = "Sorry %N, I am already talking to a customer. Please wait." },
 			{ queue = true },
 		},
 	},
 	{
-		line = 18,
+		line = 17,
 		when = {
 			{ situation = "busy" },
 			{ words = { "hi$" } },
@@ -77,18 +66,7 @@ NpcAppendRules(rules, {
 		},
 	},
 	{
-		line = 19,
-		when = {
-			{ situation = "busy" },
-			{ words = { "hiho$" } },
-			{ select = true },
-		},
-		actions = {
-			{ repeatPrevious = true },
-		},
-	},
-	{
-		line = 20,
+		line = 18,
 		when = {
 			{ situation = "busy" },
 			{ select = true },
@@ -98,17 +76,17 @@ NpcAppendRules(rules, {
 		},
 	},
 	{
-		line = 21,
+		line = 19,
 		when = {
 			{ situation = "vanish" },
 			{ select = true },
 		},
 		actions = {
-			{ say = "Yeah, bye." },
+			{ say = "Good bye." },
 		},
 	},
 	{
-		line = 23,
+		line = 21,
 		when = {
 			{ words = { "bye" } },
 		},
@@ -118,7 +96,7 @@ NpcAppendRules(rules, {
 		},
 	},
 	{
-		line = 24,
+		line = 22,
 		when = {
 			{ words = { "farewell" } },
 		},
@@ -127,34 +105,34 @@ NpcAppendRules(rules, {
 		},
 	},
 	{
-		line = 26,
+		line = 23,
 		when = {
 			{ words = { "job" } },
 		},
 		actions = {
-			{ say = "I can change money for you." },
+			{ say = "I work in this bank. I can change money for you." },
 		},
 	},
 	{
-		line = 27,
+		line = 24,
 		when = {
 			{ words = { "name" } },
 		},
 		actions = {
-			{ say = "I am Rokyn Pursesniffer, son of Fire, proud member of the Molten Rock fellowship." },
+			{ say = "I am Suzy." },
 		},
 	},
 	{
-		line = 28,
+		line = 25,
 		when = {
 			{ words = { "time" } },
 		},
 		actions = {
-			{ say = "It is exactly %T right now." },
+			{ say = "It is exactly %T." },
 		},
 	},
 })
-NpcAppendRules(rules, NpcCatalogs["bank-860"])
+NpcAppendRules(rules, NpcCatalogs["bank-800"])
 NpcAppendRules(rules, NpcCatalogs["gen-bank"])
 npc:dialogue(NpcDialogue({
 	policy = "queued_single_focus",

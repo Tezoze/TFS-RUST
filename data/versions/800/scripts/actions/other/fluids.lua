@@ -1,8 +1,9 @@
--- 8.60 copy of data/scripts/actions/other/fluids.lua (772 UseLiquidContainer, `moveuse.cc:1692-1818`)
+-- 7.9 copy of data/scripts/actions/other/fluids.lua (772 UseLiquidContainer, `moveuse.cc:1692-1818`)
 -- with the 7.9 slime: "Poison Damage when drinking slime has been reduced and will stop before the
--- character dies" (TibiaWiki "Updates/7.9" rev 257208). The damage is a poison field's
--- (TibiaWiki "Slime (Liquid)" rev 277578, 2010-01-15: "Damage is equal to the damage from a
--- Poison Field"): the poison field's pool of 100 (items.ron 2121 `cycles: 100`) instead of 200.
+-- character dies" (TibiaWiki "Updates/7.9" rev 128289, 2007-11-20; still so in rev 257208, 2009).
+-- The damage is a poison field's (TibiaWiki "Slime (Liquid)" rev 113953, 2007-07-17, and rev
+-- 277578, 2010-01-15: "Damage is equal to the damage from a Poison Field"): the poison field's
+-- pool of 100 (items.ron 2121 `cycles: 100`) instead of 200.
 -- Fill LIQUIDSOURCE → pour empty dest container → drink iff dest is self → else spill 2886.
 -- Mana and life amounts are `DrinkPotion` (`magic.cc:4327`): 100±50 and 50±25 on the glibc stream.
 

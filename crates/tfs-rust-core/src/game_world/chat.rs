@@ -1611,7 +1611,10 @@ impl GameWorld {
             ConditionType::Outfit => {
                 self.announce_condition_outfit(cid, /*started=*/ true);
             }
-            ConditionType::Attributes if self.mechanics.profile.buff_spells => {
+            ConditionType::Attributes
+                if self.mechanics.profile.buff_spells
+                    || self.mechanics.profile.skill_conditions =>
+            {
                 self.spell_buff_changed(cid);
             }
             _ => {}
@@ -1663,7 +1666,10 @@ impl GameWorld {
                     kind.base_mut().drunkenness = 0;
                 }
             }
-            ConditionType::Attributes if self.mechanics.profile.buff_spells => {
+            ConditionType::Attributes
+                if self.mechanics.profile.buff_spells
+                    || self.mechanics.profile.skill_conditions =>
+            {
                 self.spell_buff_changed(cid);
             }
             _ => {}
@@ -1771,9 +1777,9 @@ pub(crate) fn active_condition_from_apply_spec(
         None
     };
 
-    // 8.0 skill potions and other timed skill / magic-level changes (`buffSpells`).
+    // 8.0 skill potions and other timed skill / magic-level changes (`skillConditions`).
     if ctype == ConditionType::Attributes
-        && profile.buff_spells
+        && (profile.skill_conditions || profile.buff_spells)
         && (spec.skills.iter().any(|&v| v != 0) || spec.magic_points != 0)
     {
         let buff = crate::condition::SpellBuff {

@@ -63,6 +63,7 @@ formulas = {
   -- 8.4 buff spells (utito/utamo tempo, utito/utamo tempo san, the four "mas sio" party spells)
   -- and timed skill and magic-level conditions from scripts (the skill potions).
   buffSpells = true,
+  skillConditions = true, -- 8.0 skill potions (also on through buffSpells)
   -- 8.4: in group mode attack spells and runes hold the next weapon swing for their exhaust;
   -- healing and support spells do not (tibia.com news 890).
   attackSpellsDelaySwing = true,

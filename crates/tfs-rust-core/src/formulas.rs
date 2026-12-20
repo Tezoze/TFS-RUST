@@ -663,6 +663,10 @@ pub struct MechanicsProfile {
     /// buffs) and timed skill and magic-level conditions from scripts (the 8.0 skill
     /// potions) (`formulas.buffSpells`). Off before 8.4 and on 10.98.
     pub buff_spells: bool,
+    /// 8.0 timed skill and magic-level conditions from scripts (`formulas.skillConditions`):
+    /// the Ice Islands skill potions ("Updates/8.00", "Berserk Potion" rev 122775). Off
+    /// before 8.0 and on 10.98; [`Self::buff_spells`] turns them on as well.
+    pub skill_conditions: bool,
     /// 8.60 haste speed `BaseSpeed * 1.3 - a` and `BaseSpeed * 1.7 - b`
     /// (`formulas.hasteOffsets`, TibiaWiki "Formulae" rev 322095, 2010-08-22: 24 and 56).
     /// `None` is the 7.72 30 % and 70 %.
@@ -676,8 +680,8 @@ pub struct MechanicsProfile {
     pub unified_spell_text: bool,
     /// Summer 2007 (8.0) spell rules (`formulas.spellRules2007`): Find Person costs its mana
     /// even when the name is offline, unknown or ambiguous, and Heal Friend no longer heals
-    /// through walls (TibiaWiki "Find Person" rev 257871, "Heal Friend" rev 277544). On for
-    /// the 8.60 shard; the 8.0 shard keeps the 7.72 checks unless its formulas turn it on.
+    /// through walls (TibiaWiki "Find Person" rev 111694 and "Heal Friend" rev 120147, 2007;
+    /// rev 257871 and 277544, 2010). On from 8.0.
     pub spell_rules_2007: bool,
     /// 8.6 "no loot bags" (`formulas.corpseLootLoose`): a dead monster's loot lies loose in
     /// its corpse instead of in a bag (TibiaWiki Updates/8.6). Off: the 7.72 spawn bag.
@@ -778,13 +782,14 @@ pub struct StaminaRules {
     /// `0` = no half band. TibiaWiki `Stamina` (rev 196009, 2008; rev 321565, 2010-08-20):
     /// "the last 14 hours of hunting will only yield half the experience"; the 8.60 client
     /// says "You have %d hours and %d minutes left and receive 50% less experience and no
-    /// loot". 7.8 had it, but the 8.0 profile keeps its old behaviour (`halfExpMinutes`).
+    /// loot". 7.8 had it (`Stamina` rev 48409, 2006-08-11), so it is on from 780.
     pub half_exp_minutes: u16,
     /// Stamina is spent only on creature kills that give experience, at least this many
     /// minutes per kill; `0` = spent while in combat (`drainSeconds`). TibiaWiki `Stamina`
     /// rev 321565 (2010-08-20): "Stamina is only drained when you are gaining experience
     /// after killing a monster ... The minimum stamina you can lose is two minutes". The
-    /// 2008 page (rev 196009) already says so for 7.8; the 8.0 profile keeps combat drain.
+    /// 2006 page (rev 48409) already says stamina is "only drained when you are gaining
+    /// experience after killing a monster" but names no minimum: 1 from 7.8, 2 from 8.41.
     pub kill_minutes: u16,
 }
 
@@ -851,8 +856,7 @@ impl BankRules {
 /// PvP, death and protection-zone rules added between 7.8 and 8.60 (`data/formulas/<era>.lua`
 /// `pvp`). Each field names the update TibiaWiki dates it to; see `docs/860/README.md`.
 ///
-/// The 7.72, 8.0 and 10.98 shards keep [`PvpRules::CLASSIC`]: the 8.0 shard stays on its
-/// 7.72 PvP rules, so the dated rules start with the 8.60 shard.
+/// The 7.72 and 10.98 shards keep [`PvpRules::CLASSIC`]; the 8.0 shard gets the 7.8 rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PvpRules {
     /// 7.8 (tibia.com news 394 and 399; TibiaWiki `Updates/7.8` has no revision before
@@ -907,9 +911,8 @@ impl PvpRules {
     };
 
     /// Rules for a client version: each rule from the update the wiki dates it to.
-    /// The 8.0 shard and below keep [`Self::CLASSIC`].
     pub fn for_version(raw: u16) -> Self {
-        if raw <= 800 {
+        if raw < 780 {
             return Self::CLASSIC;
         }
         Self {
@@ -928,7 +931,8 @@ impl PvpRules {
 }
 
 impl StaminaRules {
-    /// The 7.8 rules: no band, online rest regeneration.
+    /// No band, online rest regeneration, drained in combat: the profile before 7.8 and the
+    /// 10.98 shard.
     pub const CLASSIC: Self = Self {
         offline_delay_seconds: 0,
         regen_online: true,
@@ -940,12 +944,30 @@ impl StaminaRules {
         kill_minutes: 0,
     };
 
-    /// Rules for a client version: 8.41 adds the offline-only regen steps and the premium
-    /// hour 42, 8.55 doubles the band, regenerates it at 1 per 10 minutes and takes the
-    /// loot at 14 hours or less.
+    /// The 7.8 rules (TibiaWiki `Stamina` rev 48409, 2006-08-11, the last revision before
+    /// 8.1): half experience in the last 14 hours, regeneration only while logged off (one
+    /// minute per two, `stamina_regen_seconds`), spent only on creature kills that give
+    /// experience. The page gives no minimum per kill, so a kill pays one minute.
+    pub const V780: Self = Self {
+        offline_delay_seconds: 0,
+        regen_online: false,
+        happy_minutes: 0,
+        happy_regen_seconds: 0,
+        happy_exp_percent: 0,
+        no_loot_minutes: 0,
+        half_exp_minutes: 14 * 60,
+        kill_minutes: 1,
+    };
+
+    /// Rules for a client version: 7.8 as [`Self::V780`]; 8.41 adds the offline-only regen
+    /// steps and the premium hour 42, 8.55 doubles the band, regenerates it at 1 per 10
+    /// minutes and takes the loot at 14 hours or less.
     pub fn for_version(raw: u16) -> Self {
-        if raw < 841 {
+        if raw < 780 {
             return Self::CLASSIC;
+        }
+        if raw < 841 {
+            return Self::V780;
         }
         let v855 = raw >= 855;
         Self {
@@ -1177,8 +1199,15 @@ impl MechanicsProfile {
                 } else {
                     SpellCoeff::CLASSIC_772
                 },
-                berserk: if version.raw() >= 800 {
+                // Berserk costs 120 mana in 8.0 (TibiaWiki "Berserk" rev 120110, 2007-08-29)
+                // and 115 by 8.60 (rev 277963).
+                berserk: if version.raw() >= 810 {
                     BerserkTuning::WEAPON_800
+                } else if version.raw() >= 800 {
+                    BerserkTuning {
+                        mana: 120,
+                        ..BerserkTuning::WEAPON_800
+                    }
                 } else {
                     BerserkTuning::CLASSIC_772
                 },
@@ -1196,24 +1225,24 @@ impl MechanicsProfile {
                 // 8.6: items auto-stack into an existing stack anywhere in the container.
                 container_autostack_any_slot: version.raw() >= 860,
                 weapon_element_damage: version.raw() >= 810,
-                // 8.0 rules (news 536) are on for the 8.60 shard only; the 8.0 shard keeps its
-                // current behaviour unless `800.lua` turns them on.
-                weapon_extra_defense: version.raw() >= 810,
+                // 8.0 weapon rules (news 536).
+                weapon_extra_defense: version.raw() >= 800,
                 spell_groups: version.raw() >= 810,
                 classic_damage_runes: version.raw() < 810,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
+                skill_conditions: version.raw() >= 800,
                 haste_speed_offsets: (version.raw() >= 860).then_some((24, 56)),
                 attack_spells_delay_swing: version.raw() >= 840,
                 unified_spell_text: version.raw() >= 860,
-                spell_rules_2007: version.raw() >= 860,
+                spell_rules_2007: version.raw() >= 800,
                 corpse_loot_loose: version.raw() >= 860,
                 elemental_conditions: version.raw() >= 810,
-                weapon_under_level_percent: if version.raw() >= 860 { 50 } else { 0 },
-                thrown_weapons_stay: version.raw() >= 860,
+                weapon_under_level_percent: if version.raw() >= 800 { 50 } else { 0 },
+                thrown_weapons_stay: version.raw() >= 800,
                 equipment_requirements: version.raw() >= 820,
-                one_shield_only: version.raw() >= 860,
+                one_shield_only: version.raw() >= 800,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -1234,7 +1263,13 @@ impl MechanicsProfile {
                     780.. => 56 * 60,
                     _ => 0,
                 },
-                stamina_regen_seconds: 180,
+                // 7.8: one minute per two minutes logged off (`Stamina` rev 48409); 8.41: one
+                // per three.
+                stamina_regen_seconds: if (780..841).contains(&version.raw()) {
+                    120
+                } else {
+                    180
+                },
                 stamina_drain_seconds: 60,
                 stamina_rules: StaminaRules::for_version(version.raw()),
                 house_items_need_invite: version.raw() >= 850,
@@ -1320,6 +1355,7 @@ impl MechanicsProfile {
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,
+                skill_conditions: false,
                 haste_speed_offsets: None,
                 attack_spells_delay_swing: false,
                 unified_spell_text: false,
@@ -1719,6 +1755,7 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     p.spell_groups = bool_or(&formulas, "spellGroups", p.spell_groups);
     p.classic_damage_runes = bool_or(&formulas, "classicDamageRunes", p.classic_damage_runes);
     p.buff_spells = bool_or(&formulas, "buffSpells", p.buff_spells);
+    p.skill_conditions = bool_or(&formulas, "skillConditions", p.skill_conditions);
     p.attack_spells_delay_swing = bool_or(
         &formulas,
         "attackSpellsDelaySwing",
@@ -2283,13 +2320,49 @@ mod tests {
     }
 
     #[test]
-    fn defaults_800_match_772_except_stamina() {
+    fn defaults_800_are_772_plus_the_7_8_to_8_0_changes() {
         let mut era_800 = MechanicsProfile::for_version(ProtocolVersion::V800);
         let era_772 = MechanicsProfile::for_version(ProtocolVersion::V772);
+        // 7.8 stamina (`Stamina` rev 48409): 56 h, half experience in the last 14 h,
+        // regenerated only offline at one minute per two, spent on kills.
         assert_eq!(era_800.stamina_max_minutes, 56 * 60);
-        assert_eq!(era_800.stamina_regen_seconds, 180);
+        assert_eq!(era_800.stamina_regen_seconds, 120);
         assert_eq!(era_800.stamina_drain_seconds, 60);
+        assert_eq!(era_800.stamina_rules, StaminaRules::V780);
         assert_eq!(era_772.stamina_max_minutes, 0);
+        assert_eq!(era_772.stamina_rules, StaminaRules::CLASSIC);
+        era_800.stamina_regen_seconds = era_772.stamina_regen_seconds;
+        era_800.stamina_rules = era_772.stamina_rules;
+        // 7.8 loot protection and same-floor spawn blocking; nothing later.
+        assert_eq!(
+            era_800.pvp_rules,
+            PvpRules {
+                loot_protection_ms: 10_000,
+                spawn_block_same_floor: true,
+                ..PvpRules::CLASSIC
+            }
+        );
+        assert_eq!(era_772.pvp_rules, PvpRules::CLASSIC);
+        era_800.pvp_rules = era_772.pvp_rules;
+        // 8.0 weapons (news 536), the 2007 spell rules and the skill potions.
+        assert_eq!(era_800.weapon_under_level_percent, 50);
+        assert!(era_800.thrown_weapons_stay && era_800.one_shield_only);
+        assert!(era_800.weapon_extra_defense && era_800.spell_rules_2007);
+        assert!(era_800.skill_conditions);
+        assert!(!era_772.skill_conditions && !era_772.one_shield_only);
+        era_800.weapon_under_level_percent = era_772.weapon_under_level_percent;
+        era_800.thrown_weapons_stay = era_772.thrown_weapons_stay;
+        era_800.one_shield_only = era_772.one_shield_only;
+        era_800.weapon_extra_defense = era_772.weapon_extra_defense;
+        era_800.spell_rules_2007 = era_772.spell_rules_2007;
+        era_800.skill_conditions = era_772.skill_conditions;
+        // Nothing from 8.1 on.
+        assert!(!era_800.spell_groups && era_800.classic_damage_runes);
+        assert!(!era_800.weapon_element_damage && !era_800.monster_element_modifiers);
+        assert!(!era_800.buff_spells && !era_800.elemental_conditions);
+        assert_eq!(era_800.heal_coeff, era_772.heal_coeff);
+        assert_eq!(era_800.shared_exp, SharedExpRules::OFF);
+        assert_eq!(era_800.bank, BankRules::CLASSIC);
         assert_eq!(era_800.spell_coeff.mode, SpellFormulaMode::Scale);
         assert_eq!(era_800.spell_coeff.magic_mult, 4);
         assert_eq!(era_800.spell_coeff.magic_base, 25);
@@ -2312,7 +2385,14 @@ mod tests {
             AttackTuning::classic(era_772.damage_probe)
         );
         era_800.attack_tuning = era_772.attack_tuning;
-        assert_eq!(era_800.berserk, BerserkTuning::WEAPON_800);
+        // Berserk costs 120 mana in 8.0 (`Berserk` rev 120110).
+        assert_eq!(
+            era_800.berserk,
+            BerserkTuning {
+                mana: 120,
+                ..BerserkTuning::WEAPON_800
+            }
+        );
         assert_eq!(era_772.berserk, BerserkTuning::CLASSIC_772);
         era_800.berserk = era_772.berserk;
         assert_eq!(era_800, era_772);
@@ -2332,9 +2412,8 @@ mod tests {
         assert!(era_860.container_autostack_any_slot); // 8.6
         assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1, 8.0
         assert_eq!(era_860.pvp_rules, PvpRules::for_version(860)); // 7.8-8.53
-        assert_eq!(era_800.pvp_rules, PvpRules::CLASSIC);
-        assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
-        assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
+        assert_eq!(era_800.pvp_rules, PvpRules::for_version(800)); // 7.8
+        assert!(!era_800.weapon_element_damage && era_800.weapon_extra_defense); // 8.0
         assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
         assert!(era_860.house_items_need_invite && !era_800.house_items_need_invite); // 8.5
         assert!(era_860.buff_spells && !era_800.buff_spells); // 8.4
@@ -2342,14 +2421,15 @@ mod tests {
         assert_eq!(era_860.haste_speed_offsets, Some((24, 56))); // 8.60 wiki
         assert_eq!(era_800.haste_speed_offsets, None);
         assert!(era_860.unified_spell_text && !era_800.unified_spell_text); // 8.6
-        assert!(era_860.spell_rules_2007 && !era_800.spell_rules_2007); // 8.0, 8.60 shard only
+        assert!(era_860.spell_rules_2007 && era_800.spell_rules_2007); // 8.0
+        assert!(era_860.skill_conditions && era_800.skill_conditions); // 8.0
         assert!(era_860.corpse_loot_loose && !era_800.corpse_loot_loose); // 8.6
         assert!(era_860.elemental_conditions && !era_800.elemental_conditions); // 8.1
-        // 8.0 weapons (news 536), on for the 8.60 shard only.
+        // 8.0 weapons (news 536).
         assert_eq!(era_860.weapon_under_level_percent, 50);
-        assert_eq!(era_800.weapon_under_level_percent, 0);
-        assert!(era_860.thrown_weapons_stay && !era_800.thrown_weapons_stay);
-        assert!(era_860.one_shield_only && !era_800.one_shield_only);
+        assert_eq!(era_800.weapon_under_level_percent, 50);
+        assert!(era_860.thrown_weapons_stay && era_800.thrown_weapons_stay);
+        assert!(era_860.one_shield_only && era_800.one_shield_only);
         assert!(era_860.equipment_requirements && !era_800.equipment_requirements); // 8.2
         // 8.41 regen steps and premium band, 8.55 two-hour band, 1 per 10 min, no loot.
         assert_eq!(
@@ -2365,8 +2445,14 @@ mod tests {
                 kill_minutes: 2,
             }
         );
-        assert_eq!(era_800.stamina_rules, StaminaRules::CLASSIC);
+        assert_eq!(era_800.stamina_rules, StaminaRules::V780);
         era_860.stamina_rules = era_800.stamina_rules;
+        // 8.41: one minute per three minutes offline (7.8: per two).
+        assert_eq!(era_860.stamina_regen_seconds, 180);
+        era_860.stamina_regen_seconds = era_800.stamina_regen_seconds;
+        // 8.60's Berserk costs 115 (rev 277963), 8.0's 120.
+        assert_eq!(era_860.berserk, BerserkTuning::WEAPON_800);
+        era_860.berserk = era_800.berserk;
         // 8.1 shared experience, 8.4 bonus and party loot messages.
         assert_eq!(
             era_860.shared_exp,
@@ -2417,6 +2503,22 @@ mod tests {
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);
+    }
+
+    #[test]
+    fn data_formulas_800_lua_matches_the_built_in_profile() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let loaded = load_mechanics(&data, ProtocolVersion::V800).profile;
+        let mut built_in = MechanicsProfile::for_version(ProtocolVersion::V800);
+        // `800.lua` runs the linear speed formula; the built-in fallback keeps its curve.
+        assert_eq!(loaded.player_speed_model, PlayerSpeedModel::Classic772);
+        built_in.player_speed_model = loaded.player_speed_model;
+        assert_eq!(loaded.stamina_rules, StaminaRules::V780);
+        assert_eq!(loaded.stamina_regen_seconds, 120);
+        assert_eq!(loaded.pvp_rules.loot_protection_ms, 10_000);
+        assert!(loaded.spell_rules_2007 && loaded.skill_conditions);
+        assert_eq!(loaded.berserk.mana, 120);
+        assert_eq!(loaded, built_in);
     }
 
     #[test]

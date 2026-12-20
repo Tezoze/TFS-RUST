@@ -394,6 +394,11 @@ mod tests {
         assert_eq!((plague.element, plague.damage_min), (CombatType::Earth, 27));
         assert!(!v772.wands.contains_key(&8094));
         assert_eq!(v772.wands.len(), 10);
+        // The 8.0 burst arrow (data/versions/800) is scripted on 8.0 and 8.60 alike.
+        let v800 = wands(ProtocolVersion::V800);
+        assert!(v800.distance[&3449].has_on_use);
+        assert!(v860.distance[&3449].has_on_use);
+        assert_eq!(v800.wands.len(), 10, "the 8.1 wands stay off for 8.0");
     }
 
     #[test]
@@ -523,9 +528,9 @@ mod tests {
         runtime.load_spell_scripts(&data_root).expect("spells")
     }
 
-    /// Every spell name a `data/versions/860/scripts/spells` file registers.
-    fn overlay_spell_names() -> Vec<String> {
-        let dir = workspace_data_root().join("versions/860/scripts/spells");
+    /// Every spell name a `data/versions/<version>/scripts/spells` file registers.
+    fn overlay_spell_names(version: &str) -> Vec<String> {
+        let dir = workspace_data_root().join(format!("versions/{version}/scripts/spells"));
         let mut files = Vec::new();
         collect_lua_files(&dir, &mut files);
         let mut names = Vec::new();
@@ -550,7 +555,9 @@ mod tests {
         let v772 = spells(ProtocolVersion::V772);
 
         // Every overlay file loaded (a Lua error leaves its spell out).
-        for name in overlay_spell_names() {
+        let mut names = overlay_spell_names("860");
+        names.extend(overlay_spell_names("800"));
+        for name in names {
             assert!(
                 v860.instant_by_name.contains_key(&name),
                 "8.60 spell {name} did not load"
@@ -686,5 +693,67 @@ mod tests {
         assert!(!v772.instant_by_words.contains_key("ex,ori, frigo"));
         assert!(!v772.runes_by_id.contains_key(&3158));
         assert_eq!(v772.instant_by_words["ex,ura"].group, 0);
+    }
+
+    /// 8.0 spells from `data/versions/800`: the 2007 mana where it differs from 8.60
+    /// (Berserk 120, Ethereal Spear 35) and no 8.1 exhaustion groups.
+    #[test]
+    fn version_800_spells_come_from_the_overlay() {
+        use tfs_rust_common::ProtocolVersion;
+        let v800 = spells(ProtocolVersion::V800);
+        let v772 = spells(ProtocolVersion::V772);
+        let v860 = spells(ProtocolVersion::V860);
+        for name in overlay_spell_names("800") {
+            assert!(
+                v800.instant_by_name.contains_key(&name),
+                "8.0 spell {name} did not load"
+            );
+        }
+        // (name, mana, level)
+        let instants: &[(&str, u32, u32)] = &[
+            ("Berserk", 120, 35),
+            ("Fierce Berserk", 340, 70),
+            ("Groundshaker", 160, 33),
+            ("Whirlwind Throw", 40, 15),
+            ("Ethereal Spear", 35, 23),
+            ("Conjure Sniper Arrow", 160, 24),
+            ("Conjure Piercing Bolt", 180, 33),
+            ("Enchant Spear", 350, 45),
+        ];
+        for &(name, mana, level) in instants {
+            let s = v800
+                .instant_by_name
+                .get(name)
+                .unwrap_or_else(|| panic!("8.0 has no {name}"));
+            assert_eq!((s.mana, s.level), (mana, level), "{name}");
+            assert_eq!(s.group, 0, "{name}: no 8.1 groups");
+            assert!(s.is_premium, "{name}");
+            // Berserk is older (7.72 has it with a level-based cost); the rest is new in 8.0.
+            if name != "Berserk" {
+                assert!(!v772.instant_by_name.contains_key(name), "{name} on 7.72");
+            }
+            // Same words as 8.60.
+            assert_eq!(s.words, v860.instant_by_name[name].words, "{name}");
+        }
+        assert_eq!(v800.instant_by_name["Enchant Spear"].cooldown, 1000);
+        assert_eq!(v800.instant_by_name["Ethereal Spear"].range, 7);
+        // 8.1 spells and the 8.1 rework stay off for 8.0.
+        for name in [
+            "Ice Strike",
+            "Terra Strike",
+            "Divine Missile",
+            "Wound Cleansing",
+        ] {
+            assert!(!v800.instant_by_name.contains_key(name), "{name}");
+        }
+        assert!(v800.instant_by_name.contains_key("Force Strike"));
+        assert_eq!(
+            v800.instant_by_name["Light Healing"].mana,
+            v772.instant_by_name["Light Healing"].mana
+        );
+        // 8.60 keeps its own values over the 8.0 files.
+        assert_eq!(v860.instant_by_name["Berserk"].mana, 115);
+        assert_eq!(v860.instant_by_name["Ethereal Spear"].mana, 25);
+        assert_eq!(v860.instant_by_name["Enchant Spear"].group, 2);
     }
 }

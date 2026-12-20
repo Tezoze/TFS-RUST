@@ -30,7 +30,7 @@ fn player_at(world: &mut GameWorld, name: &str, pos: Position) -> CreatureId {
 }
 
 #[test]
-fn rules_are_dated_and_off_before_the_860_shard() {
+fn rules_are_dated_from_7_8() {
     let r = PvpRules::for_version(860);
     assert_eq!(r.loot_protection_ms, 10_000);
     assert!(r.spawn_block_same_floor && r.blessing_death_rules);
@@ -40,7 +40,15 @@ fn rules_are_dated_and_off_before_the_860_shard() {
     assert!(r.hardcore_pvp_rules && r.stacking_rules);
     assert_eq!(r.optional_pvp_walk_through_ms, 1_000);
     assert_eq!(PvpRules::for_version(772), PvpRules::CLASSIC);
-    assert_eq!(PvpRules::for_version(800), PvpRules::CLASSIC);
+    // 8.0 has the 7.8 rules only.
+    assert_eq!(
+        PvpRules::for_version(800),
+        PvpRules {
+            loot_protection_ms: 10_000,
+            spawn_block_same_floor: true,
+            ..PvpRules::CLASSIC
+        }
+    );
 }
 
 #[test]

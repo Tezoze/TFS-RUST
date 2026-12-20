@@ -128,7 +128,7 @@ NpcAppendRules(rules, {
 		},
 	},
 })
-NpcAppendRules(rules, NpcCatalogs["bank-860"])
+NpcAppendRules(rules, NpcCatalogs["bank-800"])
 NpcAppendRules(rules, NpcCatalogs["gen-bank"])
 npc:shop({
 	items = {

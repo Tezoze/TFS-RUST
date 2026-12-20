@@ -748,7 +748,7 @@ def main():
         # 8.60 bankers also keep a bank account (docs/860/BANK_860.md)
         if name in BANKERS_860:
             out = out.replace('NpcAppendRules(rules, NpcCatalogs["gen-bank"])',
-                              'NpcAppendRules(rules, NpcCatalogs["bank-860"])\n'
+                              'NpcAppendRules(rules, NpcCatalogs["bank-800"])\n'
                               'NpcAppendRules(rules, NpcCatalogs["gen-bank"])')
         out = re.sub(r'\A(--[^\n]*\n)+', HEADER.format(name=rel.as_posix(), title=rec['title'],
                                                        revid=rec['revid'], ts=rec['timestamp']), out)

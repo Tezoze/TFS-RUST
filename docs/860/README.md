@@ -69,11 +69,11 @@ implemented; **check** = not verified.
 | 780 | New fluid colour ids (`GameNewFluids`) | Wire | done (`liquid_color_800` in `Codec800`, used by 860 for items; the 860 shop sends the fluid type, see the 820 row) |
 | 780 | Hotkeys hold objects; use on self / target / crosshair | Wire | gated (`hotkey_object_use`) |
 | 780 | Runes aimed at creatures from the battle list | Wire | gated (`hotkey_object_use`) |
-| 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); half experience at 14 h or less on creature kills, none at 0 (`stamina_rules.half_exp_minutes`, `death.rs` `stamina_share`; wiki `Stamina` rev 196009 and 321565, and the 8.60 client's stamina tooltip). On for 8.60 only: the 8.0 profile keeps its old full-experience and online-rest regen (the 2008 wiki says regen only offline), so `800.lua` can turn on `halfExpMinutes` |
-| 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | done (`pvp_rules.loot_protection_ms` 10 000 from 780 news 394/399; `pvp_rules.rs` `protect_corpse_loot`; opening, moving and looting inside the corpse refused) |
-| 780 | Spawn blocking only counts the same floor | Mechanic | done (`pvp_rules.spawn_block_same_floor`, `spawn/placement.rs`) |
-| 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | done (`data/versions/860/scripts/actions/tools/skinning.lua`, TibiaWiki as of 8.60; chances from TFS, the wiki has none; see [MONSTERS_860.md](MONSTERS_860.md)) |
-| 780 | Busy boat captains still serve "bring me to" (premium) | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row); 8.0 keeps the 7.72 busy captains |
+| 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); half experience at 14 h or less on creature kills, none at 0 (`stamina_rules.half_exp_minutes`, `death.rs` `stamina_share`; wiki `Stamina` rev 196009 and 321565, and the 8.60 client's stamina tooltip). 8.0 (`StaminaRules::V780`, `800.lua`): half exp at 14 h, a minute per kill, regen only offline, 1 min per 2 min with no delay (`Stamina` rev 48409, 2007-04); 8.60 keeps its 8.41/8.55 rules |
+| 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | done for 8.0 and 8.60 (`pvp_rules.loot_protection_ms` 10 000 from 780 news 394/399; `PvpRules::for_version` `>= 780`; `pvp_rules.rs` `protect_corpse_loot`; opening, moving and looting inside the corpse refused) |
+| 780 | Spawn blocking only counts the same floor | Mechanic | done for 8.0 and 8.60 (`pvp_rules.spawn_block_same_floor`, `spawn/placement.rs`) |
+| 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/actions/tools/skinning.lua`; `Skinning` rev 121730, `Obsidian Knife` rev 128387, `Stake` rev 113225 (2007) agree with 8.60; chances from TFS, the wiki has none; "only within 10 s of death" not modelled; see [MONSTERS_860.md](MONSTERS_860.md)) |
+| 780 | Busy boat captains still serve "bring me to" (premium) | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row). Not done for 8.0: its captains keep the 7.72 busy answer (needs a BUSY rule per captain) |
 
 ### 7.81 / 7.82
 
@@ -89,11 +89,11 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | "You are dead" dialog (`0x28`) | Wire | done (`caps.death_dialog`) |
 | 790 | Empty bag in an empty backpack slot after death | Mechanic | gated (`lifecycle.rs`, `< 790`) |
 | 790 | Outfit window shows the outfit name | Wire | done (`send_outfit_window_860` sends names) |
-| 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | done for the account: all 15 bankers of `Banker NPCs` rev 278434 in the 860 overlay (8 of them new, to be placed by a newer map), transfers to online and offline characters ([BANK_860.md](BANK_860.md)); rent and bids: shared house code |
+| 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | done for the account on 8.0 and 8.60: 7 bankers, catalog `data/versions/800/npc/catalogs/bank_800.lua` (key `bank-800`), transfers to online and offline characters (`Bank` rev 121729, `Bank Account` rev 121721; [BANK_860.md](BANK_860.md)); rent and bids: shared house code; the 8 bankers the 7.72 data lacks are in the 860 overlay ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)) |
 | 790 | House furniture is player-placed; window shutters | Content | done for 8.60 ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)): the 7.9-8.5 kits (armor and weapon racks, oven, bookcase, chimney, crystal table, snowman, lizard weapon rack, dragon statue and throne) unpack only in a house like the 7.72 packages (`Furniture Package` rev 136978); shutter windows open and close from inside the house (`Windows` rev 226215); bed modification kits (rev 271735). No wrapping back: no 2010 source. The 7.72 map has the old permanent furniture and no shutter windows; the scripts act on the 8.60 items of a newer map |
-| 790 | Slime poison weaker, cannot kill | Content | done for 860 (`data/versions/860/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; 800 keeps the 7.72 slime). A poison is not saved on logout in any version (its timer is the damage pool), so a relog ends it rather than making it lethal; the `non_lethal` mark is saved with any condition that is saved (attribute 201) |
-| 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.60: `data/versions/860/scripts/chatchannels` (chat channels now load through the overlays): Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (wiki `Updates/7.9` rev 257208, `Channels` rev 296717). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
-| 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row) |
+| 790 | Slime poison weaker, cannot kill | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; `Updates/7.9` rev 128289, `Slime (Liquid)` rev 113953). A poison is not saved on logout in any version (its timer is the damage pool), so a relog ends it rather than making it lethal; the `non_lethal` mark is saved with any condition that is saved (attribute 201) |
+| 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.0 and 8.60: `data/versions/800/scripts/chatchannels`: Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (`Updates/7.9` rev 128289, `Trade Channel` rev 120522, `Channels` rev 117261 (2007); 2010 revs 257208 and 296717 agree). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
+| 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row). Not done for 8.0 (needs a BUSY rule per healer) |
 
 ### 7.92
 
@@ -107,17 +107,17 @@ Anniversary items and raids only (content).
 | 800 | Spell damage driven by magic level | Mechanic | gated (`spell_coeff`, `== 800`) |
 | 800 | Healing unchanged in 8.0 | Mechanic | gated (`heal_coeff` keeps 7.72 scale) |
 | 800 | Berserk: flat mana, scales with weapon and skill | Mechanic | gated (`berserk`, `== 800`) |
-| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done (`weapon_under_level_percent` 50, on for 8.60 only (8.0 server unchanged): below the weapon's or ammo's level the attack is halved instead of refused; levels in the 860 catalog from TibiaWiki as of 8.60. The 2010 wiki gives no figure, so 50% is from TFS 8.60). Look text "It can only be wielded properly by knights of level 55 or higher" with the rule (`item_look_description_with`; Diamond Sceptre rev 281962, Shield of Corruption rev 321369, Speed Set rev 311498); 7.72 and 8.0 keep "wielded by" |
-| 800 | Two-handed weapons knight-only (except staves and polearms) | Content | done (vocations in the 860 catalog, `REQUIREMENTS_860` in `build_items_860.py`, TibiaWiki as of 8.60) |
-| 800 | Weapon extra-defense modifier | Mechanic | done (`weapon_extra_defense`, on for 8.60 only (8.0 server unchanged), news 536; the 8.0 catalog has no extra-defense values, so only 8.60 data uses it) |
-| 800 | No two shields at once | Mechanic | done for 8.60 (`one_shield_only`; 8.0 server unchanged) |
-| 800 | Thrown spears and ammo stay in hand | Mechanic | done for 8.60 (`thrown_weapons_stay`; 8.0 server unchanged: a thrown weapon that does not break comes back; Spear rev 298402) |
-| 800 | Arrow and bolt damage uses distance skill (incl. Burst Arrow) | Mechanic | done (missiles already use distance; 8.60 Burst Arrow in `data/versions/860/scripts/weapons/burst_arrow.lua`, rev 301254) |
-| 800 | Find Person costs mana when target offline; Heal Friend needs line of sight | Content | done for 8.60 (`spell_rules_2007`, on for the 860 profile); 8.0 itself unchanged |
-| 800 | New spells: exori hur, exori mas, exori gran, exori con, exeta con, exevo con hur, exevo con grav | Content | done for 8.60 (overlay); 8.0 itself unchanged |
-| 800 | Skill and magic-level potions (Ice Islands quest flasks) | Content | done for 8.60 (Berserk, Mastermind, Bullseye in the overlay `potions.lua`; skill conditions under `buff_spells`); 8.0 itself unchanged |
+| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done for 8.0 and 8.60 (`weapon_under_level_percent` 50 `>= 800`: below the weapon's or ammo's level the attack is halved instead of refused; the 2007 and 2010 wiki give no figure, so 50% is from TFS 8.60). Levels: 860 catalog from TibiaWiki as of 8.60; 800 catalog (`data/items/800/items.ron`, hand-patched) from the 2007 pages, e.g. heavy mace 85, warlord sword 110 (2010: 70 and 120). Look text "It can only be wielded properly by knights of level 55 or higher" with the rule (`item_look_description_with`; Diamond Sceptre rev 281962, Shield of Corruption rev 321369, Speed Set rev 311498); 7.72 keeps "wielded by" |
+| 800 | Two-handed weapons knight-only (except staves and polearms) | Content | done (vocations in the 860 catalog, `REQUIREMENTS_860` in `build_items_860.py`, TibiaWiki as of 8.60; the 800 catalog from the 2007 pages) |
+| 800 | Weapon extra-defense modifier | Mechanic | done for 8.0 and 8.60 (`weapon_extra_defense` `>= 800`, news 536; values in both catalogs, 800 from the 2007 `defensemod` fields) |
+| 800 | No two shields at once | Mechanic | done for 8.0 and 8.60 (`one_shield_only` `>= 800`) |
+| 800 | Thrown spears and ammo stay in hand | Mechanic | done for 8.0 and 8.60 (`thrown_weapons_stay` `>= 800`: a thrown weapon that does not break comes back; Spear rev 298402) |
+| 800 | Arrow and bolt damage uses distance skill (incl. Burst Arrow) | Mechanic | done (missiles already use distance; Burst Arrow attack 28 in `data/versions/800/scripts/weapons/burst_arrow.lua`, rev 126101 (2007) and 301254 (2010)) |
+| 800 | Find Person costs mana when target offline; Heal Friend needs line of sight | Content | done for 8.0 and 8.60 (`spell_rules_2007` `>= 800`; `Find Person` rev 111694, `Heal Friend` rev 120147) |
+| 800 | New spells: exori hur, exori mas, exori gran, exori con, exeta con, exevo con hur, exevo con grav | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/spells`, 2007 revs; no 8.1 groups below 810). 8.0 values: Berserk 120 mana (rev 120110), Ethereal Spear 35 mana (rev 124408); 8.60 overrides with 115 and 25. Damage formulas are the 2010 ones: no 2007 page gives one |
+| 800 | Skill and magic-level potions (Ice Islands quest flasks) | Content | done for 8.0 and 8.60 (`skill_conditions` `>= 800`). 8.0: `data/versions/800/scripts/actions/other/potions.lua`, Berserk +5 melee and fist, -10 shielding, 10 min (rev 122775); Bullseye +5 distance, -10 shielding, 30 min (rev 127946); Mastermind +3 magic level, sorcerers and druids (rev 113724; 10 min from 2010). Health and mana potions are 8.1. 8.60 overrides the file |
 
-`formulas.rs` keys 8.0 tuning on `== 800`. For 8.60, decide each field separately:
+`formulas.rs` keys 8.0 tuning on `== 800` and the 7.8 to 8.0 rules on `>= 780` / `>= 800`.
 most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 and 8.55.
 
 ### 8.1 (Dec 2007)
@@ -345,6 +345,9 @@ PvP: the Pilgrimage of Ashes blessing discount and the Inquisition Quest that un
 blessing (quests not in the data), guild wars (declared on the website; no war tables). Creatures that cause
 freezing, dazzled or cursed: no 7.72 creature does in 8.60 (2010 wiki), and the data has no 8.x
 creatures.
+8.0 server: busy captains and healers keep the 7.72 busy answer, obsidian-knife ice carving is
+missing, and these 8.0 values have no pre-8.1 source (2010 used): the new spells' damage formulas,
+Mastermind's 10 minutes, the potion texts, and the levels of 24 weapons with no 2007 page.
 
 ## Wire summary for `ProtocolCaps` 860
 

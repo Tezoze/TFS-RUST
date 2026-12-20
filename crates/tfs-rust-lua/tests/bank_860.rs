@@ -1,5 +1,6 @@
-//! The 8.60 bankers keep a bank account (`data/versions/860/npc/catalogs/bank_860.lua`,
-//! shared actions from `data/npc/lib/bank.lua`); jewellers and 7.72 only change coins.
+//! The 7.9 bankers keep a bank account on 8.0 and 8.60
+//! (`data/versions/800/npc/catalogs/bank_800.lua`, shared actions from
+//! `data/npc/lib/bank.lua`); jewellers and 7.72 only change coins.
 
 use std::path::PathBuf;
 
@@ -43,10 +44,8 @@ const BANKERS_860: [&str; 8] = [
     "Finarfin", "Jefrey", "Jessica", "Murim", "Naji", "Paulie", "Raffael", "Znozel",
 ];
 
-#[test]
-fn bankers_860_deposit_withdraw_and_transfer() {
-    let db = load(ProtocolVersion::V860);
-    for name in BANKERS.into_iter().chain(BANKERS_860) {
+fn assert_bankers_keep_accounts<'a>(db: &NpcDatabase, names: impl IntoIterator<Item = &'a str>) {
+    for name in names {
         let def = db
             .get_by_name(name)
             .unwrap_or_else(|| panic!("{name} missing"));
@@ -60,6 +59,18 @@ fn bankers_860_deposit_withdraw_and_transfer() {
             assert!(actions.iter().any(|a| a == want), "{name} lacks {want}");
         }
     }
+}
+
+/// The bank came with 7.9 (TibiaWiki "Bank" rev 121729, 2007-09-05).
+#[test]
+fn bankers_800_deposit_withdraw_and_transfer() {
+    assert_bankers_keep_accounts(&load(ProtocolVersion::V800), BANKERS);
+}
+
+#[test]
+fn bankers_860_deposit_withdraw_and_transfer() {
+    let db = load(ProtocolVersion::V860);
+    assert_bankers_keep_accounts(&db, BANKERS.into_iter().chain(BANKERS_860));
     // Jewellers in 2010 (Tezila rev 318099, Briasol rev 317961) only change coins.
     for name in ["Tezila", "Briasol"] {
         let def = db.get_by_name(name).expect("jeweller");

@@ -1,7 +1,7 @@
--- 7.9 Rookgaard trade channel (TibiaWiki `Updates/7.9` rev 257208, `Trade-Rookgaard Channel`
--- rev 276609, `Channels` rev 296717): only for characters without a vocation, senior tutors
--- and above; one message every two minutes. The id is this server's choice (own channels
--- skip it).
+-- 7.9 Rookgaard trade channel (TibiaWiki `Updates/7.9` rev 128289, `Trade Channel` rev 120522
+-- and `Channels` rev 117261, all 2007; `Trade-Rookgaard Channel` rev 276609 and `Channels` rev
+-- 296717, 2010): only for characters without a vocation, senior tutors and above; one message
+-- every two minutes. The id is this server's choice (own channels skip it).
 local channel = Channel(8, "Trade-Rookgaard")
 
 function channel.canJoin(player)
