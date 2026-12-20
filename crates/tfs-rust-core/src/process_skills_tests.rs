@@ -1613,3 +1613,62 @@ fn e8_drink_drunk_stack_and_process_skills_interval() {
         "Event at MaxCount+1 (121) ticks, level −1"
     );
 }
+
+/// 8.1 freezing, dazzled, cursed (`Condition(CONDITION_FREEZING)` ...): `cycle` hit points
+/// of ice, holy or death every `max_count` rounds, `ticks` long, then the condition ends.
+#[test]
+fn elemental_conditions_tick_their_element_from_8_1() {
+    for (bit, ctype) in [
+        (1 << 20, ConditionType::Freezing),
+        (1 << 21, ConditionType::Dazzled),
+        (1 << 22, ConditionType::Cursed),
+    ] {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.elemental_conditions = true;
+        let pos = Position::new(100, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
+        let player = insert_player(&mut world, test_player("Frost", pos));
+        let spec = tfs_rust_lua::ConditionApplySpec {
+            ctype: bit,
+            cycle: 8,
+            max_count: 2,
+            ticks: 4000,
+            ..Default::default()
+        };
+        let cond = crate::game_world::chat::active_condition_from_apply_spec(
+            &spec,
+            &world.mechanics.profile,
+        );
+        assert_eq!(cond.ctype, ctype);
+        apply_condition(&mut world.creatures, player, cond);
+        let hp = |w: &crate::game_world::GameWorld| w.creatures.get(player).unwrap().base().health;
+        let start = hp(&world);
+        for _ in 0..12 {
+            world.process_skills();
+        }
+        assert_eq!(start - hp(&world), 16, "{ctype:?}: two events of 8");
+        assert!(
+            !world
+                .creatures
+                .get(player)
+                .unwrap()
+                .base()
+                .active_conditions
+                .iter()
+                .any(|c| c.ctype == ctype),
+            "{ctype:?} ends"
+        );
+    }
+    // Before 8.1 the conditions do not exist.
+    let spec = tfs_rust_lua::ConditionApplySpec {
+        ctype: 1 << 20,
+        cycle: 8,
+        ..Default::default()
+    };
+    let p800 =
+        crate::formulas::MechanicsProfile::for_version(tfs_rust_common::ProtocolVersion::V800);
+    assert_eq!(
+        crate::game_world::chat::active_condition_from_apply_spec(&spec, &p800).ctype,
+        ConditionType::None
+    );
+}

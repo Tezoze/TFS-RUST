@@ -1165,6 +1165,33 @@ fn add_status_and_appearance_methods<M: UserDataMethods<CreatureRef>>(methods: &
         call_lua_send_outfit_window(this.0).map_err(mlua::Error::runtime)?;
         Ok(true)
     });
+
+    // `player:sendTutorial(id)`: 8.2 tutorial hint (`0xDC`); false on clients without it.
+    methods.add_method("sendTutorial", |_, this, id: u8| {
+        crate::lua_mutation::call_lua_send_tutorial(this.0, id).map_err(mlua::Error::runtime)
+    });
+
+    // `player:addMapMark(pos, icon[, text])`: 8.2 automap mark (`0xDD`).
+    methods.add_method(
+        "addMapMark",
+        |_, this, (pos, icon, text): (Value, u8, Option<String>)| {
+            let pos = match pos {
+                Value::UserData(ud) => match ud.borrow::<PositionRef>() {
+                    Ok(p) => (p.x, p.y, p.z),
+                    Err(_) => return Err(mlua::Error::runtime("addMapMark: expected Position")),
+                },
+                Value::Table(t) => {
+                    let x: i64 = t.get("x").or_else(|_| t.get(1))?;
+                    let y: i64 = t.get("y").or_else(|_| t.get(2))?;
+                    let z: i64 = t.get("z").or_else(|_| t.get(3))?;
+                    (x as u16, y as u16, z as u8)
+                }
+                _ => return Err(mlua::Error::runtime("addMapMark: expected Position")),
+            };
+            crate::lua_mutation::call_lua_add_map_mark(this.0, pos, icon, text.unwrap_or_default())
+                .map_err(mlua::Error::runtime)
+        },
+    );
 }
 
 /// Summons, paths, movement, creature events, tile, house editing and fight state.

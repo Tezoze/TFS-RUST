@@ -7,7 +7,7 @@
 
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_common::game_packet::SetOutfitPayload;
-use tfs_rust_common::{CLIENTOS_OTCLIENT_LINUX, ConnId, PlayerSex};
+use tfs_rust_common::{CLIENTOS_OTCLIENT_LINUX, ConnId, PlayerSex, Position};
 use tfs_rust_net::Codec;
 use tfs_rust_net::creature_encode::OutfitWire;
 use tfs_rust_net::outgoing_extra::{
@@ -370,6 +370,49 @@ impl GameWorld {
         Ok(())
     }
 
+    /// `player:sendTutorial(id)`: the 8.2 tutorial hint `0xDC` (`caps.tutorial_and_map_marks`).
+    pub fn lua_script_send_tutorial(
+        &mut self,
+        creature_u64: u64,
+        tutorial_id: u8,
+    ) -> ScriptResult<bool> {
+        if !self.codec.caps().tutorial_and_map_marks {
+            return Ok(false);
+        }
+        let cid = self
+            .resolve_creature_u64(creature_u64)
+            .ok_or_else(|| "sendTutorial: creature not found".to_string())?;
+        let Some(conn) = self.conn_for_creature(cid) else {
+            return Ok(false);
+        };
+        let pkt = tfs_rust_net::outgoing_extra::send_tutorial(tutorial_id);
+        self.enqueue_outgoing(conn, pkt.into_bytes());
+        Ok(true)
+    }
+
+    /// `player:addMapMark(pos, icon, text)`: the 8.2 automap mark `0xDD`
+    /// (`caps.tutorial_and_map_marks`). The 8.60 client keeps 511 bytes of the text.
+    pub fn lua_script_add_map_mark(
+        &mut self,
+        creature_u64: u64,
+        (x, y, z): (u16, u16, u8),
+        icon: u8,
+        text: &str,
+    ) -> ScriptResult<bool> {
+        if !self.codec.caps().tutorial_and_map_marks {
+            return Ok(false);
+        }
+        let cid = self
+            .resolve_creature_u64(creature_u64)
+            .ok_or_else(|| "addMapMark: creature not found".to_string())?;
+        let Some(conn) = self.conn_for_creature(cid) else {
+            return Ok(false);
+        };
+        let pkt = tfs_rust_net::outgoing_extra::send_add_marker(Position { x, y, z }, icon, text);
+        self.enqueue_outgoing(conn, pkt.into_bytes());
+        Ok(true)
+    }
+
     /// `player:setOutfit(outfit)` — TFS `luaPlayerSetOutfit` / `internalCreatureChangeOutfit`.
     pub fn lua_script_set_outfit(
         &mut self,
@@ -429,6 +472,52 @@ mod tests {
     use tfs_rust_common::{Position, ProtocolVersion};
     use tfs_rust_content::outfits::{Outfit, OutfitDatabase};
     use tfs_rust_net::NetworkMessage;
+
+    /// 8.2 tutorial hint `0xDC` and automap mark `0xDD`, read by the 8.60 client
+    /// (0x4145d0, 0x414780); not sent to an 8.0 client.
+    #[test]
+    fn tutorial_hint_and_map_mark_from_8_2() {
+        for (version, expect) in [
+            (ProtocolVersion::V800, false),
+            (ProtocolVersion::V860, true),
+        ] {
+            let mut world = beat_driven_test_world();
+            world.codec = Codec::from_version(version).expect("codec");
+            let conn = ConnId(3);
+            let cid = insert_spectator_player(
+                &mut world,
+                conn,
+                test_player("Guide", Position::new(100, 100, 7)),
+            );
+            let id = slotmap::Key::data(&cid).as_ffi();
+            assert_eq!(world.lua_script_send_tutorial(id, 5).unwrap(), expect);
+            assert_eq!(
+                world
+                    .lua_script_add_map_mark(id, (100, 101, 7), 3, "Depot")
+                    .unwrap(),
+                expect
+            );
+            let pkts = world
+                .sessions
+                .outgoing
+                .get(&conn)
+                .cloned()
+                .unwrap_or_default();
+            let hint = pkts.iter().find(|b| b.first() == Some(&0xDC));
+            let mark = pkts.iter().find(|b| b.first() == Some(&0xDD));
+            if expect {
+                assert_eq!(hint.unwrap()[..], [0xDC, 5]);
+                assert_eq!(
+                    mark.unwrap()[..],
+                    [
+                        0xDD, 100, 0, 101, 0, 7, 3, 5, 0, b'D', b'e', b'p', b'o', b't'
+                    ]
+                );
+            } else {
+                assert!(hint.is_none() && mark.is_none());
+            }
+        }
+    }
 
     fn load_test_outfits() -> OutfitDatabase {
         let mut outfits = std::collections::HashMap::new();

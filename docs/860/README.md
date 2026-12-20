@@ -60,11 +60,11 @@ implemented; **check** = not verified.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 780 | Outfit addons byte in outfit; new outfit window protocol | Wire | gated wrong: `outfit_addons: == 800` |
-| 780 | Player icons are u16 | Wire | gated wrong: `icons_u16: == 800` |
-| 780 | Stamina in the stats packet | Wire | check |
-| 780 | Speaker level in talk packets (`GameMessageLevel`) | Wire | check |
-| 780 | New fluid colour ids (`GameNewFluids`) | Wire | check (shop.rs notes an 8.0 fluid map) |
+| 780 | Outfit addons byte in outfit; new outfit window protocol | Wire | gated (`outfit_addons`, `>= 780`) |
+| 780 | Player icons are u16 | Wire | gated (`icons_u16`, `>= 780`) |
+| 780 | Stamina in the stats packet | Wire | done (`Codec800` `0xA0` sends `u16` minutes; `Codec860` keeps it) |
+| 780 | Speaker level in talk packets (`GameMessageLevel`) | Wire | done (`Codec800` `0xAA` sends `u16` level; `Codec860` keeps it) |
+| 780 | New fluid colour ids (`GameNewFluids`) | Wire | done (`liquid_color_800` in `Codec800`, used by 860 and the 860 shop) |
 | 780 | Hotkeys hold objects; use on self / target / crosshair | Wire | gated (`hotkey_object_use`) |
 | 780 | Runes aimed at creatures from the battle list | Wire | gated (`hotkey_object_use`) |
 | 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); 8.0 file says regen per 180 s. The half experience in the last 14 h is not modelled |
@@ -86,7 +86,7 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | Quest-line advance message on storage change | Mechanic | gated (`npc/host.rs`, `< 790`) |
 | 790 | "You are dead" dialog (`0x28`) | Wire | done (`caps.death_dialog`) |
 | 790 | Empty bag in an empty backpack slot after death | Mechanic | gated (`lifecycle.rs`, `< 790`) |
-| 790 | Outfit window shows the outfit name | Wire | check |
+| 790 | Outfit window shows the outfit name | Wire | done (`send_outfit_window_860` sends names) |
 | 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | shared (bank code exists) |
 | 790 | House furniture is player-placed; window shutters | Content | check |
 | 790 | Slime poison weaker, cannot kill | Content | check |
@@ -105,12 +105,12 @@ Anniversary items and raids only (content).
 | 800 | Spell damage driven by magic level | Mechanic | gated (`spell_coeff`, `== 800`) |
 | 800 | Healing unchanged in 8.0 | Mechanic | gated (`heal_coeff` keeps 7.72 scale) |
 | 800 | Berserk: flat mana, scales with weapon and skill | Mechanic | gated (`berserk`, `== 800`) |
-| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | check |
-| 800 | Two-handed weapons knight-only (except staves and polearms) | Content | check |
-| 800 | Weapon extra-defense modifier | Mechanic | check |
-| 800 | No two shields at once | Mechanic | check |
-| 800 | Thrown spears and ammo stay in hand | Mechanic | check |
-| 800 | Arrow and bolt damage uses distance skill (incl. Burst Arrow) | Mechanic | check |
+| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done (`weapon_under_level_percent` 50 from 800: below the weapon's or ammo's level the attack is halved instead of refused; levels in the 860 catalog from TibiaWiki as of 8.60. The 2010 wiki gives no figure, so 50% is from TFS 8.60) |
+| 800 | Two-handed weapons knight-only (except staves and polearms) | Content | done (vocations in the 860 catalog, `REQUIREMENTS_860` in `build_items_860.py`, TibiaWiki as of 8.60) |
+| 800 | Weapon extra-defense modifier | Mechanic | done (`weapon_extra_defense` now from 800, news 536; the 8.0 catalog has no extra-defense values, so only 8.60 data uses it) |
+| 800 | No two shields at once | Mechanic | done (`one_shield_only` from 800) |
+| 800 | Thrown spears and ammo stay in hand | Mechanic | done (`thrown_weapons_stay` from 800: a thrown weapon that does not break comes back; Spear rev 298402) |
+| 800 | Arrow and bolt damage uses distance skill (incl. Burst Arrow) | Mechanic | done (missiles already use distance; 8.60 Burst Arrow in `data/versions/860/scripts/weapons/burst_arrow.lua`, rev 301254) |
 | 800 | Find Person costs mana when target offline; Heal Friend needs line of sight | Content | check |
 | 800 | New spells: exori hur, exori mas, exori gran, exori con, exeta con, exevo con hur, exevo con grav | Content | done for 8.60 (overlay); 8.0 itself unchanged |
 | 800 | Skill and magic-level potions (Ice Islands quest flasks) | Content | check |
@@ -124,7 +124,7 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 |------|---------|------|------------|
 | 810 | Element system: earth (poison deals direct damage), ice, holy, death | Mechanic | shared (`CombatType` has them); ice, holy and death now have Lua combat types, hit effects and text colours |
 | 810 | Creature element immunities, weaknesses, resistances; equipment absorb | Mechanic + Content | done (`monster_element_modifiers`; `elements` and ice / holy / death immunities in `data/versions/860/monster`, TibiaWiki as of 8.60; see [MONSTERS_860.md](MONSTERS_860.md)) |
-| 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | check |
+| 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | done (`elemental_conditions` from 810: ice, holy and death damage over time, Lua `CONDITION_FREEZING` / `DAZZLED` / `CURSED`; icon bits 9 / 10 / 11 checked in the client). No 8.60 creature applies them yet |
 | 810 | Healing and attack spells on separate exhaust | Mechanic | done (`spell_groups` from 810; attack 2 s, healing and support 1 s; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Healing needs magic level (heal formula moves to `level/5 + ml*x + y`) | Mechanic | done (`heal_coeff` additive from 810; `860.lua`) |
 | 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | done (`data/versions/860/scripts/actions/other/potions.lua`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
@@ -132,7 +132,7 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 | 810 | Party shared experience: 2/3 level rule, 30 sqm of leader, ±1 floor, 2 min activity, equal split rounded up, stamina-reduced share, soul only if share ≥ level | Mechanic | shared (1098 party code; split rules need an era check) |
 | 810 | Party shields show shared-exp states | Wire | check |
 | 810 | Swimming removes conditions; no invisibility or illusions in water | Content | check |
-| 810 | Spear range 6 → 3 | Content | check |
+| 810 | Spear range 6 → 3 | Content | done (860 catalog range 3, Spear rev 298402) |
 | 810 | Strike spells hit the current target | Mechanic | done (needTarget instants use the attack target, else the square in front) |
 | 810 | New spells and runes (frigo, tera, san, mort lines; see wiki file) and rune word changes; removed Poison Storm, Force Strike, Envenom, Ultimate Explosion | Content | done (`data/versions/860/scripts/spells`, `removed.txt`, additive spell formula from 810; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Wands and rods renamed and re-elemented | Content | done (860 catalog; damage, mana, level in `data/versions/860/scripts/weapons`, TibiaWiki as of 8.60) |
@@ -149,10 +149,10 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done for the channel (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Serving many players at once and `{keyword}` highlighting (NPC content) are not done |
-| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | missing for era (only 10.98 layout) |
+| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money) |
 | 820 | Quests can give experience | Content | check |
-| 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | check |
-| 820 | Equipment that raises magic level and shielding; vocation and level limited armor | Mechanic + Content | check |
+| 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | done (`tutorial_and_map_marks` from 820: `0xDC` / `0xDD`, Lua `player:sendTutorial` and `player:addMapMark`); no 8.60 script sends them yet |
+| 820 | Equipment that raises magic level and shielding; vocation and level limited armor | Mechanic + Content | done (bonuses in the 860 catalog; `equipment_requirements` from 820 refuses armor without the level or vocation, levels and vocations from TibiaWiki as of 8.60) |
 | 820 | Cheese stackable | Content | check |
 
 8.21 and 8.22 are content and balance patches.
@@ -161,21 +161,21 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 830 *(840 per OTClient)* | Login by account name (string) instead of number | Wire | 10.98 only (`account_name_login`) |
-| 830 | NPC trade: buy with backpacks, sorting, item weight, greyed-out items | Wire + Mechanic | missing for era |
+| 830 *(840 per OTClient)* | Login by account name (string) instead of number | Wire | gated (`account_name_login`, `>= 840`) |
+| 830 | NPC trade: buy with backpacks, sorting, item weight, greyed-out items | Wire + Mechanic | done (weight in `0x7A`, buy-in-backpacks read; sorting and greying are client-side) |
 
 ### 8.4 (Dec 2008)
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 840 | Adler32 checksum on every packet, header offset 8 | Wire | 10.98 only (`adler_checksum`) |
-| 840 | Capacity sent as u32 (hundredths of oz) | Wire | 10.98 only (`stats_capacity_u32`) |
-| 840 | Talk-type and message-class tables renumbered | Wire | missing (largest change; ~25 files hard-code values) |
-| 840 | GM-actions packet: 23 reasons | Wire | check |
+| 840 | Adler32 checksum on every packet, header offset 8 | Wire | gated (`adler_checksum`, `>= 840`) |
+| 840 | Capacity sent as u32 (hundredths of oz) | Wire | gated (`stats_capacity_u32`, `>= 840`) |
+| 840 | Talk-type and message-class tables renumbered | Wire | done (`speak_class_table` / `message_class_table`, `talk_modes.rs` out and in) |
+| 840 | GM-actions packet: 23 reasons | Wire | gated (`gm_actions_len` 23 for 840-849) |
 | 840 | Party channel; loot messages to party | Mechanic + Wire | check |
 | 840 | Shared-exp bonus for creatures over 20 exp | Mechanic | check |
 | 840 | Party buff spells (utito/utamo/utori/utura mas sio) | Content | missing (needs skill-buff conditions) |
-| 840 | "Strengthened" icon bit | Wire | check |
+| 840 | "Strengthened" icon bit | Wire | done (`icon_strengthened`, bit 12 checked in the client; skill rings and skill-raising conditions) |
 | 840 | Support spells no longer delay weapon attacks | Mechanic | check |
 | 840 | Health potions no longer cure paralysis | Content | done (potions do not touch paralysis) |
 | 840 | Heavy armors knight/paladin-only | Content | check |
@@ -187,9 +187,9 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 841 | Login challenge (`0x1F` timestamp and random; client echoes it) | Wire | 10.98 only (`prelogin_challenge`) |
-| 841 | `0x6A` add-thing carries a stack-position byte | Wire | missing |
-| 841 | Message size check | Wire | check |
+| 841 | Login challenge (`0x1F` timestamp and random; client echoes it) | Wire | gated (`prelogin_challenge`, `>= 841`) |
+| 841 | `0x6A` add-thing carries a stack-position byte | Wire | done (`add_thing_stackpos`) |
+| 841 | Message size check | Wire | done (inner `u16` length after the adler32, `initial_buffer_position` 8) |
 | 841 | Death penalty curve: 10% to level 24, then falls by level; skills use the same percent | Mechanic | done (`death_penalty_model` curve from 841) |
 | 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | check |
 | 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `happy_hour_share`; regen only offline from 841) |
@@ -210,7 +210,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 850 | No PZ lock for attacking party members | Mechanic | check |
 | 850 | PZ-block and in-PZ icon bits | Wire | check |
 | 850 | Server Log channel: system messages split from Default | Wire + Mechanic | check |
-| 850 | GM-actions packet: 20 reasons (client-confirmed for 860) | Wire | missing (8.0 sends 32) |
+| 850 | GM-actions packet: 20 reasons (client-confirmed for 860) | Wire | done (`gm_actions_len` 20 from 850) |
 | 850 | Marriage, elemental amulets with charges, lighter spellbooks, protected house yards | Content | check |
 
 8.51 and 8.52 are client fixes.
@@ -221,7 +221,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 |------|---------|------|------------|
 | 853 | World types renamed: Optional / Open / Hardcore PvP | Mechanic | check |
 | 853 | War system (declared on website): justified war kills, PZ lock, guild-channel announcements | Mechanic | check |
-| 853 *(854 per OTClient)* | War emblems on creatures | Wire | missing |
+| 853 *(854 per OTClient)* | War emblems on creatures | Wire | done (`creature_emblem_and_unpassable`, 854) |
 | 853 | Optional PvP: no blocking (walk through after a 1 s bump), war-only paralyze, war-scoped walls | Mechanic | check |
 | 853 | Stacking: top character takes clicked attacks; deeper characters cannot attack, cast area, loot or heal | Mechanic | check |
 | 853 | Snap-back on bumping | Mechanic | check |
@@ -232,7 +232,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 854 | Creature packet: guild emblem byte (new creatures) and "unpassable" byte (always); `0x92` updates unpassable | Wire | missing |
+| 854 | Creature packet: guild emblem byte (new creatures) and "unpassable" byte (always); `0x92` updates unpassable | Wire | done (`creature_emblem_and_unpassable`) |
 | 854 | Snap-back only when stacking is possible | Mechanic | check |
 | 854 | Creature products (light stackable loot) | Content | done for the 7.72 creatures' loot (`data/versions/860/monster`, 2010 loot lists) |
 
@@ -256,12 +256,12 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 860 | Attack and follow carry a u32 sequence; `0xA3` cancel-target echoes it | Wire | missing |
+| 860 | Attack and follow carry a u32 sequence; `0xA3` cancel-target echoes it | Wire | done (`attack_sequence`) |
 | 860 | Runes and potions stackable (rune count is the stack count; weight per rune) | Content + Mechanic | done for runes (8.60 catalog flags them `Stackable`, as the 8.60 dat does); potions are in the catalog and stack too |
 | 860 | Auto-stacking into existing stacks (potions, runes, food, NPC money, products) | Mechanic | done (`container_autostack_any_slot` from 860) |
 | 860 | No loot bags: loot lies loose in the corpse | Content | check |
 | 860 | Key ring removed (Jewelled Backpack) | Content | check |
-| 860 | Achievements | Mechanic | missing |
+| 860 | Achievements | Website | out of scope: shown only on the character page and highscores of the website (Updates/8.60 rev 320953); the 8.60 client has no achievement window or text |
 | 860 | Unified spell text (only canonical words shown) | Mechanic | check |
 | 860 | Field runes on Optional PvP last as long as on Open PvP | Mechanic | check |
 | 860 | Statement reports from more channels | Mechanic | check |
@@ -291,6 +291,8 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   death dialog. `0x0F` and `0x9E` are never sent.
 - **Mechanics.** `MechanicsProfile` 860 arm and `data/formulas/860.lua`: 8.0 weapon damage,
   8.1 additive spell and heal formulas, separate attack and healing exhaust, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.41 and 8.55 stamina rules, 8.6 auto-stacking, linear speed.
+  8.0 weapon level penalty, one shield, thrown weapons coming back; 8.1 freezing, dazzled
+  and cursed; 8.2 level and vocation limited armor.
 - **Spells, runes, potions.** The 8.0-8.60 spells and runes and the 8.1 potions in the
   `data/versions/860/scripts` overlay. See [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md).
 - **Creatures.** `data/versions/860/monster`: 137 of the 7.72 creatures with their 8.60
@@ -313,6 +315,9 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 Not done yet: NPCs serving many players at once and keyword highlighting, the half
 experience in the last 14 h of stamina (7.8), the 8.4 party and skill-buff spells and the
 skill potions, creature attacks as of 8.60, and every row above still marked **check**.
+Also open: Burst Arrow's black-skull rule (no black skull yet), creatures that cause freezing,
+dazzled or cursed, the look text saying a weapon is not used "properly" below its level, and
+the 8.60 shop fluid subtype (sent as a colour, the client may expect an index).
 
 ## Wire summary for `ProtocolCaps` 860
 
@@ -331,7 +336,7 @@ Checked against the real 8.60 client ([CLIENT_860_RECV.md](CLIENT_860_RECV.md),
   `stats_u64_experience`, `skills_u16`.
 - New fields: `add_thing_stackpos` (841), `creature_emblem_and_unpassable` (854),
   `attack_sequence` (860), `speak_class_table` and `message_class_table` (840),
-  `max_coalesced_payload` (outer length ≤ 16392), `npc_shop_classic` (820), RSA
+  `max_coalesced_payload` (outer length ≤ 16392), `npc_shop_classic` (820), `tutorial_and_map_marks` (820), `icon_strengthened` (840), RSA
   offsets (game 9, login 21), `max_magic_effect` 70 / `max_missile` 42,
   `gm_actions_len` 20, `rule_violation_report_860`, `rule_violation_channel`,
   `quest_log` (790), `death_dialog` (790), `container_item_limit`.
@@ -352,7 +357,9 @@ Details in the ambiguity list of
 3. Monster invisibility: Rust gates it at 780 from the 8.0 source, but the wiki
    lists true invisibility in 8.41.
 4. Which talk-type and message-class table 8.0 to 8.31 used (OTClient folds them together).
-5. 8.0 weapon level penalty: halved (wiki) or unspecified (official news).
+5. Settled: the wiki as of 8.60 (Updates/8.00 rev 167633) lists the level requirements but no
+   penalty; "reduced by half" was added in 2019 (rev 780207). The 50% comes from TFS 8.60
+   (`weapon_under_level_percent`).
 6. Shared-exp split in 8.60: an equal split (wiki 8.1) plus the 8.4 bonus. The
    source's per-vocation bonus table is modern.
 7. Not settled by the client: `0xB4` text colours, the `0xA0` fight, chase and

@@ -148,6 +148,11 @@ fn shipped_800_formulas_match_772_except_stamina() {
         (5, 50, 100, 0, 0)
     );
     era_800.attack_tuning = atk_772;
+    // 8.0 weapon rules (news 536), built in rather than in the formula file.
+    era_800.weapon_under_level_percent = loaded_772.profile.weapon_under_level_percent;
+    era_800.thrown_weapons_stay = loaded_772.profile.thrown_weapons_stay;
+    era_800.one_shield_only = loaded_772.profile.one_shield_only;
+    era_800.weapon_extra_defense = loaded_772.profile.weapon_extra_defense;
     assert_eq!(era_800, loaded_772.profile);
     assert!(loaded_800.hooks.weapon_damage(10, 50, 1, 8).is_none());
 }

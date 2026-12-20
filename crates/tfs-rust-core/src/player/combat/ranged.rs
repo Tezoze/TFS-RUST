@@ -450,6 +450,9 @@ impl GameWorld {
                 it.server_id,
             )
         };
+        // 8.0: a bow, ammunition or throwing weapon above the player's level hits weaker.
+        let attack_value =
+            self.player_under_level_attack(cid, &[weapon_iid, ammo_iid], attack_value);
         // TFS scripted distance: `onUseWeapon` replaces native damage/specials
         // (`weapons.cpp:365-369`). Burst arrow lives here via `burst_arrow.lua`.
         let scripted = self
@@ -869,6 +872,11 @@ impl GameWorld {
         let roll = self.parity_rng.rand_mod(100) as u8;
         if roll < fragility {
             self.decrement_inventory_item(cid, slot, iid);
+            return;
+        }
+        // 8.0: a thrown weapon that does not break stays in the hand (news 536,
+        // TibiaWiki "Spear": "spears no longer fall to the ground").
+        if self.mechanics.profile.thrown_weapons_stay {
             return;
         }
         // Move 1 charge to the drop tile.

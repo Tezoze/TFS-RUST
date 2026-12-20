@@ -442,7 +442,7 @@ pub fn send_shop(
     let mut m = NetworkMessage::new();
     m.write_u8(0x7A);
     // 8.60 client (0x40f6a0): no NPC name, `u8 n`, names kept to 34 bytes.
-    let classic = version.raw() == 860;
+    let classic = version.caps().npc_shop_classic;
     let n = if classic {
         let n = items.len().min(u8::MAX as usize);
         m.write_u8(n as u8);
@@ -490,7 +490,7 @@ pub fn send_sale_item_list(
 ) -> NetworkMessage {
     let mut m = NetworkMessage::new();
     m.write_u8(0x7B);
-    if version.raw() == 860 {
+    if version.caps().npc_shop_classic {
         m.write_u32(coins_total.min(u64::from(u32::MAX)) as u32);
     } else {
         m.write_u64(coins_total);

@@ -95,6 +95,8 @@ impl GameWorld {
         const ICON_FREEZING: u16 = 1 << 9;
         const ICON_DAZZLED: u16 = 1 << 10;
         const ICON_CURSED: u16 = 1 << 11;
+        // 8.4 "You are strengthened" (bit 12 on the 8.60 client, `caps.icon_strengthened`).
+        const ICON_STRENGTHENED: u16 = 1 << 12;
         const ICON_BLEEDING: u16 = 1 << 15;
 
         let Some(p) = self.creatures.player(cid) else {
@@ -136,12 +138,43 @@ impl GameWorld {
         {
             icons |= ICON_DRUNK;
         }
+        // 8.4: "strengthened" for any temporary skill boost, rings included (TibiaWiki
+        // "Updates/8.4"; see docs/860/TIBIAWIKI_UPDATES_780_860.md): a running skill
+        // timer that raises a skill, or a dressed ring whose boost is active.
+        if self.codec.caps().icon_strengthened && self.player_is_strengthened(cid, cleared) {
+            icons |= ICON_STRENGTHENED;
+        }
         // 772 `CheckState` — swords while `RoundNr < EarliestLogoutRound` (`crplayer.cc:1246`).
         // Also covers the case where Infight was cleared early but the logout round remains.
         if p.earliest_logout_round > self.clock.round_nr {
             icons |= ICON_SWORDS;
         }
         icons
+    }
+
+    /// Whether a temporary skill boost is running (8.4 strengthened icon): an
+    /// `Attributes` timer with a positive skill, or a ring with an active skill boost.
+    fn player_is_strengthened(&self, cid: CreatureId, cleared: Option<ConditionType>) -> bool {
+        let Some(p) = self.creatures.player(cid) else {
+            return false;
+        };
+        let timer = cleared != Some(ConditionType::Attributes)
+            && p.base.active_conditions.iter().any(|c| {
+                matches!(
+                    c.data,
+                    ConditionData::Attributes { melee, shielding, distance, magic }
+                        if melee > 0 || shielding > 0 || distance > 0 || magic > 0
+                ) && c.skill_effect_active()
+            });
+        let ring = crate::inventory::InventorySlot::Ring as u8;
+        let ring_boost = p.is_item_ability_enabled(ring)
+            && self
+                .get_player_inventory_item(cid, ring)
+                .and_then(|iid| self.items.get(iid))
+                .and_then(|item| self.items_db.items.get(&item.item_type))
+                // Fist to shielding; fishing is not a fighting skill.
+                .is_some_and(|it| it.abilities.skills[..6].iter().any(|&v| v > 0));
+        timer || ring_boost
     }
 
     /// TFS `MoveEvent::EquipItem` ability body — `movement.cpp` ~716–813.
@@ -275,7 +308,8 @@ impl GameWorld {
         if updates.stats {
             self.send_player_stats(cid);
         }
-        if updates.icons {
+        // A skill ring changes the 8.4 strengthened icon.
+        if updates.icons || (updates.skills && self.codec.caps().icon_strengthened) {
             self.send_player_icons(cid);
         }
     }
@@ -604,6 +638,49 @@ mod tests {
             },
             0
         );
+    }
+
+    /// 8.4: a skill ring shows the strengthened icon (`0xA2` bit `0x1000`, 8.60 client
+    /// tooltip table); 8.0 has no such icon.
+    #[test]
+    fn skill_ring_shows_strengthened_icon_from_8_4() {
+        for (version, expect) in [
+            (tfs_rust_common::ProtocolVersion::V800, false),
+            (tfs_rust_common::ProtocolVersion::V860, true),
+        ] {
+            let mut world = minimal_world();
+            world.codec = tfs_rust_net::Codec::from_version(version).expect("codec");
+            let conn = tfs_rust_common::ConnId(7);
+            let cid = crate::test_support::insert_spectator_player(
+                &mut world,
+                conn,
+                test_player("Ringer", Position::new(100, 100, 7)),
+            );
+            let mut abl = ItemAbilities::default();
+            abl.skills[tfs_rust_common::enums::Skill::Sword as usize] = 4;
+            let iid = equip_with_abilities(
+                &mut world,
+                cid,
+                InventorySlot::Ring as u8,
+                ItemTypeId(3091),
+                abl,
+            );
+            let icons = |world: &GameWorld| {
+                world.sessions.outgoing.get(&conn).and_then(|pkts| {
+                    pkts.iter()
+                        .rev()
+                        .find(|b| b.first() == Some(&0xA2))
+                        .map(|b| u16::from_le_bytes([b[1], b[2]]))
+                })
+            };
+            assert_eq!(
+                icons(&world).is_some_and(|i| i & 0x1000 != 0),
+                expect,
+                "{version}"
+            );
+            world.remove_equip_item_abilities(cid, iid, InventorySlot::Ring as u8);
+            assert!(icons(&world).is_none_or(|i| i & 0x1000 == 0), "{version}");
+        }
     }
 
     #[test]

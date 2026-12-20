@@ -989,6 +989,9 @@ fn enum_name_to_i32(name: &str) -> Option<i32> {
         "CONDITION_CHANNELMUTEDTICKS" => 1 << 15,
         "CONDITION_YELLTICKS" => 1 << 16,
         "CONDITION_ATTRIBUTES" => 1 << 17,
+        "CONDITION_FREEZING" => 1 << 20,
+        "CONDITION_DAZZLED" => 1 << 21,
+        "CONDITION_CURSED" => 1 << 22,
         // CONDITION_PARAM_* / CONDITIONID_*
         "CONDITION_PARAM_OWNER" => 1,
         "CONDITION_PARAM_TICKS" => 2,

@@ -530,3 +530,38 @@ fn defend_value_adds_weapon_extra_defense_from_8_1() {
     equip_shield(&mut world, pid);
     assert_eq!(world.player_get_defend_value(pid).0, 23);
 }
+
+#[test]
+fn weapon_below_its_level_hits_with_half_attack_from_8_0() {
+    let mut world = minimal_world();
+    let pos = Position::new(100, 100, 7);
+    let mut hero = sim_hero_player("Hero", pos);
+    hero.level = 20;
+    let pid = world.creatures.insert(CreatureKind::Player(hero));
+    equip_element_sword(&mut world, pid, 46, 0);
+    let mut items = std::collections::HashMap::clone(&world.items_db.items);
+    items.get_mut(&ItemTypeId(3280)).unwrap().min_req_level = 55;
+    world.items_db = std::sync::Arc::new(tfs_rust_content::items::ItemDatabase {
+        items,
+        client_to_server: std::collections::HashMap::new(),
+    });
+    // 7.72: a weapon above the player's level is not used (fist).
+    world.mechanics.profile.weapon_under_level_percent = 0;
+    assert_eq!(
+        world.player_get_attack_value(pid).1,
+        crate::player::combat::SkillNr::Fist
+    );
+    // 8.0: it is wielded, with the attack value halved (TFS 8.60 `unproperly`).
+    world.mechanics.profile.weapon_under_level_percent = 50;
+    assert_eq!(
+        world.player_get_attack_value(pid),
+        (23, crate::player::combat::SkillNr::Sword)
+    );
+    if let Some(p) = world.creatures.player_mut(pid) {
+        p.level = 55;
+    }
+    assert_eq!(
+        world.player_get_attack_value(pid),
+        (46, crate::player::combat::SkillNr::Sword)
+    );
+}
