@@ -61,7 +61,7 @@ Native `Player` methods, any version (the rules come from the shard's formulas):
 | `player:getBankBalance()`, `player:setBankBalance(n)` | the balance (`players.balance`, saved and loaded with the character) |
 | `player:bankDeposit(amount)` | `ok`, `zero`, `money`, `limit` |
 | `player:bankWithdraw(amount)` | `ok`, `zero`, `balance`, `capacity` |
-| `player:bankTransfer(name, amount[, npc, doneText, failedText])` | `ok`, `pending`, `zero`, `balance`, `self`, `junior`, `target` |
+| `player:bankTransfer(name, amount[, npc, doneText, failedText, juniorText])` | `ok`, `pending`, `zero`, `balance`, `self`, `junior`, `target` |
 | `player:bankChange(fromCoinId, toCoinId, count)` | `ok`, `zero`, `money` |
 
 `data/npc/lib/bank.lua` (`NpcBank`) holds the texts and the dialogue steps as shared custom
@@ -85,13 +85,20 @@ No schema change: `players.balance` (bigint unsigned) is already loaded and save
 
 1. A transfer to a name that is not online takes the gold from the sender at once and looks
    the name up (`PlayerStore::bank_target_by_name`, `GameCommand::BankTargetLookupFinished`).
-2. No character, a junior character or the sender: the gold goes back to the sender and the
-   NPC says `failedText`. Otherwise the target is credited and the NPC says `doneText`.
+2. No character or the sender: the gold goes back to the sender and the NPC says
+   `failedText`. A junior character: the gold goes back and the NPC says `juniorText` (or
+   `failedText` when the script gives none). Otherwise the target is credited and the NPC
+   says `doneText`.
 3. A credit to an offline character is queued and written as
    `UPDATE players SET balance = balance + ?` (`PlayerStore::add_bank_balance`, not retried),
    like offline mail: not while a save of that character is pending, a login that loaded
    during the write is held and loads again (`GameCommand::BankCreditFinished`), and a
    credit not written yet is added to the balance a login loads.
 
-Open: a queued credit that was never written (three failed writes, or a shutdown in
-between) waits for the target's next login on the same server run.
+4. Shutdown (`flush_bank_on_shutdown`, before the online players are saved): transfers still
+   waiting for their lookup look the name up there and then, and every credit not written
+   yet (including one that failed three times) is written. A credit to a character still
+   in the world goes on its balance and lands in its shutdown save.
+
+Open: a credit whose write is in flight when the shutdown starts is left to that write; if
+the process ends before it lands, that write is lost.

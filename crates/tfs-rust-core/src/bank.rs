@@ -41,10 +41,21 @@ pub(crate) struct BankState {
 #[derive(Debug, Clone)]
 pub(crate) struct PendingTransfer {
     sender: PlayerGuid,
+    /// The name asked for, so a shutdown can finish the lookup itself.
+    name: String,
     amount: u64,
     npc: Option<u64>,
-    done: String,
-    failed: String,
+    texts: TransferTexts,
+}
+
+/// What the banker says when a transfer to an offline character finishes.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct TransferTexts {
+    pub(crate) done: String,
+    /// No such character (or the sender's own name).
+    pub(crate) failed: String,
+    /// The character only has a junior account; empty means `failed`.
+    pub(crate) junior: String,
 }
 
 /// Gold owed to an offline character's bank account.
@@ -55,6 +66,21 @@ pub(crate) struct BankCredit {
     /// Being written now.
     pub(crate) in_flight: u64,
     fails: u8,
+}
+
+/// Who gets the gold of a looked-up transfer, and what the banker says: the target, or
+/// the sender back when the name is unknown, the sender's own or a junior account.
+pub(crate) fn lookup_outcome(
+    found: Option<(PlayerGuid, i32)>,
+    sender: PlayerGuid,
+    texts: TransferTexts,
+) -> (PlayerGuid, String) {
+    match found {
+        Some((guid, voc)) if voc != VOCATION_NONE && guid != sender => (guid, texts.done),
+        // Mainland characters cannot send gold to Rookgaard (TibiaWiki "Bank" rev 318280).
+        Some((guid, _)) if guid != sender && !texts.junior.is_empty() => (sender, texts.junior),
+        _ => (sender, texts.failed),
+    }
 }
 
 /// Coin worth in gold, `None` for anything that is not a coin.
@@ -89,7 +115,18 @@ impl GameWorld {
                 npc,
                 done,
                 failed,
-            } => Ok(self.bank_transfer(cid, &name, amount, npc, done, failed)),
+                junior,
+            } => Ok(self.bank_transfer(
+                cid,
+                &name,
+                amount,
+                npc,
+                TransferTexts {
+                    done,
+                    failed,
+                    junior,
+                },
+            )),
             BankRequest::Change { from, to, count } => {
                 self.bank_change(cid, ItemTypeId(from), ItemTypeId(to), count)
             }
@@ -160,8 +197,7 @@ impl GameWorld {
         name: &str,
         amount: u64,
         npc: Option<u64>,
-        done: String,
-        failed: String,
+        texts: TransferTexts,
     ) -> &'static str {
         let name = name.trim();
         if amount == 0 {
@@ -208,10 +244,10 @@ impl GameWorld {
             request,
             PendingTransfer {
                 sender: sender_guid,
+                name: name.to_string(),
                 amount,
                 npc,
-                done,
-                failed,
+                texts,
             },
         );
         self.spawn_bank_target_lookup(request, name.to_string());
@@ -248,11 +284,8 @@ impl GameWorld {
         let Some(t) = self.bank.lookups.remove(&request) else {
             return;
         };
-        let target = found.filter(|(guid, _, voc)| *voc != VOCATION_NONE && *guid != t.sender);
-        let (guid, text) = match target {
-            Some((guid, _, _)) => (guid, t.done),
-            None => (t.sender, t.failed),
-        };
+        let (guid, text) =
+            lookup_outcome(found.map(|(guid, _, voc)| (guid, voc)), t.sender, t.texts);
         self.bank_credit(guid, t.amount);
         if let Some(npc) = t.npc.and_then(|n| self.resolve_creature_u64(n))
             && !text.is_empty()
@@ -334,6 +367,65 @@ impl GameWorld {
             self.player_saves.note_direct_write(guid);
         }
         self.spawn_bank_credit(guid);
+    }
+
+    /// Shutdown: finish every transfer still waiting for its lookup and write every credit
+    /// not written yet, so no gold taken from a sender is lost with the process. Runs
+    /// before the online players are saved, so a credit to one of them lands in that save.
+    /// A credit whose write is already in flight is left to that write.
+    pub(crate) async fn flush_bank_on_shutdown(&mut self) {
+        let store_db = self.db.clone();
+        let store = PlayerStore::new(&store_db);
+        let lookups: Vec<PendingTransfer> = self.bank.lookups.drain().map(|(_, t)| t).collect();
+        for t in lookups {
+            let found = match store.bank_target_by_name(&t.name).await {
+                Ok(found) => found,
+                Err(e) => {
+                    tracing::warn!(error = %e, "bank transfer lookup failed at shutdown");
+                    None
+                }
+            };
+            self.settle_shutdown_lookup(&t, found.map(|(g, _, v)| (PlayerGuid::new(g), v)));
+        }
+        let credits: Vec<(PlayerGuid, u64)> = self
+            .bank
+            .credits
+            .iter_mut()
+            .filter(|(_, c)| c.queued > 0)
+            .map(|(g, c)| (*g, std::mem::take(&mut c.queued)))
+            .collect();
+        for (guid, amount) in credits {
+            if let Err(e) = store.add_bank_balance(guid.get(), amount).await {
+                tracing::error!(%guid, amount, error = %e, "bank credit lost at shutdown");
+            }
+        }
+        self.bank.credits.retain(|_, c| c.in_flight > 0);
+    }
+
+    /// A transfer's lookup answered during shutdown: the target gets the gold, or the
+    /// sender gets it back. Nothing is written here; [`Self::flush_bank_on_shutdown`]
+    /// writes the queued credits.
+    pub(crate) fn settle_shutdown_lookup(
+        &mut self,
+        t: &PendingTransfer,
+        found: Option<(PlayerGuid, i32)>,
+    ) {
+        let target = found.filter(|(guid, voc)| *voc != VOCATION_NONE && *guid != t.sender);
+        let guid = target.map_or(t.sender, |(guid, _)| guid);
+        self.bank_credit_now(guid, t.amount);
+    }
+
+    /// [`Self::bank_credit`] without starting a write: an online character's balance, or
+    /// a queued credit for [`Self::flush_bank_on_shutdown`] to write.
+    fn bank_credit_now(&mut self, guid: PlayerGuid, amount: u64) {
+        if let Some(&cid) = self.player_by_guid.get(&guid)
+            && let Some(p) = self.creatures.player_mut(cid)
+        {
+            p.economy.balance = p.economy.balance.saturating_add(amount);
+            return;
+        }
+        let credit = self.bank.credits.entry(guid).or_default();
+        credit.queued = credit.queued.saturating_add(amount);
     }
 
     /// Start the credits that waited for a character save. Called on every save ack.

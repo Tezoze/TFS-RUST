@@ -35,6 +35,11 @@ const CONDITIONATTR_ISAGGRESSIVE: u8 = 42;
 /// ([`SpellBuff`]), and the 7.9 slime poison's `DAMAGE_NONLETHAL` mark.
 const CONDITIONATTR_SPELLBUFF: u8 = 200;
 const CONDITIONATTR_NONLETHAL: u8 = 201;
+/// Shard-only: a damage-over-time condition's exact 772 skill timer (`i32 cycle; i32 count;
+/// i32 maxCount; u8 fieldDot`) and damage (`i32 totalRank; i32 factorPercent`), so fire,
+/// energy and the 8.1 freezing, dazzled and cursed resume with their own damage and events
+/// left after a relog instead of a damage-less timer counted in seconds.
+const CONDITIONATTR_DOT: u8 = 202;
 const CONDITIONATTR_END: u8 = 254;
 
 /// `SpellBuff::ends_ms` saved as "never" (skill potions).
@@ -126,6 +131,20 @@ fn write_one(w: &mut PropWriteStream, cond: &ActiveCondition, now_ms: u64) {
     if cond.non_lethal {
         w.write_u8(CONDITIONATTR_NONLETHAL);
         w.write_u8(1);
+    }
+    if let ConditionData::Damage {
+        total_rank,
+        factor_percent,
+    } = &cond.data
+    {
+        let t = cond.skill_timer();
+        w.write_u8(CONDITIONATTR_DOT);
+        w.write_i32(t.cycle);
+        w.write_i32(t.count);
+        w.write_i32(t.max_count);
+        w.write_u8(u8::from(cond.field_dot));
+        w.write_i32(*total_rank);
+        w.write_i32(*factor_percent);
     }
     match &cond.data {
         ConditionData::SpellBuff(b) => {
@@ -266,12 +285,50 @@ struct PartialCond {
     mana_ticks_ms: Option<u32>,
     spell_buff: Option<SpellBuff>,
     non_lethal: bool,
+    dot: Option<SavedDot>,
+}
+
+/// [`CONDITIONATTR_DOT`] payload.
+struct SavedDot {
+    cycle: i32,
+    count: i32,
+    max_count: i32,
+    field_dot: bool,
+    total_rank: i32,
+    factor_percent: i32,
+}
+
+fn read_dot(stream: &mut PropStream) -> Option<SavedDot> {
+    Some(SavedDot {
+        cycle: stream.read_i32().ok()?,
+        count: stream.read_i32().ok()?,
+        max_count: stream.read_i32().ok()?,
+        field_dot: stream.read_u8().ok()? != 0,
+        total_rank: stream.read_i32().ok()?,
+        factor_percent: stream.read_i32().ok()?,
+    })
 }
 
 impl PartialCond {
     fn into_active(self) -> Option<ActiveCondition> {
         if self.ctype == ConditionType::None || self.ticks <= 0 {
             return None;
+        }
+        if let Some(d) = self.dot {
+            return Some(ActiveCondition {
+                id: self.id,
+                sub_id: self.sub_id,
+                ctype: self.ctype,
+                data: ConditionData::Damage {
+                    total_rank: d.total_rank,
+                    factor_percent: d.factor_percent,
+                },
+                timer_rounds_left: Some(d.cycle),
+                skill_count: d.count,
+                skill_max_count: d.max_count,
+                field_dot: d.field_dot,
+                non_lethal: self.non_lethal,
+            });
         }
         let rounds = Some((self.ticks.max(1) + 999) / 1000);
         let data = match self.ctype {
@@ -445,6 +502,7 @@ pub fn deserialize_conditions(blob: &[u8]) -> Vec<ActiveCondition> {
             mana_ticks_ms: None,
             spell_buff: None,
             non_lethal: false,
+            dot: None,
         };
 
         // `Condition::unserialize` until END — may re-read TYPE/ID/TICKS from serialize.
@@ -546,6 +604,12 @@ pub fn deserialize_conditions(blob: &[u8]) -> Vec<ActiveCondition> {
                     };
                     partial.spell_buff = Some(b);
                 }
+                CONDITIONATTR_DOT => {
+                    let Some(d) = read_dot(&mut stream) else {
+                        break;
+                    };
+                    partial.dot = Some(d);
+                }
                 CONDITIONATTR_NONLETHAL => {
                     let Ok(v) = stream.read_u8() else {
                         break;
@@ -588,8 +652,11 @@ pub fn deserialize_conditions(blob: &[u8]) -> Vec<ActiveCondition> {
             }
         }
 
+        let exact_timer = partial.dot.is_some();
         if let Some(mut active) = partial.into_active() {
-            rearm_loaded_skill_timer(&mut active);
+            if !exact_timer {
+                rearm_loaded_skill_timer(&mut active);
+            }
             out.push(active);
         }
     }
@@ -727,6 +794,33 @@ mod tests {
         .with_skill_timer(3, 3);
         poison.non_lethal = true;
         assert!(serialize_conditions(&[poison], 0).is_empty());
+    }
+
+    #[test]
+    fn damage_over_time_resumes_exactly_after_a_relog() {
+        for ctype in [
+            ConditionType::Fire,
+            ConditionType::Energy,
+            ConditionType::Freezing,
+            ConditionType::Dazzled,
+            ConditionType::Cursed,
+        ] {
+            let mut dot = ActiveCondition::new(
+                0,
+                0,
+                ctype,
+                ConditionData::Damage {
+                    total_rank: 20,
+                    factor_percent: 0,
+                },
+                Some(7),
+            );
+            dot.skill_count = 4;
+            dot.skill_max_count = 8;
+            dot.field_dot = true;
+            let loaded = deserialize_conditions(&serialize_conditions(&[dot.clone()], 0));
+            assert_eq!(loaded, vec![dot], "{ctype:?}");
+        }
     }
 
     #[test]

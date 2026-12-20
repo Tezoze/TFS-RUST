@@ -366,10 +366,11 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
         "bankTransfer",
         |_,
          this,
-         (name, amount, npc, done, failed): (
+         (name, amount, npc, done, failed, junior): (
             String,
             u64,
             Option<mlua::AnyUserData>,
+            Option<String>,
             Option<String>,
             Option<String>,
         )| {
@@ -383,6 +384,7 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
                     npc,
                     done: done.unwrap_or_default(),
                     failed: failed.unwrap_or_default(),
+                    junior: junior.unwrap_or_default(),
                 },
             )
             .map_err(mlua::Error::runtime)

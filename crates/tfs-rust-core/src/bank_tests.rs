@@ -91,6 +91,7 @@ fn transfer(name: &str, amount: u64) -> BankRequest {
         npc: None,
         done: String::new(),
         failed: String::new(),
+        junior: String::new(),
     }
 }
 
@@ -244,6 +245,27 @@ fn transfer_to_an_offline_character_is_paid_after_the_lookup() {
     assert!(world.bank.credits.is_empty());
 }
 
+/// A shutdown during the lookup neither loses the gold nor starts a write it would not
+/// wait for: the gold goes back to the sender, or waits as a credit for the shutdown write.
+#[test]
+fn a_shutdown_settles_transfers_still_looking_up() {
+    let mut world = world_860();
+    let a = add_player(&mut world, "Alice", 1, KNIGHT);
+    set_balance(&mut world, a, 1_000);
+    assert_eq!(bank(&mut world, a, transfer("Carol", 300)), "pending");
+    assert_eq!(bank(&mut world, a, transfer("Dave", 200)), "pending");
+    assert_eq!(balance(&world, a), 500);
+    let mut lookups: Vec<_> = world.bank.lookups.drain().collect();
+    lookups.sort_by_key(|(r, _)| *r);
+    // Carol was not found: Alice gets her 300 back.
+    world.settle_shutdown_lookup(&lookups[0].1, None);
+    assert_eq!(balance(&world, a), 800);
+    // Dave is offline: his 200 waits for the shutdown write.
+    world.settle_shutdown_lookup(&lookups[1].1, Some((PlayerGuid::new(9), KNIGHT)));
+    let credit = world.bank.credits[&PlayerGuid::new(9)];
+    assert_eq!((credit.queued, credit.in_flight), (200, 0));
+}
+
 #[test]
 fn transfer_to_a_missing_or_junior_character_comes_back() {
     let mut world = world_860();
@@ -257,6 +279,7 @@ fn transfer_to_a_missing_or_junior_character_comes_back() {
         npc: Some(id(npc)),
         done: "done".into(),
         failed: "This player does not exist.".into(),
+        junior: "junior".into(),
     };
     assert_eq!(bank(&mut world, a, request), "pending");
     let r = *world.bank.lookups.keys().next().expect("lookup");
@@ -475,4 +498,42 @@ mod dialogue_860 {
         );
         assert_eq!(balance(&world, p), 100);
     }
+}
+
+/// The banker names a junior account instead of "does not exist" when the offline
+/// character is on Rookgaard.
+#[test]
+fn an_offline_junior_target_gets_the_junior_answer() {
+    use crate::bank::{TransferTexts, lookup_outcome};
+    let texts = || TransferTexts {
+        done: "done".into(),
+        failed: "missing".into(),
+        junior: "junior".into(),
+    };
+    let alice = PlayerGuid::new(1);
+    let rookie = PlayerGuid::new(5);
+    assert_eq!(
+        lookup_outcome(Some((rookie, 0)), alice, texts()),
+        (alice, "junior".into())
+    );
+    assert_eq!(
+        lookup_outcome(Some((rookie, KNIGHT)), alice, texts()),
+        (rookie, "done".into())
+    );
+    assert_eq!(
+        lookup_outcome(None, alice, texts()),
+        (alice, "missing".into())
+    );
+    assert_eq!(
+        lookup_outcome(Some((alice, KNIGHT)), alice, texts()),
+        (alice, "missing".into())
+    );
+    let old_script = TransferTexts {
+        junior: String::new(),
+        ..texts()
+    };
+    assert_eq!(
+        lookup_outcome(Some((rookie, 0)), alice, old_script),
+        (alice, "missing".into())
+    );
 }

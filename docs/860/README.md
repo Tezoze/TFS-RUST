@@ -317,6 +317,9 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   and no loot at 14 h; spent only on creature kills, 2 minutes at least.
 - **Saved conditions.** The 8.4 buff spells and 8.0 skill potions are saved with the other
   conditions in `players.conditions` (own attribute 200 in the blob, `condition_blob.rs`).
+  Fire, energy and the 8.1 freezing, dazzled and cursed keep their damage and the events
+  left (attribute 202, every version); before, a relog turned them into a damage-less timer
+  counted in seconds. A poison is still not saved (its timer is the damage pool).
 
 - **NPC trades.** 159 NPCs open the 8.60 trade window on `trade` with their 8.60 goods and
   prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).

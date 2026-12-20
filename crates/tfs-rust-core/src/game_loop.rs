@@ -84,6 +84,8 @@ async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()>
     crate::persistence::player_save_queue::drain_player_save_queue(world).await;
     // So do the small ordered writes (deaths, VIP list, bans, online list).
     crate::persistence::db_writer::flush().await;
+    // Bank transfers still looking up their target and credits not written yet.
+    world.flush_bank_on_shutdown().await;
     // Every body still in the world, connected or not: `LogoutAllPlayers` has already
     // unmapped connections, and bodies that could not log out (fight) stay here.
     let cids: Vec<CreatureId> = world.player_by_guid.values().copied().collect();

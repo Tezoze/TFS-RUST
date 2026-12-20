@@ -218,7 +218,7 @@ end)
 NpcSharedAction("bank_transfer_yes", function(npc, player, vars)
 	local amount, name = vars.amount, vars.text
 	local done = string.format(t.transferDone, amount, name)
-	local code = player:bankTransfer(name, amount, npc, done, t.transferMissing)
+	local code = player:bankTransfer(name, amount, npc, done, t.transferMissing, t.transferTarget)
 	if code == "ok" then
 		npc:say(done)
 	elseif code == "pending" then

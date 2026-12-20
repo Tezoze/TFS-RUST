@@ -27,6 +27,9 @@ pub enum BankRequest {
         npc: Option<u64>,
         done: String,
         failed: String,
+        /// Said instead of `failed` when the offline character only has a junior account;
+        /// empty means `failed`.
+        junior: String,
     },
     /// Swap coins: `count` coins of `to` for the same worth of `from`.
     Change { from: u16, to: u16, count: u32 },
