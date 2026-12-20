@@ -100,6 +100,7 @@ return {
     energy = 50,
     fire = 20,
     ice = 110,
+    holy = 80,
     death = 112,
   },
   voices = {

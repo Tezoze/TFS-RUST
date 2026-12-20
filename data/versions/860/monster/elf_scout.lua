@@ -67,6 +67,7 @@ return {
   },
   elements = {
     holy = 80,
+    death = 110,
   },
   voices = {
     { text = "Tha'shi Ab'Dendriel!", yell = false },

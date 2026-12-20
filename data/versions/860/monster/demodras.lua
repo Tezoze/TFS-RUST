@@ -25,7 +25,7 @@ return {
   flags = {
     hostile = true,
     summonable = false,
-    illusionable = true,
+    illusionable = false,
     pushable = false,
     convinceable = false,
     can_push_items = true,

@@ -127,7 +127,9 @@ return {
   },
   elements = {
     physical = 80,
+    energy = 75,
     earth = 110,
+    fire = 75,
     holy = 120,
   },
   voices = {

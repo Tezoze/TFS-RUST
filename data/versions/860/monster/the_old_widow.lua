@@ -37,7 +37,7 @@ return {
     {
       name = "melee",
       skill = 120,
-      attack = 95,
+      attack = 109,
       poison_cycles = 450,
       skill_factor = 1100,
       skill_next_level = 100,

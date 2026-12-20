@@ -70,7 +70,7 @@ implemented; **check** = not verified.
 | 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); 8.0 file says regen per 180 s. The half experience in the last 14 h is not modelled |
 | 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | check |
 | 780 | Spawn blocking only counts the same floor | Mechanic | check |
-| 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | check |
+| 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | done (`data/versions/860/scripts/actions/tools/skinning.lua`, TibiaWiki as of 8.60; chances from TFS, the wiki has none; see [MONSTERS_860.md](MONSTERS_860.md)) |
 | 780 | Busy boat captains still serve "bring me to" (premium) | Content | check |
 
 ### 7.81 / 7.82
@@ -89,7 +89,7 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | Outfit window shows the outfit name | Wire | check |
 | 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | shared (bank code exists) |
 | 790 | House furniture is player-placed; window shutters | Content | check |
-| 790 | Slime poison weaker, cannot kill | Content | check |
+| 790 | Slime poison weaker, cannot kill | Content | done for 860 (`data/versions/860/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; 800 keeps the 7.72 slime) |
 | 790 | Rookgaard trade channel (no-vocation only) | Mechanic | check |
 | 790 | Healers heal while busy | Content | check |
 
@@ -259,7 +259,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | Attack and follow carry a u32 sequence; `0xA3` cancel-target echoes it | Wire | missing |
 | 860 | Runes and potions stackable (rune count is the stack count; weight per rune) | Content + Mechanic | done for runes (8.60 catalog flags them `Stackable`, as the 8.60 dat does); potions are in the catalog and stack too |
 | 860 | Auto-stacking into existing stacks (potions, runes, food, NPC money, products) | Mechanic | done (`container_autostack_any_slot` from 860) |
-| 860 | No loot bags: loot lies loose in the corpse | Content | check |
+| 860 | No loot bags: loot lies loose in the corpse | Content | done (`corpse_loot_loose`: the spawn bag is emptied into the corpse) |
 | 860 | Key ring removed (Jewelled Backpack) | Content | check |
 | 860 | Achievements | Mechanic | missing |
 | 860 | Unified spell text (only canonical words shown) | Mechanic | check |
@@ -293,9 +293,11 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   8.1 additive spell and heal formulas, separate attack and healing exhaust, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.41 and 8.55 stamina rules, 8.6 auto-stacking, linear speed.
 - **Spells, runes, potions.** The 8.0-8.60 spells and runes and the 8.1 potions in the
   `data/versions/860/scripts` overlay. See [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md).
-- **Creatures.** `data/versions/860/monster`: 137 of the 7.72 creatures with their 8.60
-  hit points, experience, element modifiers and immunities, and loot, from TibiaWiki as
-  of 8.60. See [MONSTERS_860.md](MONSTERS_860.md).
+- **Creatures.** `data/versions/860/monster`: 146 of the 7.72 creatures with their 8.60
+  hit points, experience, element modifiers and immunities, loot, flags and the attacks
+  the wiki shows changed after 7.72 (8.11 hydra and giant spider spells), from TibiaWiki
+  as of 8.60. Loot lies loose in the corpse; skinning and dusting; the 7.9 slime. See
+  [MONSTERS_860.md](MONSTERS_860.md).
 - **Items.** `data/items/860/items.ron`: the 8.0 catalog sent under real 8.60 client ids,
   with runes stackable, plus 4969 8.1-8.60 items from the TFS 8.60 datapack. See
   [ITEM_IDS_860.md](ITEM_IDS_860.md).
@@ -312,7 +314,9 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 
 Not done yet: NPCs serving many players at once and keyword highlighting, the half
 experience in the last 14 h of stamina (7.8), the 8.4 party and skill-buff spells and the
-skill potions, creature attacks as of 8.60, and every row above still marked **check**.
+skill potions, the creature attacks the wiki gives no 8.60 numbers for (speed, armor, the
+demon's 8.11 haste and paralyze; [MONSTERS_860.md](MONSTERS_860.md)), and every row above
+still marked **check**.
 
 ## Wire summary for `ProtocolCaps` 860
 

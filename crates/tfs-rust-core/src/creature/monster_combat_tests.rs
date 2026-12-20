@@ -857,3 +857,63 @@ fn test_fist_only_weapon_distance() {
     assert_eq!(monster_weapon_attack_distance(0, true), 1);
     assert_eq!(monster_weapon_attack_distance(50, false), 1);
 }
+
+fn load_860_type(index_name: &str) -> Option<MonsterType> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    if !root.join("versions/860/monster/hydra.lua").is_file() {
+        return None;
+    }
+    let paths =
+        tfs_rust_common::DataPaths::for_version(&root, tfs_rust_common::ProtocolVersion::V860);
+    let db = MonsterDatabase::load_paths(&paths, &empty_items()).expect("load monsters");
+    db.monsters.get(index_name).cloned()
+}
+
+fn damage_spells(snap: &MonsterCombatSnapshot, element: CombatType) -> Vec<(i32, i32, i32)> {
+    snap.spells
+        .iter()
+        .filter_map(|s| match s.impact {
+            SpellImpact::Damage {
+                element: e,
+                base,
+                variation,
+            } if e == element => Some((s.delay, base - variation, base + variation)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 8.11 (TibiaWiki Updates/8.11): the hydra gains an ice strike and its hot water wave does
+/// ice damage; the giant spider gains a poison missile (2010 pages: Ice Missile 71-153,
+/// Hot Water Wave 100-250, Stalagmite 40-70). 7.72 keeps neither.
+#[test]
+fn creatures_860_have_the_8_11_spells() {
+    let Some(hydra) = load_860_type("hydra") else {
+        return;
+    };
+    let snap = combat_from_monster_type(&hydra);
+    let ice = damage_spells(&snap, CombatType::Ice);
+    assert_eq!(ice.len(), 2, "{ice:?}");
+    assert!(ice.contains(&(7, 100, 250)), "hot water wave {ice:?}");
+    assert!(ice.contains(&(10, 71, 153)), "ice missile {ice:?}");
+    assert!(
+        damage_spells(&snap, CombatType::Physical).is_empty(),
+        "the wave is no longer physical"
+    );
+    let missile = snap
+        .spells
+        .iter()
+        .find(|s| s.delay == 10 && matches!(s.impact, SpellImpact::Damage { .. }))
+        .expect("ice missile");
+    assert_eq!(missile.shape, SpellShape::Victim);
+    assert_eq!(missile.shoot_effect, Some(ShootEffect::SmallIce as u8));
+
+    let spider = load_860_type("giant spider").expect("giant spider");
+    let earth = damage_spells(&combat_from_monster_type(&spider), CombatType::Earth);
+    assert_eq!(earth, vec![(10, 40, 70)]);
+
+    let hydra_772 = load_monster_type("hydra");
+    assert!(damage_spells(&combat_from_monster_type(&hydra_772), CombatType::Ice).is_empty());
+    let spider_772 = load_monster_type("giant spider");
+    assert!(damage_spells(&combat_from_monster_type(&spider_772), CombatType::Earth).is_empty());
+}

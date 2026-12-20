@@ -657,6 +657,9 @@ pub struct MechanicsProfile {
     /// element in percent) and its ice / holy / death immunities apply to the damage it
     /// takes. Off before 8.1, whose races have neither.
     pub monster_element_modifiers: bool,
+    /// 8.6 "no loot bags" (`formulas.corpseLootLoose`): a dead monster's loot lies loose in
+    /// its corpse instead of in a bag (TibiaWiki Updates/8.6). Off: the 7.72 spawn bag.
+    pub corpse_loot_loose: bool,
     /// Whether the client-supplied container window index is honoured (772) or server-allocated (1098).
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
@@ -987,6 +990,7 @@ impl MechanicsProfile {
                 classic_damage_runes: version.raw() < 810,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
+                corpse_loot_loose: version.raw() >= 860,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -1087,6 +1091,8 @@ impl MechanicsProfile {
                 classic_damage_runes: true,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
+                // 1098 drops monster loot through the TFS path, not the 7.72 spawn bag.
+                corpse_loot_loose: false,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
@@ -1468,6 +1474,7 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     };
     p.spell_groups = bool_or(&formulas, "spellGroups", p.spell_groups);
     p.classic_damage_runes = bool_or(&formulas, "classicDamageRunes", p.classic_damage_runes);
+    p.corpse_loot_loose = bool_or(&formulas, "corpseLootLoose", p.corpse_loot_loose);
     match formulas.get::<Value>("healFriend") {
         Ok(Value::Table(hf)) => {
             let (min, max) = p.heal_friend_additive.unwrap_or((10.0, 14.0));
@@ -2001,6 +2008,7 @@ mod tests {
         assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
         assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
         assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
+        assert!(era_860.corpse_loot_loose && !era_800.corpse_loot_loose); // 8.6
         // 8.41 regen steps and premium band, 8.55 two-hour band, 1 per 10 min, no loot.
         assert_eq!(
             era_860.stamina_rules,
@@ -2026,6 +2034,7 @@ mod tests {
         era_860.weapon_element_damage = era_800.weapon_element_damage;
         era_860.weapon_extra_defense = era_800.weapon_extra_defense;
         era_860.monster_element_modifiers = era_800.monster_element_modifiers;
+        era_860.corpse_loot_loose = era_800.corpse_loot_loose;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);

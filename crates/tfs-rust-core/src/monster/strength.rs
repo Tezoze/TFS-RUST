@@ -116,6 +116,7 @@ impl GameWorld {
                     skill_count: 1,
                     skill_max_count: 1,
                     field_dot: false,
+                    non_lethal: false,
                 },
             );
             // `TSkillProbe::SetTimer` runs `CheckState` (no state bit changes) and sends

@@ -26,7 +26,7 @@ return {
     hostile = true,
     summonable = true,
     illusionable = true,
-    pushable = false,
+    pushable = true,
     convinceable = true,
     can_push_items = true,
     can_push_creatures = false,

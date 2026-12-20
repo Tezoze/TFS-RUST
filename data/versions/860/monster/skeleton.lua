@@ -64,6 +64,7 @@ return {
     death = true,
   },
   elements = {
+    holy = 125,
     drown = 0,
   },
   loot = {

@@ -582,6 +582,7 @@ pub fn melee_poison_on_hit(
         skill_count: 0,
         skill_max_count: 0,
         field_dot: false,
+        non_lethal: false,
     })
 }
 
@@ -648,6 +649,22 @@ fn parse_spell_impact(name: &str, node: &MonsterSpellNode) -> Option<SpellImpact
             base,
             variation,
         });
+    }
+    // 8.1 elements (TFS 8.60 `name="ice"` / `"holy"` / `"death"`). No 7.72 race uses them;
+    // the 8.60 creature overlays do (hydra ice strike, 8.11).
+    for (spell, element) in [
+        ("ice", CombatType::Ice),
+        ("holy", CombatType::Holy),
+        ("death", CombatType::Death),
+    ] {
+        if name.eq_ignore_ascii_case(spell) {
+            let (base, variation) = parse_min_max_damage(node);
+            return Some(SpellImpact::Damage {
+                element,
+                base,
+                variation,
+            });
+        }
     }
     // TFS XML `name="manadrain"` → `COMBAT_MANADRAIN` (`monsters.cpp:324-325`).
     if name.eq_ignore_ascii_case("manadrain") {
@@ -866,6 +883,8 @@ fn parse_shoot_effect_name(name: &str) -> Option<u8> {
         Some(ShootEffect::WhirlwindClub as u8)
     } else if name.eq_ignore_ascii_case("etherealspear") {
         Some(ShootEffect::EtherealSpear as u8)
+    } else if name.eq_ignore_ascii_case("smallice") {
+        Some(ShootEffect::SmallIce as u8)
     } else {
         debug!(shooteffect = name, "unknown monster shooteffect");
         None

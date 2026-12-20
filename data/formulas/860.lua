@@ -55,6 +55,8 @@ formulas = {
   -- true runs the 7.72 damage runes (magic missiles, sudden death, soulfire, fireballs, explosion)
   -- with their 7.72 formulas. 8.1 runes use the formulas in their scripts.
   classicDamageRunes = false,
+  -- 8.6: no loot bags, a dead monster's loot lies loose in its corpse. false keeps the 7.72 bag.
+  corpseLootLoose = true,
   -- Heal Friend (exura sio, 8.1): floor(level / 5) + magicLevel * x, x rolled from magicMin to magicMax.
   -- false keeps the 7.72 roll.
   healFriend = { magicMin = 10, magicMax = 14 },

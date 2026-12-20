@@ -55,6 +55,9 @@ return {
     paralyze = false,
     invisible = false,
   },
+  elements = {
+    fire = 120,
+  },
   loot = {
     { id = 3031, chance = 35000, count_max = 5 }, -- gold coin
     { id = 8031, chance = 800 }, -- spider fangs (8.60, rare)

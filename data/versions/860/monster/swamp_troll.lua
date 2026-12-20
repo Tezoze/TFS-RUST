@@ -56,6 +56,10 @@ return {
     paralyze = false,
     invisible = false,
   },
+  elements = {
+    earth = 85,
+    fire = 105,
+  },
   voices = {
     { text = "Grrrr", yell = false },
     { text = "Groar!", yell = false },

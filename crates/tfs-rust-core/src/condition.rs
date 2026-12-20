@@ -78,6 +78,9 @@ pub struct ActiveCondition {
     pub skill_max_count: i32,
     /// Field/trap DoT — Event ticks skip PvP `(d+1)/2` even when `*DamageOrigin` is a player.
     pub field_dot: bool,
+    /// 7.9 slime poison (`Game.damage` with `DAMAGE_NONLETHAL`): the poison ends instead of
+    /// dealing the hit that would kill.
+    pub non_lethal: bool,
 }
 
 impl ActiveCondition {
@@ -98,6 +101,7 @@ impl ActiveCondition {
             skill_count: 0,
             skill_max_count: 0,
             field_dot: false,
+            non_lethal: false,
         }
     }
 
@@ -420,6 +424,7 @@ mod tests {
             skill_count: 0,
             skill_max_count: 0,
             field_dot: false,
+            non_lethal: false,
         }];
         let again = ActiveCondition {
             id: 2,
@@ -430,6 +435,7 @@ mod tests {
             skill_count: 0,
             skill_max_count: 0,
             field_dot: false,
+            non_lethal: false,
         };
         add_condition_merge(&mut v, again.clone());
         let one = v.clone();

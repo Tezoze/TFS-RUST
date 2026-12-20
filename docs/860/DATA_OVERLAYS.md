@@ -62,9 +62,12 @@ and spawns.
   the same average as the 2010 page. 8.1 renamed and re-elemented the 7.72 ones (wand of
   plague is the wand of decay, death 23-37) and 8.1/8.2 added northwind, springsprout
   and underworld rods and the draconia, starstorm and voodoo wands.
-- `monster/*.lua` (137 files): the 7.72 creatures with their 8.60 hit points,
-  experience, element modifiers and immunities, and loot, written by
+- `monster/*.lua` (146 files): the 7.72 creatures with their 8.60 hit points,
+  experience, element modifiers and immunities, loot, flags and changed attacks, written by
   `tools/monsters-860/build_monsters_860.py` from TibiaWiki as of 8.60. See
+  [MONSTERS_860.md](MONSTERS_860.md).
+- `scripts/actions/tools/skinning.lua` (7.8 skinning and dusting) and
+  `scripts/actions/other/fluids.lua` (the 7.9 slime that cannot kill). See
   [MONSTERS_860.md](MONSTERS_860.md).
 - `npc/scripts/*.lua`, `npc/catalogs/*_860.lua`: the 8.60 NPC trade windows, generated
   from TibiaWiki as of 8.60 ([NPC_TRADES_860.md](NPC_TRADES_860.md)).

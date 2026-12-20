@@ -129,6 +129,7 @@ return {
     fire = 10,
     ice = 105,
     holy = 108,
+    death = 80,
   },
   voices = {
     { text = "I grant you a deathwish!", yell = false },

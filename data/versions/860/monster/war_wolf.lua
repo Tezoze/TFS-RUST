@@ -59,6 +59,7 @@ return {
     earth = 80,
     ice = 110,
     holy = 90,
+    death = 110,
   },
   voices = {
     { text = "Grrrrrrr", yell = false },

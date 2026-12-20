@@ -87,6 +87,7 @@ return {
     fire = 40,
     ice = 105,
     holy = 90,
+    death = 110,
   },
   voices = {
     { text = "Hail Durin!", yell = false },

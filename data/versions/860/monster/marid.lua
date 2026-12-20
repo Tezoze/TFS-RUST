@@ -116,7 +116,7 @@ return {
   immunities = {
     fire = false,
     energy = false,
-    poison = true,
+    poison = false,
     physical = false,
     outfit = true,
     life_drain = true,
@@ -125,7 +125,11 @@ return {
   },
   elements = {
     energy = 40,
+    earth = 90,
     fire = 10,
+    ice = 105,
+    holy = 80,
+    death = 108,
   },
   voices = {
     { text = "Simsalabim", yell = false },

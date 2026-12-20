@@ -342,13 +342,36 @@ impl GameWorld {
 
         // `LOSE_INVENTORY_ALL`: every body object in slot order, each `Move`d in front
         // (crmain.cc:267-282). A full corpse throws, which ends the loop.
+        // 8.6 (`corpse_loot_loose`): no loot bags, the spawn bag's contents lie loose in
+        // the corpse (TibiaWiki Updates/8.6) and the empty bag goes away.
+        let loose = self.mechanics.profile.corpse_loot_loose;
         let mut moving = true;
         for &slot_item in inventory.equipment.iter().take(10).flatten() {
-            if moving {
-                moving = self.move_body_item_into_corpse(corpse_id, slot_item);
-            } else {
-                // Left on the dead body, which goes away with it.
+            let unpack = loose
+                && inventory.bag() == Some(slot_item)
+                && self
+                    .items
+                    .get(slot_item)
+                    .is_some_and(|i| i.item_type == DEFAULT_MONSTER_BAG_TYPE);
+            let contents = if unpack {
+                self.hydrate_container_if_needed(slot_item);
+                let inside = self
+                    .container_registry
+                    .get_mut(slot_item)
+                    .map_or_else(Vec::new, |c| std::mem::take(&mut c.items));
                 self.delete_item_tree(slot_item);
+                inside
+            } else {
+                vec![slot_item]
+            };
+            // Each goes in front, so the bag's last object goes first to keep its order.
+            for item in contents.into_iter().rev() {
+                if moving {
+                    moving = self.move_body_item_into_corpse(corpse_id, item);
+                } else {
+                    // Left on the dead body, which goes away with it.
+                    self.delete_item_tree(item);
+                }
             }
         }
 

@@ -51,6 +51,14 @@ return {
       target = true,
       shoot = "poison",
     },
+    {
+      name = "poison",
+      delay = 10,
+      min = -40,
+      max = -70,
+      range = 7,
+      shoot = "poison",
+    },
   },
   defenses = {
     armor = 30,

@@ -59,6 +59,7 @@ return {
     energy = 80,
     earth = 110,
     holy = 90,
+    death = 110,
   },
   voices = {
     { text = "Grak brrretz!", yell = false },

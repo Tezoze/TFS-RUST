@@ -56,6 +56,8 @@ return {
     invisible = false,
   },
   elements = {
+    energy = 105,
+    fire = 90,
     ice = 80,
     death = 110,
   },

@@ -26,7 +26,7 @@ return {
     hostile = true,
     summonable = true,
     illusionable = true,
-    pushable = false,
+    pushable = true,
     convinceable = true,
     can_push_items = false,
     can_push_creatures = false,
@@ -69,6 +69,7 @@ return {
     fire = 80,
     ice = 110,
     holy = 90,
+    death = 105,
   },
   voices = {
     { text = "Ruan Wihmpy!", yell = false },

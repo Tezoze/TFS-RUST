@@ -78,7 +78,7 @@ return {
     outfit = true,
     life_drain = false,
     paralyze = true,
-    invisible = false,
+    invisible = true,
   },
   elements = {
     energy = 80,

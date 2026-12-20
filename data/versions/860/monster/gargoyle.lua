@@ -69,6 +69,7 @@ return {
   elements = {
     physical = 60,
     fire = 110,
+    death = 60,
   },
   voices = {
     { text = "Harrrr Harrrr!", yell = false },

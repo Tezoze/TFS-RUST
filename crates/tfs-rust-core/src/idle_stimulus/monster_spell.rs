@@ -219,6 +219,7 @@ impl GameWorld {
                             skill_count: 0,
                             skill_max_count: 0,
                             field_dot: false,
+                            non_lethal: false,
                         };
                         let params = CombatParams {
                             primary_type: CombatType::Physical,
@@ -343,6 +344,7 @@ impl GameWorld {
                     skill_count: 1,
                     skill_max_count: 1,
                     field_dot: false,
+                    non_lethal: false,
                 };
                 // `SetMDAct` replaces any haste or slow (one `SKILL_GO_STRENGTH`) and runs
                 // `CheckState` (icons); then `SetTimer` (`DelTimer` + `TSkillGoStrength::
@@ -399,6 +401,7 @@ impl GameWorld {
                             skill_count: rounds,
                             skill_max_count: rounds,
                             field_dot: false,
+                            non_lethal: false,
                         };
                         // 772 `SetTimer` runs `DelTimer` first (`crskill.cc:1206-1213`): a
                         // running drunk timer drops its icon before the new one sets it.
