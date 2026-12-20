@@ -393,6 +393,8 @@ def main():
                 stats['wiki: rows'] += 1
                 log.append((e, new_e))
                 rows[i] = new_e
+    for i in rows:
+        rows[i] = apply_fixes(rows[i], stats)
     if a.stats_log:
         a.stats_log.write_text(''.join(f'--- {b.strip()}\n+++ {e.strip()}\n\n' for b, e in log))
     dst = a.repo / 'data/items/860/items.ron'
@@ -844,6 +846,57 @@ def wiki_ambiguous(rows):
             tuple(sorted(re.findall(r'absorb_percent_\w+: -?\d+', e))))
     return {n: {f for f, v in vals.items() if len(v) > 1} for n, vals in seen.items()}
 
+
+# 8.60 names, articles, rune words and descriptions the TFS/8.0 rows get wrong (TibiaWiki as
+# of 8.60; see docs/860/SPELLS_POTIONS_860.md). Applied last.
+FIXES_860 = {
+    3148: {'name': 'destroy field rune'},
+    3149: {'name': 'energy bomb rune', 'article': 'an'},
+    3152: {'name': 'intense healing rune', 'article': 'an'},
+    3153: {'name': 'cure poison rune'},
+    3155: {'name': 'sudden death rune', 'rune_spell_name': 'adori gran mort'},
+    3156: {'name': 'wild growth rune'},
+    3158: {'name': 'icicle rune', 'article': 'an', 'rune_spell_name': 'adori frigo'},
+    3160: {'name': 'ultimate healing rune', 'article': 'an'},
+    3161: {'name': 'avalanche rune', 'article': 'an', 'rune_spell_name': 'adori mas frigo'},
+    3164: {'name': 'energy field rune', 'article': 'an'},
+    3165: {'name': 'paralyse rune'},
+    3166: {'name': 'energy wall rune', 'article': 'an'},
+    3172: {'name': 'poison field rune'},
+    3173: {'name': 'poison bomb rune'},
+    3174: {'name': 'light magic missile rune', 'rune_spell_name': 'adori min vis'},
+    3175: {'name': 'stone shower rune', 'rune_spell_name': 'adori mas tera'},
+    3176: {'name': 'poison wall rune'},
+    3177: {'name': 'convince creature rune'},
+    3178: {'name': 'chameleon rune'},
+    3179: {'name': 'stalagmite rune', 'rune_spell_name': 'adori tera'},
+    3180: {'name': 'magic wall rune'},
+    3182: {'name': 'holy missile rune', 'rune_spell_name': 'adori san'},
+    3188: {'name': 'fire field rune'},
+    3189: {'name': 'fireball rune'},
+    3190: {'name': 'fire wall rune'},
+    3191: {'name': 'great fireball rune', 'rune_spell_name': 'adori mas flam'},
+    3192: {'name': 'fire bomb rune'},
+    3195: {'name': 'soulfire rune'},
+    3197: {'name': 'disintegrate rune'},
+    3198: {'name': 'heavy magic missile rune', 'rune_spell_name': 'adori vis'},
+    3200: {'name': 'explosion rune', 'article': 'an'},
+    3202: {'name': 'thunderstorm rune', 'rune_spell_name': 'adori mas vis'},
+    3203: {'name': 'animate dead rune', 'article': 'an'},
+    20237: {'description': 'This potion can only be consumed by sorcerers, druids and paladins of level 50 or higher.'},
+    20238: {'description': 'This potion can only be consumed by sorcerers and druids of level 80 or higher.'},
+}
+
+
+def apply_fixes(e, stats):
+    i = int(re.match(r'\s*Item\(id: (\d+),', e).group(1))
+    for k, v in FIXES_860.get(i, {}).items():
+        if k == 'name':
+            e = re.sub(r'(Item\(id: \d+, name: )"(?:[^"\\]|\\.)*"', lambda m: m.group(1) + ron_str(v), e, count=1)
+        else:
+            e = set_field(e, k, ron_str(v))
+        stats['8.60 fixes'] += 1
+    return e
 
 if __name__ == '__main__':
     main()
