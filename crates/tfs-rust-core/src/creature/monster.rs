@@ -11,7 +11,7 @@ use crate::creature::monster_inventory::MonsterInventory;
 use crate::ids::CreatureId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::BloodType;
-use tfs_rust_content::monsters::{MonsterType, MonsterTypeFlags};
+use tfs_rust_content::monsters::{ElementModifiers, MonsterType, MonsterTypeFlags};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MonsterAiPhase {
@@ -90,6 +90,12 @@ pub struct MonsterAiConfig {
     pub immunity_paralyze: bool,
     /// XML `outfit`; TFS/TVP surface — no 772 `RaceData` twin; store for the data pack.
     pub immunity_outfit: bool,
+    /// 8.1 element immunities (`immunities = { ice = true, ... }`).
+    pub immunity_ice: bool,
+    pub immunity_holy: bool,
+    pub immunity_death: bool,
+    /// 8.1 damage taken per element in percent (`elements = { ... }`); all 100 on 7.72.
+    pub elements: ElementModifiers,
     /// Non-melee attacks from `<attacks>` — idle CASTING (E4).
     pub spells: Vec<MonsterSpell>,
     /// 772 `RaceData[].Talk` text list — `<voices><voice sentence="…"/></voices>`
@@ -131,6 +137,10 @@ impl Default for MonsterAiConfig {
             immunity_physical: false,
             immunity_paralyze: false,
             immunity_outfit: false,
+            immunity_ice: false,
+            immunity_holy: false,
+            immunity_death: false,
+            elements: ElementModifiers::default(),
             spells: Vec::new(),
             talk_texts: Arc::from([]),
         }
@@ -170,6 +180,10 @@ impl From<MonsterTypeFlags> for MonsterAiConfig {
             immunity_physical: false,
             immunity_paralyze: false,
             immunity_outfit: false,
+            immunity_ice: false,
+            immunity_holy: false,
+            immunity_death: false,
+            elements: ElementModifiers::default(),
             spells: Vec::new(),
             talk_texts: Arc::from([]),
         }
@@ -197,6 +211,10 @@ impl MonsterAiConfig {
         cfg.immunity_physical = combat.immunity_physical;
         cfg.immunity_paralyze = combat.immunity_paralyze;
         cfg.immunity_outfit = combat.immunity_outfit;
+        cfg.immunity_ice = combat.immunity_ice;
+        cfg.immunity_holy = combat.immunity_holy;
+        cfg.immunity_death = combat.immunity_death;
+        cfg.elements = combat.elements;
         cfg.spells = combat.spells;
         cfg.talk_texts = Arc::from(mtype.talk_texts.clone());
         // 772 `RaceData[].Talks` is the count of `Talk` entries (`crmain.cc:1552`).
@@ -303,6 +321,12 @@ pub struct Monster {
     pub immunity_paralyze: bool,
     /// XML `outfit`; TFS/TVP surface — no 772 `RaceData` twin; store for the data pack.
     pub immunity_outfit: bool,
+    /// 8.1 element immunities (`immunities = { ice = true, ... }`).
+    pub immunity_ice: bool,
+    pub immunity_holy: bool,
+    pub immunity_death: bool,
+    /// 8.1 damage taken per element in percent (`elements = { ... }`); all 100 on 7.72.
+    pub elements: ElementModifiers,
     pub spells: Vec<MonsterSpell>,
     /// Race XP grant on death — `MonsterType.experience` / `crcombat.cc:908`.
     pub experience: u32,
@@ -402,6 +426,10 @@ impl Monster {
             immunity_physical: config.immunity_physical,
             immunity_paralyze: config.immunity_paralyze,
             immunity_outfit: config.immunity_outfit,
+            immunity_ice: config.immunity_ice,
+            immunity_holy: config.immunity_holy,
+            immunity_death: config.immunity_death,
+            elements: config.elements,
             spells: config.spells,
             experience: 0,
             skill_level_exp: 0,

@@ -16,6 +16,7 @@ version it first appeared in. Gate each feature on that version, the same way th
 | [ITEM_IDS_860.md](ITEM_IDS_860.md) | Why the 8.60 catalog sends different item ids, and how they were matched to the real client. |
 | [DATA_OVERLAYS.md](DATA_OVERLAYS.md) | Per-version data folders (`data/versions/<v>/`): how 8.60 replaces scripts and creatures without copying the base. |
 | [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md) | The 8.60 spells, runes and potions with their values and the TibiaWiki revision each comes from. |
+| [MONSTERS_860.md](MONSTERS_860.md) | The 8.60 state of the 7.72 creatures (hit points, experience, elements, loot) from TibiaWiki as of 8.60, and the engine's element modifiers. |
 | [TFS860_ENGINE_CATALOG.md](TFS860_ENGINE_CATALOG.md) | The 8.60 systems in the TFS 1.8 downgrade with file references, the 8.60 value where the source differs, and vocation, outfit and channel tables. |
 
 The 8.60 source tree is `reference/860src/` (the TFS 1.8 downgrade, protocol 8.60);
@@ -121,7 +122,7 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 810 | Element system: earth (poison deals direct damage), ice, holy, death | Mechanic | shared (`CombatType` has them); ice, holy and death now have Lua combat types, hit effects and text colours |
-| 810 | Creature element immunities, weaknesses, resistances; equipment absorb | Mechanic | shared |
+| 810 | Creature element immunities, weaknesses, resistances; equipment absorb | Mechanic + Content | done (`monster_element_modifiers`; `elements` and ice / holy / death immunities in `data/versions/860/monster`, TibiaWiki as of 8.60; see [MONSTERS_860.md](MONSTERS_860.md)) |
 | 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | check |
 | 810 | Healing and attack spells on separate exhaust | Mechanic | done (`spell_groups` from 810; attack 2 s, healing and support 1 s; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Healing needs magic level (heal formula moves to `level/5 + ml*x + y`) | Mechanic | done (`heal_coeff` additive from 810; `860.lua`) |
@@ -232,7 +233,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 |------|---------|------|------------|
 | 854 | Creature packet: guild emblem byte (new creatures) and "unpassable" byte (always); `0x92` updates unpassable | Wire | missing |
 | 854 | Snap-back only when stacking is possible | Mechanic | check |
-| 854 | Creature products (light stackable loot) | Content | check |
+| 854 | Creature products (light stackable loot) | Content | done for the 7.72 creatures' loot (`data/versions/860/monster`, 2010 loot lists) |
 
 ### 8.55 (Mar 2010)
 
@@ -288,13 +289,17 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   8.1 additive spell and heal formulas, separate attack and healing exhaust, 8.1 elemental weapons and weapon extra defense, 8.41 death curve and 42 h stamina, 8.6 auto-stacking, linear speed.
 - **Spells, runes, potions.** The 8.0-8.60 spells and runes and the 8.1 potions in the
   `data/versions/860/scripts` overlay. See [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md).
+- **Creatures.** `data/versions/860/monster`: 137 of the 7.72 creatures with their 8.60
+  hit points, experience, element modifiers and immunities, and loot, from TibiaWiki as
+  of 8.60. See [MONSTERS_860.md](MONSTERS_860.md).
 - **Items.** `data/items/860/items.ron`: the 8.0 catalog sent under real 8.60 client ids,
   with runes stackable, plus 4969 8.1-8.60 items from the TFS 8.60 datapack. See
   [ITEM_IDS_860.md](ITEM_IDS_860.md).
 
 Not done yet: NPC channel speech (NPCs still talk in Default), the Rule Violations
 channel packets (`0xAE`-`0xB1`), the 8.55 stamina rules (happy hour, no loot at 14 h),
-loot and trade lists for the 8.1+ items, the 8.4 party and skill-buff spells, and every row above still marked **check**.
+scripts for the 8.1+ items, the 8.4 party and skill-buff spells, creature attacks as of 8.60,
+and every row above still marked **check**.
 
 ## Wire summary for `ProtocolCaps` 860
 

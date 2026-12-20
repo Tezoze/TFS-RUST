@@ -653,6 +653,10 @@ pub struct MechanicsProfile {
     /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
     /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
     pub heal_friend_additive: Option<(f64, f64)>,
+    /// 8.1 elements on creatures: a monster's `elements` modifiers (damage taken per
+    /// element in percent) and its ice / holy / death immunities apply to the damage it
+    /// takes. Off before 8.1, whose races have neither.
+    pub monster_element_modifiers: bool,
     /// Whether the client-supplied container window index is honoured (772) or server-allocated (1098).
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
@@ -925,6 +929,7 @@ impl MechanicsProfile {
                 spell_groups: version.raw() >= 810,
                 classic_damage_runes: version.raw() < 810,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
+                monster_element_modifiers: version.raw() >= 810,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -1023,6 +1028,7 @@ impl MechanicsProfile {
                 spell_groups: false,
                 classic_damage_runes: true,
                 heal_friend_additive: None,
+                monster_element_modifiers: true,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
@@ -1907,6 +1913,7 @@ mod tests {
         assert!(era_860.container_autostack_any_slot); // 8.6
         assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
         assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
+        assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
         era_860.heal_coeff = era_800.heal_coeff;
         era_860.spell_coeff = era_800.spell_coeff;
         era_860.spell_groups = era_800.spell_groups;
@@ -1917,6 +1924,7 @@ mod tests {
         era_860.container_autostack_any_slot = era_800.container_autostack_any_slot;
         era_860.weapon_element_damage = era_800.weapon_element_damage;
         era_860.weapon_extra_defense = era_800.weapon_extra_defense;
+        era_860.monster_element_modifiers = era_800.monster_element_modifiers;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);

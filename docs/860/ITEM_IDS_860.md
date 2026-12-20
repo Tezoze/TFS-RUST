@@ -140,6 +140,7 @@ gives, 6 keep a value the wiki later corrected, and 37 have no 8.60 page with nu
 
 - The new items exist, but nothing scripts them yet: potions, the 8.1+ runes and
   wands / rods need actions, spells and `weapons.xml`-style level and vocation rules,
-  and no monster loot or NPC trade list names them.
+  and no NPC trade list names them. Creature loot does on 8.60
+  ([MONSTERS_860.md](MONSTERS_860.md)).
 - A disguise in the 7.72 sense (one type shown as another) would need its target
   remapped as well; the 8.0 catalog has none.
