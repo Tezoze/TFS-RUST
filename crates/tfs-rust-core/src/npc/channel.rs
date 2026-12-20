@@ -58,8 +58,10 @@ impl GameWorld {
     }
 
     /// `0x9E`: the player closed the NPC channel. Every NPC talking to the player, or
-    /// with the player waiting in its queue, drops the player without a word (an answer
-    /// would open the channel again on the client).
+    /// with the player waiting in its queue, drops the player without a word. The 8.60
+    /// client leaves no other choice: it has no handler for a server `0x9E` (it disconnects,
+    /// `CLIENT_860_RECV.md` §1) and a `TALK_FROM_NPC` line opens the NPC tab again
+    /// (`CLIENT_860_RECV.md` §2), so a farewell would undo the close.
     pub(crate) fn player_close_npc_channel(&mut self, cid: CreatureId) {
         if !self.codec.version().caps().npc_channel {
             return;

@@ -17,21 +17,24 @@ const STATEMENT_TTL_SECS: i64 = 1800;
 struct Statement {
     id: u32,
     unix_time: i64,
-    // Stored for a later report lookup (`GetCommunicationContext` is out of this pass).
-    #[allow(dead_code)]
     character_id: u32,
-    #[allow(dead_code)]
     mode: i32,
-    #[allow(dead_code)]
     channel: i32,
-    #[allow(dead_code)]
     text: String,
 }
 
 struct Listener {
     statement_id: u32,
-    #[allow(dead_code)]
     character_id: u32,
+}
+
+/// A logged statement, for a player's statement report (8.56).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LoggedStatement {
+    pub character_id: u32,
+    pub mode: i32,
+    pub channel: i32,
+    pub text: String,
 }
 
 /// Append-ordered statement and listener lists. Game thread only.
@@ -66,6 +69,17 @@ impl CommunicationLog {
             statement_id,
             character_id,
         });
+    }
+
+    fn find(&self, id: u32) -> Option<&Statement> {
+        let at = self.statements.partition_point(|s| s.id < id);
+        self.statements.get(at).filter(|s| s.id == id)
+    }
+
+    fn heard(&self, statement_id: u32, character_id: u32) -> bool {
+        self.listeners
+            .iter()
+            .any(|l| l.statement_id == statement_id && l.character_id == character_id)
     }
 
     /// Drop statements older than 1800 s, then listeners below the oldest survivor.
@@ -122,8 +136,14 @@ impl GameWorld {
     /// `LogListener` (`operate.cc:3178`) — only a player with the log-communication
     /// right is stored. Returns the statement id that listener's client gets: the id
     /// when stored, else 0, so other clients never see statement ids.
+    ///
+    /// From 8.56 every player who hears a reportable statement gets its id too, so the
+    /// client can report it (`statement_reportable`).
     pub(crate) fn log_listener(&mut self, statement_id: u32, listener: CreatureId) -> u32 {
-        if statement_id == 0 || !self.player_has_flag(listener, PLAYER_FLAG_LOG_COMMUNICATION) {
+        if statement_id == 0
+            || !(self.player_has_flag(listener, PLAYER_FLAG_LOG_COMMUNICATION)
+                || self.statement_reportable(statement_id))
+        {
             return 0;
         }
         let Some(guid) = self.creatures.get(listener).and_then(|k| match k {
@@ -135,6 +155,64 @@ impl GameWorld {
         self.communication_log
             .push_listener(statement_id, guid.get());
         statement_id
+    }
+
+    /// May players report this statement? 8.56: lines in the public channels (Game-Chat,
+    /// Trade, RL-Chat, Help, Trade-Rookgaard; not the staff channels, private chat or
+    /// party). 8.60 adds party, guild and private chat channels, the default channel and
+    /// private messages (TibiaWiki `Report Feature` rev 315210, `Updates/8.60` rev 320953,
+    /// `Channels` rev 296717: "You cannot be reported for statements in these channels").
+    pub(crate) fn statement_reportable(&self, statement_id: u32) -> bool {
+        let caps = self.codec.version().caps();
+        if !caps.statement_reports {
+            return false;
+        }
+        let Some(s) = self.communication_log.find(statement_id) else {
+            return false;
+        };
+        // 7.72 talk modes: say, whisper, yell 1-3, private 4 and 11, channel 5, 10, 12, 14.
+        let staff_channel = matches!(
+            u16::try_from(s.channel),
+            Ok(1..=3) // Gamemaster, Tutor, Rule Violations
+        );
+        match s.mode {
+            1..=3 | 4 | 11 => caps.statement_reports_everywhere,
+            5 | 10 | 12 | 14 => {
+                let Ok(channel) = u16::try_from(s.channel) else {
+                    return false;
+                };
+                if staff_channel {
+                    false
+                } else if channel == crate::chat::CHANNEL_GUILD
+                    || channel == crate::chat::CHANNEL_PARTY
+                    || self.chat.get_private_channel(channel).is_some()
+                {
+                    caps.statement_reports_everywhere
+                } else {
+                    self.chat.normal_channels.contains_key(&channel)
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// The statement `statement_id` if `reporter` heard it.
+    pub(crate) fn statement_heard_by(
+        &self,
+        statement_id: u32,
+        reporter: CreatureId,
+    ) -> Option<LoggedStatement> {
+        let guid = self.creatures.player(reporter)?.guid.get();
+        if !self.communication_log.heard(statement_id, guid) {
+            return None;
+        }
+        let s = self.communication_log.find(statement_id)?;
+        Some(LoggedStatement {
+            character_id: s.character_id,
+            mode: s.mode,
+            channel: s.channel,
+            text: s.text.clone(),
+        })
     }
 
     /// `ProcessCommunicationControl` — every Other round (`main.cc:356`).

@@ -9,10 +9,12 @@ use tfs_rust_common::Position;
 use crate::creature::{CreatureKind, MonsterInventory, MonsterState};
 use crate::game_world::GameWorld;
 use crate::game_world::lifecycle::LogoutPossible;
-use crate::ids::CreatureId;
+use crate::ids::{CreatureId, ItemId};
 
 /// TFS `CONST_ME_POFF` / 772 `EFFECT_POFF` — despawn puff (`crmain.cc` `~TMonster` !IsDead).
 const MAGIC_EFFECT_POFF: u8 = 3;
+/// `TALK_INFO_MESSAGE` (7.72 numbering; green, the 8.60 Server Log).
+const LOOT_MESSAGE_CLASS: u8 = 0x16;
 
 impl GameWorld {
     /// True when the creature is gone or `IsDead` (`crcombat.cc:643` `Target->IsDead`).
@@ -176,6 +178,86 @@ impl GameWorld {
             .is_some_and(|p| p.stamina_minutes <= limit)
     }
 
+    /// The player told about a monster's loot (`profile.loot_message`): the one who dealt it
+    /// the most damage, or the master of that summon.
+    pub(crate) fn loot_message_owner(&self, victim: CreatureId) -> Option<CreatureId> {
+        if !self.mechanics.profile.loot_message {
+            return None;
+        }
+        let m = self.creatures.monster(victim)?;
+        if m.base.master.is_some() {
+            return None;
+        }
+        let top = m.base.damage_map.most_dangerous(
+            self.clock.round_nr,
+            self.mechanics.profile.exp_attribution_rounds,
+        )?;
+        let owner = self
+            .creatures
+            .get(top)
+            .and_then(|k| k.base().master)
+            .unwrap_or(top);
+        self.creatures.player(owner).map(|_| owner)
+    }
+
+    /// "Loot of a rat: nothing" / "Loot of an orc: a sabre, 2 gold coins" in green to the
+    /// owner, or to every member of the owner's party (TibiaWiki `Party Channel` rev 254560,
+    /// 8.4; from 8.5 in the Server Log: "Loot of a creature killed by you or someone in your
+    /// party", `Server Log Channel` rev 281228). The wiki's examples disagree on a closing
+    /// full stop; this sends none.
+    pub(crate) fn send_loot_message(
+        &mut self,
+        victim: CreatureId,
+        owner: CreatureId,
+        corpse: ItemId,
+    ) {
+        let Some(name) = self.creatures.monster(victim).map(|m| {
+            self.monsters_db
+                .monsters
+                .get(&m.base.name.to_lowercase())
+                .map(|t| t.name_description.clone())
+                .filter(|d| !d.is_empty())
+                .unwrap_or_else(|| m.base.name.to_lowercase())
+        }) else {
+            return;
+        };
+        let contents: Vec<String> = self
+            .container_registry
+            .get(corpse)
+            .map_or_default(|c| c.items.clone())
+            .into_iter()
+            .filter_map(|id| {
+                let item = self.items.get(id)?;
+                let it = self.items_db.items.get(&item.item_type)?;
+                Some(crate::item::look::item_get_name_description_cpp(
+                    item, it, true,
+                ))
+            })
+            .collect();
+        let list = if contents.is_empty() {
+            "nothing".to_string()
+        } else {
+            contents.join(", ")
+        };
+        let text = format!("Loot of {name}: {list}");
+        let recipients: Vec<CreatureId> = match self.player_party_id(owner) {
+            Some(id) => self
+                .parties
+                .get(&id)
+                .map_or_else(|| vec![owner], |p| p.members.clone()),
+            None => vec![owner],
+        };
+        for cid in recipients {
+            if let Some(conn) = self.conn_for_creature(cid) {
+                let msg = tfs_rust_net::outgoing_extra::send_text_message_simple(
+                    LOOT_MESSAGE_CLASS,
+                    &text,
+                );
+                self.enqueue_outgoing(conn, msg.into_bytes());
+            }
+        }
+    }
+
     /// `~TCreature` / `~TMonster` — corpse, loot, monster XP, death-save, remove.
     pub(crate) fn finalize_creature_death(&mut self, victim: CreatureId) {
         if self.creatures.get(victim).is_none() {
@@ -217,6 +299,7 @@ impl GameWorld {
         }
 
         let loot_destroyed = self.stamina_destroys_loot(victim);
+        let loot_owner = self.loot_message_owner(victim);
         let corpse_snapshot = self.creatures.get(victim).and_then(|k| {
             let CreatureKind::Monster(m) = k else {
                 return None;
@@ -251,6 +334,9 @@ impl GameWorld {
         let corpse = corpse_snapshot.and_then(|(pos, corpse_id, blood, inventory)| {
             self.drop_monster_corpse(pos, corpse_id, blood, &inventory)
         });
+        if let (Some(owner), Some(corpse)) = (loot_owner, corpse) {
+            self.send_loot_message(victim, owner, corpse);
+        }
 
         if let Some(m) = self.creatures.monster(victim) {
             let killer_id = m
@@ -742,6 +828,25 @@ mod tests {
         assert!(!world.stamina_destroys_loot(monster));
     }
 
+    /// 7.8 rule on 8.60: half experience at 14 hours or less (rounded down).
+    #[test]
+    fn last_fourteen_hours_give_half_experience() {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.stamina_max_minutes = 42 * 60;
+        world.mechanics.profile.stamina_rules = crate::formulas::StaminaRules::for_version(860);
+        let pos = Position::new(100, 100, 7);
+        let mut hero = test_player("Hero", pos);
+        hero.stamina_minutes = 14 * 60;
+        let hero = insert_player(&mut world, hero);
+        assert_eq!(crate::death::stamina_share(&world, hero, 101), 50);
+        world.creatures.player_mut(hero).unwrap().stamina_minutes = 14 * 60 + 1;
+        assert_eq!(crate::death::stamina_share(&world, hero, 101), 101);
+        // The 8.0 profile keeps full experience.
+        world.creatures.player_mut(hero).unwrap().stamina_minutes = 60;
+        world.mechanics.profile.stamina_rules = crate::formulas::StaminaRules::CLASSIC;
+        assert_eq!(crate::death::stamina_share(&world, hero, 101), 101);
+    }
+
     #[test]
     fn happy_hour_bonus_is_premium_only_and_inside_the_band() {
         let mut world = beat_driven_test_world();
@@ -753,23 +858,23 @@ mod tests {
         hero.premium_ends_at = u32::MAX;
         let hero = insert_player(&mut world, hero);
         // +50%, rounded down.
-        assert_eq!(crate::death::happy_hour_share(&world, hero, 101), 151);
+        assert_eq!(crate::death::stamina_share(&world, hero, 101), 151);
         // Hour 40 and below: no bonus.
         if let Some(p) = world.creatures.player_mut(hero) {
             p.stamina_minutes = 40 * 60;
         }
-        assert_eq!(crate::death::happy_hour_share(&world, hero, 101), 101);
+        assert_eq!(crate::death::stamina_share(&world, hero, 101), 101);
         // Free account: no bonus.
         if let Some(p) = world.creatures.player_mut(hero) {
             p.stamina_minutes = 42 * 60;
             p.premium_ends_at = 0;
         }
-        assert_eq!(crate::death::happy_hour_share(&world, hero, 101), 101);
+        assert_eq!(crate::death::stamina_share(&world, hero, 101), 101);
         // 8.0 rules: no band.
         world.mechanics.profile.stamina_rules = crate::formulas::StaminaRules::CLASSIC;
         if let Some(p) = world.creatures.player_mut(hero) {
             p.premium_ends_at = u32::MAX;
         }
-        assert_eq!(crate::death::happy_hour_share(&world, hero, 101), 101);
+        assert_eq!(crate::death::stamina_share(&world, hero, 101), 101);
     }
 }

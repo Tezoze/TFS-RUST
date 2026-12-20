@@ -236,9 +236,12 @@ impl GameWorld {
     ///
     /// 7.72 and 8.0 keep the `ChannelAvailable(REQUEST_QUEUE)` check. From 8.60 the
     /// reporter may cancel their own request without the queue right: the 8.60 client
-    /// sends `0x9D` with no name (`CLIENT_860_SEND.md` §4, 0x4089f0), so it can only mean
-    /// the sender's own request. No 8.60 server source confirms this; it is the shard's
-    /// reading.
+    /// sends `0x9D` with no name (`CLIENT_860_SEND.md` §4, 0x4089f0) when the player closes
+    /// the Report Rule Violation tab, and the client's own help text says so: "Please note
+    /// that your message will disappear if you close this channel and that the gamemaster
+    /// will not be able to process your report" (`Tibia.exe` strings; TibiaWiki `Channels`
+    /// rev 296717: "If you close the window before your report is checked, the report will
+    /// disappear").
     pub(crate) fn cancel_request_772(&mut self, cid: CreatureId) {
         let reporter_may_cancel = self.codec.version().raw() >= 860;
         if !(reporter_may_cancel || self.may_read_request_queue(cid))

@@ -52,6 +52,9 @@ pub const CHANNEL_GUILD: u16 = 0x00;
 /// `REQUEST_QUEUE = 3` (`operate.h` `enum CHANNEL`); 8.0 opens it with 0xAE.
 pub const CHANNEL_RULE_REP: u16 = 0x03;
 pub const CHANNEL_TRADE: u16 = crate::chat::talk::CHANNEL_TRADE;
+/// 8.4 party channel (`data/versions/860/scripts/chatchannels/party.lua`): a line reaches
+/// only the speaker's party (`ProtocolCaps::party_channel`).
+pub const CHANNEL_PARTY: u16 = 9;
 pub const CHANNEL_PRIVATE: u16 = 0xFFFF; // Sentinel/base for dynamic private channels
 
 /// TFS `ChatChannel` — `chat.h:15-71`.

@@ -687,6 +687,11 @@ pub struct MechanicsProfile {
     pub stamina_drain_seconds: u32,
     /// The 8.41 and 8.55 stamina rules (happy hours, offline regen steps, no loot).
     pub stamina_rules: StaminaRules,
+    /// 8.1 party shared experience and the 8.4 bonus (`formulas.sharedExperience`).
+    pub shared_exp: SharedExpRules,
+    /// "Loot of a rat: nothing" to the corpse owner, or to their whole party, as a green
+    /// server message (8.4 party loot, Server Log from 8.5; `formulas.lootMessage`).
+    pub loot_message: bool,
     /// Monster CASTING cadence. `machineGun` is 772 (every idle). `round` is the
     /// shared distance clock measured on the 7.7 leak and live servers.
     pub monster_spells: MonsterSpellTuning,
@@ -715,6 +720,46 @@ pub struct StaminaRules {
     /// The loot is destroyed when the top damage dealer has this many minutes or fewer.
     /// `0` = never.
     pub no_loot_minutes: u16,
+    /// Creature kills give half experience at this many minutes or fewer, none at 0.
+    /// `0` = no half band. TibiaWiki `Stamina` (rev 196009, 2008; rev 321565, 2010-08-20):
+    /// "the last 14 hours of hunting will only yield half the experience"; the 8.60 client
+    /// says "You have %d hours and %d minutes left and receive 50% less experience and no
+    /// loot". 7.8 had it, but the 8.0 profile keeps its old behaviour (`halfExpMinutes`).
+    pub half_exp_minutes: u16,
+}
+
+/// 8.1 party shared experience (TibiaWiki `Updates/8.10` rev 282785, `Party` rev 230370):
+/// the leader turns it on; it is active while the lowest level is at least 2/3 of the
+/// highest, every member is within 30 squares of the leader (one floor up or down) and
+/// every member attacked an aggressive monster or healed a member in the last 2 minutes.
+/// The monster's experience is then split evenly, rounded up. 8.4 (`Updates/8.40`
+/// rev 257153): 5% more for creatures that give more than 20 experience.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SharedExpRules {
+    pub enabled: bool,
+    /// Bonus in percent on the pooled experience. `0` = none.
+    pub bonus_percent: u16,
+    /// The bonus needs a creature worth more than this.
+    pub bonus_above_exp: u32,
+}
+
+impl SharedExpRules {
+    pub const OFF: Self = Self {
+        enabled: false,
+        bonus_percent: 0,
+        bonus_above_exp: 0,
+    };
+
+    pub fn for_version(raw: u16) -> Self {
+        if raw < 810 {
+            return Self::OFF;
+        }
+        Self {
+            enabled: true,
+            bonus_percent: if raw >= 840 { 5 } else { 0 },
+            bonus_above_exp: 20,
+        }
+    }
 }
 
 impl StaminaRules {
@@ -726,6 +771,7 @@ impl StaminaRules {
         happy_regen_seconds: 0,
         happy_exp_percent: 0,
         no_loot_minutes: 0,
+        half_exp_minutes: 0,
     };
 
     /// Rules for a client version: 8.41 adds the offline-only regen steps and the premium
@@ -743,6 +789,7 @@ impl StaminaRules {
             happy_regen_seconds: if v855 { 10 * 60 } else { 12 * 60 },
             happy_exp_percent: 50,
             no_loot_minutes: if v855 { 14 * 60 } else { 0 },
+            half_exp_minutes: 14 * 60,
         }
     }
 }
@@ -1010,6 +1057,8 @@ impl MechanicsProfile {
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
                 stamina_rules: StaminaRules::for_version(version.raw()),
+                shared_exp: SharedExpRules::for_version(version.raw()),
+                loot_message: version.raw() >= 840,
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             // 10.98 keeps the 7.72 values wherever the TFS number has no CipSoft source:
@@ -1106,6 +1155,8 @@ impl MechanicsProfile {
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
                 stamina_rules: StaminaRules::CLASSIC,
+                shared_exp: SharedExpRules::OFF,
+                loot_message: false,
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             other => unreachable!("unsupported protocol version {other}"),
@@ -1855,6 +1906,15 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         r.regen_online = bool_or(&stamina, "regenOnline", r.regen_online);
         r.no_loot_minutes =
             saturate(num_or(lua, &stamina, "noLootMinutes", i64::from(r.no_loot_minutes)).max(0));
+        r.half_exp_minutes = saturate(
+            num_or(
+                lua,
+                &stamina,
+                "halfExpMinutes",
+                i64::from(r.half_exp_minutes),
+            )
+            .max(0),
+        );
         if let Ok(Value::Table(happy)) = stamina.get::<Value>("happyHour") {
             r.happy_minutes =
                 saturate(num_or(lua, &happy, "minutes", i64::from(r.happy_minutes)).max(0));
@@ -1871,6 +1931,18 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
                 saturate(num_or(lua, &happy, "expPercent", i64::from(r.happy_exp_percent)).max(0));
         }
     }
+
+    if let Ok(Value::Table(shared)) = formulas.get::<Value>("sharedExperience") {
+        let r = &mut p.shared_exp;
+        r.enabled = bool_or(&shared, "enabled", r.enabled);
+        r.bonus_percent =
+            saturate(num_or(lua, &shared, "bonusPercent", i64::from(r.bonus_percent)).max(0));
+        r.bonus_above_exp = u32::try_from(
+            num_or(lua, &shared, "bonusAboveExp", i64::from(r.bonus_above_exp)).max(0),
+        )
+        .unwrap_or(u32::MAX);
+    }
+    p.loot_message = bool_or(&formulas, "lootMessage", p.loot_message);
 
     if let Ok(Value::Table(creatures)) = formulas.get::<Value>("creatures") {
         p.item_regen_hp = saturate(num_or(
@@ -2011,10 +2083,24 @@ mod tests {
                 happy_regen_seconds: 600,
                 happy_exp_percent: 50,
                 no_loot_minutes: 840,
+                half_exp_minutes: 840,
             }
         );
         assert_eq!(era_800.stamina_rules, StaminaRules::CLASSIC);
         era_860.stamina_rules = era_800.stamina_rules;
+        // 8.1 shared experience, 8.4 bonus and party loot messages.
+        assert_eq!(
+            era_860.shared_exp,
+            SharedExpRules {
+                enabled: true,
+                bonus_percent: 5,
+                bonus_above_exp: 20,
+            }
+        );
+        assert_eq!(era_800.shared_exp, SharedExpRules::OFF);
+        assert!(era_860.loot_message && !era_800.loot_message);
+        era_860.shared_exp = era_800.shared_exp;
+        era_860.loot_message = era_800.loot_message;
         era_860.heal_coeff = era_800.heal_coeff;
         era_860.spell_coeff = era_800.spell_coeff;
         era_860.spell_groups = era_800.spell_groups;
@@ -2168,7 +2254,8 @@ mod tests {
         let lua = Lua::new();
         lua.load(
             r"formulas = { stamina = { hours = 42, offlineDelaySeconds = 60, regenOnline = true,
-              noLootMinutes = 100, happyHour = { minutes = 30, regenSeconds = 900, expPercent = 25 } } }",
+              noLootMinutes = 100, halfExpMinutes = 200,
+              happyHour = { minutes = 30, regenSeconds = 900, expPercent = 25 } } }",
         )
         .exec()
         .unwrap();
@@ -2182,6 +2269,7 @@ mod tests {
                 happy_regen_seconds: 900,
                 happy_exp_percent: 25,
                 no_loot_minutes: 100,
+                half_exp_minutes: 200,
             }
         );
         // 8.41 alone: hour 42 at 1 per 12 minutes, loot kept.

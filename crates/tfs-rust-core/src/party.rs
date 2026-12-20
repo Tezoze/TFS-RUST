@@ -18,6 +18,12 @@ use crate::return_value::ReturnValue;
 const MAX_PARTY_MEMBERS: usize = 10;
 const MAX_PARTY_INVITES: usize = 10;
 const MESSAGE_INFO_DESCR: u8 = 0x16;
+/// 8.1 shared experience: members within this many squares of the leader...
+const SHARED_EXP_RANGE: u16 = 30;
+/// ...one floor up or down...
+const SHARED_EXP_FLOORS: u8 = 1;
+/// ...who attacked an aggressive monster or healed a member in the last 2 minutes (rounds).
+const SHARED_EXP_ACTIVITY_ROUNDS: u32 = 120;
 
 /// 772 `PARTY_SHIELD_*` — `enums.hh`; observer-relative via `GetPartyMark`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +34,13 @@ pub enum PartyShield {
     Guest = 2,
     Member = 3,
     Leader = 4,
+    /// 8.1 shared-experience shields (`ProtocolCaps::party_shared_exp_shields`).
+    MemberShared = 5,
+    LeaderShared = 6,
+    MemberNoSharedBlink = 7,
+    LeaderNoSharedBlink = 8,
+    MemberNoShared = 9,
+    LeaderNoShared = 10,
 }
 
 impl From<PartyShield> for u8 {
@@ -43,6 +56,9 @@ pub struct Party {
     pub members: Vec<CreatureId>,
     pub invited: Vec<CreatureId>,
     pub shared_experience_enabled: bool,
+    /// The shared-experience state the members' shields last showed: active, and the
+    /// members who stop it (8.1, `GameWorld::tick_party_shared_exp`).
+    pub shared_exp_shown: Option<(bool, Vec<CreatureId>)>,
 }
 
 impl Party {
@@ -53,6 +69,7 @@ impl Party {
             members: vec![leader],
             invited: Vec::new(),
             shared_experience_enabled: true,
+            shared_exp_shown: None,
         }
     }
 
@@ -170,6 +187,10 @@ impl GameWorld {
             let party_id = self.next_party_id;
             self.next_party_id += 1;
             let mut party = Party::new(party_id, host);
+            // 8.1: the leader turns shared experience on (TibiaWiki `Updates/8.10`).
+            if self.mechanics.profile.shared_exp.enabled {
+                party.shared_experience_enabled = false;
+            }
             if !party.invite(guest) {
                 return;
             }
@@ -494,6 +515,7 @@ impl GameWorld {
 
         let member_name = self.player_name(member);
         self.player_leave_party(member);
+        self.leave_party_channel(member);
         if !forced {
             self.send_party_info(member, "You have left the party.");
         }
@@ -533,6 +555,211 @@ impl GameWorld {
                 party.shared_experience_enabled = false;
             }
         }
+        self.refresh_party_shared_exp(party_id, true);
+    }
+
+    /// 8.1: may `cid` share experience in its party right now? Its level is at least 2/3 of
+    /// the highest member's, it is within 30 squares of the leader (one floor up or down),
+    /// and it attacked an aggressive monster or healed a member in the last 2 minutes
+    /// (TibiaWiki `Updates/8.10` rev 282785, `Party` rev 230370).
+    pub(crate) fn party_member_may_share(&self, party_id: u32, cid: CreatureId) -> bool {
+        let Some(party) = self.parties.get(&party_id) else {
+            return false;
+        };
+        let Some(p) = self.creatures.player(cid) else {
+            return false;
+        };
+        let highest = party
+            .members
+            .iter()
+            .filter_map(|&m| self.creatures.player(m))
+            .map(|m| m.level)
+            .max()
+            .unwrap_or(0);
+        if i64::from(p.level) * 3 < i64::from(highest) * 2 {
+            return false;
+        }
+        let Some(leader_pos) = self.creatures.get(party.leader).map(|k| k.position()) else {
+            return false;
+        };
+        let pos = p.base.position;
+        if pos.x.abs_diff(leader_pos.x) > SHARED_EXP_RANGE
+            || pos.y.abs_diff(leader_pos.y) > SHARED_EXP_RANGE
+            || pos.z.abs_diff(leader_pos.z) > SHARED_EXP_FLOORS
+        {
+            return false;
+        }
+        let last = p.social.party_activity_round;
+        last != 0 && last.saturating_add(SHARED_EXP_ACTIVITY_ROUNDS) >= self.clock.round_nr
+    }
+
+    /// The members who keep the party from sharing experience.
+    fn party_shared_exp_blockers(&self, party_id: u32) -> Vec<CreatureId> {
+        self.parties.get(&party_id).map_or_default(|party| {
+            party
+                .members
+                .iter()
+                .copied()
+                .filter(|&m| !self.party_member_may_share(party_id, m))
+                .collect()
+        })
+    }
+
+    /// The leader turned shared experience on and every member may share right now.
+    pub(crate) fn party_shares_experience(&self, party_id: u32) -> bool {
+        self.mechanics.profile.shared_exp.enabled
+            && self
+                .parties
+                .get(&party_id)
+                .is_some_and(|p| p.shared_experience_enabled)
+            && self.party_shared_exp_blockers(party_id).is_empty()
+    }
+
+    /// The 8.1 shield of `subject` for a fellow member `observer` (`party_shared_exp_shields`):
+    /// `None` when sharing is off or the version has no such shields.
+    pub(crate) fn party_shared_exp_shield(
+        &self,
+        subject: CreatureId,
+        observer: CreatureId,
+    ) -> Option<PartyShield> {
+        if !self.codec.version().caps().party_shared_exp_shields
+            || !self.mechanics.profile.shared_exp.enabled
+        {
+            return None;
+        }
+        let party_id = self.player_party_id(subject)?;
+        if self.player_party_id(observer) != Some(party_id) {
+            return None;
+        }
+        let party = self.parties.get(&party_id)?;
+        if !party.shared_experience_enabled {
+            return None;
+        }
+        let leader = party.leader == subject;
+        let shield = if self.party_shares_experience(party_id) {
+            if leader {
+                PartyShield::LeaderShared
+            } else {
+                PartyShield::MemberShared
+            }
+        } else if self.party_member_may_share(party_id, subject) {
+            if leader {
+                PartyShield::LeaderNoShared
+            } else {
+                PartyShield::MemberNoShared
+            }
+        } else if leader {
+            PartyShield::LeaderNoSharedBlink
+        } else {
+            PartyShield::MemberNoSharedBlink
+        };
+        Some(shield)
+    }
+
+    /// Resend every member's shield to every member when the shared-experience state
+    /// changed since the last time (or always with `force`).
+    fn refresh_party_shared_exp(&mut self, party_id: u32, force: bool) {
+        if !self.mechanics.profile.shared_exp.enabled {
+            return;
+        }
+        let Some(party) = self.parties.get(&party_id) else {
+            return;
+        };
+        let state = if party.shared_experience_enabled {
+            Some((
+                self.party_shares_experience(party_id),
+                self.party_shared_exp_blockers(party_id),
+            ))
+        } else {
+            None
+        };
+        if !force && party.shared_exp_shown == state {
+            return;
+        }
+        let members = party.members.clone();
+        if let Some(party) = self.parties.get_mut(&party_id) {
+            party.shared_exp_shown = state;
+        }
+        if !self.codec.version().caps().party_shared_exp_shields {
+            return;
+        }
+        for &observer in &members {
+            for &subject in &members {
+                self.send_party_shield(observer, subject);
+            }
+        }
+    }
+
+    /// Once per creature-counter fire: the shields follow the shared-experience state.
+    pub(crate) fn tick_party_shared_exp(&mut self) {
+        if !self.mechanics.profile.shared_exp.enabled {
+            return;
+        }
+        let ids: Vec<u32> = self
+            .parties
+            .values()
+            .filter(|p| p.shared_experience_enabled || p.shared_exp_shown.is_some())
+            .map(|p| p.id)
+            .collect();
+        for id in ids {
+            self.refresh_party_shared_exp(id, false);
+        }
+    }
+
+    /// 8.1 activity for shared experience: a player who attacks an aggressive monster
+    /// (not a summon), or heals another member of their party.
+    pub(crate) fn note_party_activity(
+        &mut self,
+        attacker: Option<CreatureId>,
+        target: CreatureId,
+        healing: bool,
+    ) {
+        if !self.mechanics.profile.shared_exp.enabled {
+            return;
+        }
+        let Some(attacker) = attacker else {
+            return;
+        };
+        let actor = match self.creatures.get(attacker).and_then(|k| k.base().master) {
+            Some(master) => master,
+            None => attacker,
+        };
+        if actor == target || self.player_party_id(actor).is_none() {
+            return;
+        }
+        let counts = if healing {
+            self.player_in_party_with(actor, target, false)
+        } else {
+            self.creatures
+                .monster(target)
+                .is_some_and(|m| m.base.master.is_none())
+        };
+        if !counts {
+            return;
+        }
+        let round_nr = self.clock.round_nr;
+        if let Some(p) = self.creatures.player_mut(actor) {
+            p.social.party_activity_round = round_nr;
+        }
+    }
+
+    /// 8.4: leaving the party closes its channel (`0xB3`).
+    fn leave_party_channel(&mut self, cid: CreatureId) {
+        if !self.codec.version().caps().party_channel
+            || !self
+                .chat
+                .is_user_in_channel(crate::chat::CHANNEL_PARTY, cid)
+        {
+            return;
+        }
+        self.chat.leave_channel(crate::chat::CHANNEL_PARTY, cid);
+        if let Some(conn) = self.conn_for_creature(cid) {
+            self.enqueue_outgoing(
+                conn,
+                tfs_rust_net::outgoing_extra::send_close_private(crate::chat::CHANNEL_PARTY)
+                    .into_bytes(),
+            );
+        }
     }
 
     /// Forced leave on logout/disconnect — `crplayer.cc:311`.
@@ -553,6 +780,7 @@ impl GameWorld {
 
         for member in &members {
             self.player_leave_party(*member);
+            self.leave_party_channel(*member);
         }
 
         for member in &members {
@@ -704,6 +932,10 @@ impl GameWorld {
         self.send_creature_skull_to_conn(subject, observer);
     }
 }
+
+#[cfg(test)]
+#[path = "party_860_tests.rs"]
+mod party_860_tests;
 
 #[cfg(test)]
 mod tests {

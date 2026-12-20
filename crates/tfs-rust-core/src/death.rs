@@ -297,8 +297,17 @@ pub fn handle_creature_death(
         // This includes damage from evicted/dead attackers, so payout can be < 100% of Exp.
         let combat_damage = damage_map.combat_damage;
         let grants = distribute_experience(exp_reward, &shares, Some(combat_damage));
+        let mut killer_grants: Vec<(CreatureId, u64)> = killer_entries
+            .iter()
+            .map(|(id, _)| *id)
+            .zip(grants)
+            .collect();
+        if !is_pvp_kill {
+            killer_grants = pool_shared_experience(world, killer_grants, exp_reward);
+        }
 
-        for ((killer_id, _), share) in killer_entries.iter().zip(grants) {
+        for (killer_id, share) in &killer_grants {
+            let share = *share;
             // C++ `GetCreature == NULL || IsDead` → skip (`crcombat.cc:916-918`).
             if world
                 .creatures
@@ -352,12 +361,12 @@ pub fn handle_creature_death(
                     _ => 1.0,
                 };
                 let share = ((share as f64) * rate_exp).floor() as u64;
-                // 8.41 / 8.55 happy hours: premium players in the top band of the pool get
-                // the bonus on creature kills, rounded down (`StaminaRules`).
+                // Stamina on creature kills (`StaminaRules`): half experience in the last
+                // 14 hours (7.8), the 8.41 / 8.55 premium bonus in the top band.
                 let share = if is_pvp_kill {
                     share
                 } else {
-                    happy_hour_share(world, *killer_id, share)
+                    stamina_share(world, *killer_id, share)
                 };
                 if share > 0
                     && let Some(k) = world.creatures.player_mut(*killer_id)
@@ -397,6 +406,10 @@ pub fn handle_creature_death(
                     victim_exp_loss: 0,
                 });
             }
+            // A party member who only got a shared part did not kill the creature.
+            if !killer_entries.iter().any(|(id, _)| id == killer_id) {
+                continue;
+            }
             let names = player_script_event_names(&world.creatures, *killer_id);
             crate::lua::lend::with_script_world(world, |events| {
                 events.on_kill(*killer_id, victim, &names);
@@ -421,20 +434,26 @@ pub fn handle_creature_death(
     (leveled_killers, xp_grants)
 }
 
-/// `share` with the happy-hour bonus when `killer` is a premium player whose stamina is
-/// in the top `happy_minutes` of the pool (TibiaWiki `Stamina`, 2010-08-20: "Within the
-/// first two hours (hour 42 and 41), premium players will receive an experience bonus of
-/// 50% ... rounded down").
-pub(crate) fn happy_hour_share(world: &GameWorld, killer: CreatureId, share: u64) -> u64 {
+/// `share` after the killer's stamina (TibiaWiki `Stamina`, rev 321565, 2010-08-20):
+/// "the last 14 hours of hunting will only yield half the experience" (`half_exp_minutes`,
+/// rounded down), and "Within the first two hours (hour 42 and 41), premium players will
+/// receive an experience bonus of 50% ... rounded down" (`happy_minutes`). A bar at 0 gives
+/// nothing; the caller skips it.
+pub(crate) fn stamina_share(world: &GameWorld, killer: CreatureId, share: u64) -> u64 {
     let profile = &world.mechanics.profile;
     let rules = profile.stamina_rules;
-    if rules.happy_minutes == 0 || rules.happy_exp_percent == 0 || profile.stamina_max_minutes == 0
-    {
+    if profile.stamina_max_minutes == 0 {
         return share;
     }
     let Some(p) = world.creatures.player(killer) else {
         return share;
     };
+    if rules.half_exp_minutes > 0 && p.stamina_minutes <= rules.half_exp_minutes {
+        return share / 2;
+    }
+    if rules.happy_minutes == 0 || rules.happy_exp_percent == 0 {
+        return share;
+    }
     let band_start = profile
         .stamina_max_minutes
         .saturating_sub(rules.happy_minutes);
@@ -442,6 +461,57 @@ pub(crate) fn happy_hour_share(world: &GameWorld, killer: CreatureId, share: u64
         return share;
     }
     share.saturating_mul(100 + u64::from(rules.happy_exp_percent)) / 100
+}
+
+/// 8.1 shared experience (`SharedExpRules`). The shares of the killers whose party shares
+/// experience right now go into one pool per party, with the 8.4 bonus when the creature
+/// gives more than `bonus_above_exp`; every member then gets an even part, rounded up
+/// (TibiaWiki `Party` rev 230370: "6300 experience points divided equally among the party
+/// members. In a party with 8 members that will be 787.5 experience points each ... it will
+/// round up to 788"). Summons keep their own share ("summons will receive their part of the
+/// experience before shared experience is calculated", `Updates/8.10` rev 282785).
+pub(crate) fn pool_shared_experience(
+    world: &GameWorld,
+    grants: Vec<(CreatureId, u64)>,
+    creature_exp: u64,
+) -> Vec<(CreatureId, u64)> {
+    let rules = world.mechanics.profile.shared_exp;
+    if !rules.enabled {
+        return grants;
+    }
+    let mut kept = Vec::with_capacity(grants.len());
+    let mut pools: Vec<(u32, u64)> = Vec::new();
+    for (cid, share) in grants {
+        let party = world
+            .player_party_id(cid)
+            .filter(|&id| world.party_shares_experience(id));
+        match party {
+            Some(id) => match pools.iter_mut().find(|(p, _)| *p == id) {
+                Some((_, total)) => *total += share,
+                None => pools.push((id, share)),
+            },
+            None => kept.push((cid, share)),
+        }
+    }
+    for (party_id, total) in pools {
+        let members: Vec<CreatureId> = world
+            .parties
+            .get(&party_id)
+            .map_or_default(|p| p.members.clone());
+        if members.is_empty() {
+            continue;
+        }
+        let percent = if rules.bonus_percent > 0 && creature_exp > u64::from(rules.bonus_above_exp)
+        {
+            100 + u64::from(rules.bonus_percent)
+        } else {
+            100
+        };
+        let divisor = 100 * members.len() as u64;
+        let each = (total.saturating_mul(percent)).div_ceil(divisor);
+        kept.extend(members.into_iter().map(|m| (m, each)));
+    }
+    kept
 }
 
 /// Pack `onDeath` for the victim's registered events, after the native death

@@ -225,6 +225,14 @@ pub fn send_relogin_window(unfair_fight_reduction: u8) -> NetworkMessage {
     m
 }
 
+/// 8.55+ report answer — opcode `0xF2`, `str text` (8.60 client 0x414d70).
+pub fn send_report_answer(text: &str) -> NetworkMessage {
+    let mut m = NetworkMessage::new();
+    m.write_u8(tfs_rust_common::protocol_opcodes::server::REPORT_ANSWER);
+    m.write_string(text);
+    m
+}
+
 /// `ProtocolGame::sendClosePrivate` — opcode `0xB3` (`gameserver/src/protocolgame.cpp:1265` /
 /// `src/protocolgame.cpp:1667`). Era-identical layout: `byte + u16 channelId`.
 pub fn send_close_private(channel_id: u16) -> NetworkMessage {

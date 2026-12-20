@@ -952,6 +952,15 @@ impl GameWorld {
                     recipients.push(conn);
                 }
             }
+        } else if channel_id == crate::chat::CHANNEL_PARTY
+            && self.codec.version().caps().party_channel
+        {
+            let party = self.player_party_id(cid);
+            recipients = channel_users
+                .iter()
+                .filter(|&&m| party.is_some() && self.player_party_id(m) == party)
+                .filter_map(|m| self.sessions.creature_to_conn.get(m).copied())
+                .collect();
         } else {
             recipients = channel_users
                 .iter()
