@@ -1,0 +1,27 @@
+# Banker Tesha (Ankrahmun), 7.72 jeweller; her 8.60 script (tools/npc-trades-860, BANKERS_860) has the trade window and the bank
+# (docs/860/BANK_860.md, "Banker NPCs" rev 278434). The bank catalog bank-800 works at
+# this NPC: deposit 100 and the balance ("Bank Account" rev 211905).
+name sim_860_banker_tesha
+version 860
+seed 11
+beats 600
+arena 5
+player p1 0 0
+vocation p1 paladin
+level p1 20
+balance p1 250
+equip p1 bag 2854
+equip p1 left 3031 100
+npc n1 tesha 1 0
+at 2 p1 say hi
+at 100 p1 npcsay deposit 100
+at 200 p1 npcsay yes
+at 300 p1 npcsay balance
+at 400 p1 npcsay trade
+expect 2..99 p1 hears from:n1 Be mourned pilgrim in flesh
+expect 100..199 p1 hears from:n1 Would you really like to deposit 100 gold?
+expect 200..299 p1 hears from:n1 Alright, we have added the amount of 100 gold to your balance.
+expect 299 p1 balance = 350
+expect 299 p1 carries 3031 = 0
+expect 300..399 p1 hears from:n1 Your account balance is 350 gold.
+expect 400..500 p1 got 0x7a

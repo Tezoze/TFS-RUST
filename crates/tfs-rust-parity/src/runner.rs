@@ -1878,6 +1878,16 @@ fn drive(
     let mut watches: Vec<((i32, i32), Option<String>)> =
         scenario.watches.iter().map(|w| (*w, None)).collect();
     install_house(world, scenario);
+    for (id, name, dx, dy) in &scenario.towns {
+        world.map.towns.insert(
+            *id,
+            tfs_rust_content::otbm::TownData {
+                id: *id,
+                name: name.clone(),
+                temple_position: offset(*dx, *dy),
+            },
+        );
+    }
     let home_slots = install_homes(world, scenario)?;
     world.seed_parity_rng(scenario.seed);
     parity_trace::pin_real_clock(world, scenario.clock_minutes);
@@ -1898,6 +1908,12 @@ fn drive(
                 }
                 apply_skills(&mut record, scenario, &a.label, &world.vocations);
                 record.murder_timestamps = murder_csv(scenario, &a.label);
+                if let Some((_, sex)) = scenario.sexes.iter().find(|(l, _)| *l == a.label) {
+                    record.sex = *sex;
+                }
+                if let Some((_, gold)) = scenario.balances.iter().find(|(l, _)| *l == a.label) {
+                    record.balance = *gold;
+                }
                 let loaded = LoadedPlayerData {
                     player: record,
                     // `premium`: an end date no run reaches.
@@ -2068,6 +2084,8 @@ fn drive(
                 tfs_rust_core::game_loop::parity_dispatch_packet(world, conn_id, packet);
             }
         }
+        // No database in the lab: a bank transfer to a name nobody online has finds no one.
+        world.answer_bank_lookups_without_database();
         world.advance_beat(scenario.delay_for(b, beat_ms));
         let out = emit_wire(world, scenario, &actors, i64::from(b), raw);
         emit_tiles(world, &mut watches, i64::from(b), raw);

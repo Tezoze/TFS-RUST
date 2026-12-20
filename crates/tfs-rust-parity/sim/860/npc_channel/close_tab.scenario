@@ -1,0 +1,20 @@
+# 8.2 NPC channel: closing the NPC tab (0x9E) ends the conversation without a word: the
+# 8.60 client has no handler for a server 0x9E and an NPC line would reopen the tab
+# (docs/860/CLIENT_860_RECV.md, README 820 row). After the close Rachel no longer answers
+# p1's "job" until p1 greets her again.
+name sim_860_npc_channel_close_tab
+version 860
+seed 5
+beats 460
+arena 5
+player p1 0 0
+npc n1 rachel 1 0
+at 2 p1 say hi
+at 100 p1 closenpc
+at 150 p1 npcsay job
+at 300 p1 say hi
+expect 2..99 p1 hears from:n1 Welcome
+expect 100..149 not p1 hears from:n1 Good bye
+expect 100..149 not p1 got 0x9e
+expect 150..299 not p1 hears from:n1 head alchemist
+expect 300..400 p1 hears from:n1 Welcome Parity p1!

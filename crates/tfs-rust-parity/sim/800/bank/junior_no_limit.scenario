@@ -1,0 +1,20 @@
+# 8.0 bank: junior accounts are 8.40 (formulas.bank, BankRules::for_version), so on 8.0 a
+# character without a vocation deposits past 1000 gold (negative case of
+# sim/860/bank/junior_account).
+name sim_800_bank_junior_no_limit
+version 800
+seed 11
+beats 300
+arena 5
+player p1 0 0
+level p1 5
+balance p1 900
+equip p1 bag 2854
+equip p1 left 3031 300
+npc n1 ferks 1 0
+at 2 p1 say hi
+at 100 p1 say deposit 200
+at 200 p1 say yes
+expect 200..299 p1 hears from:n1 Alright, we have added the amount of 200 gold to your balance.
+expect 299 p1 balance = 1100
+expect 299 p1 carries 3031 = 100

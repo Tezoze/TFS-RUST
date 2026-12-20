@@ -1,0 +1,23 @@
+# 8.0 bank (7.9): the capacity check on withdrawals is 8.60 (formulas.bank,
+# BankRules::for_version), so on 8.0 Ferks pays out 50 gold to a player with no capacity
+# left, as before (negative case of sim/860/bank/withdraw_capacity). Too heavy to carry,
+# the coins land at the player's feet (7.72 CreateAtCreature).
+name sim_800_bank_withdraw_capacity
+version 800
+seed 11
+beats 400
+arena 5
+player p1 0 0
+vocation p1 knight
+balance p1 500
+equip p1 bag 2854
+equip p1 left 3583 13
+npc n1 ferks 1 0
+at 2 p1 say hi
+at 100 p1 say withdraw 50
+at 200 p1 say yes
+expect 0 p1 freecap = 0
+expect 100..199 p1 hears from:n1 Are you sure you wish to withdraw 50 gold from your bank account?
+expect 200..299 p1 hears from:n1 Here you are, 50 gold.
+expect 299 p1 balance = 450
+expect 299 tile 0 0 has 3031 50

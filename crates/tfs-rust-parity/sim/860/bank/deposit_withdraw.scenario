@@ -1,0 +1,37 @@
+# 8.60 bank (7.9 feature, on 800 and 860): deposit an amount, deposit all, withdraw and
+# the balance at Ferks (data/versions/800/npc/scripts/ferks.lua, catalog bank-800, lib
+# data/npc/lib/bank.lua). Lines: TibiaWiki "Bank Account" rev 211905 (confirm and done
+# lines, balance). NPC lines are 100 beats apart: an NPC answers after its current wait.
+name sim_860_bank_deposit_withdraw
+version 860
+seed 11
+beats 960
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 20
+equip p1 bag 2854
+equip p1 left 3031 100
+npc n1 ferks 1 0
+at 2 p1 say hi
+at 100 p1 npcsay deposit 60
+at 200 p1 npcsay yes
+at 300 p1 npcsay balance
+at 400 p1 npcsay withdraw 25
+at 500 p1 npcsay yes
+at 600 p1 npcsay deposit all
+at 700 p1 npcsay yes
+at 800 p1 npcsay balance
+expect 100..199 p1 hears from:n1 Would you really like to deposit 60 gold?
+expect 200..299 p1 hears from:n1 Alright, we have added the amount of 60 gold to your balance.
+expect 299 p1 balance = 60
+expect 299 p1 carries 3031 = 40
+expect 300..399 p1 hears from:n1 Your account balance is 60 gold.
+expect 400..499 p1 hears from:n1 Are you sure you wish to withdraw 25 gold from your bank account?
+expect 500..599 p1 hears from:n1 Here you are, 25 gold.
+expect 599 p1 balance = 35
+expect 599 p1 carries 3031 = 65
+expect 600..699 p1 hears from:n1 Would you really like to deposit 65 gold?
+expect 799 p1 balance = 100
+expect 799 p1 carries 3031 = 0
+expect 800..900 p1 hears from:n1 Your account balance is 100 gold.

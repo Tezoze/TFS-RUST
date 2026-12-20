@@ -1,0 +1,25 @@
+# 8.2-8.6 trade window: the NPC takes the gold the player carries. The window shows "the
+# money you have in your inventory"; "If you do not have enough money, space or capacity,
+# a warning message will be displayed and the trade fails" (TibiaWiki "NPC Trade" rev
+# 289772). Paying from the bank account is not 8.60: a player with 1000 gold in the bank
+# and 10 in the backpack cannot buy a 45 gp health potion from Rachel.
+name sim_860_trade_buy_from_inventory_only
+version 860
+seed 5
+beats 300
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 20
+balance p1 1000
+equip p1 bag 2854
+equip p1 left 3031 10
+npc n1 rachel 1 0
+at 2 p1 say hi
+at 100 p1 npcsay trade
+at 200 p1 buy 20266 1
+expect 100..199 p1 got 0x7a
+expect 200..260 p1 hears msg You do not have enough money.
+expect 260 p1 carries 20266 = 0
+expect 260 p1 carries 3031 = 10
+expect 260 p1 balance = 1000

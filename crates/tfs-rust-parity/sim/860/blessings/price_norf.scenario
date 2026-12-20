@@ -1,0 +1,24 @@
+# 8.41 blessing price by level (TibiaWiki "Blessings" rev 317823: 2,000 gold to level 30,
+# 200 x (level - 20) from 31 to 119, 20,000 from 120; Norf's page rev 318113) at Norf
+# (data/versions/860/npc/scripts/norf.lua, tools/npc-blessings-860). A level-50 player
+# pays 6,000 (200 x (level - 20) = 6,000) and the blessing's quest value 104 is set.
+name sim_860_blessing_norf
+version 860
+seed 17
+beats 500
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 50
+equip p1 bag 2854
+equip p1 left 3035 60
+npc n1 norf 1 0
+at 2 p1 say hi
+at 100 p1 npcsay spiritual
+at 200 p1 npcsay yes
+expect 100..199 p1 hears from:n1 6000 gold
+expect 199 p1 storage 104 = -1
+expect 300 p1 storage 104 = 1
+expect 300 p1 carries 3035 = 0
+expect 100..199 p1 hears from:n1 Here in the whiteflower temple you may receive the blessing of spiritual shielding. But we must ask of you to sacrifice
+expect 200..450 p1 hears from:n1 So receive the shielding of your spirit, pilgrim.

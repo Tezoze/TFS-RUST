@@ -1,0 +1,22 @@
+# 8.3 buy with backpacks (on 860): Al Dee (data/versions/860/npc/scripts/al_dee.lua, rev of
+# his 2010 page in the header) sells torches at 2 gp. Bought "in backpacks" they come in a
+# backpack, and "If you buy with backpacks each backpack costs 20 gp" (TibiaWiki
+# "Updates/8.30" rev 267944). 5 torches: 10 gp + 20 gp.
+name sim_860_trade_buy_backpacks
+version 860
+seed 5
+beats 300
+arena 5
+player p1 0 0
+level p1 20
+equip p1 bag 2854
+equip p1 left 3031 100
+npc n1 al_dee 1 0
+at 2 p1 say hi
+at 100 p1 npcsay trade
+at 200 p1 buy 2920 5 0 backpacks
+expect 100..199 p1 got 0x7a
+expect 200..260 p1 hears msg Bought 5 torch
+expect 260 p1 carries 2920 = 5
+expect 260 p1 carries 2854 = 2
+expect 260 p1 carries 3031 = 70

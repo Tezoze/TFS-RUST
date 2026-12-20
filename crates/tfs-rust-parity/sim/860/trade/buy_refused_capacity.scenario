@@ -1,0 +1,32 @@
+# 8.2 trade window: "If you do not have enough money, space or capacity, a warning message
+# will be displayed and the trade fails" (TibiaWiki "NPC Trade" rev 289772). A level-1
+# player loaded with 13 dragon hams (30.00 oz each) has no capacity left for a spellbook
+# (150 gp at Rachel); the gold stays. With the capacity the same buy goes through.
+name sim_860_trade_buy_refused_capacity
+version 860
+seed 5
+beats 400
+arena 5
+player p1 0 0
+player p2 0 2
+equip p1 bag 2854
+equip p1 left 3583 13
+equip p1 right 3031 100
+equip p1 head 3031 100
+equip p2 bag 2854
+equip p2 right 3031 100
+equip p2 head 3031 100
+npc n1 rachel 1 0
+at 2 p1 say hi
+at 3 p2 say hi
+at 150 p1 npcsay trade
+at 151 p2 npcsay trade
+at 300 p1 buy 3059 1
+at 300 p2 buy 3059 1
+expect 150..299 p1 got 0x7a
+expect 300..360 p1 hears msg You do not have enough capacity.
+expect 360 p1 carries 3059 = 0
+expect 360 p1 carries 3031 = 200
+expect 300..360 p2 hears msg Bought 1 spellbook for 150 gold.
+expect 360 p2 carries 3059 = 1
+expect 360 p2 carries 3031 = 50

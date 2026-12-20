@@ -1,0 +1,29 @@
+# 7.9 bank transfer to a character online (bank.rs bank_transfer; lines "Bank Account" rev
+# 211905): "transfer 200 to Parity p2" and yes moves 200 gold from p1's account to p2's.
+# Then the name-first form: "transfer 100", the banker asks for the name, p1 names p2.
+name sim_860_bank_transfer_online
+version 860
+seed 11
+beats 760
+arena 5
+player p1 0 0
+vocation p1 knight
+balance p1 1000
+player p2 -3 3
+vocation p2 druid
+balance p2 50
+npc n1 ferks 1 0
+at 2 p1 say hi
+at 100 p1 npcsay transfer 200 to Parity p2
+at 200 p1 npcsay yes
+at 300 p1 npcsay transfer 100
+at 400 p1 npcsay Parity p2
+at 500 p1 npcsay yes
+expect 100..199 p1 hears from:n1 Would you really like to transfer 200 gold to Parity p2?
+expect 200..299 p1 hears from:n1 Very well. You have transferred 200 gold to Parity p2.
+expect 299 p1 balance = 800
+expect 299 p2 balance = 250
+expect 300..399 p1 hears from:n1 Who would you like transfer 100 gold to?
+expect 400..499 p1 hears from:n1 Would you really like to transfer 100 gold to Parity p2?
+expect 599 p1 balance = 700
+expect 599 p2 balance = 350

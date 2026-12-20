@@ -1,0 +1,20 @@
+# 8.2 Island of Destiny (TibiaWiki "Island of Destiny" rev 299261, "The Oracle" rev 317810;
+# the question is the later "The Oracle/Transcripts" rev 707701; npc/lib/destiny.lua): when
+# the map has a town named "Island of Destiny", the Oracle asks the level-8 player twice
+# and sends him to that town's temple (here the arena square -3 -3).
+name sim_860_oracle_island_of_destiny
+version 860
+seed 29
+beats 400
+arena 5
+town 9 Island_of_Destiny -3 -3
+player p1 0 0
+level p1 8
+npc n1 the_oracle 1 0
+at 2 p1 say hi
+at 100 p1 npcsay yes
+at 250 p1 npcsay yes
+expect 100..249 p1 hears from:n1 I WILL BRING YOU TO THE ISLAND OF DESTINY AND YOU WILL BE UNABLE TO RETURN HERE! ARE YOU SURE?
+expect 249 p1 pos 0 0
+expect 250..400 p1 hears from:n1 SO BE IT!
+expect 400 p1 pos -3 -3

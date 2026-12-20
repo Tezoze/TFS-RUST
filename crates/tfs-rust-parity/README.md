@@ -262,6 +262,19 @@ does for that version:
 in the version's `npc/scripts` (overlays included); otherwise `<name>` is the NPC's name
 (`_` for a space), for NPCs that exist only in an overlay.
 
+Setup lines for the 8.x economy scenarios (Rust only, the oracle has no such state):
+
+| line | sets |
+|---|---|
+| `balance <player> <gold>` | the saved bank balance (`players.balance`) |
+| `sex <player> female\|male` | the character's sex (default male), for NPC lines that depend on it |
+| `town <id> <name> <dx> <dy>` | a town (`_` for a space) with its temple on that arena square, e.g. `Island_of_Destiny` |
+
+The lab has no database: a bank transfer to a name nobody online has is answered after its
+beat as "no such character" (`GameWorld::answer_bank_lookups_without_database`), so the
+banker says so and the gold goes back. NPCs answer after their current wait (the 7.72 reply
+delays), so scenarios leave about 100 beats between lines to one NPC.
+
 On 7.72 the old commands still build their packets directly, so the parity traces do
 not move; the commands below go through the 7.72 parser.
 
@@ -340,6 +353,15 @@ FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of
   rule); the look says so and the hits train the sword, not the fist.
 - `sim/800/client_commands`, `sim/860/client_commands`: VIP, quest log, channel list,
   bug report and the 8.60 report packet through each version's parser.
+- NPCs and economy, one file per feature: `sim/860/npc_channel` (private answers, many
+  players, closing the tab; `sim/800/npc_channel` the open answers of 8.0), `sim/860/trade`
+  (buy, sell, buy in backpacks at 20 gp each, money / capacity refusals, 8.60 prices, fluid
+  subtypes), `sim/860/bank` and `sim/800/bank` (deposit, withdraw, the 8.60 capacity rule,
+  transfers and their refusals, junior accounts, coin change; `bank/bankers` the eight
+  added bankers and Tesha), `sim/800/busy` (busy captains and healers on 8.0, 7.72
+  negative), `sim/860/blessings` (price by level at the five blessers, Hardcore PvP,
+  Henricus), `sim/860/houses` and `sim/800/houses` (kits, shutters, bed kits, protected
+  yards), `sim/860/marriage`, `sim/860/destiny` (the Oracle's level rule and trip).
 
 ### Not supported yet
 

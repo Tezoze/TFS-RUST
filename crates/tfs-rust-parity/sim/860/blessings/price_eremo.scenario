@@ -1,0 +1,22 @@
+# 8.41 blessing price by level (TibiaWiki "Blessings" rev 317823: 2,000 gold to level 30,
+# 200 x (level - 20) from 31 to 119, 20,000 from 120; Eremo's page rev 317819) at Eremo
+# (data/versions/860/npc/scripts/eremo.lua, tools/npc-blessings-860). A level-80 player
+# pays 12,000 (200 x (level - 20) = 12,000) and the blessing's quest value 101 is set.
+name sim_860_blessing_eremo
+version 860
+seed 17
+beats 500
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 80
+equip p1 bag 2854
+equip p1 left 3035 120
+npc n1 eremo 1 0
+at 2 p1 say hi
+at 100 p1 npcsay wisdom
+at 200 p1 npcsay yes
+expect 100..199 p1 hears from:n1 12000 gold
+expect 199 p1 storage 101 = -1
+expect 300 p1 storage 101 = 1
+expect 300 p1 carries 3035 = 0

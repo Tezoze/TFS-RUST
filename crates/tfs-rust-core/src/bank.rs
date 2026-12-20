@@ -295,6 +295,16 @@ impl GameWorld {
         }
     }
 
+    /// Answer every transfer lookup still waiting as "no such character": a world without a
+    /// database (the parity lab) knows no character that is not online.
+    pub fn answer_bank_lookups_without_database(&mut self) {
+        let mut requests: Vec<u64> = self.bank.lookups.keys().copied().collect();
+        requests.sort_unstable();
+        for request in requests {
+            self.apply_bank_target_lookup_finished(request, None);
+        }
+    }
+
     /// Add `amount` to a character's bank balance, online or not.
     pub(crate) fn bank_credit(&mut self, guid: PlayerGuid, amount: u64) {
         if amount == 0 {

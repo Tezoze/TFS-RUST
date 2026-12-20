@@ -1,0 +1,16 @@
+# Before 8.53 an enforced-PvP world had no blessings (Norf's 7.72 "pvpenforced" rule; the
+# Hardcore PvP sale is 8.53, TibiaWiki "Hardcore PvP" rev 286592). Negative case of
+# sim/860/blessings/hardcore_pvp_sale.
+name sim_800_blessing_hardcore_pvp_no_sale
+version 800
+world enforced
+seed 17
+beats 200
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 50
+npc n1 norf 1 0
+at 2 p1 say hi
+at 100 p1 say blessing
+expect 100..199 p1 hears from:n1 The lifeforce of this world is waning. There are no more blessings avaliable on this world.

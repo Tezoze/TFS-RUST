@@ -1,0 +1,21 @@
+# 7.9 window shutters "that can be closed from inside" (Updates 7.9, news 433/437;
+# "Windows" rev 226215; data/versions/860/scripts/actions/other/windows.lua): a window
+# next to a house square opens and closes only for someone inside that house. p2 on the
+# street cannot close the open brick window 6441; p1 in the house closes it (6439) and
+# opens it again.
+name sim_860_house_window_shutters
+version 860
+seed 19
+beats 80
+arena 5
+house 2 -2 4 2 p1
+player p1 4 0
+player p2 6 0
+item 6441 5 0
+at 2 p2 use 6441 5 0
+at 20 p1 use 6441 5 0
+at 40 p1 use 6439 5 0
+expect 19 tile 5 0 has 6441
+expect 19 tile 5 0 has 6439 0
+expect 39 tile 5 0 has 6439
+expect 60 tile 5 0 has 6441

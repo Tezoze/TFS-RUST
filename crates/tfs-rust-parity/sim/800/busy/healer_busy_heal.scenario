@@ -1,0 +1,17 @@
+# 7.9 "All Healers will heal the character when BUSY" (TibiaWiki "Updates/7.9" rev 128289),
+# on 8.0 only (data/versions/800/npc/lib/busy_800.lua). Cipfried talks to p1; badly hurt
+# p2 says "heal" and is healed (Cipfried's heal brings a low character to 65 hit points,
+# crates/tfs-rust-core/src/npc/busy_800_tests.rs). See healer_busy_772 for 7.72.
+name sim_800_healer_busy_heal
+version 800
+seed 13
+beats 300
+arena 5
+player p1 0 0
+player p2 0 1
+hp p2 20 185
+npc n1 cipfried 1 0
+at 2 p1 say hi
+at 100 p2 say heal
+expect 99 p2 hp = 20
+expect 100..299 p2 hp >= 40

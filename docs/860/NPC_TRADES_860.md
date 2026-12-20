@@ -60,6 +60,16 @@ Catalogs with talk trades get a trimmed copy next to them,
 trimmed: the rune, wand and furniture catalogs, `gen_post` and `explorer`. Free samples
 (the first wand of vortex or snakebite rod) are not trades and stay.
 
+## Paying and packing
+
+The window spends the gold the player carries, never the bank account: it shows "the
+money you have in your inventory" and fails "if you do not have enough money, space or
+capacity" (TibiaWiki "NPC Trade" rev 289772). Bought "in backpacks", goods come in
+backpacks (2854) and "each backpack costs 20 gp" (TibiaWiki "Updates/8.30" rev 267944),
+whatever the NPC sells a backpack for. Both are `formulas.shop` (`ShopRules`); 10.98 keeps
+the TFS rules (bank gold, the shop's own shopping bag). Scenarios: `crates/tfs-rust-parity/
+sim/860/trade`.
+
 ## Mapping rules
 
 - **Runes.** A list line whose link is a rune page (or a spell page while the line

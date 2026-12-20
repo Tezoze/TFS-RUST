@@ -1,0 +1,20 @@
+# 8.53 Hardcore PvP: blessings are sold there (TibiaWiki "Hardcore PvP" rev 286592,
+# pvp_rules.hardcore_pvp_rules). On an enforced-PvP world the 8.60 Norf offers the spiritual
+# shielding (6000 gold at level 50) instead of "no more blessings". See
+# sim/800/blessings/hardcore_pvp_no_sale for 8.0.
+name sim_860_blessing_hardcore_pvp_sale
+version 860
+world enforced
+seed 17
+beats 420
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 50
+npc n1 norf 1 0
+at 2 p1 say hi
+at 100 p1 npcsay blessing
+at 200 p1 npcsay spiritual
+expect 100..199 not p1 hears from:n1 There are no more blessings avaliable on this world.
+expect 100..199 p1 hears from:n1 There are five different blessings available in five sacred places.
+expect 200..420 p1 hears from:n1 sacrifice 6000 gold

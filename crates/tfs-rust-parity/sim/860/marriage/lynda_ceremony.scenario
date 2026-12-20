@@ -1,0 +1,39 @@
+# 8.5 marriage at Lynda (data/versions/860/npc/scripts/lynda.lua, npc/lib/marriage.lua;
+# TibiaWiki "Marriage" rev 308874): each partner carries a wedding ring (3004) and a wedding
+# outfit box (9586). p1 (the bride) asks for the ceremony and speaks the 7.72 vows; p2 then addresses
+# Lynda with "my heart belongs to Parity p1" (instead of hi, as in 7.72) and says yes. Both rings become engraved wedding
+# rings (9585, "Engraved Wedding Ring" rev 259376), both boxes are handed over, and
+# storage 8500 of each holds the other's character id (guids 1 and 2 in the lab).
+name sim_860_marriage_lynda_ceremony
+version 860
+seed 23
+beats 1100
+arena 5
+player p1 0 0
+sex p1 female
+player p2 0 1
+equip p1 bag 2854
+equip p1 finger 3004
+equip p1 left 9586
+equip p2 bag 2854
+equip p2 finger 3004
+equip p2 left 9586
+npc n1 lynda 1 0
+at 2 p1 say hi
+at 100 p1 npcsay marriage
+at 200 p1 npcsay yes
+at 300 p1 npcsay yes
+at 450 p1 npcsay may the gods bless us
+at 600 p1 npcsay yes
+at 750 p2 say my heart belongs to Parity p1
+at 900 p2 npcsay yes
+expect 100..199 p1 hears from:n1 You want me to initiate a marriage ceremony?
+expect 450..599 p1 hears from:n1 I ask thee, Parity p1, will you honor your groom
+expect 750..899 p2 hears from:n1 I ask thee, Parity p2, will you honor your bride
+expect 900..1100 p2 hears from:n1 So by the powers of the gods your souls are now bound together for eternity.
+expect 1100 p1 slot finger 9585
+expect 1100 p2 slot finger 9585
+expect 1100 p1 carries 9586 = 0
+expect 1100 p2 carries 9586 = 0
+expect 1100 p1 storage 8500 = 2
+expect 1100 p2 storage 8500 = 1

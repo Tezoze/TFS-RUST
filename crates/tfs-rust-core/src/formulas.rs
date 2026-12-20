@@ -745,6 +745,8 @@ pub struct MechanicsProfile {
     pub shared_exp: SharedExpRules,
     /// 8.40 junior bank accounts and the 8.60 capacity check (`formulas.bank`).
     pub bank: BankRules,
+    /// How the NPC trade window is paid and packs a purchase (`formulas.shop`).
+    pub shop: ShopRules,
     /// "Loot of a rat: nothing" to the corpse owner, or to their whole party, as a green
     /// server message (8.4 party loot, Server Log from 8.5; `formulas.lootMessage`).
     pub loot_message: bool,
@@ -851,6 +853,31 @@ impl BankRules {
             withdraw_needs_capacity: raw >= 860,
         }
     }
+}
+
+/// NPC trade window rules (`formulas.shop`). The window is 8.2; 7.72 and 8.0 have none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShopRules {
+    /// The NPC also takes gold from the bank account. Not 8.60: the window shows and
+    /// spends "the money you have in your inventory" (TibiaWiki "NPC Trade" rev 289772).
+    /// The 10.98 shard keeps the TFS behaviour.
+    pub pays_from_bank: bool,
+    /// The container and price of each bag when buying "in backpacks": 8.3, "If you buy
+    /// with backpacks each backpack costs 20 gp" (TibiaWiki "Updates/8.30" rev 267944).
+    /// `None` keeps the TFS shopping bag of the shop definition (10.98).
+    pub backpack: Option<(u16, u32)>,
+}
+
+impl ShopRules {
+    pub const TFS_1098: Self = Self {
+        pays_from_bank: true,
+        backpack: None,
+    };
+    /// 8.2-8.60 (and 7.72 / 8.0, which have no window): inventory gold, backpacks at 20 gp.
+    pub const CLASSIC: Self = Self {
+        pays_from_bank: false,
+        backpack: Some((2854, 20)),
+    };
 }
 
 /// PvP, death and protection-zone rules added between 7.8 and 8.60 (`data/formulas/<era>.lua`
@@ -1275,6 +1302,7 @@ impl MechanicsProfile {
                 house_items_need_invite: version.raw() >= 850,
                 shared_exp: SharedExpRules::for_version(version.raw()),
                 bank: BankRules::for_version(version.raw()),
+                shop: ShopRules::CLASSIC,
                 loot_message: version.raw() >= 840,
                 pvp_rules: PvpRules::for_version(version.raw()),
                 monster_spells: MonsterSpellTuning::classic_772(),
@@ -1390,6 +1418,7 @@ impl MechanicsProfile {
                 house_items_need_invite: false,
                 shared_exp: SharedExpRules::OFF,
                 bank: BankRules::CLASSIC,
+                shop: ShopRules::TFS_1098,
                 loot_message: false,
                 pvp_rules: PvpRules::CLASSIC,
                 monster_spells: MonsterSpellTuning::classic_772(),
@@ -2215,6 +2244,17 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         .unwrap_or(0);
         r.withdraw_needs_capacity =
             bool_or(&bank, "withdrawNeedsCapacity", r.withdraw_needs_capacity);
+    }
+    if let Ok(Value::Table(shop)) = formulas.get::<Value>("shop") {
+        let r = &mut p.shop;
+        r.pays_from_bank = bool_or(&shop, "paysFromBank", r.pays_from_bank);
+        let (bag, price) = r.backpack.unwrap_or((0, 0));
+        let bag = num_or(lua, &shop, "backpack", i64::from(bag));
+        let price = num_or(lua, &shop, "backpackPrice", i64::from(price));
+        r.backpack = u16::try_from(bag)
+            .ok()
+            .filter(|b| *b > 0)
+            .map(|b| (b, u32::try_from(price.max(0)).unwrap_or(u32::MAX)));
     }
 
     if let Ok(Value::Table(creatures)) = formulas.get::<Value>("creatures") {

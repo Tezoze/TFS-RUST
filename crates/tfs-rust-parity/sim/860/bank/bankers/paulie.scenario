@@ -1,0 +1,27 @@
+# Banker Paulie (Rookgaard), new in the 8.60 overlay: TibiaWiki rev 318288 (docs/860/
+# BANK_860.md). Rookgaard characters hold junior accounts (8.40, at most 1000 gold): with
+# 950 in the account a deposit of 100 is refused, 50 fills it, and the balance answer is
+# his junior line ("Bank Account" rev 211905, quoting Paulie).
+name sim_860_banker_paulie
+version 860
+seed 11
+beats 700
+arena 5
+player p1 0 0
+level p1 6
+balance p1 950
+equip p1 bag 2854
+equip p1 left 3031 100
+npc n1 paulie 1 0
+at 2 p1 say hi
+at 100 p1 npcsay deposit 100
+at 200 p1 npcsay yes
+at 300 p1 npcsay deposit 50
+at 400 p1 npcsay yes
+at 500 p1 npcsay balance
+expect 2..99 p1 hears from:n1 Parity p1
+expect 200..299 p1 hears from:n1 Sorry, but a junior bank account cannot hold more than 1000 gold.
+expect 299 p1 balance = 950
+expect 499 p1 balance = 1000
+expect 499 p1 carries 3031 = 50
+expect 500..600 p1 hears from:n1 You have certainly made a pretty penny. Your account balance is 1000 gold. That also means

@@ -120,6 +120,9 @@ formulas = {
   -- may keep in the bank (8.40, 0 = no limit). withdrawNeedsCapacity: 8.60 pays out only
   -- coins the player can carry.
   bank = { juniorLimit = 1000, withdrawNeedsCapacity = true },
+  -- NPC trade window: paid with the gold carried, not the bank ("NPC Trade" rev 289772);
+  -- buying in backpacks packs into backpacks (2854) at 20 gp each ("Updates/8.30" rev 267944).
+  shop = { paysFromBank = false, backpack = 2854, backpackPrice = 20 },
   -- PvP, death and protection-zone rules (docs/860/README.md, TibiaWiki revisions before 2010-08-23).
   pvp = {
     lootProtectionMs = 10000, -- 7.8: only the top damage dealer or their party opens the corpse

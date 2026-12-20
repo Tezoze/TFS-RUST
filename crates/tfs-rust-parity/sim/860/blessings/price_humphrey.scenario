@@ -1,0 +1,22 @@
+# 8.41 blessing price by level (TibiaWiki "Blessings" rev 317823: 2,000 gold to level 30,
+# 200 x (level - 20) from 31 to 119, 20,000 from 120; Humphrey's page rev 303374) at Humphrey
+# (data/versions/860/npc/scripts/humphrey.lua, tools/npc-blessings-860). A level-130 player
+# pays 20,000 (20,000 from level 120) and the blessing's quest value 105 is set.
+name sim_860_blessing_humphrey
+version 860
+seed 17
+beats 500
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 130
+equip p1 bag 2854
+equip p1 left 3035 200
+npc n1 humphrey 1 0
+at 2 p1 say hi
+at 100 p1 npcsay embrace
+at 200 p1 npcsay yes
+expect 100..199 p1 hears from:n1 20000 gold
+expect 199 p1 storage 105 = -1
+expect 300 p1 storage 105 = 1
+expect 300 p1 carries 3035 = 0

@@ -1,0 +1,14 @@
+# 7.72 negative case of sim/800/busy/healer_busy_heal: the busy healer's BUSY "!" rule
+# wins, so Cipfried does not heal p2 while he talks to p1 (7.72 behaviour kept).
+name sim_772_healer_busy_no_heal
+version 772
+seed 13
+beats 300
+arena 5
+player p1 0 0
+player p2 0 1
+hp p2 20 185
+npc n1 cipfried 1 0
+at 2 p1 say hi
+at 100 p2 say heal
+expect 299 p2 hp < 40
