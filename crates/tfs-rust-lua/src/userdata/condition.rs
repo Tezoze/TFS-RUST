@@ -32,7 +32,16 @@ const CONDITION_PARAM_MAXVALUE: i32 = 15; // enums.h:149
 const CONDITION_PARAM_STARTVALUE: i32 = 16; // enums.h:150
 const CONDITION_PARAM_TICKINTERVAL: i32 = 17; // enums.h:151
 const CONDITION_PARAM_FORCEUPDATE: i32 = 18; // enums.h:152
+const CONDITION_PARAM_SKILL_MELEE: i32 = 19; // enums.h:153
+const CONDITION_PARAM_SKILL_FIST: i32 = 20; // enums.h:154
+const CONDITION_PARAM_SKILL_CLUB: i32 = 21; // enums.h:155
+const CONDITION_PARAM_SKILL_SWORD: i32 = 22; // enums.h:156
+const CONDITION_PARAM_SKILL_AXE: i32 = 23; // enums.h:157
+const CONDITION_PARAM_SKILL_DISTANCE: i32 = 24; // enums.h:158
+const CONDITION_PARAM_SKILL_SHIELD: i32 = 25; // enums.h:159
+const CONDITION_PARAM_STAT_MAGICPOINTS: i32 = 30; // enums.h:164
 const CONDITION_PARAM_PERIODICDAMAGE: i32 = 35; // enums.h:169
+const CONDITION_PARAM_BUFF_SPELL: i32 = 44; // enums.h:178
 const CONDITION_PARAM_SUBID: i32 = 45; // enums.h:179
 const CONDITION_PARAM_CYCLE: i32 = 56; // enums.h:190
 const CONDITION_PARAM_COUNT: i32 = 58; // enums.h:192
@@ -83,6 +92,13 @@ pub struct ConditionBuilder {
     pub look_type: i32,
     /// `condition:setOutfit` — item look (`lookTypeEx`).
     pub look_type_ex: i32,
+    /// `CONDITION_PARAM_SKILL_*` — flat change per combat skill (fist, club, sword, axe,
+    /// distance, shielding, fishing), for `CONDITION_ATTRIBUTES`.
+    pub skills: [i32; 7],
+    /// `CONDITION_PARAM_STAT_MAGICPOINTS` — magic levels added.
+    pub magic_points: i32,
+    /// `CONDITION_PARAM_BUFF_SPELL` — shows the "strengthened" icon.
+    pub buff: bool,
 }
 
 impl ConditionBuilder {
@@ -115,6 +131,9 @@ impl ConditionBuilder {
             mana_gain: self.mana_gain,
             mana_ticks: self.mana_ticks,
             owner_guid: self.owner_guid,
+            skills: self.skills,
+            magic_points: self.magic_points,
+            buff: self.buff,
         }
     }
 
@@ -148,6 +167,20 @@ impl ConditionBuilder {
             CONDITION_PARAM_COUNT => self.count = value,
             CONDITION_PARAM_MAX_COUNT => self.max_count = value,
             CONDITION_PARAM_OWNERGUID => self.owner_guid = value,
+            // TFS `ConditionAttributes::setParam`: melee is club, sword and axe.
+            CONDITION_PARAM_SKILL_MELEE => {
+                self.skills[1] = value;
+                self.skills[2] = value;
+                self.skills[3] = value;
+            }
+            CONDITION_PARAM_SKILL_FIST => self.skills[0] = value,
+            CONDITION_PARAM_SKILL_CLUB => self.skills[1] = value,
+            CONDITION_PARAM_SKILL_SWORD => self.skills[2] = value,
+            CONDITION_PARAM_SKILL_AXE => self.skills[3] = value,
+            CONDITION_PARAM_SKILL_DISTANCE => self.skills[4] = value,
+            CONDITION_PARAM_SKILL_SHIELD => self.skills[5] = value,
+            CONDITION_PARAM_STAT_MAGICPOINTS => self.magic_points = value,
+            CONDITION_PARAM_BUFF_SPELL => self.buff = value != 0,
             // Soul params are accepted but not consumed by the channel-mute
             // path — they exist so `player.lua`'s `soulCondition` loads.
             CONDITION_PARAM_SOULGAIN | CONDITION_PARAM_SOULTICKS => {}

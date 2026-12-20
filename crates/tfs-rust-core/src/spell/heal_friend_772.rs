@@ -114,6 +114,10 @@ impl GameWorld {
         {
             return Err(ReturnValue::DestinationOutOfReach);
         }
+        // Summer 2007: no healing through walls.
+        if self.mechanics.profile.spell_rules_2007 && !self.map.is_sight_clear(from, to) {
+            return Err(ReturnValue::CreatureIsNotReachable);
+        }
         if health <= 0 {
             return Err(ReturnValue::PlayerWithThisNameIsNotOnline);
         }

@@ -95,7 +95,9 @@ impl GameWorld {
         const ICON_FREEZING: u16 = 1 << 9;
         const ICON_DAZZLED: u16 = 1 << 10;
         const ICON_CURSED: u16 = 1 << 11;
+        const ICON_PARTY_BUFF: u16 = 1 << 12;
         const ICON_BLEEDING: u16 = 1 << 15;
+        let strengthened_icon = self.codec.caps().icon_strengthened;
 
         let Some(p) = self.creatures.player(cid) else {
             return 0;
@@ -108,6 +110,12 @@ impl GameWorld {
             let spent_poison = cond.ctype == ConditionType::Poison
                 && matches!(cond.data, ConditionData::Damage { total_rank: 0, .. });
             if Some(cond.ctype) == cleared || !cond.skill_effect_active() || spent_poison {
+                continue;
+            }
+            if let ConditionData::SpellBuff(b) = &cond.data {
+                if strengthened_icon && b.flags & crate::condition::BUFF_STRENGTHENED != 0 {
+                    icons |= ICON_PARTY_BUFF;
+                }
                 continue;
             }
             let bit = match cond.ctype {

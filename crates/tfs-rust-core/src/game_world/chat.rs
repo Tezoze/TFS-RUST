@@ -342,7 +342,12 @@ impl GameWorld {
     /// - 772 `BlockLogout` — `crmain.cc:433-457` (PZ lock on aggressive cast).
     /// - 772 `SendResult` — `sending.cc:325-336` (status messages).
     /// - 1098 `InstantSpell::playerCastInstant` — `spells.cpp`.
-    fn player_say_spell(&mut self, cid: CreatureId, _speak_class: u8, text: &str) -> bool {
+    pub(crate) fn player_say_spell(
+        &mut self,
+        cid: CreatureId,
+        _speak_class: u8,
+        text: &str,
+    ) -> bool {
         // Talkactions ran in `player_say`, before the mute check.
         // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74): native first.
         if self.house_spell_772(cid, text) {
@@ -437,6 +442,12 @@ impl GameWorld {
             }
         }
 
+        // 8.4 Protector, Swift Foot and Sharpshooter forbid some spells while they last.
+        if self.spell_buff_blocks(cid, spell.is_aggressive) {
+            self.send_spell_fail(cid, ReturnValue::NotPossible);
+            return true;
+        }
+
         // Exhaustion — 772 `CastSpell` `magic.cc:3399-3401` (outside spellbook/vocation
         // gates; only `HasNoExhaustion` / `NO_EXHAUSTION` skips). Was wrongly nested under
         // `IgnoreSpellCheck`, and `spell.cooldown == 0` made `delay_spell_ms` a no-op.
@@ -505,7 +516,10 @@ impl GameWorld {
 
         // 7.72 support spells throw their own checks before `CheckMana`
         // (`spell/support_772.rs`); a refused cast spends nothing and says nothing.
-        let support = match self.support_precheck_772(&spell.words, cid, &param) {
+        let support = match self
+            .support_precheck_772(&spell.words, cid, &param)
+            .or_else(|| self.buff_precheck_840(&spell.words, cid))
+        {
             Some(Err(rv)) => {
                 // A handler that rolls `ComputeDamage` first draws it before throwing.
                 if let Some(v) = crate::combat::corpus_spells::roll_before_mana_check(&spell.words)
@@ -563,6 +577,7 @@ impl GameWorld {
         if spell_groups {
             if !no_exhaustion {
                 self.player_apply_spell_group_exhaust(cid, exhaust_group, cooldown_ms);
+                self.attack_spell_delays_swing(cid, exhaust_group, cooldown_ms);
             }
         } else {
             self.player_apply_spell_exhaust_ms(cid, cooldown_ms);
@@ -634,8 +649,15 @@ impl GameWorld {
         // Successful cast: `Talk` continues as `TALK_SAY` with the player's original text
         // (not the comma-separated `spell.words`), so spectators see exactly what was typed
         // and NPCs in range hear it (`operate.c:1518-1520`).
-        self.broadcast_creature_say_from(cid, TALKTYPE_SAY, text, talk_pos);
-        crate::npc::deliver_npc_say_stimuli(self, cid, text);
+        // 8.6 unified spell text: only the spell's words (and its quoted parameter) show
+        // (TibiaWiki "Updates/8.6" rev 320953).
+        let said = if self.mechanics.profile.unified_spell_text {
+            unified_spell_text(&spell, &param)
+        } else {
+            text.to_string()
+        };
+        self.broadcast_creature_say_from(cid, TALKTYPE_SAY, &said, talk_pos);
+        crate::npc::deliver_npc_say_stimuli(self, cid, &said);
 
         true // Text consumed — chat broadcast already done above.
     }
@@ -682,6 +704,18 @@ impl GameWorld {
             return Err(ReturnValue::CreatureIsNotReachable);
         }
         Ok(Some(target))
+    }
+
+    /// 8.4 (news 890): in group mode an attack spell or rune holds the next weapon swing
+    /// for its exhaust (the swing waits for the spell clock); healing and support do not.
+    pub(crate) fn attack_spell_delays_swing(&mut self, cid: CreatureId, group: u8, delay_ms: u64) {
+        if group != SPELL_GROUP_ATTACK || !self.mechanics.profile.attack_spells_delay_swing {
+            return;
+        }
+        let now = self.clock.server_ms;
+        if let Some(p) = self.creatures.player_mut(cid) {
+            p.base.delay_spell_ms(now, delay_ms);
+        }
     }
 
     /// 8.1 group clock check: true when `group`'s exhaustion has run out.
@@ -1551,6 +1585,9 @@ impl GameWorld {
             ConditionType::Outfit => {
                 self.announce_condition_outfit(cid, /*started=*/ true);
             }
+            ConditionType::Attributes if self.mechanics.profile.buff_spells => {
+                self.spell_buff_changed(cid);
+            }
             _ => {}
         }
         if self.creatures.player(cid).is_some() {
@@ -1599,6 +1636,9 @@ impl GameWorld {
                 if let Some(kind) = self.creatures.get_mut(cid) {
                     kind.base_mut().drunkenness = 0;
                 }
+            }
+            ConditionType::Attributes if self.mechanics.profile.buff_spells => {
+                self.spell_buff_changed(cid);
             }
             _ => {}
         }
@@ -1697,6 +1737,36 @@ pub(crate) fn active_condition_from_apply_spec(
     } else {
         None
     };
+
+    // 8.0 skill potions and other timed skill / magic-level changes (`buffSpells`).
+    if ctype == ConditionType::Attributes
+        && profile.buff_spells
+        && (spec.skills.iter().any(|&v| v != 0) || spec.magic_points != 0)
+    {
+        let buff = crate::condition::SpellBuff {
+            skills: spec.skills,
+            magic: spec.magic_points,
+            flags: if spec.buff {
+                crate::condition::BUFF_STRENGTHENED
+            } else {
+                0
+            },
+            ends_ms: u64::MAX,
+            ..Default::default()
+        };
+        let sub_id = if spec.sub_id != 0 {
+            spec.sub_id
+        } else {
+            crate::spell::buff_840::SUB_SKILL_BOOST
+        };
+        return ActiveCondition::new(
+            id,
+            sub_id,
+            ctype,
+            ConditionData::SpellBuff(Box::new(buff)),
+            Some(rounds_from_ticks.unwrap_or(1)),
+        );
+    }
 
     let (data, timer_rounds_left, skill_count, skill_max_count) = match ctype {
         ConditionType::Light => {
@@ -1892,6 +1962,22 @@ pub(crate) fn condition_type_from_lua(ctype: i32) -> ConditionType {
 /// byte-level `toupper` behavior exactly.
 fn ascii_uppercase(s: &str) -> String {
     s.bytes().map(|b| b.to_ascii_uppercase() as char).collect()
+}
+
+/// The 8.6 spoken form of a cast: the spell's words without the syllable commas, then
+/// `"param"` for a spell that takes one (TFS 8.60 `Spells::playerSaySpell`).
+pub(crate) fn unified_spell_text(
+    spell: &tfs_rust_content::spells::InstantSpellDef,
+    param: &str,
+) -> String {
+    let mut words: String = spell.words.chars().filter(|&c| c != ',').collect();
+    let param = param.trim().trim_matches('"');
+    if (spell.has_param || spell.has_player_name_param) && !param.is_empty() {
+        words.push_str(" \"");
+        words.push_str(param);
+        words.push('"');
+    }
+    words
 }
 
 /// 8.1 attack group: offensive spells and runes (2 s).

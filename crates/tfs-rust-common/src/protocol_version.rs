@@ -65,6 +65,9 @@ pub struct ProtocolCaps {
     pub stats_capacity_u32: bool,
     pub skills_u16: bool,
     pub icons_u16: bool,
+    /// `0xA2` icon bit `0x1000` "You are strengthened" (8.4 party and stance buffs).
+    /// Checked in the 8.60 client's icon tooltips.
+    pub icon_strengthened: bool,
     /// 772 `NotifyGo` (`cract.cc:1400-1460`) never emits a self-move creature packet
     /// (`0x6D`/`0x6C`) for the player's own move — the viewport is updated purely via
     /// `SendFloors` (0xBE/0xBF) + `SendRow` (0x65-0x68). 1098 `sendMoveCreature`
@@ -152,6 +155,7 @@ impl ProtocolCaps {
                 stats_capacity_u32: v >= 840,
                 skills_u16: false,
                 icons_u16: v >= 780,
+                icon_strengthened: v >= 840,
                 move_creature_self_packet: false,
                 known_creature_limit: if v >= 860 { 250 } else { 150 },
                 self_appear_opcode: 0x0A,
@@ -193,6 +197,7 @@ impl ProtocolCaps {
                 stats_capacity_u32: true,
                 skills_u16: true,
                 icons_u16: true,
+                icon_strengthened: true,
                 move_creature_self_packet: true,
                 known_creature_limit: 1300,
                 self_appear_opcode: 0x17,

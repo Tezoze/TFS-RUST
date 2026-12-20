@@ -111,9 +111,9 @@ Anniversary items and raids only (content).
 | 800 | No two shields at once | Mechanic | check |
 | 800 | Thrown spears and ammo stay in hand | Mechanic | check |
 | 800 | Arrow and bolt damage uses distance skill (incl. Burst Arrow) | Mechanic | check |
-| 800 | Find Person costs mana when target offline; Heal Friend needs line of sight | Content | check |
+| 800 | Find Person costs mana when target offline; Heal Friend needs line of sight | Content | done for 8.60 (`spell_rules_2007`, on for the 860 profile); 8.0 itself unchanged |
 | 800 | New spells: exori hur, exori mas, exori gran, exori con, exeta con, exevo con hur, exevo con grav | Content | done for 8.60 (overlay); 8.0 itself unchanged |
-| 800 | Skill and magic-level potions (Ice Islands quest flasks) | Content | check |
+| 800 | Skill and magic-level potions (Ice Islands quest flasks) | Content | done for 8.60 (Berserk, Mastermind, Bullseye in the overlay `potions.lua`; skill conditions under `buff_spells`); 8.0 itself unchanged |
 
 `formulas.rs` keys 8.0 tuning on `== 800`. For 8.60, decide each field separately:
 most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 and 8.55.
@@ -174,12 +174,12 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 840 | GM-actions packet: 23 reasons | Wire | check |
 | 840 | Party channel; loot messages to party | Mechanic + Wire | check |
 | 840 | Shared-exp bonus for creatures over 20 exp | Mechanic | check |
-| 840 | Party buff spells (utito/utamo/utori/utura mas sio) | Content | missing (needs skill-buff conditions) |
-| 840 | "Strengthened" icon bit | Wire | check |
-| 840 | Support spells no longer delay weapon attacks | Mechanic | check |
+| 840 | Party buff spells (utito/utamo/utori/utura mas sio) | Content | done (`buff_spells`, `spell/buff_840.rs`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
+| 840 | "Strengthened" icon bit | Wire | done (`icon_strengthened`, `0x1000`; the 8.60 client has the "You are strengthened" tooltip) |
+| 840 | Support spells no longer delay weapon attacks | Mechanic | done (`attack_spells_delay_swing`: in group mode only attack spells and runes hold the swing, for their 2 s) |
 | 840 | Health potions no longer cure paralysis | Content | done (potions do not touch paralysis) |
 | 840 | Heavy armors knight/paladin-only | Content | check |
-| 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | Charge done; the pairs are missing (need skill-buff conditions) |
+| 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | done (one buff slot per pair; the NPC switch is not modelled) |
 | 840 | Wild Growth becomes a rune; Holy Missile rune | Content | done (overlay runes; the instant is in `removed.txt`) |
 | 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | check |
 
@@ -262,7 +262,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | No loot bags: loot lies loose in the corpse | Content | check |
 | 860 | Key ring removed (Jewelled Backpack) | Content | check |
 | 860 | Achievements | Mechanic | missing |
-| 860 | Unified spell text (only canonical words shown) | Mechanic | check |
+| 860 | Unified spell text (only canonical words shown) | Mechanic | done (`unified_spell_text`) |
 | 860 | Field runes on Optional PvP last as long as on Open PvP | Mechanic | check |
 | 860 | Statement reports from more channels | Mechanic | check |
 | 860 | Captains can kick blockers | Content | check |
@@ -311,8 +311,8 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
 
 Not done yet: NPCs serving many players at once and keyword highlighting, the half
-experience in the last 14 h of stamina (7.8), the 8.4 party and skill-buff spells and the
-skill potions, creature attacks as of 8.60, and every row above still marked **check**.
+experience in the last 14 h of stamina (7.8), switching the 8.4 spell pairs at an NPC, creature
+attacks as of 8.60, and every row above still marked **check**.
 
 ## Wire summary for `ProtocolCaps` 860
 

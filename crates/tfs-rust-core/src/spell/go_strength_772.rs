@@ -28,9 +28,10 @@ fn go_strength_spell(words: &str) -> Option<(i32, i32, i32)> {
         "utanihur" => Some((30, 3, 10)),
         // Spell 39 "Strong Haste": `MagicGoStrength(..., 70, 2)`.
         "utanigranhur" => Some((70, 2, 10)),
-        // 8.1 "Charge" (knights only, so no 7.72 version has these words): +90% speed
-        // for 5 seconds (TibiaWiki "Charge" rev 277939, 2010-01-19).
-        "utanitempohur" => Some((90, 1, 5)),
+        // 8.4 "Charge" (knights only, so no 7.72 version has these words): +90% speed
+        // for 5 seconds (TibiaWiki "Charge" rev 277939, 2010-01-19). A timer of Cycle
+        // `c` and Count `n` lasts `c * (n + 1)` rounds (haste: 3 * 11 = 33 s).
+        "utanitempohur" => Some((90, 1, 4)),
         _ => None,
     }
 }
@@ -44,13 +45,34 @@ impl GameWorld {
     ) -> Option<bool> {
         let (percent, duration, ticks) = go_strength_spell(words)?;
         let go_act = self.creatures.get(cid)?.base().base_speed;
+        let mut delta = speed_mdact(go_act, percent);
+        // 8.60 haste: `BaseSpeed * 1.3 - 24` and `BaseSpeed * 1.7 - 56` (TibiaWiki
+        // "Formulae" rev 322095, 2010-08-22).
+        if let Some((haste, strong)) = self.mechanics.profile.haste_speed_offsets {
+            match percent {
+                30 => delta -= haste,
+                70 => delta -= strong,
+                _ => {}
+            }
+        }
+        self.apply_go_strength(cid, delta.max(0), duration, ticks);
+        Some(true)
+    }
+
+    /// `SetTimer(SKILL_GO_STRENGTH, Duration, ticks, ticks)` with a flat speed change, the
+    /// icons, the speed and the green and red effects of a self-cast haste.
+    pub(crate) fn apply_go_strength(
+        &mut self,
+        cid: CreatureId,
+        flat_delta: i32,
+        duration: i32,
+        ticks: i32,
+    ) {
         let cond = ActiveCondition {
             id: 0,
             sub_id: 0,
             ctype: ConditionType::Haste,
-            data: ConditionData::Speed {
-                flat_delta: speed_mdact(go_act, percent),
-            },
+            data: ConditionData::Speed { flat_delta },
             timer_rounds_left: Some(duration),
             skill_count: ticks,
             skill_max_count: ticks,
@@ -74,7 +96,6 @@ impl GameWorld {
             self.broadcast_magic_effect(pos, EFFECT_MAGIC_GREEN);
             self.broadcast_magic_effect(pos, EFFECT_MAGIC_RED);
         }
-        Some(true)
     }
 }
 
@@ -87,7 +108,7 @@ mod tests {
         assert_eq!(go_strength_spell("ut,ani, hur"), Some((30, 3, 10)));
         assert_eq!(go_strength_spell("utani hur"), Some((30, 3, 10)));
         assert_eq!(go_strength_spell("Utani Gran Hur"), Some((70, 2, 10)));
-        assert_eq!(go_strength_spell("ut,ani, tempo, hur"), Some((90, 1, 5)));
+        assert_eq!(go_strength_spell("ut,ani, tempo, hur"), Some((90, 1, 4)));
         assert_eq!(go_strength_spell("utevo lux"), None);
     }
 }

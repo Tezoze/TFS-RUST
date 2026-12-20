@@ -837,11 +837,19 @@ impl GameWorld {
     pub(crate) fn todo_attack_delay_ms(&self, cid: CreatureId) -> u64 {
         self.creatures.get(cid).map_or(0, |k| {
             let base = k.base();
-            crate::exhaust::swing_delay_ms(
+            let wait = crate::exhaust::swing_delay_ms(
                 base.earliest_attack_ms,
                 base.earliest_spell_server_ms,
                 self.clock.server_ms,
-            )
+            );
+            // 8.4 Protector and Swift Foot: no weapon swings while they last.
+            let buff = match k {
+                CreatureKind::Player(p) => p
+                    .buff_flag_ends_ms(crate::condition::BUFF_NO_ATTACK)
+                    .saturating_sub(self.clock.server_ms),
+                _ => 0,
+            };
+            wait.max(buff)
         })
     }
 

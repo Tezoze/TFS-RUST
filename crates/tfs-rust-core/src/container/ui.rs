@@ -1259,6 +1259,10 @@ impl GameWorld {
                 return Err(ReturnValue::YouAreExhausted);
             }
         }
+        // 8.4 Protector, Swift Foot and Sharpshooter forbid some runes while they last.
+        if self.spell_buff_blocks(cid, rune.is_aggressive) {
+            return Err(ReturnValue::NotPossible);
+        }
         if rune.is_aggressive {
             let caster_pos = self.creatures.get(cid).map(|k| k.position());
             let dest_pos = target_creature
@@ -1470,6 +1474,7 @@ impl GameWorld {
                 rune.is_aggressive,
             );
             self.player_apply_spell_group_exhaust(cid, group, ms);
+            self.attack_spell_delays_swing(cid, group, ms);
         } else if rune.cooldown_spell_time {
             let delay = self.spell_exhaust_delay_ms(rune.cooldown);
             self.player_apply_spell_exhaust_ms(cid, delay);
