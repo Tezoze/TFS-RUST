@@ -272,19 +272,24 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
         },
     );
 
+    // Coins by item id since the client-id cutover (gold was 2148, platinum 2152, crystal
+    // 2160): the ids the engine creates and counts (`player/inventory/money.rs`).
+    const GOLD_COIN: u16 = 3031;
+    const PLATINUM_COIN: u16 = 3035;
+    const CRYSTAL_COIN: u16 = 3043;
     methods.add_method("getTotalMoney", |_, this, ()| {
         with_ctx(|ctx| {
             let bank = ctx.get_player_bank_balance(this.0).unwrap_or(0);
             let g = u64::from(
-                ctx.get_player_item_type_count(this.0, 2148, -1)
+                ctx.get_player_item_type_count(this.0, GOLD_COIN, -1)
                     .unwrap_or(0),
             );
             let p = u64::from(
-                ctx.get_player_item_type_count(this.0, 2152, -1)
+                ctx.get_player_item_type_count(this.0, PLATINUM_COIN, -1)
                     .unwrap_or(0),
             );
             let c = u64::from(
-                ctx.get_player_item_type_count(this.0, 2160, -1)
+                ctx.get_player_item_type_count(this.0, CRYSTAL_COIN, -1)
                     .unwrap_or(0),
             );
             Ok(g + p * 100 + c * 10_000 + bank)
@@ -294,15 +299,15 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
     methods.add_method("getMoney", |_, this, ()| {
         with_ctx(|ctx| {
             let g = u64::from(
-                ctx.get_player_item_type_count(this.0, 2148, -1)
+                ctx.get_player_item_type_count(this.0, GOLD_COIN, -1)
                     .unwrap_or(0),
             );
             let p = u64::from(
-                ctx.get_player_item_type_count(this.0, 2152, -1)
+                ctx.get_player_item_type_count(this.0, PLATINUM_COIN, -1)
                     .unwrap_or(0),
             );
             let c = u64::from(
-                ctx.get_player_item_type_count(this.0, 2160, -1)
+                ctx.get_player_item_type_count(this.0, CRYSTAL_COIN, -1)
                     .unwrap_or(0),
             );
             Ok(g + p * 100 + c * 10_000)
@@ -342,6 +347,56 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
             .map_err(mlua::Error::runtime)?;
         Ok(true)
     });
+
+    // Banker requests with the 8.40 and 8.60 rules (`data/npc/lib/bank.lua`). Each returns
+    // an outcome code: "ok", "pending" (transfer to an offline character), "zero", "money",
+    // "balance", "limit", "capacity", "self", "junior" or "target".
+    methods.add_method_mut("bankDeposit", |_, this, amount: u64| {
+        use crate::script_host::BankRequest;
+        crate::lua_mutation::call_lua_bank(this.0, BankRequest::Deposit { amount })
+            .map_err(mlua::Error::runtime)
+    });
+    methods.add_method_mut("bankWithdraw", |_, this, amount: u64| {
+        use crate::script_host::BankRequest;
+        crate::lua_mutation::call_lua_bank(this.0, BankRequest::Withdraw { amount })
+            .map_err(mlua::Error::runtime)
+    });
+    // `player:bankTransfer(name, amount[, npc, doneText, failedText])`.
+    methods.add_method_mut(
+        "bankTransfer",
+        |_,
+         this,
+         (name, amount, npc, done, failed): (
+            String,
+            u64,
+            Option<mlua::AnyUserData>,
+            Option<String>,
+            Option<String>,
+        )| {
+            use crate::script_host::BankRequest;
+            let npc = npc.and_then(|ud| ud.borrow::<crate::userdata::NpcRef>().ok().map(|n| n.0));
+            crate::lua_mutation::call_lua_bank(
+                this.0,
+                BankRequest::Transfer {
+                    name,
+                    amount,
+                    npc,
+                    done: done.unwrap_or_default(),
+                    failed: failed.unwrap_or_default(),
+                },
+            )
+            .map_err(mlua::Error::runtime)
+        },
+    );
+    // `player:bankChange(fromCoinId, toCoinId, count)`: `count` coins of `toCoinId`.
+    methods.add_method_mut(
+        "bankChange",
+        |_, this, (from, to, count): (u16, u16, u32)| {
+            use crate::script_host::BankRequest;
+            crate::lua_mutation::call_lua_bank(this.0, BankRequest::Change { from, to, count })
+                .map_err(mlua::Error::runtime)
+        },
+    );
 }
 
 /// Magic level, spell formulas, mana, health, fluids, learned spells and skill tries.

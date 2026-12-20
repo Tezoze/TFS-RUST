@@ -234,6 +234,8 @@ pub struct GameWorld {
     pub settings: crate::world::settings::WorldSettings,
     /// Mail waiting for a DB ack, a login or a lookup (`mail/state.rs`).
     pub(crate) mail: crate::mail::state::MailState,
+    /// Bank transfers waiting for a name lookup, offline credits waiting for a write (`bank.rs`).
+    pub(crate) bank: crate::bank::BankState,
     /// Per-connection state: login, wire caches, outgoing queues, logout and death (`sessions.rs`).
     pub sessions: crate::sessions::Sessions,
     /// Lua script environment: generated UIDs, global storage, text windows (`script_env.rs`).
@@ -460,6 +462,7 @@ impl GameWorld {
             script_env: crate::script_env::ScriptEnv::default(),
             sessions: crate::sessions::Sessions::default(),
             mail: crate::mail::state::MailState::default(),
+            bank: crate::bank::BankState::default(),
             settings: crate::world::settings::WorldSettings {
                 monster_world: monster_world_config,
                 connection: connection_config,

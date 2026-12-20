@@ -75,3 +75,6 @@ Not yet: libraries, move events, talkactions, creature scripts, the map and spaw
   [MONSTERS_860.md](MONSTERS_860.md).
 - `npc/scripts/*.lua`, `npc/catalogs/*_860.lua`: the 8.60 NPC trade windows, generated
   from TibiaWiki as of 8.60 ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
+- `npc/catalogs/bank_860.lua` and the banker scripts (Ebenizer, Eva, Ferks, Muzir, Rokyn,
+  Suzy, Tesha): the 8.60 bank account ([BANK_860.md](BANK_860.md)). The trade generator
+  keeps files it did not write.

@@ -432,6 +432,14 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.npc_lua_end_conversation_u64(npc_id, player_id)
     }
 
+    fn player_bank(
+        &mut self,
+        creature_id: u64,
+        request: tfs_rust_lua::BankRequest,
+    ) -> ScriptResult<&'static str> {
+        self.player_bank_u64(creature_id, request)
+    }
+
     fn player_bank_deposit(&mut self, creature_id: u64, amount: u64) -> ScriptResult<()> {
         self.player_bank_deposit_u64(creature_id, amount)
     }

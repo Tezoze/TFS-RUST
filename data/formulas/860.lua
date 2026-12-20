@@ -112,6 +112,10 @@ formulas = {
   -- 8.1 shared experience (even split, rounded up); 8.4: +5% for creatures over 20 exp.
   sharedExperience = { enabled = true, bonusPercent = 5, bonusAboveExp = 20 },
   lootMessage = true, -- "Loot of ...: ..." to the corpse owner or their party (8.4, 8.5)
+  -- Banker NPCs (docs/860/BANK_860.md). juniorLimit: most gold a character without a vocation
+  -- may keep in the bank (8.40, 0 = no limit). withdrawNeedsCapacity: 8.60 pays out only
+  -- coins the player can carry.
+  bank = { juniorLimit = 1000, withdrawNeedsCapacity = true },
   -- PvP, death and protection-zone rules (docs/860/README.md, TibiaWiki revisions before 2010-08-23).
   pvp = {
     lootProtectionMs = 10000, -- 7.8: only the top damage dealer or their party opens the corpse

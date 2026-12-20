@@ -78,6 +78,8 @@ impl PendingLogin {
             | GameCommand::ChannelNameLookupFinished { .. }
             | GameCommand::MailLookupFinished { .. }
             | GameCommand::MailDeliveryFinished { .. }
+            | GameCommand::BankTargetLookupFinished { .. }
+            | GameCommand::BankCreditFinished { .. }
             | GameCommand::PlayerSaveFinished { .. }
             | GameCommand::HousePolicyScanFinished { .. }
             | GameCommand::ScheduleClose { .. } => PendingLoginPacketAction::Dropped,

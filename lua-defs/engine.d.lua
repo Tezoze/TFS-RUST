@@ -55,6 +55,10 @@ function Creature:addOutfitAddon(...) end
 function Creature:addSkillLevel(...) end
 function Creature:addSkillTries(...) end
 function Creature:addSummon(...) end
+function Creature:bankChange(...) end
+function Creature:bankDeposit(...) end
+function Creature:bankTransfer(...) end
+function Creature:bankWithdraw(...) end
 function Creature:canAccessPz(...) end
 function Creature:canCarryMoney(...) end
 function Creature:canSeeCreature(...) end

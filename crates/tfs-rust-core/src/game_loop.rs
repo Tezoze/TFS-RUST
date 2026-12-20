@@ -747,7 +747,7 @@ fn handle_player_loaded(
     } else {
         world.player_saves.forget_load(conn_id);
     }
-    if world.mail_login_should_defer(guid) {
+    if world.mail_login_should_defer(guid) || world.bank_login_should_defer(guid) {
         // The load may have read the depot before or after the write: load again on ack.
         let superseded = world.defer_login_for_mail(
             guid,
@@ -782,6 +782,7 @@ fn handle_player_loaded(
     }
     if !world.player_by_guid.contains_key(&guid) {
         world.apply_outbox_to_loaded(guid, &mut loaded);
+        world.apply_bank_credits_to_loaded(guid, &mut loaded);
     }
     finish_loaded_player(
         world,
@@ -1246,9 +1247,27 @@ fn dispatch_command(
             }
             ControlFlow::Continue(())
         }
+        GameCommand::BankTargetLookupFinished { request, found } => {
+            world.apply_bank_target_lookup_finished(request, found);
+            ControlFlow::Continue(())
+        }
+        GameCommand::BankCreditFinished { guid, ok } => {
+            world.apply_bank_credit_finished(guid, ok);
+            if let Some(reload) = world.take_deferred_login_if_mail_ready(guid) {
+                restart_login_loads(
+                    world,
+                    cmd_tx,
+                    pending_login_conns,
+                    login_started,
+                    vec![reload],
+                );
+            }
+            ControlFlow::Continue(())
+        }
         GameCommand::PlayerSaveFinished { job, ok } => {
             let outcome = world.apply_player_save_finished(job, ok);
             world.resume_mail_appends();
+            world.resume_bank_credits();
             restart_login_loads(
                 world,
                 cmd_tx,

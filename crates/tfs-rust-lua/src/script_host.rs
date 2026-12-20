@@ -11,6 +11,27 @@ use crate::lua_mutation::{
 };
 use crate::script_error::ScriptResult;
 
+/// One banker request from a script (`data/npc/lib/bank.lua`, docs/860/BANK_860.md).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BankRequest {
+    /// Inventory coins into the bank account.
+    Deposit { amount: u64 },
+    /// Bank account into inventory coins.
+    Withdraw { amount: u64 },
+    /// Bank account to another character's bank account, online or not. A transfer to an
+    /// offline character finishes after a database lookup; `npc` then says `done` or
+    /// `failed`.
+    Transfer {
+        name: String,
+        amount: u64,
+        npc: Option<u64>,
+        done: String,
+        failed: String,
+    },
+    /// Swap coins: `count` coins of `to` for the same worth of `from`.
+    Change { from: u16, to: u16, count: u32 },
+}
+
 /// Game-state writes requested from Lua userdata methods (`luascript.cpp`).
 pub trait ScriptHost {
     /// Behind `call_lua_add_item`.
@@ -340,6 +361,17 @@ pub trait ScriptHost {
     fn npc_end_conversation(&mut self, npc_id: u64, player_id: Option<u64>) -> ScriptResult<()> {
         let _ = (npc_id, player_id);
         Err("npc_end_conversation: not supported by this host".into())
+    }
+
+    /// Banker requests: `player:bankDeposit`, `bankWithdraw`, `bankTransfer`, `bankChange`
+    /// (`data/npc/lib/bank.lua`). Returns the outcome code the script answers with.
+    fn player_bank(
+        &mut self,
+        creature_id: u64,
+        request: BankRequest,
+    ) -> ScriptResult<&'static str> {
+        let _ = (creature_id, request);
+        Err("player_bank: not supported by this host".into())
     }
 
     /// NPC-7: deposit gold into `PlayerEconomy.balance` (removes coins first).
