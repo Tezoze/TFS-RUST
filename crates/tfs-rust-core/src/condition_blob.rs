@@ -45,10 +45,39 @@ const CONDITIONATTR_END: u8 = 254;
 /// `SpellBuff::ends_ms` saved as "never" (skill potions).
 const BUFF_ENDS_NEVER: u32 = u32::MAX;
 
+/// `cycle` of a [`CONDITIONATTR_DOT`] saved for a condition without a `Cycle` timer (poison,
+/// whose `Cycle` is its damage pool).
+const DOT_NO_CYCLE: i32 = i32::MIN;
+
+/// `totalRank` of a [`CONDITIONATTR_DOT`] saved for a timer-only condition
+/// (`ConditionData::Generic`, as 7.72 fire and energy are).
+const DOT_GENERIC: i32 = i32::MIN;
+
+/// The damage-over-time skills whose timer is saved exactly.
+fn is_dot_type(ctype: ConditionType) -> bool {
+    matches!(
+        ctype,
+        ConditionType::Poison
+            | ConditionType::Fire
+            | ConditionType::Energy
+            | ConditionType::Freezing
+            | ConditionType::Dazzled
+            | ConditionType::Cursed
+    )
+}
+
+/// A poison with damage left. 7.72 saves every skill timer with the character, poison too
+/// (`TPlayer::SaveData`, `crplayer.c:1249`; `TSkill::Save` keeps `Cycle`, `Count`,
+/// `MaxCount` and `FactorPercent`) and `TSkill::Load` arms it again at login.
+fn is_live_poison(cond: &ActiveCondition) -> bool {
+    cond.ctype == ConditionType::Poison
+        && matches!(cond.data, ConditionData::Damage { total_rank, .. } if total_rank > 0)
+}
+
 /// C++ `Condition::isPersistent` — `condition.cpp:301-312`.
 fn is_persistent(cond: &ActiveCondition) -> bool {
     let ticks = remaining_ticks_ms(cond);
-    if ticks <= 0 {
+    if ticks <= 0 && !is_live_poison(cond) {
         return false;
     }
     // `CONDITIONID_DEFAULT` (-1 as u32) or `CONDITIONID_COMBAT` (0), or muted.
@@ -126,25 +155,34 @@ fn write_base_header(w: &mut PropWriteStream, cond: &ActiveCondition, ticks: i32
 }
 
 fn write_one(w: &mut PropWriteStream, cond: &ActiveCondition, now_ms: u64) {
-    let ticks = remaining_ticks_ms(cond);
+    let mut ticks = remaining_ticks_ms(cond);
+    if ticks <= 0 && is_live_poison(cond) {
+        // The header needs time left to load; the pool itself is in `CONDITIONATTR_DOT`.
+        ticks = 1000;
+    }
     write_base_header(w, cond, ticks);
     if cond.non_lethal {
         w.write_u8(CONDITIONATTR_NONLETHAL);
         w.write_u8(1);
     }
-    if let ConditionData::Damage {
-        total_rank,
-        factor_percent,
-    } = &cond.data
-    {
+    let dot_damage = match &cond.data {
+        ConditionData::Damage {
+            total_rank,
+            factor_percent,
+        } => Some((*total_rank, *factor_percent)),
+        // 772 fire and energy keep their per-Event damage fixed: only the timer is saved.
+        ConditionData::Generic { .. } if is_dot_type(cond.ctype) => Some((DOT_GENERIC, 0)),
+        _ => None,
+    };
+    if let Some((total_rank, factor_percent)) = dot_damage {
         let t = cond.skill_timer();
         w.write_u8(CONDITIONATTR_DOT);
-        w.write_i32(t.cycle);
+        w.write_i32(cond.timer_rounds_left.map_or(DOT_NO_CYCLE, |_| t.cycle));
         w.write_i32(t.count);
         w.write_i32(t.max_count);
         w.write_u8(u8::from(cond.field_dot));
-        w.write_i32(*total_rank);
-        w.write_i32(*factor_percent);
+        w.write_i32(total_rank);
+        w.write_i32(factor_percent);
     }
     match &cond.data {
         ConditionData::SpellBuff(b) => {
@@ -319,11 +357,15 @@ impl PartialCond {
                 id: self.id,
                 sub_id: self.sub_id,
                 ctype: self.ctype,
-                data: ConditionData::Damage {
-                    total_rank: d.total_rank,
-                    factor_percent: d.factor_percent,
+                data: if d.total_rank == DOT_GENERIC {
+                    ConditionData::Generic { ticks: 0 }
+                } else {
+                    ConditionData::Damage {
+                        total_rank: d.total_rank,
+                        factor_percent: d.factor_percent,
+                    }
                 },
-                timer_rounds_left: Some(d.cycle),
+                timer_rounds_left: (d.cycle != DOT_NO_CYCLE).then_some(d.cycle),
                 skill_count: d.count,
                 skill_max_count: d.max_count,
                 field_dot: d.field_dot,
@@ -780,7 +822,6 @@ mod tests {
         let blob = serialize_conditions(&[plain], 0);
         assert!(!deserialize_conditions(&blob)[0].non_lethal);
         assert!(!blob.contains(&CONDITIONATTR_NONLETHAL));
-        // A poison is not saved at all: its timer is the damage pool, not `Cycle`.
         let mut poison = ActiveCondition::new(
             0,
             0,
@@ -793,7 +834,24 @@ mod tests {
         )
         .with_skill_timer(3, 3);
         poison.non_lethal = true;
-        assert!(serialize_conditions(&[poison], 0).is_empty());
+        // 7.72 saves the poison with the character (`TSkill::Save`, `crplayer.c:1249`):
+        // its pool, countdown, interval and drain rate come back exactly.
+        let loaded = deserialize_conditions(&serialize_conditions(&[poison.clone()], 0));
+        assert_eq!(loaded, vec![poison]);
+    }
+
+    /// Fire and energy as combat arms them (`idle_stimulus/damage.rs`): a timer-only
+    /// condition with `Cycle` Events left. A relog keeps the Events, not seconds of them.
+    #[test]
+    fn fire_and_energy_timers_resume_exactly_after_a_relog() {
+        for ctype in [ConditionType::Fire, ConditionType::Energy] {
+            let mut dot =
+                ActiveCondition::new(0, 0, ctype, ConditionData::Generic { ticks: 0 }, Some(6))
+                    .with_skill_timer(5, 8);
+            dot.field_dot = true;
+            let loaded = deserialize_conditions(&serialize_conditions(&[dot.clone()], 0));
+            assert_eq!(loaded, vec![dot], "{ctype:?}");
+        }
     }
 
     #[test]

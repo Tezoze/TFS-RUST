@@ -91,7 +91,7 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | Outfit window shows the outfit name | Wire | done (`send_outfit_window_860` sends names) |
 | 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | done for the account on 8.0 and 8.60: 7 bankers, catalog `data/versions/800/npc/catalogs/bank_800.lua` (key `bank-800`), transfers to online and offline characters (`Bank` rev 121729, `Bank Account` rev 121721; [BANK_860.md](BANK_860.md)); rent and bids: shared house code; the 8 bankers the 7.72 data lacks are in the 860 overlay ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)) |
 | 790 | House furniture is player-placed; window shutters | Content | done for 8.60 ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)): the 7.9-8.5 kits (armor and weapon racks, oven, bookcase, chimney, crystal table, snowman, lizard weapon rack, dragon statue and throne) unpack only in a house like the 7.72 packages (`Furniture Package` rev 136978); shutter windows open and close from inside the house (`Windows` rev 226215); bed modification kits (rev 271735). No wrapping back: no 2010 source. The 7.72 map has the old permanent furniture and no shutter windows; the scripts act on the 8.60 items of a newer map |
-| 790 | Slime poison weaker, cannot kill | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; `Updates/7.9` rev 128289, `Slime (Liquid)` rev 113953). A poison is not saved on logout in any version (its timer is the damage pool), so a relog ends it rather than making it lethal; the `non_lethal` mark is saved with any condition that is saved (attribute 201) |
+| 790 | Slime poison weaker, cannot kill | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; `Updates/7.9` rev 128289, `Slime (Liquid)` rev 113953). A poison is saved with the character like every 7.72 skill timer (`TSkill::Save`, `crplayer.c:1249`), and its `non_lethal` mark with it (attribute 201), so a slime poison stays harmless after a relog |
 | 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.0 and 8.60: `data/versions/800/scripts/chatchannels`: Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (`Updates/7.9` rev 128289, `Trade Channel` rev 120522, `Channels` rev 117261 (2007); 2010 revs 257208 and 296717 agree). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
 | 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row). Done for 8.0 (`busy_800.lua`): the healer's own BUSY `heal$` rules, or BUSY copies of its `heal$` rules, go before its BUSY `!` Nop (in 7.72 that `!` rule always won, so no healer healed while busy); 23 healers (`Updates/7.9` rev 128289: "All Healers will heal the character when BUSY") |
 
@@ -319,9 +319,12 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   and no loot at 14 h; spent only on creature kills, 2 minutes at least.
 - **Saved conditions.** The 8.4 buff spells and 8.0 skill potions are saved with the other
   conditions in `players.conditions` (own attribute 200 in the blob, `condition_blob.rs`).
-  Fire, energy and the 8.1 freezing, dazzled and cursed keep their damage and the events
-  left (attribute 202, every version); before, a relog turned them into a damage-less timer
-  counted in seconds. A poison is still not saved (its timer is the damage pool).
+  Poison, fire, energy and the 8.1 freezing, dazzled and cursed keep their exact timer
+  (attribute 202, every version): 7.72 saves every skill timer with the character
+  (`TPlayer::SaveData`, `crplayer.c:1249`, `TSkill::Save` with `Cycle`, `Count`, `MaxCount`
+  and `FactorPercent`) and arms it again at login (`TSkill::Load`, `crskill.c:382-399`).
+  Before, a poison was dropped (its `Cycle` is the damage pool) and fire and energy came
+  back as a timer counted in seconds. The damage origin is not saved, as in 7.72.
 
 - **Shrines and swimming (8.1).** Gem enchanting at the holy shrines and the enchanted
   weapons, and the swimming water, as overlay scripts keyed on their 8.60 item ids, so they
