@@ -847,8 +847,9 @@ pub struct PvpRules {
     /// 8.53 (`Hardcore PvP` rev 286592): on Hardcore PvP no experience from player kills,
     /// and blessings and the amulet of loss are sold (the NPC `pvpenforced` property).
     pub hardcore_pvp_rules: bool,
-    /// 8.53 (`Updates/8.53`, `Stacking` rev 278999): on Optional PvP a second step into a
-    /// square with characters within this many ms walks through them. `0` = off.
+    /// 8.53 (tibia.com news 1107, `Stacking` rev 278999): on Optional PvP a second step into
+    /// a square with characters within this many ms walks through them. `0` = off. The news
+    /// says 1 s; the fan-written `Stacking` page says 5 s; the news wins.
     pub optional_pvp_walk_through_ms: u32,
     /// 8.53 (`Stacking`): only the first character on a square may attack, cast aggressive
     /// spells or runes, loot or heal others; Magic Wall and Wild Growth of characters on

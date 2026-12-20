@@ -179,7 +179,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 840 | Support spells no longer delay weapon attacks | Mechanic | done (`attack_spells_delay_swing`: in group mode only attack spells and runes hold the swing, for their 2 s) |
 | 840 | Health potions no longer cure paralysis | Content | done (potions do not touch paralysis) |
 | 840 | Heavy armors knight/paladin-only | Content | done for 8.60: the catalog's `vocations` on the 2010-wiki heavy armors (`REQUIREMENTS_860` in `build_items_860.py`, e.g. Golden Armor rev 294714) enforced by `equipment_requirements` (820) |
-| 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | done (one buff slot per pair; the NPC switch is not modelled) |
+| 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | done (one buff slot per pair). The NPC switch is not modelled: `Protector` rev 264550, `Swift Foot` rev 277916 and `Sharpshooter` rev 298512 say a learnt pair "can easily be switched at an NPC for 500 gp" (`Blood Rage` rev 263001: "a small fee") but name no NPC or keyword, and Zoltan's page (rev 317995) lists no switch |
 | 840 | Wild Growth becomes a rune; Holy Missile rune | Content | done (overlay runes; the instant is in `removed.txt`) |
 | 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | not done: no banker in the data has a deposit dialogue (7.72 bankers only change coins, `data/npc/examples/banker.lua` is not loaded), and there is no 8.60 banker dialogue to copy |
 
@@ -191,7 +191,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 841 | `0x6A` add-thing carries a stack-position byte | Wire | done (`add_thing_stackpos`) |
 | 841 | Message size check | Wire | done (inner `u16` length after the adler32, `initial_buffer_position` 8) |
 | 841 | Death penalty curve: 10% to level 24, then falls by level; skills use the same percent | Mechanic | done (`death_penalty_model` curve from 841) |
-| 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | done for the loss: `death_loss_fraction_841` (×0.7 promoted, ×0.92 per blessing) and `item_loss_permille_841` (containers 100/70/45/25/10/0%, items a tenth; `Death` rev 315355, `Blessings` rev 317823). Price by level not done (needs the blesser NPC scripts in the overlay) |
+| 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | done for the loss: `death_loss_fraction_841` (×0.7 promoted, ×0.92 per blessing) and `item_loss_permille_841` (containers 100/70/45/25/10/0%, items a tenth; `Death` rev 315355, `Blessings` rev 317823). Price by level done: Norf, Edala, Humphrey, Eremo and Pydar in `data/versions/860/npc/scripts` (written by `tools/npc-blessings-860/build_blessings_860.py`) charge 2,000 to level 30, 200 × (level − 20) to 119, 20,000 from 120, 10% off the spark with a phoenix egg (`Blessings` rev 317823, NPC pages rev 318113/317946/303374/317819/318157). Not done: the Pilgrimage of Ashes 50% (the quest is not in the data), Henricus' Blessing of the Inquisition (8.2 NPC the data lacks). Twist of Fate has no page before 2010-08-23, so it is not 8.60 |
 | 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `stamina_share`); regen only offline, checked: wiki `Stamina` rev 321565 "To regenerate stamina, you must be logged off" |
 | 841 | 2 s attack delay after floor change, teleport, travel, levitate, house kick | Mechanic | done (`pvp_rules.move_attack_delay_ms` 2000, `Updates/8.41` rev 231312): any floor change or move of more than one square; aggressive spells and runes get "You are exhausted" |
 | 841 | True invisibility: invisible creatures are not sent | Wire + Mechanic | **gated at 780** (`monster_invis_removes_from_tile`, citing 8.0 source); the wiki puts it at 8.41, so check |
@@ -204,7 +204,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 850 | Black skull at 2× red frags, 45 days; restrictions; 100% PvP damage taken; respawn 40 HP / 0 mana | Mechanic + Wire | done (`pvp_rules.black_skull_days` 45, `Skull System` rev 297293): the ban verdict gives a black skull instead; no attacks on unmarked players, no area spells or runes, no summons or convince; full PvP damage taken; saved as skull 5; 40 HP / 0 mana respawn already existed |
+| 850 | Black skull at 2× red frags, 45 days; restrictions; 100% PvP damage taken; respawn 40 HP / 0 mana | Mechanic + Wire | done (`pvp_rules.black_skull_days` 45, `Skull System` rev 297293): the ban verdict gives a black skull instead; no attacks on unmarked players, no area spells or runes, no burst arrows (the 8.60 `burst_arrow.lua` checks `SKULL_BLACK`; the arrow flies and is spent but bursts on no one, the wiki gives no message), no summons or convince; full PvP damage taken; saved as skull 5; 40 HP / 0 mana respawn already existed |
 | 850 | Kill credit: last 20 damage dealers within 60 s | Mechanic | done for frags (`pvp_rules.kill_credit_all_damage_dealers`, `Updates/8.50` rev 320162): every player in the damage map within 60 s gets the unjust frag. The 20-name death list is website data and is not stored (the DB keeps two killers) |
 | 850 | Self-defence without PZ lock (normal PvP); attacking red/black gives yellow | Mechanic | done (`pvp_rules.self_defence_without_pz_block`, `pvp_rules.rs` `attack_blocks_pz`); the yellow skull already held in 7.72 `record_attack` |
 | 850 | No PZ lock for attacking party members | Mechanic | done (`attack_blocks_pz`) |
@@ -222,10 +222,10 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 853 | World types renamed: Optional / Open / Hardcore PvP | Mechanic | done (`worldType` also takes `optional-pvp`, `open-pvp`, `hardcore-pvp`) |
 | 853 | War system (declared on website): justified war kills, PZ lock, guild-channel announcements | Mechanic | not done: wars are declared on the website (`War System` rev 318799) and the DB has no war tables; adding them would be an OT-custom system |
 | 853 *(854 per OTClient)* | War emblems on creatures | Wire | done (`creature_emblem_and_unpassable`, 854) |
-| 853 | Optional PvP: no blocking (walk through after a 1 s bump), war-only paralyze, war-scoped walls | Mechanic | done for walking (`pvp_rules.optional_pvp_walk_through_ms` 1000, `Updates/8.53` rev 267056: a second step within 1 s passes, not on quest or level doors, at most 9 characters); the unpassable byte is 0 for passable characters. Paralyze and walls stay off without wars. Depot-front squares are not detected |
+| 853 | Optional PvP: no blocking (walk through after a 1 s bump), war-only paralyze, war-scoped walls | Mechanic | done for walking (`pvp_rules.optional_pvp_walk_through_ms` 1000: tibia.com news 1107 says a second step within 1 s passes; `Stacking` rev 278999 says 2 steps within 5 s, the news wins; not on quest or level doors nor on a square next to a depot locker (news 1107; the 2010 wiki pages are silent), at most 9 characters); the unpassable byte is 0 for passable characters. Paralyze and walls stay off without wars |
 | 853 | Stacking: top character takes clicked attacks; deeper characters cannot attack, cast area, loot or heal | Mechanic | done for spells, runes, heals of others and opening corpses ("too crowded"; `Stacking` rev 278999). Weapon attacks are not blocked: that page says deeper characters may still use weapons. Magic wall and wild growth on Optional PvP use the 8.60 passable items 10181/10182 |
 | 853 | Snap-back on bumping | Mechanic | done (the first step into characters is refused) |
-| 853 | Hardcore PvP: blessings allowed, no exp from player kills | Mechanic | done (`pvp_rules.hardcore_pvp_rules`, `Hardcore PvP` rev 286592: no PvP experience, NPCs sell blessings and AoL) |
+| 853 | Hardcore PvP: blessings allowed, no exp from player kills | Mechanic | done (`pvp_rules.hardcore_pvp_rules`, `Hardcore PvP` rev 286592: no PvP experience, NPCs sell blessings and AoL; tested on Norf) |
 | 853 | Rookgaard can only be left at level 8–9 | Content | not done: the Oracle teleports only levels 8 and 9 (The Oracle rev 317810, Rookgaard rev 314961), but its 8.53 answer to level 10+ is not recorded, and the 8.60 Oracle sends players to the Island of Destiny, which the 7.72 map lacks |
 
 ### 8.54 (Dec 2009)
@@ -320,14 +320,14 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 
 Not done yet: banker dialogues (bank caps and capacity check), 8.1-8.6 content that needs
 map areas the 7.72 map lacks (shrines, swimming, marriage, Island of Destiny), the captains'
-kick, switching the 8.4 spell pairs at an NPC, the creature attacks the wiki gives no 8.60
+kick, switching the 8.4 spell pairs at an NPC (the 2010 wiki names no NPC or keyword), the creature attacks the wiki gives no 8.60
 numbers for (speed, armor, the demon's 8.11 haste and paralyze;
 [MONSTERS_860.md](MONSTERS_860.md)), and every row above still marked **check**.
 Stamina, party, channels and reports: the 2010 wiki drains stamina only while gaining experience
 (at least 2 minutes per kill), the shard still drains it in combat; report limits and
 customer-support handling need a website system; the `0xF2` answer texts are the shard's own.
-PvP: blessing prices by level (blesser NPCs not in the overlay), guild wars (declared on the
-website; no war tables), Burst Arrow's black-skull block. Also open: creatures that cause freezing, dazzled or cursed,
+PvP: the Pilgrimage of Ashes blessing discount and the Blessing of the Inquisition (quest and NPC
+not in the data), guild wars (declared on the website; no war tables). Also open: creatures that cause freezing, dazzled or cursed,
 the look text saying a weapon is not used "properly" below its level, and the 8.60 shop fluid
 subtype (sent as a colour, the client may expect an index).
 

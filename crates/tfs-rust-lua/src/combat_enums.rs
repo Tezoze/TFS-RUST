@@ -417,6 +417,7 @@ fn register_skulls(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("SKULL_GREEN", 2i32)?; // const.h:182
     globals.set("SKULL_WHITE", 3i32)?; // const.h:183
     globals.set("SKULL_RED", 4i32)?; // const.h:184
+    globals.set("SKULL_BLACK", 5i32)?; // 8.5 black skull, TFS const.h `SKULL_BLACK`
     Ok(())
 }
 
@@ -626,6 +627,7 @@ mod tests {
         assert_eq!(globals.get::<i32>("ITEM_CRYSTAL_COIN").unwrap(), 3043);
         assert_eq!(globals.get::<i32>("CONST_ANI_BURSTARROW").unwrap(), 7);
         assert_eq!(globals.get::<i32>("SKULL_RED").unwrap(), 4);
+        assert_eq!(globals.get::<i32>("SKULL_BLACK").unwrap(), 5);
         assert_eq!(globals.get::<i32>("CONST_SLOT_LEFT").unwrap(), 6);
         assert_eq!(globals.get::<i32>("WORLD_TYPE_PVP").unwrap(), 1);
         assert_eq!(globals.get::<i32>("WORLD_TYPE_PVP_ENFORCED").unwrap(), 2);

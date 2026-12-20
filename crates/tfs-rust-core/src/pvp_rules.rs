@@ -312,8 +312,27 @@ impl GameWorld {
         }
     }
 
+    /// 8.53: a square next to (not diagonal to) a depot locker, where characters stand to
+    /// open it. tibia.com news 1107 keeps the Optional PvP walk-through off there; the
+    /// 2010 TibiaWiki pages (`Stacking` rev 278999, `Optional PvP` rev 310613) do not say.
+    fn depot_front(&self, pos: Position) -> bool {
+        [(0, -1), (1, 0), (0, 1), (-1, 0)]
+            .into_iter()
+            .any(|(dx, dy)| {
+                let x = i32::from(pos.x) + dx;
+                let y = i32::from(pos.y) + dy;
+                let (Ok(x), Ok(y)) = (u16::try_from(x), u16::try_from(y)) else {
+                    return false;
+                };
+                self.map
+                    .get_tile(Position::new(x, y, pos.z))
+                    .is_some_and(|t| t.body().flags & crate::tile::flags::DEPOT != 0)
+            })
+    }
+
     /// 8.53 Optional PvP: a step into characters is refused once (a snap-back); a second
-    /// step into the same square within `optional_pvp_walk_through_ms` walks through.
+    /// step into the same square within `optional_pvp_walk_through_ms` walks through. Not
+    /// on quest or level doors, nor in front of a depot (news 1107).
     /// Returns true when this step may ignore the creatures on `dest`.
     pub(crate) fn optional_pvp_walk_through(&mut self, cid: CreatureId, dest: Position) -> bool {
         if !self.optional_pvp() || self.creatures.player(cid).is_none() {
@@ -350,7 +369,7 @@ impl GameWorld {
                 let id = i.item_type.0;
                 doors.open_quest.contains(&id) || doors.open_level.contains(&id)
             });
-        if on_door {
+        if on_door || self.depot_front(dest) {
             return false;
         }
         let now = self.now_ms();

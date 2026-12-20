@@ -75,3 +75,6 @@ Not yet: libraries, move events, talkactions, creature scripts, the map and spaw
   [MONSTERS_860.md](MONSTERS_860.md).
 - `npc/scripts/*.lua`, `npc/catalogs/*_860.lua`: the 8.60 NPC trade windows, generated
   from TibiaWiki as of 8.60 ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
+- `npc/scripts/{norf,edala,humphrey,eremo,pydar}.lua`: the 8.41 blessing price by level,
+  written by `tools/npc-blessings-860/build_blessings_860.py` (TibiaWiki "Blessings" rev
+  317823). Eremo's input is his trade-window script: run the trade tool first.
