@@ -34,7 +34,7 @@ use crate::inventory::{InventorySlot, slot_type_for_item_type};
 use crate::item::Item;
 use crate::item::look::{
     classic_item_look, format_gm_item_look_suffix, item_get_name_description_cpp,
-    item_look_description, look_distance_tfs,
+    item_look_description_with, look_distance_tfs,
 };
 use crate::player_inventory_notifications::NotificationParent;
 use crate::player_inventory_util::{InventoryItemRef, ItemCylinder};
@@ -1507,7 +1507,7 @@ impl GameWorld {
                     let fluid_name = self.fluid_look_type_name(&ephemeral, it);
                     format!(
                         "You see {}",
-                        item_look_description(
+                        item_look_description_with(
                             &ephemeral,
                             it,
                             it.weight,
@@ -1517,6 +1517,7 @@ impl GameWorld {
                             rune_vocs,
                             fluid_name.as_deref(),
                             classic_item_look(&self.codec),
+                            self.mechanics.profile.weapon_under_level_percent > 0,
                         )
                     )
                 } else {
@@ -1543,7 +1544,7 @@ impl GameWorld {
                 if let Some(it) = self.items_db.items.get(&item.item_type) {
                     let fluid_name = self.fluid_look_type_name(item, it);
                     let is_door = it.is_door();
-                    let mut desc = item_look_description(
+                    let mut desc = item_look_description_with(
                         item,
                         it,
                         w,
@@ -1553,6 +1554,7 @@ impl GameWorld {
                         rune_vocs.as_deref(),
                         fluid_name.as_deref(),
                         classic_item_look(&self.codec),
+                        self.mechanics.profile.weapon_under_level_percent > 0,
                     );
                     // 772 `operate.cc` NAMEDOOR — map tiles only (not inventory).
                     if pos.x != 0xFFFF && (is_door || door_id != 0) {
@@ -1626,7 +1628,7 @@ impl GameWorld {
             .get_rune(item.item_type.get())
             .map(|r| r.vocations.as_slice());
         let fluid_name = self.fluid_look_type_name(item, it);
-        Some(item_look_description(
+        Some(item_look_description_with(
             item,
             it,
             weight,
@@ -1636,6 +1638,7 @@ impl GameWorld {
             rune_vocs,
             fluid_name.as_deref(),
             classic_item_look(&self.codec),
+            self.mechanics.profile.weapon_under_level_percent > 0,
         ))
     }
 
@@ -1673,7 +1676,7 @@ impl GameWorld {
             .get_rune(item_type.get())
             .map(|r| r.vocations.as_slice());
         let fluid_name = self.fluid_look_type_name(&item, it);
-        item_look_description(
+        item_look_description_with(
             &item,
             it,
             weight,
@@ -1687,6 +1690,7 @@ impl GameWorld {
             rune_vocs,
             fluid_name.as_deref(),
             classic_item_look(&self.codec),
+            self.mechanics.profile.weapon_under_level_percent > 0,
         )
     }
 

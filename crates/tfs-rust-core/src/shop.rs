@@ -18,7 +18,7 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
-use crate::item::look::{classic_item_look, item_look_description, look_distance_tfs};
+use crate::item::look::{classic_item_look, item_look_description_with, look_distance_tfs};
 use crate::login_out::creature_wire_id;
 use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
 const MESSAGE_INFO_DESCR: u8 = 0x16;
@@ -162,7 +162,7 @@ impl GameWorld {
             Item::new_single(server_id)
         };
         let player_pos = self.creatures.get(player).map_or_default(|k| k.position());
-        let desc = item_look_description(
+        let desc = item_look_description_with(
             &item,
             it,
             it.weight,
@@ -172,6 +172,7 @@ impl GameWorld {
             None,
             None,
             classic_item_look(&self.codec),
+            self.mechanics.profile.weapon_under_level_percent > 0,
         );
         let msg = format!("You see {desc}");
         self.enqueue_outgoing(
@@ -690,8 +691,11 @@ impl GameWorld {
         }
         let it = self.items_db.items.get(&ItemTypeId(server_id))?;
         let sub_type = if it.is_splash() || it.is_fluid_container() {
-            // 8.0 echoes a color index (`reverseFluidMap`). 7.72 / 10.98 echo `fluidMap`.
-            if matches!(self.codec.version().raw(), 800 | 860) {
+            // 8.60 echoes the fluid type the shop list sent (`send_shop`). 8.0 echoes a
+            // color index (`reverseFluidMap`). 7.72 / 10.98 echo `fluidMap`.
+            if self.codec.version().caps().npc_shop_classic {
+                count
+            } else if self.codec.version().raw() == 800 {
                 client_color_to_fluid_800(count)
             } else {
                 client_fluid_to_server(count)
@@ -853,6 +857,39 @@ pub(crate) mod tests {
             name: "gold coin".into(),
             container_id: None,
         }
+    }
+
+    /// 8.60 shop: the client echoes the fluid type the shop list sent (0x405560 look,
+    /// 0x405710 buy, 0x4058f0 sell), so a vial of mana (10) comes back as 10, not as
+    /// the 8.0 colour table's purple; wine (2) stays wine.
+    #[test]
+    fn shop_fluid_subtype_860_is_the_fluid_type() {
+        let (mut world, player, _npc) = shop_fixture();
+        {
+            let db = Arc::make_mut(&mut world.items_db);
+            let mut vial = pickup_item_type(ItemTypeId(2006));
+            vial.client_id = 2006;
+            vial.group = tfs_rust_content::otb::ItemType::GROUP_FLUID;
+            db.items.insert(ItemTypeId(2006), vial);
+            db.client_to_server.insert(2006, 2006);
+        }
+        world.codec = tfs_rust_net::Codec::from_version(tfs_rust_common::ProtocolVersion::V860)
+            .expect("860 codec");
+        assert_eq!(
+            world.resolve_shop_client_item(player, 2006, 10),
+            Some((2006, 10))
+        );
+        assert_eq!(
+            world.resolve_shop_client_item(player, 2006, 2),
+            Some((2006, 2))
+        );
+        world.codec = tfs_rust_net::Codec::from_version(tfs_rust_common::ProtocolVersion::V800)
+            .expect("800 codec");
+        assert_eq!(
+            world.resolve_shop_client_item(player, 2006, 2),
+            Some((2006, 10)),
+            "8.0 keeps the colour table"
+        );
     }
 
     #[test]

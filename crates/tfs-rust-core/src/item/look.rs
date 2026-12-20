@@ -445,7 +445,12 @@ fn container_volume_suffix(
 /// distance: ".\nIt can only be wielded by sorcerers of level 7 or higher". Professions
 /// are listed from players without vocation down to knights, joined the way 7.72 joins
 /// them ("sorcerers and druids"); promoted names in the item data are not listed.
-fn classic_restrict_suffix(it: &ItemType) -> String {
+///
+/// From 8.0 (`wield_properly`) the line reads "It can only be wielded properly by ...":
+/// TibiaWiki as of 8.60 quotes it for weapons (Diamond Sceptre rev 281962, Dragonbone
+/// Staff rev 292715, Dreaded Cleaver rev 304439), shields (Shield of Corruption rev
+/// 321369) and armor (Speed Set rev 311498, "knights and paladins of level 100").
+fn classic_restrict_suffix(it: &ItemType, wield_properly: bool) -> String {
     const PROFESSIONS: [(&str, &str); 5] = [
         ("knight", "knights"),
         ("paladin", "paladins"),
@@ -477,7 +482,8 @@ fn classic_restrict_suffix(it: &ItemType) -> String {
     if count == 0 {
         list = "players".to_string();
     }
-    let mut out = format!(".\nIt can only be wielded by {list}");
+    let properly = if wield_properly { " properly" } else { "" };
+    let mut out = format!(".\nIt can only be wielded{properly} by {list}");
     if it.min_req_level > 0 {
         out.push_str(&format!(" of level {} or higher", it.min_req_level));
     }
@@ -681,6 +687,9 @@ pub fn item_get_description_cpp(
 }
 
 /// Full look string. `classic_look` is 772: Arm/Atk/Def/Range only — no speed, skills, or absorb %.
+/// Live look goes through `item_look_description_with`.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
 pub fn item_look_description(
     item: &Item,
     it: &ItemType,
@@ -691,6 +700,37 @@ pub fn item_look_description(
     rune_vocations: Option<&[String]>,
     fluid_type_name: Option<&str>,
     classic_look: bool,
+) -> String {
+    item_look_description_with(
+        item,
+        it,
+        total_weight_hundredths,
+        look_distance,
+        hydrated_container_capacity,
+        show_duration_ms,
+        rune_vocations,
+        fluid_type_name,
+        classic_look,
+        false,
+    )
+}
+
+/// The full look string with the 8.0 restriction wording: when `wield_properly`
+/// (the 8.0 weapon level rule, `weapon_under_level_percent > 0`), a classic look says
+/// "It can only be wielded properly by knights of level 55 or higher", since below the
+/// level the item is still used, only not properly.
+#[allow(clippy::too_many_arguments)]
+pub fn item_look_description_with(
+    item: &Item,
+    it: &ItemType,
+    total_weight_hundredths: u32,
+    look_distance: i32,
+    hydrated_container_capacity: Option<u32>,
+    show_duration_ms: Option<i32>,
+    rune_vocations: Option<&[String]>,
+    fluid_type_name: Option<&str>,
+    classic_look: bool,
+    wield_properly: bool,
 ) -> String {
     // 7.72 `GetName`: the type's name with its article through `Plural` with the amount
     // of a cumulative object (`info.c:28-51`).
@@ -760,7 +800,7 @@ pub fn item_look_description(
     // `item.cpp` ~1500–1509 — skip trailing '.' when allowDistRead already printed
     // `.\nYou read: …` with non-empty text (period was included in that branch).
     if classic_look {
-        s.push_str(&classic_restrict_suffix(it));
+        s.push_str(&classic_restrict_suffix(it, wield_properly));
         // 7.72 `operate.c` look: `BED` with a `TEXTSTRING` names the sleeper.
         if it.is_bed() && !item.text().is_empty() {
             s.push_str(&format!(". {} is sleeping there", item.text()));
