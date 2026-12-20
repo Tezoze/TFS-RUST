@@ -1,0 +1,24 @@
+# 8.60: "the bank NPC only hands out withdrawn gold if you have enough money and capacity"
+# (TibiaWiki BR "Updates/8.6" rev 395032; formulas.bank.withdrawNeedsCapacity). A level-1
+# player carrying 13 dragon hams (30.00 oz each) and a backpack has no capacity left: Ferks
+# refuses to pay out 50 gold and the balance stays. See sim/800/bank/withdraw_capacity
+# for 8.0, which pays.
+name sim_860_bank_withdraw_capacity
+version 860
+seed 11
+beats 400
+arena 5
+player p1 0 0
+vocation p1 knight
+balance p1 500
+equip p1 bag 2854
+equip p1 left 3583 13
+npc n1 ferks 1 0
+at 2 p1 say hi
+at 100 p1 npcsay withdraw 50
+at 200 p1 npcsay yes
+expect 0 p1 freecap = 0
+expect 100..199 p1 hears from:n1 Are you sure you wish to withdraw 50 gold from your bank account?
+expect 200..299 p1 hears from:n1 Whoah, hold on, you have no room in your inventory to carry all those coins.
+expect 299 p1 balance = 500
+expect 299 p1 carries 3031 = 0

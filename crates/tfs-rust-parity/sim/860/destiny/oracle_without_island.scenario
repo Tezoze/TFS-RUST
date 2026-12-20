@@ -1,0 +1,14 @@
+# Negative case of oracle_island_of_destiny: on a map without an "Island of Destiny" town
+# (the 7.72 map) the Oracle keeps the 7.72 choice of town and vocation.
+name sim_860_oracle_without_island
+version 860
+seed 29
+beats 260
+arena 5
+player p1 0 0
+level p1 8
+npc n1 the_oracle 1 0
+at 2 p1 say hi
+at 100 p1 npcsay yes
+expect 100..250 p1 hears from:n1 IN WHICH TOWN DO YOU WANT TO LIVE: CARLIN, THAIS, OR VENORE?
+expect 100..250 not p1 hears from:n1 ISLAND OF DESTINY

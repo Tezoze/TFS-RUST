@@ -191,7 +191,8 @@ NpcSharedAction("divorce", function(npc, player, vars)
 		vars.topic = 0
 		return
 	end
-	if not player:removeTotalMoney(NpcMarriage.DIVORCE_PRICE) then
+	-- Paid with the gold carried: NPCs take no bank gold in 8.60 ("NPC Trade" rev 289772).
+	if not player:removeMoney(NpcMarriage.DIVORCE_PRICE) then
 		npc:say("Damn, I bet <hicks> your cheating spouse took all of your money <hicks> from you. You're as poor as a church mouse. <hicks>")
 		vars.topic = 0
 		return

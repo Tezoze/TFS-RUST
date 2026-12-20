@@ -151,7 +151,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Every NPC talks to many players at once with one session per player and is never busy or queued (`GameWorld::npc_policy`, `npc/focus.rs`; TibiaWiki `Updates/8.20` rev 298099). Keyword highlighting is client-side: the 8.60 client draws text between `{` and `}` in #20A0FF (font routine at `0x4b4707`); the server passes NPC text through unchanged. Which words CipSoft braced is NPC content with no 8.60 source for the 7.72 dialogues, so no braces are added |
-| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money; a fluid's subtype is the server fluid type, which the client keeps and colours only when drawing, `0x4fec60`, and echoes on look, buy and sell) |
+| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money (the gold carried: the 8.60 window takes no bank gold, `formulas.shop`, `NPC Trade` rev 289772); a fluid's subtype is the server fluid type, which the client keeps and colours only when drawing, `0x4fec60`, and echoes on look, buy and sell) |
 | 820 | Island of Destiny: at level 8 the Oracle sends the player there to choose a vocation | Content | Oracle done for 8.60: when the map has an "Island of Destiny" town she sends levels 8-9 to its temple (`The Oracle` rev 317810, `Island of Destiny` rev 299261; the question is the later transcript rev 707701), else she keeps the 7.72 choice. Not done: the vocation NPCs and Captain Kurt (no 2010 or later transcript) and the island's dungeon rules; Raffael is added ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)) |
 | 820 | Quests can give experience | Content | engine ready (`player:addExperience`); the 8.2 quests (`Updates/8.20` rev 298099) are not in the 7.72 map |
 | 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | done (`tutorial_and_map_marks` from 820: `0xDC` / `0xDD`, Lua `player:sendTutorial` and `player:addMapMark`); no 8.60 script sends them yet |
@@ -165,7 +165,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 830 *(840 per OTClient)* | Login by account name (string) instead of number | Wire | gated (`account_name_login`, `>= 840`) |
-| 830 | NPC trade: buy with backpacks, sorting, item weight, greyed-out items | Wire + Mechanic | done (weight in `0x7A`, buy-in-backpacks read; sorting and greying are client-side) |
+| 830 | NPC trade: buy with backpacks, sorting, item weight, greyed-out items | Wire + Mechanic | done (weight in `0x7A`, buy-in-backpacks read: backpacks 2854 at 20 gp each, `formulas.shop`, `Updates/8.30` rev 267944; sorting and greying are client-side) |
 
 ### 8.4 (Dec 2008)
 

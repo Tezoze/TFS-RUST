@@ -1,0 +1,24 @@
+# 8.60 prices in the trade window (docs/860/NPC_TRADES_860.md; each line cites its 2010
+# page): Rachel sells a sudden death rune for 108 gp, the 8.6 price of one rune (the page
+# still showed 325 for a full rune; "Sudden Death Rune" runecost), and a great health
+# potion (catalog 20239) for 190 gp.
+name sim_860_trade_prices_rachel
+version 860
+seed 5
+beats 400
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 45
+equip p1 bag 2854
+equip p1 left 3031 100
+equip p1 right 3035 10
+npc n1 rachel 1 0
+at 2 p1 say hi
+at 100 p1 npcsay trade
+at 200 p1 buy 3155 1
+at 300 p1 buy 20239 1
+expect 200..260 p1 hears msg Bought 1 sudden death rune for 108 gold.
+expect 260 p1 carries 3155 = 1
+expect 300..360 p1 hears msg Bought 1 great health potion for 190 gold.
+expect 360 p1 carries 20239 = 1

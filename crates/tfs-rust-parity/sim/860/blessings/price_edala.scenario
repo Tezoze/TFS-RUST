@@ -1,0 +1,24 @@
+# 8.41 blessing price by level (TibiaWiki "Blessings" rev 317823: 2,000 gold to level 30,
+# 200 x (level - 20) from 31 to 119, 20,000 from 120; Edala's page rev 317946) at Edala
+# (data/versions/860/npc/scripts/edala.lua, tools/npc-blessings-860). A level-25 player
+# pays 2,000 (2,000 to level 30) and the blessing's quest value 103 is set.
+name sim_860_blessing_edala
+version 860
+seed 17
+beats 500
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 25
+equip p1 bag 2854
+equip p1 left 3035 20
+npc n1 edala 1 0
+at 2 p1 say hi
+at 100 p1 npcsay fire
+at 200 p1 npcsay yes
+expect 100..199 p1 hears from:n1 2000 gold
+expect 199 p1 storage 103 = -1
+expect 300 p1 storage 103 = 3
+expect 300 p1 carries 3035 = 0
+expect 100..199 p1 hears from:n1 Do you wish to receive the blessing of the two suns? It will cost you
+expect 200..450 p1 hears from:n1 Kneel down and receive the warmth of sunfire, pilgrim.

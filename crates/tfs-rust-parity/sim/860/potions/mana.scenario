@@ -10,7 +10,7 @@ player p1 0 0
 vocation p1 sorcerer
 level p1 8
 mana p1 10 400
-equip p1 bag 1988
+equip p1 bag 2854
 equip p1 left 20268 3
 at 2 p1 useon 20268 left p1
 expect 2..3 p1 mana delta >= 75

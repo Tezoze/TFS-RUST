@@ -1,0 +1,18 @@
+# Bed modification kits ("Bed Modification Kit" rev 271735; data/versions/860/scripts/
+# actions/other/bed_modification_kits.lua): the green kit (20831) used on a free bed in a
+# house recolours both halves (2487/2488 become 20734/20735) and is used up.
+name sim_860_house_bed_kit
+version 860
+seed 19
+beats 40
+arena 5
+house 2 -2 4 2 p1
+player p1 1 0
+item 2487 2 0
+item 2488 2 1
+equip p1 left 20831
+at 2 p1 usewith 20831 left 2488 2 1
+expect 20 tile 2 0 has 20734
+expect 20 tile 2 1 has 20735
+expect 20 tile 2 0 has 2487 0
+expect 20 p1 carries 20831 = 0

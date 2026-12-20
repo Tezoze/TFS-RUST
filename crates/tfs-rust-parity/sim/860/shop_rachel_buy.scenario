@@ -7,7 +7,7 @@ beats 260
 arena 5
 player p1 0 0
 level p1 20
-equip p1 bag 1988
+equip p1 bag 2854
 equip p1 left 3031 100
 npc n1 rachel 1 0
 at 2 p1 say hi

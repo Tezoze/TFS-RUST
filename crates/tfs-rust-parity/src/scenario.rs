@@ -495,6 +495,12 @@ pub struct Scenario {
     pub homes: Vec<Home>,
     /// `premium <player>`: the account is premium (7.72 `PREMIUM_ACCOUNT` right).
     pub premium: Vec<String>,
+    /// `sex <player> female|male`: the character's sex (default male). Rust only.
+    pub sexes: Vec<(String, i32)>,
+    /// `town <id> <name> <dx> <dy>`: a town (`_` for a space) whose temple is that square.
+    pub towns: Vec<(u32, String, i32, i32)>,
+    /// `balance <player> <gold>`: the saved bank balance (`players.balance`). Rust only.
+    pub balances: Vec<(String, u64)>,
     /// `quest <player> <nr> <value>`: saved quest values (7.72 `QuestValues`, storage keys).
     pub quests: Vec<(String, u32, i32)>,
     /// `group <player> <id>`: the TFS Rust group (`data/defs/groups.lua`). The oracle
@@ -633,6 +639,9 @@ impl Scenario {
             contents: Vec::new(),
             homes: Vec::new(),
             premium: Vec::new(),
+            balances: Vec::new(),
+            towns: Vec::new(),
+            sexes: Vec::new(),
             quests: Vec::new(),
             groups: Vec::new(),
             accounts: Vec::new(),
@@ -899,6 +908,19 @@ impl Scenario {
                 });
             }
             ("premium", 2) => self.premium.push(w[1].to_string()),
+            ("balance", 3) => self.balances.push((w[1].to_string(), w[2].parse()?)),
+            ("sex", 3) => self.sexes.push((
+                w[1].to_string(),
+                match w[2] {
+                    "female" => 0,
+                    "male" => 1,
+                    other => bail!("sex must be female or male, not `{other}`"),
+                },
+            )),
+            ("town", 5) => {
+                self.towns
+                    .push((w[1].parse()?, w[2].replace('_', " "), int(3)?, int(4)?));
+            }
             ("group", 3) => self.groups.push((w[1].to_string(), w[2].parse()?)),
             ("account", 3) => self.accounts.push((w[1].to_string(), w[2].parse()?)),
             ("guild", 3..=5) => {

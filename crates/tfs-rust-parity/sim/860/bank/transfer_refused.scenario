@@ -1,0 +1,30 @@
+# 7.9 bank transfer refusals (bank.rs, data/npc/lib/bank.lua; the failure lines have no 2010
+# source and follow the later CipSoft bankers): to yourself; to a name no character has
+# (no database in the lab: the lookup finds nobody, the gold comes back); to a Rookgaard
+# character (a junior account, no vocation: "mainland characters cannot transfer to
+# Rookgaard", TibiaWiki "Bank" rev 318280). p1's balance never moves.
+name sim_860_bank_transfer_refused
+version 860
+seed 11
+beats 1000
+arena 5
+player p1 0 0
+vocation p1 knight
+balance p1 1000
+player p2 -3 3
+balance p2 0
+npc n1 ferks 1 0
+at 2 p1 say hi
+at 100 p1 npcsay transfer 100 to Parity p1
+at 200 p1 npcsay yes
+at 300 p1 npcsay transfer 100 to Nobody Here
+at 400 p1 npcsay yes
+at 600 p1 npcsay transfer 100 to Parity p2
+at 700 p1 npcsay yes
+expect 200..299 p1 hears from:n1 You cannot transfer money to yourself.
+expect 299 p1 balance = 1000
+expect 400..599 p1 hears from:n1 This player does not exist.
+expect 599 p1 balance = 1000
+expect 700..799 p1 hears from:n1 I'm afraid this character only holds a junior account at our bank.
+expect 799 p1 balance = 1000
+expect 799 p2 balance = 0

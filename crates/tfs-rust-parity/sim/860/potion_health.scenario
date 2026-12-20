@@ -9,7 +9,7 @@ arena 5
 player p1 0 0
 level p1 10
 hp p1 40 400
-equip p1 bag 1988
+equip p1 bag 2854
 equip p1 left 20266 2
 at 2 p1 useon 20266 left p1
 expect 2 p1 hp = 40

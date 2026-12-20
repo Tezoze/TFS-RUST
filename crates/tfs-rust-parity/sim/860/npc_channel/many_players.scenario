@@ -1,0 +1,25 @@
+# 8.2 NPC channel: one NPC talks to many players at once, one conversation each, and is
+# never busy (GameWorld::npc_policy, npc/focus.rs; TibiaWiki "Updates/8.20" rev 298099).
+# p1 and p2 greet Rachel one beat apart: both are welcomed by name, nobody is told to
+# wait, and each gets the answer to their own question. The NPC still speaks one line at
+# a time with the 7.72 reply delays, so the second answer comes seconds after the first.
+name sim_860_npc_channel_many_players
+version 860
+seed 5
+beats 520
+arena 5
+player p1 0 0
+player p2 0 1
+npc n1 rachel 1 0
+at 2 p1 say hi
+at 3 p2 say hi
+at 200 p2 npcsay job
+at 201 p1 npcsay name
+expect 2..199 p1 hears from:n1 Welcome Parity p1!
+expect 2..199 p2 hears from:n1 Welcome Parity p2!
+expect 2..199 not p2 hears from:n1 wait
+expect 2..199 not p1 hears from:n1 Welcome Parity p2!
+expect 200..500 p2 hears from:n1 I am the head alchemist of Carlin.
+expect 200..500 p1 hears from:n1 I am the illusterous Rachel, of course.
+expect 200..500 not p1 hears from:n1 head alchemist
+expect 200..500 not p2 hears from:n1 illusterous

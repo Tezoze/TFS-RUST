@@ -59,8 +59,12 @@ impl GameWorld {
             p.shop_owner = Some(wire_id);
             p.shop_items = items;
             p.shop_messages = tfs_rust_content::npcs::NpcShopMessages::default();
-            p.shop_bag_item_id = crate::shop_purchase::DEFAULT_SHOPPING_BAG;
-            p.shop_bag_price = 0;
+            (p.shop_bag_item_id, p.shop_bag_price) = self
+                .mechanics
+                .profile
+                .shop
+                .backpack
+                .unwrap_or((crate::shop_purchase::DEFAULT_SHOPPING_BAG, 0));
         }
         self.send_shop_to_player(player, npc);
         self.player_update_sale_shop_list(player);
@@ -91,12 +95,13 @@ impl GameWorld {
             })
             .collect();
         let messages = shop.messages.clone();
-        let bag_item = if shop.bag_item_id == 0 {
-            crate::shop_purchase::DEFAULT_SHOPPING_BAG
+        let (bag_item, bag_price) = if let Some(backpack) = self.mechanics.profile.shop.backpack {
+            backpack
+        } else if shop.bag_item_id == 0 {
+            (crate::shop_purchase::DEFAULT_SHOPPING_BAG, shop.bag_price)
         } else {
-            shop.bag_item_id
+            (shop.bag_item_id, shop.bag_price)
         };
-        let bag_price = shop.bag_price;
         self.player_open_shop(player, npc, items);
         if let Some(p) = self.creatures.player_mut(player) {
             p.shop_messages = messages;
@@ -529,6 +534,10 @@ impl GameWorld {
     }
 
     fn player_bag_price(&self, player: CreatureId, bag_id: u16) -> u32 {
+        // 8.3: every backpack costs the same, whatever the NPC sells backpacks for.
+        if let Some((_, price)) = self.mechanics.profile.shop.backpack {
+            return price;
+        }
         let catalog = match self.creatures.get(player) {
             Some(CreatureKind::Player(p)) => p
                 .shop_items
@@ -708,6 +717,9 @@ impl GameWorld {
 
     fn player_shop_money_total(&self, player: CreatureId) -> u64 {
         let coins = self.player_count_money(player);
+        if !self.mechanics.profile.shop.pays_from_bank {
+            return coins;
+        }
         let bank = match self.creatures.get(player) {
             Some(CreatureKind::Player(p)) => p.economy.balance,
             _ => 0,

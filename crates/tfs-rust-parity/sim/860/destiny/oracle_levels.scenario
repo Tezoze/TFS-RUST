@@ -1,0 +1,23 @@
+# 8.53 Rookgaard exit at level 8-9 only (TibiaWiki "The Oracle" rev 317810: "The Oracle only
+# teleport players who are level 8 or 9"; "Rookgaard" rev 314961; data/versions/860/npc/
+# scripts/the_oracle.lua). Level 8 is asked about the destiny; level 7 hears her 7.72 "CHILD!
+# COME BACK WHEN YOU HAVE GROWN UP!"; level 10 gets no answer (no 2010 line).
+name sim_860_oracle_levels
+version 860
+seed 29
+beats 400
+arena 5
+player p1 0 0
+level p1 8
+player p2 0 1
+level p2 7
+player p3 0 -1
+level p3 10
+npc n1 the_oracle 1 0
+at 2 p1 say hi
+at 100 p2 say hi
+at 200 p3 say hi
+expect 2..99 p1 hears from:n1 Parity p1, ARE YOU PREPARED TO FACE YOUR DESTINY?
+expect 100..199 p2 hears from:n1 CHILD! COME BACK WHEN YOU HAVE GROWN UP!
+expect 200..400 not p3 hears from:n1 DESTINY
+expect 200..400 not p3 hears from:n1 CHILD

@@ -1,0 +1,21 @@
+# 7.9 player-placed furniture (data/versions/860/scripts/actions/other/construction_kits.lua):
+# a construction kit turns into its furniture only on a house square ("Furniture Package"
+# rev 136978); elsewhere nothing happens. The armor rack kit (6114, "Armor Rack" rev
+# 309451) unpacks into the armor rack 6111 in the house; the dragon throne kit (10288,
+# "Dragon Throne" rev 274919) stays a kit on the street.
+name sim_860_house_construction_kits
+version 860
+seed 19
+beats 60
+arena 5
+house 2 -2 4 2 p1
+player p1 1 0
+item 6114 2 0
+item 10288 0 0
+at 2 p1 use 6114 2 0
+at 20 p1 use 10288 0 0
+expect 1 tile 2 0 has 6114
+expect 19 tile 2 0 has 6111
+expect 19 tile 2 0 has 6114 0
+expect 40 tile 0 0 has 10288
+expect 40 tile 0 0 has 6111 0

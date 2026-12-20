@@ -10,7 +10,7 @@ player p1 0 0
 vocation p1 knight
 level p1 130
 hp p1 100 2000
-equip p1 bag 1988
+equip p1 bag 2854
 equip p1 left 7643 1
 player p2 2 0
 vocation p2 knight

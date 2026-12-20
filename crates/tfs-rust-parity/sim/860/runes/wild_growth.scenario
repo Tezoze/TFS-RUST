@@ -14,7 +14,7 @@ level p1 30
 mana p1 1000 1000
 skill p1 magic 10
 learn p1 adevo grav vita
-equip p1 bag 1988
+equip p1 bag 2854
 equip p1 right 3147
 equip p1 left 3156 2
 at 2 p1 say adevo grav vita

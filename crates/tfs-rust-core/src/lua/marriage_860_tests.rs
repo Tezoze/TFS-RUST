@@ -127,12 +127,11 @@ fn ceremony_engraves_both_rings_and_divorce_breaks_them() {
         assert_eq!(storage(&world, cid, SPOUSE), spouse);
     }
 
+    // Brewster takes the gold carried, not bank gold: 50 platinum coins in the free hand.
+    let coins = world.items.insert(Item::new(ItemTypeId(3035), 50));
     world
-        .creatures
-        .player_mut(groom)
-        .expect("groom")
-        .economy
-        .balance = 5000;
+        .internal_add_item_to_inventory_slot(groom, 5, coins)
+        .expect("coins");
     let script = DIVORCE.replace("GROOM", &lua_id(groom).to_string());
     tfs_rust_lua::with_lua_world(&mut world, true, true, || {
         runtime.exec_chunk("divorce", &script)

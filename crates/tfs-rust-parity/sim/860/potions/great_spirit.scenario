@@ -11,7 +11,7 @@ vocation p1 paladin
 level p1 80
 hp p1 100 1000
 mana p1 10 1000
-equip p1 bag 1988
+equip p1 bag 2854
 equip p1 left 7642 1
 at 2 p1 useon 7642 left p1
 expect 2..3 p1 hp delta >= 250

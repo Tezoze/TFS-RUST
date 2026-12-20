@@ -39,7 +39,7 @@ Tests: `crates/tfs-rust-core/src/houses_860_tests.rs`.
   ("Engraved Wedding Ring" rev 259376; date as on written documents), both boxes are taken,
   and storage 8500 of each holds the other's character id. If anything is missing, Lynda
   gives her 7.72 refusal. No level or premium is needed, one spouse at a time.
-- **Divorce** at Brewster (5,000 gold; his lines are the page's transcript, said to a woman;
+- **Divorce** at Brewster (5,000 gold, paid from the gold carried, not the bank; his lines are the page's transcript, said to a woman;
   a man hears the offer without the "pretty lady" sentence). Both Engraved Wedding Rings
   become Broken Wedding Rings (9593, rev 255970) and the bond ends. A spouse who is offline
   finds the ring broken the next time he talks to Lynda or Brewster (the lib reads his

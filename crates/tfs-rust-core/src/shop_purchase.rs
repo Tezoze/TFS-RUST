@@ -198,11 +198,12 @@ impl GameWorld {
         let mut charged = *query;
         charged.amount = delivered;
         let cost = line_cost(delivered, &charged, bags);
-        if player_remove_total_money(self, player, cost) {
-            Some((delivered, cost))
+        let paid = if self.mechanics.profile.shop.pays_from_bank {
+            player_remove_total_money(self, player, cost)
         } else {
-            None
-        }
+            i32::try_from(cost).is_ok_and(|c| self.player_delete_money(player, c).is_ok())
+        };
+        paid.then_some((delivered, cost))
     }
 
     fn give_shop_bags(

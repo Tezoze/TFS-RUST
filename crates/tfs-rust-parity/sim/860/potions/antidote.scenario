@@ -9,7 +9,7 @@ item 2121 1 0
 player p1 0 0
 level p1 20
 hp p1 400 400
-equip p1 bag 1988
+equip p1 bag 2854
 equip p1 left 7644 1
 at 1 p1 go e
 at 20 p1 useon 7644 left p1

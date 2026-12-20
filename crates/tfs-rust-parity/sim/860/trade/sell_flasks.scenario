@@ -1,0 +1,25 @@
+# 8.2 trade window, sell: Rachel buys empty potion flasks at 5 gp each (her 2010 page, rev
+# 318688 in data/versions/860/npc/scripts/rachel.lua). Selling 3 of the 8.60 flask (catalog
+# 20285, held in a hand: `equipped` sells carried items too, as the client's flag allows)
+# pays 15 gp and says so; selling a flask p1 does not carry is refused.
+name sim_860_trade_sell_flasks
+version 860
+seed 5
+beats 400
+arena 5
+player p1 0 0
+level p1 20
+equip p1 bag 2854
+equip p1 left 20285 3
+equip p1 right 3031 10
+npc n1 rachel 1 0
+at 2 p1 say hi
+at 100 p1 npcsay trade
+at 200 p1 sell 20285 3 equipped
+at 300 p1 sell 20284 1 equipped
+expect 100..199 p1 got 0x7a
+expect 200..260 p1 hears msg Sold 3 empty potion flask for 15 gold.
+expect 260 p1 carries 20285 = 0
+expect 260 p1 carries 3031 = 25
+expect 300..360 p1 hears msg You do not have that item.
+expect 360 p1 carries 3031 = 25
