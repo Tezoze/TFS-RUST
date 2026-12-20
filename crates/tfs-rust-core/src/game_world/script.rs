@@ -645,6 +645,14 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             .map_or(0, |t| t.destroy_to)
     }
 
+    /// `ItemType:getDuration()` — the type's decay time in seconds.
+    fn get_item_type_duration(&self, item_type: u16) -> u32 {
+        self.items_db
+            .items
+            .get(&ItemTypeId(item_type))
+            .map_or(0, |t| t.decay_time)
+    }
+
     /// `ItemType:getFluidSource()` — `ItemType::fluidSource` (`src/items.h`).
     fn get_item_type_fluid_source(&self, item_type: u16) -> u8 {
         let item_type = ItemTypeId(item_type);
@@ -739,6 +747,15 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             return Some(i64::from(attrs.get_unique_id()));
         }
         if flag.contains(ItemAttrFlags::DURATION) {
+            // A decaying item answers its time left, as TFS `Item::getDuration` does
+            // while `Game::checkDecay` counts it down.
+            if item.decaying() == crate::item::attributes::DecayState::True {
+                let now = self.decay_clock_now();
+                if let Some(left) = self.decay.remaining_ms(iid, now) {
+                    let ms = self.decay_clock_remaining_to_item_ms(left);
+                    return Some(ms.min(i64::MAX as u64) as i64);
+                }
+            }
             return Some(i64::from(attrs.get_duration()));
         }
         if flag.contains(ItemAttrFlags::CHARGES) {

@@ -75,7 +75,10 @@ by 8.60 has its 8.60 copy in `versions/860`. Values are from TibiaWiki revisions
   and 301254).
 - `scripts/chatchannels/`: Trade for characters with a vocation, Trade-Rookgaard (7.9, id 8)
   for those without.
-- `scripts/actions/tools/skinning.lua` (7.8 skinning and dusting) and
+- `npc/lib/busy_800.lua`: the 7.8 busy captains ("bring me to <city>") and the 7.9 busy
+  healers. It wraps `NpcDialogue` and adds BUSY rules built from each NPC's own rules, so
+  no NPC file is copied; it does nothing from 8.2 (NPC channel), so 8.60 is unchanged.
+- `scripts/actions/tools/skinning.lua` (7.8 skinning and dusting, 8.0 ice carving) and
   `scripts/actions/other/fluids.lua` (the 7.9 slime that cannot kill). See
   [MONSTERS_860.md](MONSTERS_860.md).
 - `npc/catalogs/bank_800.lua` (key `bank-800`) and the banker scripts (Ebenizer, Eva,

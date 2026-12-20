@@ -242,16 +242,29 @@ Wooden Stake" rev 317453:
 | Blessed Wooden Stake 5942 | vampire (4137) | vampire dust 5905 |
 | | demon (4097) | demon dust 5906 |
 
-The body must be in its first decay state; success puts the product in the tool's
+The body must be in its first decay state and at least 10 seconds old ("You can skin the
+body 10 seconds after its death and before it starts to rot", rev 121730, 2007; "Corpses
+can be skinned starting 10 seconds after death and before the body gets in the second state
+of decay", rev 265644). The age is the body type's duration minus the time it has left; a
+body that is not decaying (placed by the map) counts as old, and too early the use does
+nothing. Success puts the product in the tool's
 container with a green spark, failure shows a yellow spark, and the body rots to its next
 state either way, so it cannot be skinned twice. The wiki gives no chance ("may vary from
 creature to creature"); the chances are TFS 8.60's (minotaurs 7%, lizards and bonebeasts
 6%, dragons 5%, behemoth 10%, vampire 6%, demon 3%). Every corpse, product and tool is in
 the 8.60 catalog. Not done: the "Lord of the Elements" (neutral matter), "The Mutated
-Pumpkin" and the 8.6 high class lizards are not 7.72 creatures; ice cube carving needs the
-8.x ice cubes, which the 7.72 map does not have. The 7.8 fresh-corpse stage (the first
-10 s, when a body cannot be skinned yet) is not used: 8.60 creatures still drop their 7.72
-first-state body.
+Pumpkin" and the 8.6 high class lizards are not 7.72 creatures.
+
+**Ice carving (8.0).** The knife used four times in a row on an ice cube carves an ice
+mammoth ("Obsidian Knife" rev 128387, 2007-11: "Since the summer update it is possible to
+carve Ice Sculptures when using it four times on an Ice cube successfully"; rev 321494; "Ice
+Mammoth" rev 129041: "a large chance of breaking the ice cube"). Stages 7441 ice cube, 7442
+"a rough shape of a head", 7444 "a head with tusks", 7445 "a mammoth", 7446 ice mammoth
+(both catalogs). Each cut succeeds with 30, 20, 10 and 5% ("Ice Mammoth" rev 319667,
+2010-08: the last one "assumed to be approximately 5%"; the 2007 pages give no numbers, so
+8.0 uses the same) and otherwise breaks the cube. The wiki names no effect: a green spark
+for a cut, a puff when the cube breaks. Ice cubes drop from 8.x creatures the data does not
+have yet.
 
 **Slime (7.9).** TibiaWiki "Updates/7.9" rev 257208: "Poison Damage when drinking slime
 has been reduced and will stop before the character dies"; "Slime (Liquid)" rev 277578:

@@ -28,6 +28,8 @@ mod words;
 #[cfg(test)]
 mod blessings_860_tests;
 #[cfg(test)]
+mod busy_800_tests;
+#[cfg(test)]
 mod tests;
 
 #[allow(unused_imports)]

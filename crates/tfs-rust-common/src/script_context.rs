@@ -502,6 +502,13 @@ pub trait ScriptContext {
         0
     }
 
+    /// `ItemType:getDuration()` — `ItemType::decayTime` in seconds (`luaItemTypeGetDuration`).
+    /// Defaults to `0` (the type does not decay).
+    fn get_item_type_duration(&self, item_type: u16) -> u32 {
+        let _ = item_type;
+        0
+    }
+
     /// `ItemType:getFluidSource()` — `ItemType::fluidSource` (`src/items.h`).
     /// XML `fluidsource` as 772 sequential `FLUID_*`. Defaults to `0` (`FLUID_NONE`).
     fn get_item_type_fluid_source(&self, item_type: u16) -> u8 {

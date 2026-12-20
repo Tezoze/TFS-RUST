@@ -72,8 +72,8 @@ implemented; **check** = not verified.
 | 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); half experience at 14 h or less on creature kills, none at 0 (`stamina_rules.half_exp_minutes`, `death.rs` `stamina_share`; wiki `Stamina` rev 196009 and 321565, and the 8.60 client's stamina tooltip). 8.0 (`StaminaRules::V780`, `800.lua`): half exp at 14 h, a minute per kill, regen only offline, 1 min per 2 min with no delay (`Stamina` rev 48409, 2007-04); 8.60 keeps its 8.41/8.55 rules |
 | 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | done for 8.0 and 8.60 (`pvp_rules.loot_protection_ms` 10 000 from 780 news 394/399; `PvpRules::for_version` `>= 780`; `pvp_rules.rs` `protect_corpse_loot`; opening, moving and looting inside the corpse refused) |
 | 780 | Spawn blocking only counts the same floor | Mechanic | done for 8.0 and 8.60 (`pvp_rules.spawn_block_same_floor`, `spawn/placement.rs`) |
-| 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/actions/tools/skinning.lua`; `Skinning` rev 121730, `Obsidian Knife` rev 128387, `Stake` rev 113225 (2007) agree with 8.60; chances from TFS, the wiki has none; "only within 10 s of death" not modelled; see [MONSTERS_860.md](MONSTERS_860.md)) |
-| 780 | Busy boat captains still serve "bring me to" (premium) | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row). Not done for 8.0: its captains keep the 7.72 busy answer (needs a BUSY rule per captain) |
+| 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/actions/tools/skinning.lua`; `Skinning` rev 121730, `Obsidian Knife` rev 128387, `Stake` rev 113225 (2007) agree with 8.60; chances from TFS, the wiki has none). The body must be in its first decay state and at least 10 s old: "You can skin the body 10 seconds after its death and before it starts to rot" (`Skinning` rev 121730), "starting 10 seconds after death and before the body gets in the second state of decay" (rev 265644); the age is the type's duration (`ItemType:getDuration()`) minus the time left (`getAttribute(ITEM_ATTRIBUTE_DURATION)` now answers the time left while decaying, as TFS). Ice carving: four cuts turn an ice cube 7441 into an ice mammoth 7446 (7442, 7444, 7445 between), each cut 30 / 20 / 10 / 5% or the cube breaks (`Obsidian Knife` rev 128387 and 321494, `Ice Mammoth` rev 129041 and 319667). See [MONSTERS_860.md](MONSTERS_860.md) |
+| 780 | Busy boat captains still serve "bring me to" (premium) | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row). Done for 8.0: `data/versions/800/npc/lib/busy_800.lua` wraps `NpcDialogue` and adds BUSY rules built from each NPC's own price/topic and "yes" travel rules: `BUSY,"bring","me","to",<city>` pays and travels at once for premium players, without ending the captain's talk with his partner (23 boat, ferry, steamship and carpet NPCs). Source: `Updates/7.8` ("If a boat or carpet NPC is busy, players can say "Please bring me to city"", page first written 2012, rev 453121; news 394), `Boat` rev 126364 (premium) |
 
 ### 7.81 / 7.82
 
@@ -93,7 +93,7 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | House furniture is player-placed; window shutters | Content | done for 8.60 ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)): the 7.9-8.5 kits (armor and weapon racks, oven, bookcase, chimney, crystal table, snowman, lizard weapon rack, dragon statue and throne) unpack only in a house like the 7.72 packages (`Furniture Package` rev 136978); shutter windows open and close from inside the house (`Windows` rev 226215); bed modification kits (rev 271735). No wrapping back: no 2010 source. The 7.72 map has the old permanent furniture and no shutter windows; the scripts act on the 8.60 items of a newer map |
 | 790 | Slime poison weaker, cannot kill | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; `Updates/7.9` rev 128289, `Slime (Liquid)` rev 113953). A poison is not saved on logout in any version (its timer is the damage pool), so a relog ends it rather than making it lethal; the `non_lethal` mark is saved with any condition that is saved (attribute 201) |
 | 790 | Rookgaard trade channel (no-vocation only) | Mechanic | done for 8.0 and 8.60: `data/versions/800/scripts/chatchannels`: Trade only with a vocation, Trade-Rookgaard (id 8) only without, both for senior tutors and up, one line per 2 minutes (`Updates/7.9` rev 128289, `Trade Channel` rev 120522, `Channels` rev 117261 (2007); 2010 revs 257208 and 296717 agree). The names were "Trade" and "Trade-Rookgaard" until Dec 2010 |
-| 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row). Not done for 8.0 (needs a BUSY rule per healer) |
+| 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row). Done for 8.0 (`busy_800.lua`): the healer's own BUSY `heal$` rules, or BUSY copies of its `heal$` rules, go before its BUSY `!` Nop (in 7.72 that `!` rule always won, so no healer healed while busy); 23 healers (`Updates/7.9` rev 128289: "All Healers will heal the character when BUSY") |
 
 ### 7.92
 
@@ -124,7 +124,7 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 810 | Element system: earth (poison deals direct damage), ice, holy, death | Mechanic | shared (`CombatType` has them); ice, holy and death now have Lua combat types, hit effects and text colours |
+| 810 | Element system: earth (poison deals direct damage), ice, holy, death | Mechanic | done. "Poison became a part of the new Earth element" (`Updates/8.10` rev 282785); the poisoned condition stays (`Poisoned` rev 230939, `Poison Field` rev 307074: 5 on contact, then ticks). The 7.72 poison damage type is `CombatType::Earth`, so fields, runes, creature attacks and every poison tick deal earth damage in all versions (same colour and effect); what 8.1 adds is gated: monster earth modifiers on hits and ticks (`monster_element_modifiers`, `>= 810`, test `poison_ticks_are_earth_damage_from_8_1`), earth protection, earth rods and the serpent sword / poison dagger earth part (860 catalog and weapons). Ice, holy and death have Lua combat types, hit effects and text colours |
 | 810 | Creature element immunities, weaknesses, resistances; equipment absorb | Mechanic + Content | done (`monster_element_modifiers`; `elements` and ice / holy / death immunities in `data/versions/860/monster`, TibiaWiki as of 8.60; see [MONSTERS_860.md](MONSTERS_860.md)) |
 | 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | done (`elemental_conditions` from 810: ice, holy and death damage over time, Lua `CONDITION_FREEZING` / `DAZZLED` / `CURSED`; icon bits 9 / 10 / 11 checked in the client). No creature in the 8.60 data applies them: none of the 155 2010 creature pages mentions freezing, dazzled or cursed (the data has only the 7.72 races, [MONSTERS_860.md](MONSTERS_860.md)) |
 | 810 | Healing and attack spells on separate exhaust | Mechanic | done (`spell_groups` from 810; attack 2 s, healing and support 1 s; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
@@ -246,7 +246,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 855 | No loot when top damage dealer has 14 h stamina or less | Mechanic | done (`stamina_rules.no_loot_minutes`, `death_defer.rs` `stamina_destroys_loot`) |
 | 855 | Happy hours: +50% for the first 2 h (down to hour 40); regen 1 per 10 min | Mechanic | done (`stamina_rules.happy_*`, `data/formulas/860.lua` `stamina.happyHour`) |
 | 855 | In-game name report dialog | Wire *(inferred)* | done (`caps.name_reports`, `0xF2` type 0, `rule_violation.rs` `player_report_860`): logged, answered with server `0xF2`. The 2-pending / 4-in-30-days limits need a customer-support system and are not kept |
-| 855 | Faster kick after banishment | Mechanic | check |
+| 855 | Faster kick after banishment | Mechanic | nothing to do: "The automatic bot detection tool is improved, players who receive a banishment will be kicked faster from the game than the next server save" (`Updates/8.55` rev 305973, news 1263). It concerns CipSoft's automatic bot detection, which this server does not have; the only banishment it gives (excessive unjust kills, `skulls.rs`) kicks at once in every version |
 
 ### 8.56 / 8.57 (May 2010)
 
@@ -345,8 +345,7 @@ PvP: the Pilgrimage of Ashes blessing discount and the Inquisition Quest that un
 blessing (quests not in the data), guild wars (declared on the website; no war tables). Creatures that cause
 freezing, dazzled or cursed: no 7.72 creature does in 8.60 (2010 wiki), and the data has no 8.x
 creatures.
-8.0 server: busy captains and healers keep the 7.72 busy answer, obsidian-knife ice carving is
-missing, and these 8.0 values have no pre-8.1 source (2010 used): the new spells' damage formulas,
+8.0 server: these 8.0 values have no pre-8.1 source (2010 used): the new spells' damage formulas,
 Mastermind's 10 minutes, the potion texts, and the levels of 24 weapons with no 2007 page.
 
 ## Wire summary for `ProtocolCaps` 860

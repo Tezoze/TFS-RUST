@@ -171,6 +171,139 @@ fn obsidian_knife_skins_a_dead_dragon() {
     assert!((1..tries).contains(&leathers), "{leathers} leathers");
 }
 
+/// "Skinning" rev 121730 (2007) and rev 265644 (2009): a body can be skinned from 10 seconds
+/// after death, not before.
+#[test]
+fn a_body_cannot_be_skinned_in_its_first_10_seconds() {
+    for version in [ProtocolVersion::V800, ProtocolVersion::V860] {
+        let mut items = HashMap::new();
+        items.insert(OBSIDIAN_KNIFE, pickup_item_type(OBSIDIAN_KNIFE));
+        items.insert(GREEN_DRAGON_LEATHER, pickup_item_type(GREEN_DRAGON_LEATHER));
+        let mut fresh = bag_item_type(DEAD_DRAGON);
+        fresh.flags &= !(1 << 5);
+        fresh.decay_time = 300;
+        fresh.decay_to = i32::from(DEAD_DRAGON_ROTTED.get());
+        items.insert(DEAD_DRAGON, fresh);
+        let mut rotted = bag_item_type(DEAD_DRAGON_ROTTED);
+        rotted.flags &= !(1 << 5);
+        items.insert(DEAD_DRAGON_ROTTED, rotted);
+        let mut world = world_for(version, items);
+        let pos = Position::new(100, 100, 7);
+        let cid = add_player(&mut world, pos);
+        let knife = hold(&mut world, cid, OBSIDIAN_KNIFE, 1);
+        let body_pos = Position::new(101, 100, 7);
+        ensure_walkable_tile(&mut world.map, body_pos, ItemTypeId(102));
+        let body = world.items.insert(Item::new(DEAD_DRAGON, 1));
+        world
+            .internal_add_item_to_tile(body_pos, body, crate::cylinder::CylinderFlags::NO_LIMIT)
+            .expect("body on tile");
+        world.start_decay(body);
+
+        let advance = |w: &mut GameWorld, secs: u32| {
+            w.clock.round_nr += secs;
+            w.clock.server_ms += u64::from(secs) * 1000;
+        };
+        advance(&mut world, 9);
+        assert!(
+            !use_with(&mut world, cid, knife, Some(body), None, body_pos),
+            "{version:?}: 9 s after death"
+        );
+        assert_eq!(
+            world.items.get(body).map(|i| i.item_type),
+            Some(DEAD_DRAGON)
+        );
+        advance(&mut world, 2);
+        assert!(
+            use_with(&mut world, cid, knife, Some(body), None, body_pos),
+            "{version:?}: 11 s after death"
+        );
+        assert_eq!(
+            world.items.get(body).map(|i| i.item_type),
+            Some(DEAD_DRAGON_ROTTED)
+        );
+    }
+}
+
+/// "Obsidian Knife" rev 128387 / 321494, "Ice Mammoth" rev 129041 / 319667: four cuts in a
+/// row on an ice cube carve an ice mammoth; a failed cut breaks the cube.
+#[test]
+fn obsidian_knife_carves_ice_cubes() {
+    const ICE_STAGES: [u16; 5] = [7441, 7442, 7444, 7445, 7446];
+    for version in [ProtocolVersion::V800, ProtocolVersion::V860] {
+        let mut items = HashMap::new();
+        items.insert(OBSIDIAN_KNIFE, pickup_item_type(OBSIDIAN_KNIFE));
+        for id in ICE_STAGES {
+            items.insert(ItemTypeId(id), pickup_item_type(ItemTypeId(id)));
+        }
+        let mut world = world_for(version, items);
+        let pos = Position::new(100, 100, 7);
+        let cid = add_player(&mut world, pos);
+        let knife = hold(&mut world, cid, OBSIDIAN_KNIFE, 1);
+        let cube_pos = Position::new(101, 100, 7);
+        ensure_walkable_tile(&mut world.map, cube_pos, ItemTypeId(102));
+
+        // 30% for the first cut: 200 cubes all but surely give both outcomes.
+        let (mut shaped, mut broken) = (0, 0);
+        for _ in 0..200 {
+            let cube = world.items.insert(Item::new(ItemTypeId(7441), 1));
+            world
+                .internal_add_item_to_tile(cube_pos, cube, crate::cylinder::CylinderFlags::NO_LIMIT)
+                .expect("cube on tile");
+            assert!(use_with(&mut world, cid, knife, Some(cube), None, cube_pos));
+            match world.items.get(cube).map(|i| i.item_type.get()) {
+                Some(7442) => {
+                    shaped += 1;
+                    let _ = world.internal_remove_item_from_tile(cube_pos, cube, 1);
+                }
+                None => broken += 1,
+                other => panic!("{version:?}: cube became {other:?}"),
+            }
+        }
+        assert!(
+            shaped > 0 && broken > 0,
+            "{version:?}: {shaped} shaped, {broken} broken"
+        );
+
+        // Each later stage moves one step on, or breaks; the mammoth is the end.
+        for (i, stage) in ICE_STAGES[1..4].iter().enumerate() {
+            let next = ICE_STAGES[i + 2];
+            let mut seen_next = false;
+            for _ in 0..400 {
+                let cube = world.items.insert(Item::new(ItemTypeId(*stage), 1));
+                world
+                    .internal_add_item_to_tile(
+                        cube_pos,
+                        cube,
+                        crate::cylinder::CylinderFlags::NO_LIMIT,
+                    )
+                    .expect("cube on tile");
+                assert!(use_with(&mut world, cid, knife, Some(cube), None, cube_pos));
+                match world.items.get(cube).map(|i| i.item_type.get()) {
+                    Some(id) if id == next => {
+                        seen_next = true;
+                        let _ = world.internal_remove_item_from_tile(cube_pos, cube, 1);
+                    }
+                    None => {}
+                    other => panic!("{version:?}: {stage} became {other:?}"),
+                }
+            }
+            assert!(seen_next, "{version:?}: {stage} never became {next}");
+        }
+        let mammoth = world.items.insert(Item::new(ItemTypeId(7446), 1));
+        world
+            .internal_add_item_to_tile(cube_pos, mammoth, crate::cylinder::CylinderFlags::NO_LIMIT)
+            .expect("mammoth on tile");
+        assert!(!use_with(
+            &mut world,
+            cid,
+            knife,
+            Some(mammoth),
+            None,
+            cube_pos
+        ));
+    }
+}
+
 /// 7.9 (TibiaWiki "Updates/7.9"): drinking slime poisons like a poison field and stops
 /// before the character dies.
 #[test]

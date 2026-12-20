@@ -315,6 +315,7 @@ function ItemType:getArticle(...) end
 function ItemType:getCharges(...) end
 function ItemType:getDescription(...) end
 function ItemType:getDestroyId(...) end
+function ItemType:getDuration(...) end
 function ItemType:getFluidSource(...) end
 function ItemType:getId(...) end
 function ItemType:getName(...) end

@@ -135,3 +135,40 @@ fn profiles_gate_the_modifiers_on_8_1() {
     assert!(!MechanicsProfile::for_version(ProtocolVersion::V800).monster_element_modifiers);
     assert!(MechanicsProfile::for_version(ProtocolVersion::V860).monster_element_modifiers);
 }
+
+/// 8.1 (`Updates/8.10` rev 282785): "Poison became a part of the new Earth element". The
+/// poison a field, rune or creature arms still ticks (`Poisoned` rev 230939, `Poison Field`
+/// rev 307074), and each tick is earth damage, so an earth-resistant creature takes less
+/// from it on 8.60. Before 8.1 the tick is the 7.72 poison hit.
+#[test]
+fn poison_ticks_are_earth_damage_from_8_1() {
+    let lost = |elements_on: bool| {
+        let mut w = world(elements_on);
+        let cfg = MonsterAiConfig {
+            elements: ElementModifiers {
+                earth: 50,
+                ..ElementModifiers::default()
+            },
+            ..MonsterAiConfig::default()
+        };
+        let m =
+            insert_monster_with_config(&mut w, "Element", Position::new(100, 100, 7), 1000, cfg);
+        // A poison field's 100-point pool (items.ron 2121 `field.cycles`).
+        w.combat_execute_with_stimulus(
+            None,
+            m,
+            &CombatDamage {
+                primary: (CombatType::PoisonPeriodic, -100),
+                secondary: (CombatType::Physical, 0),
+            },
+            &CombatParams::default(),
+        );
+        for _ in 0..1000 {
+            w.process_skills();
+        }
+        1000 - w.creatures.get(m).map_or(0, |k| k.base().health)
+    };
+    let (before, after) = (lost(false), lost(true));
+    assert!(before >= 90, "the 7.72 poison ran: {before}");
+    assert!(after < before && after * 2 >= before, "{after} of {before}");
+}
