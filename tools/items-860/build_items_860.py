@@ -894,6 +894,303 @@ FIXES_860 = {
 
 # FIXES_860 fields written as bare RON values (numbers are always bare).
 RAW_FIELDS = {'slot_type', 'weapon_type', 'group'}
+# Level and vocation needed to wield or wear (8.0 weapons, 8.2 and 8.4 armor): the
+# `levelrequired` and `vocrequired` of each item's TibiaWiki page as of 8.60 (revision
+# before 2010-08-23). "knights" also takes elite knights, and so on. Merged into FIXES_860.
+REQUIREMENTS_860 = {
+    3210: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Hat of the Mad rev 260552
+    3265: {'level_required': 20, 'vocations': ['knight', 'elite knight']},  # Two Handed Sword rev 294672
+    3266: {'vocations': ['knight', 'elite knight']},  # Battle Axe rev 280414
+    3269: {'level_required': 25},  # Halberd rev 317496
+    3275: {'level_required': 25, 'vocations': ['knight', 'elite knight']},  # Double Axe rev 303928
+    3278: {'level_required': 140, 'vocations': ['knight', 'elite knight']},  # Magic Longsword rev 321263
+    3279: {'level_required': 50, 'vocations': ['knight', 'elite knight']},  # War Hammer rev 282000
+    3280: {'level_required': 30},  # Fire Sword rev 298456
+    3281: {'level_required': 55, 'vocations': ['knight', 'elite knight']},  # Giant Sword rev 304577
+    3288: {'level_required': 80},  # Magic Sword rev 303187
+    3295: {'level_required': 30},  # Bright Sword rev 303059
+    3296: {'level_required': 120, 'vocations': ['knight', 'elite knight']},  # Warlord Sword rev 303193
+    3301: {'vocations': ['knight', 'elite knight']},  # Broadsword rev 253915
+    3302: {'level_required': 60},  # Dragon Lance rev 287307
+    3303: {'level_required': 95, 'vocations': ['knight', 'elite knight']},  # Great Axe rev 320132
+    3309: {'level_required': 85},  # Thunder Hammer rev 321335
+    3311: {'level_required': 20},  # Clerical Mace rev 281957
+    3312: {'level_required': 45},  # Silver Mace rev 303241
+    3313: {'level_required': 20},  # Obsidian Lance rev 303202
+    3314: {'level_required': 25},  # Naginata rev 285420
+    3315: {'level_required': 55},  # Guardian Halberd rev 235872
+    3317: {'level_required': 20},  # Barbarian Axe rev 260679
+    3318: {'level_required': 25},  # Knight Axe rev 285422
+    3319: {'level_required': 90},  # Stonecutter Axe rev 303205
+    3320: {'level_required': 35},  # Fire Axe rev 290583
+    3322: {'level_required': 25},  # Dragon Hammer rev 281972
+    3323: {'level_required': 20},  # Dwarven Axe rev 285418
+    3324: {'level_required': 30},  # Skull Staff rev 304088
+    3326: {'level_required': 30},  # Epee rev 277413
+    3331: {'level_required': 70},  # Ravager's Axe rev 214870
+    3332: {'level_required': 65, 'vocations': ['knight', 'elite knight']},  # Hammer of Wrath rev 279686
+    3333: {'level_required': 35},  # Crystal Mace rev 281958
+    3334: {'level_required': 45},  # Pharaoh Sword rev 277405
+    3335: {'level_required': 50, 'vocations': ['knight', 'elite knight']},  # Twin Axe rev 276619
+    3339: {'level_required': 35},  # Djinn Blade rev 321881
+    3340: {'level_required': 70},  # Heavy Mace rev 302957
+    3341: {'level_required': 75},  # Arcane Staff rev 319483
+    3342: {'level_required': 65, 'vocations': ['knight', 'elite knight']},  # War Axe rev 317080
+    3343: {'level_required': 35},  # Lich Staff rev 281960
+    3344: {'level_required': 30},  # Beastslayer Axe rev 303197
+    3347: {'level_required': 20},  # Hunting Spear rev 301256
+    3360: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Golden Armor rev 294714
+    3364: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Golden Legs rev 301244
+    3366: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Magic Plate Armor rev 319735
+    3370: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Knight Armor rev 311629
+    3371: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Knight Legs rev 293448
+    3381: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Crown Armor rev 290971
+    3382: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Crown Legs rev 246329
+    3386: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Dragon Scale Mail rev 311631
+    3394: {'level_required': 60, 'vocations': ['paladin', 'royal paladin']},  # Amazon Armor rev 293556
+    3450: {'level_required': 55},  # Power Bolt rev 314272
+    3571: {'vocations': ['paladin', 'royal paladin']},  # Ranger's Cloak rev 189614
+    5803: {'level_required': 75, 'vocations': ['paladin', 'royal paladin']},  # Arbalest rev 283197
+    6527: {'level_required': 75, 'vocations': ['knight', 'elite knight']},  # The Avenger rev 291672
+    6528: {'level_required': 70},  # Infernal Bolt rev 257027
+    6553: {'level_required': 75, 'vocations': ['knight', 'elite knight']},  # Ruthless Axe rev 249106
+    7363: {'level_required': 30},  # Piercing Bolt rev 260583
+    7364: {'level_required': 20},  # Sniper Arrow rev 260578
+    7365: {'level_required': 40},  # Onyx Arrow rev 295521
+    7367: {'level_required': 42},  # Enchanted Spear rev 315256
+    7368: {'level_required': 80},  # Assassin Star rev 287073
+    7378: {'level_required': 25},  # Royal Spear rev 321191
+    7379: {'level_required': 25},  # Brutetamer's Staff rev 251617
+    7380: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Headchopper rev 291092
+    7381: {'level_required': 20},  # Mammoth Whopper rev 281963
+    7382: {'level_required': 60, 'vocations': ['knight', 'elite knight']},  # Demonrage Sword rev 261901
+    7383: {'level_required': 50},  # Relic Sword rev 277419
+    7384: {'level_required': 60},  # Mystic Blade rev 277415
+    7385: {'level_required': 20},  # Crimson Sword rev 277414
+    7386: {'level_required': 40, 'vocations': ['knight', 'elite knight']},  # Mercenary Sword rev 261900
+    7387: {'level_required': 25},  # Diamond Sceptre rev 281962
+    7388: {'level_required': 55},  # Vile Axe rev 303117
+    7389: {'level_required': 60},  # Heroic Axe rev 286045
+    7390: {'level_required': 75},  # The Justice Seeker rev 319418
+    7391: {'level_required': 50, 'vocations': ['knight', 'elite knight']},  # Thaian Sword rev 262433
+    7392: {'level_required': 35},  # Orcish Maul rev 220782
+    7402: {'level_required': 45, 'vocations': ['knight', 'elite knight']},  # Dragon Slayer rev 303061
+    7403: {'level_required': 65, 'vocations': ['knight', 'elite knight']},  # Berserker rev 251976
+    7404: {'level_required': 40},  # Assassin Dagger rev 307464
+    7405: {'level_required': 70, 'vocations': ['knight', 'elite knight']},  # Havoc Blade rev 265724
+    7406: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Blacksteel Sword rev 226872
+    7407: {'level_required': 30, 'vocations': ['knight', 'elite knight']},  # Haunted Blade rev 296811
+    7408: {'level_required': 25},  # Wyvern Fang rev 303194
+    7410: {'level_required': 55},  # Queen's Sceptre rev 281974
+    7411: {'level_required': 50},  # Ornamented Axe rev 287849
+    7412: {'level_required': 45},  # Butcher's Axe rev 259671
+    7413: {'level_required': 40, 'vocations': ['knight', 'elite knight']},  # Titan Axe rev 276063
+    7414: {'level_required': 60, 'vocations': ['knight', 'elite knight']},  # Abyss Hammer rev 297628
+    7415: {'level_required': 60},  # Cranial Basher rev 281973
+    7416: {'level_required': 55},  # Bloody Edge rev 292705
+    7417: {'level_required': 65},  # Runed Sword rev 277432
+    7418: {'level_required': 70},  # Nightmare Blade rev 277420
+    7419: {'level_required': 40},  # Dreaded Cleaver rev 304439
+    7420: {'level_required': 70},  # Reaper's Axe rev 318999
+    7421: {'level_required': 65},  # Onyx Flail rev 281996
+    7422: {'level_required': 70},  # Jade Hammer rev 319521
+    7423: {'level_required': 85, 'vocations': ['knight', 'elite knight']},  # Skullcrusher rev 296265
+    7424: {'level_required': 30},  # Lunar Staff rev 303236
+    7425: {'level_required': 20},  # Taurus Mace rev 264143
+    7426: {'level_required': 40},  # Amber Staff rev 303229
+    7427: {'level_required': 45},  # Chaos Mace rev 309887
+    7428: {'level_required': 55, 'vocations': ['knight', 'elite knight']},  # Bonebreaker rev 291145
+    7429: {'level_required': 75},  # Blessed Sceptre rev 264107
+    7430: {'level_required': 30},  # Dragonbone Staff rev 292715
+    7431: {'level_required': 80},  # Demonbone rev 294001
+    7432: {'level_required': 20},  # Furry Club rev 281966
+    7433: {'level_required': 65},  # Ravenwing rev 320056
+    7434: {'level_required': 75},  # Royal Axe rev 292944
+    7435: {'level_required': 85},  # Impaler rev 264291
+    7436: {'level_required': 45, 'vocations': ['knight', 'elite knight']},  # Angelic Axe rev 280413
+    7437: {'level_required': 30},  # Sapphire Hammer rev 303239
+    7449: {'level_required': 25, 'vocations': ['knight', 'elite knight']},  # Crystal Sword rev 303060
+    7451: {'level_required': 35},  # Shadow Sceptre rev 284311
+    7452: {'level_required': 30, 'vocations': ['knight', 'elite knight']},  # Spiked Squelcher rev 321137
+    7453: {'level_required': 85, 'vocations': ['knight', 'elite knight']},  # Executioner rev 319037
+    7454: {'level_required': 30, 'vocations': ['knight', 'elite knight']},  # Glorious Axe rev 285425
+    7455: {'level_required': 80},  # Mythril Axe rev 288553
+    7456: {'level_required': 35},  # Noble Axe rev 303201
+    7991: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Magician's Robe rev 189615
+    7992: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Mage Hat rev 315130
+    7993: {'level_required': 50},  # Witchhunter's Coat rev 266761
+    8021: {'level_required': 45, 'vocations': ['paladin', 'royal paladin']},  # Modified Crossbow rev 223550
+    8022: {'level_required': 60, 'vocations': ['paladin', 'royal paladin']},  # Chain Bolter rev 281827
+    8023: {'level_required': 130, 'vocations': ['paladin', 'royal paladin']},  # Royal Crossbow rev 239205
+    8024: {'level_required': 100, 'vocations': ['paladin', 'royal paladin']},  # The Devileye rev 293555
+    8025: {'level_required': 80, 'vocations': ['paladin', 'royal paladin']},  # The Ironworker rev 283938
+    8026: {'level_required': 80, 'vocations': ['paladin', 'royal paladin']},  # Warsinger Bow rev 264666
+    8027: {'level_required': 50, 'vocations': ['paladin', 'royal paladin']},  # Composite Hornbow rev 293080
+    8028: {'level_required': 60, 'vocations': ['paladin', 'royal paladin']},  # Yol's Bow rev 253687
+    8029: {'level_required': 40, 'vocations': ['paladin', 'royal paladin']},  # Silkweaver Bow rev 318789
+    8030: {'level_required': 70, 'vocations': ['paladin', 'royal paladin']},  # Elethriel's Elemental Bow rev 253686
+    8037: {'level_required': 65, 'vocations': ['sorcerer', 'master sorcerer']},  # Dark Lord's Cape rev 293894
+    8038: {'level_required': 75, 'vocations': ['druid', 'elder druid']},  # Robe of the Ice Queen rev 302498
+    8039: {'level_required': 75, 'vocations': ['sorcerer', 'master sorcerer']},  # Dragon Robe rev 298618
+    8040: {'level_required': 75, 'vocations': ['sorcerer', 'master sorcerer']},  # Velvet Mantle rev 295962
+    8041: {'level_required': 75, 'vocations': ['druid', 'elder druid']},  # Greenwood Coat rev 296163
+    8042: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Spirit Cloak rev 318862
+    8043: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Focus Cape rev 318855
+    8044: {'vocations': ['paladin', 'royal paladin']},  # Belted Cape rev 286478
+    8049: {'level_required': 60, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Lavos Armor rev 293558
+    8050: {'level_required': 60, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Crystalline Armor rev 308470
+    8051: {'level_required': 60, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Voltage Armor rev 295533
+    8052: {'level_required': 60, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Swamplair Armor rev 309715
+    8053: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Fireborn Giant Armor rev 282894
+    8054: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Earthborn Titan Armor rev 320689
+    8055: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Windborn Colossus Armor rev 310087
+    8056: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Oceanborn Leviathan Armor rev 319372
+    8057: {'level_required': 75, 'vocations': ['paladin', 'royal paladin']},  # Divine Plate rev 306142
+    8058: {'level_required': 75, 'vocations': ['paladin', 'royal paladin']},  # Molten Plate rev 311594
+    8059: {'level_required': 75, 'vocations': ['paladin', 'royal paladin']},  # Frozen Plate rev 276600
+    8060: {'level_required': 100, 'vocations': ['paladin', 'royal paladin']},  # Master Archer's Armor rev 301650
+    8061: {'level_required': 85, 'vocations': ['knight', 'elite knight']},  # Skullcracker Armor rev 317677
+    8062: {'level_required': 100, 'vocations': ['sorcerer', 'master sorcerer']},  # Robe of the Underworld rev 254278
+    8063: {'vocations': ['paladin', 'royal paladin']},  # Paladin Armor rev 297015
+    8064: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Ethno Coat rev 318859
+    8072: {'level_required': 30, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Spellbook of Enlightenment rev 281823
+    8073: {'level_required': 40, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Spellbook of Warding rev 265216
+    8074: {'level_required': 50, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Spellbook of Mind Control rev 250589
+    8075: {'level_required': 60, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Spellbook of Lost Souls rev 290912
+    8076: {'level_required': 70, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Spellscroll of Prophecies rev 297754
+    8077: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Rainbow Shield rev 308696
+    8078: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Fiery Rainbow Shield rev 240514
+    8079: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Icy Rainbow Shield rev 240545
+    8080: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Sparking Rainbow Shield rev 270132
+    8081: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Terran Rainbow Shield rev 167559
+    8090: {'level_required': 80, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Spellbook of Dark Mysteries rev 307881
+    8095: {'vocations': ['paladin', 'royal paladin']},  # Ranger Legs rev 240986
+    8096: {'level_required': 110},  # Hellforged Axe rev 251405
+    8097: {'level_required': 130},  # Solar Axe rev 320753
+    8098: {'level_required': 120, 'vocations': ['knight', 'elite knight']},  # Demonwing Axe rev 319279
+    8099: {'level_required': 120},  # Dark Trinity Mace rev 319874
+    8100: {'level_required': 100},  # Obsidian Truncheon rev 281976
+    8101: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # The Stomper rev 297625
+    8102: {'level_required': 100},  # Emerald Sword rev 288556
+    8103: {'level_required': 120},  # The Epiphany rev 319873
+    8104: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # The Calamity rev 192134
+    8862: {'level_required': 80, 'vocations': ['knight', 'elite knight']},  # Yalahari Armor rev 280181
+    8863: {'level_required': 80, 'vocations': ['paladin', 'royal paladin']},  # Yalahari Leg Piece rev 319258
+    8864: {'level_required': 80, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Yalahari Mask rev 317710
+    9018: {'level_required': 130},  # Firewalker Boots rev 280188
+    9019: {'level_required': 130},  # Firewalker Boots rev 280188
+    9103: {'level_required': 50, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Batwing Hat rev 300866
+    9302: {'level_required': 80},  # Sacred Tree Amulet rev 276900
+    9303: {'level_required': 80},  # Leviathan's Amulet rev 276901
+    9304: {'level_required': 80},  # Shockwave Amulet rev 289767
+    9392: {'level_required': 100},  # Claw of 'The Noxious Spawn' rev 308827
+    9393: {'level_required': 100},  # Claw of 'The Noxious Spawn' rev 308827
+    9397: {'level_required': 100},  # Claw of 'The Noxious Spawn' rev 308827
+    9653: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Witch Hat rev 319591
+    10200: {'level_required': 70, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Crystal Boots rev 300889
+    10201: {'level_required': 70, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Dragon Scale Boots rev 300890
+    10323: {'level_required': 70, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Guardian Boots rev 300892
+    10384: {'level_required': 50, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Zaoan Armor rev 308137
+    10385: {'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Zaoan Helmet rev 322081
+    10388: {'level_required': 60},  # Drakinata rev 303199
+    10390: {'level_required': 55},  # Zaoan Sword rev 311518
+    10391: {'level_required': 55, 'vocations': ['knight', 'elite knight']},  # Drachaku rev 303235
+    10392: {'level_required': 20, 'vocations': ['knight', 'elite knight']},  # Twin Hooks rev 303192
+    10406: {'level_required': 25},  # Zaoan Halberd rev 303206
+    10438: {'level_required': 60, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Spellweaver's Robe rev 300657
+    10439: {'level_required': 60, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Zaoan Robe rev 319169
+    10451: {'level_required': 60, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Jade Hat rev 300871
+    11651: {'level_required': 100, 'vocations': ['knight', 'elite knight', 'paladin', 'royal paladin']},  # Elite Draken Mail rev 319631
+    11657: {'level_required': 58, 'vocations': ['knight', 'elite knight']},  # Twiceslicer rev 312173
+    11674: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Cobra Crown rev 320842
+    11686: {'level_required': 100, 'vocations': ['knight', 'elite knight']},  # Royal Draken Mail rev 320149
+    11687: {'level_required': 100, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Royal Scale Robe rev 315312
+    11689: {'level_required': 100, 'vocations': ['paladin', 'royal paladin']},  # Elite Draken Helmet rev 315311
+    11691: {'level_required': 100, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Snake God's Wristguard rev 320813
+    11693: {'level_required': 82},  # Blade of Corruption rev 320814
+    20661: {'level_required': 50},  # Fiery Relic Sword rev 277434
+    20662: {'level_required': 60},  # Fiery Mystic Blade rev 277429
+    20663: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Fiery Blacksteel Sword rev 245615
+    20664: {'level_required': 45, 'vocations': ['knight', 'elite knight']},  # Fiery Dragon Slayer rev 196123
+    20665: {'level_required': 20},  # Fiery Barbarian Axe rev 251399
+    20666: {'level_required': 25},  # Fiery Knight Axe rev 251401
+    20667: {'level_required': 60},  # Fiery Heroic Axe rev 251400
+    20668: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Fiery Headchopper rev 235864
+    20669: {'level_required': 65, 'vocations': ['knight', 'elite knight']},  # Fiery War Axe rev 236133
+    20670: {'level_required': 20},  # Fiery Clerical Mace rev 281988
+    20671: {'level_required': 35},  # Fiery Crystal Mace rev 281980
+    20672: {'level_required': 60},  # Fiery Cranial Basher rev 281984
+    20673: {'level_required': 35},  # Fiery Orcish Maul rev 196080
+    20674: {'level_required': 50, 'vocations': ['knight', 'elite knight']},  # Fiery War Hammer rev 199594
+    20680: {'level_required': 50},  # Icy Relic Sword rev 277433
+    20681: {'level_required': 60},  # Icy Mystic Blade rev 277431
+    20682: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Icy Blacksteel Sword rev 209432
+    20683: {'level_required': 45, 'vocations': ['knight', 'elite knight']},  # Icy Dragon Slayer rev 234803
+    20684: {'level_required': 20},  # Icy Barbarian Axe rev 251403
+    20685: {'level_required': 25},  # Icy Knight Axe rev 251409
+    20686: {'level_required': 60},  # Icy Heroic Axe rev 251411
+    20687: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Icy Headchopper rev 235874
+    20688: {'level_required': 65, 'vocations': ['knight', 'elite knight']},  # Icy War Axe rev 236134
+    20689: {'level_required': 20},  # Icy Clerical Mace rev 281989
+    20690: {'level_required': 35},  # Icy Crystal Mace rev 281981
+    20691: {'level_required': 60},  # Icy Cranial Basher rev 281985
+    20692: {'level_required': 35},  # Icy Orcish Maul rev 196094
+    20693: {'level_required': 50, 'vocations': ['knight', 'elite knight']},  # Icy War Hammer rev 313314
+    20761: {'level_required': 20},  # Flash Arrow rev 301255
+    20762: {'level_required': 20},  # Shiver Arrow rev 260577
+    20763: {'level_required': 20},  # Flaming Arrow rev 260573
+    20774: {'level_required': 20},  # Earth Arrow rev 260572
+    20780: {'level_required': 50},  # Earth Relic Sword rev 277436
+    20781: {'level_required': 60},  # Earth Mystic Blade rev 277430
+    20782: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Earth Blacksteel Sword rev 245616
+    20783: {'level_required': 45, 'vocations': ['knight', 'elite knight']},  # Earth Dragon Slayer rev 196120
+    20784: {'level_required': 20},  # Earth Barbarian Axe rev 251391
+    20785: {'level_required': 25},  # Earth Knight Axe rev 251389
+    20786: {'level_required': 60},  # Earth Heroic Axe rev 251390
+    20787: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Earth Headchopper rev 280419
+    20788: {'level_required': 65, 'vocations': ['knight', 'elite knight']},  # Earth War Axe rev 280420
+    20789: {'level_required': 20},  # Earth Clerical Mace rev 281986
+    20790: {'level_required': 35},  # Earth Crystal Mace rev 281978
+    20791: {'level_required': 60},  # Earth Cranial Basher rev 281982
+    20792: {'level_required': 35},  # Earth Orcish Maul rev 235905
+    20793: {'level_required': 50, 'vocations': ['knight', 'elite knight']},  # Earth War Hammer rev 196090
+    20795: {'level_required': 50},  # Energy Relic Sword rev 277435
+    20796: {'level_required': 60},  # Energy Mystic Blade rev 277428
+    20797: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Energy Blacksteel Sword rev 245617
+    20798: {'level_required': 45, 'vocations': ['knight', 'elite knight']},  # Energy Dragon Slayer rev 234805
+    20801: {'level_required': 20},  # Energy Barbarian Axe rev 251394
+    20802: {'level_required': 25},  # Energy Knight Axe rev 251396
+    20803: {'level_required': 60},  # Energy Heroic Axe rev 251397
+    20804: {'level_required': 35, 'vocations': ['knight', 'elite knight']},  # Energy Headchopper rev 280421
+    20805: {'level_required': 65, 'vocations': ['knight', 'elite knight']},  # Energy War Axe rev 280422
+    20806: {'level_required': 20},  # Energy Clerical Mace rev 281987
+    20807: {'level_required': 35},  # Energy Crystal Mace rev 281979
+    20808: {'level_required': 60},  # Energy Cranial Basher rev 281983
+    20809: {'level_required': 35},  # Energy Orcish Maul rev 199759
+    20810: {'level_required': 50, 'vocations': ['knight', 'elite knight']},  # Energy War Hammer rev 196110
+    20811: {'level_required': 50, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Terra Mantle rev 283529
+    20812: {'level_required': 40, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Terra Legs rev 263495
+    20813: {'level_required': 35, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Terra Boots rev 264506
+    20814: {'level_required': 60},  # Terra Amulet rev 277835
+    20815: {'level_required': 60},  # Glacier Amulet rev 302803
+    20816: {'level_required': 60},  # Lightning Pendant rev 251556
+    20818: {'level_required': 35, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Magma Boots rev 300894
+    20819: {'level_required': 35, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Glacier Shoes rev 300891
+    20820: {'level_required': 35, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Lightning Boots rev 300895
+    20821: {'level_required': 40, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Magma Legs rev 300901
+    20822: {'level_required': 40, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Lightning Legs rev 316229
+    20823: {'level_required': 40, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Glacier Kilt rev 298004
+    20824: {'level_required': 50, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Glacier Robe rev 300911
+    20825: {'level_required': 50, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Lightning Robe rev 297323
+    20826: {'level_required': 50, 'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Magma Coat rev 280174
+    20827: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Magma Monocle rev 311319
+    20828: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Lightning Headband rev 295510
+    20829: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Glacier Mask rev 246245
+    20830: {'vocations': ['sorcerer', 'master sorcerer', 'druid', 'elder druid']},  # Terra Hood rev 308234
+    20860: {'level_required': 20},  # Crimson Sword rev 277414
+}
+for _id, _req in REQUIREMENTS_860.items():
+    FIXES_860.setdefault(_id, {}).update(_req)
 
 
 def apply_fixes(e, stats):
@@ -901,6 +1198,10 @@ def apply_fixes(e, stats):
     for k, v in FIXES_860.get(i, {}).items():
         if k == 'name':
             e = re.sub(r'(Item\(id: \d+, name: )"(?:[^"\\]|\\.)*"', lambda m: m.group(1) + ron_str(v), e, count=1)
+        elif isinstance(v, int):
+            e = set_field(e, k, v)
+        elif isinstance(v, list):
+            e = set_field(e, k, '[' + ', '.join(ron_str(x) for x in v) + ']')
         else:
             raw = isinstance(v, int) or k in RAW_FIELDS
             e = set_field(e, k, str(v) if raw else ron_str(v))

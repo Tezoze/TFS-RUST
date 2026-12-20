@@ -1734,7 +1734,14 @@ pub(crate) fn active_condition_from_apply_spec(
     spec: &tfs_rust_lua::ConditionApplySpec,
     profile: &crate::formulas::MechanicsProfile,
 ) -> ActiveCondition {
-    let ctype = condition_type_from_lua(spec.ctype);
+    let mut ctype = condition_type_from_lua(spec.ctype);
+    let elemental = matches!(
+        ctype,
+        ConditionType::Freezing | ConditionType::Dazzled | ConditionType::Cursed
+    );
+    if elemental && !profile.elemental_conditions {
+        ctype = ConditionType::None;
+    }
     let id = if spec.cond_id < 0 {
         0
     } else {
@@ -1880,6 +1887,28 @@ pub(crate) fn active_condition_from_apply_spec(
             };
             (data, Some(cycle.max(1)), interval, interval)
         }
+        ConditionType::Freezing | ConditionType::Dazzled | ConditionType::Cursed => {
+            // 8.1: `CONDITION_PARAM_CYCLE` hit points lost every `COUNT` / `MAX_COUNT`
+            // rounds (default 4: TibiaWiki "Freezing" rev 217330, "8 hit points every 4
+            // turns") until `TICKS` runs out (default one event).
+            let interval = if spec.max_count > 0 {
+                spec.max_count
+            } else if spec.count > 0 {
+                spec.count
+            } else {
+                4
+            };
+            let events = rounds_from_ticks.map_or(1, |r| (r / interval).max(1));
+            (
+                ConditionData::Damage {
+                    total_rank: spec.cycle.abs(),
+                    factor_percent: 0,
+                },
+                Some(events),
+                interval,
+                interval,
+            )
+        }
         ConditionType::Regeneration => (
             ConditionData::Regeneration {
                 health_gain: spec.health_gain,
@@ -1956,6 +1985,9 @@ pub(crate) fn condition_type_from_lua(ctype: i32) -> ConditionType {
         32768 => ConditionType::ChannelMutedTicks, // 1 << 15
         65536 => ConditionType::YellTicks,         // 1 << 16
         131072 => ConditionType::Attributes,       // 1 << 17
+        1_048_576 => ConditionType::Freezing,      // 1 << 20 (8.1)
+        2_097_152 => ConditionType::Dazzled,       // 1 << 21 (8.1)
+        4_194_304 => ConditionType::Cursed,        // 1 << 22 (8.1)
         other => {
             tracing::warn!(
                 ctype = other,

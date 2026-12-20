@@ -505,6 +505,26 @@ pub trait ScriptHost {
     /// `player:sendOutfitWindow()` — TFS `luaPlayerSendOutfitWindow`.
     fn player_send_outfit_window(&mut self, creature_id: u64) -> ScriptResult<()>;
 
+    /// `player:sendTutorial(id)`: the 8.2 tutorial hint `0xDC`. `false` when the client
+    /// has none.
+    fn player_send_tutorial(&mut self, creature_id: u64, tutorial_id: u8) -> ScriptResult<bool> {
+        let _ = (creature_id, tutorial_id);
+        Err("player_send_tutorial: not supported by this host".into())
+    }
+
+    /// `player:addMapMark(pos, icon, text)`: the 8.2 automap mark `0xDD`. `false` when the
+    /// client has none.
+    fn player_add_map_mark(
+        &mut self,
+        creature_id: u64,
+        pos: (u16, u16, u8),
+        icon: u8,
+        text: String,
+    ) -> ScriptResult<bool> {
+        let _ = (creature_id, pos, icon, text);
+        Err("player_add_map_mark: not supported by this host".into())
+    }
+
     /// `player:setOutfit(table)` — TFS `luaPlayerSetOutfit`.
     fn player_set_outfit(
         &mut self,

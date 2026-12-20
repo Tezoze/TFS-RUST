@@ -176,6 +176,40 @@ impl GameWorld {
                                 TimerStep::Idle => cond.set_skill_timer(timer),
                             }
                         }
+                        // 8.1 freezing, dazzled, cursed: `total_rank` hit points of ice, holy
+                        // or death every `skill_max_count` rounds, `timer_rounds_left` times
+                        // (`active_condition_from_apply_spec`).
+                        ConditionType::Freezing
+                        | ConditionType::Dazzled
+                        | ConditionType::Cursed => {
+                            let mut timer = cond.skill_timer();
+                            match timer.process() {
+                                TimerStep::Expired => {
+                                    remove = true;
+                                    ended_ctypes.push(cond.ctype);
+                                }
+                                TimerStep::Event => {
+                                    cond.set_skill_timer(timer);
+                                    let dmg = match cond.data {
+                                        ConditionData::Damage { total_rank, .. } => total_rank,
+                                        _ => 0,
+                                    };
+                                    let combat = match cond.ctype {
+                                        ConditionType::Freezing => CombatType::Ice,
+                                        ConditionType::Dazzled => CombatType::Holy,
+                                        _ => CombatType::Death,
+                                    };
+                                    dot_events.push(DotEvent {
+                                        origin: None,
+                                        combat,
+                                        dmg,
+                                        cond_idx: None,
+                                        field_dot: false,
+                                    });
+                                }
+                                TimerStep::Idle => cond.set_skill_timer(timer),
+                            }
+                        }
                         ConditionType::Poison => {
                             if cond.skill_max_count <= 0 {
                                 cond.skill_max_count = 3;

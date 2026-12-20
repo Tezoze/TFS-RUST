@@ -49,6 +49,7 @@ function Creature:addItemEx(...) end
 function Creature:addMagicLevel(...) end
 function Creature:addMana(...) end
 function Creature:addManaSpent(...) end
+function Creature:addMapMark(...) end
 function Creature:addOutfit(...) end
 function Creature:addOutfitAddon(...) end
 function Creature:addSkillLevel(...) end
@@ -161,6 +162,7 @@ function Creature:sendHouseWindow(...) end
 function Creature:sendOutfitWindow(...) end
 function Creature:sendPrivateMessage(...) end
 function Creature:sendTextMessage(...) end
+function Creature:sendTutorial(...) end
 function Creature:setAccountType(...) end
 function Creature:setBankBalance(...) end
 function Creature:setDirection(...) end

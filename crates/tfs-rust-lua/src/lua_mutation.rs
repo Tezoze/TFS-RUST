@@ -731,6 +731,21 @@ pub fn call_lua_send_outfit_window(creature_id: u64) -> ScriptResult<()> {
     with_script_host(|host| host.player_send_outfit_window(creature_id))
 }
 
+/// `player:sendTutorial(id)` — the 8.2 tutorial hint.
+pub fn call_lua_send_tutorial(creature_id: u64, tutorial_id: u8) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_send_tutorial(creature_id, tutorial_id))
+}
+
+/// `player:addMapMark(pos, icon, text)` — the 8.2 automap mark.
+pub fn call_lua_add_map_mark(
+    creature_id: u64,
+    pos: (u16, u16, u8),
+    icon: u8,
+    text: String,
+) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_add_map_mark(creature_id, pos, icon, text))
+}
+
 /// `player:setOutfit(...)` — TFS `luaPlayerSetOutfit`.
 pub fn call_lua_set_outfit(
     creature_id: u64,

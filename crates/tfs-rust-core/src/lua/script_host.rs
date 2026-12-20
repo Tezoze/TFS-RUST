@@ -718,6 +718,20 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.lua_script_send_outfit_window(creature_id)
     }
 
+    fn player_send_tutorial(&mut self, creature_id: u64, tutorial_id: u8) -> ScriptResult<bool> {
+        self.lua_script_send_tutorial(creature_id, tutorial_id)
+    }
+
+    fn player_add_map_mark(
+        &mut self,
+        creature_id: u64,
+        pos: (u16, u16, u8),
+        icon: u8,
+        text: String,
+    ) -> ScriptResult<bool> {
+        self.lua_script_add_map_mark(creature_id, pos, icon, &text)
+    }
+
     fn player_set_outfit(
         &mut self,
         creature_id: u64,

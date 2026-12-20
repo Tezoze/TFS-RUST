@@ -62,6 +62,8 @@ Not yet: libraries, move events, talkactions, creature scripts, the map and spaw
   the same average as the 2010 page. 8.1 renamed and re-elemented the 7.72 ones (wand of
   plague is the wand of decay, death 23-37) and 8.1/8.2 added northwind, springsprout
   and underworld rods and the draconia, starstorm and voodoo wands.
+- `scripts/weapons/burst_arrow.lua`: the 8.0 burst arrow, distance skill and the arrow's
+  attack instead of magic level, and it never misses (TibiaWiki "Burst Arrow" rev 301254).
 - `monster/*.lua` (146 files): the 7.72 creatures with their 8.60 hit points,
   experience, element modifiers and immunities, loot, flags and changed attacks, written by
   `tools/monsters-860/build_monsters_860.py` from TibiaWiki as of 8.60. See

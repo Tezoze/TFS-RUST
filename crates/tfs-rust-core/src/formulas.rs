@@ -636,8 +636,10 @@ pub struct MechanicsProfile {
     /// second hit of that element, rolled like the physical one and not blocked by
     /// shield or armor. Off before 8.1, where no weapon has an element.
     pub weapon_element_damage: bool,
-    /// 8.1 "Def: 20 +1": the wielded weapon's extra defense adds to the defend value
-    /// (to the shield's when one is used).
+    /// "Def: 20 +1": the wielded weapon's extra defense adds to the defend value (to the
+    /// shield's when one is used). From 8.0: news 536 gives some one-handed weapons a defense
+    /// modifier that raises or lowers the shield's defense. The 8.0 catalog carries no
+    /// modifiers, so only the 8.60 items have one.
     pub weapon_extra_defense: bool,
     /// 8.1 separate exhaustion (`formulas.spellGroups`): attack spells and runes
     /// exhaust each other for 2 s, healing and support spells and runes each other
@@ -680,6 +682,27 @@ pub struct MechanicsProfile {
     /// 8.6 "no loot bags" (`formulas.corpseLootLoose`): a dead monster's loot lies loose in
     /// its corpse instead of in a bag (TibiaWiki Updates/8.6). Off: the 7.72 spawn bag.
     pub corpse_loot_loose: bool,
+    /// 8.1 conditions freezing, dazzled and cursed (TibiaWiki "Freezing" rev 217330,
+    /// "Dazzled" rev 199165, "Cursed" rev 218853): ice, holy and death damage over time,
+    /// each with its own icon. Off before 8.1, which has neither the conditions nor the
+    /// elements.
+    pub elemental_conditions: bool,
+    /// 8.0 weapon level requirements (news 536): below the level a weapon or its ammunition
+    /// still hits, at reduced damage: the percent of the damage kept. 0 is the 7.72 rule,
+    /// where a weapon below its level is not used at all. TibiaWiki as of 8.60 gives no figure; 50 is TFS
+    /// 8.60 `Weapon::playerWeaponCheck` (`damageModifier / 2` for `unproperly` weapons).
+    pub weapon_under_level_percent: u8,
+    /// 8.0: a thrown weapon (spear, star, knife) that does not break stays in the hand
+    /// instead of landing on the target's square (news 536; TibiaWiki "Spear").
+    pub thrown_weapons_stay: bool,
+    /// 8.2 vocation- and level-limited equipment (news 772): an armor, shield, spellbook,
+    /// amulet or ring with a level or vocation requirement cannot be dressed by a player who
+    /// does not meet it. Weapons keep the 8.0 rule above. TibiaWiki as of 8.60 does not say;
+    /// this is TFS 8.60 `MoveEvent::EquipItem`.
+    pub equipment_requirements: bool,
+    /// 8.0: a player can no longer hold two shields at once (TibiaWiki BR "Updates/8.0").
+    /// 7.72 lets each hand take a shield.
+    pub one_shield_only: bool,
     /// Whether the client-supplied container window index is honoured (772) or server-allocated (1098).
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
@@ -1056,6 +1079,8 @@ impl MechanicsProfile {
                 // 8.6: items auto-stack into an existing stack anywhere in the container.
                 container_autostack_any_slot: version.raw() >= 860,
                 weapon_element_damage: version.raw() >= 810,
+                // 8.0 rules (news 536) are on for the 8.60 shard only; the 8.0 shard keeps its
+                // current behaviour unless `800.lua` turns them on.
                 weapon_extra_defense: version.raw() >= 810,
                 spell_groups: version.raw() >= 810,
                 classic_damage_runes: version.raw() < 810,
@@ -1067,6 +1092,11 @@ impl MechanicsProfile {
                 unified_spell_text: version.raw() >= 860,
                 spell_rules_2007: version.raw() >= 860,
                 corpse_loot_loose: version.raw() >= 860,
+                elemental_conditions: version.raw() >= 810,
+                weapon_under_level_percent: if version.raw() >= 860 { 50 } else { 0 },
+                thrown_weapons_stay: version.raw() >= 860,
+                equipment_requirements: version.raw() >= 820,
+                one_shield_only: version.raw() >= 860,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -1177,6 +1207,12 @@ impl MechanicsProfile {
                 spell_rules_2007: false,
                 // 1098 drops monster loot through the TFS path, not the 7.72 spawn bag.
                 corpse_loot_loose: false,
+                // The 10.98 path keeps its earlier behaviour for these.
+                elemental_conditions: false,
+                weapon_under_level_percent: 0,
+                thrown_weapons_stay: false,
+                equipment_requirements: false,
+                one_shield_only: false,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
@@ -2132,7 +2168,7 @@ mod tests {
         assert_eq!(era_860.death_penalty_model, DeathPenaltyModel::Curve); // 8.41
         assert_eq!(era_860.stamina_max_minutes, 42 * 60); // 8.41
         assert!(era_860.container_autostack_any_slot); // 8.6
-        assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
+        assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1, 8.0
         assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
         assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
         assert!(era_860.house_items_need_invite && !era_800.house_items_need_invite); // 8.5
@@ -2143,6 +2179,13 @@ mod tests {
         assert!(era_860.unified_spell_text && !era_800.unified_spell_text); // 8.6
         assert!(era_860.spell_rules_2007 && !era_800.spell_rules_2007); // 8.0, 8.60 shard only
         assert!(era_860.corpse_loot_loose && !era_800.corpse_loot_loose); // 8.6
+        assert!(era_860.elemental_conditions && !era_800.elemental_conditions); // 8.1
+        // 8.0 weapons (news 536), on for the 8.60 shard only.
+        assert_eq!(era_860.weapon_under_level_percent, 50);
+        assert_eq!(era_800.weapon_under_level_percent, 0);
+        assert!(era_860.thrown_weapons_stay && !era_800.thrown_weapons_stay);
+        assert!(era_860.one_shield_only && !era_800.one_shield_only);
+        assert!(era_860.equipment_requirements && !era_800.equipment_requirements); // 8.2
         // 8.41 regen steps and premium band, 8.55 two-hour band, 1 per 10 min, no loot.
         assert_eq!(
             era_860.stamina_rules,
@@ -2189,6 +2232,11 @@ mod tests {
         era_860.unified_spell_text = era_800.unified_spell_text;
         era_860.spell_rules_2007 = era_800.spell_rules_2007;
         era_860.corpse_loot_loose = era_800.corpse_loot_loose;
+        era_860.elemental_conditions = era_800.elemental_conditions;
+        era_860.weapon_under_level_percent = era_800.weapon_under_level_percent;
+        era_860.thrown_weapons_stay = era_800.thrown_weapons_stay;
+        era_860.one_shield_only = era_800.one_shield_only;
+        era_860.equipment_requirements = era_800.equipment_requirements;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);

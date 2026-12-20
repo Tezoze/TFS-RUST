@@ -148,6 +148,10 @@ fn register_conditions(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("CONDITION_MUTED", 1i32 << 14)?; // enums.h:267
     globals.set("CONDITION_CHANNELMUTEDTICKS", 1i32 << 15)?; // enums.h:268
     globals.set("CONDITION_YELLTICKS", 1i32 << 16)?; // enums.h:269
+    // 8.1 conditions (TFS `enums.h` 1 << 20..22). Damage over time of ice, holy and death.
+    globals.set("CONDITION_FREEZING", 1i32 << 20)?;
+    globals.set("CONDITION_DAZZLED", 1i32 << 21)?;
+    globals.set("CONDITION_CURSED", 1i32 << 22)?;
     globals.set("CONDITION_ATTRIBUTES", 1i32 << 17)?; // enums.h:270
     Ok(())
 }

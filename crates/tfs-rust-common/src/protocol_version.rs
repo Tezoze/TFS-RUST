@@ -65,9 +65,6 @@ pub struct ProtocolCaps {
     pub stats_capacity_u32: bool,
     pub skills_u16: bool,
     pub icons_u16: bool,
-    /// `0xA2` icon bit `0x1000` "You are strengthened" (8.4 party and stance buffs).
-    /// Checked in the 8.60 client's icon tooltips.
-    pub icon_strengthened: bool,
     /// 772 `NotifyGo` (`cract.cc:1400-1460`) never emits a self-move creature packet
     /// (`0x6D`/`0x6C`) for the player's own move — the viewport is updated purely via
     /// `SendFloors` (0xBE/0xBF) + `SendRow` (0x65-0x68). 1098 `sendMoveCreature`
@@ -114,7 +111,8 @@ pub struct ProtocolCaps {
     /// cancel-target carries a `u32`. From 860 (OTClient `GameAttackSeq`).
     pub attack_sequence: bool,
     /// Length of the `0x0B` gamemaster-actions tail after self-appear. 8.0: 32.
-    /// 8.50+: 20 (OTClient; 8.60 client reads exactly 20). `0` = never sent.
+    /// 8.40: 23 (OTClient). 8.50+: 20 (OTClient; 8.60 client reads exactly 20).
+    /// `0` = never sent.
     pub gm_actions_len: u8,
     /// Talk modes (`0xAA`, `0x96`) and message classes (`0xB4`) use the 8.40 numbering:
     /// NPC modes at 4-5, channel message at 8, everything from the 7.72 private message up
@@ -151,6 +149,20 @@ pub struct ProtocolCaps {
     /// 860 (`Updates/8.60` rev 320953): statements are reportable in party, guild and
     /// private chat channels, the default channel and private messages too.
     pub statement_reports_everywhere: bool,
+    /// NPC trade window in the classic layout (8.2, TibiaWiki "NPC Trade", news 772):
+    /// `0x7A` with `u8 n` and no NPC name, `0x7B` with a `u32` money (8.60 client
+    /// 0x40f6a0, 0x40f900). Off: the 10.98 layout (`str npcName; u16 n`, `u64` money).
+    pub npc_shop_classic: bool,
+    /// Server-sent tutorial hint `0xDC` (`u8 id`) and automap mark `0xDD`
+    /// (`pos; u8 icon; str text`). 8.2 (Tutorial Island, city guides marking the
+    /// automap); both read by the 8.60 client (0x4145d0, 0x414780).
+    pub tutorial_and_map_marks: bool,
+    /// The 8.4 "strengthened" icon: bit `0x1000` of the `0xA2` icons. The 8.60 client tests
+    /// bits 0-14 only (getters 0x45d720-0x45d800, icon chooser 0x431092, tooltip table at
+    /// VA 0x63918c: burning 1, poisoned 0, electrified 2, freezing 9, dazzled 10, cursed 11,
+    /// drowning 8, drunk 3, magic shield 4, paralysed 5, hasted 6, strengthened 12, fight 7,
+    /// PZ block 13, in PZ 14).
+    pub icon_strengthened: bool,
 }
 
 impl ProtocolCaps {
@@ -194,6 +206,8 @@ impl ProtocolCaps {
                 talk_modes_840: v >= 840,
                 gm_actions_len: if v >= 850 {
                     20
+                } else if v >= 840 {
+                    23
                 } else if v >= 800 {
                     32
                 } else {
@@ -207,6 +221,8 @@ impl ProtocolCaps {
                 name_reports: v >= 855,
                 statement_reports: v >= 856,
                 statement_reports_everywhere: v >= 860,
+                npc_shop_classic: v >= 820,
+                tutorial_and_map_marks: v >= 820,
             },
             1098 => Self {
                 adler_checksum: true,
@@ -249,6 +265,10 @@ impl ProtocolCaps {
                 name_reports: false,
                 statement_reports: false,
                 statement_reports_everywhere: false,
+                // 10.98 keeps its own shop layout; its tutorial and map-mark packets and
+                // its icon set are not wired through these gates.
+                npc_shop_classic: false,
+                tutorial_and_map_marks: false,
             },
             other => unreachable!("unsupported protocol version {other}"),
         }
@@ -335,6 +355,7 @@ mod tests {
         assert!(c.add_thing_stackpos && c.creature_emblem_and_unpassable && c.attack_sequence);
         assert_eq!(c.gm_actions_len, 20);
         assert_eq!(c.self_appear_opcode, 0x0A);
+        assert!(c.npc_shop_classic && c.tutorial_and_map_marks && c.icon_strengthened);
     }
 
     #[test]
@@ -348,6 +369,7 @@ mod tests {
             assert_eq!(c.max_outer_frame_len, None);
             assert!(!c.add_thing_stackpos && !c.creature_emblem_and_unpassable);
             assert!(!c.attack_sequence && !c.challenge_echo_inline);
+            assert!(!c.npc_shop_classic && !c.tutorial_and_map_marks && !c.icon_strengthened);
         }
         assert_eq!(ProtocolVersion::V772.caps().gm_actions_len, 0);
         assert_eq!(ProtocolVersion::V800.caps().gm_actions_len, 32);

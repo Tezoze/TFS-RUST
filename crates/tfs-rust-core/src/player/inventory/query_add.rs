@@ -307,6 +307,32 @@ impl GameWorld {
             return ret;
         }
 
+        // 8.0: no second shield (`one_shield_only`).
+        if self.mechanics.profile.one_shield_only && it.weapon_type == WEAPON_SHIELD {
+            let opposite = if index == InventorySlot::Left as u8 {
+                right
+            } else if index == InventorySlot::Right as u8 {
+                left
+            } else {
+                None
+            };
+            if let Some(o) = opposite
+                && o.weapon_type == WEAPON_SHIELD
+                && (split || o.item_id != item_id)
+            {
+                return Err(ReturnValue::CanOnlyUseOneShield);
+            }
+        }
+
+        // 8.2: level- and vocation-limited equipment (`equipment_requirements`). Weapons
+        // keep their 8.0 rule (they are wielded, at a penalty below the level).
+        if self.mechanics.profile.equipment_requirements
+            && matches!(it.weapon_type, WEAPON_NONE | WEAPON_SHIELD)
+            && self.item_boosts_in_slot(item_type, index)
+        {
+            self.player_meets_equipment_requirements(cid, it)?;
+        }
+
         // 7.72 `Move` runs `CheckInventoryDestination` before `CheckWeight`
         // (`operate.c:914-918`): an occupied slot throws `NOROOM` first, so the worn
         // object is swapped out before the weight of the new one is checked.
@@ -342,6 +368,39 @@ impl GameWorld {
         }
 
         ret
+    }
+
+    /// TFS 8.60 `MoveEvent::EquipItem` wield checks: vocation, then level.
+    pub(crate) fn player_meets_equipment_requirements(
+        &self,
+        cid: CreatureId,
+        it: &ItemType,
+    ) -> Result<(), ReturnValue> {
+        // Gamemasters ignore the checks (TFS `PlayerFlag_IgnoreWeaponCheck`).
+        if self.player_is_access_player(cid) {
+            return Ok(());
+        }
+        let Some(p) = self.creatures.player(cid) else {
+            return Ok(());
+        };
+        if !it.voc_equip_names.is_empty() {
+            let voc = self.player_active_vocation_id(cid).unwrap_or(p.vocation_id);
+            let name = self
+                .vocations
+                .get(voc)
+                .map_or_else(String::new, |v| v.name.to_ascii_lowercase());
+            if !it
+                .voc_equip_names
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(&name))
+            {
+                return Err(ReturnValue::YouDontHaveRequiredProfession);
+            }
+        }
+        if it.min_req_level > 0 && (p.level as u32) < it.min_req_level {
+            return Err(ReturnValue::NotEnoughLevel);
+        }
+        Ok(())
     }
 
     /// TFS `Player::hasCapacity` — `player.cpp` ~2380–2395.
