@@ -32,10 +32,14 @@ fn creature_effective_speed_for_step(base: &crate::creature::CreatureBase) -> i3
     };
     let mut s = go + base.var_speed;
     for c in &base.active_conditions {
-        if let ConditionData::Speed { flat_delta } = c.data
-            && c.skill_effect_active()
-        {
-            s += flat_delta;
+        if !c.skill_effect_active() {
+            continue;
+        }
+        match &c.data {
+            ConditionData::Speed { flat_delta } => s += flat_delta,
+            // 8.4 Sharpshooter slows the paladin.
+            ConditionData::SpellBuff(b) => s += b.speed,
+            _ => {}
         }
     }
     s

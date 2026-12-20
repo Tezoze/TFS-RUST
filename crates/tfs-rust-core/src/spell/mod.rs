@@ -3,6 +3,7 @@
 //! - Pack: `spells.cpp` `Spell::playerSpellCheck`, `playerInstantSpellCheck`.
 //! - Corpus: `magic.cc` `CheckRuneLevel` / `CheckAccount` / `UseMagicItem` target walk.
 
+pub(crate) mod buff_840;
 pub(crate) mod challenge_772;
 pub(crate) mod gm_teleport_772;
 pub(crate) mod go_strength_772;

@@ -613,7 +613,48 @@ impl Player {
     pub fn skill_level_with_min(&self, skill: crate::player::combat::SkillNr, min: i32) -> i32 {
         let idx = skill.try_index();
         let floored = self.skill_act(skill).max(min);
-        (floored + self.mdact_skills[idx] + self.dact_skills[idx]).max(0)
+        (floored + self.mdact_skills[idx] + self.dact_skills[idx] + self.buff_skill(idx)).max(0)
+    }
+
+    /// Sum of the running 8.4 spell and skill-potion buffs (`ConditionData::SpellBuff`)
+    /// for the skill at `idx`. Always 0 before 8.0: nothing else makes these buffs.
+    #[inline]
+    pub fn buff_skill(&self, idx: usize) -> i32 {
+        self.spell_buffs().map(|b| b.skills[idx]).sum()
+    }
+
+    /// Magic levels added by running buffs (Enchant Party, Mastermind Potion).
+    #[inline]
+    pub fn buff_magic(&self) -> i32 {
+        self.spell_buffs().map(|b| b.magic).sum()
+    }
+
+    /// `BUFF_*` restriction and icon bits of the running buffs.
+    pub fn buff_flags(&self, now_ms: u64) -> u8 {
+        self.spell_buffs()
+            .filter(|b| b.ends_ms > now_ms)
+            .fold(0, |acc, b| acc | b.flags)
+    }
+
+    /// Latest end time of a running buff carrying any of `flags`.
+    pub fn buff_flag_ends_ms(&self, flags: u8) -> u64 {
+        self.spell_buffs()
+            .filter(|b| b.flags & flags != 0)
+            .map(|b| b.ends_ms)
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn spell_buffs(&self) -> impl Iterator<Item = &crate::condition::SpellBuff> {
+        self.base
+            .active_conditions
+            .iter()
+            .filter_map(|c| match &c.data {
+                crate::condition::ConditionData::SpellBuff(b) if c.skill_effect_active() => {
+                    Some(&**b)
+                }
+                _ => None,
+            })
     }
 
     /// `Get` using the active profile's `skill_tries.min_level`.

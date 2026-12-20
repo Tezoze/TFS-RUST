@@ -84,6 +84,8 @@ impl GameWorld {
         let mut outfit_ended = false;
         // 772 skill numbers whose `TStrengthImpact` timer reached `Cycle == 0` this round.
         let mut strength_ended: Vec<u32> = Vec::new();
+        let mut buff_ended = false;
+        let mut buff_regen = 0;
 
         {
             let fire_interval = self.mechanics.profile.conditions.fire.ticks.max(1);
@@ -105,6 +107,29 @@ impl GameWorld {
                 'body: {
                     let cond = &mut base.active_conditions[idx];
                     match cond.ctype {
+                        // 8.4 buff spells and 8.0 skill potions: one `Event` per round, the
+                        // effect ends at `Cycle == 0` (skills, icons, speed sent then).
+                        _ if matches!(cond.data, ConditionData::SpellBuff(_)) => {
+                            let mut timer = cond.skill_timer();
+                            match timer.process() {
+                                TimerStep::Expired => remove = true,
+                                TimerStep::Event => {
+                                    cond.set_skill_timer(timer);
+                                    if let ConditionData::SpellBuff(b) = &mut cond.data {
+                                        if timer.cycle == 0 {
+                                            buff_ended = true;
+                                        } else if b.regen_hp > 0 {
+                                            b.regen_countdown -= 1;
+                                            if b.regen_countdown <= 0 {
+                                                b.regen_countdown = b.regen_interval.max(1);
+                                                buff_regen += b.regen_hp;
+                                            }
+                                        }
+                                    }
+                                }
+                                TimerStep::Idle => cond.set_skill_timer(timer),
+                            }
+                        }
                         ConditionType::Fire | ConditionType::Energy => {
                             let interval = if cond.ctype == ConditionType::Fire {
                                 fire_interval
@@ -418,6 +443,12 @@ impl GameWorld {
 
         for skill in strength_ended {
             self.strength_timer_ended(cid, skill);
+        }
+        if buff_regen > 0 {
+            self.spell_buff_regen(cid, buff_regen);
+        }
+        if buff_ended {
+            self.spell_buff_changed(cid);
         }
         if light_event {
             self.sync_internal_light_from_conditions(cid);

@@ -22,6 +22,9 @@ use crate::test_world::support::{ensure_walkable_tile, minimal_world};
 const HEALTH_POTION: ItemTypeId = ItemTypeId(20266);
 const ULTIMATE_HEALTH_POTION: ItemTypeId = ItemTypeId(7643);
 const GREAT_SPIRIT_POTION: ItemTypeId = ItemTypeId(7642);
+const BERSERK_POTION: ItemTypeId = ItemTypeId(7439);
+const MASTERMIND_POTION: ItemTypeId = ItemTypeId(7440);
+const BULLSEYE_POTION: ItemTypeId = ItemTypeId(7443);
 const SMALL_FLASK: ItemTypeId = ItemTypeId(20285);
 const LARGE_FLASK: ItemTypeId = ItemTypeId(20284);
 const LEFT_HAND: u8 = 6;
@@ -56,6 +59,9 @@ fn potion_world() -> (GameWorld, CreatureId, Position) {
         GREAT_SPIRIT_POTION,
         SMALL_FLASK,
         LARGE_FLASK,
+        BERSERK_POTION,
+        MASTERMIND_POTION,
+        BULLSEYE_POTION,
     ] {
         items.insert(id, stackable(id));
     }
@@ -131,7 +137,7 @@ fn potions_register_for_860_only() {
     };
     let v860 = ids(ProtocolVersion::V860);
     for id in [
-        7876, 20266, 20268, 20236, 20237, 20239, 20238, 7642, 7643, 7644,
+        7876, 20266, 20268, 20236, 20237, 20239, 20238, 7642, 7643, 7644, 7439, 7440, 7443,
     ] {
         assert!(v860.contains(&id), "8.60 potion {id} has no action");
     }
@@ -182,4 +188,47 @@ fn ultimate_health_potion_needs_level_130() {
     );
     assert_eq!(count_of(&world, ULTIMATE_HEALTH_POTION), 0);
     assert_eq!(count_of(&world, LARGE_FLASK), 1);
+}
+
+/// 8.0 skill potions: 10 minutes of skill changes ("Berserk Potion" rev 293639, "Bullseye
+/// Potion" rev 293637, "Mastermind Potion" rev 293638), one slot, no flask.
+#[test]
+fn skill_potions_buff_for_ten_minutes() {
+    use crate::player::combat::SkillNr;
+    let (mut world, cid, pos) = potion_world();
+    let level = |w: &GameWorld, s| w.creatures.player(cid).unwrap().skill_level(s);
+
+    let potion = hold(&mut world, cid, BERSERK_POTION, 2);
+    drink(&mut world, cid, potion, cid, pos);
+    assert_eq!(level(&world, SkillNr::Sword), 15);
+    assert_eq!(level(&world, SkillNr::Axe), 15);
+    assert_eq!(level(&world, SkillNr::Fist), 10, "not fist");
+    assert_eq!(level(&world, SkillNr::Shielding), 0);
+    assert_eq!(count_of(&world, BERSERK_POTION), 1);
+    assert_eq!(count_of(&world, SMALL_FLASK), 0, "no flask");
+
+    // Mastermind is for sorcerers and druids.
+    world.clock.server_ms += 2000;
+    let mind = hold(&mut world, cid, MASTERMIND_POTION, 1);
+    drink(&mut world, cid, mind, cid, pos);
+    assert_eq!(count_of(&world, MASTERMIND_POTION), 1);
+    assert_eq!(world.creatures.player(cid).unwrap().buff_magic(), 0);
+
+    // Bullseye replaces Berserk.
+    world.clock.server_ms += 2000;
+    let eye = hold(&mut world, cid, BULLSEYE_POTION, 1);
+    drink(&mut world, cid, eye, cid, pos);
+    assert_eq!(level(&world, SkillNr::Distance), 15);
+    assert_eq!(level(&world, SkillNr::Sword), 10);
+
+    for _ in 0..599 {
+        world.process_skills();
+    }
+    assert_eq!(level(&world, SkillNr::Distance), 15);
+    world.process_skills();
+    assert_eq!(
+        level(&world, SkillNr::Distance),
+        10,
+        "gone after 10 minutes"
+    );
 }

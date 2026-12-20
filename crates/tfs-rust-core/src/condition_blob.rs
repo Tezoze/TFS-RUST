@@ -35,6 +35,10 @@ const CONDITIONATTR_END: u8 = 254;
 
 /// C++ `Condition::isPersistent` — `condition.cpp:301-312`.
 fn is_persistent(cond: &ActiveCondition) -> bool {
+    // 8.4 buff spells and skill potions are not saved.
+    if matches!(cond.data, ConditionData::SpellBuff(_)) {
+        return false;
+    }
     let ticks = remaining_ticks_ms(cond);
     if ticks <= 0 {
         return false;

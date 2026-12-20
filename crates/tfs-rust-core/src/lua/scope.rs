@@ -202,6 +202,10 @@ pub fn fire_on_cast_spell(
     if let Some(ok) = world.cast_heal_friend_spell_772(spell_words, cid, param) {
         return ok;
     }
+    // 8.4 buff spells run natively (`spell/buff_840.rs`).
+    if let Some(ok) = world.cast_buff_spell_840(spell_words, cid) {
+        return ok;
+    }
     // 7.72 Challenge runs natively (`magic.cc` `Challenge`).
     if let Some(ok) = world.cast_challenge_spell_772(spell_words, cid) {
         return ok;

@@ -838,7 +838,8 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     ) -> Option<i32> {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
-            CreatureKind::Player(p) => Some(p.skills.maglevel),
+            // 8.4 Enchant Party and the 8.0 Mastermind Potion raise it for a while.
+            CreatureKind::Player(p) => Some(p.skills.maglevel + p.buff_magic()),
             CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }

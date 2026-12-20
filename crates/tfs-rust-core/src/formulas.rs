@@ -657,6 +657,26 @@ pub struct MechanicsProfile {
     /// element in percent) and its ice / holy / death immunities apply to the damage it
     /// takes. Off before 8.1, whose races have neither.
     pub monster_element_modifiers: bool,
+    /// 8.4 buff spells (Blood Rage, Protector, Sharpshooter, Swift Foot and the party
+    /// buffs) and timed skill and magic-level conditions from scripts (the 8.0 skill
+    /// potions) (`formulas.buffSpells`). Off before 8.4 and on 10.98.
+    pub buff_spells: bool,
+    /// 8.60 haste speed `BaseSpeed * 1.3 - a` and `BaseSpeed * 1.7 - b`
+    /// (`formulas.hasteOffsets`, TibiaWiki "Formulae" rev 322095, 2010-08-22: 24 and 56).
+    /// `None` is the 7.72 30 % and 70 %.
+    pub haste_speed_offsets: Option<(i32, i32)>,
+    /// 8.4 (news 890): with `spell_groups`, attack spells and runes hold the next weapon
+    /// swing for their exhaust; healing and support spells no longer do
+    /// (`formulas.attackSpellsDelaySwing`). Off: no spell holds the swing in group mode.
+    pub attack_spells_delay_swing: bool,
+    /// 8.6 unified spell text: a cast shows the spell's own words (and its quoted
+    /// parameter), not what the player typed (`formulas.unifiedSpellText`).
+    pub unified_spell_text: bool,
+    /// Summer 2007 (8.0) spell rules (`formulas.spellRules2007`): Find Person costs its mana
+    /// even when the name is offline, unknown or ambiguous, and Heal Friend no longer heals
+    /// through walls (TibiaWiki "Find Person" rev 257871, "Heal Friend" rev 277544). On for
+    /// the 8.60 shard; the 8.0 shard keeps the 7.72 checks unless its formulas turn it on.
+    pub spell_rules_2007: bool,
     /// Whether the client-supplied container window index is honoured (772) or server-allocated (1098).
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
@@ -1038,6 +1058,11 @@ impl MechanicsProfile {
                 classic_damage_runes: version.raw() < 810,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
+                buff_spells: version.raw() >= 840,
+                haste_speed_offsets: (version.raw() >= 860).then_some((24, 56)),
+                attack_spells_delay_swing: version.raw() >= 840,
+                unified_spell_text: version.raw() >= 860,
+                spell_rules_2007: version.raw() >= 860,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
                 death_penalty: DeathPenalty {
@@ -1141,6 +1166,11 @@ impl MechanicsProfile {
                 classic_damage_runes: true,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
+                buff_spells: false,
+                haste_speed_offsets: None,
+                attack_spells_delay_swing: false,
+                unified_spell_text: false,
+                spell_rules_2007: false,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
@@ -1525,6 +1555,25 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
     };
     p.spell_groups = bool_or(&formulas, "spellGroups", p.spell_groups);
     p.classic_damage_runes = bool_or(&formulas, "classicDamageRunes", p.classic_damage_runes);
+    p.buff_spells = bool_or(&formulas, "buffSpells", p.buff_spells);
+    p.attack_spells_delay_swing = bool_or(
+        &formulas,
+        "attackSpellsDelaySwing",
+        p.attack_spells_delay_swing,
+    );
+    p.unified_spell_text = bool_or(&formulas, "unifiedSpellText", p.unified_spell_text);
+    p.spell_rules_2007 = bool_or(&formulas, "spellRules2007", p.spell_rules_2007);
+    match formulas.get::<Value>("hasteOffsets") {
+        Ok(Value::Table(h)) => {
+            let (haste, strong) = p.haste_speed_offsets.unwrap_or((0, 0));
+            p.haste_speed_offsets = Some((
+                saturate(num_or(lua, &h, "haste", i64::from(haste))),
+                saturate(num_or(lua, &h, "strongHaste", i64::from(strong))),
+            ));
+        }
+        Ok(Value::Boolean(false)) => p.haste_speed_offsets = None,
+        _ => {}
+    }
     match formulas.get::<Value>("healFriend") {
         Ok(Value::Table(hf)) => {
             let (min, max) = p.heal_friend_additive.unwrap_or((10.0, 14.0));
@@ -2080,6 +2129,12 @@ mod tests {
         assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
         assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
         assert!(era_860.house_items_need_invite && !era_800.house_items_need_invite); // 8.5
+        assert!(era_860.buff_spells && !era_800.buff_spells); // 8.4
+        assert!(era_860.attack_spells_delay_swing && !era_800.attack_spells_delay_swing); // 8.4
+        assert_eq!(era_860.haste_speed_offsets, Some((24, 56))); // 8.60 wiki
+        assert_eq!(era_800.haste_speed_offsets, None);
+        assert!(era_860.unified_spell_text && !era_800.unified_spell_text); // 8.6
+        assert!(era_860.spell_rules_2007 && !era_800.spell_rules_2007); // 8.0, 8.60 shard only
         // 8.41 regen steps and premium band, 8.55 two-hour band, 1 per 10 min, no loot.
         assert_eq!(
             era_860.stamina_rules,
@@ -2120,6 +2175,11 @@ mod tests {
         era_860.weapon_extra_defense = era_800.weapon_extra_defense;
         era_860.monster_element_modifiers = era_800.monster_element_modifiers;
         era_860.house_items_need_invite = era_800.house_items_need_invite;
+        era_860.buff_spells = era_800.buff_spells;
+        era_860.attack_spells_delay_swing = era_800.attack_spells_delay_swing;
+        era_860.haste_speed_offsets = era_800.haste_speed_offsets;
+        era_860.unified_spell_text = era_800.unified_spell_text;
+        era_860.spell_rules_2007 = era_800.spell_rules_2007;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);

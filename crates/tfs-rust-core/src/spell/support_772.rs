@@ -94,6 +94,16 @@ pub(crate) struct SupportPrep772 {
     dest: Option<Position>,
 }
 
+impl SupportPrep772 {
+    /// A prep that only sets the mana `CheckMana` takes (the 8.4 party spells).
+    pub(crate) fn with_mana(mana: u32) -> Self {
+        Self {
+            mana: Some(mana),
+            ..Default::default()
+        }
+    }
+}
+
 fn step(pos: Position, dir: Direction) -> Option<Position> {
     let (dx, dy) = match dir {
         Direction::North => (0, -1),
@@ -128,6 +138,11 @@ impl GameWorld {
         let param = param.trim().trim_matches('"').trim();
         Some(match kind {
             Support::Summon => self.summon_precheck_772(actor, pos, param),
+            // From the summer 2007 update the mana goes even when the name is not online;
+            // the script then says so.
+            Support::FindPerson if self.mechanics.profile.spell_rules_2007 => {
+                Ok(SupportPrep772::default())
+            }
             Support::FindPerson => self
                 .identify_player_772(param)
                 .map(|_| SupportPrep772::default()),

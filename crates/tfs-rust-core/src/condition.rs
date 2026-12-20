@@ -61,6 +61,57 @@ pub enum ConditionData {
         /// Merge key for idempotence tests; larger `ticks` wins on refresh.
         ticks: i32,
     },
+    /// 8.4 buff spells and 8.0 skill potions ([`SpellBuff`]).
+    SpellBuff(Box<SpellBuff>),
+}
+
+/// Buff shows the "strengthened" icon (8.4 party and stance buffs).
+pub const BUFF_STRENGTHENED: u8 = 1;
+/// No weapon swings and no attack spells or runes (Protector, Swift Foot).
+pub const BUFF_NO_ATTACK: u8 = 2;
+/// No spells or runes at all (Protector).
+pub const BUFF_NO_SPELLS: u8 = 4;
+/// No healing, support or supply spells or runes (Sharpshooter).
+pub const BUFF_NO_SUPPORT_SPELLS: u8 = 8;
+
+/// Timed skill, magic level, speed and regeneration changes from an 8.4 buff spell or an
+/// 8.0 skill potion. The timer is the condition's: `Cycle` seconds, an `Event` every
+/// round, the effect gone at `Cycle == 0`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SpellBuff {
+    /// Flat change per combat skill, indexed like `Player::mdact_skills`.
+    pub skills: [i32; 7],
+    /// Flat magic level change.
+    pub magic: i32,
+    /// Flat speed change (go units, like `ConditionData::Speed`).
+    pub speed: i32,
+    /// `BUFF_*` bits.
+    pub flags: u8,
+    /// Hit points healed every `regen_interval` rounds while the player is fed.
+    pub regen_hp: i32,
+    pub regen_interval: i32,
+    /// Rounds left until the next regeneration tick.
+    pub regen_countdown: i32,
+    /// Server time the restrictions in `flags` end.
+    pub ends_ms: u64,
+}
+
+impl SpellBuff {
+    /// A buff lasting `seconds` (one `ProcessSkills` round each) from `now_ms`.
+    pub fn condition(self, sub_id: u32, seconds: i32, now_ms: u64) -> ActiveCondition {
+        let seconds = seconds.max(1);
+        let buff = Self {
+            ends_ms: now_ms.saturating_add(seconds as u64 * 1000),
+            ..self
+        };
+        ActiveCondition::new(
+            0,
+            sub_id,
+            ConditionType::Attributes,
+            ConditionData::SpellBuff(Box::new(buff)),
+            Some(seconds),
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

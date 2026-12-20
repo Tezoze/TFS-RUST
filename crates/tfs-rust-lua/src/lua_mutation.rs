@@ -114,6 +114,13 @@ pub struct ConditionApplySpec {
     pub mana_ticks: i32,
     /// `CONDITION_PARAM_OWNERGUID` — DoT credit when caster is offline / indirect.
     pub owner_guid: i32,
+    /// `CONDITION_PARAM_SKILL_*` flat changes (fist, club, sword, axe, distance,
+    /// shielding, fishing) of a `CONDITION_ATTRIBUTES`.
+    pub skills: [i32; 7],
+    /// `CONDITION_PARAM_STAT_MAGICPOINTS`.
+    pub magic_points: i32,
+    /// `CONDITION_PARAM_BUFF_SPELL`.
+    pub buff: bool,
 }
 
 /// Parameters for `Combat:execute()` — PC-3a. Built by the Lua `Combat:execute()`

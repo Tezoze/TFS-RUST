@@ -49,7 +49,7 @@ impl GameWorld {
         };
 
         let magic_level_percent = p.magic_percent(&self.mechanics.profile, &self.mechanics.hooks);
-        let magic_level = p.magic_level().clamp(0, 255) as u8;
+        let magic_level = (p.magic_level() + p.buff_magic()).clamp(0, 255) as u8;
         let base_magic = p.skills.maglevel.clamp(0, 255) as u8;
 
         let stats = PlayerStatsWire {

@@ -58,6 +58,20 @@ formulas = {
   -- Heal Friend (exura sio, 8.1): floor(level / 5) + magicLevel * x, x rolled from magicMin to magicMax.
   -- false keeps the 7.72 roll.
   healFriend = { magicMin = 10, magicMax = 14 },
+  -- 8.4 buff spells (utito/utamo tempo, utito/utamo tempo san, the four "mas sio" party spells)
+  -- and timed skill and magic-level conditions from scripts (the skill potions).
+  buffSpells = true,
+  -- 8.4: in group mode attack spells and runes hold the next weapon swing for their exhaust;
+  -- healing and support spells do not (tibia.com news 890).
+  attackSpellsDelaySwing = true,
+  -- Haste speed: base speed * 1.3 - haste, strong haste: base speed * 1.7 - strongHaste
+  -- (TibiaWiki "Formulae" rev 322095, 2010-08-22). false keeps the 7.72 30% and 70%.
+  hasteOffsets = { haste = 24, strongHaste = 56 },
+  -- 8.6: a cast shows the spell's words (plus its quoted parameter), not what was typed.
+  unifiedSpellText = true,
+  -- Summer 2007 (8.0): Find Person costs its mana even when the name is not online, and Heal Friend
+  -- does not heal through walls (TibiaWiki "Find Person" rev 257871, "Heal Friend" rev 277544).
+  spellRules2007 = true,
   -- Berserk (exori). "classic" is 7.72: magic-level damage times level / 25, costing level * 4 mana.
   -- "weapon" is the 8.0 summer update rework: a flat mana cost and a uniform roll between
   -- level / levelDiv + skill * attack * minMult + minBase and the same with maxMult and maxBase,
