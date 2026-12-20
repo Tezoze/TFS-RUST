@@ -184,6 +184,12 @@ pub trait ScriptHost {
     /// Clamps to `[0, max_mana]`; no combat animation path.
     fn player_add_mana(&mut self, creature_id: u64, mana_change: i32) -> ScriptResult<()>;
 
+    /// `player:addSoul(soulChange)` — TFS `luaPlayerAddSoul`; clamps to `[0, soul max]`.
+    fn player_add_soul(&mut self, creature_id: u64, soul_change: i32) -> ScriptResult<()> {
+        let _ = (creature_id, soul_change);
+        Err("player_add_soul: not supported by this host".into())
+    }
+
     /// `creature:addHealth(healthChange)` — TFS `luaCreatureAddHealth`.
     /// E4: HP clamp like `addMana` (not `combatChangeHealth`). 772 `Heal`
     /// in `DrinkPotion` (`magic.cc:2086`, `crskill.cc:58` `TSkill::Change`).

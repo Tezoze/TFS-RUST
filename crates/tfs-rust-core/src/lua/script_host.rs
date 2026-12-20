@@ -202,6 +202,13 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.lua_script_player_add_mana(creature_id, mana_change)
     }
 
+    fn player_add_soul(&mut self, creature_id: u64, soul_change: i32) -> ScriptResult<()> {
+        let cid = self
+            .resolve_creature_u64(creature_id)
+            .ok_or(ScriptError::CreatureNotFound)?;
+        self.add_soul(cid, soul_change)
+    }
+
     fn player_add_health(&mut self, creature_id: u64, health_change: i32) -> ScriptResult<()> {
         self.lua_script_player_add_health(creature_id, health_change)
     }

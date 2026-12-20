@@ -129,10 +129,10 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 | 810 | Healing and attack spells on separate exhaust | Mechanic | done (`spell_groups` from 810; attack 2 s, healing and support 1 s; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Healing needs magic level (heal formula moves to `level/5 + ml*x + y`) | Mechanic | done (`heal_coeff` additive from 810; `860.lua`) |
 | 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | done (`data/versions/860/scripts/actions/other/potions.lua`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
-| 810 | Enchanting gems and weapons at shrines | Content | not done: the shrines and occult teleporters are 8.1 map areas the 7.72 map lacks |
+| 810 | Enchanting gems and weapons at shrines | Content | done for 8.60 (`data/versions/860/scripts/actions/other/enchanting.lua`, keyed on the shrine, gem and weapon ids: a premium druid or sorcerer of level 30 charges a small gem of their element on its shrine for 300 mana and 2 soul; the charged gem makes the 15 enchantable weapons fiery, icy, earth or energy for 1000 charges, then they turn back, or the rainbow shield for 15 minutes; wiki `Enchanting` rev 275262, `Holy Shrines` rev 264379). The teleport archways to the shrines are plain map teleports: they come with the newer map |
 | 810 | Party shared experience: 2/3 level rule, 30 sqm of leader, ±1 floor, 2 min activity, equal split rounded up, stamina-reduced share, soul only if share ≥ level | Mechanic | done (`shared_exp`, `party.rs` `party_shares_experience`, `death.rs` `pool_shared_experience`; activity = attacking a non-summon monster or healing another member; starts off, the leader turns it on with `0xA8`; wiki `Updates/8.10` rev 282785, `Party` rev 230370) |
 | 810 | Party shields show shared-exp states | Wire | done (`caps.party_shared_exp_shields`): 5 / 6 shared, 7 / 8 blinking on the member who stops it, 9 / 10 not shared; resent when the state changes. The client takes 0-10 and blinks 7 and 8 (`CLIENT_860_SEND.md` §5.3) |
-| 810 | Swimming removes conditions; no invisibility or illusions in water | Content | not done: needs the 8.1 swimming areas, which the 7.72 map lacks |
+| 810 | Swimming removes conditions; no invisibility or illusions in water | Content | done for 8.60 (`data/versions/860/scripts/movements/other/swimming.lua` on the 8.60 swimming water, catalog 20629-20634: stepping in ends burning, electrified, poison, dazzled, cursed, freezing, drunk and slowed, ends invisibility and illusions and shows the swimmer outfit 267; skulled players are turned back; wiki `Swimming` rev 318404). The protection zone is the map's tile flag |
 | 810 | Spear range 6 → 3 | Content | done (860 catalog range 3, Spear rev 298402) |
 | 810 | Strike spells hit the current target | Mechanic | done (needTarget instants use the attack target, else the square in front) |
 | 810 | New spells and runes (frigo, tera, san, mort lines; see wiki file) and rune word changes; removed Poison Storm, Force Strike, Envenom, Ultimate Explosion | Content | done (`data/versions/860/scripts/spells`, `removed.txt`, additive spell formula from 810; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
@@ -321,12 +321,19 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   left (attribute 202, every version); before, a relog turned them into a damage-less timer
   counted in seconds. A poison is still not saved (its timer is the damage pool).
 
+- **Shrines and swimming (8.1).** Gem enchanting at the holy shrines and the enchanted
+  weapons, and the swimming water, as overlay scripts keyed on their 8.60 item ids, so they
+  work on a newer map that has them. Using a stack of gems on a shrine charges one gem (the
+  wiki gives the cost of one). An enchanted weapon whose charges run out turns back into the
+  plain weapon (its catalog `decay_to`). Lua has `player:getSoul()` and `player:addSoul()`.
+  The movements loader now reads the version overlays.
+
 - **NPC trades.** 159 NPCs open the 8.60 trade window on `trade` with their 8.60 goods and
   prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
 
 Not done yet: the bankers the 7.72 data lacks (Naji, Paulie, Finarfin, Jefrey, Jessica, Murim,
 Raffael, Znozel), 8.1-8.6 content that needs
-map areas the 7.72 map lacks (shrines, swimming, marriage, Island of Destiny), the captains'
+map areas the 7.72 map lacks (marriage, Island of Destiny), the captains'
 kick, switching the 8.4 spell pairs at an NPC (the 2010 wiki names no NPC or keyword), the creature attacks the wiki gives no 8.60
 numbers for (speed, armor, the demon's 8.11 haste and paralyze;
 [MONSTERS_860.md](MONSTERS_860.md)), and every row above still marked **check**.

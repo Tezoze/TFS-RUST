@@ -604,6 +604,12 @@ pub trait ScriptContext {
         None
     }
 
+    /// `player:getSoul()` — `Player::getSoul` (`player.h`), item bonuses included.
+    fn get_player_soul(&self, creature_id: ScriptCreatureId) -> Option<i32> {
+        let _ = creature_id;
+        None
+    }
+
     /// `player:getExperience()` — `Player::getExperience` (`player.h`).
     fn get_player_experience(&self, creature_id: ScriptCreatureId) -> Option<u64> {
         let _ = creature_id;

@@ -14,6 +14,7 @@
 //! (`tfs-code-hygiene.md`). Era knobs flow through `MechanicsProfile`/`FormulaHooks`;
 //! per-vocation `formula.melee_damage` from the cached `VocationProfile` snapshot.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::CombatType;
 
 use crate::combat::math::player_weapon_damage;
@@ -245,7 +246,7 @@ impl GameWorld {
     /// weapons model remaining uses via `count`). No-op for standard weapons (`charges == 0`).
     /// When `count` would reach 0, remove and destroy the item (772 `WearOutTarget` transform
     /// is unavailable in the TFS data pack — Delete is the domain-shaped outcome).
-    fn player_strike_weapon_wearout(&mut self, cid: CreatureId) {
+    pub(crate) fn player_strike_weapon_wearout(&mut self, cid: CreatureId) {
         let Some(weapon_iid) = self.player_get_weapon(cid, true) else {
             return;
         };
@@ -264,15 +265,24 @@ impl GameWorld {
     }
 
     /// Shared chargeable wearout — decrement `count`, or destroy when the last charge is spent.
+    /// A charged type with a `decay_to` (only the 8.60 enchanted weapons) turns back into
+    /// that type instead: the spent gem is gone, the weapon stays (TibiaWiki "Holy Shrines"
+    /// rev 264379).
     fn player_chargeable_item_wearout(&mut self, cid: CreatureId, iid: ItemId) {
-        let has_charges = {
+        let (has_charges, worn_to) = {
             let Some(item) = self.items.get(iid) else {
                 return;
             };
             let Some(it) = self.items_db.items.get(&item.item_type) else {
                 return;
             };
-            it.charges > 0
+            (
+                it.charges > 0,
+                u16::try_from(it.decay_to)
+                    .ok()
+                    .filter(|&t| t != 0)
+                    .map(ItemTypeId),
+            )
         };
         if !has_charges {
             return;
@@ -291,7 +301,10 @@ impl GameWorld {
         let Some(slot) = slot else {
             return;
         };
-        if destroy {
+        if destroy && let Some(to) = worn_to {
+            self.transform_item(iid, to, -1).log_refused();
+            self.player_check_combat_values(cid);
+        } else if destroy {
             self.internal_remove_item_from_inventory_slot(cid, slot, iid)
                 .log_refused();
             self.items.remove(iid);
