@@ -221,10 +221,11 @@ mod tests {
     }
 
     #[test]
-    fn protocol_800_removes_monster_and_adds_them_back_on_hit() {
+    fn protocol_860_removes_monster_and_adds_them_back_on_hit() {
+        // 8.41 true invisibility (`Updates/8.41` rev 231312); 8.0 keeps the 7.72 path.
         let mut world = beat_driven_test_world();
         world.codec =
-            tfs_rust_net::Codec::from_version(tfs_rust_common::ProtocolVersion::V800).expect("800");
+            tfs_rust_net::Codec::from_version(tfs_rust_common::ProtocolVersion::V860).expect("860");
         let player_pos = Position::new(100, 100, 7);
         let monster_pos = Position::new(101, 100, 7);
         ensure_walkable_tile(&mut world.map, player_pos, TEST_SYNTHETIC_GROUND_WP);
@@ -242,11 +243,11 @@ mod tests {
         let hide = opcodes(&world, conn);
         assert!(
             hide.contains(&0x6C),
-            "8.0 hide removes the monster from the tile, got {hide:?}"
+            "8.41 hide removes the monster from the tile, got {hide:?}"
         );
         assert!(
             !hide.contains(&0x8E),
-            "8.0 hide does not send an outfit packet, got {hide:?}"
+            "8.41 hide does not send an outfit packet, got {hide:?}"
         );
 
         world.sessions.outgoing.clear();

@@ -1,0 +1,17 @@
+# Negative for the 8.60 field durations (800 catalog: the non-PvP energy field 2135 lasts
+# 5 s, as in 7.72). On an 8.0 non-PvP world p1's energy field is gone after 10 s.
+name sim_800_pvp_field_rune_duration
+version 800
+world nonpvp
+seed 69
+beats 200
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 30
+skill p1 magic 20
+mana p1 500 500
+equip p1 left 3164 3
+at 5 p1 usewith 3164 left 102 2 0
+expect 6 tile 2 0 has 2135
+expect 200 tile 2 0 has 2135 0

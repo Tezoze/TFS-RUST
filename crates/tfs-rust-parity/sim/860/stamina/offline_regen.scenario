@@ -1,0 +1,22 @@
+# Offline stamina regeneration on 8.60 (860: offline_delay_seconds 600, regen_seconds 180,
+# happy_regen_seconds 600; stamina.rs `offline_regen`). Wiki `Stamina` rev 321565: stamina
+# comes back only while logged off, after 10 minutes, one minute per 3 minutes, and one per
+# 10 minutes in the top two hours. p1 (1000 min) relogs after 600 + 10 * 180 s: 1010.
+# p2 (2400, the band) after 600 + 5 * 600 s: 2405. p3 (1000) after 599 s: nothing yet.
+name sim_860_stamina_offline_regen
+version 860
+seed 43
+beats 4
+arena 5
+player p1 0 0
+stamina p1 1000
+offline p1 2400
+player p2 1 0
+stamina p2 2400
+offline p2 3600
+player p3 2 0
+stamina p3 1000
+offline p3 599
+expect 0 p1 stamina = 1010
+expect 0 p2 stamina = 2405
+expect 0 p3 stamina = 1000

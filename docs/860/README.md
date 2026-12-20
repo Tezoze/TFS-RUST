@@ -197,7 +197,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | done for the loss: `death_loss_fraction_841` (×0.7 promoted, ×0.92 per blessing) and `item_loss_permille_841` (containers 100/70/45/25/10/0%, items a tenth; `Death` rev 315355, `Blessings` rev 317823). Price by level done: Norf, Edala, Humphrey, Eremo and Pydar in `data/versions/860/npc/scripts` (written by `tools/npc-blessings-860/build_blessings_860.py`) charge 2,000 to level 30, 200 × (level − 20) to 119, 20,000 from 120, 10% off the spark with a phoenix egg (`Blessings` rev 317823, NPC pages rev 318113/317946/303374/317819/318157). Henricus added: all five blessings for 5.5 times one (`Blessing of the Inquisition` rev 270860), offered once quest value 8200 (the Inquisition Quest, not in the data) is set. Not done: the Pilgrimage of Ashes 50% (the quest is not in the data). Twist of Fate has no page before 2010-08-23, so it is not 8.60 |
 | 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `stamina_share`); regen only offline, checked: wiki `Stamina` rev 321565 "To regenerate stamina, you must be logged off". Spent only on creature kills that give experience, at least 2 minutes per kill (`stamina_rules.kill_minutes`, `stamina.rs` `spend_on_kill`; rev 321565 "only drained when you are gaining experience after killing a monster ... minimum ... two minutes"); the wiki gives no pace for a running hunt, so a kill within a minute after the paid time costs 1 minute (TFS) |
 | 841 | 2 s attack delay after floor change, teleport, travel, levitate, house kick | Mechanic | done (`pvp_rules.move_attack_delay_ms` 2000, `Updates/8.41` rev 231312): any floor change or move of more than one square; aggressive spells and runes get "You are exhausted" |
-| 841 | True invisibility: invisible creatures are not sent | Wire + Mechanic | **gated at 780** (`monster_invis_removes_from_tile`, citing 8.0 source); the wiki puts it at 8.41, so check |
+| 841 | True invisibility: invisible creatures are not sent | Wire + Mechanic | done (`monster_invis_removes_from_tile` gated `>= 841`, `Updates/8.41` rev 231312: "Invisible creatures will really be invisible for bots"; the OT 8.0 source did it earlier, CipSoft's 8.0 did not, so 8.0 now keeps the 7.72 looktype-0 outfit change). Sims `sim/860/pvp/true_invisibility`, `sim/800/pvp/no_true_invisibility` |
 
 ### 8.42
 
@@ -245,7 +245,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 |------|---------|------|------------|
 | 855 | No loot when top damage dealer has 14 h stamina or less | Mechanic | done (`stamina_rules.no_loot_minutes`, `death_defer.rs` `stamina_destroys_loot`) |
 | 855 | Happy hours: +50% for the first 2 h (down to hour 40); regen 1 per 10 min | Mechanic | done (`stamina_rules.happy_*`, `data/formulas/860.lua` `stamina.happyHour`) |
-| 855 | In-game name report dialog | Wire *(inferred)* | done (`caps.name_reports`, `0xF2` type 0, `rule_violation.rs` `player_report_860`): logged, answered with server `0xF2`. The 2-pending / 4-in-30-days limits need a customer-support system and are not kept |
+| 855 | In-game name report dialog | Wire *(inferred)* | done (`caps.name_reports`, `0xF2` type 0, `rule_violation.rs` `player_report_860`): logged, answered with server `0xF2`; the report is not held back by the action lockout (`receiving/gate.rs`; the simulation found every report dropped). The 2-pending / 4-in-30-days limits need a customer-support system and are not kept |
 | 855 | Faster kick after banishment | Mechanic | nothing to do: "The automatic bot detection tool is improved, players who receive a banishment will be kicked faster from the game than the next server save" (`Updates/8.55` rev 305973, news 1263). It concerns CipSoft's automatic bot detection, which this server does not have; the only banishment it gives (excessive unjust kills, `skulls.rs`) kicks at once in every version |
 
 ### 8.56 / 8.57 (May 2010)
@@ -253,7 +253,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 856 | Statement and bot reports in game | Wire + Mechanic | done (`caps.statement_reports`): every listener of a public-channel line gets its statement id; a statement report needs a statement the reporter heard, said by the named player |
-| 857 | NPCs and creatures cannot be reported | Mechanic | done (a name of an NPC or creature race, with no such player online, is refused) |
+| 857 | NPCs and creatures cannot be reported | Mechanic | done (a name of an NPC or creature race, with no such player online, is refused; NPCs in the world count too, so script NPCs without a declarative definition are refused) |
 
 ### 8.6 (Jun 2010)
 
@@ -344,6 +344,10 @@ numbers for (speed, armor, the demon's 8.11 haste and paralyze;
 [MONSTERS_860.md](MONSTERS_860.md)), and every row above still marked **check**.
 Party, channels and reports: report limits and
 customer-support handling need a website system; the `0xF2` answer texts are the shard's own.
+Simulations (`crates/tfs-rust-parity/sim/860/{party,chat,stamina,pvp}`) cover this area; not
+simulated: the death experience loss with blessings (the dead player leaves the lab's map;
+unit tests cover `death_loss_fraction_841`), the floor-change form of the 8.41 attack delay
+(the teleport form is), the world type names in `config.lua` (a config parse, unit-tested).
 PvP: the Pilgrimage of Ashes blessing discount and the Inquisition Quest that unlocks Henricus'
 blessing (quests not in the data), guild wars (declared on the website; no war tables). Creatures that cause
 freezing, dazzled or cursed: no 7.72 creature does in 8.60 (2010 wiki), and the data has no 8.x
@@ -388,8 +392,8 @@ Details in the ambiguity list of
 
 1. Account-name login: 8.30 (wiki) or 8.40 (OTClient)?
 2. War emblem byte: 8.53 (wiki) or 8.54 (OTClient)?
-3. Monster invisibility: Rust gates it at 780 from the 8.0 source, but the wiki
-   lists true invisibility in 8.41 (rev 231312). Kept at 780 so 8.0 is unchanged.
+3. Settled: monster invisibility follows the wiki, 8.41 (rev 231312); the 780 gate came from
+   the OT 8.0 source, not CipSoft's 8.0.
 4. Which talk-type and message-class table 8.0 to 8.31 used (OTClient folds them together).
 5. Settled: the wiki as of 8.60 (Updates/8.00 rev 167633) lists the level requirements but no
    penalty; "reduced by half" was added in 2019 (rev 780207). The 50% comes from TFS 8.60

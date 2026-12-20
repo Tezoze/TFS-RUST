@@ -93,7 +93,8 @@ fn caps_800_is_772_frame_with_addons_and_u16_icons() {
     assert!(caps.outfit_addons);
     assert!(caps.icons_u16);
     assert!(caps.hotkey_object_use);
-    assert!(caps.monster_invis_removes_from_tile);
+    // 8.41 (`Updates/8.41` rev 231312): 8.0 still sends invisible monsters, as 7.72.
+    assert!(!caps.monster_invis_removes_from_tile);
     assert!(!classic.hotkey_object_use);
     assert!(!classic.monster_invis_removes_from_tile);
     assert_eq!(caps.self_appear_opcode, classic.self_appear_opcode);

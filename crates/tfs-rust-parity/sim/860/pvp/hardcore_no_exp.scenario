@@ -1,0 +1,23 @@
+# 8.53 Hardcore PvP: no experience from player kills (860: pvp_rules.hardcore_pvp_rules;
+# death.rs). Wiki `Hardcore PvP` rev 286592: "you will not gain experience by killing
+# other players". On a hardcore world p1 kills p2 and gains nothing.
+name sim_860_pvp_hardcore_no_exp
+version 860
+world hardcore
+seed 68
+beats 200
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+expect 200 p2 dead
+expect 2..200 p1 exp delta = 0

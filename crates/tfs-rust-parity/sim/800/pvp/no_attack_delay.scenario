@@ -1,0 +1,23 @@
+# Negative for the 8.41 attack delay (800: pvp_rules.move_attack_delay_ms 0). Wiki
+# `Updates/8.41` rev 231312 dates the delay to 8.41. On 8.0 the sudden death rune right
+# after the teleport works: no "You are exhausted.", and the troll dies.
+name sim_800_pvp_no_attack_delay
+version 800
+seed 61
+beats 120
+arena 8
+origin 32000 32000 7
+item 1949 1 0
+teledest 1 0 32005 32000 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 1000 1000
+equip p1 left 3155 5
+monster m1 troll 5 3
+at 2 p1 go e
+at 8 p1 useon 3155 left m1
+expect 4 p1 pos 5 0
+expect 8..12 not p1 hears You are exhausted.
+expect 20 m1 dead

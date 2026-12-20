@@ -1,0 +1,22 @@
+# Negative for the 8.53 Hardcore PvP rule (800: hardcore_pvp_rules off). On an 8.0
+# PvP-enforced world a player kill still gives experience: p1 gains some for killing p2.
+name sim_800_pvp_hardcore_no_exp
+version 800
+world enforced
+seed 68
+beats 200
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+expect 200 p2 dead
+expect 2..200 p1 exp delta > 0

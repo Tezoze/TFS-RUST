@@ -1,0 +1,13 @@
+# Negative for the 7.9 trade split: 7.72 has one Trade channel (id 5, data/scripts/
+# chatchannels/trade.lua) open to characters without a vocation, and no Trade-Rookgaard.
+name sim_772_chat_trade_open
+version 772
+seed 51
+beats 10
+arena 5
+player p2 1 0
+level p2 20
+at 2 p2 openchannel 5
+at 4 p2 openchannel 8
+expect 3 p2 channel 5
+expect 5 not p2 channel 8

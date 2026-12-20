@@ -1,0 +1,35 @@
+# 8.1 shared experience, the 2-minute activity rule (860: shared_exp; party.rs
+# SHARED_EXP_ACTIVITY_ROUNDS 120). Wiki `Party` rev 230370: a member shares only if they
+# attacked a monster or healed a member in the last 2 minutes. Both fight a rat and the
+# shields go to sharing (6 / 5); with no fight for over 2 minutes (2400 beats of 50 ms)
+# they go back to blinking (8 / 7).
+name sim_860_party_shared_exp_activity
+version 860
+seed 35
+beats 3400
+arena 16
+player p1 0 0
+vocation p1 knight
+level p1 20
+skill p1 sword 60
+equip p1 right 3280
+player p2 0 1
+vocation p2 knight
+level p2 20
+monster m1 rat 14 0
+at 1 p1 party invite p2
+at 2 p2 party join p1
+at 3 p1 party share on
+at 4 p1 tactics 1 1 0
+at 4 p2 tactics 1 1 0
+at 10 p1 path e e e e e
+at 10 p2 path e e e e e
+at 100 p2 attack m1
+at 200 p1 attack m1
+expect 3..99 p2 got 0x91 @p1 08
+expect 100..400 p2 got 0x91 @p1 06
+expect 100..400 p1 got 0x91 @p2 05
+expect 400 m1 dead
+expect 401..2600 not p2 got 0x91 @p1 08
+expect 2600..3400 p2 got 0x91 @p1 08
+expect 2600..3400 p1 got 0x91 @p2 07

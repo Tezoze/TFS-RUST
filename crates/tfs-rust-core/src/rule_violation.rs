@@ -129,6 +129,12 @@ impl GameWorld {
         self.npcs_db
             .iter()
             .any(|n| n.name.eq_ignore_ascii_case(name))
+            // An NPC in the world that has no declarative definition (a script NPC).
+            || self.creatures.npc_ids().iter().any(|&id| {
+                self.creatures
+                    .get(id)
+                    .is_some_and(|k| k.base().name.eq_ignore_ascii_case(name))
+            })
             || self.monsters_db.monsters.contains_key(&name.to_lowercase())
     }
 

@@ -1,0 +1,26 @@
+# The party channel and loot messages are 8.4 (860 only: caps.party_channel, loot_message;
+# wiki `Party Channel` rev 254560). On 8.0 a party member cannot open channel 9 and a kill
+# sends no "Loot of" message.
+name sim_800_party_no_party_channel
+version 800
+seed 41
+beats 600
+arena 12
+player p1 0 0
+vocation p1 knight
+level p1 20
+skill p1 sword 60
+equip p1 right 3280
+player p2 0 1
+level p2 20
+monster m1 rotworm 6 0
+at 1 p1 party invite p2
+at 2 p2 party join p1
+at 6 p1 openchannel 9
+at 20 p1 tactics 1 1 0
+at 30 p1 attack m1
+expect 2..10 p1 hears has joined the party
+expect 10 not p1 channel 9
+expect 600 m1 dead
+expect 30..600 not p1 hears Loot of
+expect 30..600 not p2 hears Loot of

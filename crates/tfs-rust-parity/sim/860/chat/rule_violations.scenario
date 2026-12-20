@@ -1,0 +1,27 @@
+# The Rule Violations channel on the 8.60 talk modes (860: rule_request_772.rs on the 8.40
+# renumbered modes; docs/860/README.md "Rule Violations", CLIENT_860_SEND.md section 4 and
+# CLIENT_860_RECV.md section 2). p2 sends a request (0x96 mode 9); the gamemaster p1 opens the
+# queue (channel 3: 0xAE) and sees it as mode 9 with p2's level (0xAA ... u16 20, mode 9);
+# p1 processes it (0x9B), answers (mode 10: p2 gets mode 10), p2 replies (mode 11, reaches
+# p1), and p1 closes it (0x9C: p2 gets 0xB1).
+name sim_860_chat_rule_violations
+version 860
+seed 54
+beats 60
+arena 5
+player p1 0 0
+group p1 99
+account p1 4
+player p2 2 0
+level p2 20
+at 5 p2 send u8:0x96 u8:9 str:help_me_please
+at 10 p1 send u8:0x98 u16:3
+at 20 p1 send u8:0x9b name:p2
+at 25 p1 send u8:0x96 u8:10 name:p2 str:how_can_i_help?
+at 30 p2 send u8:0x96 u8:11 str:my_door
+at 40 p1 send u8:0x9c name:p2
+expect 10..12 p1 got 0xae 03 00
+expect 10..12 p1 got 0xaa 'Parity_p2' 14 00 09
+expect 25..28 p2 got 0xaa 0a 0f 00 'how_can_i_help?'
+expect 30..33 p1 got 0xaa 0b 07 00 'my_door'
+expect 40..43 p2 got 0xb1

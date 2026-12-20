@@ -311,7 +311,18 @@ another player.
 | `closetrade` | `0x80` |
 | `relog` | no packet: the player logs in again (new connection) from what their last `logout` saved (`build_player_save_data`, refreshed each beat until they leave the map; conditions, buffs and skill potions included). Needs an earlier `logout` that went through. |
 
-One-word texts (`comment`, `translation`) read `_` as a space and `-` as empty.
+One-word texts (`comment`, `translation`) read `_` as a space and `-` as empty. A report
+`<label>` written `=<Name>` sends that name as typed (`_` is a space) instead of a lab
+player's, for reports of NPCs and creatures.
+
+### More setup lines
+
+| line | sets |
+|---|---|
+| `stamina <player> <minutes>` | the stamina the player logs in with (default 2520) |
+| `offline <player> <seconds>` | the player logged out that long ago: the login applies the offline stamina regeneration (a relog after that time) |
+| `bless <player> <mask>` | the blessings bit mask (31 = all five) |
+| `world optional\|open\|hardcore` | the 8.53 names of `nonpvp`, `normal`, `enforced` |
 
 ### `expect`
 
@@ -339,7 +350,9 @@ fails (except `alive` / `dead`). `<op>` is `= != < <= > >=`; a bare number means
 | `hears [<filter>] <text...>` | a text message (`0xB4`) or speech (`0xAA`) the player got contains the text (case sensitive). Filters: `msg`, `msg:<class>`, `talk`, `talk:<mode>` (wire numbers of the scenario's version, after the 8.40 renumbering), `from:<label>` (speech by that creature) |
 | `channel <id>` | the player is in the chat channel |
 | `got <opcode>` | a packet starting with the opcode (`0x7a`) went to the player; the server queues one message per packet, so the login burst at beat 0 counts as its first opcodes only |
+| `got <opcode> <bytes...>` | such a packet whose bytes after the opcode contain the sequence: hex bytes (`05`, `0x05`), `@<label>` (that creature's `u32` id) and `'<text>'` (the text's bytes, `_` a space, no length): `got 0x91 @p1 06`, `got 0xf2 'Your_report_has_been_sent.'` |
 | `has <type> [[<op>] <n>]` | (tile) objects of the type on the tile, default `>= 1` |
+| `holds <type> [[<op>] <n>]` | (tile) the same, counting what lies inside containers on the tile (a corpse) |
 
 A failed line prints what was seen:
 
@@ -369,6 +382,14 @@ FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of
   negative), `sim/860/blessings` (price by level at the five blessers, Hardcore PvP,
   Henricus), `sim/860/houses` and `sim/800/houses` (kits, shutters, bed kits, protected
   yards), `sim/860/marriage`, `sim/860/destiny` (the Oracle's level rule and trip).
+- `sim/860/party`, `sim/860/chat`, `sim/860/stamina`, `sim/860/pvp` (and the same
+  folders under `sim/800`, mostly the negative cases): shared experience (bonus, level,
+  range and activity rules, the shields on the wire), the party channel and loot messages,
+  the trade channels, name / statement / bot reports and the Rule Violations channel,
+  stamina (half experience, none at 0, minutes per kill, no loot, the premium bonus,
+  offline regeneration), and the PvP rules from 8.41 to 8.60 (attack delay, Optional PvP
+  walk-through, stacking, self-defence and party PZ blocks, icons, black skull, kill
+  credit, Hardcore PvP, blessings and item loss, field durations, true invisibility).
 
 ### Not supported yet
 

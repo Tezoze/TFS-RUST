@@ -485,7 +485,7 @@ Existing fields (R: tfs-rust-common/src/protocol_version.rs:50-89):
 | `initial_buffer_position` | **8** | 2 length + 4 adler + 2 inner length |
 | `xtea_length_slack` | **6** | same framing as 1098 |
 | `hotkey_object_use` | true | ≥ 780 |
-| `monster_invis_removes_from_tile` | true | ≥ 780 (the wiki says 8.41; see the README) |
+| `monster_invis_removes_from_tile` | true | ≥ 841 (`Updates/8.41` rev 231312) |
 
 New fields needed:
 
