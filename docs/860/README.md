@@ -71,7 +71,7 @@ implemented; **check** = not verified.
 | 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | check |
 | 780 | Spawn blocking only counts the same floor | Mechanic | check |
 | 780 | Skinning and dusting (Obsidian Knife, Blessed Wooden Stake) | Content | check |
-| 780 | Busy boat captains still serve "bring me to" (premium) | Content | check |
+| 780 | Busy boat captains still serve "bring me to" (premium) | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row); 8.0 keeps the 7.72 busy captains |
 
 ### 7.81 / 7.82
 
@@ -88,10 +88,10 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 | 790 | Empty bag in an empty backpack slot after death | Mechanic | gated (`lifecycle.rs`, `< 790`) |
 | 790 | Outfit window shows the outfit name | Wire | check |
 | 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | shared (bank code exists) |
-| 790 | House furniture is player-placed; window shutters | Content | check |
+| 790 | House furniture is player-placed; window shutters | Content | not done: map content (houses, windows), and the map has no version overlay |
 | 790 | Slime poison weaker, cannot kill | Content | check |
 | 790 | Rookgaard trade channel (no-vocation only) | Mechanic | check |
-| 790 | Healers heal while busy | Content | check |
+| 790 | Healers heal while busy | Content | done for 8.60: from 8.2 no NPC is ever busy (see the 820 NPC channel row) |
 
 ### 7.92
 
@@ -128,10 +128,10 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 | 810 | Healing and attack spells on separate exhaust | Mechanic | done (`spell_groups` from 810; attack 2 s, healing and support 1 s; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
 | 810 | Healing needs magic level (heal formula moves to `level/5 + ml*x + y`) | Mechanic | done (`heal_coeff` additive from 810; `860.lua`) |
 | 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | done (`data/versions/860/scripts/actions/other/potions.lua`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
-| 810 | Enchanting gems and weapons at shrines | Content | check |
+| 810 | Enchanting gems and weapons at shrines | Content | not done: the shrines and occult teleporters are 8.1 map areas the 7.72 map lacks |
 | 810 | Party shared experience: 2/3 level rule, 30 sqm of leader, ±1 floor, 2 min activity, equal split rounded up, stamina-reduced share, soul only if share ≥ level | Mechanic | shared (1098 party code; split rules need an era check) |
 | 810 | Party shields show shared-exp states | Wire | check |
-| 810 | Swimming removes conditions; no invisibility or illusions in water | Content | check |
+| 810 | Swimming removes conditions; no invisibility or illusions in water | Content | not done: needs the 8.1 swimming areas, which the 7.72 map lacks |
 | 810 | Spear range 6 → 3 | Content | check |
 | 810 | Strike spells hit the current target | Mechanic | done (needTarget instants use the attack target, else the square in front) |
 | 810 | New spells and runes (frigo, tera, san, mort lines; see wiki file) and rune word changes; removed Poison Storm, Force Strike, Envenom, Ultimate Explosion | Content | done (`data/versions/860/scripts/spells`, `removed.txt`, additive spell formula from 810; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)) |
@@ -148,12 +148,12 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done for the channel (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Serving many players at once and `{keyword}` highlighting (NPC content) are not done |
+| 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Every NPC talks to many players at once with one session per player and is never busy or queued (`GameWorld::npc_policy`, `npc/focus.rs`; TibiaWiki `Updates/8.20` rev 298099). Keyword highlighting is client-side: the 8.60 client draws text between `{` and `}` in #20A0FF (font routine at `0x4b4707`); the server passes NPC text through unchanged. Which words CipSoft braced is NPC content with no 8.60 source for the 7.72 dialogues, so no braces are added |
 | 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | missing for era (only 10.98 layout) |
-| 820 | Quests can give experience | Content | check |
+| 820 | Quests can give experience | Content | engine ready (`player:addExperience`); the 8.2 quests (`Updates/8.20` rev 298099) are not in the 7.72 map |
 | 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | check |
 | 820 | Equipment that raises magic level and shielding; vocation and level limited armor | Mechanic + Content | check |
-| 820 | Cheese stackable | Content | check |
+| 820 | Cheese stackable | Content | done (8.60 catalog: cheese 3607 `Stackable`) |
 
 8.21 and 8.22 are content and balance patches.
 
@@ -178,10 +178,10 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 840 | "Strengthened" icon bit | Wire | check |
 | 840 | Support spells no longer delay weapon attacks | Mechanic | check |
 | 840 | Health potions no longer cure paralysis | Content | done (potions do not touch paralysis) |
-| 840 | Heavy armors knight/paladin-only | Content | check |
+| 840 | Heavy armors knight/paladin-only | Content | not done: the item catalog has no vocation field for armor and move events (TFS `movements.xml` equip rules) have no version overlay yet |
 | 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | Charge done; the pairs are missing (need skill-buff conditions) |
 | 840 | Wild Growth becomes a rune; Holy Missile rune | Content | done (overlay runes; the instant is in `removed.txt`) |
-| 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | check |
+| 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | not done: no banker in the data has a deposit dialogue (7.72 bankers only change coins, `data/npc/examples/banker.lua` is not loaded), and there is no 8.60 banker dialogue to copy |
 
 ### 8.41 (Mar 2009)
 
@@ -211,7 +211,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 850 | PZ-block and in-PZ icon bits | Wire | check |
 | 850 | Server Log channel: system messages split from Default | Wire + Mechanic | check |
 | 850 | GM-actions packet: 20 reasons (client-confirmed for 860) | Wire | missing (8.0 sends 32) |
-| 850 | Marriage, elemental amulets with charges, lighter spellbooks, protected house yards | Content | check |
+| 850 | Marriage, elemental amulets with charges, lighter spellbooks, protected house yards | Content | amulets done (8.60 catalog: 200 charges, Magma Amulet rev 235594); spellbook done (18.00 oz, Spellbook rev 312710); house yards done (`house_items_need_invite` from 850: an uninvited player cannot put items on house tiles, 7.72's NOTINVITED; `Updates/8.50` rev 320162). Marriage not done: Lynda's, Llathriel's and Ferus' ceremonies and Meluna are 8.5 NPCs and map areas the data lacks |
 
 8.51 and 8.52 are client fixes.
 
@@ -226,7 +226,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 853 | Stacking: top character takes clicked attacks; deeper characters cannot attack, cast area, loot or heal | Mechanic | check |
 | 853 | Snap-back on bumping | Mechanic | check |
 | 853 | Hardcore PvP: blessings allowed, no exp from player kills | Mechanic | check |
-| 853 | Rookgaard can only be left at level 8–9 | Content | check |
+| 853 | Rookgaard can only be left at level 8–9 | Content | not done: the Oracle teleports only levels 8 and 9 (The Oracle rev 317810, Rookgaard rev 314961), but its 8.53 answer to level 10+ is not recorded, and the 8.60 Oracle sends players to the Island of Destiny, which the 7.72 map lacks |
 
 ### 8.54 (Dec 2009)
 
@@ -260,13 +260,13 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | Runes and potions stackable (rune count is the stack count; weight per rune) | Content + Mechanic | done for runes (8.60 catalog flags them `Stackable`, as the 8.60 dat does); potions are in the catalog and stack too |
 | 860 | Auto-stacking into existing stacks (potions, runes, food, NPC money, products) | Mechanic | done (`container_autostack_any_slot` from 860) |
 | 860 | No loot bags: loot lies loose in the corpse | Content | check |
-| 860 | Key ring removed (Jewelled Backpack) | Content | check |
+| 860 | Key ring removed (Jewelled Backpack) | Content | done: catalog row 5801 is the jewelled backpack (17.00 oz, 22 slots, backpack slot; Key Ring rev 306130, Jewelled Backpack rev 314404; `FIXES_860`) |
 | 860 | Achievements | Mechanic | missing |
 | 860 | Unified spell text (only canonical words shown) | Mechanic | check |
 | 860 | Field runes on Optional PvP last as long as on Open PvP | Mechanic | check |
 | 860 | Statement reports from more channels | Mechanic | check |
-| 860 | Captains can kick blockers | Content | check |
-| 860 | Bank pays out only with enough capacity | Content | check |
+| 860 | Captains can kick blockers | Content | not done: `Updates/8.60` rev 320953 names the feature but not the captains, the keyword or where blockers go |
+| 860 | Bank pays out only with enough capacity | Content | not done: no banker with a withdraw dialogue (see the 840 bank row); `player:canCarryMoney` exists for one |
 
 The 8.60 client has the Rule Violations channel (Ctrl+R; client `0x9B`–`0x9D`, server `0xAE`–`0xB1`). The TFS 1.8
 downgrade does not implement it, so it comes from the 7.72 code TFS-RUST already has: done
@@ -302,15 +302,18 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
 
 - **NPC channel.** `caps.npc_channel` (820): dialogue answers go to their player only as
   `TALK_FROM_NPC`; the NPC tab's `TALK_TO_NPC` lines reach only NPCs; `0x9E` drops the player.
+  NPCs keep one conversation per player and serve many players at once.
 - **Rule Violations.** The 7.72 request queue on the 8.60 talk modes (`0xAE`-`0xB1` out,
   `0x9B`-`0x9D` in).
 - **Stamina.** `StaminaRules`: 8.41 offline regen steps and premium hour, 8.55 two-hour band
   and no loot at 14 h.
 
-- **NPC trades.** 158 NPCs open the 8.60 trade window on `trade` with their 8.60 goods and
+- **NPC trades.** 159 NPCs open the 8.60 trade window on `trade` with their 8.60 goods and
   prices ([NPC_TRADES_860.md](NPC_TRADES_860.md)).
 
-Not done yet: NPCs serving many players at once and keyword highlighting, the half
+Not done yet: banker dialogues (bank caps and capacity check), 8.1-8.6 content that needs
+map areas the 7.72 map lacks (shrines, swimming, marriage, Island of Destiny), heavy-armor
+vocation limits (no equip overlay), the captains' kick, the half
 experience in the last 14 h of stamina (7.8), the 8.4 party and skill-buff spells and the
 skill potions, creature attacks as of 8.60, and every row above still marked **check**.
 

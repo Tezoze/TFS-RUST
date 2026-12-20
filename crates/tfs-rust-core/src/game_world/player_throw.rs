@@ -595,6 +595,23 @@ impl GameWorld {
             }
         }
 
+        // 8.5: only a player invited to a house may put items on its tiles (yards and
+        // balconies are protected from trash thrown in from outside); 7.72's NOTINVITED.
+        if self.mechanics.profile.house_items_need_invite
+            && let Cylinder::Tile { pos } = to_cylinder
+            && let Some(crate::tile::Tile::House(h)) = self.map.get_tile(pos)
+            && !self.creatures.player(cid).is_some_and(|p| {
+                self.houses
+                    .is_invited(h.house_id, &crate::house::HouseVisitor::of(p))
+            })
+            && !crate::player_flags::has_player_flag(
+                self.player_group_flags(cid),
+                crate::player_flags::PLAYER_FLAG_CAN_EDIT_HOUSES,
+            )
+        {
+            return Err(ReturnValue::PlayerIsNotInvited);
+        }
+
         let dest_id = match to_cylinder {
             Cylinder::Inventory { player_id, slot } => {
                 self.get_player_inventory_item(player_id, slot)
@@ -2097,6 +2114,81 @@ mod push_reach_tests {
                 .open_container_entries(mover)
                 .is_empty(),
             "the pushed player's chest window closes"
+        );
+    }
+}
+
+#[cfg(test)]
+mod house_yard_tests {
+    //! 8.5: house yards are protected from items thrown in by uninvited players.
+    use super::*;
+    use crate::item::Item;
+    use crate::test_support::{
+        beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
+    };
+    use crate::tile::{HouseTile, Tile, TileBody};
+    use std::sync::Arc;
+    use tfs_rust_common::enums::ZoneType;
+    use tfs_rust_content::otb::ItemType;
+
+    const STONE: u16 = 1781;
+
+    fn throw_into_house(protected: bool) -> Result<(), ReturnValue> {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.house_items_need_invite = protected;
+        let mut db = (*world.items_db).clone();
+        db.items.insert(
+            ItemTypeId(STONE),
+            ItemType {
+                id: STONE,
+                server_id: STONE,
+                client_id: STONE,
+                flags: 1 << 6,
+                ..ItemType::default()
+            },
+        );
+        world.items_db = Arc::new(db);
+        let here = Position::new(100, 100, 7);
+        let yard = Position::new(101, 100, 7);
+        ensure_walkable_tile(&mut world.map, here, ItemTypeId(100));
+        world.map.insert_tile(
+            yard,
+            Tile::House(HouseTile {
+                inner: TileBody {
+                    ground: Some(ItemTypeId(100)),
+                    ground_item: None,
+                    stacks: None,
+                    flags: 0,
+                    zone: ZoneType::Normal,
+                },
+                house_id: 7,
+            }),
+        );
+        world.houses.ensure_houses([7]);
+        let cid = insert_player(&mut world, test_player("Thrower", here));
+        let stone = world.items.insert(Item::new_single(STONE));
+        world
+            .internal_add_item_to_tile(here, stone, CylinderFlags::NONE)
+            .expect("stone on the ground");
+        world.player_move_item(
+            ConnId(1),
+            cid,
+            here,
+            STONE,
+            1,
+            yard,
+            1,
+            stone,
+            Instant::now(),
+        )
+    }
+
+    #[test]
+    fn uninvited_player_cannot_throw_items_into_a_house_from_8_5() {
+        assert_eq!(throw_into_house(true), Err(ReturnValue::PlayerIsNotInvited));
+        assert_ne!(
+            throw_into_house(false),
+            Err(ReturnValue::PlayerIsNotInvited)
         );
     }
 }

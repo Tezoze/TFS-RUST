@@ -885,7 +885,15 @@ FIXES_860 = {
     3203: {'name': 'animate dead rune', 'article': 'an'},
     20237: {'description': 'This potion can only be consumed by sorcerers, druids and paladins of level 50 or higher.'},
     20238: {'description': 'This potion can only be consumed by sorcerers and druids of level 80 or higher.'},
+    # 8.6 replaced every key ring by a jewelled backpack (the 8.60 client draws 5801 as
+    # one): TibiaWiki Key Ring rev 306130, Jewelled Backpack rev 314404 (17.00 oz,
+    # volume 22); the backpack slot from TFS 8.60 items.xml.
+    5801: {'name': 'jewelled backpack', 'weight': 1700, 'container_size': 22,
+           'slot_type': 'Backpack'},
 }
+
+# FIXES_860 fields written as bare RON values (numbers are always bare).
+RAW_FIELDS = {'slot_type', 'weapon_type', 'group'}
 
 
 def apply_fixes(e, stats):
@@ -894,7 +902,8 @@ def apply_fixes(e, stats):
         if k == 'name':
             e = re.sub(r'(Item\(id: \d+, name: )"(?:[^"\\]|\\.)*"', lambda m: m.group(1) + ron_str(v), e, count=1)
         else:
-            e = set_field(e, k, ron_str(v))
+            raw = isinstance(v, int) or k in RAW_FIELDS
+            e = set_field(e, k, str(v) if raw else ron_str(v))
         stats['8.60 fixes'] += 1
     return e
 

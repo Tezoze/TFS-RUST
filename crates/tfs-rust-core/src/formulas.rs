@@ -687,6 +687,10 @@ pub struct MechanicsProfile {
     pub stamina_drain_seconds: u32,
     /// The 8.41 and 8.55 stamina rules (happy hours, offline regen steps, no loot).
     pub stamina_rules: StaminaRules,
+    /// 8.5: house yards and balconies are protected from trash thrown in from outside
+    /// (TibiaWiki `Updates/8.50` rev 320162): only a player invited to the house may
+    /// move an item onto its tiles. 7.72 only stops uninvited players from walking in.
+    pub house_items_need_invite: bool,
     /// Monster CASTING cadence. `machineGun` is 772 (every idle). `round` is the
     /// shared distance clock measured on the 7.7 leak and live servers.
     pub monster_spells: MonsterSpellTuning,
@@ -1010,6 +1014,7 @@ impl MechanicsProfile {
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
                 stamina_rules: StaminaRules::for_version(version.raw()),
+                house_items_need_invite: version.raw() >= 850,
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             // 10.98 keeps the 7.72 values wherever the TFS number has no CipSoft source:
@@ -1106,6 +1111,7 @@ impl MechanicsProfile {
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
                 stamina_rules: StaminaRules::CLASSIC,
+                house_items_need_invite: false,
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             other => unreachable!("unsupported protocol version {other}"),
@@ -2001,6 +2007,7 @@ mod tests {
         assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1
         assert!(!era_800.weapon_element_damage && !era_800.weapon_extra_defense);
         assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
+        assert!(era_860.house_items_need_invite && !era_800.house_items_need_invite); // 8.5
         // 8.41 regen steps and premium band, 8.55 two-hour band, 1 per 10 min, no loot.
         assert_eq!(
             era_860.stamina_rules,
@@ -2026,6 +2033,7 @@ mod tests {
         era_860.weapon_element_damage = era_800.weapon_element_damage;
         era_860.weapon_extra_defense = era_800.weapon_extra_defense;
         era_860.monster_element_modifiers = era_800.monster_element_modifiers;
+        era_860.house_items_need_invite = era_800.house_items_need_invite;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);
