@@ -1,0 +1,33 @@
+# 8.41 death penalty up to level 24 (wiki `Death` rev 315355: "From Level 1-24 a player
+# will lose 10% of his experience points, skill tries and spent mana"). A level-20 druid
+# (98,800 exp, `Experience Formula` rev 296138) loses 9,880: 88,920, level 19 (83,400). Magic
+# level 20 (91,640 mana, `Formulae` rev 322095) loses 9,164: 82,476, magic level 19 (81,854.4)
+# with 621.6 of 9,782.8 spent (6 %).
+name sim_860_death_penalty_low_level
+version 860
+world normal
+seed 72
+beats 140
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 druid
+level p2 20
+hp p2 5 245
+mana p2 100 395
+skill p2 magic 20
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 120 p2 relog
+expect 100 p2 dead
+expect 121 p2 exp = 88920
+expect 121 p2 level = 19
+expect 121 p2 maglevel = 19
+expect 121 p2 magpercent = 6
+expect 121 p2 manaspent >= 621
+expect 121 p2 manaspent <= 622

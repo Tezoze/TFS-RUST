@@ -1,0 +1,60 @@
+# 8.0 death penalty: the 7.72 flat rule (800: death_penalty_model Flat, `death_penalty`
+# 10 / 7 / 1). Wiki before 8.1: `Death` rev 131017 (2007-12-11): "10% loss of all skills ...
+# 10% loss of experience (Can be reduced. See blessings, promotion)"; `Blessings` rev 123502
+# (2007-10-02): "A character loses 10% of his experience when he dies, but promoted players
+# only lose 7%. Each blessing decreases the percentage by 1%". Level 50 = 1,847,300 exp
+# (`Experience Formula`). p2 (druid, no blessing): 184,730 lost, 1,662,570, level 48 (the 8.41
+# curve would leave level 49); magic level 20 (91,640 mana, 1600 * 1.1^ML) loses 9,164:
+# magic level 19 with 621.6 of 9,782.8 spent (6 %). p3 (2 blessings): 8 %, 147,784 lost,
+# 1,699,516, level 48. p4 (premium elder druid, 5 blessings): 7 - 5 = 2 %, 36,946 lost,
+# 1,810,354, level 49.
+name sim_800_death_flat_penalty
+version 800
+world normal
+seed 80
+beats 340
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 druid
+level p2 50
+hp p2 5 300
+skill p2 magic 20
+player p3 -1 0
+vocation p3 druid
+level p3 50
+hp p3 5 300
+bless p3 3
+player p4 0 1
+premium p4
+vocation p4 elder_druid
+level p4 50
+hp p4 5 300
+bless p4 31
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 100 p1 attack p3
+at 200 p1 attack p4
+at 320 p2 relog
+at 320 p3 relog
+at 320 p4 relog
+expect 99 p2 dead
+expect 199 p3 dead
+expect 299 p4 dead
+expect 321 p2 exp = 1662570
+expect 321 p2 level = 48
+expect 321 p2 maglevel = 19
+expect 321 p2 magpercent = 6
+expect 321 p2 manaspent >= 621
+expect 321 p2 manaspent <= 622
+expect 321 p3 exp = 1699516
+expect 321 p3 level = 48
+expect 321 p3 blessings = 0
+expect 321 p4 exp = 1810354
+expect 321 p4 level = 49
+expect 321 p4 blessings = 0

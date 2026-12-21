@@ -1,0 +1,57 @@
+# 8.0 amulet of loss (wiki `Death` rev 131017: "If you buy an AoL, you will not drop any items
+# when you die, however your amulet will disappear. If you have a Red Skull, everything you
+# wear will fall off - even if you have an AoL. The AoL will still disappear."). p2 keeps its
+# backpack and armor and loses the amulet. p3, red-skulled after its third unjust kill
+# today (p4), loses everything to its corpse and the amulet is gone.
+name sim_800_death_amulet_of_loss
+version 800
+world normal
+seed 82
+beats 360
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+equip p2 neck 3057
+equip p2 torso 3357
+equip p2 bag 2854
+player p3 -1 0
+vocation p3 knight
+level p3 50
+hp p3 30 1000
+skill p3 sword 60
+equip p3 right 3280
+equip p3 neck 3057
+equip p3 torso 3357
+equip p3 bag 2854
+murder p3 600
+murder p3 700
+player p4 -2 0
+vocation p4 knight
+level p4 50
+hp p4 5 1000
+at 1 p1 tactics 1 0 0
+at 1 p3 tactics 1 0 0
+at 2 p1 attack p2
+at 2 p3 attack p4
+at 120 p2 relog
+at 130 p1 attack p3
+expect 100 p2 dead
+expect 100 tile 1 0 holds 3057 0
+expect 100 tile 1 0 holds 2854 0
+expect 121 p2 slot neck empty
+expect 121 p2 slot torso 3357
+expect 121 p2 slot bag 2854
+expect 100 p4 dead
+expect 100 p3 skull red
+expect 340 p3 dead
+expect 340 tile -1 0 holds 3357 1
+expect 340 tile -1 0 holds 2854 1
+expect 340 tile -1 0 holds 3057 0

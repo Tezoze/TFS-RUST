@@ -145,6 +145,10 @@ pub enum Stat {
     /// The level the client is shown (`shown<skill>`, `shownmagic`): the saved one plus
     /// equipment, the 8.4 buffs and the skill potions.
     Shown(TriesOf),
+    /// The magic level progress in percent, as the player data shows it.
+    MagPercent,
+    /// The blessings bit mask.
+    Blessings,
 }
 
 /// Which skill's progress a `<skill>tries` stat reads.
@@ -199,6 +203,8 @@ impl Stat {
             "shownshielding" => Self::Shown(TriesOf::Shielding),
             "shownfishing" => Self::Shown(TriesOf::Fishing),
             "shownmagic" => Self::Shown(TriesOf::Magic),
+            "magpercent" => Self::MagPercent,
+            "blessings" => Self::Blessings,
             _ => return None,
         })
     }

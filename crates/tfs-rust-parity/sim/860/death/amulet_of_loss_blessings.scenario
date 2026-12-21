@@ -1,0 +1,35 @@
+# Amulet of loss with blessings on 8.60 (wiki `Death` rev 315355: "You can still use an
+# Amulet of Loss to avoid dropping Equipment, if you wear an AoL when you have blessings you
+# will lose both the AoL and the blessings"). p2 wears an amulet of loss, a plate armor and a
+# backpack and has two blessings: nothing drops, the amulet and the blessings are spent.
+name sim_860_death_amulet_of_loss_blessings
+version 860
+world normal
+seed 77
+beats 140
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+equip p2 neck 3057
+equip p2 torso 3357
+equip p2 bag 2854
+bless p2 3
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 120 p2 relog
+expect 100 p2 dead
+expect 100 tile 1 0 holds 2854 0
+expect 100 tile 1 0 holds 3357 0
+expect 100 tile 1 0 holds 3057 0
+expect 121 p2 slot neck empty
+expect 121 p2 slot torso 3357
+expect 121 p2 slot bag 2854
+expect 121 p2 blessings = 0

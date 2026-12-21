@@ -309,7 +309,7 @@ another player.
 | `questlog`, `questline <id>` | `0xF0`, `0xF1` |
 | `vip add\|remove <label>` | `0xDC`, `0xDD` |
 | `closetrade` | `0x80` |
-| `relog` | no packet: the player logs in again (new connection) from what their last `logout` saved (`build_player_save_data`, refreshed each beat until they leave the map; conditions, buffs and skill potions included). Needs an earlier `logout` that went through. |
+| `relog` | no packet: the player logs in again (new connection) from what their last `logout` saved (`build_player_save_data`, refreshed each beat until they leave the map; conditions, buffs and skill potions included). Needs an earlier `logout` that went through, or a death: the lab keeps the save the death writes (`GameWorld::save_capture`: losses, spent blessings, temple position, respawn hit points and mana, what the corpse did not take), so the dead player's record can be checked after the relog. |
 
 One-word texts (`comment`, `translation`) read `_` as a space and `-` as empty. A report
 `<label>` written `=<Name>` sends that name as typed (`_` is a space) instead of a lab
@@ -339,7 +339,7 @@ fails (except `alive` / `dead`). `<op>` is `= != < <= > >=`; a bare number means
 
 | check | passes when |
 |---|---|
-| `<stat> [delta] [<op>] <n>` | `hp maxhp mana maxmana level exp soul stamina speed balance cap freecap maglevel fist club sword axe distance shielding fishing`, the progress `fisttries clubtries swordtries axetries distancetries shieldingtries fishingtries manaspent`, or the level the client is shown, with equipment, 8.4 buffs and skill potions: `shownfist shownclub shownsword shownaxe showndistance shownshielding shownfishing shownmagic`. `speed` is what the client is told; `cap` and `freecap` are in the server's units. Monsters have `hp`, `maxhp` and `speed`. |
+| `<stat> [delta] [<op>] <n>` | `hp maxhp mana maxmana level exp soul stamina speed balance cap freecap maglevel fist club sword axe distance shielding fishing`, the progress `fisttries clubtries swordtries axetries distancetries shieldingtries fishingtries manaspent`, or the level the client is shown, with equipment, 8.4 buffs and skill potions: `shownfist shownclub shownsword shownaxe showndistance shownshielding shownfishing shownmagic`. `magpercent` is the magic level progress the player data shows, `blessings` the bit mask. `speed` is what the client is told; `cap` and `freecap` are in the server's units. Monsters have `hp`, `maxhp` and `speed`. |
 | `pos <dx> <dy> [<dz>]` | the creature stands there (relative to the arena centre) |
 | `condition <type>` | a condition of the type is active: `poison fire energy bleeding haste paralyze outfit invisible light manashield infight drunk exhaust_weapon exhaust_combat exhaust_heal exhaust_group muted channel_muted yell_ticks attributes freezing dazzled cursed pz regeneration` |
 | `skull none\|yellow\|green\|white\|red\|black\|orange` | the skull (a player's as it sees itself) |
@@ -390,6 +390,12 @@ FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of
   offline regeneration), and the PvP rules from 8.41 to 8.60 (attack delay, Optional PvP
   walk-through, stacking, self-defence and party PZ blocks, icons, black skull, kill
   credit, Hardcore PvP, blessings and item loss, field durations, true invisibility).
+- `sim/860/death`, `sim/800/death`: a player's death played out to the relog: the 8.41
+  curve (levels 20, 50, 100; magic level and fishing lose the same percent), blessings and
+  promotion, item loss by blessing count (fixed seed), red and black skull (40 hit points,
+  no mana), the amulet of loss, Hardcore PvP; on 8.0 the flat 10 / 7 % minus 1 % a
+  blessing, containers always lost, the 7.9 empty bag and `0x28` dialog
+  (`no_bag_no_dialog_772` is the 7.72 side).
 - `sim/860/monsters`, `sim/860/combat`, `sim/860/items` (and the same folders under
   `sim/800`): 8.60 creature hit points and experience, element modifiers and the ice, holy
   and death immunities, loose loot and the loot message, loot protection, skinning, dusting,

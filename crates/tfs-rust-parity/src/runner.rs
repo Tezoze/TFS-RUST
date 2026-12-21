@@ -2019,6 +2019,8 @@ fn drive(
     }
 
     let mut saved: HashMap<String, tfs_rust_db::player::PlayerSaveData> = HashMap::new();
+    // No database: keep the saves (a dead player's, for `relog`) instead of writing them.
+    world.save_capture = Some(Vec::new());
     let mut logging_out: std::collections::HashSet<String> = std::collections::HashSet::new();
     for b in 1..=scenario.beats {
         beat.set(i64::from(b));
@@ -2115,6 +2117,7 @@ fn drive(
         // No database in the lab: a bank transfer to a name nobody online has finds no one.
         world.answer_bank_lookups_without_database();
         world.advance_beat(scenario.delay_for(b, beat_ms));
+        keep_death_saves(world, &actors, &mut saved);
         let out = emit_wire(world, scenario, &actors, i64::from(b), raw);
         emit_tiles(world, &mut watches, i64::from(b), raw);
         emit_states(world, &mut actors, i64::from(b), raw, scenario.minfo);
@@ -2156,6 +2159,30 @@ fn snapshot_saves(
     Ok(())
 }
 
+/// The saves a death wrote this beat (`finalize_creature_death`: experience and skills
+/// lost, blessings spent, temple position, respawn hit points and mana, what the corpse
+/// did not take), kept for the dead player's `relog`.
+fn keep_death_saves(
+    world: &mut GameWorld,
+    actors: &[Actor],
+    saved: &mut HashMap<String, tfs_rust_db::player::PlayerSaveData>,
+) {
+    let Some(capture) = world.save_capture.as_mut() else {
+        return;
+    };
+    for (reason, data) in capture.drain(..) {
+        if reason != "death" {
+            continue;
+        }
+        if let Some(a) = actors
+            .iter()
+            .find(|a| data.player.name == format!("Parity {}", a.label))
+        {
+            saved.insert(a.label.clone(), data);
+        }
+    }
+}
+
 /// `relog` commands of beat `b`: each player logs in again from what their last `logout`
 /// saved, on a new connection, before the beat's packets (as a login joins the game loop).
 fn relog_players(
@@ -2182,7 +2209,7 @@ fn relog_players(
         }
         let save = saved
             .remove(&cmd.label)
-            .ok_or_else(|| anyhow!("beat {b}: relog of {} without a logout", cmd.label))?;
+            .ok_or_else(|| anyhow!("beat {b}: relog of {} without a logout or death", cmd.label))?;
         let loaded = LoadedPlayerData {
             player: save.player,
             premium_ends_at: if scenario.premium.contains(&cmd.label) {

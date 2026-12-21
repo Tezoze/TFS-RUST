@@ -77,6 +77,10 @@ fn stat_value(world: &GameWorld, cid: CreatureId, stat: Stat) -> Option<i64> {
             };
             i64::try_from(v).unwrap_or(i64::MAX)
         }
+        Stat::MagPercent => {
+            i64::from(p.magic_percent(&world.mechanics.profile, &world.mechanics.hooks))
+        }
+        Stat::Blessings => i64::from(p.blessings),
         // What `send_player_skills` and the player data tell the client.
         Stat::Shown(TriesOf::Magic) => i64::from(p.magic_level() + p.buff_magic()),
         Stat::Shown(of) => {

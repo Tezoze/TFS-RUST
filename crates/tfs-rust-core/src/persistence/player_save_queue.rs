@@ -420,6 +420,10 @@ impl GameWorld {
         if datas.is_empty() {
             return;
         }
+        if let Some(capture) = self.save_capture.as_mut() {
+            capture.extend(datas.into_iter().map(|d| (reason, d)));
+            return;
+        }
         let houses = self.take_linked_house_saves(&mut datas);
         self.queue_save_job(datas, houses, None, reason);
     }
