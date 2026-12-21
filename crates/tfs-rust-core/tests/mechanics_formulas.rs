@@ -8,9 +8,9 @@ use std::path::PathBuf;
 
 use tfs_rust_common::ProtocolVersion;
 use tfs_rust_core::formulas::{
-    ArmorReduction, BerserkModel, BerserkTuning, DestroyableStoneTuning, DistanceKeep,
-    FishingTuning, MechanicsProfile, PathCostModel, PathSearchModel, PlayerSpeedModel,
-    SpawnNearPlayer, SpellFormulaMode, StepSpeedModel, WeakestTargetMetric, load_mechanics,
+    ArmorReduction, BerserkModel, BerserkTuning, DistanceKeep, MechanicsProfile, PathCostModel,
+    PathSearchModel, PlayerSpeedModel, SpawnNearPlayer, SpellFormulaMode, StepSpeedModel,
+    WeakestTargetMetric, load_mechanics,
 };
 
 /// Workspace `data/` dir (two levels up from this crate's manifest).
@@ -43,10 +43,6 @@ fn shipped_1098_formulas_match_era_defaults() {
     assert_eq!(p.attack_speed_ms, 0);
     assert_eq!(p.step_speed, StepSpeedModel::TfsLog);
     assert_eq!(p.step_beat_ms, 50);
-    assert_eq!(p.fishing, defaults.fishing);
-    assert_eq!(p.destroyable_stone, defaults.destroyable_stone);
-    assert_eq!(p.fishing, FishingTuning::classic_772());
-    assert_eq!(p.destroyable_stone, DestroyableStoneTuning::tvp_pick());
 }
 
 #[test]
@@ -83,8 +79,6 @@ fn shipped_772_formulas_match_profile_defaults() {
     assert_eq!(p.conditions.energy.ticks, 10);
     assert_eq!(p.fight_modes.offensive_atk, 1.20);
     assert_eq!(p.fight_modes.defensive_def, 1.80);
-    assert_eq!(p.fishing, FishingTuning::classic_772());
-    assert_eq!(p.destroyable_stone, DestroyableStoneTuning::tvp_pick());
     // Tier-2 hooks are unset by default in the shipped file → native fast path.
     assert!(m.hooks.weapon_damage(10, 50, 1, 8).is_none());
 }

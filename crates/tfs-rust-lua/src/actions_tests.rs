@@ -179,65 +179,106 @@ fn gap4_skill_and_destroyable_stone_present_after_lib_load() {
     assert!(action_ids.get::<i32>("citizenship").is_err());
 }
 
-/// Gap 6: era tool numbers come from `data/formulas/<v>.lua`, not the scripts.
+/// `860.lua` builds on `800.lua` (`formulas.base`): scripts see the two files merged.
 #[test]
-fn gap6_era_formulas_supply_pick_and_fishing_numbers() {
+fn era_formulas_860_are_laid_over_800() {
     let data_root = workspace_data_root();
-    if !data_root.join("formulas/772.lua").exists() {
+    if !data_root.join("formulas/860.lua").exists() {
         eprintln!("formulas not present — skipping");
         return;
     }
-
     let runtime = LuaRuntime::new().expect("runtime init");
-    inject_era_formulas(&runtime, &data_root, 772).expect("772 formulas");
-    let globals = runtime.lua.globals();
-    let formulas: mlua::Table = globals.get("formulas").expect("formulas");
-    let fishing: mlua::Table = formulas.get("fishing").expect("formulas.fishing");
-    let model: String = fishing.get("model").expect("fishing.model");
-    assert_eq!(model, "probe", "772 moveuse.dat TestSkill Probe");
-    let diff: i32 = fishing.get("diff").expect("fishing.diff");
-    let prob: i32 = fishing.get("prob").expect("fishing.prob");
-    assert_eq!((diff, prob), (80, 50), "TestSkill (User,Fishing,80,50)");
-    let stone: mlua::Table = formulas
-        .get("destroyableStone")
-        .expect("formulas.destroyableStone");
-    assert_eq!(stone.get::<i32>("chance").expect("chance"), 40);
-    assert_eq!(stone.get::<i32>("selfDamage").expect("selfDamage"), -50);
-    let other: mlua::Table = formulas.get("otherActions").expect("formulas.otherActions");
-    assert!(
-        !other.get::<bool>("changeGold").expect("changeGold"),
-        "772 has no coin-exchange on use"
-    );
-    assert!(
-        !other
-            .get::<bool>("extraInstruments")
-            .expect("extraInstruments"),
-        "772 has no bongo/war drum/pipe-2099 UseEvent"
-    );
-    let success: mlua::Function = formulas
-        .get("fishingSuccess")
-        .expect("formulas.fishingSuccess");
-    let _: bool = success.call(10).expect("fishingSuccess(10)");
+    inject_era_formulas(&runtime, &data_root, 860).expect("860 formulas");
+    let merged: bool = runtime
+        .lua
+        .load(
+            r"local f, r = formulas, rules
+               return f.base == nil
+                 and f.combat.roll.randomMax == 99
+                 and f.magic.berserk.mana == 115 and f.magic.berserk.levelDiv == 5
+                 and f.experience.stamina.hours == 42 and f.experience.stamina.halfExpMinutes == 840
+                 and r.bank.juniorLimit == 1000
+                 and r.pvp.lootProtectionMs == 10000 and r.pvp.blackSkullDays == 45",
+        )
+        .eval()
+        .expect("eval");
+    assert!(merged);
+}
 
-    inject_era_formulas(&runtime, &data_root, 1098).expect("1098 formulas");
-    let formulas: mlua::Table = runtime.lua.globals().get("formulas").expect("formulas");
-    let fishing: mlua::Table = formulas.get("fishing").expect("formulas.fishing");
-    let model: String = fishing.get("model").expect("fishing.model");
-    assert_eq!(model, "probe", "1098 keeps the 772 TestSkill Probe");
-    let diff: i32 = fishing.get("diff").expect("fishing.diff");
-    let prob: i32 = fishing.get("prob").expect("fishing.prob");
-    assert_eq!((diff, prob), (80, 50), "TestSkill (User,Fishing,80,50)");
-    let other: mlua::Table = formulas.get("otherActions").expect("formulas.otherActions");
+#[test]
+fn era_formulas_base_chain_merges_and_stops_on_a_loop() {
+    let dir = std::env::temp_dir().join(format!("tfs_era_base_{}", std::process::id()));
+    let formulas = dir.join("formulas");
+    std::fs::create_dir_all(&formulas).expect("mkdir");
+    std::fs::write(
+        formulas.join("1.lua"),
+        "formulas = { a = { x = 1, y = 2 }, list = { 1, 2, 3 }, off = { z = 1 } }\n\
+         function getDefense() return 1 end\nfunction getAttackSpeed() return 1 end\n",
+    )
+    .expect("write");
+    std::fs::write(
+        formulas.join("2.lua"),
+        "formulas = { base = 1, a = { y = 5 }, list = { 9 }, off = false }\n\
+         rules = { bank = { juniorLimit = 7 } }\nfunction getDefense() return 2 end\n",
+    )
+    .expect("write");
+    std::fs::write(formulas.join("3.lua"), "formulas = { base = 3 }\n").expect("write");
+
+    let lua = mlua::Lua::new();
+    crate::exec_era_formulas(&lua, &dir, 2).expect("layered");
+    let merged: bool = lua
+        .load(
+            r"local f = formulas
+              return f.base == nil and f.a.x == 1 and f.a.y == 5 and #f.list == 1
+                and f.list[1] == 9 and f.off == false and rules.bank.juniorLimit == 7
+                and getDefense() == 2 and getAttackSpeed() == 1",
+        )
+        .eval()
+        .expect("eval");
+    assert!(merged);
+
+    // A file without `rules` does not keep the previous file's.
+    crate::exec_era_formulas(&lua, &dir, 1).expect("flat");
     assert!(
-        other.get::<bool>("changeGold").expect("changeGold"),
-        "1098 TFS change_gold is enabled"
+        lua.globals()
+            .get::<mlua::Value>("rules")
+            .expect("rules")
+            .is_nil()
     );
+
+    assert!(crate::exec_era_formulas(&lua, &dir, 3).is_err());
+    assert!(crate::exec_era_formulas(&lua, &dir, 4).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The pick and fishing numbers are 7.72 constants and live in the tool scripts; the 10.98
+/// extras are gated on the client version.
+#[test]
+fn tool_scripts_hold_the_pick_and_fishing_numbers() {
+    let scripts = workspace_data_root().join("scripts/actions");
+    if !scripts.join("tools/fishing_rod.lua").exists() {
+        eprintln!("data pack not present — skipping");
+        return;
+    }
+    let read = |rel: &str| std::fs::read_to_string(scripts.join(rel)).expect(rel);
+
+    let rod = read("tools/fishing_rod.lua");
     assert!(
-        other
-            .get::<bool>("extraInstruments")
-            .expect("extraInstruments"),
-        "1098 TFS extras: bongo / war drum / pipe 2099"
+        rod.contains("FISHING_DIFF = 80") && rod.contains("FISHING_PROB = 50"),
+        "TestSkill (User,Fishing,80,50)"
     );
+    let pick = read("tools/pick.lua");
+    assert!(
+        pick.contains("STONE_BREAK_CHANCE = 40") && pick.contains("STONE_MISS_DAMAGE = -50"),
+        "TVP pick.lua destroyable stone"
+    );
+    for rel in [
+        "other/change_gold.lua",
+        "other/music.lua",
+        "other/waterpipe.lua",
+    ] {
+        assert!(read(rel).contains("CLIENT_VERSION or 0"), "{rel}");
+    }
 }
 
 /// Gap 7a regression guard: every `data/lib/core/*.lua` file must load
@@ -582,7 +623,7 @@ fn e1_other_action_constants_unblock_fluids_and_change_gold_load() {
 
 /// 772 has no coin-exchange on use. 1098 TFS `change_gold.lua` registers coins.
 #[test]
-fn change_gold_registers_only_when_formulas_enable_it() {
+fn change_gold_registers_only_on_1098() {
     let data_root = workspace_data_root();
     let path = data_root.join("scripts/actions/other/change_gold.lua");
     if !path.exists() {
@@ -592,7 +633,11 @@ fn change_gold_registers_only_when_formulas_enable_it() {
     let path_string = path.display().to_string();
 
     let mut runtime = LuaRuntime::new().expect("runtime");
-    inject_era_formulas(&runtime, &data_root, 772).expect("772 formulas");
+    runtime
+        .lua
+        .globals()
+        .set("CLIENT_VERSION", 772)
+        .expect("CLIENT_VERSION");
     runtime
         .load_action_script(&path_string)
         .expect("772 load change_gold");
@@ -606,7 +651,11 @@ fn change_gold_registers_only_when_formulas_enable_it() {
     );
 
     let mut runtime = LuaRuntime::new().expect("runtime");
-    inject_era_formulas(&runtime, &data_root, 1098).expect("1098 formulas");
+    runtime
+        .lua
+        .globals()
+        .set("CLIENT_VERSION", 1098)
+        .expect("CLIENT_VERSION");
     runtime
         .load_action_script(&path_string)
         .expect("1098 load change_gold");
@@ -696,7 +745,11 @@ fn step7_script_numerics_match_corpus() {
 
     let load_ids = |version: u16, file: &str| -> Vec<u16> {
         let mut runtime = LuaRuntime::new().expect("runtime");
-        inject_era_formulas(&runtime, &data_root, version).expect("formulas");
+        runtime
+            .lua
+            .globals()
+            .set("CLIENT_VERSION", version)
+            .expect("CLIENT_VERSION");
         runtime
             .load_action_script(&other.join(file).display().to_string())
             .unwrap_or_else(|e| panic!("{file} {version} load: {e}"));
@@ -716,7 +769,7 @@ fn step7_script_numerics_match_corpus() {
     let pipe_1098 = load_ids(1098, "waterpipe.lua");
     assert!(
         pipe_1098.contains(&2974) && pipe_1098.contains(&2980),
-        "1098 extraInstruments registers 2980: {pipe_1098:?}"
+        "1098 registers the TFS pipe 2980: {pipe_1098:?}"
     );
 
     let music_772 = load_ids(772, "music.lua");

@@ -294,7 +294,7 @@ def set_int(block, key, value):
 
 def melee_max(skill, attack):
     """The engine's monster melee ceiling: 99 * attack * (skill * 5 + 50) / 10000
-    (`probe_value`, damageTuning 5 / 50 / 99 in data/formulas/860.lua)."""
+    (`probe_value`, combat.roll 5 / 50 / 99 in data/formulas/800.lua, which 860.lua builds on)."""
     return 99 * attack * (skill * 5 + 50) // 10000
 
 

@@ -109,23 +109,118 @@ fn normalize_lua_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// Load `data/formulas/<clientVersion>.lua` into the **game** Lua VM so action
-/// scripts can read era knobs (`formulas.fishing`, `formulas.destroyableStone`).
+/// Load `data/formulas/<clientVersion>.lua` into the **game** Lua VM so scripts can read
+/// the era's `formulas` and `rules` tables.
 ///
 /// Same source file the core `load_mechanics` parser uses (separate VM for
-/// Tier-1/Tier-2 hooks). Missing file is an error — tools scripts must not
-/// fall back to hardcoded parity numbers.
+/// Tier-1/Tier-2 hooks). Missing file is an error.
 pub fn inject_era_formulas(
     runtime: &LuaRuntime,
     data_dir: &Path,
     client_version: u16,
 ) -> Result<(), LuaError> {
-    let path = data_dir
-        .join("formulas")
-        .join(format!("{client_version}.lua"));
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| LuaError::ScriptIo(path.display().to_string(), e.to_string()))?;
-    runtime.exec_chunk(&path.display().to_string(), &text)
+    let path = era_formulas_path(data_dir, client_version);
+    if let Err(e) = std::fs::metadata(&path) {
+        return Err(LuaError::ScriptIo(
+            path.display().to_string(),
+            e.to_string(),
+        ));
+    }
+    runtime.sync_instruction_budget();
+    crate::instruction_budget::with_lua_instruction_budget(&runtime.lua, || {
+        exec_era_formulas(&runtime.lua, data_dir, client_version)
+    })
+    .map_err(LuaError::Init)
+}
+
+fn era_formulas_path(data_dir: &Path, version: u16) -> std::path::PathBuf {
+    data_dir.join("formulas").join(format!("{version}.lua"))
+}
+
+/// Longest `formulas.base` chain [`exec_era_formulas`] follows.
+const MAX_ERA_BASE_DEPTH: u8 = 8;
+
+/// Lays a file's `formulas` and `rules` over those of its base. Tables merge key by key;
+/// lists and every other value replace the base's.
+const MERGE_ERA_TABLES: &str = r"
+local baseFormulas, baseRules = ...
+local function merge(base, over)
+  for key, value in pairs(over) do
+    local under = base[key]
+    if type(value) == 'table' and type(under) == 'table' and value[1] == nil and under[1] == nil then
+      merge(under, value)
+    else
+      base[key] = value
+    end
+  end
+  return base
+end
+if type(baseFormulas) == 'table' and type(formulas) == 'table' then
+  formulas = merge(baseFormulas, formulas)
+elseif formulas == nil then
+  formulas = baseFormulas
+end
+if type(baseRules) == 'table' and type(rules) == 'table' then
+  rules = merge(baseRules, rules)
+elseif rules == nil then
+  rules = baseRules
+end
+if type(formulas) == 'table' then
+  formulas.base = nil
+end
+";
+
+/// Run `data/formulas/<version>.lua` in `lua`, leaving its `formulas` and `rules` globals set.
+///
+/// A file whose `formulas.base` names another version builds on that file: the base runs
+/// first, then this file's tables are laid over the base's, so it only lists what it changes.
+/// Global functions follow the same order, the later file winning.
+pub fn exec_era_formulas(lua: &mlua::Lua, data_dir: &Path, version: u16) -> mlua::Result<()> {
+    exec_era_layer(lua, data_dir, version, 0)
+}
+
+fn exec_era_layer(lua: &mlua::Lua, data_dir: &Path, version: u16, depth: u8) -> mlua::Result<()> {
+    let path = era_formulas_path(data_dir, version);
+    let name = path.display().to_string();
+    if depth > MAX_ERA_BASE_DEPTH {
+        return Err(mlua::Error::runtime(format!(
+            "{name}: formulas.base chain is too long (does a file build on itself?)"
+        )));
+    }
+    let text =
+        std::fs::read_to_string(&path).map_err(|e| mlua::Error::runtime(format!("{name}: {e}")))?;
+    let globals = lua.globals();
+    let run = || -> mlua::Result<()> {
+        // A file may set no `rules`; do not leave another file's behind.
+        globals.set("formulas", mlua::Value::Nil)?;
+        globals.set("rules", mlua::Value::Nil)?;
+        lua.load(&text).set_name(name.as_str()).exec()
+    };
+
+    run()?;
+    let base = match globals.get::<mlua::Value>("formulas")? {
+        mlua::Value::Table(formulas) => match formulas.get::<mlua::Value>("base")? {
+            mlua::Value::Integer(v) => u16::try_from(v).ok(),
+            mlua::Value::Number(v) if v.fract() == 0.0 && (0.0..=65535.0).contains(&v) => {
+                Some(v as u16)
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(base) = base else {
+        return Ok(());
+    };
+
+    // The base goes first so this file's global functions replace the base's; then this file
+    // runs again and its tables are laid over the base's.
+    exec_era_layer(lua, data_dir, base, depth + 1)?;
+    let base_formulas: mlua::Value = globals.get("formulas")?;
+    let base_rules: mlua::Value = globals.get("rules")?;
+    run()?;
+    lua.load(MERGE_ERA_TABLES)
+        .set_name("merge era formulas")
+        .call::<()>((base_formulas, base_rules))
 }
 
 /// Load the data-pack lib stage into the runtime: `data/lib/core/**/*.lua`
@@ -293,8 +388,6 @@ const REQUIRED_DATA_GLOBALS: &[(&str, GlobalKind)] = &[
     ("table.contains", GlobalKind::Function),
     ("actionIds", GlobalKind::Table),
     ("formulas", GlobalKind::Table),
-    ("formulas.fishingSuccess", GlobalKind::Function),
-    ("formulas.destroyableStone", GlobalKind::Table),
 ];
 
 /// Assert that every global in [`REQUIRED_DATA_GLOBALS`] is present and of the

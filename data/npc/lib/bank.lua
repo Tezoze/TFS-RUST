@@ -4,7 +4,7 @@
 -- (`NpcSharedAction`). The rules that use them are the catalog
 -- `data/versions/800/npc/catalogs/bank_800.lua`; see docs/860/BANK_860.md.
 --
--- The engine applies the rules of the shard (`formulas.bank`): the 8.40 limit of junior
+-- The engine applies the rules of the shard (`rules.bank`): the 8.40 limit of junior
 -- accounts (characters without a vocation) and the 8.60 capacity check on withdrawals.
 -- A script outside a dialogue can call the player methods directly:
 --   player:bankDeposit(amount), player:bankWithdraw(amount),

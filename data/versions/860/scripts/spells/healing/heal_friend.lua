@@ -1,6 +1,6 @@
 -- Heal Friend (8.60). TibiaWiki "Heal Friend" rev 277544 (2010-01-14): 140 mana, level 18, premium, druids.
 -- Cast natively (tfs-rust-core spell/heal_friend_772.rs): target by name, same floor within 7x5. 8.1 heals
--- floor(level / 5) + magicLevel * 10 to floor(level / 5) + magicLevel * 14 (formulas.healFriend in
+-- floor(level / 5) + magicLevel * 10 to floor(level / 5) + magicLevel * 14 (formulas.magic.healFriend in
 -- data/formulas/860.lua, c = 10 and d = 14 on TibiaWiki "Formulae" rev 322095 (2010-08-22)). This file only registers the spell.
 local spell = Spell(SPELL_INSTANT)
 

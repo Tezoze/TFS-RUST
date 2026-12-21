@@ -1,6 +1,6 @@
 -- 1098 TFS coin-exchange on use. 772 has no such action (`moveuse.dat`).
--- Gate: `formulas.otherActions.changeGold` (false on 772).
-if not (formulas.otherActions and formulas.otherActions.changeGold) then
+-- Only 10.98 has it.
+if (CLIENT_VERSION or 0) < 1098 then
 	return
 end
 

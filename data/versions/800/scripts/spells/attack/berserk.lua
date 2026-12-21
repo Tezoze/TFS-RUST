@@ -29,7 +29,7 @@ end
 spell:name("Berserk")
 spell:words("ex,ori")
 spell:level(35)
-spell:mana(120) -- the spoken cost is formulas.berserk.mana (data/formulas/800.lua)
+spell:mana(120) -- the spoken cost is formulas.magic.berserk.mana (data/formulas/800.lua)
 spell:isPremium(true)
 spell:isAggressive(true)
 spell:vocation("Knight", "Elite Knight")

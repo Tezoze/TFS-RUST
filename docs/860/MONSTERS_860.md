@@ -168,7 +168,7 @@ change after 7.72:
   10% of each other agree).
 
 Then the maximum becomes the 2010 one. Melee: the attack value whose engine ceiling,
-`99 * attack * (skill * 5 + 50) / 10000` (`probe_value`, `damageTuning` 5 / 50 / 99), is
+`99 * attack * (skill * 5 + 50) / 10000` (`probe_value`, `combat.roll` 5 / 50 / 99), is
 closest. Spells: `max` from 2010, `min` from 2010 when it is above 0, else the 7.72 `min`
 scaled by the same factor. Spells are matched to the 7.72 attack by hand
 (`SPELL_MATCH`); `SPELL_ELEMENT` changes the element when the 2010 text says so.
@@ -222,7 +222,7 @@ creatures, whose areas the 7.72 map lacks), so `build_monsters_860.py` adds noth
 visible directly when you open the corpse." The engine still rolls the 7.72 spawn
 inventory, where weapons, shields, wands and items with charges or a duration go into a
 bag (`monster/loot_772.rs`). `MechanicsProfile::corpse_loot_loose` (8.6; on for 860,
-`corpseLootLoose` in `data/formulas/860.lua`) empties that bag into the corpse when the
+`corpse_loot_loose`, on from 8.60) empties that bag into the corpse when the
 creature dies and deletes it (`drop_monster_corpse`, `creature/monster_inventory.rs`); a
 full corpse drops the rest, as in 7.72. A bag that is itself loot (dark monk) is an item
 inside the spawn bag and ends up loose like the rest.

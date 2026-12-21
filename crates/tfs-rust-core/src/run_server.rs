@@ -822,13 +822,10 @@ fn boot_lua(
                 );
                 anyhow::bail!("lib-stage load failed: {e}");
             }
-            // Gap 6: era tool knobs (`formulas.fishing` / destroyableStone) from
+            // Gap 6: the era's `formulas` and `rules` tables for scripts, from
             // `data/formulas/<clientVersion>.lua` — same file `load_mechanics` parses.
             if let Err(e) = inject_era_formulas(&lua_runtime, data_path, protocol_version.raw()) {
-                tracing::error!(
-                    "Era formulas inject failed: {e}. \
-                     Aborting startup — tools scripts read formulas.* at use-time."
-                );
+                tracing::error!("Era formulas inject failed: {e}. Aborting startup.");
                 anyhow::bail!("era formulas inject failed: {e}");
             }
             // Gap 5: hard-fail at boot if the data-pack load contract regressed —

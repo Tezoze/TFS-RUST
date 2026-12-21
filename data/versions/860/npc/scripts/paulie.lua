@@ -2,7 +2,7 @@
 -- Hand-written for the 8.60 overlay; placed by a newer map (docs/860/BANK_860.md).
 -- No 2010 transcript: greeting, farewell and busy lines are the 7.72 bankers' (Ebenizer,
 -- Suzy); name and job from the infobox. Bank: data/versions/860/npc/catalogs/bank_860.lua.
--- Rookgaard: a junior account (formulas.bank.juniorLimit, 1000 gold), no transfers.
+-- Rookgaard: a junior account (rules.bank.juniorLimit, 1000 gold), no transfers.
 
 local npc = NpcType("Paulie")
 npc:appearance({ lookType = 128, lookHead = 78, lookBody = 86, lookLegs = 114, lookFeet = 116 })

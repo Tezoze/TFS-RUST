@@ -66,7 +66,7 @@ The window spends the gold the player carries, never the bank account: it shows 
 money you have in your inventory" and fails "if you do not have enough money, space or
 capacity" (TibiaWiki "NPC Trade" rev 289772). Bought "in backpacks", goods come in
 backpacks (2854) and "each backpack costs 20 gp" (TibiaWiki "Updates/8.30" rev 267944),
-whatever the NPC sells a backpack for. Both are `formulas.shop` (`ShopRules`); 10.98 keeps
+whatever the NPC sells a backpack for. Both are `rules.shop` (`ShopRules`); 10.98 keeps
 the TFS rules (bank gold, the shop's own shopping bag). Scenarios: `crates/tfs-rust-parity/
 sim/860/trade`.
 

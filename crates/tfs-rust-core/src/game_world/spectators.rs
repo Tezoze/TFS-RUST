@@ -88,7 +88,7 @@ pub fn protocol_can_see(viewer_pos: Position, target: Position) -> bool {
 
 /// Monster move fan-out and target list — `TCreature::CanSeeFloor` (`cr.hh:576`).
 /// Underground viewers see `|Δz| ≤ 2`, including the surface. Player packets stay on
-/// [`protocol_can_see`] and the `undergroundSeesSurface` profile flag.
+/// [`protocol_can_see`] and the `underground_sees_surface` profile flag.
 pub fn monster_can_see(
     viewer_pos: Position,
     target: Position,

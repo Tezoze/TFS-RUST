@@ -414,7 +414,7 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
     });
 
     // `player:getSpellCoeff()` → `(levelMult, magicMult)` from `MechanicsProfile`
-    // / `data/formulas/<era>.lua` `formulas.spell`.
+    // / `data/formulas/<era>.lua` `formulas.magic.spell`.
     methods.add_method("getSpellCoeff", |_, _this, ()| {
         with_ctx(|ctx| Ok(ctx.get_spell_coeff()))
     });
@@ -476,7 +476,7 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
         },
     );
 
-    // Pack `Player:conjureItem` — native; `formulas.conjureFromHandsOnly`.
+    // Pack `Player:conjureItem` — native.
     methods.add_method("conjureItem", |_, this, args: mlua::Variadic<Value>| {
         let request = parse_conjure_item_args(this.0, &args)?;
         call_lua_conjure_item(request).map_err(mlua::Error::runtime)

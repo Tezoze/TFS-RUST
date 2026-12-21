@@ -1,5 +1,5 @@
 -- 772 Fun TypeID 2974 (`moveuse.dat:34-35`): Random(90) puff on item, else player.
--- Effect 3. OTB 2093 only. 2099 is a TFS extra (`formulas.otherActions.extraInstruments`).
+-- Effect 3. OTB 2093 only. 2099 is a TFS extra (10.98 only).
 
 local action = Action()
 
@@ -13,7 +13,7 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 end
 
 action:id(2974)
-if formulas and formulas.otherActions and formulas.otherActions.extraInstruments then
+if (CLIENT_VERSION or 0) >= 1098 then
 	action:id(2980)
 end
 action:register()

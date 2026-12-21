@@ -5,7 +5,7 @@
 //! `800src/luascript.cpp` `player:getStamina` / `player:setStamina`.
 //!
 //! That tree does not drain or regenerate. Rates come from
-//! `data/formulas/<era>.lua` `stamina.regenSeconds` / `drainSeconds`.
+//! `data/formulas/<era>.lua` `experience.stamina.regenSeconds` / `drainSeconds`.
 //! Rest is "not in combat": `earliest_logout_round` has expired (swords icon).
 
 use crate::creature::CreatureKind;

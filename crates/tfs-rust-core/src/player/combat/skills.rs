@@ -2,7 +2,7 @@
 //!
 //! Domain: TFS per-level `tries` storage (`Player::addSkillTries` / `addManaSpent`).
 //! Outcomes: 772 `TSkillProbe::Increase` (`crskill.cc:386`) — same leveling curve via
-//! [`crate::combat::math::req_skill_tries`] with profile `skillTuning` + vocation multipliers.
+//! [`crate::combat::math::req_skill_tries`] with profile `skill_tries` + vocation multipliers.
 //!
 //! Call sites use `MechanicsProfile::combat_skill_tries` — Flat `1` (772) or
 //! `rateSkill` (1098). Shared curve bases live in `MechanicsProfile::skill_tries`;

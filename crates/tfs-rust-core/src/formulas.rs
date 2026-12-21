@@ -33,6 +33,8 @@ use tfs_rust_common::ProtocolVersion;
 
 use crate::skill_timer::SkillTimers;
 
+mod layout;
+
 /// A* edge-cost model (`pathfinding.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathCostModel {
@@ -591,8 +593,6 @@ pub struct MechanicsProfile {
     pub respawn_model: RespawnModel,
     /// Exp attribution window in combat rounds (772 `GetMostDangerousAttacker` filter = 60).
     pub exp_attribution_rounds: u32,
-    /// 772 `CombatList` capacity (`cr.hh:417` = 20).
-    pub combat_list_slots: u32,
     /// PvP kill MaxLevel ratio numerator/denominator (`MaxLevel = (L * num) / den`, 772 `11/10`).
     /// Used by [`crate::combat::pvp_kill_experience_amount`] — not a pool cap.
     pub pvp_exp_cap_num: u32,
@@ -623,7 +623,7 @@ pub struct MechanicsProfile {
     /// Pack `Player:conjureItem`: true = only left/right hand reagents (772 Lua default).
     /// false = `getItemById` anywhere (backpack transform / inventory add).
     pub conjure_from_hands_only: bool,
-    /// Per-skill tries curve (`skillTuning` in formulas Lua) — PC-5.
+    /// Per-skill tries curve — PC-5.
     pub skill_tries: SkillTriesTuning,
     /// Combat probe try scaling — Flat (772) vs Rated/`rateSkill` (1098). Audit B5.
     pub skill_try_scaling: SkillTryScaling,
@@ -641,7 +641,7 @@ pub struct MechanicsProfile {
     /// modifier that raises or lowers the shield's defense. The 8.0 catalog carries no
     /// modifiers, so only the 8.60 items have one.
     pub weapon_extra_defense: bool,
-    /// 8.1 separate exhaustion (`formulas.spellGroups`): attack spells and runes
+    /// 8.1 separate exhaustion: attack spells and runes
     /// exhaust each other for 2 s, healing and support spells and runes each other
     /// for 1 s, and neither blocks the other (TibiaWiki "Exhaust" rev 200405,
     /// 2008-11-30). Off: the one shared 7.72 spell clock.
@@ -661,9 +661,9 @@ pub struct MechanicsProfile {
     pub monster_element_modifiers: bool,
     /// 8.4 buff spells (Blood Rage, Protector, Sharpshooter, Swift Foot and the party
     /// buffs) and timed skill and magic-level conditions from scripts (the 8.0 skill
-    /// potions) (`formulas.buffSpells`). Off before 8.4 and on 10.98.
+    /// potions) . Off before 8.4 and on 10.98.
     pub buff_spells: bool,
-    /// 8.0 timed skill and magic-level conditions from scripts (`formulas.skillConditions`):
+    /// 8.0 timed skill and magic-level conditions from scripts:
     /// the Ice Islands skill potions ("Updates/8.00", "Berserk Potion" rev 122775). Off
     /// before 8.0 and on 10.98; [`Self::buff_spells`] turns them on as well.
     pub skill_conditions: bool,
@@ -715,10 +715,6 @@ pub struct MechanicsProfile {
     pub death_penalty: DeathPenalty,
     /// Depot locker child layout — 772: single depot chest; 1098: market + inbox + unified.
     pub depot_locker_structure: DepotLockerStructure,
-    /// Fishing catch roll — 772 `TestSkill` Probe vs TFS linear clamp.
-    pub fishing: FishingTuning,
-    /// TVP `pick.lua` destroyable-stone aid (not a generic 772 `moveuse.dat` rule).
-    pub destroyable_stone: DestroyableStoneTuning,
     /// Creatures-arm item regen HP grant (`crmain.cc:1087-1095`). Corpus +1.
     pub item_regen_hp: i32,
     /// Creatures-arm item regen mana grant (`crmain.cc:1087-1095`). Corpus +4.
@@ -743,14 +739,14 @@ pub struct MechanicsProfile {
     pub house_items_need_invite: bool,
     /// 8.1 party shared experience and the 8.4 bonus (`formulas.sharedExperience`).
     pub shared_exp: SharedExpRules,
-    /// 8.40 junior bank accounts and the 8.60 capacity check (`formulas.bank`).
+    /// 8.40 junior bank accounts and the 8.60 capacity check (`rules.bank`).
     pub bank: BankRules,
-    /// How the NPC trade window is paid and packs a purchase (`formulas.shop`).
+    /// How the NPC trade window is paid and packs a purchase (`rules.shop`).
     pub shop: ShopRules,
     /// "Loot of a rat: nothing" to the corpse owner, or to their whole party, as a green
     /// server message (8.4 party loot, Server Log from 8.5; `formulas.lootMessage`).
     pub loot_message: bool,
-    /// The 7.8-8.60 PvP, death and protection-zone rules (`formulas.pvp`).
+    /// The 7.8-8.60 PvP, death and protection-zone rules (`rules.pvp`).
     pub pvp_rules: PvpRules,
     /// Monster CASTING cadence. `machineGun` is 772 (every idle). `round` is the
     /// shared distance clock measured on the 7.7 leak and live servers.
@@ -829,7 +825,7 @@ impl SharedExpRules {
     }
 }
 
-/// Bank account rules of the banker NPCs (`formulas.bank`, docs/860/BANK_860.md).
+/// Bank account rules of the banker NPCs (`rules.bank`, docs/860/BANK_860.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BankRules {
     /// Most gold a character without a vocation (Rookgaard, Island of Destiny) may keep
@@ -855,7 +851,7 @@ impl BankRules {
     }
 }
 
-/// NPC trade window rules (`formulas.shop`). The window is 8.2; 7.72 and 8.0 have none.
+/// NPC trade window rules (`rules.shop`). The window is 8.2; 7.72 and 8.0 have none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShopRules {
     /// The NPC also takes gold from the bank account. Not 8.60: the window shows and
@@ -1010,84 +1006,6 @@ impl StaminaRules {
     }
 }
 
-/// Fishing catch-success model (`data/scripts/actions/tools/fishing_rod.lua`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FishingSuccessModel {
-    /// 772 `TSkillProbe::Probe(diff, prob)` (`crskill.cc:546`).
-    /// `moveuse.dat` `TestSkill (User,Fishing,80,50)`.
-    Probe,
-    /// TFS linear: `min(max(minChance + (skill - skillBase) * skillCoeff, minChance), maxChance)`.
-    LinearClamp,
-}
-
-/// Era fishing catch knobs (`formulas.fishing` in `data/formulas/<era>.lua`).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FishingTuning {
-    pub model: FishingSuccessModel,
-    /// Probe difficulty (`rand() % diff`); 772 fishing = 80.
-    pub probe_diff: i32,
-    /// Probe probability (`rand() % 100 <= prob`); 772 fishing = 50.
-    pub probe_prob: i32,
-    /// TFS linear floor percent.
-    pub min_chance: f64,
-    /// TFS linear cap percent.
-    pub max_chance: f64,
-    /// TFS linear skill offset (minimum fishing skill).
-    pub skill_base: i32,
-    /// TFS linear slope (`0.597` ≈ `(50-10)/(77-10)`).
-    pub skill_coeff: f64,
-}
-
-impl FishingTuning {
-    /// 772 `moveuse.dat` `BEGIN "Fishing"` / `TestSkill (User,Fishing,80,50)`.
-    pub const fn classic_772() -> Self {
-        Self {
-            model: FishingSuccessModel::Probe,
-            probe_diff: 80,
-            probe_prob: 50,
-            min_chance: 10.0,
-            max_chance: 50.0,
-            skill_base: 10,
-            skill_coeff: 0.597,
-        }
-    }
-
-    /// TFS `fishing_rod.lua` clamp curve (1098 data-pack numbers).
-    pub const fn tfs_linear() -> Self {
-        Self {
-            model: FishingSuccessModel::LinearClamp,
-            probe_diff: 80,
-            probe_prob: 50,
-            min_chance: 10.0,
-            max_chance: 50.0,
-            skill_base: 10,
-            skill_coeff: 0.597,
-        }
-    }
-}
-
-/// TVP `pick.lua` destroyable-stone roll (`actionIds.destroyableStone`).
-///
-/// Not in 772 `moveuse.dat` `BEGIN "Picking"` (that file is pick-hole transform +
-/// two position-locked quest rocks). Frozen as TVP/TFS data-pack knobs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DestroyableStoneTuning {
-    /// `random(1, 100) <= chance` (`moveuse.cc` `MOVEUSE_CONDITION_RANDOM`).
-    pub chance_percent: i32,
-    /// Environment physical self-hit on fail (`doTargetCombatHealth` min=max).
-    pub self_damage: i32,
-}
-
-impl DestroyableStoneTuning {
-    /// TVP `data/scripts/actions/tools/pick.lua` (40% / −50).
-    pub const fn tvp_pick() -> Self {
-        Self {
-            chance_percent: 40,
-            self_damage: -50,
-        }
-    }
-}
-
 /// Depot locker child container layout — era domain shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DepotLockerStructure {
@@ -1201,7 +1119,6 @@ impl MechanicsProfile {
                 spawn_placement: SpawnPlacement::Classic772Bfs,
                 respawn_model: RespawnModel::Monsterhome772,
                 exp_attribution_rounds: 60,
-                combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
                 // 8.1: every spell is `level / 5 + magicLevel * x + y` (TibiaWiki
@@ -1278,8 +1195,6 @@ impl MechanicsProfile {
                     per_blessing: 1,
                 },
                 depot_locker_structure: DepotLockerStructure::ClassicDepotChest,
-                fishing: FishingTuning::classic_772(),
-                destroyable_stone: DestroyableStoneTuning::tvp_pick(),
                 item_regen_hp: 1,
                 item_regen_mana: 4,
                 skill_timers: SkillTimers::classic_772(),
@@ -1358,7 +1273,6 @@ impl MechanicsProfile {
                 spawn_placement: SpawnPlacement::Classic772Bfs,
                 respawn_model: RespawnModel::Monsterhome772,
                 exp_attribution_rounds: 60,
-                combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
                 spell_coeff: SpellCoeff::ADDITIVE,
@@ -1405,8 +1319,6 @@ impl MechanicsProfile {
                     per_blessing: 0,
                 },
                 depot_locker_structure: DepotLockerStructure::TfsMarketInbox,
-                fishing: FishingTuning::classic_772(),
-                destroyable_stone: DestroyableStoneTuning::tvp_pick(),
                 item_regen_hp: 1,
                 item_regen_mana: 4,
                 skill_timers: SkillTimers::classic_772(),
@@ -1459,7 +1371,6 @@ pub struct FormulaHooks {
     get_defense: Option<mlua::Function>,
     get_attack_speed: Option<mlua::Function>,
     get_step_duration: Option<mlua::Function>,
-    get_creature_speed: Option<mlua::Function>,
     get_experience_for_level: Option<mlua::Function>,
     get_req_skill_tries: Option<mlua::Function>,
     get_spell_damage: Option<mlua::Function>,
@@ -1474,7 +1385,6 @@ impl std::fmt::Debug for FormulaHooks {
             .field("get_defense", &self.get_defense.is_some())
             .field("get_attack_speed", &self.get_attack_speed.is_some())
             .field("get_step_duration", &self.get_step_duration.is_some())
-            .field("get_creature_speed", &self.get_creature_speed.is_some())
             .field(
                 "get_experience_for_level",
                 &self.get_experience_for_level.is_some(),
@@ -1500,7 +1410,6 @@ impl FormulaHooks {
             get_defense: f("getDefense"),
             get_attack_speed: f("getAttackSpeed"),
             get_step_duration: f("getStepDuration"),
-            get_creature_speed: f("getCreatureSpeed"),
             get_experience_for_level: f("getExperienceForLevel"),
             get_req_skill_tries: f("getReqSkillTries"),
             get_spell_damage: f("getSpellDamage"),
@@ -1543,12 +1452,6 @@ impl FormulaHooks {
     pub fn step_duration(&self, speed: i32, ground: i32, diagonal: bool) -> Option<i64> {
         let func = self.get_step_duration.as_ref()?;
         func.call::<i64>((speed, ground, diagonal)).ok()
-    }
-
-    /// Tier-2 `getCreatureSpeed(base, var)`.
-    pub fn creature_speed(&self, base: i32, var: i32) -> Option<i32> {
-        let func = self.get_creature_speed.as_ref()?;
-        func.call::<i32>((base, var)).ok()
     }
 
     /// Tier-2 `getExperienceForLevel(level)`.
@@ -1646,16 +1549,9 @@ pub fn load_mechanics(data_dir: &Path, version: ProtocolVersion) -> Mechanics {
         return Mechanics::for_version(version);
     }
 
-    let chunk = match std::fs::read_to_string(&path) {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::warn!(file = %path.display(), error = %e, "read formulas failed; using defaults");
-            return Mechanics::for_version(version);
-        }
-    };
-
+    // Also runs the file named by `formulas.base`, if any, and lays this one over it.
     let lua = Lua::new();
-    if let Err(e) = lua.load(&chunk).set_name(path.display().to_string()).exec() {
+    if let Err(e) = tfs_rust_lua::exec_era_formulas(&lua, data_dir, version.raw()) {
         tracing::warn!(file = %path.display(), error = %e, "exec formulas failed; using defaults");
         return Mechanics::for_version(version);
     }
@@ -1694,17 +1590,11 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         return defaults;
     };
 
+    for problem in layout::normalize(lua, &formulas) {
+        tracing::warn!("{problem}; keeping the built-in value");
+    }
+
     let mut p = defaults;
-    // Scheduler beat and walk quantization stay at the era default (50 ms). Not formula knobs.
-    p.attack_speed_ms = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "attackSpeedMs",
-            i64::from(p.attack_speed_ms),
-        )
-        .max(0),
-    );
     p.defense_gate_ms = saturate(
         num_or(
             lua,
@@ -1714,35 +1604,11 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         )
         .max(0),
     );
-    p.exp_attribution_rounds = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "expAttributionRounds",
-            i64::from(p.exp_attribution_rounds),
-        )
-        .max(1),
-    );
-    p.combat_list_slots = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "combatListSlots",
-            i64::from(p.combat_list_slots),
-        )
-        .max(1),
-    );
 
     p.armor = match str_or(&formulas, "armor", "").as_str() {
         "randomized" => ArmorReduction::Randomized,
         "full" => ArmorReduction::Full,
         _ => p.armor,
-    };
-    p.step_speed = match str_or(&formulas, "stepSpeedModel", "").as_str() {
-        "linearGo" | "linear_go" => StepSpeedModel::LinearGo,
-        "cipsoft" | "cip" => StepSpeedModel::LinearGo, // deprecated shard alias
-        "tfs" | "tfsLog" => StepSpeedModel::TfsLog,
-        _ => p.step_speed,
     };
     p.player_speed_model = match str_or(&formulas, "playerSpeed", "").as_str() {
         "classic" | "772" => PlayerSpeedModel::Classic772,
@@ -1760,38 +1626,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         "vocationDamageMultipliers",
         p.vocation_damage_multipliers,
     );
-    p.level_exp = match str_or(&formulas, "levelExp", "").as_str() {
-        "delta" | "poly" => LevelExpModel::DeltaPoly,
-        "cipsoft" => LevelExpModel::DeltaPoly, // deprecated shard alias
-        "tfs" => LevelExpModel::Tfs,
-        _ => p.level_exp,
-    };
-    p.level_exp_delta = num_or(lua, &formulas, "levelExpDelta", p.level_exp_delta).max(1);
-    p.corpse_decay_offset_ms = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "corpseDecayOffsetMs",
-            p.corpse_decay_offset_ms as i64,
-        )
-        .max(0),
-    );
-    p.decay_clock = match str_or(&formulas, "decayClock", "").as_str() {
-        "round" | "roundNumber" | "roundNr" => DecayClockModel::RoundNumber,
-        "serverMs" | "serverMilliseconds" | "movement" => DecayClockModel::ServerMilliseconds,
-        _ => p.decay_clock,
-    };
-    p.spell_groups = bool_or(&formulas, "spellGroups", p.spell_groups);
-    p.classic_damage_runes = bool_or(&formulas, "classicDamageRunes", p.classic_damage_runes);
-    p.buff_spells = bool_or(&formulas, "buffSpells", p.buff_spells);
-    p.skill_conditions = bool_or(&formulas, "skillConditions", p.skill_conditions);
-    p.attack_spells_delay_swing = bool_or(
-        &formulas,
-        "attackSpellsDelaySwing",
-        p.attack_spells_delay_swing,
-    );
-    p.unified_spell_text = bool_or(&formulas, "unifiedSpellText", p.unified_spell_text);
-    p.spell_rules_2007 = bool_or(&formulas, "spellRules2007", p.spell_rules_2007);
     match formulas.get::<Value>("hasteOffsets") {
         Ok(Value::Table(h)) => {
             let (haste, strong) = p.haste_speed_offsets.unwrap_or((0, 0));
@@ -1803,7 +1637,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         Ok(Value::Boolean(false)) => p.haste_speed_offsets = None,
         _ => {}
     }
-    p.corpse_loot_loose = bool_or(&formulas, "corpseLootLoose", p.corpse_loot_loose);
     match formulas.get::<Value>("healFriend") {
         Ok(Value::Table(hf)) => {
             let (min, max) = p.heal_friend_additive.unwrap_or((10.0, 14.0));
@@ -1815,33 +1648,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         Ok(Value::Boolean(false)) => p.heal_friend_additive = None,
         _ => {}
     }
-    p.underground_sees_surface = bool_or(
-        &formulas,
-        "undergroundSeesSurface",
-        p.underground_sees_surface,
-    );
-    p.damage_text_format = match str_or(&formulas, "damageTextFormat", "").as_str() {
-        "attackerAttribution" | "772" => DamageTextFormat::AttackerAttribution,
-        "simpleLoss" | "1098" => DamageTextFormat::SimpleLoss,
-        _ => p.damage_text_format,
-    };
-    p.classic_equipment_slots = bool_or(
-        &formulas,
-        "classicEquipmentSlots",
-        p.classic_equipment_slots,
-    );
-    p.conjure_from_hands_only =
-        bool_or(&formulas, "conjureFromHandsOnly", p.conjure_from_hands_only);
-
-    // distanceKeep: integer = Fixed(n); "perType" string keeps per-type.
-    match formulas.get::<Value>("distanceKeep") {
-        Ok(Value::Integer(i)) => p.distance_keep = DistanceKeep::Fixed(saturate(i)),
-        Ok(Value::Number(n)) => p.distance_keep = DistanceKeep::Fixed(n as i32),
-        Ok(Value::String(s)) if s.to_string_lossy() == "perType" => {
-            p.distance_keep = DistanceKeep::PerType;
-        }
-        _ => {}
-    }
 
     if let Ok(Value::Table(fm)) = formulas.get::<Value>("fightModes") {
         p.fight_modes = FightModes {
@@ -1850,42 +1656,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             offensive_def: float_or(&fm, "offensiveDef", p.fight_modes.offensive_def),
             defensive_def: float_or(&fm, "defensiveDef", p.fight_modes.defensive_def),
         };
-    }
-
-    if let Ok(Value::Table(conds)) = formulas.get::<Value>("conditions") {
-        if let Ok(Value::Table(fire)) = conds.get::<Value>("fire") {
-            p.conditions.fire = TickSpec {
-                dmg: saturate(num_or(lua, &fire, "dmg", i64::from(p.conditions.fire.dmg))),
-                ticks: saturate(num_or(
-                    lua,
-                    &fire,
-                    "ticks",
-                    i64::from(p.conditions.fire.ticks),
-                )),
-            };
-        }
-        if let Ok(Value::Table(energy)) = conds.get::<Value>("energy") {
-            p.conditions.energy = TickSpec {
-                dmg: saturate(num_or(
-                    lua,
-                    &energy,
-                    "dmg",
-                    i64::from(p.conditions.energy.dmg),
-                )),
-                ticks: saturate(num_or(
-                    lua,
-                    &energy,
-                    "ticks",
-                    i64::from(p.conditions.energy.ticks),
-                )),
-            };
-        }
-        p.conditions.poison_start = saturate(num_or(
-            lua,
-            &conds,
-            "poisonStart",
-            i64::from(p.conditions.poison_start),
-        ));
     }
 
     if let Ok(Value::Table(sp)) = formulas.get::<Value>("spell") {
@@ -1946,151 +1716,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         };
     }
 
-    if let Ok(Value::Table(st)) = formulas.get::<Value>("skillTuning") {
-        if let Ok(Value::Table(bases)) = st.get::<Value>("skillBase") {
-            for (i, slot) in p.skill_tries.skill_base.iter_mut().enumerate().take(7) {
-                if let Ok(Value::Integer(v)) = bases.get::<Value>(i + 1) {
-                    *slot = (v as u64).max(1);
-                } else if let Ok(Value::Number(v)) = bases.get::<Value>(i + 1) {
-                    *slot = (v as u64).max(1);
-                }
-            }
-        }
-        if let Ok(Value::Table(mins)) = st.get::<Value>("minLevel") {
-            for (i, slot) in p.skill_tries.min_level.iter_mut().enumerate().take(7) {
-                if let Ok(Value::Integer(v)) = mins.get::<Value>(i + 1) {
-                    *slot = saturate(v);
-                } else if let Ok(Value::Number(v)) = mins.get::<Value>(i + 1) {
-                    *slot = v as i32;
-                }
-            }
-        }
-        p.skill_tries.magic_skill_base = saturate(
-            num_or(
-                lua,
-                &st,
-                "magicSkillBase",
-                p.skill_tries.magic_skill_base as i64,
-            )
-            .max(1),
-        );
-        p.skill_tries.magic_min_level = saturate(
-            num_or(
-                lua,
-                &st,
-                "magicMinLevel",
-                i64::from(p.skill_tries.magic_min_level),
-            )
-            .max(0),
-        );
-    }
-
-    if let Ok(Value::Table(pvp)) = formulas.get::<Value>("pvpExpCap") {
-        p.pvp_exp_cap_num = saturate(num_or(lua, &pvp, "num", i64::from(p.pvp_exp_cap_num)).max(0));
-        p.pvp_exp_cap_den = saturate(num_or(lua, &pvp, "den", i64::from(p.pvp_exp_cap_den)).max(1));
-    }
-
-    if let Ok(Value::Table(npc)) = formulas.get::<Value>("npc") {
-        p.npc.speech_range_x =
-            saturate(num_or(lua, &npc, "speechRangeX", i64::from(p.npc.speech_range_x)).max(0));
-        p.npc.speech_range_y =
-            saturate(num_or(lua, &npc, "speechRangeY", i64::from(p.npc.speech_range_y)).max(0));
-        p.npc.focus_range_x =
-            saturate(num_or(lua, &npc, "focusRangeX", i64::from(p.npc.focus_range_x)).max(1));
-        p.npc.focus_range_y =
-            saturate(num_or(lua, &npc, "focusRangeY", i64::from(p.npc.focus_range_y)).max(1));
-        p.npc.conversation_timeout_rounds = saturate(
-            num_or(
-                lua,
-                &npc,
-                "conversationTimeoutRounds",
-                i64::from(p.npc.conversation_timeout_rounds),
-            )
-            .max(1),
-        );
-        p.npc.numeric_capture_cap = saturate(
-            num_or(
-                lua,
-                &npc,
-                "numericCaptureCap",
-                i64::from(p.npc.numeric_capture_cap),
-            )
-            .max(0),
-        );
-        p.npc.reply_initial_delay_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "replyInitialDelayMs",
-                i64::from(p.npc.reply_initial_delay_ms),
-            )
-            .max(0),
-        );
-        p.npc.reply_base_delay_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "replyBaseDelayMs",
-                i64::from(p.npc.reply_base_delay_ms),
-            )
-            .max(0),
-        );
-        p.npc.reply_byte_factor_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "replyByteFactorMs",
-                i64::from(p.npc.reply_byte_factor_ms),
-            )
-            .max(0),
-        );
-        p.npc.talking_keepalive_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "talkingKeepaliveMs",
-                i64::from(p.npc.talking_keepalive_ms),
-            )
-            .max(0),
-        );
-        p.npc.idle_roam_attempts = saturate(
-            num_or(
-                lua,
-                &npc,
-                "idleRoamAttempts",
-                i64::from(p.npc.idle_roam_attempts),
-            )
-            .max(0),
-        );
-        p.npc.idle_roam_delay_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "idleRoamDelayMs",
-                i64::from(p.npc.idle_roam_delay_ms),
-            )
-            .max(0),
-        );
-        p.npc.sleep_search_range_x = saturate(
-            num_or(
-                lua,
-                &npc,
-                "sleepSearchRangeX",
-                i64::from(p.npc.sleep_search_range_x),
-            )
-            .max(0),
-        );
-        p.npc.sleep_search_range_y = saturate(
-            num_or(
-                lua,
-                &npc,
-                "sleepSearchRangeY",
-                i64::from(p.npc.sleep_search_range_y),
-            )
-            .max(0),
-        );
-    }
-
     if let Ok(Value::Table(dp)) = formulas.get::<Value>("deathLossPercent") {
         p.death_penalty = DeathPenalty {
             base_percent: saturate(num_or(
@@ -2114,43 +1739,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         };
     }
 
-    if let Ok(Value::Table(fish)) = formulas.get::<Value>("fishing") {
-        p.fishing.model = match str_or(&fish, "model", "").as_str() {
-            "probe" => FishingSuccessModel::Probe,
-            "linear" | "linearClamp" => FishingSuccessModel::LinearClamp,
-            _ => p.fishing.model,
-        };
-        p.fishing.probe_diff =
-            saturate(num_or(lua, &fish, "diff", i64::from(p.fishing.probe_diff)).max(0));
-        p.fishing.probe_prob =
-            saturate(num_or(lua, &fish, "prob", i64::from(p.fishing.probe_prob)));
-        p.fishing.min_chance = float_or(&fish, "minChance", p.fishing.min_chance);
-        p.fishing.max_chance = float_or(&fish, "maxChance", p.fishing.max_chance);
-        p.fishing.skill_base = saturate(num_or(
-            lua,
-            &fish,
-            "skillBase",
-            i64::from(p.fishing.skill_base),
-        ));
-        p.fishing.skill_coeff = float_or(&fish, "skillCoeff", p.fishing.skill_coeff);
-    }
-
-    if let Ok(Value::Table(stone)) = formulas.get::<Value>("destroyableStone") {
-        p.destroyable_stone.chance_percent = num_or(
-            lua,
-            &stone,
-            "chance",
-            i64::from(p.destroyable_stone.chance_percent),
-        )
-        .clamp(0, 100) as i32;
-        p.destroyable_stone.self_damage = saturate(num_or(
-            lua,
-            &stone,
-            "selfDamage",
-            i64::from(p.destroyable_stone.self_damage),
-        ));
-    }
-
     if let Ok(Value::Table(stamina)) = formulas.get::<Value>("stamina") {
         let hours = num_or(
             lua,
@@ -2166,15 +1754,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
                 &stamina,
                 "regenSeconds",
                 i64::from(p.stamina_regen_seconds),
-            )
-            .max(0),
-        );
-        p.stamina_drain_seconds = saturate(
-            num_or(
-                lua,
-                &stamina,
-                "drainSeconds",
-                i64::from(p.stamina_drain_seconds),
             )
             .max(0),
         );
@@ -2221,7 +1800,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
 
     if let Ok(Value::Table(shared)) = formulas.get::<Value>("sharedExperience") {
         let r = &mut p.shared_exp;
-        r.enabled = bool_or(&shared, "enabled", r.enabled);
         r.bonus_percent =
             saturate(num_or(lua, &shared, "bonusPercent", i64::from(r.bonus_percent)).max(0));
         r.bonus_above_exp = u32::try_from(
@@ -2229,7 +1807,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         )
         .unwrap_or(u32::MAX);
     }
-    p.loot_message = bool_or(&formulas, "lootMessage", p.loot_message);
     if let Ok(Value::Table(bank)) = formulas.get::<Value>("bank") {
         let r = &mut p.bank;
         r.junior_limit = u64::try_from(
@@ -2242,12 +1819,9 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             .max(0),
         )
         .unwrap_or(0);
-        r.withdraw_needs_capacity =
-            bool_or(&bank, "withdrawNeedsCapacity", r.withdraw_needs_capacity);
     }
     if let Ok(Value::Table(shop)) = formulas.get::<Value>("shop") {
         let r = &mut p.shop;
-        r.pays_from_bank = bool_or(&shop, "paysFromBank", r.pays_from_bank);
         let (bag, price) = r.backpack.unwrap_or((0, 0));
         let bag = num_or(lua, &shop, "backpack", i64::from(bag));
         let price = num_or(lua, &shop, "backpackPrice", i64::from(price));
@@ -2255,21 +1829,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             .ok()
             .filter(|b| *b > 0)
             .map(|b| (b, u32::try_from(price.max(0)).unwrap_or(u32::MAX)));
-    }
-
-    if let Ok(Value::Table(creatures)) = formulas.get::<Value>("creatures") {
-        p.item_regen_hp = saturate(num_or(
-            lua,
-            &creatures,
-            "itemRegenHp",
-            i64::from(p.item_regen_hp),
-        ));
-        p.item_regen_mana = saturate(num_or(
-            lua,
-            &creatures,
-            "itemRegenMana",
-            i64::from(p.item_regen_mana),
-        ));
     }
 
     if let Ok(Value::Table(pvp)) = formulas.get::<Value>("pvp") {
@@ -2280,39 +1839,7 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         r.black_skull_days = ms("blackSkullDays", r.black_skull_days);
         r.optional_pvp_walk_through_ms =
             ms("optionalPvpWalkThroughMs", r.optional_pvp_walk_through_ms);
-        r.spawn_block_same_floor = bool_or(&pvp, "spawnBlockSameFloor", r.spawn_block_same_floor);
-        r.blessing_death_rules = bool_or(&pvp, "blessingDeathRules", r.blessing_death_rules);
-        r.kill_credit_all_damage_dealers = bool_or(
-            &pvp,
-            "killCreditAllDamageDealers",
-            r.kill_credit_all_damage_dealers,
-        );
-        r.self_defence_without_pz_block = bool_or(
-            &pvp,
-            "selfDefenceWithoutPzBlock",
-            r.self_defence_without_pz_block,
-        );
-        r.hardcore_pvp_rules = bool_or(&pvp, "hardcorePvpRules", r.hardcore_pvp_rules);
-        r.stacking_rules = bool_or(&pvp, "stackingRules", r.stacking_rules);
     }
-
-    if let Ok(Value::Table(spells)) = formulas.get::<Value>("monsterSpells") {
-        p.monster_spells.cadence = match str_or(&spells, "cadence", "").as_str() {
-            "machineGun" | "machine_gun" => MonsterSpellCadence::MachineGun,
-            "round" => MonsterSpellCadence::Round,
-            _ => p.monster_spells.cadence,
-        };
-    }
-
-    p.raid_wave_max_count = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "raidWaveMaxCount",
-            i64::from(p.raid_wave_max_count),
-        )
-        .clamp(1, 256),
-    );
 
     p.pin_corpus_path_spawn_target();
     p
@@ -2347,7 +1874,6 @@ mod tests {
             p.container_window_alloc,
             ContainerWindowAlloc::ClientChooses
         );
-        assert_eq!(p.fishing, FishingTuning::classic_772());
         assert_eq!(p.fight_modes.defensive_def, 1.80);
         assert!(!p.classic_equipment_slots);
         assert!(p.conjure_from_hands_only);
@@ -2594,19 +2120,12 @@ mod tests {
         assert_eq!(p.conditions.fire, TickSpec { dmg: 10, ticks: 8 });
         assert_eq!(p.conditions.energy, TickSpec { dmg: 25, ticks: 10 });
         assert_eq!(p.fight_modes.defensive_def, 1.80);
-        assert_eq!(p.fishing, FishingTuning::classic_772());
-        assert_eq!(p.destroyable_stone, DestroyableStoneTuning::tvp_pick());
         assert!(p.follow_repath_without_path);
         assert_eq!(p.corpse_decay_offset_ms, 30_000);
         assert!(p.underground_sees_surface);
         assert_eq!(p.damage_text_format, DamageTextFormat::AttackerAttribution);
         assert!(p.classic_equipment_slots);
         assert!(p.conjure_from_hands_only);
-        assert_eq!(p.fishing.model, FishingSuccessModel::Probe);
-        assert_eq!(p.fishing.probe_diff, 80);
-        assert_eq!(p.fishing.probe_prob, 50);
-        assert_eq!(p.destroyable_stone.chance_percent, 40);
-        assert_eq!(p.destroyable_stone.self_damage, -50);
         assert_eq!(p.item_regen_hp, 1);
         assert_eq!(p.item_regen_mana, 4);
         assert_eq!(p.raid_wave_max_count, 64);
@@ -2672,28 +2191,6 @@ mod tests {
     }
 
     #[test]
-    fn fishing_overlay_switches_to_linear_clamp() {
-        let lua = Lua::new();
-        lua.load(
-            r#"
-            formulas = {
-              fishing = { model = "linear", minChance = 12, maxChance = 40, skillBase = 10, skillCoeff = 0.5 },
-              destroyableStone = { chance = 25, selfDamage = -30 },
-            }
-            "#,
-        )
-        .exec()
-        .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert_eq!(p.fishing.model, FishingSuccessModel::LinearClamp);
-        assert_eq!(p.fishing.min_chance, 12.0);
-        assert_eq!(p.fishing.max_chance, 40.0);
-        assert_eq!(p.fishing.skill_coeff, 0.5);
-        assert_eq!(p.destroyable_stone.chance_percent, 25);
-        assert_eq!(p.destroyable_stone.self_damage, -30);
-    }
-
-    #[test]
     fn stamina_rules_load_from_formulas() {
         let lua = Lua::new();
         lua.load(
@@ -2723,26 +2220,6 @@ mod tests {
             (r.happy_minutes, r.happy_regen_seconds, r.no_loot_minutes),
             (60, 720, 0)
         );
-    }
-
-    #[test]
-    fn classic_equipment_slots_can_be_overridden_by_formulas() {
-        let lua = Lua::new();
-        lua.load(r"formulas = { classicEquipmentSlots = false }")
-            .exec()
-            .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert!(!p.classic_equipment_slots);
-    }
-
-    #[test]
-    fn conjure_from_hands_only_can_be_overridden_by_formulas() {
-        let lua = Lua::new();
-        lua.load(r"formulas = { conjureFromHandsOnly = false }")
-            .exec()
-            .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert!(!p.conjure_from_hands_only);
     }
 
     #[test]
@@ -2782,36 +2259,5 @@ mod tests {
         assert_eq!(t.round_interval_ms(false, Some(3), true, 1), 4000);
         assert_eq!(t.round_interval_ms(false, Some(4), true, 4), 1000);
         assert_eq!(t.round_interval_ms(false, None, true, 1), 1000);
-    }
-
-    #[test]
-    fn monster_spell_cadence_overlay() {
-        let lua = Lua::new();
-        lua.load(r#"formulas = { monsterSpells = { cadence = "round" } }"#)
-            .exec()
-            .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert_eq!(p.monster_spells.cadence, MonsterSpellCadence::Round);
-        assert_eq!(
-            p.monster_spells.round_interval_ms(false, Some(1), true, 1),
-            2000
-        );
-        assert_eq!(
-            p.monster_spells.round_interval_ms(false, Some(3), true, 1),
-            4000
-        );
-    }
-
-    #[test]
-    fn nested_condition_table_parses() {
-        let lua = Lua::new();
-        lua.load(
-            r"formulas = { conditions = { fire = {dmg=12, ticks=9}, energy = {dmg=30, ticks=12} } }",
-        )
-        .exec()
-        .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert_eq!(p.conditions.fire, TickSpec { dmg: 12, ticks: 9 });
-        assert_eq!(p.conditions.energy, TickSpec { dmg: 30, ticks: 12 });
     }
 }

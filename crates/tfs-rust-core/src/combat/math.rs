@@ -666,7 +666,7 @@ pub fn distribute_experience(
 
 /// 772 PvP kill share scale after proportional damage split (`crcombat.cc:927–934`).
 ///
-/// `MaxLevel = (victim_level * num) / den` (profile `pvpExpCap`, default `11/10`).
+/// `MaxLevel = (victim_level * num) / den` (profile `pvp_exp_cap_num` / `pvp_exp_cap_den`, `11/10`).
 /// Returns 0 when `attacker_level >= MaxLevel`; else
 /// `((MaxLevel - attacker_level) * amount) / victim_level`.
 pub fn pvp_kill_experience_amount(

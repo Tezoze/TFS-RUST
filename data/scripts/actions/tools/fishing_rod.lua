@@ -1,3 +1,12 @@
+-- 7.72 moveuse.dat TestSkill (User, Fishing, 80, 50): the skill must beat a roll below 80,
+-- then a 0..99 roll must fall within 50.
+local FISHING_DIFF = 80
+local FISHING_PROB = 50
+
+local function fishingSuccess(skill)
+	return skill >= math.random(0, FISHING_DIFF - 1) and math.random(0, 99) <= FISHING_PROB
+end
+
 local waterItems = {
 	[4597] = {canFish = true, transformId = 4609},
 	[4598] = {canFish = true, transformId = 4610},
@@ -70,7 +79,7 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		player:addSkillTries(SKILL_FISHING, 1)
 	end
 	
-	if water.canFish and formulas.fishingSuccess(player:getEffectiveSkillLevel(SKILL_FISHING)) then
+	if water.canFish and fishingSuccess(player:getEffectiveSkillLevel(SKILL_FISHING)) then
 		if useWorms and not player:removeItem(3492, 1) then
 			return true
 		end

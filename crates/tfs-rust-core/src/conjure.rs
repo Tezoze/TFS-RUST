@@ -2,7 +2,7 @@
 //!
 //! Pack surface: TFS `data/scripts/functions.lua` `Player:conjureItem`.
 //! Hands-only vs backpack is `MechanicsProfile.conjure_from_hands_only`
-//! (`formulas.conjureFromHandsOnly`). Spell scripts keep calling
+//! (on in every era). Spell scripts keep calling
 //! `creature:conjureItem(...)`.
 //!
 //! C++ reference: TFS pack Lua (not a decompile `Conjure` opcode). Dual-hand

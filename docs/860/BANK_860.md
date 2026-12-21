@@ -11,8 +11,8 @@ TibiaWiki revisions before 2010-08-23, fetched with the MediaWiki API.
 |------|-------|--------|-------|
 | Every character has a bank account; deposit (an amount or `all`), withdraw, transfer to any character | 7.9 (Christmas 2006) | "Bank" rev 318280, "Bank Account" rev 211905 | `bank.rs`, 860 overlay |
 | Rookgaard characters cannot transfer; mainland characters cannot transfer to Rookgaard | 7.9 | "Bank" rev 318280, "Bank Account" rev 211905 | `bank.rs` |
-| Junior accounts (Rookgaard, Island of Destiny) hold at most 1000 gold | 8.40 (Christmas 2008) | "Bank" rev 318280, "Bank Account" rev 211905 | `formulas.bank.juniorLimit` |
-| A withdrawal is paid only if the player can carry the coins | 8.60 | TibiaWiki BR "Updates/8.6" rev 395032 ("O NPC do banco só entrega o dinheiro sacado se você tiver dinheiro e cap suficientes") | `formulas.bank.withdrawNeedsCapacity` |
+| Junior accounts (Rookgaard, Island of Destiny) hold at most 1000 gold | 8.40 (Christmas 2008) | "Bank" rev 318280, "Bank Account" rev 211905 | `rules.bank.juniorLimit` |
+| A withdrawal is paid only if the player can carry the coins | 8.60 | TibiaWiki BR "Updates/8.6" rev 395032 ("O NPC do banco só entrega o dinheiro sacado se você tiver dinheiro e cap suficientes") | `BankRules::withdraw_needs_capacity`, on from 8.60 |
 | Coin change: gold to platinum, platinum to gold or crystal, crystal to platinum | 7.72 | "Bank Account" rev 211905 | `gen-bank` catalog (7.72), `player:bankChange` |
 
 A junior account is a character without a vocation (vocation 0): on the 7.72 map that is

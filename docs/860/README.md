@@ -151,7 +151,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Every NPC talks to many players at once with one session per player and is never busy or queued (`GameWorld::npc_policy`, `npc/focus.rs`; TibiaWiki `Updates/8.20` rev 298099). Keyword highlighting is client-side: the 8.60 client draws text between `{` and `}` in #20A0FF (font routine at `0x4b4707`); the server passes NPC text through unchanged. Which words CipSoft braced is NPC content with no 8.60 source for the 7.72 dialogues, so no braces are added; byte tests `wire_860.rs` `speech_modes_and_tails_after_renumbering`, `client_talk_modes_map_back` |
-| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money (the gold carried: the 8.60 window takes no bank gold, `formulas.shop`, `NPC Trade` rev 289772); a fluid's subtype is the server fluid type, which the client keeps and colours only when drawing, `0x4fec60`, and echoes on look, buy and sell); byte tests `wire_860.rs` `npc_trade_classic_layout`, `npc_trade_client_packets` |
+| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money (the gold carried: the 8.60 window takes no bank gold, `rules.shop`, `NPC Trade` rev 289772); a fluid's subtype is the server fluid type, which the client keeps and colours only when drawing, `0x4fec60`, and echoes on look, buy and sell); byte tests `wire_860.rs` `npc_trade_classic_layout`, `npc_trade_client_packets` |
 | 820 | Island of Destiny: at level 8 the Oracle sends the player there to choose a vocation | Content | Oracle done for 8.60: when the map has an "Island of Destiny" town she sends levels 8-9 to its temple (`The Oracle` rev 317810, `Island of Destiny` rev 299261; the question is the later transcript rev 707701), else she keeps the 7.72 choice. Not done: the vocation NPCs and Captain Kurt (no 2010 or later transcript) and the island's dungeon rules; Raffael is added ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)) |
 | 820 | Quests can give experience | Content | engine ready (`player:addExperience`); the 8.2 quests (`Updates/8.20` rev 298099) are not in the 7.72 map; sim `sim/860/scripts/quest_experience` (`addExperience` from a Lua chunk) |
 | 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | done (`tutorial_and_map_marks` from 820: `0xDC` / `0xDD`, Lua `player:sendTutorial` and `player:addMapMark`); no 8.60 script sends them yet; sim `sim/860/scripts/tutorial_and_map_mark`, `sim/800/scripts/no_tutorial_or_map_mark`; byte tests `wire_860.rs` `tutorial_hint_and_map_mark` |
@@ -165,7 +165,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 830 *(840 per OTClient)* | Login by account name (string) instead of number | Wire | gated (`account_name_login`, `>= 840`); byte tests `wire_860.rs` `login_server_packet_from_the_client`, `game_login_packet_echoes_the_challenge`, `login_server_answer_is_the_classic_character_list` |
-| 830 | NPC trade: buy with backpacks, sorting, item weight, greyed-out items | Wire + Mechanic | done (weight in `0x7A`, buy-in-backpacks read: backpacks 2854 at 20 gp each, `formulas.shop`, `Updates/8.30` rev 267944; sorting and greying are client-side); byte tests `wire_860.rs` `npc_trade_client_packets` |
+| 830 | NPC trade: buy with backpacks, sorting, item weight, greyed-out items | Wire + Mechanic | done (weight in `0x7A`, buy-in-backpacks read: backpacks 2854 at 20 gp each, `rules.shop`, `Updates/8.30` rev 267944; sorting and greying are client-side); byte tests `wire_860.rs` `npc_trade_client_packets` |
 
 ### 8.4 (Dec 2008)
 
@@ -184,7 +184,7 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 | 840 | Heavy armors knight/paladin-only | Content | done for 8.60: the catalog's `vocations` on the 2010-wiki heavy armors (`REQUIREMENTS_860` in `build_items_860.py`, e.g. Golden Armor rev 294714) enforced by `equipment_requirements` (820) |
 | 840 | Exclusive spell pairs: Protector / Blood Rage, Swift Foot / Sharpshooter; Charge | Content + Mechanic | done (one buff slot per pair). The NPC switch is not modelled: `Protector` rev 264550, `Swift Foot` rev 277916 and `Sharpshooter` rev 298512 say a learnt pair "can easily be switched at an NPC for 500 gp" (`Blood Rage` rev 263001: "a small fee") but name no NPC or keyword, and Zoltan's page (rev 317995) lists no switch; sim `sim/860/buffs/blood_rage_protector`, `sharpshooter_swift_foot`, `charge`, `buffs_survive_relog`, `sim/800/buffs/buff_spells_absent` |
 | 840 | Wild Growth becomes a rune; Holy Missile rune | Content | done (overlay runes; the instant is in `removed.txt`); sim `sim/860/runes/wild_growth`, `holy_missile` |
-| 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | done: `formulas.bank.juniorLimit` 1000 for characters without a vocation; junior accounts neither send nor receive transfers ([BANK_860.md](BANK_860.md)); Paulie (Rookgaard) and Raffael (Island of Destiny) added. The 1,000 gold carried to the mainland is Captain Kurt's rule (`Captain Kurt` rev 319685), not the Oracle's: not enforced, Kurt has no 2010 dialogue |
+| 840 | Rookgaard and Island of Destiny bank capped at 1,000 gold | Content | done: `rules.bank.juniorLimit` 1000 for characters without a vocation; junior accounts neither send nor receive transfers ([BANK_860.md](BANK_860.md)); Paulie (Rookgaard) and Raffael (Island of Destiny) added. The 1,000 gold carried to the mainland is Captain Kurt's rule (`Captain Kurt` rev 319685), not the Oracle's: not enforced, Kurt has no 2010 dialogue |
 
 ### 8.41 (Mar 2009)
 
@@ -244,7 +244,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
 | 855 | No loot when top damage dealer has 14 h stamina or less | Mechanic | done (`stamina_rules.no_loot_minutes`, `death_defer.rs` `stamina_destroys_loot`) |
-| 855 | Happy hours: +50% for the first 2 h (down to hour 40); regen 1 per 10 min | Mechanic | done (`stamina_rules.happy_*`, `data/formulas/860.lua` `stamina.happyHour`) |
+| 855 | Happy hours: +50% for the first 2 h (down to hour 40); regen 1 per 10 min | Mechanic | done (`stamina_rules.happy_*`, `data/formulas/860.lua` `experience.stamina.happyHour`) |
 | 855 | In-game name report dialog | Wire *(inferred)* | done (`caps.name_reports`, `0xF2` type 0, `rule_violation.rs` `player_report_860`): logged, answered with server `0xF2`; the report is not held back by the action lockout (`receiving/gate.rs`; the simulation found every report dropped). The 2-pending / 4-in-30-days limits need a customer-support system and are not kept; byte tests `wire_860.rs` `report_answer`, `player_reports_parse` |
 | 855 | Faster kick after banishment | Mechanic | nothing to do: "The automatic bot detection tool is improved, players who receive a banishment will be kicked faster from the game than the next server save" (`Updates/8.55` rev 305973, news 1263). It concerns CipSoft's automatic bot detection, which this server does not have; the only banishment it gives (excessive unjust kills, `skulls.rs`) kicks at once in every version |
 
@@ -269,7 +269,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 | 860 | Field runes on Optional PvP last as long as on Open PvP | Mechanic | done (`Updates/8.60` rev 320953: the 8.60 catalog's PvP fields 2131-2135 get their durations, `FIXES_860`) |
 | 860 | Statement reports from more channels | Mechanic | done (`caps.statement_reports_everywhere`: party, guild, private chat, default channel, private messages; wiki `Updates/8.60` rev 320953) |
 | 860 | Captains can kick blockers | Content | not done: `Updates/8.60` rev 320953 names the feature but not the captains, the keyword or where blockers go |
-| 860 | Bank pays out only with enough capacity | Content | done: `formulas.bank.withdrawNeedsCapacity` ([BANK_860.md](BANK_860.md)) |
+| 860 | Bank pays out only with enough capacity | Content | done: `BankRules::withdraw_needs_capacity`, on from 8.60 ([BANK_860.md](BANK_860.md)) |
 
 The 8.60 client has the Rule Violations channel (Ctrl+R; client `0x9B`–`0x9D`, server `0xAE`–`0xB1`). The TFS 1.8
 downgrade does not implement it, so it comes from the 7.72 code TFS-RUST already has: done

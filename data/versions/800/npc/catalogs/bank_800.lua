@@ -1,5 +1,5 @@
 -- The bank account at the banker NPCs (7.9 bank system), for 8.0 and 8.60; the engine adds the
--- 8.40 junior accounts and the 8.60 capacity check (formulas.bank). Hand-written, not generated:
+-- 8.40 junior accounts and the 8.60 capacity check (rules.bank). Hand-written, not generated:
 -- see docs/860/BANK_860.md. The custom actions are the shared ones of data/npc/lib/bank.lua.
 -- Bankers append this catalog before "gen-bank" (the 7.72 coin change) so its "bank" answer wins.
 -- The 2007 pages ("Bank" rev 121729, "Bank Account" rev 121721) quote the same deposit, withdraw,

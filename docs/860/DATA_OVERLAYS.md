@@ -33,8 +33,9 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
   unchanged base loads in the same order as before.
 - Scripts can read `CLIENT_VERSION` (e.g. `860`) for one-line differences. Use it for
   small logic only; data tables belong in an overlay file.
-- Item catalogs (`data/items/<version>/items.ron`) and formulas
-  (`data/formulas/<version>.lua`) stay whole per-version files.
+- Item catalogs (`data/items/<version>/items.ron`) stay whole per-version files. Formulas
+  (`data/formulas/<version>.lua`) are per-version files too, but one can build on another:
+  `860.lua` sets `formulas.base = 800` and lists only what changed after 8.0.
 
 ## What goes through the overlays
 

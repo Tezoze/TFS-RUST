@@ -1,70 +1,57 @@
--- Adjustable 772 mechanics. Omitted keys keep the built-in profile.
+-- Adjustable 7.72 mechanics: the numbers behind damage, armor, magic, speed, death and
+-- experience. Omitted keys keep the built-in profile, and the server logs a warning at start
+-- for any key or value it does not know. Which features an era has follows the client version
+-- and is not set here.
 
 formulas = {
-  defenseGateMs = 2000, -- minimum time between defense rolls
-  armor = "randomized", -- "randomized" rolls half the armor, "full" subtracts it
-  distanceKeep = "perType", -- "perType" uses each monster's targetDistance; a number forces one distance
-  deathPenalty = "flat", -- "flat" is the 7.72 percent loss (deathLossPercent), "curve" scales with level
-  vocationDamageMultipliers = false, -- apply each vocation's meleeDamage and distDamage to weapon hits
-  -- Weapon max is attack * (skill * skillMult + skillBase). Each die rolls 0..randomMax.
-  damageTuning = {
-    skillMult = 5,
-    skillBase = 50,
-    randomMax = 99,
+  -- Weapon hits and defense rolls.
+  combat = {
+    -- Weapon max is attack * (skill * skillMult + skillBase). Each die rolls 0..randomMax.
+    -- Players, monsters and defense rolls all use it; 8.0 gives players their own
+    -- combat.weapon numbers.
+    roll = { skillMult = 5, skillBase = 50, randomMax = 99 },
+    -- Multipliers for offensive and defensive stance. Balanced stance stays at 1.
+    fightModes = {
+      offensiveAtk = 1.20, defensiveAtk = 0.60,
+      offensiveDef = 0.60, defensiveDef = 1.80,
+    },
+    vocationMultipliers = false, -- apply each vocation's meleeDamage and distDamage to weapon hits
+    defenseGateMs = 2000, -- minimum time between defense rolls
   },
-  -- Used when armor is "randomized" and armor >= minArmorForRandom: (armor / divisor) plus a roll of that size.
-  armorTuning = {
-    minArmorForRandom = 2,
-    divisor = 2,
+
+  -- Armor. "randomized" takes armor / divisor plus a roll of that size once the armor is at
+  -- least minForRandom. "full" subtracts the whole armor.
+  armor = { mode = "randomized", minForRandom = 2, divisor = 2 },
+
+  -- Spells and runes.
+  magic = {
+    -- Scale: damage * (level * levelMult + magicLevel * magicMult) / 100. levelDiv is used by
+    -- "additive" mode.
+    spell = { mode = "scale", levelMult = 2, magicMult = 3, levelDiv = 5 },
+    heal = { mode = "scale", levelMult = 2, magicMult = 3, levelDiv = 5 }, -- healing spells and runes
+    berserk = { mode = "classic" }, -- exori: magic-level damage times level / 25, level * 4 mana (magic.cc)
   },
-  expAttributionRounds = 60, -- combat rounds that still count toward kill experience
-  combatListSlots = 20, -- creatures remembered on one combat list
-  corpseDecayOffsetMs = 30000, -- milliseconds added before a generic corpse decays
-  classicEquipmentSlots = true, -- hands accept any pickupable item
-  conjureFromHandsOnly = true, -- conjure reagents must be in the hands
-  undergroundSeesSurface = true, -- an underground viewer can see the surface
-  damageTextFormat = "attackerAttribution", -- name the attacker in the damage line
-  -- Multipliers for offensive and defensive stance. Balanced stance stays at 1.
-  fightModes = {
-    offensiveAtk = 1.20, defensiveAtk = 0.60,
-    offensiveDef = 0.60, defensiveDef = 1.80,
+
+  -- Walking speed.
+  speed = {
+    player = "classic", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
   },
-  -- Scale: damage * (level * levelMult + magicLevel * magicMult) / 100. levelDiv is used by additive mode.
-  spell = { mode = "scale", levelMult = 2, magicMult = 3, levelDiv = 5 },
-  heal = { mode = "scale", levelMult = 2, magicMult = 3, levelDiv = 5 }, -- healing spells and runes
-  berserk = { mode = "classic" }, -- exori: magic-level damage times level / 25, level * 4 mana (magic.cc)
-  pvpExpCap = { num = 11, den = 10 }, -- PvP kill experience treats the victim as at most level * num / den
-  playerSpeed = "classic", -- "classic" linear, "retail" logarithmic, "balanced" diminishing
-  -- Percent lost from experience and skills. Promoted characters use promoted. Each blessing subtracts perBlessing.
-  deathLossPercent = { base = 10, promoted = 7, perBlessing = 1 },
-  -- Probe catch: skill must beat a roll below diff, then a 0..99 roll must fall within prob.
-  fishing = { model = "probe", diff = 80, prob = 50 },
-  destroyableStone = { chance = 40, selfDamage = -50 }, -- percent chance to break the stone; damage on a miss
-  -- Hit points and mana restored by an equipped regen item each tick.
-  creatures = {
-    itemRegenHp = 1,
-    itemRegenMana = 4,
+
+  -- What a death costs.
+  death = {
+    model = "flat", -- "flat" is the 7.72 lossPercent, "curve" scales with level
+    -- Percent lost from experience and skills. Promoted characters use promoted. Each blessing
+    -- subtracts perBlessing.
+    lossPercent = { base = 10, promoted = 7, perBlessing = 1 },
   },
-  raidWaveMaxCount = 64, -- monsters spawned in one raid wave
-  otherActions = {
-    changeGold = false, -- coin piles convert on use
-    extraInstruments = false, -- extra instrument items have a use action
-    spellbookMagicLevel = false, -- spellbook groups spells by magic level
-  },
-  -- Pool size in hours. Rest recovers one minute per regenSeconds. Combat spends one minute per drainSeconds. 0 hours turns it off.
-  stamina = { hours = 0, regenSeconds = 180, drainSeconds = 60 },
-  -- "machineGun" rolls every spell on every idle (772). "round" is one shared pass:
-  -- 2000 ms adjacent, 1000 ms at range or fleeing, 4000 ms while a melee monster is still chasing.
-  monsterSpells = {
-    cadence = "machineGun",
+
+  -- Experience and stamina.
+  experience = {
+    -- Pool size in hours. Rest recovers one minute per regenSeconds. 0 hours turns it off.
+    stamina = { hours = 0, regenSeconds = 180 },
   },
 }
 
--- True when the probe fishing roll succeeds for this skill.
-function formulas.fishingSuccess(skill)
-  local f = formulas.fishing
-  if f.diff == 0 then
-    return math.random(0, 99) <= f.prob
-  end
-  return skill >= math.random(0, f.diff - 1) and math.random(0, 99) <= f.prob
-end
+-- A global function named getWeaponDamage, getArmorReduction, getDefense, getAttackSpeed,
+-- getStepDuration, getExperienceForLevel, getReqSkillTries, getSpellDamage or getConditionTick
+-- replaces that built-in formula.

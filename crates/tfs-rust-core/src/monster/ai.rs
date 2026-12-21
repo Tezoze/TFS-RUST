@@ -216,7 +216,7 @@ pub struct TShortwayFillTile {
 impl GameWorld {
     /// Monster keep-distance from the type's XML `targetDistance` (`monsters.xml`).
     ///
-    /// Optional shard override: `distanceKeep = N` in `data/formulas/*.lua` forces a fixed band for
+    /// [`DistanceKeep::Fixed`] forces a fixed band for
     /// all types; default is [`DistanceKeep::PerType`] for both 772 and 1098.
     #[inline]
     pub(crate) fn monster_effective_target_distance(&self, per_type: i32) -> i32 {

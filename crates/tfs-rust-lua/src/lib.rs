@@ -48,8 +48,8 @@ pub mod world_scope;
 
 // Re-export commonly used types
 pub use actions::{
-    ActionDef, assert_required_data_globals, inject_door_tables_from_global, inject_era_formulas,
-    load_action_scripts, load_data_lib,
+    ActionDef, assert_required_data_globals, exec_era_formulas, inject_door_tables_from_global,
+    inject_era_formulas, load_action_scripts, load_data_lib,
 };
 pub use aid_move_compile::{
     AidMoveEffectSpec, AidMoveGate, AidMoveRelocSpec, CompiledAidMoveEntry, EffectPosition,
