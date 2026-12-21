@@ -224,6 +224,9 @@ pub struct GameWorld {
     pub analytics: crate::analytics::Analytics,
     /// Ordered, acknowledged player saves and the relog gate (audit H1/H2).
     pub(crate) player_saves: crate::persistence::player_save_queue::PlayerSaveQueue,
+    /// The simulator (no database): when `Some`, player saves are kept here with their
+    /// reason (`"death"`, ...) instead of being written.
+    pub save_capture: Option<Vec<(&'static str, tfs_rust_db::player::PlayerSaveData)>>,
     /// Exhaust and mute timers kept from logout to the next login (`player_relog_carry`).
     pub(crate) relog_carry: crate::player::relog_carry::RelogCarry,
     /// Reusable game-thread buffers (`world/scratch.rs`). Never hold game state between calls.
@@ -472,6 +475,7 @@ impl GameWorld {
             clock: crate::world::clock::WorldClock::default(),
             scratch: crate::world::scratch::WorldScratch::default(),
             player_saves: Default::default(),
+            save_capture: None,
             relog_carry: Default::default(),
         };
         world.register_loaded_map_containers();

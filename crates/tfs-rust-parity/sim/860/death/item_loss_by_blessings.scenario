@@ -1,0 +1,46 @@
+# 8.41 item loss by blessing count (860: death.rs `item_loss_permille_841`, drawn on the
+# parity stream in `player_death_drop_inventory`). Wiki `Death` rev 315355: a container is
+# lost 100/70/45/25/10/0 % of the time and other equipment 10/7/4.5/2.5/1/0 % with 0-5
+# blessings; `Updates/8.41` rev 231312 ("1 blessing is 30% ... 5 blessings is 100% (no loss
+# at all)"). Fixed seed: p2 (1 blessing) and p3 (4 blessings) die wearing a backpack and a
+# plate armor; with this seed p2 loses the backpack (70 %) and p3 keeps it (10 %). Neither
+# armor drops. sim/860/pvp/blessings_item_loss has 0 and 5 blessings.
+name sim_860_death_item_loss_by_blessings
+version 860
+world normal
+seed 76
+beats 240
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+equip p2 bag 2854
+equip p2 torso 3357
+bless p2 1
+player p3 -1 0
+vocation p3 knight
+level p3 50
+hp p3 5 1000
+equip p3 bag 2854
+equip p3 torso 3357
+bless p3 15
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 100 p1 attack p3
+at 220 p2 relog
+at 220 p3 relog
+expect 99 p2 dead
+expect 99 tile 1 0 holds 2854 1
+expect 200 p3 dead
+expect 200 tile -1 0 holds 2854 0
+expect 221 p2 slot bag 2853
+expect 221 p2 slot torso 3357
+expect 221 p3 slot bag 2854
+expect 221 p3 slot torso 3357

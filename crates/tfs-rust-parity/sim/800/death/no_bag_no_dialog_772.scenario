@@ -1,0 +1,35 @@
+# The 7.72 side of the 7.9 death changes (`Updates/7.9` rev 257208: "Characters will
+# automatically receive an empty bag after their death if their backpack slot is empty",
+# "'You are dead' dialog after character died"): on 7.72 the dying player gets no 0x28 and
+# the backpack slot stays empty after the backpack dropped (lifecycle.rs
+# `grant_empty_backpack_bag`, `< 790`). The loss is the flat 10 % (level 50: 184,730 of
+# 1,847,300, `Experience Formula`): 1,662,570, level 48, the same as 8.0.
+name sim_800_death_no_bag_no_dialog_772
+version 772
+seed 83
+beats 140
+arena 6
+town 1 Thais 3 3
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+equip p2 bag 2854
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 120 p2 relog
+expect 2..100 p2 hears You are dead.
+expect 2..100 p2 not got 0x28
+expect 100 p2 dead
+expect 100 tile 1 0 holds 2854 1
+expect 121 p2 slot bag empty
+expect 121 p2 exp = 1662570
+expect 121 p2 level = 48
+expect 121 p2 pos 3 3
+expect 121 p2 hp = 970        # two levels of 15 hit points (knight)

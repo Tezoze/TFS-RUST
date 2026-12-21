@@ -1,0 +1,59 @@
+# 8.41 death penalty curve (860: death_penalty_model Curve from 841; death.rs
+# `death_loss_fraction_841`). Wiki `Death` rev 315355: from level 25 a player loses
+# ((x+50)/100)*50*(x^2-5x+8) experience points, and (x+50)*50*(x^2-5x+8)/total exp percent of
+# skill tries and spent mana; `Updates/8.41` rev 231312: "A character of level 50 will lose
+# 1 level". Experience by level from `Experience Formula` rev 296138, mana by magic level
+# from `Formulae` rev 322095 (1600 * 1.1^ML for mages; fishing 20 * 1.1^(x-11) tries).
+# p2, a level-50 druid (exp 1,847,300), loses 100/100*50*2258 = 112,900: 1,734,400, exactly
+# level 49. The percent is 112,900 / 1,847,300 = 6.1116 %. Magic level 20 (91,640 mana) loses
+# 5,600.7: 86,039.3, magic level 19 (81,854.4) with 4,184.8 of 9,782.8 spent (42 %). Fishing 30
+# (1,145.5 tries) loses 70.0: 1,075.5, fishing 29 (1,023.2) with 52.3 tries. Tries are whole
+# numbers in the server, so the spent mana and tries may round by one.
+# The relog loads what the death saved: the temple of the player's town, full hit points
+# and mana of the new level (8.60 druid: -5 / -30 a level), no blessings, and (7.9,
+# `Updates/7.9` rev 257208) an empty bag in the empty backpack slot and the "You are dead"
+# dialog (0x28).
+name sim_860_death_penalty_curve_level_50
+version 860
+world normal
+seed 70
+beats 140
+arena 6
+town 1 Thais 3 3
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 druid
+level p2 50
+hp p2 5 300
+mana p2 100 1400
+skill p2 magic 20
+skill p2 fishing 30
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 120 p2 relog
+expect 2..100 p2 hears You are dead.
+expect 2..100 p2 got 0x28
+expect 100 p2 dead
+expect 100 tile 1 0 has 4240
+expect 121 p2 alive
+expect 121 p2 exp = 1734400
+expect 121 p2 level = 49
+expect 121 p2 maglevel = 19
+expect 121 p2 magpercent = 42
+expect 121 p2 manaspent >= 4184
+expect 121 p2 manaspent <= 4185
+expect 121 p2 fishing = 29
+expect 121 p2 fishingtries >= 52
+expect 121 p2 fishingtries <= 53
+expect 121 p2 pos 3 3
+expect 121 p2 maxhp = 295
+expect 121 p2 hp = 295
+expect 121 p2 maxmana = 1370
+expect 121 p2 mana = 1370
+expect 121 p2 blessings = 0
+expect 121 p2 slot bag 2853

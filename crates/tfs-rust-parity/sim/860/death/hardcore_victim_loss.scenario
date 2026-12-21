@@ -1,0 +1,26 @@
+# 8.53 Hardcore PvP (wiki `Hardcore PvP` rev 286592: the killer gets no experience from a
+# player kill) while the victim still loses the 8.41 penalty (`Death` rev 315355, no world
+# exception): level 50, 112,900 lost, 1,734,400 and level 49.
+name sim_860_death_hardcore_victim_loss
+version 860
+world hardcore
+seed 78
+beats 140
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 120 p2 relog
+expect 100 p2 dead
+expect 2..120 p1 exp delta = 0
+expect 121 p2 exp = 1734400
+expect 121 p2 level = 49

@@ -1,0 +1,26 @@
+# 8.41 death penalty curve at level 100 (wiki `Death` rev 315355; `Updates/8.41` rev 231312:
+# "a character of level 100 will lose 1.5 levels"). A level-100 knight (exp 15,694,800,
+# `Experience Formula` rev 296138) loses 150/100*50*(10000-500+8) = 713,100 experience:
+# 14,981,700, level 98 (14,754,700 to 15,219,400).
+name sim_860_death_penalty_curve_level_100
+version 860
+world normal
+seed 71
+beats 140
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 100
+hp p2 5 1000
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 120 p2 relog
+expect 100 p2 dead
+expect 121 p2 exp = 14981700
+expect 121 p2 level = 98

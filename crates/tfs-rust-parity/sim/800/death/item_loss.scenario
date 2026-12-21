@@ -1,0 +1,40 @@
+# 8.0 item loss (wiki `Death` rev 131017, 2007-12-11): "Any container ... will be dropped when
+# you die. Each equipment piece has a 10% chance of dropping during death. Unlike levels and
+# skills this chance is not reduced by buying blessings". p2 has all five blessings (10 - 5 =
+# 5 %: 92,365 of 1,847,300 lost, level 49, a knight's 985 hit points and 245 mana) and
+# still loses its backpack (8.41 would keep it); the 7.9 empty bag takes the backpack slot
+# (`Updates/7.9` rev 257208) and the client gets the "You are dead" dialog (0x28).
+name sim_800_death_item_loss
+version 800
+world normal
+seed 81
+beats 140
+arena 6
+town 1 Thais 3 3
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+mana p2 10 250
+equip p2 bag 2854
+bless p2 31
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 120 p2 relog
+expect 2..100 p2 got 0x28
+expect 100 p2 dead
+expect 100 tile 1 0 holds 2854 1
+expect 121 p2 slot bag 2853
+expect 121 p2 pos 3 3
+expect 121 p2 hp = 985
+expect 121 p2 maxhp = 985
+expect 121 p2 mana = 245
+expect 121 p2 maxmana = 245
+expect 121 p2 exp = 1754935
+expect 121 p2 level = 49
