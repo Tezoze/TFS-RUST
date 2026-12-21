@@ -1,0 +1,43 @@
+# 7.8 loot protection on 8.60 (pvp_rules.loot_protection_ms 10 000 from 780; tibia.com news
+# 394/399, docs/860/README.md 780 row): for 10 s after a kill only the top damage dealer and their
+# party may open the corpse. p1 (in a party with p3) kills an orc spearman, whose hit points run
+# out at beat 119-120 and whose corpse lies on 1 0 from beat 136 (50 ms beats). p2 is refused
+# with "You are not the owner." right after, p3 opens it (0x6E), and 11 s after the kill p2 may
+# open it too.
+name sim_860_loot_protection
+version 860
+seed 3
+beats 360
+arena 1
+hole -1 -1
+hole 0 -1
+hole 1 -1
+hole -1 0
+hole -1 1
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 90
+equip p1 right 3264
+player p2 0 1
+level p2 50
+hp p2 1000 1000
+player p3 1 1
+level p3 50
+hp p3 1000 1000
+monster m1 orc_spearman 1 0
+at 2 p1 party invite p3
+at 4 p3 party join p1
+at 6 p1 attack m1
+at 140 p2 use 4101 1 0
+at 142 p3 use 4101 1 0
+at 350 p2 use 4101 1 0
+expect 118 m1 alive
+expect 120 m1 dead
+expect 136 tile 1 0 has 4101
+expect 140..141 p2 hears msg You are not the owner.
+expect 140..141 not p2 got 0x6e
+expect 142..143 p3 got 0x6e
+expect 350..351 p2 got 0x6e
+expect 350..351 not p2 hears You are not the owner.

@@ -28,6 +28,7 @@
 //! | `channel <id>` | the player is in that chat channel |
 //! | `got <opcode>` | a packet with that opcode (`0x7a`) was sent to the player |
 //! | `has <type> [[<op>] <n>]` | (tile subject) objects of the type on the tile, default `>= 1` |
+//! | `holds <type> [[<op>] <n>]` | (tile subject) the same, counting inside the containers on the tile too (a corpse's loot) |
 
 use anyhow::{Result, anyhow, bail};
 use tfs_rust_common::enums::{ConditionType, SkullType};
@@ -648,6 +649,8 @@ mod tests {
         assert!(e.negate && e.from == 2 && e.to == 5);
         let e = parse("expect 4 tile 1 -1 has 3031 >= 10");
         assert_eq!(e.subject, Subject::Tile(1, -1, 0));
+        let e = parse("expect 4 tile 1 0 holds 2853 0");
+        assert!(matches!(e.check, Check::TileHolds { item: 2853, .. }));
         let e = parse("expect 4 p1 hears from:n1 Welcome");
         assert_eq!(e.actor_label(), Some("n1"));
         let e = parse("expect 4 p1 got 0x7a");

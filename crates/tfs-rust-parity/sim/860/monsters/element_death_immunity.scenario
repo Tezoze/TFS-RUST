@@ -1,0 +1,19 @@
+# 8.1 death immunity: the 8.60 fire elemental is immune to death (data/versions/860/monster/
+# fire_elemental.lua "+death", TibiaWiki "Fire Elemental" as of 8.60; docs/860/MONSTERS_860.md).
+# A wand of decay (death 23-37, TibiaWiki rev 310044) never hurts it.
+name sim_860_element_death_immunity
+version 860
+seed 23
+beats 300
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 30
+hp p1 3000 3000
+mana p1 500 500
+equip p1 right 3072
+monster m1 fire_elemental 2 0
+at 2 p1 attack m1
+expect 0 m1 maxhp = 280
+expect 300 m1 hp = 280
+expect 2..300 p1 mana delta < 0

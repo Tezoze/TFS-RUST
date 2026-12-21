@@ -1,0 +1,21 @@
+# 8.1 earth element: "Poison became a part of the new Earth element" (TibiaWiki "Updates/8.10"
+# rev 282785). The 7.72 dragon was immune to poison; the 8.60 dragon takes 20% earth
+# (data/versions/860/monster/dragon.lua "-poison, earth 20%", TibiaWiki "Dragon" as of 8.60;
+# docs/860/MONSTERS_860.md). A snakebite rod (earth 8-18, TibiaWiki rev 307300) hurts it, at
+# most ceil(18 * 20%) = 4 per shot, one shot per 2 s.
+name sim_860_element_earth_dragon
+version 860
+seed 19
+beats 300
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 30
+hp p1 5000 5000
+mana p1 500 500
+equip p1 right 3066
+monster m1 dragon 2 0
+at 2 p1 attack m1
+expect 0 m1 maxhp = 1000
+expect 300 m1 hp < 1000
+expect 300 m1 hp >= 968

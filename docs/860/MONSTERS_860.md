@@ -268,11 +268,12 @@ have yet.
 
 **Slime (7.9).** TibiaWiki "Updates/7.9" rev 257208: "Poison Damage when drinking slime
 has been reduced and will stop before the character dies"; "Slime (Liquid)" rev 277578:
-"Damage is equal to the damage from a Poison Field". The 8.60 `fluids.lua` overlay arms
+"Damage is equal to the damage from a Poison Field". The `fluids.lua` overlay arms
 the poison field's pool (100, items.ron 2121) instead of 200, with `DAMAGE_NONLETHAL`:
 the poison it arms (`ActiveCondition::non_lethal`) stops at the tick that would kill,
 leaving 1 hit point (`process_skills.rs`). A stronger poison that replaces it is lethal
-again. 7.72 and 8.0 keep the 200 lethal slime.
+again. 8.0 has the same rule (`data/versions/800/scripts/actions/other/fluids.lua`, which 8.60
+inherits); 7.72 keeps the 200 lethal slime.
 
 ## Candidates (not applied)
 

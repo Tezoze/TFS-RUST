@@ -390,6 +390,13 @@ FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of
   offline regeneration), and the PvP rules from 8.41 to 8.60 (attack delay, Optional PvP
   walk-through, stacking, self-defence and party PZ blocks, icons, black skull, kill
   credit, Hardcore PvP, blessings and item loss, field durations, true invisibility).
+- `sim/860/monsters`, `sim/860/combat`, `sim/860/items` (and the same folders under
+  `sim/800`): 8.60 creature hit points and experience, element modifiers and the ice, holy
+  and death immunities, loose loot and the loot message, loot protection, skinning, dusting,
+  ice carving, slime, weapon element, level, vocation and defense-modifier rules, one shield,
+  armor requirements, spear range and return, burst arrows, shrines and enchanted weapons,
+  swimming, the jewelled backpack. A `version 772` scenario under `sim/800` (`*_772`) is the
+  7.72 side of an 8.0 rule (it must not happen there).
 
 ### Not supported yet
 

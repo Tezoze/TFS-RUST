@@ -900,10 +900,22 @@ FIXES_860 = {
     # volume 22); the backpack slot from TFS 8.60 items.xml.
     5801: {'name': 'jewelled backpack', 'weight': 1700, 'container_size': 22,
            'slot_type': 'Backpack'},
+    # "Use with" tools the 8.60 Tibia.dat marks multi-use (flag 0x07) where the 8.0 rows do
+    # not, so the client's use-with packet was dropped (`use_two_objects_type_refused`): the
+    # obsidian knife and blessed wooden stake (skinning, dusting, ice carving) and the small
+    # gems charged at the shrines (8.1 enchanting).
+    5908: {'flags': ['Useable', 'Pickupable', 'Moveable']},
+    5942: {'flags': ['Useable', 'Pickupable', 'Moveable']},
+    3029: {'flags': ['Useable', 'Pickupable', 'Moveable', 'Stackable']},
+    3030: {'flags': ['Useable', 'Pickupable', 'Moveable', 'Stackable']},
+    3032: {'flags': ['Useable', 'Pickupable', 'Moveable', 'Stackable']},
+    3033: {'flags': ['Useable', 'Pickupable', 'Moveable', 'Stackable']},
 }
 
 # FIXES_860 fields written as bare RON values (numbers are always bare).
 RAW_FIELDS = {'slot_type', 'weapon_type', 'group'}
+# FIXES_860 list fields written as bare RON names.
+RAW_LIST_FIELDS = {'flags'}
 # Level and vocation needed to wield or wear (8.0 weapons, 8.2 and 8.4 armor): the
 # `levelrequired` and `vocrequired` of each item's TibiaWiki page as of 8.60 (revision
 # before 2010-08-23). "knights" also takes elite knights, and so on. Merged into FIXES_860.
@@ -1223,6 +1235,8 @@ def apply_fixes(e, stats):
             e = re.sub(r'(Item\(id: \d+, name: )"(?:[^"\\]|\\.)*"', lambda m: m.group(1) + ron_str(v), e, count=1)
         elif isinstance(v, int):
             e = set_field(e, k, v)
+        elif isinstance(v, list) and k in RAW_LIST_FIELDS:
+            e = set_field(e, k, '[' + ', '.join(v) + ']')
         elif isinstance(v, list):
             e = set_field(e, k, '[' + ', '.join(ron_str(x) for x in v) + ']')
         else:

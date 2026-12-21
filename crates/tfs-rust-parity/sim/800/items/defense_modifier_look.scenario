@@ -1,0 +1,13 @@
+# 8.0 weapon defense modifier in the look on 800 (weapon_extra_defense from 800, news 536):
+# "If a weapon shows a defense of "Def:18 +1", then the weapon's defense modifier is "+1"", with the
+# barbarian axe as the example (TibiaWiki "Defense Modifier" rev 128990, 2007-11-28; the same text
+# in 2010). The 800 catalog's barbarian axe (3317) is Atk:28 Def:18 +1.
+name sim_800_defense_modifier_look
+version 800
+seed 73
+beats 6
+arena 3
+player p1 0 0
+item 3317 1 0
+at 2 p1 look 3317 1 0 1
+expect 2..3 p1 hears msg You see a barbarian axe (Atk:28 Def:18 +1).

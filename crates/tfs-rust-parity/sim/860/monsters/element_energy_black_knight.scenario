@@ -1,0 +1,19 @@
+# 8.1 element modifiers: the 7.72 black knight was immune to energy; the 8.60 one takes 20%
+# (data/versions/860/monster/black_knight.lua "-energy, energy 20%", TibiaWiki "Black Knight"
+# as of 8.60; docs/860/MONSTERS_860.md). A wand of vortex (energy 8-18, TibiaWiki rev 307094)
+# now hurts it, at most ceil(18 * 20%) = 4 per shot (one shot per 2 s, 8 shots at most here).
+name sim_860_element_energy_black_knight
+version 860
+seed 17
+beats 300
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 30
+hp p1 3000 3000
+mana p1 500 500
+equip p1 right 3074
+monster m1 black_knight 2 0
+at 2 p1 attack m1
+expect 300 m1 hp < 1800
+expect 300 m1 hp >= 1768

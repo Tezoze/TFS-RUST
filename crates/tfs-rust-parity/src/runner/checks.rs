@@ -239,27 +239,25 @@ impl<'a> Checker<'a> {
         actors: &[Actor],
     ) -> std::result::Result<(bool, String), String> {
         if let Subject::Tile(dx, dy, dz) = e.subject {
-            if let Check::TileHolds { item, count } = e.check {
-                let objects = loose_items(world, offset_z(dx, dy, dz));
-                let n: i64 = objects
-                    .iter()
-                    .map(|(iid, _)| count_in(world, *iid, item, 0))
-                    .sum();
-                return Ok((
-                    count.holds(n),
-                    format!("{n} of {item} on the tile or inside its containers"),
-                ));
-            }
-            let Check::TileHas { item, count } = e.check else {
-                return Err("a tile only takes `has` or `holds`".into());
+            let (item, count, deep) = match e.check {
+                Check::TileHas { item, count } => (item, count, false),
+                Check::TileHolds { item, count } => (item, count, true),
+                _ => return Err("a tile only takes `has` or `holds`".into()),
             };
             let pos = offset_z(dx, dy, dz);
             let objects = loose_items(world, pos);
-            let n: i64 = objects
-                .iter()
-                .filter(|(_, t)| *t == item)
-                .map(|(iid, _)| item_count(world, *iid))
-                .sum();
+            let n: i64 = if deep {
+                objects
+                    .iter()
+                    .map(|(iid, _)| count_in(world, *iid, item, 0))
+                    .sum()
+            } else {
+                objects
+                    .iter()
+                    .filter(|(_, t)| *t == item)
+                    .map(|(iid, _)| item_count(world, *iid))
+                    .sum()
+            };
             let all: Vec<String> = objects.iter().map(|(_, t)| t.to_string()).collect();
             return Ok((
                 count.holds(n),

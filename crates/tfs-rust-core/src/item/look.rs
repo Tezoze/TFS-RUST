@@ -242,7 +242,8 @@ fn weapon_suffix_non_ammo(item: &Item, it: &ItemType, classic_look: bool) -> Opt
 
 /// 7.72 `Look` (`operate.cc:1359-1370`): `WEAPON` (melee) and `THROW` objects show
 /// " (Atk:a Def:d)" with both values even when 0, a `SHIELD` " (Def:d)". Bows, wands and
-/// ammunition show nothing.
+/// ammunition show nothing. The 8.0 defense modifier follows the defense, "Def:18 +1"
+/// (TibiaWiki "Defense Modifier" rev 128990, 2007-11); 7.72 items have none.
 fn weapon_suffix_classic(item: &Item, it: &ItemType) -> Option<String> {
     use crate::inventory::{WEAPON_AXE, WEAPON_CLUB, WEAPON_SHIELD, WEAPON_SWORD};
     let melee = matches!(it.weapon_type, WEAPON_SWORD | WEAPON_CLUB | WEAPON_AXE);
@@ -250,7 +251,10 @@ fn weapon_suffix_classic(item: &Item, it: &ItemType) -> Option<String> {
     if melee || throw {
         let attack = eff_attack(item, it);
         let defense = eff_defense(item, it);
-        Some(format!(" (Atk:{attack} Def:{defense})"))
+        match eff_extra_defense(item, it) {
+            0 => Some(format!(" (Atk:{attack} Def:{defense})")),
+            extra => Some(format!(" (Atk:{attack} Def:{defense} {extra:+})")),
+        }
     } else if it.weapon_type == WEAPON_SHIELD {
         Some(format!(" (Def:{})", eff_defense(item, it)))
     } else {

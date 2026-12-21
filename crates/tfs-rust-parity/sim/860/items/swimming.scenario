@@ -1,0 +1,38 @@
+# 8.1 swimming (data/versions/860/scripts/movements/other/swimming.lua; TibiaWiki "Swimming" rev
+# 318404): stepping into the 8.60 shallow water (catalog 20629) "cleanses poison" and the other
+# special conditions and shows the swimmer outfit (267); leaving the water ends the outfit. A
+# skulled player is turned back. p1 drinks slime (a poison), steps in and out; p2 turns secure mode
+# off, attacks p3, gets a white skull and cannot step into the water.
+name sim_860_swimming
+version 860
+seed 43
+beats 120
+arena 5
+player p1 0 0
+level p1 20
+hp p1 200 200
+equip p1 left 2874 6
+item 20629 1 0
+item 20629 -2 2
+player p2 -2 3
+vocation p2 knight
+level p2 20
+player p3 -3 3
+vocation p3 knight
+level p3 20
+at 2 p1 useon 2874 left p1
+at 10 p1 go e
+at 40 p1 go w
+at 1 p2 tactics 1 0 0
+at 2 p2 attack p3
+at 60 p2 go n
+expect 8 p1 condition poison
+expect 10..30 p1 pos 1 0
+expect 30 not p1 condition poison
+expect 30 p1 condition outfit
+expect 70 p1 pos 0 0
+expect 70 not p1 condition outfit
+expect 58 p2 skull white
+expect 80 p2 pos -2 3
+expect 80 not p2 condition outfit
+expect 60..62 p2 hears msg may not enter a protection zone

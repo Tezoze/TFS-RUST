@@ -1,0 +1,31 @@
+# Vocation-limited weapons on 860 (8.0 two-handed weapons for knights; the broadsword (3301) is
+# knight-only in both catalogs: TibiaWiki "Broadsword" rev 253915, REQUIREMENTS_860; 800 from the
+# 2007 page). A weapon of another vocation is not used: a sorcerer with the same sword skill
+# attacking with it trains no sword, a knight does. The look says "It can only be wielded properly by knights".
+name sim_860_weapon_vocation
+version 860
+seed 61
+beats 300
+arena 6
+player p1 0 0
+vocation p1 sorcerer
+level p1 30
+hp p1 1000 1000
+skill p1 sword 30
+equip p1 right 3301
+player p2 0 4
+vocation p2 knight
+level p2 30
+hp p2 1000 1000
+skill p2 sword 30
+equip p2 right 3301
+item 3301 -1 0
+monster m1 minotaur 1 0
+monster m2 minotaur 1 4
+at 2 p1 attack m1
+at 2 p2 attack m2
+at 4 p1 look 3301 -1 0 1
+expect 4..5 p1 hears msg It can only be wielded properly by knights
+expect 2..300 p1 swordtries delta = 0
+expect 2..300 p2 swordtries delta > 0
+expect 2..300 p2 fisttries delta = 0
