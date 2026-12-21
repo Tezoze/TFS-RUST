@@ -62,13 +62,13 @@ implemented; **check** = not verified.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 780 | Outfit addons byte in outfit; new outfit window protocol | Wire | gated (`outfit_addons`, `>= 780`) |
-| 780 | Player icons are u16 | Wire | gated (`icons_u16`, `>= 780`) |
-| 780 | Stamina in the stats packet | Wire | done (`Codec800` `0xA0` sends `u16` minutes; `Codec860` keeps it) |
-| 780 | Speaker level in talk packets (`GameMessageLevel`) | Wire | done (`Codec800` `0xAA` sends `u16` level; `Codec860` keeps it) |
-| 780 | New fluid colour ids (`GameNewFluids`) | Wire | done (`liquid_color_800` in `Codec800`, used by 860 for items; the 860 shop sends the fluid type, see the 820 row) |
-| 780 | Hotkeys hold objects; use on self / target / crosshair | Wire | gated (`hotkey_object_use`) |
-| 780 | Runes aimed at creatures from the battle list | Wire | gated (`hotkey_object_use`) |
+| 780 | Outfit addons byte in outfit; new outfit window protocol | Wire | gated (`outfit_addons`, `>= 780`); byte tests `wire_860.rs` `outfit_window_with_addons_and_names`, `creature_update_packets` |
+| 780 | Player icons are u16 | Wire | gated (`icons_u16`, `>= 780`); byte tests `wire_860.rs` `icons_are_u16_with_the_8_4_and_8_5_bits` |
+| 780 | Stamina in the stats packet | Wire | done (`Codec800` `0xA0` sends `u16` minutes; `Codec860` keeps it); byte tests `wire_860.rs` `stats_have_u32_capacity_and_stamina` |
+| 780 | Speaker level in talk packets (`GameMessageLevel`) | Wire | done (`Codec800` `0xAA` sends `u16` level; `Codec860` keeps it); byte tests `wire_860.rs` `speech_modes_and_tails_after_renumbering` |
+| 780 | New fluid colour ids (`GameNewFluids`) | Wire | done (`liquid_color_800` in `Codec800`, used by 860 for items; the 860 shop sends the fluid type, see the 820 row); byte tests `wire_860.rs` `item_encoding_count_and_fluid_bytes`, `npc_trade_classic_layout` |
+| 780 | Hotkeys hold objects; use on self / target / crosshair | Wire | gated (`hotkey_object_use`); byte tests `wire_860.rs` `every_client_packet_parses_exactly` |
+| 780 | Runes aimed at creatures from the battle list | Wire | gated (`hotkey_object_use`); byte tests `wire_860.rs` `every_client_packet_parses_exactly` |
 | 780 | Stamina: 56 h pool, half exp in last 14 h, none at 0, offline regen 1 min per 2 min | Mechanic | done (`stamina_max_minutes` gated `>= 780`); half experience at 14 h or less on creature kills, none at 0 (`stamina_rules.half_exp_minutes`, `death.rs` `stamina_share`; wiki `Stamina` rev 196009 and 321565, and the 8.60 client's stamina tooltip). 8.0 (`StaminaRules::V780`, `800.lua`): half exp at 14 h, a minute per kill, regen only offline, 1 min per 2 min with no delay (`Stamina` rev 48409, 2007-04); 8.60 keeps its 8.41/8.55 rules |
 | 780 | Loot protection: 10 s for top damage dealer or their party | Mechanic | done for 8.0 and 8.60 (`pvp_rules.loot_protection_ms` 10 000 from 780 news 394/399; `PvpRules::for_version` `>= 780`; `pvp_rules.rs` `protect_corpse_loot`; opening, moving and looting inside the corpse refused) |
 | 780 | Spawn blocking only counts the same floor | Mechanic | done for 8.0 and 8.60 (`pvp_rules.spawn_block_same_floor`, `spawn/placement.rs`) |
@@ -83,12 +83,12 @@ Account deletion and recovery-key rules (website), the Linux client. Nothing for
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 790 | Writable items carry the last-written date | Wire | gated (`container/ui.rs`, `>= 790`) |
-| 790 | Quest log window (`0xF0` / `0xF1`) | Wire | done (`caps.quest_log`) |
+| 790 | Writable items carry the last-written date | Wire | gated (`container/ui.rs`, `>= 790`); byte tests `wire_860.rs` `text_window_with_date_and_bare_item_id` |
+| 790 | Quest log window (`0xF0` / `0xF1`) | Wire | done (`caps.quest_log`); byte tests `wire_860.rs` `quest_log_and_quest_line` |
 | 790 | Quest-line advance message on storage change | Mechanic | gated (`npc/host.rs`, `< 790`) |
-| 790 | "You are dead" dialog (`0x28`) | Wire | done (`caps.death_dialog`) |
+| 790 | "You are dead" dialog (`0x28`) | Wire | done (`caps.death_dialog`); byte tests `wire_860.rs` `death_dialog_is_one_byte` |
 | 790 | Empty bag in an empty backpack slot after death | Mechanic | gated (`lifecycle.rs`, `< 790`) |
-| 790 | Outfit window shows the outfit name | Wire | done (`send_outfit_window_860` sends names) |
+| 790 | Outfit window shows the outfit name | Wire | done (`send_outfit_window_860` sends names); byte tests `wire_860.rs` `outfit_window_with_addons_and_names` |
 | 790 | Bank: deposit, withdraw, transfer; rent and bids paid from the bank | Mechanic | done for the account on 8.0 and 8.60: 7 bankers, catalog `data/versions/800/npc/catalogs/bank_800.lua` (key `bank-800`), transfers to online and offline characters (`Bank` rev 121729, `Bank Account` rev 121721; [BANK_860.md](BANK_860.md)); rent and bids: shared house code; the 8 bankers the 7.72 data lacks are in the 860 overlay ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)) |
 | 790 | House furniture is player-placed; window shutters | Content | done for 8.60 ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)): the 7.9-8.5 kits (armor and weapon racks, oven, bookcase, chimney, crystal table, snowman, lizard weapon rack, dragon statue and throne) unpack only in a house like the 7.72 packages (`Furniture Package` rev 136978); shutter windows open and close from inside the house (`Windows` rev 226215); bed modification kits (rev 271735). No wrapping back: no 2010 source. The 7.72 map has the old permanent furniture and no shutter windows; the scripts act on the 8.60 items of a newer map |
 | 790 | Slime poison weaker, cannot kill | Content | done for 8.0 and 8.60 (`data/versions/800/scripts/actions/other/fluids.lua`: a poison field's poison, `DAMAGE_NONLETHAL`; `Updates/7.9` rev 128289, `Slime (Liquid)` rev 113953). A poison is saved with the character like every 7.72 skill timer (`TSkill::Save`, `crplayer.c:1249`), and its `non_lethal` mark with it (attribute 201), so a slime poison stays harmless after a relog |
@@ -126,13 +126,13 @@ most of these carried on, but heals changed in 8.1, and stamina changed in 8.41 
 |------|---------|------|------------|
 | 810 | Element system: earth (poison deals direct damage), ice, holy, death | Mechanic | done. "Poison became a part of the new Earth element" (`Updates/8.10` rev 282785); the poisoned condition stays (`Poisoned` rev 230939, `Poison Field` rev 307074: 5 on contact, then ticks). The 7.72 poison damage type is `CombatType::Earth`, so fields, runes, creature attacks and every poison tick deal earth damage in all versions (same colour and effect); what 8.1 adds is gated: monster earth modifiers on hits and ticks (`monster_element_modifiers`, `>= 810`, test `poison_ticks_are_earth_damage_from_8_1`), earth protection, earth rods and the serpent sword / poison dagger earth part (860 catalog and weapons). Ice, holy and death have Lua combat types, hit effects and text colours |
 | 810 | Creature element immunities, weaknesses, resistances; equipment absorb | Mechanic + Content | done (`monster_element_modifiers`; `elements` and ice / holy / death immunities in `data/versions/860/monster`, TibiaWiki as of 8.60; see [MONSTERS_860.md](MONSTERS_860.md)) |
-| 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | done (`elemental_conditions` from 810: ice, holy and death damage over time, Lua `CONDITION_FREEZING` / `DAZZLED` / `CURSED`; icon bits 9 / 10 / 11 checked in the client). No creature in the 8.60 data applies them: none of the 155 2010 creature pages mentions freezing, dazzled or cursed (the data has only the 7.72 races, [MONSTERS_860.md](MONSTERS_860.md)) |
+| 810 | Conditions dazzled, freezing, cursed (+ icon bits) | Mechanic + Wire | done (`elemental_conditions` from 810: ice, holy and death damage over time, Lua `CONDITION_FREEZING` / `DAZZLED` / `CURSED`; icon bits 9 / 10 / 11 checked in the client). No creature in the 8.60 data applies them: none of the 155 2010 creature pages mentions freezing, dazzled or cursed (the data has only the 7.72 races, [MONSTERS_860.md](MONSTERS_860.md)); byte tests `wire_860.rs` `icons_are_u16_with_the_8_4_and_8_5_bits` |
 | 810 | Healing and attack spells on separate exhaust | Mechanic | done (`spell_groups` from 810; attack 2 s, healing and support 1 s; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)); sim `sim/860/spells/exhaust_groups`, `sim/800/spells/exhaust_shared` |
 | 810 | Healing needs magic level (heal formula moves to `level/5 + ml*x + y`) | Mechanic | done (`heal_coeff` additive from 810; `860.lua`) |
 | 810 | Potions replace life and mana fluids (level and vocation limits) | Content + Mechanic | done (`data/versions/860/scripts/actions/other/potions.lua`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)); sim `sim/860/potions` (mana, great spirit, ultimate health, refusals, antidote, on another player), `sim/860/potion_health` |
 | 810 | Enchanting gems and weapons at shrines | Content | done for 8.60 (`data/versions/860/scripts/actions/other/enchanting.lua`, keyed on the shrine, gem and weapon ids: a premium druid or sorcerer of level 30 charges a small gem of their element on its shrine for 300 mana and 2 soul; the charged gem makes the 15 enchantable weapons fiery, icy, earth or energy for 1000 charges, then they turn back, or the rainbow shield for 15 minutes; wiki `Enchanting` rev 275262, `Holy Shrines` rev 264379). The teleport archways to the shrines are plain map teleports: they come with the newer map. The four small gems are multi-use in the 8.60 Tibia.dat but were not in the catalog, so the client's use-with on a shrine was dropped: flagged `Useable` (`FIXES_860`; `sim/860/items/enchanting_*`, `enchanted_weapon_charges`) |
 | 810 | Party shared experience: 2/3 level rule, 30 sqm of leader, ±1 floor, 2 min activity, equal split rounded up, stamina-reduced share, soul only if share ≥ level | Mechanic | done (`shared_exp`, `party.rs` `party_shares_experience`, `death.rs` `pool_shared_experience`; activity = attacking a non-summon monster or healing another member; starts off, the leader turns it on with `0xA8`; wiki `Updates/8.10` rev 282785, `Party` rev 230370) |
-| 810 | Party shields show shared-exp states | Wire | done (`caps.party_shared_exp_shields`): 5 / 6 shared, 7 / 8 blinking on the member who stops it, 9 / 10 not shared; resent when the state changes. The client takes 0-10 and blinks 7 and 8 (`CLIENT_860_SEND.md` §5.3) |
+| 810 | Party shields show shared-exp states | Wire | done (`caps.party_shared_exp_shields`): 5 / 6 shared, 7 / 8 blinking on the member who stops it, 9 / 10 not shared; resent when the state changes. The client takes 0-10 and blinks 7 and 8 (`CLIENT_860_SEND.md` §5.3); byte tests `wire_860.rs` `party_shields_cover_the_client_range` |
 | 810 | Swimming removes conditions; no invisibility or illusions in water | Content | done for 8.60 (`data/versions/860/scripts/movements/other/swimming.lua` on the 8.60 swimming water, catalog 20629-20634: stepping in ends burning, electrified, poison, dazzled, cursed, freezing, drunk and slowed, ends invisibility and illusions and shows the swimmer outfit 267; skulled players are turned back; wiki `Swimming` rev 318404). The protection zone is the map's tile flag |
 | 810 | Spear range 6 → 3 | Content | done (860 catalog range 3, Spear rev 298402) |
 | 810 | Strike spells hit the current target | Mechanic | done (needTarget instants use the attack target, else the square in front) |
@@ -150,11 +150,11 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Every NPC talks to many players at once with one session per player and is never busy or queued (`GameWorld::npc_policy`, `npc/focus.rs`; TibiaWiki `Updates/8.20` rev 298099). Keyword highlighting is client-side: the 8.60 client draws text between `{` and `}` in #20A0FF (font routine at `0x4b4707`); the server passes NPC text through unchanged. Which words CipSoft braced is NPC content with no 8.60 source for the 7.72 dialogues, so no braces are added |
-| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money (the gold carried: the 8.60 window takes no bank gold, `formulas.shop`, `NPC Trade` rev 289772); a fluid's subtype is the server fluid type, which the client keeps and colours only when drawing, `0x4fec60`, and echoes on look, buy and sell) |
+| 820 | NPC channel: NPCs talk in a private channel, can serve many players, keywords highlighted | Mechanic + Wire | done (`caps.npc_channel`, `npc/channel.rs`): answers go to the player only as `TALK_FROM_NPC` (5), `TALK_TO_NPC` (4) lines reach only NPCs, `0x9E` ends the conversation silently. Every NPC talks to many players at once with one session per player and is never busy or queued (`GameWorld::npc_policy`, `npc/focus.rs`; TibiaWiki `Updates/8.20` rev 298099). Keyword highlighting is client-side: the 8.60 client draws text between `{` and `}` in #20A0FF (font routine at `0x4b4707`); the server passes NPC text through unchanged. Which words CipSoft braced is NPC content with no 8.60 source for the 7.72 dialogues, so no braces are added; byte tests `wire_860.rs` `speech_modes_and_tails_after_renumbering`, `client_talk_modes_map_back` |
+| 820 | NPC trade window (`0x7A`–`0x7C` out, `0x79`–`0x7C` in), classic layout | Wire | done (`npc_shop_classic` from 820: no NPC name, `u8` count, `u32` money (the gold carried: the 8.60 window takes no bank gold, `formulas.shop`, `NPC Trade` rev 289772); a fluid's subtype is the server fluid type, which the client keeps and colours only when drawing, `0x4fec60`, and echoes on look, buy and sell); byte tests `wire_860.rs` `npc_trade_classic_layout`, `npc_trade_client_packets` |
 | 820 | Island of Destiny: at level 8 the Oracle sends the player there to choose a vocation | Content | Oracle done for 8.60: when the map has an "Island of Destiny" town she sends levels 8-9 to its temple (`The Oracle` rev 317810, `Island of Destiny` rev 299261; the question is the later transcript rev 707701), else she keeps the 7.72 choice. Not done: the vocation NPCs and Captain Kurt (no 2010 or later transcript) and the island's dungeon rules; Raffael is added ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md)) |
 | 820 | Quests can give experience | Content | engine ready (`player:addExperience`); the 8.2 quests (`Updates/8.20` rev 298099) are not in the 7.72 map |
-| 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | done (`tutorial_and_map_marks` from 820: `0xDC` / `0xDD`, Lua `player:sendTutorial` and `player:addMapMark`); no 8.60 script sends them yet |
+| 820 | Tutorial hints and automap marks sent by server | Wire *(inferred)* | done (`tutorial_and_map_marks` from 820: `0xDC` / `0xDD`, Lua `player:sendTutorial` and `player:addMapMark`); no 8.60 script sends them yet; byte tests `wire_860.rs` `tutorial_hint_and_map_mark` |
 | 820 | Equipment that raises magic level and shielding; vocation and level limited armor | Mechanic + Content | done (bonuses in the 860 catalog; `equipment_requirements` from 820 refuses armor without the level or vocation, levels and vocations from TibiaWiki as of 8.60) |
 | 820 | Cheese stackable | Content | done (8.60 catalog: cheese 3607 `Stackable`) |
 
@@ -164,21 +164,21 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 830 *(840 per OTClient)* | Login by account name (string) instead of number | Wire | gated (`account_name_login`, `>= 840`) |
-| 830 | NPC trade: buy with backpacks, sorting, item weight, greyed-out items | Wire + Mechanic | done (weight in `0x7A`, buy-in-backpacks read: backpacks 2854 at 20 gp each, `formulas.shop`, `Updates/8.30` rev 267944; sorting and greying are client-side) |
+| 830 *(840 per OTClient)* | Login by account name (string) instead of number | Wire | gated (`account_name_login`, `>= 840`); byte tests `wire_860.rs` `login_server_packet_from_the_client`, `game_login_packet_echoes_the_challenge`, `login_server_answer_is_the_classic_character_list` |
+| 830 | NPC trade: buy with backpacks, sorting, item weight, greyed-out items | Wire + Mechanic | done (weight in `0x7A`, buy-in-backpacks read: backpacks 2854 at 20 gp each, `formulas.shop`, `Updates/8.30` rev 267944; sorting and greying are client-side); byte tests `wire_860.rs` `npc_trade_client_packets` |
 
 ### 8.4 (Dec 2008)
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 840 | Adler32 checksum on every packet, header offset 8 | Wire | gated (`adler_checksum`, `>= 840`; on for 860) |
-| 840 | Capacity sent as u32 (hundredths of oz) | Wire | gated (`stats_capacity_u32`, `>= 840`; on for 860) |
-| 840 | Talk-type and message-class tables renumbered | Wire | done (`speak_class_table` / `message_class_table`, `talk_modes.rs` out and in) |
+| 840 | Adler32 checksum on every packet, header offset 8 | Wire | gated (`adler_checksum`, `>= 840`; on for 860); byte tests `wire_860.rs` `adler32_is_the_client_checksum`, `server_frame_has_adler_and_inner_length`, `client_frame_with_random_padding_decrypts` |
+| 840 | Capacity sent as u32 (hundredths of oz) | Wire | gated (`stats_capacity_u32`, `>= 840`; on for 860); byte tests `wire_860.rs` `stats_have_u32_capacity_and_stamina` |
+| 840 | Talk-type and message-class tables renumbered | Wire | done (`speak_class_table` / `message_class_table`, `talk_modes.rs` out and in); byte tests `wire_860.rs` `speech_modes_and_tails_after_renumbering`, `text_message_classes`, `client_talk_modes_map_back`, `no_core_mode_reaches_the_client_unreadable` |
 | 840 | GM-actions packet: 23 reasons | Wire | gated (`gm_actions_len` 23 for 840-849) |
-| 840 | Party channel; loot messages to party | Mechanic + Wire | done: Party channel (id 9, 8.60 overlay script; lines reach only the speaker's party; `0xB3` closes it on leaving, `caps.party_channel`). "Loot of a rat: nothing" in green to the corpse owner or their whole party (`loot_message`; in 8.60 it is in the Server Log, wiki `Channels` rev 296717). Full stop after the list: the wiki's examples disagree, none is sent |
+| 840 | Party channel; loot messages to party | Mechanic + Wire | done: Party channel (id 9, 8.60 overlay script; lines reach only the speaker's party; `0xB3` closes it on leaving, `caps.party_channel`). "Loot of a rat: nothing" in green to the corpse owner or their whole party (`loot_message`; in 8.60 it is in the Server Log, wiki `Channels` rev 296717). Full stop after the list: the wiki's examples disagree, none is sent; byte tests `wire_860.rs` `channel_list_and_open` |
 | 840 | Shared-exp bonus for creatures over 20 exp | Mechanic | done (`shared_exp.bonus_percent` 5 on creatures worth more than 20, wiki `Updates/8.40` rev 257153; the `Party` page says "20 or more") |
 | 840 | Party buff spells (utito/utamo/utori/utura mas sio) | Content | done (`buff_spells`, `spell/buff_840.rs`; see [SPELLS_POTIONS_860.md](SPELLS_POTIONS_860.md)); sim `sim/860/buffs/train_party`, `party_spells_three` |
-| 840 | "Strengthened" icon bit | Wire | done (`icon_strengthened`, `0x1000`; the 8.60 client has the "You are strengthened" tooltip) |
+| 840 | "Strengthened" icon bit | Wire | done (`icon_strengthened`, `0x1000`; the 8.60 client has the "You are strengthened" tooltip); byte tests `wire_860.rs` `icons_are_u16_with_the_8_4_and_8_5_bits` |
 | 840 | Support spells no longer delay weapon attacks | Mechanic | done (`attack_spells_delay_swing`: in group mode only attack spells and runes hold the swing, for their 2 s); sim `sim/860/spells/attack_spell_delays_swing`, `healing_spell_no_swing_delay`, `sim/800/spells/healing_spell_delays_swing` |
 | 840 | Health potions no longer cure paralysis | Content | done (potions do not touch paralysis) |
 | 840 | Heavy armors knight/paladin-only | Content | done for 8.60: the catalog's `vocations` on the 2010-wiki heavy armors (`REQUIREMENTS_860` in `build_items_860.py`, e.g. Golden Armor rev 294714) enforced by `equipment_requirements` (820) |
@@ -190,9 +190,9 @@ Name rules (website); potion price changes, Ultimate Health and Great Spirit pot
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 841 | Login challenge (`0x1F` timestamp and random; client echoes it) | Wire | gated (`prelogin_challenge`, `>= 841`) |
-| 841 | `0x6A` add-thing carries a stack-position byte | Wire | done (`add_thing_stackpos`) |
-| 841 | Message size check | Wire | done (inner `u16` length after the adler32, `initial_buffer_position` 8) |
+| 841 | Login challenge (`0x1F` timestamp and random; client echoes it) | Wire | gated (`prelogin_challenge`, `>= 841`); byte tests `wire_860.rs` `challenge_frame_is_plain_with_adler`, `game_login_packet_echoes_the_challenge` |
+| 841 | `0x6A` add-thing carries a stack-position byte | Wire | done (`add_thing_stackpos`); byte tests `wire_860.rs` `add_creature_unknown_and_known_with_stackpos`, `tile_item_add_update_remove_and_move` |
+| 841 | Message size check | Wire | done (inner `u16` length after the adler32, `initial_buffer_position` 8); byte tests `wire_860.rs` `server_frame_has_adler_and_inner_length`, `server_frames_fit_the_client_receive_buffer` |
 | 841 | Death penalty curve: 10% to level 24, then falls by level; skills use the same percent | Mechanic | done (`death_penalty_model` curve from 841) |
 | 841 | Blessings 8% each (was 10%); item loss by blessing count 30/55/75/90/100%; price by level | Mechanic | done for the loss: `death_loss_fraction_841` (×0.7 promoted, ×0.92 per blessing) and `item_loss_permille_841` (containers 100/70/45/25/10/0%, items a tenth; `Death` rev 315355, `Blessings` rev 317823). Price by level done: Norf, Edala, Humphrey, Eremo and Pydar in `data/versions/860/npc/scripts` (written by `tools/npc-blessings-860/build_blessings_860.py`) charge 2,000 to level 30, 200 × (level − 20) to 119, 20,000 from 120, 10% off the spark with a phoenix egg (`Blessings` rev 317823, NPC pages rev 318113/317946/303374/317819/318157). Henricus added: all five blessings for 5.5 times one (`Blessing of the Inquisition` rev 270860), offered once quest value 8200 (the Inquisition Quest, not in the data) is set. Not done: the Pilgrimage of Ashes 50% (the quest is not in the data). Twist of Fate has no page before 2010-08-23, so it is not 8.60 |
 | 841 | Stamina 42 h; regen 1 per 3 min after 10 min offline, top hour 1 per 12 min; +50% exp in hour 42 for premium | Mechanic | done (`StaminaRules::for_version`, `stamina.rs` `offline_regen`, `death.rs` `stamina_share`); regen only offline, checked: wiki `Stamina` rev 321565 "To regenerate stamina, you must be logged off". Spent only on creature kills that give experience, at least 2 minutes per kill (`stamina_rules.kill_minutes`, `stamina.rs` `spend_on_kill`; rev 321565 "only drained when you are gaining experience after killing a monster ... minimum ... two minutes"); the wiki gives no pace for a running hunt, so a kill within a minute after the paid time costs 1 minute (TFS) |
@@ -207,13 +207,13 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 850 | Black skull at 2× red frags, 45 days; restrictions; 100% PvP damage taken; respawn 40 HP / 0 mana | Mechanic + Wire | done (`pvp_rules.black_skull_days` 45, `Skull System` rev 297293): the ban verdict gives a black skull instead; no attacks on unmarked players, no area spells or runes, no burst arrows (the 8.60 `burst_arrow.lua` checks `SKULL_BLACK`; the arrow flies and is spent but bursts on no one, the wiki gives no message), no summons or convince; full PvP damage taken; saved as skull 5; 40 HP / 0 mana respawn already existed |
+| 850 | Black skull at 2× red frags, 45 days; restrictions; 100% PvP damage taken; respawn 40 HP / 0 mana | Mechanic + Wire | done (`pvp_rules.black_skull_days` 45, `Skull System` rev 297293): the ban verdict gives a black skull instead; no attacks on unmarked players, no area spells or runes, no burst arrows (the 8.60 `burst_arrow.lua` checks `SKULL_BLACK`; the arrow flies and is spent but bursts on no one, the wiki gives no message), no summons or convince; full PvP damage taken; saved as skull 5; 40 HP / 0 mana respawn already existed; byte tests `wire_860.rs` `creature_update_packets` |
 | 850 | Kill credit: last 20 damage dealers within 60 s | Mechanic | done for frags (`pvp_rules.kill_credit_all_damage_dealers`, `Updates/8.50` rev 320162): every player in the damage map within 60 s gets the unjust frag. The 20-name death list is website data and is not stored (the DB keeps two killers) |
 | 850 | Self-defence without PZ lock (normal PvP); attacking red/black gives yellow | Mechanic | done (`pvp_rules.self_defence_without_pz_block`, `pvp_rules.rs` `attack_blocks_pz`); the yellow skull already held in 7.72 `record_attack` |
 | 850 | No PZ lock for attacking party members | Mechanic | done (`attack_blocks_pz`) |
-| 850 | PZ-block and in-PZ icon bits | Wire | done (`caps.pz_icons` 850: bit 13 PZ block, bit 14 in PZ; the client reads both at `0x45d7f0`/`0x45d800`, names from OTClient) |
+| 850 | PZ-block and in-PZ icon bits | Wire | done (`caps.pz_icons` 850: bit 13 PZ block, bit 14 in PZ; the client reads both at `0x45d7f0`/`0x45d800`, names from OTClient); byte tests `wire_860.rs` `icons_are_u16_with_the_8_4_and_8_5_bits` |
 | 850 | Server Log channel: system messages split from Default | Wire + Mechanic | done by the client: "Server Log" is one of the 8.60 client's own tabs (with Default, NPCs, Rule Violations) and it routes `0xB4` by message class; the server only sends the 8.40 message classes |
-| 850 | GM-actions packet: 20 reasons (client-confirmed for 860) | Wire | done (`gm_actions_len` 20 from 850) |
+| 850 | GM-actions packet: 20 reasons (client-confirmed for 860) | Wire | done (`gm_actions_len` 20 from 850); byte tests `wire_860.rs` `self_appear_and_gamemaster_actions` |
 | 850 | Marriage, elemental amulets with charges, lighter spellbooks, protected house yards | Content | amulets done (8.60 catalog: 200 charges, Magma Amulet rev 235594); spellbook done (18.00 oz, Spellbook rev 312710); house yards done (`house_items_need_invite` from 850: an uninvited player cannot put items on house tiles, 7.72's NOTINVITED; `Updates/8.50` rev 320162). Marriage done at Lynda and Brewster ([HOUSES_MARRIAGE_DESTINY_860.md](HOUSES_MARRIAGE_DESTINY_860.md), `Marriage` rev 308874): wedding ring and outfit box from each partner, engraved rings, the bond in storage 8500, divorce for 5,000 gold breaks both rings. Not done: Llathriel, Ferus and Lugri (no 2010 dialogue), the Newly Wed outfits (the outfit list has no 8.x outfits), Meluna |
 
 8.51 and 8.52 are client fixes.
@@ -224,7 +224,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 |------|---------|------|------------|
 | 853 | World types renamed: Optional / Open / Hardcore PvP | Mechanic | done (`worldType` also takes `optional-pvp`, `open-pvp`, `hardcore-pvp`) |
 | 853 | War system (declared on website): justified war kills, PZ lock, guild-channel announcements | Mechanic | not done: wars are declared on the website (`War System` rev 318799) and the DB has no war tables; adding them would be an OT-custom system |
-| 853 *(854 per OTClient)* | War emblems on creatures | Wire | done (`creature_emblem_and_unpassable`, 854) |
+| 853 *(854 per OTClient)* | War emblems on creatures | Wire | done (`creature_emblem_and_unpassable`, 854); byte tests `wire_860.rs` `add_creature_unknown_and_known_with_stackpos`, `login_map_carries_the_player_as_0x61` |
 | 853 | Optional PvP: no blocking (walk through after a 1 s bump), war-only paralyze, war-scoped walls | Mechanic | done for walking (`pvp_rules.optional_pvp_walk_through_ms` 1000: tibia.com news 1107 says a second step within 1 s passes; `Stacking` rev 278999 says 2 steps within 5 s, the news wins; not on quest or level doors nor on a square next to a depot locker (news 1107; the 2010 wiki pages are silent), at most 9 characters); the unpassable byte is 0 for passable characters. Paralyze and walls stay off without wars |
 | 853 | Stacking: top character takes clicked attacks; deeper characters cannot attack, cast area, loot or heal | Mechanic | done for spells, runes, heals of others and opening corpses ("too crowded"; `Stacking` rev 278999). Weapon attacks are not blocked: that page says deeper characters may still use weapons. Magic wall and wild growth on Optional PvP use the 8.60 passable items 10181/10182 |
 | 853 | Snap-back on bumping | Mechanic | done (the first step into characters is refused) |
@@ -235,7 +235,7 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 854 | Creature packet: guild emblem byte (new creatures) and "unpassable" byte (always); `0x92` updates unpassable | Wire | done (`creature_emblem_and_unpassable`) |
+| 854 | Creature packet: guild emblem byte (new creatures) and "unpassable" byte (always); `0x92` updates unpassable | Wire | done (`creature_emblem_and_unpassable`); byte tests `wire_860.rs` `add_creature_unknown_and_known_with_stackpos`, `login_map_carries_the_player_as_0x61`, `creature_update_packets` |
 | 854 | Snap-back only when stacking is possible | Mechanic | done (`Updates/8.54` rev 285841): the unpassable byte tells the client which characters it may step into |
 | 854 | Creature products (light stackable loot) | Content | done for the 7.72 creatures' loot (`data/versions/860/monster`, 2010 loot lists) |
 
@@ -245,21 +245,21 @@ Client sends hardware and OS info (privacy policy). Optional to parse.
 |------|---------|------|------------|
 | 855 | No loot when top damage dealer has 14 h stamina or less | Mechanic | done (`stamina_rules.no_loot_minutes`, `death_defer.rs` `stamina_destroys_loot`) |
 | 855 | Happy hours: +50% for the first 2 h (down to hour 40); regen 1 per 10 min | Mechanic | done (`stamina_rules.happy_*`, `data/formulas/860.lua` `stamina.happyHour`) |
-| 855 | In-game name report dialog | Wire *(inferred)* | done (`caps.name_reports`, `0xF2` type 0, `rule_violation.rs` `player_report_860`): logged, answered with server `0xF2`; the report is not held back by the action lockout (`receiving/gate.rs`; the simulation found every report dropped). The 2-pending / 4-in-30-days limits need a customer-support system and are not kept |
+| 855 | In-game name report dialog | Wire *(inferred)* | done (`caps.name_reports`, `0xF2` type 0, `rule_violation.rs` `player_report_860`): logged, answered with server `0xF2`; the report is not held back by the action lockout (`receiving/gate.rs`; the simulation found every report dropped). The 2-pending / 4-in-30-days limits need a customer-support system and are not kept; byte tests `wire_860.rs` `report_answer`, `player_reports_parse` |
 | 855 | Faster kick after banishment | Mechanic | nothing to do: "The automatic bot detection tool is improved, players who receive a banishment will be kicked faster from the game than the next server save" (`Updates/8.55` rev 305973, news 1263). It concerns CipSoft's automatic bot detection, which this server does not have; the only banishment it gives (excessive unjust kills, `skulls.rs`) kicks at once in every version |
 
 ### 8.56 / 8.57 (May 2010)
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 856 | Statement and bot reports in game | Wire + Mechanic | done (`caps.statement_reports`): every listener of a public-channel line gets its statement id; a statement report needs a statement the reporter heard, said by the named player |
+| 856 | Statement and bot reports in game | Wire + Mechanic | done (`caps.statement_reports`): every listener of a public-channel line gets its statement id; a statement report needs a statement the reporter heard, said by the named player; byte tests `wire_860.rs` `player_reports_parse` |
 | 857 | NPCs and creatures cannot be reported | Mechanic | done (a name of an NPC or creature race, with no such player online, is refused; NPCs in the world count too, so script NPCs without a declarative definition are refused) |
 
 ### 8.6 (Jun 2010)
 
 | Gate | Feature | Kind | Rust today |
 |------|---------|------|------------|
-| 860 | Attack and follow carry a u32 sequence; `0xA3` cancel-target echoes it | Wire | done (`attack_sequence`) |
+| 860 | Attack and follow carry a u32 sequence; `0xA3` cancel-target echoes it | Wire | done (`attack_sequence`); byte tests `wire_860.rs` `attack_sequence_and_cancel` (the server sends `0xA3` with 0, which the client always honours; it does not echo the sequence) |
 | 860 | Runes and potions stackable (rune count is the stack count; weight per rune) | Content + Mechanic | done for runes (8.60 catalog flags them `Stackable`, as the 8.60 dat does); potions are in the catalog and stack too |
 | 860 | Auto-stacking into existing stacks (potions, runes, food, NPC money, products) | Mechanic | done (`container_autostack_any_slot` from 860) |
 | 860 | No loot bags: loot lies loose in the corpse | Content | done (`corpse_loot_loose`: the spawn bag is emptied into the corpse) |
@@ -357,6 +357,10 @@ told apart in the lab) or the black-skull burst arrow (no scenario line gives a 
 look of an elemental weapon has no element part (no 2010 source for the text).
 8.0 server: these 8.0 values have no pre-8.1 source (2010 used): the new spells' damage formulas,
 Mastermind's 10 minutes, the potion texts, and the levels of 24 weapons with no 2007 page.
+Wire tests (`crates/tfs-rust-net/tests/wire_860.rs`): `0xA3` does not echo the client's attack
+sequence (0 always clears; echoing needs the sequence kept per player in the core), and the
+item fluid byte stays the 8.0 colour, which draws right on the 8.60 client but reads as wine for
+mana in the client's own subtype.
 
 ## Wire summary for `ProtocolCaps` 860
 

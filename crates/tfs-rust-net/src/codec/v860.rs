@@ -8,6 +8,8 @@
 //! - `0x6A` add-thing: a `u8` stack position after the position (8.41).
 //! - `0xA3` cancel target: a `u32` attack sequence; 0 always clears (8.60).
 //! - `0x0B` gamemaster actions: exactly 20 bytes (8.50).
+//! - `0x96` text window: the item is a bare `u16` id (client 0x411940).
+//! - `0x83` / `0x85`: type 0 is not sent (the client asserts on it).
 //!
 //! Talk-mode and message-class numbers stay the 7.72 ones here. The frame encoder
 //! renumbers them for 8.60 ([`crate::talk_modes::to_860_in_place`]).
@@ -268,11 +270,20 @@ impl ProtocolCodec for Codec860 {
         ProtocolCodec::encode_animated_text(&Codec800, w)
     }
 
+    /// Type 0 is never sent: the 8.60 client asserts `Effect.Type > 0` when it draws the
+    /// effect (0x4e62f0) and disconnects.
     fn encode_magic_effect(&self, w: &wire::MagicEffectWire) -> NetworkMessage {
+        if w.effect_id == 0 {
+            return NetworkMessage::new();
+        }
         ProtocolCodec::encode_magic_effect(&Codec800, w)
     }
 
+    /// Type 0 is never sent: the 8.60 client asserts `Type>0` on reading it (0x4e5930).
     fn encode_distance_shoot(&self, w: &wire::DistanceShootWire) -> NetworkMessage {
+        if w.shoot_type == 0 {
+            return NetworkMessage::new();
+        }
         ProtocolCodec::encode_distance_shoot(&Codec800, w)
     }
 
@@ -335,8 +346,27 @@ impl ProtocolCodec for Codec860 {
         ProtocolCodec::encode_create_private_channel(&Codec800, w)
     }
 
+    /// `0x96`: the 8.60 client reads `u32 windowId; u16 itemId; u16 maxLen; str text;
+    /// str writer; str date` (0x411940). The item is a bare `u16`: no count or fluid byte,
+    /// unlike the 8.0 codec's item template.
     fn encode_text_window(&self, w: &wire::TextWindowWire) -> NetworkMessage {
-        ProtocolCodec::encode_text_window(&Codec800, w)
+        let mut m = NetworkMessage::new();
+        m.write_u8(0x96);
+        m.write_u32(w.window_text_id);
+        m.write_u16(w.item.client_id);
+        let maxlen = if w.can_write {
+            w.max_text_len
+        } else {
+            crate::message::wire_string_len(&w.text)
+        };
+        m.write_u16(maxlen);
+        m.write_string(&w.text);
+        m.write_string(&w.writer);
+        match w.written_date.as_deref() {
+            Some(date) if !date.is_empty() => m.write_string(date),
+            _ => m.write_u16(0),
+        }
+        m
     }
 
     fn encode_house_window(&self, window_text_id: u32, text: &str) -> NetworkMessage {
