@@ -1,0 +1,22 @@
+# 8.0 has no armor requirements: they came with 8.2 (equipment_requirements from 820) and the
+# heavy armors became knight/paladin only in 8.4. On 8.0 a level-20 sorcerer wears golden armor
+# and a level-40 paladin amazon armor (compare sim/860/items/armor_requirements.scenario).
+name sim_800_armor_requirements
+version 800
+seed 29
+beats 30
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 20
+player p2 2 0
+vocation p2 paladin
+level p2 40
+item 3360 1 0
+item 3394 2 1
+at 2 p1 take 3360 1 0 torso
+at 2 p2 take 3394 2 1 torso
+expect 4 p1 slot torso 3360
+expect 2..4 not p1 hears required profession
+expect 4 p2 slot torso 3394
+expect 2..4 not p2 hears Your level is too low.

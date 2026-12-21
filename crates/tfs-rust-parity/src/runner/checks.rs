@@ -220,16 +220,25 @@ impl<'a> Checker<'a> {
         actors: &[Actor],
     ) -> std::result::Result<(bool, String), String> {
         if let Subject::Tile(dx, dy, dz) = e.subject {
-            let Check::TileHas { item, count } = e.check else {
-                return Err("a tile only takes `has`".into());
+            let (item, count, deep) = match e.check {
+                Check::TileHas { item, count } => (item, count, false),
+                Check::TileHolds { item, count } => (item, count, true),
+                _ => return Err("a tile only takes `has` or `holds`".into()),
             };
             let pos = offset_z(dx, dy, dz);
             let objects = loose_items(world, pos);
-            let n: i64 = objects
-                .iter()
-                .filter(|(_, t)| *t == item)
-                .map(|(iid, _)| item_count(world, *iid))
-                .sum();
+            let n: i64 = if deep {
+                objects
+                    .iter()
+                    .map(|(iid, _)| count_in(world, *iid, item, 0))
+                    .sum()
+            } else {
+                objects
+                    .iter()
+                    .filter(|(_, t)| *t == item)
+                    .map(|(iid, _)| item_count(world, *iid))
+                    .sum()
+            };
             let all: Vec<String> = objects.iter().map(|(_, t)| t.to_string()).collect();
             return Ok((
                 count.holds(n),
@@ -355,7 +364,9 @@ impl<'a> Checker<'a> {
                     format!("in channel {id}: {}", normal || private),
                 )
             }
-            Check::TileHas { .. } => return Err("`has` needs a tile".into()),
+            Check::TileHas { .. } | Check::TileHolds { .. } => {
+                return Err("`has` and `holds` need a tile".into());
+            }
             Check::Alive | Check::Dead | Check::Hears { .. } | Check::Got(_) => {
                 unreachable!("handled above")
             }

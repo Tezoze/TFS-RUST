@@ -320,6 +320,7 @@ fails (except `alive` / `dead`). `<op>` is `= != < <= > >=`; a bare number means
 | `channel <id>` | the player is in the chat channel |
 | `got <opcode>` | a packet starting with the opcode (`0x7a`) went to the player; the server queues one message per packet, so the login burst at beat 0 counts as its first opcodes only |
 | `has <type> [[<op>] <n>]` | (tile) objects of the type on the tile, default `>= 1` |
+| `holds <type> [[<op>] <n>]` | (tile) the same, counting inside the containers on the tile too (a corpse's loot) |
 
 A failed line prints what was seen:
 
@@ -340,6 +341,13 @@ FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of
   rule); the look says so and the hits train the sword, not the fist.
 - `sim/800/client_commands`, `sim/860/client_commands`: VIP, quest log, channel list,
   bug report and the 8.60 report packet through each version's parser.
+- `sim/860/monsters`, `sim/860/combat`, `sim/860/items` (and the same folders under
+  `sim/800`): 8.60 creature hit points and experience, element modifiers and the ice, holy
+  and death immunities, loose loot and the loot message, loot protection, skinning, dusting,
+  ice carving, slime, weapon element, level, vocation and defense-modifier rules, one shield,
+  armor requirements, spear range and return, burst arrows, shrines and enchanted weapons,
+  swimming, the jewelled backpack. A `version 772` scenario under `sim/800` (`*_772`) is the
+  7.72 side of an 8.0 rule (it must not happen there).
 
 ### Not supported yet
 

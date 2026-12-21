@@ -1,0 +1,51 @@
+# 8.1 enchanting refusals (enchanting.lua; TibiaWiki "Enchanting" rev 275262: druids charge
+# sapphires and emeralds, sorcerers rubies and amethysts, premium, level 30 or higher). The wiki
+# names no message; the script answers "Sorry, not possible." p1 is a free-account druid, p2 a
+# premium level-20 druid, p3 a premium level-30 knight, p4 a premium level-30 druid using the
+# emerald on the fire shrine (20146: not its element, "You cannot use this object."). None loses mana or the gem.
+name sim_860_enchanting_refusals
+version 860
+seed 53
+beats 20
+arena 6
+player p1 0 0
+vocation p1 druid
+level p1 30
+mana p1 400 400
+equip p1 left 3032
+player p2 0 3
+premium p2
+vocation p2 druid
+level p2 20
+mana p2 400 400
+equip p2 left 3032
+player p3 3 0
+premium p3
+vocation p3 knight
+level p3 30
+equip p3 left 3032
+player p4 3 3
+premium p4
+vocation p4 druid
+level p4 30
+mana p4 400 400
+equip p4 left 3032
+item 20158 1 0
+item 20158 1 3
+item 20158 4 0
+item 20146 4 3
+at 2 p1 usewith 3032 left 20158 1 0
+at 2 p2 usewith 3032 left 20158 1 3
+at 2 p3 usewith 3032 left 20158 4 0
+at 2 p4 usewith 3032 left 20146 4 3
+expect 2..4 p1 hears msg Sorry, not possible.
+expect 2..4 p2 hears msg Sorry, not possible.
+expect 2..4 p3 hears msg Sorry, not possible.
+expect 2..4 p4 hears msg You cannot use this object.
+expect 4 p1 mana = 400
+expect 4 p2 mana = 400
+expect 4 p4 mana = 400
+expect 4 p1 slot left 3032 1
+expect 4 p2 slot left 3032 1
+expect 4 p3 slot left 3032 1
+expect 4 p4 slot left 3032 1

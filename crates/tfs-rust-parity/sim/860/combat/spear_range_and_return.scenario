@@ -1,0 +1,48 @@
+# 8.1 spear range 3 (860 catalog range 3, TibiaWiki "Spear" rev 298402) and 8.0 thrown weapons
+# stay in the hand (thrown_weapons_stay from 800; Spear rev 298402: "spears no longer fall to the
+# ground"). Each minotaur is fenced in by holes. p1 stands 4 squares from m1: out of range, no
+# throw. p2 stands 3 from m2: the spear kills it and is back in p2's hand, not on m2's square.
+name sim_860_spear_range_and_return
+version 860
+seed 67
+beats 300
+arena 6
+hole 3 -1
+hole 3 1
+hole 4 -1
+hole 4 1
+hole 5 -1
+hole 5 0
+hole 5 1
+hole 3 0
+hole 2 3
+hole 2 5
+hole 3 3
+hole 3 5
+hole 4 3
+hole 4 4
+hole 4 5
+hole 2 4
+player p1 0 0
+vocation p1 paladin
+level p1 30
+hp p1 1000 1000
+skill p1 distance 60
+equip p1 right 3277 1
+player p2 0 4
+vocation p2 paladin
+level p2 30
+hp p2 1000 1000
+skill p2 distance 60
+equip p2 right 3277 1
+monster m1 minotaur 4 0
+monster m2 minotaur 3 4
+at 2 p1 attack m1
+at 2 p2 attack m2
+expect 300 m1 hp = 100
+expect 2..300 p1 distancetries delta = 0
+expect 300 p1 slot right 3277 1
+expect 300 m2 dead
+expect 2..300 p2 distancetries delta > 0
+expect 300 p2 slot right 3277 1
+expect 300 tile 3 4 has 3277 0

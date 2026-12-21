@@ -1,0 +1,23 @@
+# 8.0 weapon level rule on 8.60 (weapon_under_level_percent 50 from 800, news 536; docs/860/README.md
+# 800 row): a level-20 knight still wields a fire sword (level 30, TibiaWiki "Fire Sword" rev
+# 298456), only not properly, at half its attack. The look says so, and the hits on a minotaur
+# train the sword, not the fist.
+name sim_860_weapon_level_penalty
+version 860
+seed 9
+beats 400
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 20
+skill p1 sword 30
+equip p1 right 3280
+item 3280 -1 0
+monster m1 minotaur 1 0
+at 2 p1 look 3280 -1 0 1
+at 4 p1 attack m1
+expect 0 p1 slot right 3280
+expect 2..3 p1 hears wielded properly by players of level 30
+expect 4..400 p1 swordtries delta > 0
+expect 4..400 p1 fisttries delta = 0
+expect 400 m1 hp < 100

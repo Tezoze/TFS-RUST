@@ -1,0 +1,29 @@
+# 7.8 skinning with the Obsidian Knife on 8.0 and 8.60 (data/versions/800/scripts/actions/tools/
+# skinning.lua; TibiaWiki "Skinning" rev 121730 (2007) and rev 265644 (2009), "Obsidian Knife"
+# rev 128387 / 321494; docs/860/MONSTERS_860.md). "Corpses can be skinned starting 10 seconds
+# after death and before the body gets in the second state of decay": a dead minotaur (4011)
+# starts decaying when it is laid at setup, so 5 s later the knife does nothing ("You cannot use
+# this object."). After 11 s the first cut gives minotaur leather (5878; chance 7%, TFS 8.60, the
+# wiki has none; this seed succeeds) and the body rots to 4012; the second body fails (yellow
+# spark) and rots too. The knife is a "use with" tool: multi-use in the 8.60 Tibia.dat.
+name sim_860_skinning_minotaur
+version 860
+seed 14
+beats 260
+arena 3
+player p1 0 0
+equip p1 left 5908
+item 4011 1 0
+item 4011 -1 0
+at 100 p1 usewith 5908 left 4011 1 0
+at 220 p1 usewith 5908 left 4011 1 0
+at 250 p1 usewith 5908 left 4011 -1 0
+expect 100..102 p1 hears msg You cannot use this object.
+expect 102 tile 1 0 has 4011
+expect 102 p1 carries 5878 0
+expect 222 p1 carries 5878 1
+expect 222 tile 1 0 has 4012
+expect 222 tile 1 0 has 4011 0
+expect 252 p1 carries 5878 1
+expect 252 tile -1 0 has 4012
+expect 252 tile -1 0 has 4011 0

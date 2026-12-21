@@ -1,0 +1,31 @@
+# 7.72 has no loot protection (it came with 7.8, pvp_rules.loot_protection_ms is 0 below 780):
+# p2, who did no damage and is not in p1's party, opens the orc's corpse as soon as it lies
+# there (beat 213-216 on the 7.72 stream). Compare sim/800/monsters/loot_protection.scenario.
+name sim_772_loot_protection
+version 772
+seed 3
+beats 230
+arena 1
+hole -1 -1
+hole 0 -1
+hole 1 -1
+hole -1 0
+hole -1 1
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 90
+equip p1 right 3264
+player p2 0 1
+level p2 50
+hp p2 1000 1000
+player p3 1 1
+level p3 50
+hp p3 1000 1000
+monster m1 orc_spearman 1 0
+at 6 p1 attack m1
+at 220 p2 use 4101 1 0
+expect 216 tile 1 0 has 4101
+expect 220..221 p2 got 0x6e
+expect 220..221 not p2 hears You are not the owner.

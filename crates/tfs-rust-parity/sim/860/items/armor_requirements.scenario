@@ -1,0 +1,32 @@
+# 8.2 level- and vocation-limited armor (equipment_requirements from 820) and the 8.4 heavy
+# armors for knights and paladins: golden armor (3360) is knight/paladin only (TibiaWiki "Golden
+# Armor" rev 294714), amazon armor (3394) needs a paladin of level 60 (rev 293556); both in the
+# 860 catalog (REQUIREMENTS_860, tools/items-860/build_items_860.py). A level-20 sorcerer is
+# refused the golden armor, a level-40 paladin the amazon armor, a level-60 paladin wears it.
+name sim_860_armor_requirements
+version 860
+seed 29
+beats 30
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 20
+player p2 2 0
+vocation p2 paladin
+level p2 40
+player p3 0 2
+vocation p3 paladin
+level p3 60
+item 3360 1 0
+item 3394 2 1
+item 3394 1 2
+at 2 p1 take 3360 1 0 torso
+at 2 p2 take 3394 2 1 torso
+at 2 p3 take 3394 1 2 torso
+expect 2..4 p1 hears msg You don't have the required profession.
+expect 4 p1 slot torso empty
+expect 4 tile 1 0 has 3360
+expect 2..4 p2 hears msg Your level is too low.
+expect 4 p2 slot torso empty
+expect 4 p3 slot torso 3394
+expect 4 tile 1 2 has 3394 0

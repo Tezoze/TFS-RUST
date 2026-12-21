@@ -1,0 +1,47 @@
+# 8.0 spear: thrown weapons stay in the hand (thrown_weapons_stay from 800, news 536), and the
+# range is still the 7.72 one (800 catalog range 7; 3 came with 8.1). Each minotaur is fenced in
+# by holes: p1 at 4 squares and p2 at 3 both hit, and both spears come back.
+name sim_800_spear_range_and_return
+version 800
+seed 67
+beats 300
+arena 6
+hole 3 -1
+hole 3 1
+hole 4 -1
+hole 4 1
+hole 5 -1
+hole 5 0
+hole 5 1
+hole 3 0
+hole 2 3
+hole 2 5
+hole 3 3
+hole 3 5
+hole 4 3
+hole 4 4
+hole 4 5
+hole 2 4
+player p1 0 0
+vocation p1 paladin
+level p1 30
+hp p1 1000 1000
+skill p1 distance 60
+equip p1 right 3277 1
+player p2 0 4
+vocation p2 paladin
+level p2 30
+hp p2 1000 1000
+skill p2 distance 60
+equip p2 right 3277 1
+monster m1 minotaur 4 0
+monster m2 minotaur 3 4
+at 2 p1 attack m1
+at 2 p2 attack m2
+expect 300 m1 dead
+expect 2..300 p1 distancetries delta > 0
+expect 300 p1 slot right 3277 1
+expect 300 m2 dead
+expect 300 p2 slot right 3277 1
+expect 300 tile 3 4 has 3277 0
+expect 300 tile 4 0 has 3277 0

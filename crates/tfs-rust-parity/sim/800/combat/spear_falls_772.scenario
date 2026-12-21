@@ -1,0 +1,35 @@
+# 7.72 thrown weapons fall to the target's square (the 8.0 rule thrown_weapons_stay is off below
+# 800): p2 throws its only spear at a fenced-in minotaur 3 squares away; it lies on the
+# minotaur's square and p2's hand is empty (compare sim/800/combat/spear_range_and_return).
+name sim_772_spear_falls
+version 772
+seed 67
+beats 300
+arena 6
+hole 3 -1
+hole 3 1
+hole 4 -1
+hole 4 1
+hole 5 -1
+hole 5 0
+hole 5 1
+hole 3 0
+hole 2 3
+hole 2 5
+hole 3 3
+hole 3 5
+hole 4 3
+hole 4 4
+hole 4 5
+hole 2 4
+player p2 0 4
+vocation p2 paladin
+level p2 30
+hp p2 1000 1000
+skill p2 distance 60
+equip p2 right 3277 1
+monster m2 minotaur 3 4
+at 2 p2 attack m2
+expect 300 m2 hp < 100
+expect 300 p2 slot right empty
+expect 300 tile 3 4 has 3277 1

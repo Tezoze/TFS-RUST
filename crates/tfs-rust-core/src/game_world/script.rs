@@ -884,7 +884,20 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         // override is wired (future work).
         let attack_factor = 1.0;
         let weapon = self.player_get_weapon(cid, false);
-        let skill = self.player_get_weapon_skill(cid, weapon);
+        // With a bow or crossbow `getWeapon` is the ammunition, whose weapon type has no
+        // skill in `getWeaponSkill`; TFS rolls it with `WeaponDistance::getWeaponDamage`,
+        // which takes the distance skill (burst and poison arrows, `COMBAT_FORMULA_SKILL`).
+        let is_ammo = weapon
+            .and_then(|iid| self.items.get(iid))
+            .and_then(|item| self.items_db.items.get(&item.item_type))
+            .is_some_and(|t| t.weapon_type == crate::inventory::WEAPON_AMMO);
+        let skill = if is_ammo {
+            self.creatures.player(cid).map_or(0, |p| {
+                p.skill_level(crate::player::combat::SkillNr::Distance)
+            })
+        } else {
+            self.player_get_weapon_skill(cid, weapon)
+        };
         let attack = weapon
             .and_then(|iid| self.items.get(iid))
             .and_then(|item| {

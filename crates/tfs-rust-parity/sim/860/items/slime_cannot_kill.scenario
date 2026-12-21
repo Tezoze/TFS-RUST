@@ -1,0 +1,21 @@
+# 7.9 slime on 860 (data/versions/800/scripts/actions/other/fluids.lua, inherited by 8.60):
+# "Poison Damage when drinking slime has been reduced and will stop before the character dies"
+# (TibiaWiki "Updates/7.9" rev 128289); "Damage is equal to the damage from a Poison Field"
+# ("Slime (Liquid)" rev 113953 / 277578): a poison pool of 100 that cannot kill. A player with
+# 30 hit points drinks a vial of slime (fluid 6): "Urgh!", poisoned, and the poison ends with
+# the player alive on 1 hit point.
+name sim_860_slime_cannot_kill
+version 860
+seed 41
+beats 1200
+arena 3
+player p1 0 0
+level p1 10
+hp p1 30 200
+equip p1 left 2874 6
+at 2 p1 useon 2874 left p1
+expect 2..4 p1 hears Urgh!
+expect 6 p1 condition poison
+expect 1200 p1 alive
+expect 1200 p1 hp = 1
+expect 1200 not p1 condition poison

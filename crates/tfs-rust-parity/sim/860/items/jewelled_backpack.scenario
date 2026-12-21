@@ -1,0 +1,16 @@
+# 8.6 key rings became jewelled backpacks (catalog 5801, FIXES_860; TibiaWiki "Key Ring" rev
+# 306130, "Jewelled Backpack" rev 314404: 17.00 oz, volume 22; backpack slot from TFS 8.60). The
+# look shows the volume and weight, and it goes into the backpack slot.
+name sim_860_jewelled_backpack
+version 860
+seed 79
+beats 20
+arena 3
+player p1 0 0
+item 5801 1 0
+item 5801 -1 0
+at 2 p1 look 5801 1 0 1
+at 6 p1 take 5801 -1 0 bag
+expect 2..3 p1 hears msg You see a jewelled backpack (Vol:22).
+expect 2..3 p1 hears msg It weighs 17.00 oz.
+expect 8 p1 slot bag 5801

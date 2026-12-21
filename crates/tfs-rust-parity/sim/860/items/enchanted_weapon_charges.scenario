@@ -1,0 +1,32 @@
+# 8.1 enchanted weapons run out (enchanting.lua; TibiaWiki "Holy Shrines" rev 264379: the gem is
+# gone once the weapon's charges are spent; Earth Spike Sword rev 277424: 1000 charges when first
+# enchanted; the 860 catalog's decay_to 3271). Each hit spends a charge: p1's earth spike sword
+# (20779) with 3 charges left turns back into a plain spike sword (3271) after its third hit,
+# p2's with the full 1000 stays enchanted. (An `equip` count on a
+# charged item is its charges, as in the saved character.)
+name sim_860_enchanted_weapon_charges
+version 860
+seed 59
+beats 300
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 20779 3
+player p2 0 4
+vocation p2 knight
+level p2 50
+hp p2 1000 1000
+skill p2 sword 60
+equip p2 right 20779 1000
+monster m1 cyclops 1 0
+monster m2 cyclops 1 4
+at 2 p1 attack m1
+at 2 p2 attack m2
+expect 0 p1 slot right 20779
+expect 100 p1 slot right 20779
+expect 300 p1 slot right 3271
+expect 300 p2 slot right 20779
+expect 300 m1 hp < 260

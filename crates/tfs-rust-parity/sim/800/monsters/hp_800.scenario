@@ -1,0 +1,20 @@
+# 8.0 keeps the 7.72 creature files (no data/versions/800/monster): hydra 2250, Demodras
+# 3750, merlkin 230, Ferumbras 28000, mimic 29 hit points. The 8.60 values (2350, 4500, 235,
+# 35000, 30; docs/860/MONSTERS_860.md) are TibiaWiki's 2010 numbers and must not reach 8.0.
+name sim_800_monsters_hp
+version 800
+seed 11
+beats 1
+arena 7
+player p1 0 0
+level p1 50
+monster h1 hydra -5 -5
+monster d1 demodras 5 -5
+monster k1 merlkin -5 5
+monster f1 ferumbras 5 5
+monster c1 mimic 0 6
+expect 0 h1 maxhp = 2250
+expect 0 d1 maxhp = 3750
+expect 0 k1 maxhp = 230
+expect 0 f1 maxhp = 28000
+expect 0 c1 maxhp = 29

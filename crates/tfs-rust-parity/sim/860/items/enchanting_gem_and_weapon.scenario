@@ -1,0 +1,28 @@
+# 8.1 enchanting (data/versions/860/scripts/actions/other/enchanting.lua): TibiaWiki
+# "Enchanting" rev 275262: a premium druid of level 30 or higher charges a small emerald (3032)
+# on the earth shrine (20158, "Holy Shrines" rev 264379) for 300 mana and 2 soul points; the
+# small enchanted emerald (20677) used on a spike sword (3271) makes an earth spike sword (20779)
+# with 1000 charges (Earth Spike Sword rev 277424) and is used up. Small gems are multi-use in
+# the 8.60 Tibia.dat, so the client sends "use with".
+name sim_860_enchanting_gem_and_weapon
+version 860
+seed 47
+beats 80
+arena 4
+player p1 0 0
+premium p1
+vocation p1 druid
+level p1 30
+mana p1 400 400
+equip p1 left 3032
+item 20158 1 0
+item 3271 -1 0
+at 2 p1 usewith 3032 left 20158 1 0
+at 40 p1 usewith 20677 left 3271 -1 0
+expect 2..4 p1 mana delta = -300
+expect 2..4 p1 soul delta = -2
+expect 4 p1 slot left 20677 1
+expect 4 p1 carries 3032 0
+expect 42 tile -1 0 has 20779
+expect 42 tile -1 0 has 3271 0
+expect 42 p1 slot left empty
