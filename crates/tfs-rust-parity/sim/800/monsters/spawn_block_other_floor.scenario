@@ -1,0 +1,18 @@
+# 7.8 spawn blocking counts only the spawn's own floor (pvp_rules.spawn_block_same_floor
+# from 780, spawn/placement.rs; tibia.com news 394, TibiaWiki `Updates/7.8`). A rat home
+# (10 s, one rat) loses its rat; p2 stands right above it, one floor up. On 8.0 the rat
+# comes back (the timer draws 5-10 s).
+name sim_800_monsters_spawn_block_other_floor
+version 800
+seed 3
+beats 400
+arena 5
+floor -1
+home h1 10 1
+monster m1 rat 0 0 h1
+player p2 0 0
+on p2 -1
+at 2 world lua Creature($m1):addHealth(-100)
+expect 3 m1 dead
+expect 3 tile 0 0 around 1 rat 0
+expect 400 tile 0 0 around 1 rat 1

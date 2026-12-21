@@ -134,6 +134,12 @@ pub fn fire_on_timer_event(world: &mut GameWorld, event_id: u64) {
     });
 }
 
+/// Run a Lua chunk with the world readable and writable, as a script event would (the
+/// parity simulator's `world lua` line).
+pub fn run_lua_chunk(world: &mut GameWorld, name: &str, chunk: &str) -> Result<(), String> {
+    crate::lua::lend::with_script_world(world, |events| events.exec_chunk(name, chunk))
+}
+
 /// CH-6: Dispatch a talkaction with read context and mutation scope active.
 ///
 /// C++ reference: `talkaction.cpp:84-134` `TalkActions::playerSaySpell` →

@@ -1092,9 +1092,19 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => p.base.name.clone(),
             _ => return Err(ReturnValue::NotPossible),
         };
+        // 7.9: the text window shows the day of the last writing (TFS `Game::playerWriteItem`
+        // `setDate(time(nullptr))`); 7.72 keeps only the editor.
+        let written_at = (self.codec.version().raw() >= 790).then(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+        });
         if let Some(item) = self.items.get_mut(win.item_id) {
             item.set_text(new_text);
             item.set_writer(writer_name);
+            if let Some(at) = written_at {
+                item.set_written_date(at);
+            }
         }
         if let Some(owner) = owner {
             self.send_player_stats(owner);
@@ -1422,6 +1432,15 @@ impl GameWorld {
             .is_some_and(|t| t.light_level > 0);
         if in_body && gives_light {
             self.change_creature_light(cid);
+        }
+        // 8.60 stackable runes weigh per rune, so the spent one leaves the load.
+        if self
+            .items_db
+            .items
+            .get(&item_type)
+            .is_some_and(tfs_rust_content::otb::ItemType::stackable)
+        {
+            self.recompute_player_inventory_weight(cid);
         }
         self.send_player_stats(cid);
     }

@@ -54,6 +54,8 @@
 //! (`<slot>` may be `win<W>.<S>`, slot S of open container window W),
 //! `usewith <type> <dx> <dy> <totype> <tx> <ty>` (map source), `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
+//! `at <beat> world lua <code...>` (simulations) runs a Lua chunk, `$<label>` being that
+//! creature's Lua id.
 //!
 //! Simulation lines (8.0 / 8.60, no decompile oracle; see `README.md` and [`crate::sim`]):
 //! `version 772|800|860` picks the server and client version (default 772), and
@@ -233,11 +235,13 @@ pub enum Action {
         from: (i32, i32),
         window: u8,
     },
-    /// `take <type> dx dy <slot>`: drag a map object into an inventory slot.
+    /// `take <type> dx dy <slot> [count]`: drag a map object (`count` of a stack,
+    /// default 1) into an inventory slot.
     Take {
         item: u16,
         from: (i32, i32),
         slot: u8,
+        count: u8,
     },
     /// `drop <type> <slot> dx dy`: drag a carried object (a body slot or
     /// `win<W>.<S>`) onto the map.
@@ -392,6 +396,9 @@ pub enum Action {
     ClearTile {
         at: (i32, i32),
     },
+    /// `world lua <code...>`: run a Lua chunk in the scripts' runtime (simulations only);
+    /// `$<label>` is that creature's Lua id, e.g. `Player($p1):sendTutorial(3)`.
+    Lua(String),
     /// `world refresh`: `RefreshSector` (`operate.c`) for every sector holding a
     /// `refresh` field, as `RefreshCylinders` reaches it.
     Refresh,
@@ -538,6 +545,9 @@ pub struct Scenario {
     pub manas: Vec<(String, i32, i32)>,
     /// `stamina <player> <minutes>`: the stamina the player logs in with (default 2520).
     pub staminas: Vec<(String, u16)>,
+    /// `stow <player> <type> [count]`: objects inside the container in the bag slot at
+    /// login, in container order (the first line is slot 0).
+    pub stows: Vec<(String, u16, u16)>,
     /// `bless <player> <mask>`: the blessings bit mask the player logs in with.
     pub blessings: Vec<(String, i8)>,
     /// `offline <player> <seconds>`: the player logged out that long ago (a relog after
@@ -665,6 +675,7 @@ impl Scenario {
             hps: Vec::new(),
             manas: Vec::new(),
             staminas: Vec::new(),
+            stows: Vec::new(),
             blessings: Vec::new(),
             offlines: Vec::new(),
             learns: Vec::new(),
@@ -702,6 +713,7 @@ impl Scenario {
             .chain(s.levels.iter().map(|v| &v.0))
             .chain(s.hps.iter().chain(&s.manas).map(|v| &v.0))
             .chain(s.staminas.iter().map(|v| &v.0))
+            .chain(s.stows.iter().map(|v| &v.0))
             .chain(s.blessings.iter().map(|v| &v.0))
             .chain(s.offlines.iter().map(|v| &v.0))
             .chain(s.learns.iter().map(|v| &v.0));
@@ -716,6 +728,11 @@ impl Scenario {
                 bail!("player setup line names `{label}`, not a player");
             }
         }
+        for (label, ..) in &s.stows {
+            if !s.gear.iter().any(|g| g.label == *label && g.slot == 3) {
+                bail!("`stow` for `{label}` needs an `equip {label} bag <container>` line");
+            }
+        }
         for c in &s.commands {
             let world_edit = matches!(
                 c.action,
@@ -723,6 +740,7 @@ impl Scenario {
                     | Action::ClearTile { .. }
                     | Action::Refresh
                     | Action::Raid { .. }
+                    | Action::Lua(_)
             );
             if world_edit != (c.label == WORLD) {
                 bail!(
@@ -992,6 +1010,11 @@ impl Scenario {
             ("hp", 4) => self.hps.push((w[1].to_string(), int(2)?, int(3)?)),
             ("mana", 4) => self.manas.push((w[1].to_string(), int(2)?, int(3)?)),
             ("stamina", 3) => self.staminas.push((w[1].to_string(), w[2].parse()?)),
+            ("stow", 3 | 4) => self.stows.push((
+                w[1].to_string(),
+                w[2].parse()?,
+                w.get(3).map_or(Ok(1), |n| n.parse())?,
+            )),
             ("bless", 3) => self.blessings.push((w[1].to_string(), w[2].parse()?)),
             ("offline", 3) => self.offlines.push((w[1].to_string(), w[2].parse()?)),
             ("learn", n) if n >= 3 => self.learns.push((w[1].to_string(), w[2..].join(" "))),
@@ -1101,10 +1124,11 @@ fn parse_action(w: &[&str]) -> Result<Action> {
                 stack: None,
             }
         }
-        ("take", 5) => Action::Take {
+        ("take", 5 | 6) => Action::Take {
             item: w[1].parse()?,
             from: (w[2].parse()?, w[3].parse()?),
             slot: slot_nr(w[4])?,
+            count: w.get(5).map_or(Ok(1), |n| n.parse())?,
         },
         ("drop", 5) => Action::Drop {
             item: w[1].parse()?,
@@ -1257,6 +1281,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[1].parse()?, w[2].parse()?),
         },
         ("refresh", 1) => Action::Refresh,
+        ("lua", n) if n >= 2 => Action::Lua(w[1..].join(" ")),
         ("raid", 9 | 10) => Action::Raid {
             race: w[1].to_string(),
             at: (w[2].parse()?, w[3].parse()?),

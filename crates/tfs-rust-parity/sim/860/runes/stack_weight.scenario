@@ -1,0 +1,28 @@
+# 8.60 stackable runes (TibiaWiki `Updates/8.60` rev 320953: "Runes and Potions will
+# become stackable"; a rune weighs 2.10 oz divided by the charges it used to be made with).
+# A stack of 10 sudden death runes (0.70 oz each, Sudden Death rev 311192) and 10 heavy
+# magic missiles (0.21 oz, rev 314838): one rune used is one fewer in the stack and its
+# weight comes off the load. Capacity is in hundredths of an ounce.
+name sim_860_rune_stack_weight
+version 860
+seed 9
+beats 100
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 20
+hp p1 4000 4000
+equip p1 left 3155 10
+equip p1 right 3198 10
+monster m1 demon 2 0
+# 890.00 oz (level 50 sorcerer) less 10 x 0.70 and 10 x 0.21.
+expect 0 p1 freecap = 88090
+expect 0 p1 slot left 3155 = 10
+expect 0 p1 slot right 3198 = 10
+at 2 p1 useon 3155 left m1
+at 60 p1 useon 3198 right m1
+expect 2..4 p1 freecap delta = 70
+expect 4 p1 slot left 3155 = 9
+expect 60..62 p1 freecap delta = 21
+expect 62 p1 slot right 3198 = 9

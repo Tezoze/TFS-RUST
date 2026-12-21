@@ -1,0 +1,14 @@
+# 7.9 quest log on the 8.0 server (caps.quest_log; TibiaWiki `Updates/7.9` rev 257208):
+# starting the example quest (storage 1001, data/XML/quests.xml) tells the player "Your
+# questlog has been updated." and the log lists it.
+name sim_800_quests_questlog_update
+version 800
+seed 1
+beats 8
+arena 3
+player p1 0 0
+at 2 world lua Player($p1):setStorageValue(1001, 4)
+at 4 p1 questline 1
+expect 2 p1 hears msg Your questlog has been updated.
+expect 4..6 p1 got 0xf1 'Example_Mission_2'
+expect 4..6 p1 got 0xf1 'Example_description_1'

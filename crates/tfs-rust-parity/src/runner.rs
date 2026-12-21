@@ -371,6 +371,12 @@ fn build_world(content: &Content, scenario: &Scenario) -> Result<GameWorld> {
         .iter()
         .any(|a| matches!(a.kind, ActorKind::Npc { .. }));
     install_lua(&mut world, &content.mechanics_dir, npcs, version)?;
+    // The quest log's quests (`data/XML/quests.xml`), as `run_server` loads them.
+    let quests = content.mechanics_dir.join("XML/quests.xml");
+    if quests.is_file() {
+        world.quests = tfs_rust_content::quests::QuestCatalog::load(&quests)
+            .map_err(|e| anyhow!("{}: {e}", quests.display()))?;
+    }
     // Level and quest door ids, as `run_server` loads them (closing on step-off).
     world.door_ids = tfs_rust_core::load_door_ids(&content.mechanics_dir);
     world.stepping_tiles = tfs_rust_core::load_stepping_tiles(&content.mechanics_dir);
@@ -669,8 +675,23 @@ fn learned_spells(world: &GameWorld, scenario: &Scenario, label: &str) -> Result
 }
 
 /// `equip` lines as `player_items` rows: `pid` is the slot, `sid` only orders them.
+/// `stow` lines follow as rows inside the bag slot's container (`pid` = its `sid`).
 fn gear_rows(world: &GameWorld, scenario: &Scenario, label: &str) -> Vec<ItemRecord> {
-    scenario
+    let count_of = |item: u16, count: u16| {
+        // The oracle stores the count as the liquid type of a liquid container, so 0
+        // (or no count) is an empty one there.
+        if world
+            .items_db
+            .items
+            .get(&ItemTypeId(item))
+            .is_some_and(tfs_rust_content::otb::ItemType::is_fluid_container)
+        {
+            i16::try_from(count).unwrap_or(i16::MAX)
+        } else {
+            i16::try_from(count.max(1)).unwrap_or(i16::MAX)
+        }
+    };
+    let mut rows: Vec<ItemRecord> = scenario
         .gear
         .iter()
         .filter(|g| g.label == label)
@@ -679,21 +700,27 @@ fn gear_rows(world: &GameWorld, scenario: &Scenario, label: &str) -> Vec<ItemRec
             pid: i32::from(g.slot),
             sid,
             itemtype: g.item,
-            // The oracle stores the count as the liquid type of a liquid container, so 0
-            // (or no count) is an empty one there.
-            count: if world
-                .items_db
-                .items
-                .get(&ItemTypeId(g.item))
-                .is_some_and(tfs_rust_content::otb::ItemType::is_fluid_container)
-            {
-                i16::try_from(g.count).unwrap_or(i16::MAX)
-            } else {
-                i16::try_from(g.count.max(1)).unwrap_or(i16::MAX)
-            },
+            count: count_of(g.item, g.count),
             attributes: Vec::new(),
         })
-        .collect()
+        .collect();
+    if let Some(bag_sid) = rows.iter().find(|r| r.pid == 3).map(|r| r.sid) {
+        let stowed: Vec<ItemRecord> = scenario
+            .stows
+            .iter()
+            .filter(|s| s.0 == label)
+            .zip(1001..)
+            .map(|(&(_, item, count), sid)| ItemRecord {
+                pid: bag_sid,
+                sid,
+                itemtype: item,
+                count: count_of(item, count),
+                attributes: Vec::new(),
+            })
+            .collect();
+        rows.extend(stowed);
+    }
+    rows
 }
 
 fn dir_to_direction(d: Dir) -> Direction {
@@ -974,6 +1001,21 @@ fn ensure_tile(world: &mut GameWorld, p: Position) {
             }),
         );
     }
+}
+
+/// `world lua <code>`: the chunk with each `$<label>` replaced by that creature's Lua id
+/// (longest labels first, so `$p10` is not read as `$p1`).
+fn run_lua_line(world: &mut GameWorld, actors: &[Actor], beat: u32, code: &str) -> Result<()> {
+    let mut labelled: Vec<&Actor> = actors.iter().filter(|a| a.cid.is_some()).collect();
+    labelled.sort_by_key(|a| std::cmp::Reverse(a.label.len()));
+    let mut chunk = code.to_string();
+    for a in labelled {
+        let Some(cid) = a.cid else { continue };
+        let id = tfs_rust_lua::lua_creature_id::to_lua(cid.data().as_ffi());
+        chunk = chunk.replace(&format!("${}", a.label), &id.to_string());
+    }
+    tfs_rust_core::lua::scope::run_lua_chunk(world, &format!("sim beat {beat}"), &chunk)
+        .map_err(|e| anyhow!("beat {beat}: lua `{code}`: {e}"))
 }
 
 fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
@@ -1334,14 +1376,19 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
                 count: *count,
             })
         }
-        Action::Take { item, from, slot } => {
+        Action::Take {
+            item,
+            from,
+            slot,
+            count,
+        } => {
             let from_pos = offset(from.0, from.1);
             GamePacket::Throw(ThrowPayload {
                 from_pos,
                 sprite_id: *item,
                 from_stack_pos: stack_pos_of(world, from_pos, *item)?,
                 to_pos: Position::new(0xFFFF, u16::from(*slot), 0),
-                count: 1,
+                count: *count,
             })
         }
         Action::Drop { item, slot, to } => GamePacket::Throw(ThrowPayload {
@@ -1453,7 +1500,8 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
         Action::PlaceItem { .. }
         | Action::ClearTile { .. }
         | Action::Refresh
-        | Action::Raid { .. } => {
+        | Action::Raid { .. }
+        | Action::Lua(_) => {
             bail!("map edit is not a packet")
         }
         _ => bail!("`{action:?}` is built by the client encoder"),
@@ -2032,6 +2080,10 @@ fn drive(
             .iter()
             .filter(|c| c.beat == b && c.label == WORLD)
         {
+            if let Action::Lua(code) = &cmd.action {
+                run_lua_line(world, &actors, b, code)?;
+                continue;
+            }
             run_world_edit(world, &cmd.action)?;
             // 7.72 rules go by position, so an object laid mid-run on a field the real
             // map scripts gets that field's ids too.

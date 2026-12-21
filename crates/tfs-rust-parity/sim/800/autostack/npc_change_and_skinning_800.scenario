@@ -1,0 +1,30 @@
+# 8.0 side of the 8.60 auto-stacking of NPC money and skinned products (TibiaWiki
+# `Updates/8.60` rev 320953). On 8.0 the banker's platinum and the minotaur leather go into
+# the backpack as stacks of their own (7.72 `CreateAtCreature`), beside the ones below the
+# rope. Same banker lines as sim_860_bank_coin_change, same cut as the 8.60 skinning.
+name sim_800_autostack_npc_change_and_skinning
+version 800
+seed 14
+beats 400
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 20
+equip p1 bag 2854
+equip p1 left 3031 250
+equip p1 right 5908
+stow p1 3003
+stow p1 3035 5
+stow p1 5878 2
+npc n1 ferks 2 0
+item 4011 -1 0
+at 2 p1 say hi
+at 100 p1 say change gold
+at 200 p1 say 2
+at 220 p1 usewith 5908 right 4011 -1 0
+at 300 p1 say yes
+expect 222 tile -1 0 has 4012
+expect 222 p1 carries 5878 3
+expect 222 p1 stacks 5878 2
+expect 399 p1 carries 3035 = 7
+expect 399 p1 stacks 3035 = 2

@@ -1,0 +1,16 @@
+# 8.2 quests can give experience (TibiaWiki `Updates/8.20` rev 298099; the engine call is
+# player:addExperience). A quest script gives a level-8 knight (4200 experience) 2500:
+# 6700 is past the 6400 of level 9, so the character advances and the client is told.
+name sim_860_scripts_quest_experience
+version 860
+seed 1
+beats 6
+arena 3
+player p1 0 0
+vocation p1 knight
+level p1 8
+at 2 world lua Player($p1):addExperience(2500, true)
+expect 2 p1 exp delta = 2500
+expect 2 p1 level = 9
+expect 2 p1 hears You advanced from Level 8 to Level 9.
+expect 2 p1 got 0xa0
