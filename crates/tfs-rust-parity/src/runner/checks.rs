@@ -136,6 +136,24 @@ fn count_in(world: &GameWorld, iid: ItemId, want: u16, depth: u32) -> i64 {
     n
 }
 
+/// Separate objects of `want` in `iid` and everything inside it (a stack counts once).
+fn objects_in(world: &GameWorld, iid: ItemId, want: u16, depth: u32) -> i64 {
+    let mut n = i64::from(
+        world
+            .items
+            .get(iid)
+            .is_some_and(|i| i.item_type.get() == want),
+    );
+    if depth < 32
+        && let Some(cont) = world.container_registry.get(iid)
+    {
+        for &child in &cont.items {
+            n += objects_in(world, child, want, depth + 1);
+        }
+    }
+    n
+}
+
 /// Printable rendering of a packet's bytes after the opcode, for failure details.
 fn printable(p: &[u8]) -> String {
     let text: String = p
@@ -242,11 +260,44 @@ impl<'a> Checker<'a> {
         world: &GameWorld,
         actors: &[Actor],
     ) -> std::result::Result<(bool, String), String> {
+        if let (
+            Subject::Tile(dx, dy, dz),
+            Check::TileAround {
+                radius,
+                race,
+                count,
+            },
+        ) = (&e.subject, &e.check)
+        {
+            let at = offset_z(*dx, *dy, *dz);
+            let n = world
+                .creatures
+                .list_order()
+                .iter()
+                .filter_map(|&c| world.creatures.get(c))
+                .filter(|k| {
+                    let b = k.base();
+                    let p = b.position;
+                    matches!(k, CreatureKind::Monster(_))
+                        && !b.is_dead
+                        && b.health > 0
+                        && b.name.eq_ignore_ascii_case(race)
+                        && p.z == at.z
+                        && (i32::from(p.x) - i32::from(at.x)).abs() <= *radius
+                        && (i32::from(p.y) - i32::from(at.y)).abs() <= *radius
+                })
+                .count();
+            let n = i64::try_from(n).unwrap_or(i64::MAX);
+            return Ok((
+                count.holds(n),
+                format!("{n} {race} within {radius} of the tile"),
+            ));
+        }
         if let Subject::Tile(dx, dy, dz) = e.subject {
             let (item, count, deep) = match e.check {
                 Check::TileHas { item, count } => (item, count, false),
                 Check::TileHolds { item, count } => (item, count, true),
-                _ => return Err("a tile only takes `has` or `holds`".into()),
+                _ => return Err("a tile only takes `has`, `holds` or `around`".into()),
             };
             let pos = offset_z(dx, dy, dz);
             let objects = loose_items(world, pos);
@@ -395,6 +446,17 @@ impl<'a> Checker<'a> {
                     .sum();
                 (count.holds(n), format!("carries {n} of {item}"))
             }
+            Check::Stacks { item, count } => {
+                let CreatureKind::Player(p) = kind else {
+                    return Err(format!("`{label}` is not a player"));
+                };
+                let n: i64 = p.equipment_slots[..10]
+                    .iter()
+                    .flatten()
+                    .map(|&iid| objects_in(world, iid, *item, 0))
+                    .sum();
+                (count.holds(n), format!("{n} separate objects of {item}"))
+            }
             Check::Storage { key, cmp } => {
                 let v = i64::from(world.player_get_storage(cid, *key));
                 (cmp.holds(v), format!("storage {key} = {v}"))
@@ -413,8 +475,8 @@ impl<'a> Checker<'a> {
                     format!("in channel {id}: {}", normal || private),
                 )
             }
-            Check::TileHas { .. } | Check::TileHolds { .. } => {
-                return Err("`has` and `holds` need a tile".into());
+            Check::TileHas { .. } | Check::TileHolds { .. } | Check::TileAround { .. } => {
+                return Err("`has`, `holds` and `around` need a tile".into());
             }
             Check::Alive
             | Check::Dead

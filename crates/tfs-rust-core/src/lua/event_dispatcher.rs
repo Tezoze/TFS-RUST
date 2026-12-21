@@ -271,6 +271,12 @@ impl LuaEventDispatcher {
     }
 }
 impl EventDispatcher for LuaEventDispatcher {
+    fn exec_chunk(&self, name: &str, chunk: &str) -> Result<(), String> {
+        self.runtime
+            .exec_chunk(name, chunk)
+            .map_err(|e| e.to_string())
+    }
+
     fn on_player_equip_check(
         &self,
         player: CreatureId,

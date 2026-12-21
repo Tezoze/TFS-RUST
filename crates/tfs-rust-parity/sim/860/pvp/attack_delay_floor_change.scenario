@@ -1,0 +1,30 @@
+# 8.41 attack delay after a floor change (860: pvp_rules.move_attack_delay_ms 2000;
+# pvp_rules.rs `note_player_relocated`). Wiki `Updates/8.41` rev 231312: no attacks for two
+# seconds after changing floor or being teleported (sim_860_pvp_attack_delay_teleport has
+# the teleport). p1 walks down stairs (469) to the floor below; a sudden death rune at the
+# troll there right away is refused with "You are exhausted." and spends nothing; three
+# seconds later the same rune kills it.
+name sim_860_pvp_attack_delay_floor_change
+version 860
+seed 61
+beats 120
+arena 6
+floor 1
+hole 1 0
+item 469 1 0
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 1000 1000
+equip p1 left 3155 5
+monster m1 troll 3 3
+on m1 1
+at 2 p1 go e
+at 12 p1 useon 3155 left m1
+at 72 p1 useon 3155 left m1
+expect 10 p1 pos 1 0 1
+expect 12..16 p1 hears You are exhausted.
+expect 16 p1 slot left 3155 = 5
+expect 90 m1 dead
+expect 90 p1 slot left 3155 = 4

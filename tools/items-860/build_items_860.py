@@ -1216,6 +1216,24 @@ for _id, _req in REQUIREMENTS_860.items():
     FIXES_860.setdefault(_id, {}).update(_req)
 
 
+# 8.60 rune weights: runes became stackable and one rune weighs 2.10 oz divided by the
+# charges it was made with (TibiaWiki `Updates/8.60` rev 320953, the weight table; e.g.
+# Sudden Death rev 311192 0.70, Heavy Magic Missile rev 314838 0.21, Great Fireball rev
+# 307069 0.52, Explosion rev 311500 0.35, Ultimate Healing Rune rev 307510 2.10). The TFS
+# rows say 1.20 for every rune. Merged into FIXES_860.
+RUNE_WEIGHTS_860 = {
+    **dict.fromkeys([3152, 3153, 3160, 3165, 3177, 3178, 3203], 210),  # 1 charge when made
+    **dict.fromkeys([3149, 3156, 3173, 3192], 105),  # 2 charges when made
+    **dict.fromkeys([3148, 3155, 3164, 3172, 3180, 3188, 3195, 3197], 70),  # 3 charges when made
+    **dict.fromkeys([3161, 3166, 3175, 3176, 3190, 3191, 3202], 52),  # 4 charges when made
+    **dict.fromkeys([3158, 3182, 3189], 42),  # 5 charges when made
+    **dict.fromkeys([3200], 35),  # 6 charges when made
+    **dict.fromkeys([3174, 3179, 3198], 21),  # 10 charges when made
+}
+for _id, _weight in RUNE_WEIGHTS_860.items():
+    FIXES_860.setdefault(_id, {})['weight'] = _weight
+
+
 # Rows the generator cannot write: the 8.60 swimming water (8.1), 8.60 ids 629-634. The
 # Tibia.dat has them as walkable sea water (ground speed 200, the sea's sprites). `new_rows`
 # writes no row for them and FIXES_860 only changes rows. Attributes from the items.xml keyed

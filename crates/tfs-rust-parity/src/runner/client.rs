@@ -195,14 +195,19 @@ impl ClientEncoder {
                     .pos(offset_z(to.0, to.1, *to_dz))
                     .u8(*count);
             }
-            Action::Take { item, from, slot } => {
+            Action::Take {
+                item,
+                from,
+                slot,
+                count,
+            } => {
                 let from_pos = offset(from.0, from.1);
                 b.u8(0x78)
                     .pos(from_pos)
                     .u16(wid(*item))
                     .u8(stack_pos_of(world, from_pos, *item)?)
                     .pos(Position::new(0xFFFF, u16::from(*slot), 0))
-                    .u8(1);
+                    .u8(*count);
             }
             Action::Drop { item, slot, to } => {
                 b.u8(0x78)
@@ -473,7 +478,8 @@ impl ClientEncoder {
             Action::PlaceItem { .. }
             | Action::ClearTile { .. }
             | Action::Refresh
-            | Action::Raid { .. } => bail!("map edit is not a packet"),
+            | Action::Raid { .. }
+            | Action::Lua(_) => bail!("map edit is not a packet"),
             Action::Relog => bail!("relog is not a packet"),
         }
         Ok(b.0)

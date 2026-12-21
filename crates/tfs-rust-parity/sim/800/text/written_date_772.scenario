@@ -1,0 +1,15 @@
+# 7.72 side of the 7.9 written date: the 7.72 text window ends with the writer (SendEditText),
+# so after "Parity p1" no date follows.
+name sim_772_text_written_date
+version 772
+seed 4601
+beats 30
+arena 3
+player p1 0 0
+equip p1 right 2815
+at 5 p1 use 2815 right
+at 10 p1 send u8:0x89 text:1 str:Hello_world
+at 20 p1 use 2815 right
+expect 5..7 p1 got 0x96
+expect 20..22 p1 got 0x96 'Hello_world'
+expect 20..22 p1 not got 0x96 'Parity_p1' 0b 00

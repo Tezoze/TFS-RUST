@@ -48,6 +48,10 @@ pub enum TalkActionResult {
 
 /// Script and engine events. Default bodies are no-ops until `tfs-rust-lua` implements dispatch.
 pub trait EventDispatcher {
+    /// Run a Lua chunk in the scripts' runtime (the parity simulator's `world lua` line).
+    fn exec_chunk(&self, _name: &str, _chunk: &str) -> Result<(), String> {
+        Err("no Lua runtime".into())
+    }
     /// Returns `false` to refuse the login (TFS `Player::onPlacedCreature` → `kickPlayer`).
     fn on_login(&self, _creature: CreatureId) -> bool {
         true

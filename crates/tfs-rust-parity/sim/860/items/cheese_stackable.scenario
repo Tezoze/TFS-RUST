@@ -1,0 +1,14 @@
+# 8.2 cheese is stackable (8.60 catalog 3607 Stackable; TibiaWiki `Cheese` rev 316513:
+# "stackable = yes"; `Updates/8.2` rev 298099: "Cheese is stackable now"). A cheese taken
+# onto the two in p1's hand joins them.
+name sim_860_items_cheese_stackable
+version 860
+seed 1
+beats 6
+arena 3
+player p1 0 0
+equip p1 left 3607 2
+item 3607 1 0 1
+at 2 p1 take 3607 1 0 left
+expect 4 p1 slot left 3607 = 3
+expect 4 tile 1 0 has 3607 0

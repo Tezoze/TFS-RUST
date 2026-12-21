@@ -1,0 +1,26 @@
+# 8.1 equipment protection as damage numbers (860 catalog absorb_percent_*; the hit is a
+# script's doTargetCombatHealth). Might Ring (rev 276903): "physical +20%, fire +20%,
+# earth +20%, energy +20%, ice +20%, holy +20%, death +20%", "rounded up", 20 charges.
+# Silver Amulet (rev 277631): "earth +10%", "rounded up", 200 charges. 99 fire on p1
+# (might ring) is 99 - 20 = 79 (19.8 rounded up), 99 ice also 79; 99 earth on p2 (silver
+# amulet) is 99 - 10 = 89, 99 fire on p2 is not reduced. (Charges are not checked: the
+# simulator has no expect for them.)
+name sim_860_items_protection_might_ring_silver_amulet
+version 860
+seed 1
+beats 12
+arena 3
+player p1 0 0
+hp p1 1000 1000
+equip p1 finger 3048 20
+player p2 0 2
+hp p2 1000 1000
+equip p2 neck 3054 200
+at 2 world lua doTargetCombatHealth(0, Player($p1), COMBAT_FIREDAMAGE, -99, -99, CONST_ME_NONE)
+at 4 world lua doTargetCombatHealth(0, Player($p1), COMBAT_ICEDAMAGE, -99, -99, CONST_ME_NONE)
+at 6 world lua doTargetCombatHealth(0, Player($p2), COMBAT_EARTHDAMAGE, -99, -99, CONST_ME_NONE)
+at 8 world lua doTargetCombatHealth(0, Player($p2), COMBAT_FIREDAMAGE, -99, -99, CONST_ME_NONE)
+expect 2 p1 hp delta = -79
+expect 4 p1 hp delta = -79
+expect 6 p2 hp delta = -89
+expect 8 p2 hp delta = -99

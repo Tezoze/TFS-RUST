@@ -1,0 +1,25 @@
+# Negative for the 8.41 attack delay after a floor change (800: pvp_rules.move_attack_delay_ms
+# 0; wiki `Updates/8.41` rev 231312). Same setup as sim_860_pvp_attack_delay_floor_change:
+# p1 walks down stairs 469 and fires a sudden death rune at the troll on the floor below
+# right away; on 8.0 there is no "You are exhausted." and the troll dies.
+name sim_800_pvp_no_attack_delay_floor_change
+version 800
+seed 61
+beats 60
+arena 6
+floor 1
+hole 1 0
+item 469 1 0
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 1000 1000
+equip p1 left 3155 5
+monster m1 troll 3 3
+on m1 1
+at 2 p1 go e
+at 12 p1 useon 3155 left m1
+expect 10 p1 pos 1 0 1
+expect 12..16 not p1 hears You are exhausted.
+expect 30 m1 dead

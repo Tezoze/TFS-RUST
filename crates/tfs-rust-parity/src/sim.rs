@@ -22,12 +22,14 @@
 //! | `skull <none yellow green white red black orange>` | the creature's skull |
 //! | `slot <slot> <type> [[<op>] <n>]`, `slot <slot> empty` | the object in an inventory slot |
 //! | `carries <type> [[<op>] <n>]` | that many objects of the type in the slots and the containers in them (default `>= 1`) |
+//! | `stacks <type> [[<op>] <n>]` | how many separate objects (stacks) of the type are carried |
 //! | `storage <key> [<op>] <n>` | a player storage value (-1 when unset) |
 //! | `alive`, `dead` | the creature is on the map / gone or dead |
 //! | `hears [<filter>] <text...>` | a text message (`0xB4`) or speech (`0xAA`) containing the text; filter `msg`, `msg:<class>`, `talk`, `talk:<mode>` (wire numbers of the scenario's version) or an actor label (that creature said it) |
 //! | `channel <id>` | the player is in that chat channel |
 //! | `got <opcode>` | a packet with that opcode (`0x7a`) was sent to the player |
 //! | `has <type> [[<op>] <n>]` | (tile subject) objects of the type on the tile, default `>= 1` |
+//! | `around <r> <race> [[<op>] <n>]` | (tile subject) living monsters of the race within `r` squares, same floor (default `>= 1`) |
 //! | `holds <type> [[<op>] <n>]` | (tile subject) the same, counting inside the containers on the tile too (a corpse's loot) |
 
 use anyhow::{Result, anyhow, bail};
@@ -242,6 +244,11 @@ pub enum Check {
         item: u16,
         count: Cmp,
     },
+    /// `stacks`: how many separate objects of the type are carried (a merged stack is one).
+    Stacks {
+        item: u16,
+        count: Cmp,
+    },
     Storage {
         key: u32,
         cmp: Cmp,
@@ -264,6 +271,13 @@ pub enum Check {
     /// `holds`: like `has`, counting what lies inside containers on the tile too (a corpse).
     TileHolds {
         item: u16,
+        count: Cmp,
+    },
+    /// `around <r> <race>`: living monsters of the race within `r` squares of the tile,
+    /// on its floor (a respawn).
+    TileAround {
+        radius: i32,
+        race: String,
         count: Cmp,
     },
 }
@@ -486,8 +500,16 @@ impl Expect {
                     count: Cmp::parse(rest, Some(AT_LEAST_ONE))?,
                 }
             }
+            (Subject::Tile(..), "around") => match args {
+                [r, race, rest @ ..] => Check::TileAround {
+                    radius: r.parse()?,
+                    race: race.replace('_', " "),
+                    count: Cmp::parse(rest, Some(AT_LEAST_ONE))?,
+                },
+                _ => bail!("around <r> <race> [[<op>] <n>]"),
+            },
             (Subject::Tile(..), other) => {
-                bail!("a tile only takes `has` or `holds`, not `{other}`")
+                bail!("a tile only takes `has`, `holds` or `around`, not `{other}`")
             }
             (_, "pos") => match args {
                 [x, y] => Check::Pos(x.parse()?, y.parse()?, 0),
@@ -524,6 +546,15 @@ impl Expect {
                     .split_first()
                     .ok_or_else(|| anyhow!("carries <type> [[<op>] <n>]"))?;
                 Check::Carries {
+                    item: item.parse()?,
+                    count: Cmp::parse(rest, Some(AT_LEAST_ONE))?,
+                }
+            }
+            (_, "stacks") => {
+                let (item, rest) = args
+                    .split_first()
+                    .ok_or_else(|| anyhow!("stacks <type> [[<op>] <n>]"))?;
+                Check::Stacks {
                     item: item.parse()?,
                     count: Cmp::parse(rest, Some(AT_LEAST_ONE))?,
                 }

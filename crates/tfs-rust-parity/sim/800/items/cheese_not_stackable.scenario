@@ -1,0 +1,14 @@
+# 8.0 side of the 8.2 stackable cheese (TibiaWiki `Cheese` rev 316513: stackable only
+# after the 2008 summer update; the 8.0 catalog has no Stackable flag on 3607). A cheese
+# taken onto the one in p1's hand does not join it: the two stay apart.
+name sim_800_items_cheese_not_stackable
+version 800
+seed 1
+beats 6
+arena 3
+player p1 0 0
+equip p1 left 3607
+item 3607 1 0
+at 2 p1 take 3607 1 0 left
+expect 4 p1 stacks 3607 = 1
+expect 4 tile 1 0 has 3607 1

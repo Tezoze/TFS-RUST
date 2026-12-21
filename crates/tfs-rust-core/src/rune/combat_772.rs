@@ -117,18 +117,24 @@ pub(crate) fn combat_rune(rune_id: ItemTypeId) -> Option<CombatRune> {
 
 impl GameWorld {
     /// 7.72 `ComputeDamage` (`magic.cc:776`): one roll, then `* (2 * level + 3 *
-    /// magic level) / 100`, the multiplier raised to 100 for `Flags & 8` spells.
+    /// magic level) / 100`, the multiplier raised to 100 for `Flags & 8` spells. The scale
+    /// is the era's `formulas.spell` (`spell_coeff`): 7.72 is exactly that, 8.0 scales by
+    /// magic level and adds `level / 5` (`data/formulas/800.lua`), as its spells do.
     pub(crate) fn rune_compute_damage(&mut self, cid: CreatureId, rune: CombatRune) -> i32 {
         let mut damage = rune.base;
         if rune.variation != 0 {
             damage += self.parity_random(-rune.variation, rune.variation);
         }
         if let Some(p) = self.creatures.player(cid) {
-            let mut multiplier = p.level * 2 + p.skills.maglevel * 3;
-            if rune.min_multiplier && multiplier < 100 {
-                multiplier = 100;
-            }
-            damage = damage * multiplier / 100;
+            damage = crate::combat::math::spell_damage(
+                &self.mechanics.profile,
+                &self.mechanics.hooks,
+                p.level,
+                p.skills.maglevel,
+                damage,
+                false,
+                rune.min_multiplier,
+            );
         }
         damage
     }

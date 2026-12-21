@@ -105,6 +105,23 @@ impl GameWorld {
                 merge_into = Some(aimed_id);
             }
         }
+        // 8.60 auto-stacking (`container_autostack_any_slot`): a part that would make a
+        // stack of its own in a container joins a stack of its kind anywhere in it, as
+        // `Container::queryDestination` does for whole stacks (not within one container).
+        if merge_into.is_none()
+            && self.mechanics.profile.container_autostack_any_slot
+            && let Place::Container(c) = dest
+            && from.as_container() != Some(c)
+            && !flags.contains(CylinderFlags::IGNORE_AUTO_STACK)
+        {
+            merge_into = self.container_registry.get(c).and_then(|cont| {
+                cont.items.iter().copied().find(|&other| {
+                    other != item_id
+                        && self.items_stack_mergeable(item_id, other)
+                        && self.items.get(other).is_some_and(|o| o.count < 100)
+                })
+            });
+        }
         if merge_into.is_none() && count >= self.items.get(item_id)?.count {
             return None;
         }

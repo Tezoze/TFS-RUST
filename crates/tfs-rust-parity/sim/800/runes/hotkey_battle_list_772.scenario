@@ -1,0 +1,25 @@
+# 7.72 side of the 7.8 hotkeys: the 7.72 server drops a use-on-creature from the hotkey
+# position (receiving.cc CUseOnCreature / CheckSpecialCoordinates), so neither the troll
+# nor p1 is touched and no rune is spent.
+name sim_772_runes_hotkey_battle_list
+version 772
+seed 21
+beats 60
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 20
+hp p1 100 1000
+equip p1 bag 2854
+stow p1 3003
+stow p1 3155 4
+stow p1 3160 2
+monster m1 troll 3 0
+at 2 p1 useon 3155 hotkey m1
+at 50 p1 useon 3160 hotkey p1
+expect 2..10 m1 hp delta = 0
+expect 2..10 p1 not hears Using one of
+expect 50..55 p1 hp delta = 0
+expect 55 p1 stacks 3155 = 1
+expect 55 p1 stacks 3160 = 1

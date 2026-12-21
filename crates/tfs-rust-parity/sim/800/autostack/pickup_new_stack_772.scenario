@@ -1,0 +1,24 @@
+# 7.72 side of the 8.60 auto-stacking (container_autostack_any_slot from 860;
+# TibiaWiki `Updates/8.60` rev 320953: "Items will automatically stack"). Before 8.60 an
+# object dropped on the backpack only joins the stack in the slot it lands on, so gold and
+# meat taken onto the bag slot make stacks of their own beside the ones below the rope.
+name sim_772_autostack_pickup_new_stack
+version 772
+seed 7
+beats 12
+arena 5
+player p1 0 0
+level p1 20
+equip p1 bag 2854
+stow p1 3003
+stow p1 3031 10
+stow p1 3577 2
+item 3031 1 0 5
+item 3577 -1 0 1
+at 2 p1 take 3031 1 0 bag 2
+at 6 p1 take 3577 -1 0 bag
+expect 0 p1 stacks 3031 = 1
+expect 10 p1 carries 3031 = 12
+expect 10 p1 stacks 3031 = 2
+expect 10 p1 carries 3577 = 3
+expect 10 p1 stacks 3577 = 2

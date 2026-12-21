@@ -1,0 +1,19 @@
+# 7.72 side of the 7.8 spawn blocking rule: a player one floor above a spawn still
+# blocks it (crnonpl.cc ProcessMonsterhomes checks every floor the player can see), so the
+# rat does not come back while p2 stands there; once p2 logs out it does.
+name sim_772_monsters_spawn_block_other_floor
+version 772
+seed 3
+beats 700
+arena 5
+floor -1
+home h1 10 1
+monster m1 rat 0 0 h1
+player p2 0 0
+on p2 -1
+at 2 world lua Creature($m1):addHealth(-100)
+expect 3 m1 dead
+expect 3 tile 0 0 around 1 rat 0
+at 400 p2 logout
+expect 400 tile 0 0 around 1 rat 0
+expect 700 tile 0 0 around 1 rat 1

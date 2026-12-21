@@ -87,7 +87,7 @@ objects out of `tile` lines. `move <type> dx dy tx ty [count [stack]]` drags a m
 object; `stack` sends a client stack position (a stale view) instead of the object's real one. `movez <type> dx dy tx ty tz` drags to
 another floor (`tz` relative), e.g. pushing a player up from three parcels.
 `moveinto <type> dx dy <window>` drops a map object into slot 0 of an open container
-window (opened with `use`), and `take <type> dx dy <slot>` drags one into an inventory slot.
+window (opened with `use`), and `take <type> dx dy <slot> [count]` drags one (or `count` of a stack) into an inventory slot.
 `drop <type> <slot> dx dy` drags an inventory object onto the map, and
 `shift <type> <slot> <slot>` drags it into another slot.
 `world normal|nonpvp|enforced` sets the world type (default normal).
@@ -323,6 +323,14 @@ player's, for reports of NPCs and creatures.
 | `offline <player> <seconds>` | the player logged out that long ago: the login applies the offline stamina regeneration (a relog after that time) |
 | `bless <player> <mask>` | the blessings bit mask (31 = all five) |
 | `world optional\|open\|hardcore` | the 8.53 names of `nonpvp`, `normal`, `enforced` |
+| `stow <player> <type> [count]` | an object inside the container in the bag slot (needs an `equip <player> bag <container>` line; file order is container order) |
+
+`at <beat> world lua <code...>` runs a Lua chunk in the version's script runtime at that
+beat (`lua::scope::run_lua_chunk`); `$<label>` in the code becomes that creature's Lua id,
+e.g. `at 5 world lua Creature($m1):addHealth(-100)` or `Player($p1):addExperience(2500, true)`.
+The lab loads `data/XML/quests.xml` (the quest log). The slot name `hotkey` in `use`,
+`useon` and friends sends the 7.8 hotkey position (`0xFFFF`, y 0, z 0): the server finds
+the object anywhere on the player, as a hotkey does.
 
 ### `expect`
 
@@ -353,6 +361,8 @@ fails (except `alive` / `dead`). `<op>` is `= != < <= > >=`; a bare number means
 | `got <opcode> <bytes...>` | such a packet whose bytes after the opcode contain the sequence: hex bytes (`05`, `0x05`), `@<label>` (that creature's `u32` id) and `'<text>'` (the text's bytes, `_` a space, no length): `got 0x91 @p1 06`, `got 0xf2 'Your_report_has_been_sent.'` |
 | `has <type> [[<op>] <n>]` | (tile) objects of the type on the tile, default `>= 1` |
 | `holds <type> [[<op>] <n>]` | (tile) the same, counting what lies inside containers on the tile (a corpse) |
+| `around <r> <race> [[<op>] <n>]` | (tile) living monsters of the race (`_` a space) within `r` squares of the tile, same floor (default `>= 1`); for respawns |
+| `stacks <type> [[<op>] <n>]` | separate carried objects of the type (body slots and the containers in them): `stacks 3031 = 1` after an auto-stack |
 
 A failed line prints what was seen:
 
@@ -401,7 +411,14 @@ FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of
   and death immunities, loose loot and the loot message, loot protection, skinning, dusting,
   ice carving, slime, weapon element, level, vocation and defense-modifier rules, one shield,
   armor requirements, spear range and return, burst arrows, shrines and enchanted weapons,
-  swimming, the jewelled backpack. A `version 772` scenario under `sim/800` (`*_772`) is the
+  swimming, the jewelled backpack. `sim/860/autostack`, `runes`, `quests`, `scripts`,
+  `text`, `conditions`, `spells` and `items` (and under `sim/800`): 8.60 auto-stacking
+  (pick-up, NPC change and food, skinned products), stackable runes and their weights,
+  hotkey use on battle-list targets, the written date, the quest log and its update
+  message, tutorial hints and map marks from Lua, quest experience, spawn blocking, 8.0
+  rune damage and unchanged healing, strikes on the current target, might ring and silver
+  amulet protection, cheese stacking, snap-back, the 8.10 elemental conditions, the
+  attack delay after stairs. A `version 772` scenario under `sim/800` (`*_772`) is the
   7.72 side of an 8.0 rule (it must not happen there).
 
 ### Not supported yet
@@ -414,8 +431,10 @@ FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of
   with the version's codec, not through the 8.60 RSA/XTEA handshake.
 - `got` sees the first opcode of each queued packet only; `hears` matches raw bytes, so a
   text with Latin-1 letters can only be matched by an ASCII part of it.
-- No `expect` for container windows, the shop list contents, outfits, VIP state or the
-  quest log contents (check their opcode with `got`, or a text with `hears`).
+- No `expect` for container windows, the shop list contents, outfits or VIP state (check
+  their opcode with `got`, or a text with `hears`); the quest log contents are checked as
+  `got 0xf0 ...` / `got 0xf1 ...` bytes. Charges of a non-stackable object (8.0 runes,
+  rings) are not visible to `slot` / `carries` (they count objects).
 - Market, mounts and other 9.x/10.x packets are not commands (1098 is not a lab version).
 
 ## Coverage (2026-12-10)

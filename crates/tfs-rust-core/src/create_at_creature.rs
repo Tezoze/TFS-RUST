@@ -69,6 +69,9 @@ impl GameWorld {
                 Some(CreatureKind::Player(p)) => p.equipment_slots,
                 _ => [None; 11],
             };
+            if let Some(joined) = self.autostack_at_creature(cid, &slots, iid) {
+                return Some(joined);
+            }
             let mut containers_first = self.item_has_movement_event(item_type);
             for _ in 0..2 {
                 let placed = if containers_first {
@@ -88,6 +91,95 @@ impl GameWorld {
         }
         self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
             .ok()
+    }
+
+    /// 8.60 auto-stacking (`container_autostack_any_slot`; TibiaWiki `Updates/8.60` rev
+    /// 320953: "Items will automatically stack (food and money from npcs, creature products
+    /// skinned)"): a new stackable object first fills the stacks of its kind in the body
+    /// slots, then in the body containers and the containers inside them. `Some` with the
+    /// last stack it joined when nothing is left over (the new object is dropped); `None`
+    /// leaves the rest to the 7.72 placement.
+    fn autostack_at_creature(
+        &mut self,
+        cid: CreatureId,
+        slots: &[Option<ItemId>; 11],
+        iid: ItemId,
+    ) -> Option<ItemId> {
+        if !self.mechanics.profile.container_autostack_any_slot {
+            return None;
+        }
+        let item_type = self.items.get(iid)?.item_type;
+        if !self.items_db.items.get(&item_type)?.stackable() {
+            return None;
+        }
+        // Stacks with room, in the order they are filled: body slots, then containers
+        // breadth first.
+        let mut targets: Vec<(Option<u8>, Option<ItemId>, ItemId)> = Vec::new();
+        let mut queue: Vec<ItemId> = Vec::new();
+        for slot in BODY_SLOTS {
+            let Some(body) = slots[usize::from(slot - 1)] else {
+                continue;
+            };
+            if self.items_stack_mergeable(iid, body) {
+                targets.push((Some(slot), None, body));
+            } else if self
+                .items
+                .get(body)
+                .is_some_and(|b| self.items_db.is_container(b.item_type))
+            {
+                queue.push(body);
+            }
+        }
+        let mut next = 0;
+        while next < queue.len() && queue.len() < 64 {
+            let container = queue[next];
+            next += 1;
+            self.hydrate_container_if_needed(container);
+            let inside = self
+                .container_registry
+                .get(container)
+                .map_or_else(Vec::new, |c| c.items.clone());
+            for child in inside {
+                if self.items_stack_mergeable(iid, child) {
+                    targets.push((None, Some(container), child));
+                } else if self
+                    .items
+                    .get(child)
+                    .is_some_and(|c| self.items_db.is_container(c.item_type))
+                {
+                    queue.push(child);
+                }
+            }
+        }
+        let mut joined = None;
+        for (slot, container, target) in targets {
+            let left = self.items.get(iid).map_or(0, |i| i.count);
+            let part = left.min(self.stack_merge_room(target));
+            if part == 0 {
+                continue;
+            }
+            self.merge_detached_stack_counts(target, part);
+            if let Some(item) = self.items.get_mut(iid) {
+                item.count -= part;
+            }
+            match (slot, container) {
+                (Some(slot), _) => self.broadcast_player_inventory_slot(cid, slot, Some(target)),
+                (None, Some(container)) => self.notify_container_stack_merge(container, target),
+                (None, None) => {}
+            }
+            joined = Some(target);
+            if part == left {
+                break;
+            }
+        }
+        joined?;
+        self.recompute_player_inventory_weight(cid);
+        self.send_player_stats(cid);
+        if self.items.get(iid).is_some_and(|i| i.count == 0) {
+            self.items.remove(iid);
+            return joined;
+        }
+        None
     }
 
     /// 7.72 `MOVEMENTEVENT` (objects.srv): in the 7.72 item set these are the rings
