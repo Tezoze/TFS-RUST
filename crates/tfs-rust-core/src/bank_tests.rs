@@ -395,7 +395,8 @@ mod dialogue_860 {
     fn suzy_world() -> (GameWorld, CreatureId, CreatureId) {
         crate::lua::scope::register_lua_mutation_hooks();
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let items = ItemDatabase::load_ron(&root.join("items/860/items.ron")).expect("items");
+        let items = ItemDatabase::load_version(&root, tfs_rust_common::ProtocolVersion::V860)
+            .expect("items");
         let mut runtime = LuaRuntime::new().expect("runtime");
         runtime
             .set_data_paths(DataPaths::for_version(&root, ProtocolVersion::V860))

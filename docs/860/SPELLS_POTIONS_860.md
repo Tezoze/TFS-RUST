@@ -177,7 +177,7 @@ rune; the level to use it equals the make level. Formula as above.
 | Poison Bomb | | adevo mas pox | 25 | 520 | 2 | D | 2 | 4 | | 311792 (2010-07-18) |
 | Soulfire | | adevo res flam | 27 | 420 | 3 | D S | 3 | 7 | | 307055 (2010-07-03) |
 
-The 33 rune rows in `data/items/860/items.ron` now carry their 8.60 names and words.
+The 33 rune rows in the 8.60 item catalog now carry their 8.60 names and words.
 
 ## Potions
 

@@ -8,11 +8,9 @@ fn data_monster() -> PathBuf {
 
 fn repo_items() -> ItemDatabase {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    ItemDatabase::load_ron(&root.join("data/items/772/items.ron")).unwrap_or_else(|_| {
-        ItemDatabase {
-            items: HashMap::new(),
-            client_to_server: HashMap::new(),
-        }
+    ItemDatabase::load_ron(&root.join("data/items/items.ron")).unwrap_or_else(|_| ItemDatabase {
+        items: HashMap::new(),
+        client_to_server: HashMap::new(),
     })
 }
 
@@ -405,7 +403,9 @@ fn monsters_860_overlay_has_the_8_60_creatures() {
     if !overlay.join("dragon.lua").is_file() {
         return;
     }
-    let items = ItemDatabase::load_ron(&root.join("data/items/860/items.ron")).expect("items");
+    let items =
+        ItemDatabase::load_version(&root.join("data"), tfs_rust_common::ProtocolVersion::V860)
+            .expect("items");
     let db = load_version(ProtocolVersion::V860, &items);
     assert_eq!(db.monsters.len(), 160, "an overlay replaces, never adds");
 

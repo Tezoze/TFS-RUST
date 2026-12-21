@@ -97,10 +97,7 @@ fn dump_item(item: &ItemType) -> String {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let ron = ItemDatabase::ron_path(
-        &repo_root.join("data"),
-        tfs_rust_common::ProtocolVersion::V772,
-    );
+    let ron = ItemDatabase::base_path(&repo_root.join("data"));
     let db = ItemDatabase::load_ron(&ron)?;
 
     let mut ids: Vec<u16> = db.items.keys().map(|id| id.get()).collect();

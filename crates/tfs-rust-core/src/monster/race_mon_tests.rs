@@ -588,8 +588,8 @@ fn data_pack_monsters_match_772_race_files() {
         return;
     };
     let races = load_races(&dir);
-    let items = ItemDatabase::load_ron(&repo_root().join("data/items/772/items.ron"))
-        .expect("load items.ron");
+    let items =
+        ItemDatabase::load_ron(&repo_root().join("data/items/items.ron")).expect("load items.ron");
     let db = load_monster_dir(&repo_root().join("data/monster"), &items).expect("load monsters");
 
     // Spawn name → race number, for summons.

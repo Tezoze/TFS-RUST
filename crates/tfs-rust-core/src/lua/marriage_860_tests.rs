@@ -82,8 +82,9 @@ fn ceremony_engraves_both_rings_and_divorce_breaks_them() {
         .expect("npc lib");
 
     let mut world = minimal_world();
-    world.items_db =
-        Arc::new(ItemDatabase::load_ron(&data.join("items/860/items.ron")).expect("catalog"));
+    world.items_db = Arc::new(
+        ItemDatabase::load_version(&data, tfs_rust_common::ProtocolVersion::V860).expect("catalog"),
+    );
     let mut bride = test_player("Bride", Position::new(50, 50, 7));
     bride.guid = tfs_rust_common::PlayerGuid::new(11);
     let mut groom = test_player("Groom", Position::new(51, 50, 7));

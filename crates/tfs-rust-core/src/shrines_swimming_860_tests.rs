@@ -61,8 +61,9 @@ fn world_860() -> (GameWorld, CreatureId, Position) {
     let root = data_root();
     let mut world = minimal_world();
     world.mechanics = crate::formulas::Mechanics::for_version(ProtocolVersion::V860);
-    world.items_db =
-        Arc::new(ItemDatabase::load_ron(&root.join("items/860/items.ron")).expect("items"));
+    world.items_db = Arc::new(
+        ItemDatabase::load_version(&root, tfs_rust_common::ProtocolVersion::V860).expect("items"),
+    );
 
     let mut runtime = runtime(ProtocolVersion::V860);
     load_data_lib(&runtime, &root).expect("data lib");

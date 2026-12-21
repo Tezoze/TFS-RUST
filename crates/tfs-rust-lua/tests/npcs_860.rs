@@ -13,8 +13,7 @@ use tfs_rust_lua::LuaRuntime;
 
 fn load(version: ProtocolVersion) -> NpcDatabase {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-    let items = ItemDatabase::load_ron(&root.join(format!("items/{}/items.ron", version.raw())))
-        .expect("items.ron");
+    let items = ItemDatabase::load_version(&root, version).expect("items.ron");
     let mut runtime = LuaRuntime::new().expect("runtime");
     runtime
         .set_data_paths(DataPaths::for_version(&root, version))

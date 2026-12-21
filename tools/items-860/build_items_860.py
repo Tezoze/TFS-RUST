@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Build data/items/860/items.ron from the 8.0 catalog and the real 8.60 client.
+"""Build the 8.60 item catalog from the 8.0 catalog and the real 8.60 client.
+
+Reads the 8.0 catalog (data/items/items.ron plus data/versions/800/item_changes.ron) and
+writes what 8.60 changes in it to data/versions/860/item_changes.ron (item_catalog.py).
+
 
 The map, scripts and catalogs use 7.72/8.0 client ids. CipSoft renumbered part of the
 id space before 8.60: about 730 old ground variants were deleted and their slots reused
 (8.60 id 102 is a flower, 236 a potion), and some types moved. The real 8.60 client only
 knows its own ids, so every type whose 8.60 id differs gets `disguise: <8.60 id>` (the
-catalog's "send the client this type" field). Flags that decide the item count byte
+catalog's "send the client this type" field). A 7.72 type that is already shown as another
+(`disguise` in the 8.0 catalog) is sent as that type's 8.60 id. Flags that decide the item count byte
 (stackable, liquid container, splash) are set from the 8.60 Tibia.dat; the only change
 is that runes stack in 8.60.
 
@@ -49,6 +54,8 @@ import struct
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
+
+import item_catalog
 
 # Flag argument sizes per dat format (flags without an entry take no bytes).
 ARGS_860 = {0: 2, 8: 2, 9: 2, 21: 4, 24: 4, 25: 2, 28: 2, 29: 2, 32: 2}
@@ -216,7 +223,8 @@ def main():
     otb860 = read_otb(a.tfs_860 / 'items.otb')
     xml860 = read_items_xml(a.tfs_860 / 'items.xml')
 
-    src_ron = (a.repo / 'data/items/800/items.ron').read_text()
+    src_rows = item_catalog.resolve(800, a.repo)
+    src_ron = '\n        '.join(src_rows.values())
     cat = {int(i): n.lower().strip()
            for i, n in re.findall(r'Item\(id: (\d+), name: "((?:[^"\\]|\\.)*)"', src_ron)}
     src = dict(s772)
@@ -310,12 +318,10 @@ def main():
     print('matching:', dict(Counter(how.values())))
 
     # Write the catalog: 8.0 rows + disguise + the 8.60 stackable flag.
-    head, _, rest = src_ron.partition('\n        Item(id: ')
-    parts = re.split(r'\n        (?=Item\(id: )', '        Item(id: ' + rest)
     stats = Counter()
     out = []
     name_re = r'(Item\(id: \d+, name: "(?:[^"\\]|\\.)*",)'
-    for e in parts:
+    for e in src_rows.values():
         c = int(re.match(r'\s*Item\(id: (\d+),', e).group(1))
         if c < 100:
             out.append(e)
@@ -325,10 +331,16 @@ def main():
         g = re.search(r'group: (\w+)', e)
         g = g.group(1) if g else None
         cat_kind = ('Stackable' in fl, g == 'Fluid', g == 'Splash')
-        t = res[c]
+        # A 7.72 type shown as another one is sent as that type's 8.60 id.
+        dg = re.search(r'\n            disguise: (\d+),', e)
+        look = int(dg.group(1)) if dg else c
+        if dg:
+            e = e[:dg.start()] + e[dg.end():]
+            flm = re.search(r'flags: \[([^\]]*)\]', e)
+        t = res[look]
         dk = lambda i: (5 in t860[i][0], 10 in t860[i][0], 11 in t860[i][0])  # noqa: E731
-        if dk(t) != cat_kind and c in t860 and dk(c) == cat_kind:
-            t = c
+        if dk(t) != cat_kind and look in t860 and dk(look) == cat_kind:
+            t = look
             stats['kind-identity'] += 1
         d = t860[t][0]
         assert t <= DAT_ITEMS_860
@@ -359,8 +371,6 @@ def main():
         sent.setdefault(t, c)
     new = new_rows(t860, otb772, otb860, xml860, cat, sent, stats)
     rows = {int(re.match(r'\s*Item\(id: (\d+),', e).group(1)): e for e in out}
-    last = max(rows)
-    rows[last], footer = rows[last].split('\n    ],', 1)
     assert not set(rows) & set(new)
     rows.update(new)
     assert not set(rows) & set(EXTRA_ROWS_860)
@@ -399,10 +409,7 @@ def main():
         rows[i] = apply_fixes(rows[i], stats)
     if a.stats_log:
         a.stats_log.write_text(''.join(f'--- {b.strip()}\n+++ {e.strip()}\n\n' for b, e in log))
-    dst = a.repo / 'data/items/860/items.ron'
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(head + '\n' + '\n        '.join(rows[i] for i in sorted(rows))
-                   + '\n    ],' + footer)
+    dst = item_catalog.write_changes(860, rows, a.repo)
     print('written', dst, dict(stats))
 
 
