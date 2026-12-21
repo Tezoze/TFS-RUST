@@ -10,6 +10,7 @@
 //! - `0x0B` gamemaster actions: exactly 20 bytes (8.50).
 //! - `0x96` text window: the item is a bare `u16` id (client 0x411940).
 //! - `0x83` / `0x85`: type 0 is not sent (the client asserts on it).
+//! - Items: the fluid byte is the CipSoft fluid type, not the 8.0 colour ([`ItemPackets800`]).
 //!
 //! Talk-mode and message-class numbers stay the 7.72 ones here. The frame encoder
 //! renumbers them for 8.60 ([`crate::talk_modes::to_860_in_place`]).
@@ -20,6 +21,7 @@ use crate::NetworkMessage;
 use crate::creature_encode::AddCreatureWire as CreatureWire;
 use crate::creature_encode::OutfitWire as CreatureOutfitWire;
 
+use super::v800::ItemPackets800;
 use super::wire::{self, ContainerOpenWire, ItemTemplateArgs, PlayerSkillsWire, PlayerStatsWire};
 use super::{Codec800, ProtocolCodec};
 
@@ -123,7 +125,7 @@ impl ProtocolCodec for Codec860 {
         m.write_u8(0x6A);
         m.write_position(&pos);
         m.write_u8(stack_pos);
-        ProtocolCodec::write_item_template(&Codec800, &mut m, args);
+        ItemPackets800::V860.write_item(&mut m, args);
         m
     }
 
@@ -142,10 +144,12 @@ impl ProtocolCodec for Codec860 {
         m
     }
 
-    fn encode_clear_target(&self) -> NetworkMessage {
+    /// The client clears its target only if `sequence` is 0 or its current attack / follow
+    /// counter (0x4122d0), so a cancel for an older pick leaves a newer one alone.
+    fn encode_clear_target(&self, sequence: u32) -> NetworkMessage {
         let mut m = NetworkMessage::new();
         m.write_u8(0xA3);
-        m.write_u32(0);
+        m.write_u32(sequence);
         m
     }
 
@@ -163,7 +167,7 @@ impl ProtocolCodec for Codec860 {
 
     #[allow(clippy::too_many_arguments)]
     fn write_item_template(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
-        ProtocolCodec::write_item_template(&Codec800, msg, args);
+        ItemPackets800::V860.write_item(msg, args);
     }
 
     fn item_template_wire_len(&self, args: ItemTemplateArgs) -> usize {
@@ -193,11 +197,11 @@ impl ProtocolCodec for Codec860 {
         stack_pos: u8,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        ProtocolCodec::encode_update_tile_item(&Codec800, pos, stack_pos, args)
+        ItemPackets800::V860.encode_update_tile_item(pos, stack_pos, args)
     }
 
     fn encode_inventory_item(&self, slot: u8, args: ItemTemplateArgs) -> NetworkMessage {
-        ProtocolCodec::encode_inventory_item(&Codec800, slot, args)
+        ItemPackets800::V860.encode_inventory_item(slot, args)
     }
 
     fn encode_add_container_item(
@@ -206,7 +210,7 @@ impl ProtocolCodec for Codec860 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        ProtocolCodec::encode_add_container_item(&Codec800, cid, slot, args)
+        ItemPackets800::V860.encode_add_container_item(cid, slot, args)
     }
 
     fn encode_update_container_item(
@@ -215,7 +219,7 @@ impl ProtocolCodec for Codec860 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        ProtocolCodec::encode_update_container_item(&Codec800, cid, slot, args)
+        ItemPackets800::V860.encode_update_container_item(cid, slot, args)
     }
 
     fn encode_remove_container_item(&self, cid: u8, slot: u16) -> NetworkMessage {
@@ -263,7 +267,7 @@ impl ProtocolCodec for Codec860 {
     }
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage {
-        ProtocolCodec::encode_container_open(&Codec800, c)
+        ItemPackets800::V860.encode_container_open(c)
     }
 
     fn encode_animated_text(&self, w: &wire::AnimatedTextWire) -> NetworkMessage {
@@ -379,7 +383,7 @@ impl ProtocolCodec for Codec860 {
         own_offer: bool,
         items: &[ItemTemplateArgs],
     ) -> NetworkMessage {
-        ProtocolCodec::encode_trade_item_request(&Codec800, trader_name, own_offer, items)
+        ItemPackets800::V860.encode_trade_item_request(trader_name, own_offer, items)
     }
 
     fn encode_close_trade(&self) -> NetworkMessage {
@@ -521,8 +525,8 @@ mod tests {
         assert_eq!(m[0], 0x6A);
         assert_eq!(m[6], 0xFF);
         assert_eq!(
-            ProtocolCodec::encode_clear_target(&Codec860).into_bytes(),
-            vec![0xA3, 0, 0, 0, 0]
+            ProtocolCodec::encode_clear_target(&Codec860, 0x0102_0304).into_bytes(),
+            vec![0xA3, 4, 3, 2, 1]
         );
     }
 }

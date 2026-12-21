@@ -1309,17 +1309,16 @@ fn item_encoding_count_and_fluid_bytes() {
         ..item(GROUND)
     };
     assert_eq!(enc(animated), GROUND.to_le_bytes().to_vec());
-    // The client keeps the byte and turns it into a sprite colour only when drawing
-    // (0x5067a0 → 0x4fec60). Whatever byte goes out for a server fluid (CipSoft 7.72
-    // numbering, 0-13) must draw in that fluid's own colour.
+    // The client keeps the byte as the fluid type (CipSoft numbering, the server's 0-13), turns
+    // it into a sprite colour only when drawing (0x5067a0 → 0x4fec60) and sends it back on a
+    // hotkey use. So the type goes out as is: a colour byte would make mana (10) wine (2).
     for f in 0..=13u8 {
         let b = enc(fluid(VIAL, f));
         assert_eq!(&b[..2], &VIAL.to_le_bytes());
+        assert_eq!(b[2], f, "fluid {f} must go out as its type");
         assert_eq!(
             client::liquid_sprite_colour(b[2]),
-            client::liquid_sprite_colour(f),
-            "fluid {f} sent as {}",
-            b[2]
+            client::liquid_sprite_colour(f)
         );
         let splash = enc(fluid(POOL, f));
         assert_eq!(splash[2], b[2]);
@@ -1578,7 +1577,7 @@ fn effects_and_small_packets() {
         .into_bytes()
         .is_empty()
     );
-    check(c.encode_clear_target(), Bytes::op(0xA3).u32(0).done());
+    check(c.encode_clear_target(0), Bytes::op(0xA3).u32(0).done());
     check(c.encode_cancel_walk(2), vec![0xB5, 2]);
     check(c.periodic_ping_packet(false), vec![0x1E]);
 }
@@ -1760,23 +1759,33 @@ fn client_talk_modes_map_back() {
     }
 }
 
-/// `0xA1` / `0xA2` `u32 id; u32 seq` (0x408f20 / 0x4090f0); the server answers a cancel with
-/// `0xA3 u32 0`, which the client always honours (0x4122d0).
+/// `0xA1` / `0xA2` `u32 id; u32 seq` (0x408f20 / 0x4090f0); the server's cancel `0xA3` echoes
+/// the last sequence it read, and the client clears its target only for 0 or its current
+/// counter (0x4122d0).
 #[test]
 fn attack_sequence_and_cancel() {
     assert!(matches!(
         parse(&Bytes::op(0xA1).u32(0x4000_0001).u32(41).done()),
         GamePacket::Attack {
-            creature_id: 0x4000_0001
+            creature_id: 0x4000_0001,
+            sequence: 41
         }
     ));
     assert!(matches!(
         parse(&Bytes::op(0xA2).u32(0x1000_0002).u32(42).done()),
         GamePacket::Follow {
-            creature_id: 0x1000_0002
+            creature_id: 0x1000_0002,
+            sequence: 42
         }
     ));
-    check(codec().encode_clear_target(), Bytes::op(0xA3).u32(0).done());
+    check(
+        codec().encode_clear_target(0),
+        Bytes::op(0xA3).u32(0).done(),
+    );
+    check(
+        codec().encode_clear_target(42),
+        Bytes::op(0xA3).u32(42).done(),
+    );
 }
 
 /// `0xF2` reports (0x40b720): name (translation), statement (translation, u32 id), bot.

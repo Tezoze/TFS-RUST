@@ -966,6 +966,7 @@ fn handle_player_disconnect(
 fn disconnect_game_side(world: &mut GameWorld, conn_id: ConnId, stop_fight: bool) {
     world.sessions.login_pending.remove(&conn_id);
     world.sessions.logout_at_round.remove(&conn_id);
+    world.sessions.attack_sequence.remove(&conn_id);
     let cid = world.sessions.conn_to_creature.get(&conn_id).copied();
     // Linger window: `Die()` already ran (`sessions.dead`) but `~TCreature` has not.
     // Closing TCP must not `remove_creature` — corpse / AoL / temple save wait for
@@ -1350,6 +1351,12 @@ fn try_recv_next_command(
     game_rx.try_recv().ok()
 }
 
+/// A lone `SendClearTarget`: `0xA3`, with the 8.60 `u32` attack sequence or without.
+/// No other server packet starts with `0xA3`.
+fn is_clear_target(p: &[u8]) -> bool {
+    p.first() == Some(&0xA3) && (p.len() == 1 || p.len() == 5)
+}
+
 /// Pull lone `0xA3` (`SendClearTarget`) out of `sessions.outgoing` so a raced-beat
 /// `SendAll` after `ReceiveData` does not drop the client's red square in the same
 /// millisecond as an NPC-attack click (lessons 344/346). Walk snapback `0xB5` stays.
@@ -1359,7 +1366,7 @@ fn hold_lone_clear_target_packets(world: &mut GameWorld) -> HashMap<ConnId, Vec<
         let mut rest = Vec::new();
         let mut clear = Vec::new();
         for p in pkts.drain(..) {
-            if p.as_ref() == [0xA3] {
+            if is_clear_target(p.as_ref()) {
                 clear.push(p);
             } else {
                 rest.push(p);

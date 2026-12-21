@@ -87,19 +87,7 @@ impl Codec800 {
     /// `800src/tools.cpp`.
     #[allow(clippy::too_many_arguments)]
     pub fn write_item_template(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
-        let ItemTemplateArgs {
-            client_id,
-            count,
-            stackable,
-            is_splash_or_fluid,
-            ..
-        } = args;
-        msg.write_u16(client_id);
-        if stackable {
-            msg.write_u8(count);
-        } else if is_splash_or_fluid {
-            msg.write_u8(liquid_color_800(count));
-        }
+        ItemPackets800::V800.write_item(msg, args);
     }
 
     fn write_item_template_args(&self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
@@ -127,20 +115,11 @@ impl Codec800 {
         stack_pos: u8,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        let mut m = NetworkMessage::new();
-        m.write_u8(0x6B);
-        m.write_position(&pos);
-        m.write_u8(stack_pos);
-        self.write_item_template_args(&mut m, args);
-        m
+        ItemPackets800::V800.encode_update_tile_item(pos, stack_pos, args)
     }
 
     pub fn encode_inventory_item(&self, slot: u8, args: ItemTemplateArgs) -> NetworkMessage {
-        let mut m = NetworkMessage::new();
-        m.write_u8(0x78);
-        m.write_u8(slot);
-        self.write_item_template_args(&mut m, args);
-        m
+        ItemPackets800::V800.encode_inventory_item(slot, args)
     }
 
     pub fn encode_add_container_item(
@@ -149,11 +128,7 @@ impl Codec800 {
         _slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        let mut m = NetworkMessage::new();
-        m.write_u8(0x70);
-        m.write_u8(cid);
-        self.write_item_template_args(&mut m, args);
-        m
+        ItemPackets800::V800.encode_add_container_item(cid, _slot, args)
     }
 
     pub fn encode_update_container_item(
@@ -162,36 +137,11 @@ impl Codec800 {
         slot: u16,
         args: ItemTemplateArgs,
     ) -> NetworkMessage {
-        if slot >= 36 {
-            return NetworkMessage::new();
-        }
-        let mut m = NetworkMessage::new();
-        m.write_u8(0x71);
-        m.write_u8(cid);
-        m.write_u8(slot as u8);
-        self.write_item_template_args(&mut m, args);
-        m
+        ItemPackets800::V800.encode_update_container_item(cid, slot, args)
     }
 
     pub fn encode_container_open(&self, c: &super::wire::ContainerOpenWire) -> NetworkMessage {
-        let mut m = NetworkMessage::new();
-        m.write_u8(0x6E);
-        m.write_u8(c.cid);
-        self.write_item_template_args(&mut m, c.header_item);
-        m.write_string(&c.name);
-        m.write_u8(c.capacity);
-        m.write_u8(u8::from(c.has_parent));
-        let n = c
-            .items
-            .len()
-            .min(c.capacity as usize)
-            .min(36)
-            .min(u8::MAX as usize) as u8;
-        m.write_u8(n);
-        for args in c.items.iter().take(n as usize) {
-            self.write_item_template_args(&mut m, *args);
-        }
-        m
+        ItemPackets800::V800.encode_container_open(c)
     }
 
     pub fn encode_trade_item_request(
@@ -200,18 +150,7 @@ impl Codec800 {
         own_offer: bool,
         items: &[ItemTemplateArgs],
     ) -> NetworkMessage {
-        let mut m = NetworkMessage::new();
-        m.write_u8(if own_offer {
-            server::TRADE_OFFER_OWN
-        } else {
-            server::TRADE_OFFER_PARTNER
-        });
-        m.write_string(trader_name);
-        m.write_u8(items.len().min(255) as u8);
-        for args in items.iter().take(255) {
-            self.write_item_template_args(&mut m, *args);
-        }
-        m
+        ItemPackets800::V800.encode_trade_item_request(trader_name, own_offer, items)
     }
 
     /// `800src/protocolgame.cpp` `AddOutfit` ~2386. Addons when `lookType != 0`.
@@ -578,8 +517,8 @@ impl ProtocolCodec for Codec800 {
         ProtocolCodec::encode_cancel_walk(&Codec772, direction)
     }
 
-    fn encode_clear_target(&self) -> NetworkMessage {
-        ProtocolCodec::encode_clear_target(&Codec772)
+    fn encode_clear_target(&self, sequence: u32) -> NetworkMessage {
+        ProtocolCodec::encode_clear_target(&Codec772, sequence)
     }
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage {
@@ -699,5 +638,129 @@ impl ProtocolCodec for Codec800 {
 
     fn periodic_ping_packet(&self, is_otclient: bool) -> NetworkMessage {
         ProtocolCodec::periodic_ping_packet(&Codec772, is_otclient)
+    }
+}
+
+/// The 8.0 packets that carry items, with the fluid byte as a choice: the 8.0 colour
+/// (`getLiquidColor`, `800src/tools.cpp`) or, for 8.60, the CipSoft fluid type itself. The
+/// 8.60 client keeps that byte and colours it only when drawing (0x5067a0 -> 0x4fec60), and
+/// sends it back on hotkey use, so a colour byte would turn mana into wine (both purple).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ItemPackets800 {
+    pub(crate) fluid_type: bool,
+}
+
+impl ItemPackets800 {
+    pub(crate) const V800: Self = Self { fluid_type: false };
+    pub(crate) const V860: Self = Self { fluid_type: true };
+
+    /// 8.0 `NetworkMessage::addItem`: `u16` id, then the count of a stackable or the fluid byte.
+    pub(crate) fn write_item(self, msg: &mut NetworkMessage, args: ItemTemplateArgs) {
+        msg.write_u16(args.client_id);
+        if args.stackable {
+            msg.write_u8(args.count);
+        } else if args.is_splash_or_fluid {
+            msg.write_u8(if self.fluid_type {
+                args.count
+            } else {
+                liquid_color_800(args.count)
+            });
+        }
+    }
+
+    pub(crate) fn encode_update_tile_item(
+        self,
+        pos: Position,
+        stack_pos: u8,
+        args: ItemTemplateArgs,
+    ) -> NetworkMessage {
+        let mut m = NetworkMessage::new();
+        m.write_u8(0x6B);
+        m.write_position(&pos);
+        m.write_u8(stack_pos);
+        self.write_item(&mut m, args);
+        m
+    }
+
+    pub(crate) fn encode_inventory_item(self, slot: u8, args: ItemTemplateArgs) -> NetworkMessage {
+        let mut m = NetworkMessage::new();
+        m.write_u8(0x78);
+        m.write_u8(slot);
+        self.write_item(&mut m, args);
+        m
+    }
+
+    pub(crate) fn encode_add_container_item(
+        self,
+        cid: u8,
+        _slot: u16,
+        args: ItemTemplateArgs,
+    ) -> NetworkMessage {
+        let mut m = NetworkMessage::new();
+        m.write_u8(0x70);
+        m.write_u8(cid);
+        self.write_item(&mut m, args);
+        m
+    }
+
+    pub(crate) fn encode_update_container_item(
+        self,
+        cid: u8,
+        slot: u16,
+        args: ItemTemplateArgs,
+    ) -> NetworkMessage {
+        if slot >= 36 {
+            return NetworkMessage::new();
+        }
+        let mut m = NetworkMessage::new();
+        m.write_u8(0x71);
+        m.write_u8(cid);
+        m.write_u8(slot as u8);
+        self.write_item(&mut m, args);
+        m
+    }
+
+    pub(crate) fn encode_container_open(
+        self,
+        c: &super::wire::ContainerOpenWire,
+    ) -> NetworkMessage {
+        let mut m = NetworkMessage::new();
+        m.write_u8(0x6E);
+        m.write_u8(c.cid);
+        self.write_item(&mut m, c.header_item);
+        m.write_string(&c.name);
+        m.write_u8(c.capacity);
+        m.write_u8(u8::from(c.has_parent));
+        let n = c
+            .items
+            .len()
+            .min(c.capacity as usize)
+            .min(36)
+            .min(u8::MAX as usize) as u8;
+        m.write_u8(n);
+        for args in c.items.iter().take(n as usize) {
+            self.write_item(&mut m, *args);
+        }
+        m
+    }
+
+    pub(crate) fn encode_trade_item_request(
+        self,
+        trader_name: &str,
+        own_offer: bool,
+        items: &[ItemTemplateArgs],
+    ) -> NetworkMessage {
+        let mut m = NetworkMessage::new();
+        m.write_u8(if own_offer {
+            server::TRADE_OFFER_OWN
+        } else {
+            server::TRADE_OFFER_PARTNER
+        });
+        m.write_string(trader_name);
+        m.write_u8(items.len().min(255) as u8);
+        for args in items.iter().take(255) {
+            self.write_item(&mut m, *args);
+        }
+        m
     }
 }

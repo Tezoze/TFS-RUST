@@ -83,13 +83,21 @@ pub(crate) fn handle_game_packet(
         GamePacket::StopAutoWalk => {
             walk::stop_auto_walk(world, conn_id, now, game_rx, cmd_tx, pending);
         }
-        GamePacket::Attack { creature_id } => {
+        GamePacket::Attack {
+            creature_id,
+            sequence,
+        } => {
+            world.sessions.attack_sequence.insert(conn_id, sequence);
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CAttack(Follow=false)` — `receiving.cc:1133-1155`.
                 world.player_set_attack_dest(conn_id, cid, creature_id, false);
             }
         }
-        GamePacket::Follow { creature_id } => {
+        GamePacket::Follow {
+            creature_id,
+            sequence,
+        } => {
+            world.sessions.attack_sequence.insert(conn_id, sequence);
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CAttack(Follow=true)` — `receiving.cc:1133-1155`.
                 world.player_set_attack_dest(conn_id, cid, creature_id, true);

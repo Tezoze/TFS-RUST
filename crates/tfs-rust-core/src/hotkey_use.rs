@@ -106,7 +106,11 @@ impl GameWorld {
             .get(&ItemTypeId(server_id))
             .filter(|it| it.is_fluid_container())
             .map_or(-1, |_| {
-                let fluid = if matches!(self.codec.version().raw(), 800 | 860) {
+                // 8.60 sends back the fluid type it got with the item (`ItemPackets800::V860`);
+                // 8.0 sends the colour byte (`reverseFluidMap`).
+                let fluid = if self.codec.version().raw() == 860 {
+                    stack_pos
+                } else if self.codec.version().raw() == 800 {
                     client_color_to_fluid_800(stack_pos)
                 } else {
                     client_fluid_to_server(stack_pos)

@@ -1340,9 +1340,11 @@ fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<Ga
         Action::Logout => GamePacket::Logout,
         Action::Attack(t) => GamePacket::Attack {
             creature_id: target_wire(t)?,
+            sequence: 0,
         },
         Action::Follow(t) => GamePacket::Follow {
             creature_id: target_wire(t)?,
+            sequence: 0,
         },
         Action::Tactics {
             fight,

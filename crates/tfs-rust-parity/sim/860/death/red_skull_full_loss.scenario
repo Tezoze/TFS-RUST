@@ -5,7 +5,8 @@
 # the third (the lab's red-skull limit, see sim/860/pvp/black_skull). Then p3 kills p1, who
 # wears an amulet of loss, a plate armor and a backpack and has all five blessings:
 # the armor and the backpack lie in the corpse, the amulet is gone, the blessings too.
-# The experience loss still counts the blessings (the wiki names only the items): level 50,
+# The experience loss still counts the blessings; only the items are all lost (the wiki names
+# only the items; confirmed by the project owner from play, 2026-12-21): level 50,
 # 112,900 * 0.92^5 = 74,410.3, so 74,410: 1,772,890.
 name sim_860_death_red_skull_full_loss
 version 860

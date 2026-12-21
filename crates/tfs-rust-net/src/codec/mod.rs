@@ -147,9 +147,10 @@ pub trait ProtocolCodec {
 
     fn encode_cancel_walk(&self, direction: u8) -> NetworkMessage;
 
-    /// `ProtocolGame::sendCancelTarget` — single byte `0xA3` (both eras).
-    /// 772: `gameserver/src/protocolgame.cpp:1485-1490`; 1098: `src/protocolgame.cpp:2497-2500`.
-    fn encode_clear_target(&self) -> NetworkMessage;
+    /// `ProtocolGame::sendCancelTarget` — `0xA3`: a single byte on 772, 8.0 and 1098
+    /// (772: `gameserver/src/protocolgame.cpp:1485-1490`; 1098: `src/protocolgame.cpp:2497-2500`).
+    /// 8.60 adds a `u32` `sequence`: the client's attack / follow counter, 0 to always clear.
+    fn encode_clear_target(&self, sequence: u32) -> NetworkMessage;
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage;
 
@@ -449,7 +450,7 @@ impl ProtocolCodec for Codec1098 {
         Self::encode_cancel_walk(self, direction)
     }
 
-    fn encode_clear_target(&self) -> NetworkMessage {
+    fn encode_clear_target(&self, _sequence: u32) -> NetworkMessage {
         Self::encode_clear_target(self)
     }
 
@@ -741,7 +742,7 @@ impl ProtocolCodec for Codec772 {
         Self::encode_cancel_walk(self, direction)
     }
 
-    fn encode_clear_target(&self) -> NetworkMessage {
+    fn encode_clear_target(&self, _sequence: u32) -> NetworkMessage {
         Self::encode_clear_target(self)
     }
 
@@ -1014,7 +1015,7 @@ impl Codec {
 
         encode_cancel_walk(direction: u8) -> NetworkMessage;
 
-        encode_clear_target() -> NetworkMessage;
+        encode_clear_target(sequence: u32) -> NetworkMessage;
 
         encode_container_open(c: &ContainerOpenWire) -> NetworkMessage;
 
@@ -1244,8 +1245,8 @@ impl ProtocolCodec for Codec {
         Self::encode_cancel_walk(self, direction)
     }
 
-    fn encode_clear_target(&self) -> NetworkMessage {
-        Self::encode_clear_target(self)
+    fn encode_clear_target(&self, sequence: u32) -> NetworkMessage {
+        Self::encode_clear_target(self, sequence)
     }
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage {

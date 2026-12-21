@@ -246,7 +246,13 @@ impl GameWorld {
             if is_player {
                 let conn_id = conn_hint.or_else(|| self.conn_for_creature(cid));
                 if let Some(conn_id) = conn_id {
-                    self.enqueue_encoded(conn_id, self.codec.encode_clear_target());
+                    let sequence = self
+                        .sessions
+                        .attack_sequence
+                        .get(&conn_id)
+                        .copied()
+                        .unwrap_or(0);
+                    self.enqueue_encoded(conn_id, self.codec.encode_clear_target(sequence));
                 }
                 trace_creature_todo(self, cid, "combat_stop_attack");
             }

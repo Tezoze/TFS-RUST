@@ -163,7 +163,10 @@ mod tests {
         assert_eq!(
             p.dispatch_command(GameCommand::Game {
                 conn_id: ConnId(1),
-                packet: GamePacket::Attack { creature_id: 0 },
+                packet: GamePacket::Attack {
+                    creature_id: 0,
+                    sequence: 0,
+                },
             }),
             PendingLoginPacketAction::Dropped
         );

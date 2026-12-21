@@ -1,0 +1,22 @@
+# 8.60 cancel target echoes the attack sequence (860: caps.attack_sequence; Codec860
+# encode_clear_target). The 8.60 client pre-increments one counter on every attack 0xA1 and
+# follow 0xA2 and sends it (CLIENT_860_SEND.md, 0x408f20 / 0x4090f0); it clears its target on
+# 0xA3 only if the value is 0 or that counter (CLIENT_860_RECV.md, 0x4122d0). The server
+# answers each refused attack on an NPC with 0xA3 carrying the sequence of that attack, so
+# a cancel can never clear a newer pick. Following the NPC is allowed (no cancel), but it
+# still advances the shared counter, so the next refused attack echoes 3.
+name sim_860_combat_cancel_echoes_attack_sequence
+version 860
+seed 7
+beats 14
+arena 5
+player p1 0 0
+level p1 20
+npc n1 rachel 1 0
+at 2 p1 attack n1
+at 6 p1 follow n1
+at 10 p1 attack n1
+expect 2..5 p1 got 0xa3 01 00 00 00
+expect 6..9 p1 not got 0xa3
+expect 10..13 p1 got 0xa3 03 00 00 00
+expect 2..13 p1 not got 0xa3 00 00 00 00

@@ -167,17 +167,27 @@ pub fn parse_game_opcode(
         // The 8.60 client appends a u32 sequence to attack/follow (`CLIENT_860_SEND.md` 0xA1/0xA2).
         C::ATTACK => {
             let creature_id = msg.read_u32()?;
-            if version.caps().attack_sequence {
-                msg.read_u32()?;
-            }
-            Ok(GamePacket::Attack { creature_id })
+            let sequence = if version.caps().attack_sequence {
+                msg.read_u32()?
+            } else {
+                0
+            };
+            Ok(GamePacket::Attack {
+                creature_id,
+                sequence,
+            })
         }
         C::FOLLOW => {
             let creature_id = msg.read_u32()?;
-            if version.caps().attack_sequence {
-                msg.read_u32()?;
-            }
-            Ok(GamePacket::Follow { creature_id })
+            let sequence = if version.caps().attack_sequence {
+                msg.read_u32()?
+            } else {
+                0
+            };
+            Ok(GamePacket::Follow {
+                creature_id,
+                sequence,
+            })
         }
         C::PARTY_INVITE => Ok(GamePacket::PartyInvite {
             target_id: msg.read_u32()?,
@@ -614,7 +624,8 @@ mod tests_860 {
         assert!(matches!(
             p,
             GamePacket::Attack {
-                creature_id: 0x4000_0001
+                creature_id: 0x4000_0001,
+                sequence: 7
             }
         ));
         assert_eq!(left, 0);
@@ -622,7 +633,8 @@ mod tests_860 {
         assert!(matches!(
             p,
             GamePacket::Follow {
-                creature_id: 0x4000_0002
+                creature_id: 0x4000_0002,
+                sequence: 8
             }
         ));
         assert_eq!(left, 0);

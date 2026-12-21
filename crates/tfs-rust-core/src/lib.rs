@@ -59,6 +59,8 @@ mod game_map_helpers;
 mod game_state;
 pub mod game_world;
 pub mod guild;
+#[cfg(test)]
+mod hotkey_fluid_860_tests;
 mod hotkey_use;
 pub mod house;
 mod house_trade_check;
