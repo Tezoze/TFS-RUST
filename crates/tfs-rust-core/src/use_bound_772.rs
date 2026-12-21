@@ -62,6 +62,12 @@ impl GameWorld {
         let Some(item_id) = bound else {
             return Ok(obj);
         };
+        // A 7.8 hotkey names a type, not an object: the executor finds a carried one by
+        // type (`Game::internalGetThing`). Rebinding it to a slot or window reference lost
+        // the hotkey line and refused objects in a container no window shows.
+        if crate::lua::scope::is_hotkey_use_position(obj.pos) {
+            return Ok(obj);
+        }
         let item = self.items.get(item_id).ok_or(ReturnValue::Destroyed)?;
         let sprite_id = self.items_db.wire_id_for_server(item.item_type);
         match item.parent {

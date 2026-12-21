@@ -1,0 +1,24 @@
+# 8.0 side of the 8.1 targeted strikes: before 8.1 a strike only hits the square in front
+# (TibiaWiki `Updates/8.1` rev 282785). p1 attacks m1, three squares east, but faces m2
+# (south): exori vis hits m2 and leaves m1 alone.
+name sim_800_spells_strike_current_target
+version 800
+seed 11
+beats 6
+arena 5
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 20
+hp p1 500 500
+mana p1 300 300
+skill p1 magic 15
+learn p1 exori vis
+monster m1 minotaur 3 0
+monster m2 minotaur 0 1
+at 1 p1 turn s
+at 1 p1 attack m1
+at 2 p1 say exori vis
+expect 2 p1 mana delta < 0
+expect 2 m2 hp delta < 0
+expect 2 m1 hp delta = 0

@@ -1,0 +1,29 @@
+# 7.8 hotkeys hold objects and runes go at creatures from the battle list (caps.
+# hotkey_object_use from 780; hotkey_use.rs; TibiaWiki `Updates/7.8`). The client sends
+# 0x84 with the hotkey position (0xFFFF, 0, 0), the rune's id and the creature id: the
+# server finds the rune in the backpack by type, says "Using one of 4 spell runes..."
+# (every 8.0 rune is a "spell rune", counted by its charges) and fires it at the troll
+# three squares away. A hotkey ultimate healing rune
+# on p1 itself heals (a player target, refused in 7.72).
+name sim_800_runes_hotkey_battle_list
+version 800
+seed 21
+beats 60
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 20
+hp p1 100 1000
+equip p1 bag 2854
+stow p1 3003
+stow p1 3155 4
+stow p1 3160 2
+monster m1 troll 3 0
+at 2 p1 useon 3155 hotkey m1
+at 50 p1 useon 3160 hotkey p1
+expect 2..4 p1 hears Using one of 4 spell runes...
+expect 4 m1 dead
+expect 4 p1 stacks 3155 = 1
+expect 50..52 p1 hp delta > 0
+expect 52 p1 stacks 3160 = 1

@@ -1,0 +1,30 @@
+# 8.0 healing keeps the 7.72 formula (heal_coeff, data/formulas/800.lua: heals moved to
+# level / 5 + magicLevel * x + y only in 8.1, `Updates/8.10`; the 2007 "Formulae" page rev
+# 128170 says the summer update changed attack magic "except for healing spells/runes"). Light Healing (exura)
+# rolls 20 +- 10, times (level * 2 + magicLevel * 3) / 100 (never below 100 %): level 20,
+# magic level 30 is 130 %, so 13 to 39 hit points; magic level 40 is 160 %, 16 to 48.
+name sim_800_spells_healing_unchanged
+version 800
+seed 8
+beats 40
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 20
+skill p1 magic 30
+hp p1 10 400
+mana p1 300 300
+learn p1 exura
+player p2 0 2
+vocation p2 druid
+level p2 20
+skill p2 magic 40
+hp p2 10 400
+mana p2 300 300
+learn p2 exura
+at 2 p1 say exura
+at 2 p2 say exura
+expect 2 p1 hp delta >= 13
+expect 2 p1 hp delta <= 39
+expect 2 p2 hp delta >= 16
+expect 2 p2 hp delta <= 48

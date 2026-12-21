@@ -1,0 +1,20 @@
+# 8.53 snap-back on bumping (TibiaWiki `Updates/8.54` rev 285841: "Snap-backs are now only
+# possible when stacking into other characters, creatures, or objects"). On Open PvP a
+# step into a character is always refused: the server cancels the walk (0xB5, with
+# "Sorry, not possible.") and the client snaps back; a second step 500 ms later is refused
+# too (only Optional PvP walks through, sim_860_pvp_optional_walk_through).
+name sim_860_pvp_snap_back_open_pvp
+version 860
+world open
+seed 1
+beats 30
+arena 4
+player p1 0 0
+player p2 1 0
+at 2 p1 go e
+at 12 p1 go e
+expect 2..10 p1 got 0xb5
+expect 2..10 p1 hears Sorry, not possible.
+expect 12..20 p1 got 0xb5
+expect 30 p1 pos 0 0
+expect 30 p2 pos 1 0

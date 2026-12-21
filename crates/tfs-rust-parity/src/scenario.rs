@@ -1327,6 +1327,10 @@ pub struct CarriedRef {
 /// A body slot name, or `win<W>.<S>` for slot S of open container window W
 /// (y = 0x40 + W, z = S; the oracle's `ParityCarriedRef`).
 fn carried_ref(name: &str) -> Result<CarriedRef> {
+    // `hotkey`: the 7.8 hotkey position (0xFFFF, 0, 0), a carried object found by type.
+    if name == "hotkey" {
+        return Ok(CarriedRef { y: 0, z: 0 });
+    }
     if let Some(rest) = name.strip_prefix("win") {
         let (window, slot) = rest
             .split_once('.')

@@ -138,8 +138,7 @@ impl GameWorld {
             let inside = self
                 .container_registry
                 .get(container)
-                .map(|c| c.items.clone())
-                .unwrap_or_default();
+                .map_or_else(Vec::new, |c| c.items.clone());
             for child in inside {
                 if self.items_stack_mergeable(iid, child) {
                     targets.push((None, Some(container), child));
