@@ -753,10 +753,12 @@ fn parse_partner_direction(value: &str) -> u8 {
 /// C++ `ITEM_PARSE_MALETRANSFORMTO` / `FEMALETRANSFORMTO` other-type `transformToFree` link
 /// (`src/items.cpp`). Runs after the full XML merge so destination types exist.
 pub(crate) fn link_bed_transforms(items: &mut HashMap<u16, ItemType>) {
-    let links: Vec<(u16, u16, u16)> = items
+    let mut links: Vec<(u16, u16, u16)> = items
         .iter()
         .map(|(&id, it)| (id, it.transform_to_on_use[0], it.transform_to_on_use[1]))
         .collect();
+    // Beds that share a sleeper: the lowest id wins on every boot, as in TFS file order.
+    links.sort_unstable();
     for (id, female, male) in links {
         for dest in [female, male] {
             if dest == 0 {

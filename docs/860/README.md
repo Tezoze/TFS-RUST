@@ -107,7 +107,7 @@ Anniversary items and raids only (content).
 | 800 | Spell damage driven by magic level | Mechanic | gated (`spell_coeff`, `== 800`); fixed: the natively run 7.72 damage runes used the 7.72 scale on 8.0 (`rune/combat_772.rs` now calls `spell_damage`); sim `sim/800/spells/rune_damage_magic_level` (800.lua values, no wiki number; 7.72 negative `_772`) |
 | 800 | Healing unchanged in 8.0 | Mechanic | gated (`heal_coeff` keeps 7.72 scale); sim `sim/800/spells/healing_unchanged`, `healing_unchanged_772` |
 | 800 | Berserk: flat mana, scales with weapon and skill | Mechanic | gated (`berserk`, `== 800`) |
-| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done for 8.0 and 8.60 (`weapon_under_level_percent` 50 `>= 800`: below the weapon's or ammo's level the attack is halved instead of refused; the 2007 and 2010 wiki give no figure, so 50% is from TFS 8.60). Levels: 860 catalog from TibiaWiki as of 8.60; 800 catalog (`data/items/800/items.ron`, hand-patched) from the 2007 pages, e.g. heavy mace 85, warlord sword 110 (2010: 70 and 120). Look text "It can only be wielded properly by knights of level 55 or higher" with the rule (`item_look_description_with`; Diamond Sceptre rev 281962, Shield of Corruption rev 321369, Speed Set rev 311498); 7.72 keeps "wielded by" |
+| 800 | Weapon and ammo level requirements (damage penalty below) | Mechanic | done for 8.0 and 8.60 (`weapon_under_level_percent` 50 `>= 800`: below the weapon's or ammo's level the attack is halved instead of refused; the 2007 and 2010 wiki give no figure, so 50% is from TFS 8.60). Levels: 860 catalog from TibiaWiki as of 8.60; 800 catalog (`data/versions/800/item_changes.ron`, hand-patched) from the 2007 pages, e.g. heavy mace 85, warlord sword 110 (2010: 70 and 120). Look text "It can only be wielded properly by knights of level 55 or higher" with the rule (`item_look_description_with`; Diamond Sceptre rev 281962, Shield of Corruption rev 321369, Speed Set rev 311498); 7.72 keeps "wielded by" |
 | 800 | Two-handed weapons knight-only (except staves and polearms) | Content | done (vocations in the 860 catalog, `REQUIREMENTS_860` in `build_items_860.py`, TibiaWiki as of 8.60; the 800 catalog from the 2007 pages) |
 | 800 | Weapon extra-defense modifier | Mechanic | done for 8.0 and 8.60 (`weapon_extra_defense` `>= 800`, news 536; values in both catalogs, 800 from the 2007 `defensemod` fields). The look now shows it, "Def:18 +1" (`Defense Modifier` rev 128990; it was left out of the 7.72-style look) |
 | 800 | No two shields at once | Mechanic | done for 8.0 and 8.60 (`one_shield_only` `>= 800`) |
@@ -306,7 +306,7 @@ The first shard pass wires protocol 860 end to end. `clientVersion = 860` (or
   the wiki shows changed after 7.72 (8.11 hydra and giant spider spells), from TibiaWiki
   as of 8.60. Loot lies loose in the corpse; skinning and dusting; the 7.9 slime. See
   [MONSTERS_860.md](MONSTERS_860.md).
-- **Items.** `data/items/860/items.ron`: the 8.0 catalog sent under real 8.60 client ids,
+- **Items.** `data/versions/860/item_changes.ron`: the 8.0 catalog sent under real 8.60 client ids,
   with runes stackable, plus 4969 8.1-8.60 items from the TFS 8.60 datapack. See
   [ITEM_IDS_860.md](ITEM_IDS_860.md).
 

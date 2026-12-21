@@ -49,8 +49,6 @@ pub async fn load_all(
         "starting concurrent content pipeline"
     );
 
-    let ron_path = ItemDatabase::ron_path(data_dir, version);
-    info!(file = %ron_path.display(), "loading items.ron");
     let data_paths = tfs_rust_common::DataPaths::for_version(data_dir, version);
     let voc_path = data_dir.join("defs/vocations.lua");
     let groups_path = data_dir.join("defs/groups.lua");
@@ -60,7 +58,9 @@ pub async fn load_all(
     let map_path = data_dir.join(map_rel);
     let map_path_for_task = map_path.clone();
 
-    let items_future = tokio::task::spawn_blocking(move || ItemDatabase::load_ron(&ron_path));
+    let items_dir = data_dir.to_path_buf();
+    let items_future =
+        tokio::task::spawn_blocking(move || ItemDatabase::load_version(&items_dir, version));
 
     let vocs_future = tokio::task::spawn_blocking(move || VocationRegistry::load(&voc_path));
 
@@ -82,7 +82,7 @@ pub async fn load_all(
     );
 
     let items = Arc::new(items_res.unwrap()?);
-    // Ground walk speed is `ItemType.speed` from `items/<clientVersion>/items.ron`.
+    // Ground walk speed is `ItemType.speed` from the version's item catalog.
     let items_for_monsters = Arc::clone(&items);
     let monsters_future = tokio::task::spawn_blocking(move || {
         MonsterDatabase::load_paths(&data_paths, items_for_monsters.as_ref())

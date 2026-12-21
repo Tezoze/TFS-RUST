@@ -10,9 +10,10 @@ dat disagree on that byte, the client desyncs.
 
 ## How the shard handles it
 
-`data/items/860/items.ron` is the 8.0 catalog with three changes:
+The 8.60 catalog is the 8.0 catalog plus `data/versions/860/item_changes.ron`
+([DATA_OVERLAYS.md](DATA_OVERLAYS.md)), with these changes:
 
-- **`disguise: <8.60 id>`** on every type whose 8.60 id differs (914 types). `disguise`
+- **`disguise: <8.60 id>`** on every type whose 8.60 id differs (986 of the 8.0 types). `disguise`
   is the catalog's "send the client this type" field, so every packet that goes through
   `ItemType::client_id` / `ItemDatabase::wire_id_for_server` sends the 8.60 id. Ids the
   client sends back go through `ItemDatabase::server_for_wire` (hotkey use, quick equip,
@@ -32,7 +33,9 @@ Creatures shown as items (`lookTypeEx`) are converted too (`login_out::wire_look
 
 ## How the ids were matched
 
-`tools/items-860/build_items_860.py` regenerates the catalog from the client files:
+`tools/items-860/build_items_860.py` regenerates `item_changes.ron` from the 8.0 catalog
+and the client files. A 7.72 type that the 8.0 catalog already shows as another type (stair
+451 as 469) is sent as that type's 8.60 id.
 
 | Step | Rule | Types |
 |------|------|-------|

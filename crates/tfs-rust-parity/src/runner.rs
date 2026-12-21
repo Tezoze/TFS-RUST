@@ -85,7 +85,7 @@ pub struct Content {
     v860: OnceLock<std::result::Result<VersionPack, String>>,
 }
 
-/// One version's item catalog (`data/items/<v>/items.ron`) and its monster pack (with
+/// One version's item catalog (`ItemDatabase::load_version`) and its monster pack (with
 /// the version's overlays).
 #[derive(Clone)]
 struct VersionPack {
@@ -95,9 +95,10 @@ struct VersionPack {
 
 impl VersionPack {
     fn load(data_dir: &Path, version: ProtocolVersion) -> Result<Self> {
-        let ron = ItemDatabase::ron_path(data_dir, version);
-        let items =
-            Arc::new(ItemDatabase::load_ron(&ron).map_err(|e| anyhow!("{}: {e}", ron.display()))?);
+        let items = Arc::new(
+            ItemDatabase::load_version(data_dir, version)
+                .map_err(|e| anyhow!("{version} item catalog: {e}"))?,
+        );
         let paths = tfs_rust_common::DataPaths::for_version(data_dir, version);
         let monsters = Arc::new(
             MonsterDatabase::load_paths(&paths, items.as_ref())
@@ -114,7 +115,7 @@ impl Content {
     }
 
     pub fn load(data_dir: &Path) -> Result<Self> {
-        let ron = ItemDatabase::ron_path(data_dir, ProtocolVersion::V772);
+        let ron = ItemDatabase::base_path(data_dir);
         let items =
             Arc::new(ItemDatabase::load_ron(&ron).map_err(|e| anyhow!("{}: {e}", ron.display()))?);
         let monsters = Arc::new(

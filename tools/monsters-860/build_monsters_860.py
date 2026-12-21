@@ -8,7 +8,7 @@ the 7.72 base file and writes data/versions/860/monster/<same file> when 8.60 di
 - summon / convince mana (`mana_cost`, `flags.summonable`, `flags.convinceable`),
 - element modifiers (`elements = { fire = 110, ... }`, damage taken in percent) and the
   element immunities (a 0% element is an immunity flag),
-- the loot list (names matched to data/items/860/items.ron),
+- the loot list (names matched to the 8.60 item catalog),
 - the pushable / push-objects / illusionable flags and the invisibility / paralysis
   immunities where the 2010 and today's pages agree,
 - attacks the wiki shows changed after 7.72 (melee and spell maxima, the 8.11 spells).
@@ -26,6 +26,9 @@ import re
 import statistics
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'items-860'))
+import item_catalog  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument('wiki')
@@ -47,8 +50,7 @@ def norm(s):
 
 catalog = {}   # id -> (name, pickupable)
 by_norm = {}   # norm(name or plural) -> [ids]
-ron = (repo / 'data/items/860/items.ron').read_text()
-for row in re.split(r'\n        (?=Item\()', ron)[1:]:
+for row in item_catalog.resolve(860, repo).values():
     m = re.match(r'Item\(id: (\d+), name: "((?:[^"\\]|\\.)*)"', row)
     if not m or not m.group(2):
         continue

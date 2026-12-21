@@ -11,7 +11,6 @@ mod shade;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, bail};
-use tfs_rust_common::ProtocolVersion;
 use tfs_rust_common::item_type_id::ItemTypeId;
 use tfs_rust_content::items::ItemDatabase;
 use tfs_rust_content::otbm::{OtbmLoader, TileThing, item_id_from_otbm_item_props};
@@ -36,7 +35,7 @@ fn main() -> Result<()> {
     let data_dir = PathBuf::from(data_dir);
     let out_dir = PathBuf::from(out_dir);
 
-    let items_path = ItemDatabase::ron_path(&data_dir, ProtocolVersion::V772);
+    let items_path = ItemDatabase::base_path(&data_dir);
     let items = ItemDatabase::load_ron(&items_path)
         .with_context(|| format!("load {}", items_path.display()))?;
     let map_path = data_dir.join("world").join(format!("{map_name}.otbm"));

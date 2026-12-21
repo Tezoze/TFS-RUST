@@ -1,4 +1,4 @@
-# 8.0 weapons have no element: the 8.0 fire sword is Atk:35 physical (data/items/800, 2007 page)
+# 8.0 weapons have no element: the 8.0 fire sword is Atk:35 physical (8.0 item catalog, 2007 page)
 # and elemental damage came with 8.1 (weapon_element_damage from 810). A ghost, immune to
 # physical damage, takes nothing from it (compare sim/860/combat/fire_sword_element.scenario).
 name sim_800_fire_sword_no_element

@@ -17,7 +17,6 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use tfs_rust_common::ProtocolVersion;
 use tfs_rust_content::items::ItemDatabase;
 use tfs_rust_content::npc_import::{
     catalog_filename, collect_catalogs, definition_filename, emit_catalog_lua, emit_npc_lua,
@@ -61,8 +60,7 @@ fn generated_npc_lua_matches_the_772_npc_files() {
         return;
     };
     let data = repo().join("data");
-    let items = ItemDatabase::load_ron(&ItemDatabase::ron_path(&data, ProtocolVersion::V772))
-        .expect("items");
+    let items = ItemDatabase::load_ron(&ItemDatabase::base_path(&data)).expect("items");
     let pending = import_legacy_root(&root, Some(&items)).expect("import 7.72 npcs");
     let catalogs = collect_catalogs(&pending).expect("catalogs");
 

@@ -47,8 +47,9 @@ fn world_860() -> GameWorld {
     let mut world = minimal_world();
     world.mechanics = crate::formulas::Mechanics::for_version(ProtocolVersion::V860);
     let root = data_root();
-    world.items_db =
-        Arc::new(ItemDatabase::load_ron(&root.join("items/860/items.ron")).expect("catalog"));
+    world.items_db = Arc::new(
+        ItemDatabase::load_version(&root, tfs_rust_common::ProtocolVersion::V860).expect("catalog"),
+    );
     let mut runtime = LuaRuntime::new().expect("runtime");
     runtime
         .set_data_paths(DataPaths::for_version(&root, ProtocolVersion::V860))

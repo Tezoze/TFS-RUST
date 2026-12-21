@@ -247,7 +247,7 @@ report; the parity scenarios in `scenarios/` are unchanged (their default is 7.7
 `version 772|800|860` (default 772). For 800 and 860 the runner uses, as `run_server`
 does for that version:
 
-- the item catalog `data/items/<v>/items.ron`; scenario item ids (`item`, `equip`, `use`,
+- the item catalog (`ItemDatabase::load_version`); scenario item ids (`item`, `equip`, `use`,
   `buy`, `carries` ...) are catalog ids of that version (8.60: new items are their 8.60
   id, or 20000 + id where the id was taken; `docs/860/ITEM_IDS_860.md`). The client
   commands put the client's own id on the wire (`wire_id_for_server`);

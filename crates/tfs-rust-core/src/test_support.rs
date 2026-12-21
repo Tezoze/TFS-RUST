@@ -651,7 +651,7 @@ pub fn lay_synthetic_arena(
 }
 
 pub(crate) fn load_items_db_for(data_dir: &Path) -> Result<ItemDatabase, String> {
-    let ron = ItemDatabase::ron_path(data_dir, tfs_rust_common::ProtocolVersion::V772);
+    let ron = ItemDatabase::base_path(data_dir);
     if !ron.is_file() {
         return Err(format!("items.ron not found: {}", ron.display()));
     }

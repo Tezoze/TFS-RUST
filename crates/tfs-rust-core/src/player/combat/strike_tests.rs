@@ -566,14 +566,17 @@ fn weapon_below_its_level_hits_with_half_attack_from_8_0() {
     );
 }
 
-/// The 8.0 catalog (`data/items/800/items.ron`) and 8.0 profile together: the fire sword is
+/// The 8.0 catalog (`data/versions/800/item_changes.ron`) and 8.0 profile together: the fire sword is
 /// level 30, attack 35, +1 defense, knights only (TibiaWiki "Fire Sword", 2007), and a
 /// level-20 knight wields it with half the attack.
 #[test]
 fn fire_sword_on_800_catalog_needs_level_30() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-    let db = tfs_rust_content::items::ItemDatabase::load_ron(&root.join("items/800/items.ron"))
-        .expect("800 items.ron");
+    let db = tfs_rust_content::items::ItemDatabase::load_version(
+        &root,
+        tfs_rust_common::ProtocolVersion::V800,
+    )
+    .expect("800 items.ron");
     let sword = db.items.get(&ItemTypeId(3280)).expect("fire sword");
     assert_eq!(
         (sword.attack, sword.extra_defense, sword.min_req_level),

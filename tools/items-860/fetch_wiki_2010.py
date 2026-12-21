@@ -1,6 +1,6 @@
 """Save the TibiaWiki item pages as they were during 8.60.
 
-For every item name in data/items/860/items.ron that is pickupable or equipment, find its
+For every item name in the 8.60 catalog (item_catalog.py) that is pickupable or equipment, find its
 TibiaWiki page and save the last revision before the cutoff (8.61 came out on
 2010-08-23, so the default cutoff is the end of the 8.60 period).
 
@@ -15,6 +15,8 @@ import argparse
 import re
 from pathlib import Path
 
+import item_catalog
+
 ap = argparse.ArgumentParser()
 ap.add_argument('out')
 ap.add_argument('--cutoff', default='2010-08-23T00:00:00Z')
@@ -23,7 +25,7 @@ args = ap.parse_args()
 out, cutoff = args.out, args.cutoff
 os.makedirs(out, exist_ok=True)
 names = set()
-for row in re.split(r'\n        (?=Item\()', (args.repo / 'data/items/860/items.ron').read_text())[1:]:
+for row in item_catalog.resolve(860, args.repo).values():
     n = re.search(r'name: "((?:[^"\\]|\\.)*)"', row).group(1)
     if n and ('Pickupable' in row or any(k in row for k in ('weapon_type:', 'slot_type:', 'armor:', 'attack:'))):
         names.add(n)
