@@ -110,7 +110,7 @@ is not taken away (the 2010 lists are often incomplete); those are candidates.
 minotaur archer can be pushed; Demodras and the blue and red butterflies cannot be
 illusioned.
 
-**Loot.** The 2010 `loot` list is matched to `data/items/860/items.ron` by name
+**Loot.** The 2010 `loot` list is matched to the 8.60 item catalog by name
 (case, spaces, hyphens and apostrophes ignored; plurals; pickupable rows first, then the
 lowest id; a row the base loot already uses wins).
 

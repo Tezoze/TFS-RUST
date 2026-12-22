@@ -125,10 +125,7 @@ fn run(args: Vec<String>) -> Result<String, String> {
 /// Load the converted script through the real NPC loader against `data`'s items.
 fn validate(lua: &str, data: &std::path::Path, name: &str) -> String {
     let result = (|| -> Result<(), String> {
-        let ron = tfs_rust_content::items::ItemDatabase::ron_path(
-            data,
-            tfs_rust_common::ProtocolVersion::V772,
-        );
+        let ron = tfs_rust_content::items::ItemDatabase::base_path(data);
         let items =
             tfs_rust_content::items::ItemDatabase::load_ron(&ron).map_err(|e| e.to_string())?;
         let dir = std::env::temp_dir().join(format!("convert-tfs-npc-{}", std::process::id()));

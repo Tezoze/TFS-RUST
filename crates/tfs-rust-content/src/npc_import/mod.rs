@@ -203,8 +203,7 @@ mod tests {
 
     fn repo_items() -> Option<ItemDatabase> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let ron =
-            ItemDatabase::ron_path(&root.join("data"), tfs_rust_common::ProtocolVersion::V772);
+        let ron = ItemDatabase::base_path(&root.join("data"));
         if !ron.exists() {
             return None;
         }

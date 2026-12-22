@@ -2,7 +2,7 @@
 fn firefield_xml_nested_attrs() {
     let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/items"));
     let db =
-        tfs_rust_content::items::ItemDatabase::load_ron(&root.join("772/items.ron")).expect("load");
+        tfs_rust_content::items::ItemDatabase::load_ron(&root.join("items.ron")).expect("load");
     let it = db
         .items
         .get(&tfs_rust_common::ItemTypeId(2118))

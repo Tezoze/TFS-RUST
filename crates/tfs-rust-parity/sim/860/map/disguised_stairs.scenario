@@ -1,0 +1,31 @@
+# 8.60: the map's 7.72 stair types 451, 465, 466 and 467 (objects.srv Disguise, all shown as
+# 469) are ground a player can step on, and each moves them down its own way (moveuse.dat
+# MoveTopRel: 451 [0,1,1], 465 [0,-1,1], 466 [-1,0,1], 467 [1,0,1]). The oracle scenario
+# floor_straight_stairs_types proves the same walk on 7.72.
+name sim_860_map_disguised_stairs
+version 860
+seed 173
+beats 60
+arena 7
+floor 1
+player p1 0 0
+player p2 4 0
+player p3 0 4
+player p4 4 4
+hole 0 1
+item 451 0 1
+hole 4 -1
+item 465 4 -1
+hole -1 4
+item 466 -1 4
+hole 5 4
+item 467 5 4
+at 5 p1 path s
+at 5 p2 path n
+at 5 p3 path w
+at 5 p4 path e
+expect 59 p1 pos 0 2 1
+expect 59 p2 pos 4 -2 1
+expect 59 p3 pos -2 4 1
+expect 59 p4 pos 6 4 1
+expect 5..59 p1 not hears not possible

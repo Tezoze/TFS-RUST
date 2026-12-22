@@ -1,14 +1,16 @@
-//! Client-id item catalog (`items.ron`).
+//! Client-id item catalog: the 7.72 base `data/items/items.ron` plus what each later version
+//! changed, `data/versions/<version>/item_changes.ron` (docs/860/DATA_OVERLAYS.md).
 //!
 //! One row per id. `id`, `server_id`, and `client_id` are the same u16.
 //! C++ reference: `src/items.cpp` `Items::loadFromOtb` + `parseItemNode` (flag bits and XML keys).
-//! Pack surface: the typed fields of `data/items/clientid_output/items.ron`.
+//! Pack surface: the typed fields of `data/items/items.ron`.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use tfs_rust_common::ProtocolVersion;
 use tfs_rust_common::error::{Result, TfsRustError};
+use tfs_rust_common::{DataPaths, ProtocolVersion};
 
 use crate::items::{ItemDatabase, apply_xml_attribute, link_bed_transforms};
 use crate::otb::ItemType;
@@ -18,209 +20,213 @@ struct ItemCatalog {
     items: Vec<RonItem>,
 }
 
+/// `data/versions/<version>/item_changes.ron`: what a version changed in the catalog below.
 #[derive(Debug, Deserialize)]
-#[serde(rename = "Item", deny_unknown_fields)]
-struct RonItem {
-    id: u16,
-    name: String,
-    #[serde(default)]
-    article: String,
-    #[serde(default)]
-    plural: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    editor_suffix: String,
-    #[serde(default)]
-    group: Option<ItemGroup>,
-    #[serde(default)]
-    flags: Vec<RonFlag>,
-    #[serde(default)]
-    speed: Option<u16>,
-    #[serde(default)]
-    bonus_speed: Option<i32>,
-    #[serde(default)]
-    light_level: Option<u16>,
-    #[serde(default)]
-    light_color: Option<u16>,
-    #[serde(default)]
-    always_on_top_order: Option<u8>,
-    #[serde(default)]
-    weight: Option<u32>,
-    #[serde(default)]
-    container_size: Option<u16>,
-    #[serde(default)]
-    decay_to: Option<i32>,
-    #[serde(default)]
-    duration: Option<u32>,
-    #[serde(default)]
-    corpse_type: Option<CorpseType>,
-    #[serde(default)]
-    floor_change: Option<FloorChange>,
+#[serde(deny_unknown_fields)]
+struct ItemChanges {
+    changed: Vec<ItemChange>,
+    added: Vec<RonItem>,
+}
+
+/// Declares the catalog row (`Item`), the per-version change of one row (`Change`) and the
+/// names a change can `unset`, from one list of optional fields, so a new field works in all
+/// three.
+macro_rules! item_rows {
+    ($($(#[$meta:meta])* $field:ident: $ty:ty,)*) => {
+        #[derive(Debug, Deserialize)]
+        #[serde(rename = "Item", deny_unknown_fields)]
+        struct RonItem {
+            id: u16,
+            name: String,
+            #[serde(default)]
+            article: String,
+            #[serde(default)]
+            plural: String,
+            #[serde(default)]
+            description: String,
+            #[serde(default)]
+            editor_suffix: String,
+            #[serde(default)]
+            rune_spell_name: String,
+            #[serde(default)]
+            flags: Vec<RonFlag>,
+            $($(#[$meta])* #[serde(default)] $field: Option<$ty>,)*
+        }
+
+        /// The fields of row `id` that differ from the layer below.
+        #[derive(Debug, Deserialize)]
+        #[serde(rename = "Change", deny_unknown_fields)]
+        struct ItemChange {
+            id: u16,
+            #[serde(default)]
+            name: Option<String>,
+            #[serde(default)]
+            article: Option<String>,
+            #[serde(default)]
+            plural: Option<String>,
+            #[serde(default)]
+            description: Option<String>,
+            #[serde(default)]
+            editor_suffix: Option<String>,
+            #[serde(default)]
+            rune_spell_name: Option<String>,
+            #[serde(default)]
+            add_flags: Vec<RonFlag>,
+            #[serde(default)]
+            remove_flags: Vec<RonFlag>,
+            #[serde(default)]
+            unset: Vec<UnsetField>,
+            $($(#[$meta])* #[serde(default)] $field: Option<$ty>,)*
+        }
+
+        /// A field a version does not have (`unset: [vocations]`).
+        #[derive(Debug, Deserialize)]
+        #[allow(non_camel_case_types)] // the names are the field names of the file
+        enum UnsetField {
+            article,
+            plural,
+            description,
+            editor_suffix,
+            rune_spell_name,
+            $($(#[$meta])* $field,)*
+        }
+
+        impl ItemChange {
+            fn apply(self, row: &mut RonItem) {
+                for unset in &self.unset {
+                    match unset {
+                        UnsetField::article => row.article.clear(),
+                        UnsetField::plural => row.plural.clear(),
+                        UnsetField::description => row.description.clear(),
+                        UnsetField::editor_suffix => row.editor_suffix.clear(),
+                        UnsetField::rune_spell_name => row.rune_spell_name.clear(),
+                        $(UnsetField::$field => row.$field = None,)*
+                    }
+                }
+                row.flags.retain(|f| !self.remove_flags.contains(f));
+                for flag in self.add_flags {
+                    if !row.flags.contains(&flag) {
+                        row.flags.push(flag);
+                    }
+                }
+                let texts = [
+                    (&mut row.name, self.name),
+                    (&mut row.article, self.article),
+                    (&mut row.plural, self.plural),
+                    (&mut row.description, self.description),
+                    (&mut row.editor_suffix, self.editor_suffix),
+                    (&mut row.rune_spell_name, self.rune_spell_name),
+                ];
+                for (text, new) in texts {
+                    if let Some(new) = new {
+                        *text = new;
+                    }
+                }
+                $(if self.$field.is_some() {
+                    row.$field = self.$field;
+                })*
+            }
+        }
+    };
+}
+
+item_rows! {
+    group: ItemGroup,
+    speed: u16,
+    bonus_speed: i32,
+    light_level: u16,
+    light_color: u16,
+    always_on_top_order: u8,
+    weight: u32,
+    container_size: u16,
+    decay_to: i32,
+    duration: u32,
+    corpse_type: CorpseType,
+    floor_change: FloorChange,
     /// 7.72 `Disguise` + `DisguiseTarget` (`objects.srv`): the client is sent this type.
-    #[serde(default)]
-    disguise: Option<u16>,
-    #[serde(default)]
-    destroy_to: Option<u16>,
-    #[serde(default)]
-    fluid_source: Option<FluidSource>,
-    #[serde(default)]
-    field: Option<RonField>,
-    #[serde(default)]
-    effect: Option<MagicEffectName>,
-    #[serde(default, rename = "type")]
-    type_name: Option<RonType>,
-    #[serde(default)]
-    weapon_type: Option<WeaponType>,
-    #[serde(default)]
-    ammo_type: Option<AmmoType>,
-    #[serde(default)]
-    shoot_type: Option<ShootTypeName>,
-    #[serde(default)]
-    slot_type: Option<SlotType>,
-    #[serde(default)]
-    attack: Option<i32>,
-    #[serde(default)]
-    defense: Option<i32>,
-    #[serde(default)]
-    armor: Option<i32>,
-    #[serde(default)]
-    charges: Option<u32>,
-    #[serde(default)]
-    range: Option<i32>,
-    #[serde(default)]
-    rotate_to: Option<u16>,
-    #[serde(default)]
-    write_once_item_id: Option<u16>,
-    #[serde(default)]
-    male_sleeper: Option<u16>,
-    #[serde(default)]
-    partner_direction: Option<DirectionName>,
-    #[serde(default)]
-    level_door: Option<u32>,
-    #[serde(default)]
-    poison_damage_cycles: Option<u32>,
-    #[serde(default)]
-    rune_spell_name: String,
-    #[serde(default)]
-    transform_equip_to: Option<u16>,
-    #[serde(default)]
-    transform_deequip_to: Option<u16>,
-    #[serde(default)]
-    max_text_len: Option<u16>,
-    #[serde(default)]
-    skill_axe: Option<i32>,
-    #[serde(default)]
-    skill_club: Option<i32>,
-    #[serde(default)]
-    skill_fist: Option<i32>,
-    #[serde(default)]
-    skill_sword: Option<i32>,
-    #[serde(default)]
-    skill_dist: Option<i32>,
-    #[serde(default)]
-    skill_shield: Option<i32>,
-    #[serde(default)]
-    magic_points: Option<i32>,
-    #[serde(default)]
-    hit_chance: Option<i32>,
-    #[serde(default)]
-    level_required: Option<u32>,
-    #[serde(default)]
-    absorb_percent_energy: Option<i32>,
-    #[serde(default)]
-    absorb_percent_fire: Option<i32>,
-    #[serde(default)]
-    absorb_percent_life_drain: Option<i32>,
-    #[serde(default)]
-    absorb_percent_magic: Option<i32>,
-    #[serde(default)]
-    absorb_percent_mana_drain: Option<i32>,
-    #[serde(default)]
-    absorb_percent_physical: Option<i32>,
-    #[serde(default)]
-    absorb_percent_poison: Option<i32>,
-    #[serde(default)]
-    absorb_percent_drown: Option<i32>,
+    disguise: u16,
+    destroy_to: u16,
+    fluid_source: FluidSource,
+    field: RonField,
+    effect: MagicEffectName,
+    #[serde(rename = "type")]
+    type_name: RonType,
+    weapon_type: WeaponType,
+    ammo_type: AmmoType,
+    shoot_type: ShootTypeName,
+    slot_type: SlotType,
+    attack: i32,
+    defense: i32,
+    armor: i32,
+    charges: u32,
+    range: i32,
+    rotate_to: u16,
+    write_once_item_id: u16,
+    male_sleeper: u16,
+    partner_direction: DirectionName,
+    level_door: u32,
+    poison_damage_cycles: u32,
+    transform_equip_to: u16,
+    transform_deequip_to: u16,
+    max_text_len: u16,
+    skill_axe: i32,
+    skill_club: i32,
+    skill_fist: i32,
+    skill_sword: i32,
+    skill_dist: i32,
+    skill_shield: i32,
+    magic_points: i32,
+    hit_chance: i32,
+    level_required: u32,
+    absorb_percent_energy: i32,
+    absorb_percent_fire: i32,
+    absorb_percent_life_drain: i32,
+    absorb_percent_magic: i32,
+    absorb_percent_mana_drain: i32,
+    absorb_percent_physical: i32,
+    absorb_percent_poison: i32,
+    absorb_percent_drown: i32,
     /// 8.1 elements (`absorbPercentEarth` / `Ice` / `Holy` / `Death`).
-    #[serde(default)]
-    absorb_percent_earth: Option<i32>,
-    #[serde(default)]
-    absorb_percent_ice: Option<i32>,
-    #[serde(default)]
-    absorb_percent_holy: Option<i32>,
-    #[serde(default)]
-    absorb_percent_death: Option<i32>,
+    absorb_percent_earth: i32,
+    absorb_percent_ice: i32,
+    absorb_percent_holy: i32,
+    absorb_percent_death: i32,
     /// 8.1 elemental weapon damage (`elementFire` etc.).
-    #[serde(default)]
-    element: Option<RonElement>,
-    #[serde(default)]
-    extra_defense: Option<i32>,
-    #[serde(default)]
-    max_hit_chance: Option<i32>,
-    #[serde(default)]
-    show_count: Option<bool>,
-    #[serde(default)]
-    female_sleeper: Option<u16>,
-    #[serde(default)]
-    walk_stack: Option<bool>,
-    #[serde(default)]
-    suppress_drown: Option<bool>,
-    #[serde(default)]
-    field_absorb_percent_fire: Option<i32>,
-    #[serde(default)]
-    health_gain: Option<u32>,
-    #[serde(default)]
-    health_ticks: Option<u32>,
-    #[serde(default)]
-    mana_gain: Option<u32>,
-    #[serde(default)]
-    mana_ticks: Option<u32>,
-    #[serde(default)]
-    allow_dist_read: Option<bool>,
-    #[serde(default)]
-    allow_pickupable: Option<bool>,
-    #[serde(default)]
-    block_path_find: Option<bool>,
-    #[serde(default)]
-    block_projectile: Option<bool>,
-    #[serde(default)]
-    force_serialize: Option<bool>,
-    #[serde(default)]
-    force_use: Option<bool>,
-    #[serde(default)]
-    invisible: Option<bool>,
-    #[serde(default)]
-    mana_shield: Option<bool>,
-    #[serde(default)]
-    readable: Option<bool>,
-    #[serde(default)]
-    replace_magic_fields: Option<bool>,
-    #[serde(default)]
-    replaceable: Option<bool>,
-    #[serde(default)]
-    show_attributes: Option<bool>,
-    #[serde(default)]
-    show_charges: Option<bool>,
-    #[serde(default)]
-    show_duration: Option<bool>,
-    #[serde(default)]
-    special_field_block_path: Option<bool>,
-    #[serde(default)]
-    stop_duration: Option<bool>,
-    #[serde(default)]
-    suppress_drunk: Option<bool>,
-    #[serde(default)]
-    unlay: Option<bool>,
-    #[serde(default)]
-    writeable: Option<bool>,
-    #[serde(default)]
-    write_once: Option<bool>,
-    #[serde(default)]
+    element: RonElement,
+    extra_defense: i32,
+    max_hit_chance: i32,
+    show_count: bool,
+    female_sleeper: u16,
+    walk_stack: bool,
+    suppress_drown: bool,
+    field_absorb_percent_fire: i32,
+    health_gain: u32,
+    health_ticks: u32,
+    mana_gain: u32,
+    mana_ticks: u32,
+    allow_dist_read: bool,
+    allow_pickupable: bool,
+    block_path_find: bool,
+    block_projectile: bool,
+    force_serialize: bool,
+    force_use: bool,
+    invisible: bool,
+    mana_shield: bool,
+    readable: bool,
+    replace_magic_fields: bool,
+    replaceable: bool,
+    show_attributes: bool,
+    show_charges: bool,
+    show_duration: bool,
+    special_field_block_path: bool,
+    stop_duration: bool,
+    suppress_drunk: bool,
+    unlay: bool,
+    writeable: bool,
+    write_once: bool,
     /// 7.72 `Professions` with `RestrictProfession`, as vocation names (base and promoted).
-    vocations: Option<Vec<String>>,
-    #[serde(default)]
-    chest: Option<bool>,
+    vocations: Vec<String>,
+    chest: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -260,7 +266,7 @@ enum ItemGroup {
     Splash,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, PartialEq, Eq)]
 enum RonFlag {
     AlwaysOnTop,
     Animation,
@@ -462,48 +468,48 @@ enum DirectionName {
     West,
 }
 
+/// A version's changes to the item catalog, in its overlay folder.
+const ITEM_CHANGES_FILE: &str = "item_changes.ron";
+
 impl ItemDatabase {
-    /// `data/items/<clientVersion>/items.ron`.
-    pub fn ron_path(data_dir: &Path, version: ProtocolVersion) -> PathBuf {
-        data_dir
-            .join("items")
-            .join(version.raw().to_string())
-            .join("items.ron")
+    /// The 7.72 base catalog, `data/items/items.ron`.
+    pub fn base_path(data_dir: &Path) -> PathBuf {
+        data_dir.join("items").join("items.ron")
     }
 
-    /// Load a client-id `items.ron`. Refuses a duplicate `id`.
+    /// The catalog of `version`: the base plus the `item_changes.ron` of every overlay of
+    /// the version ([`DataPaths::overlay_chain`]), least specific first.
+    pub fn load_version(data_dir: &Path, version: ProtocolVersion) -> Result<Self> {
+        let base = Self::base_path(data_dir);
+        let mut items = catalog_rows(&read(&base)?, &base)?;
+        for overlay in DataPaths::for_version(data_dir, version).overlays() {
+            let path = overlay.join(ITEM_CHANGES_FILE);
+            if path.is_file() {
+                apply_changes(&mut items, &read(&path)?, &path)?;
+            }
+        }
+        Ok(Self::from_rows(items))
+    }
+
+    /// Load one whole catalog file. Refuses a duplicate `id`.
     pub fn load_ron(path: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(path).map_err(|e| TfsRustError::Content {
-            file: path.to_string_lossy().into_owned(),
-            message: e.to_string(),
-        })?;
-        Self::from_ron_str(&text, path)
+        Self::from_ron_str(&read(path)?, path)
     }
 
     pub fn from_ron_str(text: &str, path: &Path) -> Result<Self> {
-        let catalog: ItemCatalog = ron::Options::default()
-            .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
-            .from_str(text)
-            .map_err(|e| TfsRustError::Content {
-                file: path.to_string_lossy().into_owned(),
-                message: e.to_string(),
-            })?;
-        let mut items = std::collections::HashMap::new();
-        for row in catalog.items {
-            let id = row.id;
-            let item = row.into_item_type();
-            if items.insert(id, item).is_some() {
-                return Err(TfsRustError::Content {
-                    file: path.to_string_lossy().into_owned(),
-                    message: format!("duplicate item id {id} in items.ron"),
-                });
-            }
-        }
+        Ok(Self::from_rows(catalog_rows(text, path)?))
+    }
+
+    fn from_rows(rows: HashMap<u16, RonItem>) -> Self {
+        let mut items: HashMap<u16, ItemType> = rows
+            .into_iter()
+            .map(|(id, row)| (id, row.into_item_type()))
+            .collect();
         link_bed_transforms(&mut items);
         // Wire id → catalog id. An item that is sent as itself owns its id; otherwise the
         // lowest catalog id disguised as that wire id does (the 8.60 catalog sends 1000+
         // types under their 8.60 client ids). Ids nobody sends map to themselves.
-        let mut client_to_server = std::collections::HashMap::with_capacity(items.len());
+        let mut client_to_server = HashMap::with_capacity(items.len());
         for id in items.keys() {
             client_to_server.insert(*id, *id);
         }
@@ -519,11 +525,70 @@ impl ItemDatabase {
                 client_to_server.insert(wire, id);
             }
         }
-        Ok(Self {
+        Self {
             items: crate::items::key_by_item_type_id(items),
             client_to_server,
-        })
+        }
     }
+}
+
+fn read(path: &Path) -> Result<String> {
+    std::fs::read_to_string(path).map_err(|e| content_error(path, e.to_string()))
+}
+
+fn content_error(path: &Path, message: String) -> TfsRustError {
+    TfsRustError::Content {
+        file: path.to_string_lossy().into_owned(),
+        message,
+    }
+}
+
+fn parse<T: serde::de::DeserializeOwned>(text: &str, path: &Path) -> Result<T> {
+    ron::Options::default()
+        .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+        .from_str(text)
+        .map_err(|e| content_error(path, e.to_string()))
+}
+
+fn catalog_rows(text: &str, path: &Path) -> Result<HashMap<u16, RonItem>> {
+    let catalog: ItemCatalog = parse(text, path)?;
+    let mut rows = HashMap::with_capacity(catalog.items.len());
+    add_rows(&mut rows, catalog.items, path)?;
+    Ok(rows)
+}
+
+fn add_rows(rows: &mut HashMap<u16, RonItem>, new: Vec<RonItem>, path: &Path) -> Result<()> {
+    for row in new {
+        let id = row.id;
+        if rows.insert(id, row).is_some() {
+            return Err(content_error(path, format!("duplicate item id {id}")));
+        }
+    }
+    Ok(())
+}
+
+/// Put one version's changes on top of the rows below. Refuses a change to an id the
+/// catalog does not have, two changes to one id, and an added id that is taken.
+fn apply_changes(rows: &mut HashMap<u16, RonItem>, text: &str, path: &Path) -> Result<()> {
+    let changes: ItemChanges = parse(text, path)?;
+    let mut seen = HashSet::with_capacity(changes.changed.len());
+    for change in changes.changed {
+        let id = change.id;
+        if !seen.insert(id) {
+            return Err(content_error(
+                path,
+                format!("item id {id} is changed twice"),
+            ));
+        }
+        let Some(row) = rows.get_mut(&id) else {
+            return Err(content_error(
+                path,
+                format!("changes item id {id}, which the catalog below does not have"),
+            ));
+        };
+        change.apply(row);
+    }
+    add_rows(rows, changes.added, path)
 }
 
 impl RonItem {
@@ -931,6 +996,120 @@ mod tests {
     use super::*;
     use tfs_rust_common::ItemTypeId;
 
+    fn data_dir() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+    }
+
+    fn catalog(version: ProtocolVersion) -> ItemDatabase {
+        ItemDatabase::load_version(&data_dir(), version).expect("item catalog")
+    }
+
+    const BASE: &str = r#"ItemCatalog(items: [
+        Item(id: 1, name: "sword", article: "a", flags: [Moveable, Pickupable], attack: 10,
+            level_required: 8, weight: 3500),
+        Item(id: 2, name: "stairs", group: Ground, floor_change: Down),
+    ])"#;
+
+    fn changed(changes: &str) -> Result<ItemDatabase> {
+        let path = Path::new("item_changes.ron");
+        let mut rows = catalog_rows(BASE, path)?;
+        apply_changes(&mut rows, changes, path)?;
+        Ok(ItemDatabase::from_rows(rows))
+    }
+
+    #[test]
+    fn a_change_replaces_only_the_fields_it_names() {
+        let db = changed(
+            r#"ItemChanges(
+                changed: [
+                    Change(id: 1, name: "fire sword", attack: 24, add_flags: [Stackable],
+                        remove_flags: [Pickupable], unset: [article, level_required]),
+                ],
+                added: [Item(id: 3, name: "potion")],
+            )"#,
+        )
+        .expect("changes");
+        let sword = &db.items[&ItemTypeId(1)];
+        assert_eq!((sword.name.as_str(), sword.attack), ("fire sword", 24));
+        assert!(sword.article.is_empty());
+        assert!(sword.stackable() && sword.moveable() && !sword.pickupable());
+        assert!(!sword.xml_attributes.contains_key("levelrequired"));
+        assert_eq!(sword.weight, 3500, "a field no change names");
+        // A row no change names is the base row.
+        assert_ne!(db.items[&ItemTypeId(2)].floor_change, 0);
+        assert_eq!(db.items[&ItemTypeId(3)].name, "potion");
+    }
+
+    #[test]
+    fn a_change_that_does_not_fit_the_catalog_is_refused() {
+        for (changes, why) in [
+            (
+                "changed: [Change(id: 9, attack: 1)], added: []",
+                "changes item id 9",
+            ),
+            (
+                "changed: [Change(id: 1, attack: 1), Change(id: 1, armor: 1)], added: []",
+                "id 1 is changed twice",
+            ),
+            (
+                r#"changed: [], added: [Item(id: 2, name: "x")]"#,
+                "duplicate item id 2",
+            ),
+            ("changed: [Change(id: 1, atack: 1)], added: []", "atack"),
+            (
+                "changed: [Change(id: 1, unset: [atack])], added: []",
+                "atack",
+            ),
+        ] {
+            let Err(err) = changed(&format!("ItemChanges({changes})")) else {
+                panic!("{changes} must be refused")
+            };
+            assert!(err.to_string().contains(why), "{err}");
+        }
+    }
+
+    /// The 7.72 stairs, fires and corpses of the map (`objects.srv`) reach every version, and
+    /// 10.98 has no changes of its own.
+    #[test]
+    fn base_rows_reach_every_version() {
+        let base = catalog(ProtocolVersion::V772);
+        for version in [
+            ProtocolVersion::V800,
+            ProtocolVersion::V860,
+            ProtocolVersion::V1098,
+        ] {
+            let db = catalog(version);
+            for (id, row) in &base.items {
+                let other = db
+                    .items
+                    .get(id)
+                    .unwrap_or_else(|| panic!("{version} lacks {id}"));
+                assert_eq!(
+                    other.floor_change, row.floor_change,
+                    "{version} {id} floor change"
+                );
+                assert_eq!(other.group, row.group, "{version} {id} group");
+                assert_eq!(
+                    other.is_magic_field(),
+                    row.is_magic_field(),
+                    "{version} {id} field"
+                );
+                // Shown as another type on 7.72: shown as that type's id here too.
+                if row.client_id != row.id {
+                    assert_eq!(
+                        db.wire_id_for_server(*id),
+                        db.wire_id_for_server(ItemTypeId(row.client_id)),
+                        "{version} {id} disguise"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            catalog(ProtocolVersion::V1098).items.len(),
+            base.items.len()
+        );
+    }
+
     #[test]
     fn duplicate_id_is_refused() {
         let text = r#"
@@ -994,8 +1173,7 @@ mod tests {
 
     #[test]
     fn clientid_output_ron_loads_without_duplicate_ids() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
-        let db = ItemDatabase::load_ron(&path).expect("772 items.ron");
+        let db = catalog(ProtocolVersion::V772);
         assert!(db.items.len() > 4000);
         // 7.72 `objects.srv`: 425 is plain sandstone; the blocking one is 427, shown as 425.
         let sand = db.items.get(&ItemTypeId(425)).expect("sandstone");
@@ -1018,8 +1196,7 @@ mod tests {
     /// (`docs/860/ITEM_IDS_860.md`).
     #[test]
     fn catalog_860_sends_8_60_client_ids() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/860/items.ron");
-        let db = ItemDatabase::load_ron(&path).expect("860 items.ron");
+        let db = catalog(ProtocolVersion::V860);
         // 7.72 grass 102 is gone from the 8.60 client (102 is a flower there); it is
         // sent as the 8.60 grass, and the reverse lookup resolves that id to itself.
         assert_eq!(db.wire_id_for_server(ItemTypeId(102)), 4515);
@@ -1038,8 +1215,7 @@ mod tests {
     #[test]
     fn catalog_860_has_the_8_60_only_items() {
         use tfs_rust_common::enums::{CombatType, ShootEffect};
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/860/items.ron");
-        let db = ItemDatabase::load_ron(&path).expect("860 items.ron");
+        let db = catalog(ProtocolVersion::V860);
         // 8.60 id 236 is a 7.72 ground's id in the catalog, so the potion lives at
         // 20000 + 236 and is sent and received as 236.
         let potion = db
@@ -1090,8 +1266,7 @@ mod tests {
         let might = &db.items[&ItemTypeId(3048)].abilities.absorb_percent;
         let death = crate::item_abilities::combat_absorb_index(CombatType::Death);
         assert_eq!(might[death], 20);
-        let path_800 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/800/items.ron");
-        let db_800 = ItemDatabase::load_ron(&path_800).expect("800 items.ron");
+        let db_800 = catalog(ProtocolVersion::V800);
         assert_eq!(db_800.items[&ItemTypeId(3280)].attack, 35);
         // TibiaWiki as of 8.60 wins over TFS (tools/items-860, --wiki-2010).
         assert_eq!(db.items[&ItemTypeId(3448)].attack, 22, "poison arrow");
@@ -1131,8 +1306,7 @@ mod tests {
     /// by catalog name, with TibiaWiki's weights and flavour texts (before 2010-08-23).
     #[test]
     fn catalog_860_potions_flasks_and_runes() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/860/items.ron");
-        let db = ItemDatabase::load_ron(&path).expect("860 items.ron");
+        let db = catalog(ProtocolVersion::V860);
         let row = |id: u16| db.items.get(&ItemTypeId(id)).expect("row");
         // (id, name, weight in hundredths of an oz)
         let potions: &[(u16, &str, u32)] = &[
@@ -1233,7 +1407,7 @@ mod tests {
         }
         let otb =
             crate::items::ItemDatabase::load(&otb_path, &root.join("items.xml")).expect("otb+xml");
-        let ron = ItemDatabase::load_ron(&root.join("772/items.ron")).expect("ron");
+        let ron = ItemDatabase::load_ron(&root.join("items.ron")).expect("ron");
         const BITS: &[u32] = &[
             1 << 0,
             1 << 1,
@@ -1297,8 +1471,7 @@ mod tests {
     /// 800 `items.srv` types after the 772 catalog (5089), converted onto our flags.
     #[test]
     fn version_800_ron_appends_srv_types_after_772() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/800/items.ron");
-        let db = ItemDatabase::load_ron(&path).expect("800 items.ron");
+        let db = catalog(ProtocolVersion::V800);
         let door = db.items.get(&ItemTypeId(5099)).expect("open door");
         assert!(door.is_door());
         assert!(door.always_on_top());

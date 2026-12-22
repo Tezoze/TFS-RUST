@@ -1,7 +1,7 @@
 //! Put the 7.72 `Disguise` types back on `data/world/forgotten.otbm`.
 //!
 //! Usage: `restore-772-disguises <7.72 map dir with *.sec> [otbm]`. The disguise pairs
-//! come from `data/items/772/items.ron` (`disguise`). Rewrites the OTBM in place and
+//! come from `data/items/items.ron` (`disguise`). Rewrites the OTBM in place and
 //! prints what it restored and any 7.72 spot it could not place. Run it on the
 //! lookalike map (it only rewrites lookalike ids, so a second run changes nothing).
 
@@ -19,7 +19,7 @@ fn main() {
         .next()
         .map_or_else(|| root.join("data/world/forgotten.otbm"), PathBuf::from);
 
-    let db = ItemDatabase::load_ron(&root.join("data/items/772/items.ron")).expect("items.ron");
+    let db = ItemDatabase::load_ron(&root.join("data/items/items.ron")).expect("items.ron");
     let disguise: HashMap<u16, u16> = db
         .items
         .iter()

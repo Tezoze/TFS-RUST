@@ -33,9 +33,47 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
   unchanged base loads in the same order as before.
 - Scripts can read `CLIENT_VERSION` (e.g. `860`) for one-line differences. Use it for
   small logic only; data tables belong in an overlay file.
-- Item catalogs (`data/items/<version>/items.ron`) stay whole per-version files. Formulas
-  (`data/formulas/<version>.lua`) are per-version files too, but one can build on another:
+- Formulas (`data/formulas/<version>.lua`) are per-version files, but one can build on another:
   `860.lua` sets `formulas.base = 800` and lists only what changed after 8.0.
+- Items are merged by field, not by file. See below.
+
+## Items
+
+`data/items/items.ron` is the one full item catalog (7.72). An overlay's `item_changes.ron`
+holds only what that version changed, and `ItemDatabase::load_version` applies the chain in
+order: base, 8.0, 8.60. A fix to a base row reaches every version, except the fields a
+version changes itself. 7.72 and 10.98 load the base alone.
+
+```ron
+ItemChanges(
+    changed: [
+        Change(id: 102, disguise: 4515),
+        Change(id: 3280, name: "fire sword",
+            attack: 24,
+            element: Element(kind: Fire, damage: 11),
+            add_flags: [Stackable],
+            remove_flags: [Moveable],
+            unset: [vocations],
+        ),
+    ],
+    added: [
+        Item(id: 8023, name: "royal crossbow"),
+    ],
+)
+```
+
+- `changed`: the fields that differ. Flags change one by one (`add_flags`, `remove_flags`),
+  and `unset` drops a field the version does not have.
+- `added`: whole rows for types new in that version.
+- The loader refuses an unknown field, a change to an id the layers below do not have, two
+  changes to one id and an added id that is taken.
+- A `disguise` in the base names a 7.72 type. 8.60 client ids differ, so 8.60 needs its own
+  `disguise` for such a row unless that type kept its id; the `base_rows_reach_every_version`
+  test finds a missing one.
+
+`tools/items-860/item_catalog.py 860 3280` prints a merged row, `item_catalog.py 860` the
+whole 8.60 catalog. `item_catalog.py --check` (run in CI) fails when a changes file repeats
+a value of the layer below or is not laid out as the tool writes it.
 
 ## What goes through the overlays
 

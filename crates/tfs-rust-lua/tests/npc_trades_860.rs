@@ -18,8 +18,7 @@ fn data_root() -> PathBuf {
 
 fn load(version: ProtocolVersion) -> NpcDatabase {
     let root = data_root();
-    let items = ItemDatabase::load_ron(&root.join(format!("items/{}/items.ron", version.raw())))
-        .expect("items.ron");
+    let items = ItemDatabase::load_version(&root, version).expect("items.ron");
     let mut runtime = LuaRuntime::new().expect("runtime");
     runtime
         .set_data_paths(DataPaths::for_version(&root, version))
