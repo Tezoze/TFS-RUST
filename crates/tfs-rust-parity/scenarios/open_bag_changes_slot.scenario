@@ -1,0 +1,19 @@
+# A bag with open windows moved to another slot, into a hand and back: every window on it is sent again once, at the
+# end of the move (operate.c Move, CloseContainer).
+name open_bag_changes_slot
+seed 5
+beats 260
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+equip p1 left 2853
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 15 p1 send u8:0x82 inv:left u16:2853 u8:0 u8:1
+at 40 p1 shift 2854 bag ammo
+at 70 p1 shift 2854 ammo right
+at 100 p1 shift 2854 right bag
+at 130 p1 send u8:0x78 inv:left u16:2853 u8:0 cont:0:0 u8:1
+at 160 p1 drop 2854 bag 1 0
+at 190 p1 take 2854 1 0 right
+wire

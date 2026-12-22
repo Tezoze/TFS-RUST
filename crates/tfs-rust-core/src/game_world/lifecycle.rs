@@ -822,6 +822,7 @@ impl GameWorld {
                             corpse_id,
                         ),
                     );
+                    self.post_remove_container_item_notification(victim, iid);
                 }
             }
         }

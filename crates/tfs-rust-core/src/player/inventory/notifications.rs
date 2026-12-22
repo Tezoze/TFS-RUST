@@ -231,7 +231,20 @@ impl GameWorld {
         self.script_item_position(top)
     }
 
-    fn post_remove_container_item_notification(&mut self, cid: CreatureId, item_id: ItemId) {
+    /// Windows on a container that left a body slot other than by `internal_move_item`, which
+    /// ends with `close_moved_container_772`.
+    pub(crate) fn post_remove_container_item_notification(
+        &mut self,
+        cid: CreatureId,
+        item_id: ItemId,
+    ) {
+        if !self
+            .items
+            .get(item_id)
+            .is_some_and(|i| self.items_db.is_container(i.item_type))
+        {
+            return;
+        }
         let player_pos = self
             .creatures
             .get(cid)
@@ -357,14 +370,6 @@ impl GameWorld {
             fire_on_player_deequip(self, cid, item_id, slot);
             fire_on_player_inventory_update(self, cid, item_id, slot, false);
         }
-
-        if self
-            .items
-            .get(item_id)
-            .is_some_and(|i| self.items_db.is_container(i.item_type))
-        {
-            self.post_remove_container_item_notification(cid, item_id);
-        }
     }
 
     /// Notify player after direct slot equip/add — wraps postAdd + 0x78.
@@ -393,6 +398,7 @@ impl GameWorld {
         // sends the player data with the new weight (`operate.cc:1685-1750`).
         self.send_player_inventory_slot(cid, slot, None);
         self.player_post_remove_notification(cid, item_id, slot, CylinderLink::Owner, new_parent);
+        self.post_remove_container_item_notification(cid, item_id);
     }
 
     /// Weight/light/stats when a carried container tree changes (LINK_TOPPARENT).

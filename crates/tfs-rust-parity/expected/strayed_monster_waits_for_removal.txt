@@ -1,0 +1,5 @@
+scenario strayed_monster_waits_for_removal
+heap: match (34 lines)
+rng: match (56 lines)
+state: match (13 lines)
+wire: match (12 lines)

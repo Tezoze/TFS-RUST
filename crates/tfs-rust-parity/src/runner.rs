@@ -1560,9 +1560,11 @@ fn install_homes(
             }
             let pos = offset_z(a.dx, a.dy, a.dz);
             let center = *center.get_or_insert(pos);
+            // Every place of a home is its centre, as in the spawn files; the first members
+            // are put on their own squares.
             entries.push(SpawnEntry::Monster {
-                name: race.clone(),
-                position: pos,
+                name: race.replace('_', " "),
+                position: center,
                 spawntime_ms: i32::try_from(home.regen_seconds * 1000)?,
                 direction: None,
             });

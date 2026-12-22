@@ -693,13 +693,26 @@ impl GameWorld {
                         && dest_id != item_id
                         && !self.is_stack_of_same_kind(item_id, dest_id) =>
                 {
+                    let back_to = match from_cylinder {
+                        // The dragged object still lies in its slot, so the other one has no
+                        // room there and its refusal is the answer.
+                        Cylinder::Inventory { slot, .. } => {
+                            return Err(self.taken_slot_refusal(cid, dest_id, slot));
+                        }
+                        // `Obj.getContainer()`, never the object at the dragged one's place.
+                        Cylinder::Container { item_id, .. } => Cylinder::Container {
+                            item_id,
+                            index: crate::cylinder::INDEX_WHEREEVER,
+                        },
+                        tile @ Cylinder::Tile { .. } => tile,
+                    };
                     // 772 catch-and-swap (cract.cc:607-623): move the occupying dest item
                     // back to the source cylinder, then retry the original move while
                     // ignoring the swapped item during CheckTopMoveObject/Merge.
                     self.internal_move_item(
                         Some(cid),
                         to_cylinder,
-                        from_cylinder,
+                        back_to,
                         dest_id,
                         Self::MOVE_ALL,
                         CylinderFlags::NONE,
@@ -745,6 +758,29 @@ impl GameWorld {
         Ok(())
     }
 
+    /// `CheckInventoryDestination(Obj, slot)` (operate.c) for a slot another object lies in.
+    fn taken_slot_refusal(&mut self, cid: CreatureId, obj: ItemId, slot: u8) -> ReturnValue {
+        use crate::inventory::{InventorySlot, SLOTP_TWO_HAND};
+        let two_handed = self
+            .items
+            .get(obj)
+            .and_then(|i| self.items_db.items.get(&i.item_type))
+            .is_some_and(|t| t.slot_position & SLOTP_TWO_HAND != 0);
+        let hand = slot == InventorySlot::Left as u8 || slot == InventorySlot::Right as u8;
+        if hand {
+            return if two_handed {
+                ReturnValue::BothHandsNeedToBeFree
+            } else {
+                ReturnValue::NotEnoughRoom
+            };
+        }
+        let count = self.items.get(obj).map_or(1, |i| u32::from(i.count));
+        match self.player_query_add(cid, slot, obj, count, CylinderFlags::NONE) {
+            Err(rv) if rv != ReturnValue::NeedExchange => rv,
+            _ => ReturnValue::NotEnoughRoom,
+        }
+    }
+
     /// `Obj.getFlag(CUMULATIVE) && Obj.getObjectType() == DestObj.getObjectType()`.
     fn is_stack_of_same_kind(&self, obj: ItemId, other: ItemId) -> bool {
         let kind = |id| self.items.get(id).map(|i| i.item_type);
@@ -761,8 +797,6 @@ impl GameWorld {
             rv,
             ReturnValue::NotEnoughRoom
                 | ReturnValue::BothHandsNeedToBeFree
-                | ReturnValue::PutThisObjectInYourHand
-                | ReturnValue::CannotBeDressed
                 | ReturnValue::CanOnlyUseOneWeapon
                 | ReturnValue::CanOnlyUseOneShield
                 | ReturnValue::DropTwoHandedItem

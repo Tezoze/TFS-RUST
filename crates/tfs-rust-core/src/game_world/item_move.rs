@@ -171,19 +171,16 @@ impl GameWorld {
     // C++ ref: src/game.cpp:1078 Game::internalMoveItem
     /// 772 `Move` destination checks — `operate.cc:1357-1376`.
     ///
-    /// A map Tile, an inventory slot, and a container stay three checks. A slot
-    /// exchange clears the merge target (`game.cpp` ~1157). Chest-full exceptions
+    /// A map Tile, an inventory slot, and a container stay three checks. Chest-full exceptions
     /// stay in the transfer arms; this function does not apply them.
     fn check_resolved_destination(
         &mut self,
         acting_player: Option<CreatureId>,
-        from_cylinder: &Cylinder,
         to_work: Cylinder,
         item_id: ItemId,
         count: u16,
         flags: CylinderFlags,
-        mut to_merge_item: Option<ItemId>,
-    ) -> Result<Option<ItemId>, ReturnValue> {
+    ) -> Result<(), ReturnValue> {
         if let Cylinder::Tile { pos } = to_work {
             let rv = self.query_add_item_to_tile(pos, item_id, flags);
             rv?;
@@ -210,18 +207,8 @@ impl GameWorld {
             };
             let rv = self.player_query_add(to_pid, to_slot, item_id, move_count, flags);
             match rv {
-                Err(ReturnValue::NeedExchange) => {
-                    self.try_resolve_inventory_need_exchange(
-                        acting_player,
-                        from_cylinder,
-                        to_pid,
-                        to_slot,
-                        item_id,
-                        to_merge_item,
-                        flags,
-                    )?;
-                    to_merge_item = None;
-                }
+                // `NOROOM`: only `TCreature::Move` swaps the two (`player_move_item`).
+                Err(ReturnValue::NeedExchange) => return Err(ReturnValue::NotEnoughRoom),
                 Ok(()) => {}
                 Err(e) => return Err(e),
             }
@@ -243,7 +230,7 @@ impl GameWorld {
             );
             ret?;
         }
-        Ok(to_merge_item)
+        Ok(())
     }
 
     pub fn internal_move_item(
@@ -312,7 +299,10 @@ impl GameWorld {
             self.resolve_move_destination(to_cylinder, item_id, source_parent, flags)?;
 
         // The 772 `Move`/`Merge` `Ignore` parameter must not merge with the ignored item.
-        to_merge_item = to_merge_item.filter(|&id| ignore != Some(id));
+        // Another kind (`NOMATCH`) is no merge target either, and its room no limit.
+        to_merge_item = to_merge_item.filter(|&id| {
+            ignore != Some(id) && (id == item_id || self.items_stack_mergeable(item_id, id))
+        });
 
         // 772 `Move` `NoMerge` parameter — skip auto-merging for this call.
         if flags.contains(CylinderFlags::NO_MERGE) {
@@ -332,15 +322,7 @@ impl GameWorld {
         // The trap collision runs once, at the end of this move.
         let flags = flags.union(CylinderFlags::DEFER_COLLISION);
 
-        to_merge_item = self.check_resolved_destination(
-            acting_player,
-            &from_cylinder,
-            to_work,
-            item_id,
-            count,
-            flags,
-            to_merge_item,
-        )?;
+        self.check_resolved_destination(acting_player, to_work, item_id, count, flags)?;
 
         let item = self.items.get(item_id).ok_or(ReturnValue::NotPossible)?;
         let is_stackable = self
@@ -714,23 +696,7 @@ impl GameWorld {
                         if dest_id == item_id {
                             return Ok(item_id);
                         }
-                        self.container_detach_item(from_container, item_id)?;
-                        self.unequip_item_from_inventory_slot(
-                            cid,
-                            slot,
-                            dest_id,
-                            NotificationParent::Container(from_container),
-                        )?;
-                        // 772 `Move` after `NOROOM`/`HANDSNOTFREE` pushes the swapped item to the
-                        // front of the source container (`cract.cc:610` -> `PlaceObject(..., false)`).
-                        self.container_add_thing(from_container, 0, dest_id)?;
-                        self.equip_item_to_inventory_slot(
-                            cid,
-                            slot,
-                            item_id,
-                            NotificationParent::Container(from_container),
-                        )?;
-                        return Ok(item_id);
+                        return Err(ReturnValue::NotEnoughRoom);
                     }
                     self.move_whole_object_772(
                         item_id,
@@ -917,21 +883,7 @@ impl GameWorld {
                         if dest_id == item_id {
                             return Ok(item_id);
                         }
-                        self.detach_item_from_tile(from_pos, item_id)?;
-                        self.unequip_item_from_inventory_slot(
-                            cid,
-                            slot,
-                            dest_id,
-                            NotificationParent::Tile(from_pos),
-                        )?;
-                        self.internal_add_item_to_tile(from_pos, dest_id, flags)?;
-                        self.equip_item_to_inventory_slot(
-                            cid,
-                            slot,
-                            item_id,
-                            NotificationParent::Tile(from_pos),
-                        )?;
-                        return Ok(item_id);
+                        return Err(ReturnValue::NotEnoughRoom);
                     }
                     self.detach_item_from_tile(from_pos, item_id)?;
                     // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
@@ -995,60 +947,7 @@ impl GameWorld {
                         if did == item_id {
                             return Ok(item_id);
                         }
-                        let dest_count = self.items.get(did).map_or(1, |i| u32::from(i.count));
-                        let rv = self.player_query_add(cid, *from_slot, did, dest_count, flags);
-                        rv?;
-                        let idx_f = crate::inventory::slot_to_array_index(*from_slot)
-                            .ok_or(ReturnValue::NotPossible)?;
-                        let idx_t = crate::inventory::slot_to_array_index(*to_slot)
-                            .ok_or(ReturnValue::NotPossible)?;
-                        if let Some(p) = self.creatures.player_mut(cid) {
-                            p.equipment_slots[idx_f] = Some(did);
-                            p.equipment_slots[idx_t] = Some(item_id);
-                        }
-                        if let Some(item) = self.items.get_mut(item_id) {
-                            item.parent = Some(crate::cylinder::Cylinder::Inventory {
-                                player_id: cid,
-                                slot: *to_slot,
-                            });
-                        }
-                        if let Some(item) = self.items.get_mut(did) {
-                            item.parent = Some(crate::cylinder::Cylinder::Inventory {
-                                player_id: cid,
-                                slot: *from_slot,
-                            });
-                        }
-                        self.player_post_remove_notification(
-                            cid,
-                            item_id,
-                            *from_slot,
-                            CylinderLink::Owner,
-                            NotificationParent::Player,
-                        );
-                        self.player_post_add_notification(
-                            cid,
-                            item_id,
-                            *to_slot,
-                            CylinderLink::Owner,
-                            NotificationParent::Player,
-                        );
-                        self.player_post_remove_notification(
-                            cid,
-                            did,
-                            *to_slot,
-                            CylinderLink::Owner,
-                            NotificationParent::Player,
-                        );
-                        self.player_post_add_notification(
-                            cid,
-                            did,
-                            *from_slot,
-                            CylinderLink::Owner,
-                            NotificationParent::Player,
-                        );
-                        self.broadcast_player_inventory_slot(cid, *from_slot, Some(did));
-                        self.broadcast_player_inventory_slot(cid, *to_slot, Some(item_id));
-                        return Ok(item_id);
+                        return Err(ReturnValue::NotEnoughRoom);
                     }
                     // 7.72 `Move` (`operate.cc:1404-1449`): both slots are announced, then
                     // `NotifyCreature` runs for the old and for the new body container.

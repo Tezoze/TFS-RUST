@@ -1,0 +1,17 @@
+# A home's new monster appears without an effect (ProcessMonsterhomes calls CreateMonster with ShowEffect
+# false), takes its first turn a beat later, and may be of a race with two words. Nobody stands close
+# enough to block either home; both are watched from the edge of the screen.
+name home_respawn_seen
+seed 77
+beats 700
+arena 14
+home h1 3 1
+home h2 4 2
+player p1 0 0
+hp p1 9000 9000
+player p2 -3 -2
+hp p2 9000 9000
+monster a1 fire_elemental 9 3 h1
+monster b1 rat 0 9 h2
+monster b2 rat 1 9 h2
+wire

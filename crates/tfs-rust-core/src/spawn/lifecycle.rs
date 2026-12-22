@@ -513,8 +513,8 @@ impl GameWorld {
 
         if !startup {
             let pos = self.creatures.get(cid).map_or(center, |k| k.position());
+            // No effect: `ProcessMonsterhomes` passes `ShowEffect = false` to `CreateMonster`.
             self.broadcast_creature_appear(cid, pos);
-            self.broadcast_magic_effect(pos, 4);
         }
 
         Some(cid)

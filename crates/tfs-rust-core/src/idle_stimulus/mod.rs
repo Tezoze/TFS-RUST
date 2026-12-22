@@ -171,6 +171,15 @@ impl GameWorld {
         if !self.creature_uses_todo_execute(cid) {
             return;
         }
+        // `TMonster::IdleStimulus` returns at once when `IsLoggingOut()`, with nothing queued:
+        // a monster on its way out has no more turns.
+        if self
+            .creatures
+            .monster(cid)
+            .is_some_and(|m| m.base.logging_out)
+        {
+            return;
+        }
         if !self
             .creatures
             .get(cid)

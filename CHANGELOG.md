@@ -55,6 +55,10 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — A player who chases and throws their last spear walks up to the target at once, instead of standing still until the next throw would be due. Applies to all versions. Lab scenario: `throw_last_spear_chasing`.
 - 2026-12-23 — Dropping a stack on a full stack of the same kind in a hand is refused with "There is not enough room"; before, the two stacks changed places. Applies to all versions. Lab scenario: `stack_onto_full_stack`.
 - 2026-12-23 — Rule violation requests made in the same second are listed in the original's order. Applies to all versions. Lab scenario: `rule_requests_same_round`.
+- 2026-12-23 — A respawning monster no longer shows a puff, and one that left its home gets no more turns before it vanishes. Applies to all versions. Lab scenarios: `home_respawn_seen`, `strayed_monster_waits_for_removal`.
+- 2026-12-23 — Dragging a worn object onto a taken slot is refused with the original's answer; before, some pairs changed places, or the other object went into the dragged bag. An object that does not fit a slot no longer pushes out what is worn there. Applies to all versions. Lab scenarios: `slot_onto_taken_slot`, `bag_swapped_from_its_bag`.
+- 2026-12-23 — A full stack dropped on coins or items of another kind stays one stack; before, it was split in two. Applies to all versions. Lab scenario: `stack_dropped_on_other_kind`.
+- 2026-12-23 — The window of an open bag that changes its slot is sent once, not twice. Applies to all versions. Lab scenario: `open_bag_changes_slot`.
 
 ### Item rules
 

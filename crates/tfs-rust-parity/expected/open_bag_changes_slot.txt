@@ -1,0 +1,5 @@
+scenario open_bag_changes_slot
+heap: match (16 lines)
+rng: match (0 lines)
+state: match (1 lines)
+wire: match (10 lines)
