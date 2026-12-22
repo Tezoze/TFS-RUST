@@ -76,7 +76,7 @@ pub struct ActiveCondition {
     pub skill_count: i32,
     /// 772 `TSkill::MaxCount` — Event interval in ProcessSkills rounds (fire=8, energy=10, poison=3).
     pub skill_max_count: i32,
-    /// Field/trap DoT — Event ticks skip PvP `(d+1)/2` even when `*DamageOrigin` is a player.
+    /// Event ticks of this condition carry `CombatParams::skip_pvp_half`.
     pub field_dot: bool,
 }
 

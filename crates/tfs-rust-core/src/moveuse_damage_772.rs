@@ -40,10 +40,6 @@ impl GameWorld {
         if self.creatures.get(victim).is_none() {
             return false;
         }
-        let params = CombatParams {
-            skip_pvp_half: true,
-            ..CombatParams::default()
-        };
         let _ = self.combat_execute_with_stimulus(
             attacker,
             victim,
@@ -51,7 +47,7 @@ impl GameWorld {
                 primary: (kind, -damage),
                 secondary: (CombatType::Undefined, 0),
             },
-            &params,
+            &CombatParams::default(),
         );
         true
     }

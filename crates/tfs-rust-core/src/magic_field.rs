@@ -16,13 +16,6 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 
-fn field_combat_params() -> CombatParams {
-    CombatParams {
-        skip_pvp_half: true,
-        ..CombatParams::default()
-    }
-}
-
 impl GameWorld {
     /// TFS `MoveEvent::AddItemField` — apply a newly placed magic field to every creature
     /// already on the tile (`movement.cpp:672-680`).
@@ -222,7 +215,7 @@ impl GameWorld {
                 primary: (periodic, -strength),
                 secondary: (CombatType::Undefined, 0),
             },
-            &field_combat_params(),
+            &CombatParams::default(),
         );
 
         // `moveuse.dat` "Trap Damage" collisions run the periodic `Damage` first
@@ -244,7 +237,7 @@ impl GameWorld {
                 primary: (instant_combat, -(init_damage)),
                 secondary: (CombatType::Undefined, 0),
             };
-            self.combat_execute_with_stimulus(attacker, target, &damage, &field_combat_params());
+            self.combat_execute_with_stimulus(attacker, target, &damage, &CombatParams::default());
         }
     }
 
@@ -382,9 +375,10 @@ mod tests {
         world.creatures.get(cid).unwrap().base().health
     }
 
-    /// Field init + burning ticks skip PvP `(d+1)/2` even when the field owner is a player.
+    /// A fresh field names its caster as the attacker (`moveuse.c` `ACTION_DAMAGE`), so
+    /// `TCreature::Damage` (`crmain.c`) halves the first hit between players.
     #[test]
-    fn fire_field_pvp_init_not_halved() {
+    fn fresh_fire_field_hits_another_player_for_half() {
         use crate::item::attributes::ItemAttributes;
         use crate::login_out::creature_wire_id;
 
@@ -415,8 +409,8 @@ mod tests {
         let hp_after = hp(&world, victim);
         assert_eq!(
             hp_before - hp_after,
-            20,
-            "772 field initdamage 20 must not PvP-half between players"
+            10,
+            "field initdamage 20 is halved between players"
         );
     }
 

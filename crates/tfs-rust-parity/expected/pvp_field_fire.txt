@@ -1,0 +1,5 @@
+scenario pvp_field_fire
+heap: match (4 lines)
+rng: match (0 lines)
+state: match (7 lines)
+wire: match (14 lines)

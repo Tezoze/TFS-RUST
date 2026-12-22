@@ -1,0 +1,21 @@
+# PvP field damage: p1 throws a poison field under p2. The first hit and every later tick
+# are halved, because the caster still counts as the attacker (TCreature::Damage).
+name pvp_field_poison
+seed 313
+beats 700
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 2000 2000
+equip p1 right 3172 1
+player p2 2 0
+vocation p2 knight
+level p2 50
+hp p2 2000 2000
+at 3 p1 tactics 1 0 0
+at 10 p1 usewith 3172 right 99 2 0
+at 20 p2 go e
+wire

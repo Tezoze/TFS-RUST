@@ -1,0 +1,16 @@
+# A caster who walks into a fresh field of their own is halved like any other player.
+name pvp_field_own
+seed 318
+beats 400
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 2000 2000
+equip p1 right 3188 1
+at 10 p1 usewith 3188 right 102 1 0
+at 25 p1 go e
+at 40 p1 go e
+wire
