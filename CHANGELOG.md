@@ -32,6 +32,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 ### Item rules
 
 - 2026-12-09 — The 7.72 tile and lever rules were briefly generated as Lua from `moveuse.dat`. That was rolled back the same day: the hand-written scripts in `data/scripts/actions` and `data/scripts/movements` are back. The lab keeps one scenario per `moveuse.dat` rule as a check on those scripts, and it now loads the movement scripts and the map editor's action and unique ids.
+- 2026-12-22 — `items.ron` matches the 7.72 `objects.srv`. Mountains block players again; an old workaround had left 37 mountain types walkable on 7.72, 7.4 and 10.98. For every version: closed doors 4912 and 4913 stop shots and throws, the searing fire burns down through all its stages (21 seconds instead of 17), and using a purple, green, blue, grey or red tome opens no text window. Plain use on a rope spot always hits the spot, so a corpse or bag on it has to be moved before you can open it; 7.4 is unchanged there. The new test `items_match_objects_srv` compares all 4,990 types when `objects.srv` is available.
 
 ### Saves and stability
 
