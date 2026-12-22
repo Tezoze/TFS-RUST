@@ -19,6 +19,16 @@ use crate::ids::{CreatureId, ItemId};
 impl GameWorld {
     /// 772 `CloseContainer(Con, false)` for a container a creature just moved.
     pub(crate) fn close_moved_container_772(&mut self, con: ItemId) {
+        self.close_container_772(con, false);
+    }
+
+    /// 772 `CloseContainer(Con, true)` for `CreatureID == 0`: every window on the container
+    /// and on what lies inside it closes, for every viewer.
+    pub(crate) fn auto_close_all_containers_for_item(&mut self, con: ItemId) {
+        self.close_container_772(con, true);
+    }
+
+    fn close_container_772(&mut self, con: ItemId, force: bool) {
         let Some(cont) = self.container_registry.get(con) else {
             return;
         };
@@ -31,17 +41,17 @@ impl GameWorld {
         viewers.sort_unstable();
         viewers.dedup();
         for viewer in viewers {
-            self.close_or_refresh_for_viewer(viewer, con);
+            self.close_or_refresh_for_viewer(viewer, con, force);
         }
     }
 
-    fn close_or_refresh_for_viewer(&mut self, viewer: CreatureId, con: ItemId) {
+    fn close_or_refresh_for_viewer(&mut self, viewer: CreatureId, con: ItemId, force: bool) {
         let Some(conn) = self.conn_id_for_creature(viewer) else {
             return;
         };
         let mut entries = self.container_registry.open_container_entries(viewer);
         entries.sort_unstable_by_key(|(cid, _)| *cid);
-        let accessible = self.container_accessible_772(viewer, con);
+        let accessible = !force && self.container_accessible_772(viewer, con);
         for (client_cid, open_con) in entries {
             let held = open_con == con
                 || self

@@ -1,0 +1,21 @@
+# The bag of a dying player goes into the corpse and all windows on it and on the bag inside it close, though the
+# corpse lies right there (operate.c Move with CreatureID 0: CloseContainer(Obj, true)). p2 beside him keeps his own.
+name death_closes_bag_windows
+seed 80
+beats 160
+arena 7
+player p1 0 0
+vocation p1 knight
+hp p1 60 60
+equip p1 bag 2854
+equip p1 left 2853
+player p2 0 1
+vocation p2 knight
+hp p2 9000 9000
+equip p2 bag 2854
+at 5 p1 send u8:0x82 inv:left u16:2853 u8:0 u8:1
+at 5 p2 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 15 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 25 p1 send u8:0x78 inv:left u16:2853 u8:0 cont:0:0 u8:1
+monster m1 demon 3 -2
+wire

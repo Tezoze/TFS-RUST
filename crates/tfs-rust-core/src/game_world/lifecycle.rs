@@ -813,6 +813,9 @@ impl GameWorld {
                     // (`crmain.c:476-478`, `operate.c:929-932`).
                     self.send_player_inventory_slot(victim, slot, None);
                     self.notify_trades(iid);
+                    // `CloseContainer(Obj, true)`: moved by nobody (`CreatureID == 0`), a bag
+                    // closes for everyone, even next to the corpse.
+                    self.auto_close_all_containers_for_item(iid);
                     self.player_post_remove_notification(
                         victim,
                         iid,
@@ -822,7 +825,6 @@ impl GameWorld {
                             corpse_id,
                         ),
                     );
-                    self.post_remove_container_item_notification(victim, iid);
                 }
             }
         }

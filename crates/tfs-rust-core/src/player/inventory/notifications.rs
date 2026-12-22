@@ -233,11 +233,7 @@ impl GameWorld {
 
     /// Windows on a container that left a body slot other than by `internal_move_item`, which
     /// ends with `close_moved_container_772`.
-    pub(crate) fn post_remove_container_item_notification(
-        &mut self,
-        cid: CreatureId,
-        item_id: ItemId,
-    ) {
+    fn post_remove_container_item_notification(&mut self, cid: CreatureId, item_id: ItemId) {
         if !self
             .items
             .get(item_id)

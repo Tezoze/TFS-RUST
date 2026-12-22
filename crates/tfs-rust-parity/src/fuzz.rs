@@ -1033,6 +1033,11 @@ fn corpus(dir: &Path) -> Result<Vec<Vec<String>>> {
         if !report.is_ok_and(|r| !r.contains("diverges")) {
             continue;
         }
+        // These start the player on a depot switch that is lit already, which the game never
+        // does: leaving it saves a depot that was not loaded, and coming back finds it empty.
+        if name.starts_with("depot_sep_") {
+            continue;
+        }
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };

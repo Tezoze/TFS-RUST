@@ -67,6 +67,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — Healing spells leave a player alone who has just died and still lies on the map. Applies to all versions. Lab scenario: `heal_dead_body`.
 - 2026-12-23 — Poison, fire or energy that goes on after whoever caused it has left the game no longer wakes the monster it burns. Applies to all versions. Lab scenario: `poison_of_a_gone_caster`.
 - 2026-12-23 — Dragging a creature delays your next attack by two seconds even when it has stepped away in the meantime. Applies to all versions. Lab scenario: `failed_push_delays_attack`.
+- 2026-12-23 — When a player dies, the windows on the bag that goes into the corpse close, and those on bags inside it; before, they stayed open next to the corpse. Applies to all versions. Lab scenario: `death_closes_bag_windows`.
 
 ### Item rules
 
