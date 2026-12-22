@@ -10,6 +10,7 @@ Playable 8.0 shard, not tagged yet. Login port 7171, game port 7172, `clientVers
 - 2026-12-08 — The lab grew to 242 scenarios across walking, chasing, combat, spells, runes, monsters, NPCs, PvP, items, food and world types.
 - 2026-12-09 — One scenario per 7.72 `moveuse.dat` Use, step-on and step-off rule. The hand-written scripts are measured against them; the reports in `expected/` list where they still differ. Disputes between fusion32's decompile and the original 7.72 binary are settled by the binary.
 - 2026-12-22 — `parity fuzz` runs random scenarios on the decompile and this server at once and shrinks each difference to the few lines that cause it; `parity versus` compares single scenarios live. Both need a local oracle, so CI does not run them.
+- 2026-12-23 — The fuzzer also makes monster homes that respawn, near the players and out of their way, and players who wear coloured lights, cast the light spells and move worn objects between slots.
 
 ### 7.72 gameplay matched to the decompile
 

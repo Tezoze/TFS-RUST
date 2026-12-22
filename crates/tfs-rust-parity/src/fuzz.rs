@@ -353,6 +353,25 @@ const SPELLS: &[&str] = &[
     "exana ina",
 ];
 
+/// Objects that shine when worn, each in its own colour: a lit torch, frozen starlight, a
+/// fire sword, a wand of vortex and an orb.
+const LIGHTS: &[&str] = &["2921", "3249", "3280", "3074", "3060"];
+const HANDS_AND_AMMO: &[&str] = &["right", "left", "ammo"];
+const LIGHT_SPELLS: &[&str] = &["utevo lux", "utevo gran lux", "utevo vis lux"];
+
+/// Monsters a strong player kills in a hit or two, so their home soon makes new ones.
+const WEAK_RACES: &[&str] = &["rat", "rabbit", "deer", "chicken", "snake", "wolf", "troll"];
+
+/// Where a case's monster home lies. It makes no monster while a player is within 8 squares
+/// east or west and 6 north or south of it (`ProcessMonsterhomes`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HomeSite {
+    /// By the players, the first of which kills its monsters.
+    Near,
+    /// Mostly out of the players' way: its monsters come after them, stray and vanish.
+    Far,
+}
+
 /// Writes one case's lines.
 struct Gen {
     rng: Rng,
@@ -381,8 +400,22 @@ impl Gen {
 
     /// A random scenario from scratch. The first four lines are never shrunk away.
     fn fresh(&mut self, case: u64) -> Vec<String> {
-        self.beats = self.rng.range(60, 300);
+        let site = self.rng.chance(25).then(|| {
+            if self.rng.chance(40) {
+                HomeSite::Near
+            } else {
+                HomeSite::Far
+            }
+        });
+        self.beats = match site {
+            Some(_) => self.rng.range(150, 500),
+            None => self.rng.range(60, 300),
+        };
         let mut out = header(case, self.beats, &mut self.rng);
+        if site.is_some() {
+            // Room for a home the players do not block.
+            out[3] = "arena 14".to_string();
+        }
         if self.rng.chance(20) {
             out.push(format!("world {}", self.rng.pick(&["nonpvp", "enforced"])));
         }
@@ -394,8 +427,18 @@ impl Gen {
                 continue;
             };
             out.push(format!("player {label} {dx} {dy}"));
-            self.player_setup(&label, &mut out);
+            if i == 1 && site == Some(HomeSite::Near) {
+                out.push(format!("vocation {label} knight"));
+                out.push(format!("level {label} 60"));
+                out.push(format!("skill {label} sword 80"));
+                out.push(format!("equip {label} right 3264"));
+            } else {
+                self.player_setup(&label, &mut out);
+            }
             self.players.push(label);
+        }
+        if let Some(site) = site {
+            self.home(site, taken, &mut out);
         }
         for i in 1..=self.rng.range(0, 5) {
             let Some((dx, dy)) = self.free(taken, 6) else {
@@ -411,6 +454,7 @@ impl Gen {
                     0..=2 => format!("hole {dx} {dy}"),
                     3..=4 => format!("item {} {dx} {dy}", self.rng.pick(BLOCKERS)),
                     5..=6 => format!("item {} {dx} {dy}", self.rng.pick(FIELDS)),
+                    7 => format!("item {} {dx} {dy}", self.rng.pick(LIGHTS)),
                     _ => format!("item {} {dx} {dy}", self.rng.pick(LOOSE)),
                 });
                 if self.rng.chance(50) {
@@ -429,8 +473,71 @@ impl Gen {
         (0..20).map(|_| self.near(r)).find(|&at| taken.insert(at))
     }
 
+    /// A monster home with its first monsters, all of one race and side by side. It starts
+    /// full, as `LoadMonsterhomes` leaves one: the Rust side of the lab refills the places
+    /// of the first monsters only. It never has a 1-second timer: there the original can
+    /// draw 0 and stop for good.
+    fn home(&mut self, site: HomeSite, taken: &mut BTreeSet<(i32, i32)>, out: &mut Vec<String>) {
+        let at = match site {
+            HomeSite::Near => self.free(taken, 4),
+            HomeSite::Far => {
+                let away = self.rng.range(9, 12) * if self.rng.chance(50) { 1 } else { -1 };
+                let aside = self.rng.range(-4, 4);
+                let at = if self.rng.chance(50) {
+                    (away, aside)
+                } else {
+                    (aside, away)
+                };
+                taken.insert(at).then_some(at)
+            }
+        };
+        let Some((x, y)) = at else {
+            return;
+        };
+        let race = match site {
+            HomeSite::Near => self.rng.pick(WEAK_RACES),
+            HomeSite::Far => self.rng.pick(RACES),
+        };
+        let mut places = vec![(x, y)];
+        for _ in 0..self.rng.range(0, 2) {
+            let at = (x + self.rng.range(-1, 1), y + self.rng.range(-1, 1));
+            if taken.insert(at) {
+                places.push(at);
+            }
+        }
+        let regen = self.rng.range(2, 8);
+        out.push(format!("home h1 {regen} {}", places.len()));
+        for (i, (x, y)) in places.into_iter().enumerate() {
+            let label = format!("h{}", i + 1);
+            out.push(format!("monster {label} {race} {x} {y} h1"));
+            self.monsters.push(label);
+        }
+        if site == HomeSite::Near {
+            let monster = self.monsters[self.rng.index(self.monsters.len())].clone();
+            out.push(format!("at {} p1 attack {monster}", self.rng.range(2, 20)));
+        }
+    }
+
+    /// Lights in the free hands and the ammo slot of a player who knows the light spells, and
+    /// one cast. The colours of them all are mixed (`GetCreatureLight`).
+    fn lights(&mut self, label: &str, out: &mut Vec<String>) {
+        let worn = carried_objects(out, label);
+        for slot in ["right", "left", "ammo"] {
+            if worn.iter().all(|(_, s)| s != slot) && self.rng.chance(75) {
+                out.push(format!("equip {label} {slot} {}", self.rng.pick(LIGHTS)));
+            }
+        }
+        for spell in LIGHT_SPELLS {
+            out.push(format!("learn {label} {spell}"));
+        }
+        let beat = self.rng.range(2, self.beats / 2);
+        let spell = self.rng.pick(LIGHT_SPELLS);
+        out.push(format!("at {beat} {label} say {spell}"));
+    }
+
     fn player_setup(&mut self, label: &str, out: &mut Vec<String>) {
-        if self.rng.chance(20) {
+        let lit = self.rng.chance(25);
+        if !lit && self.rng.chance(20) {
             return;
         }
         let vocation = self.rng.pick(&["knight", "paladin", "sorcerer", "druid"]);
@@ -477,6 +584,9 @@ impl Gen {
                 _ => {}
             }
         }
+        if lit {
+            self.lights(label, out);
+        }
     }
 
     /// One `at` line. Half of the object commands name something the scenario laid.
@@ -516,13 +626,14 @@ impl Gen {
                 match self.rng.range(0, 5) {
                     0 => format!("use {item} {x} {y}"),
                     1 => format!("look {item} {x} {y} 1"),
-                    2 => format!("take {item} {x} {y} {}", self.rng.pick(&["right", "left"])),
+                    2 => format!("take {item} {x} {y} {}", self.rng.pick(HANDS_AND_AMMO)),
                     _ => format!("move {item} {x} {y} {tx} {ty}"),
                 }
             }
             81..=92 if !carried.is_empty() => {
                 let (item, slot) = carried[self.rng.index(carried.len())].clone();
-                match self.rng.range(0, 4) {
+                match self.rng.range(0, 5) {
+                    5 => format!("shift {item} {slot} {}", self.rng.pick(HANDS_AND_AMMO)),
                     0 => format!("drop {item} {slot} {tx} {ty}"),
                     1 => format!("usewith {item} {slot} 102 {tx} {ty}"),
                     _ => format!("useon {item} {slot} {}", other.unwrap_or_else(|| p.clone())),
@@ -714,25 +825,28 @@ fn may_drop(line: &str, at_origin: bool) -> bool {
 /// the two sides differ for reasons of the lab (a player placed elsewhere, a missing floor,
 /// a skill out of the vocation's reach).
 fn is_kept(line: &str) -> bool {
-    [
-        "name ",
-        "seed ",
-        "beats ",
-        "arena ",
-        "origin ",
-        "floor ",
-        "itemz ",
-        "on ",
-        "pad ",
-        "teledest ",
-        "group ",
-        "right ",
-        "account ",
-        "vocation ",
-        "wire",
-    ]
-    .iter()
-    .any(|h| line.starts_with(h))
+    // A home keeps its first monsters: with fewer than its maximum the two sides differ.
+    let home_monster = line.starts_with("monster ") && line.split_whitespace().count() == 6;
+    home_monster
+        || [
+            "name ",
+            "seed ",
+            "beats ",
+            "arena ",
+            "origin ",
+            "floor ",
+            "itemz ",
+            "on ",
+            "pad ",
+            "teledest ",
+            "group ",
+            "right ",
+            "account ",
+            "vocation ",
+            "wire",
+        ]
+        .iter()
+        .any(|h| line.starts_with(h))
 }
 
 fn text_of(lines: &[String]) -> String {
@@ -809,7 +923,7 @@ fn signature(kind: &str, lines: &[String]) -> String {
             let w: Vec<&str> = l.split_whitespace().collect();
             match w.as_slice() {
                 ["at", _, _, verb, ..] => Some(*verb),
-                [first, ..] if matches!(*first, "monster" | "npc" | "hole" | "floor") => {
+                [first, ..] if matches!(*first, "monster" | "npc" | "hole" | "floor" | "home") => {
                     Some(*first)
                 }
                 _ => None,
@@ -977,12 +1091,69 @@ mod tests {
         }
     }
 
+    /// Homes whose monsters can come back: never of 1 second (the original may stop for
+    /// good there), some with every player too far off to block the spawn, some with a
+    /// player next to it.
+    #[test]
+    fn fresh_cases_have_homes_near_and_far() {
+        let (mut near, mut far) = (0, 0);
+        for case in 0..2000 {
+            let lines = case_lines(case, &[]);
+            let words: Vec<Vec<&str>> = lines
+                .iter()
+                .map(|l| l.split_whitespace().collect())
+                .collect();
+            for home in words.iter().filter(|w| w[0] == "home") {
+                assert!(home[2].parse::<i32>().unwrap() >= 2, "case {case}");
+                let members = words.iter().filter(|w| w.get(5) == Some(&home[1])).count();
+                assert_eq!(home[3], members.to_string(), "case {case}: not full");
+                let member = words
+                    .iter()
+                    .find(|w| w[0] == "monster" && w.get(5) == Some(&home[1]));
+                let member = member.unwrap_or_else(|| panic!("case {case}: an empty home"));
+                let (x, y) = creature_start(&member.join(" ")).unwrap();
+                let blocked = lines
+                    .iter()
+                    .filter(|l| l.starts_with("player "))
+                    .filter_map(|l| creature_start(l))
+                    .any(|(px, py)| px.abs_diff(x) < 9 && py.abs_diff(y) < 7);
+                *(if blocked { &mut near } else { &mut far }) += 1;
+            }
+        }
+        assert!(near > 100 && far > 100, "near {near}, far {far}");
+    }
+
+    #[test]
+    fn fresh_cases_mix_coloured_lights_and_the_light_spell() {
+        let mut both = 0;
+        for case in 0..2000 {
+            let lines = case_lines(case, &[]);
+            let lights = lines
+                .iter()
+                .filter(|l| l.starts_with("equip "))
+                .filter(|l| {
+                    LIGHTS
+                        .iter()
+                        .any(|i| l.split_whitespace().nth(3) == Some(i))
+                })
+                .count();
+            let casts = lines
+                .iter()
+                .any(|l| l.starts_with("at ") && LIGHT_SPELLS.iter().any(|w| l.ends_with(w)));
+            let learnt = lines.iter().any(|l| l.starts_with("learn "));
+            both += usize::from(lights >= 2 && casts && learnt);
+        }
+        assert!(both > 50, "{both}");
+    }
+
     #[test]
     fn a_shrink_drops_only_commands_at_an_origin() {
         assert!(!may_drop("hole 0 0", true));
         assert!(!may_drop("item 1949 0 0", true));
         assert!(may_drop("at 2 p1 go w", true));
         assert!(may_drop("item 1949 0 0", false));
+        assert!(may_drop("monster m1 rat 0 0", false));
+        assert!(!may_drop("monster h1 rat 0 0 h1", false));
         assert!(!may_drop("teledest 0 0 33158 32771 15", false));
     }
 
