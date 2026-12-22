@@ -1954,7 +1954,10 @@ impl GameWorld {
                 m.spawn_position,
                 m.start_position,
                 self.settings.monster_world,
-                m.home_radius,
+                match self.mechanics.profile.overspawn_range {
+                    Some(range) if m.home_radius > 0 => crate::overspawn_740::roam_radius(m, range),
+                    _ => m.home_radius,
+                },
                 m.radius,
                 m.can_push_creatures,
                 m.can_push_items,

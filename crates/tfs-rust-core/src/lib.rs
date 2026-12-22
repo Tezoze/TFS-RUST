@@ -99,6 +99,7 @@ mod npc_reload_tests;
 pub mod obs;
 mod one_account_772;
 pub mod output_queue;
+mod overspawn_740;
 mod packet_visibility_772;
 pub mod parity_trace;
 pub mod party;

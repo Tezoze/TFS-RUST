@@ -843,7 +843,9 @@ impl GameWorld {
         if self.monster_idle_summon_lifecycle(cid) {
             return;
         }
-        if self.monster_idle_outside_monsterhome(cid) {
+        if let Some(range) = self.mechanics.profile.overspawn_range {
+            self.overspawn_if_away(cid, range);
+        } else if self.monster_idle_outside_monsterhome(cid) {
             self.start_logout_despawn(cid);
             return;
         }

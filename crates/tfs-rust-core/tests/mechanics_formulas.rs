@@ -187,6 +187,11 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     old.only_top_item_moves = base.only_top_item_moves;
     assert!(old.rope_spots_can_be_blocked && !base.rope_spots_can_be_blocked);
     old.rope_spots_can_be_blocked = base.rope_spots_can_be_blocked;
+    assert_eq!(
+        (old.overspawn_range, base.overspawn_range),
+        (Some(10), None)
+    );
+    old.overspawn_range = base.overspawn_range;
     assert_eq!(old, base);
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);

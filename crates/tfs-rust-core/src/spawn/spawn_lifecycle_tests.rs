@@ -1311,3 +1311,144 @@ fn player_death_sends_800_death_dialog_only_on_800() {
         }
     }
 }
+
+const OVERSPAWN_HOME: Position = Position {
+    x: 100,
+    y: 100,
+    z: 7,
+};
+
+/// One rat on a spawn with `radius`, on a long strip of ground on floors 6 and 7.
+fn overspawn_scene(
+    version: tfs_rust_common::MechanicsVersion,
+    radius: i32,
+) -> (GameWorld, CreatureId) {
+    let mut world = beat_driven_test_world();
+    world.mechanics.profile = crate::formulas::MechanicsProfile::for_version(version);
+    let mut monsters = HashMap::new();
+    monsters.insert("rat".into(), rat_type());
+    world.monsters_db = Arc::new(MonsterDatabase { monsters });
+    for x in 95..=170 {
+        for y in 98..=102 {
+            for z in 6..=7 {
+                ensure_walkable_tile(
+                    &mut world.map,
+                    Position::new(x, y, z),
+                    TEST_SYNTHETIC_GROUND_WP,
+                );
+            }
+        }
+    }
+    world.spawns = SpawnManager::from_zones(vec![SpawnZone {
+        center: OVERSPAWN_HOME,
+        radius,
+        entries: vec![SpawnEntry::Monster {
+            name: "Rat".into(),
+            position: OVERSPAWN_HOME,
+            spawntime_ms: 5_000,
+            direction: Some(2),
+        }],
+    }]);
+    world.startup_spawns();
+    let (rat, _) = world.creatures.iter().next().expect("rat");
+    (world, rat)
+}
+
+/// Puts the rat on `to` and lets it think once, then waits out the respawn time.
+fn lure(world: &mut GameWorld, rat: CreatureId, to: Position) {
+    let from = world.creatures.get(rat).expect("rat").position();
+    world.map.unregister_creature_at(from, rat);
+    world
+        .creatures
+        .get_mut(rat)
+        .expect("rat")
+        .base_mut()
+        .position = to;
+    world.map.register_creature_at(to, rat);
+    if let Some(m) = world.creatures.monster_mut(rat) {
+        m.state = crate::creature::MonsterState::Attacking;
+    }
+    world.monster_idle_stimulus(rat);
+    world.process_creatures();
+    for _ in 0..40 {
+        world.advance_beat(200);
+    }
+}
+
+#[test]
+fn a_monster_lured_away_overspawns_in_740() {
+    // Spawn radius, where the rat is lured to, rats afterwards.
+    for (radius, to, rats) in [
+        (50, Position::new(110, 100, 7), 1),
+        (50, Position::new(111, 100, 7), 2),
+        (50, Position::new(165, 100, 7), 2),
+        (50, Position::new(100, 100, 6), 2),
+        (2, Position::new(110, 100, 7), 1),
+        (2, Position::new(111, 100, 7), 2),
+    ] {
+        let (mut world, rat) = overspawn_scene(tfs_rust_common::MechanicsVersion::V740, radius);
+        lure(&mut world, rat, to);
+        assert!(world.creatures.contains_key(rat), "{radius} {to:?}");
+        assert_eq!(world.creatures.len(), rats, "{radius} {to:?}");
+    }
+}
+
+/// The lured rat no longer belongs to the spawn: its death makes no third one.
+#[test]
+fn the_death_of_an_overspawned_monster_does_not_respawn_it() {
+    let (mut world, rat) = overspawn_scene(tfs_rust_common::MechanicsVersion::V740, 50);
+    lure(&mut world, rat, Position::new(120, 100, 7));
+    assert_eq!(world.creatures.len(), 2);
+    world.remove_creature(rat);
+    for _ in 0..40 {
+        world.advance_beat(200);
+    }
+    assert_eq!(world.creatures.len(), 1);
+}
+
+#[test]
+fn a_monster_out_of_its_home_vanishes_since_750() {
+    for version in [ProtocolVersion::V772, ProtocolVersion::V860] {
+        for (to, stays) in [
+            (Position::new(111, 100, 7), true),
+            (Position::new(100, 100, 6), true),
+            (Position::new(151, 100, 7), false),
+        ] {
+            let (mut world, rat) = overspawn_scene(version.into(), 50);
+            lure(&mut world, rat, to);
+            assert_eq!(
+                world.creatures.contains_key(rat),
+                stays,
+                "{version:?} {to:?}"
+            );
+            assert_eq!(world.creatures.len(), 1, "{version:?} {to:?}");
+        }
+    }
+}
+
+/// "They will not overspawn by themselves": only an attacking monster goes past the range.
+#[test]
+fn a_monster_does_not_stray_out_of_its_spawn_by_itself_in_740() {
+    use crate::creature::MonsterState::{Attacking, Idle};
+    let v740 = tfs_rust_common::MechanicsVersion::V740;
+    // Spawn radius, where the rat stands, its state, where it wants to go, may it.
+    for (radius, at, state, to, may) in [
+        (50, 109, Idle, 110, true),
+        (50, 110, Idle, 111, false),
+        (50, 110, Attacking, 111, true),
+        (2, 102, Idle, 103, false),
+        // Lured out of a small home but not far enough to be free: it can still move.
+        (2, 106, Idle, 107, true),
+        (2, 110, Idle, 111, false),
+    ] {
+        let (mut world, rat) = overspawn_scene(v740, radius);
+        let m = world.creatures.monster_mut(rat).expect("rat");
+        m.state = state;
+        m.base.position = Position::new(at, 100, 7);
+        assert_eq!(
+            world.monster_move_possible_planning(rat, Position::new(to, 100, 7), false),
+            may,
+            "{radius} {at} {state:?} {to}"
+        );
+    }
+}
