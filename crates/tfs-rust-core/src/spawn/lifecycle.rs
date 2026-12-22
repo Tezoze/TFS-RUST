@@ -963,7 +963,7 @@ impl GameWorld {
         for entry in &chain {
             match entry {
                 crate::tile::MapStackEntry::Ground(sid) => {
-                    if self.items_db.is_avoid_hazard(*sid) {
+                    if self.items_db.is_avoid(*sid) {
                         return false;
                     }
                 }
@@ -972,9 +972,7 @@ impl GameWorld {
                         return false;
                     };
                     let sid = item.item_type;
-                    if self.items_db.is_avoid_hazard(sid)
-                        || self.items_db.is_unpassable_for_field(sid)
-                    {
+                    if self.items_db.is_avoid(sid) || self.items_db.is_unpassable_for_field(sid) {
                         return false;
                     }
                 }

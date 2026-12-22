@@ -71,7 +71,7 @@ impl GameWorld {
             if unmove && self.items_db.is_unpassable_for_field(sid) {
                 return false;
             }
-            if !player && unmove && self.items_db.is_avoid_hazard(sid) {
+            if !player && unmove && self.items_db.is_avoid(sid) {
                 return false;
             }
         }

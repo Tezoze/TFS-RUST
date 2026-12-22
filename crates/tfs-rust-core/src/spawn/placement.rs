@@ -297,7 +297,7 @@ impl GameWorld {
                         return false;
                     }
                     // AVOID allowed only with BED (`info.cc:777–778`).
-                    if self.items_db.is_avoid_hazard(*sid) && (body.flags & tilestate::BED) == 0 {
+                    if self.items_db.is_avoid(*sid) && (body.flags & tilestate::BED) == 0 {
                         return false;
                     }
                 }
@@ -309,7 +309,7 @@ impl GameWorld {
                     if self.items_db.is_unpassable_for_field(sid) {
                         return false;
                     }
-                    if self.items_db.is_avoid_hazard(sid) && (body.flags & tilestate::BED) == 0 {
+                    if self.items_db.is_avoid(sid) && (body.flags & tilestate::BED) == 0 {
                         return false;
                     }
                 }
