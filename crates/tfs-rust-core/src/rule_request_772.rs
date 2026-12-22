@@ -42,8 +42,6 @@ use crate::player::ACCOUNT_TYPE_GAMEMASTER;
 struct GamemasterRequest {
     text: String,
     timestamp: u32,
-    /// Breaks timestamp ties in the queue listing (7.72 sorts the player list).
-    order: u64,
     gamemaster: Option<CreatureId>,
 }
 
@@ -51,7 +49,6 @@ struct GamemasterRequest {
 #[derive(Debug, Default)]
 pub struct RuleRequests {
     requests: HashMap<CreatureId, GamemasterRequest>,
-    next_order: u64,
 }
 
 impl GameWorld {
@@ -75,14 +72,11 @@ impl GameWorld {
         if text.is_empty() {
             return;
         }
-        let order = self.rule_requests.next_order;
-        self.rule_requests.next_order += 1;
         self.rule_requests.requests.insert(
             cid,
             GamemasterRequest {
                 text: text.to_string(),
                 timestamp: self.clock.round_nr,
-                order,
                 gamemaster: None,
             },
         );
@@ -166,16 +160,25 @@ impl GameWorld {
         let mut open = vec![0xAE];
         open.extend_from_slice(&CHANNEL_RULE_REP.to_le_bytes());
         self.enqueue_outgoing(conn, open);
-        let mut waiting: Vec<(CreatureId, u32, u64)> = self
-            .rule_requests
-            .requests
+        let mut waiting: Vec<(CreatureId, u32)> = self
+            .creatures
+            .player_list_order()
             .iter()
+            .filter_map(|&c| Some((c, self.rule_requests.requests.get(&c)?)))
             .filter(|(_, r)| r.gamemaster.is_none())
-            .map(|(c, r)| (*c, r.timestamp, r.order))
+            .map(|(c, r)| (c, r.timestamp))
             .collect();
-        waiting.sort_by_key(|&(_, timestamp, order)| (timestamp, order));
+        // The original's exchange sort, which is not stable: its swaps decide how requests
+        // of the same round end up.
+        for i in 0..waiting.len() {
+            for j in i + 1..waiting.len() {
+                if waiting[i].1 > waiting[j].1 {
+                    waiting.swap(i, j);
+                }
+            }
+        }
         let round_nr = self.clock.round_nr;
-        for (reporter, timestamp, _) in waiting {
+        for (reporter, timestamp) in waiting {
             if let Some(packet) = self.request_talk_packet(reporter, round_nr - timestamp) {
                 self.enqueue_outgoing(conn, packet);
             }
@@ -263,15 +266,15 @@ impl GameWorld {
     /// the player's own request.
     pub(crate) fn request_player_deleted_772(&mut self, cid: CreatureId) {
         if self.may_read_request_queue(cid) {
-            let mut processed: Vec<(u64, CreatureId)> = self
-                .rule_requests
-                .requests
+            let requests = &self.rule_requests.requests;
+            let processed: Vec<CreatureId> = self
+                .creatures
+                .player_list_order()
                 .iter()
-                .filter(|(_, r)| r.gamemaster == Some(cid))
-                .map(|(c, r)| (r.order, *c))
+                .copied()
+                .filter(|c| requests.get(c).is_some_and(|r| r.gamemaster == Some(cid)))
                 .collect();
-            processed.sort_unstable();
-            for (_, reporter) in processed {
+            for reporter in processed {
                 self.send_close_request(reporter);
                 self.rule_requests.requests.remove(&reporter);
             }

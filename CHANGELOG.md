@@ -51,6 +51,9 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — Monsters no longer act early when somebody moves near them: one that keeps its distance waits for its next turn when its target steps behind a wall, and a sleeping one is not woken by a wild monster walking up. A dead player no longer starts a chase. Applies to all versions. Lab scenarios: `distance_fighter_behind_rock`, `sleeper_ignores_wild_monster`, `dead_player_target_walks_off`.
 - 2026-12-23 — A rune aimed behind a wall always answers "You cannot throw there", without a puff, before exhaustion, magic level or the rune's own range is checked. Applies to all versions. Lab scenario: `rune_blocked_line`.
 - 2026-12-23 — Moving an object between a body slot, a bag and the floor sends the free capacity once the object has arrived, so the client no longer shows a wrong number for a moment. Applies to all versions. Lab scenarios: `hand_into_own_bag`, `out_of_own_bag`.
+- 2026-12-23 — A player who chases and throws their last spear walks up to the target at once, instead of standing still until the next throw would be due. Applies to all versions. Lab scenario: `throw_last_spear_chasing`.
+- 2026-12-23 — Dropping a stack on a full stack of the same kind in a hand is refused with "There is not enough room"; before, the two stacks changed places. Applies to all versions. Lab scenario: `stack_onto_full_stack`.
+- 2026-12-23 — Rule violation requests made in the same second are listed in the original's order. Applies to all versions. Lab scenario: `rule_requests_same_round`.
 
 ### Item rules
 

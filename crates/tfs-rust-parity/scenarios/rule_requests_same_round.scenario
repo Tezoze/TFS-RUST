@@ -1,0 +1,31 @@
+# Requests made in the same round are listed in the order of the player list, which a logout reshuffles
+# (crplayer.c SendExistingRequests, TPlayer::DelInList); older rounds come first.
+name rule_requests_same_round
+seed 3301
+beats 260
+arena 9
+player p1 0 0
+right p1 READ_GAMEMASTER_CHANNEL
+right p1 SEND_BUGREPORTS
+right p1 READ_TUTOR_CHANNEL
+right p1 ACCESS
+group p1 99
+account p1 4
+player p2 2 0
+player p3 -2 0
+player p4 0 2
+player p5 0 -2
+player p6 2 2
+player p7 -2 2
+at 9 p2 send u8:0x96 u8:6 str:second
+at 8 p3 send u8:0x96 u8:6 str:first
+at 30 p5 send u8:0x96 u8:6 str:later
+at 31 p4 send u8:0x96 u8:6 str:latest
+at 45 p1 send u8:0x98 u16:3
+at 60 p2 send u8:0x14
+at 105 p4 send u8:0x9d
+at 125 p6 send u8:0x96 u8:6 str:sixth
+at 126 p7 send u8:0x96 u8:6 str:seventh
+at 150 p1 send u8:0x99 u16:3
+at 170 p1 send u8:0x98 u16:3
+wire

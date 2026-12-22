@@ -685,15 +685,13 @@ impl GameWorld {
         let result = match result {
             Ok(r) => Ok(r),
             Err(rv) => match dest_id {
-                // 7.72 `TCreature::Move`: after a merge took part of the stack, `DestObj`
-                // is `NONE` and the failure of the rest is thrown, with no swap.
+                // 7.72 `TCreature::Move`: with a stack of the same kind there, `DestObj` is
+                // `NONE` after the merge, whether it had room or not, so the failure of the
+                // rest is thrown, with no swap.
                 Some(dest_id)
                     if Self::is_inventory_move_catch(rv)
-                        && Some(dest_id) != Some(item_id)
-                        && self
-                            .items
-                            .get(item_id)
-                            .is_some_and(|i| u32::from(i.count) == source_before) =>
+                        && dest_id != item_id
+                        && !self.is_stack_of_same_kind(item_id, dest_id) =>
                 {
                     // 772 catch-and-swap (cract.cc:607-623): move the occupying dest item
                     // back to the source cylinder, then retry the original move while
@@ -745,6 +743,15 @@ impl GameWorld {
         }
 
         Ok(())
+    }
+
+    /// `Obj.getFlag(CUMULATIVE) && Obj.getObjectType() == DestObj.getObjectType()`.
+    fn is_stack_of_same_kind(&self, obj: ItemId, other: ItemId) -> bool {
+        let kind = |id| self.items.get(id).map(|i| i.item_type);
+        kind(obj) == kind(other)
+            && kind(obj)
+                .and_then(|t| self.items_db.items.get(&t))
+                .is_some_and(|t| t.stackable())
     }
 
     /// 772 `TCreature::Move` catch-and-swap result list (cract.cc:610):

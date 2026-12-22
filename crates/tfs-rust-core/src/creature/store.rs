@@ -35,6 +35,8 @@ pub struct CreatureStore {
     npcs: Vec<CreatureId>,
     /// Player ids in slot-map order, for passes that concern players only.
     players: Vec<CreatureId>,
+    /// Player ids in 7.72 `PlayerList` order.
+    player_list: Vec<CreatureId>,
 }
 
 /// Slot index of an id: the order the slot map itself iterates in.
@@ -50,6 +52,7 @@ impl CreatureStore {
             list: Vec::new(),
             npcs: Vec::new(),
             players: Vec::new(),
+            player_list: Vec::new(),
         }
     }
 
@@ -65,6 +68,7 @@ impl CreatureStore {
             insert_sorted(&mut self.npcs, id);
         } else if is_player {
             insert_sorted(&mut self.players, id);
+            self.player_list.push(id);
         }
         id
     }
@@ -79,7 +83,12 @@ impl CreatureStore {
         }
         match removed {
             Some(CreatureKind::Npc(_)) => remove_sorted(&mut self.npcs, id),
-            Some(CreatureKind::Player(_)) => remove_sorted(&mut self.players, id),
+            Some(CreatureKind::Player(_)) => {
+                remove_sorted(&mut self.players, id);
+                if let Some(i) = self.player_list.iter().position(|&c| c == id) {
+                    self.player_list.swap_remove(i);
+                }
+            }
             _ => {}
         }
         removed
@@ -88,6 +97,12 @@ impl CreatureStore {
     /// Creature ids in 7.72 `CreatureList` order.
     pub fn list_order(&self) -> &[CreatureId] {
         &self.list
+    }
+
+    /// Player ids in 7.72 `PlayerList` order (`crplayer.c`): `SetInList` appends and
+    /// `DelInList` moves the last player into the freed place.
+    pub fn player_list_order(&self) -> &[CreatureId] {
+        &self.player_list
     }
 
     /// NPC ids in the order [`Self::iter`] would meet them.

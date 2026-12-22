@@ -589,12 +589,7 @@ impl GameWorld {
             if self.player_take_attack_stop(cid) {
                 return TodoExecuteKind::AttackDeferred;
             }
-            if self.creature_todo_queue_empty(cid) {
-                let _ = self.creature_todo_clear(cid);
-                self.player_to_do_attack_start(cid, AttackOrigin::Idle);
-            } else {
-                self.todo_start(cid);
-            }
+            self.player_attack_list_goes_on(cid);
             trace_creature_todo(self, cid, "player_attack_following");
             return TodoExecuteKind::AttackDeferred;
         }
@@ -788,11 +783,7 @@ impl GameWorld {
                     trace_creature_todo(self, cid, "player_attack_strike_target_gone");
                     return TodoExecuteKind::AttackDeferred;
                 }
-                // `TPlayer::IdleStimulus`: `ToDoAttack` (a ranged weapon queues `ToDoWait(100)`
-                // first, `cract.cc:1419-1421`) then `ToDoStart`, whose `CalculateDelay` reads the
-                // front entry (`cract.cc:1062-1075`).
-                let _ = self.enqueue_creature_attack(cid);
-                self.todo_start(cid);
+                self.player_attack_list_goes_on(cid);
                 trace_creature_todo(self, cid, "player_attack_strike");
                 TodoExecuteKind::AttackDeferred
             }
@@ -820,11 +811,7 @@ impl GameWorld {
                     trace_creature_todo(self, cid, "player_attack_ranged_target_gone");
                     return TodoExecuteKind::AttackDeferred;
                 }
-                // `TPlayer::IdleStimulus`: `ToDoAttack` (a ranged weapon queues `ToDoWait(100)`
-                // first, `cract.cc:1419-1421`) then `ToDoStart`, whose `CalculateDelay` reads the
-                // front entry (`cract.cc:1062-1075`).
-                let _ = self.enqueue_creature_attack(cid);
-                self.todo_start(cid);
+                self.player_attack_list_goes_on(cid);
                 trace_creature_todo(self, cid, "player_attack_ranged_strike");
                 TodoExecuteKind::AttackDeferred
             }
@@ -851,6 +838,18 @@ impl GameWorld {
                 trace_creature_todo(self, cid, "player_attack_out_of_range");
                 TodoExecuteKind::AttackDeferred
             }
+        }
+    }
+
+    /// `Execute` after an `Attack()` that did not throw: the rest of the list runs, and when
+    /// it has run dry `TPlayer::IdleStimulus` queues the next `ToDoAttack`. That one asks
+    /// `CanToDoAttack` again, so a chaser whose last spear is gone starts walking at once.
+    fn player_attack_list_goes_on(&mut self, cid: CreatureId) {
+        if self.creature_todo_queue_empty(cid) {
+            let _ = self.creature_todo_clear(cid);
+            self.player_to_do_attack_start(cid, AttackOrigin::Idle);
+        } else {
+            self.todo_start(cid);
         }
     }
 

@@ -1,0 +1,5 @@
+scenario rule_requests_same_round
+heap: match (0 lines)
+rng: match (0 lines)
+state: match (8 lines)
+wire: match (25 lines)
