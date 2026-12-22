@@ -115,7 +115,6 @@ impl GameWorld {
                     timer_rounds_left: Some(cycle),
                     skill_count: 1,
                     skill_max_count: 1,
-                    field_dot: false,
                     non_lethal: false,
                 },
             );

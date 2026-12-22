@@ -47,10 +47,6 @@ impl GameWorld {
             return false;
         }
         let poison_before = self.poison_condition_id(victim);
-        let params = CombatParams {
-            skip_pvp_half: true,
-            ..CombatParams::default()
-        };
         let _ = self.combat_execute_with_stimulus(
             attacker,
             victim,
@@ -58,7 +54,7 @@ impl GameWorld {
                 primary: (kind, -damage),
                 secondary: (CombatType::Undefined, 0),
             },
-            &params,
+            &CombatParams::default(),
         );
         // Only a poison this call armed (a stronger one already running stays as it is).
         if non_lethal && kind == CombatType::PoisonPeriodic {

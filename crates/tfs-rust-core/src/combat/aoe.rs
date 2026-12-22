@@ -562,7 +562,6 @@ impl GameWorld {
                         dispel: None,
                         apply_condition: None,
                         armor: physical_armor,
-                        skip_pvp_half: false,
                     };
 
                     self.combat_execute_with_stimulus(caster_id, target_id, &damage, &params);

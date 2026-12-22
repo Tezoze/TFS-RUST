@@ -180,7 +180,7 @@ fn write_one(w: &mut PropWriteStream, cond: &ActiveCondition, now_ms: u64) {
         w.write_i32(cond.timer_rounds_left.map_or(DOT_NO_CYCLE, |_| t.cycle));
         w.write_i32(t.count);
         w.write_i32(t.max_count);
-        w.write_u8(u8::from(cond.field_dot));
+        w.write_u8(0); // unused, see `read_dot`
         w.write_i32(total_rank);
         w.write_i32(factor_percent);
     }
@@ -331,7 +331,6 @@ struct SavedDot {
     cycle: i32,
     count: i32,
     max_count: i32,
-    field_dot: bool,
     total_rank: i32,
     factor_percent: i32,
 }
@@ -341,8 +340,12 @@ fn read_dot(stream: &mut PropStream) -> Option<SavedDot> {
         cycle: stream.read_i32().ok()?,
         count: stream.read_i32().ok()?,
         max_count: stream.read_i32().ok()?,
-        field_dot: stream.read_u8().ok()? != 0,
-        total_rank: stream.read_i32().ok()?,
+        total_rank: {
+            // Unused byte, kept so saved characters still load: it marked field damage
+            // that skipped the PvP half.
+            stream.read_u8().ok()?;
+            stream.read_i32().ok()?
+        },
         factor_percent: stream.read_i32().ok()?,
     })
 }
@@ -368,7 +371,6 @@ impl PartialCond {
                 timer_rounds_left: (d.cycle != DOT_NO_CYCLE).then_some(d.cycle),
                 skill_count: d.count,
                 skill_max_count: d.max_count,
-                field_dot: d.field_dot,
                 non_lethal: self.non_lethal,
             });
         }
@@ -415,7 +417,6 @@ impl PartialCond {
             timer_rounds_left: rounds,
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
             non_lethal: self.non_lethal,
         })
     }
@@ -720,7 +721,6 @@ mod tests {
                 timer_rounds_left: Some(200),
                 skill_count: 0,
                 skill_max_count: 0,
-                field_dot: false,
                 non_lethal: false,
             },
             ActiveCondition {
@@ -731,7 +731,6 @@ mod tests {
                 timer_rounds_left: Some(30),
                 skill_count: 0,
                 skill_max_count: 0,
-                field_dot: false,
                 non_lethal: false,
             },
             ActiveCondition {
@@ -742,7 +741,6 @@ mod tests {
                 timer_rounds_left: Some(200),
                 skill_count: 0,
                 skill_max_count: 0,
-                field_dot: false,
                 non_lethal: false,
             },
         ];
@@ -845,11 +843,11 @@ mod tests {
     #[test]
     fn fire_and_energy_timers_resume_exactly_after_a_relog() {
         for ctype in [ConditionType::Fire, ConditionType::Energy] {
-            let mut dot =
+            let dot =
                 ActiveCondition::new(0, 0, ctype, ConditionData::Generic { ticks: 0 }, Some(6))
                     .with_skill_timer(5, 8);
-            dot.field_dot = true;
-            let loaded = deserialize_conditions(&serialize_conditions(&[dot.clone()], 0));
+            let loaded =
+                deserialize_conditions(&serialize_conditions(std::slice::from_ref(&dot), 0));
             assert_eq!(loaded, vec![dot], "{ctype:?}");
         }
     }
@@ -875,7 +873,6 @@ mod tests {
             );
             dot.skill_count = 4;
             dot.skill_max_count = 8;
-            dot.field_dot = true;
             let loaded = deserialize_conditions(&serialize_conditions(&[dot.clone()], 0));
             assert_eq!(loaded, vec![dot], "{ctype:?}");
         }
@@ -891,7 +888,6 @@ mod tests {
             timer_rounds_left: Some(0),
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
             non_lethal: false,
         }];
         assert!(serialize_conditions(&conds, 0).is_empty());

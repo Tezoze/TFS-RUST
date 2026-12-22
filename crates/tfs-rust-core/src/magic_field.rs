@@ -16,13 +16,6 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 
-fn field_combat_params() -> CombatParams {
-    CombatParams {
-        skip_pvp_half: true,
-        ..CombatParams::default()
-    }
-}
-
 impl GameWorld {
     /// TFS `MoveEvent::AddItemField` — apply a newly placed magic field to every creature
     /// already on the tile (`movement.cpp:672-680`).
@@ -222,7 +215,7 @@ impl GameWorld {
                 primary: (periodic, -strength),
                 secondary: (CombatType::Undefined, 0),
             },
-            &field_combat_params(),
+            &CombatParams::default(),
         );
 
         // `moveuse.dat` "Trap Damage" collisions run the periodic `Damage` first
@@ -244,7 +237,7 @@ impl GameWorld {
                 primary: (instant_combat, -(init_damage)),
                 secondary: (CombatType::Undefined, 0),
             };
-            self.combat_execute_with_stimulus(attacker, target, &damage, &field_combat_params());
+            self.combat_execute_with_stimulus(attacker, target, &damage, &CombatParams::default());
         }
     }
 
@@ -382,14 +375,22 @@ mod tests {
         world.creatures.get(cid).unwrap().base().health
     }
 
-    /// Field init + burning ticks skip PvP `(d+1)/2` even when the field owner is a player.
-    #[test]
-    fn fire_field_pvp_init_not_halved() {
+    /// Damage a player takes from another player's field: `(first hit, first tick)`.
+    /// `age_s` is how long ago the field was cast.
+    fn pvp_field_damage(kind: &str, init: &str, cycles: &str, age_s: u32) -> (i32, i32) {
         use crate::item::attributes::ItemAttributes;
         use crate::login_out::creature_wire_id;
 
+        const FIELD: ItemTypeId = ItemTypeId(1487);
         let mut world = beat_driven_test_world();
-        register_fire_field(&mut world, ItemTypeId(1487), "20", "70", None);
+        register_fire_field(&mut world, FIELD, init, cycles, None);
+        let mut db = (*world.items_db).clone();
+        let it = db.items.get_mut(&FIELD).expect("field type");
+        it.xml_attributes.insert("field".into(), kind.into());
+        // The item below is outside the decay table, so `CronInfo` answers 0 and the
+        // field's age is its whole duration.
+        it.decay_time = age_s;
+        world.items_db = Arc::new(db);
 
         let vpos = Position::new(100, 100, 7);
         let apos = Position::new(101, 100, 7);
@@ -402,7 +403,7 @@ mod tests {
         victim_p.base.max_health = 500;
         let victim = insert_player(&mut world, victim_p);
 
-        let mut item = Item::new_single(1487);
+        let mut item = Item::new_single(FIELD);
         if let Some(kind) = world.creatures.get(attacker) {
             item.attributes
                 .get_or_insert_with(|| Box::new(ItemAttributes::new()))
@@ -410,13 +411,43 @@ mod tests {
         }
         let iid = world.items.insert(item);
 
-        let hp_before = hp(&world, victim);
-        world.apply_magic_field_to_creature(victim, 1487, Some(iid));
-        let hp_after = hp(&world, victim);
+        world.apply_magic_field_to_creature(victim, FIELD.get(), Some(iid));
+        let after_hit = hp(&world, victim);
+        let tick = (0..20)
+            .find_map(|_| {
+                world.process_skills();
+                let lost = after_hit - hp(&world, victim);
+                (lost > 0).then_some(lost)
+            })
+            .expect("the field's condition must tick");
+        (500 - after_hit, tick)
+    }
+
+    /// A field under 5 seconds old acts for its caster (`moveuse.cc:1118-1123`), so between
+    /// players the instant hit and the ticks are halved, rounded up (`crmain.cc:497-501`,
+    /// `crskill.cc:1031,1064,1090`). Checked against the original 7.72 binary.
+    #[test]
+    fn fresh_field_damage_is_halved_between_players() {
+        assert_eq!(pvp_field_damage("fire", "20", "70", 4), (10, 5));
+        assert_eq!(pvp_field_damage("energy", "30", "25", 4), (15, 13));
+    }
+
+    /// From 5 seconds on the field has no attacker: full damage.
+    #[test]
+    fn old_field_damage_is_full_between_players() {
+        assert_eq!(pvp_field_damage("fire", "20", "70", 5), (20, 10));
+        assert_eq!(pvp_field_damage("energy", "30", "25", 5), (30, 25));
+    }
+
+    /// Poison has no instant hit; its ticks are halved the same way.
+    #[test]
+    fn poison_field_ticks_are_halved_between_players_only_while_fresh() {
+        let (hit, full) = pvp_field_damage("poison", "0", "100", 5);
+        assert_eq!(hit, 0);
+        assert!(full > 1, "the pool of 100 must tick for more than 1");
         assert_eq!(
-            hp_before - hp_after,
-            20,
-            "772 field initdamage 20 must not PvP-half between players"
+            pvp_field_damage("poison", "0", "100", 4),
+            (0, (full + 1) / 2)
         );
     }
 

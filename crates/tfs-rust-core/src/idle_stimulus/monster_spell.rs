@@ -218,7 +218,6 @@ impl GameWorld {
                             timer_rounds_left: None,
                             skill_count: 0,
                             skill_max_count: 0,
-                            field_dot: false,
                             non_lethal: false,
                         };
                         let params = CombatParams {
@@ -226,7 +225,6 @@ impl GameWorld {
                             dispel: None,
                             apply_condition: Some(cond),
                             armor: None,
-                            skip_pvp_half: false,
                         };
                         let _ = self.combat_execute_with_stimulus(
                             Some(caster_id),
@@ -343,7 +341,6 @@ impl GameWorld {
                     timer_rounds_left: duration_ms_to_rounds(*duration),
                     skill_count: 1,
                     skill_max_count: 1,
-                    field_dot: false,
                     non_lethal: false,
                 };
                 // `SetMDAct` replaces any haste or slow (one `SKILL_GO_STRENGTH`) and runs
@@ -400,7 +397,6 @@ impl GameWorld {
                             timer_rounds_left: Some(power as i32),
                             skill_count: rounds,
                             skill_max_count: rounds,
-                            field_dot: false,
                             non_lethal: false,
                         };
                         // 772 `SetTimer` runs `DelTimer` first (`crskill.cc:1206-1213`): a
@@ -419,7 +415,6 @@ impl GameWorld {
                             dispel: None,
                             apply_condition: Some(cond),
                             armor: None,
-                            skip_pvp_half: false,
                         };
                         let _ = self.combat_execute_with_stimulus(
                             Some(caster_id),

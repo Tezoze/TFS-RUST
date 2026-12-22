@@ -1733,7 +1733,6 @@ fn npc_immune_to_combat_damage_and_conditions() {
             timer_rounds_left: None,
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
             non_lethal: false,
         },
     );

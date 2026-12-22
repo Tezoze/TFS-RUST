@@ -105,7 +105,6 @@ impl GameWorld {
             timer_rounds_left: Some(1),
             skill_count: 10,
             skill_max_count: 10,
-            field_dot: false,
             non_lethal: false,
         };
         if let Some(kind) = self.creatures.get_mut(target) {

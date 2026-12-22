@@ -28,7 +28,6 @@ struct DotEvent {
     combat: CombatType,
     dmg: i32,
     cond_idx: Option<usize>,
-    field_dot: bool,
     non_lethal: bool,
 }
 
@@ -169,7 +168,6 @@ impl GameWorld {
                                         combat,
                                         dmg: 0,
                                         cond_idx: Some(idx),
-                                        field_dot: cond.field_dot,
                                         non_lethal: cond.non_lethal,
                                     });
                                 }
@@ -204,7 +202,6 @@ impl GameWorld {
                                         combat,
                                         dmg,
                                         cond_idx: None,
-                                        field_dot: false,
                                         non_lethal: cond.non_lethal,
                                     });
                                 }
@@ -247,7 +244,6 @@ impl GameWorld {
                                     combat: CombatType::Earth,
                                     dmg: range.abs(),
                                     cond_idx: Some(idx),
-                                    field_dot: cond.field_dot,
                                     non_lethal: cond.non_lethal,
                                 });
                             }
@@ -448,12 +444,8 @@ impl GameWorld {
                 primary: (ev.combat, -ev.dmg),
                 secondary: (CombatType::Physical, 0),
             };
-            let params = CombatParams {
-                skip_pvp_half: ev.field_dot,
-                ..CombatParams::default()
-            };
             // `TCreature::Damage` notifies inside `combat_execute_with_stimulus`.
-            self.combat_execute_with_stimulus(ev.origin, cid, &damage, &params);
+            self.combat_execute_with_stimulus(ev.origin, cid, &damage, &CombatParams::default());
 
             // C2 — Field re-extension: 772 `TSkillPoison/Burning/Energy::Event` scans the
             // creature's tile for a matching AVOID field and increments `Cycle += 1`

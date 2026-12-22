@@ -127,11 +127,7 @@ impl GameWorld {
                 (Some(CreatureKind::Player(_)), Some(CreatureKind::Player(_)))
             );
             // 8.5: a black skull takes full PvP damage (`Skull System` rev 297293).
-            if both_players
-                && !is_periodic
-                && !params.skip_pvp_half
-                && !self.player_has_black_skull(target)
-            {
+            if both_players && !is_periodic && !self.player_has_black_skull(target) {
                 for v in [
                     &mut reduced_damage.primary.1,
                     &mut reduced_damage.secondary.1,
@@ -169,7 +165,7 @@ impl GameWorld {
 
         // 772 `DAMAGE_*_PERIODIC` — after absorb, before mana shield / HP (`crmain.cc:582-613`).
         if is_periodic {
-            return self.apply_periodic_damage_arm(attacker, target, &reduced_damage, params);
+            return self.apply_periodic_damage_arm(attacker, target, &reduced_damage);
         }
 
         // H1 — Armor subtraction (PHYSICAL only): C++ `Damage` subtracts `GetArmorStrength()`
@@ -379,7 +375,6 @@ impl GameWorld {
         attacker: Option<CreatureId>,
         target: CreatureId,
         damage: &CombatDamage,
-        params: &CombatParams,
     ) -> i32 {
         let strength = (-damage.primary.1).max(0);
         if strength <= 0 {
@@ -435,8 +430,7 @@ impl GameWorld {
                             },
                             None,
                         )
-                        .with_skill_timer(3, 3)
-                        .with_field_dot(params.skip_pvp_half),
+                        .with_skill_timer(3, 3),
                     )
                 } else {
                     None
@@ -456,8 +450,7 @@ impl GameWorld {
                             ConditionData::Generic { ticks: 0 },
                             Some(cycle),
                         )
-                        .with_skill_timer(interval, interval)
-                        .with_field_dot(params.skip_pvp_half),
+                        .with_skill_timer(interval, interval),
                     ),
                     true,
                 )
@@ -475,8 +468,7 @@ impl GameWorld {
                             ConditionData::Generic { ticks: 0 },
                             Some(cycle),
                         )
-                        .with_skill_timer(interval, interval)
-                        .with_field_dot(params.skip_pvp_half),
+                        .with_skill_timer(interval, interval),
                     ),
                     true,
                 )

@@ -198,7 +198,6 @@ impl GameWorld {
             timer_rounds_left: Some(remaining_i32),
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
             non_lethal: false,
         };
         crate::combat::apply_condition(&mut self.creatures, cid, cond);

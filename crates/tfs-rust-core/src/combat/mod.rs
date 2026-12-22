@@ -51,11 +51,6 @@ pub struct CombatParams {
     /// it after PvP-half/absorb, before mana shield (`crmain.cc:624-630`).
     /// Callers that pre-rolled armor (legacy) leave this `None`.
     pub armor: Option<i32>,
-    /// Magic-field / trap init + DoT — full damage between players (`moveuse.dat` Trap Damage).
-    /// Decompile only skips PvP half for `DAMAGE_*_PERIODIC` arms; field init + burning/poison/
-    /// energy Event ticks use instant types and would halve when `Attacker`/`Origin` is set
-    /// (`crmain.cc:497-501`, `crskill.cc:1061`).
-    pub skip_pvp_half: bool,
 }
 
 impl Default for CombatParams {
@@ -65,7 +60,6 @@ impl Default for CombatParams {
             dispel: None,
             apply_condition: None,
             armor: None,
-            skip_pvp_half: false,
         }
     }
 }

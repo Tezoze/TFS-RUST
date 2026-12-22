@@ -55,7 +55,6 @@ pub(crate) fn illusion_timer(outfit: Option<IllusionOutfit>, duration_s: i32) ->
         timer_rounds_left: Some(1),
         skill_count: duration_s,
         skill_max_count: duration_s,
-        field_dot: false,
         non_lethal: false,
     }
 }

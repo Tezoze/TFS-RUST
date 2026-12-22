@@ -25,6 +25,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-08 — Food is native: being full stops the use. Regeneration sends hit points and mana as separate updates. Trades stop at the first failed move and never merge stacks. Login and new creatures are placed by the 7.72 free-field search, with no stray random draws.
 - 2026-12-09 — Where the original binary differs from fusion32's decompile: the unjust-kill day is 86400 s, monsters roam from their spawn point, the push wait uses the pushed creature, NPC clocks are 12-hour, drunk steps map E, W, S, N, ranged attacks try the wand first, and summons credit their master first.
 - 2026-12-09 — Native Challenge, Heal Friend, trap collisions, house spells (`aleta sio`, `aleta som`, `aleta grav`, `alana sio`) and gamemaster teleports (`alani`, `alani sio`, `alani hur`).
+- 2026-12-22 — Fire, energy and poison fields under 5 seconds old deal half damage between players, on the first hit and on every tick. Applies to all versions; not covered by a lab scenario yet.
 
 ### Item rules
 

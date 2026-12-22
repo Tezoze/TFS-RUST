@@ -43,7 +43,6 @@ fn fire_condition_ticks_damage_and_expires() {
             timer_rounds_left: Some(2),
             skill_count: 0,
             skill_max_count: 1,
-            field_dot: false,
             non_lethal: false,
         },
     );
@@ -89,7 +88,6 @@ fn fire_condition_respects_skill_max_count_interval() {
             timer_rounds_left: Some(3),
             skill_count: 2,
             skill_max_count: 2,
-            field_dot: false,
             non_lethal: false,
         },
     );
@@ -133,7 +131,6 @@ fn fire_icon_clears_one_tick_after_last_hit() {
             timer_rounds_left: Some(1),
             skill_count: 0,
             skill_max_count: 1,
-            field_dot: false,
             non_lethal: false,
         },
     );
@@ -173,7 +170,6 @@ fn manashield_icon_off_at_202() {
             timer_rounds_left: Some(1),
             skill_count: 200,
             skill_max_count: 200,
-            field_dot: false,
             non_lethal: false,
         },
     );
@@ -217,7 +213,6 @@ fn utevo_lux_radius_drops_at_tick_84() {
             timer_rounds_left: Some(t.cycle),
             skill_count: t.count,
             skill_max_count: t.max_count,
-            field_dot: false,
             non_lethal: false,
         },
     );
@@ -253,7 +248,6 @@ fn poison_drains_pool_by_factor_percent_per_event() {
         timer_rounds_left: None,
         skill_count: 0,
         skill_max_count: 1, // Event every ProcessSkills for this unit test
-        field_dot: false,
         non_lethal: false,
     }];
     add_condition_merge(
@@ -269,7 +263,6 @@ fn poison_drains_pool_by_factor_percent_per_event() {
             timer_rounds_left: None,
             skill_count: 0,
             skill_max_count: 1,
-            field_dot: false,
             non_lethal: false,
         },
     );
@@ -734,7 +727,6 @@ fn fed_regen_runs_before_dot_tick() {
             timer_rounds_left: Some(2),
             skill_count: 0,
             skill_max_count: 1,
-            field_dot: false,
             non_lethal: false,
         },
     );
@@ -1043,7 +1035,6 @@ fn poison_event_deals_five_percent_of_pool() {
             timer_rounds_left: None,
             skill_count: 0,
             skill_max_count: 1, // Event every ProcessSkills
-            field_dot: false,
             non_lethal: false,
         });
     }
@@ -1103,7 +1094,6 @@ fn poison_total_lifetime_damage_equals_initial_strength() {
             timer_rounds_left: None,
             skill_count: 0,
             skill_max_count: 1, // Event every ProcessSkills
-            field_dot: false,
             non_lethal: false,
         });
     }
