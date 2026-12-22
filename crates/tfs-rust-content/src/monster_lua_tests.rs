@@ -494,6 +494,65 @@ fn dwarf_guard_740_differs_only_in_experience() {
     assert_eq!(changed, ["experience = 170,"]);
 }
 
+/// 7.4 has the old decorative wands instead of the 7.6 ones (docs/740.md). Every copy must stay
+/// the 7.72 file apart from its wand rows.
+#[test]
+fn monsters_740_differ_only_in_wand_loot() {
+    const WANDS: [u16; 10] = [3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075];
+    let split = |path: &std::path::Path| -> (Vec<String>, Vec<u16>) {
+        let mut wands = Vec::new();
+        let rest = std::fs::read_to_string(path)
+            .expect("monster file")
+            .lines()
+            .filter(|l| !l.starts_with("--"))
+            .filter(|l| {
+                let id = l
+                    .trim_start()
+                    .strip_prefix("{ id = ")
+                    .and_then(|r| r.split(',').next()?.parse().ok())
+                    .filter(|id| WANDS.contains(id));
+                wands.extend(id);
+                id.is_none()
+            })
+            .map(str::to_owned)
+            .collect();
+        (rest, wands)
+    };
+    let mut drops = Vec::new();
+    for entry in std::fs::read_dir(repo_root().join("data/monster")).expect("monsters") {
+        let base = entry.expect("entry").path();
+        if base.extension().is_none_or(|e| e != "lua") {
+            continue;
+        }
+        let name = base.file_name().expect("name").to_str().expect("utf-8");
+        let old = repo_root().join("data/versions/740/monster").join(name);
+        let (base_rest, base_wands) = split(&base);
+        if !old.is_file() {
+            assert!(base_wands.is_empty(), "{name} drops a 7.6 wand in 7.4");
+            continue;
+        }
+        let (old_rest, old_wands) = split(&old);
+        if name != "dwarf_guard.lua" {
+            assert_eq!(old_rest, base_rest, "{name}");
+        }
+        drops.extend(old_wands.into_iter().map(|id| (name.to_owned(), id)));
+    }
+    drops.sort();
+    let drops: Vec<(&str, u16)> = drops.iter().map(|(n, id)| (n.as_str(), *id)).collect();
+    assert_eq!(
+        drops,
+        [
+            ("behemoth.lua", 3072),
+            ("fire_devil.lua", 3075),
+            ("ghost.lua", 3066),
+            ("necromancer.lua", 3070),
+            ("orc_shaman.lua", 3074),
+            ("rahemos.lua", 3069),
+            ("warlock.lua", 3069),
+        ]
+    );
+}
+
 #[test]
 fn monsters_772_ignore_the_860_overlay() {
     use tfs_rust_common::ProtocolVersion;

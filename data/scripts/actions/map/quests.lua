@@ -148,7 +148,8 @@ local chests = {
 	},
 	[1286] = {
 		storageValue = 41,
-		item = {id = 3073, count = 1}, -- a wand of cosmic energy
+		-- a wand of cosmic energy; 7.4: a wooden wand (docs/740.md)
+		item = {id = MECHANICS_VERSION == 740 and 3065 or 3073, count = 1},
 	},
 	[1287] = {
 		storageValue = 42,

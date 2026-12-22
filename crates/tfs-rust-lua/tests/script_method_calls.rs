@@ -282,8 +282,9 @@ fn scripts_only_use_constants_that_exist() {
     known.extend(snapshot.nested_tables.keys().cloned());
     known.extend(snapshot.functions.iter().cloned());
     known.extend(snapshot.classes.keys().cloned());
-    // Set by `LuaRuntime::set_data_paths` once the server knows its client version.
+    // Set by `LuaRuntime::set_data_paths` once the server knows its versions.
     known.insert("CLIENT_VERSION".to_string());
+    known.insert("MECHANICS_VERSION".to_string());
 
     let mut files = Vec::new();
     for dir in SCANNED {

@@ -182,21 +182,44 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);
     assert!(files(v772).overlays().is_empty());
-    let changed: Vec<PathBuf> = ["scripts", "monster", "npc"]
-        .into_iter()
-        .flat_map(|folder| {
-            let old = files(MechanicsVersion::V740).files(folder, true);
-            let base = files(v772).files(folder, true);
-            assert_eq!(old.len(), base.len(), "{folder}");
-            old.into_iter().filter(move |f| !base.contains(f))
-        })
-        .collect();
+    let (mut changed, mut gone) = (Vec::new(), Vec::new());
+    for folder in ["scripts", "monster", "npc"] {
+        let old = files(MechanicsVersion::V740).files(folder, true);
+        let base = files(v772).files(folder, true);
+        let overlay = dir.join("versions/740");
+        let names = |list: &[PathBuf]| -> Vec<PathBuf> {
+            list.iter()
+                .map(|f| f.strip_prefix(&overlay).or_else(|_| f.strip_prefix(&dir)))
+                .map(|f| f.expect("file below data/").to_path_buf())
+                .collect()
+        };
+        let old_names = names(&old);
+        gone.extend(names(&base).into_iter().filter(|f| !old_names.contains(f)));
+        changed.extend(names(
+            &old.into_iter()
+                .filter(|f| !base.contains(f))
+                .collect::<Vec<_>>(),
+        ));
+    }
+    // The monsters are tested one by one in `monster_lua_tests.rs`: dwarf guard, wand loot.
+    let (monsters, mut others): (Vec<_>, Vec<_>) =
+        changed.into_iter().partition(|f| f.starts_with("monster"));
+    assert_eq!(monsters.len(), 26);
+    others.sort();
     assert_eq!(
-        changed,
+        others,
         [
-            dir.join("versions/740/scripts/weapons/distance_weapons.lua"),
-            dir.join("versions/740/monster/dwarf_guard.lua"),
+            "npc/catalogs/gen_t_wands_free_s.lua",
+            "npc/catalogs/gen_t_wands_prem_s.lua",
+            "npc/lib/wands_740.lua",
+            "scripts/weapons/distance_weapons.lua",
         ]
+        .map(PathBuf::from)
+    );
+    gone.sort();
+    assert_eq!(
+        gone,
+        ["scripts/weapons/rods.lua", "scripts/weapons/wands.lua"].map(PathBuf::from)
     );
     let items = |v| {
         ItemDatabase::load_version(&dir, v)

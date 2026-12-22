@@ -1114,7 +1114,7 @@ mod tests {
     /// 7.4 throwing weapons, and nothing else (kay, OTLand thread 267116 post 768, whose 7.7
     /// column is the 7.72 catalog; spear 30 also on tibiantis.info/library/trivia).
     #[test]
-    fn version_740_changes_only_the_throwing_weapons() {
+    fn version_740_changes_only_the_throwing_weapons_and_wands() {
         let old = catalog(MechanicsVersion::V740);
         let base = catalog(ProtocolVersion::V772);
         let stats = |db: &ItemDatabase, id: u16| {
@@ -1130,6 +1130,27 @@ mod tests {
             assert_eq!(stats(&old, id), v740, "7.4 {id}");
             assert_eq!(stats(&base, id), v772, "7.72 {id}");
         }
+        // The 7.6 wands and rods were decorative wands before: no level, vocation or attack.
+        for (id, v740, v772) in [
+            (3065, "wooden wand", "quagmire rod"),
+            (3066, "golden wand", "snakebite rod"),
+            (3067, "elven wand", "tempest rod"),
+            (3069, "wand of might", "volcanic rod"),
+            (3070, "conjurer wand", "moonlight rod"),
+            (3071, "ritual wand", "wand of inferno"),
+            (3072, "green spell wand", "wand of plague"),
+            (3073, "yellow spell wand", "wand of cosmic energy"),
+            (3074, "blue spell wand", "wand of vortex"),
+            (3075, "red spell wand", "wand of dragonbreath"),
+        ] {
+            let (row, before) = (&old.items[&ItemTypeId(id)], &base.items[&ItemTypeId(id)]);
+            assert_eq!((row.name.as_str(), before.name.as_str()), (v740, v772));
+            assert_eq!(row.weight, before.weight, "{v740}");
+            // The crystal wand is decorative in both versions.
+            let crystal = &base.items[&ItemTypeId(3068)];
+            assert_eq!(row.weapon_type, crystal.weapon_type, "{v740}");
+            assert_ne!(before.weapon_type, crystal.weapon_type, "{v772}");
+        }
         assert_eq!(old.items.len(), base.items.len());
         // Every field; the attribute map is sorted so equal rows print the same.
         let text = |row: &ItemType| {
@@ -1144,7 +1165,12 @@ mod tests {
             .map(|(id, _)| id.get())
             .collect();
         changed.sort_unstable();
-        assert_eq!(changed, [1781, 3277, 3287, 3298]);
+        assert_eq!(
+            changed,
+            [
+                1781, 3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075, 3277, 3287, 3298
+            ]
+        );
     }
 
     #[test]

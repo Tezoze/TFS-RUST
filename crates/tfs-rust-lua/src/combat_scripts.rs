@@ -423,6 +423,8 @@ mod tests {
         for id in [2992, 3446, 3447, 3450] {
             assert_eq!(rule(&old, id), rule(&base, id), "weapon {id}");
         }
+        // Usable wands and rods came in 7.6.
+        assert_eq!((old.wands.len(), base.wands.len()), (0, 10));
     }
 
     #[test]
