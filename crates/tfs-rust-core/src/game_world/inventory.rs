@@ -1480,9 +1480,9 @@ impl GameWorld {
         let player_pos = self.creatures.get(cid).map_or(pos, |k| k.position());
         // C++ `thing->getPosition()` for map targets; inventory/container use player tile.
         let thing_pos = if pos.x == 0xFFFF { player_pos } else { pos };
-        // C++ `player->canSee(thingPos)` — `ProtocolGame::canSee` (`protocolgame.cpp` ~796).
+        // `CLookAtPoint` drops a square the client does not show (`receiving.c`
+        // `CheckVisibility`): no answer.
         if !self.can_see_position(cid, thing_pos) {
-            self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         }
         let look_d = look_distance_tfs(player_pos, thing_pos);
