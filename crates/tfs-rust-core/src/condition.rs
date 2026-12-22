@@ -130,6 +130,9 @@ pub struct ActiveCondition {
     /// 7.9 slime poison (`Game.damage` with `DAMAGE_NONLETHAL`): the poison ends instead of
     /// dealing the hit that would kill.
     pub non_lethal: bool,
+    /// The ticks are not halved between players (`CombatParams::full_player_damage`). Not saved: a
+    /// loaded condition has no attacker, so nothing halves it.
+    pub full_player_damage: bool,
 }
 
 impl ActiveCondition {
@@ -150,6 +153,7 @@ impl ActiveCondition {
             skill_count: 0,
             skill_max_count: 0,
             non_lethal: false,
+            full_player_damage: false,
         }
     }
 
@@ -318,6 +322,7 @@ fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {
             if incoming.skill_max_count > 0 {
                 existing.skill_count = incoming.skill_count;
                 existing.skill_max_count = incoming.skill_max_count;
+                existing.full_player_damage = incoming.full_player_damage;
             }
         }
         return;
@@ -330,6 +335,7 @@ fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {
     if incoming.skill_max_count > 0 {
         existing.skill_count = incoming.skill_count;
         existing.skill_max_count = incoming.skill_max_count;
+        existing.full_player_damage = incoming.full_player_damage;
     }
 }
 
@@ -463,6 +469,7 @@ mod tests {
             skill_count: 0,
             skill_max_count: 0,
             non_lethal: false,
+            full_player_damage: false,
         }];
         let again = ActiveCondition {
             id: 2,
@@ -473,6 +480,7 @@ mod tests {
             skill_count: 0,
             skill_max_count: 0,
             non_lethal: false,
+            full_player_damage: false,
         };
         add_condition_merge(&mut v, again.clone());
         let one = v.clone();

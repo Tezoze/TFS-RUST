@@ -278,6 +278,7 @@ fn self_spells_reach_only_the_caster() {
                     skill_count: 10,
                     skill_max_count: 10,
                     non_lethal: false,
+                    full_player_damage: false,
                 }];
             }
             assert!(

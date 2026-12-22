@@ -372,6 +372,7 @@ impl PartialCond {
                 skill_count: d.count,
                 skill_max_count: d.max_count,
                 non_lethal: self.non_lethal,
+                full_player_damage: false,
             });
         }
         let rounds = Some((self.ticks.max(1) + 999) / 1000);
@@ -418,6 +419,7 @@ impl PartialCond {
             skill_count: 0,
             skill_max_count: 0,
             non_lethal: self.non_lethal,
+            full_player_damage: false,
         })
     }
 }
@@ -722,6 +724,7 @@ mod tests {
                 skill_count: 0,
                 skill_max_count: 0,
                 non_lethal: false,
+                full_player_damage: false,
             },
             ActiveCondition {
                 id: 0,
@@ -732,6 +735,7 @@ mod tests {
                 skill_count: 0,
                 skill_max_count: 0,
                 non_lethal: false,
+                full_player_damage: false,
             },
             ActiveCondition {
                 id: 0,
@@ -742,6 +746,7 @@ mod tests {
                 skill_count: 0,
                 skill_max_count: 0,
                 non_lethal: false,
+                full_player_damage: false,
             },
         ];
         let blob = serialize_conditions(&conds, 0);
@@ -889,6 +894,7 @@ mod tests {
             skill_count: 0,
             skill_max_count: 0,
             non_lethal: false,
+            full_player_damage: false,
         }];
         assert!(serialize_conditions(&conds, 0).is_empty());
     }

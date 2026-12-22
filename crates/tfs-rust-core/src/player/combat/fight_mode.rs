@@ -199,6 +199,7 @@ impl GameWorld {
             skill_count: 0,
             skill_max_count: 0,
             non_lethal: false,
+            full_player_damage: false,
         };
         crate::combat::apply_condition(&mut self.creatures, cid, cond);
         self.on_condition_started(cid, tfs_rust_common::enums::ConditionType::Infight);

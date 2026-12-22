@@ -127,7 +127,12 @@ impl GameWorld {
                 (Some(CreatureKind::Player(_)), Some(CreatureKind::Player(_)))
             );
             // 8.5: a black skull takes full PvP damage (`Skull System` rev 297293).
-            if both_players && !is_periodic && !self.player_has_black_skull(target) {
+            // 7.4: a magic field hurts in full (`fields_hit_players_in_full`).
+            if both_players
+                && !is_periodic
+                && !params.full_player_damage
+                && !self.player_has_black_skull(target)
+            {
                 for v in [
                     &mut reduced_damage.primary.1,
                     &mut reduced_damage.secondary.1,
@@ -165,7 +170,12 @@ impl GameWorld {
 
         // 772 `DAMAGE_*_PERIODIC` — after absorb, before mana shield / HP (`crmain.cc:582-613`).
         if is_periodic {
-            return self.apply_periodic_damage_arm(attacker, target, &reduced_damage);
+            return self.apply_periodic_damage_arm(
+                attacker,
+                target,
+                &reduced_damage,
+                params.full_player_damage,
+            );
         }
 
         // H1 — Armor subtraction (PHYSICAL only): C++ `Damage` subtracts `GetArmorStrength()`
@@ -375,6 +385,7 @@ impl GameWorld {
         attacker: Option<CreatureId>,
         target: CreatureId,
         damage: &CombatDamage,
+        full_player_damage: bool,
     ) -> i32 {
         let strength = (-damage.primary.1).max(0);
         if strength <= 0 {
@@ -486,7 +497,8 @@ impl GameWorld {
             }
         }
 
-        if let Some(cond) = cond {
+        if let Some(mut cond) = cond {
+            cond.full_player_damage = full_player_damage;
             if self.creatures.player(target).is_some() {
                 self.send_player_icons_timer_cleared(target, ctype);
             }

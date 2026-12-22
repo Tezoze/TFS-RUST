@@ -29,6 +29,7 @@ struct DotEvent {
     dmg: i32,
     cond_idx: Option<usize>,
     non_lethal: bool,
+    full_player_damage: bool,
 }
 
 impl GameWorld {
@@ -169,6 +170,7 @@ impl GameWorld {
                                         dmg: 0,
                                         cond_idx: Some(idx),
                                         non_lethal: cond.non_lethal,
+                                        full_player_damage: cond.full_player_damage,
                                     });
                                 }
                                 TimerStep::Idle => cond.set_skill_timer(timer),
@@ -203,6 +205,7 @@ impl GameWorld {
                                         dmg,
                                         cond_idx: None,
                                         non_lethal: cond.non_lethal,
+                                        full_player_damage: cond.full_player_damage,
                                     });
                                 }
                                 TimerStep::Idle => cond.set_skill_timer(timer),
@@ -245,6 +248,7 @@ impl GameWorld {
                                     dmg: range.abs(),
                                     cond_idx: Some(idx),
                                     non_lethal: cond.non_lethal,
+                                    full_player_damage: cond.full_player_damage,
                                 });
                             }
                         }
@@ -445,7 +449,11 @@ impl GameWorld {
                 secondary: (CombatType::Physical, 0),
             };
             // `TCreature::Damage` notifies inside `combat_execute_with_stimulus`.
-            self.combat_execute_with_stimulus(ev.origin, cid, &damage, &CombatParams::default());
+            let params = CombatParams {
+                full_player_damage: ev.full_player_damage,
+                ..Default::default()
+            };
+            self.combat_execute_with_stimulus(ev.origin, cid, &damage, &params);
 
             // C2 — Field re-extension: 772 `TSkillPoison/Burning/Energy::Event` scans the
             // creature's tile for a matching AVOID field and increments `Cycle += 1`

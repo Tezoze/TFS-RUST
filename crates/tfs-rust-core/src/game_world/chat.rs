@@ -1979,6 +1979,7 @@ pub(crate) fn active_condition_from_apply_spec(
         skill_count,
         skill_max_count,
         non_lethal: false,
+        full_player_damage: false,
     }
 }
 

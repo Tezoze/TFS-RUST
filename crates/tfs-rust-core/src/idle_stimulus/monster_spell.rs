@@ -219,12 +219,14 @@ impl GameWorld {
                             skill_count: 0,
                             skill_max_count: 0,
                             non_lethal: false,
+                            full_player_damage: false,
                         };
                         let params = CombatParams {
                             primary_type: CombatType::Physical,
                             dispel: None,
                             apply_condition: Some(cond),
                             armor: None,
+                            full_player_damage: false,
                         };
                         let _ = self.combat_execute_with_stimulus(
                             Some(caster_id),
@@ -342,6 +344,7 @@ impl GameWorld {
                     skill_count: 1,
                     skill_max_count: 1,
                     non_lethal: false,
+                    full_player_damage: false,
                 };
                 // `SetMDAct` replaces any haste or slow (one `SKILL_GO_STRENGTH`) and runs
                 // `CheckState` (icons); then `SetTimer` (`DelTimer` + `TSkillGoStrength::
@@ -398,6 +401,7 @@ impl GameWorld {
                             skill_count: rounds,
                             skill_max_count: rounds,
                             non_lethal: false,
+                            full_player_damage: false,
                         };
                         // 772 `SetTimer` runs `DelTimer` first (`crskill.cc:1206-1213`): a
                         // running drunk timer drops its icon before the new one sets it.
@@ -415,6 +419,7 @@ impl GameWorld {
                             dispel: None,
                             apply_condition: Some(cond),
                             armor: None,
+                            full_player_damage: false,
                         };
                         let _ = self.combat_execute_with_stimulus(
                             Some(caster_id),

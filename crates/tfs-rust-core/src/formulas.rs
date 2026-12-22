@@ -677,6 +677,10 @@ pub struct MechanicsProfile {
     /// Weights show one decimal, "85.0 oz", a shield shows its attack, "(Atk:0 Def:21)", and a rune
     /// says "for level 15" where 7.72 says "for magic level 15". 7.4 only (docs/740.md).
     pub old_item_text: bool,
+    /// A magic field and the burn, shock or poison it leaves hurt a player in full, whoever cast
+    /// it. 7.4 only: since 7.5 a field under 5 seconds old acts for its caster, which halves its
+    /// damage between players (docs/740.md).
+    pub fields_hit_players_in_full: bool,
     /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
     /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
     /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
@@ -1208,6 +1212,7 @@ impl MechanicsProfile {
                 overspawn_range: (version.raw() < 750).then_some(10),
                 climb_one_box_at_a_time: version.raw() < 750,
                 old_item_text: version.raw() < 750,
+                fields_hit_players_in_full: version.raw() < 750,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
@@ -1337,6 +1342,7 @@ impl MechanicsProfile {
                 overspawn_range: None,
                 climb_one_box_at_a_time: false,
                 old_item_text: false,
+                fields_hit_players_in_full: false,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,

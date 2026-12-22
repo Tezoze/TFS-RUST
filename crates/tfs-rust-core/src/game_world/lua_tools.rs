@@ -197,6 +197,7 @@ impl GameWorld {
             dispel: None,
             apply_condition: None,
             armor: physical_armor,
+            full_player_damage: false,
         };
         self.combat_execute_with_stimulus(attacker_id, target_id, &damage, &params);
 

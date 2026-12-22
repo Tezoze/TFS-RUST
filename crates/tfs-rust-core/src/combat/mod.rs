@@ -51,6 +51,9 @@ pub struct CombatParams {
     /// it after PvP-half/absorb, before mana shield (`crmain.cc:624-630`).
     /// Callers that pre-rolled armor (legacy) leave this `None`.
     pub armor: Option<i32>,
+    /// No halving between players, for this hit and for the ticks it leaves
+    /// (`MechanicsProfile::fields_hit_players_in_full`).
+    pub full_player_damage: bool,
 }
 
 impl Default for CombatParams {
@@ -60,6 +63,7 @@ impl Default for CombatParams {
             dispel: None,
             apply_condition: None,
             armor: None,
+            full_player_damage: false,
         }
     }
 }

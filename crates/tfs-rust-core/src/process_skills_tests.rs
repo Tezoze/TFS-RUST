@@ -44,6 +44,7 @@ fn fire_condition_ticks_damage_and_expires() {
             skill_count: 0,
             skill_max_count: 1,
             non_lethal: false,
+            full_player_damage: false,
         },
     );
 
@@ -89,6 +90,7 @@ fn fire_condition_respects_skill_max_count_interval() {
             skill_count: 2,
             skill_max_count: 2,
             non_lethal: false,
+            full_player_damage: false,
         },
     );
 
@@ -132,6 +134,7 @@ fn fire_icon_clears_one_tick_after_last_hit() {
             skill_count: 0,
             skill_max_count: 1,
             non_lethal: false,
+            full_player_damage: false,
         },
     );
 
@@ -171,6 +174,7 @@ fn manashield_icon_off_at_202() {
             skill_count: 200,
             skill_max_count: 200,
             non_lethal: false,
+            full_player_damage: false,
         },
     );
     let has_shield = |world: &crate::game_world::GameWorld| {
@@ -214,6 +218,7 @@ fn utevo_lux_radius_drops_at_tick_84() {
             skill_count: t.count,
             skill_max_count: t.max_count,
             non_lethal: false,
+            full_player_damage: false,
         },
     );
     world.on_condition_started(player, ConditionType::Light);
@@ -249,6 +254,7 @@ fn poison_drains_pool_by_factor_percent_per_event() {
         skill_count: 0,
         skill_max_count: 1, // Event every ProcessSkills for this unit test
         non_lethal: false,
+        full_player_damage: false,
     }];
     add_condition_merge(
         &mut conds,
@@ -264,6 +270,7 @@ fn poison_drains_pool_by_factor_percent_per_event() {
             skill_count: 0,
             skill_max_count: 1,
             non_lethal: false,
+            full_player_damage: false,
         },
     );
     if let Some(p) = world.creatures.player_mut(player) {
@@ -728,6 +735,7 @@ fn fed_regen_runs_before_dot_tick() {
             skill_count: 0,
             skill_max_count: 1,
             non_lethal: false,
+            full_player_damage: false,
         },
     );
 
@@ -1070,6 +1078,7 @@ fn poison_event_deals_five_percent_of_pool() {
             skill_count: 0,
             skill_max_count: 1, // Event every ProcessSkills
             non_lethal: false,
+            full_player_damage: false,
         });
     }
     let hp_before = world.creatures.get(player).unwrap().base().health;
@@ -1129,6 +1138,7 @@ fn poison_total_lifetime_damage_equals_initial_strength() {
             skill_count: 0,
             skill_max_count: 1, // Event every ProcessSkills
             non_lethal: false,
+            full_player_damage: false,
         });
     }
     let hp_start = world.creatures.get(player).unwrap().base().health;

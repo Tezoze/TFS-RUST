@@ -582,6 +582,7 @@ pub fn melee_poison_on_hit(
         skill_count: 0,
         skill_max_count: 0,
         non_lethal: false,
+        full_player_damage: false,
     })
 }
 

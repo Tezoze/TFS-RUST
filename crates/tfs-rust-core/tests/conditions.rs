@@ -20,6 +20,7 @@ proptest! {
             skill_count: 0,
             skill_max_count: 0,
         non_lethal: false,
+        full_player_damage: false,
         };
         let mut list = Vec::new();
         add_condition_merge(&mut list, incoming.clone());

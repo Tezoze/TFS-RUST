@@ -1734,6 +1734,7 @@ fn npc_immune_to_combat_damage_and_conditions() {
             skill_count: 0,
             skill_max_count: 0,
             non_lethal: false,
+            full_player_damage: false,
         },
     );
     assert!(

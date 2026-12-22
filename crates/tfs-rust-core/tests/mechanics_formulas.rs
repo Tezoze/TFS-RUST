@@ -196,6 +196,8 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     old.climb_one_box_at_a_time = base.climb_one_box_at_a_time;
     assert!(old.old_item_text && !base.old_item_text);
     old.old_item_text = base.old_item_text;
+    assert!(old.fields_hit_players_in_full && !base.fields_hit_players_in_full);
+    old.fields_hit_players_in_full = base.fields_hit_players_in_full;
     assert_eq!(old, base);
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);

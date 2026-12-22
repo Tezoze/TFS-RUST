@@ -207,6 +207,10 @@ impl GameWorld {
                 (CombatType::PoisonPeriodic, rank.max(1))
             }
         };
+        let params = CombatParams {
+            full_player_damage: self.mechanics.profile.fields_hit_players_in_full,
+            ..Default::default()
+        };
         let attacker = self.field_owner_attacker(field_item_id);
         let _ = self.combat_execute_with_stimulus(
             attacker,
@@ -215,7 +219,7 @@ impl GameWorld {
                 primary: (periodic, -strength),
                 secondary: (CombatType::Undefined, 0),
             },
-            &CombatParams::default(),
+            &params,
         );
 
         // `moveuse.dat` "Trap Damage" collisions run the periodic `Damage` first
@@ -237,7 +241,7 @@ impl GameWorld {
                 primary: (instant_combat, -(init_damage)),
                 secondary: (CombatType::Undefined, 0),
             };
-            self.combat_execute_with_stimulus(attacker, target, &damage, &CombatParams::default());
+            self.combat_execute_with_stimulus(attacker, target, &damage, &params);
         }
     }
 
@@ -378,11 +382,23 @@ mod tests {
     /// Damage a player takes from another player's field: `(first hit, first tick)`.
     /// `age_s` is how long ago the field was cast.
     fn pvp_field_damage(kind: &str, init: &str, cycles: &str, age_s: u32) -> (i32, i32) {
+        pvp_field_damage_in(kind, init, cycles, age_s, false).0
+    }
+
+    /// The same with the 7.4 rule on or off, and whether the caster got the credit for the tick.
+    fn pvp_field_damage_in(
+        kind: &str,
+        init: &str,
+        cycles: &str,
+        age_s: u32,
+        in_full: bool,
+    ) -> ((i32, i32), bool) {
         use crate::item::attributes::ItemAttributes;
         use crate::login_out::creature_wire_id;
 
         const FIELD: ItemTypeId = ItemTypeId(1487);
         let mut world = beat_driven_test_world();
+        world.mechanics.profile.fields_hit_players_in_full = in_full;
         register_fire_field(&mut world, FIELD, init, cycles, None);
         let mut db = (*world.items_db).clone();
         let it = db.items.get_mut(&FIELD).expect("field type");
@@ -420,7 +436,8 @@ mod tests {
                 (lost > 0).then_some(lost)
             })
             .expect("the field's condition must tick");
-        (500 - after_hit, tick)
+        let credited = world.creatures.get(victim).unwrap().base().last_hit_by == Some(attacker);
+        ((500 - after_hit, tick), credited)
     }
 
     /// A field under 5 seconds old acts for its caster (`moveuse.cc:1118-1123`), so between
@@ -449,6 +466,59 @@ mod tests {
             pvp_field_damage("poison", "0", "100", 4),
             (0, (full + 1) / 2)
         );
+    }
+
+    /// 7.4: a fresh field hurts players in full, and so do its ticks. The caster still counts
+    /// as the attacker.
+    #[test]
+    fn a_7_4_field_hits_players_in_full_and_credits_the_caster() {
+        for (kind, init, cycles) in [
+            ("fire", "20", "70"),
+            ("energy", "30", "25"),
+            ("poison", "0", "100"),
+        ] {
+            let old = pvp_field_damage(kind, init, cycles, 5);
+            assert_eq!(
+                pvp_field_damage_in(kind, init, cycles, 4, true),
+                (old, true),
+                "{kind}"
+            );
+        }
+    }
+
+    /// 7.4: only fields hurt in full. A burn from a player that is no field, as from the soulfire
+    /// rune, stays halved, even when it replaces the burn of a field.
+    #[test]
+    fn a_7_4_burn_without_a_field_stays_halved() {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.fields_hit_players_in_full = true;
+        let vpos = Position::new(100, 100, 7);
+        let apos = Position::new(101, 100, 7);
+        ensure_walkable_tile(&mut world.map, vpos, TEST_SYNTHETIC_GROUND_WP);
+        ensure_walkable_tile(&mut world.map, apos, TEST_SYNTHETIC_GROUND_WP);
+        let attacker = insert_player(&mut world, test_player("Caster", apos));
+        let mut victim_p = test_player("Victim", vpos);
+        victim_p.base.health = 500;
+        victim_p.base.max_health = 500;
+        let victim = insert_player(&mut world, victim_p);
+        for full_player_damage in [true, false] {
+            world.combat_execute_with_stimulus(
+                Some(attacker),
+                victim,
+                &CombatDamage {
+                    primary: (CombatType::FirePeriodic, -70),
+                    secondary: (CombatType::Undefined, 0),
+                },
+                &CombatParams {
+                    full_player_damage,
+                    ..Default::default()
+                },
+            );
+        }
+        for _ in 0..9 {
+            world.process_skills();
+        }
+        assert_eq!(hp(&world, victim), 495);
     }
 
     /// Opt-in skip: a 1487-style field without skippeaceful still hits a player.
