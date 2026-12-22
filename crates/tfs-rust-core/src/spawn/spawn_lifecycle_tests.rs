@@ -582,14 +582,21 @@ fn respawn_772_randomized_in_regen_band() {
     // regen = 60s; no players → max_timer = 60s; draw ∈ [30s, 60s].
     let regen = 60_000u64;
     for _ in 0..50 {
-        let delay = world.compute_respawn_delay_ms(regen);
-        assert!(
-            delay >= regen / 2 && delay <= regen,
-            "delay {delay} outside [{}, {}]",
-            regen / 2,
-            regen
-        );
+        let delay = world.compute_respawn_delay_rounds(regen);
+        assert!((30..=60).contains(&delay), "delay {delay} outside [30, 60]");
     }
+}
+
+/// `StartMonsterhomeTimer` draws whole seconds: every one from half to the full time comes
+/// up, the longest included.
+#[test]
+fn respawn_772_draws_whole_seconds() {
+    let mut world = beat_driven_test_world();
+    world.mechanics.profile.respawn_model = crate::formulas::RespawnModel::Monsterhome772;
+    let drawn: std::collections::BTreeSet<u32> = (0..500)
+        .map(|_| world.compute_respawn_delay_rounds(10_000))
+        .collect();
+    assert_eq!(drawn.into_iter().collect::<Vec<_>>(), [5, 6, 7, 8, 9, 10]);
 }
 
 /// 772 respawn scales down above 200 players: `max_timer = regen * 200 / (n/2 + 100)`.
@@ -604,13 +611,13 @@ fn respawn_772_scales_down_above_200_players() {
             .insert(format!("P{i}"), CreatureId::default());
     }
     let regen = 60_000u64;
-    // n=300 → denom = 150+100 = 250 → max_timer = 60000*200/250 = 48000.
-    // draw ∈ [24000, 48000] — strictly below the no-load [30000, 60000] band.
+    // n=300 → denom = 150+100 = 250 → max_timer = 60*200/250 = 48.
+    // draw ∈ [24, 48] — below the no-load [30, 60] band.
     for _ in 0..50 {
-        let delay = world.compute_respawn_delay_ms(regen);
+        let delay = world.compute_respawn_delay_rounds(regen);
         assert!(
-            (24_000..=48_000).contains(&delay),
-            "delay {delay} outside [24000, 48000] for 300 players"
+            (24..=48).contains(&delay),
+            "delay {delay} outside [24, 48] for 300 players"
         );
     }
 }
@@ -626,12 +633,12 @@ fn respawn_772_halves_above_800_players() {
             .insert(format!("P{i}"), CreatureId::default());
     }
     let regen = 60_000u64;
-    // n=900 → max_timer = 60000*2/5 = 24000. draw ∈ [12000, 24000].
+    // n=900 → max_timer = 60*2/5 = 24. draw ∈ [12, 24].
     for _ in 0..50 {
-        let delay = world.compute_respawn_delay_ms(regen);
+        let delay = world.compute_respawn_delay_rounds(regen);
         assert!(
-            (12_000..=24_000).contains(&delay),
-            "delay {delay} outside [12000, 24000] for 900 players"
+            (12..=24).contains(&delay),
+            "delay {delay} outside [12, 24] for 900 players"
         );
     }
 }
@@ -648,7 +655,7 @@ fn respawn_1098_stays_fixed() {
     }
     let regen = 60_000u64;
     for _ in 0..10 {
-        assert_eq!(world.compute_respawn_delay_ms(regen), regen);
+        assert_eq!(world.compute_respawn_delay_rounds(regen), 60);
     }
 }
 
@@ -1216,7 +1223,7 @@ fn respawn_blocked_by_nearby_player_draws_timer_once() {
     world.spawns.arm_home(0, 0, 10);
     world.seed_parity_rng(42);
     let expected = crate::sim_glibc_rand::GlibcRngState::seed(42);
-    let expected_delay = crate::spawn::ms_to_rounds(expected.random(30_000, 60_000) as u64);
+    let expected_delay = expected.random(30, 60) as u32;
 
     for attempt in 1..=2u64 {
         let now = world.spawns.homes[0].timer_at.expect("home timer armed");
@@ -1269,7 +1276,7 @@ fn startup_failed_placement_draws_timer_once() {
     );
     assert_eq!(world.parity_rng.draw_count(), 1);
     let expected = crate::sim_glibc_rand::GlibcRngState::seed(42);
-    let expected_delay = crate::spawn::ms_to_rounds(expected.random(30_000, 60_000) as u64);
+    let expected_delay = expected.random(30, 60) as u32;
     assert_eq!(world.spawns.homes[0].timer_at, Some(10 + expected_delay));
 }
 

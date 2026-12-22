@@ -1,0 +1,13 @@
+# p1 kills a rat of a 10 s home and stays next to it. The home retries again and again, each
+# time after random(5, 10) whole seconds (StartMonsterhomeTimer, crnonpl.cc:1293-1319).
+name home_blocked_retry
+seed 40
+beats 1200
+arena 7
+home h1 10 2
+player p1 0 0
+level p1 60
+skill p1 fist 90
+monster m1 rat 1 0 h1
+at 2 p1 attack m1
+wire
