@@ -494,6 +494,42 @@ fn dwarf_guard_740_differs_only_in_experience() {
     assert_eq!(changed, ["experience = 170,"]);
 }
 
+/// 7.4 demons drop 1 to 6 coconuts, 40% of the time (docs/740.md). The rest of the file must
+/// stay the 7.72 one.
+#[test]
+fn demon_740_differs_only_in_coconuts() {
+    use tfs_rust_common::{MechanicsVersion, ProtocolVersion};
+    const COCONUT: u32 = 3589;
+    let items = repo_items();
+    let loot = |db: &MonsterDatabase| -> Vec<(u32, i32, i32)> {
+        let demon = db.get_by_name("demon").expect("demon");
+        demon
+            .loot
+            .iter()
+            .map(|b| (b.id, b.chance, b.countmax))
+            .collect()
+    };
+    let old = loot(&load_version(MechanicsVersion::V740, &items));
+    let base = loot(&load_version(ProtocolVersion::V772, &items));
+    assert!(base.iter().all(|row| row.0 != COCONUT));
+    // The first row is rolled last, so the coconuts never take the place of other loot.
+    assert_eq!(old[0], (COCONUT, 40000, 6));
+    assert_eq!(old[1..], base);
+
+    let rest = |rel: &str| -> Vec<String> {
+        std::fs::read_to_string(repo_root().join(rel))
+            .expect("monster file")
+            .lines()
+            .filter(|l| !l.starts_with("--") && !l.contains("{ id = 3589,"))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        rest("data/versions/740/monster/demon.lua"),
+        rest("data/monster/demon.lua")
+    );
+}
+
 /// 7.4 has the old decorative wands instead of the 7.6 ones, and no worms (docs/740.md). Every
 /// copy must stay the 7.72 file apart from its wand and worm rows.
 #[test]
@@ -538,7 +574,8 @@ fn monsters_740_differ_only_in_wand_and_worm_loot() {
             continue;
         }
         let (old_rest, old_wands) = split(&old);
-        if name != "dwarf_guard.lua" {
+        // These two have their own tests above.
+        if !["dwarf_guard.lua", "demon.lua"].contains(&name) {
             assert_eq!(old_rest, base_rest, "{name}");
         }
         drops.extend(old_wands.into_iter().map(|id| (name.to_owned(), id)));

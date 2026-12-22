@@ -236,11 +236,11 @@ fn mechanics_740_differs_from_772_only_where_listed() {
         .into_iter()
         .partition(|f| f.starts_with("scripts/spells"));
     assert_eq!(spells.len(), 66);
-    // The monsters are tested one by one in `monster_lua_tests.rs`: dwarf guard, wand and
-    // worm loot.
+    // The monsters are tested one by one in `monster_lua_tests.rs`: dwarf guard, demon,
+    // wand and worm loot.
     let (monsters, mut others): (Vec<_>, Vec<_>) =
         changed.into_iter().partition(|f| f.starts_with("monster"));
-    assert_eq!(monsters.len(), 39);
+    assert_eq!(monsters.len(), 40);
     others.sort();
     assert_eq!(
         others,

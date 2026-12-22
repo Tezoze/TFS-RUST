@@ -15,4 +15,6 @@ pub(crate) mod targets;
 pub(crate) mod visibility;
 
 #[cfg(test)]
+mod demon_loot_740_tests;
+#[cfg(test)]
 mod race_mon_tests;
