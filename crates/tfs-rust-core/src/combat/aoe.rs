@@ -344,7 +344,7 @@ impl GameWorld {
         );
         let mut targets = iter.targets;
         // The scripts run `combat:execute` on the target's tile; 7.72 `Heal` takes the creature.
-        if let Some(only) = self.script_env.healing_rune_target {
+        if let Some(only) = self.script_env.combat_only_target {
             targets.retain(|(id, _)| *id == only);
         }
 

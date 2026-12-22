@@ -161,19 +161,12 @@ pub fn rune_magic_level_ok(player_ml: i32, required: u32, ignore_spell_check: bo
 
 /// `UseMagicItem` dest-creature walk (`magic.cc:4059-4081`) of an attack rune.
 ///
-/// `creatures` is bottom→top (tile push order): the last non-self wins.
-pub fn attack_rune_tile_target(
-    caster: CreatureId,
-    creatures: &[CreatureId],
-    seed: Option<CreatureId>,
-) -> Option<CreatureId> {
-    let mut target = seed.filter(|id| creatures.contains(id));
-    for &other in creatures {
-        if target.is_none() || (other != caster && Some(other) != target) {
-            target = Some(other);
-        }
-    }
-    target
+/// The walk takes every creature that is not the caster, from the newest (`PlaceObject` puts it in
+/// front, `map.cc:2017`) to the oldest, so it ends on the oldest one, whichever was clicked.
+/// `creatures` is oldest first (tile push order). The caster is the target only when alone.
+pub fn attack_rune_tile_target(caster: CreatureId, creatures: &[CreatureId]) -> Option<CreatureId> {
+    let mut others = creatures.iter().filter(|&&id| id != caster);
+    others.next().or_else(|| creatures.first()).copied()
 }
 
 /// The same walk for a rune that is not aggressive: the caster if they stand on the tile and

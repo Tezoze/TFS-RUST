@@ -623,6 +623,8 @@ impl GameWorld {
         let talk_pos = self.creatures.get(cid).map(|k| k.position());
         let native =
             support.and_then(|prep| self.cast_support_spell_772(&spell.words, cid, &param, prep));
+        // 7.72 `Heal`, `Shielding`, `Enlight`... take the caster, not the caster's field.
+        self.script_env.combat_only_target = spell.is_self_target.then_some(cid);
         let callback_success = match (native, spell_target) {
             (Some(ok), _) => ok,
             (None, Some(target)) => {
@@ -637,6 +639,7 @@ impl GameWorld {
                 &param,
             ),
         };
+        self.script_env.combat_only_target = None;
         // Aggressive spoken spells — 772 `CastSpell` end `BlockLogout(60, false)`
         // (`magic.cc:3636-3638`), after the spell's own effects, so its `CheckState`
         // icons follow them. Logout / swords yes; PZ-entry lock only when damage hits a

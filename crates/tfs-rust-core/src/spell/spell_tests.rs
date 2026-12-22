@@ -194,13 +194,13 @@ fn fake_cid(n: u64) -> CreatureId {
 }
 
 #[test]
-fn attack_rune_target_is_the_last_non_self() {
+fn attack_rune_target_is_the_oldest_non_self() {
     let (caster, a, b) = (fake_cid(1), fake_cid(2), fake_cid(3));
-    assert_eq!(
-        attack_rune_tile_target(caster, &[caster, a, b], None),
-        Some(b)
-    );
-    assert_eq!(attack_rune_tile_target(caster, &[], None), None);
+    let pick = |tile: &[CreatureId]| attack_rune_tile_target(caster, tile);
+    assert_eq!(pick(&[caster, a, b]), Some(a));
+    assert_eq!(pick(&[b, caster, a]), Some(b));
+    assert_eq!(pick(&[caster]), Some(caster));
+    assert_eq!(pick(&[]), None);
 }
 
 #[test]

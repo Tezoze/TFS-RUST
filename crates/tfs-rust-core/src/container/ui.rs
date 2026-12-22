@@ -1345,7 +1345,7 @@ impl GameWorld {
         } else {
             self.script_env.rune_effect_exhaust = true;
             // `Heal(dest, ...)` heals this one creature, not everybody on its tile.
-            self.script_env.healing_rune_target = target_creature.filter(|_| !rune.is_aggressive);
+            self.script_env.combat_only_target = target_creature.filter(|_| !rune.is_aggressive);
             let ok = crate::lua::scope::fire_on_cast_rune(
                 self,
                 ItemTypeId(rune.rune_id),
@@ -1354,7 +1354,7 @@ impl GameWorld {
                 target_pos,
             );
             self.script_env.rune_effect_exhaust = false;
-            self.script_env.healing_rune_target = None;
+            self.script_env.combat_only_target = None;
             ok
         };
         if !ok {
@@ -1543,7 +1543,7 @@ impl GameWorld {
         let tile = self.map.get_tile(target.pos)?;
         let creatures = tile.body().creatures();
         if aggressive {
-            crate::spell::attack_rune_tile_target(caster, creatures, target.creature_id)
+            crate::spell::attack_rune_tile_target(caster, creatures)
         } else {
             crate::spell::healing_rune_tile_target(
                 caster,

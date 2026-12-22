@@ -42,8 +42,9 @@ pub struct ScriptEnv {
     /// Set while a rune's `onCastSpell` runs, so `Combat` / `MassCombat` / `CreateField`
     /// move `EarliestSpellTime` (`magic.cc:829`, `:882`, `:1079`).
     pub(crate) rune_effect_exhaust: bool,
-    /// The one creature a rune that is not aggressive acts on, while its `onCastSpell` runs.
-    pub(crate) healing_rune_target: Option<CreatureId>,
+    /// The one creature a `combat:execute` acts on while an `onCastSpell` runs: the target of a
+    /// rune that is not aggressive, or the caster of an `isSelfTarget` spell.
+    pub(crate) combat_only_target: Option<CreatureId>,
 }
 
 impl Default for ScriptEnv {
@@ -58,7 +59,7 @@ impl Default for ScriptEnv {
             write_windows: HashMap::new(),
             next_window_text_id: 0,
             rune_effect_exhaust: false,
-            healing_rune_target: None,
+            combat_only_target: None,
         }
     }
 }

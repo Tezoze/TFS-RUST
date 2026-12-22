@@ -27,6 +27,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-09 — Native Challenge, Heal Friend, trap collisions, house spells (`aleta sio`, `aleta som`, `aleta grav`, `alana sio`) and gamemaster teleports (`alani`, `alani sio`, `alani hur`).
 - 2026-12-22 — Fire, energy and poison fields under 5 seconds old deal half damage between players, on the first hit and on every tick. Applies to all versions. Lab scenarios: `pvp_field_*`.
 - 2026-12-22 — Healing runes heal one creature instead of everybody on its tile: yourself if you stand there, otherwise the one you used it on, or the one on top. Applies to all versions. From `UseMagicItem` in both decompiles; no lab scenario yet.
+- 2026-12-22 — Spells you cast on yourself (`exura`, `exura gran`, `exura vita`, `exana pox`, magic shield, light, invisibility) no longer reach others on your tile. Paralyze and convince creature runes take the creature that has been on a shared tile longest, whichever you clicked; damage runes still hit everybody there. Applies to all versions. From `CastSpell` and `UseMagicItem` in the decompile; no lab scenario yet.
 
 ### Item rules
 
