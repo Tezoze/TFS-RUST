@@ -1,7 +1,7 @@
 //! On the 7.5 map every NPC that travels lands its passengers on a field they can stand on
 //! (`map750-travel.ron`), and nobody is put out of a house into a wall.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use slotmap::SlotMap;
@@ -12,6 +12,20 @@ use tfs_rust_core::map::Map;
 use tfs_rust_lua::LuaRuntime;
 
 type Xyz = (i32, i32, i32);
+
+const GHOST_SHIP: Xyz = (33319, 32170, 6);
+const CAPTAINS: [&str; 10] = [
+    "captain bluebear",
+    "captain greyhound",
+    "captain seagull",
+    "captain seahorse",
+    "captain fearless",
+    "captain sinbeard",
+    "captain jack",
+    "petros",
+    "charles",
+    "pemaret",
+];
 
 #[tokio::test]
 async fn travellers_and_house_guests_can_stand_on_the_75_map() {
@@ -35,28 +49,53 @@ async fn travellers_and_house_guests_can_stand_on_the_75_map() {
     let map = Map::from_otbm(content.otbm, &content.items, &mut items).expect("map");
     let stands = |(x, y, z): Xyz| map.is_walkable(Position::new(x as u16, y as u16, z as u8));
 
+    // On a deck with a gangway, more fields of the same floor are in reach than a cabin has.
+    let connected = |start: Xyz| {
+        let (mut seen, mut next) = (HashSet::from([start]), vec![start]);
+        while let Some((x, y, z)) = next.pop() {
+            for (dx, dy) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (dx, dy))) {
+                let to = (x + dx, y + dy, z);
+                if stands(to) && seen.insert(to) {
+                    next.push(to);
+                }
+            }
+            if seen.len() >= 50 {
+                return true;
+            }
+        }
+        false
+    };
+
     let from_scripts: HashSet<Xyz> = scripts.all_destinations().iter().map(|d| d.1).collect();
     for (from, to) in content.travel.iter() {
         assert!(from_scripts.contains(&from), "no NPC travels to {from:?}");
-        assert!(!stands(from), "{from:?} needs no other place");
+        assert_ne!(from, to);
         assert!(stands(to), "{to:?} is blocked");
+        // Not in a ship's cabin or hold. The ghost ship is out at sea.
+        assert!(to == GHOST_SHIP || connected(to), "{to:?} is shut in");
     }
 
-    let spawned: HashSet<String> = content
+    let homes: HashMap<String, Xyz> = content
         .map
         .spawn_zones
         .iter()
         .flat_map(|z| &z.entries)
         .filter_map(|e| match e {
-            SpawnEntry::Npc { name, .. } => Some(name.to_lowercase()),
+            SpawnEntry::Npc { name, position, .. } => {
+                let home = (position.x.into(), position.y.into(), position.z.into());
+                Some((name.to_lowercase(), home))
+            }
             _ => None,
         })
         .collect();
-    assert!(spawned.contains("captain bluebear"));
+    for captain in CAPTAINS {
+        let home = homes[captain];
+        assert!(connected(home), "{captain} is shut in at {home:?}");
+    }
     let blocked: Vec<_> = npcs
         .all_destinations()
         .into_iter()
-        .filter(|(npc, to)| spawned.contains(&npc.to_lowercase()) && !stands(*to))
+        .filter(|(npc, to)| homes.contains_key(&npc.to_lowercase()) && !stands(*to))
         .collect();
     assert!(blocked.is_empty(), "blocked destinations: {blocked:?}");
 

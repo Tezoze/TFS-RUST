@@ -6,12 +6,30 @@ use std::collections::HashSet;
 use super::types::ObjectTypes;
 use super::{Pos, SectorMap};
 
-/// Boat captains whose nearest footing is a gangway one field wide: 7.7 home, new home.
-/// Captain Jack goes on deck.
-pub const NPC_HOMES: [(Pos, Pos); 1] = [((32189, 31957, 6), (32187, 31960, 7))];
+/// Boat captains: 7.7 home, new home. The deck and the gangway of the old ships are on
+/// floor 7; floor 6, the deck in 7.7, is only a cabin on top. Port Hope's ship is the
+/// exception, its gangway is on floor 6.
+pub const NPC_HOMES: [(Pos, Pos); 8] = [
+    // Captain Bluebear, Thais
+    ((32310, 32210, 6), (32311, 32210, 7)),
+    // Captain Greyhound, Carlin
+    ((32388, 31822, 6), (32388, 31822, 7)),
+    // Captain Seagull, Ab'Dendriel
+    ((32735, 31668, 6), (32735, 31668, 7)),
+    // Captain Seahorse, Edron
+    ((33176, 31764, 6), (33176, 31764, 7)),
+    // Captain Fearless, Venore
+    ((32955, 32022, 6), (32955, 32022, 7)),
+    // Petros, Darashia
+    ((33289, 32481, 6), (33289, 32481, 7)),
+    // Captain Sinbeard, Ankrahmun
+    ((33094, 32884, 6), (33094, 32884, 7)),
+    // Captain Jack
+    ((32189, 31957, 6), (32187, 31960, 7)),
+];
 
 /// The way off the ghost ship and where it leads: the ship in Darashia, as in 7.7.
-const GHOST_SHIP_EXIT: (Pos, Pos) = ((33328, 32181, 6), (33287, 32479, 6));
+const GHOST_SHIP_EXIT: (Pos, Pos) = ((33328, 32181, 6), (33288, 32481, 7));
 
 /// Give the ghost ship's forcefield its destination. False when this map has none there.
 pub fn link_ghost_ship(map: &mut SectorMap, types: &ObjectTypes) -> bool {

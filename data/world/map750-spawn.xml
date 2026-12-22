@@ -1548,8 +1548,8 @@
 		<monster name="Wasp" x="0" y="0" z="6" spawntime="600" />
 		<monster name="Wasp" x="0" y="0" z="6" spawntime="600" />
 	</spawn>
-	<spawn centerx="32735" centery="31671" centerz="6" radius="2">
-		<npc name="captain seagull" x="0" y="0" z="6" spawntime="60" direction="2" />
+	<spawn centerx="32735" centery="31668" centerz="7" radius="2">
+		<npc name="captain seagull" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
 	<spawn centerx="32359" centery="31683" centerz="6" radius="2">
 		<npc name="humphrey" x="0" y="0" z="6" spawntime="60" direction="2" />
@@ -1677,8 +1677,8 @@
 		<monster name="Rabbit" x="0" y="0" z="6" spawntime="700" />
 		<monster name="Rabbit" x="0" y="0" z="6" spawntime="700" />
 	</spawn>
-	<spawn centerx="33174" centery="31763" centerz="6" radius="2">
-		<npc name="captain seahorse" x="0" y="0" z="6" spawntime="60" direction="2" />
+	<spawn centerx="33176" centery="31764" centerz="7" radius="2">
+		<npc name="captain seahorse" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
 	<spawn centerx="32878" centery="31767" centerz="6" radius="50">
 		<monster name="Orc" x="0" y="0" z="6" spawntime="600" />
@@ -1842,8 +1842,8 @@
 		<monster name="Goblin" x="0" y="0" z="6" spawntime="600" />
 		<monster name="Goblin" x="0" y="0" z="6" spawntime="600" />
 	</spawn>
-	<spawn centerx="32386" centery="31822" centerz="6" radius="2">
-		<npc name="captain greyhound" x="0" y="0" z="6" spawntime="60" direction="2" />
+	<spawn centerx="32388" centery="31822" centerz="7" radius="2">
+		<npc name="captain greyhound" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
 	<spawn centerx="32844" centery="31826" centerz="6" radius="50">
 		<monster name="Wasp" x="0" y="0" z="6" spawntime="600" />
@@ -1987,8 +1987,8 @@
 	<spawn centerx="32811" centery="32018" centerz="6" radius="50">
 		<monster name="Swamp Troll" x="0" y="0" z="6" spawntime="600" />
 	</spawn>
-	<spawn centerx="32954" centery="32022" centerz="6" radius="2">
-		<npc name="captain fearless" x="0" y="0" z="6" spawntime="60" direction="2" />
+	<spawn centerx="32955" centery="32022" centerz="7" radius="2">
+		<npc name="captain fearless" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
 	<spawn centerx="33057" centery="32029" centerz="6" radius="50">
 		<monster name="Snake" x="0" y="0" z="6" spawntime="600" />
@@ -2322,8 +2322,8 @@
 	<spawn centerx="32105" centery="32207" centerz="6" radius="2">
 		<npc name="dixi" x="0" y="0" z="6" spawntime="60" direction="2" />
 	</spawn>
-	<spawn centerx="32311" centery="32216" centerz="6" radius="2">
-		<npc name="captain bluebear" x="0" y="0" z="6" spawntime="60" direction="2" />
+	<spawn centerx="32311" centery="32210" centerz="7" radius="2">
+		<npc name="captain bluebear" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
 	<spawn centerx="32363" centery="32210" centerz="6" radius="2">
 		<npc name="todd" x="0" y="0" z="6" spawntime="60" direction="2" />
@@ -2540,8 +2540,8 @@
 	<spawn centerx="33062" centery="32477" centerz="6" radius="50">
 		<monster name="Skeleton" x="0" y="0" z="6" spawntime="600" />
 	</spawn>
-	<spawn centerx="33287" centery="32481" centerz="6" radius="2">
-		<npc name="petros" x="0" y="0" z="6" spawntime="60" direction="2" />
+	<spawn centerx="33289" centery="32481" centerz="7" radius="2">
+		<npc name="petros" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
 	<spawn centerx="33090" centery="32492" centerz="6" radius="50">
 		<monster name="Hyaena" x="0" y="0" z="6" spawntime="600" />
@@ -2943,8 +2943,8 @@
 	<spawn centerx="33148" centery="32867" centerz="6" radius="2">
 		<npc name="tothdral" x="0" y="0" z="6" spawntime="60" direction="2" />
 	</spawn>
-	<spawn centerx="33094" centery="32889" centerz="6" radius="2">
-		<npc name="captain sinbeard" x="0" y="0" z="6" spawntime="60" direction="2" />
+	<spawn centerx="33094" centery="32884" centerz="7" radius="2">
+		<npc name="captain sinbeard" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
 	<spawn centerx="33069" centery="32886" centerz="6" radius="2">
 		<npc name="arito" x="0" y="0" z="6" spawntime="60" direction="2" />
