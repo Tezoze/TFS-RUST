@@ -1,0 +1,5 @@
+scenario flee_to_a_corner_square
+heap: match (158 lines)
+rng: match (432 lines)
+state: match (51 lines)
+wire: match (46 lines)

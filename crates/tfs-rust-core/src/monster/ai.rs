@@ -816,9 +816,10 @@ impl GameWorld {
 
     /// 772 idle flee / dist-flee — `SearchFlightField` (`crnonpl.cc:2680`, `2762`).
     ///
-    /// `SearchFlightField` returns one adjacent tile (`info.cc:1030`); decompile follows with
-    /// `ToDoGo(must:true, INT_MAX)` which is a single `TDGo` for that distance.
-    /// Returns true when a single step was queued (no `TShortway`).
+    /// `SearchFlightField` returns one adjacent tile (`info.cc:1030`), and `ToDoGo(must: true,
+    /// INT_MAX)` takes the monster there: one step to a straight neighbour, the cheapest path
+    /// (`TShortway`) to a diagonal one, which mostly is two straight steps.
+    /// Returns true when steps were queued.
     pub(crate) fn monster_idle_flee_step(&mut self, cid: CreatureId) -> bool {
         let (pos, follow_id) = match self.creatures.get(cid) {
             Some(CreatureKind::Monster(m)) => {
@@ -843,14 +844,36 @@ impl GameWorld {
             return false;
         };
         let dest = pos.offset(dir);
-        if let Some(k) = self.creatures.get_mut(cid) {
+        if crate::walk::is_diagonal(dir) {
+            let exactly_there = FindPathParams {
+                min_target_dist: 0,
+                max_target_dist: 0,
+                clear_sight: false,
+                allow_diagonal: true,
+                full_path_search: true,
+                max_search_dist: 0,
+            };
+            if !self.monster_try_apply_chase_path(
+                cid,
+                dest,
+                true,
+                0,
+                &exactly_there,
+                usize::MAX,
+                true,
+            ) {
+                return false;
+            }
+        } else if let Some(k) = self.creatures.get_mut(cid) {
             let base = k.base_mut();
             base.walk_queue.clear();
             base.walk_destinations.clear();
             base.walk_queue.push_back(dir);
             base.walk_destinations.push_back(dest);
             base.has_follow_path = true;
-            base.force_update_follow_path = false;
+        }
+        if let Some(k) = self.creatures.get_mut(cid) {
+            k.base_mut().force_update_follow_path = false;
         }
         if let Some(m) = self.creatures.monster(cid) {
             let branch = if m.is_fleeing() { "flee" } else { "dist_flee" };

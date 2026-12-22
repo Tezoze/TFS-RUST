@@ -10,7 +10,7 @@ Playable 8.0 shard, not tagged yet. Login port 7171, game port 7172, `clientVers
 - 2026-12-08 — The lab grew to 242 scenarios across walking, chasing, combat, spells, runes, monsters, NPCs, PvP, items, food and world types.
 - 2026-12-09 — One scenario per 7.72 `moveuse.dat` Use, step-on and step-off rule. The hand-written scripts are measured against them; the reports in `expected/` list where they still differ. Disputes between fusion32's decompile and the original 7.72 binary are settled by the binary.
 - 2026-12-22 — `parity fuzz` runs random scenarios on the decompile and this server at once and shrinks each difference to the few lines that cause it; `parity versus` compares single scenarios live. Both need a local oracle, so CI does not run them.
-- 2026-12-23 — The fuzzer also makes monster homes that respawn, near the players and out of their way, and players who wear coloured lights, cast the light spells and move worn objects between slots.
+- 2026-12-23 — The fuzzer also makes monster homes that respawn, near the players and out of their way, and players who wear coloured lights, cast the light spells and move worn objects between slots. Its players know most of the spells they cast, and it casts all 66 of them.
 
 ### 7.72 gameplay matched to the decompile
 
@@ -59,6 +59,9 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — Dragging a worn object onto a taken slot is refused with the original's answer; before, some pairs changed places, or the other object went into the dragged bag. An object that does not fit a slot no longer pushes out what is worn there. Applies to all versions. Lab scenarios: `slot_onto_taken_slot`, `bag_swapped_from_its_bag`.
 - 2026-12-23 — A full stack dropped on coins or items of another kind stays one stack; before, it was split in two. Applies to all versions. Lab scenario: `stack_dropped_on_other_kind`.
 - 2026-12-23 — The window of an open bag that changes its slot is sent once, not twice. Applies to all versions. Lab scenario: `open_bag_changes_slot`.
+- 2026-12-23 — A fleeing monster that gets away to a diagonal square walks there in straight steps where it can, instead of one slow diagonal step. Applies to all versions. Lab scenario: `flee_to_a_corner_square`.
+- 2026-12-23 — The fields of a fire, poison or energy wall thrown diagonally appear in the original's order. Applies to all versions. Lab scenario: `wall_rune_diagonal_order`.
+- 2026-12-23 — When somebody moves an object away just before you use, move or turn it, you get "Sorry, not possible" instead of walking after it. Applies to all versions. Lab scenario: `object_moved_before_use`.
 
 ### Item rules
 

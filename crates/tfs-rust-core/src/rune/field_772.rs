@@ -247,12 +247,10 @@ impl GameWorld {
                 self.create_field_772(cid, dest, field);
                 let diagonal = sx != 0 && sy != 0;
                 for i in 1..=width {
-                    let mut spots = vec![(i * sx, i * sy)];
+                    // Both ends first, then the squares that join a diagonal wall.
+                    let mut spots = vec![(i * sx, i * sy), (-i * sx, -i * sy)];
                     if diagonal {
                         spots.push((i * sx, (i - 1) * sy));
-                    }
-                    spots.push((-i * sx, -i * sy));
-                    if diagonal {
                         spots.push((-i * sx, -(i - 1) * sy));
                     }
                     for (dx, dy) in spots {

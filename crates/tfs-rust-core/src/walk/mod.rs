@@ -309,7 +309,7 @@ use walk_timing::{
 };
 
 #[inline]
-fn is_diagonal(direction: Direction) -> bool {
+pub(crate) fn is_diagonal(direction: Direction) -> bool {
     matches!(
         direction,
         Direction::NorthEast | Direction::NorthWest | Direction::SouthEast | Direction::SouthWest

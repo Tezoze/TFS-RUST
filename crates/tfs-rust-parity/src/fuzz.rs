@@ -321,37 +321,87 @@ const RUNES: &[&str] = &[
 const WEAPONS: &[&str] = &[
     "3264", "3267", "3270", "3277", "3281", "3300", "3327", "3336",
 ];
+/// The words of every 7.72 spell a player can learn; `"x` stands for what the player adds.
 const SPELLS: &[&str] = &[
-    "exura",
-    "exura gran",
-    "exura vita",
-    "exori vis",
+    "adana ani",
+    "adana mort",
+    "adana pox",
+    "adeta sio",
+    "adevo grav flam",
+    "adevo grav pox",
+    "adevo grav tera",
+    "adevo grav vis",
+    "adevo ina",
+    "adevo mas flam",
+    "adevo mas grav flam",
+    "adevo mas grav pox",
+    "adevo mas grav vis",
+    "adevo mas hur",
+    "adevo mas pox",
+    "adevo mas vis",
+    "adevo res flam",
+    "adevo res pox",
+    "adito grav",
+    "adito tera",
+    "adori",
+    "adori flam",
+    "adori gran",
+    "adori gran flam",
+    "adori vita vis",
+    "adura gran",
+    "adura vita",
+    "exana ina",
+    "exana mas mort",
+    "exana pox",
+    r#"exani hur "x"#,
+    "exani tera",
+    "exeta res",
+    "exeta vis",
+    "exevo con",
+    "exevo con flam",
+    "exevo con mort",
+    "exevo con pox",
+    "exevo con vis",
+    "exevo flam hur",
+    "exevo gran mas pox",
+    "exevo gran mas vis",
+    "exevo gran vis lux",
+    "exevo grav vita",
+    "exevo mort hur",
+    "exevo pan",
+    "exevo vis lux",
+    r#"exiva "x"#,
+    "exori",
     "exori flam",
     "exori mort",
-    "exori",
-    "utani hur",
-    "utani gran hur",
-    "utana vid",
-    "utamo vita",
-    "utevo lux",
-    "utevo gran lux",
-    "exana pox",
-    "exevo gran mas vis",
-    "exevo gran mas pox",
-    "exevo vis lux",
-    "exevo gran vis lux",
-    "exevo flam hur",
-    "exevo mort hur",
+    "exori vis",
+    "exura",
+    "exura gran",
     "exura gran mas res",
-    "utevo res \"rat",
-    "exeta res",
-    "exevo pan",
-    "exani hur up",
-    "adori",
-    "adori gran",
-    "adura gran",
-    "exana ina",
+    r#"exura sio "x"#,
+    "exura vita",
+    "utamo vita",
+    "utana vid",
+    "utani gran hur",
+    "utani hur",
+    "utevo gran lux",
+    "utevo lux",
+    r#"utevo res "x"#,
+    r#"utevo res ina "x"#,
+    "utevo vis lux",
 ];
+
+/// The spell of [`SPELLS`] that `said` casts, whatever name or direction it ends in.
+fn spell_said(said: &str) -> Option<&'static str> {
+    SPELLS
+        .iter()
+        .copied()
+        .filter(|spell| match spell.strip_suffix("\"x") {
+            Some(words) => said.starts_with(words),
+            None => said == *spell,
+        })
+        .max_by_key(|spell| spell.len())
+}
 
 /// Objects that shine when worn, each in its own colour: a lit torch, frozen starlight, a
 /// fire sword, a wand of vortex and an orb.
@@ -466,6 +516,7 @@ impl Gen {
             let line = self.command(&out);
             out.push(line);
         }
+        self.teach(0, &mut out);
         out
     }
 
@@ -589,6 +640,42 @@ impl Gen {
         }
     }
 
+    /// The words of a random spell, with something to add where it takes a name.
+    fn spell(&mut self) -> String {
+        let spell = self.rng.pick(SPELLS);
+        let Some(words) = spell.strip_suffix("\"x") else {
+            return spell.to_string();
+        };
+        match words.trim_end() {
+            "exani hur" => format!("{words}{}", self.rng.pick(&["up", "down"])),
+            "utevo res" | "utevo res ina" => format!("{words}\"{}", self.rng.pick(RACES)),
+            _ => {
+                let player = self.rng.index(self.players.len());
+                format!("{words}\"Parity {}", self.players[player])
+            }
+        }
+    }
+
+    /// Lets the players know most of the spells that the `at` lines after the first `from`
+    /// lines of `out` say. An unknown spell only gets "You must learn this spell first".
+    fn teach(&mut self, from: usize, out: &mut Vec<String>) {
+        let mut said: Vec<String> = out[from..]
+            .iter()
+            .filter_map(|line| {
+                let (_, rest) = line.strip_prefix("at ")?.split_once(' ')?;
+                let (player, words) = rest.split_once(" say ")?;
+                Some(format!("learn {player} {}", spell_said(words)?))
+            })
+            .collect();
+        said.sort_unstable();
+        said.dedup();
+        for learn in said {
+            if !out.contains(&learn) && self.rng.chance(85) {
+                out.push(learn);
+            }
+        }
+    }
+
     /// One `at` line. Half of the object commands name something the scenario laid.
     fn command(&mut self, lines: &[String]) -> String {
         let beat = self.rng.range(1, (self.beats - 5).max(1));
@@ -620,7 +707,7 @@ impl Gen {
                 self.rng.range(0, 1),
                 self.rng.range(0, 1)
             ),
-            55..=66 => format!("say {}", self.rng.pick(SPELLS)),
+            55..=66 => format!("say {}", self.spell()),
             67..=80 if !laid.is_empty() => {
                 let (item, x, y) = laid[self.rng.index(laid.len())].clone();
                 match self.rng.range(0, 5) {
@@ -718,6 +805,8 @@ impl Gen {
                 }
             }
         }
+        let old = base.len().min(out.len());
+        self.teach(old, &mut out);
         out
     }
 }
@@ -1121,6 +1210,31 @@ mod tests {
             }
         }
         assert!(near > 100 && far > 100, "near {near}, far {far}");
+    }
+
+    /// Most casts are of a spell the player knows, and every spell comes up.
+    #[test]
+    fn fresh_cases_cast_every_spell_and_know_most() {
+        let (mut known, mut unknown) = (BTreeSet::new(), 0);
+        let mut casts = 0;
+        for case in 0..6000 {
+            let lines = case_lines(case, &[]);
+            for line in &lines {
+                let Some((head, words)) = line.split_once(" say ") else {
+                    continue;
+                };
+                let spell = spell_said(words).unwrap_or_else(|| panic!("case {case}: {words}"));
+                let player = head.split(' ').nth(2).unwrap();
+                casts += 1;
+                if lines.contains(&format!("learn {player} {spell}")) {
+                    known.insert(spell);
+                } else {
+                    unknown += 1;
+                }
+            }
+        }
+        assert_eq!(known.len(), SPELLS.len());
+        assert!(unknown > 0 && unknown * 4 < casts, "{unknown} of {casts}");
     }
 
     #[test]
