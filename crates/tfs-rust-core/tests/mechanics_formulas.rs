@@ -209,9 +209,11 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     assert_eq!(
         others,
         [
+            "npc/catalogs/gen_t_runes_free_s.lua",
+            "npc/catalogs/gen_t_runes_prem_s.lua",
             "npc/catalogs/gen_t_wands_free_s.lua",
             "npc/catalogs/gen_t_wands_prem_s.lua",
-            "npc/lib/wands_740.lua",
+            "npc/lib/shops_740.lua",
             "scripts/weapons/distance_weapons.lua",
         ]
         .map(PathBuf::from)

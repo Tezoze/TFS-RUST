@@ -1,14 +1,16 @@
--- 7.4 NPCs neither sell, buy nor give away the wands and rods of 7.6 (docs/740.md).
+-- 7.4 NPCs neither sell, buy nor give away the wands and rods of 7.6, and magic shops sell
+-- blank runes only (docs/740.md).
 --
--- The shop rules come from the two `gen_t_wands_*` catalogs, which are empty in this overlay.
+-- The shop rules come from the `gen_t_wands_*` and `gen_t_runes_*` catalogs, which are empty in
+-- this overlay.
 -- What is left sits in the NPCs' own scripts: the free first wand or rod, Haroun and Yaman
 -- buying them, and a few lines of talk. Rather than copying each script, this wraps
 -- `NpcDialogue`, drops the rules that hand over or price one of the ten items, and corrects
 -- the talk. Wyda's wooden spellwand is older than 7.6 and stays.
 
-NpcWands740 = NpcWands740 or {}
+NpcShops740 = NpcShops740 or {}
 -- Keep the engine constructor once: a reload of the NPC lib must not wrap the wrapper.
-NpcWands740.baseDialogue = NpcWands740.baseDialogue or NpcDialogue
+NpcShops740.baseDialogue = NpcShops740.baseDialogue or NpcDialogue
 
 local WANDS = {
 	[3065] = true, [3066] = true, [3067] = true, [3069] = true, [3070] = true,
@@ -23,6 +25,9 @@ local TALK = {
 	-- Asima, Sigurd, Tandros, Topsy, Xodet
 	["I'm selling life and mana fluids, runes, wands, rods and spellbooks."] =
 		"I'm selling life and mana fluids, runes and spellbooks.",
+	-- Every magic shop; Frans in his own way.
+	["I sell blank runes and spell runes."] = "I sell blank runes.",
+	["I sell blank ruuuuunes and spell ruuuuunes."] = "I sell blank ruuuuunes.",
 	-- Fenech
 	["I sell runes, wands, rods and spellbooks."] = "I sell runes and spellbooks.",
 	-- Frans
@@ -78,7 +83,7 @@ end
 
 function NpcDialogue(spec)
 	if type(spec) ~= "table" or type(spec.rules) ~= "table" then
-		return NpcWands740.baseDialogue(spec)
+		return NpcShops740.baseDialogue(spec)
 	end
 	local out = {}
 	for k, v in pairs(spec) do
@@ -88,5 +93,5 @@ function NpcDialogue(spec)
 	for _, rule in ipairs(spec.rules) do
 		out.rules[#out.rules + 1] = rule740(rule)
 	end
-	return NpcWands740.baseDialogue(out)
+	return NpcShops740.baseDialogue(out)
 end
