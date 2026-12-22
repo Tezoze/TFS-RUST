@@ -213,7 +213,7 @@ pub use config::ConfigManager;
 pub use container::{Container, ContainerError, ContainerRegistry, ContainerType, OpenContainer};
 pub use creature::{
     ChaseMode, CombatList, CombatListEntry, CreatureBase, CreatureKind, DamageMap, LightInfo,
-    Monster, MonsterAiPhase, Npc, Outfit, Player, PlayerEconomy, PlayerInventory,
+    LightMix, Monster, MonsterAiPhase, Npc, Outfit, Player, PlayerEconomy, PlayerInventory,
     PlayerPersistBaseline, PlayerSkills, PlayerSocial,
 };
 pub use cylinder::{

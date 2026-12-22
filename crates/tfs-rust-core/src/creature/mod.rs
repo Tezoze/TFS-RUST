@@ -21,7 +21,7 @@ pub mod vocation;
 
 pub use base::{ChaseMode, CombatList, CombatListEntry, CreatureBase, DamageMap, Outfit};
 pub use kind::CreatureKind;
-pub use light::LightInfo;
+pub use light::{LightInfo, LightMix};
 pub use monster::{Monster, MonsterAiConfig, MonsterAiPhase, MonsterState};
 pub use monster_combat::{
     MeleeDefenseSnapshot, MonsterCombatSnapshot, MonsterFieldType, MonsterSpell, SpellImpact,

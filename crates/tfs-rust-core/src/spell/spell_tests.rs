@@ -103,7 +103,7 @@ fn minimal_player(next_action_until: Option<u64>) -> Player {
         lastip: 0,
         equipment_slots: std::array::from_fn(|_| None),
         inventory_weight: 0,
-        items_light: crate::creature::LightInfo::default(),
+        items_light: crate::creature::LightMix::default(),
         internal_light: crate::creature::LightInfo::default(),
         inventory_abilities: [false; 11],
         dact_skills: [0; 7],

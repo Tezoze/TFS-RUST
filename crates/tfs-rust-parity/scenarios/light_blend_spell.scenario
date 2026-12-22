@@ -1,0 +1,21 @@
+# GetCreatureLight (info.cc:1218-1286) starts from the light spell, which is white, and mixes
+# the objects in. p1 casts "utevo lux" with a torch in the hand, then drops the torch. p3 logs in
+# with a wand and an orb, both of level 2, and no spell.
+name light_blend_spell
+seed 42
+beats 100
+arena 7
+player p1 0 0
+player p2 2 0
+player p3 -2 0
+vocation p1 druid
+level p1 20
+skill p1 magic 30
+mana p1 180 180
+learn p1 utevo lux
+equip p1 left 2921
+equip p3 left 3074
+equip p3 ammo 3060
+at 3 p1 say utevo lux
+at 60 p1 drop 2921 left 0 1
+wire

@@ -4,8 +4,7 @@
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
-use crate::creature::CreatureKind;
-use crate::creature::LightInfo;
+use crate::creature::{CreatureKind, LightInfo, LightMix};
 use crate::cylinder::CylinderLink;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
@@ -119,12 +118,12 @@ impl GameWorld {
             })
     }
 
-    /// TFS `Player::updateItemsLight` — `player.cpp` ~3411.
+    /// Mixes the light of everything in the body slots (`GetCreatureLight`, `info.cc:1241-1273`).
     pub(crate) fn update_player_items_light(&mut self, cid: CreatureId, internal: bool) {
         let Some(_) = self.creatures.player(cid) else {
             return;
         };
-        let mut max_light = LightInfo::default();
+        let mut mix = LightMix::default();
         for slot in 1u8..=11 {
             let Some(iid) = self.get_player_inventory_item(cid, slot) else {
                 continue;
@@ -132,30 +131,27 @@ impl GameWorld {
             let Some(item) = self.items.get(iid) else {
                 continue;
             };
-            let cur = self.item_light_info(item.item_type);
-            if cur.level > max_light.level {
-                max_light = cur;
-            }
+            mix = mix.with(self.item_light_info(item.item_type));
         }
         let changed = {
             let Some(p) = self.creatures.player_mut(cid) else {
                 return;
             };
             let prev = p.items_light;
-            p.items_light = max_light;
-            prev != max_light
+            p.items_light = mix;
+            prev != mix
         };
         if changed && !internal {
             self.change_creature_light(cid);
         }
     }
 
-    /// C++ `Player::getCreatureLight` — `player.cpp` ~3403: max of `internalLight` vs `itemsLight`.
+    /// `GetCreatureLight` (`info.cc:1218-1286`): the light spell mixed with the carried items.
     pub(crate) fn player_creature_light(&self, cid: CreatureId) -> LightInfo {
         self.creatures
             .get(cid)
             .and_then(|k| match k {
-                CreatureKind::Player(p) => Some(LightInfo::max_of(p.internal_light, p.items_light)),
+                CreatureKind::Player(p) => Some(p.items_light.with(p.internal_light).info()),
                 CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
             .unwrap_or_default()
@@ -427,38 +423,8 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests {
-    use super::LightInfo;
+    use super::{LightInfo, LightMix};
     use crate::creature::Player;
-
-    #[test]
-    fn light_info_max_picks_brighter() {
-        let a = LightInfo { level: 3, color: 1 };
-        let b = LightInfo {
-            level: 7,
-            color: 215,
-        };
-        assert_eq!(LightInfo::max_of(a, b), b);
-    }
-
-    /// Phase 4b — `Player::getCreatureLight` max(internal, items).
-    #[test]
-    fn player_creature_light_prefers_higher_of_internal_vs_items() {
-        let mut p = test_player_stub();
-        p.items_light = LightInfo { level: 3, color: 1 };
-        p.internal_light = LightInfo {
-            level: 8,
-            color: 215,
-        };
-        assert_eq!(
-            LightInfo::max_of(p.internal_light, p.items_light),
-            p.internal_light
-        );
-        p.internal_light = LightInfo::default();
-        assert_eq!(
-            LightInfo::max_of(p.internal_light, p.items_light),
-            p.items_light
-        );
-    }
 
     #[test]
     fn inventory_abilities_set_and_query() {
@@ -576,7 +542,7 @@ mod tests {
             lastip: 0,
             equipment_slots: std::array::from_fn(|_| None),
             inventory_weight: 0,
-            items_light: LightInfo::default(),
+            items_light: LightMix::default(),
             internal_light: LightInfo::default(),
             inventory_abilities: [false; 11],
             dact_skills: [0; 7],

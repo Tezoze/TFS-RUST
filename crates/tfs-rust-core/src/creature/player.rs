@@ -12,7 +12,7 @@ use tfs_rust_db::{ItemRecord, VipEntry};
 use crate::ids::ItemId;
 
 use crate::creature::base::CreatureBase;
-use crate::creature::light::LightInfo;
+use crate::creature::light::{LightInfo, LightMix};
 use crate::creature::vocation::{
     VocationProfile, base_walk_speed, experience_to_next_level, total_experience_for_level,
 };
@@ -260,7 +260,7 @@ pub struct Player {
     /// Sum of `Item::getWeight` for slots 1–10 + store inbox contents — `Player::inventoryWeight` (`player.cpp`).
     pub inventory_weight: u32,
     /// Max light from equipped items — `Player::itemsLight` (`player.h`).
-    pub items_light: LightInfo,
+    pub items_light: LightMix,
     /// Condition / spell light — `Creature::internalLight` (`creature.h`).
     /// `Player::getCreatureLight` returns max(internal, items).
     pub internal_light: LightInfo,
