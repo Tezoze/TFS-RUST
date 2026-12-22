@@ -57,6 +57,9 @@ impl GameWorld {
         if self.creatures.get(target).is_some_and(|k| k.base().is_dead) {
             return 0;
         }
+        // The callers pass `GetCreature(origin)`: poison, fire or a field whose maker has left
+        // the game has no attacker, so it wakes no monster (`DamageStimulus`).
+        let attacker = attacker.filter(|&a| self.creatures.contains_key(a));
         let healing = damage.primary.1 > 0 || damage.secondary.1 > 0;
         if params.apply_condition.is_none() {
             self.note_party_activity(attacker, target, healing);

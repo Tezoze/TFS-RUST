@@ -477,6 +477,15 @@ impl GameWorld {
                         TodoExecuteKind::Wait
                     }
                 } else {
+                    // `TCreature::Move` delays the attack for any creature it is to move, before
+                    // it looks where that one is by now.
+                    if let Some(crate::thing::Thing::Creature(moved)) = bound
+                        && moved != cid
+                        && self.creatures.contains_key(moved)
+                        && let Some(k) = self.creatures.get_mut(cid)
+                    {
+                        k.base_mut().delay_attack_ms(self.clock.server_ms, 2000);
+                    }
                     self.apply_todo_result_catch(cid, ReturnValue::NotPossible);
                     TodoExecuteKind::Wait
                 }

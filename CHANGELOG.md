@@ -65,6 +65,8 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — On a non-PvP world, area spells of players no longer hurt other players or their summons, nor do spells of a player's summon; before, only runes and attacks were checked. Applies to all versions. Lab scenario: `spell_area_nonpvp`.
 - 2026-12-23 — After the last spear is thrown, an item that lands in the empty hand (made arrows or food, or picked up) no longer delays the next attack by two seconds, unless it is a weapon. Applies to all versions. Lab scenario: `item_after_last_throw`.
 - 2026-12-23 — Healing spells leave a player alone who has just died and still lies on the map. Applies to all versions. Lab scenario: `heal_dead_body`.
+- 2026-12-23 — Poison, fire or energy that goes on after whoever caused it has left the game no longer wakes the monster it burns. Applies to all versions. Lab scenario: `poison_of_a_gone_caster`.
+- 2026-12-23 — Dragging a creature delays your next attack by two seconds even when it has stepped away in the meantime. Applies to all versions. Lab scenario: `failed_push_delays_attack`.
 
 ### Item rules
 

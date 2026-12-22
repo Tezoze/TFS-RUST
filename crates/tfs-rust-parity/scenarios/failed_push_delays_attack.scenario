@@ -1,0 +1,20 @@
+# Dragging another creature delays the next attack by two seconds even when the push fails, because the
+# creature has stepped away or the square is taken (cract.c TCreature::Move calls DelayAttack first).
+name failed_push_delays_attack
+seed 5
+beats 330
+arena 9
+player p1 0 0
+vocation p1 knight
+level p1 40
+player p2 1 0
+player p3 -1 1
+item 1949 -2 1
+monster m1 cyclops 0 -2
+hp p1 9000 9000
+at 40 p1 attack m1
+at 100 p1 move 99 1 0 2 0
+at 110 p2 path e e e
+at 200 p1 move 99 -1 1 -2 1
+at 290 p1 move 99 -1 1 -1 2
+wire
