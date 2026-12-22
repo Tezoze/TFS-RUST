@@ -671,6 +671,9 @@ pub struct MechanicsProfile {
     /// floor, stays alive and its spawn makes a new one. `None` removes a monster that is out of its
     /// home, `MonsterhomeInRange` (docs/740.md).
     pub overspawn_range: Option<i32>,
+    /// A player steps onto a stack at most one box higher than their own. 7.4 only: since 7.5 the
+    /// height of a stack does not matter on the same floor (docs/740.md).
+    pub climb_one_box_at_a_time: bool,
     /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
     /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
     /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
@@ -1200,6 +1203,7 @@ impl MechanicsProfile {
                 only_top_item_moves: version.raw() >= 750,
                 rope_spots_can_be_blocked: version.raw() < 750,
                 overspawn_range: (version.raw() < 750).then_some(10),
+                climb_one_box_at_a_time: version.raw() < 750,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
@@ -1327,6 +1331,7 @@ impl MechanicsProfile {
                 only_top_item_moves: true,
                 rope_spots_can_be_blocked: false,
                 overspawn_range: None,
+                climb_one_box_at_a_time: false,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,

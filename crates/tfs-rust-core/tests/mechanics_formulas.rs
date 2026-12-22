@@ -192,6 +192,8 @@ fn mechanics_740_differs_from_772_only_where_listed() {
         (Some(10), None)
     );
     old.overspawn_range = base.overspawn_range;
+    assert!(old.climb_one_box_at_a_time && !base.climb_one_box_at_a_time);
+    old.climb_one_box_at_a_time = base.climb_one_box_at_a_time;
     assert_eq!(old, base);
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);

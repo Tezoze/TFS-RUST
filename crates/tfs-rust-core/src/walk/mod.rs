@@ -275,6 +275,7 @@ fn is_adjacent_move(
     }
 }
 
+mod box_climb_740;
 mod floor_rules;
 pub(crate) mod walk_tile;
 mod walk_timing;
@@ -1998,6 +1999,9 @@ impl GameWorld {
         let mut flags = flags_in;
         if is_player {
             match self.player_move_possible_push(cid, dest_pos, current_pos, false) {
+                Ok(true) if box_climb_740::stack_too_high(self, current_pos, dest_pos) => {
+                    return Err(ReturnValue::NotPossible);
+                }
                 Ok(true) => {}
                 Ok(false) if !is_diagonal(direction) => {
                     match try_player_elevation_climb(self, cid, current_pos, dest_pos) {
@@ -2584,6 +2588,7 @@ impl GameWorld {
             cid: CreatureId,
         }
         let ctx = PathCtx { world: self, cid };
+        let is_player = self.creatures.player(cid).is_some();
         let mut scratch = self.scratch.tshortway.borrow_mut();
         let path = get_path_matching(
             &self.map,
@@ -2596,7 +2601,10 @@ impl GameWorld {
                 let Some(tile) = ctx.world.map.get_tile(pos) else {
                     return false;
                 };
+                // The search does not know the step's origin, so 7.4 heights are measured from
+                // where the player stands now.
                 tile_query_add_creature(ctx.world, tile, ctx.cid, PATHFIND_WALK_FLAGS).is_ok()
+                    && !(is_player && box_climb_740::stack_too_high(ctx.world, start, pos))
             },
             |pos| {
                 let Some(tile) = ctx.world.map.get_tile(pos) else {

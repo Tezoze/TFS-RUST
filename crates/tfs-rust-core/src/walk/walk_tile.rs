@@ -115,7 +115,7 @@ fn tile_is_climb_air(world: &GameWorld, pos: Position) -> bool {
     !tile_has_bank(world, body) && !tile_has_unpass(world, body)
 }
 
-fn tile_get_height(world: &GameWorld, pos: Position) -> i32 {
+pub(crate) fn tile_get_height(world: &GameWorld, pos: Position) -> i32 {
     world.map.get_tile(pos).map_or(0, |t| {
         tile_elevation_sum(t.body(), world.items_db.as_ref(), &world.items)
     })
