@@ -109,7 +109,7 @@ fn normalize_lua_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// Load `data/formulas/<clientVersion>.lua` into the **game** Lua VM so scripts can read
+/// Load `data/formulas/<mechanicsVersion>.lua` into the **game** Lua VM so scripts can read
 /// the era's `formulas` and `rules` tables.
 ///
 /// Same source file the core `load_mechanics` parser uses (separate VM for
@@ -117,9 +117,9 @@ fn normalize_lua_newlines(text: &str) -> String {
 pub fn inject_era_formulas(
     runtime: &LuaRuntime,
     data_dir: &Path,
-    client_version: u16,
+    version: u16,
 ) -> Result<(), LuaError> {
-    let path = era_formulas_path(data_dir, client_version);
+    let path = era_formulas_path(data_dir, version);
     if let Err(e) = std::fs::metadata(&path) {
         return Err(LuaError::ScriptIo(
             path.display().to_string(),
@@ -128,7 +128,7 @@ pub fn inject_era_formulas(
     }
     runtime.sync_instruction_budget();
     crate::instruction_budget::with_lua_instruction_budget(&runtime.lua, || {
-        exec_era_formulas(&runtime.lua, data_dir, client_version)
+        exec_era_formulas(&runtime.lua, data_dir, version)
     })
     .map_err(LuaError::Init)
 }

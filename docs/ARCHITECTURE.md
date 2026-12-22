@@ -42,7 +42,8 @@ Mechanics are the same for every client version. Two seams keep the versions apa
 | `ProtocolVersion` / `ProtocolCodec` | `tfs-rust-common`, `tfs-rust-net` | Packet layout per client (7.72, 8.0, 10.98) |
 | `MechanicsProfile` | `tfs-rust-core` | Features that only exist in later clients, behind version checks |
 
-`clientVersion` in `config.lua` selects the codec and the data: `data/` is the 7.72 base, and
+`clientVersion` in `config.lua` selects the codec. `mechanicsVersion` selects the rules and
+the data, and defaults to `clientVersion`; `740` runs 7.4 rules on the 7.72 client: `data/` is the 7.72 base, and
 `data/versions/<version>/` holds what a later version changed (scripts, creatures, NPCs and
 `item_changes.ron` on top of `data/items/items.ron`). See
 [860/DATA_OVERLAYS.md](860/DATA_OVERLAYS.md).

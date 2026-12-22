@@ -340,12 +340,17 @@ impl LuaRuntime {
         })
     }
 
-    /// Load scripts through the version overlays of `paths` and set the `CLIENT_VERSION`
-    /// global (e.g. 860) for scripts with small per-version differences.
+    /// Load scripts through the version overlays of `paths` and set the globals for
+    /// scripts with small per-version differences: `MECHANICS_VERSION` (rules, e.g. 740) and
+    /// `CLIENT_VERSION` (packets, e.g. 772). They differ only for 7.4 rules.
     pub fn set_data_paths(&self, paths: tfs_rust_common::DataPaths) -> Result<(), LuaError> {
-        self.lua
-            .globals()
-            .set("CLIENT_VERSION", i64::from(paths.version().raw()))
+        let version = paths.version();
+        let globals = self.lua.globals();
+        globals
+            .set("CLIENT_VERSION", i64::from(version.client().raw()))
+            .map_err(LuaError::Init)?;
+        globals
+            .set("MECHANICS_VERSION", i64::from(version.raw()))
             .map_err(LuaError::Init)?;
         *self.data_paths.borrow_mut() = Some(paths);
         Ok(())

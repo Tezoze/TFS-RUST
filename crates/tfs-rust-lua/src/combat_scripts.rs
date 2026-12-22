@@ -402,16 +402,20 @@ mod tests {
     }
 
     #[test]
-    fn client_version_global_follows_the_data_paths() {
-        let runtime = LuaRuntime::new().expect("runtime");
-        runtime
-            .set_data_paths(tfs_rust_common::DataPaths::base(
-                workspace_data_root(),
-                tfs_rust_common::ProtocolVersion::V860,
-            ))
-            .expect("data paths");
-        let v: i64 = runtime.lua.globals().get("CLIENT_VERSION").expect("global");
-        assert_eq!(v, 860);
+    fn version_globals_follow_the_data_paths() {
+        use tfs_rust_common::{DataPaths, MechanicsVersion, ProtocolVersion};
+        for (version, client, rules) in [
+            (ProtocolVersion::V860.into(), 860, 860),
+            (MechanicsVersion::V740, 772, 740),
+        ] {
+            let runtime = LuaRuntime::new().expect("runtime");
+            runtime
+                .set_data_paths(DataPaths::base(workspace_data_root(), version))
+                .expect("data paths");
+            let global = |name: &str| -> i64 { runtime.lua.globals().get(name).expect("global") };
+            assert_eq!(global("CLIENT_VERSION"), client);
+            assert_eq!(global("MECHANICS_VERSION"), rules);
+        }
     }
 
     /// Integration test: all spell scripts in `data/scripts/spells/` load

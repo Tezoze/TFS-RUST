@@ -5,6 +5,10 @@
 
 -- Protocol (772 = 7.72 default, 1098 = 10.98). Override: TFS_PROTOCOL_VERSION.
 clientVersion = 772
+-- Rules and data, when they differ from the client: 740 plays 7.4 rules on the 7.72 client.
+-- Left out, the client's own version is used. Override: TFS_MECHANICS_VERSION.
+-- 740 is a work in progress: today it plays exactly like 772.
+-- mechanicsVersion = 740
 
 -- Network. TFS_LOGIN_ADDR / TFS_GAME_ADDR override binds; TFS_PUBLIC_IP /
 -- TFS_GAME_PORT override what the character list advertises.

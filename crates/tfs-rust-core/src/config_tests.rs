@@ -309,6 +309,24 @@ fn protocol_version_rejects_unsupported() {
 }
 
 #[test]
+fn mechanics_version_defaults_to_the_client() {
+    let cfg = config_from_lua("clientVersion = 860");
+    let v = mechanics_version_from_config(&cfg, ProtocolVersion::V860).expect("default");
+    assert_eq!(v, ProtocolVersion::V860.into());
+}
+
+#[test]
+fn mechanics_version_740_runs_on_the_772_client_only() {
+    let cfg = config_from_lua("clientVersion = 772\nmechanicsVersion = 740");
+    let client = protocol_version_from_config(&cfg).expect("client");
+    let v = mechanics_version_from_config(&cfg, client).expect("740");
+    assert_eq!(v, MechanicsVersion::V740);
+    assert_eq!(client, ProtocolVersion::V772);
+    let err = mechanics_version_from_config(&cfg, ProtocolVersion::V860).expect_err("wrong client");
+    assert!(matches!(err, TfsRustError::Config(_)));
+}
+
+#[test]
 fn map_name_defaults_to_forgotten() {
     let cfg = config_from_lua("");
     assert_eq!(cfg.map_name().expect("default"), "forgotten");

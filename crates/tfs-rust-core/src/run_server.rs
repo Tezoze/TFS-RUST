@@ -19,7 +19,7 @@ use tfs_rust_net::{
 
 use crate::config::{
     ConfigManager, DbConfig, MysqlPoolConfig, NetConfig, password_hash_config_from,
-    resolve_protocol_version,
+    resolve_mechanics_version, resolve_protocol_version,
 };
 use crate::event_dispatcher::NullEventDispatcher;
 use crate::game_loop::{ShutdownSignal, run_game_loop, wait_for_shutdown_signal};
@@ -111,6 +111,8 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         .map_err(|e| anyhow::anyhow!("config password hash settings: {e}"))?;
     let protocol_version = resolve_protocol_version(config.as_ref())
         .map_err(|e| anyhow::anyhow!("config protocol version: {e}"))?;
+    let mechanics_version = resolve_mechanics_version(config.as_ref(), protocol_version)
+        .map_err(|e| anyhow::anyhow!("config mechanics version: {e}"))?;
     let codec =
         Codec::from_version(protocol_version).map_err(|e| anyhow::anyhow!("wire codec: {e}"))?;
     let protocol_caps = protocol_version.caps();
@@ -119,6 +121,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let free_premium = config.get_bool("freePremium").unwrap_or(false);
     info!(
         version = %protocol_version,
+        mechanics = %mechanics_version,
         ?protocol_caps,
         free_premium,
         "protocol version"
@@ -130,7 +133,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let data_path = PathBuf::from(&data_dir);
     let map_rel = resolve_map_relative_path(config.as_ref(), &data_path, &data_dir)?;
     let mut content =
-        tfs_rust_content::pipeline::load_all(&data_path, Some(map_rel.as_str()), protocol_version)
+        tfs_rust_content::pipeline::load_all(&data_path, Some(map_rel.as_str()), mechanics_version)
             .await
             .map_err(|e| anyhow::anyhow!("content load: {e}"))?;
 
@@ -180,8 +183,8 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         weapon_registry,
         spell_registry,
         npc_database,
-    } = boot_lua(&config, &data_path, protocol_version, &mut items_db)?;
-    let mechanics = crate::formulas::load_mechanics(&data_path, protocol_version);
+    } = boot_lua(&config, &data_path, mechanics_version, &mut items_db)?;
+    let mechanics = crate::formulas::load_mechanics(&data_path, mechanics_version);
     debug!(profile = ?mechanics.profile, hooks = ?mechanics.hooks, "mechanics profile");
     // Phase 7: both eras run on the single unified beat loop (`run_game_loop`).
     // The 1098 reactive loop (`run_game_loop_1098`) + `walk_wake_tx`/`sleep_until` walk
@@ -243,7 +246,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     world.spells = Arc::new(spell_registry);
     {
         let compiled = tfs_rust_lua::compile_native_spell_combats_in(
-            &tfs_rust_common::DataPaths::for_version(&data_path, protocol_version),
+            &tfs_rust_common::DataPaths::for_version(&data_path, mechanics_version),
         );
         let native_spell_count = compiled.len();
         world.native_spell_combats =
@@ -724,7 +727,7 @@ struct LuaBoot {
 fn boot_lua(
     config: &Rc<ConfigManager>,
     data_path: &Path,
-    protocol_version: tfs_rust_common::ProtocolVersion,
+    mechanics_version: tfs_rust_common::MechanicsVersion,
     items_db: &mut Arc<tfs_rust_content::items::ItemDatabase>,
 ) -> anyhow::Result<LuaBoot> {
     let (events, chat_channels, weapon_registry, spell_registry, npc_database): (
@@ -773,11 +776,12 @@ fn boot_lua(
             }
 
             // Version overlays (`data/versions/<v>/`): weapons, spells, actions and NPCs
-            // list their files through them; `CLIENT_VERSION` is set for scripts.
-            let data_paths = tfs_rust_common::DataPaths::for_version(data_path, protocol_version);
+            // list their files through them; `CLIENT_VERSION` and `MECHANICS_VERSION` are
+            // set for scripts.
+            let data_paths = tfs_rust_common::DataPaths::for_version(data_path, mechanics_version);
             tracing::info!(overlays = ?data_paths.overlays(), "data overlays");
             if let Err(e) = lua_runtime.set_data_paths(data_paths) {
-                tracing::warn!("CLIENT_VERSION global not set: {e}");
+                tracing::warn!("version globals not set: {e}");
             }
 
             // Load chat channels from Lua scripts (CH-4)
@@ -823,8 +827,8 @@ fn boot_lua(
                 anyhow::bail!("lib-stage load failed: {e}");
             }
             // Gap 6: the era's `formulas` and `rules` tables for scripts, from
-            // `data/formulas/<clientVersion>.lua` — same file `load_mechanics` parses.
-            if let Err(e) = inject_era_formulas(&lua_runtime, data_path, protocol_version.raw()) {
+            // `data/formulas/<mechanicsVersion>.lua` — same file `load_mechanics` parses.
+            if let Err(e) = inject_era_formulas(&lua_runtime, data_path, mechanics_version.raw()) {
                 tracing::error!("Era formulas inject failed: {e}. Aborting startup.");
                 anyhow::bail!("era formulas inject failed: {e}");
             }

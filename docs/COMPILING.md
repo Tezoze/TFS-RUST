@@ -82,7 +82,8 @@ mysqlDatabase = "forgottenserver"
 mysqlPort = 3306
 ```
 
-`clientVersion` selects the protocol: `772` (default) or `800`. Every other key is
+`clientVersion` selects the protocol: `772` (default) or `800`. `mechanicsVersion` selects the
+rules when they differ from the client (`740` on `772`). Every other key is
 documented in `config.lua.dist`.
 
 Environment variables override the config file:

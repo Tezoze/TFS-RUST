@@ -5,7 +5,7 @@ use mlua::{Lua, Value};
 use std::path::Path;
 use tfs_rust_common::error::{Result, TfsRustError};
 use tfs_rust_common::saturate;
-use tfs_rust_common::{ProtocolVersion, WorldType, protocol_version_from_i64};
+use tfs_rust_common::{MechanicsVersion, ProtocolVersion, WorldType, protocol_version_from_i64};
 use tracing::info;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -870,6 +870,29 @@ pub fn resolve_protocol_version(cfg: &ConfigManager) -> Result<ProtocolVersion> 
         return protocol_version_from_i64(raw).map_err(TfsRustError::Config);
     }
     protocol_version_from_config(cfg)
+}
+
+/// `config.lua` `mechanicsVersion`: whose rules and data to use. Default: the client's own.
+pub fn mechanics_version_from_config(
+    cfg: &ConfigManager,
+    client: ProtocolVersion,
+) -> Result<MechanicsVersion> {
+    let raw = get_i64_or(cfg, "mechanicsVersion", i64::from(client.raw()))?;
+    MechanicsVersion::for_client(raw, client).map_err(TfsRustError::Config)
+}
+
+/// `TFS_MECHANICS_VERSION` env overrides `config.lua` `mechanicsVersion`.
+pub fn resolve_mechanics_version(
+    cfg: &ConfigManager,
+    client: ProtocolVersion,
+) -> Result<MechanicsVersion> {
+    if let Ok(env) = std::env::var("TFS_MECHANICS_VERSION") {
+        let raw: i64 = env
+            .parse()
+            .map_err(|_| TfsRustError::Config(format!("TFS_MECHANICS_VERSION invalid: {env:?}")))?;
+        return MechanicsVersion::for_client(raw, client).map_err(TfsRustError::Config);
+    }
+    mechanics_version_from_config(cfg, client)
 }
 
 /// Strip `.otbm` and empty/whitespace from `mapName`.

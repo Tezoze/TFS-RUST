@@ -1,6 +1,6 @@
 //! Per-version data overlays.
 //!
-//! `data/` is the 7.72 base. A client version that changed scripts or creatures has an
+//! `data/` is the 7.72 base. A version that changed scripts or creatures has an
 //! overlay folder, `data/versions/<version>/`, holding only the files that differ (same
 //! relative paths as in `data/`). Loaders list their files through [`DataPaths::files`],
 //! which merges the chain: the most specific overlay wins, then the next, then the base.
@@ -9,13 +9,13 @@
 //! `data/versions/<version>/removed.txt` (one path relative to `data/` per line, `#`
 //! starts a comment). A removal applies to the layers below the overlay that lists it.
 //!
-//! The chains are explicit (`overlay_chain`): 8.60 inherits 8.0, while 7.72 and 10.98
-//! use the base alone.
+//! The chains are explicit (`overlay_chain`): 8.60 inherits 8.0, 7.4 has its own
+//! folder, while 7.72 and 10.98 use the base alone.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::ProtocolVersion;
+use crate::MechanicsVersion;
 
 /// Folder under `data/` that holds the overlays.
 pub const VERSIONS_DIR: &str = "versions";
@@ -25,15 +25,16 @@ pub const REMOVED_FILE: &str = "removed.txt";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataPaths {
     root: PathBuf,
-    version: ProtocolVersion,
+    version: MechanicsVersion,
     /// Least specific first (the order they are applied in).
     overlays: Vec<PathBuf>,
 }
 
 impl DataPaths {
     /// Overlay versions for `version`, most specific first.
-    pub fn overlay_chain(version: ProtocolVersion) -> &'static [u16] {
-        match version.raw() {
+    pub fn overlay_chain(version: impl Into<MechanicsVersion>) -> &'static [u16] {
+        match version.into().raw() {
+            740 => &[740],
             800 => &[800],
             860 => &[860, 800],
             _ => &[],
@@ -41,17 +42,18 @@ impl DataPaths {
     }
 
     /// `root` alone, with no overlays (tests, tools, staging copies).
-    pub fn base(root: impl Into<PathBuf>, version: ProtocolVersion) -> Self {
+    pub fn base(root: impl Into<PathBuf>, version: impl Into<MechanicsVersion>) -> Self {
         Self {
             root: root.into(),
-            version,
+            version: version.into(),
             overlays: Vec::new(),
         }
     }
 
     /// `root` plus the overlays of `version` that exist on disk.
-    pub fn for_version(root: impl Into<PathBuf>, version: ProtocolVersion) -> Self {
+    pub fn for_version(root: impl Into<PathBuf>, version: impl Into<MechanicsVersion>) -> Self {
         let root = root.into();
+        let version = version.into();
         let overlays = Self::overlay_chain(version)
             .iter()
             .rev()
@@ -69,7 +71,7 @@ impl DataPaths {
         &self.root
     }
 
-    pub fn version(&self) -> ProtocolVersion {
+    pub fn version(&self) -> MechanicsVersion {
         self.version
     }
 
@@ -136,6 +138,7 @@ fn read_removed(overlay: &Path) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ProtocolVersion;
 
     fn write(root: &Path, rel: &str, text: &str) {
         let p = root.join(rel);
@@ -208,6 +211,23 @@ mod tests {
             assert!(dp.overlays().is_empty());
             assert_eq!(read(&dp.files("scripts/weapons", false)), ["base", "base"]);
         }
+    }
+
+    #[test]
+    fn the_740_overlay_reaches_only_740() {
+        let dir = tree();
+        write(
+            dir.path(),
+            "versions/740/removed.txt",
+            "scripts/weapons/rods.lua\n",
+        );
+        write(dir.path(), "versions/740/scripts/weapons/wands.lua", "740");
+        let weapons = |v: MechanicsVersion| {
+            read(&DataPaths::for_version(dir.path(), v).files("scripts/weapons", false))
+        };
+        assert_eq!(weapons(MechanicsVersion::V740), ["740"]);
+        assert_eq!(weapons(ProtocolVersion::V772.into()), ["base", "base"]);
+        assert_eq!(weapons(ProtocolVersion::V800.into()), ["800", "base"]);
     }
 
     #[test]

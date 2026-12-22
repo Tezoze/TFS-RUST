@@ -1,5 +1,5 @@
 ---@meta
--- The `formulas` and `rules` globals set by `data/formulas/<clientVersion>.lua`.
+-- The `formulas` and `rules` globals set by `data/formulas/<mechanicsVersion>.lua`.
 -- Generated from the loader's key list (`crates/tfs-rust-core/src/formulas/layout.rs`).
 -- Do not edit. Regenerate with:
 --   TFS_WRITE_FORMULAS_DEFS=1 cargo test -p tfs-rust-core formulas_defs

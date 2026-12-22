@@ -12,7 +12,7 @@ use crate::spawns::load_spawn_xml;
 use crate::vocations::VocationRegistry;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tfs_rust_common::ProtocolVersion;
+use tfs_rust_common::MechanicsVersion;
 use tfs_rust_common::error::Result;
 use tracing::info;
 
@@ -42,7 +42,7 @@ pub struct Content {
 pub async fn load_all(
     data_dir: &Path,
     map_otbm_relative: Option<&str>,
-    version: ProtocolVersion,
+    version: MechanicsVersion,
 ) -> Result<Content> {
     info!(
         version = version.raw(),

@@ -165,3 +165,35 @@ fn shipped_800_formulas_are_772_plus_the_7_8_to_8_0_rules() {
     assert_eq!(era_800, loaded_772.profile);
     assert!(loaded_800.hooks.weapon_damage(10, 50, 1, 8).is_none());
 }
+
+/// 7.4 rules start as 7.72: same numbers, items and files until a change is added on purpose.
+/// Replace the matching part of this test when 7.4 gets its first difference.
+#[test]
+fn mechanics_740_still_equals_772() {
+    use tfs_rust_common::{DataPaths, MechanicsVersion};
+    use tfs_rust_content::items::ItemDatabase;
+
+    let dir = data_dir();
+    let v772 = MechanicsVersion::from(ProtocolVersion::V772);
+    assert_eq!(
+        load_mechanics(&dir, MechanicsVersion::V740).profile,
+        load_mechanics(&dir, v772).profile
+    );
+    let files = |v| DataPaths::for_version(&dir, v);
+    assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);
+    assert!(files(v772).overlays().is_empty());
+    for folder in ["scripts", "monster", "npc"] {
+        assert_eq!(
+            files(MechanicsVersion::V740).files(folder, true),
+            files(v772).files(folder, true),
+            "{folder}"
+        );
+    }
+    let items = |v| {
+        ItemDatabase::load_version(&dir, v)
+            .expect("items")
+            .items
+            .len()
+    };
+    assert_eq!(items(MechanicsVersion::V740), items(v772));
+}

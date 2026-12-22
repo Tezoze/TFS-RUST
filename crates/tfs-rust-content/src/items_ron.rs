@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use tfs_rust_common::error::{Result, TfsRustError};
-use tfs_rust_common::{DataPaths, ProtocolVersion};
+use tfs_rust_common::{DataPaths, MechanicsVersion};
 
 use crate::items::{ItemDatabase, apply_xml_attribute, link_bed_transforms};
 use crate::otb::ItemType;
@@ -479,7 +479,7 @@ impl ItemDatabase {
 
     /// The catalog of `version`: the base plus the `item_changes.ron` of every overlay of
     /// the version ([`DataPaths::overlay_chain`]), least specific first.
-    pub fn load_version(data_dir: &Path, version: ProtocolVersion) -> Result<Self> {
+    pub fn load_version(data_dir: &Path, version: impl Into<MechanicsVersion>) -> Result<Self> {
         let base = Self::base_path(data_dir);
         let mut items = catalog_rows(&read(&base)?, &base)?;
         for overlay in DataPaths::for_version(data_dir, version).overlays() {
@@ -995,6 +995,7 @@ fn push_bool(out: &mut Vec<(&str, String)>, key: &'static str, value: Option<boo
 mod tests {
     use super::*;
     use tfs_rust_common::ItemTypeId;
+    use tfs_rust_common::ProtocolVersion;
 
     fn data_dir() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")

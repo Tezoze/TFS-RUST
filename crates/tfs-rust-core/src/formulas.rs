@@ -1,6 +1,6 @@
 //! Era-tunable game-mechanics profile (`MechanicsProfile`) + Lua formula engine.
 //!
-//! Parallel to the wire `ProtocolCaps`: one struct selected by `clientVersion`. Shared 772 corpus
+//! Parallel to the wire `ProtocolCaps`: one struct selected by `mechanicsVersion`. Shared 772 corpus
 //! for pathing, spawn, and weakest-target (not formula knobs). Later-era extras are gated.
 //! No `if version` checks scatter through `tfs-rust-core` — the game thread reads this profile.
 //!
@@ -29,7 +29,7 @@ use std::path::Path;
 use tfs_rust_common::saturate;
 
 use mlua::{Lua, Value};
-use tfs_rust_common::ProtocolVersion;
+use tfs_rust_common::MechanicsVersion;
 
 use crate::skill_timer::SkillTimers;
 
@@ -1047,11 +1047,12 @@ impl MechanicsProfile {
     }
 
     /// Built-in defaults per era — fallback when `data/formulas/<v>.lua` is absent.
-    pub fn for_version(version: ProtocolVersion) -> Self {
+    pub fn for_version(version: impl Into<MechanicsVersion>) -> Self {
+        let version = version.into();
         let mut p = match version.raw() {
-            // 800 and 860 share this profile; each later mechanic is gated on the client
+            // 740, 800 and 860 share this profile; each later mechanic is gated on the client
             // version the wiki dates it to (`docs/860/README.md`). Data files override.
-            772 | 800 | 860 => Self {
+            740 | 772 | 800 | 860 => Self {
                 beat_ms: 50,
                 // 772 `.tibia` config sets Beat=50 (config.cc:187 overrides default 200);
                 // `NotifyGo` quantizes step delay to `Beat` (cract.cc:1534).
@@ -1352,7 +1353,7 @@ pub struct Mechanics {
 
 impl Mechanics {
     /// Built-in defaults for `version`, no Tier-2 overrides (used by tests / missing-file fallback).
-    pub fn for_version(version: ProtocolVersion) -> Self {
+    pub fn for_version(version: impl Into<MechanicsVersion>) -> Self {
         Self {
             profile: MechanicsProfile::for_version(version),
             hooks: FormulaHooks::default(),
@@ -1530,13 +1531,14 @@ fn bool_or(table: &mlua::Table, key: &str, default: bool) -> bool {
     }
 }
 
-/// Load `data/formulas/<clientVersion>.lua` into [`Mechanics`]. Missing file → built-in
+/// Load `data/formulas/<mechanicsVersion>.lua` into [`Mechanics`]. Missing file → built-in
 /// [`MechanicsProfile::for_version`] defaults with no Tier-2 hooks.
 ///
 /// Tier-1 constants come from the global `formulas = { … }` table; Tier-2 overrides are global
 /// functions (`getWeaponDamage`, …). All values default to the era profile when absent, so a
 /// partial script only overrides what it sets — never a magic number buried in Rust (R11).
-pub fn load_mechanics(data_dir: &Path, version: ProtocolVersion) -> Mechanics {
+pub fn load_mechanics(data_dir: &Path, version: impl Into<MechanicsVersion>) -> Mechanics {
+    let version = version.into();
     let path = data_dir
         .join("formulas")
         .join(format!("{}.lua", version.raw()));
@@ -1848,6 +1850,7 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tfs_rust_common::ProtocolVersion;
 
     #[test]
     fn defaults_1098_match_today_constants() {

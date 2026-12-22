@@ -17,10 +17,14 @@ data/versions/860/removed.txt               base files 8.60 does not have
 
 | Version | Overlays, most specific first |
 |---------|-------------------------------|
+| 740 | `740` |
 | 772 | none |
 | 800 | `800` |
 | 860 | `860`, `800` |
 | 1098 | none |
+
+The version is `mechanicsVersion` from `config.lua`, which defaults to `clientVersion`. 740
+is the only one that differs from its client (772); any other mix is refused at start.
 
 A folder that does not exist is skipped, so a chain costs nothing until it has files.
 
@@ -31,8 +35,8 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
   comment) that the version does not have. A removal applies to the layers below.
 - Files are loaded in the order of their path relative to the loader's folder, so an
   unchanged base loads in the same order as before.
-- Scripts can read `CLIENT_VERSION` (e.g. `860`) for one-line differences. Use it for
-  small logic only; data tables belong in an overlay file.
+- Scripts can read `MECHANICS_VERSION` (rules, e.g. `740`) and `CLIENT_VERSION` (packets,
+  e.g. `772`) for one-line differences. They differ only for 7.4. Use them for small logic only; data tables belong in an overlay file.
 - Formulas (`data/formulas/<version>.lua`) are per-version files, but one can build on another:
   `860.lua` sets `formulas.base = 800` and lists only what changed after 8.0.
 - Items are merged by field, not by file. See below.

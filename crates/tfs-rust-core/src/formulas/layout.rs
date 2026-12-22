@@ -435,7 +435,7 @@ fn emit_defs() -> String {
 
     let mut out = String::from(
         "---@meta\n\
-         -- The `formulas` and `rules` globals set by `data/formulas/<clientVersion>.lua`.\n\
+         -- The `formulas` and `rules` globals set by `data/formulas/<mechanicsVersion>.lua`.\n\
          -- Generated from the loader's key list (`crates/tfs-rust-core/src/formulas/layout.rs`).\n\
          -- Do not edit. Regenerate with:\n\
          --   TFS_WRITE_FORMULAS_DEFS=1 cargo test -p tfs-rust-core formulas_defs\n",
