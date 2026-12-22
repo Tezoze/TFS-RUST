@@ -524,6 +524,10 @@ impl GameWorld {
         if delay == 0 {
             return false;
         }
+        // `Delay > 0` with `Stop` set drops the list at once (`cract.cc:813-817`).
+        if self.player_attack_ended_by_stop(cid) {
+            return true;
+        }
         // `Execute` re-inserts the same `TDAttack` after `CalculateDelay` (`cract.cc:794-800`);
         // the list is unchanged, so no second `ToDoWait(100)` goes in front of it.
         if let Some(k) = self.creatures.get_mut(cid)
@@ -567,6 +571,9 @@ impl GameWorld {
         // runs dry, so `Execute` clears it and calls `IdleStimulus` (`cract.cc:783-801`),
         // which queues the next `ToDoAttack` (`crplayer.cc:388-405`).
         if following {
+            if self.player_attack_ended_by_stop(cid) {
+                return TodoExecuteKind::AttackDeferred;
+            }
             if self.creature_todo_queue_empty(cid) {
                 let _ = self.creature_todo_clear(cid);
                 self.player_to_do_attack_start(cid, true);
@@ -752,6 +759,9 @@ impl GameWorld {
                     // Categorical distance 1 → CloseAttack only (`crcombat.cc:612-616`).
                     self.player_close_attack_strike(cid, target_id);
                 }
+                if self.player_attack_ended_by_stop(cid) {
+                    return TodoExecuteKind::AttackDeferred;
+                }
                 // The strike killed the target: `StopAttack` cleared `AttackDest`, so
                 // `TPlayer::IdleStimulus` queues no new `TDAttack` (`crplayer.cc:392-409`).
                 if self.player_attack_ended_by_strike(cid) {
@@ -781,6 +791,9 @@ impl GameWorld {
                     // `TARGETOUTOFRANGE` / `TARGETHIDDEN` — Execute catch, not a new `TDAttack`.
                     self.player_attack_silent_yield(cid);
                     trace_creature_todo(self, cid, "player_attack_ranged_silent_yield");
+                    return TodoExecuteKind::AttackDeferred;
+                }
+                if self.player_attack_ended_by_stop(cid) {
                     return TodoExecuteKind::AttackDeferred;
                 }
                 if self.player_attack_ended_by_strike(cid) {
@@ -819,6 +832,17 @@ impl GameWorld {
                 TodoExecuteKind::AttackDeferred
             }
         }
+    }
+
+    /// `Execute` checks `Stop` after an action that did not throw (`cract.cc:935-939`): the
+    /// list goes and `IdleStimulus` queues no next `TDAttack`. `AttackDest` stays.
+    fn player_attack_ended_by_stop(&mut self, cid: CreatureId) -> bool {
+        if !self.player_todo_stop_requested(cid) {
+            return false;
+        }
+        self.apply_player_todo_stop(cid);
+        trace_creature_todo(self, cid, "player_attack_stopped");
+        true
     }
 
     /// After a strike: `true` when it ended the attack (the target died and

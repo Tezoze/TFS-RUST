@@ -328,29 +328,6 @@ impl GameWorld {
         }
     }
 
-    /// 772 melee tail uses cheb band for strike; enqueue uses `ToDoAttack` walk path (`cract.cc:1325`).
-    fn monster_idle_can_enqueue_attack(
-        &self,
-        cid: CreatureId,
-        pos: Position,
-        attack_id: CreatureId,
-        target_pos: Position,
-    ) -> bool {
-        let Some(m) = self.creatures.monster(cid) else {
-            return false;
-        };
-        let target_distance = self.monster_effective_target_distance(m.target_distance);
-        let _dist = chebyshev(pos, target_pos);
-        // `CanToDoAttack` close walk at cheb>1 — no strike-range cap (`crcombat.cc:496`).
-        if m.melee_skill > 0 && m.base.chase_mode == ChaseMode::Close {
-            return true;
-        }
-        if target_distance <= 1 {
-            return true;
-        }
-        self.monster_can_use_attack(cid, pos, attack_id)
-    }
-
     /// C++ `Rotate(Target)` at the idle combat tail (`crnonpl.cc:2902`).
     ///
     /// `TCreature::Rotate(TCreature*)` (`cract.cc:452`) sets `Direction` and calls
@@ -457,10 +434,15 @@ impl GameWorld {
     }
 
     /// C++ idle combat tail — `Rotate` + `ToDoAttack` (`crnonpl.cc:2795`).
-    pub(super) fn monster_idle_maybe_enqueue_attack(&mut self, cid: CreatureId) -> bool {
-        let (attack_id, pos) = match self.creatures.get(cid) {
+    pub(crate) fn monster_idle_maybe_enqueue_attack(&mut self, cid: CreatureId) -> bool {
+        let attack_id = match self.creatures.get(cid) {
             Some(CreatureKind::Monster(m)) => {
                 if m.is_fleeing() {
+                    return false;
+                }
+                // Only the state decides. Spell range and sight are checked when the attack
+                // runs, and `CanToDoAttack` refuses a target beyond 8 squares.
+                if !matches!(m.state, MonsterState::Attacking | MonsterState::Panic) {
                     return false;
                 }
                 // `ToDoAttack` sits in the `Target != NULL` walking branch (`crnonpl.cc:2902-2906`):
@@ -476,18 +458,11 @@ impl GameWorld {
                 let Some(attack_id) = m.base.attack_target else {
                     return false;
                 };
-                (attack_id, m.base.position)
+                attack_id
             }
             _ => return false,
         };
         if !self.creatures.contains_key(attack_id) {
-            return false;
-        }
-        let target_pos = match self.creatures.get(attack_id) {
-            Some(k) => k.position(),
-            None => return false,
-        };
-        if !self.monster_idle_can_enqueue_attack(cid, pos, attack_id, target_pos) {
             return false;
         }
         // C++ `CanToDoAttack` close walk does not require LOS — only strike does (`crcombat.cc:496`).

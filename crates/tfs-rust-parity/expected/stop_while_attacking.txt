@@ -1,0 +1,5 @@
+scenario stop_while_attacking
+heap: match (25 lines)
+rng: match (86 lines)
+state: match (11 lines)
+wire: match (10 lines)

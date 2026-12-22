@@ -836,7 +836,7 @@ impl GameWorld {
         )
     }
 
-    fn player_todo_stop_requested(&self, cid: CreatureId) -> bool {
+    pub(crate) fn player_todo_stop_requested(&self, cid: CreatureId) -> bool {
         self.creatures
             .get(cid)
             .is_some_and(|k| matches!(k, CreatureKind::Player(_)) && k.base().todo.todo_stop)
@@ -844,7 +844,7 @@ impl GameWorld {
 
     /// `Execute` on `Stop`: `ToDoClear` and `SendSnapback` for a player (`cract.cc:813-817`,
     /// `:935-939`). The snapback is unconditional — a standing push has no pending `TDGo`.
-    fn apply_player_todo_stop(&mut self, cid: CreatureId) {
+    pub(crate) fn apply_player_todo_stop(&mut self, cid: CreatureId) {
         if let Some(conn) = self.conn_for_creature(cid) {
             let dir_byte = self
                 .creatures

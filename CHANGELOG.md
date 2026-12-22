@@ -28,6 +28,8 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-22 — Fire, energy and poison fields under 5 seconds old deal half damage between players, on the first hit and on every tick. Applies to all versions. Lab scenarios: `pvp_field_*`.
 - 2026-12-22 — Healing runes heal one creature instead of everybody on its tile: yourself if you stand there, otherwise the one you used it on, or the one on top. Applies to all versions. From `UseMagicItem` in both decompiles; no lab scenario yet.
 - 2026-12-22 — Spells you cast on yourself (`exura`, `exura gran`, `exura vita`, `exana pox`, magic shield, light, invisibility) no longer reach others on your tile. Paralyze and convince creature runes take the creature that has been on a shared tile longest, whichever you clicked; damage runes still hit everybody there. Applies to all versions. From `CastSpell` and `UseMagicItem` in the decompile; no lab scenario yet.
+- 2026-12-22 — Stop ends following and attacking. The swing that is due still lands, then the player stands still until the next order; before, the follow or attack went on. Applies to all versions. Lab scenarios: `stop_while_following`, `stop_while_attacking`, `stop_while_shooting`.
+- 2026-12-22 — Monsters that keep their distance attack a target exactly 8 squares away in the 7.72 rhythm instead of deciding again too early. Applies to all versions. Lab scenario: `dist_start_at_eight`.
 
 ### Item rules
 

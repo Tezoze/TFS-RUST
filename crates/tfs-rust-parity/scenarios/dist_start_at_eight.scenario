@@ -1,0 +1,11 @@
+# A distance fighter that finds its target exactly 8 squares away queues its attack like any
+# other (crnonpl.c TMonster::IdleStimulus: ToDoAttack always follows the walk; crcombat.c
+# CanToDoAttack refuses only beyond 8), so the attack ends the walk, not a new idle pass.
+name dist_start_at_eight
+seed 5
+beats 200
+arena 14
+player p1 0 0
+hp p1 5000 5000
+monster m1 orc_spearman 0 8
+wire

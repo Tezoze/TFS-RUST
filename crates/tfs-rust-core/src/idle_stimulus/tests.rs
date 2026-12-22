@@ -1241,6 +1241,8 @@ fn test_772_idle_hold_no_dance_poll() {
 
     if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
+        // A real rat: `Skills[SKILL_FIST] > 0` puts it in ATTACKING (`crnonpl.c:1835`).
+        m.melee_skill = 15;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
         m.base.has_follow_path = false;
@@ -1977,6 +1979,8 @@ fn test_772_attack_from_idle_queue() {
 
     if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
+        // A real rat: `Skills[SKILL_FIST] > 0` puts it in ATTACKING (`crnonpl.c:1835`).
+        m.melee_skill = 15;
         m.is_hostile = true;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);

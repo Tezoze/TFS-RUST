@@ -86,6 +86,45 @@ fn close_chase_walks_in_from_keep_distance_band() {
     );
 }
 
+/// `ToDoAttack` follows the walk whatever the range of the monster's spells
+/// (`crnonpl.c` `TMonster::IdleStimulus`); `CanToDoAttack` refuses only beyond 8 squares.
+/// The spell of the test monster does not reach the target here.
+#[test]
+fn attacking_distance_fighter_queues_its_attack_from_eight_squares() {
+    let mut world = beat_driven_test_world();
+    let mpos = Position::new(100, 100, 7);
+    let ppos = Position::new(108, 100, 7);
+    for x in 100..=108u16 {
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
+    }
+    let monster =
+        insert_monster_with_config(&mut world, "Hunter", mpos, 200, dist_idle_monster_config(4));
+    let player = insert_player(&mut world, test_player("Hero", ppos));
+    world.map.register_creature_at(ppos, player);
+    if let Some(m) = world.creatures.monster_mut(monster) {
+        m.is_idle = false;
+        m.state = MonsterState::Attacking;
+        m.base.follow_target = Some(player);
+        m.base.attack_target = Some(player);
+        m.target_distance = 4;
+    }
+    assert!(
+        !world.monster_can_use_attack(monster, mpos, player),
+        "no spell reaches 8 squares"
+    );
+
+    assert!(world.monster_idle_maybe_enqueue_attack(monster));
+    assert!(
+        world
+            .creatures
+            .get(monster)
+            .unwrap()
+            .base()
+            .todo
+            .has_attack()
+    );
+}
+
 /// Fist `TDAttack` past distance 1 yields. The close-chase `ToDoGo` already ran
 /// at enqueue (`crcombat.cc:496-498`, `cract.cc:870-877`).
 #[test]
