@@ -395,7 +395,8 @@ impl GameWorld {
 
             // AVOID + UNMOVE: ExpansionPossible=false; LoginPossible &= !Player.
             // Monster/NPC spawn uses Player=false → login flag unchanged (`info.cc:971–976`).
-            if self.items_db.is_avoid_hazard(server_id) {
+            // Any `AVOID` object: fields, but also stairs, trapdoors, holes and chairs.
+            if self.items_db.is_avoid(server_id) {
                 if self.items_db.is_immovable(server_id) {
                     expansion_ok = false;
                 }

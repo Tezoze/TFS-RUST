@@ -194,6 +194,47 @@ fn probe_rejects_immovable_unpass_wall() {
     assert!(open_probe.login_clean);
 }
 
+/// `SearchSpawnField` takes any `AVOID` object (`info.cc:971-976`), not only magic fields: a trapdoor
+/// is no clean square and the search does not go on past it, a chair is only not clean.
+#[test]
+fn probe_treats_a_trapdoor_and_a_chair_as_avoid() {
+    use crate::test_support::{
+        TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_monster,
+    };
+    use std::sync::Arc;
+    use tfs_rust_content::otb::ItemType;
+
+    let mut world = beat_driven_test_world();
+    let home = Position::new(100, 100, 7);
+    ensure_walkable_tile(&mut world.map, home, TEST_SYNTHETIC_GROUND_WP);
+    let cid = insert_monster(&mut world, "Rat", home, 20);
+    for (moveable, x) in [(false, 101), (true, 102)] {
+        let id = ItemTypeId(9000 + x);
+        Arc::make_mut(&mut world.items_db).items.insert(
+            id,
+            ItemType {
+                server_id: id.get(),
+                flags: 1 << 2, // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
+                moveable_override: Some(moveable),
+                ..ItemType::default()
+            },
+        );
+        let pos = Position::new(x, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+        let item = world.items.insert(crate::item::Item::new_single(id));
+        let tile = world.map.get_tile_mut(pos).unwrap();
+        tile.body_mut().down_items_mut().push(item);
+        assert_eq!(
+            world.probe_spawn_tile(cid, pos, false, 0),
+            SpawnTileProbe {
+                login_possible: true,
+                login_clean: false,
+                expansion_ok: moveable,
+            }
+        );
+    }
+}
+
 /// Dirt walls / earth are Bank+Unpass+wp0 — OTB clears blockSolid for player cliffs, but
 /// `SearchSpawnField` must still block expansion or spiders leak into adjacent sewers.
 #[test]
