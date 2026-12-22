@@ -112,12 +112,6 @@ impl GameWorld {
         false
     }
 
-    /// C++ ATTACKING walk prelude — `crnonpl.cc:2709-2726` (`SetChaseMode` reset then CLOSE for melee).
-    pub(crate) fn monster_idle_prepare_combat_chase(&mut self, cid: CreatureId) {
-        self.monster_idle_set_combat_chase_mode(cid);
-        self.monster_idle_emit_combat_state(cid);
-    }
-
     /// Set `chase_mode` from posture/target band — no JSONL side effect.
     fn monster_idle_set_combat_chase_mode(&mut self, cid: CreatureId) {
         // 772 `SetAttackDest(this->Target)` copies Target → AttackDest (`crnonpl.cc:2784`).

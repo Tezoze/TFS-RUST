@@ -1,0 +1,30 @@
+# A rune at a square behind a rock is refused by Use before the rune is looked at: neither the exhaustion
+# of the last rune, the magic level, the rune's own range nor the protection of a target comes first, and no puff shows
+# (operate.c Use, magic.c UseMagicItem).
+name rune_blocked_line
+seed 5
+beats 260
+arena 9
+player p1 0 0
+vocation p1 sorcerer
+skill p1 magic 40
+equip p1 left 3180 3
+equip p1 right 3155 3
+player p2 0 3
+vocation p2 knight
+equip p2 left 3165 3
+player p3 4 0
+vocation p3 druid
+skill p3 magic 40
+item 1112 0 -2
+item 1112 -2 3
+item 1112 2 0
+at 10 p1 usewith 3180 left 102 0 -4
+at 11 p1 usewith 3180 left 102 0 -4
+at 50 p1 usewith 3180 left 102 1 2
+at 72 p1 usewith 3180 left 102 0 -4
+at 10 p2 usewith 3165 left 102 -4 3
+at 40 p2 usewith 3165 left 102 0 5
+at 120 p1 useon 3155 right p3
+at 160 p1 usewith 3180 left 102 0 -7
+wire

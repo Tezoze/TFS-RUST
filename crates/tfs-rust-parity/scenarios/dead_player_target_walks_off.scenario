@@ -1,0 +1,14 @@
+# A dead player whose target walks off does not start a new chase (cract.c CreatureMoveStimulus: IsDead).
+name dead_player_target_walks_off
+seed 587747
+beats 44
+arena 7
+player p1 0 -3
+vocation p1 paladin
+hp p1 44 144
+monster m3 rotworm -2 -3
+monster m4 amazon 6 -4
+monster m5 amazon 5 -1
+at 11 p1 attack m4
+at 27 p1 tactics 1 1 1
+wire

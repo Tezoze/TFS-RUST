@@ -13,6 +13,7 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::player_inventory_notifications::NotificationParent;
 use crate::return_value::ReturnValue;
+use crate::stack_move_772::Place;
 use crate::tile::flags as tilestate;
 use crate::walk::are_in_range_1_1_0;
 
@@ -546,11 +547,14 @@ impl GameWorld {
                         acting_player,
                     );
                     rv?;
-                    self.container_detach_item(from_cid, item_id)?;
+                    self.container_detach_item_quiet(from_cid, item_id)?;
                     // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
-                    // `MoveObject` (`operate.c:943-946`).
+                    // `MoveObject` (`operate.c:943-946`), and `NotifyCreature` with the new
+                    // weight once the object lies on the map.
                     self.notify_trades(item_id);
-                    self.internal_add_item_to_tile(to_pos, item_id, flags)
+                    let added = self.internal_add_item_to_tile(to_pos, item_id, flags);
+                    self.notify_container_owner_carry_weight(from_cid);
+                    added
                 }
                 (Cylinder::Container { .. }, Cylinder::Container { .. }) => {
                     let Cylinder::Container {
@@ -654,11 +658,11 @@ impl GameWorld {
                         acting_player,
                     );
                     rv?;
-                    self.container_detach_item(from_cid, item_id)?;
-                    // 7.72 `Move`: `NotifyTrades(Obj)` after the removal is announced, before
-                    // `MoveObject` (`operate.c:943-946`).
-                    self.notify_trades(item_id);
-                    self.container_add_thing(dest_cid, dest_idx, item_id)?;
+                    self.move_whole_object_772(
+                        item_id,
+                        Place::Container(from_cid),
+                        Place::Container(dest_cid),
+                    )?;
                     Ok(item_id)
                 }
                 (
@@ -728,12 +732,10 @@ impl GameWorld {
                         )?;
                         return Ok(item_id);
                     }
-                    self.container_detach_item(from_container, item_id)?;
-                    self.equip_item_to_inventory_slot(
-                        cid,
-                        slot,
+                    self.move_whole_object_772(
                         item_id,
-                        NotificationParent::Container(from_container),
+                        Place::Container(from_container),
+                        Place::Slot(cid, slot),
                     )?;
                     Ok(item_id)
                 }
@@ -829,14 +831,12 @@ impl GameWorld {
                     if !dest_has_room {
                         return Err(ReturnValue::ContainerNotEnoughRoom);
                     }
-                    self.unequip_item_from_inventory_slot(
-                        cid,
-                        slot,
-                        item_id,
-                        NotificationParent::Container(to_container),
-                    )?;
                     self.hydrate_container_if_needed(to_container);
-                    self.container_add_thing(to_container, to_idx, item_id)?;
+                    self.move_whole_object_772(
+                        item_id,
+                        Place::Slot(cid, slot),
+                        Place::Container(to_container),
+                    )?;
                     Ok(item_id)
                 }
                 (Cylinder::Tile { pos: from_pos }, Cylinder::Inventory { player_id, slot }) => {

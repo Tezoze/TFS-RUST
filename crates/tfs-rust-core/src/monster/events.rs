@@ -434,7 +434,8 @@ impl GameWorld {
         monster_id: CreatureId,
         target_id: CreatureId,
     ) {
-        self.monster_idle_prepare_combat_chase(monster_id);
+        // `ChaseMode` is read as the last `IdleStimulus` left it: a distance fighter whose
+        // target steps behind a wall stays one until its next turn.
         let snapshot = self.creatures.get(monster_id).and_then(|k| {
             let CreatureKind::Monster(m) = k else {
                 return None;

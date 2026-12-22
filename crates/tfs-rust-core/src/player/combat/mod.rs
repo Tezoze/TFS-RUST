@@ -1106,7 +1106,8 @@ impl GameWorld {
                 return false;
             }
             let base = k.base();
-            if base.attack_target != Some(moved) {
+            // `!IsDead`: a dead player whose target walks off starts no chase.
+            if base.is_dead || base.attack_target != Some(moved) {
                 return false;
             }
             // `Combat.ChaseMode != CHASE_MODE_CLOSE` → return; `Following` is not consulted

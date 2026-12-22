@@ -1,0 +1,11 @@
+# A distance fighter keeps the tactic of its last turn when the player it watches steps behind a rock
+# (cract.c CreatureMoveStimulus reads ChaseMode, only TMonster::IdleStimulus sets it).
+name distance_fighter_behind_rock
+seed 567686
+beats 18
+arena 7
+player p1 1 0
+monster m1 hunter -4 -5
+item 1112 -2 -4
+at 2 p1 path s ne se ne
+wire

@@ -1,0 +1,24 @@
+# A whole object taken out of a carried bag, onto the floor, into a bag inside it, and to another
+# player's reach: the player data comes once the object lies at its new place (operate.c Move, NotifyCreature).
+name out_of_own_bag
+seed 5
+beats 260
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+equip p1 left 3264
+equip p1 right 2853
+player p2 2 0
+item 3003 0 1
+item 3031 1 1 20
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 30 p1 send u8:0x78 inv:left u16:3264 u8:0 cont:0:0 u8:1
+at 60 p1 send u8:0x78 inv:right u16:2853 u8:0 cont:0:0 u8:1
+at 90 p1 send u8:0x78 cont:0:1 u16:3264 u8:1 cont:0:0 u8:1
+at 120 p1 send u8:0x78 cont:0:0 u16:2853 u8:0 pos:1:0 u8:1
+at 150 p1 moveinto 3003 0 1 0
+at 180 p1 send u8:0x78 cont:0:0 u16:3003 u8:0 pos:0:-1 u8:1
+at 200 p1 moveinto 3031 1 1 0
+at 230 p1 send u8:0x78 cont:0:0 u16:3031 u8:0 pos:-1:0 u8:20
+wire

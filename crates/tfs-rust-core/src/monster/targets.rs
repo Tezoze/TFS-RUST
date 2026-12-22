@@ -180,9 +180,11 @@ impl GameWorld {
         if self.monster_is_friend(monster_id, creature_id) {
             self.monster_add_friend(monster_id, creature_id);
         }
-        if self.monster_is_opponent(monster_id, creature_id) {
-            self.monster_add_opponent(monster_id, creature_id, push_front);
+        // Only a player or a player's summon wakes a monster (`TMonster::CreatureMoveStimulus`).
+        if !self.monster_is_opponent(monster_id, creature_id) {
+            return;
         }
+        self.monster_add_opponent(monster_id, creature_id, push_front);
         if !self.monster_sleeps_until_damage(monster_id) {
             self.monster_update_idle_status(monster_id);
         }

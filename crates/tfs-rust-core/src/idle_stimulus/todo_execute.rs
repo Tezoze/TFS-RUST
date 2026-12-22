@@ -410,13 +410,10 @@ impl GameWorld {
                                         );
                                         return Some(TodoExecuteKind::Wait);
                                     }
-                                    // TFS `Actions::canUseFar` LoS (`actions.cpp:272-274`):
-                                    // `checkLineOfSight && !canThrowObjectTo(..., multiFloor=false)`.
-                                    // Action has no `blockWalls` — always check for `action_far`.
-                                    // 772 outcome: `Map::throw_possible` (`info.cc:1154`), not TFS Bresenham.
-                                    if action_far
-                                        && let Some(pp) =
-                                            self.creatures.get(cid).map(|k| k.position())
+                                    // `Use` (operate.c) asks `ThrowPossible` before it looks at
+                                    // Obj1, so a rune is refused here ahead of its magic level,
+                                    // its exhaustion and its own range, without a puff.
+                                    if let Some(pp) = self.creatures.get(cid).map(|k| k.position())
                                         && !self.map.throw_possible(pp, o2.pos, 0)
                                     {
                                         self.player_apply_multiuse_exhaust(cid);
