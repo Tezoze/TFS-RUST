@@ -22,6 +22,10 @@ pub(crate) enum NotificationParent {
     None,
 }
 
+/// White in the 6x6x6 light palette, the colour of the light spell (`GetCreatureLight`,
+/// `info.cc:1238-1240`).
+const WHITE_LIGHT: u8 = 215;
+
 impl GameWorld {
     /// 772 `CheckCombatValues` — `crcombat.cc:128-147`.
     ///
@@ -107,7 +111,11 @@ impl GameWorld {
             .get(&server_type)
             .map_or_default(|t| LightInfo {
                 level: t.light_level,
-                color: t.light_color,
+                color: if self.mechanics.profile.white_item_light && t.light_level > 0 {
+                    WHITE_LIGHT
+                } else {
+                    t.light_color
+                },
             })
     }
 

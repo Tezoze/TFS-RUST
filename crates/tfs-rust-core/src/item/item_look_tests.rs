@@ -593,3 +593,26 @@ fn a_fixed_chest_has_no_weight_in_its_look() {
     let s = item_look_description(&item, &it, 12000, 1, None, None, None, None, true);
     assert_eq!(s, "a chest.");
 }
+
+/// 7.72 `Look` names the editor of a text read from a distance; before 7.6 nothing did.
+#[test]
+fn a_sign_names_its_last_editor_only_since_7_6() {
+    let sign = ItemType {
+        name: "sign".into(),
+        article: "a".into(),
+        allow_dist_read_override: Some(true),
+        ..Default::default()
+    };
+    let mut item = Item::new_single(sign.id);
+    item.set_text("Keep out");
+    item.set_writer("Bob");
+    let look = |hide_last_editor| {
+        let wording = LookWording {
+            hide_last_editor,
+            ..Default::default()
+        };
+        item_look_description_with(&item, &sign, 0, 1, None, None, None, None, true, wording)
+    };
+    assert_eq!(look(false), "a sign.\nBob has written: Keep out");
+    assert_eq!(look(true), "a sign.\nYou read: Keep out");
+}

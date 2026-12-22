@@ -204,6 +204,10 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     old.spawns_fill_a_ring = base.spawns_fill_a_ring;
     assert!(old.fields_always_animate && !base.fields_always_animate);
     old.fields_always_animate = base.fields_always_animate;
+    assert!(old.white_item_light && !base.white_item_light);
+    old.white_item_light = base.white_item_light;
+    assert!(old.hide_last_editor && !base.hide_last_editor);
+    old.hide_last_editor = base.hide_last_editor;
     assert_eq!(old, base);
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);

@@ -691,6 +691,10 @@ pub struct MechanicsProfile {
     /// Fire and energy fields show their animation at every step on them, as poison fields do in
     /// every version. Since 7.6 they show it only with the damage (docs/740.md).
     pub fields_always_animate: bool,
+    /// Carried items give white light. Coloured light came with 7.6 (docs/740.md).
+    pub white_item_light: bool,
+    /// A written item does not say who wrote in it last. The label came with 7.6 (docs/740.md).
+    pub hide_last_editor: bool,
     /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
     /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
     /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
@@ -1226,6 +1230,8 @@ impl MechanicsProfile {
                 monsters_wake_on_own_floor_only: version.raw() < 750,
                 spawns_fill_a_ring: version.raw() < 750,
                 fields_always_animate: version.raw() < 760,
+                white_item_light: version.raw() < 760,
+                hide_last_editor: version.raw() < 760,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
@@ -1359,6 +1365,8 @@ impl MechanicsProfile {
                 monsters_wake_on_own_floor_only: false,
                 spawns_fill_a_ring: false,
                 fields_always_animate: false,
+                white_item_light: false,
+                hide_last_editor: false,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,

@@ -97,6 +97,23 @@ fn expired_light_wand_in_hand_announces_light_off() {
     assert_eq!(level, 0, "the wand's light is gone");
 }
 
+/// Before 7.6 a carried item gives white light, 215, as the light spell does.
+#[test]
+fn carried_light_has_a_colour_only_since_7_6() {
+    for (white, color) in [(true, 215), (false, 209)] {
+        let (mut world, cid) = world_with_player(Position::new(100, 100, 7));
+        world.mechanics.profile.white_item_light = white;
+        dress(
+            &mut world,
+            cid,
+            InventorySlot::Right as u8,
+            MAGIC_LIGHT_WAND,
+        );
+        let light = world.player_creature_light(cid);
+        assert_eq!((light.level, light.color), (8, color));
+    }
+}
+
 /// An offered ring that expires cancels the trade (`Delete`: `NotifyTrades`).
 #[test]
 fn expired_offered_ring_cancels_trade() {

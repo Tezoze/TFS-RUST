@@ -1031,6 +1031,11 @@ impl GameWorld {
                 it.max_text_len,
             )
         };
+        let writer = if self.mechanics.profile.hide_last_editor {
+            String::new()
+        } else {
+            writer
+        };
         // `800src/protocolgame.cpp` `sendTextWindow`: date string when client >= 790.
         let written_date = if self.codec.version().raw() >= 790 {
             crate::item::format_written_date(written_unix)
@@ -2038,6 +2043,52 @@ mod tests {
             world.items.get(paper).map(|i| i.text().to_string()),
             Some("hello".into())
         );
+    }
+
+    /// The text window names the last editor (7.72 `SendEditText`, the last string); before 7.6
+    /// it did not. The item keeps the name either way.
+    #[test]
+    fn the_text_window_names_the_last_editor_only_since_7_6() {
+        use std::sync::Arc;
+        use tfs_rust_content::otb::ItemType;
+
+        for (hide, end) in [(true, &b"hello\0\0"[..]), (false, &b"hello\x03\0Bob"[..])] {
+            let mut world = crate::test_support::beat_driven_test_world();
+            world.mechanics.profile.hide_last_editor = hide;
+            Arc::make_mut(&mut world.items_db).items.insert(
+                ItemTypeId(2814),
+                ItemType {
+                    id: 2814,
+                    server_id: 2814,
+                    client_id: 2814,
+                    can_write_text: true,
+                    can_read_text_override: Some(true),
+                    max_text_len: 1024,
+                    ..ItemType::default()
+                },
+            );
+            let pos = Position::new(91, 91, 7);
+            crate::test_support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+            let mut paper = Item::new_single(2814);
+            paper.set_text("hello");
+            paper.set_writer("Bob");
+            let paper = world.items.insert(paper);
+            world
+                .internal_add_item_to_tile(pos, paper, crate::cylinder::CylinderFlags::NONE)
+                .expect("paper");
+            let cid = insert_player(&mut world, test_player("Hero", pos));
+            world.register_conn_mapping(ConnId(1), cid);
+            world.sessions.outgoing.clear();
+            world
+                .player_open_text_window(ConnId(1), cid, paper)
+                .expect("window");
+            let window = world.sessions.outgoing[&ConnId(1)]
+                .iter()
+                .find(|p| p[0] == 0x96)
+                .expect("text window");
+            assert!(window.ends_with(end), "{window:?}");
+            assert_eq!(world.items.get(paper).unwrap().writer(), "Bob");
+        }
     }
 
     /// 772 type 1369 is "an archway" (`objects.srv`), no floor change: with no use rule

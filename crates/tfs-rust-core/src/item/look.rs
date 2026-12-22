@@ -575,8 +575,14 @@ fn allow_dist_read_suffix(item: &Item, it: &ItemType, look_distance: i32) -> Opt
 /// 7.72 `Look` TEXT arm (`operate.c`), after weight and description, for an object read
 /// from a distance (`FontSize > 1`, here `allowDistRead`): "Nothing is written on it.",
 /// "<Editor> has written: <text>", "You read: <text>", or "You are too far away to read
-/// it." beyond the font size (4 for the stock signs and blackboards).
-fn classic_text_suffix(item: &Item, it: &ItemType, look_distance: i32) -> String {
+/// it." beyond the font size (4 for the stock signs and blackboards). `hide_last_editor`
+/// always says "You read".
+fn classic_text_suffix(
+    item: &Item,
+    it: &ItemType,
+    look_distance: i32,
+    hide_last_editor: bool,
+) -> String {
     if !it.allow_dist_read() {
         return String::new();
     }
@@ -587,8 +593,8 @@ fn classic_text_suffix(item: &Item, it: &ItemType, look_distance: i32) -> String
     if look_distance > 4 {
         return "\nYou are too far away to read it.".to_string();
     }
-    let writer = item.attributes.as_deref().map_or("", |a| a.get_writer());
-    if writer.is_empty() {
+    let writer = item.writer();
+    if writer.is_empty() || hide_last_editor {
         format!("\nYou read: {text}")
     } else {
         format!("\n{writer} has written: {text}")
@@ -730,6 +736,8 @@ pub struct LookWording {
     pub wield_properly: bool,
     /// `MechanicsProfile::old_item_text`.
     pub old_item_text: bool,
+    /// `MechanicsProfile::hide_last_editor`.
+    pub hide_last_editor: bool,
 }
 
 impl LookWording {
@@ -737,6 +745,7 @@ impl LookWording {
         Self {
             wield_properly: profile.weapon_under_level_percent > 0,
             old_item_text: profile.old_item_text,
+            hide_last_editor: profile.hide_last_editor,
         }
     }
 }
@@ -887,7 +896,12 @@ pub fn item_look_description_with(
     }
 
     if classic_look {
-        s.push_str(&classic_text_suffix(item, it, look_distance));
+        s.push_str(&classic_text_suffix(
+            item,
+            it,
+            look_distance,
+            wording.hide_last_editor,
+        ));
     }
 
     // C++ `item.cpp` ~1564–1571 — paper message text after description.
