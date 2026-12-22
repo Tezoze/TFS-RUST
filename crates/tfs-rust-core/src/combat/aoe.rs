@@ -343,6 +343,10 @@ impl GameWorld {
             true, // skip NPCs for aggressive — TFS `Combat::canDoCombat` (`combat.cpp:243-248`)
         );
         let mut targets = iter.targets;
+        // The scripts run `combat:execute` on the target's tile; 7.72 `Heal` takes the creature.
+        if let Some(only) = self.script_env.healing_rune_target {
+            targets.retain(|(id, _)| *id == only);
+        }
 
         // TFS `Combat::canDoCombat` group flags — skip (or cancel single-target) PvP/PvE
         // the caster's group forbids. 772 has no per-player-target right; GMs used `NO_ATTACK`.

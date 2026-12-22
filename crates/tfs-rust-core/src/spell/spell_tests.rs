@@ -194,44 +194,32 @@ fn fake_cid(n: u64) -> CreatureId {
 }
 
 #[test]
-fn prefer_rune_tile_target_aggressive_last_non_self() {
-    let caster = fake_cid(1);
-    let a = fake_cid(2);
-    let b = fake_cid(3);
+fn attack_rune_target_is_the_last_non_self() {
+    let (caster, a, b) = (fake_cid(1), fake_cid(2), fake_cid(3));
     assert_eq!(
-        prefer_rune_tile_target(caster, &[caster, a, b], true, None),
-        Some(b),
-        "aggressive: last non-self wins"
+        attack_rune_tile_target(caster, &[caster, a, b], None),
+        Some(b)
     );
+    assert_eq!(attack_rune_tile_target(caster, &[], None), None);
 }
 
 #[test]
-fn prefer_rune_tile_target_heal_prefers_self() {
-    let caster = fake_cid(1);
-    let other = fake_cid(2);
+fn healing_rune_target_prefers_the_caster_or_the_top() {
+    let (caster, a, b) = (fake_cid(1), fake_cid(2), fake_cid(3));
+    let pick =
+        |tile: &[CreatureId], seed, prefer| healing_rune_tile_target(caster, tile, seed, prefer);
+    assert_eq!(pick(&[caster, a], Some(a), true), Some(caster));
+    assert_eq!(pick(&[caster, a], None, false), Some(a), "7.4: the top");
     assert_eq!(
-        prefer_rune_tile_target(caster, &[other, caster], false, Some(other)),
+        pick(&[a, caster], None, false),
         Some(caster),
-        "non-aggressive: self wins even when seed is other"
+        "on top yourself"
     );
-}
-
-#[test]
-fn prefer_rune_tile_target_heal_keeps_seed_among_others() {
-    let caster = fake_cid(1);
-    let a = fake_cid(2);
-    let b = fake_cid(3);
-    assert_eq!(
-        prefer_rune_tile_target(caster, &[a, b], false, Some(a)),
-        Some(a),
-        "UH on stacked others keeps clicked seed"
-    );
-}
-
-#[test]
-fn prefer_rune_tile_target_empty_is_none() {
-    let caster = fake_cid(1);
-    assert_eq!(prefer_rune_tile_target(caster, &[], true, None), None);
+    for prefer in [true, false] {
+        assert_eq!(pick(&[a, b], Some(a), prefer), Some(a), "the one used on");
+        assert_eq!(pick(&[a, b], None, prefer), Some(b), "a map click: the top");
+        assert_eq!(pick(&[], Some(a), prefer), None);
+    }
 }
 
 #[test]

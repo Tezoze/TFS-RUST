@@ -179,6 +179,8 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     let base = load_mechanics(&dir, v772).profile;
     assert!(!old.fishing_needs_worms && base.fishing_needs_worms);
     old.fishing_needs_worms = base.fishing_needs_worms;
+    assert!(!old.healing_runes_prefer_caster && base.healing_runes_prefer_caster);
+    old.healing_runes_prefer_caster = base.healing_runes_prefer_caster;
     assert_eq!(old, base);
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);

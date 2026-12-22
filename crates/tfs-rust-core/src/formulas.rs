@@ -654,6 +654,10 @@ pub struct MechanicsProfile {
     /// Catching a fish needs a worm in the inventory and uses it up. Since 7.5; off for 7.4
     /// (docs/740.md).
     pub fishing_needs_worms: bool,
+    /// A healing or antidote rune used on a tile with several creatures picks the caster if
+    /// they stand there. Since 7.5; 7.4 took the creature on top, the "UH trap"
+    /// (docs/740.md).
+    pub healing_runes_prefer_caster: bool,
     /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
     /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
     /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
@@ -1178,6 +1182,7 @@ impl MechanicsProfile {
                 spell_groups: version.raw() >= 810,
                 classic_damage_runes: version.raw() < 810,
                 fishing_needs_worms: version.raw() >= 750,
+                healing_runes_prefer_caster: version.raw() >= 750,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
@@ -1300,6 +1305,7 @@ impl MechanicsProfile {
                 spell_groups: false,
                 classic_damage_runes: true,
                 fishing_needs_worms: true,
+                healing_runes_prefer_caster: true,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,

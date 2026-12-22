@@ -159,27 +159,38 @@ pub fn rune_magic_level_ok(player_ml: i32, required: u32, ignore_spell_check: bo
     player_ml >= required as i32
 }
 
-/// `UseMagicItem` dest-creature walk (`magic.cc:4059-4081`).
+/// `UseMagicItem` dest-creature walk (`magic.cc:4059-4081`) of an attack rune.
 ///
-/// `creatures` is bottom→top (tile push order). Aggressive: last non-self wins.
-/// Non-aggressive: self wins if present; otherwise `seed` (clicked creature) is kept.
-pub fn prefer_rune_tile_target(
+/// `creatures` is bottom→top (tile push order): the last non-self wins.
+pub fn attack_rune_tile_target(
     caster: CreatureId,
     creatures: &[CreatureId],
-    aggressive: bool,
     seed: Option<CreatureId>,
 ) -> Option<CreatureId> {
-    let seed = seed.filter(|id| creatures.contains(id));
-    let mut target = seed;
+    let mut target = seed.filter(|id| creatures.contains(id));
     for &other in creatures {
-        let replace = target.is_none()
-            || (aggressive && other != caster && Some(other) != target)
-            || (!aggressive && other == caster && Some(other) != target);
-        if replace {
+        if target.is_none() || (other != caster && Some(other) != target) {
             target = Some(other);
         }
     }
     target
+}
+
+/// The same walk for a rune that is not aggressive: the caster if they stand on the tile and
+/// the version prefers them (`MechanicsProfile::healing_runes_prefer_caster`), otherwise the
+/// creature used on. A click on the map names none (`seed`); it finds the newest creature,
+/// which `PlaceObject` puts in front of the others (`map.cc:2017`) and the client draws on top.
+pub fn healing_rune_tile_target(
+    caster: CreatureId,
+    creatures: &[CreatureId],
+    seed: Option<CreatureId>,
+    prefer_caster: bool,
+) -> Option<CreatureId> {
+    if prefer_caster && creatures.contains(&caster) {
+        return Some(caster);
+    }
+    seed.filter(|id| creatures.contains(id))
+        .or_else(|| creatures.last().copied())
 }
 
 #[cfg(test)]
