@@ -688,6 +688,9 @@ pub struct MechanicsProfile {
     /// counterclockwise from the east. 7.4 only: since 7.5 they spread at random over up to 10
     /// squares, `SearchSpawnField` (docs/740.md).
     pub spawns_fill_a_ring: bool,
+    /// Fire and energy fields show their animation at every step on them, as poison fields do in
+    /// every version. Since 7.6 they show it only with the damage (docs/740.md).
+    pub fields_always_animate: bool,
     /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
     /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
     /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
@@ -1222,6 +1225,7 @@ impl MechanicsProfile {
                 fields_hit_players_in_full: version.raw() < 750,
                 monsters_wake_on_own_floor_only: version.raw() < 750,
                 spawns_fill_a_ring: version.raw() < 750,
+                fields_always_animate: version.raw() < 760,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
@@ -1354,6 +1358,7 @@ impl MechanicsProfile {
                 fields_hit_players_in_full: false,
                 monsters_wake_on_own_floor_only: false,
                 spawns_fill_a_ring: false,
+                fields_always_animate: false,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,

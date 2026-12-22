@@ -134,11 +134,7 @@ impl GameWorld {
             .get(target)
             .is_some_and(|k| k.base().is_dead || matches!(k, CreatureKind::Npc(_)));
         if inert {
-            if field_kind == FieldDamageType::Poison
-                && let Some(pos) = self.creatures.get(target).map(|c| c.base().position)
-            {
-                self.broadcast_magic_effect(pos, 9);
-            }
+            self.show_field_animation(target, field_kind);
             return;
         }
         let attrs = self
@@ -156,13 +152,14 @@ impl GameWorld {
             // `Damage` returns 0 silently (`crmain.cc:582-613`), the poison rings
             // `Effect(Obj2,9)` still show, and the instant hit shows EFFECT_BLOCK_HIT
             // (`crmain.cc:616-621`).
-            if let Some(pos) = self.creatures.get(target).map(|c| c.base().position) {
-                if field_kind == FieldDamageType::Poison {
-                    self.broadcast_magic_effect(pos, 9);
-                } else if init_damage > 0 {
-                    self.broadcast_magic_effect(pos, 4); // EFFECT_BLOCK_HIT
-                }
+            if field_kind != FieldDamageType::Poison
+                && init_damage > 0
+                && let Some(pos) = self.creatures.get(target).map(|c| c.base().position)
+            {
+                self.broadcast_magic_effect(pos, 4); // EFFECT_BLOCK_HIT
             }
+            // After the spark: the client draws the later effect below the earlier one.
+            self.show_field_animation(target, field_kind);
             return;
         }
         let cycles = attrs
@@ -230,11 +227,11 @@ impl GameWorld {
         }
         // Poison fields 2121/2127/2134: `Damage(Obj1,Obj2,32,100), Effect(Obj2,9)`
         // (`moveuse.dat` "Trap Damage"): the green rings follow the poison pool.
-        if field_kind == FieldDamageType::Poison
-            && let Some(pos) = self.creatures.get(target).map(|c| c.base().position)
-        {
-            self.broadcast_magic_effect(pos, 9);
+        if field_kind == FieldDamageType::Poison {
+            self.show_field_animation(target, field_kind);
         }
+        let health = |world: &Self| world.creatures.get(target).map(|k| k.base().health);
+        let before = health(self);
         if init_damage > 0 {
             let attacker = self.field_owner_attacker(field_item_id);
             let damage = CombatDamage {
@@ -242,6 +239,25 @@ impl GameWorld {
                 secondary: (CombatType::Undefined, 0),
             };
             self.combat_execute_with_stimulus(attacker, target, &damage, &params);
+        }
+        // A hit that takes health shows the animation itself (`crmain.cc:744-754`).
+        if field_kind != FieldDamageType::Poison && health(self) == before {
+            self.show_field_animation(target, field_kind);
+        }
+    }
+
+    /// The field's animation on `target`. Poison fields show it at every step
+    /// (`Effect(Obj2,9)`), fire and energy fields only up to 7.5
+    /// (`MechanicsProfile::fields_always_animate`).
+    fn show_field_animation(&mut self, target: CreatureId, kind: FieldDamageType) {
+        let effect = match kind {
+            FieldDamageType::Poison => 9,
+            _ if !self.mechanics.profile.fields_always_animate => return,
+            FieldDamageType::Fire => 16,
+            FieldDamageType::Energy => 12,
+        };
+        if let Some(pos) = self.creatures.get(target).map(|c| c.base().position) {
+            self.broadcast_magic_effect(pos, effect);
         }
     }
 
@@ -322,6 +338,7 @@ impl GameWorld {
 mod tests {
     use super::*;
 
+    use crate::creature::Monster;
     use crate::cylinder::CylinderFlags;
     use crate::game_world::GameWorld;
     use crate::item::Item;
@@ -519,6 +536,105 @@ mod tests {
             world.process_skills();
         }
         assert_eq!(hp(&world, victim), 495);
+    }
+
+    /// The effects a watching player sees when `victim` steps on a field of `kind`.
+    fn step_effects(rule: bool, kind: &str, prepare: impl Fn(&mut Monster)) -> Vec<u8> {
+        const FIELD: ItemTypeId = ItemTypeId(1487);
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.fields_always_animate = rule;
+        register_fire_field(&mut world, FIELD, "20", "70", None);
+        let mut db = (*world.items_db).clone();
+        let it = db.items.get_mut(&FIELD).expect("field type");
+        it.xml_attributes.insert("field".into(), kind.into());
+        if kind == "poison" {
+            it.xml_attributes
+                .insert("field.initdamage".into(), "0".into());
+        }
+        world.items_db = Arc::new(db);
+
+        let pos = Position::new(100, 100, 7);
+        let watcher_pos = Position::new(102, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+        ensure_walkable_tile(&mut world.map, watcher_pos, TEST_SYNTHETIC_GROUND_WP);
+        let monster = insert_monster(&mut world, "Rat", pos, 200);
+        prepare(world.creatures.monster_mut(monster).unwrap());
+        world.map.register_creature_at(pos, monster);
+        let conn = tfs_rust_common::ConnId(1);
+        let watcher = test_player("Watcher", watcher_pos);
+        crate::test_support::insert_spectator_player(&mut world, conn, watcher);
+        world.sessions.outgoing.clear();
+
+        world.apply_magic_field_to_creature(monster, FIELD.get(), None);
+        world.sessions.outgoing[&conn]
+            .iter()
+            .filter(|p| p.len() == 7 && p[0] == 0x83)
+            .map(|p| p[6])
+            .collect()
+    }
+
+    /// kay: up to 7.5 fire and energy fields show their animation "on step, regardless of damage";
+    /// the spark of an immune monster stays (docs/740.md).
+    #[test]
+    fn a_7_4_field_animates_under_an_immune_monster() {
+        let immune = |m: &mut Monster| {
+            m.immunity_fire = true;
+            m.immunity_energy = true;
+            m.immunity_poison = true;
+        };
+        assert_eq!(step_effects(true, "fire", immune), [4, 16]);
+        assert_eq!(step_effects(true, "energy", immune), [4, 12]);
+        assert_eq!(step_effects(false, "fire", immune), [4]);
+        assert_eq!(step_effects(false, "energy", immune), [4]);
+        for rule in [true, false] {
+            assert_eq!(step_effects(rule, "poison", immune), [9]);
+        }
+    }
+
+    /// A mana shield takes the damage and shows its own effect; the animation comes with it.
+    #[test]
+    fn a_7_4_field_animates_under_a_mana_shield() {
+        use crate::condition::{ActiveCondition, ConditionData};
+
+        const FIELD: ItemTypeId = ItemTypeId(1487);
+        for (rule, animations) in [(true, 1), (false, 0)] {
+            let mut world = beat_driven_test_world();
+            world.mechanics.profile.fields_always_animate = rule;
+            register_fire_field(&mut world, FIELD, "20", "70", None);
+            let mut hero = test_player("Hero", Position::new(100, 100, 7));
+            hero.mana = 100;
+            hero.max_mana = 100;
+            hero.base.active_conditions.push(
+                ActiveCondition::new(
+                    0,
+                    0,
+                    ConditionType::ManaShield,
+                    ConditionData::Generic { ticks: 0 },
+                    Some(1),
+                )
+                .with_skill_timer(200, 200),
+            );
+            let conn = tfs_rust_common::ConnId(1);
+            let hero = crate::test_support::insert_spectator_player(&mut world, conn, hero);
+            let before = hp(&world, hero);
+            world.sessions.outgoing.clear();
+            world.apply_magic_field_to_creature(hero, FIELD.get(), None);
+            assert_eq!(hp(&world, hero), before, "the shield takes it");
+            let shown = world.sessions.outgoing[&conn]
+                .iter()
+                .filter(|p| p.len() == 7 && p[0] == 0x83 && p[6] == 16)
+                .count();
+            assert_eq!(shown, animations);
+        }
+    }
+
+    /// A hit that takes health already shows the animation: it is not shown twice.
+    #[test]
+    fn a_7_4_field_that_hurts_animates_once() {
+        for rule in [true, false] {
+            assert_eq!(step_effects(rule, "fire", |_| {}), [16]);
+            assert_eq!(step_effects(rule, "energy", |_| {}), [12]);
+        }
     }
 
     /// Opt-in skip: a 1487-style field without skippeaceful still hits a player.
