@@ -188,7 +188,7 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             Ok(false)
         }
         crate::persistence::server_save::ServerSaveTick::FlushReboot => {
-            crate::shutdown::run(world, true);
+            crate::shutdown::run(world, true).await;
             world.save_live_map();
             // The process keeps running, so this is the start 7.72 reaches by restarting.
             if let Err(e) = world.process_houses_at_reboot().await {
@@ -200,7 +200,7 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
         }
         crate::persistence::server_save::ServerSaveTick::FlushShutdown => {
             crate::lua::scope::fire_on_shutdown(world);
-            crate::shutdown::run(world, false);
+            crate::shutdown::run(world, false).await;
             world.save_live_map();
             if let Err(e) = world.persist_houses().await {
                 tracing::warn!(error = %e, "house save on shutdown save failed");
@@ -1663,7 +1663,7 @@ pub async fn run_game_loop(
                 match step {
                     ControlFlow::Break(LoopExit::Shutdown) => {
                         crate::lua::scope::fire_on_shutdown(&mut world);
-                        crate::shutdown::run_interrupt(&mut world);
+                        crate::shutdown::run_interrupt(&mut world).await;
                         world.save_live_map();
                         if let Err(e) = world.persist_houses().await {
                             tracing::warn!(error = %e, "house save on SIGINT failed");
@@ -1730,7 +1730,7 @@ pub async fn run_game_loop(
                             match step {
                                 ControlFlow::Break(LoopExit::Shutdown) => {
                                     crate::lua::scope::fire_on_shutdown(&mut world);
-                                    crate::shutdown::run_interrupt(&mut world);
+                                    crate::shutdown::run_interrupt(&mut world).await;
                                     world.save_live_map();
                                     if let Err(e) = world.persist_houses().await {
                                         tracing::warn!(error = %e, "house save on SIGINT failed");

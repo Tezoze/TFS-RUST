@@ -34,9 +34,20 @@ pub fn logout_all_players(world: &mut GameWorld) {
     }
 }
 
-/// Logout everyone, then `RefreshMap` when this fire is a reboot (`main.cc:427-429`).
-pub fn run(world: &mut GameWorld, reboot: bool) {
+/// Logout everyone and wait until they are written.
+///
+/// What follows (`RefreshMap`, the live-map write) blocks the game thread, which also drives
+/// the database connections. A save still running then could wait past
+/// `mysqlConnectionAcquireTimeout` and fail.
+async fn logout_and_save_all(world: &mut GameWorld) {
     logout_all_players(world);
+    crate::persistence::player_save_queue::drain_player_save_queue(world).await;
+    crate::persistence::db_writer::flush().await;
+}
+
+/// Logout everyone, then `RefreshMap` when this fire is a reboot (`main.cc:427-429`).
+pub async fn run(world: &mut GameWorld, reboot: bool) {
+    logout_and_save_all(world).await;
     if reboot {
         let _ = world.refresh_map();
     }
@@ -45,8 +56,8 @@ pub fn run(world: &mut GameWorld, reboot: bool) {
 /// Ctrl+C: logout, then restore every snapshotted refresh tile before the live-map write.
 ///
 /// Decompile `DefaultHandler` ends the process without `RefreshMap` (`main.cc:89-96`).
-pub fn run_interrupt(world: &mut GameWorld) {
-    logout_all_players(world);
+pub async fn run_interrupt(world: &mut GameWorld) {
+    logout_and_save_all(world).await;
     let _ = world.refresh_map();
 }
 
@@ -100,8 +111,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn interrupt_restores_refresh_tile() {
+    #[tokio::test]
+    async fn interrupt_restores_refresh_tile() {
         use crate::cylinder::CylinderFlags;
         use crate::item::Item;
         use crate::sector_refresh::TileRefreshSnap;
@@ -125,7 +136,7 @@ mod tests {
         world
             .internal_add_item_to_tile(pos, junk, CylinderFlags::NO_LIMIT)
             .expect("drop");
-        super::run_interrupt(&mut world);
+        super::run_interrupt(&mut world).await;
         let body = world.map.get_tile(pos).unwrap().body();
         assert!(!body.down_items().contains(&junk) && !body.top_items().contains(&junk));
         assert!(world.items.get(junk).is_none());
