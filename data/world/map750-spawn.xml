@@ -1917,7 +1917,7 @@
 	<spawn centerx="33287" centery="31956" centerz="7" radius="2">
 		<npc name="pemaret" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
-	<spawn centerx="32188" centery="31957" centerz="7" radius="2">
+	<spawn centerx="32187" centery="31960" centerz="7" radius="2">
 		<npc name="captain jack" x="0" y="0" z="7" spawntime="60" direction="2" />
 	</spawn>
 	<spawn centerx="32466" centery="31961" centerz="6" radius="50">

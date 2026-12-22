@@ -1,0 +1,27 @@
+// Where NPCs drop travellers on the 7.5 map. Its ships are smaller than the 7.72 ones the
+// NPC scripts were written for, so those positions are water, walls or empty air here.
+// `from` is the position in the script, `to` the one on this map.
+(
+    moved: [
+        // Thais
+        (from: (32312, 32211, 6), to: (32313, 32216, 6)),
+        // Carlin
+        (from: (32387, 31821, 6), to: (32386, 31820, 6)),
+        // Ab'Dendriel
+        (from: (32733, 31668, 6), to: (32733, 31671, 6)),
+        // Edron
+        (from: (33175, 31764, 6), to: (33172, 31763, 6)),
+        // Darashia
+        (from: (33290, 32481, 6), to: (33287, 32479, 6)),
+        // Ankrahmun
+        (from: (33091, 32883, 6), to: (33092, 32889, 6)),
+        // Cormaya, Pemaret's boat
+        (from: (33288, 31956, 6), to: (33288, 31956, 7)),
+        // Captain Jack's boat
+        (from: (32190, 31957, 6), to: (32188, 31958, 7)),
+        // Dalbrect's boat
+        (from: (32205, 31756, 6), to: (32205, 31756, 7)),
+        // Ghost ship, at the wheel
+        (from: (33330, 32172, 5), to: (33319, 32170, 6)),
+    ],
+)

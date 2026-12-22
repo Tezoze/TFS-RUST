@@ -1,7 +1,7 @@
 //! Values the sector files do not hold and the converted 7.7 OTBM does: house fields and
 //! door numbers, script action ids, depot numbers and teleport destinations.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tfs_rust_common::error::Result;
 
@@ -52,6 +52,15 @@ impl Overlay {
             Ok(())
         })?;
         Ok(out)
+    }
+
+    /// Give house `id` other fields. Returns how many it had.
+    pub fn set_house(&mut self, id: u32, fields: &HashSet<Pos>) -> u32 {
+        let before = self.houses.len();
+        self.houses.retain(|_, house| *house != id);
+        let had = before - self.houses.len();
+        self.houses.extend(fields.iter().map(|pos| (*pos, id)));
+        had as u32
     }
 
     /// Copy the values onto the same objects of `map`. Returns those it could not place.

@@ -140,6 +140,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let spawn_zones = std::mem::take(&mut content.map.spawn_zones);
     let houses_xml = std::mem::take(&mut content.houses);
     let house_prices = content.house_prices.take();
+    let travel = std::mem::take(&mut content.travel);
     let raid_catalog = std::mem::take(&mut content.raids);
     let rent_policy = house_rent_policy(config.as_ref(), house_prices)?;
     let mut items_db = content.items;
@@ -183,7 +184,13 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         weapon_registry,
         spell_registry,
         npc_database,
-    } = boot_lua(&config, &data_path, mechanics_version, &mut items_db)?;
+    } = boot_lua(
+        &config,
+        &data_path,
+        mechanics_version,
+        &mut items_db,
+        travel,
+    )?;
     let mechanics = crate::formulas::load_mechanics(&data_path, mechanics_version);
     debug!(profile = ?mechanics.profile, hooks = ?mechanics.hooks, "mechanics profile");
     // Phase 7: both eras run on the single unified beat loop (`run_game_loop`).
@@ -729,6 +736,7 @@ fn boot_lua(
     data_path: &Path,
     mechanics_version: tfs_rust_common::MechanicsVersion,
     items_db: &mut Arc<tfs_rust_content::items::ItemDatabase>,
+    travel: tfs_rust_content::npcs::TravelMoves,
 ) -> anyhow::Result<LuaBoot> {
     let (events, chat_channels, weapon_registry, spell_registry, npc_database): (
         Box<dyn crate::event_dispatcher::EventDispatcher>,
@@ -934,6 +942,7 @@ fn boot_lua(
                 }
             };
 
+            lua_runtime.set_npc_travel(travel);
             // NPC-3: Load declarative NpcType definitions before dispatcher wrap.
             // Hard-fail: unknown spawn names would otherwise place broken NPCs.
             let npc_database = match lua_runtime.load_npc_definitions(data_path, items_db.as_ref())

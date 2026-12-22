@@ -152,6 +152,7 @@ loadTestScripts = false
 -- mapName selects the OTBM under data/world/: "forgotten" → forgotten.otbm,
 -- "map" → map.otbm. The associated house file is always {mapName}-houses.xml
 -- (forgotten-houses.xml / map-houses.xml). TFS_MAP_OTBM overrides mapName.
+-- {mapName}-travel.ron, if there is one, moves NPC boat destinations for that map.
 mapName = "forgotten"
 mapAuthor = ""
 -- Sector columns put back to their original map state each minute (7.72 map.dat

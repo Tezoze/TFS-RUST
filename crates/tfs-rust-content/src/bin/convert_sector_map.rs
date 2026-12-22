@@ -23,6 +23,7 @@ use tfs_rust_content::sector_map::clean::{Action, Change, Cleaner};
 use tfs_rust_content::sector_map::companions::{
     fit_houses, fit_spawns, houses_xml, nearest_walkable, number_doors, walkable,
 };
+use tfs_rust_content::sector_map::old::{NPC_HOMES, link_ghost_ship, old_houses};
 use tfs_rust_content::sector_map::overlay::Overlay;
 use tfs_rust_content::sector_map::types::ObjectTypes;
 use tfs_rust_content::sector_map::write::{MapInfo, write_otbm};
@@ -91,10 +92,37 @@ fn main() -> Result<(), Box<dyn Error>> {
     let conversion = binary::load_conversion(&args.runtime.join("dat/conversion.lst"))?;
     let mut map = load_dir(&args.sectors, &types, &conversion)?;
     let base = OtbmLoader::open(&args.base)?;
-    let overlay = Overlay::load(&base, &types)?;
+    let mut overlay = Overlay::load(&base, &types)?;
     let reference = load_dir(&args.runtime.join("origmap"), &types, &conversion)?;
+    let mut entries = load_houses_xml(&world.join("forgotten-houses.xml"))?;
     let mut report = String::new();
     writeln!(report, "fields: {}", map.len())?;
+
+    // A house rebuilt for 7.7 gets its first shape back where the map still has it.
+    let mut houses_dat = String::new();
+    for b in std::fs::read(args.runtime.join("dat/houses.dat"))? {
+        houses_dat.push(char::from(b));
+    }
+    let mut rebuilt = Vec::new();
+    for old in old_houses(&houses_dat) {
+        let Some(h) = entries.iter_mut().find(|h| h.name.ends_with(&old.name)) else {
+            continue;
+        };
+        let now = (h.entry.x, h.entry.y, h.entry.z);
+        if walkable(&map, &types, now) || !walkable(&map, &types, old.exit) {
+            continue;
+        }
+        (h.entry.x, h.entry.y, h.entry.z) = old.exit;
+        let before = overlay.set_house(h.id, &old.fields);
+        rebuilt.push((h.id, old.fields.len() as u32, before));
+        writeln!(
+            report,
+            "{} has its old shape: {} fields, entry {:?}",
+            h.name,
+            old.fields.len(),
+            old.exit
+        )?;
+    }
 
     let changes = if args.raw {
         Vec::new()
@@ -119,8 +147,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (pos, id) in &lost {
         writeln!(report, "  {pos:?} {id} {}", types.name(*id))?;
     }
-    let (houses, changed) = fit_houses(&map, &overlay.houses);
-    let entries = load_houses_xml(&world.join("forgotten-houses.xml"))?;
+    if link_ghost_ship(&mut map, &types) {
+        writeln!(report, "\nghost ship exit linked")?;
+    }
+    let (houses, mut changed) = fit_houses(&map, &overlay.houses);
+    changed.extend(rebuilt);
     writeln!(report, "\nhouses that lost fields: {}", changed.len())?;
     for (id, kept, before) in &changed {
         let name = entries
@@ -149,6 +180,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         if fine {
             Some(pos)
         } else if npc {
+            let home = NPC_HOMES.iter().find(|(from, _)| *from == pos);
+            if let Some((_, home)) = home.filter(|(_, to)| walkable(&map, &types, *to)) {
+                return Some(*home);
+            }
             nearest_walkable(&map, &types, pos)
         } else {
             None

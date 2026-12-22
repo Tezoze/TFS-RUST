@@ -38,7 +38,12 @@ impl LuaRuntime {
         let defs_dir = data_dir.join("npc/scripts");
         let catalogs_dir = data_dir.join("npc/catalogs");
         self.load_npc_lib(&data_dir.join("npc/lib"))?;
-        self.load_npc_definitions_dir(&defs_dir, Some(&catalogs_dir), items)
+        let mut db = self.load_npc_definitions_dir(&defs_dir, Some(&catalogs_dir), items)?;
+        let moved = db.move_destinations(&self.npc_travel());
+        if moved > 0 {
+            tracing::info!(moved, "NPC destinations moved for this map");
+        }
+        Ok(db)
     }
 
     /// Run `npc/lib/*.lua` (through the version overlays) with fresh `NpcSharedActions` and

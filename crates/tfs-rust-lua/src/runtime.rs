@@ -106,6 +106,8 @@ pub struct LuaRuntime {
     /// Version overlays (`data/versions/<v>/`) the script loaders list files through.
     /// `None`: the data folder alone.
     data_paths: RefCell<Option<tfs_rust_common::DataPaths>>,
+    /// NPC destinations of the running map, for every NPC load and `/reload npcs`.
+    npc_travel: RefCell<tfs_rust_content::npcs::TravelMoves>,
     /// Revscript `CreatureEvent` registry (name → callback). Replaced wholesale
     /// by [`LuaRuntime::install_pending_creature_events`] (reload stance a).
     pub(crate) creature_events:
@@ -334,6 +336,7 @@ impl LuaRuntime {
             data_lib_loaded: Cell::new(false),
             spell_areas_loaded: Cell::new(false),
             data_paths: RefCell::new(None),
+            npc_travel: RefCell::default(),
             creature_events: RefCell::new(HashMap::new()),
             global_events: RefCell::new(HashMap::new()),
             event_callbacks: RefCell::new(EventCallbackRegistry::default()),
@@ -354,6 +357,16 @@ impl LuaRuntime {
             .map_err(LuaError::Init)?;
         *self.data_paths.borrow_mut() = Some(paths);
         Ok(())
+    }
+
+    /// Send NPC travellers to the spots of this map (`{map}-travel.ron`). Set it before
+    /// [`Self::load_npc_definitions`].
+    pub fn set_npc_travel(&self, moves: tfs_rust_content::npcs::TravelMoves) {
+        *self.npc_travel.borrow_mut() = moves;
+    }
+
+    pub(crate) fn npc_travel(&self) -> tfs_rust_content::npcs::TravelMoves {
+        self.npc_travel.borrow().clone()
     }
 
     /// Files under `dir`. When `dir` is inside the data folder set by

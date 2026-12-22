@@ -10,6 +10,7 @@ mod blessing;
 mod dialogue;
 mod shop;
 mod span;
+mod travel;
 mod validate;
 
 pub use blessing::Blessing;
@@ -20,6 +21,7 @@ pub use dialogue::{
 };
 pub use shop::{NpcDestination, NpcShopDefinition, NpcShopItem, NpcShopMessages};
 pub use span::SourceSpan;
+pub use travel::TravelMoves;
 pub use validate::{NpcValidateError, validate_pending_definitions};
 
 use std::collections::HashMap;

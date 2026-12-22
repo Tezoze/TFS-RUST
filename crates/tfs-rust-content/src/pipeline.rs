@@ -30,6 +30,8 @@ pub struct Content {
     pub houses: Vec<HouseXmlEntry>,
     /// `{world}/house-prices.ron` area SQM table. `None` when the file is missing.
     pub house_prices: Option<HousePrices>,
+    /// `{map}-travel.ron`: NPC destinations of this map. Empty when the file is missing.
+    pub travel: crate::npcs::TravelMoves,
     /// `data/raids/raids.xml` catalog. Empty when the file is missing.
     pub raids: RaidCatalog,
     /// `data/XML/quests.xml` — quest-storage toast (`800src/quests.cpp`). Empty if missing.
@@ -158,6 +160,13 @@ pub async fn load_all(
         None
     };
 
+    let travel_path = base.join(format!("{stem}-travel.ron"));
+    let travel = if travel_path.is_file() {
+        crate::npcs::TravelMoves::load(&travel_path)?
+    } else {
+        crate::npcs::TravelMoves::default()
+    };
+
     let raids = match load_raids(data_dir) {
         Ok(catalog) => catalog,
         Err(e) => {
@@ -192,6 +201,7 @@ pub async fn load_all(
         otbm,
         houses,
         house_prices,
+        travel,
         raids,
         quests,
     })

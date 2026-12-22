@@ -8,6 +8,7 @@
 pub mod binary;
 pub mod clean;
 pub mod companions;
+pub mod old;
 pub mod overlay;
 pub mod text;
 pub mod types;
