@@ -90,6 +90,7 @@ a value of the layer below or is not laid out as the tool writes it.
 | Monsters | `monster` (recursive) |
 | Chat channels | `scripts/chatchannels` |
 | Move events | `scripts/movements` (recursive) |
+| Vocations | the single file `defs/vocations.lua` (`DataPaths::file`) |
 
 The Lua loaders ask `LuaRuntime::files_in`, which merges the overlays when the folder is
 inside the data folder given to `LuaRuntime::set_data_paths` (the server does that at
@@ -97,7 +98,7 @@ boot). A staging copy elsewhere (NPC reload) gets the base listing only. Monster
 through `MonsterDatabase::load_paths`.
 
 Not yet: the data libraries (`lib/`; the NPC libraries `npc/lib` are overlaid), talkactions,
-creature scripts, the map and spawns. The AID move handlers compiled to Rust
+creature scripts, the player groups (`defs/groups.lua`), the map and spawns. The AID move handlers compiled to Rust
 (`aid_move_compile.rs`) read the base folder only.
 
 ## 8.0 overlay today

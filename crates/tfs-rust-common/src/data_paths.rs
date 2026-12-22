@@ -5,6 +5,8 @@
 //! relative paths as in `data/`). Loaders list their files through [`DataPaths::files`],
 //! which merges the chain: the most specific overlay wins, then the next, then the base.
 //!
+//! A single file that every version has comes from [`DataPaths::file`].
+//!
 //! An overlay may also list base files that its version does not have in
 //! `data/versions/<version>/removed.txt` (one path relative to `data/` per line, `#`
 //! starts a comment). A removal applies to the layers below the overlay that lists it.
@@ -96,6 +98,18 @@ impl DataPaths {
             add_layer(&mut merged, &overlay.join(rel_dir), recursive);
         }
         merged.into_values().collect()
+    }
+
+    /// The most specific copy of one file (`rel` is relative to `data/`), or its base path
+    /// when no overlay has it. For files every version needs, so `removed.txt` is not read.
+    pub fn file(&self, rel: impl AsRef<Path>) -> PathBuf {
+        let rel = rel.as_ref();
+        self.overlays
+            .iter()
+            .rev()
+            .map(|o| o.join(rel))
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| self.root.join(rel))
     }
 
     /// Whether `rel_dir` exists in the base or any overlay.
@@ -244,6 +258,21 @@ mod tests {
         assert_eq!(dp.files("scripts/spells/attack", false).len(), 2);
         let dp = DataPaths::for_version(dir.path(), ProtocolVersion::V772);
         assert_eq!(dp.files("scripts/spells", true).len(), 2);
+    }
+
+    #[test]
+    fn a_single_file_comes_from_the_most_specific_overlay() {
+        let dir = tree();
+        let read = |v: ProtocolVersion, rel: &str| {
+            std::fs::read_to_string(DataPaths::for_version(dir.path(), v).file(rel)).unwrap()
+        };
+        let (wands, rods) = ("scripts/weapons/wands.lua", "scripts/weapons/rods.lua");
+        assert_eq!(read(ProtocolVersion::V860, wands), "860");
+        assert_eq!(read(ProtocolVersion::V860, rods), "800");
+        assert_eq!(read(ProtocolVersion::V800, wands), "base");
+        assert_eq!(read(ProtocolVersion::V772, wands), "base");
+        let missing = DataPaths::for_version(dir.path(), ProtocolVersion::V860).file("no.lua");
+        assert_eq!(missing, dir.path().join("no.lua"));
     }
 
     #[test]

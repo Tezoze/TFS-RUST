@@ -183,7 +183,7 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);
     assert!(files(v772).overlays().is_empty());
     let (mut changed, mut gone) = (Vec::new(), Vec::new());
-    for folder in ["scripts", "monster", "npc"] {
+    for folder in ["scripts", "monster", "npc", "defs"] {
         let old = files(MechanicsVersion::V740).files(folder, true);
         let base = files(v772).files(folder, true);
         let overlay = dir.join("versions/740");
@@ -214,6 +214,7 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     assert_eq!(
         others,
         [
+            "defs/vocations.lua",
             "npc/catalogs/gen_t_runes_free_s.lua",
             "npc/catalogs/gen_t_runes_prem_s.lua",
             "npc/catalogs/gen_t_wands_free_s.lua",

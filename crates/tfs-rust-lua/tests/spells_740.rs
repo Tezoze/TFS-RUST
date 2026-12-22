@@ -171,6 +171,9 @@ fn is_cost_line(line: &str) -> bool {
     .iter()
     .any(|p| line.starts_with(p))
         || line.contains("conjureItem(spell, 3147")
+        // Conjure Arrow and Conjure Bolt make more in 7.4.
+        || line.contains("conjureItem(spell, 0, 3447, ")
+        || line.contains("conjureItem(spell, 0, 3446, ")
 }
 
 #[test]
@@ -217,6 +220,21 @@ fn spell_files_740_differ_only_in_costs() {
         }
     }
     assert_eq!(count, SPELLS.len());
+}
+
+#[test]
+fn conjured_ammunition_740() {
+    for (file, id, old, base) in [
+        ("conjure_arrow", 3447, 15, 10),
+        ("conjure_bolt", 3446, 10, 5),
+    ] {
+        for (folder, amount) in [("versions/740/", old), ("", base)] {
+            let path = format!("{folder}scripts/spells/conjuring/{file}.lua");
+            let text = std::fs::read_to_string(data_root().join(&path)).expect("spell file");
+            let want = format!("conjureItem(spell, 0, {id}, {amount}, ");
+            assert!(text.contains(&want), "{path}");
+        }
+    }
 }
 
 fn rules(npc: &NpcDefinition) -> &[DialogueRule] {

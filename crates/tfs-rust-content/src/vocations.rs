@@ -31,6 +31,10 @@ use tracing::info;
 
 use crate::data_lua::{load_data_table, require_schema, sandboxed_data_lua};
 
+/// The vocations, relative to `data/`. A version may have its own copy (7.4 does), so resolve
+/// it with `DataPaths::file`.
+pub const VOCATIONS_FILE: &str = "defs/vocations.lua";
+
 /// Expected `schema` version for `data/defs/vocations.lua`.
 pub const VOCATIONS_SCHEMA: u32 = 1;
 
@@ -465,6 +469,54 @@ mod tests {
 
         // Formula block defaults (all 1.0 in shipped pack).
         assert!((knight.formula.melee_damage - 1.0).abs() < 1e-4);
+    }
+
+    /// docs/740.md: 7.4 regenerates a quarter of the 7.72 mana, and nothing else differs.
+    #[test]
+    fn vocations_740_differ_only_in_mana_regeneration() {
+        use tfs_rust_common::{DataPaths, MechanicsVersion, ProtocolVersion};
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let path =
+            |v: MechanicsVersion| DataPaths::for_version(root.as_path(), v).file(VOCATIONS_FILE);
+        for v in [
+            ProtocolVersion::V772,
+            ProtocolVersion::V800,
+            ProtocolVersion::V860,
+            ProtocolVersion::V1098,
+        ] {
+            assert_eq!(path(v.into()), root.join(VOCATIONS_FILE));
+        }
+        let base = path(ProtocolVersion::V772.into());
+        let old = path(MechanicsVersion::V740);
+        assert_ne!(old, base);
+
+        // The rest of the copy is the base file, so a later fix to the base is not lost.
+        let rest = |p: &Path| -> Vec<String> {
+            std::fs::read_to_string(p)
+                .expect("vocations")
+                .lines()
+                .filter(|l| !l.starts_with("-- 7.4 ") && !l.contains("gain_mana_ticks"))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(rest(&old), rest(&base));
+
+        let old = VocationRegistry::load(&old).expect("7.4 vocations");
+        let base = VocationRegistry::load(&base).expect("7.72 vocations");
+        // Mana per hour: none, sorcerer, druid, paladin, knight, then the promoted four.
+        let want = [300, 600, 600, 450, 300, 900, 900, 600, 300];
+        for (id, per_hour) in (0..).zip(want) {
+            let (hp_ticks, hp, ticks, mana) = old.fed_regen_params(id);
+            let (base_hp_ticks, base_hp, base_ticks, base_mana) = base.fed_regen_params(id);
+            assert_eq!((hp_ticks, hp), (base_hp_ticks, base_hp), "vocation {id}");
+            assert_eq!(mana * 3600 / ticks as i32, per_hour, "vocation {id}");
+            assert_eq!(
+                base_mana * 3600 / base_ticks as i32,
+                per_hour * 4,
+                "vocation {id}"
+            );
+        }
     }
 
     /// Dual-load golden equivalence: the new `data/defs/vocations.lua` loader

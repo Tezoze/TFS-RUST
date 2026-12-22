@@ -50,7 +50,7 @@ pub async fn load_all(
     );
 
     let data_paths = tfs_rust_common::DataPaths::for_version(data_dir, version);
-    let voc_path = data_dir.join("defs/vocations.lua");
+    let voc_path = data_paths.file(crate::vocations::VOCATIONS_FILE);
     let groups_path = data_dir.join("defs/groups.lua");
     let out_path = data_dir.join("XML/outfits.xml");
     let mounts_path = data_dir.join("XML/mounts.xml");
