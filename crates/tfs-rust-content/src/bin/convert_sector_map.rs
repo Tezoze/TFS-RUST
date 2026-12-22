@@ -1,0 +1,241 @@
+//! Convert a CipSoft sector map to OTBM, with its house and spawn files.
+//!
+//! ```text
+//! convert-sector-map <runtime dir> <sector dir> <out.otbm> [options]
+//!   --raw             keep everything; do not clean up after players
+//!   --drop <ids>      also remove these review types (comma separated)
+//!   --base <otbm>     7.7 OTBM for houses, scripts and towns (default data/world/forgotten.otbm)
+//!   --log <dir>       where the change lists go (default <out>.log/ next to the map)
+//! ```
+//!
+//! `<runtime dir>` holds the 7.7 `dat/` and `origmap/`, the clean map the live one is
+//! compared with. The 7.5 map is `runtime/map.bak`:
+//! `convert-sector-map runtime runtime/map.bak data/world/map750.otbm`.
+
+use std::collections::{BTreeMap, HashSet};
+use std::error::Error;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+
+use tfs_rust_content::houses_xml::load_houses_xml;
+use tfs_rust_content::otbm::OtbmLoader;
+use tfs_rust_content::sector_map::clean::{Action, Change, Cleaner};
+use tfs_rust_content::sector_map::companions::{
+    fit_houses, fit_spawns, houses_xml, nearest_walkable, number_doors, walkable,
+};
+use tfs_rust_content::sector_map::overlay::Overlay;
+use tfs_rust_content::sector_map::types::ObjectTypes;
+use tfs_rust_content::sector_map::write::{MapInfo, write_otbm};
+use tfs_rust_content::sector_map::{binary, load_dir};
+
+struct Args {
+    runtime: PathBuf,
+    sectors: PathBuf,
+    out: PathBuf,
+    base: PathBuf,
+    log: PathBuf,
+    raw: bool,
+    drop: HashSet<u16>,
+}
+
+fn args() -> Result<Args, Box<dyn Error>> {
+    let world = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/world");
+    let (mut paths, mut base, mut log) = (Vec::new(), world.join("forgotten.otbm"), None);
+    let (mut raw, mut drop) = (false, HashSet::new());
+    let mut it = std::env::args().skip(1);
+    while let Some(a) = it.next() {
+        let mut value = || it.next().ok_or_else(|| format!("{a} needs a value"));
+        match a.as_str() {
+            "--raw" => raw = true,
+            "--base" => base = value()?.into(),
+            "--log" => log = Some(PathBuf::from(value()?)),
+            "--drop" => {
+                for id in value()?.split(',') {
+                    drop.insert(id.trim().parse()?);
+                }
+            }
+            _ if a.starts_with("--") => return Err(format!("unknown option {a}").into()),
+            _ => paths.push(PathBuf::from(a)),
+        }
+    }
+    let [runtime, sectors, out] = <[PathBuf; 3]>::try_from(paths)
+        .map_err(|_| "usage: convert-sector-map <runtime dir> <sector dir> <out.otbm>")?;
+    let log = log.unwrap_or_else(|| out.with_extension("log"));
+    Ok(Args {
+        runtime,
+        sectors,
+        out,
+        base,
+        log,
+        raw,
+        drop,
+    })
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let args = args()?;
+    let stem = args
+        .out
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or("bad output name")?;
+    let world = args.base.parent().ok_or("bad base path")?;
+    let same = |a: &PathBuf, b: &PathBuf| {
+        a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+    };
+    if same(&args.out, &args.base) {
+        return Err("the output would overwrite the base map".into());
+    }
+
+    let types = ObjectTypes::load(&args.runtime.join("dat/objects.srv"))?;
+    let conversion = binary::load_conversion(&args.runtime.join("dat/conversion.lst"))?;
+    let mut map = load_dir(&args.sectors, &types, &conversion)?;
+    let base = OtbmLoader::open(&args.base)?;
+    let overlay = Overlay::load(&base, &types)?;
+    let reference = load_dir(&args.runtime.join("origmap"), &types, &conversion)?;
+    let mut report = String::new();
+    writeln!(report, "fields: {}", map.len())?;
+
+    let changes = if args.raw {
+        Vec::new()
+    } else {
+        let houses = overlay.houses.keys().copied().collect();
+        Cleaner {
+            types: &types,
+            reference: &reference,
+            houses: &houses,
+            drop: &args.drop,
+        }
+        .clean(&mut map)
+    };
+    summarize(&changes, &types, &mut report)?;
+
+    let lost = overlay.apply(&mut map);
+    writeln!(
+        report,
+        "\nscript values without their object: {}",
+        lost.len()
+    )?;
+    for (pos, id) in &lost {
+        writeln!(report, "  {pos:?} {id} {}", types.name(*id))?;
+    }
+    let (houses, changed) = fit_houses(&map, &overlay.houses);
+    let entries = load_houses_xml(&world.join("forgotten-houses.xml"))?;
+    writeln!(report, "\nhouses that lost fields: {}", changed.len())?;
+    for (id, kept, before) in &changed {
+        let name = entries
+            .iter()
+            .find(|h| h.id == *id)
+            .map_or("?", |h| &h.name);
+        writeln!(report, "  {id} {name}: {kept} of {before}")?;
+    }
+    for h in &entries {
+        let at = (h.entry.x, h.entry.y, h.entry.z);
+        if !walkable(&map, &types, at) && walkable(&reference, &types, at) {
+            writeln!(report, "  {} {}: entry {at:?} is blocked", h.id, h.name)?;
+        }
+    }
+    let doors = number_doors(&mut map, &types, &houses);
+    writeln!(report, "\nnew house door numbers: {}", doors.len())?;
+    for (pos, house, n) in &doors {
+        writeln!(report, "  {pos:?} house {house} door {n}")?;
+    }
+
+    // Some 7.7 spawns sit on blocked fields already; only touch those this map breaks.
+    let spawns = std::fs::read_to_string(world.join("spawns.xml"))?;
+    let (spawns, moved) = fit_spawns(&spawns, |pos, npc| {
+        let fine = walkable(&map, &types, pos)
+            || (map.contains_key(&pos) && !walkable(&reference, &types, pos));
+        if fine {
+            Some(pos)
+        } else if npc {
+            nearest_walkable(&map, &types, pos)
+        } else {
+            None
+        }
+    })?;
+    writeln!(report, "\nspawns moved or left out: {}", moved.len())?;
+    for s in &moved {
+        let to =
+            s.to.map_or_else(|| "left out".into(), |to| format!("to {to:?}"));
+        writeln!(report, "  {:?} {to}: {}", s.center, s.creatures.join(", "))?;
+    }
+    writeln!(report, "\ntemples:")?;
+    let mut towns: Vec<_> = base.towns.values().collect();
+    towns.sort_by_key(|t| t.id);
+    for t in towns {
+        let p = t.temple_position;
+        let ok = walkable(&map, &types, (p.x, p.y, p.z));
+        writeln!(
+            report,
+            "  {}: {}",
+            t.name,
+            if ok { "ok" } else { "BLOCKED" }
+        )?;
+    }
+
+    let spawn_file = format!("{stem}-spawn.xml");
+    let house_file = format!("{stem}-houses.xml");
+    let bytes = write_otbm(
+        &map,
+        &houses,
+        &MapInfo {
+            width: base.width,
+            height: base.height,
+            description: "Converted from CipSoft sector files.",
+            spawn_file: &spawn_file,
+            house_file: &house_file,
+            towns: &base.towns,
+        },
+    );
+    std::fs::write(&args.out, bytes)?;
+    std::fs::write(args.out.with_file_name(&spawn_file), spawns)?;
+    std::fs::write(
+        args.out.with_file_name(&house_file),
+        houses_xml(&entries, &changed),
+    )?;
+    std::fs::create_dir_all(&args.log)?;
+    std::fs::write(args.log.join("report.txt"), &report)?;
+    std::fs::write(args.log.join("changes.tsv"), table(&changes, &types)?)?;
+    println!("{report}");
+    Ok(())
+}
+
+fn summarize(
+    changes: &[Change],
+    types: &ObjectTypes,
+    out: &mut String,
+) -> Result<(), std::fmt::Error> {
+    let mut counts: BTreeMap<(Action, &str), u32> = BTreeMap::new();
+    let mut review: BTreeMap<u16, u32> = BTreeMap::new();
+    for c in changes {
+        *counts.entry((c.action, c.why)).or_default() += 1;
+        if c.action == Action::Review {
+            *review.entry(c.id).or_default() += 1;
+        }
+    }
+    for ((action, why), n) in counts {
+        writeln!(out, "{action:?} ({why}): {n}")?;
+    }
+    let mut review: Vec<_> = review.into_iter().collect();
+    review.sort_by_key(|(id, n)| (std::cmp::Reverse(*n), *id));
+    writeln!(out, "\nreview, by type:")?;
+    for (id, n) in review {
+        writeln!(out, "  {id} {} x{n}", types.name(id))?;
+    }
+    Ok(())
+}
+
+fn table(changes: &[Change], types: &ObjectTypes) -> Result<String, std::fmt::Error> {
+    let mut out = String::from("action\twhy\tx\ty\tz\tid\tname\tdetail\n");
+    for c in changes {
+        let (x, y, z) = c.pos;
+        let (name, detail) = (types.name(c.id), c.detail.replace('\t', " "));
+        writeln!(
+            out,
+            "{:?}\t{}\t{x}\t{y}\t{z}\t{}\t{name}\t{detail}",
+            c.action, c.why, c.id
+        )?;
+    }
+    Ok(out)
+}

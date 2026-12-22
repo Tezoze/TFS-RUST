@@ -24,6 +24,7 @@ pub mod pipeline;
 pub mod quests;
 pub mod race_mon;
 pub mod raids;
+pub mod sector_map;
 pub mod spawns;
 pub mod spells;
 pub mod vocations;
