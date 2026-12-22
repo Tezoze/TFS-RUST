@@ -198,6 +198,8 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     old.old_item_text = base.old_item_text;
     assert!(old.fields_hit_players_in_full && !base.fields_hit_players_in_full);
     old.fields_hit_players_in_full = base.fields_hit_players_in_full;
+    assert!(old.monsters_wake_on_own_floor_only && !base.monsters_wake_on_own_floor_only);
+    old.monsters_wake_on_own_floor_only = base.monsters_wake_on_own_floor_only;
     assert_eq!(old, base);
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);

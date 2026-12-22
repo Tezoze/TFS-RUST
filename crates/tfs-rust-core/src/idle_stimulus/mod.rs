@@ -257,6 +257,33 @@ impl GameWorld {
         }
     }
 
+    /// Whether a player on floor `player_z` keeps a monster on `monster_z` awake: 7.72
+    /// `Target->CanSeeFloor(this->posz)` (`crnonpl.cc:2504`), in 7.4 only on the same floor.
+    fn floor_keeps_monster_awake(&self, player_z: u8, monster_z: u8) -> bool {
+        if self.mechanics.profile.monsters_wake_on_own_floor_only {
+            player_z == monster_z
+        } else {
+            crate::visibility::can_see_floor(player_z, monster_z)
+        }
+    }
+
+    /// 7.4: a wild monster takes no notice of a creature on another floor
+    /// (`MechanicsProfile::monsters_wake_on_own_floor_only`).
+    pub(crate) fn monster_ignores_other_floor(
+        &self,
+        monster_id: CreatureId,
+        other_id: CreatureId,
+    ) -> bool {
+        self.mechanics.profile.monsters_wake_on_own_floor_only
+            && self
+                .creatures
+                .monster(monster_id)
+                .zip(self.creatures.get(other_id))
+                .is_some_and(|(m, other)| {
+                    !m.base.is_summon() && m.base.position.z != other.position().z
+                })
+    }
+
     /// C++ `TMonster::CreatureMoveStimulus` sleep wake — `crnonpl.cc:2943-2982`.
     /// Phase 3: runs for both eras (772 monster AI is the single system).
     pub(crate) fn monster_sleep_wake_on_creature_move(
@@ -295,6 +322,11 @@ impl GameWorld {
                 .is_some_and(|mid| self.creatures.player(mid).is_some()),
         };
         if !should_wake || self.player_ignored_by_monsters(moved_id) {
+            return;
+        }
+        // 7.4: a step on another floor wakes nothing. 7.72 wakes every spectator, and
+        // `IdleStimulus` puts it back to sleep if the floor does not count.
+        if self.monster_ignores_other_floor(monster_id, moved_id) {
             return;
         }
         if let Some(m) = self.creatures.monster_mut(monster_id) {
@@ -679,7 +711,7 @@ impl GameWorld {
             }
             let tp = target.position();
             // C++ `Target->CanSeeFloor(this->posz)` — `crnonpl.cc:2504`.
-            if crate::visibility::can_see_floor(tp.z, pos.z) {
+            if self.floor_keeps_monster_awake(tp.z, pos.z) {
                 should_sleep = false;
             }
 
@@ -1100,5 +1132,7 @@ impl GameWorld {
     }
 }
 
+#[cfg(test)]
+mod monster_sleep_740_tests;
 #[cfg(test)]
 mod tests;

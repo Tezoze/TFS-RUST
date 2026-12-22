@@ -163,7 +163,9 @@ impl GameWorld {
             Some(k) => k.position(),
             None => return,
         };
-        if !self.can_see_creature(monster_id, creature_id) {
+        if !self.can_see_creature(monster_id, creature_id)
+            || self.monster_ignores_other_floor(monster_id, creature_id)
+        {
             return;
         }
         if !monster_can_see(
