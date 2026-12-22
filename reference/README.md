@@ -40,6 +40,9 @@ Some offline tools and tests look here and skip when the tree is missing:
 
 - `cargo run -p tfs-rust-content --bin patch-otb-waypoints` reads `objects.srv`
   (or `TFS_OBJECTS_SRV`).
+- `cargo run --release -p tfs-rust-content --bin convert-sector-map` turns CipSoft sector
+  maps into OTBM: the 7.5 map in `runtime/map.bak`, cleaned of player litter by comparing
+  it with `runtime/origmap`.
 - The parity lab oracle (`crates/tfs-rust-parity`) is built from
   `cipsoft-772/tibia-game-master`. CI uses the committed golden traces instead.
 
