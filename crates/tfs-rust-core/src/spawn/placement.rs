@@ -7,6 +7,7 @@
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
 
+use super::spawn_ring_740::search_spawn_ring;
 use crate::formulas::{SpawnNearPlayer, SpawnPlacement};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -453,15 +454,22 @@ impl GameWorld {
                     Some(Tile::House(h)) => h.house_id,
                     _ => 0,
                 };
-                let mut phases = std::mem::take(&mut self.scratch.spawn_phases);
-                let pos = search_spawn_field(
-                    &mut phases,
-                    signed_dist,
-                    home,
-                    |try_pos| self.probe_spawn_tile(cid, try_pos, place_in_pz, home_house_id),
-                    || self.parity_random(0, 99),
-                );
-                self.scratch.spawn_phases = phases;
+                let pos = if self.mechanics.profile.spawns_fill_a_ring {
+                    search_spawn_ring(signed_dist.abs(), home, |try_pos| {
+                        self.probe_spawn_tile(cid, try_pos, place_in_pz, home_house_id)
+                    })
+                } else {
+                    let mut phases = std::mem::take(&mut self.scratch.spawn_phases);
+                    let pos = search_spawn_field(
+                        &mut phases,
+                        signed_dist,
+                        home,
+                        |try_pos| self.probe_spawn_tile(cid, try_pos, place_in_pz, home_house_id),
+                        || self.parity_random(0, 99),
+                    );
+                    self.scratch.spawn_phases = phases;
+                    pos
+                };
                 let Some(pos) = pos else {
                     return false;
                 };
