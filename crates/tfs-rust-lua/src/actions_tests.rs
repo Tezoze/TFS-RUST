@@ -1421,7 +1421,7 @@ fn e6_spellbook_learned_filter_and_getspellbook_format() {
                     name: "Berserk".into(),
                     words: "ex,ori".into(),
                     level: 35,
-                    magic_level: 0,
+                    magic_level: 5,
                     mana: 0,
                     mana_percent: 80,
                 },
@@ -1452,6 +1452,7 @@ fn e6_spellbook_learned_filter_and_getspellbook_format() {
                 .filter(|s| {
                     s.name.eq_ignore_ascii_case("Light Healing")
                         || s.name.eq_ignore_ascii_case("Berserk")
+                        || s.name.eq_ignore_ascii_case("Invite Guests")
                 })
                 .collect()
         }
@@ -1466,42 +1467,52 @@ fn e6_spellbook_learned_filter_and_getspellbook_format() {
         return;
     }
 
-    let mut runtime = LuaRuntime::new().expect("runtime");
-    runtime
-        .load_action_script(&path.display().to_string())
-        .expect("load spellbook");
-    let pending = runtime.drain_pending_actions();
-    let action = pending
-        .iter()
-        .find(|p| p.item_ids.contains(&3059))
-        .expect("3059 registered");
-    assert!(
-        !pending.iter().any(|p| p.item_ids.contains(&3101)),
-        "3101 is not GetSpellbook"
-    );
-    let on_use = action.on_use.as_ref().expect("onUse");
+    let book = |mechanics: i64| -> String {
+        let mut runtime = LuaRuntime::new().expect("runtime");
+        runtime
+            .lua
+            .globals()
+            .set("MECHANICS_VERSION", mechanics)
+            .expect("MECHANICS_VERSION");
+        runtime
+            .load_action_script(&path.display().to_string())
+            .expect("load spellbook");
+        let pending = runtime.drain_pending_actions();
+        let action = pending
+            .iter()
+            .find(|p| p.item_ids.contains(&3059))
+            .expect("3059 registered");
+        assert!(
+            !pending.iter().any(|p| p.item_ids.contains(&3101)),
+            "3101 is not GetSpellbook"
+        );
+        let on_use = action.on_use.as_ref().expect("onUse");
 
-    crate::world_scope::with_lua_mutation_scope(&mut (), || {
-        crate::context::with_lua_context(&SpellbookCtx, || {
-            runtime
-                .call_action_on_use(
-                    on_use,
-                    1,
-                    1,
-                    (100, 100, 7),
-                    None,
-                    None,
-                    (100, 100, 7),
-                    false,
-                )
-                .expect("onUse");
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
+            crate::context::with_lua_context(&SpellbookCtx, || {
+                runtime
+                    .call_action_on_use(
+                        on_use,
+                        1,
+                        1,
+                        (100, 100, 7),
+                        None,
+                        None,
+                        (100, 100, 7),
+                        false,
+                    )
+                    .expect("onUse");
+            });
         });
-    });
 
-    let (item_type, text) = CAPTURED_TEXT_DIALOG
-        .with(|c| c.borrow().clone())
-        .expect("showTextDialog");
-    assert_eq!(item_type, 2175);
+        let (item_type, text) = CAPTURED_TEXT_DIALOG
+            .with(|c| c.borrow().clone())
+            .expect("showTextDialog");
+        assert_eq!(item_type, 2175);
+        text
+    };
+
+    let text = book(772);
     assert!(
         text.contains("Spells for Level 9\n  exura - Light Healing: 25\n"),
         "Light Healing line: {text:?}"
@@ -1522,5 +1533,12 @@ fn e6_spellbook_learned_filter_and_getspellbook_format() {
     assert!(
         !text.contains("80%"),
         "Berserk is not manapercent: {text:?}"
+    );
+
+    // 7.4 groups by magic level, 0 included, and still leaves the house spells out.
+    assert_eq!(
+        book(740),
+        "Spells for Magic Level 0\n  exura - Light Healing: 25\n\n\
+         Spells for Magic Level 5\n  exori - Berserk: 4*Level\n\n"
     );
 }

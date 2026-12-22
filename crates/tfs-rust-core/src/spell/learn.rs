@@ -170,9 +170,10 @@ pub fn teach_spell_persist_key(nr: i32) -> String {
 }
 
 /// `CheckSpellbook` only wraps `CastSpell`/`RuneSpell` (ex/ut/ad).
-/// House `al*` / GM `om*` and level-0 instants skip SpellKnown.
+/// House `al*` / GM `om*` and instants without a level skip SpellKnown. 7.4 spells ask for a
+/// magic level instead, and the ones at magic level 0 set `needLearn`.
 pub fn spoken_spell_requires_learn(spell: &InstantSpellDef) -> bool {
-    if spell.level == 0 {
+    if spell.level == 0 && spell.magic_level == 0 && !spell.need_learn {
         return false;
     }
     let glued: String = spell
@@ -203,17 +204,27 @@ pub fn persist_knows_spell_nr(spells: &[String], nr: i32) -> bool {
         .any(|s| s == &key || name.is_some_and(|n| names_equiv(s, n)))
 }
 
+fn required_level(spell: &InstantSpellDef) -> i32 {
+    let level = if spell.level > 0 {
+        spell.level
+    } else {
+        spell.magic_level
+    };
+    level as i32
+}
+
+/// The level a teacher asks for: the spell's level, or its magic level when it has none (7.4).
 pub fn spell_level_for_nr(registry: &SpellRegistry, nr: i32) -> i32 {
     let Some(corpus) = spell_name_for_nr(nr) else {
         return 0;
     };
     if let Some(d) = registry.instant_by_name.get(corpus) {
-        return d.level as i32;
+        return required_level(d);
     }
     if let Some(pack) = pack_alias_for_corpus(corpus)
         && let Some(d) = registry.instant_by_name.get(pack)
     {
-        return d.level as i32;
+        return required_level(d);
     }
     0
 }
@@ -247,6 +258,30 @@ mod tests {
             ..Default::default()
         };
         assert!(spoken_spell_requires_learn(&haste));
+    }
+
+    /// 7.4 spells have a magic level instead of a level, down to magic level 0.
+    #[test]
+    fn magic_level_spells_are_learned() {
+        let haste = InstantSpellDef {
+            words: "ut,ani, hur".into(),
+            magic_level: 4,
+            name: "Haste".into(),
+            ..Default::default()
+        };
+        assert!(spoken_spell_requires_learn(&haste));
+        let mut light = InstantSpellDef {
+            words: "ut,evo, lux".into(),
+            name: "Light".into(),
+            ..Default::default()
+        };
+        assert!(!spoken_spell_requires_learn(&light));
+        light.need_learn = true;
+        assert!(spoken_spell_requires_learn(&light));
+
+        let mut registry = SpellRegistry::default();
+        registry.instant_by_name.insert("Haste".into(), haste);
+        assert_eq!(spell_level_for_nr(&registry, 6), 4);
     }
 
     #[test]

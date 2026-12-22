@@ -660,6 +660,56 @@ fn player_say_spell_learn_spells_allows_taught_name() {
     assert_eq!(mana, 490, "taught haste casts");
 }
 
+/// 7.4 spells ask for a magic level and no level (docs/740.md).
+#[test]
+fn player_say_spell_740_needs_only_the_magic_level() {
+    use crate::test_support::{
+        TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile,
+        insert_spectator_player, test_player,
+    };
+    use tfs_rust_common::{DataPaths, MechanicsVersion, Position};
+
+    let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let mut runtime = tfs_rust_lua::LuaRuntime::new().expect("runtime");
+    runtime
+        .set_data_paths(DataPaths::for_version(&data, MechanicsVersion::V740))
+        .expect("data paths");
+    let mut world = beat_driven_test_world();
+    world.spells = std::sync::Arc::new(runtime.load_spell_scripts(&data).expect("spells"));
+    let pos = Position::new(100, 100, 7);
+    ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+    world
+        .config
+        .lua()
+        .globals()
+        .set("learnSpells", true)
+        .expect("set learnSpells");
+    let mut player = test_player("Mage", pos);
+    player.level = 1;
+    player.mana = 500;
+    player.max_mana = 500;
+    player.skills.maglevel = 1;
+    if let Some(b) = player.persist.as_mut() {
+        b.spells.push("Antidote".into());
+    }
+    let cid = insert_spectator_player(&mut world, ConnId(11), player);
+    let mana = |world: &crate::game_world::GameWorld| match world.creatures.get(cid).unwrap() {
+        CreatureKind::Player(p) => p.mana,
+        _ => panic!("player"),
+    };
+
+    // Light is at magic level 0, but must still be learned.
+    assert!(world.player_say_spell(cid, 1, "utevo lux"));
+    assert_eq!(mana(&world), 500, "Light is not learned");
+    assert!(world.player_say_spell(cid, 1, "exana pox"));
+    assert_eq!(mana(&world), 500, "Antidote needs magic level 2");
+    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(cid) {
+        p.skills.maglevel = 2;
+    }
+    assert!(world.player_say_spell(cid, 1, "exana pox"));
+    assert_eq!(mana(&world), 470, "Antidote at level 1, magic level 2");
+}
+
 #[test]
 fn open_private_channel_sends_tell_window_without_owned_channel() {
     use crate::test_support::{

@@ -152,7 +152,12 @@ fn no_npc_deals_in_wands_in_740() {
     for npc in base.iter() {
         let after = old.get_by_name(&npc.name).expect("NPC in 7.4");
         let (before, after) = (rules(npc), rules(after));
-        if before.len() != after.len() {
+        // Spell teachers list other levels (`spells_740.rs`), so their rule count differs anyway.
+        let teaches = before
+            .iter()
+            .flat_map(|r| &r.actions)
+            .any(|a| matches!(a, DialogueAction::TeachSpell { .. }));
+        if before.len() != after.len() && (!teaches || dealers.contains(&npc.name)) {
             shorter.push(npc.name.clone());
         }
         // A rule that repeats the previous one must not lose it.

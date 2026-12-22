@@ -201,6 +201,11 @@ fn mechanics_740_differs_from_772_only_where_listed() {
                 .collect::<Vec<_>>(),
         ));
     }
+    // The spells are tested in `spells_740.rs` of the Lua crate.
+    let (spells, changed): (Vec<_>, Vec<_>) = changed
+        .into_iter()
+        .partition(|f| f.starts_with("scripts/spells"));
+    assert_eq!(spells.len(), 66);
     // The monsters are tested one by one in `monster_lua_tests.rs`: dwarf guard, wand loot.
     let (monsters, mut others): (Vec<_>, Vec<_>) =
         changed.into_iter().partition(|f| f.starts_with("monster"));
@@ -214,6 +219,7 @@ fn mechanics_740_differs_from_772_only_where_listed() {
             "npc/catalogs/gen_t_wands_free_s.lua",
             "npc/catalogs/gen_t_wands_prem_s.lua",
             "npc/lib/shops_740.lua",
+            "npc/lib/spells_740.lua",
             "scripts/weapons/distance_weapons.lua",
         ]
         .map(PathBuf::from)
