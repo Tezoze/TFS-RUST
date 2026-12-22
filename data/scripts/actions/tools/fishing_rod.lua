@@ -61,7 +61,7 @@ local waterItems = {
 	[758] = {canFish = false},
 }
 
-local useWorms = true
+local useWorms = MECHANICS_VERSION ~= 740 -- 7.4 fished without worms (docs/740.md)
 
 local action = Action()
 

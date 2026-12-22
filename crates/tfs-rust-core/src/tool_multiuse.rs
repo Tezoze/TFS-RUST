@@ -38,8 +38,9 @@ enum Cond {
     Random(i32),
     /// `!IsProtectionZone (User)` (`moveuse.cc:305`).
     UserNotInPz,
-    /// `IsObjectInInventory (User,t,0)` (`moveuse.cc:294`).
-    UserHas(u16),
+    /// `IsObjectInInventory (User,3492,0)` (`moveuse.cc:294`): a worm. Always holds in 7.4,
+    /// which fished without worms (`MechanicsProfile::fishing_needs_worms`).
+    UserHasWorm,
     /// `TestSkill (User,Fishing,diff,prob)`: `Probe(diff, prob, true)` (`moveuse.cc:222`).
     TestFishing(i32, i32),
 }
@@ -58,8 +59,8 @@ enum Act {
     CreateAtTarget(u16),
     /// `Create(Obj1,t,0)`.
     CreateAtTool(u16),
-    /// `DeleteInInventory(User,t,0)` (`moveuse.cc:1408`).
-    DeleteFromUser(u16),
+    /// `DeleteInInventory(User,3492,0)` (`moveuse.cc:1408`): the worm. Nothing in 7.4.
+    DeleteWorm,
 }
 
 struct Rule {
@@ -85,7 +86,7 @@ const DIG: &[Act] = &[Act::EffectTarget(EFFECT_DIG)];
 const SPLASH: &[Act] = &[Act::EffectTarget(EFFECT_SPLASH)];
 const FISH_CONDS: &[Cond] = &[
     Cond::UserNotInPz,
-    Cond::UserHas(WORM),
+    Cond::UserHasWorm,
     Cond::TestFishing(80, 50),
 ];
 
@@ -99,7 +100,7 @@ macro_rules! catch {
                 Act::EffectTarget(EFFECT_SPLASH),
                 Act::CreateAtTool(FISH),
                 Act::ChangeTarget($fished),
-                Act::DeleteFromUser(WORM),
+                Act::DeleteWorm,
             ],
         )
     };
@@ -237,9 +238,12 @@ impl GameWorld {
                 !pos.and_then(|p| self.map.get_tile(p))
                     .is_some_and(|t| t.body().zone == ZoneType::Protection)
             }
-            Cond::UserHas(t) => !self
-                .collect_items_of_type(user, ItemTypeId(t), -1, false)
-                .is_empty(),
+            Cond::UserHasWorm => {
+                !self.mechanics.profile.fishing_needs_worms
+                    || !self
+                        .collect_items_of_type(user, ItemTypeId(WORM), -1, false)
+                        .is_empty()
+            }
             Cond::TestFishing(diff, prob) => self.multiuse_probe_fishing(user, diff, prob),
         }
     }
@@ -319,8 +323,10 @@ impl GameWorld {
             Act::CreateAtTool(item_type) => {
                 self.multiuse_create_at_tool(user, tool, ItemTypeId(item_type));
             }
-            Act::DeleteFromUser(item_type) => {
-                let _ = self.delete_at_creature(user, ItemTypeId(item_type), 1, -1);
+            Act::DeleteWorm => {
+                if self.mechanics.profile.fishing_needs_worms {
+                    let _ = self.delete_at_creature(user, ItemTypeId(WORM), 1, -1);
+                }
             }
         }
     }
@@ -351,5 +357,97 @@ impl GameWorld {
             }
             None => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formulas::MechanicsProfile;
+    use crate::item::Item;
+    use crate::test_support::{
+        TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_player,
+        load_items_db_for, test_player,
+    };
+    use tfs_rust_common::{MechanicsVersion, ProtocolVersion};
+
+    /// Casts the rod until a fish bites, at most `casts` times. Returns the fishing tries, the
+    /// fish and the worms the player ends up with.
+    fn fish(version: MechanicsVersion, worms: u16, casts: u32) -> (u64, u32, u32) {
+        const WATER: u16 = 4597;
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile = MechanicsProfile::for_version(version);
+        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        world.items_db = std::sync::Arc::new(load_items_db_for(&data).expect("items"));
+        world.seed_parity_rng(1);
+        let pos = Position::new(100, 100, 7);
+        let water_pos = Position::new(101, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+        ensure_walkable_tile(&mut world.map, water_pos, TEST_SYNTHETIC_GROUND_WP);
+        let mut player = test_player("Fisher", pos);
+        // Not so many tries that the level moves.
+        player.skills.fishing = 80;
+        player.capacity = 100_000;
+        let user = insert_player(&mut world, player);
+        world
+            .create_at_creature(user, ItemTypeId(2853), 1)
+            .expect("bag");
+        world
+            .create_at_creature(user, ItemTypeId(FISHING_ROD), 1)
+            .expect("rod");
+        if worms > 0 {
+            world
+                .create_at_creature(user, ItemTypeId(WORM), worms)
+                .expect("worms");
+        }
+        let held = |world: &GameWorld, t: u16| -> u32 {
+            world
+                .collect_items_of_type(user, ItemTypeId(t), -1, false)
+                .iter()
+                .filter_map(|r| world.items.get(r.item_id))
+                .map(|i| u32::from(i.count))
+                .sum()
+        };
+        let rod = world.collect_items_of_type(user, ItemTypeId(FISHING_ROD), -1, false)[0].item_id;
+        let water = world.items.insert(Item::new_single(WATER));
+        for _ in 0..casts {
+            assert!(world.tool_multiuse_772(user, rod, Some(water)));
+            if held(&world, FISH) > 0 {
+                break;
+            }
+        }
+        let tries = world
+            .creatures
+            .player(user)
+            .expect("player")
+            .skills
+            .fishing_tries;
+        (tries, held(&world, FISH), held(&world, WORM))
+    }
+
+    #[test]
+    fn fishing_needs_a_worm_from_7_5() {
+        for version in [
+            ProtocolVersion::V772,
+            ProtocolVersion::V800,
+            ProtocolVersion::V860,
+            ProtocolVersion::V1098,
+        ] {
+            let version = MechanicsVersion::from(version);
+            assert_eq!(fish(version, 0, 20), (0, 0, 0), "{version}: no worm");
+            let (tries, fish, worms) = fish(version, 5, 20);
+            assert!(tries > 0, "{version}");
+            assert_eq!((fish, worms), (1, 4), "{version}: the worm is used up");
+        }
+    }
+
+    /// docs/740.md: 7.4 fished without worms, and does not use up any a player carries.
+    #[test]
+    fn fishing_740_needs_no_worm() {
+        let (tries, caught, _) = fish(MechanicsVersion::V740, 0, 20);
+        assert!(tries > 0);
+        assert_eq!(caught, 1);
+        let (_, caught, worms) = fish(MechanicsVersion::V740, 5, 20);
+        assert_eq!((caught, worms), (1, 5));
     }
 }

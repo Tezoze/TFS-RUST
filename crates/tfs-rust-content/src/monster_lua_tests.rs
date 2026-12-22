@@ -494,11 +494,14 @@ fn dwarf_guard_740_differs_only_in_experience() {
     assert_eq!(changed, ["experience = 170,"]);
 }
 
-/// 7.4 has the old decorative wands instead of the 7.6 ones (docs/740.md). Every copy must stay
-/// the 7.72 file apart from its wand rows.
+/// 7.4 has the old decorative wands instead of the 7.6 ones, and no worms (docs/740.md). Every
+/// copy must stay the 7.72 file apart from its wand and worm rows.
 #[test]
-fn monsters_740_differ_only_in_wand_loot() {
-    const WANDS: [u16; 10] = [3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075];
+fn monsters_740_differ_only_in_wand_and_worm_loot() {
+    const WANDS: [u16; 11] = [
+        3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075, WORM,
+    ];
+    const WORM: u16 = 3492;
     let split = |path: &std::path::Path| -> (Vec<String>, Vec<u16>) {
         let mut wands = Vec::new();
         let rest = std::fs::read_to_string(path)
@@ -528,7 +531,10 @@ fn monsters_740_differ_only_in_wand_loot() {
         let old = repo_root().join("data/versions/740/monster").join(name);
         let (base_rest, base_wands) = split(&base);
         if !old.is_file() {
-            assert!(base_wands.is_empty(), "{name} drops a 7.6 wand in 7.4");
+            assert!(
+                base_wands.is_empty(),
+                "{name} drops a 7.6 wand or a worm in 7.4"
+            );
             continue;
         }
         let (old_rest, old_wands) = split(&old);

@@ -166,7 +166,7 @@ fn shipped_800_formulas_are_772_plus_the_7_8_to_8_0_rules() {
     assert!(loaded_800.hooks.weapon_damage(10, 50, 1, 8).is_none());
 }
 
-/// 7.4 starts as 7.72: same formulas, and only the files listed here differ. Add a file when
+/// 7.4 starts as 7.72: same formulas except the rules listed here, and only the files listed here differ. Add a file when
 /// its 7.4 copy is added on purpose. The item changes are tested in `items_ron.rs`.
 #[test]
 fn mechanics_740_differs_from_772_only_where_listed() {
@@ -175,10 +175,11 @@ fn mechanics_740_differs_from_772_only_where_listed() {
 
     let dir = data_dir();
     let v772 = MechanicsVersion::from(ProtocolVersion::V772);
-    assert_eq!(
-        load_mechanics(&dir, MechanicsVersion::V740).profile,
-        load_mechanics(&dir, v772).profile
-    );
+    let mut old = load_mechanics(&dir, MechanicsVersion::V740).profile;
+    let base = load_mechanics(&dir, v772).profile;
+    assert!(!old.fishing_needs_worms && base.fishing_needs_worms);
+    old.fishing_needs_worms = base.fishing_needs_worms;
+    assert_eq!(old, base);
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);
     assert!(files(v772).overlays().is_empty());
@@ -206,10 +207,11 @@ fn mechanics_740_differs_from_772_only_where_listed() {
         .into_iter()
         .partition(|f| f.starts_with("scripts/spells"));
     assert_eq!(spells.len(), 66);
-    // The monsters are tested one by one in `monster_lua_tests.rs`: dwarf guard, wand loot.
+    // The monsters are tested one by one in `monster_lua_tests.rs`: dwarf guard, wand and
+    // worm loot.
     let (monsters, mut others): (Vec<_>, Vec<_>) =
         changed.into_iter().partition(|f| f.starts_with("monster"));
-    assert_eq!(monsters.len(), 26);
+    assert_eq!(monsters.len(), 39);
     others.sort();
     assert_eq!(
         others,

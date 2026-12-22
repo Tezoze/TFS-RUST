@@ -651,6 +651,9 @@ pub struct MechanicsProfile {
     /// (`formulas.classicDamageRunes`). Off from 8.1, where the rune scripts carry the
     /// 8.1 formulas and item 3179 is the stalagmite rune, not envenom.
     pub classic_damage_runes: bool,
+    /// Catching a fish needs a worm in the inventory and uses it up. Since 7.5; off for 7.4
+    /// (docs/740.md).
+    pub fishing_needs_worms: bool,
     /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
     /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
     /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
@@ -1174,6 +1177,7 @@ impl MechanicsProfile {
                 weapon_extra_defense: version.raw() >= 800,
                 spell_groups: version.raw() >= 810,
                 classic_damage_runes: version.raw() < 810,
+                fishing_needs_worms: version.raw() >= 750,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
@@ -1295,6 +1299,7 @@ impl MechanicsProfile {
                 weapon_extra_defense: true,
                 spell_groups: false,
                 classic_damage_runes: true,
+                fishing_needs_worms: true,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,

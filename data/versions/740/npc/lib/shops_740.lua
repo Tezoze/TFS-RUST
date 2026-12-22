@@ -1,5 +1,5 @@
 -- 7.4 NPCs neither sell, buy nor give away the wands and rods of 7.6, and magic shops sell
--- blank runes only (docs/740.md).
+-- blank runes only. Worms are new in 7.5, so no NPC sells those either (docs/740.md).
 --
 -- The shop rules come from the `gen_t_wands_*` and `gen_t_runes_*` catalogs, which are empty in
 -- this overlay.
@@ -16,6 +16,20 @@ local WANDS = {
 	[3065] = true, [3066] = true, [3067] = true, [3069] = true, [3070] = true,
 	[3071] = true, [3072] = true, [3073] = true, [3074] = true, [3075] = true,
 }
+
+local WORM = 3492
+
+-- Every general shop explains its worm sixpacks and lists them among its goods.
+local function isWormOffer(line)
+	return line:find("^I sell worms only in six%-?packs") ~= nil
+end
+
+local function withoutWorms(line)
+	line = line:gsub(" and six%-packs of worms, too%.", ", too.") -- Ahmet
+	line = line:gsub(", fishing rods and sixpacks of worms", " and fishing rods")
+	line = line:gsub(", sixpacks of worms", "")
+	return line
+end
 
 -- 7.72 line -> 7.4 line, or false to drop the rule.
 local TALK = {
@@ -58,11 +72,17 @@ local function rule740(rule)
 	local actions, changed = {}, false
 	for i, action in ipairs(rule.actions or {}) do
 		local set = action.set
-		if type(set) == "table" and set.var == "type" and WANDS[set.value] then
+		if type(set) == "table" and set.var == "type" and (WANDS[set.value] or set.value == WORM) then
 			return nil
 		end
 		local line = action.say and TALK[action.say]
-		if line == false then
+		if line == nil and type(action.say) == "string" then
+			local shorter = withoutWorms(action.say)
+			if shorter ~= action.say then
+				line = shorter
+			end
+		end
+		if line == false or (type(action.say) == "string" and isWormOffer(action.say)) then
 			return nil
 		elseif line then
 			action = { say = line }
@@ -81,6 +101,12 @@ local function rule740(rule)
 	return out
 end
 
+-- "The same as the rule above", which goes when that rule goes.
+local function repeatsPrevious(rule)
+	local actions = rule.actions or {}
+	return #actions == 1 and actions[1].repeatPrevious == true
+end
+
 function NpcDialogue(spec)
 	if type(spec) ~= "table" or type(spec.rules) ~= "table" then
 		return NpcShops740.baseDialogue(spec)
@@ -90,8 +116,13 @@ function NpcDialogue(spec)
 		out[k] = v
 	end
 	out.rules = {}
+	local dropped = false
 	for _, rule in ipairs(spec.rules) do
-		out.rules[#out.rules + 1] = rule740(rule)
+		if not (dropped and repeatsPrevious(rule)) then
+			local new = rule740(rule)
+			dropped = new == nil
+			out.rules[#out.rules + 1] = new
+		end
 	end
 	return NpcShops740.baseDialogue(out)
 end
