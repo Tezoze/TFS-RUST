@@ -1,52 +1,77 @@
--- Adjustable 8.60 mechanics. This file builds on 800.lua and lists only the numbers that
--- changed after 8.0, up to 8.60: spell and heal formulas (8.1), death-loss curve and 42 h
--- stamina (8.41), stamina happy hours and no loot at 14 h (8.55). See docs/860/README.md.
+-- 8.60 mechanics: the numbers that changed between 8.0 and 8.60.
 --
--- To change a number that is not listed here, add the key under the same table as in 800.lua.
--- The server logs a warning at start for any key or value it does not know. Which features
--- 8.60 has follows the client version and is not set here.
+-- How this file works:
+--   * It builds on 800.lua. Every key not listed here keeps its 800.lua value, and 800.lua
+--     explains what each key means.
+--   * To change a number that is not listed, copy its key from 800.lua into the same table here.
+--   * Change a number and restart the server. Nothing else needs editing.
+--   * A key or value the server does not know is ignored, with a warning in the start log.
+--   * Which features 8.60 has (spells, rules, client behaviour) follows the client version and
+--     cannot be switched here. See docs/860/README.md.
 
 formulas = {
-  base = 800, -- start from data/formulas/800.lua
+  base = 800, -- the file this one builds on
 
-  -- Spells and runes.
+  ----------------------------------------------------------------------------------------------
+  -- Spells and runes
+  ----------------------------------------------------------------------------------------------
   magic = {
-    -- 8.1 onwards every spell and rune is floor(level / levelDiv) + magicLevel * x + y, x and
-    -- y from the spell (TibiaWiki "Formulae" rev 322095, 2010-08-22). The other keys are only
-    -- read in "scale" mode; they are set back from the 8.0 numbers to the 7.72 ones.
+    -- 8.1 moved every attack spell and rune to "additive":
+    --   damage = level / levelDiv + magicLevel * x + y, with x and y set by each spell
+    -- (TibiaWiki "Formulae" rev 322095, 2010-08-22). The four "scale" keys are not used in
+    -- this mode; they are reset here so the 8.0 numbers do not carry over.
     spell = { mode = "additive", levelDiv = 5, levelMult = 2, magicMult = 3, magicBase = 0, levelAddDiv = 0 },
-    -- Healing spells and runes, the same formula as spell (8.1 onwards).
+
+    -- 8.1 moved healing spells and runes to the same formula.
     heal = { mode = "additive", levelDiv = 5 },
-    -- Heal Friend (exura sio, 8.1): floor(level / 5) + magicLevel * x, x rolled from magicMin
-    -- to magicMax. false keeps the 7.72 roll.
+
+    -- Heal Friend (exura sio), 8.1:
+    --   healing = level / 5 + magicLevel * x, with x random between magicMin and magicMax
+    -- Set healFriend = false to go back to the 7.72 roll.
     healFriend = { magicMin = 10, magicMax = 14 },
-    berserk = { mana = 115 }, -- what "exori" costs in 8.60; 120 in 8.0
+
+    -- Berserk (exori) costs 115 mana in 8.60, down from 120 in 8.0.
+    berserk = { mana = 115 },
   },
 
-  -- Walking speed.
+  ----------------------------------------------------------------------------------------------
+  -- Walking speed
+  ----------------------------------------------------------------------------------------------
   speed = {
-    -- Haste: base speed * 1.3 - haste. Strong haste: base speed * 1.7 - strongHaste
-    -- (TibiaWiki "Formulae" rev 322095, 2010-08-22). false keeps the 7.72 30% and 70%.
+    -- What haste spells give:
+    --   Haste:        speed * 1.3 - haste
+    --   Strong Haste: speed * 1.7 - strongHaste
+    -- (TibiaWiki "Formulae" rev 322095, 2010-08-22). Set hasteOffsets = false for the 7.72
+    -- plain 30% and 70%.
     hasteOffsets = { haste = 24, strongHaste = 56 },
   },
 
-  -- What a death costs.
+  ----------------------------------------------------------------------------------------------
+  -- Death
+  ----------------------------------------------------------------------------------------------
   death = {
-    model = "curve", -- 8.41: the loss scales with level. "flat" is the 7.72 lossPercent
+    -- 8.41: the loss is 10% up to level 24 and a smaller share the higher the level. A
+    -- promotion multiplies it by 0.7 and each blessing by 0.92.
+    model = "curve",
   },
 
-  -- Experience and stamina.
+  ----------------------------------------------------------------------------------------------
+  -- Experience and stamina
+  ----------------------------------------------------------------------------------------------
   experience = {
-    -- 8.4 shared experience: bonusPercent more for creatures worth over bonusAboveExp.
+    -- 8.4 party bonus: a kill worth more than bonusAboveExp experience gives the party
+    -- bonusPercent more to share.
     shared = { bonusPercent = 5, bonusAboveExp = 20 },
-    -- 8.41: 42 h pool; regeneration only while logged off, starting after offlineDelaySeconds,
-    -- one minute per regenSeconds, and one minute per happyHour.regenSeconds in the top
-    -- happyHour.minutes of the pool, where premium players get expPercent more experience
-    -- (rounded down). 8.55: the band is two hours, regenerates at one minute per 10 minutes,
-    -- and the loot is destroyed when the top damage dealer has noLootMinutes or fewer.
+
+    -- The 8.41 stamina pool with the 8.55 happy hours.
     stamina = {
-      hours = 42, regenSeconds = 180, offlineDelaySeconds = 600, noLootMinutes = 840,
-      killMinutes = 2, -- stamina spent per kill that gives experience, at least
+      hours = 42, -- size of the pool
+      regenSeconds = 180, -- seconds of rest that give one minute back
+      offlineDelaySeconds = 600, -- time logged off before it starts coming back
+      noLootMinutes = 840, -- 8.55: with this much left or less, kills drop no loot
+      killMinutes = 2, -- least stamina a kill that gives experience costs
+      -- 8.55: the top of the pool. While stamina is in the last `minutes`, premium players
+      -- get expPercent more experience, and that part comes back more slowly.
       happyHour = { minutes = 120, regenSeconds = 600, expPercent = 50 },
     },
   },
@@ -54,15 +79,17 @@ formulas = {
 
 -- Rule numbers that are not formulas.
 rules = {
-  -- Banker NPCs (docs/860/BANK_860.md): most gold a character without a vocation may keep in
-  -- the bank (8.40, 0 = no limit).
+  -- 8.40: the most gold a character without a vocation can keep in the bank. 0 = no limit.
+  -- See docs/860/BANK_860.md.
   bank = { juniorLimit = 1000 },
-  -- NPC trade window: buying in backpacks packs into backpacks (2854) at 20 gp each
-  -- ("Updates/8.30" rev 267944).
+
+  -- 8.30: "buy with backpacks" in the NPC trade window packs purchases into this backpack
+  -- item and charges backpackPrice gold for each one.
   shop = { backpack = 2854, backpackPrice = 20 },
+
   pvp = {
-    moveAttackDelayMs = 2000, -- 8.41: no attacks after a floor change or teleport
-    blackSkullDays = 45, -- 8.5: twice the red-skull frags give a black skull instead of a ban
-    optionalPvpWalkThroughMs = 1000, -- 8.53: second step within this walks through characters
+    moveAttackDelayMs = 2000, -- 8.41: no attacking for this long after a floor change or teleport
+    blackSkullDays = 45, -- 8.5: how long a black skull lasts; 0 = no black skulls
+    optionalPvpWalkThroughMs = 1000, -- 8.53: a second step within this time walks through a character
   },
 }
