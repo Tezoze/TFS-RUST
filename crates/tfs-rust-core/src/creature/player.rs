@@ -439,9 +439,16 @@ impl Player {
 
     /// 772 soul regen arm after exp gain (`crcombat.cc:938-955`).
     ///
-    /// Interval from vocation `gain_soul_ticks` (120 normal / 15 promoted).
+    /// Interval from vocation `gain_soul_ticks` (120 normal / 15 promoted). `0` stops the
+    /// timer: 7.4 has no soul points (docs/740.md).
     pub fn arm_soul_regen_timer(&mut self) {
-        let interval = self.vocation_profile.gain_soul_ticks.max(1) as i32;
+        let interval = self.vocation_profile.gain_soul_ticks as i32;
+        if interval <= 0 {
+            self.soul_cycle = 0;
+            self.soul_count = 0;
+            self.soul_max_count = 0;
+            return;
+        }
         let mut count = self.soul_timer_value() % interval;
         if count == 0 {
             count = interval;

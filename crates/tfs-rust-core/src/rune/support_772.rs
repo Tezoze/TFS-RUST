@@ -19,9 +19,11 @@ pub(crate) const PARALYZE: ItemTypeId = ItemTypeId(3165);
 pub(crate) const CONVINCE: ItemTypeId = ItemTypeId(3177);
 pub(crate) const ANIMATE_DEAD: ItemTypeId = ItemTypeId(3203);
 pub(crate) const DESINTEGRATE: ItemTypeId = ItemTypeId(3197);
-/// `SpellList[54]`: Mana 1400, SoulPoints 3 (`magic.cc:4867-4875`).
-const PARALYZE_MANA: i32 = 1400;
-const PARALYZE_SOUL: i32 = 3;
+/// Spell 54, the same words in every version. Using the rune costs what the spell costs.
+const PARALYZE_WORDS: &str = "ad,ana, ani";
+/// `SpellList[54]`: Mana 1400, SoulPoints 3 (`magic.cc:4867-4875`), for a data pack that does
+/// not have the spell.
+const PARALYZE_COST_772: (i32, i32) = (1400, 3);
 /// `PROFESSION_DRUID`.
 const VOCATION_DRUID: i32 = 2;
 const EFFECT_POFF: u8 = 3;
@@ -60,7 +62,8 @@ impl GameWorld {
     }
 
     /// Spell 54: `NOCREATURE` without a target, `NOTUSABLE` unless a druid, then
-    /// `MagicGoStrength(Actor, Target, 1400, 3, -101, 1)`. Paralyze does not check
+    /// `MagicGoStrength(Actor, Target, Mana, SoulPoints, -101, 1)` with the two costs of
+    /// `SpellList[54]`: 1400 and 3, in 7.4 900 and 0 (docs/740.md). Paralyze does not check
     /// secure mode: `MagicGoStrength` has no `CheckAffectedPlayers`.
     pub(crate) fn rune_paralyze(
         &mut self,
@@ -88,7 +91,11 @@ impl GameWorld {
         {
             return Err(ReturnValue::YouMayNotAttackThisPlayer);
         }
-        self.rune_check_mana_cost(cid, PARALYZE_MANA, PARALYZE_SOUL, 1000)?;
+        let (mana, soul) = self
+            .spells
+            .get_instant_by_words(PARALYZE_WORDS)
+            .map_or(PARALYZE_COST_772, |s| (s.mana as i32, s.soul as i32));
+        self.rune_check_mana_cost(cid, mana, soul, 1000)?;
 
         // `SetMDAct(-Act - 20)` then `SetTimer(SKILL_GO_STRENGTH, 1, 10, 10, -1)`.
         let go_act = self
@@ -313,7 +320,49 @@ mod tests {
     use super::*;
     use crate::test_support::{
         TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_monster,
+        insert_player, test_player,
     };
+    use tfs_rust_common::{DataPaths, MechanicsVersion, ProtocolVersion};
+
+    /// Using the rune costs what the version's Paralyze spell costs, whatever its name.
+    #[test]
+    fn using_a_paralyze_rune_costs_the_spell_cost() {
+        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        for (version, mana, soul) in [
+            (MechanicsVersion::V740, 900, 0),
+            (ProtocolVersion::V772.into(), 1400, 3),
+            (ProtocolVersion::V860.into(), 1400, 3),
+        ] {
+            let mut runtime = tfs_rust_lua::LuaRuntime::new().expect("runtime");
+            runtime
+                .set_data_paths(DataPaths::for_version(data.as_path(), version))
+                .expect("data paths");
+            let mut world = beat_driven_test_world();
+            world.spells = std::sync::Arc::new(runtime.load_spell_scripts(&data).expect("spells"));
+            let path = data.join("defs/vocations.lua");
+            world.vocations = std::sync::Arc::new(
+                tfs_rust_content::vocations::VocationRegistry::load(&path).expect("vocations"),
+            );
+            let pos = Position::new(100, 100, 7);
+            let target_pos = Position::new(101, 100, 7);
+            ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+            ensure_walkable_tile(&mut world.map, target_pos, TEST_SYNTHETIC_GROUND_WP);
+            let mut druid = test_player("Druid", pos);
+            druid.vocation_id = VOCATION_DRUID;
+            druid.mana = mana - 1;
+            druid.max_mana = 2000;
+            druid.economy.soul = soul;
+            let cid = insert_player(&mut world, druid);
+            let target = insert_monster(&mut world, "Rat", target_pos, 200);
+
+            let refused = world.rune_paralyze(cid, Some(target));
+            assert_eq!(refused, Err(ReturnValue::NotEnoughMana), "{version}");
+            world.creatures.player_mut(cid).expect("druid").mana = mana;
+            assert_eq!(world.rune_paralyze(cid, Some(target)), Ok(()), "{version}");
+            let p = world.creatures.player(cid).expect("druid");
+            assert_eq!((p.mana, p.economy.soul), (0, 0), "{version}");
+        }
+    }
 
     /// `TMonster::Convince` clears the home (`crnonpl.cc:3139-3142`): no spawn-box leash after.
     #[test]

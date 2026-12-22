@@ -797,6 +797,40 @@ fn soul_regen_armed_when_exp_at_least_level() {
     assert_eq!(player.soul_cycle, 240 / 15);
 }
 
+/// 7.4 has no soul points (docs/740.md): a vocation with no maximum and no ticks holds none
+/// and never gains any, even with a timer saved under 7.72 rules.
+#[test]
+fn no_soul_points_in_740() {
+    use tfs_rust_common::{DataPaths, MechanicsVersion};
+    use tfs_rust_content::vocations::{VOCATIONS_FILE, VocationRegistry};
+
+    let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let path = DataPaths::for_version(data, MechanicsVersion::V740).file(VOCATIONS_FILE);
+    let mut world = beat_driven_test_world();
+    world.vocations = std::sync::Arc::new(VocationRegistry::load(&path).expect("vocations"));
+    let pos = Position::new(100, 100, 7);
+    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
+    let mut player = test_player("Soulless", pos);
+    player.vocation_id = 5;
+    player.economy.soul = 100;
+    player.soul_cycle = 2;
+    player.soul_count = 1;
+    player.soul_max_count = 120;
+    let pid = insert_player(&mut world, player);
+    world.refresh_player_active_vocation_profile(pid);
+    world
+        .creatures
+        .player_mut(pid)
+        .expect("player")
+        .arm_soul_regen_timer();
+    for _ in 0..300 {
+        world.process_skills();
+    }
+    let p = world.creatures.player(pid).expect("player");
+    assert_eq!(p.economy.soul, 0);
+    assert_eq!((p.soul_cycle, p.soul_count, p.soul_max_count), (0, 0, 0));
+}
+
 /// B7 — weaker poison stimulates but does not re-arm (`crmain.cc:586-590`).
 #[test]
 fn weaker_poison_does_not_override_stronger() {

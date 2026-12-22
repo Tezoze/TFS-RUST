@@ -73,9 +73,10 @@ pub struct VocationDef {
     pub attack_speed_ms: u32,
     /// `basespeed` — vocation GoStrength floor (`gameserver/src/player.h` `updateBaseSpeed`).
     pub base_speed: i32,
-    /// `soulmax` — max soul points (`crplayer.cc:130` `Soul->Max`).
+    /// `soulmax` — max soul points (`crplayer.cc:130` `Soul->Max`). `0` in 7.4.
     pub soul_max: i32,
     /// `gainsoulticks` — rounds between soul regen ticks (`crplayer.cc:137`).
+    /// `0` = none.
     pub gain_soul_ticks: u32,
     /// `allowpvp` — vocation PVP toggle (TFS `Vocation::allowPvp`).
     /// Default `true` matches TFS / XML (`allowPvp` omitted ⇒ allow); only
@@ -471,9 +472,10 @@ mod tests {
         assert!((knight.formula.melee_damage - 1.0).abs() < 1e-4);
     }
 
-    /// docs/740.md: 7.4 regenerates a quarter of the 7.72 mana, and nothing else differs.
+    /// docs/740.md: 7.4 regenerates a quarter of the 7.72 mana and has no soul points.
+    /// Nothing else differs.
     #[test]
-    fn vocations_740_differ_only_in_mana_regeneration() {
+    fn vocations_740_differ_only_in_mana_regeneration_and_soul() {
         use tfs_rust_common::{DataPaths, MechanicsVersion, ProtocolVersion};
 
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
@@ -497,7 +499,10 @@ mod tests {
                 .expect("vocations")
                 .lines()
                 .filter(|l| !l.starts_with("-- 7.4 ") && !l.contains("gain_mana_ticks"))
-                .map(str::to_owned)
+                .map(|l| match l.split_once("allow_pvp") {
+                    Some((soul, pvp)) if soul.contains("soul_max") => format!("allow_pvp{pvp}"),
+                    _ => l.to_owned(),
+                })
                 .collect()
         };
         assert_eq!(rest(&old), rest(&base));
@@ -510,6 +515,8 @@ mod tests {
             let (hp_ticks, hp, ticks, mana) = old.fed_regen_params(id);
             let (base_hp_ticks, base_hp, base_ticks, base_mana) = base.fed_regen_params(id);
             assert_eq!((hp_ticks, hp), (base_hp_ticks, base_hp), "vocation {id}");
+            let v = old.get(id).expect("vocation");
+            assert_eq!((v.soul_max, v.gain_soul_ticks), (0, 0), "vocation {id}");
             assert_eq!(mana * 3600 / ticks as i32, per_hour, "vocation {id}");
             assert_eq!(
                 base_mana * 3600 / base_ticks as i32,

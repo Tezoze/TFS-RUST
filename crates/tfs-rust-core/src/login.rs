@@ -173,6 +173,10 @@ pub fn player_from_loaded(
         tfs_rust_common::PlayerSex::Female
     };
 
+    // The first stats packet goes out before `refresh_player_active_vocation_profile`, so the
+    // soul points must already fit the vocation (7.4 has none).
+    let soul = (p.soul as i32).min(vocation_profile.soul_max.max(0));
+
     Player {
         base,
         account_id,
@@ -209,7 +213,7 @@ pub fn player_from_loaded(
         },
         economy: PlayerEconomy {
             balance: p.balance,
-            soul: p.soul as i32,
+            soul,
         },
         social: PlayerSocial {
             party_id: None,
