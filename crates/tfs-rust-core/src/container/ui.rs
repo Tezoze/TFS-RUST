@@ -1131,6 +1131,7 @@ impl GameWorld {
         item_id: ItemId,
         target: crate::creature::todo::ActionObjectRef,
         source_pos: Position,
+        preferred_cid: Option<u8>,
     ) -> Result<(), ReturnValue> {
         let item_type = self
             .items
@@ -1149,15 +1150,11 @@ impl GameWorld {
             self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
         // 7.72 `Use` key arm (`operate.cc:1709` `UseKeyDoor`) before any script; a key
         // that does not match throws into the use's `RESULT` catch.
-        // `TCreature::Use` sets `EarliestMultiuseTime` before `::Use` (`cract.c:513`), so
-        // a use that throws still exhausts.
         if let Some(result) = crate::doors::use_key_772(self, item_id, target_item, to) {
-            self.player_apply_multiuse_exhaust(cid);
             return result;
         }
         // 7.72 tool `MultiUse` rules (`moveuse.cc:2234` `UseObjects`) run before Lua.
         if self.tool_multiuse_772(cid, item_id, target_item) {
-            self.player_apply_multiuse_exhaust(cid);
             return Ok(());
         }
         let target_creature = if target_item.is_none() {
@@ -1165,12 +1162,7 @@ impl GameWorld {
         } else {
             None
         };
-        if let Err(rv) =
-            self.liquid_container_not_usable_772(cid, item_id, target_item, target_creature, to)
-        {
-            self.player_apply_multiuse_exhaust(cid);
-            return Err(rv);
-        }
+        self.liquid_container_not_usable_772(cid, item_id, target_item, target_creature, to)?;
         if crate::lua::scope::fire_on_use_action(
             self,
             cid,
@@ -1181,15 +1173,13 @@ impl GameWorld {
             to,
             crate::lua::scope::is_hotkey_use_position(source_pos),
         ) {
-            self.player_apply_multiuse_exhaust(cid);
             return Ok(());
         }
 
-        self.player_apply_multiuse_exhaust(cid);
         // No rule took the pair: `UseObjects` throws `NOTUSABLE` (`moveuse.c:1670`).
         // A container type marked usable by the item data still opens.
         if self.items_db.is_container(item_type) || self.items_db.is_depot(item_type) {
-            self.try_open_container_for_item(conn_id, cid, item_id, None);
+            self.try_open_container_for_item(conn_id, cid, item_id, preferred_cid);
             return Ok(());
         }
         Err(ReturnValue::CannotUseThisObject)
@@ -1411,7 +1401,6 @@ impl GameWorld {
         if let Some(conn) = self.conn_for_creature(cid) {
             self.send_cancel_message(conn, result);
         }
-        self.player_apply_multiuse_exhaust(cid);
     }
 
     /// 7.72 `DeleteRune` → `Change(Obj, CHARGES, n - 1)` (`magic.cc:4057`,

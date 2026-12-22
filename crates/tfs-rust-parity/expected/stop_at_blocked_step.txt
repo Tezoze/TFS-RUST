@@ -1,0 +1,5 @@
+scenario stop_at_blocked_step
+heap: match (8 lines)
+rng: match (0 lines)
+state: match (5 lines)
+wire: match (14 lines)

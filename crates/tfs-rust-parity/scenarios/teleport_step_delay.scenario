@@ -1,0 +1,16 @@
+# A teleport that changes x and y on one floor counts as a diagonal step for the next step's delay
+# (cract.c TCreature::NotifyGo).
+name teleport_step_delay
+seed 5
+beats 80
+arena 27
+origin 33184 32767 15
+hole 0 0
+item 102 0 0
+item 1949 0 0
+player p1 1 0
+premium p1
+teledest 0 0 33158 32771 15
+at 2 p1 go w
+at 5 p1 go nw
+wire

@@ -144,10 +144,8 @@ fn emit_creatures_capped<F: FnMut(u32) -> bool>(
         if codec.tile_description_caps_creatures() && *count == 10 {
             return;
         }
-        let id = c.id;
         let limit = codec.caps().known_creature_limit as usize;
-        let (known, remove) = check_creature_known(id, known_creatures, can_see_creature, limit);
-        c.apply_known_check(known, remove);
+        c.check_known(known_creatures, can_see_creature, limit);
         codec.write_add_creature(msg, c);
         *count += 1;
     }
@@ -165,10 +163,8 @@ fn count_creatures_capped<F: FnMut(u32) -> bool>(
         if codec.tile_description_caps_creatures() && *count == 10 {
             return;
         }
-        let id = c.id;
         let limit = codec.caps().known_creature_limit as usize;
-        let (known, remove) = check_creature_known(id, known_creatures, can_see_creature, limit);
-        c.apply_known_check(known, remove);
+        c.check_known(known_creatures, can_see_creature, limit);
         *n += codec.add_creature_wire_len(c);
         *count += 1;
     }
@@ -1478,9 +1474,7 @@ fn write_self_add_field<F: FnMut(u32) -> bool>(
         return;
     };
     let limit = codec.caps().known_creature_limit as usize;
-    let (known, remove) =
-        check_creature_known(creature_id, known_creatures, can_see_creature, limit);
-    wire.apply_known_check(known, remove);
+    wire.check_known(known_creatures, can_see_creature, limit);
     msg.write_u8(0x6A);
     msg.write_position(&dest);
     codec.write_add_creature(msg, wire);

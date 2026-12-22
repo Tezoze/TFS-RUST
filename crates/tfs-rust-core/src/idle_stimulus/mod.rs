@@ -157,7 +157,7 @@ impl GameWorld {
         }
         // `Combat.AttackDest` is set → `ToDoAttack(); ToDoStart();` (`crplayer.cc:392-395`).
         // The thrown `RESULT` catch lives in `player_execute_attack` (the `TDAttack` execute arm).
-        self.player_to_do_attack_start(cid, true);
+        self.player_to_do_attack_start(cid, true, false);
     }
 
     /// Request idle when the action queue is drained — sync or deferred to next wakeup.

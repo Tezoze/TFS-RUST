@@ -427,6 +427,10 @@ pub(crate) fn internal_teleport_player(
         world.emit_teleport_move_packet(cid, conn_id, old_pos, new_pos, old_stack);
         // Self is excluded from spectator fan-out (`viewer == mover`).
         world.broadcast_spectator_move(cid, old_pos, new_pos, &old_snap);
+        // Every `Move` of a creature ends in `NotifyGo` (`operate.c` `Move`): a jump that
+        // changes x and y on one floor delays the next step like a diagonal one.
+        let dir = direction_from_positions(old_pos, new_pos);
+        world.apply_notify_go_after_relocate(cid, old_pos, new_pos, dir, false);
     } else {
         // Walk animation path — same self-packet routing as `on_walk`.
         let is_772 = !world.codec.caps().move_creature_self_packet;
@@ -1437,7 +1441,7 @@ impl GameWorld {
     fn on_walk_step_not_accessible(&mut self, cid: CreatureId) {
         let necessary = self.creatures.get(cid).is_some_and(|k| {
             let b = k.base();
-            !b.walk_queue.is_empty() || b.todo.todo_stop
+            !b.walk_queue.is_empty()
         });
         self.on_walk_step_rejected_snapback(cid, ReturnValue::NotPossible, necessary);
     }
@@ -1472,12 +1476,7 @@ impl GameWorld {
         if self.creature_uses_todo_execute(cid) {
             // C++ `Execute` catch: `SnapbackNecessary = ToDoClear() || Stop`
             // (`cract.cc:871`). The snapback above already fired for players.
-            // If `todo_stop` was set (player `CGoStop` while locked), the stop is
-            // now satisfied — clear the flag and skip idle stimulus (`cract.cc:891-897`).
-            let was_stop_requested = self
-                .creatures
-                .get(cid)
-                .is_some_and(|k| k.base().todo.todo_stop);
+            // `ToDoClear` resets `Stop`; the yield follows either way.
             let is_monster = self
                 .creatures
                 .get(cid)
@@ -1502,8 +1501,11 @@ impl GameWorld {
                 base.todo.locked = false;
                 base.todo.todo_stop = false;
             }
-            if !was_stop_requested {
+            if is_monster {
                 self.request_idle_stimulus(cid);
+            } else {
+                // `ToDoYield`: a `TDWait` in a running list, which a stop can still end.
+                self.creature_todo_yield(cid);
             }
         } else if let Some(k) = self.creatures.get_mut(cid) {
             // 1098: TFS keeps `listWalkDir` and sets `forceUpdateFollowPath` only
@@ -1885,7 +1887,14 @@ impl GameWorld {
                         // TFS `lastStep` after `sendCreatureMove` (`map.cpp` ~309–324);
                         // 772 `NotifyGo` (`cract.cc:1515–1535`) — also used by KickCreature.
                         // Facing already set in `internal_move_creature_step` — do not NotifyTurn.
-                        self.apply_notify_go_after_relocate(cid, old_pos, new_pos, dir, false);
+                        // A teleport run by the step's collision events has set its own delay.
+                        if self
+                            .creatures
+                            .get(cid)
+                            .is_some_and(|k| k.position() == new_pos)
+                        {
+                            self.apply_notify_go_after_relocate(cid, old_pos, new_pos, dir, false);
+                        }
                     }
                 }
             } else {
@@ -2363,6 +2372,9 @@ impl GameWorld {
             );
         }
 
+        // A dead body stays on the map until the next creature pass and can still be shoved
+        // aside (`crnonpl.c` `KickCreature`). Only a death caused by leaving stops the move.
+        let was_dead = self.creatures.get(cid).is_some_and(|k| k.base().is_dead);
         // 772 `Move`: `SeparationEvent(Obj, OldCon)` before the creature leaves
         // (`operate.cc:1397`): an open level or quest door it stands in closes, and a switch
         // floor goes dark.
@@ -2371,7 +2383,7 @@ impl GameWorld {
         if !self
             .creatures
             .get(cid)
-            .is_some_and(|k| k.position() == from && !k.base().is_dead)
+            .is_some_and(|k| k.position() == from && (was_dead || !k.base().is_dead))
         {
             return false;
         }
@@ -2383,7 +2395,7 @@ impl GameWorld {
         if !self
             .creatures
             .get(cid)
-            .is_some_and(|k| k.position() == from && !k.base().is_dead)
+            .is_some_and(|k| k.position() == from && (was_dead || !k.base().is_dead))
         {
             return false;
         }

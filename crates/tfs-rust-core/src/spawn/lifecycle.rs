@@ -13,7 +13,6 @@ use tfs_rust_common::enums::{BloodType, CombatType, Direction, SkullType, ZoneTy
 use tfs_rust_content::monsters::{LootBlock, MonsterOutfit, MonsterType};
 use tfs_rust_content::npcs::{DialoguePolicy, NpcAppearance};
 use tfs_rust_net::codec::wire::{ItemTemplateArgs, TextWindowWire};
-use tfs_rust_net::creature_known::check_creature_known;
 use tracing::{debug, info, warn};
 
 use crate::creature::CreatureBase;
@@ -1563,11 +1562,9 @@ impl GameWorld {
         self.reconcile_known_creatures_for_send(conn, &mut known);
         let mut can_see = |id: u32| self.can_see_creature_for_known_set(viewer, id);
         let limit = self.codec.caps().known_creature_limit as usize;
-        let (known_flag, remove_known) =
-            check_creature_known(wire_id, &mut known, &mut can_see, limit);
         let mut wire = build_add_creature_wire(self, cid, viewer);
-        wire.apply_known_check(known_flag, remove_known);
         wire.id = wire_id;
+        wire.check_known(&mut known, &mut can_see, limit);
         let packet = self
             .codec
             .encode_add_tile_creature(pos, stack_pos, &wire, false)

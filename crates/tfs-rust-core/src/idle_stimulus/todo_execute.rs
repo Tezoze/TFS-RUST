@@ -190,7 +190,18 @@ impl GameWorld {
                                 Some(weapon_dist == 1 && cheb > 1)
                             })
                             .unwrap_or(false);
-                        if fist_out_of_range {
+                        if self.monster_attack_dest_out_of_reach(cid) {
+                            // `Attack()` drops a target beyond 8 squares or on another floor
+                            // before it looks at the weapon: `StopAttack(0)`, `TARGETLOST`
+                            // (`crcombat.c` `Attack`).
+                            if let Some(k) = self.creatures.get_mut(cid) {
+                                k.base_mut().attack_target = None;
+                            }
+                            trace_creature_todo(self, cid, "execute_attack_target_lost");
+                            self.creature_todo_clear(cid);
+                            self.creature_todo_yield(cid);
+                            TodoExecuteKind::AttackDeferred
+                        } else if fist_out_of_range {
                             let server_ms = self.clock.server_ms;
                             if let Some(k) = self.creatures.get_mut(cid) {
                                 k.base_mut().delay_attack_ms(server_ms, 200);
@@ -350,8 +361,8 @@ impl GameWorld {
                                 });
                                 if distuse || rune_far || action_far {
                                     // DistUse: Chebyshev ≤ 7 (`cract.cc:761`).
-                                    // Rune / Action allowFarUse: TFS `canUseFar` `areInRange<7,5>`
-                                    // (`actions.cpp:255-274`) — fire from standing tile.
+                                    // The same reach for a rune or an action with `allowFarUse`:
+                                    // it fires from the standing tile.
                                     let (too_far, floor_rv) =
                                         self.creatures.get(cid).map_or((true, None), |k| {
                                             let pp = k.position();
@@ -373,7 +384,7 @@ impl GameWorld {
                                                     .unsigned_abs();
                                                 let dy = (i32::from(pp.y) - i32::from(o2.pos.y))
                                                     .unsigned_abs();
-                                                (dx > 7 || dy > 5, None)
+                                                (dx > 7 || dy > 7, None)
                                             } else {
                                                 let dx = (i32::from(pp.x) - i32::from(o2.pos.x))
                                                     .unsigned_abs();
@@ -408,6 +419,7 @@ impl GameWorld {
                                             self.creatures.get(cid).map(|k| k.position())
                                         && !self.map.throw_possible(pp, o2.pos, 0)
                                     {
+                                        self.player_apply_multiuse_exhaust(cid);
                                         self.apply_todo_result_catch(cid, ReturnValue::CannotThrow);
                                         trace_creature_todo(self, cid, "execute_use_far_use_los");
                                         return Some(TodoExecuteKind::Wait);
@@ -444,9 +456,13 @@ impl GameWorld {
                         // helpers skip the ready check + walk-to-reach — the ToDo arm handles
                         // adjacency via `Go`-prepend and timing via `Wait{100}` +
                         // `CalculateDelay`). On `Err(rv)` apply the C++ `RESULT` catch
-                        // (`cract.cc:870-889`). Multiuse exhaustion is set inside
-                        // `player_use_item_ex_core` on two-object success (`cract.cc:765`).
+                        // (`cract.cc:870-889`).
                         trace_creature_todo(self, cid, "execute_use");
+                        // `EarliestMultiuseTime` is set before `::Use`, so a use that throws
+                        // still exhausts (`cract.c` `TCreature::Use`).
+                        if obj2.is_some() {
+                            self.player_apply_multiuse_exhaust(cid);
+                        }
                         let result = self.execute_player_use(cid, obj1, obj2, open_index);
                         if let Err(rv) = result {
                             self.apply_todo_result_catch(cid, rv);
@@ -671,6 +687,14 @@ impl GameWorld {
             if obj1.pos.x != 0xFFFF && !self.object_accessible(cid, obj1.pos, item_id, 1) {
                 return Err(ReturnValue::NotPossible);
             }
+            let preferred_cid = if matches!(
+                self.mechanics.profile.container_window_alloc,
+                crate::formulas::ContainerWindowAlloc::ClientChooses
+            ) {
+                Some(open_index.min(crate::container::MAX_CONTAINER_WINDOWS - 1))
+            } else {
+                (open_index < crate::container::MAX_CONTAINER_WINDOWS).then_some(open_index)
+            };
             if let Some(o2) = obj2 {
                 // `DISTUSE` (runes via `allowFarUse`, actions via `Action:allowFarUse`)
                 // skips both `CheckTopMultiuseObject` and the Obj2 reach gate, which falls
@@ -692,19 +716,18 @@ impl GameWorld {
                     tracing::debug!(?cid, "execute_player_use: no conn — skipping");
                     return Ok(());
                 };
-                return self.player_use_item_ex_core(conn_id, cid, item_id, o2, obj1.pos);
+                return self.player_use_item_ex_core(
+                    conn_id,
+                    cid,
+                    item_id,
+                    o2,
+                    obj1.pos,
+                    preferred_cid,
+                );
             }
             let Some(conn_id) = self.conn_for_creature(cid) else {
                 tracing::debug!(?cid, "execute_player_use: no conn — skipping");
                 return Ok(());
-            };
-            let preferred_cid = if matches!(
-                self.mechanics.profile.container_window_alloc,
-                crate::formulas::ContainerWindowAlloc::ClientChooses
-            ) {
-                Some(open_index.min(crate::container::MAX_CONTAINER_WINDOWS - 1))
-            } else {
-                (open_index < crate::container::MAX_CONTAINER_WINDOWS).then_some(open_index)
             };
             let is_map_tile = obj1.pos.x != 0xFFFF;
             return self.player_use_item_core(
@@ -834,6 +857,18 @@ impl GameWorld {
             self.execute_creature_todo_action(cid),
             Some(TodoExecuteKind::Go)
         )
+    }
+
+    /// `ObjectDistance(Master, AttackDest) > 8`; another floor is `INT_MAX` away (`info.c`).
+    fn monster_attack_dest_out_of_reach(&self, cid: CreatureId) -> bool {
+        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+            return false;
+        };
+        let Some(target) = m.base.attack_target.and_then(|id| self.creatures.get(id)) else {
+            return false;
+        };
+        let (from, to) = (m.base.position, target.position());
+        from.z != to.z || chebyshev(from, to) > 8
     }
 
     pub(crate) fn player_todo_stop_requested(&self, cid: CreatureId) -> bool {

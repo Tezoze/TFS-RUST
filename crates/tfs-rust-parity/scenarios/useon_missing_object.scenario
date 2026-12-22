@@ -1,0 +1,13 @@
+# `CUseOnCreature` with an object the player does not have: only the message, the walk goes on and
+# nothing yields (receiving.c).
+name useon_missing_object
+seed 5
+beats 80
+arena 8
+player p1 -2 -2
+vocation p1 knight
+monster m1 deer 0 1
+at 40 p1 path e e
+at 44 p1 useon 2854 bag m1
+at 75 p1 useon 3267 right m1
+wire

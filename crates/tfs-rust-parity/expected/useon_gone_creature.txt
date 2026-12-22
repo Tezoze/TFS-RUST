@@ -1,0 +1,5 @@
+scenario useon_gone_creature
+heap: match (0 lines)
+rng: match (0 lines)
+state: match (3 lines)
+wire: match (5 lines)

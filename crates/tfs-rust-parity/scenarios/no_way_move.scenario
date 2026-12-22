@@ -1,0 +1,10 @@
+# No path to an object: `ToDoGo` clears the list and always sends a snapback before NOWAY
+# (cract.c TCreature::ToDoGo).
+name no_way_move
+seed 5
+beats 40
+arena 8
+player p1 -2 -3
+item 2472 6 -5
+at 10 p1 move 2472 6 -5 3 -5
+wire

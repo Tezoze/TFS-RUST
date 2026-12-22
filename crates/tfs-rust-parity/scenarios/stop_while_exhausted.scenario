@@ -1,0 +1,17 @@
+# A use that throws EXHAUSTED after a stop: `ToDoClear` has reset `Stop`, so no snapback
+# (cract.c TCreature::Execute).
+name stop_while_exhausted
+seed 5
+beats 160
+arena 8
+player p1 1 -3
+vocation p1 sorcerer
+hp p1 957 1123
+skill p1 magic 18
+equip p1 right 3179 2
+monster m1 orc_berserker -2 -4
+monster m3 ghoul -4 2
+at 111 p1 useon 3179 right m1
+at 121 p1 useon 3179 right m3
+at 131 p1 stop
+wire

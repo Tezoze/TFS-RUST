@@ -1,0 +1,12 @@
+# A monster shoves a body that died this beat and is still on the map (crnonpl.c KickCreature).
+name monster_kicks_dead_body
+seed 291980
+beats 4
+arena 7
+wire
+player p1 -2 -3
+vocation p1 sorcerer
+monster m1 lich -1 -1
+monster m2 monk -5 1
+monster m4 warlock 4 -2
+monster m5 wolf 3 -2

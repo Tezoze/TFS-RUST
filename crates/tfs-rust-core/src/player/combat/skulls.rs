@@ -676,6 +676,7 @@ impl GameWorld {
             Some(k) => creature_wire_id(cid, k),
             None => return,
         };
+        self.mark_outdated_where_unseen(cid);
         let conns = self.spectator_conns(pos);
         let mut packets: Vec<(tfs_rust_common::ConnId, Vec<u8>)> = Vec::new();
         for conn in conns {

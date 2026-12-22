@@ -44,8 +44,12 @@ pub(super) fn throw(world: &mut GameWorld, conn_id: ConnId, payload: ThrowPayloa
             }
             return;
         }
-        world.player_todo_clear_with_snapback(conn_id, cid);
+        let snapback_sent = world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_move(cid, obj, payload.to_pos, payload.count) {
+            // `CMoveObject` queues nothing before `ToDoGo`, so there is one snapback in all.
+            if !snapback_sent {
+                world.snapback_on_no_way(cid, rv);
+            }
             // `CMoveObject` catch: `SendResult` + `ToDoYield` (`receiving.cc:280-285`).
             world.send_cancel_message(conn_id, rv);
             world.creature_todo_yield(cid);
@@ -87,6 +91,7 @@ pub(super) fn use_item(world: &mut GameWorld, conn_id: ConnId, payload: UseItemP
         }
         world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_use(cid, obj, None, payload.index) {
+            world.snapback_on_no_way(cid, rv);
             // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
             // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
             world.send_cancel_message(conn_id, rv);
@@ -133,6 +138,7 @@ pub(super) fn use_item_ex(world: &mut GameWorld, conn_id: ConnId, payload: UseIt
         }
         world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
+            world.snapback_on_no_way(cid, rv);
             // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
             // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
             world.send_cancel_message(conn_id, rv);
@@ -156,14 +162,16 @@ pub(super) fn use_with_creature(
     target_wire: u32,
 ) {
     if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+        // An unknown creature or one out of view: no answer (`receiving.c` `CUseOnCreature`).
         let Some(target_cid) = world.creature_by_wire_id(target_wire) else {
-            world.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
         let Some(target_pos) = world.creatures.get(target_cid).map(|k| k.position()) else {
-            world.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         };
+        if !world.packet_positions_visible(cid, &[from_pos, target_pos]) {
+            return;
+        }
         if world.drop_use_on_creature(from_pos, target_cid) {
             return;
         }
@@ -196,8 +204,17 @@ pub(super) fn use_with_creature(
             sprite_id: 0,
             creature_id: Some(target_cid),
         };
+        // `GetObject` fails before anything is queued: only the message, the running list
+        // goes on (`receiving.c` `CUseOnCreature`).
+        if let Err(rv) = world.validate_use_object_ref(cid, obj1) {
+            world.send_cancel_message(conn_id, rv);
+            return;
+        }
         world.player_todo_clear_with_snapback(conn_id, cid);
-        if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
+        // `ToDoUse(2, Obj1, Obj2)` stores its count as `Dummy`: a container opens in window 2
+        // (`cract.c` `ToDoUse`).
+        if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 2) {
+            world.snapback_on_no_way(cid, rv);
             // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
             // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
             world.send_cancel_message(conn_id, rv);
@@ -235,6 +252,7 @@ pub(super) fn rotate_item(
         }
         world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_turn(cid, obj) {
+            world.snapback_on_no_way(cid, rv);
             // `CTurnObject` catch: `ToDoClear`, `SendResult`, `ToDoYield`
             // (`receiving.c:984-988`). Without the yield nothing wakes the player
             // again, and an attack in progress stops.

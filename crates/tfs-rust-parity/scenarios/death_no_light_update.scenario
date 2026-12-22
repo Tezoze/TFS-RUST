@@ -1,0 +1,11 @@
+# Items that give light are lost on death: the dead player's connection hears no light change
+# (operate.c AnnounceChangedCreature).
+name death_no_light_update
+seed 742221
+beats 97
+arena 7
+wire
+player p1 1 2
+vocation p1 knight
+equip p1 left 3180 5
+monster m4 hunter 3 -5

@@ -30,6 +30,13 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-22 — Spells you cast on yourself (`exura`, `exura gran`, `exura vita`, `exana pox`, magic shield, light, invisibility) no longer reach others on your tile. Paralyze and convince creature runes take the creature that has been on a shared tile longest, whichever you clicked; damage runes still hit everybody there. Applies to all versions. From `CastSpell` and `UseMagicItem` in the decompile; no lab scenario yet.
 - 2026-12-22 — Stop ends following and attacking. The swing that is due still lands, then the player stands still until the next order; before, the follow or attack went on. Applies to all versions. Lab scenarios: `stop_while_following`, `stop_while_attacking`, `stop_while_shooting`.
 - 2026-12-22 — Monsters that keep their distance attack a target exactly 8 squares away in the 7.72 rhythm instead of deciding again too early. Applies to all versions. Lab scenario: `dist_start_at_eight`.
+- 2026-12-22 — A monster or player that changed while you could not see it (health, outfit, light, speed, skull) shows its current state when it comes back into view. Lab scenario: `known_creature_outdated`.
+- 2026-12-22 — A monster shoving a body that died in the same beat moves it once, instead of sending the same move up to 100 times. Lab scenario: `monster_kicks_dead_body`.
+- 2026-12-22 — Runes reach 7 squares in every direction (5 north and south before), the magic level is checked after that, and a rune use that fails also starts the one-second wait. Lab scenarios: `rune_reach_seven`, `rune_low_level_exhausts`.
+- 2026-12-22 — "There is no way" always stops the client's walk first. A stop during a blocked step still lets the player's next action run, and no longer sends a second stop after "You are exhausted". Lab scenarios: `no_way_*`, `stop_at_blocked_step`, `stop_while_exhausted`.
+- 2026-12-22 — Using an object on a creature: nothing is answered when the creature is gone or out of view, a missing object no longer drops the walk, and a container opens in window 2. Lab scenarios: `useon_*`.
+- 2026-12-22 — Attacking or following a creature that is gone clears the target square, a failed trade offer no longer leaves an attack stopped, and a teleport that changes x and y delays the next step like a diagonal one. Lab scenarios: `attack_gone_creature`, `attack_nothing`, `follow_gone_creature`, `trade_missing_object`, `teleport_step_delay`.
+- 2026-12-22 — A monster whose target got more than 8 squares away drops it at its next swing and does not turn to it. A dead player gets no more light updates. Lab scenarios: `monster_loses_far_target`, `death_no_light_update`.
 
 ### Item rules
 

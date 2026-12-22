@@ -4,7 +4,10 @@
 //!   `NewKnownCreature`.
 //! - 1098 domain: repo-root TFS `protocolgame.cpp` (`size() > 1300`).
 
-/// One `TKnownCreature` entry: the creature id and whether the slot is `KNOWNCREATURE_FREE`.
+use crate::creature_encode::AddCreatureWire;
+
+/// One `TKnownCreature` entry: the creature id and its `KNOWNCREATURESTATE`: free (not
+/// `used`), outdated, or up to date.
 ///
 /// A freed slot keeps its old id (`crmain.cc:308-315` sets only `State`), so the next
 /// `NewKnownCreature` that takes it tells the client to drop that id (`connections.cc:411-418`).
@@ -12,6 +15,7 @@
 struct KnownSlot {
     id: u32,
     used: bool,
+    outdated: bool,
 }
 
 /// 150-slot (772) / 1300-slot (1098) table. A slot is free until it is used.
@@ -69,16 +73,41 @@ impl KnownCreatureTable {
         }
     }
 
+    /// `AnnounceChangedCreature` for a creature this client knows but does not see: the state
+    /// turns `KNOWNCREATURE_OUTDATED` (`operate.c`).
+    pub fn mark_outdated(&mut self, id: u32) {
+        if let Some(slot) = self.slots.iter_mut().find(|s| s.id == id && s.used) {
+            slot.outdated = true;
+        }
+    }
+
+    /// `KnownCreature(id, true)`: whether `id` was outdated; it is up to date from here on
+    /// (`connections.c`).
+    fn take_outdated(&mut self, id: u32) -> bool {
+        self.slots
+            .iter_mut()
+            .find(|s| s.id == id && s.used)
+            .is_some_and(|s| std::mem::take(&mut s.outdated))
+    }
+
     /// Occupy the first free slot, growing if every slot is filled. Tests / empty-table seeds.
     pub fn insert(&mut self, id: u32) -> bool {
         if id == 0 || self.contains(id) {
             return false;
         }
         if let Some(slot) = self.slots.iter_mut().find(|s| !s.used) {
-            *slot = KnownSlot { id, used: true };
+            *slot = KnownSlot {
+                id,
+                used: true,
+                outdated: false,
+            };
             return true;
         }
-        self.slots.push(KnownSlot { id, used: true });
+        self.slots.push(KnownSlot {
+            id,
+            used: true,
+            outdated: false,
+        });
         true
     }
 }
@@ -107,24 +136,49 @@ pub fn check_creature_known<F: FnMut(u32) -> bool>(
             return (true, 0);
         }
         slot.used = true;
+        slot.outdated = false;
         return (false, id);
     }
 
     if let Some(slot) = slots.iter_mut().find(|s| !s.used) {
         let old = slot.id;
-        *slot = KnownSlot { id, used: true };
+        *slot = KnownSlot {
+            id,
+            used: true,
+            outdated: false,
+        };
         return (false, old);
     }
 
     for slot in slots.iter_mut() {
         let old = slot.id;
         if !can_see_creature(old) {
-            *slot = KnownSlot { id, used: true };
+            *slot = KnownSlot {
+                id,
+                used: true,
+                outdated: false,
+            };
             return (false, old);
         }
     }
 
     (false, 0)
+}
+
+impl AddCreatureWire {
+    /// `SendMapObject` for a creature (`sending.c`): looks it up in the client's table and
+    /// picks the full, the changed or the short form.
+    pub fn check_known<F: FnMut(u32) -> bool>(
+        &mut self,
+        known: &mut KnownCreatureTable,
+        can_see_creature: &mut F,
+        limit: usize,
+    ) {
+        let (already, remove) = check_creature_known(self.id, known, can_see_creature, limit);
+        self.known = already;
+        self.remove_known = remove;
+        self.uptodate = already && !known.take_outdated(self.id);
+    }
 }
 
 #[cfg(test)]
@@ -143,6 +197,21 @@ mod tests {
         assert!(!known_flag);
         assert_eq!(remove, 5);
         assert!(known.contains(5));
+    }
+
+    #[test]
+    fn a_creature_changed_out_of_sight_is_sent_in_the_changed_form_once() {
+        let mut known = KnownCreatureTable::with_limit(150);
+        known.insert(5);
+        known.mark_outdated(5);
+        let mut wire = AddCreatureWire {
+            id: 5,
+            ..AddCreatureWire::default()
+        };
+        wire.check_known(&mut known, &mut |_| true, 150);
+        assert!(wire.known && !wire.uptodate, "0x62");
+        wire.check_known(&mut known, &mut |_| true, 150);
+        assert!(wire.known && wire.uptodate, "0x63");
     }
 
     #[test]

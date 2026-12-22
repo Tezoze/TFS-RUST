@@ -1,0 +1,5 @@
+scenario known_creature_outdated
+heap: match (25 lines)
+rng: match (31 lines)
+state: match (13 lines)
+wire: match (17 lines)

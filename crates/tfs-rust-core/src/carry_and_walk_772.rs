@@ -115,8 +115,17 @@ impl GameWorld {
         Ok(())
     }
 
+    /// `ToDoGo` found no path: `ToDoClear(); SendSnapback(); throw NOWAY;` (`cract.c`
+    /// `ToDoGo`), whether or not a step was pending.
+    pub(crate) fn snapback_on_no_way(&mut self, cid: CreatureId, rv: ReturnValue) {
+        if rv == ReturnValue::ThereIsNoWay {
+            self.creature_todo_clear(cid);
+            self.send_snapback_772(cid);
+        }
+    }
+
     /// `SendSnapback` (0xB5 with the player's facing).
-    fn send_snapback_772(&mut self, cid: CreatureId) {
+    pub(crate) fn send_snapback_772(&mut self, cid: CreatureId) {
         let Some(conn) = self.conn_for_creature(cid) else {
             return;
         };

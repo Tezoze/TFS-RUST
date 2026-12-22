@@ -92,14 +92,6 @@ pub struct AddCreatureWire {
 }
 
 impl AddCreatureWire {
-    /// `ProtocolGame::checkCreatureAsKnown` / decompile `TConnection::KnownCreature`.
-    /// `already_known` means the 150-slot table already had this id (UPTODATE until marked stale).
-    pub fn apply_known_check(&mut self, already_known: bool, remove_known: u32) {
-        self.known = already_known;
-        self.remove_known = remove_known;
-        self.uptodate = already_known;
-    }
-
     /// Copy fields, reusing `self.name`'s allocation.
     pub fn copy_from(&mut self, src: &Self) {
         self.id = src.id;

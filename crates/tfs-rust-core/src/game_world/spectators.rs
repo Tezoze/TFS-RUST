@@ -640,7 +640,8 @@ impl GameWorld {
         }
 
         use tfs_rust_net::codec::wire::CreatureHealthWire;
-        self.broadcast_to_spectators(
+        self.mark_outdated_where_unseen(target_id);
+        self.broadcast_announce_changed(
             pos,
             self.codec
                 .encode_creature_health(&CreatureHealthWire {

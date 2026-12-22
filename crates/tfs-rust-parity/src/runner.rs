@@ -1319,12 +1319,12 @@ fn send_bytes(tokens: &[SendTok], world: &GameWorld, actors: &[Actor]) -> Result
 
 fn packet_for(action: &Action, world: &GameWorld, actors: &[Actor]) -> Result<GamePacket> {
     let target_wire = |label: &str| -> Result<u32> {
-        let cid = actors
+        // The id at spawn: a client can still name a creature that is gone.
+        actors
             .iter()
-            .find(|a| a.label == label)
-            .and_then(|a| a.cid)
-            .ok_or_else(|| anyhow!("target `{label}` was not created"))?;
-        Ok(wire_id(world, cid))
+            .find(|a| a.label == label && a.cid.is_some())
+            .map(|a| a.wire)
+            .ok_or_else(|| anyhow!("target `{label}` was not created"))
     };
     Ok(match action {
         Action::Go(d) => GamePacket::Move(dir_to_direction(*d)),

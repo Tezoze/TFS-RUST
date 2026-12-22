@@ -1,0 +1,10 @@
+# `CUseOnCreature` on a creature that logged out or is out of view: no answer (receiving.c).
+name useon_gone_creature
+seed 5
+beats 100
+arena 9
+player p1 0 -2
+player p3 -3 0
+at 52 p1 logout
+at 91 p3 useon 3147 left p1
+wire

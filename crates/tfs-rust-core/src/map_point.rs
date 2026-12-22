@@ -10,7 +10,7 @@ use tfs_rust_common::Position;
 use tfs_rust_common::enums::SkullType;
 use tfs_rust_net::NetworkMessage;
 use tfs_rust_net::creature_encode::AddCreatureWire;
-use tfs_rust_net::creature_known::{KnownCreatureTable, check_creature_known};
+use tfs_rust_net::creature_known::KnownCreatureTable;
 use tfs_rust_net::map_description::{
     ItemStack, MapTilePass, TileContent, send_map_description_packet_direct,
     send_map_description_packet_fill, send_update_tile,
@@ -355,9 +355,7 @@ fn emit_wire(
     can_see: &mut impl FnMut(u32) -> bool,
 ) {
     let limit = world.codec.caps().known_creature_limit as usize;
-    let id = buf.wire.id;
-    let (already, remove) = check_creature_known(id, known, can_see, limit);
-    buf.wire.apply_known_check(already, remove);
+    buf.wire.check_known(known, can_see, limit);
     world.codec.write_add_creature(msg, &buf.wire);
 }
 

@@ -166,7 +166,8 @@ impl GameWorld {
             .codec
             .encode_creature_light(pid.get(), light.level, light.color, access_player)
             .into_bytes();
-        self.broadcast_to_spectators(pos, pkt);
+        self.mark_outdated_where_unseen(cid);
+        self.broadcast_announce_changed(pos, pkt);
     }
 
     fn notification_require_list_update(

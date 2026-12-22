@@ -1,0 +1,5 @@
+scenario no_way_follow
+heap: match (12 lines)
+rng: match (6 lines)
+state: match (7 lines)
+wire: match (7 lines)

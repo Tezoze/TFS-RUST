@@ -78,7 +78,7 @@ fn use_rune(world: &mut GameWorld, caster: CreatureId, rune: u16, clicked: Optio
         creature_id: clicked,
     };
     let from = Position::new(0xFFFF, 10, 0);
-    let used = world.player_use_item_ex_core(ConnId(1), caster, item, target, from);
+    let used = world.player_use_item_ex_core(ConnId(1), caster, item, target, from, None);
     assert_eq!(used, Ok(()));
 }
 

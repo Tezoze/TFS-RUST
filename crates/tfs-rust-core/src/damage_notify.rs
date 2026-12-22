@@ -61,6 +61,7 @@ impl GameWorld {
                 health_percent: percent.min(100) as u8,
             })
             .into_bytes();
+        self.mark_outdated_where_unseen(target);
         self.broadcast_announce_changed(pos, packet);
     }
 
