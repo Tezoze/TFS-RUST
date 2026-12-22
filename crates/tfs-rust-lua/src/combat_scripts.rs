@@ -356,7 +356,7 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
     }
 
-    fn wands(version: tfs_rust_common::ProtocolVersion) -> WeaponRegistry {
+    fn wands(version: impl Into<tfs_rust_common::MechanicsVersion>) -> WeaponRegistry {
         let data_root = workspace_data_root();
         let mut runtime = LuaRuntime::new().expect("runtime");
         runtime
@@ -399,6 +399,30 @@ mod tests {
         assert!(v800.distance[&3449].has_on_use);
         assert!(v860.distance[&3449].has_on_use);
         assert_eq!(v800.wands.len(), 10, "the 8.1 wands stay off for 8.0");
+    }
+
+    /// 7.4: spears never break, the other thrown weapons break on every throw, hit or miss
+    /// (the engine rolls the chance on both). Snowballs and ammunition are the 7.72 ones.
+    #[test]
+    fn only_spears_survive_a_throw_in_740() {
+        use tfs_rust_common::{MechanicsVersion, ProtocolVersion};
+        use tfs_rust_content::weapons::WeaponConsumeAction;
+        const SPEAR: u16 = 3277;
+        let old = wands(MechanicsVersion::V740);
+        let base = wands(ProtocolVersion::V772);
+        let rule = |r: &WeaponRegistry, id: u16| {
+            let w = r.get_distance(id).unwrap_or_else(|| panic!("weapon {id}"));
+            (w.consume_action, w.break_chance)
+        };
+        assert_eq!(rule(&old, SPEAR), (WeaponConsumeAction::Move, 0));
+        assert_eq!(rule(&base, SPEAR), (WeaponConsumeAction::Move, 3));
+        for (id, base_chance) in [(1781, 7), (3287, 10), (3298, 7)] {
+            assert_eq!(rule(&old, id), (WeaponConsumeAction::Move, 100), "{id}");
+            assert_eq!(rule(&base, id), (WeaponConsumeAction::Move, base_chance));
+        }
+        for id in [2992, 3446, 3447, 3450] {
+            assert_eq!(rule(&old, id), rule(&base, id), "weapon {id}");
+        }
     }
 
     #[test]

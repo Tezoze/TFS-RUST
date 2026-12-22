@@ -50,7 +50,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 ### Code and tooling
 
-- 2026-12-22 — New `mechanicsVersion` setting: the rules and data can differ from the client. `740` on `clientVersion = 772` is the start of the 7.4 shard and still plays exactly like 7.72.
+- 2026-12-22 — New `mechanicsVersion` setting: the rules and data can differ from the client. `740` on `clientVersion = 772` is the start of the 7.4 shard ([docs/740.md](docs/740.md)). First difference: attack and weight of small stones, spears, throwing stars and throwing knives, and breakage: spears never break, the others break on every throw.
 - 2026-12-08 — Builds are reproducible: `Cargo.lock` is committed, Rust is pinned to 1.100.1, and CI and Docker build with `--locked`. CI lints test code too and caches builds.
 - 2026-12-08 — Internal restructuring with no gameplay change: `GameWorld` state split into sub-structs, the packet router, idle stimulus and boot code split into focused modules, Lua writes go through a `ScriptHost` trait, and core modules are grouped into domain folders.
 - 2026-12-09 — Repository cleanup: leftover C++ build files and scratch files removed; new README, build, Docker and architecture guides, contributing guide, and issue and pull request templates.

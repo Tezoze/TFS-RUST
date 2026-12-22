@@ -1001,7 +1001,7 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
     }
 
-    fn catalog(version: ProtocolVersion) -> ItemDatabase {
+    fn catalog(version: impl Into<MechanicsVersion>) -> ItemDatabase {
         ItemDatabase::load_version(&data_dir(), version).expect("item catalog")
     }
 
@@ -1109,6 +1109,42 @@ mod tests {
             catalog(ProtocolVersion::V1098).items.len(),
             base.items.len()
         );
+    }
+
+    /// 7.4 throwing weapons, and nothing else (kay, OTLand thread 267116 post 768, whose 7.7
+    /// column is the 7.72 catalog; spear 30 also on tibiantis.info/library/trivia).
+    #[test]
+    fn version_740_changes_only_the_throwing_weapons() {
+        let old = catalog(MechanicsVersion::V740);
+        let base = catalog(ProtocolVersion::V772);
+        let stats = |db: &ItemDatabase, id: u16| {
+            let row = &db.items[&ItemTypeId(id)];
+            (row.attack, row.weight)
+        };
+        for (id, v740, v772) in [
+            (1781, (20, 360), (10, 360)),   // small stone
+            (3277, (30, 2000), (25, 2000)), // spear
+            (3287, (25, 100), (35, 200)),   // throwing star
+            (3298, (30, 210), (25, 500)),   // throwing knife
+        ] {
+            assert_eq!(stats(&old, id), v740, "7.4 {id}");
+            assert_eq!(stats(&base, id), v772, "7.72 {id}");
+        }
+        assert_eq!(old.items.len(), base.items.len());
+        // Every field; the attribute map is sorted so equal rows print the same.
+        let text = |row: &ItemType| {
+            let mut row = row.clone();
+            let attributes: std::collections::BTreeMap<_, _> = row.xml_attributes.drain().collect();
+            format!("{row:?} {attributes:?}")
+        };
+        let mut changed: Vec<u16> = base
+            .items
+            .iter()
+            .filter(|(id, row)| text(row) != text(&old.items[id]))
+            .map(|(id, _)| id.get())
+            .collect();
+        changed.sort_unstable();
+        assert_eq!(changed, [1781, 3277, 3287, 3298]);
     }
 
     #[test]

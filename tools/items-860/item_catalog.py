@@ -2,7 +2,7 @@
 """Read and write the item catalog: one base file plus the items each version changed.
 
 `data/items/items.ron` is the 7.72 base. `data/versions/<version>/item_changes.ron` holds
-what a later version changed (`changed`) and the types it added (`added`); 8.60 is applied
+what another version changed (`changed`) and the types it added (`added`); 8.60 is applied
 on top of 8.0. `ItemDatabase::load_version` (crates/tfs-rust-content) merges the same way.
 
 The generators in tools/ import `resolve` to get a version's whole catalog as row texts and
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-CHAIN = {772: [], 800: [800], 860: [800, 860], 1098: []}
+CHAIN = {740: [740], 772: [], 800: [800], 860: [800, 860], 1098: []}
 HEADER = """\
 // What {version} changed in the item catalog. The layer below is {below}.
 // `changed`: only the fields that differ (`add_flags` / `remove_flags` for single flags,
@@ -161,7 +161,7 @@ def changes_text(version, below, rows):
             changed.append(render('Change', i, change))
     chain = CHAIN[version]
     under = '8.0' if chain.index(version) else 'the 7.72 base, data/items/items.ron'
-    label = {800: '8.0', 860: '8.60'}[version]
+    label = {740: '7.4', 800: '8.0', 860: '8.60'}[version]
 
     def block(rows):
         return ''.join('\n        ' + r for r in rows)
@@ -180,14 +180,16 @@ def write_changes(version, rows, repo=REPO):
 
 
 def check(repo=REPO):
-    ok, below = True, resolve_fields(772, repo)
-    for v in CHAIN[860]:
-        path = changes_path(v, repo)
-        rows = apply_changes(below, path)
-        if changes_text(v, below, rows) != path.read_text(encoding='utf-8'):
-            print(f'{path}: not in the generated form', file=sys.stderr)
-            ok = False
-        below = rows
+    ok, base = True, resolve_fields(772, repo)
+    for chain in (CHAIN[740], CHAIN[860]):
+        below = base
+        for v in chain:
+            path = changes_path(v, repo)
+            rows = apply_changes(below, path)
+            if changes_text(v, below, rows) != path.read_text(encoding='utf-8'):
+                print(f'{path}: not in the generated form', file=sys.stderr)
+                ok = False
+            below = rows
     return ok
 
 

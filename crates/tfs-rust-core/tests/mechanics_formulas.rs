@@ -166,10 +166,10 @@ fn shipped_800_formulas_are_772_plus_the_7_8_to_8_0_rules() {
     assert!(loaded_800.hooks.weapon_damage(10, 50, 1, 8).is_none());
 }
 
-/// 7.4 rules start as 7.72: same numbers, items and files until a change is added on purpose.
-/// Replace the matching part of this test when 7.4 gets its first difference.
+/// 7.4 starts as 7.72: same formulas, and only the files listed here differ. Add a file when
+/// its 7.4 copy is added on purpose. The item changes are tested in `items_ron.rs`.
 #[test]
-fn mechanics_740_still_equals_772() {
+fn mechanics_740_differs_from_772_only_where_listed() {
     use tfs_rust_common::{DataPaths, MechanicsVersion};
     use tfs_rust_content::items::ItemDatabase;
 
@@ -182,13 +182,19 @@ fn mechanics_740_still_equals_772() {
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);
     assert!(files(v772).overlays().is_empty());
-    for folder in ["scripts", "monster", "npc"] {
-        assert_eq!(
-            files(MechanicsVersion::V740).files(folder, true),
-            files(v772).files(folder, true),
-            "{folder}"
-        );
-    }
+    let changed: Vec<PathBuf> = ["scripts", "monster", "npc"]
+        .into_iter()
+        .flat_map(|folder| {
+            let old = files(MechanicsVersion::V740).files(folder, true);
+            let base = files(v772).files(folder, true);
+            assert_eq!(old.len(), base.len(), "{folder}");
+            old.into_iter().filter(move |f| !base.contains(f))
+        })
+        .collect();
+    assert_eq!(
+        changed,
+        [dir.join("versions/740/scripts/weapons/distance_weapons.lua")]
+    );
     let items = |v| {
         ItemDatabase::load_version(&dir, v)
             .expect("items")

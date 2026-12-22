@@ -45,7 +45,7 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
 
 `data/items/items.ron` is the one full item catalog (7.72). An overlay's `item_changes.ron`
 holds only what that version changed, and `ItemDatabase::load_version` applies the chain in
-order: base, 8.0, 8.60. A fix to a base row reaches every version, except the fields a
+order: base, 8.0, 8.60 (7.4 is the base plus its own file). A fix to a base row reaches every version, except the fields a
 version changes itself. 7.72 and 10.98 load the base alone.
 
 ```ron

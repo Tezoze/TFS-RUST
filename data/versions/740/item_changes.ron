@@ -1,0 +1,20 @@
+// What 7.4 changed in the item catalog. The layer below is the 7.72 base, data/items/items.ron.
+// `changed`: only the fields that differ (`add_flags` / `remove_flags` for single flags,
+// `unset` for a field the version does not have). `added`: types new in 7.4.
+// See docs/860/DATA_OVERLAYS.md.
+ItemChanges(
+    changed: [
+        Change(id: 1781, attack: 20),
+        Change(id: 3277, attack: 30),
+        Change(id: 3287,
+            attack: 25,
+            weight: 100,
+        ),
+        Change(id: 3298,
+            attack: 30,
+            weight: 210,
+        ),
+    ],
+    added: [
+    ],
+)
