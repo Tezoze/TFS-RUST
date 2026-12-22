@@ -42,6 +42,10 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-22 — A summon waits when its master's target is dead or gone, instead of wandering off a second early. Lab scenario: `summon_waits_for_gone_target`.
 - 2026-12-22 — When you fall through a trapdoor, monsters react once, to where you landed, and wait for their next swing. A monster shoved onto the square it was walking to thinks again on the next beat. Lab scenarios: `trapdoor_fall_told_once`, `trapdoor_push_told_once`, `monster_shoved_onto_its_step`.
 - 2026-12-22 — Looking at a square outside the client's view gets no answer. Lab scenario: `look_out_of_view`.
+- 2026-12-22 — Dragging something onto its own square or slot answers as in 7.72: an item comes back on top of the pile, a stack can be split there, a creature or a fixed object is refused, and dragging a creature delays your next attack. Before, nothing happened. Lab scenarios: `own_square_*`, `own_slot`.
+- 2026-12-22 — The chase mode can be changed while following, and holds for the next attack. Lab scenarios: `follow_chase_mode`, `chase_mode_after_follow`.
+- 2026-12-22 — A follow or attack on a creature that just died lasts until its body leaves the map, so "Target lost" no longer comes a moment too early. An attack refused by a protection zone or the like holds the player up for a moment instead of a second, and a refused action waits for the step in progress. Lab scenarios: `follow_dead_target`, `attack_refused_yields`, `yield_waits_out_step`.
+- 2026-12-22 — Using the ground under an object, or taking a floor tile someone stands on, says "Sorry, not possible." Lab scenarios: `use_under_object`, `move_floor_tile`.
 
 ### Item rules
 

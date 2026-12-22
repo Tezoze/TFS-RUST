@@ -1,0 +1,5 @@
+scenario follow_chase_mode
+heap: match (213 lines)
+rng: match (0 lines)
+state: match (7 lines)
+wire: match (15 lines)

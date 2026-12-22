@@ -430,18 +430,16 @@ fn set_fight_modes_writes_secure_mode() {
 }
 
 #[test]
-fn set_fight_modes_does_not_override_chase_when_following() {
+fn set_fight_modes_sets_the_chase_mode_while_following() {
     let mut world = make_pvp_world(WorldType::Pvp);
     let a = insert_player(&mut world, "alice");
-    // Simulate active follow → chase_mode forced to Close.
     if let Some(p) = world.creatures.player_mut(a) {
         p.base.follow_target = Some(a); // dummy target
         p.base.chase_mode = ChaseMode::Close;
     }
-    // Player sends chase_mode = NONE (0); should not override Close while following.
     world.player_set_fight_modes(a, 2, 0, 0);
     if let Some(p) = world.creatures.player(a) {
-        assert_eq!(p.base.chase_mode, ChaseMode::Close);
+        assert_eq!(p.base.chase_mode, ChaseMode::None);
     }
 }
 

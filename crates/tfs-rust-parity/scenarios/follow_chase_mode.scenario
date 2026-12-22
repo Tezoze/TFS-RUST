@@ -1,0 +1,14 @@
+# Tactics set the chase mode while following too (crcombat.c SetChaseMode): the followed player's
+# steps then restart the attack, as in chasing (crmain.c CreatureMoveStimulus).
+name follow_chase_mode
+seed 5
+beats 200
+arena 10
+player p1 0 -3
+vocation p1 paladin
+player p2 2 2
+vocation p2 paladin
+at 46 p1 follow p2
+at 64 p1 tactics 3 1 0
+at 90 p2 path n nw nw se n ne w s
+wire

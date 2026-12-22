@@ -1,0 +1,17 @@
+# Taking the floor someone stands on: the creature is the top object, so the floor is NOTACCESSIBLE;
+# bare floor is NOTMOVABLE (operate.c CheckTopMoveObject, CheckMoveObject).
+name move_floor_tile
+seed 5
+beats 160
+arena 7
+hole 0 0
+item 431 0 0
+hole 2 0
+item 431 2 0
+player p1 1 0
+player p2 2 1
+at 10 p1 take 431 0 0 right
+at 40 p1 take 431 2 0 right
+at 60 p2 go n
+at 90 p1 take 431 2 0 right
+wire

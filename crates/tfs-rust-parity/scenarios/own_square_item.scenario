@@ -1,0 +1,23 @@
+# Moving an object onto the square it lies on is a move like any other (operate.c Move): it leaves
+# and comes back on top of the pile. A stack is split. A box is in its own way (NOROOM).
+name own_square_item
+seed 5
+beats 260
+arena 8
+player p1 0 0
+vocation p1 knight
+item 3270 1 0
+item 3267 1 0
+item 3031 0 1 50
+item 2469 -1 0
+item 3264 -1 1
+watch 1 0
+watch 0 1
+watch -1 0
+at 10 p1 move 3267 1 0 1 0
+at 40 p1 move 3270 1 0 1 0
+at 80 p1 move 3031 0 1 0 1 20
+at 120 p1 move 3031 0 1 0 1 50
+at 160 p1 move 2469 -1 0 -1 0
+at 200 p1 move 3264 -1 1 -1 1
+wire

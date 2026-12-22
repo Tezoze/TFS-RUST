@@ -664,8 +664,16 @@ impl GameWorld {
             return self.resolve_item_at_position(cid, pos, stack_pos);
         }
         let resolved = if self.uses_cip_map_order(cid) {
+            // The ground was named: what lies on it is not meant.
+            let names_ground = self
+                .resolve_ground_use_type(pos, stack_pos, sprite_id)
+                .is_some();
             self.find_tile_item_by_client_sprite(pos, sprite_id)
-                .or_else(|| self.item_id_for_tile_use(cid, pos, stack_pos))
+                .or_else(|| {
+                    (!names_ground)
+                        .then(|| self.item_id_for_tile_use(cid, pos, stack_pos))
+                        .flatten()
+                })
         } else {
             self.item_id_for_tile_use(cid, pos, stack_pos)
                 .or_else(|| self.find_tile_item_by_client_sprite(pos, sprite_id))
@@ -817,6 +825,32 @@ impl GameWorld {
             }
         }
         best
+    }
+
+    /// Whether `obj` names the ground of a field whose top use object is something else.
+    pub(crate) fn ground_use_is_covered(
+        &self,
+        obj: crate::creature::todo::ActionObjectRef,
+    ) -> bool {
+        if self
+            .resolve_ground_use_type(obj.pos, obj.stack_pos, obj.sprite_id)
+            .is_none()
+        {
+            return false;
+        }
+        let ground_item = self
+            .map
+            .get_tile(obj.pos)
+            .and_then(|t| t.body().ground_item);
+        // With a ground that is no item, a splash can come out as the best.
+        self.tile_top_use_item(obj.pos).is_some_and(|best| {
+            Some(best) != ground_item
+                && !self
+                    .items
+                    .get(best)
+                    .and_then(|i| self.items_db.items.get(&i.item_type))
+                    .is_some_and(|t| t.is_splash())
+        })
     }
 
     fn item_force_use(&self, item_id: ItemId) -> bool {

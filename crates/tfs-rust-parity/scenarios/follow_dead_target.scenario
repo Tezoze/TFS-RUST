@@ -1,0 +1,14 @@
+# A followed player dies: the body is a target until it is gone (crcombat.c CanToDoAttack asks only
+# GetCreature).
+name follow_dead_target
+seed 5
+beats 130
+arena 8
+player p1 -1 -2
+vocation p1 sorcerer
+hp p1 28 1467
+player p2 -1 -3
+vocation p2 paladin
+monster m1 dragon 0 4
+at 16 p2 follow p1
+wire

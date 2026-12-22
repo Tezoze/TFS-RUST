@@ -1,0 +1,13 @@
+# Using the ground under another object: CheckTopUseObject refuses it (operate.c Use).
+name use_under_object
+seed 5
+beats 120
+arena 7
+player p1 0 0
+item 1949 1 0
+item 3267 0 1
+at 10 p1 use 102 1 0
+at 40 p1 use 102 0 1
+at 70 p1 use 102 1 1
+at 95 p1 use 102 0 0
+wire

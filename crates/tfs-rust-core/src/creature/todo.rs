@@ -1205,12 +1205,13 @@ impl GameWorld {
         if rv == ReturnValue::YouAreExhausted {
             // `EXHAUSTED` → `ToDoWait(1000)` + `ToDoStart` (`cract.cc:872-874`).
             self.enqueue_creature_wait(cid, 1000);
-            self.todo_start_from_action(cid, 1000);
+            self.todo_start(cid);
             trace_creature_todo(self, cid, "result_catch_exhausted");
         } else {
             // `ToDoYield` = `ToDoWait(0)` + `ToDoStart` (`cract.cc:875-877`, `:1026-1031`).
             self.enqueue_creature_wait(cid, 0);
-            self.todo_start_from_action(cid, 0);
+            // `ToDoStart` waits out the step in progress (`CalculateDelay`).
+            self.todo_start(cid);
             trace_creature_todo(self, cid, "result_catch_yield");
         }
 

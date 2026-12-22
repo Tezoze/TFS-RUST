@@ -33,7 +33,6 @@ impl GameWorld {
     /// - `SetAttackMode`: validates `OFFENSIVE`/`BALANCED`/`DEFENSIVE`; on change, calls
     ///   `DelayAttack(2000)` before writing `AttackMode` (`crcombat.cc:333-336`).
     /// - `SetChaseMode`: validates `NONE`/`CLOSE`; writes `ChaseMode` (`crcombat.cc:339-345`).
-    ///   Does **not** override `Close` forced by an active follow (`Following ⇒ CLOSE`).
     /// - `SetSecureMode`: validates `DISABLED`/`ENABLED`; writes `SecureMode`
     ///   (`crcombat.cc:348-354`).
     /// - Any invalid byte drops the whole packet (`CSetTactics`, `receiving.cc:1105-1126`).
@@ -81,10 +80,8 @@ impl GameWorld {
 
         if let Some(p) = self.creatures.player_mut(cid) {
             p.attack_mode = new_attack_mode;
-            // Do not override `Close` forced by an active follow (`Following ⇒ CLOSE`).
-            if p.base.follow_target.is_none() {
-                p.base.chase_mode = chase;
-            }
+            // While following too: `Following` only stands for `CLOSE` in `CanToDoAttack`.
+            p.base.chase_mode = chase;
             p.secure_mode = secure;
         }
     }

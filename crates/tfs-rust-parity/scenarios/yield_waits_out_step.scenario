@@ -1,0 +1,13 @@
+# ToDoYield after a refused action waits out the step in progress (cract.c CalculateDelay).
+name yield_waits_out_step
+seed 5
+beats 220
+arena 7
+player p1 0 0
+player p2 1 0
+item 3267 1 1
+at 155 p2 go ne
+at 170 p2 trade 3267 1 1 p1
+at 198 p2 go s
+at 199 p2 trade 3267 1 1 p1
+wire

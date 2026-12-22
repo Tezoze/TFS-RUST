@@ -317,6 +317,10 @@ impl GameWorld {
         if flags.contains(CylinderFlags::NO_MERGE) {
             to_merge_item = None;
         }
+        // On its own square the item found there is itself, or one it does not merge with.
+        if from_cylinder == to_work && matches!(to_work, Cylinder::Tile { .. }) {
+            to_merge_item = None;
+        }
 
         // 772 `Move()` only auto-merges on a tile when `OldCon != Con` (T23).
         let flags = if from_cylinder == to_work {

@@ -35,7 +35,7 @@ use tfs_rust_common::WorldType;
 use tfs_rust_common::enums::ZoneType;
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
-use crate::creature::todo::{CreatureAction, MONSTER_IDLE_WAIT_MS, trace_creature_todo};
+use crate::creature::todo::{CreatureAction, trace_creature_todo};
 use crate::creature::{ChaseMode, CreatureKind};
 use crate::game_world::GameWorld;
 use crate::idle_stimulus::TodoExecuteKind;
@@ -435,8 +435,9 @@ impl GameWorld {
 
         // `Target == NULL` → `StopAttack` + `TARGETLOST` (`crcombat.cc:454-458`).
         let target_pos = match self.creatures.get(target_id) {
-            Some(k) if k.base().health > 0 => k.position(),
-            _ => return PlayerChaseOutcome::TargetLost,
+            // A body that has not left the map yet still is one.
+            Some(k) => k.position(),
+            None => return PlayerChaseOutcome::TargetLost,
         };
 
         // Invisible mid-fight — `CanToDoAttack` (`crcombat.cc:460-465`).
@@ -887,7 +888,8 @@ impl GameWorld {
         self.creature_todo_yield(cid);
     }
 
-    /// `StopAttack` + `SendResult` + `ToDoWait(1000)` + `ToDoStart` — Attack / CanToDoAttack throw path.
+    /// A `RESULT` thrown by `Attack()`: `StopAttack(0)`, then the catch of `Execute`:
+    /// `ToDoClear`, `ToDoYield`, `SendResult` (`cract.c` `Execute`).
     fn player_attack_abort_with_result(
         &mut self,
         cid: CreatureId,
@@ -906,7 +908,7 @@ impl GameWorld {
         if let Some(conn) = conn_id {
             self.send_combat_result(conn, result);
         }
-        self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
+        self.creature_todo_yield(cid);
         trace_creature_todo(self, cid, trace);
         TodoExecuteKind::AttackDeferred
     }

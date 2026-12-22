@@ -13,6 +13,7 @@ use crate::creature::todo::{ActionObjectRef, CreatureAction};
 use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::inventory::SLOTP_TWO_HAND;
 use crate::player_flags::PLAYER_FLAG_CAN_PUSH_ALL_CREATURES;
 use crate::return_value::ReturnValue;
 use crate::thing::Thing;
@@ -44,9 +45,6 @@ impl GameWorld {
         now: Instant,
         bound: Option<ItemId>,
     ) -> Result<(), ReturnValue> {
-        if from_pos == to_pos {
-            return Ok(());
-        }
         // 772 `receiving.cc:258` silently rejects `Type.isMapContainer()` (sprite 0).
         if sprite_id == 0 {
             return Ok(());
@@ -84,7 +82,11 @@ impl GameWorld {
                     let Some(here) = self.creatures.get(cid).map(|k| k.position()) else {
                         return Err(ReturnValue::NotPossible);
                     };
-                    let dir = self_drag_direction(here, to_pos).ok_or(ReturnValue::NotPossible)?;
+                    let Some(dir) = self_drag_direction(here, to_pos) else {
+                        // His own square is taken, by himself: `MOVENOTPOSSIBLE`.
+                        self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
+                        return Ok(());
+                    };
                     if let Some(k) = self.creatures.get_mut(cid) {
                         let base = k.base_mut();
                         base.walk_queue.clear();
@@ -114,6 +116,9 @@ impl GameWorld {
                         return Ok(());
                     }
                 }
+                if from_pos == to_pos && from_pos.x == 0xFFFF {
+                    return self.move_item_into_its_own_slot(cid, from_pos.y, item_id, count);
+                }
                 self.player_move_item(
                     conn_id,
                     cid,
@@ -127,6 +132,41 @@ impl GameWorld {
                 )
             }
         }
+    }
+
+    /// `TCreature::Move` of a carried object into the slot it is in (`cract.c`): the object
+    /// there is itself. A container becomes its own destination (`CROSSREFERENCE`), a stack
+    /// merges with itself as far as it has room, and what is left finds the slot taken. Only
+    /// a two-handed object may go where it is (`CheckInventoryDestination`, `Help != Obj`):
+    /// the client sees it leave and come back.
+    fn move_item_into_its_own_slot(
+        &mut self,
+        cid: CreatureId,
+        slot: u16,
+        item_id: ItemId,
+        count: u8,
+    ) -> Result<(), ReturnValue> {
+        const FULL_STACK: u16 = 100;
+        let item = self.items.get(item_id).ok_or(ReturnValue::NotPossible)?;
+        if self.items_db.is_container(item.item_type) {
+            return Err(ReturnValue::ThisIsImpossible);
+        }
+        let kind = self.items_db.items.get(&item.item_type);
+        let room = FULL_STACK.saturating_sub(item.count);
+        if kind.is_some_and(|t| t.stackable()) && u16::from(count).min(item.count) <= room {
+            return Ok(());
+        }
+        let two_handed = kind.is_some_and(|t| t.slot_position & SLOTP_TWO_HAND != 0);
+        if two_handed && let Ok(slot @ 1..=10) = u8::try_from(slot) {
+            self.notify_trades(item_id);
+            self.send_player_inventory_slot(cid, slot, None);
+            self.send_player_inventory_slot(cid, slot, Some(item_id));
+            // `NotifyCreature` for the old and for the new slot.
+            self.send_player_stats(cid);
+            self.send_player_stats(cid);
+            return Ok(());
+        }
+        Err(ReturnValue::NotEnoughRoom)
     }
 
     /// 772 `TCreature::Move` push-other branch (`cract.cc:489`).
@@ -419,6 +459,10 @@ impl GameWorld {
             // **772 deviation — GM bypass:** `bypass_move_possible` (from
             // `CanPushAllCreatures`) skips the entire `MovePossible` dispatch including
             // the kick loop. AVOID/PZ→non-PZ below still apply (Gate C).
+            if from == to {
+                // The creature's own square is taken, by the creature itself.
+                return Err(ReturnValue::NotEnoughRoom); // NOROOM
+            }
             if !bypass_move_possible {
                 let jump = from.z != to.z;
                 let result = match self.creatures.get(moving_creature) {
@@ -523,13 +567,11 @@ impl GameWorld {
                 // 7.72 `Move` runs `CheckTopMoveObject` before `CheckMoveObject`
                 // (`operate.cc:1356-1361`). On a map tile an unmovable object is never the
                 // top move object unless it is the tile's first object (the ground), so the
-                // player gets NOTACCESSIBLE there (`operate.cc:296-341`).
-                let on_map_above_ground = from_pos.x != 0xFFFF
-                    && self
-                        .map
-                        .get_tile(from_pos)
-                        .is_some_and(|t| t.body().ground_item != Some(item_id));
-                return Err(if on_map_above_ground {
+                // player gets NOTACCESSIBLE there (`operate.cc:296-341`). Nor is the ground
+                // once something movable lies or stands on it.
+                let covered = from_pos.x != 0xFFFF
+                    && self.top_move_object_772(from_pos, None) != Some(Thing::Item(item_id));
+                return Err(if covered {
                     ReturnValue::NotPossible
                 } else {
                     ReturnValue::NotMoveable

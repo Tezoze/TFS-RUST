@@ -1442,7 +1442,7 @@ impl GameWorld {
     /// `SnapbackNecessary` would risk **missing** the unconditional snapback for
     /// `MOVENOTPOSSIBLE` (client desync). The extra-snapback case only arises on a
     /// mid-walk push (adjacency fail) with no remaining steps — rare and harmless.
-    fn on_walk_step_rejected(&mut self, cid: CreatureId, ret: ReturnValue) {
+    pub(crate) fn on_walk_step_rejected(&mut self, cid: CreatureId, ret: ReturnValue) {
         self.on_walk_step_rejected_snapback(cid, ret, true);
     }
 
