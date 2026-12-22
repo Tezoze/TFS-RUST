@@ -66,15 +66,13 @@ fn zero_exp_loss_still_queues_victim_stats_grant() {
     // victim grant so `apply_creature_death` calls `send_player_stats`.
     let mut world = minimal_world();
     // Override config with zero death loss.
-    let path = std::env::temp_dir().join(format!(
-        "tfs_death_zero_loss_{}_{}.lua",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos()),
-    ));
-    std::fs::write(&path, "depotFreeLimit = 2000\ndeathLosePercent = 0\n").expect("write config");
-    world.config = std::rc::Rc::new(ConfigManager::load(&path).expect("load config"));
+    world.config = std::rc::Rc::new(
+        ConfigManager::from_source(
+            "depotFreeLimit = 2000\ndeathLosePercent = 0\n",
+            "test config",
+        )
+        .expect("load config"),
+    );
 
     let cid = insert_player(&mut world, {
         let mut p = test_player("ZeroLoss", Position::new(100, 100, 7));

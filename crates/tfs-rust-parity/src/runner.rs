@@ -196,20 +196,13 @@ pub fn default_data_dir() -> std::path::PathBuf {
 }
 
 fn temp_config() -> Result<ConfigManager> {
-    let path = std::env::temp_dir().join(format!(
-        "tfs_parity_config_{}_{:?}.lua",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    std::fs::write(
-        &path,
-        // 7.72 always checks the spellbook (`CheckSpellbook`, magic.cc); its login
-        // message names "Tibia", which `login.lua` takes from `serverName`.
+    // 7.72 always checks the spellbook (`CheckSpellbook`, magic.cc); its login message
+    // names "Tibia", which `login.lua` takes from `serverName`.
+    ConfigManager::from_source(
         "depotFreeLimit = 2000\ndepotPremiumLimit = 10000\nfreePremium = false\nlearnSpells = true\nserverName = \"Tibia\"\n",
-    )?;
-    let config = ConfigManager::load(&path).map_err(|e| anyhow!("config: {e}"));
-    let _ = std::fs::remove_file(&path);
-    config
+        "parity config",
+    )
+    .map_err(|e| anyhow!("config: {e}"))
 }
 
 fn center() -> Position {

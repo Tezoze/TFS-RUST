@@ -73,14 +73,20 @@ pub struct ConfigManager {
 
 impl ConfigManager {
     pub fn load(path: &Path) -> Result<Self> {
-        let lua = Lua::new();
         let chunk = std::fs::read_to_string(path)
             .map_err(|e| TfsRustError::Config(format!("read {}: {e}", path.display())))?;
-        lua.load(chunk)
-            .set_name(path.display().to_string())
-            .exec()
-            .map_err(|e| TfsRustError::Lua(format!("execute {}: {e}", path.display())))?;
+        let config = Self::from_source(&chunk, &path.display().to_string())?;
         info!(file = %path.display(), "loaded config.lua");
+        Ok(config)
+    }
+
+    /// A config from Lua source; `name` stands for the file in error messages.
+    pub fn from_source(source: &str, name: &str) -> Result<Self> {
+        let lua = Lua::new();
+        lua.load(source)
+            .set_name(name)
+            .exec()
+            .map_err(|e| TfsRustError::Lua(format!("execute {name}: {e}")))?;
         Ok(Self { lua })
     }
 

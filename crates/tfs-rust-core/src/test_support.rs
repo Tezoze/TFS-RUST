@@ -45,23 +45,15 @@ use crate::creature::Npc;
 use tfs_rust_common::ConnId;
 
 pub fn test_config() -> ConfigManager {
-    let path = std::env::temp_dir().join(format!(
-        "tfs_depot_test_config_{}_{}.lua",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos()),
-    ));
-    std::fs::write(
-        &path,
+    ConfigManager::from_source(
         r"
 depotFreeLimit = 2000
 depotPremiumLimit = 10000
 freePremium = false
 ",
+        "test config",
     )
-    .expect("write temp config.lua");
-    ConfigManager::load(&path).expect("load temp config.lua")
+    .expect("load test config")
 }
 
 #[cfg(test)]
