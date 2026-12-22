@@ -822,7 +822,7 @@ pub fn item_look_description_with(
     // `corpsetype` rows with XML weight still show oz if OTB omitted `FLAG_PICKUPABLE`.
     if look_distance <= 1
         && total_weight_hundredths != 0
-        && (it.pickupable() || it.xml_attributes.contains_key("corpsetype"))
+        && (it.takeable() || it.xml_attributes.contains_key("corpsetype"))
     {
         s.push('\n');
         match &classic_name {

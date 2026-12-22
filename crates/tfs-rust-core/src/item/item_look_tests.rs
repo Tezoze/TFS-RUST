@@ -517,3 +517,20 @@ fn restriction_says_properly_only_with_the_8_0_level_rule() {
         "{armor_look}"
     );
 }
+
+/// 772 `Look` gives a weight only for `TAKE` objects. `allow_pickupable` means things can lie on
+/// the item, as on a quest chest, not that it can be taken.
+#[test]
+fn a_fixed_chest_has_no_weight_in_its_look() {
+    let it = ItemType {
+        id: 2479,
+        name: "chest".into(),
+        article: "a".into(),
+        allow_pickupable: true,
+        weight: 12000,
+        ..Default::default()
+    };
+    let item = Item::new(it.id, 1);
+    let s = item_look_description(&item, &it, 12000, 1, None, None, None, None, true);
+    assert_eq!(s, "a chest.");
+}
