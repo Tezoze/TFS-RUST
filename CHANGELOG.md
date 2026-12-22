@@ -9,6 +9,7 @@ Playable 8.0 shard, not tagged yet. Login port 7171, game port 7172, `clientVers
 - 2026-12-07 — New `crates/tfs-rust-parity`: each scenario runs on the 7.72 decompile and on this server, and the two traces (ToDo heap, random draws, world state and every packet byte) must match. Decompile traces are committed, so CI replays all scenarios on every pull request. The server's random numbers now come from an exact glibc `rand()`, so a seeded world rolls what 7.72 rolls.
 - 2026-12-08 — The lab grew to 242 scenarios across walking, chasing, combat, spells, runes, monsters, NPCs, PvP, items, food and world types.
 - 2026-12-09 — One scenario per 7.72 `moveuse.dat` Use, step-on and step-off rule. The hand-written scripts are measured against them; the reports in `expected/` list where they still differ. Disputes between fusion32's decompile and the original 7.72 binary are settled by the binary.
+- 2026-12-22 — `parity fuzz` runs random scenarios on the decompile and this server at once and shrinks each difference to the few lines that cause it; `parity versus` compares single scenarios live. Both need a local oracle, so CI does not run them.
 
 ### 7.72 gameplay matched to the decompile
 
@@ -40,6 +41,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-22 — Monsters and NPCs no longer walk into a fire, energy or poison field that appears on their path, unless the monster is immune or in panic. Lab scenario: `monster_refuses_new_field`.
 - 2026-12-22 — A summon waits when its master's target is dead or gone, instead of wandering off a second early. Lab scenario: `summon_waits_for_gone_target`.
 - 2026-12-22 — When you fall through a trapdoor, monsters react once, to where you landed, and wait for their next swing. A monster shoved onto the square it was walking to thinks again on the next beat. Lab scenarios: `trapdoor_fall_told_once`, `trapdoor_push_told_once`, `monster_shoved_onto_its_step`.
+- 2026-12-22 — Looking at a square outside the client's view gets no answer. Lab scenario: `look_out_of_view`.
 
 ### Item rules
 

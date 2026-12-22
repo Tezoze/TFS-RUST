@@ -27,6 +27,28 @@ CI does not need the decompile. The `golden` test runs the Rust side of every sc
 diffs it against `golden/`, and fails if the report differs from `expected/`. A fix that
 removes a divergence fails the test too: review the new report, then bless it.
 
+## Fuzzing
+
+`parity fuzz <out dir> [seconds] [first case] [jobs]` runs random scenarios on both sides
+at once and needs a local oracle (`ORACLE` and `RUNTIME`, as for `tools/regen-golden.sh`)
+that has the `parity-batch` mode. Half of the cases are built from scratch, half are
+committed scenarios with a new seed and edited commands. A case that differs is shrunk to
+the fewest lines whose first difference is still the same one, then written with its
+report; at most three are kept per group. A case depends only on its number and the
+committed scenarios.
+
+`parity versus <scenario>...` runs scenarios on both sides and prints the diffs.
+
+A finding is a lead, not a verdict. Known not to be bugs:
+
+- a second ground item laid on the arena's grass;
+- a `house` list window labelled `<t1>` against `<p1>`;
+- a logout in round 0, which the original counts as lag.
+
+The generator adds no monsters where a scenario has an `origin`, a protection zone or a
+house: the decompile keeps the real map's zones and houses at an `origin`, the arena of the
+Rust side does not. A shrink keeps every setup line of an `origin` case.
+
 ## The two sides
 
 **Decompile oracle.** Since 2026-12-10 the oracle is built from the byte-exact

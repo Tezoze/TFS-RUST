@@ -6,7 +6,11 @@
 //! parity check [name...]                       # scenarios/ vs golden/, writes expected/
 //! parity client <trace.jsonl>...               # replay wire streams through the client model
 //! parity sim   <scenario>... [--trace out.jsonl] # check `expect` lines (8.0 / 8.60 simulations)
+//! parity versus <scenario>...                  # both sides live, prints the diffs
+//! parity fuzz <out dir> [seconds] [first case] [jobs] # random scenarios, both sides live
 //! ```
+//! `versus` and `fuzz` need `ORACLE` (the oracle binary) and `RUNTIME` (the directory
+//! holding its `.tibia`), as `tools/regen-golden.sh` does.
 //! `TFS_DATA_DIR` overrides the `data/` directory (default: this checkout's).
 //! `RUST_LOG` (e.g. `chase=trace`) prints the core's tracing to stderr.
 
@@ -14,10 +18,17 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
-use tfs_rust_parity::{crate_dir, diff, runner, scenario::Scenario, trace};
+use tfs_rust_parity::{crate_dir, diff, fuzz, runner, scenario::Scenario, trace};
 
 fn data_dir() -> PathBuf {
     std::env::var_os("TFS_DATA_DIR").map_or_else(runner::default_data_dir, PathBuf::from)
+}
+
+fn env_path(name: &str) -> Result<PathBuf> {
+    let value = std::env::var_os(name).with_context(|| format!("set {name}"))?;
+    PathBuf::from(value)
+        .canonicalize()
+        .with_context(|| format!("{name} names no file"))
 }
 
 fn main() -> ExitCode {
@@ -119,6 +130,43 @@ fn real_main() -> Result<ExitCode> {
             } else {
                 ExitCode::from(1)
             })
+        }
+        Some("versus") if args.len() >= 2 => {
+            let content = runner::Content::load(&data_dir())?;
+            let dir = std::env::temp_dir().join(format!("parity-versus-{}", std::process::id()));
+            let mut oracle =
+                fuzz::Oracle::start(&env_path("ORACLE")?, &env_path("RUNTIME")?, &dir)?;
+            let mut clean = true;
+            for path in &args[1..] {
+                let text = std::fs::read_to_string(path).with_context(|| path.clone())?;
+                let verdict = fuzz::versus(&content, &mut oracle, &text)?;
+                clean &= matches!(verdict, fuzz::Verdict::Match);
+                print!("{path}: {}", verdict.render());
+            }
+            drop(oracle);
+            std::fs::remove_dir_all(&dir)?;
+            Ok(if clean {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
+        }
+        Some("fuzz") if args.len() >= 2 => {
+            let number = |i: usize, default: u64| -> Result<u64> {
+                args.get(i)
+                    .map_or(Ok(default), |v| v.parse().with_context(|| v.clone()))
+            };
+            let options = fuzz::Options {
+                game: env_path("ORACLE")?,
+                runtime: env_path("RUNTIME")?,
+                out: PathBuf::from(&args[1]),
+                time: std::time::Duration::from_secs(number(2, 60)?),
+                first: number(3, 1)?,
+                jobs: usize::try_from(number(4, 8)?)?.max(1),
+            };
+            let content = runner::Content::load(&data_dir())?;
+            fuzz::run(&content, &crate_dir(), &options)?;
+            Ok(ExitCode::SUCCESS)
         }
         Some("sim") if args.len() >= 2 => {
             let content = runner::Content::load(&data_dir())?;
