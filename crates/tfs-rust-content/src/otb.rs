@@ -808,11 +808,8 @@ impl ItemType {
         self.block_solid()
     }
 
-    /// 772 `UNPASS` for spawn / monster field probes after mountain-only cliff clear-solid.
-    ///
-    /// Bank+Unpass `"a mountain"` grounds have OTB `blockSolid` cleared so players can walk
-    /// OTBM cliff rock-soil (lesson 171/257). Dirt/earth/stone walls keep `blockSolid`.
-    /// `SearchSpawnField` / monster `MovePossible` still treat Bank+wp0 as Unpass.
+    /// 772 `UNPASS` for spawn / monster field probes: solid, or a ground without a
+    /// terrain cost (`Waypoints` 0), which 7.72 creatures cannot path over.
     #[inline]
     pub fn is_unpassable_for_field(&self) -> bool {
         if self.is_unpassable() {

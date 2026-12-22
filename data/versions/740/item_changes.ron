@@ -4,6 +4,8 @@
 // See docs/860/DATA_OVERLAYS.md.
 ItemChanges(
     changed: [
+        Change(id: 386, unset: [force_use]),
+        Change(id: 421, unset: [force_use]),
         Change(id: 1781, attack: 20),
         Change(id: 3065, name: "wooden wand", unset: [description, level_required, range, shoot_type, vocations, weapon_type]),
         Change(id: 3066, name: "golden wand", unset: [description, level_required, range, shoot_type, vocations, weapon_type]),

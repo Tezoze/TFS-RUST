@@ -161,11 +161,10 @@ fn fillmap_reads_otb_bank_waypoints_from_data_pack() {
     );
 }
 
-/// Spider-area OTBM: srv `"a mountain"` banks (OTB server **4422+**, client 4411+) stay
-/// player-walkable (clear-solid); FillMap stays blocked via speed 0. Dirt walls keep
-/// `blockSolid` so players cannot pathfind through them to ladders.
+/// Mountains and dirt walls block players and monsters (`objects.srv` `Unpass`); the rock
+/// soil next to them (4394-4410) is walkable.
 #[test]
-fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
+fn mountains_block_and_rock_soil_is_walkable() {
     use std::path::Path;
 
     use crate::pathfinding::DEFAULT_TERRAIN_WAYPOINTS;
@@ -179,15 +178,16 @@ fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
         .expect("data-pack world with real items.otb");
     let pos = Position::new(100, 100, 7);
 
-    // OTB server 4422 ↔ client 4411 `"a mountain"` (not server 4417 — that row is walkable rock soil).
     const MOUNTAIN_BANK: ItemTypeId = ItemTypeId(4411);
-    assert!(
-        !world.items_db.is_unpassable(MOUNTAIN_BANK),
-        "OTBM mountain bank must stay player-walkable (no blockSolid)"
-    );
+    for id in [1099, 1127, 1128, MOUNTAIN_BANK.get(), 4444] {
+        assert!(
+            world.items_db.is_unpassable(ItemTypeId(id)),
+            "mountain {id} must block players"
+        );
+    }
     assert!(
         world.items_db.is_unpassable_for_field(MOUNTAIN_BANK),
-        "monsters still see mountain Bank+wp0 as field Unpass"
+        "monsters cannot enter a mountain"
     );
     ensure_walkable_tile(&mut world.map, pos, MOUNTAIN_BANK);
     assert!(
@@ -195,7 +195,6 @@ fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
         "mountain bank must stay FillMap-blocked via wp0"
     );
 
-    // Dirt walls must block players (ladder pathfind) after mountain-only clear-solid.
     assert!(
         world.items_db.is_unpassable(ItemTypeId(356)),
         "dirt wall must keep blockSolid so players cannot walk through"

@@ -1,10 +1,8 @@
 //! One-shot: patch `items.otb` from 772 `objects.srv`.
 //!
 //! 1. `ITEM_ATTR_SPEED` ← BANK `Waypoints` (incl. Unpass / wp=0; zeroes stale non-BANK).
-//! 2. Non-Bank `Unpass` → `FLAG_BLOCK_SOLID` (trees/walls for MovePossible).
-//! 3. Bank+Unpass **`"a mountain"`** only → **clear** `FLAG_BLOCK_SOLID` (OTBM cliff rock-soil;
-//!    dirt/earth/stone walls keep solid so players cannot pathfind through them).
-//! 4. Passable ground speed 0 (Clip-as-ground) → Waypoints 150.
+//! 2. `Unpass` → `FLAG_BLOCK_SOLID` (trees, walls, mountains, water).
+//! 3. Passable ground speed 0 (Clip-as-ground) → Waypoints 150.
 //!
 //! Usage (repo root):
 //!   cargo run -p tfs-rust-content --bin patch-otb-waypoints
@@ -16,8 +14,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use tfs_rust_content::objects_srv::resolve_objects_srv_path;
 use tfs_rust_content::otb_patch::{
-    build_all_speed_patches, build_bank_unpass_clear_solid, build_passable_zero_speed_defaults,
-    build_speed_patches, build_unpass_block_solid_ors, patch_file_speeds_and_flags,
+    build_all_speed_patches, build_passable_zero_speed_defaults, build_speed_patches,
+    build_unpass_block_solid_ors, patch_file_speeds_and_flags,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -41,12 +39,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         build_all_speed_patches(&objects, &otb)?
     };
 
-    let (flag_ors, flag_clears) = if walkable_only && !flags_only {
-        (HashMap::new(), HashMap::new())
+    let flag_ors = if walkable_only && !flags_only {
+        HashMap::new()
     } else {
-        let ors = build_unpass_block_solid_ors(&objects, &otb)?;
-        let clears = build_bank_unpass_clear_solid(&objects, &otb)?;
-        (ors, clears)
+        build_unpass_block_solid_ors(&objects, &otb)?
     };
 
     if !walkable_only || flags_only {
@@ -57,12 +53,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!(
-        "objects.srv: {}  |  OTB: {}\n  speed patches: {}\n  Unpass→blockSolid: {}\n  mountain bank clear solid: {}{}",
+        "objects.srv: {}  |  OTB: {}\n  speed patches: {}\n  Unpass→blockSolid: {}{}",
         objects.display(),
         otb.display(),
         speeds.len(),
         flag_ors.len(),
-        flag_clears.len(),
         if flags_only {
             " (flags + clip defaults)"
         } else if walkable_only {
@@ -73,10 +68,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     if dry_run {
         println!(
-            "dry-run: would patch {} speed ids, {} flag-or, {} flag-clear",
+            "dry-run: would patch {} speed ids, {} flag-or",
             speeds.len(),
-            flag_ors.len(),
-            flag_clears.len()
+            flag_ors.len()
         );
         return Ok(());
     }
@@ -89,7 +83,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("backup exists (unchanged): {}", backup.display());
     }
 
-    let (speed_n, flag_n) = patch_file_speeds_and_flags(&otb, &speeds, &flag_ors, &flag_clears)?;
+    let (speed_n, flag_n) = patch_file_speeds_and_flags(&otb, &speeds, &flag_ors)?;
     println!(
         "patched {speed_n} speed nodes, {flag_n} flag nodes — reload server to pick up changes"
     );

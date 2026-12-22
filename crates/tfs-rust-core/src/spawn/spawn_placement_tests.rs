@@ -211,7 +211,7 @@ fn probe_rejects_bank_zero_waypoint_dirt_wall_ground() {
         ItemType {
             server_id: DIRT_WALL.get(),
             group: ItemType::GROUP_GROUND,
-            // Cleared blockSolid (player-walkable cliff path) — spawn must still Unpass.
+            // Not solid, but without a terrain cost: spawn must still see Unpass.
             block_solid_override: Some(false),
             moveable_override: Some(false),
             speed: 0,

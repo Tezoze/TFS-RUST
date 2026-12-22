@@ -1111,10 +1111,11 @@ mod tests {
         );
     }
 
-    /// 7.4 throwing weapons, and nothing else (kay, OTLand thread 267116 post 768, whose 7.7
+    /// 7.4 throwing weapons and wands, and rope spots that items block (docs/740.md), and
+    /// nothing else (kay, OTLand thread 267116 post 768, whose 7.7
     /// column is the 7.72 catalog; spear 30 also on tibiantis.info/library/trivia).
     #[test]
-    fn version_740_changes_only_the_throwing_weapons_and_wands() {
+    fn version_740_changes_only_the_throwing_weapons_wands_and_rope_spots() {
         let old = catalog(MechanicsVersion::V740);
         let base = catalog(ProtocolVersion::V772);
         let stats = |db: &ItemDatabase, id: u16| {
@@ -1168,7 +1169,8 @@ mod tests {
         assert_eq!(
             changed,
             [
-                1781, 3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075, 3277, 3287, 3298
+                386, 421, 1781, 3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075, 3277,
+                3287, 3298
             ]
         );
     }
