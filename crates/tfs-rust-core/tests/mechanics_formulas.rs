@@ -193,7 +193,10 @@ fn mechanics_740_differs_from_772_only_where_listed() {
         .collect();
     assert_eq!(
         changed,
-        [dir.join("versions/740/scripts/weapons/distance_weapons.lua")]
+        [
+            dir.join("versions/740/scripts/weapons/distance_weapons.lua"),
+            dir.join("versions/740/monster/dwarf_guard.lua"),
+        ]
     );
     let items = |v| {
         ItemDatabase::load_version(&dir, v)

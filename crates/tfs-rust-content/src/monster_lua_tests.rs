@@ -390,7 +390,10 @@ fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn load_version(v: tfs_rust_common::ProtocolVersion, items: &ItemDatabase) -> MonsterDatabase {
+fn load_version(
+    v: impl Into<tfs_rust_common::MechanicsVersion>,
+    items: &ItemDatabase,
+) -> MonsterDatabase {
     let paths = tfs_rust_common::DataPaths::for_version(repo_root().join("data"), v);
     MonsterDatabase::load_paths(&paths, items).expect("load monsters")
 }
@@ -457,6 +460,38 @@ fn monsters_860_overlay_has_the_8_60_creatures() {
             "{name} replaces a base creature"
         );
     }
+}
+
+/// 7.4 dwarf guards give 170 experience (docs/740.md). The rest of the file must stay the
+/// 7.72 one, so a later fix to the base is not lost in the copy.
+#[test]
+fn dwarf_guard_740_differs_only_in_experience() {
+    use tfs_rust_common::{MechanicsVersion, ProtocolVersion};
+    let items = repo_items();
+    let experience = |db: &MonsterDatabase| db.get_by_name("dwarf guard").expect("row").experience;
+    let old = load_version(MechanicsVersion::V740, &items);
+    let base = load_version(ProtocolVersion::V772, &items);
+    assert_eq!((experience(&old), experience(&base)), (170, 165));
+    assert_eq!(old.monsters.len(), base.monsters.len());
+
+    let lines = |rel: &str| -> Vec<String> {
+        std::fs::read_to_string(repo_root().join(rel))
+            .expect("monster file")
+            .lines()
+            .filter(|l| !l.starts_with("--"))
+            .map(str::to_owned)
+            .collect()
+    };
+    let old = lines("data/versions/740/monster/dwarf_guard.lua");
+    let base = lines("data/monster/dwarf_guard.lua");
+    assert_eq!(old.len(), base.len());
+    let changed: Vec<&str> = old
+        .iter()
+        .zip(&base)
+        .filter(|(a, b)| a != b)
+        .map(|(a, _)| a.trim())
+        .collect();
+    assert_eq!(changed, ["experience = 170,"]);
 }
 
 #[test]
