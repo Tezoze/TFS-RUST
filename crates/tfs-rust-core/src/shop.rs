@@ -18,7 +18,9 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
-use crate::item::look::{classic_item_look, item_look_description_with, look_distance_tfs};
+use crate::item::look::{
+    LookWording, classic_item_look, item_look_description_with, look_distance_tfs,
+};
 use crate::login_out::creature_wire_id;
 use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
 const MESSAGE_INFO_DESCR: u8 = 0x16;
@@ -177,7 +179,7 @@ impl GameWorld {
             None,
             None,
             classic_item_look(&self.codec),
-            self.mechanics.profile.weapon_under_level_percent > 0,
+            LookWording::of(&self.mechanics.profile),
         );
         let msg = format!("You see {desc}");
         self.enqueue_outgoing(

@@ -40,9 +40,9 @@ fn gm_look_suffix_includes_action_and_unique_id() {
 
 #[test]
 fn weight_format_matches_item_cpp() {
-    assert_eq!(format_weight_oz_tfs(8000), "80.00");
-    assert_eq!(format_weight_oz_tfs(5), "0.05");
-    assert_eq!(format_weight_oz_tfs(50), "0.50");
+    assert_eq!(format_weight_oz(8000, false), "80.00");
+    assert_eq!(format_weight_oz(5, false), "0.05");
+    assert_eq!(format_weight_oz(50, false), "0.50");
 }
 
 /// Regression: armor + `showattributes` magic level + vocation/level lines (`item.cpp` getDescription).
@@ -198,6 +198,59 @@ fn classic_rune_look_shows_magic_level_words_and_charges() {
         s,
         "a spell rune for magic level 3. It's an \"adori gran\"-spell (5x).\nIt weighs 1.20 oz."
     );
+}
+
+/// 7.4: one decimal in the weight, an attack value on shields and "for level" on a rune (docs/740.md).
+#[test]
+fn old_item_text_has_one_decimal_shield_attack_and_a_level_on_runes() {
+    let look = |it: &ItemType, count, weight| {
+        let item = Item::from_item_type(it, count);
+        let wording = LookWording {
+            old_item_text: true,
+            ..Default::default()
+        };
+        item_look_description_with(&item, it, weight, 1, None, None, None, None, true, wording)
+    };
+    let rune = ItemType {
+        name: "spell rune".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        type_tag: 10, // ITEM_TYPE_RUNE
+        rune_spell_name: "adori vita vis".into(),
+        rune_mag_level: 15,
+        ..Default::default()
+    };
+    assert_eq!(
+        look(&rune, 1, 120),
+        "a spell rune for level 15. It's an \"adori vita vis\"-spell (1x).\nIt weighs 1.2 oz."
+    );
+    let hammer = ItemType {
+        name: "war hammer".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        weapon_type: 2, // WEAPON_CLUB
+        attack: 45,
+        defense: 10,
+        ..Default::default()
+    };
+    assert_eq!(
+        look(&hammer, 1, 8500),
+        "a war hammer (Atk:45 Def:10).\nIt weighs 85.0 oz."
+    );
+    let shield = ItemType {
+        name: "steel shield".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        weapon_type: crate::inventory::WEAPON_SHIELD,
+        defense: 21,
+        ..Default::default()
+    };
+    assert_eq!(
+        look(&shield, 1, 6900),
+        "a steel shield (Atk:0 Def:21).\nIt weighs 69.0 oz."
+    );
+    assert_eq!(format_weight_oz(10, true), "0.1");
+    assert_eq!(format_weight_oz(10, false), "0.10");
 }
 
 /// C++ `item.cpp` ~1407–1413 / TVP `item.cpp` ~1026–1031 — vial of manafluid.
@@ -477,7 +530,10 @@ fn restriction_says_properly_only_with_the_8_0_level_rule() {
             None,
             None,
             true,
-            properly,
+            LookWording {
+                wield_properly: properly,
+                ..Default::default()
+            },
         )
     };
     assert_eq!(
@@ -508,7 +564,10 @@ fn restriction_says_properly_only_with_the_8_0_level_rule() {
         None,
         None,
         true,
-        true,
+        LookWording {
+            wield_properly: true,
+            ..Default::default()
+        },
     );
     assert!(
         armor_look.ends_with(

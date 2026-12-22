@@ -33,7 +33,7 @@ use crate::ids::{CreatureId, ItemId};
 use crate::inventory::{InventorySlot, slot_type_for_item_type};
 use crate::item::Item;
 use crate::item::look::{
-    classic_item_look, format_gm_item_look_suffix, item_get_name_description_cpp,
+    LookWording, classic_item_look, format_gm_item_look_suffix, item_get_name_description_cpp,
     item_look_description_with, look_distance_tfs,
 };
 use crate::player_inventory_notifications::NotificationParent;
@@ -1524,7 +1524,7 @@ impl GameWorld {
                             rune_vocs,
                             fluid_name.as_deref(),
                             classic_item_look(&self.codec),
-                            self.mechanics.profile.weapon_under_level_percent > 0,
+                            LookWording::of(&self.mechanics.profile),
                         )
                     )
                 } else {
@@ -1561,7 +1561,7 @@ impl GameWorld {
                         rune_vocs.as_deref(),
                         fluid_name.as_deref(),
                         classic_item_look(&self.codec),
-                        self.mechanics.profile.weapon_under_level_percent > 0,
+                        LookWording::of(&self.mechanics.profile),
                     );
                     // 772 `operate.cc` NAMEDOOR — map tiles only (not inventory).
                     if pos.x != 0xFFFF && (is_door || door_id != 0) {
@@ -1645,7 +1645,7 @@ impl GameWorld {
             rune_vocs,
             fluid_name.as_deref(),
             classic_item_look(&self.codec),
-            self.mechanics.profile.weapon_under_level_percent > 0,
+            LookWording::of(&self.mechanics.profile),
         ))
     }
 
@@ -1697,7 +1697,7 @@ impl GameWorld {
             rune_vocs,
             fluid_name.as_deref(),
             classic_item_look(&self.codec),
-            self.mechanics.profile.weapon_under_level_percent > 0,
+            LookWording::of(&self.mechanics.profile),
         )
     }
 

@@ -762,9 +762,8 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         "it is"
     };
     let no_cap = format!(
-        "You have found {reward_name}. Weighing {}.{:02} oz {term} too heavy.",
-        reward_weight / 100,
-        reward_weight % 100
+        "You have found {reward_name}. Weighing {} oz {term} too heavy.",
+        crate::item::look::format_weight_oz(reward_weight, world.mechanics.profile.old_item_text)
     );
     let infinite = world.player_has_flag(cid, PLAYER_FLAG_HAS_INFINITE_CAPACITY);
     let free = world.player_free_capacity_u32(cid).unwrap_or(0);
