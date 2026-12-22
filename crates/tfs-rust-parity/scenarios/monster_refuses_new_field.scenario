@@ -1,0 +1,16 @@
+# A fire field appears on a monster's path: the step fails (crnonpl.c TMonster::MovePossible).
+name monster_refuses_new_field
+seed 891182
+beats 69
+arena 7
+wire
+player p1 2 3
+vocation p1 druid
+player p2 -3 3
+vocation p2 knight
+player p3 -2 3
+monster m1 poison_spider 3 -1
+monster m2 orc_berserker 5 6
+monster m3 dragon_lord 3 0
+monster m4 cyclops -2 -4
+at 16 p1 move 99 -2 3 -2 3

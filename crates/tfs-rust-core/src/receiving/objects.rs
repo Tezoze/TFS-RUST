@@ -8,6 +8,11 @@ use tfs_rust_common::{ConnId, Position};
 use crate::creature::todo::ActionObjectRef;
 use crate::game_world::GameWorld;
 use crate::return_value::ReturnValue;
+use crate::todo_engine::Snapback;
+
+/// The window a container opens in when it is used on a creature: `ToDoUse(2, Obj1, Obj2)`
+/// stores its object count as `Dummy`, which `Use` takes for the window (`cract.c`).
+const USE_ON_CREATURE_CONTAINER_WINDOW: u8 = 2;
 
 /// 772 `CMoveObject` (`receiving.cc:233`).
 pub(super) fn throw(world: &mut GameWorld, conn_id: ConnId, payload: ThrowPayload) {
@@ -44,12 +49,10 @@ pub(super) fn throw(world: &mut GameWorld, conn_id: ConnId, payload: ThrowPayloa
             }
             return;
         }
-        let snapback_sent = world.player_todo_clear_with_snapback(conn_id, cid);
+        let snapback = world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_move(cid, obj, payload.to_pos, payload.count) {
             // `CMoveObject` queues nothing before `ToDoGo`, so there is one snapback in all.
-            if !snapback_sent {
-                world.snapback_on_no_way(cid, rv);
-            }
+            world.snapback_on_no_way(cid, rv, snapback);
             // `CMoveObject` catch: `SendResult` + `ToDoYield` (`receiving.cc:280-285`).
             world.send_cancel_message(conn_id, rv);
             world.creature_todo_yield(cid);
@@ -91,7 +94,7 @@ pub(super) fn use_item(world: &mut GameWorld, conn_id: ConnId, payload: UseItemP
         }
         world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_use(cid, obj, None, payload.index) {
-            world.snapback_on_no_way(cid, rv);
+            world.snapback_on_no_way(cid, rv, Snapback::NotSent);
             // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
             // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
             world.send_cancel_message(conn_id, rv);
@@ -138,7 +141,7 @@ pub(super) fn use_item_ex(world: &mut GameWorld, conn_id: ConnId, payload: UseIt
         }
         world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 0) {
-            world.snapback_on_no_way(cid, rv);
+            world.snapback_on_no_way(cid, rv, Snapback::NotSent);
             // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
             // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
             world.send_cancel_message(conn_id, rv);
@@ -211,10 +214,10 @@ pub(super) fn use_with_creature(
             return;
         }
         world.player_todo_clear_with_snapback(conn_id, cid);
-        // `ToDoUse(2, Obj1, Obj2)` stores its count as `Dummy`: a container opens in window 2
-        // (`cract.c` `ToDoUse`).
-        if let Err(rv) = world.enqueue_player_use(cid, obj1, Some(obj2), 2) {
-            world.snapback_on_no_way(cid, rv);
+        if let Err(rv) =
+            world.enqueue_player_use(cid, obj1, Some(obj2), USE_ON_CREATURE_CONTAINER_WINDOW)
+        {
+            world.snapback_on_no_way(cid, rv, Snapback::NotSent);
             // `CUseObject` / `CUseTwoObjects` / `CUseOnCreature` catch: `SendResult`,
             // `ToDoClear`, `ToDoYield` (`receiving.cc:420-424`).
             world.send_cancel_message(conn_id, rv);
@@ -252,7 +255,7 @@ pub(super) fn rotate_item(
         }
         world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_turn(cid, obj) {
-            world.snapback_on_no_way(cid, rv);
+            world.snapback_on_no_way(cid, rv, Snapback::NotSent);
             // `CTurnObject` catch: `ToDoClear`, `SendResult`, `ToDoYield`
             // (`receiving.c:984-988`). Without the yield nothing wakes the player
             // again, and an attack in progress stops.

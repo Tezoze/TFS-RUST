@@ -1,0 +1,21 @@
+# A monster shoved onto the tile it was walking to: that tile is taken, by itself, so Go fails and it
+# thinks again (cract.c TCreature::Go).
+name monster_shoved_onto_its_step
+seed 998981
+beats 147
+arena 7
+wire
+player p1 -2 3
+vocation p1 sorcerer
+player p2 -1 1
+monster m1 rat -3 1
+monster m2 monk -5 -4
+monster m3 bear -3 4
+monster m4 orc_shaman 4 4
+monster m5 rabbit 2 1
+item 1112 2 5
+at 26 p2 move 1112 2 5 4 0
+at 96 p2 move 1112 2 5 0 1
+at 108 p2 go nw
+at 41 p2 path sw nw ne ne w e sw
+at 15 p1 path nw se se se se s w s

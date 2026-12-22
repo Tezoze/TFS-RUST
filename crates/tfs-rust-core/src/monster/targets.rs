@@ -347,7 +347,8 @@ impl GameWorld {
                 m.base.damage_map.clear();
                 m.opponent_ids.clear();
                 m.friend_ids.clear();
-                m.base.clear_targets();
+                // `Combat.AttackDest` stays (see `monster_idle_acquire_target`).
+                m.base.follow_target = None;
                 m.base.has_follow_path = false;
                 m.base.walk_queue.clear();
                 m.base.walk_destinations.clear();

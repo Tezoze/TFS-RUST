@@ -221,6 +221,18 @@ struct PendingChainTurn {
     dir: Direction,
 }
 
+/// What a successful `internal_move_creature_step` leaves for its caller to send and tell.
+struct CreatureStep {
+    /// One per C++ `Map::moveCreature` call; each needs its own move packet.
+    segments: Vec<MoveSegment>,
+    /// A direction change after the chain (`game.cpp:882-891`). Its `0x6B` goes out after the
+    /// move packets (`map.cpp:316` before `game.cpp:888`).
+    pending_turn: Option<PendingChainTurn>,
+    /// Where each `Move` of the step started. Once the step's collision events have run, the
+    /// caller passes it to [`GameWorld::tell_creatures_of_step`].
+    told_from: Vec<Position>,
+}
+
 /// C++ `Position::areInRange<1,1,0>` — dx<=1, dy<=1, dz==0.
 pub(crate) fn are_in_range_1_1_0(a: Position, b: Position) -> bool {
     let dx = (i32::from(a.x) - i32::from(b.x)).unsigned_abs();
@@ -1626,14 +1638,10 @@ impl GameWorld {
                     // from its new (kicked) position, landing on a different tile than the
                     // decompile's `Go` → `::Move` to the exact dest.
                     if cur_pos == dest {
-                        // Creature was pushed to exactly its intended destination — the
-                        // step is already complete. The decompile's `Go` with Distance==0
-                        // calls `::Move` to the same position (a map no-op; the 0x6D from
-                        // X to X is visually inert). Skip the move/packets/timing and let
-                        // the walk reschedule for the next step.
-                        if !self.creature_uses_todo_execute(cid) && reschedule_after {
-                            self.add_event_walk(cid, false);
-                        }
+                        // Shoved onto the very tile it was walking to: `MovePossible` finds
+                        // that tile taken, by the creature itself, and `Go` throws
+                        // `MOVENOTPOSSIBLE` (`cract.c` `Go`).
+                        self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
                         return;
                     }
                     dir = direction_from_positions(cur_pos, dest);
@@ -1714,7 +1722,11 @@ impl GameWorld {
                         tracing::debug!(?cid, ?dir, ?ret, server_ms = self.clock.server_ms,);
                         self.on_walk_step_rejected(cid, ret);
                     }
-                    Ok((segments, pending_turn)) => {
+                    Ok(CreatureStep {
+                        segments,
+                        pending_turn,
+                        told_from,
+                    }) => {
                         let new_pos = match self.creatures.get(cid) {
                             Some(k) => k.position(),
                             None => return,
@@ -1807,14 +1819,16 @@ impl GameWorld {
                         let field_landings = self.take_field_landings();
                         let npc_stimuli = self.flush_step_events_after_announce(Some(cid));
                         self.apply_field_landings(field_landings);
-                        for (moved, from, to) in npc_stimuli {
-                            self.npc_dispatch_creature_move(moved, from, to, false);
-                        }
 
                         // TFS `Tile::postAddNotification` teleport — after walk packets.
                         // Pad specials must not emit 0x64 before NotifyGo (official 772 crash).
                         if let Some(landed) = self.creatures.get(cid).map(|k| k.position()) {
                             self.apply_tile_creature_specials(cid, landed);
+                        }
+                        // `NotifyAllCreatures` closes `Move`, after `CollisionEvent`.
+                        self.tell_creatures_of_step(cid, &told_from);
+                        for (moved, from, to) in npc_stimuli {
+                            self.npc_dispatch_creature_move(moved, from, to, false);
                         }
 
                         // Emit deferred chain turn `0x6B` AFTER move packets — matches C++ wire
@@ -1968,29 +1982,24 @@ impl GameWorld {
     /// TFS `Game::internalMoveCreature` — both overloads combined.
     /// C++ ref: src/game.cpp:797-894
     ///
-    /// Returns `Ok((segments, pending_turn))` on success — each segment corresponds
-    /// to one C++ `Map::moveCreature` call and needs its own move packet.
-    /// `pending_turn` is `Some` when a post-chain direction change is needed
-    /// (C++ `game.cpp:882-891`); the caller must emit the `0x6B` broadcast AFTER
-    /// the move packets to match C++ wire order (`map.cpp:316` sends moves before
-    /// `game.cpp:888` sends the turn).
     /// Returns `Err(ret)` when the move is rejected.
     fn internal_move_creature_step(
         &mut self,
         cid: CreatureId,
         direction: Direction,
         _now: Instant,
-    ) -> Result<(Vec<MoveSegment>, Option<PendingChainTurn>), ReturnValue> {
+    ) -> Result<CreatureStep, ReturnValue> {
         let current_pos = match self.creatures.get(cid) {
             Some(k) => k.position(),
             None => return Err(ReturnValue::NotPossible),
         };
-        let flags_in = FLAG_IGNOREFIELDDAMAGE;
-
         let is_player = self
             .creatures
             .get(cid)
             .is_some_and(|k| matches!(k, CreatureKind::Player(_)));
+        // Only a player walks into a field that appeared on the path. An NPC refuses it, and so
+        // does a monster that is neither immune nor in panic (`crnonpl.c` `MovePossible`).
+        let flags_in = if is_player { FLAG_IGNOREFIELDDAMAGE } else { 0 };
 
         // OTClient flag for era-aware teleport detection. OTClient-on-772 uses TVP's
         // `areInRange<1,1,0>` (z-changes are teleports); the real 7.72 client uses the
@@ -2082,7 +2091,8 @@ impl GameWorld {
         // creature on first, and that inner `Move` tells its neighbours before this one
         // does. Each `Move` reads the creature's position when it tells them, which by
         // then is the final tile: the inner step is told as (stairs, final), then the
-        // outer as (start, final).
+        // outer as (start, final). The caller does so after the collision scripts, which
+        // can drop the creature further (a trapdoor).
         let mut told_from: Vec<Position> = Vec::new();
         if self.move_creature_on_map_untold(cid, old_pos, dest_pos) {
             told_from.push(old_pos);
@@ -2139,12 +2149,6 @@ impl GameWorld {
             from_pos = Some(final_pos);
             final_pos = new_pos;
         }
-        if let Some(landed) = self.creatures.get(cid).map(|k| k.position()) {
-            for from in told_from.into_iter().rev() {
-                self.tell_creatures_of_move(cid, from, landed);
-            }
-        }
-
         // ── Direction setting (must match C++ order) ──
         //
         // C++ `Map::moveCreature` (map.cpp ~295-306): sets direction from dx/dy of the
@@ -2296,7 +2300,11 @@ impl GameWorld {
             );
         }
 
-        Ok((segments, pending_turn))
+        Ok(CreatureStep {
+            segments,
+            pending_turn,
+            told_from,
+        })
     }
 
     /// One walk step — C++ `Game::internalMoveCreature` (`game.cpp` ~797) / `TCreature::Move`.
@@ -2305,7 +2313,12 @@ impl GameWorld {
     /// synchronous step used by `on_walk` execution and headless kite `Move()`.
     pub fn try_walk(&mut self, cid: CreatureId, direction: Direction) -> bool {
         match self.internal_move_creature_step(cid, direction, Instant::now()) {
-            Ok((_segments, pending_turn)) => {
+            Ok(CreatureStep {
+                pending_turn,
+                told_from,
+                ..
+            }) => {
+                self.tell_creatures_of_step(cid, &told_from);
                 self.check_player_reach_after_move(cid);
                 if let Some(pt) = pending_turn {
                     internal_creature_turn_with_broadcast(self, pt.cid, pt.dir);
@@ -2336,6 +2349,17 @@ impl GameWorld {
     pub(crate) fn tell_creatures_of_move(&mut self, cid: CreatureId, from: Position, to: Position) {
         self.monster_dispatch_creature_move(cid, from, to);
         self.player_dispatch_combat_move_stimulus(cid, from, to);
+    }
+
+    /// [`Self::tell_creatures_of_move`] for every `Move` of one step, the innermost first,
+    /// each with the place where the creature is by now.
+    pub(crate) fn tell_creatures_of_step(&mut self, cid: CreatureId, from: &[Position]) {
+        let Some(landed) = self.creatures.get(cid).map(|k| k.position()) else {
+            return;
+        };
+        for &from in from.iter().rev() {
+            self.tell_creatures_of_move(cid, from, landed);
+        }
     }
 
     /// [`Self::move_creature_on_map`] without the `CreatureMoveStimulus` fan-out, for a

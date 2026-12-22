@@ -1,0 +1,13 @@
+# As trapdoor_fall_told_once, for a pushed player.
+name trapdoor_push_told_once
+seed 500653
+beats 151
+arena 6
+floor 1
+player p1 0 0
+player p2 1 0
+monster m rat 1 2
+hole 2 0
+item 476 2 0
+at 130 p1 move 99 1 0 2 0
+wire

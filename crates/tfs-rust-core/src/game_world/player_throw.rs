@@ -305,10 +305,11 @@ impl GameWorld {
             self.emit_player_relocate_self_packets(cid, *seg_from, *seg_to, *stack);
             self.broadcast_spectator_move(cid, *seg_from, *seg_to, snap);
         }
-        for (seg_from, _, _, _) in moves.iter().rev() {
-            self.tell_creatures_of_move(cid, *seg_from, at);
-        }
-        for (moved, npc_from, npc_to) in self.flush_step_events_after_announce(Some(cid)) {
+        // The collision scripts run before `NotifyAllCreatures` (operate.c `Move`).
+        let npc_stimuli = self.flush_step_events_after_announce(Some(cid));
+        let told_from: Vec<Position> = moves.iter().map(|m| m.0).collect();
+        self.tell_creatures_of_step(cid, &told_from);
+        for (moved, npc_from, npc_to) in npc_stimuli {
             self.npc_dispatch_creature_move(moved, npc_from, npc_to, false);
         }
     }

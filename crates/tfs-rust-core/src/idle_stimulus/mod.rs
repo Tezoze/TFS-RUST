@@ -21,6 +21,7 @@ use crate::creature::{CreatureKind, MonsterState};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::monster::ai::{chebyshev, monsterhome_in_range};
+use crate::player::combat::AttackOrigin;
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
 
 /// 7.72 `TALK_ANIMAL_LOW` (`enums.hh:667`): monster speech, written raw on the wire.
@@ -157,7 +158,7 @@ impl GameWorld {
         }
         // `Combat.AttackDest` is set → `ToDoAttack(); ToDoStart();` (`crplayer.cc:392-395`).
         // The thrown `RESULT` catch lives in `player_execute_attack` (the `TDAttack` execute arm).
-        self.player_to_do_attack_start(cid, true, false);
+        self.player_to_do_attack_start(cid, AttackOrigin::Idle);
     }
 
     /// Request idle when the action queue is drained — sync or deferred to next wakeup.
@@ -217,7 +218,7 @@ impl GameWorld {
         if let Some(k) = self.creatures.get_mut(cid) {
             let base = k.base_mut();
             if clear_target {
-                base.clear_targets(); // player-tile only (`crnonpl.cc:2237`)
+                base.follow_target = None; // player-tile only (`crnonpl.cc:2237`)
             }
             base.walk_queue.clear();
             base.walk_destinations.clear();
@@ -788,7 +789,8 @@ impl GameWorld {
             if let Some(m) = self.creatures.monster_mut(cid) {
                 m.state = MonsterState::Sleeping;
                 m.is_idle = true;
-                m.base.clear_targets();
+                // `Target` is already 0. `Combat.AttackDest` stays, stale or not: a summon
+                // reads it from its master (`crnonpl.c` `IdleStimulus`).
                 m.base.todo.queue.clear();
                 m.base.todo.locked = false;
                 m.base.walk_queue.clear();

@@ -37,6 +37,9 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-22 — Using an object on a creature: nothing is answered when the creature is gone or out of view, a missing object no longer drops the walk, and a container opens in window 2. Lab scenarios: `useon_*`.
 - 2026-12-22 — Attacking or following a creature that is gone clears the target square, a failed trade offer no longer leaves an attack stopped, and a teleport that changes x and y delays the next step like a diagonal one. Lab scenarios: `attack_gone_creature`, `attack_nothing`, `follow_gone_creature`, `trade_missing_object`, `teleport_step_delay`.
 - 2026-12-22 — A monster whose target got more than 8 squares away drops it at its next swing and does not turn to it. A dead player gets no more light updates. Lab scenarios: `monster_loses_far_target`, `death_no_light_update`.
+- 2026-12-22 — Monsters and NPCs no longer walk into a fire, energy or poison field that appears on their path, unless the monster is immune or in panic. Lab scenario: `monster_refuses_new_field`.
+- 2026-12-22 — A summon waits when its master's target is dead or gone, instead of wandering off a second early. Lab scenario: `summon_waits_for_gone_target`.
+- 2026-12-22 — When you fall through a trapdoor, monsters react once, to where you landed, and wait for their next swing. A monster shoved onto the square it was walking to thinks again on the next beat. Lab scenarios: `trapdoor_fall_told_once`, `trapdoor_push_told_once`, `monster_shoved_onto_its_step`.
 
 ### Item rules
 

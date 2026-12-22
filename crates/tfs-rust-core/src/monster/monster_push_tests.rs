@@ -128,7 +128,11 @@ fn exhausted_wait_clears_target_and_waits_1000() {
     world.monster_exhausted_wait(mover, true);
 
     let base = world.creatures.get(mover).unwrap().base();
-    assert_eq!(base.attack_target, None);
+    assert_eq!(
+        base.attack_target,
+        Some(target),
+        "`Combat.AttackDest` stays"
+    );
     assert_eq!(base.follow_target, None);
     assert!(
         base.todo.queue.iter().any(
@@ -801,9 +805,9 @@ fn f3_player_tile_clears_target() {
     world.monster_exhausted_wait(mover, true);
 
     let base = world.creatures.get(mover).unwrap().base();
-    assert_eq!(
-        base.attack_target, None,
-        "player-tile must clear attack_target (C++ crnonpl.cc:2237)"
+    assert!(
+        base.attack_target.is_some(),
+        "only `Target` is cleared; `Combat.AttackDest` stays"
     );
     assert_eq!(
         base.follow_target, None,

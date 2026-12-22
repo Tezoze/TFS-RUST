@@ -1,0 +1,13 @@
+# A player falls through a trapdoor out of a monster's reach: CollisionEvent runs before
+# NotifyAllCreatures (operate.c Move), so the monster only hears of the fall.
+name trapdoor_fall_told_once
+seed 953085
+beats 192
+arena 6
+floor 1
+player p2 1 0
+monster m rat 1 2
+hole 2 0
+item 476 2 0
+wire
+at 190 p2 go e

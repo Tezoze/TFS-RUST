@@ -11,6 +11,13 @@ use crate::creature::{CreatureKind, NpcActivity};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 
+/// Whether a clear of the running list sent the client a `SendSnapback`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Snapback {
+    Sent,
+    NotSent,
+}
+
 impl GameWorld {
     /// Drain the global ToDoQueue for entries due at or before [`Self::server_ms`].
     ///
@@ -263,22 +270,23 @@ impl GameWorld {
     /// C++ ref: `receiving.cc:120-199` (`if (ToDoClear()) SendSnapback;`),
     /// `cract.cc:953-989` (`ToDoClear` clears the whole queue).
     ///
-    /// Returns whether it sent the snapback.
+    /// Says whether it sent the snapback, for [`Self::snapback_on_no_way`].
     pub(crate) fn player_todo_clear_with_snapback(
         &mut self,
         conn_id: ConnId,
         cid: CreatureId,
-    ) -> bool {
+    ) -> Snapback {
         self.drop_kept_push(cid);
         // Phase 4: 1098 defer deleted — both eras use ToDoClear + SendSnapback.
         let had_pending = self.creature_todo_clear(cid);
-        if had_pending {
-            let dir_byte = self
-                .creatures
-                .get(cid)
-                .map_or(0, |k| k.base().direction as u8);
-            self.enqueue_encoded(conn_id, self.codec.encode_cancel_walk(dir_byte));
+        if !had_pending {
+            return Snapback::NotSent;
         }
-        had_pending
+        let dir_byte = self
+            .creatures
+            .get(cid)
+            .map_or(0, |k| k.base().direction as u8);
+        self.enqueue_encoded(conn_id, self.codec.encode_cancel_walk(dir_byte));
+        Snapback::Sent
     }
 }

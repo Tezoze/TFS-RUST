@@ -265,7 +265,7 @@ impl GameWorld {
             MonsterKickOutcome::ExhaustedDropTarget => {
                 // `crnonpl.cc:2237`: `this->Target = 0; throw EXHAUSTED`.
                 if let Some(k) = self.creatures.get_mut(cid) {
-                    k.base_mut().clear_targets();
+                    k.base_mut().follow_target = None;
                 }
                 return Err(ReturnValue::YouAreExhausted);
             }

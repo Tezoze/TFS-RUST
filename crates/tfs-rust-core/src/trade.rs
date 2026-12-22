@@ -75,11 +75,9 @@ impl GameWorld {
             sprite_id,
             creature_id: None,
         };
-        let snapback_sent = self.player_todo_clear_with_snapback(conn_id, cid);
+        let snapback = self.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = self.enqueue_player_trade(cid, obj, partner_wire) {
-            if !snapback_sent {
-                self.snapback_on_no_way(cid, rv);
-            }
+            self.snapback_on_no_way(cid, rv, snapback);
             // `CTradeObject` catch: `SendResult`, `ToDoYield`.
             self.send_cancel_message(conn_id, rv);
             self.creature_todo_yield(cid);

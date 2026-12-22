@@ -1,0 +1,5 @@
+scenario trapdoor_push_told_once
+heap: match (16 lines)
+rng: match (24 lines)
+state: match (8 lines)
+wire: match (20 lines)

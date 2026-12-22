@@ -4691,8 +4691,9 @@ fn test_phase9_772_loses_target_entering_house() {
         "AI#25: monster must lose target on a house tile (IsHouse)"
     );
     assert_eq!(
-        base.attack_target, None,
-        "AI#25: monster must lose attack target on a house tile"
+        base.attack_target,
+        Some(target),
+        "only `Target` is cleared; `Combat.AttackDest` stays"
     );
 }
 
@@ -4739,8 +4740,9 @@ fn test_phase9_772_loses_invisible_target_without_see_invisible() {
         "AI#25: monster without SeeInvisible must lose invisible target"
     );
     assert_eq!(
-        base.attack_target, None,
-        "AI#25: monster without SeeInvisible must lose invisible attack target"
+        base.attack_target,
+        Some(target),
+        "only `Target` is cleared; `Combat.AttackDest` stays"
     );
 }
 
