@@ -62,6 +62,9 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — A fleeing monster that gets away to a diagonal square walks there in straight steps where it can, instead of one slow diagonal step. Applies to all versions. Lab scenario: `flee_to_a_corner_square`.
 - 2026-12-23 — The fields of a fire, poison or energy wall thrown diagonally appear in the original's order. Applies to all versions. Lab scenario: `wall_rune_diagonal_order`.
 - 2026-12-23 — When somebody moves an object away just before you use, move or turn it, you get "Sorry, not possible" instead of walking after it. Applies to all versions. Lab scenario: `object_moved_before_use`.
+- 2026-12-23 — On a non-PvP world, area spells of players no longer hurt other players or their summons, nor do spells of a player's summon; before, only runes and attacks were checked. Applies to all versions. Lab scenario: `spell_area_nonpvp`.
+- 2026-12-23 — After the last spear is thrown, an item that lands in the empty hand (made arrows or food, or picked up) no longer delays the next attack by two seconds, unless it is a weapon. Applies to all versions. Lab scenario: `item_after_last_throw`.
+- 2026-12-23 — Healing spells leave a player alone who has just died and still lies on the map. Applies to all versions. Lab scenario: `heal_dead_body`.
 
 ### Item rules
 

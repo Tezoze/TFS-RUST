@@ -916,6 +916,9 @@ impl GameWorld {
             self.send_player_inventory_slot(cid, slot, Some(iid));
         }
         self.recompute_player_inventory_weight(cid);
+        // `NotifyChangeInventory`: the hand is empty from here on, so what comes into it later
+        // is no change of weapon.
+        self.player_check_combat_values(cid);
         self.send_player_stats(cid);
     }
 
@@ -942,6 +945,7 @@ impl GameWorld {
         }
         // The player data carries the lighter load (`Delete`/`Change` then `NotifyCreature`).
         self.recompute_player_inventory_weight(cid);
+        self.player_check_combat_values(cid);
         if remove {
             self.broadcast_player_inventory_slot(cid, slot, None);
         } else {

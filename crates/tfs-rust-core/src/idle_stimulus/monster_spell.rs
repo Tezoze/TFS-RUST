@@ -194,6 +194,22 @@ impl GameWorld {
             );
         }
 
+        // A player's summon, that is: wild monsters are not peaceful.
+        let harmful = match &spell.impact {
+            SpellImpact::Damage { .. }
+            | SpellImpact::Condition { .. }
+            | SpellImpact::Drunk { .. } => true,
+            SpellImpact::Speed { .. } | SpellImpact::Strength { .. } => power < 0,
+            SpellImpact::Field { .. }
+            | SpellImpact::Healing { .. }
+            | SpellImpact::Summon { .. }
+            | SpellImpact::Outfit { .. }
+            | SpellImpact::Invisible { .. } => false,
+        };
+        if harmful && self.peace_of_non_pvp_world(caster_id, target_id) {
+            return;
+        }
+
         match &spell.impact {
             SpellImpact::Condition { condition, .. } => {
                 // `TDamageImpact::handleCreature` skips the actor (`magic.cc:143`).

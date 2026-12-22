@@ -152,6 +152,14 @@ impl GameWorld {
         }
     }
 
+    /// `WorldType == NON_PVP && Actor->IsPeaceful() && Victim->IsPeaceful()` (magic.c, every
+    /// harmful `TImpact::handleCreature`): the hit has no effect at all.
+    pub(crate) fn peace_of_non_pvp_world(&self, actor: CreatureId, victim: CreatureId) -> bool {
+        self.settings.pvp.world_type == WorldType::NoPvp
+            && self.is_peaceful_772(actor)
+            && self.is_peaceful_772(victim)
+    }
+
     /// A damage rune's arm. `Err` is the result thrown inside it.
     pub(crate) fn cast_combat_rune_772(
         &mut self,
@@ -252,10 +260,7 @@ impl GameWorld {
         if victim == cid || !self.creatures.contains_key(victim) {
             return;
         }
-        if self.settings.pvp.world_type == WorldType::NoPvp
-            && self.is_peaceful_772(cid)
-            && self.is_peaceful_772(victim)
-        {
+        if self.peace_of_non_pvp_world(cid, victim) {
             return;
         }
         let armor = if damage_type == CombatType::Physical {

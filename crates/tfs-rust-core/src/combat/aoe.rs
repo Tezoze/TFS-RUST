@@ -348,6 +348,13 @@ impl GameWorld {
             targets.retain(|(id, _)| *id == only);
         }
 
+        // The area shows its effects, but players do not hurt each other on a non-PvP world.
+        if request.aggressive
+            && let Some(caster) = caster_id
+        {
+            targets.retain(|(id, _)| !self.peace_of_non_pvp_world(caster, *id));
+        }
+
         // TFS `Combat::canDoCombat` group flags — skip (or cancel single-target) PvP/PvE
         // the caster's group forbids. 772 has no per-player-target right; GMs used `NO_ATTACK`.
         if request.aggressive
@@ -517,6 +524,17 @@ impl GameWorld {
                 // `CheckAffectedPlayers` / 1098 `Combat::canDoCombat(caster, target)`.
                 // Non-aggressive buffs (light/haste) still apply to the caster.
                 if request.aggressive && Some(target_id) == caster_id {
+                    continue;
+                }
+
+                // `Skills[HITPOINTS]->Get() <= 0`: a body that has not left the map yet is not
+                // healed, and nobody hears of its health (`Heal`, `MassHeal`).
+                if combat_type == CombatType::Healing
+                    && self
+                        .creatures
+                        .get(target_id)
+                        .is_none_or(|k| k.base().health <= 0)
+                {
                     continue;
                 }
 

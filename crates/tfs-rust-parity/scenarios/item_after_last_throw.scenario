@@ -1,0 +1,31 @@
+# The last spear leaves the hand and the empty hand is noted at once (cract.c NotifyChangeInventory,
+# CheckCombatValues). Arrows or food made into that hand later are no change of weapon and delay no swing; a
+# sword taken up is one.
+name item_after_last_throw
+seed 80662
+beats 260
+arena 7
+player p1 3 -1
+vocation p1 paladin
+level p1 60
+mana p1 3000 3000
+equip p1 left 3277
+player p2 -1 -1
+vocation p2 knight
+hp p2 9000 9000
+player p3 3 2
+vocation p3 paladin
+level p3 60
+mana p3 3000 3000
+equip p3 right 3277
+item 3264 3 3
+learn p1 exevo con flam
+learn p1 exevo pan
+at 5 p1 tactics 2 0 0
+at 10 p1 attack p2
+at 100 p1 say exevo con flam
+at 200 p1 say exevo pan
+at 5 p3 tactics 2 0 0
+at 10 p3 attack p2
+at 101 p3 take 3264 3 3 right
+wire

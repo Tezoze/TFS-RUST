@@ -1,0 +1,42 @@
+# On a non-PvP world an area spell of a player hits monsters, but no other player and no player's summon
+# (magic.c TDamageImpact::handleCreature, IsPeaceful). Waves, beams, strikes, circles, berserk.
+name spell_area_nonpvp
+seed 5
+beats 520
+arena 9
+world nonpvp
+player p1 0 0
+vocation p1 sorcerer
+level p1 60
+skill p1 magic 40
+mana p1 5000 5000
+premium p1
+player p2 1 0
+vocation p2 knight
+level p2 40
+mana p2 3000 3000
+skill p2 sword 60
+equip p2 right 3264
+player p3 3 0
+vocation p3 druid
+level p3 40
+skill p3 magic 30
+mana p3 3000 3000
+monster m1 cyclops 2 1
+monster m2 cyclops 2 -1
+learn p1 exevo flam hur
+learn p1 exevo vis lux
+learn p1 exori vis
+learn p1 exevo gran mas vis
+learn p2 exori
+learn p3 exevo gran mas pox
+learn p3 utevo res "x
+at 2 p3 say utevo res "wolf
+at 5 p1 turn e
+at 60 p1 say exevo flam hur
+at 120 p1 say exevo vis lux
+at 180 p1 say exori vis
+at 250 p2 say exori
+at 330 p3 say exevo gran mas pox
+at 420 p1 say exevo gran mas vis
+wire
