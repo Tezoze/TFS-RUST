@@ -612,6 +612,11 @@ impl GameWorld {
         }
         // `ToDoUse` binds both objects at packet time (`cract.cc:1319-1330`).
         let bound = self.resolve_use_object(cid, obj1.pos, obj1.stack_pos, obj1.sprite_id);
+        if obj2.is_some_and(|o2| self.rope_spot_blocked_740(o2.pos))
+            && !bound.is_some_and(|item| self.item_uses_from_afar(item))
+        {
+            return Err(ReturnValue::NotPossible);
+        }
         let obj2 = obj2.map(|o2| self.bind_use_target_creature(o2));
         // D2/D6 — `UPSTAIRS`/`DOWNSTAIRS` z-floor before walk/wait (`cract.cc:1272-1276`).
         self.validate_action_object_z_floor(cid, obj1)?;

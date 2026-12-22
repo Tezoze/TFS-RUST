@@ -181,6 +181,12 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     old.fishing_needs_worms = base.fishing_needs_worms;
     assert!(!old.healing_runes_prefer_caster && base.healing_runes_prefer_caster);
     old.healing_runes_prefer_caster = base.healing_runes_prefer_caster;
+    assert!(old.walk_keeps_push && !base.walk_keeps_push);
+    old.walk_keeps_push = base.walk_keeps_push;
+    assert!(!old.only_top_item_moves && base.only_top_item_moves);
+    old.only_top_item_moves = base.only_top_item_moves;
+    assert!(old.rope_spots_can_be_blocked && !base.rope_spots_can_be_blocked);
+    old.rope_spots_can_be_blocked = base.rope_spots_can_be_blocked;
     assert_eq!(old, base);
     let files = |v| DataPaths::for_version(&dir, v);
     assert_eq!(files(MechanicsVersion::V740).overlays().len(), 1);

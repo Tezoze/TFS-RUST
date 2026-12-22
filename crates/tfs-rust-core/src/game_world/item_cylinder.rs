@@ -714,6 +714,8 @@ impl GameWorld {
             item.parent = Some(crate::cylinder::Cylinder::Tile { pos });
         }
 
+        self.note_rope_spot_landing(pos, item_id);
+
         // Stackpos of the item as it now sits on the tile — TVP vs Cip map-container order.
         let (tvp_stack, cip_stack) = self.item_stack_pos_pair(pos, item_id);
 

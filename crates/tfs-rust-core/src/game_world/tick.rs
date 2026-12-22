@@ -211,6 +211,7 @@ impl GameWorld {
     /// No lag guard and no subsystem firing — those belong to [`Self::advance_beat`] / `AdvanceGame`.
     pub fn move_creatures(&mut self, delay_ms: u64) {
         self.clock.server_ms = self.clock.server_ms.saturating_add(delay_ms);
+        self.run_kept_pushes();
         self.drain_todo_queue();
     }
 }

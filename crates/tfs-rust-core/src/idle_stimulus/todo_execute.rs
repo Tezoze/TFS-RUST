@@ -526,7 +526,12 @@ impl GameWorld {
                         // object, then dispatch to `player_move_thing` (reroute only — already
                         // exists, F8 §0.1 F5). On `Err(rv)` apply the `RESULT` catch.
                         trace_creature_todo(self, cid, "execute_move");
-                        let result = self.execute_player_move(cid, obj, dest, count);
+                        let result = match bound {
+                            Some(crate::thing::Thing::Item(item)) => {
+                                self.execute_player_item_move(cid, obj, dest, count, Some(item))
+                            }
+                            _ => self.execute_player_move(cid, obj, dest, count),
+                        };
                         if let Err(rv) = result {
                             self.apply_todo_result_catch(cid, rv);
                         }
@@ -620,6 +625,20 @@ impl GameWorld {
         Some(kind)
     }
 
+    /// `DISTUSE`: the item works on a target out of reach.
+    pub(crate) fn item_uses_from_afar(&self, item_id: ItemId) -> bool {
+        self.items.get(item_id).is_some_and(|item| {
+            let t = item.item_type;
+            self.items_db.is_distuse(t)
+                || self
+                    .spells
+                    .runes_by_id
+                    .get(&t.get())
+                    .is_some_and(|r| r.allow_far_use)
+                || self.events.action_allows_far_use(t, item.action_id())
+        })
+    }
+
     /// F8 S4/S5 — `TDUse` execute dispatch. Re-validates the object(s) at execute time
     /// (mirrors C++ `Obj.exists()` in the `Use` executor, `cract.cc:727-760`), applies
     /// `ObjectAccessible(..., 1)` (`operate.cc:2495`, hook-side for `HANG` items), then
@@ -656,17 +675,7 @@ impl GameWorld {
                 // `DISTUSE` (runes via `allowFarUse`, actions via `Action:allowFarUse`)
                 // skips both `CheckTopMultiuseObject` and the Obj2 reach gate, which falls
                 // through to `ThrowPossible` in the ToDo arm (`operate.cc:2500-2527`).
-                let item_type = self.items.get(item_id).map(|i| i.item_type);
-                let action_id = self.items.get(item_id).map_or(0, |i| i.action_id());
-                let far_obj2 = item_type.is_some_and(|t| {
-                    self.items_db.is_distuse(t)
-                        || self
-                            .spells
-                            .runes_by_id
-                            .get(&t.get())
-                            .is_some_and(|r| r.allow_far_use)
-                        || self.events.action_allows_far_use(t, action_id)
-                });
+                let far_obj2 = self.item_uses_from_afar(item_id);
                 // 772 `CheckTopMultiuseObject` (`operate.cc:380`) — `NOTACCESSIBLE`.
                 if !far_obj2 && o2.pos.x != 0xFFFF && !self.multiuse_target_is_best(o2) {
                     return Err(ReturnValue::NotPossible);
@@ -781,6 +790,18 @@ impl GameWorld {
         dest: Position,
         count: u8,
     ) -> Result<(), ReturnValue> {
+        self.execute_player_item_move(cid, obj, dest, count, None)
+    }
+
+    /// [`Self::execute_player_move`] for the item bound at packet time.
+    fn execute_player_item_move(
+        &mut self,
+        cid: CreatureId,
+        obj: ActionObjectRef,
+        dest: Position,
+        count: u8,
+        bound: Option<ItemId>,
+    ) -> Result<(), ReturnValue> {
         let Some(conn_id) = self.conn_for_creature(cid) else {
             tracing::debug!(?cid, "execute_player_move: no conn — skipping");
             return Ok(());
@@ -802,6 +823,7 @@ impl GameWorld {
             payload.to_pos,
             payload.count,
             now,
+            bound,
         )
     }
 

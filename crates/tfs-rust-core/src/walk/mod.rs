@@ -629,7 +629,9 @@ impl GameWorld {
         }
 
         // 772 unified ToDo path — `CGoDirection` (`receiving.cc:120-199`).
+        let push = self.take_push_kept_by_walk(cid);
         self.player_todo_clear_with_snapback(conn_id, cid);
+        self.keep_push(push);
         let cur_pos = self.creatures.get(cid).map(|k| k.position());
         if let (Some(CreatureKind::Player(pl)), Some(pos)) = (self.creatures.get_mut(cid), cur_pos)
         {
@@ -673,7 +675,9 @@ impl GameWorld {
         }
 
         // 772 unified ToDo path — `CGoPath` (`receiving.cc:120-199`).
+        let push = self.take_push_kept_by_walk(cid);
         self.player_todo_clear_with_snapback(conn_id, cid);
+        self.keep_push(push);
         // No valid step: `ToDoStart` on an empty list does nothing (`cract.cc:1061-1062`).
         if path.is_empty() {
             return;
@@ -763,6 +767,7 @@ impl GameWorld {
             }
         }
 
+        self.drop_kept_push(cid);
         // C++ `LockToDo` is true from `ToDoStart` until `ToDoClear` (`cract.cc:1010-1012`).
         // Rust mirrors that with `todo.locked` for the whole batch (plus wakeup / Go /
         // walk_queue as belt-and-suspenders).
@@ -1642,11 +1647,13 @@ impl GameWorld {
                 }
                 if drunk_staggered {
                     // `ToDoClear` + `SendSnapback` (player) — `cract.cc:405-407`.
+                    let push = self.take_push_kept_by_walk(cid);
                     if let Some(conn) = self.conn_for_creature(cid) {
                         self.player_todo_clear_with_snapback(conn, cid);
                     } else {
                         self.creature_todo_clear(cid);
                     }
+                    self.keep_push(push);
                     // `ToDoTalk("Hicks!")` + `ToDoStart()` — `cract.cc:409-411`.
                     let _ = self.enqueue_creature_talk(cid, "Hicks!");
                     self.todo_start_from_action(cid, 1);

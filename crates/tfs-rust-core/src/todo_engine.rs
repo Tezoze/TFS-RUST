@@ -263,6 +263,7 @@ impl GameWorld {
     /// C++ ref: `receiving.cc:120-199` (`if (ToDoClear()) SendSnapback;`),
     /// `cract.cc:953-989` (`ToDoClear` clears the whole queue).
     pub(crate) fn player_todo_clear_with_snapback(&mut self, conn_id: ConnId, cid: CreatureId) {
+        self.drop_kept_push(cid);
         // Phase 4: 1098 defer deleted — both eras use ToDoClear + SendSnapback.
         let had_pending = self.creature_todo_clear(cid);
         if had_pending {

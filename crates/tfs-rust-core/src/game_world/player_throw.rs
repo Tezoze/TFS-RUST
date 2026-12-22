@@ -42,6 +42,7 @@ impl GameWorld {
         to_pos: Position,
         count: u8,
         now: Instant,
+        bound: Option<ItemId>,
     ) -> Result<(), ReturnValue> {
         if from_pos == to_pos {
             return Ok(());
@@ -61,8 +62,10 @@ impl GameWorld {
             }
         }
 
-        // Resolve source thing
-        let Some(thing) = self.internal_get_thing_move(cid, from_pos, from_stack_pos, sprite_id)
+        // The item the packet named (`bound`), even if one like it covers it by now
+        let Some(thing) = bound
+            .map(Thing::Item)
+            .or_else(|| self.internal_get_thing_move(cid, from_pos, from_stack_pos, sprite_id))
         else {
             return Err(ReturnValue::NotPossible);
         };

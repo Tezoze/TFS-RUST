@@ -684,8 +684,8 @@ impl GameWorld {
     /// 772 `CheckTopMultiuseObject` (`operate.cc:380`).
     ///
     /// Use-with is refused unless the clicked object is the best object on that
-    /// tile. A creature or a normal item stops the walk, so the rope-spot ground
-    /// cannot be used. An unidentified click (rune floor aim) is allowed.
+    /// tile. A creature or a normal item stops the walk, so the ground under it
+    /// cannot be used, except a rope spot. An unidentified click (rune floor aim) is allowed.
     pub(crate) fn multiuse_target_is_best(
         &self,
         target: crate::creature::todo::ActionObjectRef,
@@ -737,6 +737,11 @@ impl GameWorld {
             )
         };
         let mut best = ground.map(MultiuseHit::Ground);
+        // Rope spots are the only grounds with `ForceUse` (`objects.srv` 386 and 421): the walk
+        // stops there, so nothing on top blocks them. 7.4 differs (`rope_spot_740`).
+        if self.is_rope_spot(pos) {
+            return best;
+        }
         let items: Vec<ItemId> = self.tile_items_in_chain_order(pos)?.collect();
         let mut low_at = None;
         for (idx, id) in items.iter().copied().enumerate() {

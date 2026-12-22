@@ -658,6 +658,15 @@ pub struct MechanicsProfile {
     /// they stand there. Since 7.5; 7.4 took the creature on top, the "UH trap"
     /// (docs/740.md).
     pub healing_runes_prefer_caster: bool,
+    /// Walking after dragging a creature leaves the push waiting. 7.4 only: from 7.5 a walk
+    /// cancels it (docs/740.md).
+    pub walk_keeps_push: bool,
+    /// A player may only move the top item of a tile (7.72 `CheckTopMoveObject`). Off for
+    /// 7.4, where an item covered after the drag still moves (docs/740.md).
+    pub only_top_item_moves: bool,
+    /// A creature or an item on a rope spot blocks it. 7.4 only: "Rope spots can no longer be
+    /// blocked" since 7.5 (docs/740.md).
+    pub rope_spots_can_be_blocked: bool,
     /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
     /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
     /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
@@ -1183,6 +1192,9 @@ impl MechanicsProfile {
                 classic_damage_runes: version.raw() < 810,
                 fishing_needs_worms: version.raw() >= 750,
                 healing_runes_prefer_caster: version.raw() >= 750,
+                walk_keeps_push: version.raw() < 750,
+                only_top_item_moves: version.raw() >= 750,
+                rope_spots_can_be_blocked: version.raw() < 750,
                 heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
@@ -1306,6 +1318,9 @@ impl MechanicsProfile {
                 classic_damage_runes: true,
                 fishing_needs_worms: true,
                 healing_runes_prefer_caster: true,
+                walk_keeps_push: false,
+                only_top_item_moves: true,
+                rope_spots_can_be_blocked: false,
                 heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,

@@ -4,6 +4,10 @@
 //!   Tick: [`crate::game_world::tick`]. Lifecycle: [`crate::game_world::lifecycle`].
 //!   Spectators: [`crate::game_world::spectators`]. Items: [`crate::game_world::item_cylinder`], [`crate::game_world::item_move`].
 pub(crate) mod chat;
+#[cfg(test)]
+mod covered_tile_tests;
+#[cfg(test)]
+mod double_push_tests;
 pub(crate) mod inventory;
 pub(crate) mod item_cylinder;
 pub(crate) mod item_move;
@@ -181,6 +185,10 @@ pub struct GameWorld {
     pub next_monster_wire_id: u32,
     /// 772 global action scheduler (`crmain.cc` `MoveCreatures`).
     pub(crate) todo_queue: crate::todo_queue::ToDoQueue,
+    /// 7.4 pushes whose sender walked on (`kept_push_740`). Always empty from 7.5.
+    pub(crate) kept_pushes: Vec<crate::kept_push_740::KeptPush>,
+    /// Items that have just landed on a 7.4 rope spot, and when (`rope_spot_740`).
+    pub(crate) rope_spot_landings: Vec<(ItemId, u64)>,
     /// TFS `Game::ReleaseCreature` → `ToReleaseCreatures` (`src/game.cpp` ~4766–4768), drained in [`Self::cleanup`].
     pub(crate) creatures_pending_release: Vec<CreatureId>,
     /// TFS `Game::ReleaseItem` → `ToReleaseItems` (`src/game.cpp` ~4771–4773).
@@ -444,6 +452,8 @@ impl GameWorld {
             next_statement_id: 0,
             next_monster_wire_id: 0x4000_0000,
             todo_queue: crate::todo_queue::ToDoQueue::default(),
+            kept_pushes: Vec::new(),
+            rope_spot_landings: Vec::new(),
             creatures_pending_release: Vec::new(),
             items_pending_release: Vec::new(),
             container_registry: ContainerRegistry::new(),

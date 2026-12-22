@@ -1195,6 +1195,7 @@ fn assert_parcel_windows_closed(
                     Position::new(80, 81, 7),
                     1,
                     std::time::Instant::now(),
+                    None,
                 )
                 .is_err(),
             "nothing can be taken out of mailed window {ccid}"
