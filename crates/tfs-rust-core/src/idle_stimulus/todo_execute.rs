@@ -202,10 +202,9 @@ impl GameWorld {
                             self.creature_todo_yield(cid);
                             TodoExecuteKind::AttackDeferred
                         } else if fist_out_of_range {
-                            let server_ms = self.clock.server_ms;
-                            if let Some(k) = self.creatures.get_mut(cid) {
-                                k.base_mut().delay_attack_ms(server_ms, 200);
-                            }
+                            // `Attack()` first keeps the target in the fight (`BlockLogout`), then
+                            // `DelayAttack(200)` and the throw.
+                            self.monster_do_attacking(cid, EVENT_CREATURE_THINK_INTERVAL_MS);
                             trace_creature_todo(self, cid, "execute_attack_out_of_range");
                             self.creature_todo_clear(cid);
                             self.creature_todo_yield(cid);

@@ -394,11 +394,6 @@ impl GameWorld {
             let Some(target_id) = m.base.attack_target else {
                 return;
             };
-            // Fist-only Attack — `GetDistance=1` (`crcombat.cc:309-318`). Spellcasters
-            // with melee_skill=0 never DistanceAttack; ranged damage is CASTING only.
-            if m.melee_skill <= 0 {
-                return;
-            }
             (
                 target_id,
                 m.base.position,
@@ -420,6 +415,11 @@ impl GameWorld {
         // otherwise. `Distance > 8` or PZ → `StopAttack(0)` (`crcombat.cc:574-598`), no
         // 200 ms retry with a stale dest.
         let cheb = chebyshev(monster_pos, target_pos);
+        // Fist-only Attack — `GetDistance=1` (`crcombat.cc:309-318`). Spellcasters with
+        // melee_skill=0 do not hit; out of reach their swing counts like any other.
+        if melee_skill <= 0 && cheb <= 1 {
+            return;
+        }
         let object_lost = monster_pos.z != target_pos.z || cheb > 8;
         let in_pz = self.monster_tile_in_protection_zone(monster_pos)
             || self.monster_tile_in_protection_zone(target_pos);
@@ -433,7 +433,7 @@ impl GameWorld {
         // before the range dispatch (`crcombat.cc:601-602`).
         self.player_block_logout_infight(target_id, false);
 
-        if cheb > 1 || melee_skill <= 0 {
+        if cheb > 1 {
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().delay_attack_ms(server_ms, 200);
             }

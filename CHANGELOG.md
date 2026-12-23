@@ -68,6 +68,8 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — Poison, fire or energy that goes on after whoever caused it has left the game no longer wakes the monster it burns. Applies to all versions. Lab scenario: `poison_of_a_gone_caster`.
 - 2026-12-23 — Dragging a creature delays your next attack by two seconds even when it has stepped away in the meantime. Applies to all versions. Lab scenario: `failed_push_delays_attack`.
 - 2026-12-23 — When a player dies, the windows on the bag that goes into the corpse close, and those on bags inside it; before, they stayed open next to the corpse. Applies to all versions. Lab scenario: `death_closes_bag_windows`.
+- 2026-12-23 — When invisibility runs out, what is near takes notice: a sleeping monster wakes at its own, for a moment. Applies to all versions. Lab scenarios: `invisible_sleeper_wakes`, `invisible_player_shows_up`.
+- 2026-12-23 — `exana ina` shows its effect on squares without a floor too. A monster that swings at a target which has got out of its reach keeps that player in combat. Applies to all versions. Lab scenario: `invisible_player_shows_up`.
 
 ### Item rules
 

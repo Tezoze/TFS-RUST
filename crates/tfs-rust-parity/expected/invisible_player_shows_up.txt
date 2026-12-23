@@ -1,0 +1,5 @@
+scenario invisible_player_shows_up
+heap: match (315 lines)
+rng: match (624 lines)
+state: match (171 lines)
+wire: match (441 lines)

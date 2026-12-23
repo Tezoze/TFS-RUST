@@ -320,15 +320,14 @@ impl GameWorld {
                     continue;
                 };
                 let tile = Position::new(x, y, center.z);
-                let Some(t) = self.map.get_tile(tile) else {
-                    continue;
-                };
-                if t.body().zone == ZoneType::Protection
-                    || !self.map.throw_possible(center, tile, 0)
-                {
+                // A square without a floor shows the effect as well.
+                if self.tile_in_protection_zone(tile) || !self.map.throw_possible(center, tile, 0) {
                     continue;
                 }
-                let creatures: Vec<CreatureId> = t.body().creatures().to_vec();
+                let creatures: Vec<CreatureId> = self
+                    .map
+                    .get_tile(tile)
+                    .map_or_default(|t| t.body().creatures().to_vec());
                 for cid in creatures {
                     let invisible = self.creatures.get(cid).is_some_and(|k| {
                         k.base()

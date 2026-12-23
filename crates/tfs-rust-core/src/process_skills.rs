@@ -530,7 +530,8 @@ impl GameWorld {
                 None => (false, false),
             };
             if !ghost && !still_invisible {
-                self.announce_player_change_visible(cid, true);
+                // The same `TSkillIllusion::Event`: the outfit, then `NotifyAllCreatures`.
+                self.restore_illusion_outfit(cid);
             }
         }
 

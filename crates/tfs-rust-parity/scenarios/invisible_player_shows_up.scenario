@@ -1,0 +1,35 @@
+# A player's invisibility runs out: what is near is told, and monsters that could not see him take notice
+# (crskill.c TSkillIllusion::Event). p2 cancels p3's with exana ina, which shows on squares without a floor too
+# (magic.c CancelInvisibility).
+name invisible_player_shows_up
+seed 11
+beats 4300
+arena 9
+player p1 0 0
+vocation p1 druid
+level p1 60
+hp p1 9000 9000
+mana p1 5000 5000
+premium p1
+learn p1 utana vid
+player p2 -6 6
+vocation p2 druid
+level p2 60
+mana p2 5000 5000
+premium p2
+hp p2 9000 9000
+learn p2 exana ina
+player p3 -5 5
+vocation p3 druid
+level p3 60
+mana p3 5000 5000
+hp p3 9000 9000
+premium p3
+learn p3 utana vid
+hole -6 7
+hole -8 4
+monster m1 rotworm 5 -4
+at 2 p1 say utana vid
+at 2 p3 say utana vid
+at 60 p2 say exana ina
+wire
