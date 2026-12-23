@@ -88,6 +88,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-07 — The load-test scripts only load with `loadTestScripts = true`.
 - 2026-12-08 — Database writes the game thread doesn't wait for (online list, deaths, VIPs, kill statistics, bans) now commit in the order they were made.
 - 2026-12-22 — Shutdown and reboot finish writing every character before the map is reset. A reset longer than `mysqlConnectionAcquireTimeout` made those saves fail, and a save that failed while shutting down was not tried again.
+- 2026-12-23 — A chat line whose second letter has an accent ("não", "já", "für") no longer stops the server. Applies to all versions. Lab scenario: `chat_772_accents`.
 
 ### Lua
 

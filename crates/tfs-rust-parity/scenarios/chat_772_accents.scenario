@@ -1,0 +1,24 @@
+# Accented chat (magic.cc CheckForSpell, operate.c Talk). Strings are single-byte Latin-1 on the
+# wire. None of these lines is a spell, so each is plain talk: "não", "já", "für", a line that
+# starts like a spell and breaks off in an accent ("exé"), a yell and a channel line. Rust once
+# cut the text inside such a letter while it looked for a spell, which stopped the server. The
+# last line is a real spell: the player still casts.
+name chat_772_accents
+seed 163
+beats 200
+arena 7
+player p1 0 0
+level p1 20
+hp p1 150 300
+mana p1 200 200
+learn p1 exura
+player p2 2 0
+at 5 p1 send u8:0x96 u8:1 u16:3 u8:0x6e u8:0xe3 u8:0x6f
+at 25 p1 send u8:0x96 u8:1 u16:2 u8:0x6a u8:0xe1
+at 45 p2 send u8:0x96 u8:1 u16:3 u8:0x66 u8:0xfc u8:0x72
+at 65 p1 send u8:0x96 u8:1 u16:3 u8:0x65 u8:0x78 u8:0xe9
+at 85 p2 send u8:0x96 u8:3 u16:3 u8:0x6e u8:0xe3 u8:0x6f
+at 100 p1 send u8:0x98 u16:4
+at 110 p1 send u8:0x96 u8:5 u16:4 u16:3 u8:0x6e u8:0xe3 u8:0x6f
+at 150 p1 say exura
+wire

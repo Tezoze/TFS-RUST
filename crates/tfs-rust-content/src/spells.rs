@@ -271,15 +271,15 @@ pub fn compare_spell_words(spell_words: &str, given: &str, support_param: bool) 
             remaining = &remaining[1..];
         }
 
-        // Compare the first N chars of `remaining` against the syllable.
-        let syllable_len = syllable.len();
-        if remaining.len() < syllable_len {
+        // Compare the start of `remaining` against the syllable. Spell words are ASCII, so
+        // text that is too short, or has an accented letter across the cut, cannot match.
+        let Some((head, rest)) = remaining.split_at_checked(syllable.len()) else {
+            return false;
+        };
+        if !head.eq_ignore_ascii_case(syllable) {
             return false;
         }
-        if !remaining[..syllable_len].eq_ignore_ascii_case(syllable) {
-            return false;
-        }
-        remaining = &remaining[syllable_len..];
+        remaining = rest;
     }
 
     // C++ `tools.cpp:405-408`: remaining text without param support → no match.
@@ -339,12 +339,10 @@ fn extract_param(spell_words: &str, cleaned: &str, quoted_param: Option<&str>) -
     let instant_len = merged_len + spaces;
     let given_len = instant_len + 1 - spaces;
 
-    if given_len < cleaned.len() {
-        let param = &cleaned[given_len..];
-        param.trim_start().to_string()
-    } else {
-        String::new()
-    }
+    // One character is dropped after the words: normally the space, but it may be an accented
+    // letter of two bytes.
+    let start = cleaned.ceil_char_boundary(given_len);
+    cleaned[start..].trim_start().to_string()
 }
 
 #[cfg(test)]
@@ -565,6 +563,38 @@ mod tests {
         let reg = make_registry();
         // "exiva\"" without space before quote — rejected by C++ `spells.cpp:232`
         assert!(reg.get_instant_spell("exiva\"").is_none());
+    }
+
+    /// Chat reaches the lookup with accented letters, which take two bytes each: a cut
+    /// inside one used to panic and stop the server.
+    #[test]
+    fn accented_chat_is_not_a_spell() {
+        let reg = make_registry();
+        for line in [
+            "não",
+            "já vou",
+            "für dich",
+            "é isso",
+            "ação",
+            "exé",
+            "exorí",
+            "exevo vís lux",
+            "ÿ",
+        ] {
+            assert!(reg.get_instant_spell(line).is_none(), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_spell_parameter_may_have_accents() {
+        let reg = make_registry();
+        let param = |line| reg.get_instant_spell(line).expect(line).1;
+        assert_eq!(param("exiva João"), "João");
+        assert_eq!(param("exiva Éric"), "Éric");
+        assert_eq!(param("exiva \"Éric"), "Éric");
+        // Without a space the first letter is lost, with or without an accent.
+        assert_eq!(param("exivaeric"), "ric");
+        assert_eq!(param("exivaéric"), "ric");
     }
 
     // --- merge_spell_words tests ---
