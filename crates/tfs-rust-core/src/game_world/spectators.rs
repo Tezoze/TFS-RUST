@@ -573,10 +573,12 @@ impl GameWorld {
 
     /// 772 `Missile` → `AnnounceMissile` (`operate.cc:1818`, `:263`).
     ///
-    /// A player receives the shot when either end is on their screen. Shape
-    /// spells only call `Missile` when the ends differ (`magic.cc:445`, `:530`).
+    /// A player receives the shot when either end is on their screen. A shot at
+    /// the shooter's own square is sent too, as for a field rune
+    /// (`magic.cc:912`); shape spells only call `Missile` when the ends differ
+    /// (`magic.cc:445`, `:530`), which their callers check.
     pub fn broadcast_distance_shoot(&mut self, from: Position, to: Position, shoot_type: u8) {
-        if shoot_type == 0 || from == to {
+        if shoot_type == 0 {
             return;
         }
         use tfs_rust_net::codec::wire::DistanceShootWire;

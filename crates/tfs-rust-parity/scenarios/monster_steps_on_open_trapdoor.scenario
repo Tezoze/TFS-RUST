@@ -1,0 +1,16 @@
+# An open trapdoor or a pitfall has no Avoid flag: monsters walk over it like over any floor and fall
+# (crnonpl.c TMonster::MovePossible). Stairs and holes have the flag, so monsters keep off them.
+name monster_steps_on_open_trapdoor
+seed 21
+beats 200
+arena 9
+floor 1
+player p1 0 0
+hp p1 9000 9000
+hole 2 0
+item 476 2 0
+hole -2 0
+item 1066 -2 0
+monster m1 rat 6 0
+monster m2 rat -6 0
+wire

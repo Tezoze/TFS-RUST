@@ -428,7 +428,10 @@ impl GameWorld {
             && let Some(cid) = caster_id
         {
             let from = self.creatures.get(cid).map_or(caster_pos, |k| k.position());
-            self.broadcast_distance_shoot(from, center, request.distance_effect as u8);
+            // Shape spells skip the shot at their own square (`magic.cc:530`).
+            if from != center {
+                self.broadcast_distance_shoot(from, center, request.distance_effect as u8);
+            }
         }
 
         // CREATEITEM invariants — `combatTileEffects` (`combat.cpp:557-631`).

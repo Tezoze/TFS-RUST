@@ -70,6 +70,8 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — When a player dies, the windows on the bag that goes into the corpse close, and those on bags inside it; before, they stayed open next to the corpse. Applies to all versions. Lab scenario: `death_closes_bag_windows`.
 - 2026-12-23 — When invisibility runs out, what is near takes notice: a sleeping monster wakes at its own, for a moment. Applies to all versions. Lab scenarios: `invisible_sleeper_wakes`, `invisible_player_shows_up`.
 - 2026-12-23 — `exana ina` shows its effect on squares without a floor too. A monster that swings at a target which has got out of its reach keeps that player in combat. Applies to all versions. Lab scenario: `invisible_player_shows_up`.
+- 2026-12-23 — A field that does not hurt peaceful players puffs once for each object on a square when it lands on them or they walk into it, and a field rune thrown at your own feet shows its missile. Applies to all versions. Lab scenario: `field_harmless_puffs`.
+- 2026-12-23 — Monsters walk onto open trapdoors and pitfalls, and fall down, instead of going around them. Applies to all versions. Lab scenario: `monster_steps_on_open_trapdoor`.
 
 ### Item rules
 

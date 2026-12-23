@@ -6,6 +6,7 @@
 //! - `:1528` `Collision, IsType (Obj1,3482) -> Change(Obj1,3481,0), Effect(Obj1,3)`
 //! - `:1530` `Collision, IsType (Obj1,3944) -> Change(Obj1,3945,0), Effect(Obj1,3)`
 //! - `:1018`-`:1021` `Collision, IsType (Obj1,1718..1721) -> Delete(Obj2), Effect(Obj1,2)`
+//! - `:1509`-`:1515` `Collision, IsType (Obj1, harmless field) -> Effect(Obj2,3)`
 //!
 //! `Obj1` is the trap already on the tile and `Obj2` the object that arrived, so any object
 //! springs an armed bear trap or jungle maw. A creature entering the tile is a step, not this
@@ -57,6 +58,7 @@ impl GameWorld {
             self.broadcast_magic_effect(pos, EFFECT_LOSE_ENERGY);
             return;
         }
+        self.harmless_fields_puff_at(pos, arrived);
         let traps: Vec<(ItemId, u16)> = self
             .tile_move_event_items(pos)
             .into_iter()

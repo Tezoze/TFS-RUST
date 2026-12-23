@@ -1453,7 +1453,7 @@ fn a_monster_does_not_stray_out_of_its_spawn_by_itself_in_740() {
         m.state = state;
         m.base.position = Position::new(at, 100, 7);
         assert_eq!(
-            world.monster_move_possible_planning(rat, Position::new(to, 100, 7), false),
+            world.monster_move_possible_planning(rat, Position::new(to, 100, 7)),
             may,
             "{radius} {at} {state:?} {to}"
         );

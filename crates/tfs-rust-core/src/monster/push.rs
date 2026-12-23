@@ -90,7 +90,7 @@ impl GameWorld {
         mover: CreatureId,
         dest: Position,
     ) -> Result<bool, ()> {
-        if !self.monster_move_possible_planning(mover, dest, false) {
+        if !self.monster_move_possible_planning(mover, dest) {
             return Ok(false);
         }
         match self.monster_kick_before_step(mover, dest, Instant::now()) {
@@ -662,9 +662,9 @@ impl GameWorld {
         // Reuse the planning gate for non-creature blocks (leash, PZ, house, items, terrain).
         // Hard blocks (unpushable, target, master, invisible, NPC, summon-player, IGNORED) return
         // false here. Pushable monsters and players are plannable-through (planning `continue`s).
-        // D6: kick-chain path — allow FLOORCHANGE|TELEPORT (772 `MovePossible` has no such check,
-        // `crnonpl.cc:2141-2293`); a chain-kicked creature can be shoved onto stairs/teleport.
-        if !self.monster_move_possible_planning(blocker, try_pos, true) {
+        // Stairs and teleports do not block (772 `MovePossible`, `crnonpl.cc:2141-2293`), so a
+        // chain-kicked creature can be shoved onto them.
+        if !self.monster_move_possible_planning(blocker, try_pos) {
             return false;
         }
         // Planning passed — but if a pushable creature is on `try_pos`, planning treated it as

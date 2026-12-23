@@ -379,8 +379,8 @@ mod tests {
             m.spawn_position = Position::new(90, 100, 7);
             m.home_radius = 1;
         }
-        assert!(!world.monster_move_possible_planning(slave, far, false));
+        assert!(!world.monster_move_possible_planning(slave, far));
         world.convince_monster_772(master, slave);
-        assert!(world.monster_move_possible_planning(slave, far, false));
+        assert!(world.monster_move_possible_planning(slave, far));
     }
 }

@@ -291,7 +291,7 @@ fn probe_rejects_bank_zero_waypoint_dirt_wall_ground() {
         "field Unpass must include Bank+wp0"
     );
     assert!(
-        !world.monster_move_possible_planning(cid, wall, false),
+        !world.monster_move_possible_planning(cid, wall),
         "monsters must not plan steps onto Bank+wp0 dirt walls"
     );
     let wall_tile = world.map.get_tile(wall).expect("wall tile");

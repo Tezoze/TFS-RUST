@@ -35,13 +35,58 @@ impl GameWorld {
         {
             return;
         }
-        let targets: Vec<CreatureId> = self
-            .map
-            .get_tile(pos)
-            .map_or_default(|t| t.body().creatures().to_vec());
+        let Some((under, targets, above)) = self.map.get_tile(pos).map(|t| {
+            let body = t.body();
+            (
+                usize::from(body.ground.is_some()) + body.top_items().len(),
+                body.creatures().to_vec(),
+                body.down_items()
+                    .iter()
+                    .filter(|&&i| i != field_item_id)
+                    .count(),
+            )
+        }) else {
+            return;
+        };
+        // `CollisionEvent(Obj, Con)` meets every object of the square in its order: a harmless
+        // field puffs on each that it does not hurt.
+        let puffs = self.field_is_harmless(server_id);
+        if puffs {
+            self.puff_on(pos, under);
+        }
         for cid in targets {
             self.apply_magic_field_to_creature(cid, server_id.get(), Some(field_item_id));
         }
+        if puffs {
+            self.puff_on(pos, above);
+        }
+    }
+
+    fn puff_on(&mut self, pos: Position, times: usize) {
+        for _ in 0..times {
+            self.broadcast_magic_effect(pos, 3); // CONST_ME_POFF
+        }
+    }
+
+    /// A field a peaceful creature laid on a non-PvP world: `Collision, IsType (Obj1,2131) ->
+    /// Effect(Obj2,3)` after the rule that hurts wild monsters (`moveuse.dat`). Marked
+    /// `field.skippeaceful` in the item data.
+    fn field_is_harmless(&self, field: ItemTypeId) -> bool {
+        self.items_db
+            .items
+            .get(&field)
+            .and_then(|t| t.xml_attributes.get("field.skippeaceful"))
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    }
+
+    /// An object that lands on a square with harmless fields: each puffs.
+    pub(crate) fn harmless_fields_puff_at(&mut self, pos: Position, arrived: ItemId) {
+        let fields = self
+            .tile_move_event_items(pos)
+            .into_iter()
+            .filter(|t| t.item_id != arrived && self.field_is_harmless(t.item_type))
+            .count();
+        self.puff_on(pos, fields);
     }
 
     /// Apply every magic field on `pos` to `cid` — TFS `StepInField` after a walk lands.
@@ -114,13 +159,8 @@ impl GameWorld {
         // Meaning-harmless Trap Damage: `!IsPeaceful` else Effect poff (`moveuse.dat`;
         // `crmain.cc:900`, `crnonpl.cc:2295`). `field.skippeaceful` — not hardcoded IDs.
         // Check before race immunity so players/NPCs/summons get poff, not a silent skip.
-        let skip_peaceful = self
-            .items_db
-            .items
-            .get(&ItemTypeId(field_server_id))
-            .and_then(|t| t.xml_attributes.get("field.skippeaceful"))
-            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-        if skip_peaceful && self.creature_is_peaceful(target) {
+        if self.field_is_harmless(ItemTypeId(field_server_id)) && self.creature_is_peaceful(target)
+        {
             if let Some(pos) = self.creatures.get(target).map(|c| c.base().position) {
                 self.broadcast_magic_effect(pos, 3); // CONST_ME_POFF
             }

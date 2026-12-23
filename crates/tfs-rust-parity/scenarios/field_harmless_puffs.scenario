@@ -1,0 +1,33 @@
+# On a non-PvP world a player's field is harmless to players and puffs on everything it touches (moveuse.dat
+# "Collision, IsType (Obj1,2131) -> Effect(Obj2,3)"): on the ground and each object where it lands, on whoever
+# steps in and on what is thrown in. A wild monster is hurt instead.
+name field_harmless_puffs
+seed 5
+beats 298
+arena 9
+world nonpvp
+player p1 0 0
+vocation p1 druid
+skill p1 magic 60
+equip p1 left 3188 3
+equip p1 right 3172 3
+player p2 3 2
+vocation p2 druid
+skill p2 magic 60
+equip p2 left 3164 3
+equip p2 right 3190 2
+item 3031 2 0 5
+item 2853 2 0
+item 3264 1 1
+hp p1 9000 9000
+hp p2 9000 9000
+monster m1 rat 5 -4
+at 10 p1 usewith 3188 left 102 2 0
+at 60 p1 usewith 3172 right 102 0 2
+at 60 p2 usewith 3164 left 102 3 2
+at 80 p1 move 3264 1 1 0 2
+at 110 p1 path s s
+at 150 p2 go n
+at 200 p2 usewith 3190 right 102 4 -1
+at 260 p2 useon 3164 left m1
+wire

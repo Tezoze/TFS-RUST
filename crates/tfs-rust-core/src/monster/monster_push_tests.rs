@@ -429,7 +429,7 @@ fn cyclops_kills_boxed_in_pushable_blocker_end_to_end() {
 
     // Step 1: planning must route through the pushable rat.
     assert!(
-        world.monster_move_possible_planning(cyclops, bpos, false),
+        world.monster_move_possible_planning(cyclops, bpos),
         "planning gate must allow routing through pushable rat"
     );
 
@@ -568,7 +568,7 @@ fn invisible_blocker_is_hard_block_in_planning() {
 
     // Planning gate: invisible blocker is a hard block (no SeeInvisible).
     assert!(
-        !world.monster_move_possible_planning(mover, bpos, false),
+        !world.monster_move_possible_planning(mover, bpos),
         "invisible blocker must be a hard block when mover lacks SeeInvisible"
     );
 
@@ -577,7 +577,7 @@ fn invisible_blocker_is_hard_block_in_planning() {
         m.see_invisible = true;
     }
     assert!(
-        world.monster_move_possible_planning(mover, bpos, false),
+        world.monster_move_possible_planning(mover, bpos),
         "invisible blocker is plannable when mover has SeeInvisible"
     );
 }
@@ -657,7 +657,7 @@ fn player_tile_is_plannable_through_in_move_possible() {
 
     // Player tile is plannable-through (non-summon, non-IGNORED, has KickCreatures + target).
     assert!(
-        world.monster_move_possible_planning(mover, ppos, false),
+        world.monster_move_possible_planning(mover, ppos),
         "player tile must be plannable-through for non-summon kicker with target"
     );
 }
@@ -695,7 +695,7 @@ fn house_tile_is_hard_block_in_move_possible() {
     }
 
     assert!(
-        !world.monster_move_possible_planning(mover, hpos, false),
+        !world.monster_move_possible_planning(mover, hpos),
         "house tile must be a hard block in MovePossible planning"
     );
 }
@@ -1685,7 +1685,7 @@ fn monster_plans_through_furniture_with_kick_items() {
     let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, cfg);
     // Planning gate (Execute=false) — furniture is kickable, so planning passes.
     assert!(
-        world.monster_move_possible_planning(mover, dest, false),
+        world.monster_move_possible_planning(mover, dest),
         "monster with canPushItems must plan through furniture AVOID (kickable)"
     );
 }
@@ -1709,7 +1709,7 @@ fn monster_blocked_by_furniture_without_kick_items() {
     };
     let mover = insert_monster_with_config(&mut world, "Rat", mpos, 200, cfg);
     assert!(
-        !world.monster_move_possible_planning(mover, dest, false),
+        !world.monster_move_possible_planning(mover, dest),
         "monster without canPushItems must be blocked by furniture AVOID"
     );
 }
@@ -1819,7 +1819,7 @@ fn monster_panic_still_blocked_by_furniture() {
     }
     // PANIC does NOT ignore furniture (AvoidDamageTypes=0) — still blocked.
     assert!(
-        !world.monster_move_possible_planning(mover, dest, false),
+        !world.monster_move_possible_planning(mover, dest),
         "PANIC monster must still be blocked by furniture (AvoidDamageTypes=0)"
     );
 }
