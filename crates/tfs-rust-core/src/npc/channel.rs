@@ -49,7 +49,7 @@ impl GameWorld {
         self.enqueue_encoded(conn, packet);
         self.events
             .on_creature_say(player, npc, TALK_FROM_NPC, text);
-        self.events.on_hear(player, npc, text, TALK_FROM_NPC);
+        self.script_on_hear(&[player], npc, text, TALK_FROM_NPC);
     }
 
     /// `0x96` `TALK_TO_NPC`: a line typed into the NPC channel. Only the NPCs in hearing

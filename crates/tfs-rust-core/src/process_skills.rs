@@ -450,6 +450,7 @@ impl GameWorld {
             };
             // `TCreature::Damage` notifies inside `combat_execute_with_stimulus`.
             let params = CombatParams {
+                origin: crate::combat::HitOrigin::Condition,
                 full_player_damage: ev.full_player_damage,
                 ..Default::default()
             };
@@ -477,7 +478,16 @@ impl GameWorld {
                     && let Some(kind) = self.creatures.get_mut(cid)
                 {
                     let base = kind.base_mut();
-                    if let Some(cond) = base.active_conditions.get_mut(idx) {
+                    // A script of the hit may have changed the list.
+                    let same = |c: &&mut crate::ActiveCondition| {
+                        matches!(
+                            (ev.combat, c.ctype),
+                            (CombatType::Fire, ConditionType::Fire)
+                                | (CombatType::Energy, ConditionType::Energy)
+                                | (CombatType::Earth, ConditionType::Poison)
+                        )
+                    };
+                    if let Some(cond) = base.active_conditions.get_mut(idx).filter(same) {
                         match cond.ctype {
                             ConditionType::Poison => {
                                 // Poison `Cycle` = damage pool (`total_rank`).

@@ -176,6 +176,9 @@ impl UserData for ContainerRef {
             call_lua_item_remove(this.0, count).map_err(mlua::Error::runtime)
         });
 
+        // Attributes, tile and names, shared with `Item`.
+        crate::userdata::item_shared::add_shared_item_methods(methods);
+
         // Gap 7b — `__index` fallback so `container:createLootItem(item)` /
         // `container:getType()` resolve methods defined as
         // `function Container.createLootItem(self, ...)` (`data/lib/core/container.lua`)

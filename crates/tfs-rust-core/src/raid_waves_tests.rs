@@ -41,6 +41,7 @@ fn stub_rat() -> MonsterType {
         max_summons: 0,
         summons: Vec::new(),
         talk_texts: Vec::new(),
+        events: Vec::new(),
     }
 }
 

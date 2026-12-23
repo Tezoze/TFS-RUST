@@ -16,8 +16,23 @@ mod marriage_860_tests;
 mod nesting_tests;
 pub(crate) mod player_context;
 pub mod scope;
+mod script_creature;
+#[cfg(test)]
+mod script_creature_tests;
 pub(crate) mod script_host;
+pub(crate) mod script_item_attributes;
+#[cfg(test)]
+mod script_item_attributes_tests;
 mod script_player_admin;
 #[cfg(test)]
 mod script_player_admin_tests;
+mod script_player_state;
+#[cfg(test)]
+mod script_player_state_tests;
+mod script_reads;
+#[cfg(test)]
+mod script_reads_tests;
 pub(crate) mod script_talkaction;
+mod script_type_info;
+#[cfg(test)]
+mod script_type_reads_tests;

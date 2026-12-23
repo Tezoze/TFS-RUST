@@ -153,7 +153,9 @@ impl GameWorld {
                 && self.multiuse_probe_fishing(user, diff, chance)
         });
         self.broadcast_magic_effect(pos, EFFECT_SPLASH);
-        if let Some(fished_out) = caught {
+        // A script of `onGainSkillTries` may have taken the water or the rod away.
+        let still_there = self.items.contains_key(rod) && self.items.contains_key(target);
+        if let Some(fished_out) = caught.filter(|_| still_there) {
             self.multiuse_create_at_tool(user, rod, fish);
             self.multiuse_change(target, fished_out);
             if let Some(worm) = worm {
@@ -198,7 +200,7 @@ impl GameWorld {
     /// which sends the skills when the progress changed, then the probe draws.
     fn multiuse_probe_fishing(&mut self, user: CreatureId, diff: i32, prob: i32) -> bool {
         let profile = self.mechanics.profile;
-        let tries = profile.combat_skill_tries(self.config.rate_skill().unwrap_or(1.0));
+        let tries = self.natural_skill_tries(user, FISHING);
         let hooks = &self.mechanics.hooks;
         let (gained, act) = match self.creatures.get_mut(user) {
             Some(CreatureKind::Player(p)) => {

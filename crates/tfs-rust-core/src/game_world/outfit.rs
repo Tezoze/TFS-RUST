@@ -149,6 +149,9 @@ impl GameWorld {
             look_type_ex: 0,
         };
 
+        if !self.script_allows_outfit(cid, &new_outfit) {
+            return;
+        }
         let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
@@ -195,7 +198,6 @@ impl GameWorld {
 
     /// `Game::internalCreatureChangeOutfit` — set current look + spectator `0x8E`.
     pub fn internal_creature_change_outfit(&mut self, cid: CreatureId, outfit: &Outfit) {
-        // Lua `Creature:onChangeOutfit` veto deferred — default allow (events return true).
         if let Some(kind) = self.creatures.get_mut(cid) {
             kind.base_mut().outfit = outfit.clone();
         }
@@ -390,6 +392,31 @@ impl GameWorld {
         Ok(true)
     }
 
+    /// `player:sendExtendedOpcode(opcode, buffer)`: other clients would drop the connection.
+    pub fn lua_script_send_extended_opcode(
+        &mut self,
+        creature_u64: u64,
+        opcode: u8,
+        buffer: &str,
+    ) -> ScriptResult<bool> {
+        let cid = self
+            .resolve_creature_u64(creature_u64)
+            .ok_or_else(|| "sendExtendedOpcode: creature not found".to_string())?;
+        if !self
+            .creatures
+            .player(cid)
+            .is_some_and(crate::creature::Player::is_otclient)
+        {
+            return Ok(false);
+        }
+        let Some(conn) = self.conn_for_creature(cid) else {
+            return Ok(false);
+        };
+        let pkt = tfs_rust_net::outgoing::send_extended_opcode(opcode, buffer);
+        self.enqueue_outgoing(conn, pkt.into_bytes());
+        Ok(true)
+    }
+
     /// `player:addMapMark(pos, icon, text)`: the 8.2 automap mark `0xDD`
     /// (`caps.tutorial_and_map_marks`). The 8.60 client keeps 511 bytes of the text.
     pub fn lua_script_add_map_mark(
@@ -439,6 +466,9 @@ impl GameWorld {
         // Players, and NPCs through `npc:setOutfit` (TFS `luaCreatureSetOutfit`).
         if self.creatures.player(cid).is_none() && self.creatures.npc(cid).is_none() {
             return Err("setOutfit: not a player or npc".into());
+        }
+        if !self.script_allows_outfit(cid, &new_outfit) {
+            return Ok(());
         }
         self.internal_creature_change_outfit(cid, &new_outfit);
         Ok(())

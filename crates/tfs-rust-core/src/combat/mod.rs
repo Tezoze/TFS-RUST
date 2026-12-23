@@ -38,6 +38,19 @@ pub struct CombatDamage {
     pub secondary: (CombatType, i32),
 }
 
+/// Where a hit comes from: the `origin` of `onHealthChange` (TFS `CombatOrigin`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum HitOrigin {
+    /// Poison, fire and energy ticks, and fields.
+    Condition = 1,
+    /// Spells, runes and everything else.
+    Spell = 2,
+    Melee = 3,
+    /// Bows, thrown weapons, wands and rods.
+    Ranged = 4,
+}
+
 /// Parameters for [`execute`].
 #[derive(Debug, Clone)]
 pub struct CombatParams {
@@ -54,6 +67,7 @@ pub struct CombatParams {
     /// No halving between players, for this hit and for the ticks it leaves
     /// (`MechanicsProfile::fields_hit_players_in_full`).
     pub full_player_damage: bool,
+    pub origin: HitOrigin,
 }
 
 impl Default for CombatParams {
@@ -64,6 +78,7 @@ impl Default for CombatParams {
             apply_condition: None,
             armor: None,
             full_player_damage: false,
+            origin: HitOrigin::Spell,
         }
     }
 }

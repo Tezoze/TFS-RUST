@@ -11,7 +11,6 @@ use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::PlayerGuid;
-use tfs_rust_common::Position;
 use tfs_rust_lua::{self, MoveEventKind};
 
 /// Register the Lua database bridge once at server startup. Script writes need no
@@ -37,38 +36,27 @@ pub fn fire_on_monster_spawned(
 /// TFS `Events::eventPlayerOnMoveItem` after native queryAdd, before the transfer.
 pub fn fire_on_player_move_item(
     world: &mut GameWorld,
-    _player: CreatureId,
+    player: CreatureId,
     item: ItemId,
-    _count: u16,
-    _from: Cylinder,
+    count: u16,
+    from: Cylinder,
     to: Cylinder,
 ) -> Result<(), ReturnValue> {
-    crate::player::move_policy::on_player_move_item(world, item, &to)
+    crate::player::move_policy::on_player_move_item(world, item, &to)?;
+    world.script_on_move_item(player, item, count, from, to)
 }
 
 /// TFS `Events::eventPlayerOnItemMoved` after a successful transfer.
 pub fn fire_on_player_item_moved(
     world: &mut GameWorld,
-    _player: CreatureId,
+    player: CreatureId,
     item: ItemId,
-    _count: u16,
-    _from: Cylinder,
+    count: u16,
+    from: Cylinder,
     to: Cylinder,
 ) {
     crate::player::move_policy::on_player_item_moved(world, item, &to);
-}
-
-/// TFS `Events::eventPlayerOnReportBug`.
-pub fn fire_on_player_report_bug(
-    world: &mut GameWorld,
-    player: CreatureId,
-    message: &str,
-    pos: Position,
-    category: u8,
-) {
-    crate::lua::lend::with_script_world(world, |events| {
-        events.on_player_report_bug(player, message, pos, category);
-    });
+    world.script_on_item_moved(player, item, count, from, to);
 }
 
 /// Run the creature login scripts with read context and mutation scope active.

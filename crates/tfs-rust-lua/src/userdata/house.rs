@@ -134,6 +134,36 @@ impl UserData for HouseRef {
             Ok(table)
         });
 
+        // TFS `House::getBedCount`: a bed is two items, a half one still counts.
+        methods.add_method("getBedCount", |_, this, ()| {
+            Ok(current_ctx(|ctx| {
+                ctx.get_house(this.0)
+                    .map(|h| h.bed_item_ids.len().div_ceil(2))
+            })
+            .flatten())
+        });
+
+        methods.add_method("getDoorCount", |_, this, ()| {
+            Ok(current_ctx(|ctx| ctx.get_house(this.0).map(|h| h.door_item_ids.len())).flatten())
+        });
+
+        // Everything on the house tiles but the grounds; what lies in a container is not listed.
+        methods.add_method("getItems", |lua, this, ()| {
+            let ids: Vec<_> = current_ctx(|ctx| {
+                let tiles = ctx.get_house(this.0).map_or_default(|h| h.tiles);
+                tiles
+                    .iter()
+                    .flat_map(|p| ctx.tile_get_items(p.x, p.y, p.z))
+                    .collect()
+            })
+            .unwrap_or_default();
+            let table = lua.create_table_with_capacity(ids.len(), 0)?;
+            for id in ids {
+                table.push(crate::userdata::item::push_item_userdata(lua, id)?)?;
+            }
+            Ok(table)
+        });
+
         methods.add_method("getPlayers", |lua, this, ()| {
             let ids = current_ctx(|ctx| ctx.get_house(this.0).map(|h| h.player_ids)).flatten();
             let table = lua.create_table()?;

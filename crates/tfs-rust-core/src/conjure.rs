@@ -146,6 +146,13 @@ fn conjure_from_hands(
                     break;
                 }
                 world.spell_spend_mana(cid, mana, soul);
+                // A script of `onGainSkillTries` may have changed the blank.
+                let in_hand = [left, right]
+                    .iter()
+                    .any(|&s| world.get_player_inventory_item(cid, s) == Some(iid));
+                if !in_hand || !slot_is_reagent(world, Some(iid), req.reagent_id) {
+                    break;
+                }
             }
             if world
                 .transform_item(iid, ItemTypeId(req.conjure_id), sub)

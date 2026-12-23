@@ -119,6 +119,7 @@ mod tests {
             max_summons: 0,
             summons: Vec::new(),
             talk_texts: Vec::new(),
+            events: Vec::new(),
         }
     }
 

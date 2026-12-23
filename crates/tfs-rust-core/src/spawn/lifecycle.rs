@@ -1314,15 +1314,16 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "registerEvent: creature not found".to_string())?;
-        let Some(player) = self.creatures.player_mut(cid) else {
-            return Ok(false);
+        let names = match self.creatures.get_mut(cid) {
+            Some(CreatureKind::Player(p)) => &mut p.registered_creature_events,
+            Some(CreatureKind::Monster(m)) => &mut m.registered_creature_events,
+            _ => return Ok(false),
         };
-        let changed = if register {
-            player.registered_creature_events.insert(name)
+        Ok(if register {
+            names.insert(name)
         } else {
-            player.registered_creature_events.remove(&name)
-        };
-        Ok(changed)
+            names.remove(&name)
+        })
     }
 
     /// `player:showTextDialog(itemId, text)` — E6. TFS `luaPlayerShowTextDialog`
@@ -1695,14 +1696,25 @@ impl GameWorld {
     /// Timer = random(MaxTimer/2, MaxTimer);   // glibc parity stream
     /// ```
     /// The draw is in whole seconds, which are rounds. `RespawnModel::Fixed` waits `regen_ms`.
+    /// `rateSpawn` divides `MaxTimer` before the draw.
     /// A one-second home always waits one round. The original can draw 0 there, which stops the
     /// timer for good, but only its trap throwers have such homes and nothing can kill them.
     pub fn compute_respawn_delay_rounds(&self, regen_ms: u64) -> u32 {
         let regen = crate::spawn::ms_to_rounds(regen_ms);
-        if regen == 0
-            || self.mechanics.profile.respawn_model != crate::formulas::RespawnModel::Monsterhome772
-        {
-            return regen;
+        if regen == 0 {
+            return 0;
+        }
+        // `rateSpawn` 2 is twice as fast; the start refuses 0.
+        let rate = self.config.rate_spawn().unwrap_or(1.0);
+        let rated = |rounds: u64| {
+            if rate == 1.0 || rate <= 0.0 {
+                rounds
+            } else {
+                ((rounds as f64 / rate).round() as u64).max(1)
+            }
+        };
+        if self.mechanics.profile.respawn_model != crate::formulas::RespawnModel::Monsterhome772 {
+            return u32::try_from(rated(u64::from(regen))).unwrap_or(u32::MAX);
         }
         let num_players = self.player_by_name.len() as u64;
         // C++ integer math — `MaxTimer * 2 / 5` and `MaxTimer * 200 / (NumPlayers/2 + 100)`.
@@ -1713,7 +1725,7 @@ impl GameWorld {
         } else {
             u64::from(regen)
         };
-        let max_timer = i32::try_from(max_timer).unwrap_or(i32::MAX);
+        let max_timer = i32::try_from(rated(max_timer)).unwrap_or(i32::MAX);
         // `parity_random(min, max)` returns `[min, max]` inclusive on glibc `random()`.
         self.parity_random(max_timer / 2, max_timer)
             .max(1)

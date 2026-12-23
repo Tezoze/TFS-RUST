@@ -107,7 +107,7 @@ impl GameWorld {
         let Some((dest, effect)) = self.tile_teleport_dest_and_effect(pos) else {
             return;
         };
-        if dest == pos {
+        if dest == pos || self.teleport_leads_back(dest) {
             return;
         }
         // `MoveTop` first, then the effects (`moveuse.dat` teleporter rules).
@@ -116,6 +116,24 @@ impl GameWorld {
             self.broadcast_magic_effect(pos, effect);
             self.broadcast_magic_effect(dest, effect);
         }
+    }
+
+    /// Teleports that lead to each other would pass an item on without end.
+    fn teleport_leads_back(&self, from: Position) -> bool {
+        let mut seen = vec![from];
+        let mut at = from;
+        while let Some((next, _)) = self.tile_teleport_dest_and_effect(at) {
+            // One that leads to itself keeps the item.
+            if next == at {
+                return false;
+            }
+            if seen.contains(&next) {
+                return true;
+            }
+            seen.push(next);
+            at = next;
+        }
+        false
     }
 
     /// The teleport's destination and effect. A destination with no field (unset, or the

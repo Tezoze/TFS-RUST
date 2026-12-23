@@ -129,6 +129,7 @@ mod run_server;
 mod rune;
 pub mod scheduler;
 pub mod script_env;
+mod script_events;
 mod sector_refresh;
 pub mod sessions;
 mod shop;
@@ -228,7 +229,7 @@ pub use cylinder::{
     INDEX_WHEREEVER, VirtualCylinder,
 };
 pub use doors::load_from_data_dir as load_door_ids;
-pub use event_dispatcher::{EventCylinder, EventDispatcher, NullEventDispatcher, TalkActionResult};
+pub use event_dispatcher::{EventDispatcher, NullEventDispatcher, TalkActionResult};
 pub use formulas::{
     ArmorReduction, ConditionTicks, DeathPenaltyModel, DistanceKeep, FightModes, FormulaHooks,
     LevelExpModel, Mechanics, MechanicsProfile, NpcTuning, PathCostModel, PathSearchModel,

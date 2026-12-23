@@ -42,6 +42,15 @@ impl CreatureKind {
         }
     }
 
+    /// Names from `creature:registerEvent` (an NPC has `onThink` and others of its own).
+    pub fn script_event_names(&self) -> &[String] {
+        match self {
+            Self::Player(p) => p.registered_creature_events.as_slice(),
+            Self::Monster(m) => m.registered_creature_events.as_slice(),
+            Self::Npc(_) => &[],
+        }
+    }
+
     pub fn is_summon(&self) -> bool {
         self.base().is_summon()
     }

@@ -497,6 +497,27 @@ impl ItemAttributes {
         self.date = 0;
     }
 
+    /// Drops one attribute; its getter then answers as for an item that never had it.
+    pub(crate) fn reset(&mut self, flag: ItemAttrFlags) {
+        self.attribute_bits.remove(flag);
+        match flag {
+            ItemAttrFlags::DESCRIPTION => self.description = None,
+            ItemAttrFlags::TEXT => self.text = None,
+            ItemAttrFlags::WRITER => self.writer = None,
+            ItemAttrFlags::NAME => self.name = None,
+            ItemAttrFlags::ARTICLE => self.article = None,
+            ItemAttrFlags::PLURAL_NAME => self.plural_name = None,
+            ItemAttrFlags::ACTION_ID => self.action_id = 0,
+            ItemAttrFlags::DATE => self.date = 0,
+            ItemAttrFlags::ATTACK => self.attack = 0,
+            ItemAttrFlags::DEFENSE => self.defense = 0,
+            ItemAttrFlags::EXTRA_DEFENSE => self.extra_defense = 0,
+            ItemAttrFlags::ARMOR => self.armor = 0,
+            ItemAttrFlags::CHARGES => self.charges = 0,
+            _ => {}
+        }
+    }
+
     pub fn sleeper_guid(&self) -> u32 {
         self.sleeper_guid.get()
     }
@@ -714,6 +735,7 @@ impl ItemAttributes {
             && custom.is_empty()
         {
             self.attribute_bits.remove(ItemAttrFlags::CUSTOM);
+            self.custom = None;
         }
         removed
     }

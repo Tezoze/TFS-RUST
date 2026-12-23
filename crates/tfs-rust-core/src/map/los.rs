@@ -124,8 +124,13 @@ impl Map {
             if (dest_x != orig_x || dest_y != orig_y) && max_t > 0 {
                 let mut t = start_t;
                 while t <= max_t {
-                    let cur_x = (orig_x * (max_t - t) + dest_x * t) / max_t;
-                    let cur_y = (orig_y * (max_t - t) + dest_y * t) / max_t;
+                    // A script may ask about squares a whole map apart.
+                    let between = |a: i32, b: i32| {
+                        ((i64::from(a) * i64::from(max_t - t) + i64::from(b) * i64::from(t))
+                            / i64::from(max_t)) as i32
+                    };
+                    let cur_x = between(orig_x, dest_x);
+                    let cur_y = between(orig_y, dest_y);
                     if self.column_blocks_throw(cur_x, cur_y, min_z) {
                         break;
                     }

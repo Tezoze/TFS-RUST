@@ -20,7 +20,10 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
+use crate::script_env::WriteWindow;
+use crate::script_events::{creature_arg, item_arg};
 use crate::walk::are_in_range_1_1_0;
+use tfs_rust_common::script_event::{CreatureHook, EventArg};
 
 /// One step of `CheckTopMultiuseObject` (`operate.cc:380`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1079,6 +1082,64 @@ impl GameWorld {
         window_text_id: u32,
         new_text: String,
     ) -> Result<(), ReturnValue> {
+        let (mut win, mut old_text, mut owner) =
+            self.check_write_item(cid, window_text_id, &new_text)?;
+        if self.has_creature_hook(CreatureHook::TextEdit, cid) {
+            let args = [
+                creature_arg(cid),
+                item_arg(win.item_id),
+                EventArg::Text(new_text.clone()),
+            ];
+            let refused = self
+                .run_creature_hook(CreatureHook::TextEdit, cid, &args)
+                .refuses();
+            if refused {
+                // TFS `setWriteItem(nullptr)`: nothing more is written through this window.
+                if let Some(w) = self.script_env.write_windows.get(&cid)
+                    && w.window_id == window_text_id
+                {
+                    self.script_env.write_windows.remove(&cid);
+                }
+                return Ok(());
+            }
+            (win, old_text, owner) = self.check_write_item(cid, window_text_id, &new_text)?;
+        }
+        if new_text == old_text {
+            return Ok(());
+        }
+        let writer_name = match self.creatures.get(cid) {
+            Some(CreatureKind::Player(p)) => p.base.name.clone(),
+            _ => return Err(ReturnValue::NotPossible),
+        };
+        // 7.9: the text window shows the day of the last writing (TFS `Game::playerWriteItem`
+        // `setDate(time(nullptr))`); 7.72 keeps only the editor.
+        let written_at = (self.codec.version().raw() >= 790).then(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+        });
+        if let Some(item) = self.items.get_mut(win.item_id) {
+            item.set_text(new_text);
+            item.set_writer(writer_name);
+            if let Some(at) = written_at {
+                item.set_written_date(at);
+            }
+        }
+        if let Some(owner) = owner {
+            self.send_player_stats(owner);
+            self.send_player_stats(owner);
+        }
+        Ok(())
+    }
+
+    /// The checks of [`Self::player_write_item`]: the window, the text now on the item, and
+    /// the player who carries it.
+    fn check_write_item(
+        &mut self,
+        cid: CreatureId,
+        window_text_id: u32,
+        new_text: &str,
+    ) -> Result<(WriteWindow, String, Option<CreatureId>), ReturnValue> {
         let Some(win) = self.script_env.write_windows.get(&cid).copied() else {
             return Err(ReturnValue::NotPossible);
         };
@@ -1117,32 +1178,7 @@ impl GameWorld {
                 return Err(ReturnValue::NotPossible);
             }
         }
-        if new_text == old_text {
-            return Ok(());
-        }
-        let writer_name = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p.base.name.clone(),
-            _ => return Err(ReturnValue::NotPossible),
-        };
-        // 7.9: the text window shows the day of the last writing (TFS `Game::playerWriteItem`
-        // `setDate(time(nullptr))`); 7.72 keeps only the editor.
-        let written_at = (self.codec.version().raw() >= 790).then(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
-        });
-        if let Some(item) = self.items.get_mut(win.item_id) {
-            item.set_text(new_text);
-            item.set_writer(writer_name);
-            if let Some(at) = written_at {
-                item.set_written_date(at);
-            }
-        }
-        if let Some(owner) = owner {
-            self.send_player_stats(owner);
-            self.send_player_stats(owner);
-        }
-        Ok(())
+        Ok((win, old_text, owner))
     }
 
     /// F8 S5 — core two-object use logic for the ToDo execute arm ([`execute_player_use`]).

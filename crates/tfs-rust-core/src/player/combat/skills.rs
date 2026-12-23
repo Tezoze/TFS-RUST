@@ -4,8 +4,8 @@
 //! Outcomes: 772 `TSkillProbe::Increase` (`crskill.cc:386`) — same leveling curve via
 //! [`crate::combat::math::req_skill_tries`] with profile `skill_tries` + vocation multipliers.
 //!
-//! Call sites use `MechanicsProfile::combat_skill_tries` — Flat `1` (772) or
-//! `rateSkill` (1098). Shared curve bases live in `MechanicsProfile::skill_tries`;
+//! Call sites use `GameWorld::natural_skill_tries` (`player/progress.rs`): one try times
+//! `rateSkill`, then `onGainSkillTries`. Shared curve bases live in `MechanicsProfile::skill_tries`;
 //! per-voc multipliers in `vocations.lua`; rates in `config.lua`.
 //!
 //! C++ reference:

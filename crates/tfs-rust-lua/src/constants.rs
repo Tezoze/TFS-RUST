@@ -296,8 +296,29 @@ fn register_item_attributes(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("ITEM_ATTRIBUTE_UNIQUEID", 1i32 << 1)?;
     globals.set("ITEM_ATTRIBUTE_DESCRIPTION", 1i32 << 2)?;
     globals.set("ITEM_ATTRIBUTE_TEXT", 1i32 << 3)?;
+    globals.set("ITEM_ATTRIBUTE_DATE", 1i32 << 4)?;
+    globals.set("ITEM_ATTRIBUTE_WRITER", 1i32 << 5)?;
+    globals.set("ITEM_ATTRIBUTE_NAME", 1i32 << 6)?;
+    globals.set("ITEM_ATTRIBUTE_ARTICLE", 1i32 << 7)?;
+    globals.set("ITEM_ATTRIBUTE_PLURALNAME", 1i32 << 8)?;
+    globals.set("ITEM_ATTRIBUTE_WEIGHT", 1i32 << 9)?;
+    globals.set("ITEM_ATTRIBUTE_ATTACK", 1i32 << 10)?;
+    globals.set("ITEM_ATTRIBUTE_DEFENSE", 1i32 << 11)?;
+    globals.set("ITEM_ATTRIBUTE_EXTRADEFENSE", 1i32 << 12)?;
+    globals.set("ITEM_ATTRIBUTE_ARMOR", 1i32 << 13)?;
+    globals.set("ITEM_ATTRIBUTE_HITCHANCE", 1i32 << 14)?;
+    globals.set("ITEM_ATTRIBUTE_SHOOTRANGE", 1i32 << 15)?;
+    globals.set("ITEM_ATTRIBUTE_OWNER", 1i32 << 16)?;
     globals.set("ITEM_ATTRIBUTE_DURATION", 1i32 << 17)?;
+    globals.set("ITEM_ATTRIBUTE_DECAYSTATE", 1i32 << 18)?;
+    globals.set("ITEM_ATTRIBUTE_CORPSEOWNER", 1i32 << 19)?;
     globals.set("ITEM_ATTRIBUTE_CHARGES", 1i32 << 20)?;
+    globals.set("ITEM_ATTRIBUTE_FLUIDTYPE", 1i32 << 21)?;
+    globals.set("ITEM_ATTRIBUTE_DOORID", 1i32 << 22)?;
+    globals.set("ITEM_ATTRIBUTE_DECAYTO", 1i32 << 23)?;
+    globals.set("ITEM_ATTRIBUTE_WRAPID", 1i32 << 24)?;
+    globals.set("ITEM_ATTRIBUTE_STOREITEM", 1i32 << 25)?;
+    globals.set("ITEM_ATTRIBUTE_ATTACK_SPEED", 1i32 << 26)?;
     // Remere OTBM / doors.lua — string custom-attr aliases (not TFS bitflags).
     globals.set(
         "ITEM_ATTRIBUTE_KEYNUMBER",
@@ -391,6 +412,7 @@ fn register_config_keys(lua: &Lua) -> Result<(), mlua::Error> {
     keys.set("RATE_SKILL", 4i32)?;
     keys.set("RATE_LOOT", 5i32)?;
     keys.set("RATE_MAGIC", 6i32)?;
+    keys.set("RATE_SPAWN", 7i32)?;
     keys.set("KILLS_DAY_RED_SKULL", 30i32)?;
     keys.set("KILLS_WEEK_RED_SKULL", 31i32)?;
     keys.set("KILLS_MONTH_RED_SKULL", 32i32)?;

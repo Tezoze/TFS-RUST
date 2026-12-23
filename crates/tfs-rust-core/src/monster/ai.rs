@@ -538,6 +538,7 @@ impl GameWorld {
             target_id,
             &damage,
             &CombatParams {
+                origin: crate::combat::HitOrigin::Melee,
                 armor: Some(armor_value),
                 ..CombatParams::default()
             },

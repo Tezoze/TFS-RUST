@@ -205,42 +205,57 @@ impl ConfigManager {
         }
     }
 
-    /// C++ `ConfigManager::RATE_SKILL` (`rateSkill`, default 1.0 when unset).
-    /// Multiplies combat-skill tries gained (`Player:onGainSkillTries`).
+    /// `rateSkill`: how fast weapon skills, shielding and fishing train by use.
     pub fn rate_skill(&self) -> Result<f64> {
-        match self.get_f64("rateSkill") {
-            Ok(v) => Ok(v.max(0.0)),
-            Err(e) if is_missing_config_key(&e) => Ok(1.0),
-            Err(e) => Err(e),
-        }
+        self.rate("rateSkill")
     }
 
-    /// C++ `ConfigManager::RATE_MAGIC` (`rateMagic`, default 1.0 when unset).
-    /// Multiplies mana-spent / magic-level tries (`Player:onGainSkillTries` for `SKILL_MAGLEVEL`).
+    /// `rateMagic`: how fast spent mana trains the magic level.
     pub fn rate_magic(&self) -> Result<f64> {
-        match self.get_f64("rateMagic") {
-            Ok(v) => Ok(v.max(0.0)),
-            Err(e) if is_missing_config_key(&e) => Ok(1.0),
-            Err(e) => Err(e),
-        }
+        self.rate("rateMagic")
     }
 
-    /// C++ `ConfigManager::RATE_LOOT` (`rateLoot`, default 1.0 when unset).
+    /// `rateLoot`: multiplies the chance of each loot entry, not its amount.
     pub fn rate_loot(&self) -> Result<f64> {
-        match self.get_f64("rateLoot") {
+        self.rate("rateLoot")
+    }
+
+    /// `rateSpawn`: 2 brings killed monsters back twice as fast.
+    pub fn rate_spawn(&self) -> Result<f64> {
+        self.rate("rateSpawn")
+    }
+
+    /// A rate is 1 when the key is left out.
+    fn rate(&self, key: &str) -> Result<f64> {
+        match self.get_f64(key) {
             Ok(v) => Ok(v.max(0.0)),
             Err(e) if is_missing_config_key(&e) => Ok(1.0),
             Err(e) => Err(e),
         }
     }
 
-    /// C++ `ConfigManager::RATE_SPAWN` (`rateSpawn`, default 1.0 when unset).
-    pub fn rate_spawn(&self) -> Result<f64> {
-        match self.get_f64("rateSpawn") {
-            Ok(v) => Ok(v.max(0.0)),
-            Err(e) if is_missing_config_key(&e) => Ok(1.0),
-            Err(e) => Err(e),
+    /// Refuse a rate that is no number, negative or absurdly high, so a typing mistake stops
+    /// the start instead of the server running on 1.
+    pub fn check_rates(&self) -> Result<()> {
+        const HIGHEST: f64 = 10_000.0;
+        for key in ["rateExp", "rateSkill", "rateMagic", "rateLoot", "rateSpawn"] {
+            let rate = match self.get_f64(key) {
+                Ok(v) => v,
+                Err(e) if is_missing_config_key(&e) => continue,
+                Err(e) => return Err(e),
+            };
+            if !(0.0..=HIGHEST).contains(&rate) {
+                return Err(TfsRustError::Config(format!(
+                    "`{key}` is {rate}: it must be from 0 to {HIGHEST}"
+                )));
+            }
+            if key == "rateSpawn" && rate == 0.0 {
+                return Err(TfsRustError::Config(
+                    "`rateSpawn` is 0: it must be above 0 (0.5 is half as fast)".into(),
+                ));
+            }
         }
+        Ok(())
     }
 
     /// C++ `ConfigManager::DEFAULT_WORLD_LIGHT` (`defaultWorldLight`, default true).
@@ -284,21 +299,6 @@ impl ConfigManager {
     /// `world/{mapName}-live.bin` under the data dir.
     pub fn live_map_relative(&self) -> Result<String> {
         Ok(live_map_relative_for_map_name(&self.map_name()?))
-    }
-
-    /// Scale try gains by a config rate — TFS `Player:onGainSkillTries`
-    /// (`tries = tries * rateSkill` / `rateMagic`). Uses `floor(base * rate)`.
-    #[inline]
-    pub fn scale_tries(base: u64, rate: f64) -> u64 {
-        if base == 0 || rate.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-            return 0;
-        }
-        let scaled = (base as f64) * rate;
-        if !scaled.is_finite() || scaled >= u64::MAX as f64 {
-            u64::MAX
-        } else {
-            scaled.floor() as u64
-        }
     }
 
     /// C++ `ConfigManager::DEATH_LOSE_PERCENT` (`deathLosePercent`, default -1).

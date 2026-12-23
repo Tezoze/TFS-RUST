@@ -449,7 +449,7 @@ mod tests {
     fn test_player_stub() -> Player {
         use crate::CreatureBase;
         use crate::creature::{Outfit, PlayerEconomy, PlayerInventory, PlayerSkills, PlayerSocial};
-        use std::collections::{HashMap, HashSet};
+        use std::collections::HashMap;
         use std::time::Instant;
         use tfs_rust_common::Position;
         use tfs_rust_common::enums::{Direction, SkullType};
@@ -599,7 +599,8 @@ mod tests {
             exact_lethal_blow: false,
             amulet_of_loss_saved: false,
             death_unjustified: Default::default(),
-            registered_creature_events: HashSet::new(),
+            registered_creature_events: Default::default(),
+            skill_rate_carry: Default::default(),
         }
     }
 }

@@ -4,7 +4,6 @@
 //! `TSkillSoulpoints::Set`); the magic level's `Increase` sends it again only when
 //! the level or its percent moved.
 
-use crate::config::ConfigManager;
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -32,10 +31,7 @@ impl GameWorld {
         if mana_for_tries == 0 {
             return;
         }
-        let magic_tries = ConfigManager::scale_tries(
-            u64::from(mana_for_tries),
-            self.config.rate_magic().unwrap_or(1.0),
-        );
+        let magic_tries = self.natural_magic_tries(cid, u64::from(mana_for_tries));
         let profile = self.mechanics.profile;
         let (levels_gained, percent_moved, new_maglevel) = {
             let hooks = &self.mechanics.hooks;

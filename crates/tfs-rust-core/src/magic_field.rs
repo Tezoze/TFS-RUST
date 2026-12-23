@@ -245,6 +245,7 @@ impl GameWorld {
             }
         };
         let params = CombatParams {
+            origin: crate::combat::HitOrigin::Condition,
             full_player_damage: self.mechanics.profile.fields_hit_players_in_full,
             ..Default::default()
         };

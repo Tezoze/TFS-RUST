@@ -6,8 +6,8 @@
 //! already happened.
 
 use mlua::{MultiValue, Value};
+use tfs_rust_common::script_event::CallbackKind;
 
-use crate::event_callback::EVENT_CALLBACK_ONSPAWN;
 use crate::runtime::{LuaError, LuaRuntime};
 use crate::userdata::monster::{MonsterRef, with_monster_spawn_inventory_scope};
 use crate::userdata::position::PositionRef;
@@ -26,7 +26,7 @@ impl LuaRuntime {
         artificial: bool,
     ) -> Result<(), LuaError> {
         with_monster_spawn_inventory_scope(creature, |token| {
-            let _ = self.dispatch_event_callbacks(EVENT_CALLBACK_ONSPAWN, |lua| {
+            let _ = self.dispatch_event_callbacks(CallbackKind::Spawn, |lua| {
                 let monster = lua.create_userdata(MonsterRef { creature, token })?;
                 let pos = lua.create_userdata(PositionRef { x, y, z })?;
                 Ok(MultiValue::from_iter([
@@ -45,7 +45,6 @@ impl LuaRuntime {
 mod tests {
     use super::*;
     use crate::actions::load_data_lib;
-    use crate::event_callback::EVENT_CALLBACK_ONMOVEITEM;
     use std::path::PathBuf;
 
     fn workspace_data_root() -> PathBuf {
@@ -77,11 +76,11 @@ mod tests {
         let runtime = LuaRuntime::new().expect("runtime");
         load_data_lib(&runtime, &data_root).expect("data lib");
         assert!(
-            !runtime.has_event_callback(EVENT_CALLBACK_ONSPAWN),
+            !runtime.has_event_callback(CallbackKind::Spawn.id()),
             "lib load must not register onSpawn"
         );
         assert!(
-            !runtime.has_event_callback(EVENT_CALLBACK_ONMOVEITEM),
+            !runtime.has_event_callback(CallbackKind::MoveItem.id()),
             "lib load only: ONMOVEITEM (16) stays unregistered without scripts interface"
         );
         runtime

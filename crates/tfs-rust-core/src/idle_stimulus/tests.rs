@@ -8615,7 +8615,7 @@ fn on_think_registration_does_not_skip_native_idle() {
     let mut world = beat_driven_test_world();
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(m) = world.creatures.monster_mut(monster) {
-        m.registered_events.insert("onThink".to_string());
+        m.registered_creature_events.insert("onThink".to_string());
     }
     world.monster_idle_stimulus(monster);
     assert!(

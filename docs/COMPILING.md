@@ -170,7 +170,8 @@ TimeoutStopSec=180
 - Give the database user a real password and keep port 3306 closed to the internet.
 - Generate your own `key.pem` if your players use a client patched with your key.
 - Set `ip` to the address clients reach, and review `rateExp`, `rateSkill`, `rateLoot`
-  and `rateMagic`: `config.lua.dist` ships them above 1, and 7.72 is 1 for all four.
+  `rateMagic` and `rateSpawn`: 7.72 is 1 for all five, and `config.lua.dist` ships
+  `rateExp` 5 and `rateMagic` 3.
 - Leave `onePlayerOnlinePerAccount = true` unless you want several characters of one
   account online together.
 - Analytics rows are deleted after `analyticsRetentionDays` and

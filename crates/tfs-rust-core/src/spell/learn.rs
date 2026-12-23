@@ -142,7 +142,10 @@ pub fn spell_nr_for_name(registry: &SpellRegistry, name: &str) -> Option<i32> {
     }
 }
 
-fn instant_named<'a>(registry: &'a SpellRegistry, name: &str) -> Option<&'a InstantSpellDef> {
+pub(crate) fn instant_named<'a>(
+    registry: &'a SpellRegistry,
+    name: &str,
+) -> Option<&'a InstantSpellDef> {
     let by_name = &registry.instant_by_name;
     by_name
         .get(name)
@@ -242,6 +245,30 @@ fn knows(spells: &[String], name: &str, nr: Option<i32>) -> bool {
             || key.as_ref().is_some_and(|k| learned == k)
             || listed.is_some_and(|n| names_equiv(learned, n))
     })
+}
+
+/// Learn the spell called `name`. `false` when the server has no spell file with that name.
+pub fn learn_spell_by_name(registry: &SpellRegistry, spells: &mut Vec<String>, name: &str) -> bool {
+    let Some(spell) = instant_named(registry, name) else {
+        return false;
+    };
+    if !persist_knows_spell(spells, spell) {
+        spells.push(spell.name.clone());
+    }
+    true
+}
+
+/// Forget the spell called `name`, by whatever name or number it was learned. `false` when it
+/// was not known.
+pub fn forget_spell_by_name(
+    registry: &SpellRegistry,
+    spells: &mut Vec<String>,
+    name: &str,
+) -> bool {
+    let before = spells.len();
+    spells
+        .retain(|learned| !persist_knows_spell_name(registry, std::slice::from_ref(learned), name));
+    spells.len() != before
 }
 
 fn required_level(spell: &InstantSpellDef) -> i32 {

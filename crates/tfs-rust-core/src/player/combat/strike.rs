@@ -77,7 +77,14 @@ impl GameWorld {
         }
 
         // `ProbeValue(..., Increase)` — Increase(1) **before** Get() (`crskill.cc:535-544`).
-        let skill_tries = profile.combat_skill_tries(self.config.rate_skill().unwrap_or(1.0));
+        let skill_tries = if learning_active {
+            self.natural_skill_tries(cid, atk_skill_nr)
+        } else {
+            0
+        };
+        if !self.fight_goes_on(cid, target_id) {
+            return;
+        }
         let mut skill_trained = false;
         let mut levels_gained = 0u32;
         let attack_roll = {
@@ -157,6 +164,7 @@ impl GameWorld {
                 secondary: (CombatType::Physical, 0),
             },
             &CombatParams {
+                origin: crate::combat::HitOrigin::Melee,
                 armor: Some(defense_snap.armor),
                 ..CombatParams::default()
             },
@@ -327,8 +335,15 @@ impl GameWorld {
         if !has_shield {
             return;
         }
+        let learning = self
+            .creatures
+            .player(cid)
+            .is_some_and(|p| p.base.learning_points > 0);
+        if !learning {
+            return;
+        }
         let profile = self.mechanics.profile;
-        let skill_tries = profile.combat_skill_tries(self.config.rate_skill().unwrap_or(1.0));
+        let skill_tries = self.natural_skill_tries(cid, crate::player::combat::SkillNr::Shielding);
         let hooks = &self.mechanics.hooks;
         let mut skill_trained = false;
         let mut levels_gained = 0u32;

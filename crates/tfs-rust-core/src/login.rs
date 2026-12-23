@@ -309,7 +309,8 @@ pub fn player_from_loaded(
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,
         death_unjustified: Default::default(),
-        registered_creature_events: HashSet::new(),
+        registered_creature_events: Default::default(),
+        skill_rate_carry: Default::default(),
     }
 }
 

@@ -83,6 +83,10 @@ impl UserData for MonsterRef {
             Ok(crate::lua_creature_id::to_lua(this.creature))
         });
 
+        methods.add_method("registerEvent", |lua, this, name: String| {
+            super::player::register_creature_event(lua, this.creature, name)
+        });
+
         methods.add_method("getName", |_, this, ()| {
             with_ctx(|ctx| {
                 ctx.get_creature(this.creature)

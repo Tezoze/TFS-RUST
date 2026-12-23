@@ -114,6 +114,8 @@ pub struct LuaRuntime {
     /// by [`LuaRuntime::install_pending_creature_events`] (reload stance a).
     pub(crate) creature_events:
         RefCell<HashMap<String, crate::creature_events::RegisteredCreatureEvent>>,
+    /// One bit per `CreatureHook` that some script has.
+    pub(crate) creature_hooks: Cell<u8>,
     /// Revscript `GlobalEvent` registry (name → callback). Replaced wholesale
     /// by [`LuaRuntime::install_pending_global_events`] (reload stance a).
     pub(crate) global_events: RefCell<HashMap<String, crate::global_events::RegisteredGlobalEvent>>,
@@ -273,6 +275,7 @@ impl LuaRuntime {
         crate::combat_enums::register_combat_enums(&lua).map_err(LuaError::Registration)?;
         register_do_challenge_creature(&lua).map_err(LuaError::Registration)?;
         register_do_target_combat(&lua).map_err(LuaError::Registration)?;
+        crate::userdata::area_combat::register(&lua).map_err(LuaError::Registration)?;
 
         // NPC-1: NpcType / NpcDialogue definition builders (no GameWorld).
         register_npc_dialogue(&lua).map_err(LuaError::Registration)?;
@@ -341,6 +344,7 @@ impl LuaRuntime {
             script_files: RefCell::default(),
             npc_travel: RefCell::default(),
             creature_events: RefCell::new(HashMap::new()),
+            creature_hooks: Cell::new(0),
             global_events: RefCell::new(HashMap::new()),
             event_callbacks: RefCell::new(EventCallbackRegistry::default()),
         })
@@ -2098,6 +2102,7 @@ pub(crate) fn register_event_script_bootstrap_with(
         _ => Ok(mlua::Value::Nil),
     })?;
     crate::class_registry::register_class(lua, "Creature", Some(creature_ctor))?;
+    crate::monster_npc_ctors::register_monster_npc_constructors(lua)?;
 
     let globals = lua.globals();
 
@@ -2416,6 +2421,7 @@ fn register_game_api(lua: &Lua) -> Result<(), mlua::Error> {
         lua.create_function(|_, name: String| call_start_raid(name).map_err(mlua::Error::runtime))?,
     )?;
     crate::lua_game::register_game_admin_api(lua, &game)?;
+    crate::lua_game_world::register_game_world_reads(lua, &game)?;
     // `Game.createItem(itemId[, count[, position]])` — `luaGameCreateItem`
     // + `setItemMetatable` (R2: container types return Container userdata).
     game.set(
@@ -2638,11 +2644,11 @@ impl RegisterLuaFunctions for MinimalGlobalFunctions {
             lua.create_function(|_, key: mlua::Value| {
                 let name = config_key_to_lua_number(&key);
                 let Some(name) = name else {
-                    return Ok(Some(0i64));
+                    return Ok(Some(0.0));
                 };
                 Ok(Some(
-                    crate::context::current_ctx(|ctx| ctx.get_config_number(name).unwrap_or(0))
-                        .unwrap_or(0),
+                    crate::context::current_ctx(|ctx| ctx.get_config_number(name).unwrap_or(0.0))
+                        .unwrap_or(0.0),
                 ))
             })?,
         )?;
@@ -2758,6 +2764,7 @@ fn config_key_to_lua_number(key: &mlua::Value) -> Option<&'static str> {
             "rateSkill" | "RATE_SKILL" => Some("rateSkill"),
             "rateLoot" | "RATE_LOOT" => Some("rateLoot"),
             "rateMagic" | "RATE_MAGIC" => Some("rateMagic"),
+            "rateSpawn" | "RATE_SPAWN" => Some("rateSpawn"),
             "killsDayRedSkull" | "KILLS_DAY_RED_SKULL" => Some("killsDayRedSkull"),
             "killsWeekRedSkull" | "KILLS_WEEK_RED_SKULL" => Some("killsWeekRedSkull"),
             "killsMonthRedSkull" | "KILLS_MONTH_RED_SKULL" => Some("killsMonthRedSkull"),
@@ -2771,6 +2778,7 @@ fn config_key_to_lua_number(key: &mlua::Value) -> Option<&'static str> {
             4 => Some("rateSkill"),
             5 => Some("rateLoot"),
             6 => Some("rateMagic"),
+            7 => Some("rateSpawn"),
             // TVP `integer_config_t::HOUSE_PRICE`
             8 => Some("housePriceEachSQM"),
             30 => Some("killsDayRedSkull"),

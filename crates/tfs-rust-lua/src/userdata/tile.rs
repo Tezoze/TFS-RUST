@@ -401,6 +401,8 @@ impl UserData for TileRef {
             }
         });
 
+        crate::userdata::tile_reads::add_tile_read_methods(methods);
+
         // Gap 7b — `__index` fallback so `tile:relocateTo(pos)` /
         // `tile:isCreature()` resolve methods defined as
         // `function Tile.relocateTo(self, ...)` in `data/lib/core/tile.lua`.

@@ -238,6 +238,7 @@ impl GameWorld {
                             full_player_damage: false,
                         };
                         let params = CombatParams {
+                            origin: crate::combat::HitOrigin::Spell,
                             primary_type: CombatType::Physical,
                             dispel: None,
                             apply_condition: Some(cond),
@@ -316,6 +317,10 @@ impl GameWorld {
                 if power < 0 || hp_before <= 0 {
                     return;
                 }
+                let power = self.script_heal(Some(caster_id), target_id, power);
+                let Some(hp_before) = self.creatures.get(target_id).map(|k| k.base().health) else {
+                    return;
+                };
                 let hp_after = hp_before.saturating_add(power).min(max_hp);
                 if let Some(kind) = self.creatures.get_mut(target_id) {
                     kind.base_mut().health = hp_after;
@@ -431,6 +436,7 @@ impl GameWorld {
                             self.send_player_icons_timer_cleared(target_id, ConditionType::Drunk);
                         }
                         let params = CombatParams {
+                            origin: crate::combat::HitOrigin::Spell,
                             primary_type: CombatType::Physical,
                             dispel: None,
                             apply_condition: Some(cond),

@@ -66,6 +66,15 @@ pub fn item_attribute_by_name(lua: &Lua, name: &str) -> Result<Value, mlua::Erro
         "uid" | "uniqueid" => Some(1 << 1),
         "description" => Some(1 << 2),
         "text" => Some(1 << 3),
+        "date" => Some(1 << 4),
+        "writer" => Some(1 << 5),
+        "name" => Some(1 << 6),
+        "article" => Some(1 << 7),
+        "pluralname" => Some(1 << 8),
+        "attack" => Some(1 << 10),
+        "defense" => Some(1 << 11),
+        "extradefense" => Some(1 << 12),
+        "armor" => Some(1 << 13),
         "duration" => Some(1 << 17),
         "charges" => Some(1 << 20),
         _ => None,
@@ -81,7 +90,7 @@ pub fn item_attribute_by_name(lua: &Lua, name: &str) -> Result<Value, mlua::Erro
     }
 }
 
-fn parse_lua_position(pos: Value) -> Result<(u16, u16, u8), mlua::Error> {
+pub(crate) fn parse_lua_position(pos: Value) -> Result<(u16, u16, u8), mlua::Error> {
     match pos {
         Value::UserData(ud) => {
             if let Ok(p) = ud.borrow::<PositionRef>() {

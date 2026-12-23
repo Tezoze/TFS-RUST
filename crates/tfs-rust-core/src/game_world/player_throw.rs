@@ -16,9 +16,11 @@ use crate::ids::{CreatureId, ItemId};
 use crate::inventory::SLOTP_TWO_HAND;
 use crate::player_flags::PLAYER_FLAG_CAN_PUSH_ALL_CREATURES;
 use crate::return_value::ReturnValue;
+use crate::script_events::creature_arg;
 use crate::thing::Thing;
 use crate::tile::flags as tilestate;
 use crate::top_move_772::push_up_a_floor_blocked;
+use tfs_rust_common::script_event::{CallbackKind, EventArg};
 
 impl GameWorld {
     // === B.5: Player Throw (item move from client) ===
@@ -242,6 +244,32 @@ impl GameWorld {
                 && self.creature_is_peaceful(moving_creature))
         {
             return Err(ReturnValue::NotMoveable);
+        }
+
+        // Asked before `check_push_destination`, which already pushes things out of a
+        // monster's way. A script may have moved anyone, so the checks above run again.
+        if self.has_callback(CallbackKind::MoveCreature) {
+            let args = [
+                creature_arg(actor),
+                creature_arg(moving_creature),
+                EventArg::Position(target_pos),
+                EventArg::Position(to_pos),
+            ];
+            let refused = self
+                .run_callback(CallbackKind::MoveCreature, &args)
+                .refuses();
+            if refused
+                || !self.creature_lives(actor)
+                || !self.creature_lives(moving_creature)
+                || self
+                    .creatures
+                    .get(moving_creature)
+                    .is_none_or(|k| k.position() != target_pos)
+                || !self.creature_is_top_move_object(actor, moving_creature, target_pos)
+                || !self.object_in_range(actor, target_pos, 1)
+            {
+                return Ok(());
+            }
         }
 
         // 772 `CheckMapDestination` creature-container arm (`operate.cc:493-532`) —
@@ -542,7 +570,7 @@ impl GameWorld {
     /// Handle the item branch of playerMoveThing.
     // C++ ref: src/game.cpp:905 Game::playerMoveItem
     #[allow(clippy::too_many_arguments)]
-    fn player_move_item(
+    pub(crate) fn player_move_item(
         &mut self,
         _conn_id: ConnId,
         cid: CreatureId,
@@ -708,7 +736,15 @@ impl GameWorld {
                     };
                     // 772 catch-and-swap (cract.cc:607-623): move the occupying dest item
                     // back to the source cylinder, then retry the original move while
-                    // ignoring the swapped item during CheckTopMoveObject/Merge.
+                    // ignoring the swapped item during CheckTopMoveObject/Merge. The scripts
+                    // are asked first, or a refusal would leave the held object thrown out.
+                    self.script_on_move_item(
+                        cid,
+                        item_id,
+                        u16::from(count),
+                        from_cylinder,
+                        to_cylinder,
+                    )?;
                     self.internal_move_item(
                         Some(cid),
                         to_cylinder,

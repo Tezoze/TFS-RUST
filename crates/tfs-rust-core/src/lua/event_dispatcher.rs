@@ -9,18 +9,18 @@ use tfs_rust_common::ItemTypeId;
 
 use crate::actions::ActionRegistry;
 use crate::chat::hooks::{ChannelSpeakResult, ChatChannelHookRegistry};
-use crate::event_dispatcher::{
-    EventCylinder, EventDispatcher, TalkActionResult, TileMoveEventItem,
-};
+use crate::event_dispatcher::{EventDispatcher, TalkActionResult, TileMoveEventItem};
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use crate::talkactions::TalkActionRegistry;
 use slotmap::Key;
 use tfs_rust_common::Position;
+use tfs_rust_common::script_event::{
+    CallbackKind, CreatureHook, EventArg, EventReply, ScriptDamage,
+};
 use tfs_rust_lua::{
-    CallbackRef, CreatureEventKind, DeathEventArgs, EVENT_CALLBACK_ONSPAWN, LuaRuntime,
-    MoveEventKind, MoveEventsRegistry, MoveItemCylinder, load_all_talkaction_scripts,
-    load_scripts_interface,
+    CallbackRef, CreatureEventKind, DeathEventArgs, LuaRuntime, MoveEventKind, MoveEventsRegistry,
+    load_all_talkaction_scripts, load_scripts_interface,
 };
 
 /// Lua-based event dispatcher.
@@ -550,6 +550,7 @@ impl EventDispatcher for LuaEventDispatcher {
     ) {
         let args = DeathEventArgs {
             corpse: death.corpse.map(|c| c.data().as_ffi()),
+            most_damage_killer: death.most_damage_killer.map(|c| c.data().as_ffi()),
             last_hit_unjustified: death.unjustified.last_hit,
             most_damage_unjustified: death.unjustified.most_damage,
         };
@@ -977,79 +978,71 @@ impl EventDispatcher for LuaEventDispatcher {
     }
 
     fn has_monster_spawned_callback(&self) -> bool {
-        self.runtime.has_event_callback(EVENT_CALLBACK_ONSPAWN)
+        self.has_callback(CallbackKind::Spawn)
     }
 
-    fn on_player_move_item(
+    fn has_callback(&self, kind: CallbackKind) -> bool {
+        self.runtime.has_event_callback(kind.id())
+    }
+
+    fn call_callback(&self, kind: CallbackKind, args: &[EventArg]) -> EventReply {
+        self.runtime.call_callback(kind, args).unwrap_or_else(|e| {
+            tracing::error!(?kind, "Lua EventCallback failed: {e}");
+            EventReply::None
+        })
+    }
+
+    fn has_creature_hook(&self, hook: CreatureHook) -> bool {
+        self.runtime.has_creature_hook(hook)
+    }
+
+    fn call_creature_hook(
         &self,
-        player: CreatureId,
-        item: ItemId,
-        count: u16,
-        from_pos: Position,
-        to_pos: Position,
-        from_cylinder: EventCylinder,
-        to_cylinder: EventCylinder,
-    ) -> Result<(), ReturnValue> {
-        let mut rv = Ok(());
-        match self.runtime.call_player_on_move_item(
-            player.data().as_ffi(),
-            item.data().as_ffi(),
-            count,
-            from_pos.x,
-            from_pos.y,
-            from_pos.z,
-            to_pos.x,
-            to_pos.y,
-            to_pos.z,
-            event_cyl_to_lua(from_cylinder),
-            event_cyl_to_lua(to_cylinder),
-        ) {
-            Ok(n) => rv = ReturnValue::from_script_int(n).into_result(),
-            Err(e) => {
-                tracing::error!(?player, ?item, "Lua EventCallback onMoveItem failed: {e}");
-            }
-        }
-
-        rv
+        hook: CreatureHook,
+        names: Option<&[String]>,
+        args: &[EventArg],
+    ) -> EventReply {
+        self.runtime
+            .call_creature_hook(hook, names, args)
+            .unwrap_or_else(|e| {
+                tracing::error!(?hook, "Lua CreatureEvent failed: {e}");
+                EventReply::None
+            })
     }
 
-    fn on_player_item_moved(
+    fn call_health_change(
         &self,
-        player: CreatureId,
-        item: ItemId,
-        count: u16,
-        from_pos: Position,
-        to_pos: Position,
-        from_cylinder: EventCylinder,
-        to_cylinder: EventCylinder,
-    ) {
-        if let Err(e) = self.runtime.call_player_on_item_moved(
-            player.data().as_ffi(),
-            item.data().as_ffi(),
-            count,
-            from_pos.x,
-            from_pos.y,
-            from_pos.z,
-            to_pos.x,
-            to_pos.y,
-            to_pos.z,
-            event_cyl_to_lua(from_cylinder),
-            event_cyl_to_lua(to_cylinder),
-        ) {
-            tracing::error!(?player, ?item, "Lua EventCallback onItemMoved failed: {e}");
-        }
+        names: &[String],
+        creature: CreatureId,
+        attacker: Option<CreatureId>,
+        damage: ScriptDamage,
+        origin: i32,
+    ) -> ScriptDamage {
+        self.runtime
+            .call_health_change(
+                names,
+                creature.data().as_ffi(),
+                attacker.map(|a| a.data().as_ffi()),
+                damage,
+                origin,
+            )
+            .unwrap_or_else(|e| {
+                tracing::error!("Lua CreatureEvent onHealthChange failed: {e}");
+                damage
+            })
     }
 
-    fn on_player_report_bug(&self, player: CreatureId, message: &str, pos: Position, category: u8) {
-        if let Err(e) = self.runtime.call_player_on_report_bug(
-            player.data().as_ffi(),
-            message,
-            pos.x,
-            pos.y,
-            pos.z,
-            category,
-        ) {
-            tracing::error!(?player, "Lua EventCallback onReportBug failed: {e}");
+    fn has_timed_events(&self) -> bool {
+        self.runtime.has_timed_global_events()
+    }
+
+    fn due_timed_events(&self, now_ms: u64, local_seconds: i64) -> Vec<String> {
+        self.runtime.due_global_events(now_ms, local_seconds)
+    }
+
+    fn run_timed_event(&self, name: &str) {
+        if let Err(e) = self.runtime.fire_timed_global_event(name) {
+            tracing::error!(name, "Lua GlobalEvent failed: {e}");
         }
     }
 
@@ -1200,21 +1193,5 @@ fn interpret_channel_speak(value: mlua::Value) -> ChannelSpeakResult {
             ChannelSpeakResult::Retype(n as u8)
         }
         _ => ChannelSpeakResult::Keep,
-    }
-}
-
-fn event_cyl_to_lua(cyl: EventCylinder) -> MoveItemCylinder {
-    match cyl {
-        EventCylinder::Tile(pos) => MoveItemCylinder::Tile {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-        },
-        EventCylinder::Container(id) => MoveItemCylinder::Container {
-            item: id.data().as_ffi(),
-        },
-        EventCylinder::Inventory(id) => MoveItemCylinder::Inventory {
-            player: id.data().as_ffi(),
-        },
     }
 }

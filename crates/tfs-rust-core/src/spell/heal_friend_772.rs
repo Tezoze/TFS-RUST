@@ -140,6 +140,7 @@ impl GameWorld {
                 true,
             ),
         };
+        let amount = self.script_heal(Some(actor), target, amount);
         let health_before = self.creatures.get(target).map_or(0, |k| k.base().health);
         if self.add_health(target, amount).is_err() {
             return false;

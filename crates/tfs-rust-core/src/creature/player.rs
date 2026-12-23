@@ -1,7 +1,7 @@
 //! Player inventory, skills, economy, social — and level-up.
 // C++ reference: `Player` (`player.h` / `player.cpp`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Instant;
 
 use tfs_rust_common::game_packet::{UseItemExPayload, UseItemPayload};
@@ -13,6 +13,7 @@ use crate::ids::ItemId;
 
 use crate::creature::base::CreatureBase;
 use crate::creature::light::{LightInfo, LightMix};
+use crate::creature::script_event_names::ScriptEventNames;
 use crate::creature::vocation::{
     VocationProfile, base_walk_speed, experience_to_next_level, total_experience_for_level,
 };
@@ -405,7 +406,10 @@ pub struct Player {
     pub death_unjustified: crate::death::DeathUnjustified,
     /// TFS `Player::eventsList` — names from `player:registerEvent` (`player.cpp`).
     /// Looked up against the current CreatureEvent name map at dispatch (reload stance a).
-    pub registered_creature_events: HashSet<String>,
+    pub registered_creature_events: ScriptEventNames,
+    /// What `rateSkill` / `rateMagic` left over below one whole try, by TFS skill id (7 is
+    /// magic). Kept while the player is online.
+    pub skill_rate_carry: [f64; 8],
 }
 
 impl Player {

@@ -622,3 +622,11 @@ fn monsters_772_ignore_the_860_overlay() {
         assert_eq!(warlock.health_max, 3200);
     }
 }
+
+#[test]
+fn events_name_the_scripts_of_a_monster() {
+    let src = r#"return { schema = 1, name = "Boss", events = { "BossHit", "BossDeath" } }"#;
+    let boss = parse_monster_lua(src, "boss.lua", &empty_items()).expect("parse");
+    assert_eq!(boss.events, ["BossHit", "BossDeath"]);
+    assert!(parse_file("dragon").events.is_empty());
+}

@@ -26,6 +26,8 @@ impl GameWorld {
             self.net_load_check();
         }
         self.tick_other_minute_jobs();
+        self.script_tick_think(1000);
+        self.script_tick_timed_events();
         for kick in kick {
             self.sessions.idle_kicks.push(kick);
         }

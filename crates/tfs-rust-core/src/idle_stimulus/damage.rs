@@ -54,7 +54,8 @@ impl GameWorld {
         // invulnerable GM, still refreshes the attacker's infight lock, the victim's black
         // `SendMarkCreature`, and `RecordAttack`. Skip pure heals and condition applications.
         // 772 `IsDead` → return 0 (`crmain.cc:488`) before those arms.
-        if self.creatures.get(target).is_some_and(|k| k.base().is_dead) {
+        // A script of an earlier step may also have removed the target.
+        if self.creatures.get(target).is_none_or(|k| k.base().is_dead) {
             return 0;
         }
         // The callers pass `GetCreature(origin)`: poison, fire or a field whose maker has left
@@ -306,6 +307,34 @@ impl GameWorld {
             }
         }
 
+        // `onHealthChange` decides on what is left for the hit points, then `onPrepareDeath`
+        // may refuse the hit that would kill.
+        let mut attacker = attacker;
+        let mut healed_by_script = None;
+        if params.apply_condition.is_none() && params.dispel.is_none() {
+            let before = reduced_damage;
+            if let Some(changed) =
+                self.script_health_change(attacker, target, &before, params.origin)
+            {
+                reduced_damage = changed;
+                if !self.creature_lives(target) {
+                    return mana_absorbed;
+                }
+                attacker = attacker.filter(|&a| self.creatures.contains_key(a));
+                if !healing && reduced_damage.primary.1 + reduced_damage.secondary.1 > 0 {
+                    healed_by_script = self.combat_notify_snapshot(target);
+                }
+            }
+            let lethal = -reduced_damage
+                .primary
+                .1
+                .saturating_add(reduced_damage.secondary.1);
+            if !self.script_allows_death(target, attacker, lethal) {
+                return mana_absorbed;
+            }
+            attacker = attacker.filter(|&a| self.creatures.contains_key(a));
+        }
+
         let stimulus_damage = (-(reduced_damage.primary.1 + reduced_damage.secondary.1)).max(0);
         // 772 `if (Damage > HitPoints) Damage = HitPoints` — `crmain.cc:690-693`.
         // Stimulus already ran on the pre-shield amount. Hit effects use this
@@ -338,6 +367,9 @@ impl GameWorld {
                 credit,
             )
         };
+        if let Some(snapshot) = healed_by_script {
+            self.notify_creature_healed(target, snapshot);
+        }
         if applied {
             // C++ `magic.cc:1512` `CREATURE_SPEED_CHANGED` — announce when a speed-altering
             // condition (haste/paralyze) is applied via spell cast.

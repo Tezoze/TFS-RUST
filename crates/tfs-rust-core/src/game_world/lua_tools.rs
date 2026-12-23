@@ -38,6 +38,10 @@ impl GameWorld {
             // C++ still returns `true` when the player userdata exists.
             return Ok(self.creatures.player(cid).is_some());
         };
+        if self.creatures.player(cid).is_none() {
+            return Ok(false);
+        }
+        let tries = self.script_skill_tries(cid, skill_nr.try_index(), tries);
         let profile = self.mechanics.profile;
         let levels_gained = {
             let hooks = &self.mechanics.hooks;
@@ -193,6 +197,7 @@ impl GameWorld {
             secondary: (CombatType::Undefined, 0),
         };
         let params = CombatParams {
+            origin: crate::combat::HitOrigin::Spell,
             primary_type: combat_type,
             dispel: None,
             apply_condition: None,

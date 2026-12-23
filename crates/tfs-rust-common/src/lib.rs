@@ -15,6 +15,9 @@ pub mod protocol_opcodes;
 pub mod protocol_version;
 pub mod saturate;
 pub mod script_context;
+pub mod script_event;
+pub mod script_info;
+mod script_queries;
 
 pub use conn_id::ConnId;
 pub use data_paths::DataPaths;
@@ -44,4 +47,10 @@ pub use script_context::{
     ScriptCreatureRef, ScriptCylinder, ScriptHouseData, ScriptInstantSpell, ScriptItemData,
     ScriptItemId, ScriptItemRef, ScriptOutfit, ScriptPlayerGuild, ScriptThing, ScriptTownData,
     WeaponCombatParams, remere_attr,
+};
+pub use script_info::{
+    ScriptItemTypeInfo, ScriptLootInfo, ScriptMonsterTypeInfo, ScriptVocationInfo,
+};
+pub use script_queries::{
+    ScriptCreatureCounts, ScriptDamageEntry, ScriptPlayerStat, ScriptSpectatorQuery,
 };

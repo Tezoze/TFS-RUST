@@ -47,8 +47,10 @@ use crate::login_out::{
     MapDescribeCtx, creature_omitted_from_other_clients, creature_wire_id, map_tile_content_into,
 };
 use crate::return_value::ReturnValue;
+use crate::script_events::creature_arg;
 use crate::tile::{CreatureStackIndex, CreatureStackSnapshot, creature_stack_pos_for_viewer};
 use tfs_rust_common::ConnId;
+use tfs_rust_common::script_event::{CallbackKind, EventArg};
 
 /// C++ `cylinder.h` — `Tile::queryAdd` / `internalMoveCreature` flags.
 pub(crate) const FLAG_NOLIMIT: u32 = 1 << 0;
@@ -749,6 +751,17 @@ impl GameWorld {
         match self.creatures.get_mut(cid) {
             Some(CreatureKind::Player(p)) => p.last_activity = now,
             _ => return,
+        }
+        // Asked before the turn is queued, so a refused one leaves a walk alone.
+        if self
+            .run_callback(
+                CallbackKind::Turn,
+                &[creature_arg(cid), EventArg::int(dir as u8)],
+            )
+            .refuses()
+            || self.creatures.player(cid).is_none()
+        {
+            return;
         }
         self.creature_todo_add(cid, crate::creature::todo::CreatureAction::Rotate { dir });
         self.todo_start(cid);

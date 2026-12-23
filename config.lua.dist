@@ -63,10 +63,14 @@ killsWeekBanishment = 10
 killsMonthBanishment = 20
 banDaysLength = 30
 
--- Rates. expStages = false → flat rateExp. true → experienceStages table.
+-- Rates: 1 is the original speed, fractions work (1.5).
+-- rateSkill: weapon skills, shielding and fishing. rateMagic: magic level.
+-- rateLoot: the chance of each loot entry, not its amount. A monster gets its loot when it
+-- appears. rateSpawn: 2 brings killed monsters back twice as fast.
+-- expStages = false → flat rateExp. true → experienceStages table.
 rateExp = 5
-rateSkill = 3
-rateLoot = 2
+rateSkill = 1
+rateLoot = 1
 rateMagic = 3
 rateSpawn = 1
 expStages = false

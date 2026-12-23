@@ -280,9 +280,45 @@ pub fn call_lua_set_custom_attribute(item_id: u64, key: String, value: i64) -> S
     with_script_host(|host| host.item_set_custom_attribute(item_id, key, value))
 }
 
-/// `item:setAttribute(ITEM_ATTRIBUTE_DESCRIPTION, text)`.
-pub fn call_lua_set_description(item_id: u64, text: String) -> ScriptResult<()> {
-    with_script_host(|host| host.item_set_description(item_id, text))
+/// `item:setAttribute(ITEM_ATTRIBUTE_*, text)`.
+pub fn call_lua_set_text_attribute(
+    item_id: u64,
+    attr_bits: u32,
+    text: String,
+) -> ScriptResult<bool> {
+    with_script_host(|host| host.item_set_text_attribute(item_id, attr_bits, text))
+}
+
+/// `item:setAttribute(ITEM_ATTRIBUTE_*, number)`.
+pub fn call_lua_set_int_attribute(item_id: u64, attr_bits: u32, value: i64) -> ScriptResult<bool> {
+    with_script_host(|host| host.item_set_int_attribute(item_id, attr_bits, value))
+}
+
+/// `item:removeAttribute(ITEM_ATTRIBUTE_*)`.
+pub fn call_lua_remove_attribute(item_id: u64, attr_bits: u32) -> ScriptResult<bool> {
+    with_script_host(|host| host.item_remove_attribute(item_id, attr_bits))
+}
+
+/// `item:setCustomAttribute(key, value)`.
+pub fn call_lua_set_custom_value(
+    item_id: u64,
+    key: String,
+    value: tfs_rust_common::ScriptAttrValue,
+) -> ScriptResult<bool> {
+    with_script_host(|host| host.item_set_custom_value(item_id, key, value))
+}
+
+/// `item:removeCustomAttribute(key)`.
+pub fn call_lua_remove_custom_attribute(item_id: u64, key: &str) -> ScriptResult<bool> {
+    with_script_host(|host| host.item_remove_custom_attribute(item_id, key))
+}
+
+/// `item:setDestination(position)`.
+pub fn call_lua_set_destination(
+    item_id: u64,
+    dest: tfs_rust_common::Position,
+) -> ScriptResult<bool> {
+    with_script_host(|host| host.item_set_destination(item_id, dest))
 }
 
 /// 772 `player:feed(amount)` — refill `food_remaining` (`moveuse.cc:1846`).
@@ -393,6 +429,11 @@ pub fn call_lua_item_transform(item_id: u64, new_type: u16, sub_type: i32) -> Sc
 /// `area_offsets`, checks `throw_possible` per tile, and applies damage.
 pub fn call_combat_execute(request: CombatExecuteRequest) -> ScriptResult<()> {
     with_script_host(|host| host.combat_execute(request))
+}
+
+/// `doAreaCombat(...)`.
+pub fn call_area_combat(request: CombatExecuteRequest) -> ScriptResult<()> {
+    with_script_host(|host| host.area_combat(request))
 }
 
 /// `doChallengeCreature(creature, target)` — PC-3a Phase 6.
@@ -756,6 +797,15 @@ pub fn call_lua_send_tutorial(creature_id: u64, tutorial_id: u8) -> ScriptResult
     with_script_host(|host| host.player_send_tutorial(creature_id, tutorial_id))
 }
 
+/// `player:sendExtendedOpcode(opcode, buffer)`.
+pub fn call_lua_send_extended_opcode(
+    creature_id: u64,
+    opcode: u8,
+    buffer: &str,
+) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_send_extended_opcode(creature_id, opcode, buffer))
+}
+
 /// `player:addMapMark(pos, icon, text)` — the 8.2 automap mark.
 pub fn call_lua_add_map_mark(
     creature_id: u64,
@@ -1008,6 +1058,71 @@ pub fn call_lua_gm_spell(
 /// `player:addSkillLevel(skill, levels)` / `player:addMagicLevel(levels)`.
 pub fn call_lua_add_skill_levels(creature_id: u64, skill: i32, levels: i32) -> ScriptResult<bool> {
     with_script_host(|host| host.player_add_skill_levels(creature_id, skill, levels))
+}
+
+/// `creature:setHealth(health)`. A player keeps at least 1; a monster or NPC dies at 0.
+pub fn call_creature_set_health(creature_id: u64, health: i32) -> ScriptResult<bool> {
+    with_script_host(|host| host.creature_set_health(creature_id, health))
+}
+
+/// `creature:setMaxHealth(maxHealth)`, at least 1. Health above it is cut down.
+pub fn call_creature_set_max_health(creature_id: u64, max_health: i32) -> ScriptResult<bool> {
+    with_script_host(|host| host.creature_set_max_health(creature_id, max_health))
+}
+
+/// `creature:changeSpeed(delta)`, kept until changed back or until the player logs out.
+pub fn call_creature_change_speed(creature_id: u64, delta: i32) -> ScriptResult<bool> {
+    with_script_host(|host| host.creature_change_speed(creature_id, delta))
+}
+
+/// `creature:setTarget(creature or nil)`.
+pub fn call_creature_set_target(creature_id: u64, target: Option<u64>) -> ScriptResult<bool> {
+    with_script_host(|host| host.creature_set_target(creature_id, target))
+}
+
+/// `creature:setDropLoot(bool)`, monsters only.
+pub fn call_creature_set_drop_loot(creature_id: u64, drop_loot: bool) -> ScriptResult<bool> {
+    with_script_host(|host| host.creature_set_drop_loot(creature_id, drop_loot))
+}
+
+/// `player:setMaxMana(maxMana)`. Mana above it is cut down.
+pub fn call_player_set_max_mana(creature_id: u64, max_mana: i32) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_set_max_mana(creature_id, max_mana))
+}
+
+/// `player:setCapacity(capacity)`, in hundredths of an ounce like `getCapacity`.
+pub fn call_player_set_capacity(creature_id: u64, capacity: i32) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_set_capacity(creature_id, capacity))
+}
+
+/// `player:addMoney(amount)`, in coins.
+pub fn call_player_add_money(creature_id: u64, amount: i32) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_add_money(creature_id, amount))
+}
+
+/// `player:save()`: queued, written by the database thread.
+pub fn call_player_save(creature_id: u64) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_save(creature_id))
+}
+
+/// `player:learnSpell(name)`. `false` for a spell the server does not have.
+pub fn call_player_learn_spell(creature_id: u64, name: &str) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_learn_spell(creature_id, name))
+}
+
+/// `player:forgetSpell(name)`. `false` when the player did not know it.
+pub fn call_player_forget_spell(creature_id: u64, name: &str) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_forget_spell(creature_id, name))
+}
+
+/// `player:addBlessing(index)` / `removeBlessing(index)`. `false` when nothing changed.
+pub fn call_player_set_blessing(creature_id: u64, index: i32, on: bool) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_set_blessing(creature_id, index, on))
+}
+
+/// `player:openChannel(id)`: is the player in the channel afterwards.
+pub fn call_player_open_channel(creature_id: u64, channel_id: u16) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_open_channel(creature_id, channel_id))
 }
 
 /// `player:setAccountType(type)`.

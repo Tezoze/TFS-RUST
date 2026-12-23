@@ -28,6 +28,17 @@ impl WorldClock {
         }
     }
 
+    /// The local wall clock as seconds, days included: `onTime` scripts compare with it.
+    pub(crate) fn local_seconds(&self) -> i64 {
+        match self.lab_real_base_unix {
+            Some(_) => self.real_unix(),
+            None => {
+                let now = chrono::Local::now();
+                now.timestamp() + i64::from(now.offset().local_minus_utc())
+            }
+        }
+    }
+
     /// `GetRealTime`: the hour and minute of [`Self::real_unix`] (UTC in the lab, whose
     /// oracle runs with `TZ=UTC`).
     pub(crate) fn real_hour_minute(&self) -> (u32, u32) {

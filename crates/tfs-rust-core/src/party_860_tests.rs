@@ -127,14 +127,14 @@ fn pooled_experience_is_split_evenly_rounded_up_with_the_bonus() {
     world.player_party_share_experience(a, true);
     set_active(&mut world, &[a, b]);
     // Only Alice hit the creature; 101 * 105% / 2 = 53.025 -> 54 each.
-    let got = crate::death::pool_shared_experience(&world, vec![(a, 101)], 101);
+    let got = crate::death::pool_shared_experience(&mut world, vec![(a, 101)], 101);
     assert_eq!(got, vec![(a, 54), (b, 54)]);
     // "more than 20": a 20-experience creature gets no bonus; 21 / 2 -> 11.
-    let got = crate::death::pool_shared_experience(&world, vec![(a, 21)], 20);
+    let got = crate::death::pool_shared_experience(&mut world, vec![(a, 21)], 20);
     assert_eq!(got, vec![(a, 11), (b, 11)]);
     // Inactive: everyone keeps their own share.
     world.clock.round_nr += 200;
-    let got = crate::death::pool_shared_experience(&world, vec![(a, 101)], 101);
+    let got = crate::death::pool_shared_experience(&mut world, vec![(a, 101)], 101);
     assert_eq!(got, vec![(a, 101)]);
 }
 

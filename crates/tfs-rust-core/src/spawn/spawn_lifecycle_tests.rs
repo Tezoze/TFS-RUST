@@ -60,6 +60,7 @@ fn rat_type() -> MonsterType {
         max_summons: 0,
         summons: Vec::new(),
         talk_texts: Vec::new(),
+        events: Vec::new(),
     }
 }
 
@@ -659,6 +660,34 @@ fn respawn_1098_stays_fixed() {
     }
 }
 
+/// `rateSpawn` 2 is twice as fast in both models, and never below one round.
+#[test]
+fn rate_spawn_divides_the_delay() {
+    use crate::formulas::RespawnModel;
+    let mut world = beat_driven_test_world();
+    let set = |world: &mut GameWorld, rate: &str| {
+        world.config = std::rc::Rc::new(
+            crate::config::ConfigManager::from_source(&format!("rateSpawn = {rate}"), "test")
+                .unwrap(),
+        );
+    };
+    set(&mut world, "2");
+    world.mechanics.profile.respawn_model = RespawnModel::Fixed;
+    assert_eq!(world.compute_respawn_delay_rounds(60_000), 30);
+    world.mechanics.profile.respawn_model = RespawnModel::Monsterhome772;
+    for _ in 0..50 {
+        assert!((15..=30).contains(&world.compute_respawn_delay_rounds(60_000)));
+    }
+    set(&mut world, "0.5");
+    for _ in 0..50 {
+        assert!((60..=120).contains(&world.compute_respawn_delay_rounds(60_000)));
+    }
+    set(&mut world, "1000");
+    assert_eq!(world.compute_respawn_delay_rounds(60_000), 1);
+    world.mechanics.profile.respawn_model = RespawnModel::Fixed;
+    assert_eq!(world.compute_respawn_delay_rounds(60_000), 1);
+}
+
 fn poison_spider_type() -> MonsterType {
     MonsterType {
         name: "Poison Spider".into(),
@@ -692,6 +721,7 @@ fn poison_spider_type() -> MonsterType {
         max_summons: 0,
         summons: Vec::new(),
         talk_texts: Vec::new(),
+        events: Vec::new(),
     }
 }
 

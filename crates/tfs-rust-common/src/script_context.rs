@@ -3,6 +3,10 @@
 //! C++ reference: `LuaScriptInterface` read accessors resolving userdata IDs to game objects.
 
 use crate::Position;
+use crate::script_info::{ScriptItemTypeInfo, ScriptMonsterTypeInfo, ScriptVocationInfo};
+use crate::script_queries::{
+    ScriptCreatureCounts, ScriptDamageEntry, ScriptPlayerStat, ScriptSpectatorQuery,
+};
 
 /// Lua / script creature handle (`slotmap` key bits as u64).
 pub type ScriptCreatureId = u64;
@@ -435,6 +439,147 @@ pub trait ScriptContext {
         None
     }
 
+    /// `creature:isDead()`: dead, the body not yet taken away. `None` when it is gone.
+    fn creature_is_dead(&self, creature_id: ScriptCreatureId) -> Option<bool> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `creature:canSee(pos)`: is the square on this creature's screen.
+    fn creature_can_see_position(&self, creature_id: ScriptCreatureId, pos: Position) -> bool {
+        let _ = (creature_id, pos);
+        false
+    }
+
+    /// `creature:getBaseSpeed()`: without equipment, haste and script changes.
+    fn get_creature_base_speed(&self, creature_id: ScriptCreatureId) -> Option<i32> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `creature:hasCondition(type[, subId])`. No `sub_id` matches every sub id.
+    fn creature_has_condition(
+        &self,
+        creature_id: ScriptCreatureId,
+        ctype: i32,
+        sub_id: Option<u32>,
+    ) -> bool {
+        let _ = (creature_id, ctype, sub_id);
+        false
+    }
+
+    /// `creature:getTarget()`: who this creature attacks.
+    fn get_creature_target(&self, creature_id: ScriptCreatureId) -> Option<ScriptCreatureId> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `creature:getFollowCreature()`: who this creature walks after.
+    fn get_creature_follow(&self, creature_id: ScriptCreatureId) -> Option<ScriptCreatureId> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `creature:getDamageMap()`: who hurt this creature. `None` when it is gone.
+    fn get_creature_damage_map(
+        &self,
+        creature_id: ScriptCreatureId,
+    ) -> Option<Vec<ScriptDamageEntry>> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `player:getMaxMana()` and the other plain numbers of a player.
+    fn get_player_stat(
+        &self,
+        creature_id: ScriptCreatureId,
+        stat: ScriptPlayerStat,
+    ) -> Option<u64> {
+        let _ = (creature_id, stat);
+        None
+    }
+
+    /// `player:getSkillTries(skill)`. Skill 7 (magic) gives the mana spent.
+    fn get_player_skill_tries(&self, creature_id: ScriptCreatureId, skill: i32) -> Option<u64> {
+        let _ = (creature_id, skill);
+        None
+    }
+
+    /// `player:getSkillPercent(skill)`: progress to the next level. Skill 7 is magic.
+    fn get_player_skill_percent(&self, creature_id: ScriptCreatureId, skill: i32) -> Option<u8> {
+        let _ = (creature_id, skill);
+        None
+    }
+
+    /// `player:canLearnSpell(name)`: level, magic level and vocation fit.
+    fn player_can_learn_spell(&self, creature_id: ScriptCreatureId, name: &str) -> bool {
+        let _ = (creature_id, name);
+        false
+    }
+
+    /// `player:hasBlessing(index)`, from 1.
+    fn player_has_blessing(&self, creature_id: ScriptCreatureId, index: i32) -> bool {
+        let _ = (creature_id, index);
+        false
+    }
+
+    /// `monster:getSpawnPosition()`.
+    fn get_monster_spawn_position(&self, creature_id: ScriptCreatureId) -> Option<Position> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `monster:isIdle()`: asleep because no player is near.
+    fn monster_is_idle(&self, creature_id: ScriptCreatureId) -> Option<bool> {
+        let _ = creature_id;
+        None
+    }
+
+    /// `Monster(name)`: the first living monster with this name.
+    fn get_monster_by_name(&self, name: &str) -> Option<ScriptCreatureId> {
+        let _ = name;
+        None
+    }
+
+    /// `Npc(name)`: the first NPC with this name.
+    fn get_npc_by_name(&self, name: &str) -> Option<ScriptCreatureId> {
+        let _ = name;
+        None
+    }
+
+    /// `Game.getSpectators(...)`: living creatures in a box, always in the same order.
+    fn find_spectators(&self, query: ScriptSpectatorQuery) -> Vec<ScriptCreatureId> {
+        let _ = query;
+        Vec::new()
+    }
+
+    /// `Game.getPlayerCount()` / `getMonsterCount()` / `getNpcCount()`.
+    fn creature_counts(&self) -> ScriptCreatureCounts {
+        ScriptCreatureCounts::default()
+    }
+
+    /// `Game.getTowns()`: town ids, lowest first.
+    fn list_town_ids(&self) -> Vec<u32> {
+        Vec::new()
+    }
+
+    /// `Game.getGameState()`: a `GAME_STATE_*` number.
+    fn get_game_state(&self) -> Option<i32> {
+        None
+    }
+
+    /// `Game.getWaypointPositionByName(name)`: a waypoint of the map.
+    fn get_waypoint_position(&self, name: &str) -> Option<Position> {
+        let _ = name;
+        None
+    }
+
+    /// `party:getInvitees()`.
+    fn get_party_invitees(&self, party_id: u32) -> Vec<ScriptCreatureId> {
+        let _ = party_id;
+        Vec::new()
+    }
+
     /// `npc:getSpeechBubble()` — the NPC's speech bubble type.
     fn get_npc_speech_bubble(&self, npc_id: ScriptCreatureId) -> Option<u8> {
         let _ = npc_id;
@@ -580,6 +725,61 @@ pub trait ScriptContext {
     ) -> Option<ScriptAttrValue> {
         let _ = (item_id, key);
         None
+    }
+
+    /// `item:getAttribute` for the text attributes (`TEXT`, `WRITER`, `NAME`, ...): empty
+    /// when unset, `None` for a gone item or a bit that is not a text.
+    fn item_get_text_attribute(&self, item_id: ScriptItemId, attr_bits: u32) -> Option<String> {
+        let _ = (item_id, attr_bits);
+        None
+    }
+
+    /// `item:getDestination()`: `None` when the item is no teleport or has no destination.
+    fn item_get_destination(&self, item_id: ScriptItemId) -> Option<Position> {
+        let _ = item_id;
+        None
+    }
+
+    /// The `ItemType` numbers and flags in one read.
+    fn get_item_type_info(&self, item_type: u16) -> Option<ScriptItemTypeInfo> {
+        let _ = item_type;
+        None
+    }
+
+    /// The `MonsterType` numbers, flags and loot in one read.
+    fn get_monster_type_info(&self, name: &str) -> Option<ScriptMonsterTypeInfo> {
+        let _ = name;
+        None
+    }
+
+    /// The `Vocation` texts and numbers in one read.
+    fn get_vocation_info(&self, vocation_id: i32) -> Option<ScriptVocationInfo> {
+        let _ = vocation_id;
+        None
+    }
+
+    /// Tries (or mana, for `SKILL_MAGLEVEL`) from `level - 1` to `level`.
+    fn get_vocation_required_tries(&self, vocation_id: i32, skill: i32, level: i32) -> Option<u64> {
+        let _ = (vocation_id, skill, level);
+        None
+    }
+
+    /// `guild:getMembersOnline()`.
+    fn get_guild_members_online(&self, guild_id: u32) -> Vec<ScriptCreatureId> {
+        let _ = guild_id;
+        Vec::new()
+    }
+
+    /// `position:isSightClear(to)`: may something be thrown from here to there.
+    fn is_sight_clear(&self, from: Position, to: Position) -> bool {
+        let _ = (from, to);
+        false
+    }
+
+    /// `tile:getItemCountById(itemId[, subType])`: ground included, `-1` = any subtype.
+    fn tile_get_item_count_by_id(&self, pos: Position, item_type: u16, sub_type: i32) -> u32 {
+        let _ = (pos, item_type, sub_type);
+        0
     }
 
     /// `tile:getTopVisibleThing([creature])` — `Tile::getTopVisibleThing` (`tile.cpp`).
@@ -1211,8 +1411,8 @@ pub trait ScriptContext {
         None
     }
 
-    /// `config.lua` integer (`housePriceEachSQM`, …) — `ConfigManager::getNumber`.
-    fn get_config_number(&self, key: &str) -> Option<i64> {
+    /// `config.lua` number (`housePriceEachSQM`, `rateLoot`, …) — `configManager.getNumber`.
+    fn get_config_number(&self, key: &str) -> Option<f64> {
         let _ = key;
         None
     }

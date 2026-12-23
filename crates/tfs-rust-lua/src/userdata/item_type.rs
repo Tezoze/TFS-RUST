@@ -158,6 +158,8 @@ impl UserData for ItemTypeRef {
                 .and_then(|r| r)
         });
 
+        crate::userdata::type_info::add_item_type_info_methods(methods);
+
         // Gap 7b — `__index` fallback so `itemtype:usesSlot(slot)` resolves
         // `function ItemType.usesSlot(self, ...)` from `data/lib/core/itemtype.lua`.
         // Native methods above keep priority. C++ `LuaScriptInterface::registerClass`.

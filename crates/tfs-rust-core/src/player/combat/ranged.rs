@@ -318,7 +318,10 @@ impl GameWorld {
                 primary: (damage_type, -damage),
                 secondary: (damage_type, 0),
             },
-            &CombatParams::default(),
+            &CombatParams {
+                origin: crate::combat::HitOrigin::Ranged,
+                ..CombatParams::default()
+            },
         );
         // M2 — Use the real `Damage` scalar (includes mana-shield absorb).
         let damage_done = damage_scalar;
@@ -515,7 +518,14 @@ impl GameWorld {
         // a try that levels the skill rolls with the new `Act`. `LearningPoints -= 1` follows.
         // On hit, `GetAttackDamage` → `ProbeValue(..., Increase)` is a **second** try
         // (`crcombat.cc:803`, `crskill.cc:535-538`) — even when Lua `onUseWeapon` owns damage.
-        let skill_tries = profile.combat_skill_tries(self.config.rate_skill().unwrap_or(1.0));
+        let skill_tries = if learning_active {
+            self.natural_skill_tries(cid, crate::player::combat::SkillNr::Distance)
+        } else {
+            0
+        };
+        if !self.fight_goes_on(cid, target_id) {
+            return RangedAttackResult::Rearm;
+        }
         let mut skill_trained = false;
         let mut levels_gained = 0u32;
         if learning_active
@@ -551,6 +561,18 @@ impl GameWorld {
             drop_pos = target_pos;
 
             // `GetAttackDamage` skill side-effect — second Increase while LP still > 0.
+            let learning = self
+                .creatures
+                .player(cid)
+                .is_some_and(|p| p.base.learning_points > 0);
+            let skill_tries = if learning {
+                self.natural_skill_tries(cid, crate::player::combat::SkillNr::Distance)
+            } else {
+                0
+            };
+            if !self.fight_goes_on(cid, target_id) {
+                return RangedAttackResult::Rearm;
+            }
             if let Some(p) = self.creatures.player_mut(cid)
                 && p.base.learning_points > 0
             {
@@ -640,6 +662,7 @@ impl GameWorld {
                         secondary: (CombatType::Physical, 0),
                     },
                     &CombatParams {
+                        origin: crate::combat::HitOrigin::Ranged,
                         armor: Some(armor_value),
                         ..CombatParams::default()
                     },
@@ -870,6 +893,10 @@ impl GameWorld {
         fragility: u8,
     ) {
         let roll = self.parity_rng.rand_mod(100) as u8;
+        // A script of the shot may have taken the ammunition out of the hand.
+        if self.get_player_inventory_item(cid, slot) != Some(iid) {
+            return;
+        }
         if roll < fragility {
             self.decrement_inventory_item(cid, slot, iid);
             return;

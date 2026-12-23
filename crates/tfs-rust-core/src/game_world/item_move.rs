@@ -373,7 +373,11 @@ impl GameWorld {
             rv?;
         }
 
-        if let Some(actor) = acting_player
+        if ignore.is_some() {
+            // The second half of a swap: the scripts were asked before the first
+            // (`player_throw.rs`).
+            crate::player::move_policy::on_player_move_item(self, item_id, &to_work)?;
+        } else if let Some(actor) = acting_player
             && self.creatures.player(actor).is_some()
         {
             let rv = crate::lua::scope::fire_on_player_move_item(
@@ -986,6 +990,10 @@ impl GameWorld {
                 from_cylinder,
                 to_work,
             );
+        }
+        // A script may have deleted it.
+        if !self.items.contains_key(dest_id) {
+            return Ok(dest_id);
         }
         self.notify_trades(dest_id);
         // 772 `Move`: `if(ObjType.getFlag(CONTAINER)) CloseContainer(Obj, false)` before

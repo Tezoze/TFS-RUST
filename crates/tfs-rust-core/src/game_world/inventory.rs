@@ -39,8 +39,10 @@ use crate::item::look::{
 use crate::player_inventory_notifications::NotificationParent;
 use crate::player_inventory_util::{InventoryItemRef, ItemCylinder};
 use crate::return_value::ReturnValue;
+use crate::script_events::{creature_arg, item_arg};
 use crate::thing::LookTarget;
 use slotmap::Key;
+use tfs_rust_common::script_event::{CallbackKind, EventArg};
 use tfs_rust_lua::{ScriptError, ScriptResult};
 
 impl GameWorld {
@@ -687,23 +689,6 @@ impl GameWorld {
         }
     }
 
-    /// `item:setAttribute(ITEM_ATTRIBUTE_DESCRIPTION, text)`: the look line of this item
-    /// (8.5 engraved wedding ring). An empty text removes it.
-    pub fn lua_script_set_description(&mut self, item_u64: u64, text: String) -> ScriptResult<()> {
-        let iid = self
-            .resolve_item_u64(item_u64)
-            .ok_or(ScriptError::ItemNotFound)?;
-        let item = self.items.get_mut(iid).ok_or(ScriptError::ItemNotFound)?;
-        if text.is_empty() {
-            if let Some(attrs) = item.attributes.as_deref_mut() {
-                attrs.reset_description();
-            }
-        } else {
-            item.set_description(text);
-        }
-        Ok(())
-    }
-
     /// 772 `player:feed(amount)` — refill `food_remaining` (`moveuse.cc:1846`
     /// `SetTimer(SKILL_FED, CurFoodTime + ObjFoodTime, ...)`).
     ///
@@ -852,6 +837,10 @@ impl GameWorld {
             .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let is_player = self.creatures.player(cid).is_some();
+        // A player at 0 hit points is not killed here, so nothing is asked.
+        if !is_player && !self.script_allows_death(cid, None, health_change.saturating_neg()) {
+            return Ok(());
+        }
         let max_hp = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.effective_max_health(),
             Some(kind) => kind.base().max_health,
@@ -863,6 +852,10 @@ impl GameWorld {
                 .get_mut(cid)
                 .ok_or(ScriptError::CreatureNotFound)?;
             if kind.base().health <= 0 && health_change > 0 {
+                return Ok(());
+            }
+            // A script of `onDeath` or `onKill` that hits the body must not kill it again.
+            if !is_player && kind.base().is_dead {
                 return Ok(());
             }
             let before = kind.base().health;
@@ -897,13 +890,10 @@ impl GameWorld {
         creature_u64: u64,
         amount: u64,
     ) -> ScriptResult<()> {
-        use crate::config::ConfigManager;
-
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or(ScriptError::CreatureNotFound)?;
-        let magic_tries =
-            ConfigManager::scale_tries(amount, self.config.rate_magic().unwrap_or(1.0));
+        let magic_tries = self.natural_magic_tries(cid, amount);
         let profile = self.mechanics.profile;
         let (levels_gained, new_maglevel) = {
             let hooks = &self.mechanics.hooks;
@@ -1490,6 +1480,16 @@ impl GameWorld {
             return;
         }
         let look_d = look_distance_tfs(player_pos, thing_pos);
+        let thing = match &target {
+            LookTarget::Creature(id) => creature_arg(*id),
+            LookTarget::Item(id) => item_arg(*id),
+            LookTarget::Ground(_) => self
+                .map
+                .get_tile(thing_pos)
+                .and_then(|t| t.body().ground_item)
+                .map_or(EventArg::Nil, item_arg),
+        };
+        let looks_at_self = matches!(&target, LookTarget::Creature(id) if *id == cid);
 
         // Track item ids for GM/God extras (ItemID / ActionID / UniqueID).
         let mut gm_item_type: Option<u16> = None;
@@ -1599,6 +1599,17 @@ impl GameWorld {
             msg
         };
 
+        let args = [
+            creature_arg(cid),
+            thing,
+            EventArg::Position(pos),
+            // TFS `Game::playerLookAt`: -1 for the player's own body.
+            EventArg::int(if looks_at_self { -1 } else { look_d }),
+            EventArg::Text(msg.clone()),
+        ];
+        let Some(msg) = self.script_look_text(CallbackKind::Look, &args, msg) else {
+            return;
+        };
         self.enqueue_outgoing(conn_id, send_text_message_simple(22, &msg).into_bytes());
     }
 

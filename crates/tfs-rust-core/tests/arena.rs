@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
 use slotmap::SlotMap;
@@ -156,7 +156,8 @@ fn test_player(name: &str, guid: u32, pos: Position) -> Player {
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,
         death_unjustified: Default::default(),
-        registered_creature_events: HashSet::new(),
+        registered_creature_events: Default::default(),
+        skill_rate_carry: Default::default(),
     }
 }
 

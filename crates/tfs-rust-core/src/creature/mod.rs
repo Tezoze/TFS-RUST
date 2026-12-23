@@ -17,6 +17,7 @@ pub(crate) mod monster_inventory;
 mod move_possible;
 mod npc;
 mod player;
+pub(crate) mod script_event_names;
 pub mod vocation;
 
 pub use base::{ChaseMode, CombatList, CombatListEntry, CreatureBase, DamageMap, Outfit};

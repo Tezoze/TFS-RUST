@@ -44,6 +44,7 @@ pub(crate) const REQUIRED_CLASS_GLOBALS: &[&str] = &[
     "Container",
     "Creature",
     "Game",
+    "Guild",
     "Item",
     "ItemType",
     "Monster",
@@ -92,7 +93,7 @@ pub(crate) const HELPER_CTOR_CLASSES: &[&str] = &[
 /// so a Lua override on the class table cannot silently shadow an engine
 /// method — no manual priority to assert.
 ///
-/// Only userdata whose class table is extended by the data pack are listed.
+/// Classes the data pack or an owner's own scripts may extend are listed.
 /// `Spell` / `Weapon` / `Condition` have no `function <Class>:method(...)`
 /// consumers in `data/`, so they are intentionally absent (no speculative
 /// fallbacks).
@@ -110,6 +111,11 @@ pub(crate) const ITEM_TYPE_INDEX_CHAIN: &[&str] = &["ItemType"];
 pub(crate) const POSITION_INDEX_CHAIN: &[&str] = &["Position"];
 pub(crate) const COMBAT_INDEX_CHAIN: &[&str] = &["Combat"];
 pub(crate) const VOCATION_INDEX_CHAIN: &[&str] = &["Vocation"];
+pub(crate) const NPC_INDEX_CHAIN: &[&str] = &["Npc", "Creature"];
+pub(crate) const PARTY_INDEX_CHAIN: &[&str] = &["Party"];
+pub(crate) const GUILD_INDEX_CHAIN: &[&str] = &["Guild"];
+pub(crate) const TOWN_INDEX_CHAIN: &[&str] = &["Town"];
+pub(crate) const MONSTER_TYPE_INDEX_CHAIN: &[&str] = &["MonsterType"];
 
 /// `__index` fallback for userdata — walk a declared class chain (first
 /// non-nil hit wins) so `tile:relocateTo(pos)` resolves a method defined as
@@ -557,8 +563,7 @@ impl<T> UserDataFields<T> for RecordingRegistry<'_, T> {
 /// created here.
 pub(crate) fn register_engine_class_tables(lua: &Lua) -> Result<(), mlua::Error> {
     // `Monster` / `Npc` — event hooks (`function Monster:onDropLoot`, …). The
-    // data pack also calls `Npc()` / `Monster()` as constructors; those are a
-    // separate gap — the table must exist first for method definitions.
+    // constructors are attached by `monster_npc_ctors`.
     register_class(lua, "Monster", None)?;
     register_class(lua, "Npc", None)?;
     // `Item` / `Container` — `data/lib/core/{item,container}.lua` method defs.
@@ -570,6 +575,8 @@ pub(crate) fn register_engine_class_tables(lua: &Lua) -> Result<(), mlua::Error>
     register_class(lua, "Party", None)?;
     register_class(lua, "Teleport", None)?;
     register_class(lua, "Vocation", None)?;
+    // `Guild` has no constructor; the table is there for `function Guild:method(...)`.
+    register_class(lua, "Guild", None)?;
     Ok(())
 }
 
@@ -704,6 +711,26 @@ mod tests {
             .unwrap()
             .to_string();
         assert_eq!(v, "creature", "falls through Player → Creature");
+    }
+
+    #[test]
+    fn an_npc_reaches_methods_added_to_npc_and_creature() {
+        let runtime = crate::runtime::LuaRuntime::new().expect("runtime init");
+        let lua = &runtime.lua;
+        let npc = lua
+            .create_userdata(crate::userdata::NpcRef(1))
+            .expect("npc");
+        lua.globals().set("npc", npc).expect("global");
+        let (a, b, missing): (i32, i32, bool) = lua
+            .load(
+                "function Npc:foo() return 1 end
+                function Creature:foo() return 0 end
+                function Creature:bar() return 2 end
+                return npc:foo(), npc:bar(), npc.nothing == nil",
+            )
+            .eval()
+            .expect("eval");
+        assert_eq!((a, b, missing), (1, 2, true));
     }
 
     #[test]

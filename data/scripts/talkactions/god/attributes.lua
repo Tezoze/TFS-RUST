@@ -36,7 +36,7 @@ function talkaction.onSay(player, words, param)
 			return false
 		end
 
-		if not thing:setAttribute(attribute, value) then
+		if not thing:setAttribute(attributeId, value) then
 			player:sendTextMessage(MESSAGE_STATUS_CONSOLE_BLUE, "Could not set attribute.")
 			return false
 		end

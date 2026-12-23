@@ -77,6 +77,8 @@ impl UserData for CreatureRef {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         add_identity_and_storage_methods(methods);
         super::player_admin::add_progress_and_admin_methods(methods);
+        super::creature_state::add_creature_state_methods(methods);
+        super::player_state::add_player_state_methods(methods);
         super::guild::add_player_guild_methods(methods);
         add_money_stamina_outfit_methods(methods);
         add_magic_and_vitals_methods(methods);
@@ -1242,6 +1244,15 @@ fn add_status_and_appearance_methods<M: UserDataMethods<CreatureRef>>(methods: &
         crate::lua_mutation::call_lua_send_tutorial(this.0, id).map_err(mlua::Error::runtime)
     });
 
+    // `player:sendExtendedOpcode(opcode, buffer)`: false when the client is no OTClient.
+    methods.add_method(
+        "sendExtendedOpcode",
+        |_, this, (opcode, buffer): (u8, String)| {
+            crate::lua_mutation::call_lua_send_extended_opcode(this.0, opcode, &buffer)
+                .map_err(mlua::Error::runtime)
+        },
+    );
+
     // `player:addMapMark(pos, icon[, text])`: 8.2 automap mark (`0xDD`).
     methods.add_method(
         "addMapMark",
@@ -1482,25 +1493,7 @@ fn add_summon_movement_and_event_methods<M: UserDataMethods<CreatureRef>>(method
 
     // `player:registerEvent(name)` — TFS `luaPlayerRegisterEvent` (`luascript.cpp`).
     methods.add_method("registerEvent", |lua, this, name: String| {
-        if crate::creature_events::is_blocked_creature_event_name(&name) {
-            tracing::warn!(
-                name = %name,
-                "registerEvent ignored (DropLoot/RegenerateStamina are not registrable)"
-            );
-            return Ok(false);
-        }
-        let known = lua
-            .globals()
-            .get::<Option<mlua::Table>>("_creature_event_registry")
-            .ok()
-            .flatten()
-            .and_then(|t| t.get::<Option<bool>>(name.as_str()).ok().flatten())
-            .unwrap_or(false);
-        if !known {
-            tracing::warn!(name = %name, "registerEvent: unknown CreatureEvent");
-            return Ok(false);
-        }
-        call_player_register_creature_event(this.0, name, true).map_err(mlua::Error::runtime)
+        register_creature_event(lua, this.0, name)
     });
 
     methods.add_method("unregisterEvent", |_, this, name: String| {
@@ -1878,3 +1871,30 @@ pub fn return_value_message(code: i32) -> String {
 #[cfg(test)]
 #[path = "player_tests.rs"]
 mod tests;
+
+/// `creature:registerEvent(name)`: `false` for a name no script has.
+pub(super) fn register_creature_event(
+    lua: &mlua::Lua,
+    creature: u64,
+    name: String,
+) -> mlua::Result<bool> {
+    if crate::creature_events::is_blocked_creature_event_name(&name) {
+        tracing::warn!(
+            name = %name,
+            "registerEvent ignored (DropLoot/RegenerateStamina are not registrable)"
+        );
+        return Ok(false);
+    }
+    let known = lua
+        .globals()
+        .get::<Option<mlua::Table>>("_creature_event_registry")
+        .ok()
+        .flatten()
+        .and_then(|t| t.get::<Option<bool>>(name.as_str()).ok().flatten())
+        .unwrap_or(false);
+    if !known {
+        tracing::warn!(name = %name, "registerEvent: unknown CreatureEvent");
+        return Ok(false);
+    }
+    call_player_register_creature_event(creature, name, true).map_err(mlua::Error::runtime)
+}

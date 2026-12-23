@@ -65,6 +65,10 @@ impl GameWorld {
             None => return Err(ScriptError::CreatureNotFound),
         };
         if life {
+            let amount = self.script_heal(None, cid, amount);
+            if !self.creatures.contains_key(cid) {
+                return Ok(());
+            }
             if health_before > 0 {
                 self.clear_paralyze_after_heal_spell(cid, health_before);
             }

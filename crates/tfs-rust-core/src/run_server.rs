@@ -100,6 +100,9 @@ pub(crate) fn load_config() -> anyhow::Result<StartConfig> {
     let config = Rc::new(
         ConfigManager::load(Path::new(&config_path)).map_err(|e| anyhow::anyhow!("config: {e}"))?,
     );
+    config
+        .check_rates()
+        .map_err(|e| anyhow::anyhow!("config rates: {e}"))?;
     let net_cfg = NetConfig::from_config(config.as_ref())
         .map_err(|e| anyhow::anyhow!("config network settings: {e}"))?;
     let password_hash = password_hash_config_from(config.as_ref())

@@ -1,8 +1,7 @@
 -- Bench hunt pressure — map-wide monster deaths scaled to online count.
 -- LOAD TEST ONLY: loads only with `loadTestScripts = true` in config.lua.
--- Dual: same file on Rust and TVP. Not GlobalEvent:interval — Rust does not
--- dispatch :interval / onThink (lesson: globalevents engine owns timers).
--- Startup + addEvent; kill via addHealth(-max) like pack `/killall`.
+-- Dual: same file on Rust and TVP. Uses startup + addEvent, not
+-- GlobalEvent:interval. Kill via addHealth(-max) like pack `/killall`.
 
 HuntPressure = HuntPressure or {}
 HuntPressure.ids = HuntPressure.ids or {}

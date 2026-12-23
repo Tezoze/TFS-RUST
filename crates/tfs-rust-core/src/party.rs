@@ -14,6 +14,8 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::login_out::creature_wire_id;
 use crate::return_value::ReturnValue;
+use crate::script_events::creature_arg;
+use tfs_rust_common::script_event::{CallbackKind, EventArg};
 
 const MAX_PARTY_MEMBERS: usize = 10;
 const MAX_PARTY_INVITES: usize = 10;
@@ -316,7 +318,7 @@ impl GameWorld {
             .get(&party_id)
             .is_some_and(|p| p.members.len() == 1 && p.invited.is_empty());
         if should_disband {
-            self.disband_party(party_id);
+            self.disband_party(party_id, false);
         }
     }
 
@@ -343,6 +345,24 @@ impl GameWorld {
             self.send_party_info(guest, format!("{host_name} has not invited you."));
             return;
         };
+
+        // Asked only for a join that would go through (TFS `Game::playerJoinParty`).
+        let may_join = self
+            .parties
+            .get(&party_id)
+            .is_some_and(|p| p.is_invited(guest) && p.members.len() < MAX_PARTY_MEMBERS);
+        if may_join
+            && (self
+                .run_callback(
+                    CallbackKind::PartyJoin,
+                    &[EventArg::Party(party_id), creature_arg(guest)],
+                )
+                .refuses()
+                || self.creatures.player(guest).is_none()
+                || self.player_has_party(guest, true))
+        {
+            return;
+        }
 
         let accepted = {
             let Some(party) = self.parties.get_mut(&party_id) else {
@@ -468,6 +488,17 @@ impl GameWorld {
             return;
         };
 
+        let refused = self
+            .run_callback(
+                CallbackKind::PartyLeave,
+                &[EventArg::Party(party_id), creature_arg(member)],
+            )
+            .refuses();
+        // Nobody stays in a party after leaving the game.
+        if (refused && !forced) || self.player_party_id(member) != Some(party_id) {
+            return;
+        }
+
         let (member_count, invite_count, is_leader) = {
             let Some(party) = self.parties.get(&party_id) else {
                 return;
@@ -480,7 +511,7 @@ impl GameWorld {
         };
 
         if member_count == 1 || (member_count == 2 && invite_count == 0) {
-            self.disband_party(party_id);
+            self.disband_party(party_id, forced);
             return;
         }
 
@@ -770,7 +801,14 @@ impl GameWorld {
         }
     }
 
-    fn disband_party(&mut self, party_id: u32) {
+    /// `forced`: a script cannot refuse.
+    fn disband_party(&mut self, party_id: u32, forced: bool) {
+        let refused = self
+            .run_callback(CallbackKind::PartyDisband, &[EventArg::Party(party_id)])
+            .refuses();
+        if refused && !forced {
+            return;
+        }
         let Some(party) = self.parties.remove(&party_id) else {
             return;
         };

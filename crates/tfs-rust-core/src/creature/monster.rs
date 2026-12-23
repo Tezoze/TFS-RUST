@@ -1,13 +1,13 @@
 //! Monster AI (native Rust; Lua `onThink` only if registered).
 // C++ reference: `monster.cpp` `Monster::onThink`, `searchTarget`, `getDistanceStep`.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 use tfs_rust_common::ItemTypeId;
 
 use crate::creature::base::CreatureBase;
 use crate::creature::monster_combat::{MonsterSpell, combat_from_monster_type};
 use crate::creature::monster_inventory::MonsterInventory;
+use crate::creature::script_event_names::ScriptEventNames;
 use crate::ids::CreatureId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::BloodType;
@@ -101,6 +101,8 @@ pub struct MonsterAiConfig {
     /// 772 `RaceData[].Talk` text list — `<voices><voice sentence="…"/></voices>`
     /// (`crnonpl.cc:2442`, `crmain.cc:1551`). Empty = no broadcast (gate still draws for RNG parity).
     pub talk_texts: Arc<[String]>,
+    /// `CreatureEvent` names of the monster file (`events`).
+    pub events: Arc<[String]>,
 }
 
 impl Default for MonsterAiConfig {
@@ -143,6 +145,7 @@ impl Default for MonsterAiConfig {
             elements: ElementModifiers::default(),
             spells: Vec::new(),
             talk_texts: Arc::from([]),
+            events: Arc::from([]),
         }
     }
 }
@@ -186,6 +189,7 @@ impl From<MonsterTypeFlags> for MonsterAiConfig {
             elements: ElementModifiers::default(),
             spells: Vec::new(),
             talk_texts: Arc::from([]),
+            events: Arc::from([]),
         }
     }
 }
@@ -217,6 +221,7 @@ impl MonsterAiConfig {
         cfg.elements = combat.elements;
         cfg.spells = combat.spells;
         cfg.talk_texts = Arc::from(mtype.talk_texts.clone());
+        cfg.events = Arc::from(mtype.events.clone());
         // 772 `RaceData[].Talks` is the count of `Talk` entries (`crmain.cc:1552`).
         cfg.talks = cfg.talk_texts.len().min(u8::MAX as usize) as u8;
         cfg
@@ -242,7 +247,7 @@ pub struct Monster {
     pub ai_phase: MonsterAiPhase,
     pub think_interval_ms: u32,
     /// Script event names. Native idle still runs when `onThink` is registered.
-    pub registered_events: HashSet<String>,
+    pub registered_creature_events: ScriptEventNames,
     pub target_distance: i32,
     pub run_away_health: i32,
     pub static_attack_chance: u32,
@@ -379,7 +384,7 @@ impl Monster {
             start_position,
             ai_phase: MonsterAiPhase::Idle,
             think_interval_ms: 1000,
-            registered_events: HashSet::new(),
+            registered_creature_events: ScriptEventNames::from_names(&config.events),
             target_distance: config.target_distance,
             run_away_health: config.run_away_health,
             static_attack_chance: config.static_attack_chance,

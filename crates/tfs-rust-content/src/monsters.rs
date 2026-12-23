@@ -267,6 +267,8 @@ pub struct MonsterType {
     ///   Each entry may carry a `#y `/`#Y ` prefix (decompile yell marker, `crnonpl.cc:2450`) — the
     ///   idle talk path strips it and switches to `TALKTYPE_MONSTER_YELL` on hit.
     pub talk_texts: Vec<String>,
+    /// `events = { "Name" }`: the `CreatureEvent`s a new monster is registered for.
+    pub events: Vec<String>,
 }
 
 impl MonsterType {

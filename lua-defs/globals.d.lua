@@ -12,6 +12,7 @@ function closeShopWindow(...) end
 function createCombatArea(...) end
 function debugPrint(...) end
 function destroyItem(...) end
+function doAreaCombat(...) end
 function doChallengeCreature(...) end
 function doRelocate(...) end
 function doTargetCombat(...) end

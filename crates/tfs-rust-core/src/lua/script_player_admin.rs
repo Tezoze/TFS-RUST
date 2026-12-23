@@ -18,6 +18,7 @@ use tfs_rust_lua::ScriptResult;
 
 /// TFS `SKILL_MAGLEVEL` (`enums.h:294`).
 const SKILL_MAGLEVEL: i32 = 7;
+use crate::player::progress::SKILL_LEVEL;
 
 impl GameWorld {
     /// `player:getExperience()`.
@@ -46,6 +47,14 @@ impl GameWorld {
             return Ok(false);
         };
         let model = self.mechanics.profile.step_speed;
+        if self.creatures.player(cid).is_none() {
+            return Ok(false);
+        }
+        let amount = if remove {
+            self.script_lose_experience(cid, amount)
+        } else {
+            self.script_gain_experience(cid, None, amount, amount)
+        };
         let Some(p) = self.creatures.player_mut(cid) else {
             return Ok(false);
         };
@@ -61,6 +70,7 @@ impl GameWorld {
             self.announce_creature_speed(cid);
             self.player_check_combat_values(cid);
         }
+        self.script_on_advance(cid, SKILL_LEVEL, old_level as u32, new_level as u32);
         if new_level > old_level {
             self.send_player_advance_message(
                 cid,

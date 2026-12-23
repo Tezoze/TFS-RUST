@@ -119,9 +119,60 @@ pub trait ScriptHost {
         value: i64,
     ) -> ScriptResult<()>;
 
-    /// `item:setAttribute(ITEM_ATTRIBUTE_DESCRIPTION, text)`: the item's own description
-    /// (`ItemAttributes::set_description`); empty clears it.
-    fn item_set_description(&mut self, item_id: u64, text: String) -> ScriptResult<()>;
+    /// `item:setAttribute` for a text; empty removes it. `false` = gone item or no text bit.
+    fn item_set_text_attribute(
+        &mut self,
+        item_id: u64,
+        attr_bits: u32,
+        text: String,
+    ) -> ScriptResult<bool> {
+        let _ = (item_id, attr_bits, text);
+        Err("item_set_text_attribute: not supported by this host".into())
+    }
+
+    /// `item:setAttribute` for a number. `false` = gone item or not writable.
+    fn item_set_int_attribute(
+        &mut self,
+        item_id: u64,
+        attr_bits: u32,
+        value: i64,
+    ) -> ScriptResult<bool> {
+        let _ = (item_id, attr_bits, value);
+        Err("item_set_int_attribute: not supported by this host".into())
+    }
+
+    /// `item:removeAttribute(ITEM_ATTRIBUTE_*)`.
+    fn item_remove_attribute(&mut self, item_id: u64, attr_bits: u32) -> ScriptResult<bool> {
+        let _ = (item_id, attr_bits);
+        Err("item_remove_attribute: not supported by this host".into())
+    }
+
+    /// `item:setCustomAttribute(key, value)`, keeping the value's type.
+    fn item_set_custom_value(
+        &mut self,
+        item_id: u64,
+        key: String,
+        value: tfs_rust_common::ScriptAttrValue,
+    ) -> ScriptResult<bool> {
+        let _ = (item_id, key, value);
+        Err("item_set_custom_value: not supported by this host".into())
+    }
+
+    /// `item:removeCustomAttribute(key)`: `true` when the item had it.
+    fn item_remove_custom_attribute(&mut self, item_id: u64, key: &str) -> ScriptResult<bool> {
+        let _ = (item_id, key);
+        Err("item_remove_custom_attribute: not supported by this host".into())
+    }
+
+    /// `item:setDestination(position)`: `false` when the item is no teleport.
+    fn item_set_destination(
+        &mut self,
+        item_id: u64,
+        dest: tfs_rust_common::Position,
+    ) -> ScriptResult<bool> {
+        let _ = (item_id, dest);
+        Err("item_set_destination: not supported by this host".into())
+    }
 
     /// 772 `SKILL_FED` refill — `player:feed(amount)` adds to `food_remaining`
     /// (`moveuse.cc:1846` `SetTimer(SKILL_FED, CurFoodTime + ObjFoodTime, ...)`).
@@ -226,6 +277,12 @@ pub trait ScriptHost {
     /// `throw_possible`, and applies damage via `combat_execute_with_stimulus`.
     /// C++ reference: `luascript.cpp:13198` `luaCombatExecute` → `Combat::doCombat`.
     fn combat_execute(&mut self, request: CombatExecuteRequest) -> ScriptResult<()>;
+
+    /// `doAreaCombat(...)`: like [`Self::combat_execute`], but outside the running spell.
+    fn area_combat(&mut self, request: CombatExecuteRequest) -> ScriptResult<()> {
+        let _ = request;
+        Err("area_combat: not supported by this host".into())
+    }
 
     /// `doChallengeCreature(creature, target)` — PC-3a Phase 6.
     /// C++ `luaDoChallengeCreature` → `Monster::challengeCreature` (`monster.cpp:2070`).
@@ -557,6 +614,17 @@ pub trait ScriptHost {
         Err("player_send_tutorial: not supported by this host".into())
     }
 
+    /// `player:sendExtendedOpcode(opcode, buffer)`. `false` when the client is no OTClient.
+    fn player_send_extended_opcode(
+        &mut self,
+        creature_id: u64,
+        opcode: u8,
+        buffer: &str,
+    ) -> ScriptResult<bool> {
+        let _ = (creature_id, opcode, buffer);
+        Err("player_send_extended_opcode: not supported by this host".into())
+    }
+
     /// `player:addMapMark(pos, icon, text)`: the 8.2 automap mark `0xDD`. `false` when the
     /// client has none.
     fn player_add_map_mark(
@@ -795,6 +863,89 @@ pub trait ScriptHost {
     ) -> ScriptResult<bool> {
         let _ = (creature_id, skill, levels);
         Err("player_add_skill_levels: not supported by this host".into())
+    }
+
+    /// `creature:setHealth(health)`. A player keeps at least 1; a monster or NPC dies at 0.
+    fn creature_set_health(&mut self, creature_id: u64, health: i32) -> ScriptResult<bool> {
+        let _ = (creature_id, health);
+        Err("creature_set_health: not supported by this host".into())
+    }
+
+    /// `creature:setMaxHealth(maxHealth)`, at least 1. Health above it is cut down.
+    fn creature_set_max_health(&mut self, creature_id: u64, max_health: i32) -> ScriptResult<bool> {
+        let _ = (creature_id, max_health);
+        Err("creature_set_max_health: not supported by this host".into())
+    }
+
+    /// `creature:changeSpeed(delta)`, kept until changed back or until the player logs out.
+    fn creature_change_speed(&mut self, creature_id: u64, delta: i32) -> ScriptResult<bool> {
+        let _ = (creature_id, delta);
+        Err("creature_change_speed: not supported by this host".into())
+    }
+
+    /// `creature:setTarget(creature or nil)`.
+    fn creature_set_target(&mut self, creature_id: u64, target: Option<u64>) -> ScriptResult<bool> {
+        let _ = (creature_id, target);
+        Err("creature_set_target: not supported by this host".into())
+    }
+
+    /// `creature:setDropLoot(bool)`, monsters only.
+    fn creature_set_drop_loot(&mut self, creature_id: u64, drop_loot: bool) -> ScriptResult<bool> {
+        let _ = (creature_id, drop_loot);
+        Err("creature_set_drop_loot: not supported by this host".into())
+    }
+
+    /// `player:setMaxMana(maxMana)`. Mana above it is cut down.
+    fn player_set_max_mana(&mut self, creature_id: u64, max_mana: i32) -> ScriptResult<bool> {
+        let _ = (creature_id, max_mana);
+        Err("player_set_max_mana: not supported by this host".into())
+    }
+
+    /// `player:setCapacity(capacity)`, in hundredths of an ounce like `getCapacity`.
+    fn player_set_capacity(&mut self, creature_id: u64, capacity: i32) -> ScriptResult<bool> {
+        let _ = (creature_id, capacity);
+        Err("player_set_capacity: not supported by this host".into())
+    }
+
+    /// `player:addMoney(amount)`, in coins.
+    fn player_add_money(&mut self, creature_id: u64, amount: i32) -> ScriptResult<bool> {
+        let _ = (creature_id, amount);
+        Err("player_add_money: not supported by this host".into())
+    }
+
+    /// `player:save()`: queued, written by the database thread.
+    fn player_save(&mut self, creature_id: u64) -> ScriptResult<bool> {
+        let _ = creature_id;
+        Err("player_save: not supported by this host".into())
+    }
+
+    /// `player:learnSpell(name)`. `false` for a spell the server does not have.
+    fn player_learn_spell(&mut self, creature_id: u64, name: &str) -> ScriptResult<bool> {
+        let _ = (creature_id, name);
+        Err("player_learn_spell: not supported by this host".into())
+    }
+
+    /// `player:forgetSpell(name)`. `false` when the player did not know it.
+    fn player_forget_spell(&mut self, creature_id: u64, name: &str) -> ScriptResult<bool> {
+        let _ = (creature_id, name);
+        Err("player_forget_spell: not supported by this host".into())
+    }
+
+    /// `player:addBlessing(index)` / `removeBlessing(index)`. `false` when nothing changed.
+    fn player_set_blessing(
+        &mut self,
+        creature_id: u64,
+        index: i32,
+        on: bool,
+    ) -> ScriptResult<bool> {
+        let _ = (creature_id, index, on);
+        Err("player_set_blessing: not supported by this host".into())
+    }
+
+    /// `player:openChannel(id)`: is the player in the channel afterwards.
+    fn player_open_channel(&mut self, creature_id: u64, channel_id: u16) -> ScriptResult<bool> {
+        let _ = (creature_id, channel_id);
+        Err("player_open_channel: not supported by this host".into())
     }
 
     /// `player:setAccountType(type)` — TFS `luaPlayerSetAccountType`; also

@@ -213,6 +213,24 @@ pub(crate) fn combat_type_from_lua(value: i32) -> CombatType {
     }
 }
 
+/// The `COMBAT_*` value scripts see, the other way of [`combat_type_from_lua`].
+pub(crate) fn combat_type_to_lua(kind: CombatType) -> i32 {
+    match kind {
+        CombatType::Undefined => 0,
+        CombatType::Physical => 1,
+        CombatType::Energy | CombatType::EnergyPeriodic => 2,
+        CombatType::Earth | CombatType::PoisonPeriodic => 4,
+        CombatType::Fire | CombatType::FirePeriodic => 8,
+        CombatType::LifeDrain => 32,
+        CombatType::ManaDrain => 64,
+        CombatType::Healing => 128,
+        CombatType::Drown => 256,
+        CombatType::Ice => 512,
+        CombatType::Holy => 1024,
+        CombatType::Death => 2048,
+    }
+}
+
 /// TFS `const.h` / `combatTileEffects` field & wall item ids.
 const ITEM_FIREFIELD_PVP_FULL: ItemTypeId = ItemTypeId(2118);
 const ITEM_FIREFIELD_PVP_MEDIUM: ItemTypeId = ItemTypeId(2119);
@@ -583,6 +601,7 @@ impl GameWorld {
                     };
                     // Dispel is applied after damage so heal+paralyze-clear both work.
                     let params = CombatParams {
+                        origin: crate::combat::HitOrigin::Spell,
                         primary_type: combat_type,
                         dispel: None,
                         apply_condition: None,

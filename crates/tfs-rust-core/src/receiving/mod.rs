@@ -17,7 +17,9 @@ use tokio::sync::mpsc::Receiver;
 use tracing::trace;
 
 use crate::game_world::GameWorld;
+use crate::script_events::creature_arg;
 use tfs_rust_common::PlayerGuid;
+use tfs_rust_common::script_event::{CallbackKind, CreatureHook, EventArg};
 
 /// Game-thread pending commands with receive Instant (OBS-1 command age).
 pub(crate) type PendingQueue = VecDeque<(Instant, GameCommand)>;
@@ -60,9 +62,14 @@ pub(crate) fn handle_game_packet(
             }
         }
         GamePacket::ExtendedOpcode { opcode, buffer } => {
-            world
-                .protocol_hooks
-                .extended_opcode(conn_id, opcode, buffer);
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                let args = [
+                    creature_arg(cid),
+                    EventArg::int(opcode),
+                    EventArg::Text(buffer),
+                ];
+                world.run_creature_hook(CreatureHook::ExtendedOpcode, cid, &args);
+            }
         }
         GamePacket::Move(dir) => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
@@ -288,12 +295,14 @@ pub(crate) fn handle_game_packet(
                 let pos = payload
                     .position
                     .unwrap_or_else(|| world.creatures.get(cid).map_or_default(|k| k.position()));
-                crate::lua::scope::fire_on_player_report_bug(
-                    world,
-                    cid,
-                    &payload.message,
-                    pos,
-                    payload.category,
+                world.run_callback(
+                    CallbackKind::ReportBug,
+                    &[
+                        creature_arg(cid),
+                        EventArg::Text(payload.message),
+                        EventArg::Position(pos),
+                        EventArg::int(payload.category),
+                    ],
                 );
             }
         }

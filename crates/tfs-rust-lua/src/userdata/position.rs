@@ -137,6 +137,33 @@ impl UserData for PositionRef {
                 && this.z <= se_z)
         });
 
+        // `luaPositionGetDistance`: the largest of the x, y and z differences.
+        methods.add_method("getDistance", |_, this, to: Value| {
+            let (x, y, z) = parse_position_arg(&to)?;
+            Ok(this
+                .x
+                .abs_diff(x)
+                .max(this.y.abs_diff(y))
+                .max(u16::from(this.z.abs_diff(z))))
+        });
+
+        // `position:isSightClear(to[, floorCheck = true])` — `luaPositionIsSightClear`. The
+        // server's own throw rule (772 `ThrowPossible`), so it agrees with spells and
+        // missiles. With `floorCheck` another floor is never in sight.
+        methods.add_method(
+            "isSightClear",
+            |_, this, (to, floor_check): (Value, Option<bool>)| {
+                let (x, y, z) = parse_position_arg(&to)?;
+                if floor_check.unwrap_or(true) && z != this.z {
+                    return Ok(false);
+                }
+                let from = tfs_rust_common::Position::new(this.x, this.y, this.z);
+                let to = tfs_rust_common::Position::new(x, y, z);
+                crate::context::current_ctx(|ctx| ctx.is_sight_clear(from, to))
+                    .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+            },
+        );
+
         // `Position + offset` — doors.lua shoves with `Position(-1,0,0)` style offsets.
         // Right-hand Position stores wrapped u16 for negatives (`(-1i64) as u16`);
         // interpret as i16 so absolute + offset works (TFS Position is int32).
@@ -198,7 +225,7 @@ impl UserData for PositionRef {
     }
 }
 
-fn parse_position_arg(value: &Value) -> Result<(u16, u16, u8), mlua::Error> {
+pub(crate) fn parse_position_arg(value: &Value) -> Result<(u16, u16, u8), mlua::Error> {
     match value {
         Value::UserData(ud) => {
             let p = ud.borrow::<PositionRef>()?;

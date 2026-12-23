@@ -88,6 +88,8 @@ impl UserData for VocationRef {
             Ok(Value::UserData(ud))
         });
 
+        crate::userdata::type_info::add_vocation_info_methods(methods);
+
         methods.add_meta_method(MetaMethod::Index, |lua, _this, key: mlua::LuaString| {
             crate::class_registry::class_index_lookup(
                 lua,

@@ -421,17 +421,14 @@ impl GameWorld {
             );
             self.enqueue_outgoing(*conn, pkt.into_bytes());
         }
-        // Pass 2: `Creature::onCreatureSay` (all spectators incl. speaker) +
-        // `Events::eventCreatureOnHear` (excludes speaker). Both default to no-ops
-        // until the NPC/creaturescript Lua runtime lands (chat plan §2.5); the call
-        // sites are wired now so the trait dispatch doesn't need revisiting later.
+        // Pass 2: `Creature::onCreatureSay` (all spectators incl. speaker), then
+        // `Events::eventCreatureOnHear` (excludes the speaker).
         for (_conn, viewer) in &viewers {
             self.events
                 .on_creature_say(*viewer, speaker, speak_type, text);
-            if *viewer != speaker {
-                self.events.on_hear(*viewer, speaker, text, speak_type);
-            }
         }
+        let hearers: Vec<CreatureId> = viewers.iter().map(|v| v.1).collect();
+        self.script_on_hear(&hearers, speaker, text, speak_type);
     }
 
     /// TFS `Game::playerWhisper` — `gameserver/src/game.cpp:3400-3422`.
@@ -482,10 +479,9 @@ impl GameWorld {
         for (_conn, viewer, _viewer_pos) in &viewers {
             self.events
                 .on_creature_say(*viewer, speaker, speak_type, text);
-            if *viewer != speaker {
-                self.events.on_hear(*viewer, speaker, text, speak_type);
-            }
         }
+        let hearers: Vec<CreatureId> = viewers.iter().map(|v| v.1).collect();
+        self.script_on_hear(&hearers, speaker, text, speak_type);
     }
 
     /// TFS `Game::internalCreatureSay` yell path — `gameserver/src/game.cpp:3518-3544`.
@@ -532,10 +528,9 @@ impl GameWorld {
         for (_conn, viewer, _viewer_pos) in &viewers {
             self.events
                 .on_creature_say(*viewer, speaker, speak_type, text);
-            if *viewer != speaker {
-                self.events.on_hear(*viewer, speaker, text, speak_type);
-            }
         }
+        let hearers: Vec<CreatureId> = viewers.iter().map(|v| v.1).collect();
+        self.script_on_hear(&hearers, speaker, text, speak_type);
     }
 
     /// Queue raw packet bytes for a connection (built by `tfs-rust-net` outgoing helpers).

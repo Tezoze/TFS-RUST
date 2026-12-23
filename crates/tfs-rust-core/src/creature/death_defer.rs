@@ -10,6 +10,9 @@ use crate::creature::{CreatureKind, MonsterInventory, MonsterState};
 use crate::game_world::GameWorld;
 use crate::game_world::lifecycle::LogoutPossible;
 use crate::ids::{CreatureId, ItemId};
+use crate::player::progress::SKILL_LEVEL;
+use crate::script_events::{creature_arg, item_arg};
+use tfs_rust_common::script_event::CallbackKind;
 
 /// TFS `CONST_ME_POFF` / 772 `EFFECT_POFF` — despawn puff (`crmain.cc` `~TMonster` !IsDead).
 const MAGIC_EFFECT_POFF: u8 = 3;
@@ -288,6 +291,7 @@ impl GameWorld {
                 crate::death::DeathEventInfo {
                     corpse,
                     unjustified,
+                    ..Default::default()
                 },
             );
         }
@@ -338,9 +342,24 @@ impl GameWorld {
         });
         if let Some(corpse) = corpse {
             self.protect_corpse_loot(corpse, victim);
-            if let Some(owner) = loot_owner {
-                self.send_loot_message(victim, owner, corpse);
+            let has_loot = !loot_destroyed
+                && self
+                    .creatures
+                    .monster(victim)
+                    .is_some_and(|m| m.base.drop_loot);
+            if has_loot {
+                self.run_callback(
+                    CallbackKind::DropLoot,
+                    &[creature_arg(victim), item_arg(corpse)],
+                );
             }
+        }
+        // A script may have taken the corpse away.
+        let corpse = corpse.filter(|&c| self.items.contains_key(c));
+        if let Some(corpse) = corpse
+            && let Some(owner) = loot_owner
+        {
+            self.send_loot_message(victim, owner, corpse);
         }
 
         if let Some(m) = self.creatures.monster(victim) {
@@ -370,6 +389,12 @@ impl GameWorld {
                 ..Default::default()
             };
             self.run_handle_creature_death(victim, !race_corpse, false, Some(on_death), None);
+        } else if is_summon && !is_player {
+            let on_death = crate::death::DeathEventInfo {
+                corpse,
+                ..Default::default()
+            };
+            crate::death::fire_on_death(self, victim, on_death);
         }
 
         if is_player {
@@ -472,6 +497,12 @@ impl GameWorld {
                     leveled.push(victim);
                 }
             }
+            self.script_on_advance(
+                grant.cid,
+                SKILL_LEVEL,
+                grant.old_level.max(0).unsigned_abs(),
+                grant.new_level.max(0).unsigned_abs(),
+            );
             let is_player = self.creatures.player(grant.cid).is_some();
             if is_player && grant.new_level > grant.old_level {
                 self.send_player_advance_message(

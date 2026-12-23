@@ -59,6 +59,19 @@ fn is_two_handed(it: &ItemType) -> bool {
 }
 
 impl GameWorld {
+    /// `draw` is `random(0, 999)`; `probability + 1` of its values drop the entry. `rateLoot`
+    /// multiplies that number. A part of a value left over is drawn for on its own, so a rate
+    /// of 1 draws what the original does.
+    fn loot_entry_drops(&self, draw: i32, probability: i32, rate: f64) -> bool {
+        let hits = f64::from((probability + 1).clamp(0, 1000)) * rate;
+        let whole = hits.floor();
+        let draw = f64::from(draw);
+        draw < whole
+            || (draw == whole
+                && hits > whole
+                && f64::from(self.parity_random(0, 999)) < (hits - whole) * 1000.0)
+    }
+
     /// Roll the spawn inventory of a monster that has no master (crnonpl.cc:2050).
     pub fn roll_monster_spawn_loot(&mut self, monster_id: CreatureId, loot: &[LootBlock]) {
         match self.creatures.get(monster_id) {
@@ -74,12 +87,14 @@ impl GameWorld {
         else {
             return;
         };
+        let rate = self.config.rate_loot().unwrap_or(1.0);
         // The data pack lists each race's loot last-first relative to the 7.72 `.mon`
         // `Inventory`, which the ctor rolls in file order (crnonpl.cc:2054).
         for block in loot.iter().rev() {
             // `random(0, 999) > Probability` skips; the draw happens for every entry.
             let probability = (block.chance * 1000) / tfs_rust_content::monsters::MAX_LOOTCHANCE;
-            if self.parity_random(0, 999) > probability {
+            let draw = self.parity_random(0, 999);
+            if !self.loot_entry_drops(draw, probability, rate) {
                 continue;
             }
             let amount = self.parity_random(1, block.countmax.max(1));
@@ -404,3 +419,7 @@ impl GameWorld {
         weight
     }
 }
+
+#[cfg(test)]
+#[path = "loot_772_tests.rs"]
+mod tests;

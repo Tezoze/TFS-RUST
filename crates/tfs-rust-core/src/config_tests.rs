@@ -221,9 +221,23 @@ fn rate_skill_and_magic_defaults_and_values() {
     let cfg = config_from_lua("rateSkill = 3\nrateMagic = 3");
     assert_eq!(cfg.rate_skill().expect("rateSkill"), 3.0);
     assert_eq!(cfg.rate_magic().expect("rateMagic"), 3.0);
-    assert_eq!(ConfigManager::scale_tries(1, 3.0), 3);
-    assert_eq!(ConfigManager::scale_tries(50, 3.0), 150);
-    assert_eq!(ConfigManager::scale_tries(1, 0.0), 0);
+}
+
+#[test]
+fn check_rates_names_the_wrong_key() {
+    for good in ["", "rateSkill = 0\nrateLoot = 1.5\nrateSpawn = 0.5"] {
+        config_from_lua(good).check_rates().expect(good);
+    }
+    for (bad, key) in [
+        ("rateSkill = -1", "rateSkill"),
+        ("rateLoot = \"two\"", "rateLoot"),
+        ("rateMagic = 0/0", "rateMagic"),
+        ("rateExp = 1/0", "rateExp"),
+        ("rateSpawn = 0", "rateSpawn"),
+    ] {
+        let err = config_from_lua(bad).check_rates().expect_err(bad);
+        assert!(err.to_string().contains(key), "{bad}: {err}");
+    }
 }
 
 #[test]

@@ -79,6 +79,7 @@ pub fn emit_monster_lua(
     emit_immunities(&mut out, &mtype.defenses);
     emit_elements(&mut out, &mtype.defenses.elements);
     emit_voices(&mut out, &mtype.talk_texts);
+    emit_events(&mut out, &mtype.events);
     emit_summons(&mut out, mtype.max_summons, &mtype.summons);
     emit_loot(&mut out, &mtype.loot, items);
     out.push_str("}\n");
@@ -160,6 +161,7 @@ fn parse_monster_lua_with(
             max_summons,
             summons,
             talk_texts: voices_from_defs(def.voices.unwrap_or_default()),
+            events: def.events.unwrap_or_default(),
         },
     ))
 }
@@ -304,6 +306,9 @@ struct MonsterDef {
     elements: Option<ElementsDef>,
     #[serde(default)]
     voices: Option<Vec<VoiceDef>>,
+    /// `CreatureEvent` names each such monster is registered for.
+    #[serde(default)]
+    events: Option<Vec<String>>,
     #[serde(default)]
     loot: Option<Vec<LootDef>>,
 }
@@ -1255,6 +1260,14 @@ fn emit_elements(out: &mut String, e: &ElementModifiers) {
         }
     }
     out.push_str("  },\n");
+}
+
+fn emit_events(out: &mut String, events: &[String]) {
+    if events.is_empty() {
+        return;
+    }
+    let names: Vec<_> = events.iter().map(|e| lua_string(e)).collect();
+    out.push_str(&format!("  events = {{ {} }},\n", names.join(", ")));
 }
 
 fn emit_voices(out: &mut String, texts: &[String]) {

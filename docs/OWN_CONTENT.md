@@ -68,6 +68,92 @@ a shipped script does, edit that script.
 `/reload talkactions`, `/reload npcs` and `/reload scripts` (event scripts) load those again while the
 server runs. Everything else needs a restart.
 
+## Script events
+
+A script can watch or change what happens in the game. A kind of event that no script uses costs nothing.
+Put `EventCallback` scripts in `scripts/eventcallbacks/`, `CreatureEvent` scripts in
+`scripts/creaturescripts/` and timers in `scripts/globalevents/`; `/reload scripts` loads them again.
+
+```lua
+-- Nobody moves the item with this action id.
+local ec = EventCallback
+ec.onMoveItem = function(self, item, count, fromPosition, toPosition, fromCylinder, toCylinder)
+	if item:getActionId() == 50001 then
+		return RETURNVALUE_NOTMOVEABLE
+	end
+	return RETURNVALUE_NOERROR
+end
+ec:register()
+```
+
+Where the table says so, `false` refuses, and the scripts after that one are not asked. Returning nothing
+changes nothing, and a script with an error counts as returning nothing. When several scripts change the
+same number or text, each gets the answer of the one before.
+
+| `EventCallback` | When | Return |
+|-----------------|------|--------|
+| `onMoveItem(player, item, count, from, to, fromCylinder, toCylinder)` | A player moves an item | A `RETURNVALUE_`, or `false` |
+| `onItemMoved(...)`, same arguments | After the move | |
+| `onMoveCreature(player, creature, from, to)` | A player pushes a creature | `false` refuses |
+| `onLook(player, thing, position, distance, description)` | A player looks | The text to show, `false` for none |
+| `onLookInTrade(player, partner, item, distance, description)` | A player looks at a traded item | The same |
+| `onTradeRequest(player, target, item)` | A trade is offered | `false` refuses |
+| `onTradeAccept(player, target, item, targetItem)` | Both accepted | `false` refuses |
+| `onTradeCompleted(player, target, item, targetItem, isSuccess)` | The trade ended | |
+| `onTurn(player, direction)` | A player turns | `false` refuses |
+| `onChangeOutfit(creature, outfit)` | A new outfit is chosen | `false` refuses |
+| `onHear(player, speaker, words, type)` | A player hears somebody talk | |
+| `onReportBug(player, message, position, category)` | A bug is reported | |
+| `onGainExperience(player, source, exp, rawExp)` | Before experience is added; `rawExp` is before rates | The new amount |
+| `onLoseExperience(player, exp)` | Before a death takes experience | The new amount |
+| `onGainSkillTries(player, skill, tries)` | A skill or the magic level trains by use | The new number |
+| `onJoin(party, player)`, `onLeave(party, player)`, `onDisband(party)` | Party changes | `false` refuses, except when the player leaves the game |
+| `onShareExperience(party, exp)` | Shared experience, before it is split | The new total |
+| `onSpawn(monster, position, startup, artificial)` | A monster has appeared, with its loot | |
+| `onDropLoot(monster, corpse)` | The corpse lies there with its loot, before `onDeath` | |
+
+`onGainExperience` also runs for experience from killing players and from `player:addExperience`;
+`source` is then the player killed, or `nil`.
+
+A `CreatureEvent` has a name and runs only for creatures registered for it: `player:registerEvent("Name")`
+in a login script, `monster:registerEvent("Name")` in `onSpawn`, or a line `events = { "Name" }` in the
+monster's file. `onLogin`, `onLogout` and `onAdvance` run for every player without that.
+
+| `CreatureEvent` | When | Return |
+|-----------------|------|--------|
+| `onLogin(player)`, `onLogout(player)` | | Must return `true`; anything else refuses |
+| `onAdvance(player, skill, oldLevel, newLevel)` | A level or skill went up | |
+| `onThink(creature, interval)` | Once a second | |
+| `onHealthChange(creature, attacker, primaryDamage, primaryType, secondaryDamage, secondaryType, origin)` | Damage or healing, after armor and mana shield | The same four damage values, changed |
+| `onPrepareDeath(creature, killer)` | A hit would kill | `false`: it takes no hit points |
+| `onKill(creature, target)` | Something died that the creature did damage to; not for summons | |
+| `onDeath(creature, corpse, killer, mostDamageKiller, lastHitUnjustified, mostDamageUnjustified)` | It died | |
+| `onTextEdit(player, item, text)` | A player writes on an item | `false` refuses |
+| `onExtendedOpcode(player, opcode, buffer)` | A message of a modified OTClient; answer with `player:sendExtendedOpcode(opcode, buffer)` | |
+
+`onHealthChange` does not run for regeneration, food or `addHealth`. `origin` is 1 for poison, fire, energy
+and fields, 2 for spells and runes, 3 for melee and 4 for distance weapons and wands.
+
+A `GlobalEvent` with `:interval(milliseconds)` and `onThink`, or with `:time("18:30")` and `onTime`, runs by
+the clock. The clock is looked at once a second.
+
+These TFS events do not run, and the server warns when a script uses one: `onUseItem`,
+`onLookInBattleList`, `onAreaCombat`, `onTargetCombat`, `onManaChange` and `onModalWindow`.
+
+## Rates
+
+| `config.lua` | Multiplies |
+|--------------|------------|
+| `rateExp`, or `experienceStages` | Experience |
+| `rateSkill` | Training of weapon skills, shielding and fishing |
+| `rateMagic` | Training of the magic level |
+| `rateLoot` | The chance of each loot entry, not its amount. At 2, what dropped every second time always drops |
+| `rateSpawn` | How fast killed monsters come back |
+
+1 is the original speed and fractions work: 1.5. The server does not start with a rate that is not a
+number, is negative or is above 10000, or with `rateSpawn = 0`. `player:addSkillTries` in a script is not
+multiplied.
+
 ## Your own ids
 
 **50000 to 59999** is yours, for item ids, action ids, unique ids and storage keys. Shipped content
