@@ -241,6 +241,47 @@ fn check_rates_names_the_wrong_key() {
 }
 
 #[test]
+fn check_rates_refuses_a_wrong_stage() {
+    let check = |stages: &str| {
+        config_from_lua(&format!("expStages = true\nexperienceStages = {stages}")).check_rates()
+    };
+    check("{ { minlevel = 1, maxlevel = 8, multiplier = 7 }, { minlevel = 9, multiplier = 0.5 } }")
+        .expect("good stages");
+    config_from_lua("expStages = false\nexperienceStages = 5")
+        .check_rates()
+        .expect("stages that are off");
+    for (bad, says) in [
+        ("nil", "no stage"),
+        ("{}", "no stage"),
+        ("{ first = { minlevel = 1, multiplier = 7 } }", "no stage"),
+        ("{ 7 }", "stage 1"),
+        ("{ { maxlevel = 8, multiplier = 7 } }", "minlevel"),
+        (
+            "{ { minlevel = 1, multiplier = 7 }, { minlevel = 9 } }",
+            "stage 2",
+        ),
+        ("{ { minlevel = 1, multiplier = -1 } }", "multiplier"),
+        ("{ { minlevel = 1, multiplier = 0/0 } }", "multiplier"),
+        (
+            "{ { minlevel = 9, maxlevel = 8, multiplier = 7 } }",
+            "maxlevel",
+        ),
+    ] {
+        let err = check(bad).expect_err(bad).to_string();
+        assert!(
+            err.contains("experienceStages") && err.contains(says),
+            "{bad}: {err}"
+        );
+    }
+    let err = config_from_lua("expStages = \"yes\"").check_rates();
+    assert!(
+        err.expect_err("no boolean")
+            .to_string()
+            .contains("expStages")
+    );
+}
+
+#[test]
 fn pvp_config_defaults_and_reads_lock_times() {
     let cfg = config_from_lua("");
     let pvp = PvpConfig::from_config(&cfg).expect("pvp defaults");

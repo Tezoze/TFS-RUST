@@ -152,7 +152,8 @@ These TFS events do not run, and the server warns when a script uses one: `onUse
 | `rateSpawn` | How fast killed monsters come back |
 
 1 is the original speed and fractions work: 1.5. The server does not start with a rate that is not a
-number, is negative or is above 10000, or with `rateSpawn = 0`. `player:addSkillTries` in a script is not
+number, is negative or is above 10000, or with `rateSpawn = 0`. With `expStages = true` the stages
+replace `rateExp`, and a mistake in `experienceStages` also stops the start. `player:addSkillTries` in a script is not
 multiplied.
 
 ## Your own ids

@@ -237,16 +237,16 @@ impl ConfigManager {
     /// Refuse a rate that is no number, negative or absurdly high, so a typing mistake stops
     /// the start instead of the server running on 1.
     pub fn check_rates(&self) -> Result<()> {
-        const HIGHEST: f64 = 10_000.0;
+        self.check_experience_stages()?;
         for key in ["rateExp", "rateSkill", "rateMagic", "rateLoot", "rateSpawn"] {
             let rate = match self.get_f64(key) {
                 Ok(v) => v,
                 Err(e) if is_missing_config_key(&e) => continue,
                 Err(e) => return Err(e),
             };
-            if !(0.0..=HIGHEST).contains(&rate) {
+            if !(0.0..=HIGHEST_RATE).contains(&rate) {
                 return Err(TfsRustError::Config(format!(
-                    "`{key}` is {rate}: it must be from 0 to {HIGHEST}"
+                    "`{key}` is {rate}: it must be from 0 to {HIGHEST_RATE}"
                 )));
             }
             if key == "rateSpawn" && rate == 0.0 {
@@ -337,6 +337,30 @@ impl ConfigManager {
         Ok(base_rate)
     }
 
+    /// With `expStages = true`, every stage must be readable.
+    fn check_experience_stages(&self) -> Result<()> {
+        if !self.exp_stages_enabled()? {
+            return Ok(());
+        }
+        let stages = self.parse_experience_stages()?;
+        let wrong = |what: String| Err(TfsRustError::Config(format!("experienceStages: {what}")));
+        if stages.is_empty() {
+            return wrong("`expStages` is true, but there is no stage".into());
+        }
+        for (n, stage) in (1..).zip(&stages) {
+            if !(0.0..=HIGHEST_RATE).contains(&stage.multiplier) {
+                return wrong(format!(
+                    "stage {n}: `multiplier` is {}: it must be from 0 to {HIGHEST_RATE}",
+                    stage.multiplier
+                ));
+            }
+            if stage.max_level.is_some_and(|max| max < stage.min_level) {
+                return wrong(format!("stage {n}: `maxlevel` is below `minlevel`"));
+            }
+        }
+        Ok(())
+    }
+
     fn parse_experience_stages(&self) -> Result<Vec<ExperienceStage>> {
         let v: Value = self
             .lua
@@ -347,15 +371,18 @@ impl ConfigManager {
             return Ok(Vec::new());
         };
         let mut out = Vec::new();
-        for stage_val in stages_tbl.sequence_values::<Value>() {
+        for (n, stage_val) in (1..).zip(stages_tbl.sequence_values::<Value>()) {
             let stage_val = stage_val
                 .map_err(|e| TfsRustError::Config(format!("experienceStages entry: {e}")))?;
             let Value::Table(stage_tbl) = stage_val else {
-                continue;
+                return Err(TfsRustError::Config(format!(
+                    "experienceStages: stage {n} is not a table"
+                )));
             };
-            let min_level = table_i32_required(&stage_tbl, "minlevel")?;
-            let max_level = table_i32_optional(&stage_tbl, "maxlevel")?;
-            let multiplier = table_f64_required(&stage_tbl, "multiplier")?;
+            let place = |e| TfsRustError::Config(format!("stage {n}: {e}"));
+            let min_level = table_i32_required(&stage_tbl, "minlevel").map_err(place)?;
+            let max_level = table_i32_optional(&stage_tbl, "maxlevel").map_err(place)?;
+            let multiplier = table_f64_required(&stage_tbl, "multiplier").map_err(place)?;
             out.push(ExperienceStage {
                 min_level,
                 max_level,
@@ -365,6 +392,8 @@ impl ConfigManager {
         Ok(out)
     }
 }
+
+const HIGHEST_RATE: f64 = 10_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct ExperienceStage {
