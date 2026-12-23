@@ -438,7 +438,11 @@ impl GameWorld {
         } else {
             count.clamp(1, u32::from(u16::MAX)) as u16
         };
-        let new_item = Item::new(item_type, stack_count);
+        // With its liquid and its charges: an amulet without charges protects nobody.
+        let new_item = match self.items_db.items.get(&item_type) {
+            Some(it) => Item::from_item_type(it, stack_count),
+            None => Item::new(item_type, stack_count),
+        };
         let iid = self.items.insert(new_item);
         let flags = CylinderFlags { bits: flags_bits };
         let rv = self.container_query_add(

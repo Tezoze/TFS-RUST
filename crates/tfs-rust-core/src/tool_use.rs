@@ -891,6 +891,23 @@ fn chest_item_name(world: &GameWorld, item: Option<u64>) -> String {
 }
 
 fn apply_reward_attrs(world: &mut GameWorld, item_u64: u64, spec: &QuestRewardSpec) {
+    if let Some(iid) = world.resolve_item_u64(item_u64)
+        && let Some(item) = world.items.get_mut(iid)
+        && let Some(kind) = world.items_db.items.get(&item.item_type)
+    {
+        if kind.is_fluid_container() {
+            // The row's count is how many, not what is in it: a cup without a liquid is empty.
+            let liquid = spec.subtype.unwrap_or(0);
+            item.set_fluid_type(liquid);
+            item.count = liquid;
+        }
+        if let Some(charges) = spec.charges {
+            item.set_charges(charges);
+            if kind.is_rune() {
+                item.count = charges.max(1);
+            }
+        }
+    }
     if let Some(text) = &spec.text
         && let Some(iid) = world.resolve_item_u64(item_u64)
         && let Some(item) = world.items.get_mut(iid)

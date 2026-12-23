@@ -112,6 +112,8 @@ mod potions_860_tests;
 mod process_skills;
 pub mod protocol_hooks;
 mod pvp_rules;
+#[cfg(test)]
+mod quest_chest_tests;
 mod quest_log;
 pub mod raid_waves;
 pub mod receive_order;

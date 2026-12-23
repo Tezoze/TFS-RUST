@@ -74,6 +74,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — Monsters walk onto open trapdoors and pitfalls, and fall down, instead of going around them. Applies to all versions. Lab scenario: `monster_steps_on_open_trapdoor`.
 - 2026-12-23 — Stepping off a depot switch takes the depot out of the open windows before the step, as in 7.72: windows on the chest and the bags in it close at once, and the locker's own window loses the chest. Applies to all versions. Lab scenarios: `depot_left_open_locker`, `depot_left_open_chest`.
 - 2026-12-23 — A hit on an invisible monster sends its outfit twice, first still empty and then its own, as in 7.72. Applies to the versions that keep an invisible monster on the screen. Lab scenario: `stalker_hit_shows_up`.
+- 2026-12-23 — Quest chests give their rewards again. The item id change of 26 September had also rewritten the quest numbers in `quests.lua`, so only the Annihilator worked and 23 chests on `forgotten` gave the reward of another quest. Applies to all versions. A character that opened one of those 23 keeps the wrong quest value. Every reward is now checked against the original map file. Amulets, rings and other things with charges that lie inside a reward bag have their charges, without which they protected nobody; the cup and the jug of quest 20 are empty instead of full of water.
 
 ### Item rules
 
