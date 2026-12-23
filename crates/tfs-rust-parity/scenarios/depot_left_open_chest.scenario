@@ -1,0 +1,26 @@
+# As depot_left_open_locker, with the depot chest open as well: first in a window of its own,
+# then in the locker's window. The chest is deleted with the depot, so its window closes at
+# once (operate.cc Delete -> CloseContainer).
+name depot_left_open_chest
+seed 71002
+beats 130
+arena 10
+origin 32679 31683 3
+hole 0 0
+item 452 0 0
+item 3498 -1 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+depotid -1 0 4
+watch 0 0
+watch -1 0
+at 2 p1 go w
+at 15 p1 send u8:0x82 pos:-1:0 u16:3498 u8:1 u8:0
+at 20 p1 send u8:0x82 cont:0:0 u16:3502 u8:0 u8:1
+at 30 p1 go e
+at 50 p1 go w
+at 65 p1 send u8:0x82 pos:-1:0 u16:3498 u8:1 u8:0
+at 75 p1 send u8:0x82 cont:0:0 u16:3502 u8:0 u8:0
+at 90 p1 go e
+wire

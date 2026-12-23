@@ -112,8 +112,8 @@ pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Po
         if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type.get())
             && locker_next_to(world, item.item_id).is_some()
         {
-            world.unload_depot_box(cid);
             transform_floor(world, item.item_id, ItemTypeId(dest));
+            world.unload_depot_box(cid);
         }
     }
 }

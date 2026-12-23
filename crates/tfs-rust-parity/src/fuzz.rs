@@ -321,6 +321,8 @@ const RUNES: &[&str] = &[
 const WEAPONS: &[&str] = &[
     "3264", "3267", "3270", "3277", "3281", "3300", "3327", "3336",
 ];
+/// Those of [`WEAPONS`] that take both hands.
+const TWO_HANDED: &[&str] = &["3281"];
 /// The words of every 7.72 spell a player can learn; `"x` stands for what the player adds.
 const SPELLS: &[&str] = &[
     "adana ani",
@@ -638,6 +640,7 @@ impl Gen {
         if lit {
             self.lights(label, out);
         }
+        clear_other_hand(label, out);
     }
 
     /// The words of a random spell, with something to add where it takes a name.
@@ -763,9 +766,10 @@ impl Gen {
         if self.players.is_empty() {
             return out;
         }
+        let at_origin = base.iter().any(|l| l.starts_with("origin "));
         for _ in 0..self.rng.range(1, 6) {
             let commands: Vec<usize> = (0..out.len())
-                .filter(|&i| out[i].starts_with("at "))
+                .filter(|&i| out[i].starts_with("at ") && !(at_origin && changes_map(&out[i])))
                 .collect();
             match self.rng.range(0, 9) {
                 // Another beat for a command.
@@ -836,6 +840,21 @@ fn laid_objects(lines: &[String]) -> Vec<(String, i32, i32)> {
         .collect()
 }
 
+/// Takes away what `player` holds beside a two-handed weapon.
+fn clear_other_hand(player: &str, lines: &mut Vec<String>) {
+    for (hand, other) in [("right", "left"), ("left", "right")] {
+        let two_handed = |l: &String| {
+            TWO_HANDED
+                .iter()
+                .any(|item| *l == format!("equip {player} {hand} {item}"))
+        };
+        if lines.iter().any(two_handed) {
+            let beside = format!("equip {player} {other} ");
+            lines.retain(|l| !l.starts_with(&beside));
+        }
+    }
+}
+
 /// Where a player starts.
 fn start_of(lines: &[String], player: &str) -> Option<(i32, i32)> {
     lines.iter().find_map(|l| {
@@ -901,13 +920,18 @@ pub fn case_lines(case: u64, corpus: &[Vec<String>]) -> Vec<String> {
 
 /// Whether a shrink of a case may drop `line`. At an `origin` every setup line belongs to
 /// a rule of the real map (a teleporter, its landing pad, the hole under the player), so
-/// only commands go.
+/// only what creatures do goes.
 fn may_drop(line: &str, at_origin: bool) -> bool {
     if at_origin {
-        line.starts_with("at ")
+        line.starts_with("at ") && !changes_map(line)
     } else {
         !is_kept(line)
     }
+}
+
+/// `at <beat> world ...`: the lab itself lays or clears objects.
+fn changes_map(line: &str) -> bool {
+    line.split(' ').nth(2) == Some("world")
 }
 
 /// Lines a shrink keeps: the header, and the map, rights and vocation setup, without which
@@ -1242,6 +1266,54 @@ mod tests {
         assert!(unknown > 0 && unknown * 4 < casts, "{unknown} of {casts}");
     }
 
+    /// 7.72 never lets a two-handed weapon share the hands with another object.
+    #[test]
+    fn fresh_cases_hold_nothing_beside_a_two_handed_weapon() {
+        let mut held = 0;
+        for case in 0..2000 {
+            let lines = case_lines(case, &[]);
+            for line in &lines {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let ["equip", player, hand @ ("right" | "left"), item, ..] = words.as_slice()
+                else {
+                    continue;
+                };
+                if !TWO_HANDED.contains(item) {
+                    continue;
+                }
+                held += 1;
+                let other = if *hand == "right" { "left" } else { "right" };
+                let beside = format!("equip {player} {other} ");
+                assert!(!lines.iter().any(|l| l.starts_with(&beside)), "case {case}");
+            }
+        }
+        assert!(held > 50, "{held}");
+    }
+
+    /// The counter under a lever is part of the real map: no change of a case moves it.
+    #[test]
+    fn a_changed_case_keeps_the_map_commands_at_an_origin() {
+        let base: Vec<String> = [
+            "beats 60",
+            "origin 33118 32761 14",
+            "player p1 1 0",
+            "at 2 p1 go w",
+            "at 20 world clear -1 0",
+            "at 21 world item 2321 -1 0",
+        ]
+        .map(String::from)
+        .to_vec();
+        let map = |lines: &[String]| -> Vec<String> {
+            let of_map = lines.iter().filter(|l| l.contains(" world "));
+            of_map.cloned().collect()
+        };
+        let corpus = [base.clone()];
+        let cases = (0..1000).map(|case| case_lines(case, &corpus));
+        let mut changed = cases.filter(|l| l.contains(&base[1])).peekable();
+        assert!(changed.peek().is_some());
+        assert!(changed.all(|l| map(&l) == map(&base)));
+    }
+
     #[test]
     fn fresh_cases_mix_coloured_lights_and_the_light_spell() {
         let mut both = 0;
@@ -1270,6 +1342,8 @@ mod tests {
         assert!(!may_drop("hole 0 0", true));
         assert!(!may_drop("item 1949 0 0", true));
         assert!(may_drop("at 2 p1 go w", true));
+        assert!(!may_drop("at 20 world clear -1 0", true));
+        assert!(may_drop("at 20 world clear -1 0", false));
         assert!(may_drop("item 1949 0 0", false));
         assert!(may_drop("monster m1 rat 0 0", false));
         assert!(!may_drop("monster h1 rat 0 0 h1", false));

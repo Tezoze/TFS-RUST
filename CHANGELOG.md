@@ -72,6 +72,8 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-23 — `exana ina` shows its effect on squares without a floor too. A monster that swings at a target which has got out of its reach keeps that player in combat. Applies to all versions. Lab scenario: `invisible_player_shows_up`.
 - 2026-12-23 — A field that does not hurt peaceful players puffs once for each object on a square when it lands on them or they walk into it, and a field rune thrown at your own feet shows its missile. Applies to all versions. Lab scenario: `field_harmless_puffs`.
 - 2026-12-23 — Monsters walk onto open trapdoors and pitfalls, and fall down, instead of going around them. Applies to all versions. Lab scenario: `monster_steps_on_open_trapdoor`.
+- 2026-12-23 — Stepping off a depot switch takes the depot out of the open windows before the step, as in 7.72: windows on the chest and the bags in it close at once, and the locker's own window loses the chest. Applies to all versions. Lab scenarios: `depot_left_open_locker`, `depot_left_open_chest`.
+- 2026-12-23 — A hit on an invisible monster sends its outfit twice, first still empty and then its own, as in 7.72. Applies to the versions that keep an invisible monster on the screen. Lab scenario: `stalker_hit_shows_up`.
 
 ### Item rules
 

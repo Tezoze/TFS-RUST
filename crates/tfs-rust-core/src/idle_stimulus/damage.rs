@@ -680,7 +680,9 @@ impl GameWorld {
 
     /// Clear `ConditionType::Invisible` on a non-player and tell clients.
     ///
-    /// 772 restores `OrgOutfit` and sends the outfit (`crmain.cc:636-641`).
+    /// 772 ends the timer, which announces the still empty outfit (`crskill.cc`
+    /// `TSkillIllusion::SetTimer`), then restores `OrgOutfit` and sends that
+    /// (`crmain.cc:636-641`).
     /// 8.0 / 10.98 add the creature back onto the tile (`800src/player.h`
     /// `sendCreatureChangeVisible`). Player targets are excluded by the caller.
     fn clear_nonplayer_invisibility(&mut self, cid: CreatureId) {
@@ -727,10 +729,14 @@ impl GameWorld {
                 .active_conditions
                 .retain(|c| c.ctype != ConditionType::Invisible);
         }
-        // Announce the outfit change so spectators see the creature reappear.
-        // Mirrors C++ `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)`.
-        let msg = self.codec.encode_creature_outfit(wire_id, &outfit_wire);
-        self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
+        // `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)`, for the empty and the real outfit.
+        for outfit in [
+            tfs_rust_net::creature_encode::OutfitWire::default(),
+            outfit_wire,
+        ] {
+            let msg = self.codec.encode_creature_outfit(wire_id, &outfit);
+            self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
+        }
     }
 
     /// C++ `TMonster::DamageStimulus` — `crnonpl.cc:2278`.

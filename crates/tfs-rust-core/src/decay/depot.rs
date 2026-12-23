@@ -22,7 +22,8 @@ impl GameWorld {
     }
 
     /// `SaveDepotBox` (`moveuse.c:544-575`): `cid` steps off its depot switch. Every object in
-    /// the depot pauses with its remaining time kept on the item.
+    /// the depot pauses with its remaining time kept on the item, and leaves the windows the
+    /// player has open.
     pub(crate) fn unload_depot_box(&mut self, cid: CreatureId) {
         let Some(depot_id) = self.stepping_tiles.open_depot.remove(&cid) else {
             return;
@@ -33,6 +34,32 @@ impl GameWorld {
             .and_then(|p| p.depot_lockers.get(&depot_id).copied());
         if let Some(locker) = locker {
             self.start_decay(locker);
+            self.show_depot_emptied(cid, locker);
+        }
+    }
+
+    /// `SaveDepotBox` deletes the locker's objects one by one (`moveuse.c:570-574`): the windows
+    /// on such an object close (`Delete` → `CloseContainer`), then a window on the locker loses it.
+    fn show_depot_emptied(&mut self, cid: CreatureId, locker: ItemId) {
+        let Some(conn) = self.conn_id_for_creature(cid) else {
+            return;
+        };
+        let objects = self
+            .container_registry
+            .get(locker)
+            .map_or_else(Vec::new, |c| c.items.clone());
+        for object in objects {
+            if self.container_registry.get(object).is_some() {
+                self.auto_close_all_containers_for_item(object);
+            }
+            let mut windows = self.container_registry.open_container_entries(cid);
+            windows.sort_unstable_by_key(|&(window, _)| window);
+            for (window, shown) in windows {
+                if shown == locker {
+                    let packet = self.codec.encode_remove_container_item(window, 0);
+                    self.enqueue_outgoing(conn, packet.into_bytes());
+                }
+            }
         }
     }
 
