@@ -378,3 +378,46 @@ fn refreshed_cylinders_defaults_to_the_772_map_dat_value() {
     let off = config_from_lua("refreshedCylinders = -3");
     assert_eq!(off.refreshed_cylinders().expect("clamped"), 0);
 }
+
+#[test]
+fn data_layers_are_existing_folders_in_order() {
+    let none: Vec<std::path::PathBuf> = Vec::new();
+    assert_eq!(config_from_lua("").data_layers().expect("no key"), none);
+    // Tests run in the crate's own folder.
+    let two = config_from_lua(r#"dataLayers = { "src", "tests" }"#);
+    assert_eq!(
+        two.data_layers().expect("layers"),
+        ["src", "tests"].map(std::path::PathBuf::from)
+    );
+    for (wrong, says) in [
+        (r#"dataLayers = "src""#, "must be a list"),
+        ("dataLayers = { 5, {} }", "must be a list"),
+        (r#"dataLayers = { mine = "src" }"#, "must be a list"),
+        (
+            r#"dataLayers = { "src", "no/such" }"#,
+            "there is no folder no/such",
+        ),
+        (
+            r#"dataLayers = { "src", "tests/../src" }"#,
+            "the same folder",
+        ),
+        (r#"dataLayers = { "src/lua", "src" }"#, "lie in one another"),
+    ] {
+        let e = config_from_lua(wrong).data_layers().expect_err(wrong);
+        assert!(e.to_string().contains(says), "{wrong}: {e}");
+    }
+}
+
+/// The file keeps the name it had for a map picked by `mapName`.
+#[test]
+fn the_live_map_is_named_after_the_map_file() {
+    for name in ["forgotten", "sub/mine"] {
+        let by_name = live_map_relative_for_map_name(name);
+        let file = otbm_relative_for_map_name(name);
+        assert_eq!(live_map_relative_for_map_file(&file), by_name);
+    }
+    assert_eq!(
+        live_map_relative_for_map_file("/maps/other.otbm"),
+        "world/other-live.bin"
+    );
+}

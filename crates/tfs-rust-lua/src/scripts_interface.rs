@@ -11,10 +11,11 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::combat_scripts::collect_lua_files;
 use crate::runtime::{LuaError, LuaRuntime};
 
-/// Relative to `data/scripts/`. Fail closed: unlisted files are skipped.
+/// Relative to `data/scripts/`. Fail closed: unlisted files are skipped. The list is for the
+/// shipped folders, against upstream scripts coming back; an operator's own folder
+/// (`dataLayers`) needs no entry here.
 const SCRIPTS_INTERFACE_ALLOWLIST: &[&str] = &[
     "creaturescripts/login.lua",
     "creaturescripts/firstlogin.lua",
@@ -25,6 +26,31 @@ const SCRIPTS_INTERFACE_ALLOWLIST: &[&str] = &[
     "eventcallbacks/player/moveitem.lua",
     "eventcallbacks/monster/rarity.lua", // Phase 4; missing file is not an error
     "globalevents/record.lua",
+];
+
+/// Stock TFS scripts whose work the server does itself. A second run would settle auctions
+/// twice or roll loot twice, so they stay out of the operator's own folders too.
+const NATIVE_WORK: &[(&str, &str)] = &[
+    (
+        "globalevents/startup.lua",
+        "the server does the start-up work itself, house auctions included",
+    ),
+    (
+        "globalevents/serversave.lua",
+        "the server saves itself (config.lua serverSaveTime)",
+    ),
+    (
+        "globalevents/server_save.lua",
+        "the server saves itself (config.lua serverSaveTime)",
+    ),
+    (
+        "creaturescripts/droploot.lua",
+        "the server moves what a dead player loses",
+    ),
+    (
+        "eventcallbacks/monster/default_onDropLoot.lua",
+        "the server rolls a monster's loot when it spawns",
+    ),
 ];
 
 /// Load-test scripts, loaded only when `loadTestScripts = true` in config.lua.
@@ -50,46 +76,31 @@ pub fn load_scripts_interface(runtime: &LuaRuntime, data_dir: &Path) -> Result<(
     let _guard = runtime.enter_scripts_interface();
     runtime.reset_pending_script_event_tables()?;
     // `EventCallback:clear` is not gated on `isScriptsInterface`.
-    runtime.exec_chunk("scripts_interface_clear", "EventCallback:clear()")?;
+    runtime.exec_chunk(
+        "scripts_interface_clear",
+        "_event_callbacks_before = EventCallbackData; EventCallback:clear()",
+    )?;
 
     let scripts_root = data_dir.join("scripts");
     let mut files: Vec<PathBuf> = Vec::new();
-
-    let eventcallbacks_dir = scripts_root.join("eventcallbacks");
-    if eventcallbacks_dir.exists() {
-        collect_lua_files(&eventcallbacks_dir, &mut files);
+    for (dir, recursive) in [
+        ("creaturescripts", false),
+        ("eventcallbacks", true),
+        ("globalevents", true),
+    ] {
+        files.extend(runtime.lua_files_in(&scripts_root.join(dir), recursive));
     }
-
-    let globalevents_dir = scripts_root.join("globalevents");
-    if globalevents_dir.exists() {
-        collect_lua_files(&globalevents_dir, &mut files);
-    }
-
-    let creaturescripts_dir = scripts_root.join("creaturescripts");
-    if creaturescripts_dir.exists() {
-        match std::fs::read_dir(&creaturescripts_dir) {
-            Ok(entries) => {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_file() && path.extension().is_some_and(|ext| ext == "lua") {
-                        files.push(path);
-                    }
-                }
-            }
-            Err(e) => {
-                return Err(LuaError::ScriptIo(
-                    creaturescripts_dir.display().to_string(),
-                    e.to_string(),
-                ));
-            }
-        }
-    }
-
-    files.sort();
+    // Shipped files of all three folders first, then the operator's, folder by folder.
+    files.sort_by_key(|p| runtime.own_level(p));
 
     let mut failures: Vec<(String, String)> = Vec::new();
     for path in &files {
-        let Some(rel) = relative_scripts_path(path, &scripts_root) else {
+        let own = runtime.own_level(path) > 0;
+        let rel = match runtime.relative_path(path) {
+            Some(rel) => relative_scripts_path(&rel, Path::new("scripts")),
+            None => relative_scripts_path(path, &scripts_root),
+        };
+        let Some(rel) = rel else {
             tracing::warn!(
                 file = %path.display(),
                 "scripts-interface: skipped (path not under data/scripts)"
@@ -102,6 +113,12 @@ pub fn load_scripts_interface(runtime: &LuaRuntime, data_dir: &Path) -> Result<(
                 continue;
             }
             tracing::warn!(file = %rel, "scripts-interface: loading LOAD-TEST script");
+        } else if own {
+            if let Some((_, why)) = NATIVE_WORK.iter().find(|(script, _)| *script == rel) {
+                tracing::warn!(file = %path.display(), "own script skipped: {why}");
+                continue;
+            }
+            tracing::info!(file = %path.display(), "own event script");
         } else if !SCRIPTS_INTERFACE_ALLOWLIST
             .iter()
             .any(|allowed| *allowed == rel)
@@ -125,16 +142,20 @@ pub fn load_scripts_interface(runtime: &LuaRuntime, data_dir: &Path) -> Result<(
         }
     }
 
+    if !failures.is_empty() {
+        // A typo on `/reload scripts` keeps what ran before, as an NPC reload does.
+        runtime.exec_chunk(
+            "scripts_interface_restore",
+            "EventCallbackData = _event_callbacks_before; _event_callbacks_before = nil",
+        )?;
+        return Err(LuaError::LibStageFailures(failures));
+    }
+    runtime.exec_chunk("scripts_interface_done", "_event_callbacks_before = nil")?;
     runtime.install_pending_creature_events()?;
     runtime.install_pending_global_events()?;
     runtime.sync_event_callbacks_from_lua()?;
-
-    if failures.is_empty() {
-        runtime.warn_undispatched_event_callbacks();
-        Ok(())
-    } else {
-        Err(LuaError::LibStageFailures(failures))
-    }
+    runtime.warn_undispatched_event_callbacks();
+    Ok(())
 }
 
 fn relative_scripts_path(path: &Path, scripts_root: &Path) -> Option<String> {

@@ -11,6 +11,10 @@ data/versions/860/scripts/weapons/wands.lua 8.60 wands, replaces the base file o
 data/versions/860/removed.txt               base files 8.60 does not have
 ```
 
+An operator's own content goes in own folders on top of these (`config.lua` `dataLayers`), not in
+`data/`: see [OWN_CONTENT.md](../OWN_CONTENT.md). Item, action, unique and storage ids 50000-59999
+are theirs; do not use them here.
+
 ## Chains
 
 `DataPaths::overlay_chain` (`crates/tfs-rust-common/src/data_paths.rs`) is explicit:
@@ -32,7 +36,8 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
 
 - A file in an overlay replaces the file with the same path below it, or adds a new one.
 - `removed.txt` in an overlay lists paths relative to `data/` (one per line, `#` starts a
-  comment) that the version does not have. A removal applies to the layers below.
+  comment, a line ending in `/` names a whole folder) that the version does not have. A removal
+  applies to the layers below.
 - Files are loaded in the order of their path relative to the loader's folder, so an
   unchanged base loads in the same order as before.
 - Scripts can read `MECHANICS_VERSION` (rules, e.g. `740`) and `CLIENT_VERSION` (packets,
@@ -90,16 +95,21 @@ a value of the layer below or is not laid out as the tool writes it.
 | Monsters | `monster` (recursive) |
 | Chat channels | `scripts/chatchannels` |
 | Move events | `scripts/movements` (recursive) |
-| Vocations | the single file `defs/vocations.lua` (`DataPaths::file`) |
+| Talkactions | `scripts/talkactions` (recursive) |
+| Event scripts | `scripts/eventcallbacks`, `scripts/globalevents`, `scripts/creaturescripts` |
+| Lua libraries | `lib/core`, `scripts/lib`, `scripts/*.lua` |
+| Raids | `raids/raids.xml`, merged by raid name, and the raid files |
+| Map | the file and what lies beside it: spawns, houses, travel, prices |
+| Single files (`DataPaths::file`) | `defs/{vocations,groups,doors,tools,tiles,scarab_tiles}.lua`, `XML/{outfits,mounts,quests}.xml` |
 
 The Lua loaders ask `LuaRuntime::files_in`, which merges the overlays when the folder is
 inside the data folder given to `LuaRuntime::set_data_paths` (the server does that at
 boot). A staging copy elsewhere (NPC reload) gets the base listing only. Monsters load
 through `MonsterDatabase::load_paths`.
 
-Not yet: the data libraries (`lib/`; the NPC libraries `npc/lib` are overlaid), talkactions,
-creature scripts, the player groups (`defs/groups.lua`), the map and spawns. The AID move handlers compiled to Rust
-(`aid_move_compile.rs`) read the base folder only.
+Shipped event scripts also need an entry in the allowlist of
+`crates/tfs-rust-lua/src/scripts_interface.rs`. The spells and floor teleports compiled to Rust
+(`spell_combat_compile.rs`, `aid_move_compile.rs`) are read through the same overlays.
 
 ## 8.0 overlay today
 

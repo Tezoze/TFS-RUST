@@ -106,6 +106,8 @@ pub struct LuaRuntime {
     /// Version overlays (`data/versions/<v>/`) the script loaders list files through.
     /// `None`: the data folder alone.
     data_paths: RefCell<Option<tfs_rust_common::DataPaths>>,
+    /// What scripts in the operator's own folders registered.
+    own_scripts: RefCell<crate::own_scripts::OwnScripts>,
     /// NPC destinations of the running map, for every NPC load and `/reload npcs`.
     npc_travel: RefCell<tfs_rust_content::npcs::TravelMoves>,
     /// Revscript `CreatureEvent` registry (name → callback). Replaced wholesale
@@ -336,6 +338,7 @@ impl LuaRuntime {
             data_lib_loaded: Cell::new(false),
             spell_areas_loaded: Cell::new(false),
             data_paths: RefCell::new(None),
+            own_scripts: RefCell::default(),
             npc_travel: RefCell::default(),
             creature_events: RefCell::new(HashMap::new()),
             global_events: RefCell::new(HashMap::new()),
@@ -365,6 +368,15 @@ impl LuaRuntime {
         *self.npc_travel.borrow_mut() = moves;
     }
 
+    pub(crate) fn own_scripts_mut(&self) -> std::cell::RefMut<'_, crate::own_scripts::OwnScripts> {
+        self.own_scripts.borrow_mut()
+    }
+
+    /// What the operator's own scripts registered, for the native compile passes.
+    pub fn own_scripts(&self) -> crate::own_scripts::OwnScripts {
+        self.own_scripts.borrow().clone()
+    }
+
     pub(crate) fn npc_travel(&self) -> tfs_rust_content::npcs::TravelMoves {
         self.npc_travel.borrow().clone()
     }
@@ -381,6 +393,42 @@ impl LuaRuntime {
         }
         tfs_rust_common::DataPaths::base(dir, tfs_rust_common::ProtocolVersion::V772)
             .files("", recursive)
+    }
+
+    /// The `.lua` files among [`Self::files_in`].
+    pub(crate) fn lua_files_in(&self, dir: &Path, recursive: bool) -> Vec<std::path::PathBuf> {
+        let mut files = self.files_in(dir, recursive);
+        files.retain(|p| p.extension().is_some_and(|ext| ext == "lua"));
+        files
+    }
+
+    /// The most specific copy of `data_dir/rel`, through the layers when `data_dir` is the
+    /// data folder given to [`Self::set_data_paths`].
+    pub(crate) fn data_file(&self, data_dir: &Path, rel: &str) -> std::path::PathBuf {
+        match self.data_paths.borrow().as_ref() {
+            Some(p) if p.root() == data_dir => p.file(rel),
+            _ => data_dir.join(rel),
+        }
+    }
+
+    /// The operator's own folders on top of `data_dir`, lowest first.
+    pub(crate) fn own_folders(&self, data_dir: &Path) -> Vec<std::path::PathBuf> {
+        match self.data_paths.borrow().as_ref() {
+            Some(p) if p.root() == data_dir => p.own_layers().to_vec(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The operator's folder `path` lies in (`config.lua` `dataLayers`), 0 for a shipped file.
+    pub(crate) fn own_level(&self, path: &Path) -> usize {
+        let paths = self.data_paths.borrow();
+        paths.as_ref().map_or(0, |p| p.own_level(path))
+    }
+
+    /// `path` relative to the layer it lies in.
+    pub(crate) fn relative_path(&self, path: &Path) -> Option<std::path::PathBuf> {
+        let paths = self.data_paths.borrow();
+        paths.as_ref()?.relative(path).map(Path::to_path_buf)
     }
 
     /// Allow the load-test scripts on the next scripts-interface load (`loadTestScripts`).
@@ -435,7 +483,7 @@ impl LuaRuntime {
         if self.spell_areas_loaded.get() {
             return Ok(());
         }
-        let areas_path = data_dir.join("scripts/spells/areas.lua");
+        let areas_path = self.data_file(data_dir, "scripts/spells/areas.lua");
         if areas_path.exists() {
             let path_str = areas_path.display().to_string();
             let src = std::fs::read_to_string(&areas_path).map_err(|e| e.to_string())?;
@@ -1274,6 +1322,10 @@ impl LuaRuntime {
     /// Register an `onUseWeapon` callback keyed by item id.
     pub fn register_weapon_callback(&mut self, item_id: u16, key: RegistryKey) {
         self.weapon_callbacks.insert(item_id, key);
+    }
+
+    pub(crate) fn forget_weapon_callback(&mut self, item_id: u16) {
+        self.weapon_callbacks.remove(&item_id);
     }
 
     /// Whether an `onUseWeapon` script is registered for this item.

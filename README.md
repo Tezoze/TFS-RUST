@@ -62,7 +62,9 @@ cp config.lua.dist config.lua      # set your database credentials
 ```
 
 The server listens on 7171 (login) and 7172 (game). Full instructions for Linux, macOS
-and Windows are in [docs/COMPILING.md](docs/COMPILING.md).
+and Windows are in [docs/COMPILING.md](docs/COMPILING.md). To build your own server
+on a client version, with your own scripts, monsters, items and maps, see
+[docs/OWN_CONTENT.md](docs/OWN_CONTENT.md).
 
 ## Project layout
 

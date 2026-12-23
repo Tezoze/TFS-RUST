@@ -17,7 +17,7 @@ pub mod saturate;
 pub mod script_context;
 
 pub use conn_id::ConnId;
-pub use data_paths::DataPaths;
+pub use data_paths::{DataPaths, OwnFile, OwnFileKind};
 pub use enums::{
     CombatType, ConditionType, Direction, ItemGroup, MagicEffect, PlayerSex, ShootEffect, Skill,
     SkullType, SpeakType, WeaponType, WorldType, ZoneType,

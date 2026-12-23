@@ -10,6 +10,11 @@ clientVersion = 772
 -- 740 is a work in progress: docs/740.md lists what differs from 7.72 so far.
 -- mechanicsVersion = 740
 
+-- Your own server on top of that version: your scripts, monsters, items and maps go in a folder of
+-- your own, laid out like data/, instead of into data/. docs/OWN_CONTENT.md explains it, and
+-- `tfs-rust --check-data` shows what your files do.
+-- dataLayers = { "own" }
+
 -- Network. TFS_LOGIN_ADDR / TFS_GAME_ADDR override binds; TFS_PUBLIC_IP /
 -- TFS_GAME_PORT override what the character list advertises.
 worldType = "pvp" -- "pvp" | "no-pvp" | "pvp-enforced"

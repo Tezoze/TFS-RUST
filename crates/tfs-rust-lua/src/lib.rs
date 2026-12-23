@@ -30,6 +30,7 @@ pub mod npc_dialogue;
 pub mod npc_loader;
 mod npc_shop;
 pub mod npc_type;
+pub mod own_scripts;
 mod player_move_item;
 mod player_report_bug;
 pub mod runtime;
@@ -48,12 +49,12 @@ pub mod world_scope;
 
 // Re-export commonly used types
 pub use actions::{
-    ActionDef, assert_required_data_globals, exec_era_formulas, inject_door_tables_from_global,
-    inject_era_formulas, load_action_scripts, load_data_lib,
+    ActionDef, assert_required_data_globals, exec_era_formulas, exec_era_formulas_in,
+    inject_door_tables_from_global, inject_era_formulas, load_action_scripts, load_data_lib,
 };
 pub use aid_move_compile::{
     AidMoveEffectSpec, AidMoveGate, AidMoveRelocSpec, CompiledAidMoveEntry, EffectPosition,
-    RelocFrom, RelocTo, compile_aid_move_handlers,
+    RelocFrom, RelocTo, compile_aid_move_handlers, compile_aid_move_handlers_in,
 };
 pub use chat_channels::{ChatChannelDef, load_chat_channel_scripts};
 pub use constants::register_constants;
@@ -92,6 +93,7 @@ pub use move_events::{
 };
 pub use npc_dialogue::{NpcDialogueProgram, register_npc_dialogue};
 pub use npc_type::{NpcTypeBuilder, PendingNpc, register_npc_type};
+pub use own_scripts::OwnScripts;
 pub use player_move_item::MoveItemCylinder;
 pub use runtime::{
     CallbackRef, DEFAULT_LUA_MEMORY_LIMIT_BYTES, LuaError, LuaRuntime, PendingAction,

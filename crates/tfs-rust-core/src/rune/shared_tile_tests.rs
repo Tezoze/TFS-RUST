@@ -39,7 +39,7 @@ fn world(version: MechanicsVersion) -> GameWorld {
     world.spells = Arc::new(runtime.load_spell_scripts(&data).expect("spells"));
     world.native_spell_combats =
         crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(
-            tfs_rust_lua::compile_native_spell_combats_in(&paths),
+            tfs_rust_lua::compile_native_spell_combats_in(&paths, &Default::default()),
         );
     world.vocations = Arc::new(
         tfs_rust_content::vocations::VocationRegistry::load(&data.join("defs/vocations.lua"))

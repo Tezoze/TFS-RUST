@@ -24,6 +24,7 @@ mod bed_use_772;
 mod blessing;
 mod carry_and_walk_772;
 pub mod chat;
+mod check_data;
 mod clear_field;
 pub mod combat;
 mod communication_log;
@@ -100,6 +101,8 @@ pub mod obs;
 mod one_account_772;
 pub mod output_queue;
 mod overspawn_740;
+#[cfg(test)]
+mod own_scripts_tests;
 mod packet_visibility_772;
 pub mod parity_trace;
 pub mod party;
@@ -202,6 +205,7 @@ pub(crate) use player::ping as player_ping;
 pub(crate) use player::stats as game_world_player;
 
 pub use aid_move_events::NativeAidMoveRegistry;
+pub use check_data::check_data;
 pub use combat::{
     CombatDamage, CombatDenyReason, CombatListCredit, CombatParams, PlayerPvpSnapshot,
     apply_condition, can_player_attack_player, execute, execute_with_credit, is_in_pvp_zone,

@@ -55,11 +55,14 @@ impl LuaRuntime {
 
         for path in &lua_files {
             let path_str = path.display().to_string();
-            if let Err(e) = self.exec_chunk(
-                &path_str,
-                &std::fs::read_to_string(path).map_err(|e| e.to_string())?,
-            ) {
-                tracing::warn!("Failed to load weapon script {}: {}", path_str, e);
+            let result = match std::fs::read_to_string(path) {
+                Ok(source) => self
+                    .exec_chunk(&path_str, &source)
+                    .map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            if let Err(e) = result {
+                tracing::warn!("Failed to load weapon script {path_str}: {e}");
             }
         }
 
@@ -87,6 +90,16 @@ impl LuaRuntime {
                     .create_registry_value(func)
                     .map_err(|e| e.to_string())?;
                 self.register_weapon_callback(pw.item_id, reg_key);
+                if matches!(pw.weapon_type, 1..=3 | 6) {
+                    tracing::warn!(
+                        item_id = pw.item_id,
+                        "onUseWeapon runs only for distance weapons and ammunition; this one is \
+                         a wand or a melee weapon"
+                    );
+                }
+            } else {
+                // The last script of an item decides, also when it has no onUseWeapon.
+                self.forget_weapon_callback(pw.item_id);
             }
             match pw.weapon_type {
                 6 => {
@@ -159,6 +172,26 @@ impl LuaRuntime {
         Ok(registry)
     }
 
+    /// Note the spells `path` registered, when it is an own script. `seen` of the pending ones
+    /// belong to earlier files; returns how many there are now.
+    fn note_own_spells(&self, path: &Path, seen: i64) -> mlua::Result<i64> {
+        let pending: mlua::Table = self.lua.globals().get("_pending_spells")?;
+        let now = pending.len()?;
+        if self.own_level(path) > 0 {
+            for i in seen + 1..=now {
+                let spell: mlua::AnyUserData = pending.get(i)?;
+                let spell = spell.borrow::<PendingSpell>()?;
+                let key = if spell.is_rune() {
+                    format!("rune:{}", spell.rune_id)
+                } else {
+                    spell.words.clone()
+                };
+                self.own_scripts_mut().note_spell(&key);
+            }
+        }
+        Ok(now)
+    }
+
     /// Load all spell scripts from `data/scripts/spells/**/*.lua` (recursive).
     /// Also loads `data/scripts/spells/areas.lua` first (plain Lua table definitions).
     /// Drains `_pending_spells` into a `SpellRegistry`.
@@ -208,15 +241,22 @@ impl LuaRuntime {
                     .is_some_and(|n| n != "areas.lua" && !n.starts_with('#'))
         });
 
+        let mut seen = 0;
         for path in &lua_files {
             let path_str = path.display().to_string();
-            if let Err(e) = self.exec_chunk(
-                &path_str,
-                &std::fs::read_to_string(path).map_err(|e| e.to_string())?,
-            ) {
-                eprintln!("DBG Failed: {path_str} — {e}");
-                tracing::warn!("Failed to load spell script {}: {}", path_str, e);
+            // One unreadable file (another encoding, a dead link) must not cost every spell.
+            let result = match std::fs::read_to_string(path) {
+                Ok(source) => self
+                    .exec_chunk(&path_str, &source)
+                    .map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            if let Err(e) = result {
+                tracing::warn!("Failed to load spell script {path_str}: {e}");
             }
+            seen = self
+                .note_own_spells(path, seen)
+                .map_err(|e| e.to_string())?;
         }
 
         // Drain pending spells into the registry.
@@ -277,6 +317,14 @@ impl LuaRuntime {
                     vocations: ps.vocations.clone(),
                     on_cast_callback: ps.on_cast_callback.clone(),
                 };
+                // An own `exura` replaces the shipped `ex,ura`: players say the same words.
+                if self.own_scripts().has_spell(&ps.words) {
+                    let plain = crate::own_scripts::plain_words;
+                    let said = plain(&ps.words);
+                    let stays = |def: &InstantSpellDef| plain(&def.words) != said;
+                    registry.instant_by_words.retain(|_, def| stays(def));
+                    registry.instant_by_name.retain(|_, def| stays(def));
+                }
                 registry
                     .instant_by_words
                     .insert(ps.words.to_ascii_lowercase(), def.clone());
@@ -333,6 +381,7 @@ impl LuaRuntime {
 }
 
 /// Recursively collect all `.lua` files in a directory.
+#[cfg(test)]
 pub(crate) fn collect_lua_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;

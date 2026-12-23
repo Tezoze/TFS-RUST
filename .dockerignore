@@ -32,6 +32,7 @@ data/npc/backup
 .env
 .env.example
 config.lua
+/own
 
 *.md
 Dockerfile

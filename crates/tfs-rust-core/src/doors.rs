@@ -69,8 +69,12 @@ impl DoorIdTables {
 
 /// Load `data/defs/doors.lua`. Missing/invalid → empty sets.
 pub fn load_from_data_dir(data_dir: &Path) -> DoorIdTables {
-    let path = data_dir.join("defs/doors.lua");
-    match load_from_file(&path) {
+    load_table(&data_dir.join("defs/doors.lua"))
+}
+
+/// As [`load_from_data_dir`], from one file (a layer may replace the shipped one).
+pub fn load_table(path: &Path) -> DoorIdTables {
+    match load_from_file(path) {
         Ok(tables) => {
             tracing::info!(
                 file = %path.display(),

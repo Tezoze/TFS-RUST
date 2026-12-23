@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Context;
-use tfs_rust_common::GameCommand;
+use tfs_rust_common::{DataPaths, GameCommand};
 use tokio::net::TcpListener;
 use tokio::task::LocalSet;
 use tracing::{Instrument, debug, info};
@@ -85,6 +85,53 @@ pub async fn run() -> anyhow::Result<()> {
     rx.await.context("game thread channel")?
 }
 
+/// `config.lua` and what a start reads from it before anything else.
+pub(crate) struct StartConfig {
+    pub(crate) config: Rc<ConfigManager>,
+    net_cfg: NetConfig,
+    password_hash: tfs_rust_db::PasswordHashConfig,
+    pub(crate) protocol_version: tfs_rust_common::ProtocolVersion,
+    pub(crate) mechanics_version: tfs_rust_common::MechanicsVersion,
+}
+
+/// Read `config.lua` (or the file `TFS_CONFIG` names).
+pub(crate) fn load_config() -> anyhow::Result<StartConfig> {
+    let config_path = std::env::var("TFS_CONFIG").unwrap_or_else(|_| "config.lua".to_string());
+    let config = Rc::new(
+        ConfigManager::load(Path::new(&config_path)).map_err(|e| anyhow::anyhow!("config: {e}"))?,
+    );
+    let net_cfg = NetConfig::from_config(config.as_ref())
+        .map_err(|e| anyhow::anyhow!("config network settings: {e}"))?;
+    let password_hash = password_hash_config_from(config.as_ref())
+        .map_err(|e| anyhow::anyhow!("config password hash settings: {e}"))?;
+    let protocol_version = resolve_protocol_version(config.as_ref())
+        .map_err(|e| anyhow::anyhow!("config protocol version: {e}"))?;
+    let mechanics_version = resolve_mechanics_version(config.as_ref(), protocol_version)
+        .map_err(|e| anyhow::anyhow!("config mechanics version: {e}"))?;
+    Ok(StartConfig {
+        config,
+        net_cfg,
+        password_hash,
+        protocol_version,
+        mechanics_version,
+    })
+}
+
+/// The id tables of `defs/`: stepping tiles, doors, tools.
+pub(crate) fn load_tables(
+    paths: &DataPaths,
+) -> (
+    crate::stepping_tiles::SteppingTileMaps,
+    crate::doors::DoorIdTables,
+    crate::tool_use::ToolIdTables,
+) {
+    (
+        crate::stepping_tiles::load_table(&paths.file("defs/tiles.lua")),
+        crate::doors::load_table(&paths.file("defs/doors.lua")),
+        crate::tool_use::load_in(paths),
+    )
+}
+
 async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result<()> {
     // All DB work spawned from `GameWorld` runs on the I/O pool, not this thread (audit H5).
     crate::io_runtime::bind_io_handle(io_handle.clone());
@@ -101,18 +148,13 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let rsa_private_key = tfs_rust_net::rsa::private_key_from_pkcs1_pem(&pem)
         .context("load PKCS#1 RSA private key (BEGIN RSA PRIVATE KEY)")?;
 
-    let config_path = std::env::var("TFS_CONFIG").unwrap_or_else(|_| "config.lua".to_string());
-    let config = Rc::new(
-        ConfigManager::load(Path::new(&config_path)).map_err(|e| anyhow::anyhow!("config: {e}"))?,
-    );
-    let net_cfg = NetConfig::from_config(config.as_ref())
-        .map_err(|e| anyhow::anyhow!("config network settings: {e}"))?;
-    let password_hash = password_hash_config_from(config.as_ref())
-        .map_err(|e| anyhow::anyhow!("config password hash settings: {e}"))?;
-    let protocol_version = resolve_protocol_version(config.as_ref())
-        .map_err(|e| anyhow::anyhow!("config protocol version: {e}"))?;
-    let mechanics_version = resolve_mechanics_version(config.as_ref(), protocol_version)
-        .map_err(|e| anyhow::anyhow!("config mechanics version: {e}"))?;
+    let StartConfig {
+        config,
+        net_cfg,
+        password_hash,
+        protocol_version,
+        mechanics_version,
+    } = load_config()?;
     let codec =
         Codec::from_version(protocol_version).map_err(|e| anyhow::anyhow!("wire codec: {e}"))?;
     let protocol_caps = protocol_version.caps();
@@ -127,17 +169,17 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         "protocol version"
     );
 
+    // Before the database is touched: a wrong layer must not get as far as the migrations.
+    let data_paths = data_paths_from_config(config.as_ref(), mechanics_version)?;
+
     // `_database_lock`: held until the last save is written, at the end of this function.
     let (db, save_db, analytics_db, _database_lock) =
         connect_database(config.as_ref(), &io_handle).await?;
 
-    let data_dir = std::env::var("TFS_DATA_DIR").unwrap_or_else(|_| "data".to_string());
-    let data_path = PathBuf::from(&data_dir);
-    let map_rel = resolve_map_relative_path(config.as_ref(), &data_path, &data_dir)?;
-    let mut content =
-        tfs_rust_content::pipeline::load_all(&data_path, Some(map_rel.as_str()), mechanics_version)
-            .await
-            .map_err(|e| anyhow::anyhow!("content load: {e}"))?;
+    let map_rel = resolve_map_relative_path(config.as_ref(), &data_paths)?;
+    let mut content = tfs_rust_content::pipeline::load_paths(data_paths.clone(), &map_rel)
+        .await
+        .map_err(|e| anyhow::anyhow!("content load: {e}"))?;
 
     let spawn_zones = std::mem::take(&mut content.map.spawn_zones);
     let houses_xml = std::mem::take(&mut content.houses);
@@ -186,14 +228,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         weapon_registry,
         spell_registry,
         npc_database,
-    } = boot_lua(
-        &config,
-        &data_path,
-        mechanics_version,
-        &mut items_db,
-        travel,
-    )?;
-    let mechanics = crate::formulas::load_mechanics(&data_path, mechanics_version);
+        own_scripts,
+    } = boot_lua(&config, &data_paths, &mut items_db, travel)?;
+    let mechanics = crate::formulas::load_mechanics_in(&data_paths);
     debug!(profile = ?mechanics.profile, hooks = ?mechanics.hooks, "mechanics profile");
     // Phase 7: both eras run on the single unified beat loop (`run_game_loop`).
     // The 1098 reactive loop (`run_game_loop_1098`) + `walk_wake_tx`/`sleep_until` walk
@@ -225,11 +262,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     world.outfits_db = outfits_db;
     world.quests = content.quests;
     world.scheduler = Some(scheduler.clone());
-    world.stepping_tiles = crate::stepping_tiles::load_from_data_dir(&data_path);
-    world.door_ids = crate::doors::load_from_data_dir(&data_path);
-    world.tool_ids = crate::tool_use::load_from_data_dir(&data_path);
+    (world.stepping_tiles, world.door_ids, world.tool_ids) = load_tables(&data_paths);
     {
-        let compiled = tfs_rust_lua::compile_aid_move_handlers(&data_path);
+        let compiled = tfs_rust_lua::compile_aid_move_handlers_in(&data_paths, &own_scripts);
         let native_count = compiled.len();
         world.aid_move_handlers = crate::aid_move_events::NativeAidMoveRegistry::from_compiled(
             compiled,
@@ -254,9 +289,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     world.weapons = Arc::new(weapon_registry);
     world.spells = Arc::new(spell_registry);
     {
-        let compiled = tfs_rust_lua::compile_native_spell_combats_in(
-            &tfs_rust_common::DataPaths::for_version(&data_path, mechanics_version),
-        );
+        let compiled = tfs_rust_lua::compile_native_spell_combats_in(&data_paths, &own_scripts);
         let native_spell_count = compiled.len();
         world.native_spell_combats =
             crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(compiled);
@@ -272,6 +305,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
             "native spell combat registry"
         );
     }
+    world.own_scripts = own_scripts;
     world.raids = crate::raid_waves::RaidScheduler::from_catalog(raid_catalog);
     world.schedule_interval_raids_at_boot();
 
@@ -288,7 +322,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
             .map_or_else(|| map_rel.clone(), |s| s.to_string_lossy().into_owned()),
         rules: mechanics_version.to_string(),
     };
-    load_houses_from_db(&mut world, &db, &data_path, &this_world).await?;
+    load_houses_from_db(&mut world, &db, data_paths.root(), &map_rel, &this_world).await?;
     warn_about_unknown_character_items(&world, &db).await;
 
     // Seed chat channels from Lua scripts (CH-4)
@@ -699,12 +733,33 @@ fn start_analytics(
     (analytics, Some(writer))
 }
 
+/// The data folder with its version overlays and the operator's own folders, mistakes in them
+/// logged.
+pub(crate) fn data_paths_from_config(
+    config: &ConfigManager,
+    version: tfs_rust_common::MechanicsVersion,
+) -> anyhow::Result<DataPaths> {
+    let root = std::env::var("TFS_DATA_DIR").unwrap_or_else(|_| "data".to_string());
+    let own = config
+        .data_layers()
+        .map_err(|e| anyhow::anyhow!("config: {e}"))?;
+    let paths = DataPaths::for_version(root, version).with_own_layers(own);
+    info!(root = %paths.root().display(), overlays = ?paths.overlays(), "data folder");
+    for own in paths.own_layers() {
+        let own = own.canonicalize().unwrap_or_else(|_| own.clone());
+        info!(folder = %own.display(), "own folder on top");
+    }
+    for problem in paths.problems() {
+        tracing::warn!("{problem}");
+    }
+    Ok(paths)
+}
+
 /// Resolve the OTBM path under the data dir (`TFS_MAP_OTBM` or `config.lua` `mapName`) and
 /// fail early when the file is missing.
-fn resolve_map_relative_path(
+pub(crate) fn resolve_map_relative_path(
     config: &ConfigManager,
-    data_path: &Path,
-    data_dir: &str,
+    data_paths: &DataPaths,
 ) -> anyhow::Result<String> {
     let map_name = config
         .map_name()
@@ -721,20 +776,21 @@ fn resolve_map_relative_path(
             .map_otbm_relative()
             .map_err(|e| anyhow::anyhow!("config mapName: {e}"))?,
     };
-    let map_file = data_path.join(&map_rel);
+    let map_file = data_paths.file(&map_rel);
     if !map_file.is_file() {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         anyhow::bail!(
             "map not found: {}\n\
              Set config.lua mapName (e.g. mapName = \"forgotten\" → data/world/forgotten.otbm) \
-             or TFS_MAP_OTBM under TFS_DATA_DIR. Current TFS_DATA_DIR={:?}, cwd {}.",
+             or TFS_MAP_OTBM under TFS_DATA_DIR. Data folder {}, own folders {:?}, cwd {}.",
             map_file.display(),
-            data_dir,
+            data_paths.root().display(),
+            data_paths.own_layers(),
             cwd.display()
         );
     }
     info!(
-        dir = %data_path.display(),
+        file = %map_file.display(),
         map_name = %map_name,
         map_author = %map_author,
         otbm = %map_rel,
@@ -744,7 +800,7 @@ fn resolve_map_relative_path(
 }
 
 /// House rent from `useHouseAreaPrices` (house-prices.ron) or `housePriceEachSQM`.
-fn house_rent_policy(
+pub(crate) fn house_rent_policy(
     config: &ConfigManager,
     house_prices: Option<tfs_rust_content::house_prices::HousePrices>,
 ) -> anyhow::Result<tfs_rust_content::house_prices::HouseRentPolicy> {
@@ -772,29 +828,33 @@ fn house_rent_policy(
 }
 
 /// What the Lua data pack contributes at boot.
-struct LuaBoot {
+pub(crate) struct LuaBoot {
     events: Box<dyn crate::event_dispatcher::EventDispatcher>,
     chat_channels: Vec<tfs_rust_lua::ChatChannelDef>,
     weapon_registry: tfs_rust_content::weapons::WeaponRegistry,
-    spell_registry: tfs_rust_content::spells::SpellRegistry,
-    npc_database: tfs_rust_content::npcs::NpcDatabase,
+    pub(crate) spell_registry: tfs_rust_content::spells::SpellRegistry,
+    pub(crate) npc_database: tfs_rust_content::npcs::NpcDatabase,
+    /// What scripts of the operator's own folders registered: no native version runs for it.
+    pub(crate) own_scripts: tfs_rust_lua::OwnScripts,
 }
 
 /// Start the Lua VM and load the data pack (libs, talkactions, actions, movements, weapons,
 /// spells, NPCs). Falls back to the null dispatcher when the VM cannot start.
-fn boot_lua(
+pub(crate) fn boot_lua(
     config: &Rc<ConfigManager>,
-    data_path: &Path,
-    mechanics_version: tfs_rust_common::MechanicsVersion,
+    data_paths: &DataPaths,
     items_db: &mut Arc<tfs_rust_content::items::ItemDatabase>,
     travel: tfs_rust_content::npcs::TravelMoves,
 ) -> anyhow::Result<LuaBoot> {
-    let (events, chat_channels, weapon_registry, spell_registry, npc_database): (
+    let data_path = data_paths.root();
+    let mechanics_version = data_paths.version();
+    let (events, chat_channels, weapon_registry, spell_registry, npc_database, own_scripts): (
         Box<dyn crate::event_dispatcher::EventDispatcher>,
         Vec<tfs_rust_lua::ChatChannelDef>,
         tfs_rust_content::weapons::WeaponRegistry,
         tfs_rust_content::spells::SpellRegistry,
         tfs_rust_content::npcs::NpcDatabase,
+        tfs_rust_lua::OwnScripts,
     ) = match LuaRuntime::new() {
         Ok(mut lua_runtime) => {
             // VM hardening pillar 4 — override the default Lua memory limit
@@ -837,9 +897,7 @@ fn boot_lua(
             // Version overlays (`data/versions/<v>/`): weapons, spells, actions and NPCs
             // list their files through them; `CLIENT_VERSION` and `MECHANICS_VERSION` are
             // set for scripts.
-            let data_paths = tfs_rust_common::DataPaths::for_version(data_path, mechanics_version);
-            tracing::info!(overlays = ?data_paths.overlays(), "data overlays");
-            if let Err(e) = lua_runtime.set_data_paths(data_paths) {
+            if let Err(e) = lua_runtime.set_data_paths(data_paths.clone()) {
                 tracing::warn!("version globals not set: {e}");
             }
 
@@ -1008,6 +1066,7 @@ fn boot_lua(
             };
 
             tracing::info!(move_events = move_events.len(), "Lua move events loaded");
+            let own_scripts = lua_runtime.own_scripts();
             let mut dispatcher = Box::new(LuaEventDispatcher::new(lua_runtime, move_events));
             // CH-6: Inject talkaction registry into the dispatcher.
             // Must be done after `LuaEventDispatcher::new` since the
@@ -1028,6 +1087,7 @@ fn boot_lua(
                 weapon_registry,
                 spell_registry,
                 npc_database,
+                own_scripts,
             )
         }
         Err(e) => {
@@ -1038,6 +1098,7 @@ fn boot_lua(
                 tfs_rust_content::weapons::WeaponRegistry::default(),
                 tfs_rust_content::spells::SpellRegistry::default(),
                 tfs_rust_content::npcs::NpcDatabase::new(),
+                tfs_rust_lua::OwnScripts::default(),
             )
         }
     };
@@ -1047,6 +1108,7 @@ fn boot_lua(
         weapon_registry,
         spell_registry,
         npc_database,
+        own_scripts,
     })
 }
 
@@ -1060,6 +1122,7 @@ async fn load_houses_from_db(
     world: &mut GameWorld,
     db: &tfs_rust_db::DbPool,
     data_path: &Path,
+    map_rel: &str,
     this_world: &tfs_rust_db::LastWorld,
 ) -> anyhow::Result<()> {
     let house_store = tfs_rust_db::HouseStore::new(db);
@@ -1114,14 +1177,22 @@ async fn load_houses_from_db(
         }
         Err(e) => anyhow::bail!("house guest lists cannot be read: {e}"),
     }
-    if world.config.persist_map_items().unwrap_or(false)
-        && let Ok(rel) = world.config.live_map_relative()
-    {
-        world.live_map_path = Some(crate::map_live::live_map_file(
-            data_path,
-            &rel,
-            std::env::var("TFS_LIVE_MAP_DIR").ok().as_deref(),
-        ));
+    if world.config.persist_map_items().unwrap_or(false) {
+        // Named after the map that is loaded, which `TFS_MAP_OTBM` may have picked.
+        let folder = std::env::var("TFS_LIVE_MAP_DIR").ok();
+        let file = |rel: &str| crate::map_live::live_map_file(data_path, rel, folder.as_deref());
+        let live = file(&crate::config::live_map_relative_for_map_file(map_rel));
+        // It used to be named after `mapName` always.
+        let old = world.config.live_map_relative().ok().map(|rel| file(&rel));
+        if let Some(old) = old.filter(|old| old.is_file() && !live.is_file()) {
+            tracing::warn!(
+                found = %old.display(),
+                wanted = %live.display(),
+                "no saved map items for this map yet, but there is a file under mapName. Stop the \
+                 server and rename it if it belongs to this map"
+            );
+        }
+        world.live_map_path = Some(live);
         world.load_live_map();
     }
     let rows = house_store

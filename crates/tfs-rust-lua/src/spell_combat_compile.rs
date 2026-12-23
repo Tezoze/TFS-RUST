@@ -82,16 +82,17 @@ enum HandlerKind {
 
 /// Scan `data/scripts/spells/**/*.lua` and return compilable combat handlers.
 pub fn compile_native_spell_combats(data_dir: &Path) -> Vec<CompiledNativeSpellCombat> {
-    compile_native_spell_combats_in(&tfs_rust_common::DataPaths::base(
-        data_dir,
-        tfs_rust_common::ProtocolVersion::V772,
-    ))
+    let base = tfs_rust_common::DataPaths::base(data_dir, tfs_rust_common::ProtocolVersion::V772);
+    compile_native_spell_combats_in(&base, &Default::default())
 }
 
 /// [`compile_native_spell_combats`] over a version's overlays: an overlay script
 /// replaces the base one with the same path, and `removed.txt` drops base scripts.
+///
+/// `own`: what the operator's own scripts registered runs as Lua, never natively.
 pub fn compile_native_spell_combats_in(
     paths: &tfs_rust_common::DataPaths,
+    own: &crate::own_scripts::OwnScripts,
 ) -> Vec<CompiledNativeSpellCombat> {
     let files = paths.files("scripts/spells", true);
     let areas = files
@@ -102,13 +103,17 @@ pub fn compile_native_spell_combats_in(
 
     let mut out = Vec::new();
     for path in files {
-        if path.extension().is_none_or(|e| e != "lua") || should_skip_spell_file(&path) {
+        if path.extension().is_none_or(|e| e != "lua")
+            || should_skip_spell_file(&path)
+            || paths.own_level(&path) > 0
+        {
             continue;
         }
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
-        out.extend(parse_spell_file(&content, &areas));
+        let compiled = parse_spell_file(&content, &areas).into_iter();
+        out.extend(compiled.filter(|c| !own.has_spell(&c.key)));
     }
     out
 }
@@ -1058,7 +1063,7 @@ mod tests {
             data_dir(),
             tfs_rust_common::ProtocolVersion::V860,
         );
-        let compiled = compile_native_spell_combats_in(&paths);
+        let compiled = compile_native_spell_combats_in(&paths, &Default::default());
         let get = |key: &str| compiled.iter().find(|e| e.key == key);
         let ice = get("ex,ori, frigo").expect("ice strike");
         assert_eq!(ice.combat_type, 1 << 9);

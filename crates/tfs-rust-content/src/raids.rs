@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use roxmltree::Document;
-use tfs_rust_common::Position;
 use tfs_rust_common::error::{Result, TfsRustError};
+use tfs_rust_common::{DataPaths, Position};
 use tracing::info;
 
 /// One `<monster>` under `<areaspawn>`.
@@ -116,9 +116,58 @@ pub fn load_raids(data_dir: &Path) -> Result<RaidCatalog> {
     load_raids_xml(&xml, data_dir, &catalog_path)
 }
 
+/// The raids of every layer. Each layer's `raids/raids.xml` adds to the list below it, and a
+/// raid of the same name replaces the one below. `removed.txt` takes away the whole list
+/// (`raids/` or `raids/raids.xml`) or one raid (its file).
+pub fn load_raids_in(paths: &DataPaths) -> Result<RaidCatalog> {
+    let list = Path::new("raids/raids.xml");
+    let mut all = RaidCatalog::default();
+    for layer in [paths.root()].into_iter().chain(paths.layers()) {
+        if layer != paths.root() && paths.removes(layer, list) {
+            all.by_name.clear();
+        }
+        let path = layer.join(list);
+        if !path.is_file() {
+            continue;
+        }
+        let found = std::fs::read_to_string(&path)
+            .map_err(|e| content_err(&path, e.to_string()))
+            .and_then(|xml| {
+                load_raids_with(&xml, &path, |file| {
+                    let file = Path::new("raids").join(file);
+                    // `removed.txt` works on the folders below its own.
+                    let mut above = paths.layers().rev().take_while(|l| *l != layer);
+                    let removed = above.any(|l| paths.removes(l, &file));
+                    // A name with a typo comes back as a path, for the warning.
+                    paths
+                        .optional_file(&file)
+                        .or_else(|| (!removed).then(|| layer.join(&file)))
+                })
+            });
+        match found {
+            Ok(found) => all.by_name.extend(found.by_name),
+            // A mistake in an own list must not cost the shipped raids.
+            Err(e) if paths.own_level(&path) > 0 => {
+                tracing::warn!(error = %e, "own raid list not loaded");
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(all)
+}
+
 /// Parse catalog XML; `file=` paths are relative to `data/raids/`.
 pub fn load_raids_xml(xml: &str, data_dir: &Path, catalog_path: &Path) -> Result<RaidCatalog> {
-    let raids_dir = data_dir.join("raids");
+    load_raids_with(xml, catalog_path, |file| {
+        Some(data_dir.join("raids").join(file))
+    })
+}
+
+fn load_raids_with(
+    xml: &str,
+    catalog_path: &Path,
+    find: impl Fn(&str) -> Option<std::path::PathBuf>,
+) -> Result<RaidCatalog> {
     let doc = Document::parse(xml).map_err(|e| content_err(catalog_path, e.to_string()))?;
     let root = doc.root_element();
     let raids_el = if root.has_tag_name("raids") {
@@ -149,7 +198,10 @@ pub fn load_raids_xml(xml: &str, data_dir: &Path, catalog_path: &Path) -> Result
             tracing::warn!(name, "raid catalog entry missing file — skipped");
             continue;
         }
-        let raid_path = raids_dir.join(&filename);
+        let Some(raid_path) = find(&filename) else {
+            info!(name, file = %filename, "raid left out: removed.txt takes its file away");
+            continue;
+        };
         let waves = if raid_path.is_file() {
             match std::fs::read_to_string(&raid_path) {
                 Ok(body) => match parse_raid_file_xml(&body, &raid_path) {
@@ -400,5 +452,52 @@ mod tests {
             ]
         );
         assert!(catalog.get("rookgaardrats").is_some_and(|d| !d.big));
+    }
+
+    /// An own folder adds a raid, replaces one and switches one off; another one drops the
+    /// whole Tibia list for a custom map.
+    #[test]
+    fn own_folders_add_to_the_list_and_can_drop_it() {
+        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let tmp = std::env::temp_dir().join(format!("tfs-raids-{}", std::process::id()));
+        let write = |rel: &str, text: &str| {
+            let p = tmp.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        let raid = r#"<raid><singlespawn delay="0" name="Rat" x="1" y="2" z="7" /></raid>"#;
+        write(
+            "pvp/raids/raids.xml",
+            r#"<raids><raid name="mine" file="mine.xml" /><raid name="rookgaardrats" file="mine.xml" /></raids>"#,
+        );
+        write("pvp/raids/mine.xml", raid);
+        write("pvp/removed.txt", "raids/foldayetis.xml\n");
+        write("map/removed.txt", "raids/\n");
+        let version = tfs_rust_common::ProtocolVersion::V772;
+        let load = |layers: &[&str]| {
+            let layers = layers.iter().map(|l| tmp.join(l)).collect();
+            load_raids_in(&DataPaths::for_version(&data, version).with_own_layers(layers))
+                .expect("raids")
+                .by_name
+        };
+        let shipped = load_raids(&data).expect("raids").by_name;
+        assert_eq!(load(&[]), shipped);
+        let pvp = load(&["pvp"]);
+        assert_eq!(pvp.len(), shipped.len(), "one more, one less");
+        assert!(pvp.contains_key("mine") && !pvp.contains_key("foldayetis"));
+        assert_eq!(pvp["rookgaardrats"].waves.len(), 1);
+        assert!(load(&["map"]).is_empty());
+        let both: Vec<String> = load(&["map", "pvp"]).into_keys().collect();
+        assert_eq!(both.len(), 2, "{both:?}");
+        // A raid whose file is missing is left out, also by the folder that drops the shipped ones.
+        write(
+            "map/raids/raids.xml",
+            r#"<raids><raid name="mine" file="typo.xml" /></raids>"#,
+        );
+        assert!(load(&["map"]).is_empty());
+        // A mistake in an own list costs that list only.
+        write("broken/raids/raids.xml", "<raids><raid name=");
+        assert_eq!(load(&["broken"]), shipped);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

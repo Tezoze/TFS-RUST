@@ -35,8 +35,12 @@ pub struct SteppingTileMaps {
 
 /// Load `data/defs/tiles.lua`. Missing/invalid → empty maps.
 pub fn load_from_data_dir(data_dir: &Path) -> SteppingTileMaps {
-    let path = data_dir.join("defs/tiles.lua");
-    match load_from_file(&path) {
+    load_table(&data_dir.join("defs/tiles.lua"))
+}
+
+/// As [`load_from_data_dir`], from one file (a layer may replace the shipped one).
+pub fn load_table(path: &Path) -> SteppingTileMaps {
+    match load_from_file(path) {
         Ok(maps) => {
             tracing::info!(
                 file = %path.display(),

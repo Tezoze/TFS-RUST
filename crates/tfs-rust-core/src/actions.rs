@@ -25,6 +25,9 @@ pub struct ActionRegistry {
     pub by_action_id: HashMap<u16, ActionEntry>,
     /// Unique id → callback (`uniqueItemMap`).
     pub by_unique_id: HashMap<u16, ActionEntry>,
+    /// The actions of the operator's own folders. They are asked before the server's native
+    /// rules and the shipped actions, which stay in place for what they return false on.
+    own: Option<Box<Self>>,
 }
 
 impl ActionRegistry {
@@ -32,6 +35,13 @@ impl ActionRegistry {
     ///
     /// C++ `Actions::registerLuaEvent` — duplicate keys warn but last wins.
     pub fn from_defs(defs: Vec<ActionDef>) -> Self {
+        let (own, shipped): (Vec<_>, Vec<_>) = defs.into_iter().partition(|def| def.own);
+        let mut registry = Self::from_one_kind(shipped);
+        registry.own = (!own.is_empty()).then(|| Box::new(Self::from_one_kind(own)));
+        registry
+    }
+
+    fn from_one_kind(defs: Vec<ActionDef>) -> Self {
         let mut by_item_id = HashMap::new();
         let mut by_action_id = HashMap::new();
         let mut by_unique_id = HashMap::new();
@@ -69,7 +79,28 @@ impl ActionRegistry {
             by_item_id,
             by_action_id,
             by_unique_id,
+            own: None,
         }
+    }
+
+    /// The own action for an item, if it is bound at least as closely as the shipped one: an
+    /// own action on the item id of a chest does not take over every quest chest.
+    pub fn get_own(
+        &self,
+        item_type: ItemTypeId,
+        action_id: u16,
+        unique_id: u16,
+    ) -> Option<&ActionEntry> {
+        let own = self.own.as_ref()?;
+        let closeness = |registry: &Self| {
+            if unique_id != 0 && registry.by_unique_id.contains_key(&unique_id) {
+                2
+            } else {
+                u8::from(action_id != 0 && registry.by_action_id.contains_key(&action_id))
+            }
+        };
+        let entry = own.get(item_type, action_id, unique_id)?;
+        (closeness(own) >= closeness(self)).then_some(entry)
     }
 
     /// C++ `Actions::getAction` — `uniqueItemMap` → `actionItemMap` → `useItemMap`.
@@ -101,10 +132,11 @@ impl ActionRegistry {
     }
 
     pub fn len(&self) -> usize {
-        self.by_item_id.len() + self.by_action_id.len() + self.by_unique_id.len()
+        let own = self.own.as_ref().map_or(0, |own| own.len());
+        self.by_item_id.len() + self.by_action_id.len() + self.by_unique_id.len() + own
     }
 
     pub fn is_empty(&self) -> bool {
-        self.by_item_id.is_empty() && self.by_action_id.is_empty() && self.by_unique_id.is_empty()
+        self.len() == 0
     }
 }

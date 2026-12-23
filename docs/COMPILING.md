@@ -105,6 +105,9 @@ mysqlPort = 3306
 rules when they differ from the client (`740` on `772`). Every other key is
 documented in `config.lua.dist`.
 
+Your own scripts, monsters, items and maps go in a folder of your own, not into `data/`:
+[OWN_CONTENT.md](OWN_CONTENT.md).
+
 Environment variables override the config file:
 
 | Variable | Effect |
@@ -204,6 +207,7 @@ cargo sqlx prepare --workspace -- --workspace
 | Problem | Fix |
 |---------|-----|
 | `cannot read RSA PEM` | Run from the repository root or set `TFS_RSA_PEM`. |
+| A script, monster or map does not load | `tfs-rust --check-data` reads all content without a database and prints what is wrong. |
 | `database connect` fails | Check MariaDB is running and the credentials, or set `DATABASE_URL`. |
 | LuaJIT fails to compile | Install a C compiler and `make` (MSVC tools on Windows). |
 | Port 7171 or 7172 in use | Stop the other server: `ss -tlnp \| grep -E '7171\|7172'`. |

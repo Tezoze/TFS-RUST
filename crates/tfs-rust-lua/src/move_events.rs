@@ -5,8 +5,8 @@
 //! `MoveEvent::fireEquip` / `executeStep`, `executeAddRemItem`,
 //! `MoveEvents::registerLuaEvent`, `MoveEvents::getEvent(Item*)`.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::Arc;
 
 use crate::runtime::{CallbackRef, LuaError, LuaRuntime, PendingMoveEvent};
@@ -108,6 +108,8 @@ pub struct MoveEventDef {
     pub slot_mask: u32,
     pub req_level: u32,
     pub callback: Option<Arc<mlua::RegistryKey>>,
+    /// From the operator's own folder: it takes its ids from shipped scripts.
+    pub own: bool,
 }
 
 impl From<PendingMoveEvent> for MoveEventDef {
@@ -120,6 +122,7 @@ impl From<PendingMoveEvent> for MoveEventDef {
             slot_mask: pending.slot_mask,
             req_level: pending.req_level,
             callback: pending.callback.map(Arc::new),
+            own: false,
         }
     }
 }
@@ -289,18 +292,34 @@ pub fn load_move_event_scripts(
     }
 
     // Version overlays merge in (`data/versions/<v>/scripts/movements`), as for actions.
-    let mut lua_files: Vec<PathBuf> = runtime.files_in(&dir, true);
-    lua_files.retain(|p| p.extension().is_some_and(|ext| ext == "lua"));
+    let mut lua_files = runtime.lua_files_in(&dir, true);
+    // The first registration of an id wins, so the operator's own folders go first.
+    lua_files.sort_by_key(|p| std::cmp::Reverse(runtime.own_level(p)));
 
+    let mut defs: Vec<MoveEventDef> = Vec::new();
     for path in &lua_files {
         let path_string = path.display().to_string();
         if let Err(e) = runtime.load_move_event_script(&path_string) {
             tracing::warn!("Failed to load movement script {path_string}: {e}");
         }
+        let loaded = runtime.drain_pending_move_events().into_iter();
+        let own = runtime.own_level(path) > 0;
+        let loaded: Vec<MoveEventDef> = loaded
+            .map(|event| MoveEventDef {
+                own,
+                ..event.into()
+            })
+            .collect();
+        if own {
+            let mut own = runtime.own_scripts_mut();
+            for def in &loaded {
+                for &action_id in &def.action_ids {
+                    own.note_move(def.kind, action_id);
+                }
+            }
+        }
+        defs.extend(loaded);
     }
-
-    let pending = runtime.drain_pending_move_events();
-    let defs: Vec<MoveEventDef> = pending.into_iter().map(Into::into).collect();
     tracing::info!(
         count = defs.len(),
         files = lua_files.len(),
@@ -309,12 +328,32 @@ pub fn load_move_event_scripts(
     Ok(defs)
 }
 
+/// Take the ids own scripts registered out of the shipped ones, so that an own script replacing
+/// a shipped one does not look like a mistake in the log.
+fn leave_ids_to_own_scripts(defs: &mut [MoveEventDef]) {
+    let mut items = HashSet::new();
+    let mut aids = HashSet::new();
+    let mut uids = HashSet::new();
+    for def in defs.iter().filter(|def| def.own && def.callback.is_some()) {
+        items.extend(def.item_ids.iter().map(|id| (def.kind, *id)));
+        aids.extend(def.action_ids.iter().map(|id| (def.kind, *id)));
+        uids.extend(def.unique_ids.iter().map(|id| (def.kind, *id)));
+    }
+    for def in defs.iter_mut().filter(|def| !def.own) {
+        let kind = def.kind;
+        def.item_ids.retain(|id| !items.contains(&(kind, *id)));
+        def.action_ids.retain(|id| !aids.contains(&(kind, *id)));
+        def.unique_ids.retain(|id| !uids.contains(&(kind, *id)));
+    }
+}
+
 /// Apply revscript defs into an existing registry.
 pub fn merge_move_event_defs(
     registry: &mut MoveEventsRegistry,
     runtime: &LuaRuntime,
-    defs: Vec<MoveEventDef>,
+    mut defs: Vec<MoveEventDef>,
 ) {
+    leave_ids_to_own_scripts(&mut defs);
     for def in defs {
         let Some(key) = def.callback.as_ref() else {
             tracing::warn!(

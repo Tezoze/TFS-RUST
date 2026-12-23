@@ -5,8 +5,10 @@
 
 use std::path::Path;
 
-use crate::combat_scripts::collect_lua_files;
+use tfs_rust_common::{DataPaths, ProtocolVersion};
+
 use crate::move_events::MoveEventKind;
+use crate::own_scripts::OwnScripts;
 
 const AID_MIN: u16 = 3000;
 const AID_MAX: u16 = 3123;
@@ -100,17 +102,26 @@ pub enum EffectPosition {
 
 /// Scan `data/scripts/movements/**/*.lua` and return compilable AID handlers.
 pub fn compile_aid_move_handlers(data_dir: &Path) -> Vec<CompiledAidMoveEntry> {
-    let movements_dir = data_dir.join("scripts/movements");
-    let mut lua_files = Vec::new();
-    collect_lua_files(&movements_dir, &mut lua_files);
-    lua_files.sort();
+    let base = DataPaths::base(data_dir, ProtocolVersion::V772);
+    compile_aid_move_handlers_in(&base, &OwnScripts::default())
+}
 
+/// As [`compile_aid_move_handlers`], through the layers of `paths`. A script that a layer
+/// removes or an own script overrides has no native version.
+pub fn compile_aid_move_handlers_in(
+    paths: &DataPaths,
+    own: &OwnScripts,
+) -> Vec<CompiledAidMoveEntry> {
     let mut out = Vec::new();
-    for path in lua_files {
+    for path in paths.files("scripts/movements", true) {
+        if path.extension().is_none_or(|e| e != "lua") || paths.own_level(&path) > 0 {
+            continue;
+        }
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
-        out.extend(parse_movement_file(&content));
+        let compiled = parse_movement_file(&content).into_iter();
+        out.extend(compiled.filter(|c| !own.has_move(c.kind, c.aid)));
     }
     out
 }

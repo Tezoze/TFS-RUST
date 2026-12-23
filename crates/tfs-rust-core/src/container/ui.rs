@@ -935,6 +935,19 @@ impl GameWorld {
         // Native house door gate before Lua (`actions.cpp` `internalUseItem` → `Door::canUse`).
         self.house_door_can_use_or_deny(cid, item_id)?;
 
+        let from = if is_map_tile {
+            pos
+        } else {
+            self.script_item_position(item_id).unwrap_or(pos)
+        };
+        let is_hotkey = crate::lua::scope::is_hotkey_use_position(pos);
+        let target = Some(item_id);
+        if crate::lua::scope::fire_own_use_action(
+            self, cid, item_id, from, target, None, from, is_hotkey,
+        ) {
+            return Ok(());
+        }
+
         // 772 `UseFood` is a native moveuse arm (`moveuse.cc:1815-1848`): it runs before
         // any action script and throws `FEDUP` into the use's `RESULT` catch.
         if let Some(nutrition) = self
@@ -1164,6 +1177,9 @@ impl GameWorld {
             .items
             .get(item_id)
             .map_or(ItemTypeId(0), |i| i.item_type);
+        if self.own_use_action_ex(cid, item_id, target, source_pos) {
+            return Ok(());
+        }
         if let Some(rune) = self.spells.runes_by_id.get(&item_type.get()).cloned() {
             return self.player_cast_rune(conn_id, cid, item_id, &rune, target);
         }
@@ -1210,6 +1226,36 @@ impl GameWorld {
             return Ok(());
         }
         Err(ReturnValue::CannotUseThisObject)
+    }
+
+    /// The operator's own action for a use-with, runes included. `false`: none, or not its case.
+    fn own_use_action_ex(
+        &mut self,
+        cid: CreatureId,
+        item_id: ItemId,
+        target: crate::creature::todo::ActionObjectRef,
+        source_pos: Position,
+    ) -> bool {
+        let from = self
+            .script_item_position(item_id)
+            .unwrap_or_else(|| Position::new(0, 0, 0));
+        let target_item =
+            self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
+        let target_creature = if target_item.is_none() {
+            self.resolve_creature_at_action_target(cid, target)
+        } else {
+            None
+        };
+        crate::lua::scope::fire_own_use_action(
+            self,
+            cid,
+            item_id,
+            from,
+            target_item,
+            target_creature,
+            target.pos,
+            crate::lua::scope::is_hotkey_use_position(source_pos),
+        )
     }
 
     /// Rune use-with → Lua `onCastSpell`.
@@ -1325,11 +1371,13 @@ impl GameWorld {
         ) {
             return Err(rv);
         }
+        // A rune script of the operator's own folder runs as written.
+        let own_script = self.own_scripts.has_rune(rune.rune_id);
         // NOCREATURE is thrown only after the pre-try gates (`magic.cc:4085-4107`).
         if rune.need_target && target_creature.is_none() {
             if let Some(variation) =
                 crate::rune::use_magic_item_772::rune_damage_variation(ItemTypeId(rune.rune_id))
-                    .filter(|_| self.mechanics.profile.classic_damage_runes)
+                    .filter(|_| self.mechanics.profile.classic_damage_runes && !own_script)
             {
                 let _ = self.parity_random(-variation, variation);
             }
@@ -1345,10 +1393,11 @@ impl GameWorld {
         } else {
             None
         };
-        let ok = if crate::rune::use_magic_item_772::is_native_rune(
-            ItemTypeId(rune.rune_id),
-            self.mechanics.profile.classic_damage_runes,
-        ) {
+        let ok = if !own_script
+            && crate::rune::use_magic_item_772::is_native_rune(
+                ItemTypeId(rune.rune_id),
+                self.mechanics.profile.classic_damage_runes,
+            ) {
             let dest_item =
                 self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
             match self.cast_native_rune_772(

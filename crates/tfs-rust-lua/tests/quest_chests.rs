@@ -58,6 +58,8 @@ fn chest_ids(map: &str) -> BTreeSet<u16> {
             Ok(())
         })
         .expect("tiles");
+    let own = tfs_rust_common::data_paths::OWN_IDS;
+    assert_eq!(ids.range(own).next(), None, "{map} uses an operator's id");
     ids.retain(|id| (1000..=2000).contains(id));
     ids
 }

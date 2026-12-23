@@ -6,7 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::combat_scripts::collect_lua_files;
+use tfs_rust_common::DataPaths;
+
 use crate::runtime::{LuaError, LuaRuntime, PendingAction};
 
 /// Action definition loaded from a revscript (`Action():id(…):register()`).
@@ -20,6 +21,8 @@ pub struct ActionDef {
     pub on_use: Option<Arc<mlua::RegistryKey>>,
     /// C++ `Action::allowFarUse` — `actions.h`. Default `false`.
     pub allow_far_use: bool,
+    /// From the operator's own folder: it is asked before the server's native rules.
+    pub own: bool,
 }
 
 impl From<PendingAction> for ActionDef {
@@ -30,6 +33,7 @@ impl From<PendingAction> for ActionDef {
             unique_ids: pending.unique_ids,
             on_use: pending.on_use.map(Arc::new),
             allow_far_use: pending.allow_far_use,
+            own: false,
         }
     }
 }
@@ -44,7 +48,7 @@ pub fn inject_door_tables_from_global(
     runtime: &LuaRuntime,
     data_dir: &Path,
 ) -> Result<(), LuaError> {
-    let tools_path = data_dir.join("defs/tools.lua");
+    let tools_path = runtime.data_file(data_dir, "defs/tools.lua");
     let tools_src = std::fs::read_to_string(&tools_path)
         .map_err(|e| LuaError::ScriptIo(tools_path.display().to_string(), e.to_string()))?;
     let tools_val: mlua::Value = runtime
@@ -128,7 +132,8 @@ pub fn inject_era_formulas(
     }
     runtime.sync_instruction_budget();
     crate::instruction_budget::with_lua_instruction_budget(&runtime.lua, || {
-        exec_era_formulas(&runtime.lua, data_dir, version)
+        exec_era_formulas(&runtime.lua, data_dir, version)?;
+        lay_own_formulas(&runtime.lua, &runtime.own_folders(data_dir), version)
     })
     .map_err(LuaError::Init)
 }
@@ -179,26 +184,57 @@ pub fn exec_era_formulas(lua: &mlua::Lua, data_dir: &Path, version: u16) -> mlua
     exec_era_layer(lua, data_dir, version, 0)
 }
 
+/// [`exec_era_formulas`] for a data folder with the operator's own folders on top: their
+/// `formulas/<version>.lua` lists only what it changes and is laid over the shipped file.
+pub fn exec_era_formulas_in(lua: &mlua::Lua, paths: &DataPaths) -> mlua::Result<()> {
+    let version = paths.version().raw();
+    exec_era_formulas(lua, paths.root(), version)?;
+    lay_own_formulas(lua, paths.own_layers(), version)
+}
+
+fn lay_own_formulas(lua: &mlua::Lua, own: &[PathBuf], version: u16) -> mlua::Result<()> {
+    for folder in own {
+        let path = era_formulas_path(folder, version);
+        if path.is_file() {
+            let below = era_tables(lua)?;
+            run_era_file(lua, &path)?;
+            merge_era_tables(lua, below)?;
+        }
+    }
+    Ok(())
+}
+
+/// The `formulas` and `rules` globals.
+fn era_tables(lua: &mlua::Lua) -> mlua::Result<(mlua::Value, mlua::Value)> {
+    Ok((lua.globals().get("formulas")?, lua.globals().get("rules")?))
+}
+
+fn merge_era_tables(lua: &mlua::Lua, below: (mlua::Value, mlua::Value)) -> mlua::Result<()> {
+    lua.load(MERGE_ERA_TABLES)
+        .set_name("merge era formulas")
+        .call::<()>(below)
+}
+
+fn run_era_file(lua: &mlua::Lua, path: &Path) -> mlua::Result<()> {
+    let name = path.display().to_string();
+    let text =
+        std::fs::read_to_string(path).map_err(|e| mlua::Error::runtime(format!("{name}: {e}")))?;
+    // A file may set no `rules`; do not leave another file's behind.
+    lua.globals().set("formulas", mlua::Value::Nil)?;
+    lua.globals().set("rules", mlua::Value::Nil)?;
+    lua.load(&text).set_name(name.as_str()).exec()
+}
+
 fn exec_era_layer(lua: &mlua::Lua, data_dir: &Path, version: u16, depth: u8) -> mlua::Result<()> {
     let path = era_formulas_path(data_dir, version);
-    let name = path.display().to_string();
     if depth > MAX_ERA_BASE_DEPTH {
+        let name = path.display();
         return Err(mlua::Error::runtime(format!(
             "{name}: formulas.base chain is too long (does a file build on itself?)"
         )));
     }
-    let text =
-        std::fs::read_to_string(&path).map_err(|e| mlua::Error::runtime(format!("{name}: {e}")))?;
-    let globals = lua.globals();
-    let run = || -> mlua::Result<()> {
-        // A file may set no `rules`; do not leave another file's behind.
-        globals.set("formulas", mlua::Value::Nil)?;
-        globals.set("rules", mlua::Value::Nil)?;
-        lua.load(&text).set_name(name.as_str()).exec()
-    };
-
-    run()?;
-    let base = match globals.get::<mlua::Value>("formulas")? {
+    run_era_file(lua, &path)?;
+    let base = match lua.globals().get::<mlua::Value>("formulas")? {
         mlua::Value::Table(formulas) => match formulas.get::<mlua::Value>("base")? {
             mlua::Value::Integer(v) => u16::try_from(v).ok(),
             mlua::Value::Number(v) if v.fract() == 0.0 && (0.0..=65535.0).contains(&v) => {
@@ -215,12 +251,9 @@ fn exec_era_layer(lua: &mlua::Lua, data_dir: &Path, version: u16, depth: u8) -> 
     // The base goes first so this file's global functions replace the base's; then this file
     // runs again and its tables are laid over the base's.
     exec_era_layer(lua, data_dir, base, depth + 1)?;
-    let base_formulas: mlua::Value = globals.get("formulas")?;
-    let base_rules: mlua::Value = globals.get("rules")?;
-    run()?;
-    lua.load(MERGE_ERA_TABLES)
-        .set_name("merge era formulas")
-        .call::<()>((base_formulas, base_rules))
+    let below = era_tables(lua)?;
+    run_era_file(lua, &path)?;
+    merge_era_tables(lua, below)
 }
 
 /// Load the data-pack lib stage into the runtime: `data/lib/core/**/*.lua`
@@ -269,10 +302,8 @@ pub fn load_data_lib(runtime: &LuaRuntime, data_dir: &Path) -> Result<(), LuaErr
     // dofile chain. Recursive scan, sorted (matches TVP's `sort`).
     let core_dir = data_dir.join("lib/core");
     if core_dir.exists() {
-        let mut files: Vec<PathBuf> = Vec::new();
-        collect_lua_files(&core_dir, &mut files);
+        let mut files = runtime.lua_files_in(&core_dir, true);
         files.retain(|p| !is_dofile_dispatcher(p));
-        files.sort();
         exec_lib_stage_files(runtime, &files, "lib_core", &mut failures);
     } else {
         tracing::warn!("data/lib/core not found: {}", core_dir.display());
@@ -285,9 +316,7 @@ pub fn load_data_lib(runtime: &LuaRuntime, data_dir: &Path) -> Result<(), LuaErr
     // sorted. No cross-file load-time deps.
     let scripts_lib_dir = data_dir.join("scripts/lib");
     if scripts_lib_dir.exists() {
-        let mut files: Vec<PathBuf> = Vec::new();
-        collect_lua_files(&scripts_lib_dir, &mut files);
-        files.sort();
+        let files = runtime.lua_files_in(&scripts_lib_dir, true);
         exec_lib_stage_files(runtime, &files, "scripts_lib", &mut failures);
     } else {
         tracing::warn!("data/scripts/lib not found: {}", scripts_lib_dir.display());
@@ -301,20 +330,8 @@ pub fn load_data_lib(runtime: &LuaRuntime, data_dir: &Path) -> Result<(), LuaErr
     // helper bodies (deferred to use-time), so alphabetical order is safe.
     let scripts_dir = data_dir.join("scripts");
     if scripts_dir.exists() {
-        match std::fs::read_dir(&scripts_dir) {
-            Ok(entries) => {
-                let mut top_level: Vec<PathBuf> = entries
-                    .filter_map(std::result::Result::ok)
-                    .map(|e| e.path())
-                    .filter(|p| p.extension().is_some_and(|ext| ext == "lua"))
-                    .collect();
-                top_level.sort();
-                exec_lib_stage_files(runtime, &top_level, "data_scripts_top", &mut failures);
-            }
-            Err(e) => {
-                failures.push((scripts_dir.display().to_string(), e.to_string()));
-            }
-        }
+        let top_level = runtime.lua_files_in(&scripts_dir, false);
+        exec_lib_stage_files(runtime, &top_level, "data_scripts_top", &mut failures);
     }
 
     if failures.is_empty() {
@@ -448,15 +465,19 @@ pub fn load_action_scripts(
     let mut lua_files: Vec<PathBuf> = runtime.files_in(&dir, true);
     lua_files.retain(|p| p.extension().is_some_and(|ext| ext == "lua"));
 
+    let mut actions: Vec<ActionDef> = Vec::new();
     for path in &lua_files {
         let path_string = path.display().to_string();
         if let Err(e) = runtime.load_action_script(&path_string) {
             tracing::warn!("Failed to load action script {path_string}: {e}");
         }
+        let own = runtime.own_level(path) > 0;
+        let pending = runtime.drain_pending_actions().into_iter();
+        actions.extend(pending.map(|action| ActionDef {
+            own,
+            ..action.into()
+        }));
     }
-
-    let pending = runtime.drain_pending_actions();
-    let actions: Vec<ActionDef> = pending.into_iter().map(Into::into).collect();
     tracing::info!(
         count = actions.len(),
         files = lua_files.len(),

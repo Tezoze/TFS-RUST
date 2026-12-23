@@ -1,4 +1,5 @@
 use super::*;
+use crate::combat_scripts::collect_lua_files;
 use std::path::PathBuf;
 
 fn workspace_data_root() -> PathBuf {

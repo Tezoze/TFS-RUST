@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tfs_rust_common::ItemTypeId;
+use tfs_rust_common::{DataPaths, ItemTypeId};
 
 use mlua::{Lua, Value};
 use slotmap::Key;
@@ -89,9 +89,17 @@ impl ToolIdTables {
     }
 }
 
-/// Load `data/defs/tools.lua` + `scarab_tiles.lua`. Missing/invalid → empty.
+/// [`load_in`] without layers, for tests and traces.
+#[cfg(any(test, feature = "parity-trace"))]
 pub fn load_from_data_dir(data_dir: &Path) -> ToolIdTables {
-    let path = data_dir.join("defs/tools.lua");
+    let base = DataPaths::base(data_dir, tfs_rust_common::ProtocolVersion::V772);
+    load_in(&base)
+}
+
+/// Load `data/defs/tools.lua` + `scarab_tiles.lua`. Missing/invalid → empty. The scarab tiles are positions on the Tibia
+/// map, so a layer with another map may remove them.
+pub fn load_in(paths: &DataPaths) -> ToolIdTables {
+    let path = paths.file("defs/tools.lua");
     let mut tables = match load_tools_file(&path) {
         Ok(t) => {
             tracing::info!(
@@ -108,7 +116,10 @@ pub fn load_from_data_dir(data_dir: &Path) -> ToolIdTables {
             ToolIdTables::default()
         }
     };
-    let scarab_path = data_dir.join("defs/scarab_tiles.lua");
+    let Some(scarab_path) = paths.optional_file("defs/scarab_tiles.lua") else {
+        tracing::info!("no scarab tiles");
+        return tables;
+    };
     match load_scarab_file(&scarab_path) {
         Ok(set) => {
             tracing::info!(file = %scarab_path.display(), n = set.len(), "loaded scarab tiles");

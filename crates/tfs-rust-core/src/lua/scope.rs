@@ -200,35 +200,52 @@ pub fn fire_on_cast_spell(
     has_param: bool,
     param: &str,
 ) -> bool {
+    if let Some(ok) = native_instant_cast(world, spell_words, cid, need_direction, has_param, param)
+    {
+        return ok;
+    }
+    crate::lua::lend::with_script_world(world, |events| {
+        events.dispatch_on_cast_spell(spell_words, cid, need_direction, has_param, param)
+    })
+}
+
+/// The server's own version of a spoken spell. `None`: it has none, or an operator's script
+/// took the words over.
+fn native_instant_cast(
+    world: &mut GameWorld,
+    spell_words: &str,
+    cid: CreatureId,
+    need_direction: bool,
+    has_param: bool,
+    param: &str,
+) -> Option<bool> {
+    if world.own_scripts.has_spell(spell_words) {
+        return None;
+    }
     // 7.72 haste spells run natively (`magic.cc` `MagicGoStrength`).
     if let Some(ok) = world.cast_go_strength_spell_772(spell_words, cid) {
-        return ok;
+        return Some(ok);
     }
     // 7.72 Heal Friend runs natively (`magic.cc` `HealFriend`).
     if let Some(ok) = world.cast_heal_friend_spell_772(spell_words, cid, param) {
-        return ok;
+        return Some(ok);
     }
     // 8.4 buff spells run natively (`spell/buff_840.rs`).
     if let Some(ok) = world.cast_buff_spell_840(spell_words, cid) {
-        return ok;
+        return Some(ok);
     }
     // 7.72 Challenge runs natively (`magic.cc` `Challenge`).
     if let Some(ok) = world.cast_challenge_spell_772(spell_words, cid) {
-        return ok;
+        return Some(ok);
     }
-    if let Some(ok) = crate::native_spell_combat::try_native_instant_cast(
+    crate::native_spell_combat::try_native_instant_cast(
         world,
         spell_words,
         cid,
         need_direction,
         has_param,
         param,
-    ) {
-        return ok;
-    }
-    crate::lua::lend::with_script_world(world, |events| {
-        events.dispatch_on_cast_spell(spell_words, cid, need_direction, has_param, param)
-    })
+    )
 }
 
 /// An instant spell cast at the caster's target (8.1 `needTarget` spells, and strikes
@@ -276,6 +293,40 @@ pub fn fire_on_cast_rune(
 #[inline]
 pub fn is_hotkey_use_position(pos: tfs_rust_common::Position) -> bool {
     pos.x == 0xFFFF && pos.y == 0 && pos.z == 0
+}
+
+/// Ask the action an operator's own folder has for this item, before any rule of the server.
+/// `false`: there is none, or it leaves the use to the server and the shipped actions.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn fire_own_use_action(
+    world: &mut GameWorld,
+    player: CreatureId,
+    item: ItemId,
+    from: tfs_rust_common::Position,
+    target_item: Option<ItemId>,
+    target_creature: Option<CreatureId>,
+    to: tfs_rust_common::Position,
+    is_hotkey: bool,
+) -> bool {
+    let Some(used) = world.items.get(item) else {
+        return false;
+    };
+    let ids = (used.item_type, used.action_id(), used.unique_id());
+    if !world.events.has_own_use_action(ids.0, ids.1, ids.2) {
+        return false;
+    }
+    crate::lua::lend::with_script_world(world, |events| {
+        events.dispatch_own_use_action(
+            player,
+            item,
+            ids,
+            from,
+            target_item,
+            target_creature,
+            to,
+            is_hotkey,
+        )
+    })
 }
 
 /// TFS `Action::executeUse` — fire Lua `onUse` if registered for this item.

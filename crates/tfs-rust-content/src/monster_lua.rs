@@ -207,6 +207,7 @@ fn load_monster_files(
 
     let lua = sandboxed_data_lua()?;
     let mut monsters = HashMap::new();
+    let mut files: HashMap<String, PathBuf> = HashMap::new();
     for path in paths {
         let src = std::fs::read_to_string(&path).map_err(|e| TfsRustError::Content {
             file: path.to_string_lossy().into_owned(),
@@ -215,10 +216,14 @@ fn load_monster_files(
         let file = path.display().to_string();
         let (lookup_name, monster) = parse_monster_lua_with(&lua, &src, &file, items)?;
         let key = lookup_name.to_lowercase();
-        if monsters.contains_key(&key) {
+        if let Some(first) = files.insert(key.clone(), path) {
             return Err(TfsRustError::Content {
                 file,
-                message: format!("duplicate monster name '{lookup_name}'"),
+                message: format!(
+                    "duplicate monster name '{lookup_name}', also in {}. To replace a monster, \
+                     give your file the same path in your own folder",
+                    first.display()
+                ),
             });
         }
         monsters.insert(key, monster);

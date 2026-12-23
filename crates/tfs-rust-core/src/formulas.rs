@@ -1610,8 +1610,14 @@ fn bool_or(table: &mlua::Table, key: &str, default: bool) -> bool {
 /// functions (`getWeaponDamage`, …). All values default to the era profile when absent, so a
 /// partial script only overrides what it sets — never a magic number buried in Rust (R11).
 pub fn load_mechanics(data_dir: &Path, version: impl Into<MechanicsVersion>) -> Mechanics {
-    let version = version.into();
-    let path = data_dir
+    load_mechanics_in(&tfs_rust_common::DataPaths::base(data_dir, version))
+}
+
+/// [`load_mechanics`] with the `formulas/<version>.lua` of the operator's own folders on top.
+pub fn load_mechanics_in(paths: &tfs_rust_common::DataPaths) -> Mechanics {
+    let version = paths.version();
+    let path = paths
+        .root()
         .join("formulas")
         .join(format!("{}.lua", version.raw()));
     if !path.is_file() {
@@ -1625,7 +1631,7 @@ pub fn load_mechanics(data_dir: &Path, version: impl Into<MechanicsVersion>) -> 
 
     // Also runs the file named by `formulas.base`, if any, and lays this one over it.
     let lua = Lua::new();
-    if let Err(e) = tfs_rust_lua::exec_era_formulas(&lua, data_dir, version.raw()) {
+    if let Err(e) = tfs_rust_lua::exec_era_formulas_in(&lua, paths) {
         tracing::warn!(file = %path.display(), error = %e, "exec formulas failed; using defaults");
         return Mechanics::for_version(version);
     }

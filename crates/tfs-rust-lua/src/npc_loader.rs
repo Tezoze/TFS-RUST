@@ -64,16 +64,7 @@ impl LuaRuntime {
             .set_name("npc_lib_shared")
             .exec()
             .map_err(|e| e.to_string())?;
-        if !lib_dir.is_dir() {
-            return Ok(());
-        }
-        let mut files: Vec<PathBuf> = self
-            .files_in(lib_dir, false)
-            .into_iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "lua"))
-            .collect();
-        files.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
-        for path in files {
+        for path in self.lua_files_in(lib_dir, false) {
             let path_str = path.display().to_string();
             let source = std::fs::read_to_string(&path)
                 .map_err(|e| format!("failed to read NPC lib {path_str}: {e}"))?;

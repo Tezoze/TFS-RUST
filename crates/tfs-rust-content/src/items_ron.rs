@@ -480,10 +480,16 @@ impl ItemDatabase {
     /// The catalog of `version`: the base plus the `item_changes.ron` of every overlay of
     /// the version ([`DataPaths::overlay_chain`]), least specific first.
     pub fn load_version(data_dir: &Path, version: impl Into<MechanicsVersion>) -> Result<Self> {
-        let base = Self::base_path(data_dir);
+        Self::load_paths(&DataPaths::for_version(data_dir, version))
+    }
+
+    /// The catalog of `paths`: the base plus the `item_changes.ron` of every layer, the
+    /// operator's own folders included, lowest first.
+    pub fn load_paths(paths: &DataPaths) -> Result<Self> {
+        let base = Self::base_path(paths.root());
         let mut items = catalog_rows(&read(&base)?, &base)?;
-        for overlay in DataPaths::for_version(data_dir, version).overlays() {
-            let path = overlay.join(ITEM_CHANGES_FILE);
+        for layer in paths.layers() {
+            let path = layer.join(ITEM_CHANGES_FILE);
             if path.is_file() {
                 apply_changes(&mut items, &read(&path)?, &path)?;
             }

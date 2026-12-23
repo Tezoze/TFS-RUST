@@ -350,7 +350,11 @@ impl GameWorld {
     ) -> bool {
         // Talkactions ran in `player_say`, before the mute check.
         // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74): native first.
-        if self.house_spell_772(cid, text) {
+        let own_script = self
+            .spells
+            .get_instant_spell(text)
+            .is_some_and(|(spell, _)| self.own_scripts.has_spell(&spell.words));
+        if !own_script && self.house_spell_772(cid, text) {
             return true;
         }
 
@@ -366,6 +370,9 @@ impl GameWorld {
             return false; // Not a known spell — plain chat.
         };
         let spell = spell.clone();
+        // The words the native rules below go by. None for a script of the operator's own
+        // folder: its mana, checks and effects are what the script says.
+        let native_words = if own_script { "" } else { &spell.words };
 
         // TFS `Spell::playerSpellCheck` — `spells.cpp:553-651`.
         // 772: `CheckSpellbook` / `CheckMana` — `magic.cc:613-774` (ALL_SPELLS / UNLIMITED_MANA).
@@ -401,7 +408,7 @@ impl GameWorld {
         // the post-8.0 weapon berserk costs `formulas.berserk.mana`.
         let mana_cost = crate::combat::corpus_spells::spoken_mana_cost(
             &self.mechanics.profile.berserk,
-            &spell.words,
+            native_words,
             player_level,
             player_max_mana,
             spell.mana,
@@ -518,14 +525,14 @@ impl GameWorld {
         }
 
         // 772 `RuneSpell`: no blank rune in either hand → `MAGICITEM`, nothing spent.
-        if crate::conjure::rune_spell_without_blank(self, cid, &spell.words) {
+        if crate::conjure::rune_spell_without_blank(self, cid, native_words) {
             self.send_spell_fail(cid, ReturnValue::YouNeedAMagicItemToCastSpell);
             return true;
         }
 
         // 772 `HealFriend` finds the target and checks its range before `CheckMana`, after the
         // `ComputeDamage` roll (`magic.cc:2193-2238`, `:3576-3579`).
-        if let Some(Err(rv)) = self.heal_friend_target_772(&spell.words, cid, &param) {
+        if let Some(Err(rv)) = self.heal_friend_target_772(native_words, cid, &param) {
             let _ = self.heal_friend_roll_772();
             self.send_spell_fail(cid, rv);
             return true;
@@ -534,12 +541,12 @@ impl GameWorld {
         // 7.72 support spells throw their own checks before `CheckMana`
         // (`spell/support_772.rs`); a refused cast spends nothing and says nothing.
         let support = match self
-            .support_precheck_772(&spell.words, cid, &param)
-            .or_else(|| self.buff_precheck_840(&spell.words, cid))
+            .support_precheck_772(native_words, cid, &param)
+            .or_else(|| self.buff_precheck_840(native_words, cid))
         {
             Some(Err(rv)) => {
                 // A handler that rolls `ComputeDamage` first draws it before throwing.
-                if let Some(v) = crate::combat::corpus_spells::roll_before_mana_check(&spell.words)
+                if let Some(v) = crate::combat::corpus_spells::roll_before_mana_check(native_words)
                 {
                     let _ = self.parity_random(-v, v);
                 }
@@ -568,7 +575,7 @@ impl GameWorld {
                 || (!infinite_soul && player_soul < spell.soul as i32))
         {
             if let Some(variation) =
-                crate::combat::corpus_spells::roll_before_mana_check(&spell.words)
+                crate::combat::corpus_spells::roll_before_mana_check(native_words)
             {
                 let _ = self.parity_random(-variation, variation);
             }
@@ -622,7 +629,7 @@ impl GameWorld {
         // 7.72 `Talk` takes the speaker's coordinates before the spell runs.
         let talk_pos = self.creatures.get(cid).map(|k| k.position());
         let native =
-            support.and_then(|prep| self.cast_support_spell_772(&spell.words, cid, &param, prep));
+            support.and_then(|prep| self.cast_support_spell_772(native_words, cid, &param, prep));
         // 7.72 `Heal`, `Shielding`, `Enlight`... take the caster, not the caster's field.
         self.script_env.combat_only_target = spell.is_self_target.then_some(cid);
         let callback_success = match (native, spell_target) {
